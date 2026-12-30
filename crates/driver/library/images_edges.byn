@@ -22,7 +22,7 @@ from images_colors import encoded, linear
 from images_gauss import blurred_light
 from images_tones import luminance
 
-_TO_NUMBER: Final = 0.4545  # GIMP rounds 1 / 2.2 to this in the contrast of High Pass
+TO_NUMBER: Final = 0.4545  # GIMP rounds 1 / 2.2 to this in the contrast of High Pass
 
 
 class Edge(Enum):
@@ -53,24 +53,34 @@ def sharpened(
         # As a grey picture, black where nothing changes.
         share = Array.ones((rows, columns, 2), f32)
         for row in prange(rows):
-            for column in range(columns):
-                if channels == 4:
-                    share[row, column, 1] = picture[row, column, 3]
-                red = abs(f64(picture[row, column, 0]) - f64(result[row, column, 0]))
-                green = abs(f64(picture[row, column, 1]) - f64(result[row, column, 1]))
-                blue = abs(f64(picture[row, column, 2]) - f64(result[row, column, 2]))
-                if encoded(2.0 * luminance(red, green, blue)) <= threshold:
-                    share[row, column, 0] = 0.0
+            with unsafe:  # all three are as large
+                for column in range(columns):
+                    if channels == 4:
+                        share.unchecked[row, column, 1] = picture.unchecked[row, column, 3]
+                    red = abs(f64(
+                        picture.unchecked[row, column, 0]
+                    ) - f64(result.unchecked[row, column, 0]))
+                    green = abs(f64(
+                        picture.unchecked[row, column, 1]
+                    ) - f64(result.unchecked[row, column, 1]))
+                    blue = abs(f64(
+                        picture.unchecked[row, column, 2]
+                    ) - f64(result.unchecked[row, column, 2]))
+                    if encoded(2.0 * luminance(red, green, blue)) <= threshold:
+                        share.unchecked[row, column, 0] = 0.0
         share = blurred_light(share, 1.0, 1.0, 0.0)
     for row in prange(rows):
-        for column in range(columns):
-            weight = amount * f64(share[row, column, 0]) if threshold > 0.0 else amount
-            for channel in range(3):
-                old = f64(picture[row, column, channel])
-                apart = old - f64(result[row, column, channel])
-                result[row, column, channel] = f32(old + weight * apart)
-            if channels == 4:
-                result[row, column, 3] = picture[row, column, 3]
+        with unsafe:  # all three are as large
+            for column in range(columns):
+                weight = amount * f64(
+                    share.unchecked[row, column, 0]
+                ) if threshold > 0.0 else amount
+                for channel in range(3):
+                    old = f64(picture.unchecked[row, column, channel])
+                    apart = old - f64(result.unchecked[row, column, channel])
+                    result.unchecked[row, column, channel] = f32(old + weight * apart)
+                if channels == 4:
+                    result.unchecked[row, column, 3] = picture.unchecked[row, column, 3]
     return result
 
 
@@ -101,7 +111,7 @@ def high_passed(
 
 def stressed(number: f64, contrast: f64) -> f64:
     """The light of the sRGB `number`, `contrast` times as far from the middle, as in High Pass."""
-    return _raised((_raised(linear(number), _TO_NUMBER) - 0.5) * contrast + 0.5, 2.2)
+    return _raised((_raised(linear(number), TO_NUMBER) - 0.5) * contrast + 0.5, 2.2)
 
 
 def edges(picture: Array[f64, 3], edge: Edge, amount: f64, border: Border) -> Array[f64, 3]:
@@ -112,48 +122,41 @@ def edges(picture: Array[f64, 3], edge: Edge, amount: f64, border: Border) -> Ar
     strongest of eight directions. GRADIENT compares a pixel with the next, ROBERTS along the
     diagonals, and DIFFERENTIAL in blocks of four: these three are sensitive to noise and lie half a
     pixel off. LAPLACE, the difference from the eight around, is negative on the bright side."""
-    return edges_among(picture, edge, amount, border, False, _number_of_light, _light_of_change)
-
-
-def edges_among[T: Number, S](
-    samples: Array[T, 3], edge: Edge, amount: f64, border: Border, settings: S,
-    number: Callable[[T, S], f64], store: Callable[[f64, S], T],
-) -> Array[T, 3]:
-    """`edges` for any number type and any count of channels, the last of an even one being the
-    alpha. `number` gives the sRGB number of a sample and `store` the sample for a change of them,
-    both with the `settings`."""
-    rows, columns, channels = samples.shape
-    colors = channels - 1 if channels % 2 == 0 else channels
-    result = samples.copy()
+    rows, columns = picture.shape[0], picture.shape[1]
+    result = picture.copy()
+    if columns == 0:
+        return result
     for row in prange(rows):
         # The numbers of the row above, the row itself and the one below, with a pixel more at
         # either end, all channels of a pixel together.
-        near = Array.zeros((3, (columns + 2) * colors), f64)
+        near = Array.zeros((3, (columns + 2) * 3), f64)
         for i in range(3):
-            y = _inside(row + i - 1, rows, border)
+            y = inside(row + i - 1, rows, border)
             if y < 0:
                 near[i, :] = _outside(border)
                 continue
-            for column in range(columns):
-                for channel in range(colors):
-                    place = (column + 1) * colors + channel
-                    near[i, place] = number(samples[y, column, channel], settings)
+            with unsafe:  # `y` is a row of the picture
+                for column in range(columns):
+                    for channel in range(3):
+                        place = (column + 1) * 3 + channel
+                        near.unchecked[i, place] = encoded(picture.unchecked[y, column, channel])
             for end in range(2):
-                x = _inside(-1 if end == 0 else columns, columns, border)
-                for channel in range(colors):
-                    past = _outside(border) if x < 0 else near[i, (x + 1) * colors + channel]
-                    near[i, end * (columns + 1) * colors + channel] = past
+                x = inside(-1 if end == 0 else columns, columns, border)
+                for channel in range(3):
+                    past = _outside(border) if x < 0 else near[i, (x + 1) * 3 + channel]
+                    near[i, end * (columns + 1) * 3 + channel] = past
         block = Array.zeros((3, 3), f64)
-        for column in range(columns):
-            for channel in range(colors):
-                for i in range(3):
-                    for j in range(3):
-                        block[i, j] = near[i, (column + j) * colors + channel]
-                result[row, column, channel] = store(_edge(block, edge, amount), settings)
+        with unsafe:  # `near` has a pixel more at either end
+            for column in range(columns):
+                for channel in range(3):
+                    for i in range(3):
+                        for j in range(3):
+                            block.unchecked[i, j] = near.unchecked[i, (column + j) * 3 + channel]
+                    result.unchecked[row, column, channel] = linear(edge_of(block, edge, amount))
     return result
 
 
-def _inside(place: int, size: int, border: Border) -> int:
+def inside(place: int, size: int, border: Border) -> int:
     """The row or column, of `size`, that `border` shows at `place`, at most one past an end; -1 for
     none."""
     if 0 <= place < size:
@@ -166,16 +169,6 @@ def _inside(place: int, size: int, border: Border) -> int:
 def _outside(border: Border) -> f64:
     """The sRGB number that `border` puts past the ends, where it shows no pixel."""
     return encoded(1.0) if border == Border.WHITE else 0.0
-
-
-def _number_of_light(light: f64, unused: bool) -> f64:
-    """The sRGB number for `light`."""
-    return encoded(light)
-
-
-def _light_of_change(change: f64, unused: bool) -> f64:
-    """The light of a `change` of sRGB numbers."""
-    return linear(change)
 
 
 def sobel(picture: Array[f64, 3], across: bool, down: bool, signed: bool) -> Array[f64, 3]:
@@ -288,7 +281,7 @@ def laplace_lines(picture: Array[f64, 3]) -> Array[f64, 3]:
     return result
 
 
-def _edge(near: Array[f64, 2], edge: Edge, amount: f64) -> f64:
+def edge_of(near: Array[f64, 2], edge: Edge, amount: f64) -> f64:
     """What Edge gives for the middle of the 3 by 3 numbers `near`."""
     x, y = 0.0, 0.0
     if edge == Edge.LAPLACE:
@@ -313,15 +306,14 @@ def _edge(near: Array[f64, 2], edge: Edge, amount: f64) -> f64:
 def _strongest(near: Array[f64, 2]) -> f64:
     """The largest of Prewitt's eight masks, or 0. Each has five numbers in a row around the middle
     count for it, and the other three and twice the middle against it."""
-    ring = [
-        near[0, 0], near[0, 1], near[0, 2], near[1, 2],
-        near[2, 2], near[2, 1], near[2, 0], near[1, 0],
-    ]
+    ring: Fixed[f64, (8,)] = Fixed[f64, (8,)].zeros()
+    ring[0], ring[1], ring[2], ring[3] = near[0, 0], near[0, 1], near[0, 2], near[1, 2]
+    ring[4], ring[5], ring[6], ring[7] = near[2, 2], near[2, 1], near[2, 0], near[1, 0]
     best = 0.0
     for first in range(8):
         total = -2.0 * near[1, 1]
         for step in range(8):
-            number = ring[(first + step) % 8]
+            number = ring[(first + step) & 7]
             total += number if step < 5 else -number
         best = max(best, total)
     return best

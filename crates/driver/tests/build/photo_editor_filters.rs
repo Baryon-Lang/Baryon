@@ -12,6 +12,24 @@ use std::time::Duration;
 /// The paper of the chart that Levels and Curves show.
 const CHART: [u8; 3] = [250, 250, 250];
 
+/// The colour of a guide.
+const GUIDE: [u8; 3] = [0x2E, 0x9B, 0xFF];
+
+/// `main` with the files of the example that try a filter without a window.
+fn with_filters(main: &'static str) -> Vec<(&'static str, &'static str)> {
+    let needed = [
+        "filters.byn",
+        "listing.byn",
+        "making.byn",
+        "stand_in.byn",
+        "trial.byn",
+    ];
+    let files = EDITOR.iter().filter(|(name, _)| needed.contains(name));
+    std::iter::once(("main.byn", main))
+        .chain(files.copied())
+        .collect()
+}
+
 /// The example editor shows what a filter does while its settings change. Escape puts the layer
 /// back, Enter keeps it as one step, and a layer without anything on it is left alone.
 #[test]
@@ -28,8 +46,8 @@ fn the_example_photo_editor_tries_a_filter() -> io::Result<()> {
     wait_for(&screen, [(2, 2)], [BACKGROUND])?;
     let place = [(500, 300)];
     let yellow = [255, 208, 96];
-    // Levels, the first filter, whose first slider is Black: at its end, where White is too, only
-    // the red, which is full, is left.
+    // Colours begins with Levels, and that with the slider Black: at its end, where White is too,
+    // only the red, which is full, is left.
     let red = [255, 0, 0];
     let levels = "mousemove 293 22 click 1 mousemove 293 49 click 1";
     let steps = [
@@ -38,18 +56,22 @@ fn the_example_photo_editor_tries_a_filter() -> io::Result<()> {
             yellow,
         ),
         (levels, yellow),
-        ("mousemove 150 222 click 1 key End", red),
+        ("mousemove 150 258 click 1 key End", red),
         ("key Home", yellow),
         ("key End", red),
         ("key Escape", yellow),
         (levels, yellow),
-        ("mousemove 150 222 click 1 key End", red),
+        ("mousemove 150 258 click 1 key End", red),
         ("key Return", red),
         ("key ctrl+z", yellow),
         ("key ctrl+y", red),
         ("key ctrl+z", yellow),
         // Curves: the middle of the curve pulled to the bottom takes most of the blue away.
-        ("mousemove 293 22 click 1 mousemove 293 73 click 1", yellow),
+        (
+            "mousemove 293 22 click 1 mousemove 293 49 click 1 \
+             mousemove 150 58 click 1 mousemove 150 109 click 1",
+            yellow,
+        ),
     ];
     for (action, expected) in steps {
         screen.act(action)?;
@@ -57,10 +79,10 @@ fn the_example_photo_editor_tries_a_filter() -> io::Result<()> {
         assert_eq!(found, [expected], "after {action}");
         if action.contains("mousemove 293 22") {
             // The picture looks the same with the panel, so wait for the panel's chart itself.
-            assert_eq!(wait_for(&screen, [(60, 90)], [CHART])?, [CHART]);
+            assert_eq!(wait_for(&screen, [(60, 126)], [CHART])?, [CHART]);
         }
     }
-    screen.act("mousemove 170 242 mousedown 1 mousemove 170 390 mouseup 1")?;
+    screen.act("mousemove 170 278 mousedown 1 mousemove 170 426 mouseup 1")?;
     let mut bent = screen.colors(place)?[0];
     for _ in 0..500 {
         if bent[2] < 20 {
@@ -82,15 +104,16 @@ fn the_example_photo_editor_tries_a_filter() -> io::Result<()> {
 #[test]
 fn the_example_photo_editor_takes_every_setting() -> io::Result<()> {
     let main = r#"
-from filters import Filter, Trial, parts_of, settings_of
+from filters import Filter, parts_of, settings_of
 from images import Image
+from trial import Trial
 
 
 def main() -> Raises[None, RuntimeError | ValueError]:
     layer = Image.new("RGBA", (20, 20), "orange")
     layer.line([(0, 0), (19, 12)], "navy", width=3)
     tried = 0
-    for number in range(28):
+    for number in range(61):
         filter = Filter(number)
         settings = settings_of(filter)
         parts = max(len(parts_of(filter)), 1)
@@ -104,12 +127,12 @@ def main() -> Raises[None, RuntimeError | ValueError]:
             tried += 1 if trial.made().size == layer.size else 0
     print(tried)
 "#;
-    let directory = package("photo-filters", &[("main.byn", main), EDITOR[4], EDITOR[8]])?;
+    let directory = package("photo-filters", &with_filters(main))?;
     let (built, program) = baryon_build(&directory)?;
     assert!(built.status.success(), "{}", stderr(&built));
     let output = Command::new(program).output()?;
     assert_eq!(String::from_utf8_lossy(&output.stderr), "");
-    assert_eq!(String::from_utf8_lossy(&output.stdout), "1102\n");
+    assert_eq!(String::from_utf8_lossy(&output.stdout), "1360\n");
     Ok(())
 }
 
@@ -118,10 +141,7 @@ def main() -> Raises[None, RuntimeError | ValueError]:
 #[test]
 fn the_example_photo_editor_s_stand_in_is_like_the_whole() -> io::Result<()> {
     let main = include_str!("../fixtures/images/editor_stand_in.byn");
-    let directory = package(
-        "photo-stand-in",
-        &[("main.byn", main), EDITOR[4], EDITOR[8]],
-    )?;
+    let directory = package("photo-stand-in", &with_filters(main))?;
     let (built, program) = baryon_build(&directory)?;
     assert!(built.status.success(), "{}", stderr(&built));
     let output = Command::new(program).output()?;
@@ -170,9 +190,10 @@ fn the_example_photo_editor_waits_with_a_slow_filter() -> io::Result<()> {
     // The numbers above the picture, which go on counting its own columns.
     let ruler: [(usize, usize); 60] = std::array::from_fn(|k| (400 + 3 * k, 14));
     let numbers = screen.colors(ruler)?;
-    // Filter, Motion blur, whose length is pulled to the end.
-    screen.act("mousemove 293 22 click 1 mousemove 293 457 click 1 sleep 0.5")?;
-    screen.act("mousemove 150 58 mousedown 1 mousemove 260 58 mouseup 1")?;
+    // Filter, Blur, and there Motion blur, whose length is pulled to the end.
+    screen.act("mousemove 293 22 click 1 mousemove 293 73 click 1 sleep 0.5")?;
+    screen.act("mousemove 150 58 click 1 mousemove 150 133 click 1 sleep 0.5")?;
+    screen.act("mousemove 150 94 mousedown 1 mousemove 260 94 mouseup 1")?;
     let mut small = night;
     for _ in 0..200 {
         small = screen.colors(place)?;
@@ -208,7 +229,7 @@ fn the_example_photo_editor_waits_with_a_slow_filter() -> io::Result<()> {
 }
 
 /// In a picture of twice the size, a filter's slider shows what it does while the button is still
-/// down, and Keep makes the whole picture so.
+/// down, with the guides in their places, and Keep makes the whole picture so.
 #[test]
 fn the_example_photo_editor_follows_a_slider_on_a_large_picture() -> io::Result<()> {
     let (directory, program) = build_files("gui-photo-large", EDITOR)?;
@@ -239,11 +260,16 @@ fn the_example_photo_editor_follows_a_slider_on_a_large_picture() -> io::Result<
              key Return",
             yellow,
         ),
-        // Filter, Levels, and its slider Black pulled to the end and held there.
+        // A guide out of the ruler above.
+        (
+            "mousemove 600 15 mousedown 1 mousemove 600 200 mousemove 600 400 mouseup 1",
+            yellow,
+        ),
+        // Filter, Colours with Levels, and its slider Black pulled to the end and held there.
         ("mousemove 293 22 click 1 mousemove 293 49 click 1", yellow),
-        ("mousemove 150 222 mousedown 1 mousemove 260 222", red),
-        ("mousemove 60 222", yellow),
-        ("mousemove 260 222", red),
+        ("mousemove 150 258 mousedown 1 mousemove 260 258", red),
+        ("mousemove 60 258", yellow),
+        ("mousemove 260 258", red),
         ("mouseup 1", red),
         ("key Return", red),
         ("key ctrl+z", yellow),
@@ -255,7 +281,17 @@ fn the_example_photo_editor_follows_a_slider_on_a_large_picture() -> io::Result<
         assert_eq!(found, [expected], "after {action}");
         if action.contains("mousemove 293 22") {
             // The picture looks the same with the panel, so wait for the panel's chart itself.
-            assert_eq!(wait_for(&screen, [(60, 90)], [CHART])?, [CHART]);
+            assert_eq!(wait_for(&screen, [(60, 126)], [CHART])?, [CHART]);
+        }
+        if action.starts_with("mousemove 600 15") {
+            assert_eq!(wait_for(&screen, [(500, 399)], [GUIDE])?, [GUIDE]);
+        }
+        if action.contains("mousedown 1 mousemove 260") {
+            assert_eq!(
+                screen.colors([(500, 399)])?,
+                [GUIDE],
+                "on the small picture"
+            );
         }
     }
     running.kill()?;

@@ -1,0 +1,114 @@
+"""OpenEXR files (roadmap 4.8.20): every channel of every file of `exr.npy` holds the numbers that
+the official library reads, pictures are as large as they are to be shown, and damaged files never
+stop a program."""
+
+from images import Image
+from images.exr import load_channels, parts_in
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    files: Array[u8, 1] = Array.load("exr.npy")
+    sizes: Array[i64, 1] = Array.load("exr_sizes.npy")
+    numbers: Array[f32, 1] = Array.load("exr_channels.npy")
+    at, start, compared = 0, 0, 0
+    for file in range(len(sizes)):
+        files[start : start + int(sizes[file])].tofile("one.exr")
+        start += int(sizes[file])
+        try:
+            parts = parts_in("one.exr")
+            for number, part in enumerate(parts):
+                if file in [0, 1, 2, 24, 28, 29]:
+                    print(file, part.name, part.channels, part.corner, part.size, part.shown_size)
+                held = load_channels("one.exr", part.channels, part=number)
+                for k in range(len(part.channels)):
+                    expected = numbers[at : at + held[:, :, k].size].copy()
+                    found = held[:, :, k].flatten()
+                    same = (found == expected) | ((found != found) & (expected != expected))
+                    assert same.all(), f"file {file}, {part.channels[k]}"
+                    at += len(found)
+                    compared += 1
+        except OSError as error:
+            print(file, error.strerror)
+    print("channels compared:", compared, at == len(numbers))
+    pictures(files, sizes)
+    refused()
+    black: Array[u8, 1] = Array.load("exr_black.npy")
+    black.tofile("one.exr")
+    held = load_channels("one.exr", ["Y"])
+    print("black:", held.shape, len(black), (held == f32(0.0)).all())
+    damaged(files, sizes)
+
+
+def pictures(files: Array[u8, 1], sizes: Array[i64, 1]) -> Raises[None, OSError | ValueError]:
+    """Opens some as pictures."""
+    start = 0
+    for file in range(len(sizes) - 4):
+        files[start : start + int(sizes[file])].tofile("one.exr")
+        start += int(sizes[file])
+        if file == 28:
+            image = Image.open("one.exr")
+            pixels = image.to_array(f32)
+            held = load_channels("one.exr", ["R", "G", "B"])
+            # The first pixel shown is the eighth of the fifth line, and there are too few.
+            print(image.mode, image.size, image.format)
+            print((pixels[:16, :30] == held[4:, 7:]).all(), pixels[16:].max(), pixels[:, 30:].max())
+        elif file == 1:
+            image = Image.open("one.exr")
+            held = load_channels("one.exr", ["Y", "A"])
+            light = held[:, :, 0] / held[:, :, 1]
+            print(image.mode, (image.to_array(f32)[:, :, 0] == light).all())
+        elif file == 29:
+            last = Image.open("one.exr", page=2)
+            print(last.mode, last.size, Image.open("one.exr", page=1).mode)
+            for page in [0, 3]:
+                try:
+                    Image.open("one.exr", page=page)
+                except OSError as error:
+                    print(error.strerror)
+
+
+def refused() -> Raises[None, OSError]:
+    """What cannot be asked for: the last file is that of three parts."""
+    for names in [["R", "Z"], []]:
+        try:
+            load_channels("one.exr", names)
+        except ValueError as error:
+            print(error)
+    try:
+        load_channels("one.exr", ["R"], max_pixels=19)
+    except OSError as error:
+        print(error.strerror)
+    except ValueError as error:
+        print("not this", error)
+
+
+def damaged(files: Array[u8, 1], sizes: Array[i64, 1]) -> Raises[None, OSError | ValueError]:
+    """Opens files cut short and with bytes changed. Each opens or is an `OSError`."""
+    seed = 1
+    opened, wrong = 0, 0
+    start = 0
+    for file in range(len(sizes)):
+        size = int(sizes[file])
+        for turn in range(24):
+            data = files[start : start + size].copy()
+            for _ in range(1 + turn % 3):
+                seed = (seed * 1103515245 + 12345) % 2147483648
+                # Half of the changes are in the header, which takes the first 300 bytes or so.
+                spot = 4 + seed // 65536 % (min(size, 400) - 4 if turn % 2 == 0 else size - 4)
+                seed = (seed * 1103515245 + 12345) % 2147483648
+                data[spot] = u8(seed // 65536 % 256)
+            if turn >= 20:
+                data = data[: size * (turn - 19) // 5].copy()
+            data.tofile("broken.exr")
+            try:
+                parts = parts_in("broken.exr")
+                for number, part in enumerate(parts):
+                    load_channels(
+                        "broken.exr", part.channels, part=number, max_pixels=1_000_000
+                    )
+                opened += 1
+            except OSError as error:
+                assert error.strerror.startswith("OpenEXR file: "), error.strerror
+                wrong += 1
+        start += size
+    print("damaged:", opened + wrong, opened > 100, wrong > 100)

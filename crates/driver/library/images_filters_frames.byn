@@ -1,0 +1,373 @@
+"""Internal file of `images.filters` (roadmap 4.8.10.17 and 4.8.10.19): what is put around a
+picture, the first part of GIMP's Decor menu, and around several, its Filmstrip.
+A program imports the functions from `images.filters`.
+
+What each is for is in GIMP's manual, which also says how light the sides of `add_border` are. The
+rest is geometry and our own; `crates/driver/tests/fixtures/gimp/sources.md` says which.
+"""
+
+from images import Image
+from images_checks import check_count, check_radius, check_seed, check_share
+from images_colors import encoded, linear
+from images_covers import Light, mode_with_alpha, softened
+from images_filters_glows import light_of_color
+from images_fonts_setting import DefaultFont
+from images_light import image_of, light_of
+from images_maps import Metric
+from images_solid import solid_mode
+from math import hypot
+from random import Philox
+
+# Film for a camera, in millimetres (ISO 1007): how high it is, how far the pictures lie apart and
+# how large one is; and how far its holes lie apart, how large they are, how round, and how far
+# from the edge.
+_FILM: Final = 35.0
+_STEP: Final = 38.0
+_WIDE: Final = 36.0
+_HIGH: Final = 24.0
+_HOLES: Final = 4.75
+_HOLE_WIDE: Final = 1.98
+_HOLE_HIGH: Final = 2.8
+_HOLE_ROUND: Final = 0.5
+_HOLE_EDGE: Final = 2.0
+
+# How high the letters on film are, in millimetres.
+_LETTERS: Final = 1.7
+
+
+def add_border(
+    image: Image,
+    size: tuple[int, int] = (12, 12),
+    color: str = "#261fcf",
+    contrast: f64 = 0.1,
+) -> Raises[Image, ValueError]:
+    """The picture in a frame that is `size[0]` pixels wide on the left and right and `size[1]` high
+    above and below, by which it grows. The four sides are cut at a slant at the corners and have
+    the `color` in four shades, as if the light came from above: the upper one is lighter by
+    `contrast`, a share of the way from black to white, the left one by half as much, and the
+    right and the lower one are as much darker.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        add_border(Image.open("portrait.png"), (30, 30), "#806030").save("framed.png")
+    ```
+
+    # Errors
+
+    `ValueError` when a side of `size` is not from 0 to 10000, `color` cannot be read or `contrast`
+    is not from 0 to 1.
+    """
+    check_count("width", size[0], 0, 10000)
+    check_count("height", size[1], 0, 10000)
+    check_share("contrast", contrast)
+    base = light_of_color(color)
+    sides = [
+        _shaded(base, contrast), _shaded(base, -0.5 * contrast),
+        _shaded(base, -contrast), _shaded(base, 0.5 * contrast),
+    ]
+    light = light_of(image)
+    rows, columns, channels = light.shape
+    wide, high = columns + 2 * size[0], rows + 2 * size[1]
+    made = Array.zeros((high, wide, channels), f32)
+    for row in prange(high):
+        above, below = _depth(row, size[1]), _depth(high - 1 - row, size[1])
+        for column in range(wide):
+            i, j = row - size[1], column - size[0]
+            if i >= 0 and j >= 0 and i < rows and j < columns:
+                for channel in range(channels):
+                    made[row, column, channel] = light[i, j, channel]
+                continue
+            left, right = _depth(column, size[0]), _depth(wide - 1 - column, size[0])
+            # The side that the place is nearest to, for how wide each side is.
+            side, least = 0, above
+            for k, away in enumerate([right, below, left]):
+                if away < least:
+                    side, least = k + 1, away
+            for channel in range(channels):
+                made[row, column, channel] = f32(sides[side][channel]) if channel < 3 else f32(1.0)
+    return image_of(made, solid_mode(image))
+
+
+def _shaded(color: Light, by: f64) -> list[f64]:
+    """The light of a `color` whose sRGB numbers are `by` higher, and at least 0 and at most 1."""
+    return [
+        linear(min(max(encoded(part) + by, 0.0), 1.0)) for part in [color[0], color[1], color[2]]
+    ]
+
+
+def _depth(place: int, size: int) -> f64:
+    """How far the pixel `place` lies in a side of `size` pixels, 1 for its inner end."""
+    return (f64(place) + 0.5) / f64(size) if size > 0 else 2.0 + f64(place)
+
+
+def fuzzy_border(
+    image: Image,
+    color: str = "white",
+    size: f64 = 16.0,
+    granularity: int = 4,
+    blur: f64 = 1.0,
+    shadow: f64 = 0.0,
+    seed: int = 0,
+) -> Raises[Image, ValueError]:
+    """The picture with a ragged edge that fades into `color`, as of torn paper. The edge is made of
+    squares of `granularity` pixels: at the border of the picture nearly all have the colour, and
+    fewer and fewer the farther they lie inside, down to none `size` pixels from it. They are
+    softened by a `blur` of so many pixels. `shadow`, 0 to 1, is how dark a shadow they cast. The
+    same `seed` gives the same edge.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        fuzzy_border(Image.open("harbour.png"), size=40.0, shadow=0.5).save("torn.png")
+    ```
+
+    # Errors
+
+    `ValueError` when `size` or `blur` is not from 0 to 1000000, `granularity` is not from 1 to
+    1000000, `shadow` is not from 0 to 1, `color` cannot be read or `seed` is below 0.
+    """
+    check_radius(size, "size")
+    check_count("granularity", granularity, 1, 1000000)
+    check_radius(blur, "blur")
+    check_share("shadow", shadow)
+    check_seed(seed)
+    ink = light_of_color(color)
+    light = light_of(image)
+    rows, columns = light.shape[0], light.shape[1]
+    if rows == 0 or columns == 0 or size == 0.0:
+        return image.convert(solid_mode(image))
+    cover = Array.zeros((rows, columns), f32)
+    for row in prange(rows):
+        # Every row of a square draws the same numbers.
+        draws = Philox(seed, row // granularity)
+        chance = 1.0
+        for column in range(columns):
+            if column % granularity == 0:
+                chance = draws.uniform()
+            i = row // granularity * granularity
+            j = column // granularity * granularity
+            inside = min(_inside(i, granularity, rows), _inside(j, granularity, columns))
+            cover[row, column] = f32(1.0) if chance > inside / size else f32(0.0)
+    if shadow > 0.0:
+        dark = softened(cover.copy(), 0.0, Metric.EUCLIDEAN, max(0.25 * size, blur))
+        _lay_over(light, dark, (0.0, 0.0, 0.0), shadow)
+    _lay_over(light, softened(cover, 0.0, Metric.EUCLIDEAN, blur), ink, 1.0)
+    return image_of(light, solid_mode(image))
+
+
+def _inside(start: int, granularity: int, size: int) -> f64:
+    """How far the middle of a square that begins at `start` lies from the nearer end of a row of
+    `size` pixels."""
+    middle = 0.5 * f64(start + min(start + granularity, size))
+    return min(middle, f64(size) - middle)
+
+
+def _lay_over(
+    light: InOut[Array[f32, 3]], cover: Array[f32, 2], color: Light, opacity: f64
+) -> None:
+    """Lays a sheet of one `color` over the picture `light`, as opaque as `cover` times `opacity`:
+    Porter and Duff's "over"."""
+    rows, columns, channels = light.shape
+    parts = [color[0], color[1], color[2]]
+    for row in prange(rows):
+        for column in range(columns):
+            share = opacity * f64(cover[row, column])
+            own = (1.0 - share) * (f64(light[row, column, 3]) if channels == 4 else 1.0)
+            whole = share + own
+            if share <= 0.0:
+                continue
+            for channel in range(3):
+                mixed = share * parts[channel] + own * f64(light[row, column, channel])
+                light[row, column, channel] = f32(mixed / whole)
+            if channels == 4:
+                light[row, column, 3] = f32(whole)
+
+
+def round_corners(image: Image, radius: f64 = 15.0) -> Raises[Image, ValueError]:
+    """The picture with round corners, each a quarter of a circle of `radius` pixels, or of half
+    the shorter side when that is less. What lies outside is clear, so the result has an alpha.
+
+    With a shadow behind it, on a white page:
+
+    ```python
+    from images.filters import drop_shadow
+    from images.layers import with_layer
+
+
+    def main() -> Raises[None, OSError | ValueError]:
+        card = drop_shadow(round_corners(Image.open("harbour.png"), 20.0), (8, 8))
+        with_layer(Image.new("RGB", card.size, "white"), card).save("card.png")
+    ```
+
+    # Errors
+
+    `ValueError` when `radius` is not from 0 to 1000000.
+    """
+    check_radius(radius)
+    light = light_of(image)
+    rows, columns, channels = light.shape
+    round = min(radius, 0.5 * f64(min(rows, columns)))
+    made = Array.zeros((rows, columns, 4), f32)
+    for row in prange(rows):
+        y = f64(row) + 0.5
+        down = max(round - y, y - (f64(rows) - round), 0.0)
+        for column in range(columns):
+            x = f64(column) + 0.5
+            across = max(round - x, x - (f64(columns) - round), 0.0)
+            # An edge that goes through a pixel covers as much of it as its middle lies inside.
+            cover = min(max(round - hypot(across, down) + 0.5, 0.0), 1.0)
+            if across == 0.0 or down == 0.0:
+                cover = 1.0
+            for channel in range(3):
+                made[row, column, channel] = light[row, column, channel]
+            own = f64(light[row, column, 3]) if channels == 4 else 1.0
+            made[row, column, 3] = f32(cover * own)
+    return image_of(made, mode_with_alpha(solid_mode(image)))
+
+
+def slide(
+    image: Image,
+    text: str = "",
+    number: str = "32",
+    color: str = "#ffb000",
+    background: str = "white",
+) -> Raises[Image, ValueError]:
+    """The picture on a piece of film for a camera: black, with rows of holes above and below in the
+    colour `background`, and in `color` a short `text`, the `number` of the picture and the same
+    with an A. The picture is first cropped to three by two from its middle. One that is higher than
+    wide has the holes on its left and right.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        slide(Image.open("harbour.png"), "BARYON 400", "7").save("film.png")
+    ```
+
+    # Errors
+
+    `ValueError` when `color` or `background` cannot be read, or the font of plots, in which the
+    letters are, has no such character.
+    """
+    if image.height > image.width:
+        return _lying(image.rotate(90.0, expand=True), text, number, color, background).rotate(
+            -90.0, expand=True
+        )
+    return _lying(image, text, number, color, background)
+
+
+def _lying(
+    image: Image, text: str, number: str, color: str, background: str
+) -> Raises[Image, ValueError]:
+    """`slide` for a picture that is at least as wide as high."""
+    wide = min(image.width, int(1.5 * f64(image.height) + 0.5))
+    high = min(image.height, int(f64(wide) / 1.5 + 0.5))
+    left, top = (image.width - wide) // 2, (image.height - high) // 2
+    # How many pixels a millimetre has.
+    scale = f64(wide) / _WIDE
+    made = Image.new(solid_mode(image), (_pixels(_STEP, scale), _pixels(_FILM, scale)), "black")
+    corner = (_pixels(0.5 * (_STEP - _WIDE), scale), _pixels(0.5 * (_FILM - _HIGH), scale))
+    made.paste(image.crop((left, top, left + wide, top + high)), corner)
+    _punch(made, scale, background)
+    # Letters of less than a few pixels are only dirt.
+    if _LETTERS * scale >= 4.0:
+        upper, lower = 0.5 * _HOLE_EDGE * scale, (_FILM - 0.5 * _HOLE_EDGE) * scale
+        _write(made, number, 0.15, upper, color, scale)
+        _write(made, text, 0.55, upper, color, scale)
+        _write(made, number, 0.15, lower, color, scale)
+        _write(made, number + "A", 0.65, lower, color, scale)
+    return made
+
+
+def filmstrip(
+    images: list[Image],
+    height: int | None = None,
+    number: int | None = 1,
+    color: str = "black",
+    number_color: str = "#ffb000",
+    background: str = "white",
+) -> Raises[Image, ValueError]:
+    """The pictures side by side on a strip of film: of the `color`, with rows of holes above and
+    below in the colour `background`. Each is made `height` pixels high, or as high as the highest
+    of them, and keeps its shape. Above and below each stands its number in `number_color`, counted
+    from `number`, or nothing with None. The mode is that of the first picture.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        shots = [Image.open(f"shot{k}.png") for k in range(1, 5)]
+        filmstrip(shots, 240).save("strip.png")
+    ```
+
+    # Errors
+
+    `ValueError` when there is no picture or one without pixels, `height` is not from 1 to 10000,
+    `number` is below 0 or a colour cannot be read.
+    """
+    if len(images) == 0:
+        raise ValueError("a film strip needs a picture")
+    tallest = 0
+    for image in images:
+        if image.width == 0 or image.height == 0:
+            raise ValueError("a film strip needs pictures with pixels")
+        tallest = max(tallest, image.height)
+    high = tallest if height is None else height
+    if height is not None:
+        check_count("height", high, 1, 10000)
+    first = 0 if number is None else number
+    if first < 0:
+        raise ValueError(f"number must be >= 0, not {first}")
+    # How many pixels a millimetre has.
+    scale = f64(high) / _HIGH
+    gap = max(_pixels(_STEP - _WIDE, scale), 1)
+    widths: list[int] = []
+    whole = 0
+    for image in images:
+        wide = max(int(f64(image.width) * f64(high) / f64(image.height) + 0.5), 1)
+        widths.append(wide)
+        whole += wide + gap
+    mode = solid_mode(images[0])
+    made = Image.new(mode, (whole, max(_pixels(_FILM, scale), high)), color)
+    _punch(made, scale, background)
+    top = (made.height - high) // 2
+    left = gap // 2
+    for k, image in enumerate(images):
+        shown = image.convert(mode)
+        if shown.width != widths[k] or shown.height != high:
+            shown = shown.resize((widths[k], high))
+        made.paste(shown, (left, top))
+        # Letters of less than a few pixels are only dirt.
+        if number is not None and _LETTERS * scale >= 4.0:
+            share = (f64(left) + 0.5 * f64(widths[k])) / f64(whole)
+            for middle in [0.5 * _HOLE_EDGE, _FILM - 0.5 * _HOLE_EDGE]:
+                _write(made, str(first + k), share, middle * scale, number_color, scale)
+        left += widths[k] + gap
+    return made
+
+
+def _punch(film: InOut[Image], scale: f64, background: str) -> Raises[None, ValueError]:
+    """Two rows of holes along a `film` with `scale` pixels a millimetre."""
+    if scale <= 0.0:
+        return
+    # Film is cut anywhere, so the last hole may lie half on it.
+    for k in range(int(f64(film.width) / (_HOLES * scale)) + 1):
+        x = (f64(k) + 0.5) * _HOLES - 0.5 * _HOLE_WIDE
+        for y in [_HOLE_EDGE, _FILM - _HOLE_EDGE - _HOLE_HIGH]:
+            hole = (
+                _pixels(x, scale), _pixels(y, scale),
+                _pixels(x + _HOLE_WIDE, scale) - 1, _pixels(y + _HOLE_HIGH, scale) - 1,
+            )
+            if hole[2] >= hole[0] and hole[3] >= hole[1] and hole[0] < film.width:
+                film.rounded_rectangle(hole, _HOLE_ROUND * scale, fill=background)
+
+
+def _pixels(millimetres: f64, scale: f64) -> int:
+    """The nearest pixel."""
+    return int(millimetres * scale + 0.5)
+
+
+def _write(
+    film: InOut[Image], text: str, share: f64, middle: f64, color: str, scale: f64
+) -> Raises[None, ValueError]:
+    """Writes a line around the row `middle`, with its own middle `share` of the way along."""
+    place = (share * f64(film.width), middle)
+    try:
+        film.text(place, text, color, DefaultFont(_LETTERS * scale), anchor="mm")
+    except OSError as error:
+        raise ValueError(error.strerror)

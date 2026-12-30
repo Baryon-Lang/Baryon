@@ -191,7 +191,7 @@ def _peaks_of(
     groups = label(standing)
     count = groups.max()
     totals = Array.zeros((count, 3), int)
-    tops = Array.zeros(count) - 1.7976931348623157e308
+    tops = Array.fill(count, -1.7976931348623157e308)
     for i in range(rows):
         for j in range(columns):
             if groups[i, j] > 0:

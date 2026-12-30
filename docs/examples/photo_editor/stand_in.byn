@@ -58,7 +58,7 @@ class StandIn(Struct):
         # A group and an adjustment have no pixels, and their effects and settings change instead.
         has_pixels = editor.is_on_mask or editor.layers[editor.chosen].has_pixels()
         size = ((right - left + step - 1) // step, (bottom - top + step - 1) // step)
-        small = before.crop(box).reduce(step) if has_pixels else Image.new("RGBA", (1, 1))
+        small = _smaller(before, box, step) if has_pixels else Image.new("RGBA", (1, 1))
         layers: list[Layer] = []
         for k, layer in enumerate(editor.layers):
             if layer.is_group:
@@ -70,7 +70,7 @@ class StandIn(Struct):
             elif k == editor.chosen and not editor.is_on_mask:
                 made = Layer(small, composite=layer.composite)
             elif layer.visible or k == editor.chosen:
-                made = Layer(layer.image.crop(box).reduce(step), composite=layer.composite)
+                made = Layer(_smaller(layer.image, box, step), composite=layer.composite)
             else:
                 made = Layer(Image.new("RGBA", (1, 1)))
             made.opacity = layer.opacity
@@ -87,7 +87,7 @@ class StandIn(Struct):
                 made.effects[-1].distance /= float(step)
                 match effect.pattern:
                     case Pattern() as pattern:
-                        made.effects[-1].pattern = _smaller(pattern, (left, top), float(step))
+                        made.effects[-1].pattern = _shrunk(pattern, (left, top), float(step))
                     case None:
                         pass
             made.visible = layer.visible
@@ -123,6 +123,15 @@ class StandIn(Struct):
         same = zoom == view.zoom and x == view.x and y == view.y
         return same and place.width == view.place.width and place.height == view.place.height
 
+    def mark(self: InOut[Self], marks: list[tuple[f64, f64, f64, f64, int]]) -> None:
+        """Takes the grid and the guides of the whole picture, as `gui.View.marks` has them."""
+        left, top = self.corner
+        step = float(self.step)
+        self.view.marks = [
+            ((x0 - left) / step, (y0 - top) / step, (x1 - left) / step, (y1 - top) / step, color)
+            for x0, y0, x1, y1, color in marks
+        ]
+
 
 def move_view(ui: InOut[gui.Ui], editor: Editor, view: InOut[gui.View]) -> None:
     """Lets the wheel and the middle button move `view` of the picture of `editor`, though a
@@ -142,7 +151,16 @@ def adjustment_of(layer: Layer) -> Raises[Adjustment, ValueError]:
             return Adjustment.curves([])
 
 
-def _smaller(pattern: Pattern, corner: tuple[int, int], step: f64) -> Pattern:
+def _smaller(
+    image: Image, box: tuple[int, int, int, int], step: int
+) -> Raises[Image, ValueError]:
+    """The part `box` of a layer's `image`, `step` times smaller."""
+    if box == (0, 0, image.width, image.height):
+        return image.reduce(step)  # which spares a copy of it
+    return image.crop(box).reduce(step)
+
+
+def _shrunk(pattern: Pattern, corner: tuple[int, int], step: f64) -> Pattern:
     """`pattern` in a picture that begins at `corner` and has a pixel for `step` of the old ones."""
     made = pattern.copy()
     made.scale = min(max(pattern.scale / step, 0.01), 100.0)

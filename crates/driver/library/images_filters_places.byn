@@ -8,13 +8,14 @@ from images import Image
 from images_blur import motion_blurred, motion_pixel, motion_weights
 from images_checks import check_center, check_finite, check_radius, check_same_size, check_share
 from images_focus import Focus, Shape, focus_shares, seamlessly_blurred, variably_blurred
+from images_gauss import seamless_bytes, seamless_greys, seamless_words
 from images_lens import circle_blurred, lens_blurred, lens_pixel, lens_weights, zoom_blurred
 from images_light import image_of, light_of
 from images_modes import depth_in
 from images_motion import turned, zoomed
+from images_ranks import is_opaque
 from images_solid import solid_mode
-from images_tables import byte_tables
-from images_taps import averaged, is_opaque, taps_of
+from images_taps import Around, averaged_bytes, averaged_floats, averaged_words, taps_of
 from images_whole import closed, is_empty, opened
 
 # The longest line and the largest disc, in pixels, that go by taps. In a sum of more of them the
@@ -44,13 +45,38 @@ def motion_blur(
     check_finite(angle)
     # In a picture shorter than the line, some of the line is outside for every pixel.
     longest = min(_MOST_LENGTH, float(min(image.width, image.height)))
-    if depth_in(solid_mode(image)) == 8 and length <= longest:
-        samples = image.to_array(u8)
-        if is_opaque(samples):
-            taps = taps_of(motion_weights(length, angle))
-            tables = byte_tables()
-            return Image._of(averaged(samples, taps, tables, (length, angle), motion_pixel))
+    if length <= longest:
+        blurred = _averaged(
+            image, motion_weights(length, angle), image.width + image.height, (length, angle),
+            motion_pixel,
+        )
+        if blurred is not None:
+            return blurred
     return closed(image, motion_blurred(opened(image, True, 4), length, angle), True)
+
+
+def _averaged[S](
+    image: Image, weights: Array[f64, 2], loose: int, settings: S,
+    exact: Callable[[Around, S, int, int], tuple[f64, f64, f64, f64]],
+) -> Image | None:
+    """`image` with the light of each pixel replaced by the mean of those around it, by `weights`,
+    where no pixel is clear, not even in part; else None. The other arguments are those of
+    `images_taps`. The place of a tap is rounded with that of the pixel, so for weights that hang on
+    it `loose` is the sum of the picture's sides."""
+    depth, taps = depth_in(solid_mode(image)), taps_of(weights, loose)
+    if depth == 8:
+        bytes = image.to_array(u8)
+        if is_opaque(bytes, u8(255)):
+            return Image._of(averaged_bytes(bytes, taps, settings, exact))
+    elif depth == 16:
+        words = image.to_array(u16)
+        if is_opaque(words, u16(65535)):
+            return Image._of(averaged_words(words, taps, settings, exact))
+    else:
+        floats = image.to_array(f32)
+        if is_opaque(floats, f32(1.0)):
+            return Image._of(averaged_floats(floats, taps, settings, exact))
+    return None
 
 
 def zoom_blur(
@@ -132,11 +158,10 @@ def lens_blur(
     check_finite(high)
     if low >= high:
         raise ValueError("low must be < high")
-    if boost == 0.0 and depth_in(solid_mode(image)) == 8 and radius <= _MOST_RADIUS:
-        samples = image.to_array(u8)
-        if is_opaque(samples):
-            taps = taps_of(lens_weights(radius))
-            return Image._of(averaged(samples, taps, byte_tables(), radius, lens_pixel))
+    if boost == 0.0 and radius <= _MOST_RADIUS:
+        blurred = _averaged(image, lens_weights(radius), 0, radius, lens_pixel)
+        if blurred is not None:
+            return blurred
     return closed(image, lens_blurred(opened(image, True, 4), radius, boost, low, high), True)
 
 
@@ -229,4 +254,11 @@ def tileable_blur(image: Image, radius: f64 = 2.0) -> Raises[Image, ValueError]:
     `ValueError` when `radius` is not from 0 to 1000000.
     """
     check_radius(radius)
-    return image_of(seamlessly_blurred(light_of(image), radius, radius, 0.0), solid_mode(image))
+    mode = solid_mode(image)
+    if mode in ("RGB", "RGBA"):
+        return Image._of(seamless_bytes(image.to_array(u8), radius))
+    if mode in ("L", "LA"):
+        return Image._of(seamless_greys(image.to_array(u8), radius))
+    if mode in ("RGB;16", "RGBA;16"):
+        return Image._of(seamless_words(image.to_array(u16), radius))
+    return image_of(seamlessly_blurred(light_of(image), radius, radius, 0.0), mode)

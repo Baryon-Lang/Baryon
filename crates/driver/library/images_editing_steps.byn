@@ -25,6 +25,7 @@ from images_guides import Guides
 from images_knockout import Knockout
 from images_layered import deepest, shares_of
 from images_tables import byte_tables
+from images_layer_filters import Filtered, LayerFilter, moved_filtered
 from images_texts import Text, around, copied_text, text_name
 
 
@@ -90,12 +91,17 @@ class Step(Struct):
     parts: list[MaskPart] = []  # for `PAINT`, the same of the layer's mask
     mask: Selection | None = None  # for `MASK`, the mask before, and for `CHANNEL` that one
     text: Text | None = None  # for `PAINT` and `MASK`, what the layer said before
+    filtered: list[Filtered] = []  # the layer's filters before, when `ends_filters`
+    ends_filters: int = 0  # 1 when `filtered` is what the layer had instead, one or none, and 0
+    #                        when the step left that alone; a `bool` would take as much room
+    filters: list[LayerFilter] = []  # those before, when only they changed, not what they work on
     held: list[Layer] = []  # for `REMOVE`, the layer itself, for `SIZE` and `DEPTH` all, and for
     #                        `MERGE` those that lay there before
     count: int = 1  # for `MERGE`, how many layers took their place, and for `RAISE`, how many moved
     to: int = 0  # for `RAISE`, where the lowest of them lies now, and for `CHANNEL` its row
     deeper: int = 0  # for `RAISE`, in how many groups more they lie now
-    by: tuple[int, int] = (0, 0)  # for `MERGE` while a group is pulled, how far it went
+    by: tuple[int, int] = (0, 0)  # for `MERGE` while a group is pulled, how far it went, and for
+    #                               `PAINT` the same of what the layer's filters work on
     name: str = ""  # for `NAME`, what the layer was called before, and for `CHANNEL` its name
     effects: list[Effect] = []  # for `EFFECTS`, those before
     starts: list[Start] = []  # for `PAINT` and `MASK`, where the patterns of the layer started
@@ -122,6 +128,7 @@ def turn_back(
                     layers[layer].mask = mask.copy()
                 case None:
                     layers[layer].mask = None
+        _turn_back_filters(layers[layer], step, back)
         back.text = copied_text(layers[layer].text)
         _say(layers[layer], step.text)
         back.starts = starts_of(layers[layer].effects)
@@ -201,6 +208,35 @@ def _turn_back_pixels(
             box = around(box, sides)
         layer.mask = Selection(shares)
     return box
+
+
+def swap_filtered(layer: InOut[Layer], step: InOut[Step]) -> None:
+    """Exchanges the filters of `layer`, with the pixels that they work on, for those in `step`, or
+    puts them back when that was done before."""
+    layer.filtered, step.filtered = step.filtered, layer.filtered
+    step.ends_filters = 1 - step.ends_filters
+
+
+def shift_filtered(layer: InOut[Layer], by: tuple[int, int]) -> None:
+    """Moves what the filters of `layer` work on, if it has any, so far to the right and down."""
+    for k in range(len(layer.filtered)):
+        right, down = layer.filtered[k].at
+        layer.filtered[k].at = (right + by[0], down + by[1])
+
+
+def _turn_back_filters(layer: InOut[Layer], step: InOut[Step], back: InOut[Step]) -> None:
+    """What `turn_back` does to the filters that stay on a `layer`."""
+    if step.ends_filters == 1:
+        swap_filtered(layer, step)
+        while len(step.filtered) > 0:
+            back.filtered.append(step.filtered.pop())
+        back.ends_filters = 1
+    if step.by != (0, 0):
+        back.by = (-step.by[0], -step.by[1])
+        shift_filtered(layer, back.by)
+    if len(step.filters) > 0:
+        back.filters = layer.filtered[0].filters.copy()
+        layer.filtered[0].filters = step.filters.copy()
 
 
 def _say(layer: InOut[Layer], text: Text | None) -> None:
@@ -299,6 +335,7 @@ def plain_layer(
     look = look_of(layer)
     name = layer.name.copy()
     text = copied_text(layer.text)
+    filtered = moved_filtered(layer.filtered, layer.at)
     composite = layer.composite
     effects = moved(layer.effects, layer.at)  # its corner will be that of the picture
     depth = layer.depth
@@ -309,6 +346,7 @@ def plain_layer(
     made.composite = composite
     made.effects = effects
     made.text = text
+    made.filtered = filtered
     made.depth = depth
     show_as(made, look)
     return made

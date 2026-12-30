@@ -15,26 +15,11 @@ Sources: Young and van Vliet, "Recursive implementation of the Gaussian filter" 
 from math import ceil, exp, sqrt
 
 from images_tables import (
-    Tables,
-    byte_tables,
-    from_byte,
-    from_float,
-    from_word,
-    load_byte,
-    load_float,
-    load_word,
-    no_tables,
-    same,
-    same_float,
-    store_byte,
-    store_float,
-    store_word,
-    to_byte,
-    to_float,
-    to_float_light,
-    to_word,
-    unchanged,
-    word_tables,
+    Tables, byte_for_share, byte_share, byte_tables, float_tables_back, from_byte, from_float,
+    from_word, in_singles, load_byte, load_float, load_word, no_tables, same, same_float,
+    store_byte, store_float, store_single_byte, store_single_grey, store_single_word,
+    store_word, to_byte, to_float, to_float_light, to_word, unchanged, word_for_share,
+    word_share, word_tables_for,
 )
 
 # How many pixels wide a strip is. Wider ones no longer fit into the second level of memory.
@@ -74,7 +59,7 @@ def blurred_bytes(samples: Array[u8, 3], across: f64, down: f64, cut: f64) -> Ar
 
 def blurred_words(samples: Array[u16, 3], across: f64, down: f64, cut: f64) -> Array[u16, 3]:
     """The same for 16-bit `samples`."""
-    tables = word_tables()
+    tables = word_tables_for(samples)
     kernels = (_kernel(across, cut), _kernel(down, cut))
     return _blurred(
         samples, kernels, tables, 65535.0, from_word, load_word, store_word, to_word, to_float,
@@ -86,8 +71,8 @@ def blurred_floats(samples: Array[f32, 3], across: f64, down: f64, cut: f64) -> 
     """The same for float `samples`, which are neither rounded nor clipped."""
     kernels = (_kernel(across, cut), _kernel(down, cut))
     return _blurred(
-        samples, kernels, no_tables(), 1.0, from_float, load_float, store_float, to_float,
-        to_float, from_float,
+        samples, kernels, float_tables_back(samples.size), 1.0, from_float, load_float, store_float,
+        to_float, to_float, from_float,
     )
 
 
@@ -108,53 +93,172 @@ def blurred_fine_light(samples: Array[f64, 3], across: f64, down: f64, cut: f64)
     )
 
 
-def joined_with_blur[U: Number, B: Number, R: Number, S](
-    samples: Array[u8, 3], owns: Array[U, 3], deviation: f64, tables: Tables, settings: S,
-    number: Callable[[u8], f64], pack: Callable[[f64], B], unpack: Callable[[B], f64],
-    share: Callable[[U], f64], join: Callable[[f64, f64, U, f64, S], R],
-    cover: Callable[[f64, f64, S], R],
-) -> Array[R, 3]:
-    """The pixels of `owns` joined with those of the 8-bit `samples`, blurred as by
-    `blurred_bytes` with `deviation` both ways, before the light is rounded into samples. It is for
-    filters that set a picture against its blur, of which no array is made for them.
+def seamless_bytes(samples: Array[u8, 3], deviation: f64) -> Array[u8, 3]:
+    """The 8-bit `samples`, in colour, blurred with `deviation` both ways for a picture that will be
+    laid beside itself: past each edge comes the other side of the picture. A light is an `f32`
+    before the blur and after it, as in `images_light`."""
+    return _seamless(
+        samples, deviation, in_singles(byte_tables()), byte_share, load_byte, store_single_byte,
+        byte_for_share,
+    )
 
-    `tables` give the light of `samples`. For each colour `join` takes the light and the alpha of
-    the blur, the number in `owns` and the alpha there, and `settings`. `cover` takes the two alphas
-    and gives the new one. `number` and `share` change an alpha of `samples` and of `owns` into 0 to
-    1. Without an alpha both are 1. `pack` and `unpack` are as in `_blurred`."""
+
+def seamless_greys(samples: Array[u8, 3], deviation: f64) -> Array[u8, 3]:
+    """The same for 8-bit grey `samples`, whose way back is that of `images_light.image_of`."""
+    return _seamless(
+        samples, deviation, in_singles(byte_tables()), byte_share, load_byte, store_single_grey,
+        byte_for_share,
+    )
+
+
+def seamless_words(samples: Array[u16, 3], deviation: f64) -> Array[u16, 3]:
+    """The same for 16-bit `samples`."""
+    return _seamless(
+        samples, deviation, in_singles(word_tables_for(samples)), word_share, load_word,
+        store_single_word, word_for_share,
+    )
+
+
+def joined_with_blur[T: Number, U: Number, B: Number, R: Number, S](
+    samples: Array[T, 3], owns: Array[U, 3], deviation: f64, tables: Tables, settings: S,
+    number: Callable[[T], f64], load: Callable[[T, Tables], f64], pack: Callable[[f64], B],
+    unpack: Callable[[B], f64], share: Callable[[U], f64],
+    join: Callable[[f64, f64, U, f64, S], R], cover: Callable[[f64, f64, S], R], as_opaque: bool,
+) -> Array[R, 3]:
+    """The pixels of `owns` joined with those of `samples`, blurred as by `blurred_bytes` with
+    `deviation` both ways, before the light is rounded into samples. It is for filters that set a
+    picture against its blur, of which no array is made for them.
+
+    `load` gives the light of `samples` from `tables`. For each colour `join` takes the light and
+    the alpha of the blur, the number in `owns` and the alpha there, and `settings`. `cover` takes
+    the two alphas and gives the new one. `number` and `share` change an alpha of `samples` and of
+    `owns` into 0 to 1. Without an alpha both are 1, but with `as_opaque` that of the blur is what
+    rounding leaves of an alpha of 1. `pack` and `unpack` are as in `_blurred`."""
     rows, columns, channels = samples.shape
+    assert owns.shape == samples.shape
     if rows == 0 or columns == 0:
         return Array.zeros((rows, columns, channels), R)
     colors = channels - 1 if channels % 2 == 0 else channels
     kernel = _kernel(deviation, 0.0)
     reach = kernel.reach
-    bands = _across(samples, kernel, tables, 1.0, number, load_byte, pack)
+    evens = _evens((rows, columns), kernel, as_opaque and colors == channels)
+    bands = _across(samples, kernel, tables, 1.0, number, load, pack)
     strips = Array.zeros(((columns + _WIDTH - 1) // _WIDTH, rows, _WIDTH * channels), R)
     for strip in prange(strips.shape[0]):
         first = strip * _WIDTH
-        line = _down(bands, kernel, first, (rows, columns, channels), unpack)
+        line = _down(bands, kernel, first, (rows, columns, channels), unpack, evens)
         count = min(_WIDTH, columns - first)
         # As in `_blurred`, a loop of its own for pictures without an alpha.
-        for row in range(rows if colors == channels else 0):
-            for column in range(count):
-                for channel in range(channels):
-                    place = column * channels + channel
-                    own = owns[row, first + column, channel]
-                    strips[strip, row, place] = join(
-                        line[reach + row, place], 1.0, own, 1.0, settings
-                    )
-        for row in range(rows if colors < channels else 0):
-            for column in range(count):
-                place = column * channels
-                alpha = line[reach + row, place + colors]
-                own_alpha = share(owns[row, first + column, colors])
-                for channel in range(colors):
-                    light = line[reach + row, place + channel] / alpha if alpha > 0.0 else 0.0
-                    own = owns[row, first + column, channel]
-                    strips[strip, row, place + channel] = join(
-                        light, alpha, own, own_alpha, settings
-                    )
-                strips[strip, row, place + colors] = cover(alpha, own_alpha, settings)
+        with unsafe:  # `line` has `rows` and `reach` more at either end
+            for row in range(rows if colors == channels else 0):
+                for column in range(count):
+                    even = 1.0
+                    if evens.size > 0:
+                        even = line.unchecked[reach + row, count * channels + column]
+                    for channel in range(channels):
+                        place = column * channels + channel
+                        light = line.unchecked[reach + row, place] / even
+                        own = owns.unchecked[row, first + column, channel]
+                        strips.unchecked[strip, row, place] = join(light, even, own, 1.0, settings)
+            for row in range(rows if colors < channels else 0):
+                for column in range(count):
+                    place = column * channels
+                    alpha = line.unchecked[reach + row, place + colors]
+                    own_alpha = share(owns.unchecked[row, first + column, colors])
+                    for channel in range(colors):
+                        light = line.unchecked[reach + row, place + channel]
+                        light = light / alpha if alpha > 0.0 else 0.0
+                        own = owns.unchecked[row, first + column, channel]
+                        strips.unchecked[strip, row, place + channel] = join(
+                            light, alpha, own, own_alpha, settings
+                        )
+                    strips.unchecked[strip, row, place + colors] = cover(alpha, own_alpha, settings)
+    return _laid_out(strips, columns, channels)
+
+
+def difference_of_bytes(samples: Array[u8, 3], narrow: f64, wide: f64) -> Array[u8, 3]:
+    """`samples` blurred as by `blurred_bytes` with the deviation `narrow` both ways, less the same
+    with `wide`, as light and before it is rounded into samples. The alpha is that of the first."""
+    return _difference(
+        samples, narrow, wide, byte_tables(), 255.0, from_byte, load_byte, store_byte, to_byte
+    )
+
+
+def difference_of_words(samples: Array[u16, 3], narrow: f64, wide: f64) -> Array[u16, 3]:
+    """The same for 16-bit `samples`."""
+    return _difference(
+        samples, narrow, wide, word_tables_for(samples), 65535.0, from_word, load_word, store_word,
+        to_word,
+    )
+
+
+def difference_of_floats(samples: Array[f32, 3], narrow: f64, wide: f64) -> Array[f32, 3]:
+    """The same for float `samples`, which are neither rounded nor clipped."""
+    return _difference(
+        samples, narrow, wide, float_tables_back(samples.size), 1.0, from_float, load_float,
+        store_float, to_float,
+    )
+
+
+def _difference[T: Number](
+    samples: Array[T, 3], narrow: f64, wide: f64, tables: Tables, white: f64,
+    number: Callable[[T], f64], load: Callable[[T, Tables], f64],
+    store: Callable[[f64, Tables], T], nearest: Callable[[f64], T],
+) -> Array[T, 3]:
+    """The difference of two blurs for any number type. The arguments are as in `_blurred`. Neither
+    blur is written down as a picture: the two meet in the strips."""
+    rows, columns, channels = samples.shape
+    if rows == 0 or columns == 0:
+        return samples.copy()
+    colors = channels - 1 if channels % 2 == 0 else channels
+    first, second = _kernel(narrow, 0.0), _kernel(wide, 0.0)
+    evens = _evens((rows, columns), first, colors == channels)
+    others = _evens((rows, columns), second, colors == channels)
+    kept = Array.zeros(((rows + _WIDTH - 1) // _WIDTH, columns, _WIDTH * channels), f64)
+    less = Array.zeros(kept.shape, f64)
+    for band in prange(kept.shape[0]):
+        # The light is worked out once, as for floats it is most of the time.
+        line = _lit(samples, band, first.reach, tables, white, number, load)
+        wider = Array.zeros((columns + 2 * second.reach, line.shape[1]), f64)
+        with unsafe:  # both have `columns` and their reach at either end
+            for column in range(columns):
+                for place in range(line.shape[1]):
+                    light = line.unchecked[first.reach + column, place]
+                    wider.unchecked[second.reach + column, place] = light
+        _pass(line, first)
+        _pass(wider, second)
+        with unsafe:  # as above
+            for column in range(columns):
+                for place in range(line.shape[1]):
+                    light = line.unchecked[first.reach + column, place]
+                    kept.unchecked[band, column, place] = light
+                    light = wider.unchecked[second.reach + column, place]
+                    less.unchecked[band, column, place] = light
+    strips = Array.zeros(((columns + _WIDTH - 1) // _WIDTH, rows, _WIDTH * channels), T)
+    for strip in prange(strips.shape[0]):
+        left = strip * _WIDTH
+        count = min(_WIDTH, columns - left)
+        near = _down(kept, first, left, (rows, columns, channels), unchanged, evens)
+        far = _down(less, second, left, (rows, columns, channels), unchanged, others)
+        with unsafe:  # `near` and `far` have `rows` and their reach at either end
+            for row in range(rows):
+                i, j = first.reach + row, second.reach + row
+                for column in range(count):
+                    place = column * channels
+                    alpha, other = 1.0, 1.0
+                    if colors < channels:
+                        alpha = near.unchecked[i, place + colors]
+                        other = far.unchecked[j, place + colors]
+                        strips.unchecked[strip, row, place + colors] = nearest(white * alpha)
+                    else:
+                        if evens.size > 0:
+                            alpha = near.unchecked[i, count * channels + column]
+                        if others.size > 0:
+                            other = far.unchecked[j, count * channels + column]
+                    for channel in range(colors):
+                        light = near.unchecked[i, place + channel] / alpha if alpha > 0.0 else 0.0
+                        light -= far.unchecked[j, place + channel] / other if other > 0.0 else 0.0
+                        strips.unchecked[strip, row, place + channel] = store(light, tables)
     return _laid_out(strips, columns, channels)
 
 
@@ -173,24 +277,59 @@ def _blurred[T: Number, B: Number](
     colors = channels - 1 if channels % 2 == 0 else channels
     bands = _across(samples, kernels[0], tables, white, number, load, pack)
     strips = Array.zeros(((columns + _WIDTH - 1) // _WIDTH, rows, _WIDTH * channels), T)
-    reach = kernels[1].reach
+    reach, none = kernels[1].reach, Array.zeros(0, f64)
     for strip in prange(strips.shape[0]):
         first = strip * _WIDTH
         count = min(_WIDTH, columns - first)
-        line = _down(bands, kernels[1], first, (rows, columns, channels), unpack)
+        line = _down(bands, kernels[1], first, (rows, columns, channels), unpack, none)
         # Without an alpha all numbers of a row are treated alike, in one loop, which is faster.
-        for row in range(rows if colors == channels else 0):
-            for place in range(count * channels):
-                strips[strip, row, place] = store(line[reach + row, place], tables)
-        for row in range(rows if colors < channels else 0):
-            for column in range(count):
-                place = column * channels
-                alpha = line[reach + row, place + colors]
-                for channel in range(colors):
-                    value = line[reach + row, place + channel] / alpha if alpha > 0.0 else 0.0
-                    strips[strip, row, place + channel] = store(value, tables)
-                strips[strip, row, place + colors] = nearest(alpha * white)
+        with unsafe:  # `line` has `rows` and `reach` more at either end
+            for row in range(rows if colors == channels else 0):
+                for place in range(count * channels):
+                    strips.unchecked[strip, row, place] = store(
+                        line.unchecked[reach + row, place], tables
+                    )
+            for row in range(rows if colors < channels else 0):
+                for column in range(count):
+                    place = column * channels
+                    alpha = line.unchecked[reach + row, place + colors]
+                    for channel in range(colors):
+                        value = line.unchecked[reach + row, place + channel]
+                        value = value / alpha if alpha > 0.0 else 0.0
+                        strips.unchecked[strip, row, place + channel] = store(value, tables)
+                    strips.unchecked[strip, row, place + colors] = nearest(alpha * white)
     return _laid_out(strips, columns, channels)
+
+
+def _seamless[T: Number](
+    samples: Array[T, 3], deviation: f64, tables: Tables, number: Callable[[T], f64],
+    load: Callable[[T, Tables], f64], store: Callable[[f64, Tables], T],
+    nearest: Callable[[f64], T],
+) -> Array[T, 3]:
+    """The blur of a tile for any number type: that of the picture with six deviations more on every
+    side, taken from the side across, and those cut off again."""
+    rows, columns, channels = samples.shape
+    if rows == 0 or columns == 0:
+        return samples.copy()
+    more = int(ceil(6.0 * deviation))
+    wide = Array.zeros((rows + 2 * more, columns + 2 * more, channels), T)
+    for row in prange(rows + 2 * more):
+        source, start = (row - more) % rows, 0
+        # A run at a time, up to the right edge of the picture.
+        while start < columns + 2 * more:
+            first = (start - more) % columns
+            count = min(columns - first, columns + 2 * more - start)
+            with unsafe:  # a run ends at an edge of either picture
+                for column in range(count):
+                    for channel in range(channels):
+                        sample = samples.unchecked[source, first + column, channel]
+                        wide.unchecked[row, start + column, channel] = sample
+            start += count
+    kernels = (_kernel(deviation, 0.0), _kernel(deviation, 0.0))
+    blurred = _blurred(
+        wide, kernels, tables, 1.0, number, load, store, nearest, to_float, from_float
+    )
+    return blurred[more : more + rows, more : more + columns, :].copy()
 
 
 def _across[T: Number, B: Number](
@@ -200,49 +339,83 @@ def _across[T: Number, B: Number](
     """The light of `samples`, times its alpha, blurred along the rows: in bands of some rows each,
     in which all numbers of a column lie together."""
     rows, columns, channels = samples.shape
-    colors = channels - 1 if channels % 2 == 0 else channels
     bands = Array.zeros(((rows + _WIDTH - 1) // _WIDTH, columns, _WIDTH * channels), B)
-    reach = kernel.reach
     for band in prange(bands.shape[0]):
-        first = band * _WIDTH
-        count = min(_WIDTH, rows - first)
-        line = Array.zeros((columns + 2 * reach, count * channels), f64)
+        line = _lit(samples, band, kernel.reach, tables, white, number, load)
+        _pass(line, kernel)
+        with unsafe:  # `line` has `columns` and the reach at either end
+            for column in range(columns):
+                for place in range(line.shape[1]):
+                    bands.unchecked[band, column, place] = pack(
+                        line.unchecked[kernel.reach + column, place]
+                    )
+    return bands
+
+
+def _lit[T: Number](
+    samples: Array[T, 3], band: int, reach: int, tables: Tables, white: f64,
+    number: Callable[[T], f64], load: Callable[[T, Tables], f64],
+) -> Array[f64, 2]:
+    """The light of the rows of a band, times the alpha, as `_pass` takes it: columns, with `reach`
+    more at either end, by all numbers of a column."""
+    rows, columns, channels = samples.shape
+    colors, first = channels - 1 if channels % 2 == 0 else channels, band * _WIDTH
+    count = min(_WIDTH, rows - first)
+    line = Array.zeros((columns + 2 * reach, count * channels), f64)
+    with unsafe:  # `count` rows are left from `first` on
         for row in range(count):
             for column in range(columns):
                 place = row * channels
                 alpha = 1.0
                 if colors < channels:
-                    alpha = number(samples[first + row, column, colors]) / white
-                    line[reach + column, place + colors] = alpha
+                    alpha = number(samples.unchecked[first + row, column, colors]) / white
+                    line.unchecked[reach + column, place + colors] = alpha
                 for channel in range(colors):
-                    value = load(samples[first + row, column, channel], tables)
-                    line[reach + column, place + channel] = value * alpha
-        _pass(line, kernel)
-        for column in range(columns):
-            for place in range(count * channels):
-                bands[band, column, place] = pack(line[reach + column, place])
-    return bands
+                    value = load(samples.unchecked[first + row, column, channel], tables)
+                    line.unchecked[reach + column, place + channel] = value * alpha
+    return line
 
 
 def _down[B: Number](
     bands: Array[B, 3], kernel: _Kernel, first: int, shape: tuple[int, int, int],
-    unpack: Callable[[B], f64],
+    unpack: Callable[[B], f64], evens: Array[f64, 1],
 ) -> Array[f64, 2]:
     """The strip of `bands` whose first column is `first`, blurred down the columns: rows, with
-    `kernel.reach` more at either end, by the numbers of one row. `shape` is that of the picture."""
+    `kernel.reach` more at either end, by the numbers of one row. `shape` is that of the picture.
+    With `evens`, those of `_evens`, the alpha of each column follows in the row."""
     rows, columns, channels = shape
     count, reach = min(_WIDTH, columns - first), kernel.reach
-    line = Array.zeros((rows + 2 * reach, count * channels), f64)
-    # Band by band, since what a strip needs of one band lies together in it.
-    for band in range(bands.shape[0]):
-        for row in range(min(_WIDTH, rows - band * _WIDTH)):
-            place = reach + band * _WIDTH + row
+    more = count if evens.size > 0 else 0
+    line = Array.zeros((rows + 2 * reach, count * channels + more), f64)
+    with unsafe:  # a strip has `count` columns from `first` on, and `line` a place for each row
+        for row in range(rows if more > 0 else 0):
             for column in range(count):
-                for channel in range(channels):
-                    light = bands[band, first + column, row * channels + channel]
-                    line[place, column * channels + channel] = unpack(light)
+                even = evens.unchecked[first + column]
+                line.unchecked[reach + row, count * channels + column] = even
+        # Band by band, since what a strip needs of one band lies together in it.
+        for band in range(bands.shape[0]):
+            for row in range(min(_WIDTH, rows - band * _WIDTH)):
+                place = reach + band * _WIDTH + row
+                for column in range(count):
+                    for channel in range(channels):
+                        light = bands.unchecked[band, first + column, row * channels + channel]
+                        line.unchecked[place, column * channels + channel] = unpack(light)
     _pass(line, kernel)
     return line
+
+
+def _evens(shape: tuple[int, int], kernel: _Kernel, is_wanted: bool) -> Array[f64, 1]:
+    """What an alpha of 1 everywhere is in each column of a picture of `shape`, rows and columns,
+    once it is blurred along the rows by `kernel`. That need not be 1, as each step rounds. It is
+    empty if it is not wanted, or if this and the blur down the columns leave 1 everywhere."""
+    down = Array.fill((shape[0] + 2 * kernel.reach, 1), 1.0)
+    along = Array.fill((shape[1] + 2 * kernel.reach, 1), 1.0)
+    if is_wanted:
+        _pass(down, kernel)
+        _pass(along, kernel)
+    if down.min() == 1.0 == down.max() and along.min() == 1.0 == along.max():
+        return Array.zeros(0, f64)
+    return along[kernel.reach : kernel.reach + shape[1], 0].copy()
 
 
 def _laid_out[T: Number](strips: Array[T, 3], columns: int, channels: int) -> Array[T, 3]:
@@ -250,10 +423,11 @@ def _laid_out[T: Number](strips: Array[T, 3], columns: int, channels: int) -> Ar
     rows = strips.shape[1]
     out = Array.zeros((rows, columns * channels), T)
     for row in prange(rows):
-        for strip in range(strips.shape[0]):
-            first = strip * _WIDTH * channels
-            for place in range(min(_WIDTH * channels, columns * channels - first)):
-                out[row, first + place] = strips[strip, row, place]
+        with unsafe:  # the strips together are as wide as `out`, or wider
+            for strip in range(strips.shape[0]):
+                first = strip * _WIDTH * channels
+                for place in range(min(_WIDTH * channels, columns * channels - first)):
+                    out.unchecked[row, first + place] = strips.unchecked[strip, row, place]
     return out.reshape((rows, columns, channels)).copy()
 
 
@@ -264,24 +438,28 @@ def _pass(line: InOut[Array[f64, 2]], kernel: _Kernel) -> None:
     length = line.shape[0] - 2 * reach
     if reach == 0:
         return
-    for i in range(reach):
-        for j in range(line.shape[1]):
-            line[i, j] = line[reach, j]
-            line[reach + length + i, j] = line[reach + length - 1, j]
+    with unsafe:  # `line` has `length` places, 1 or more, between `reach` at either end
+        for i in range(reach):
+            for j in range(line.shape[1]):
+                line.unchecked[i, j] = line.unchecked[reach, j]
+                line.unchecked[reach + length + i, j] = line.unchecked[reach + length - 1, j]
     if len(kernel.weights) == 0:
         _recur(line, kernel)
         return
     out = Array.zeros((length, line.shape[1]), f64)
-    for i in range(length):
-        for j in range(line.shape[1]):
-            out[i, j] = kernel.weights[0] * line[i + reach, j]
-        for k in range(1, reach + 1):
-            weight = kernel.weights[k]
+    with unsafe:  # as above, with `reach` weights beside the first
+        for i in range(length):
             for j in range(line.shape[1]):
-                out[i, j] += weight * (line[i + reach - k, j] + line[i + reach + k, j])
-    for i in range(length):
-        for j in range(line.shape[1]):
-            line[reach + i, j] = out[i, j]
+                out.unchecked[i, j] = kernel.weights.unchecked[0] * line.unchecked[i + reach, j]
+            for k in range(1, reach + 1):
+                weight = kernel.weights.unchecked[k]
+                for j in range(line.shape[1]):
+                    out.unchecked[i, j] += weight * (
+                        line.unchecked[i + reach - k, j] + line.unchecked[i + reach + k, j]
+                    )
+        for i in range(length):
+            for j in range(line.shape[1]):
+                line.unchecked[reach + i, j] = out.unchecked[i, j]
 
 
 def _recur(line: InOut[Array[f64, 2]], kernel: _Kernel) -> None:
@@ -291,22 +469,27 @@ def _recur(line: InOut[Array[f64, 2]], kernel: _Kernel) -> None:
     second, third = kernel.shares[2], kernel.shares[3]
     end = line.shape[0] - 3
     edges = line[end, :].copy()
-    for i in range(3, end):
+    with unsafe:  # three places are free at either end
+        for i in range(3, end):
+            for j in range(line.shape[1]):
+                near = fresh * line.unchecked[i, j] + first * line.unchecked[i - 1, j]
+                near = near + second * line.unchecked[i - 2, j]
+                line.unchecked[i, j] = near + third * line.unchecked[i - 3, j]
+        # The forward pass would go on past the edge and settle at the edge's value. What the
+        # backward pass has made of that when it comes in depends on how far it still was from it.
         for j in range(line.shape[1]):
-            near = fresh * line[i, j] + first * line[i - 1, j]
-            line[i, j] = near + second * line[i - 2, j] + third * line[i - 3, j]
-    # The forward pass would go on past the edge and settle at the edge's value. What the backward
-    # pass has made of that when it comes in depends on how far it still was from it.
-    for j in range(line.shape[1]):
-        a, b = line[end - 1, j] - edges[j], line[end - 2, j] - edges[j]
-        c = line[end - 3, j] - edges[j]
-        for i in range(3):
-            share = kernel.carried[i, 0] * a + kernel.carried[i, 1] * b + kernel.carried[i, 2] * c
-            line[end + i, j] = edges[j] + share
-    for i in range(end - 1, 2, -1):
-        for j in range(line.shape[1]):
-            near = fresh * line[i, j] + first * line[i + 1, j]
-            line[i, j] = near + second * line[i + 2, j] + third * line[i + 3, j]
+            edge = edges.unchecked[j]
+            a, b = line.unchecked[end - 1, j] - edge, line.unchecked[end - 2, j] - edge
+            c = line.unchecked[end - 3, j] - edge
+            for i in range(3):
+                share = kernel.carried.unchecked[i, 0] * a + kernel.carried.unchecked[i, 1] * b
+                share = share + kernel.carried.unchecked[i, 2] * c
+                line.unchecked[end + i, j] = edge + share
+        for i in range(end - 1, 2, -1):
+            for j in range(line.shape[1]):
+                near = fresh * line.unchecked[i, j] + first * line.unchecked[i + 1, j]
+                near = near + second * line.unchecked[i + 2, j]
+                line.unchecked[i, j] = near + third * line.unchecked[i + 3, j]
 
 
 def _kernel(deviation: f64, cut: f64) -> _Kernel:

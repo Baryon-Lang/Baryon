@@ -8,6 +8,9 @@ A writer is chosen by the extension. Each format's own files know nothing of the
 
 from os import ErrorKind
 
+from exr_parts import exr_parts, is_exr
+from exr_read import exr_picture
+from exr_write import exr_of_picture
 from gif_read import gif_parts, is_gif, read_gif, read_gif_frames
 from images_classic import classic_file, classic_format, classic_in, classic_name
 from images_endings import written_as
@@ -80,6 +83,8 @@ def samples_in(
         _check_page(page, len(frames.parts))
         colors = read_webp(data, frames, page, max_pixels)
         return _turned(of_bytes(colors), _exif_turn(data) if upright else 1)
+    if is_exr(data):
+        return of_floats(exr_picture(data, page, max_pixels))
     classic = classic_in(data, max_pixels)
     if classic is None:
         raise _bad_file("cannot identify image file")
@@ -107,7 +112,12 @@ def all_samples_in(
             found.append(_turned(of_bytes(frame.copy()), turn))
         return found
     left = max_pixels
-    for page in range(len(tiff_pages(data)) if is_tiff(data) else 1):
+    pages = 1
+    if is_tiff(data):
+        pages = len(tiff_pages(data))
+    elif is_exr(data):
+        pages = len(exr_parts(data))
+    for page in range(pages):
         held = samples_in(data, upright, left, page)
         left -= pixels_of(held)
         found.append(held)
@@ -124,6 +134,8 @@ def format_in(data: Array[u8, 1]) -> str:
         return "GIF"
     if is_webp(data):
         return "WEBP"
+    if is_exr(data):
+        return "EXR"
     return "JPEG" if is_jpeg(data) else classic_name(data)
 
 
@@ -225,7 +237,9 @@ def file_of(
                     lossless,
                 )
                 return with_profile(plain, extension, kept)
-    known = extension in [".png", ".jpg", ".jpeg", ".jpe", ".jfif", ".tif", ".tiff", ".webp"]
+    known = extension in [
+        ".png", ".jpg", ".jpeg", ".jpe", ".jfif", ".tif", ".tiff", ".webp", ".exr"
+    ]
     if classic == "" and not known:
         raise ValueError("unknown file extension: " + extension)
     if compress_level < 0 or compress_level > 9:
@@ -262,10 +276,16 @@ def file_of(
             raise _wrong_mode(depth, channels, "WebP", mode_name(8, channels))
         written_as(".webp")
         return write_webp(bytes, quality, lossless)
-    if depth == 32 and not is_tiff_name:
+    if extension == ".exr" and depth != 32:
+        problem = f"cannot write mode {mode_name(depth, channels)} as OpenEXR, which holds light"
+        raise _bad_file(problem + ": change it first, `to_light(image)` of `images.exr`")
+    if depth == 32 and not is_tiff_name and extension != ".exr":
         raise _wrong_mode(depth, channels, "PNG", mode_name(16, channels))
     if height == 0 or width == 0:
         raise ValueError("cannot write empty image")
+    if extension == ".exr":
+        written_as(".exr")
+        return exr_of_picture(floats, compress_level)
     if is_jpeg_name:
         written_as(".jpg .jpeg .jpe .jfif")
         return write_jpeg(bytes, quality, True)

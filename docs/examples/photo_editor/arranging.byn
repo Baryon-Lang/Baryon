@@ -5,6 +5,7 @@ picture.
 from images import Transpose
 from images.editing import Editor
 from images.selections import Selection
+from staying import merge
 
 
 def edit_names(editor: Editor) -> list[str]:
@@ -22,6 +23,7 @@ def layer_names(is_adjustment: bool) -> list[str]:
         "New", "Copy", "Delete", "Raise", "Lower", "Add mask", "Apply mask", "Delete mask",
         "Select by mask", "Scale and turn", "Merge down", "Flatten", "Group", "Ungroup",
         "Merge group", "Settings" if is_adjustment else "Effects",
+        "Cage", "Filters", "Merge filters",
     ]
 
 
@@ -64,6 +66,8 @@ def arrange(editor: InOut[Editor], deed: int) -> Raises[None, ValueError]:
         editor.remove_group()
     elif deed == 14:
         editor.merge_group()
+    elif deed == 18:
+        merge(editor)
 
 
 def reshape(editor: InOut[Editor], deed: int) -> Raises[None, ValueError]:

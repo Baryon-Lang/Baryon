@@ -103,6 +103,34 @@ pub(super) const EDITOR: &[(&str, &str)] = &[
         "counting.byn",
         include_str!("../../../../docs/examples/photo_editor/counting.byn"),
     ),
+    (
+        "making.byn",
+        include_str!("../../../../docs/examples/photo_editor/making.byn"),
+    ),
+    (
+        "trial.byn",
+        include_str!("../../../../docs/examples/photo_editor/trial.byn"),
+    ),
+    (
+        "cage.byn",
+        include_str!("../../../../docs/examples/photo_editor/cage.byn"),
+    ),
+    (
+        "pulling.byn",
+        include_str!("../../../../docs/examples/photo_editor/pulling.byn"),
+    ),
+    (
+        "staying.byn",
+        include_str!("../../../../docs/examples/photo_editor/staying.byn"),
+    ),
+    (
+        "gimps.byn",
+        include_str!("../../../../docs/examples/photo_editor/gimps.byn"),
+    ),
+    (
+        "captions.byn",
+        include_str!("../../../../docs/examples/photo_editor/captions.byn"),
+    ),
 ];
 
 /// A stroke that something interrupts: the keyboard, a new size, another window or a dialog. The
@@ -315,9 +343,10 @@ fn the_example_photo_editor_changes_what_is_selected() -> io::Result<()> {
             [sky, sky, yellow],
         ),
         ("key ctrl+z", [yellow, sky, yellow]),
-        // The ninth filter turns the colours of what is selected into their negatives.
+        // Negative, among the colours, turns the colours of what is selected into their negatives.
         (
-            "mousemove 293 22 click 1 mousemove 293 241 click 1",
+            "mousemove 293 22 click 1 mousemove 293 49 click 1 mousemove 150 58 click 1 \
+             mousemove 150 253 click 1 key Return",
             [[0, 47, 159], sky, yellow],
         ),
         ("key ctrl+z", [yellow, sky, yellow]),

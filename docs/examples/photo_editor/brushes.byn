@@ -1,6 +1,6 @@
-"""The brushes of the photo editor: round, square and diamond tips, and brushes from the files of
-GIMP, `.gbr` and `.gih`, whose marks are pictures. The outline of the brush follows the mouse.
-The pen of a drawing tablet makes narrower marks the lighter it is pressed.
+"""The brushes of the photo editor: round, square and diamond tips, the nib of a pen, and brushes
+from the files of GIMP, `.gbr` and `.gih`, whose marks are pictures. The outline of the brush
+follows the mouse. The pen of a drawing tablet makes narrower marks the lighter it is pressed.
 """
 
 import math
@@ -10,8 +10,15 @@ from images.brushes import Brush, Dynamic, Input, Setting, Stamp, Tip, Touch
 from images.editing import Editor
 from images.resources import load_brush
 
+# How many tips there are, before the brushes from files: three shapes and the nib of a pen.
+_TIPS: Final = 4
+
 # The last line of the list, which is no brush.
 _OPEN: Final = "Open a brush file..."
+
+# The height of the nib over its width, and how far it is turned.
+_FLAT: Final = 0.3
+_SLANT: Final = -0.25 * math.pi
 
 # The largest radius on the slider, and on the longer one that the key "]" brings.
 _USUAL: Final = 60.0
@@ -21,7 +28,7 @@ _MOST: Final = 500.0
 class Brushes(Struct):
     """The brush, and the others in the list."""
 
-    names: list[str]  # as the list shows them: three tips, the files, and the line that opens one
+    names: list[str]  # as the list shows them: the tips, the files, and the line that opens one
     stamps: list[Stamp]  # the files
     row: int  # which of `names` it is
     radius: f64  # half its width, in pixels of the picture
@@ -34,13 +41,23 @@ class Brushes(Struct):
 
     def first() -> Brushes:
         """A round brush with a hard edge."""
-        names = ["Round", "Square", "Diamond", _OPEN]
+        names = ["Round", "Square", "Diamond", "Nib", _OPEN]
         still = Touch(0.0, 0.0)
         return Brushes(names, [], 0, 8.0, 0.0, _USUAL, (-1.0, -1.0), still, still, [])
 
-    def plain(self) -> Brush:
-        """A round brush of this size, for Retouch."""
-        return Brush(2.0 * self.radius, hardness=1.0 - 0.01 * self.soft)
+    def tip(self) -> Raises[Brush, ValueError]:
+        """The tip that is chosen, in this size. Retouch takes it too, and a round one in place of a
+        brush from a file. The nib is flat, and thinner the faster the hand is."""
+        brush = Brush(2.0 * self.radius, hardness=1.0 - 0.01 * self.soft)
+        if self.row < 3:
+            brush.tip = Tip(self.row)
+        elif self.row < _TIPS:
+            brush.aspect = _FLAT
+            brush.angle = math.degrees(_SLANT)
+            brush.dynamics = [
+                Dynamic(Input.VELOCITY, Setting.SIZE, 2000.0, [(0.0, 1.0), (1.0, 0.4)])
+            ]
+        return brush
 
     def begin(self: InOut[Self], event: gui.Event) -> None:
         """The button goes down, or the pen."""
@@ -67,14 +84,15 @@ class Brushes(Struct):
         pen = Touch(end[0], end[1], self.now.pressure, self.now.tilt, self.now.time)
         last = Touch(start[0], start[1], self.held.pressure, self.held.tilt, self.held.time)
         self.held = self.now
-        if self.row < 3:
-            brush = self.plain()
-            brush.tip = Tip(self.row)
-            brush.dynamics = self.dynamics.copy()
+        if self.row < _TIPS:
+            brush = self.tip()
+            for dynamic in self.dynamics:
+                brush.dynamics.append(dynamic.copy())
             return editor.paint(last, pen, brush, ink)
-        self.stamps[self.row - 3].size = 2.0 * self.radius
-        self.stamps[self.row - 3].dynamics = self.dynamics.copy()
-        return editor.paint(last, pen, self.stamps[self.row - 3], ink)
+        stamp = self.row - _TIPS
+        self.stamps[stamp].size = 2.0 * self.radius
+        self.stamps[stamp].dynamics = self.dynamics.copy()
+        return editor.paint(last, pen, self.stamps[stamp], ink)
 
     def panel(self: InOut[Self], ui: InOut[gui.Ui], is_plain: bool) -> None:
         """Shows how large the brush is, and how soft, which holds for a tip alone."""
@@ -82,7 +100,7 @@ class Brushes(Struct):
             self._hear(event, ui.is_typing())
         self.radius = ui.slider("Brush", self.radius, 1.0, self.most)
         soft = ui.slider("Soft", self.soft, 0.0, 100.0)
-        if is_plain or self.row < 3:
+        if is_plain or self.row < _TIPS:
             self.soft = soft
 
     def _hear(self: InOut[Self], event: gui.Event, is_typing: bool) -> None:
@@ -100,33 +118,38 @@ class Brushes(Struct):
                 return
             self.most = _MOST if self.radius > _USUAL else _USUAL
 
-    def lines(self, view: gui.View, is_plain: bool) -> list[tuple[f64, f64, f64, f64]]:
+    def lines(self, view: gui.View, is_round: bool) -> list[tuple[f64, f64, f64, f64]]:
         """The outline of the brush at the mouse, for `gui.View.lines`; of a brush from a file the
-        frame round its marks. One too small to see into has none."""
+        frame round its marks. One too small to see into has none. It `is_round` for a tool that
+        takes no other shape."""
         x, y = self.mouse
         if not view.place.holds(x, y) or self.radius * view.zoom < 4.0:
             return []
         across, down = self.radius, self.radius
         corners = min(max(int(self.radius * view.zoom), 12), 64)
-        turn = 0.0
-        if not is_plain and self.row > 0:
+        turn = 0.0  # to the first corner
+        slant = 0.0  # of the whole shape
+        if not is_round and self.row == 3:
+            down *= _FLAT
+            slant = _SLANT
+        elif not is_round and self.row > 0:
             corners = 4
             if self.row != 2:
                 turn = 0.25 * math.pi
                 across, down = across * math.sqrt(2.0), down * math.sqrt(2.0)
-            if self.row > 2:
-                stamp = self.row - 3
-                width, height = self.stamps[stamp].pictures[0].size
+            if self.row >= _TIPS:
+                width, height = self.stamps[self.row - _TIPS].pictures[0].size
                 down *= float(height) / float(width)
         column, row = view.column(x), view.row(y)
-        made: list[tuple[f64, f64, f64, f64]] = []
-        last = (column + across * math.cos(turn), row + down * math.sin(turn))
-        for k in range(1, corners + 1):
+        places: list[tuple[f64, f64]] = []
+        for k in range(corners + 1):
             angle = turn + 2.0 * math.pi * float(k) / float(corners)
-            now = (column + across * math.cos(angle), row + down * math.sin(angle))
-            made.append((last[0], last[1], now[0], now[1]))
-            last = now
-        return made
+            right, low = across * math.cos(angle), down * math.sin(angle)
+            places.append((
+                column + right * math.cos(slant) - low * math.sin(slant),
+                row + right * math.sin(slant) + low * math.cos(slant),
+            ))
+        return [(a[0], a[1], b[0], b[1]) for a, b in zip(places, places[1:])]
 
     def choose(self: InOut[Self], ui: InOut[gui.Ui]) -> Raises[str | None, ValueError]:
         """Shows which brush it is, and opens a file when the person asks for one. Gives what they

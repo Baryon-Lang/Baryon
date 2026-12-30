@@ -9,16 +9,39 @@ from images import Image
 from images_blur import Border
 from images_checks import check_count, check_finite, check_radius, check_share
 from images_edges import (
-    Edge, edges, gaussian_difference, gradient, high_passed, laplace_lines, sobel as slopes
+    Edge, edges, high_passed, sobel as slopes
 )
+from images_gauss import difference_of_bytes, difference_of_floats, difference_of_words
 from images_maps import Metric, distance_map as distances_in, normal_map as normals_of
-from images_maps import spread_by_one
+from images_maps import is_quick, normals_in_samples, spread_by_one, spread_bytes_by_one
 from images_modes import channels_in, depth_in, mode_name
+from images_outlines import (
+    MOST_EDGE, edges_of_bytes, edges_of_words, gradient_of_samples, laplace_of_samples,
+    sobel_of_samples
+)
+from images_outlines_floats import edges_of_floats, gradient_of_floats, laplace_of_floats
+from images_pillow import byte_as_number, word_as_number
 from images_sharpen import (
-    LEAST_FOR_EDGES, LEAST_FOR_HIGH_PASS, difference_of_bytes, edges_of_bytes, high_passed_bytes
+    LEAST_FOR_HIGH_PASS, LEAST_FOR_WORDS, LEAST_WIDE, high_passed_bytes, high_passed_floats,
+    high_passed_words
 )
 from images_solid import solid_mode
-from images_tables import from_byte, from_float, from_word
+from images_tables import (
+    byte_at_number,
+    byte_tables,
+    byte_tables_quick,
+    byte_tables_there,
+    from_float,
+    from_word,
+    load_byte,
+    load_word,
+    store_byte,
+    store_word,
+    to_byte,
+    to_word,
+    word_at_number,
+    word_tables_for,
+)
 from images_whole import closed, opened
 
 
@@ -44,8 +67,13 @@ def high_pass(
     """
     check_radius(radius)
     check_finite(contrast)
-    if depth_in(solid_mode(image)) == 8 and image.width * image.height >= LEAST_FOR_HIGH_PASS:
+    depth, pixels = depth_in(solid_mode(image)), image.width * image.height
+    if depth == 8 and pixels >= LEAST_FOR_HIGH_PASS:
         return Image._of(high_passed_bytes(image.to_array(u8), radius, contrast))
+    if depth == 16 and pixels >= LEAST_FOR_WORDS:
+        return Image._of(high_passed_words(image.to_array(u16), radius, contrast))
+    if depth == 32 and (image.width >= LEAST_WIDE or image.height <= LEAST_WIDE):
+        return Image._of(high_passed_floats(image.to_array(f32), radius, contrast))
     return closed(image, high_passed(opened(image, True, 4), radius, contrast), True)
 
 
@@ -69,9 +97,12 @@ def difference_of_gaussians(
     """
     check_radius(narrow, "narrow")
     check_radius(wide, "wide")
-    if depth_in(solid_mode(image)) == 8:
+    depth = depth_in(solid_mode(image))
+    if depth == 8:
         return Image._of(difference_of_bytes(image.to_array(u8), narrow, wide))
-    return closed(image, gaussian_difference(opened(image, True, 4), narrow, wide), True)
+    if depth == 16:
+        return Image._of(difference_of_words(image.to_array(u16), narrow, wide))
+    return Image._of(difference_of_floats(image.to_array(f32), narrow, wide))
 
 
 def edge(
@@ -95,8 +126,13 @@ def edge(
     check_finite(amount)
     if amount < 0.0:
         raise ValueError("amount must be >= 0")
-    if depth_in(solid_mode(image)) == 8 and image.width * image.height >= LEAST_FOR_EDGES:
+    depth = depth_in(solid_mode(image))
+    if depth == 8 and amount <= MOST_EDGE:
         return Image._of(edges_of_bytes(image.to_array(u8), algorithm, amount, border))
+    if depth == 16 and amount <= MOST_EDGE:
+        return Image._of(edges_of_words(image.to_array(u16), algorithm, amount, border))
+    if depth == 32:
+        return Image._of(edges_of_floats(image.to_array(f32), algorithm, amount, border))
     return closed(image, edges(opened(image, True, 4), algorithm, amount, border), True)
 
 
@@ -119,6 +155,14 @@ def sobel(
     """
     if not across and not down:
         raise ValueError("across or down must be True")
+    depth, ways = depth_in(solid_mode(image)), (across, down, keep_sign)
+    if depth == 8:
+        bytes = image.to_array(u8)
+        return Image._of(sobel_of_samples(bytes, ways, byte_tables(), byte_as_number, store_byte))
+    if depth == 16:
+        words = image.to_array(u16)
+        tables = word_tables_for(words)
+        return Image._of(sobel_of_samples(words, ways, tables, word_as_number, store_word))
     return closed(image, slopes(opened(image, True, 4), across, down, keep_sign), True)
 
 
@@ -130,7 +174,15 @@ def laplace(image: Image) -> Raises[Image, ValueError]:
         laplace(gaussian_blur(Image.open("leaf.png"), 1.5)).save("veins.png")
     ```
     """
-    return closed(image, laplace_lines(opened(image, True, 4)), True)
+    depth = depth_in(solid_mode(image))
+    if depth == 8:
+        bytes = image.to_array(u8)
+        return Image._of(laplace_of_samples(bytes, byte_tables(), 255.0, byte_as_number, to_byte))
+    if depth == 16:
+        words = image.to_array(u16)
+        tables = word_tables_for(words)
+        return Image._of(laplace_of_samples(words, tables, 65535.0, word_as_number, to_word))
+    return Image._of(laplace_of_floats(image.to_array(f32)))
 
 
 def image_gradient(image: Image) -> Raises[tuple[Image, Image], ValueError]:
@@ -147,11 +199,16 @@ def image_gradient(image: Image) -> Raises[tuple[Image, Image], ValueError]:
         print(direction.to_array(f32)[0, 0, 0])
     ```
     """
-    both = gradient(opened(image, True, 4))
-    return (
-        Image.fromarray(both[:, :, 0].copy().astype(f32)),
-        Image.fromarray(both[:, :, 1].copy().astype(f32)),
-    )
+    depth = depth_in(solid_mode(image))
+    if depth == 8:
+        sizes, ways = gradient_of_samples(image.to_array(u8), byte_tables_there(), byte_as_number)
+        return (Image.fromarray(sizes), Image.fromarray(ways))
+    if depth == 16:
+        words = image.to_array(u16)
+        sizes, ways = gradient_of_samples(words, word_tables_for(words), word_as_number)
+        return (Image.fromarray(sizes), Image.fromarray(ways))
+    sizes, ways = gradient_of_floats(image.to_array(f32))
+    return (Image.fromarray(sizes), Image.fromarray(ways))
 
 
 def dilate(image: Image, steps: int = 1) -> Raises[Image, ValueError]:
@@ -194,7 +251,7 @@ def _grown(image: Image, steps: int, light: bool) -> Raises[Image, ValueError]:
     if depth == 8:
         bytes = image.to_array(u8)
         for step in range(steps):
-            bytes = spread_by_one(bytes, light, from_byte)
+            bytes = spread_bytes_by_one(bytes, light)
         return Image._of(bytes)
     if depth == 16:
         words = image.to_array(u16)
@@ -264,6 +321,22 @@ def normal_map(
     `ValueError` when `scale` is not finite.
     """
     check_finite(scale)
+    depth, pixels = depth_in(solid_mode(image)), image.width * image.height
+    if depth == 8 and is_quick(pixels, scale, 255.0):
+        return Image._of(
+            normals_in_samples(
+                image.to_array(u8), scale, flip, full_range, tiled, 255.0, byte_tables_quick(),
+                load_byte, byte_at_number, to_byte,
+            )
+        )
+    if depth == 16 and is_quick(pixels, scale, 65535.0):
+        words = image.to_array(u16)
+        return Image._of(
+            normals_in_samples(
+                words, scale, flip, full_range, tiled, 65535.0, word_tables_for(words),
+                load_word, word_at_number, to_word,
+            )
+        )
     # A landscape has 1 or 3 colours, and an alpha of its own beside them.
     channels = 3 if channels_in(solid_mode(image)) % 2 == 1 else 4
     result = image.convert(mode_name(depth_in(solid_mode(image)), channels))

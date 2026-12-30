@@ -16,6 +16,7 @@ Broad Institute of MIT and Harvard, and Max Planck Institute of Molecular Cell B
 
 from math import inf, log, sqrt
 
+from images_analysis_counted import counted
 from images_analysis_levels import checked_pixels, flat, histogram
 from ndimage_filters import uniform_filter
 from ndimage_gaussian import gaussian_filter
@@ -264,24 +265,41 @@ def threshold_li(
     values = flat(image) - lowest
     smallest = 0.0
     if tolerance is None or tolerance == 0.0:
-        ordered = values[values.argsort()]
+        levels = counted(values).levels
         smallest = inf
-        for k in range(1, len(ordered)):
-            if ordered[k] > ordered[k - 1]:
-                smallest = min(smallest, ordered[k] - ordered[k - 1])
+        for k in range(1, len(levels)):
+            smallest = min(smallest, levels[k] - levels[k - 1])
         smallest /= 2.0
     else:
         smallest = tolerance
     current = -2.0 * smallest
     following = values.mean()
+    parted: Array[f64, 1] = Array.zeros(len(values))
     while abs(following - current) > smallest:
         current = following
-        above = values[values > current].mean()
-        below = values[values <= current].mean()
+        above, below = _means_beside(values, current, parted)
         if below == 0.0:
             break
         following = (below - above) / (log(below) - log(above))
     return following + lowest
+
+
+def _means_beside(
+    values: Array[f64, 1], level: f64, parted: InOut[Array[f64, 1]],
+) -> tuple[f64, f64]:
+    """The mean of the numbers above `level` and that of the others. `parted`, as long as `values`,
+    is where they are put side by side, each group in its own order, so that the sums round as
+    those of two arrays do."""
+    count = 0
+    for value in values:
+        count += 1 if value > level else 0
+    above, below = 0, count
+    for value in values:
+        is_above = value > level
+        parted[above if is_above else below] = value
+        above += 1 if is_above else 0
+        below += 0 if is_above else 1
+    return parted[:count].mean(), parted[count:].mean()
 
 
 def _odd(size: int, name: str) -> Raises[None, ValueError]:
@@ -414,7 +432,7 @@ def apply_hysteresis_threshold(
     whole objects, without the faint specks a single low level would keep. Pixels touch along an
     edge."""
     marked, count = label(image > min(low, high))
-    kept: Array[bool, 1] = Array.zeros(count + 1) != 0.0
+    kept: Array[bool, 1] = Array.zeros(count + 1, bool)
     for i in range(image.shape[0]):
         for j in range(image.shape[1]):
             if image[i, j] > high:

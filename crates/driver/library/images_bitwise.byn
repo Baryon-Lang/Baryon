@@ -35,7 +35,7 @@ def _ranked[T: Number](
     rows, columns, channels = samples.shape
     high, wide = len(reaches), columns * channels
     edge = high // 2 * channels
-    lines, places = _neighbors(reaches, channels)
+    lines, places = neighbors(reaches, channels)
     # What is over at the end of a row would go one by one: that takes longer than some more zeros.
     filled = (wide + _AT_ONCE - 1) // _AT_ONCE * _AT_ONCE
     flat = samples.copy().reshape((rows, wide))
@@ -53,15 +53,15 @@ def _ranked[T: Number](
             found: Array[T, 1] = Array.zeros(min(_STRETCH, filled - start), T)
             tried, smaller = found.copy(), found.copy()
             for bit in bits:
-                _try(found, bit, tried, smaller)
-                _count_smaller(near, lines, places, start, tried, smaller)
-                _keep(smaller, rank, bit, found)
+                try_bit(found, bit, tried, smaller)
+                count_smaller(near, lines, places, start, tried, smaller)
+                keep_bit(smaller, rank, bit, found)
             last = min(wide, start + _STRETCH)
             out[row, start:last] = found[:last - start]
     return out.reshape((rows, columns, channels)).copy()
 
 
-def _neighbors(reaches: Array[int, 1], channels: int) -> tuple[Array[int, 1], Array[int, 1]]:
+def neighbors(reaches: Array[int, 1], channels: int) -> tuple[Array[int, 1], Array[int, 1]]:
     """For each pixel of the area its row and how many samples right of the farthest left it is."""
     count = 0
     for reach in reaches:
@@ -75,7 +75,7 @@ def _neighbors(reaches: Array[int, 1], channels: int) -> tuple[Array[int, 1], Ar
     return lines, places
 
 
-def _try[T: Number](
+def try_bit[T: Number](
     found: Array[T, 1], bit: T, tried: InOut[Array[T, 1]], smaller: InOut[Array[T, 1]]
 ) -> None:
     """Sets `bit` in what was `found` so far, and the counters to 0."""
@@ -84,7 +84,7 @@ def _try[T: Number](
     smaller.fill(T(0))
 
 
-def _count_smaller[T: Number](
+def count_smaller[T: Number](
     near: Array[T, 2], lines: Array[int, 1], places: Array[int, 1], start: int,
     tried: Array[T, 1], smaller: InOut[Array[T, 1]],
 ) -> None:
@@ -111,7 +111,7 @@ def _count_smaller[T: Number](
                 smaller.unchecked[x] += T(1) if near.unchecked[a, e + x] < most else T(0)
 
 
-def _keep[T: Number](
+def keep_bit[T: Number](
     smaller: Array[T, 1], rank: T, bit: T, found: InOut[Array[T, 1]]
 ) -> None:
     """Sets `bit` in what was `found` wherever at most `rank` samples were `smaller` with it."""

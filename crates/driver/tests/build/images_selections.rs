@@ -14,6 +14,10 @@ fn selections_follow_their_definitions() -> io::Result<()> {
         include_str!("../fixtures/images/select.byn"),
         &[
             (
+                "images_alike.byn",
+                include_str!("../../library/images_alike.byn"),
+            ),
+            (
                 "images_select.byn",
                 include_str!("../../library/images_select.byn"),
             ),
@@ -69,9 +73,18 @@ twice inverted: equal
 joined with itself: equal
 less itself: equal
 sharp twice: equal
+moved by nothing: equal
+a full one goes on: equal
+uneven, near: True moved: True
+the same again: True, another seed: True
+(0, 5) (1, 1) (3, 40) True
 only the clear ones: equal
 nor those: equal
 from outside: equal
+a large one from above: equal
+and from below: equal
+a large one from above: equal
+and from below: equal
 grown in small pictures, wrong: 0
 box
 [[0.    0.    0.    0.   ]
@@ -90,14 +103,26 @@ circle: 3.14159
 round corners: 3114.16 of 3114.16
 ";
 
+/// What `alike.byn` prints.
+const ALIKE: &str = "\
+617738 selected, 0 wrong
+quick answers mostly: True wrong: 0
+greys mixed wrongly: 0
+";
+
 /// Selecting by colour in a picture of bytes, by a table or not, selects the pixels it selects in
-/// the same picture of floats.
+/// the same picture of floats. The quick way to compare two colours never says anything else than
+/// CIEDE2000, and grey pictures are mixed as the same pictures in floats are.
 #[test]
 fn bytes_are_as_alike_as_floats() -> io::Result<()> {
     let found = printed_beside(
         "images-alike",
         include_str!("../fixtures/images/alike.byn"),
         &[
+            (
+                "images_alike.byn",
+                include_str!("../../library/images_alike.byn"),
+            ),
             (
                 "images_colors.byn",
                 include_str!("../../library/images_colors.byn"),
@@ -118,7 +143,7 @@ fn bytes_are_as_alike_as_floats() -> io::Result<()> {
         ],
         &[],
     )?;
-    assert_eq!(found, "617738 selected, 0 wrong\n");
+    assert_eq!(found, ALIKE);
     Ok(())
 }
 

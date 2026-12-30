@@ -7,6 +7,8 @@ copyright (c) 2009-2022 the scikit-image team, under the BSD 3-clause license; t
 in `THIRD-PARTY-NOTICES.md`.
 """
 
+from math import floor, isnan, nan
+
 
 def _seed(
     rows: int, columns: int, seed_point: tuple[int, int],
@@ -21,26 +23,41 @@ def _seed(
     return row + rows if row < 0 else row, column + columns if column < 0 else column
 
 
-def _spread(
-    fits: Array[bool, 2], seed: tuple[int, int], connectivity: int,
+def _spread[T: Number](
+    image: Array[T, 2], low: T, high: T, seed: tuple[int, int], connectivity: int,
 ) -> Raises[Array[bool, 2], ValueError]:
-    """The True pixels of `fits` that hang together with the one at `seed`, and that one itself."""
+    """The pixels from `low` to `high` that hang together with the one at `seed`, and that one
+    itself. It goes from run to run: a run of such pixels in a row is filled at once, and the rows
+    above and below are searched for the runs that touch it. No other pixel is looked at."""
     if connectivity != 1 and connectivity != 2:
         raise ValueError(f"connectivity must be 1 or 2, not {connectivity}")
-    rows, columns = fits.shape
-    result: Array[bool, 2] = Array.zeros((rows, columns)) != 0.0
-    result[seed[0], seed[1]] = True
-    waiting = [seed[0] * columns + seed[1]]
+    rows, columns = image.shape
+    result: Array[bool, 2] = Array.zeros((rows, columns), bool)
+    if not (low <= image[seed[0], seed[1]] <= high):
+        result[seed[0], seed[1]] = True
+        return result
+    corner = connectivity - 1  # how far past its ends a run touches those above and below
+    waiting = [seed]
     while len(waiting) > 0:
-        place = waiting.pop()
-        i, j = place // columns, place % columns
-        for row in range(max(i - 1, 0), min(i + 2, rows)):
-            for column in range(max(j - 1, 0), min(j + 2, columns)):
-                if abs(row - i) + abs(column - j) > connectivity or result[row, column]:
-                    continue
-                if fits[row, column]:
-                    result[row, column] = True
-                    waiting.append(row * columns + column)
+        i, j = waiting.pop()
+        if result[i, j]:
+            continue
+        first = j
+        while first > 0 and low <= image[i, first - 1] <= high:
+            first -= 1
+        last = first
+        while last < columns and low <= image[i, last] <= high:
+            result[i, last] = True
+            last += 1
+        for row in range(i - 1, i + 2, 2):
+            if row < 0 or row == rows:
+                continue
+            before = False
+            for column in range(max(first - corner, 0), min(last + corner, columns)):
+                here = low <= image[row, column] <= high
+                if here and not before and not result[row, column]:
+                    waiting.append((row, column))
+                before = here
     return result
 
 
@@ -52,14 +69,12 @@ def flood(
     that hang together with it and have its level, or one no further off than `tolerance`. A
     negative row or column counts from the end. A `connectivity` of 1 goes over the edges of
     pixels only, and 2 over their corners too. Raises `ValueError` for a place outside the picture
-    and another `connectivity`. Cost: one look at each pixel, and up to eight more at each one in
-    the area."""
+    and another `connectivity`. Cost: about three looks at each pixel in the area and beside it,
+    however large the picture is."""
     seed = _seed(image.shape[0], image.shape[1], seed_point)
     level = image[seed[0], seed[1]]
-    if tolerance is None:
-        return _spread(image == level, seed, connectivity)
-    reach = abs(tolerance)
-    return _spread((image >= level - reach) & (image <= level + reach), seed, connectivity)
+    reach = 0.0 if tolerance is None else abs(tolerance)
+    return _spread(image, level - reach, level + reach, seed, connectivity)
 
 
 def flood(
@@ -67,7 +82,13 @@ def flood(
     tolerance: f64 | None = None,
 ) -> Raises[Array[bool, 2], ValueError]:
     """The same for a picture of bytes, with a `tolerance` in levels from 0 to 255."""
-    return flood(image.astype(f64), seed_point, connectivity=connectivity, tolerance=tolerance)
+    if tolerance is not None and isnan(tolerance):
+        return flood(image.astype(f64), seed_point, connectivity=connectivity, tolerance=nan)
+    seed = _seed(image.shape[0], image.shape[1], seed_point)
+    level = int(image[seed[0], seed[1]])
+    reach = 0 if tolerance is None else floor(min(abs(tolerance), 255.0))
+    low, high = max(level - reach, 0), min(level + reach, 255)
+    return _spread(image, u8(low), u8(high), seed, connectivity)
 
 
 def flood(
@@ -75,14 +96,15 @@ def flood(
 ) -> Raises[Array[bool, 2], ValueError]:
     """The same for a labelled picture: the pixels of the same number that hang together."""
     seed = _seed(image.shape[0], image.shape[1], seed_point)
-    return _spread(image == image[seed[0], seed[1]], seed, connectivity)
+    level = image[seed[0], seed[1]]
+    return _spread(image, level, level, seed, connectivity)
 
 
 def flood(
     image: Array[bool, 2], seed_point: tuple[int, int], *, connectivity: int = 2,
 ) -> Raises[Array[bool, 2], ValueError]:
     """The same for a mask: the object, or the part of the ground, `seed_point` is in."""
-    return flood(image.astype(int), seed_point, connectivity=connectivity)
+    return flood(image.astype(u8), seed_point, connectivity=connectivity)
 
 
 def _painted[T: Copy](image: Array[T, 2], area: Array[bool, 2], new_value: T) -> Array[T, 2]:

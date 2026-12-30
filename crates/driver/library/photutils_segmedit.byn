@@ -11,7 +11,6 @@ Internal to the standard library: `photutils_segmimage` uses it. Photutils is co
 import warnings
 
 from astrobaryon.utils.exceptions import AstropyUserWarning
-from ndimage_dilate import grown, reversed_element
 from photutils_labels import LabelStats, index_of, label_stats, labels_where, list_text
 
 
@@ -22,24 +21,76 @@ def warn_no_labels() -> None:
     )
 
 
+class _Runs(Struct):
+    """Where the points of a two-dimensional array are True: the unbroken stretches of each row."""
+
+    first: list[int]  # the first column of each stretch, row after row
+    last: list[int]  # the column after its last
+    begin: list[int]  # the first stretch of each row, and one entry more: their number
+
+
+def _runs(points: Array[bool, 2]) -> _Runs:
+    """The stretches of True in each row of `points`."""
+    found = _Runs([], [], [0])
+    for i in range(points.shape[0]):
+        inside = False
+        for j in range(points.shape[1]):
+            if points[i, j] != inside:
+                if inside:
+                    found.last.append(j)
+                else:
+                    found.first.append(j)
+                inside = not inside
+        if inside:
+            found.last.append(points.shape[1])
+        found.begin.append(len(found.first))
+    return found
+
+
 def grown_mask(
     mask: Array[bool, 2], footprint: Array[bool, 2],
 ) -> Raises[Array[bool, 2], ValueError]:
     """`mask` grown by `footprint` as `make_source_mask` grows it: a pixel is set when the
-    footprint, reflected and centred on it, covers a set pixel. Raises SciPy's `ValueError` for an
-    empty footprint, as Photutils does.
+    footprint, reflected and centred on it, covers a set pixel. The centre is at `(size - 1) // 2`
+    along each side, as in Photutils' FFT convolution, but at `size // 2` for a footprint that is
+    all True, as in SciPy's `grey_dilation`, which Photutils uses there: the two differ for an even
+    size. Raises SciPy's `ValueError` for an empty footprint, as Photutils does.
 
-    An even side has no centre, and Photutils works a footprint that is all True with SciPy's
-    `grey_dilation`, whose centre is the first of the middle two, and any other with
-    `fftconvolve(mask, footprint, "same") > 0.5`, whose centre is the second. The mirrored edges of
-    `grey_dilation` add nothing: a pixel that sees a mirrored one sees the pixel itself too. This
-    counts instead of convolving, so it is exact where the FFT rounds."""
-    height, width = footprint.shape
+    A stretch of set pixels and a stretch of a footprint's row set one stretch of the result,
+    however long the two are, so only its ends are marked, +1 and -1, and a running sum over each
+    row finds the pixels between. The cost is a pass over the image, and a step for each stretch of
+    the mask with each stretch of the footprint."""
+    rows = mask.shape[0]
+    columns = mask.shape[1]
+    height = footprint.shape[0]
+    width = footprint.shape[1]
     if height < 1 or width < 1:
         raise ValueError("All-zero footprint is not supported.")
-    if footprint.all():
-        return grown(mask, footprint, ((height % 2) - 1, (width % 2) - 1))
-    return grown(mask, reversed_element(footprint), (0, 0))
+    full = 1 if footprint.all() else 0
+    shift_rows = (height - 1 + full) // 2
+    shift_columns = (width - 1 + full) // 2
+    set_runs = _runs(mask)
+    foot_runs = _runs(footprint)
+    result: Array[bool, 2] = Array.zeros((rows, columns), dtype=bool)
+    ends: Array[int, 1] = Array.zeros(columns + 1, dtype=int)
+    for i in range(rows):
+        ends[:] = 0
+        for a in range(max(0, i + shift_rows - rows + 1), min(height, i + shift_rows + 1)):
+            r = i + shift_rows - a
+            for k in range(foot_runs.begin[a], foot_runs.begin[a + 1]):
+                to_first = foot_runs.first[k] - shift_columns
+                to_last = foot_runs.last[k] - 1 - shift_columns
+                for m in range(set_runs.begin[r], set_runs.begin[r + 1]):
+                    first = max(set_runs.first[m] + to_first, 0)
+                    last = min(set_runs.last[m] + to_last, columns)
+                    if first < last:
+                        ends[first] += 1
+                        ends[last] -= 1
+        covered = 0
+        for j in range(columns):
+            covered += ends[j]
+            result[i, j] = covered > 0
+    return result
 
 
 def consecutive_numbers(numbers: InOut[Array[int, 1]]) -> None:
@@ -146,7 +197,7 @@ def border_pixels(rows: int, columns: int, width: int) -> Raises[Array[bool, 2],
         raise ValueError("border must be a positive integer")
     if 2 * width >= min(rows, columns):
         raise ValueError("border must be smaller than half the array size in any dimension")
-    found: Array[bool, 2] = Array.zeros((rows, columns)) != 0.0
+    found: Array[bool, 2] = Array.zeros((rows, columns), bool)
     for i in range(rows):
         for j in range(columns):
             near_row = i < width or i >= rows - width

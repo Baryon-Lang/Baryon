@@ -1,0 +1,40 @@
+"""Smudges with tips that are as high as they are wide, whose marks are looked for in a narrow box,
+and with tips a hair lower, whose marks are not, and compares the two. Then it asks for selections
+of numbers that are not from 0 to 1."""
+
+from math import nan
+
+from images import Image
+from images.brushes import Brush, Tip, Touch
+from images.selections import Selection
+
+
+def main() -> Raises[None, ValueError]:
+    """Prints how far apart the pictures are at most, and what is said about each wrong number."""
+    samples = Array.zeros((60, 90, 3), f32)
+    for row in range(60):
+        for column in range(90):
+            for channel in range(3):
+                step = (row * row + 5 * column * (channel + 1)) % 89
+                samples[row, column, channel] = f32(step) / 88
+    image = Image.fromarray(samples)
+    touches = [Touch(8.0, 50.0), Touch(47.5, 20.25), Touch(88.0, 33.0)]
+    apart, changed = 0.0, 0.0
+    for tip in [Tip.ROUND, Tip.SQUARE, Tip.DIAMOND]:
+        for angle in [0.0, 30.0, 45.0]:
+            for size in [1.0, 7.0, 24.0]:
+                for hardness in [0.0, 1.0]:
+                    even = Brush(size, hardness=hardness, tip=tip, angle=angle)
+                    lower = Brush(size, hardness=hardness, tip=tip, angle=angle, aspect=0.9999999)
+                    made = even.smudge(image, touches).to_array(f32)
+                    other = lower.smudge(image, touches).to_array(f32)
+                    apart = max(apart, f64(abs(made - other).max()))
+                    changed = max(changed, f64(abs(made - samples).max()))
+    print(apart < 0.0001, changed > 0.5)
+    for wrong in [nan, -0.25, 1.5]:
+        mask = Array.zeros((40, 70), f32) + f32(1.0)
+        mask[31, 69] = f32(wrong)
+        try:
+            print(Selection.from_array(mask).size)
+        except ValueError as error:
+            print(error.message)

@@ -853,15 +853,15 @@ levels, 5 classes are 170 million. `phase_cross_correlation` makes three Fourier
 `slic` compares each pixel with about 16 centres,
 `max_num_iter` times. `denoise_nl_means` compares
 each pixel with `(2 * patch_distance + 1) ** 2` others. `match_histograms`
-sorts pictures of floats, on one core. `blob_log` and `blob_dog` blur the picture for each size and
+sorts pictures of floats with many levels, on one core. `blob_log` and `blob_dog` blur the picture for each size and
 hold every result at once. `rolling_ball` compares each pixel with those under the ball, up to
 31,000 for a `radius` of 100. `match_template` makes three Fourier transforms. `local_binary_pattern` blends `P` neighbours for each pixel, and
 `graycomatrix` passes over the picture once for each step. `hough_line` counts each pixel of the mask for each angle, and
 `hough_circle` for each pixel of each circle. `ransac` measures every point for each try, and
 `probabilistic_hough_line` counts like `hough_line` but on one core. `radon` turns the picture once for each
 angle, and `iradon` takes a step for each angle and pixel. `richardson_lucy` makes two convolutions
-for each round. `flood` looks at each pixel of the area and its neighbours, and
-`felzenszwalb` sorts four numbers for each pixel, both on one core. `chan_vese` passes over the
+for each round. `flood` looks about three times at each pixel of the area and beside it, and at no
+other, and `felzenszwalb` sorts four numbers for each pixel, both on one core. `chan_vese` passes over the
 picture once for each round. `sato`, `frangi`, `meijering` and `hessian` make ten blurs along
 one axis for each width. `thin` passes over the picture twice for each pixel it takes off, and
 `medial_axis` sorts the pixels of the objects, both on one core. `hausdorff_distance` makes two

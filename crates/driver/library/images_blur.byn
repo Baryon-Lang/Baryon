@@ -1,5 +1,5 @@
 """Internal file of the image library (roadmap 4.8.7.1): the blurs of GIMP's Filters menu that treat
-every pixel alike, with Pixelize and the convolution matrix. A program cannot import this file.
+every pixel alike, with Pixelize. A program cannot import this file.
 
 Each function takes a picture as rows by columns by red, green, blue and alpha, from 0 to 1 and in
 linear light, with the colours not multiplied by the alpha, and gives a new one of the same size. A
@@ -16,8 +16,10 @@ from.
 
 from math import ceil, cos, floor, radians, sin
 
+from images_colors import encoded, linear
 from images_gauss import blurred_fine_light
 from images_tables import Tables
+from images_taps import Around
 
 
 class Border(Enum):
@@ -100,11 +102,11 @@ def motion_weights(length: f64, angle: f64) -> Array[f64, 2]:
 
 
 def motion_pixel(
-    samples: Array[u8, 3], tables: Tables, line: tuple[f64, f64], row: int, column: int
+    around: Around, line: tuple[f64, f64], row: int, column: int
 ) -> tuple[f64, f64, f64, f64]:
-    """The pixel at `row` and `column` of `motion_blurred`, to the last digit, for 8-bit `samples`
+    """The pixel at `row` and `column` of `motion_blurred`, to the last digit, for a picture
     with no clear pixels. `line` is the length and the angle."""
-    rows, columns, channels = samples.shape
+    rows, columns, channels = around.rows, around.columns, around.channels
     step_green, step_blue = (1, 2) if channels >= 3 else (0, 0)
     length, angle = line
     count = int(ceil(length)) + 1
@@ -120,97 +122,88 @@ def motion_pixel(
             i, j = top + corner // 2, left + corner % 2
             if 0 <= i < rows and 0 <= j < columns:
                 share = (1.0 - abs(y - i)) * (1.0 - abs(x - j)) / count
-                red += share * tables.light[int(samples[i, j, 0])]
-                green += share * tables.light[int(samples[i, j, step_green])]
-                blue += share * tables.light[int(samples[i, j, step_blue])]
+                own, across = i - around.first, j * channels
+                red += share * around.light[own, across]
+                green += share * around.light[own, across + step_green]
+                blue += share * around.light[own, across + step_blue]
                 alpha += share
     if alpha > 0.0:
         return red / alpha, green / alpha, blue / alpha, alpha
     return 0.0, 0.0, 0.0, 0.0
 
 
-def convolved(
-    picture: Array[f64, 3],
-    weights: Array[f64, 2],
-    divisor: f64,
-    offset: f64,
-    border: Border,
-    weigh: bool,
-) -> Array[f64, 3]:
-    """Convolution Matrix: each number becomes the sum of those around it times `weights`, divided
-    by `divisor`, plus `offset`. The matrix lies over the picture as it is written, not turned
-    round, with its middle on the pixel. It has odd sides, 5 in GIMP.
-
-    With `weigh`, GIMP's Alpha-weighting, colours count by their alpha and the alphas by their
-    share of the opacity under the matrix. As in GIMP the colours are not divided by the new alpha,
-    so they darken where the picture is half clear."""
-    rows, columns = picture.shape[0], picture.shape[1]
-    result = Array.zeros((rows, columns, 4), f64)
-    up, back = weights.shape[0] // 2, weights.shape[1] // 2
-    whole = abs(weights).sum()
-    for row in prange(rows):
-        for column in range(columns):
-            red, green, blue, alpha, seen = 0.0, 0.0, 0.0, 0.0, 0.0
-            for i in range(weights.shape[0]):
-                for j in range(weights.shape[1]):
-                    weight = weights[i, j]
-                    if weight == 0.0:
-                        continue
-                    color = around(picture, row + i - up, column + j - back, border)
-                    share = weight * color[3] if weigh else weight
-                    red += share * color[0]
-                    green += share * color[1]
-                    blue += share * color[2]
-                    alpha += weight * color[3]
-                    seen += abs(weight) * color[3]
-            if weigh:
-                alpha = alpha * whole / seen if seen > 0.0 else 0.0
-            result[row, column, 0] = red / divisor + offset
-            result[row, column, 1] = green / divisor + offset
-            result[row, column, 2] = blue / divisor + offset
-            result[row, column, 3] = alpha / divisor + offset
-    return result
-
-
-def balance(weights: Array[f64, 2]) -> tuple[f64, f64]:
-    """The divisor and offset of GIMP's Normalize, which keep the brightness: the sum of the
-    weights and 0; for a negative sum, its size and 1, which turns the result into a negative; and
-    for a sum of 0, 1 and a half, so that a flat area becomes a middling grey."""
-    total = weights.sum()
-    if total > 0.0:
-        return (total, 0.0)
-    return (-total, 1.0) if total < 0.0 else (1.0, 0.5)
-
-
-def pixelized(
-    picture: Array[f64, 3],
+def pixelized[T: Number](
+    samples: Array[T, 3],
     size: tuple[int, int],
     offset: tuple[int, int],
     ratio: tuple[f64, f64],
     block: Block,
     background: tuple[f64, f64, f64, f64],
-) -> Array[f64, 3]:
+    tables: Tables,
+    load: Callable[[T, Tables], f64],
+    share: Callable[[T, Tables], f64],
+    store: Callable[[f64, Tables], T],
+    keep: Callable[[f64, Tables], T],
+) -> Array[T, 3]:
     """Pixelize: tiles of `size` pixels, width first, each filled with its mean colour. The first
     tile starts at `offset`. A `block` in each tile takes up `ratio` of its width and height, 0 to
-    1, with `background` around it. A tile cut by the edge has the mean of what is inside."""
-    rows, columns = picture.shape[0], picture.shape[1]
-    source = weighed(picture)
-    result = Array.zeros((rows, columns, 4), f64)
+    1, with `background` around it. A tile cut by the edge has the mean of what is inside.
+
+    `samples` have 1 to 4 channels, of which an even last one is an alpha. `load` gives the light of
+    a sample and `share` an alpha, and `store` and `keep` are the ways back, all from `tables`. A
+    `background` with a colour is weighed into grey for a grey picture."""
+    rows, columns, channels = samples.shape
+    first, before = (-offset[1]) // size[1], (-offset[0]) // size[0]
+    down = max(0, (rows - 1 - offset[1]) // size[1] + 1 - first)
+    along = max(0, (columns - 1 - offset[0]) // size[0] + 1 - before)
+    means = Array.zeros((down, along, channels), T)
+    for i in prange(down):
+        for j in range(along):
+            corner = (offset[1] + (first + i) * size[1], offset[0] + (before + j) * size[0])
+            red, green, blue, alpha = _mean(samples, corner, size, tables, load, share)
+            means[i, j, 0] = store(red, tables)
+            if channels >= 3:
+                means[i, j, 1] = store(green, tables)
+                means[i, j, 2] = store(blue, tables)
+            if channels % 2 == 0:
+                means[i, j, channels - 1] = keep(alpha, tables)
+    around = _background(background, channels, tables, store, keep)
     wide, high = int(ceil(size[0] * ratio[0])), int(ceil(size[1] * ratio[1]))
+    is_full = block == Block.SQUARE and wide == size[0] and high == size[1]
     left, top = (size[0] - wide) // 2, (size[1] - high) // 2
-    for i in range((-offset[1]) // size[1], (rows - 1 - offset[1]) // size[1] + 1):
-        for j in range((-offset[0]) // size[0], (columns - 1 - offset[0]) // size[0] + 1):
-            first_row, first_column = offset[1] + i * size[1], offset[0] + j * size[0]
-            mean = _mean(source, first_row, first_column, size)
-            for row in range(max(0, first_row), min(rows, first_row + size[1])):
-                for column in range(max(0, first_column), min(columns, first_column + size[0])):
-                    y, x = row - first_row - top, column - first_column - left
-                    inside = _is_in_block(block, x, y, wide, high)
-                    color = mean if inside else background
-                    result[row, column, 0] = color[0]
-                    result[row, column, 1] = color[1]
-                    result[row, column, 2] = color[2]
-                    result[row, column, 3] = color[3]
+    result = Array.zeros((rows, columns, channels), T)
+    for row in prange(rows):
+        i = (row - offset[1]) // size[1] - first
+        y = row - offset[1] - (first + i) * size[1] - top
+        for j in range(along):
+            begin = offset[0] + (before + j) * size[0]
+            for channel in range(channels):
+                mean, other = means[i, j, channel], around[channel]
+                with unsafe:  # the columns are kept inside the picture
+                    for column in range(max(0, begin), min(columns, begin + size[0])):
+                        inside = is_full or _is_in_block(
+                            block, column - begin - left, y, wide, high
+                        )
+                        result.unchecked[row, column, channel] = mean if inside else other
+    return result
+
+
+def _background[T: Number](
+    color: tuple[f64, f64, f64, f64], channels: int, tables: Tables,
+    store: Callable[[f64, Tables], T], keep: Callable[[f64, Tables], T],
+) -> Array[T, 1]:
+    """The samples for the light and alpha of `color` in a picture with that many `channels`."""
+    red, green, blue, alpha = color
+    if channels < 3 and (red != green or green != blue):
+        number = 0.299 * encoded(red) + 0.587 * encoded(green)
+        red = linear(number + 0.114 * encoded(blue))
+    result = Array.zeros(channels, T)
+    result[0] = store(red, tables)
+    if channels >= 3:
+        result[1] = store(green, tables)
+        result[2] = store(blue, tables)
+    if channels % 2 == 0:
+        result[channels - 1] = keep(alpha, tables)
     return result
 
 
@@ -234,43 +227,27 @@ def unweighed(picture: Array[f64, 3]) -> Array[f64, 3]:
     return result
 
 
-def around(
-    picture: Array[f64, 3], row: int, column: int, border: Border
-) -> tuple[f64, f64, f64, f64]:
-    """The pixel at `row` and `column`, which may lie past the edges."""
-    rows, columns = picture.shape[0], picture.shape[1]
-    if not (0 <= row < rows and 0 <= column < columns):
-        if border == Border.NONE:
-            return (0.0, 0.0, 0.0, 0.0)
-        if border == Border.BLACK:
-            return (0.0, 0.0, 0.0, 1.0)
-        if border == Border.WHITE:
-            return (1.0, 1.0, 1.0, 1.0)
-        if border == Border.LOOP:
-            row, column = row % rows, column % columns
-        else:
-            row, column = max(0, min(rows - 1, row)), max(0, min(columns - 1, column))
-    return (
-        picture[row, column, 0],
-        picture[row, column, 1],
-        picture[row, column, 2],
-        picture[row, column, 3],
-    )
-
-
-def _mean(
-    source: Array[f64, 3], row: int, column: int, size: tuple[int, int]
+def _mean[T: Number](
+    samples: Array[T, 3], corner: tuple[int, int], size: tuple[int, int], tables: Tables,
+    load: Callable[[T, Tables], f64], share: Callable[[T, Tables], f64],
 ) -> tuple[f64, f64, f64, f64]:
     """The mean colour, not multiplied by its alpha, of the part inside the picture of the tile of
-    `size` at `row` and `column` of `source`, which is multiplied by it."""
+    `size` whose first row and column are `corner`. A pixel counts by its alpha."""
+    rows, columns, channels = samples.shape
     red, green, blue, alpha, count = 0.0, 0.0, 0.0, 0.0, 0
-    for i in range(max(0, row), min(source.shape[0], row + size[1])):
-        for j in range(max(0, column), min(source.shape[1], column + size[0])):
-            red += source[i, j, 0]
-            green += source[i, j, 1]
-            blue += source[i, j, 2]
-            alpha += source[i, j, 3]
-            count += 1
+    # How far green and blue lie from red.
+    step = 1 if channels >= 3 else 0
+    with unsafe:  # the tile is cut at the picture's edges
+        for i in range(max(0, corner[0]), min(rows, corner[0] + size[1])):
+            for j in range(max(0, corner[1]), min(columns, corner[1] + size[0])):
+                weight = 1.0
+                if channels % 2 == 0:
+                    weight = share(samples.unchecked[i, j, channels - 1], tables)
+                red += load(samples.unchecked[i, j, 0], tables) * weight
+                green += load(samples.unchecked[i, j, step], tables) * weight
+                blue += load(samples.unchecked[i, j, 2 * step], tables) * weight
+                alpha += weight
+                count += 1
     if alpha == 0.0:
         return (0.0, 0.0, 0.0, 0.0)
     return (red / alpha, green / alpha, blue / alpha, alpha / count)

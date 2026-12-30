@@ -1,0 +1,186 @@
+"""`gradient_flare` of `images.filters` (roadmap 4.8.10.33), held against its rules."""
+
+from images import Image
+from images.filters import Glow, Reflections, Shine, alien_map, gradient_flare
+from math import cos, hypot, inf, nan, radians, sin
+
+
+def linear(number: f64) -> f64:
+    """The light of an sRGB `number`."""
+    return number / 12.92 if number <= 0.04045 else ((number + 0.055) / 1.055) ** 2.4
+
+
+def light(image: Image, x: f64, y: f64, channel: int = 0) -> Raises[f64, ValueError]:
+    """The light of one channel of the pixel at `x` and `y`."""
+    return linear(f64(image.convert("RGB;F").to_array(f32)[int(y), int(x), channel]))
+
+
+def same(first: Image, second: Image) -> Raises[bool, ValueError]:
+    """Whether two pictures of one size have the same pixels, to a hundred-thousandth."""
+    one, two = first.convert("RGBA;F").to_array(f32), second.convert("RGBA;F").to_array(f32)
+    return bool((abs(one - two) < 1e-5).all())
+
+
+def glows() -> Raises[None, ValueError]:
+    """The light at each distance and in each direction, and the three ways to lay it on."""
+    dark = Image.new("RGB;F", (201, 201), "black")
+    middle = (0.5, 0.5)
+    fading = Glow([(0.0, "white"), (1.0, "#ffffff00")])
+    round = gradient_flare(dark, middle, 80.0, [fading.copy()])
+    print("glow", [f"{light(round, 100.0 + x, 100.0):.4f}" for x in [0.0, 20.0, 60.0, 79.0, 81.0]])
+    wheel = Glow([(0.0, "white"), (1.0, "white")], [(0.0, "red"), (0.5, "lime"), (1.0, "red")])
+    turned = gradient_flare(dark, middle, 80.0, [wheel.copy()], rotation=90.0)
+    print("right to below", light(turned, 100.0, 150.0) > 0.99, light(turned, 100.0, 50.0) < 0.01)
+    blue = gradient_flare(dark, middle, 80.0, [wheel.copy()], hue=240.0)
+    print("another hue", f"{light(blue, 150.0, 100.0, 2):.3f} {light(blue, 150.0, 100.0):.3f}")
+    oval = Glow([(0.0, "white"), (1.0, "white")], reach=[(0.0, 1.0), (0.25, 0.5), (1.0, 1.0)])
+    drawn = gradient_flare(dark, middle, 80.0, [oval.copy()])
+    print("reach", [light(drawn, 100.0, 100.0 + y) for y in [38.0, 42.0]], end=" ")
+    print([light(drawn, 100.0 + x, 100.0) for x in [78.0, 82.0]])
+    wall = Image.new("RGB;F", (201, 201), "#808080")
+    own = linear(128.0 / 255.0)
+    for shine, wanted in [
+        (Shine.SCREEN, 0.5 + 0.5 * own), (Shine.ADD, own + 0.5), (Shine.COVER, 0.5 * own + 0.5)
+    ]:
+        laid = Glow([(0.0, "white"), (1.0, "white")], opacity=0.5, shine=shine)
+        found = light(gradient_flare(wall, middle, 80.0, [laid.copy()]), 100.0, 130.0)
+        print(abs(found - wanted) < 1e-5, end=" ")
+    print()
+
+
+def rays() -> Raises[None, ValueError]:
+    """Rays point where they should, get thinner, and cover the circle as `thickness` says."""
+    dark = Image.new("RGB;F", (401, 401), "black")
+    star = Glow([(0.0, "white"), (1.0, "white")], rays=4, thickness=0.5, turn=10.0)
+    drawn = gradient_flare(dark, (0.5, 0.5), 180.0, [star.copy()])
+    seen: list[bool] = []
+    for degrees in [10.0, 32.0, 34.5, 55.0, 100.0, 190.0]:
+        x, y = 60.0 * cos(radians(degrees)), 60.0 * sin(radians(degrees))
+        seen.append(light(drawn, 200.5 + x, 200.5 + y) > 0.5)
+    print("rays", seen)
+    many = Glow([(0.0, "white"), (1.0, "white")], rays=1000, thickness=0.5)
+    fine = gradient_flare(dark, (0.5, 0.5), 180.0, [many.copy()]).to_array(f32)
+    whole = 0.0
+    for row in range(401):
+        for column in range(401):
+            whole += linear(f64(fine[row, column, 0]))
+    # A cone of half the light of the disc: the third part of its area, halved.
+    print("their light", f"{whole / (3.14159265 * 180.0 * 180.0):.3f}")
+
+
+def reflections() -> Raises[None, ValueError]:
+    """The discs lie on their line, chance goes by the seed, and corners are where they belong."""
+    dark = Image.new("RGB;F", (300, 200), "black")
+    discs = Reflections([(0.0, "white"), (1.0, "white")], size=0.1, count=30, length=2.0)
+    drawn = gradient_flare(dark, (0.2, 0.2), 100.0, None, discs.copy()).to_array(f32)
+    far, count = 0.0, 0
+    long = hypot(90.0, 60.0)
+    for row in range(200):
+        for column in range(300):
+            if drawn[row, column, 0] > 0.5:
+                x, y = f64(column) + 0.5 - 60.0, f64(row) + 0.5 - 40.0
+                far = max(far, abs(x * 60.0 - y * 90.0) / long)
+                count += 1
+    print("discs", far > 7.0, far <= 10.0, count > 1000, end=" ")
+    other = discs.copy()
+    other.seed = 1
+    made = gradient_flare(dark, (0.2, 0.2), 100.0, None, discs.copy())
+    print(same(made, gradient_flare(dark, (0.2, 0.2), 100.0, None, discs.copy())), end=" ")
+    print(same(made, gradient_flare(dark, (0.2, 0.2), 100.0, None, other.copy())))
+    # A line of no length: every disc in the middle, so that the largest covers the others.
+    square = Reflections(
+        [(0.0, "white"), (1.0, "white")], count=300, size=0.8, sides=4, length=0.0
+    )
+    box = gradient_flare(dark, (0.5, 0.5), 100.0, None, square.copy())
+    print("corners", light(box, 225.0, 100.0) > 0.5, light(box, 190.0, 60.0) > 0.5, end=" ")
+    square.turn = 45.0
+    box = gradient_flare(dark, (0.5, 0.5), 100.0, None, square.copy())
+    print(light(box, 225.0, 100.0) > 0.5, light(box, 200.0, 50.0) > 0.5)
+
+
+def everywhere() -> Raises[None, ValueError]:
+    """Every mode, alpha, empty pictures and huge settings."""
+    for mode in ["L", "LA", "RGB", "RGBA", "I;16", "RGB;16", "RGBA;F"]:
+        made = gradient_flare(Image.new(mode, (30, 20), "white"))
+        if made.mode != mode or made.size != (30, 20):
+            print(mode, "became", made.mode)
+    clear = Image.new("RGBA", (30, 20), "#ffffff40")
+    print(gradient_flare(clear).getchannel("A").getextrema(), end=" ")
+    for size in [(0, 0), (0, 5), (5, 0), (1, 1)]:
+        if gradient_flare(Image.new("RGB", size, "white")).size != size:
+            print("the size changed")
+    small = Image.new("RGB", (8, 6), "#102030")
+    nothing: list[Glow] = []
+    for made in [
+        gradient_flare(small, radius=0.0), gradient_flare(small, (1e9, -1e9), 1e6),
+        gradient_flare(small, (0.5, 0.5), 50.0, nothing),
+    ]:
+        print(same(made, small), end=" ")
+    flat = Glow([(0.0, "white")], reach=[(0.5, 0.0)], size=1e6, rays=1000, thickness=0.0)
+    huge = Reflections([(0.5, "white")], count=1000, size=1e6, length=1e6, angle=1e300)
+    print(gradient_flare(small, (0.5, 0.5), 1e6, [flat.copy()], huge.copy(), 1e300, -1e300).size)
+    # Two angles whose sum is past the largest float.
+    most = 1.7e308
+    for rays in [0, 8]:
+        turned = Glow(white(), turn=most, rays=rays)
+        print(gradient_flare(small, glows=[turned], reflections=None, rotation=most).size)
+    corners = Reflections(white(), turn=most, sides=5)
+    print(gradient_flare(small, glows=[], reflections=corners, rotation=most).size)
+    # Alien Map with waves that start very far along, or are very short.
+    late = alien_map(small, phase=(most, -most, most))
+    print(same(late, alien_map(small, phase=(most % 360.0, -most % 360.0, most % 360.0))))
+    print(alien_map(small, (most, -most, most)).getpixel((0, 0))[1] <= 255)
+
+
+def white() -> list[tuple[f64, str]]:
+    """A gradient of one colour."""
+    return [(0.0, "white")]
+
+
+def refused() -> Raises[None, ValueError]:
+    """Every setting that is outside what it may be."""
+    small = Image.new("RGB", (8, 6), "white")
+    parts = [
+        Glow([]), Glow([(1.5, "white")]), Glow([(0.0, "whitish")]), Glow(white(), []),
+        Glow([(0.5, "red"), (0.2, "red")]), Glow(white(), reach=[]),
+        Glow(white(), reach=[(0.0, 2.0)]), Glow(white(), reach=[(0.5, 1.0), (0.2, 1.0)]),
+        Glow(white(), size=-1.0), Glow(white(), rays=1001), Glow(white(), thickness=1.1),
+        Glow(white(), opacity=nan), Glow(white(), turn=inf),
+    ]
+    for part in parts:
+        try:
+            gradient_flare(small, glows=[part.copy()])
+            print("was taken")
+        except ValueError as error:
+            print(error.message)
+    for discs in [
+        Reflections(white(), count=-1), Reflections(white(), sides=2),
+        Reflections(white(), size=inf), Reflections(white(), length=-1.0),
+        Reflections(white(), angle=nan), Reflections(white(), seed=-1),
+    ]:
+        try:
+            gradient_flare(small, reflections=discs.copy())
+            print("was taken")
+        except ValueError as error:
+            print(error.message)
+    for case in range(4):
+        try:
+            if case == 0:
+                gradient_flare(small, (nan, 0.0))
+            elif case == 1:
+                gradient_flare(small, radius=2e6)
+            elif case == 2:
+                gradient_flare(small, rotation=inf)
+            else:
+                gradient_flare(small, hue=nan)
+            print("was taken")
+        except ValueError as error:
+            print(error.message)
+
+
+def main() -> Raises[None, ValueError]:
+    glows()
+    rays()
+    reflections()
+    everywhere()
+    refused()

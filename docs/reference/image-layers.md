@@ -94,14 +94,15 @@ alone. That is Photoshop's "Transparency Shapes Layer" when it is off. A group t
 has no mode, so its `fill` is plain opacity. Two more are [`gamma`](#the-gamma-of-a-layer) and
 [`knockout`](#knockout).
 
-Seven more fields are set for you: `layers` and `is_group` by `Layer.group`, `adjustment` by
+Eight more fields are set for you: `layers` and `is_group` by `Layer.group`, `adjustment` by
 [`Layer.adjust`](#adjustment-layers), `is_older` by `open_layers`, for a layer whose mode mixes as
 in GIMP 2.8 and before, `in_numbers` for one that mixes [as in Photoshop](#photoshop-files), `text`
-by [`Editor.add_text`](image-editing.md#texts), for a layer that is a text, and `depth` in the [list
-of an `Editor`](image-editing.md#groups), in how many groups the layer lies. `merge_layers` and
-`save_layers` take such a list too, or a part of it: `save_layers("a.xcf", editor.layers,
-editor.size)`. `layer.has_pixels()` says whether a layer has a picture of its own, which a group and
-an adjustment have not.
+by [`Editor.add_text`](image-editing.md#texts), for a layer that is a text, `filtered` by
+[`Editor.change_filters`](image-editing.md#filters-that-stay), for one whose filters stay, and
+`depth` in the [list of an `Editor`](image-editing.md#groups), in how many groups the layer lies.
+`merge_layers` and `save_layers` take such a list too, or a part of it: `save_layers("a.xcf",
+editor.layers, editor.size)`. `layer.has_pixels()` says whether a layer has a picture of its own,
+which a group and an adjustment have not.
 
 ### The gamma of a layer
 
@@ -410,9 +411,10 @@ memory is taken for it, because a small file can claim to hold a very large pict
 
 Metadata and the letters of a text layer are left out; the text's pixels are kept. So is the
 colour profile, which [`profile_in`](image-profiles.md) reads. Something whose absence would make
-the picture look wrong is an error instead: layer effects, a floating selection, and the modes
-Dissolve, Behind, Erase, Merge and Split. The message names the layer, so that you can merge it in
-GIMP.
+the picture look wrong is an error instead: a floating selection, and the modes Dissolve, Behind,
+Erase, Merge and Split. The message names the layer, so that you can merge it in GIMP. Layers with
+filters, which GIMP 3 marks with fx, are read by [`open_filtered`](image-gimp-filters.md) of
+`images.gimp_filters`.
 
 ## Saving an XCF file
 

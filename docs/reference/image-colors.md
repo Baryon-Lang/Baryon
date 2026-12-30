@@ -13,7 +13,7 @@ promise](README.md#what-100-promises) to keep it as it is.
 | [`exposure(image, stops=0.0, black=0.0)`](#light-and-dark) | Exposes it longer or shorter |
 | [`posterize(image, count=3)`](#light-and-dark) | Leaves a few steps of brightness |
 | [`threshold(image, low=0.5, high=1.0, grey=Grey.VALUE)`](#light-and-dark) | Black and white only |
-| [`invert(image)`, `value_invert(image)`](#light-and-dark) | The negative, and one that keeps the hues |
+| [`invert(image, as_light=False)`, `value_invert(image)`](#light-and-dark) | The negative, and one that keeps the hues |
 | [`desaturate(image, grey=Grey.LUMINANCE)`](#into-greys) | Takes the colour away |
 | [`mono_mixer(image, red=0.333, green=0.333, blue=0.333, preserve_luminosity=False)`](#into-greys) | Takes it away as through a coloured glass |
 | [`hue_saturation(image, hue=0.0, saturation=0.0, lightness=0.0, around=None, overlap=0.0)`](#stronger-paler-and-turned) | Turns the hues and makes colours stronger or paler |
@@ -32,6 +32,8 @@ promise](README.md#what-100-promises) to keep it as it is.
 | [`white_balance(image)`, `color_enhance(image)`, `equalize(image)`](#by-themselves) | Takes a tint away, strengthens colours, shows faint detail |
 | [`shadows_highlights(image, shadows=0.5, highlights=0.0, radius=40.0)`](#photographs) | Opens dark parts and holds bright ones back |
 | [`remove_red_eye(image, threshold=0.4)`](#photographs) | Takes the red of a flash out of eyes |
+| [`alien_map(image, frequency=(1.0, 1.0, 1.0), phase=(0.0, 0.0, 0.0), keep=(False, False, False), in_hsl=False)`](#bands-of-strange-colours) | Turns slow changes into bands of colour |
+| [`broadcast_safe(image, system=Broadcast.NTSC, change=TooHot.DARKEN)`](#colours-too-strong-for-television) | Changes colours that old television cannot carry |
 | [`match_colors(image, sample)`](#other-colours-and-black-and-white) | Gives it the mood of another picture |
 | [`local_threshold(image, radius=20.0, low=0.5, high=1.0)`](#other-colours-and-black-and-white) | Black and white, judged against what is around |
 | [`decompose(image, model)`, `compose(parts, model)`](#colours-taken-apart) | Takes colours apart, and puts them together |
@@ -108,7 +110,8 @@ Brightness runs from 0, black, to 1, white, whatever the mode.
 - `threshold` makes white what lies from `low` to `high` and black the rest. `grey` says how light
   a colour is, as in [the next section](#into-greys).
 - `invert` turns each number round, so that red becomes cyan. `value_invert` makes dark colours
-  bright and bright ones dark and keeps their hues.
+  bright and bright ones dark and keeps their hues. `invert(photo, as_light=True)` turns the light
+  round in place of the numbers, GIMP's Linear Invert.
 
 `levels`, `curves`, `posterize`, `threshold` and the two negatives work on the sRGB numbers that a
 file holds. `brightness_contrast` and `exposure` work on light. All but
@@ -256,6 +259,53 @@ local 10 of 200 are black, where 10 are strokes
 passes smoothly from one to the next, and the second takes the nearest without passages. Both go by
 the light of a pixel. Colour maps for data are in [plotting](plotting.md).
 
+## Bands of strange colours
+
+`alien_map` sends each of red, green and blue through a sine wave, so that a slow change in the
+picture becomes bands of colour. `frequency` says how many whole waves lie between 0 and full, up to
+any number, and `phase` where on its wave the middle is, in degrees: 0 is on the way up, 90 at the
+top, 180 on the way down. `keep` leaves some of the three as they are, and with `in_hsl` the three
+are hue, saturation and lightness:
+
+> new = 0.5 + 0.5 sin(2π · frequency · (old − 0.5) + phase)
+
+## Colours too strong for television
+
+Analogue television sends a colour as a wave on top of the brightness. A strong and light colour,
+such as pure yellow, makes a signal that is too large, and it flickers or buzzes. GIMP calls such
+colours hot. `broadcast_safe` finds them and changes nothing else. The limits are those of
+SMPTE 170M and ITU-R BT.470: the wave may be 50 units high, and brightness and wave together 110,
+where black to white is 92.5 units for `Broadcast.NTSC` and 100 for `Broadcast.PAL`.
+
+| `change` | What a hot colour becomes |
+| --- | --- |
+| `TooHot.DARKEN` | The same colour with less light |
+| `TooHot.FADE` | As light as before, but nearer to grey |
+| `TooHot.BLACKEN` | Black, which shows where such colours are |
+
+This makes the yellow of a title safe and leaves the sand beside it alone:
+
+```python
+from images import Image
+from images.filters import Broadcast, TooHot, broadcast_safe
+
+
+def main() -> Raises[None, ValueError]:
+    title = Image.new("RGB", (2, 1), "yellow")
+    title.putpixel((1, 0), (200, 180, 90))
+    for change in [TooHot.DARKEN, TooHot.FADE, TooHot.BLACKEN]:
+        safe = broadcast_safe(title, Broadcast.PAL, change)
+        print(change.name, safe.getpixel((0, 0)), safe.getpixel((1, 0)))
+```
+
+It prints:
+
+```text
+DARKEN [201, 201, 0] [200, 180, 90]
+FADE [236, 236, 95] [200, 180, 90]
+BLACKEN [0, 0, 0] [200, 180, 90]
+```
+
 ## From a colour to transparency
 
 `color_to_alpha` finds, for each pixel, the clearest colour that looks the same when laid on
@@ -392,7 +442,12 @@ These differ too:
   Shadows-Highlights and Red Eye Removal.
 - `local_threshold` does not smooth the line between black and white.
 - `gradient_map` and `palette_map` take a list of colours and no gradient or palette by name.
-- Color Exchange and Alien Map are left out. GIMP's manual does not say what they work out.
+- `broadcast_safe` works out the signal from the light of a colour, as the standards do. GIMP's Hot
+  puts the numbers of the file in the place of the light, so it finds other colours hot near the
+  limit. The rule itself agrees with GIMP's to the 8 bits that Hot works in.
+- Color Exchange is left out. GIMP's manual does not say what it works out. To put one colour in the
+  place of another, select it with [`Selection.by_color`](image-selections.md#by-colour) and lay a
+  picture of the new one there.
 
 [Where each function comes from](../../crates/driver/tests/fixtures/gimp/sources.md) lists the
 published source or the measurement behind each.
@@ -407,24 +462,35 @@ Seconds for a photograph of 24 million 8-bit pixels on 4 cores:
 | `desaturate`, `sepia`, `saturation`, the mixers, `color_temperature`, `colorize` | 0.3 to 0.4 |
 | `hue_saturation`, `rotate_colors`, `color_balance`, `gradient_map`, `palette_map`, `hue_chroma` | 0.1 |
 | `remove_red_eye`, `shadows_highlights` | 0.1, 0.7 |
-| `color_to_alpha` | 1.8 |
+| `broadcast_safe` | 0.5 |
+| `alien_map` | 1.6 to 1.8 |
+| `color_to_alpha` | 0.2 |
 | `threshold_alpha`, `semi_flatten` | 0.2 and 1.2 |
-| `decompose` and `compose` with `Model.LAB` | 2.7 and 2.3 |
-| `white_balance`, `equalize` | 1.3 |
-| `match_colors` | 2 |
-| `stretch_contrast`, `stretch_contrast_hsv`, `color_enhance` | 2.3 to 2.7 |
-| `local_threshold` | 3.9 |
+| `decompose` and `compose` with `Model.HSV`, with `Model.LAB` | 0.1 and 0.2, 0.5 and 0.4 |
+| `white_balance`, `stretch_contrast`, `equalize` | 0.1 |
+| `match_colors` | 0.2 |
+| `stretch_contrast_hsv`, `color_enhance` | 0.1, 0.5 |
+| `local_threshold` | 0.6 |
 
-The last four lines work in 64-bit floats and take up to 3.8 GB of memory for such a picture. The
-rest take one more copy of the picture, but for `decompose`, `compose`, `color_to_alpha` and
-`semi_flatten`, which hold it in 32-bit floats.
+`local_threshold` works in 64-bit floats and takes 1.9 GB of memory for such a picture.
+`stretch_contrast_hsv` and `color_enhance` take 80 MB, or 0.6 GB where they cannot look the colours
+up. The rest take one more copy of the picture, with room for an alpha in `color_to_alpha`, but for
+`semi_flatten`, which holds it in 32-bit floats, and `match_colors` of a picture of floats, which it
+holds twice in 64-bit floats.
 
-The six filters of the second line give a colour the same answer wherever it stands. In an 8-bit
-colour picture of 3 million pixels or more (1 million for `hue_chroma`) they work out each colour
-once and look the pixels up, which takes up to 80 MB more memory. A picture that hardly repeats a
-colour, such as one of pure noise, and pictures of 16 bits, floats or greys are worked out pixel by
-pixel. For 24 million pixels that takes 0.2 to 0.3 seconds in `hue_saturation`, `rotate_colors` and
-`color_balance`, 0.8 in `gradient_map` and `palette_map`, and 1.1 in `hue_chroma`. The least gain is
-in noise that was made larger with `NEAREST`, so that each colour stands a few times: there looking
-the colours up can take a little longer than working out every pixel. The samples are the same either
-way.
+The six filters of the third line, `stretch_contrast_hsv`, `color_enhance` and `match_colors` give a
+colour the same answer wherever it stands. In an 8-bit colour picture of 3 million pixels or more (1
+million for `hue_chroma`, `color_enhance` and `match_colors`) they work out each colour once and
+look the pixels up, which takes up to 80 MB more memory. A picture that hardly repeats a colour,
+such as one of pure noise, and pictures of 16 bits, floats or greys are worked out pixel by pixel.
+For 24 million pixels that takes 0.2 to 0.3 seconds in `hue_saturation`, `rotate_colors` and
+`color_balance`, 0.8 in `gradient_map` and `palette_map`, 1.1 in `hue_chroma`, 0.3 in
+`stretch_contrast_hsv`, 1.2 to 1.7 in `color_enhance` and 0.6 to 1.8 in `match_colors`, but 0.1 for
+8-bit greys. The least gain is in noise that was made larger with `NEAREST`, so that each colour
+stands a few times: there looking the colours up can take a little longer than working out every
+pixel. The samples are the same either way.
+
+`white_balance` and `stretch_contrast` change each channel by itself, so they count its samples,
+work out what each of the 256 becomes and look the pixels up. In 16 bits they do that from 500,000
+pixels on. Smaller ones of 16 bits, and floats, are worked out pixel by pixel in 64-bit floats, at
+some 60 to 90 nanoseconds a pixel on one core.

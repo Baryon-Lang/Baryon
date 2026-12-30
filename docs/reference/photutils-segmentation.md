@@ -387,8 +387,9 @@ as making one from an array does: labels no larger than the image's pixel count 
 every core, a run of equal labels at a time, in tables indexed by label, larger ones by sorting the
 labelled pixels. `SegmentationImage(data).areas` of 2048 by 2048 pixels with 1200 sources takes 18
 ms on one core and 5 on four, a copy of `data` included (Photutils 19). `make_source_mask` with a
-box or a footprint takes one comparison per pixel for each run of points in the footprint's rows, 11
-for `circular_footprint(5)`, on every core.
+box or a footprint passes over the image, then takes a step for each stretch of labelled pixels in a
+row with each row of the footprint: 2000 by 2000 pixels, 2% of them labelled, take 13 ms on one core
+with a disc of radius 10, where Photutils takes 200.
 
 `deblend_sources` works on each source's bounding box alone, several sources at once on as many
 cores. Cutting a source of `n` pixels

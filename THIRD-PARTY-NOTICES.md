@@ -1958,7 +1958,8 @@ were written by Photutils itself.
 | [`crates/driver/library/photutils_nddata.byn`](crates/driver/library/photutils_nddata.byn) | `unpack_nddata`, from `aperture/_common.py`, and `_coerce_nddata`, from `psf/photometry.py` |
 | [`crates/driver/library/photutils_outline.byn`](crates/driver/library/photutils_outline.byn) | The outlines of `SegmentationImage.polygons` and `Segment.polygon`, which `segmentation/core.py` takes from rasterio's `shapes` |
 | [`crates/driver/library/photutils_peakcentres.byn`](crates/driver/library/photutils_peakcentres.byn) | `find_peaks`' centroids, from `detection/peakfinder.py` |
-| [`crates/driver/library/photutils_peaks.byn`](crates/driver/library/photutils_peaks.byn) | The peak finding, plateau collapsing and tie thinning of `detection/peakfinder.py` |
+| [`crates/driver/library/photutils_peaks.byn`](crates/driver/library/photutils_peaks.byn) | The peak finding of `detection/peakfinder.py` |
+| [`crates/driver/library/photutils_peakties.byn`](crates/driver/library/photutils_peakties.byn) | The plateau collapsing and tie thinning of `detection/peakfinder.py` |
 | [`crates/driver/library/photutils_photometry.byn`](crates/driver/library/photutils_photometry.byn) | The per-source sums, areas and quality flags of the batch photometry driver and `_counts_to_flag_bits` |
 | [`crates/driver/library/photutils_pixelarea.byn`](crates/driver/library/photutils_pixelarea.byn) | `compute_pixel_areas` and `compute_pixel_area_map` of `utils/wcs.py` |
 | [`crates/driver/library/photutils_plot.byn`](crates/driver/library/photutils_plot.byn) | The aperture outlines of each aperture's `_to_patch` and `plot` |
@@ -2759,7 +2760,8 @@ and its `Paste.c`, `Blend.c`, `Filter.c`, `BoxBlur.c`, `UnsharpMask.c`, `ModeFil
 its own names (roadmap 4.8.38 and 4.8.39). The steps in which `Image.reduce` and
 `Image.alpha_composite` round are those of its `Reduce.c` and `AlphaComposite.c` (roadmap 4.8.59).
 The places `Image.rotate` and `Image.transform` read are those of
-its `Geometry.c` and `Image.py` (roadmap 4.8.69).
+its `Geometry.c` and `Image.py` (roadmap 4.8.69). How the fields of the IPTC's older form lie one
+after another is taken from its `IptcImagePlugin.py` (roadmap 4.8.24.1).
 Pillow is under the MIT-CMU license below.
 
 | File | Holds |
@@ -2770,13 +2772,15 @@ Pillow is under the MIT-CMU license below.
 | [`crates/driver/library/images_each_sample.byn`](crates/driver/library/images_each_sample.byn) | Two pictures blended, and the sum of `UnsharpMask` |
 | [`crates/driver/library/images_matrices.byn`](crates/driver/library/images_matrices.byn) | The weights of the ready-made filters, and the sums with them |
 | [`crates/driver/library/images_pillow.byn`](crates/driver/library/images_pillow.byn) | The means of `reduce`, and one picture over another by its alpha |
-| [`crates/driver/library/images_places.byn`](crates/driver/library/images_places.byn) | Where each pixel of `rotate` and `transform` comes from, and the reading between pixels |
+| [`crates/driver/library/images_between.byn`](crates/driver/library/images_between.byn) | The reading between pixels for `rotate` and `transform` |
+| [`crates/driver/library/images_places.byn`](crates/driver/library/images_places.byn) | Where each pixel of `rotate` and `transform` comes from |
 | [`crates/driver/library/images_box_passes.byn`](crates/driver/library/images_box_passes.byn) | The box blur, and the Gaussian blur of three |
 | [`crates/driver/library/images_windows.byn`](crates/driver/library/images_windows.byn) | What `ModeFilter` counts, in `commonest` |
 | [`crates/driver/library/images.ImageFilter.byn`](crates/driver/library/images.ImageFilter.byn) | What each filter does with its settings |
 | [`crates/driver/library/images.ImageOps.byn`](crates/driver/library/images.ImageOps.byn) | Each function |
 | [`crates/driver/library/images.ImageEnhance.byn`](crates/driver/library/images.ImageEnhance.byn) | The picture each slider starts from |
 | [`crates/driver/library/images.ImageChops.byn`](crates/driver/library/images.ImageChops.byn) | Each sum |
+| [`crates/driver/library/images_caption_files.byn`](crates/driver/library/images_caption_files.byn) | The steps of `iptc_fields` |
 
 ```text
 The Python Imaging Library (PIL) is
@@ -3600,6 +3604,49 @@ POSSIBILITY OF SUCH DAMAGE.
 | File | Holds |
 | --- | --- |
 | [`crates/driver/library/vp8_tables.byn`](crates/driver/library/vp8_tables.byn) | The tables of sections 11.5, 13.4, 13.5 and 14.1 |
+
+## OpenEXR
+
+How the numbers in an OpenEXR file are packed, translated to Baryon from the official library
+(roadmap 4.8.20), [OpenEXR](https://github.com/AcademySoftwareFoundation/openexr) 3.4.6, commit
+`1abff6d7ca6b79766473efdb389b7a298382e827`: the files `internal_rle.c`, `internal_zip.c`,
+`internal_piz.c`, `internal_huf.c`, `internal_pxr24.c` and `internal_b44.c` of
+`src/lib/OpenEXRCore`. What changed: every length is checked before it is used, a damaged chunk is an
+error, and the table for channels whose equal steps look equal is computed from its formula. How a
+file is laid out follows the project's published "OpenEXR File Layout". The license, from the
+project's `LICENSE.md`, is:
+
+```text
+Copyright (c) Contributors to the OpenEXR Project. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without modification, are permitted
+provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this list of conditions
+and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice, this list of
+conditions and the following disclaimer in the documentation and/or other materials provided with
+the distribution.
+
+3. Neither the name of the copyright holder nor the names of its contributors may be used to
+endorse or promote products derived from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR
+IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND
+FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR
+CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER
+IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT
+OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
+| File | Holds |
+| --- | --- |
+| [`crates/driver/library/exr_codes.byn`](crates/driver/library/exr_codes.byn) | The unpacking of RLE, ZIP, PXR24 and B44 |
+| [`crates/driver/library/exr_wavelets.byn`](crates/driver/library/exr_wavelets.byn) | The unpacking of PIZ: its codes and its wavelets |
+| [`crates/driver/library/exr_write.byn`](crates/driver/library/exr_write.byn) | How bytes are ordered before zlib packs them |
 
 ## psd.rb
 

@@ -48,8 +48,10 @@ To treat a folder of pictures, put the steps in a function and call it for each 
 
 - **You always get a new picture.** `levels(photo)` leaves `photo` as it was. That takes the place
   of undo: change a number and run the program again. An [`Editor`](../reference/image-editing.md)
-  has undo, and [layers that adjust colours](../reference/image-editing.md#adjustment-layers). Only
-  drawing, `paste`, `thumbnail` and `putalpha` change the picture they are called on, as in Pillow.
+  has undo, and [layers that adjust colours](../reference/image-editing.md#adjustment-layers), and
+  [filters that stay on a layer](../reference/image-editing.md#filters-that-stay), as GIMP's fx
+  list. Only drawing, `paste`, `thumbnail` and `putalpha` change the picture they are called on, as
+  in Pillow.
 - **A layer is laid on at once.** `with_layer` gives the picture with another on top. For a stack to
   come back to, keep a list of `Layer` and call `merge_layers` on it.
 - **Settings are shares of 1, not steps of 255.** A level of 128 is written 0.5, at any precision.
@@ -71,12 +73,15 @@ All of these are in [`images`](../reference/images.md).
 | GIMP | Write |
 | --- | --- |
 | Open | `Image.open("a.png")`: PNG, JPEG, TIFF, GIF, WebP, BMP, PNM, TGA, QOI, ICO, PCX, DDS and others |
+| Open and export an OpenEXR file | [`to_screen(Image.open("a.exr"))`, `to_light(image).save("b.exr")`](../reference/image-exr.md) of `images.exr` |
 | Export As | `image.save("b.jpg", quality=90)`, or `b.webp`, by the extension; `Image.save_all` for an animated GIF |
 | New | `Image.fromarray(Array.fill((height, width, 3), u8(255)))` |
 | Cut, Copy, Paste | `image.crop(box)`, `image.paste(other, place)`; with layers `editor.cut()`, `editor.copied()` and `editor.paste(cutout)` of an [`Editor`](../reference/image-editing.md#cut-copy-and-paste) |
+| Open an XCF file whose layers have filters (fx) | [`open_filtered("a.xcf")`](../reference/image-gimp-filters.md) of `images.gimp_filters` |
 | Open and save an XCF file | [`open_layers("a.xcf")`, `save_layers("b.xcf", layers, size)`](../reference/image-layers.md) |
 | Open and save a Photoshop file | [`open_layers("a.psd")`, `save_layers("b.psd", layers, size)`](../reference/image-layers.md#photoshop-files) ≠ |
 | Metadata: View Metadata | [`exif_in("a.jpg")`, `exif.tags()`; `image.save("b.jpg", exif=exif.without_place().data)`](../reference/image-exif.md) keeps the notes without the place ≠ |
+| Metadata: Edit Metadata | [`caption_in("a.jpg")`, `image.save("b.jpg", xmp=caption.to_xmp())`](../reference/image-captions.md): the title, author, copyright, keywords and place; an `Editor` [keeps them](../reference/image-captions.md#in-an-editor) ≠ |
 | Color Management: Convert to Color Profile, Assign | [`profile_in("a.jpg")`, `profile.converted(image, other)`, `image.save("b.jpg", icc_profile=profile.data)`](../reference/image-profiles.md) ≠; an `Editor` [keeps the profile](../reference/image-editing.md#colours) |
 | Image > Guides | [`editor.put_guides(Guides([50], [20]))`](../reference/image-editing.md#guides) of an `Editor` |
 | Move tool, on a layer | `editor.move_layer((right, down))` of an [`Editor`](../reference/image-editing.md#moving-a-layer) |
@@ -102,10 +107,10 @@ Not here: camera raw files, and printing.
 | Scissors, Foreground Select | `Selection.scissors` ≠, `Selection.foreground` ≠ |
 | Add, Subtract, Intersect, Invert | `a \| b`, `a - b`, `a & b`, `~a` |
 | Feather, Sharpen, Shrink, Grow | `feather` ≠, `sharpen` ≠, `shrink` ≠, `grow` ≠ |
-| Border, Remove Holes | `border` ≠, `remove_holes` ≠ |
+| Border, Remove Holes, Distort | `border` ≠, `remove_holes` ≠, `distort` ≠ |
 | Save to Channel, Channel to Selection | `selection.to_image()`, `Selection.from_image(image)`; of an `Editor` [`put_channel(name, selection)`, `channels`](../reference/image-editing.md#kept-selections) |
 
-Not here: Distort. Quick Mask and Float belong to an editor.
+Quick Mask and Float belong to an editor.
 
 ## Image and Layer
 
@@ -143,7 +148,9 @@ All are in `images.filters`, on the page [Image colours](../reference/image-colo
 | Shadows-Highlights | [`shadows_highlights`](../reference/image-colors.md#photographs) ≠ |
 | Exposure, Levels, Curves | `exposure`, `levels`, `curves`; `channel="B"` for one channel |
 | Brightness-Contrast | `brightness_contrast` ≠ |
-| Invert, Value Invert | `invert`, `value_invert` |
+| Invert, Linear Invert, Value Invert | `invert`, `invert(image, as_light=True)`, `value_invert` |
+| RGB Clip | `Image.fromarray(image.to_array(f32).clip(0.0, 1.0))` |
+| Map > Color Exchange | `Selection.by_color(image, "#c02020").apply(image, other)` ≠, where `other` is a picture of the new colour |
 | Auto > Equalize, White Balance, Color Enhance | `equalize`, `white_balance` ≠, `color_enhance` |
 | Auto > Stretch Contrast, Stretch Contrast HSV | `stretch_contrast`, `stretch_contrast_hsv` |
 | Components > Channel Mixer, Mono Mixer | `channel_mixer`, `mono_mixer` |
@@ -155,16 +162,19 @@ All are in `images.filters`, on the page [Image colours](../reference/image-colo
 | Tone Mapping > Reinhard, Stress, Retinex | [`tone_map`, `stress`, `retinex`](../reference/image-range.md) ≠ |
 | Desaturate > Color to Gray | [`color_to_grey`](../reference/image-range.md) ≠ |
 | Map > Rotate Colors, Sample Colorize | `rotate_colors` ≠, `match_colors` ≠ |
+| Map > Alien Map | `alien_map` |
+| Hot | [`broadcast_safe`](../reference/image-colors.md#colours-too-strong-for-television) ≠ |
 | Info > Histogram, Border Average | Work on the numbers of `image.to_array(f32)` |
 
-Not here: Linear Invert, RGB Clip, Hot, Map > Alien Map and Color
-Exchange.
+`broadcast_safe` works out the light of a colour first, as the television standards do, where GIMP's
+Hot puts the numbers of the file in its place. Near the limit the two find different colours too
+strong.
 
 ## Filters
 
-[Blurs](../reference/image-blurs.md), [bending](../reference/image-distorts.md) and
-[detail, edges and noise](../reference/image-detail.md) are
-in `images.filters` too.
+[Blurs](../reference/image-blurs.md), [bending](../reference/image-distorts.md),
+[relief, prints and tiles](../reference/image-prints.md) and
+[detail, edges and noise](../reference/image-detail.md) are in `images.filters` too.
 
 | GIMP | Write |
 | --- | --- |
@@ -183,16 +193,49 @@ in `images.filters` too.
 | Distorts > Ripple, Waves, Shift | `ripple` ≠, `waves` ≠, `shift` ≠ |
 | Distorts > Whirl and Pinch, Spherize, Apply Lens | `whirl_pinch` ≠, `spherize` ≠, `apply_lens` ≠ |
 | Distorts > Lens Distortion, Polar Coordinates, Kaleidoscope | `lens_distortion` ≠, `polar_coordinates` ≠, `kaleidoscope` ≠ |
+| Distorts > Emboss, Engrave, Newsprint | `emboss` ≠, `engrave` ≠, `newsprint` ≠ |
+| Distorts > Mosaic, Video Degradation | `mosaic` ≠, `video_degradation` ≠ |
+| Distorts > Wind, Value Propagate | `wind` ≠, `value_propagate` ≠ |
+| Distorts > Blinds, Curve Bend, Page Curl | `blinds` ≠, `curve_bend` ≠, `page_curl` ≠ |
+| Map > Bump Map, Displace | `bump_map` ≠, `displace` |
+| Map > Little Planet, Panorama Projection | [`little_planet`, `panorama_view`](../reference/image-mapping.md) ≠ |
+| Map > Fractal Trace, Illusion | `fractal_trace` ≠, `illusion` ≠ |
+| Map > Tile, Small Tiles, Tile Seamless | [`tile`, `small_tiles`, `tile_seamless` ≠](../reference/image-tiles.md) |
+| Map > Paper Tile, Recursive Transform | `paper_tile` ≠, `recursive_transform` ≠ |
+| Light and Shadow > Bloom, Supernova, Lens Flare | [`bloom`](../reference/image-lights.md) ≠, `supernova` ≠, `lens_flare` ≠ |
+| Light and Shadow > Gradient Flare | [`gradient_flare`](../reference/image-lights.md#a-flare-of-your-own) ≠ |
+| Light and Shadow > Sparkle, Vignette | `sparkle` ≠, `vignette` ≠ |
+| Light and Shadow > Drop Shadow, Long Shadow | [`drop_shadow`, `long_shadow`](../reference/image-shadows.md) |
+| Light and Shadow > Perspective, Inner Glow | `perspective_shadow`, `inner_glow` ≠ |
+| Light and Shadow > Bevel, Xach-Effect | `bevel` ≠, `lift` ≠ |
+| Light and Shadow > Lighting Effects | [`lighting`](../reference/image-lamps.md) ≠ |
+| Artistic > Cartoon, Photocopy, Softglow | [`cartoon`, `photocopy`](../reference/image-paintings.md) ≠, `bloom(limit=True)` ≠ |
+| Artistic > Oilify, Cubism, Glass Tile | `oilify` ≠, `cubism` ≠, `glass_tile` ≠ |
+| Artistic > Apply Canvas, Clothify, Weave, Van Gogh | `apply_canvas` ≠, `clothify` ≠, `weave` ≠, `van_gogh` ≠ |
+| Artistic > SLIC, Waterpixels, GIMPressionist | `superpixels`, `waterpixels` ≠, `brush_strokes` ≠ |
+| Decor > Add Border, Fuzzy Border, Round Corners, Slide | [`add_border`](../reference/image-decor.md), `fuzzy_border` ≠, `round_corners`, `slide` ≠ |
+| Decor > Fog, Stain, Old Photo, Add Bevel | `fog` ≠, `stains` ≠, `old_photo` ≠, `bevel` ≠ |
+| Decor > Stencil Carve, Stencil Chrome | `carve` ≠, `chrome` ≠ |
+| Combine > Depth Merge, Filmstrip | [`depth_merge`](../reference/image-combine.md) ≠, `filmstrip` ≠ |
+| Web > Image Map, Semi-Flatten | [`image_map`](../reference/image-combine.md#an-image-map) of `images.web`, `semi_flatten` |
+| Animation > Blend, Burn-In | [`blend_frames`, `burn_in`](../reference/image-animation.md) ≠ of `images.animation` |
+| Animation > Rippling, Waves, Spinning Globe | `ripple_frames` ≠, `wave_frames` ≠, `globe_frames` ≠ |
+| Animation > Optimize, Unoptimize | `Image.save_all` stores only what changes, and `Image.open_all("a.gif")` gives whole pictures |
+| Map > Map Object | `on_plane`, `on_sphere`, `on_box`, `on_cylinder` ≠ |
 | Generic > Convolution Matrix, Dilate, Erode | `convolve`, `dilate`, `erode` |
 | Generic > Distance Map, Normal Map | `distance_map`, `normal_map` |
+| Noise > HSV Noise, CIE LCh Noise | `hsv_noise` ≠, `lch_noise` ≠ |
+| Edge-Detect > Neon | `neon` ≠ |
+| Enhance > Antialias, NL Filter | `antialias`, `nl_filter` ≠ |
 | Noise > RGB Noise, Hurl, Pick, Slur, Spread | `rgb_noise` ≠, `hurl` ≠, `pick` ≠, `slur` ≠, `spread` ≠ |
 
-Not here: Antialias, NL Filter, Neon, HSV Noise and CIE LCh Noise. The rest of Distorts and the
-menus Light and Shadow, Map, Artistic, Decor, Combine, Web and Animation are planned.
+`gradient_flare` has the parts of GIMP's Gradient Flare, but rules of its own, so a flare looks
+different. It takes gradients as lists and reads none of GIMP's flare files, and its parts cannot be
+painted with Overlay.
 
 What Render makes is in [`images.render`](../reference/image-render.md),
-[`images.fills`](../reference/image-fills.md) and `images.flames`. The numbers behind it are ours, so
-the same settings give another picture of the same kind.
+[`images.fills`](../reference/image-fills.md) and `images.flames`. The numbers behind it are ours,
+so the same settings give another picture of the same kind.
 
 | GIMP | Write |
 | --- | --- |
@@ -215,6 +258,8 @@ the same settings give another picture of the same kind.
 | Paint Dynamics, brushes from files | `Dynamic`, [`load_brush("a.gbr")`](../reference/image-resources.md), also in [`Editor.paint`](../reference/image-editing.md#a-pen-and-brushes-from-files), and a tablet's [pen](../reference/window.md#a-pen) |
 | Clone, Heal, Dodge / Burn | [`clone`, `heal`, `dodge`](../reference/image-retouch.md) ≠, or a piece at a time [in an `Editor`](../reference/image-editing.md#retouching) ≠ |
 | Warp Transform | [`warp(image, places, brush, Warp.GROW, 0.2)`](../reference/image-retouch.md#warp), or a piece at a time [in an `Editor`](../reference/image-editing.md#retouching) ≠ |
+| Cage Transform | [`cage(image, corners, moved)`](../reference/image-retouch.md#cage) ≠ |
+| Ink | A [`Brush` with a flat tip](../reference/image-brushes.md#airbrush-and-ink) that gets thinner with speed or tilt ≠ |
 | Symmetry Painting | [`mirrored_copies`, `turned_copies`, `tiled_copies`](../reference/image-symmetry.md) |
 | Paths, Edit > Stroke Path | [`Path`](../reference/image-paths.md) and its `stroke`; an `Editor` [keeps them](../reference/image-editing.md#paths) |
 | Bucket Fill | `editor.fill(color, area)` of [an `Editor`](../reference/image-editing.md#a-part-of-the-picture), or `fill` of [`images.fills`](../reference/image-fills.md) ≠ |
@@ -222,11 +267,11 @@ the same settings give another picture of the same kind.
 | Text | [`editor.add_text(Text("Hello"))`](../reference/image-editing.md#texts) of an `Editor`, `image.text(...)` or [`Font.default(24.0).path("Hello")`](../reference/image-text.md) ≠ |
 | Rotate, Scale, Shear, Perspective | [`resample(image, Transform.rotation(5.0))`](../reference/image-transforms.md) ≠, or on a layer of an `Editor` [`editor.transform_layer(...)`](../reference/image-editing.md#scaling-and-turning-a-layer) ≠ |
 
-The Cage, Ink and MyPaint tools have no counterpart here.
+The MyPaint tool has no counterpart here.
 
 ## An editor with a window
 
-[`photo_editor`](../examples/photo_editor/main.byn) is an example program of about 3,000 lines, a
+[`photo_editor`](../examples/photo_editor/main.byn) is an example program of about 5,600 lines, a
 window around `Editor`. Change it to suit you, or run it with a picture from the
 repository's folder: `baryon run --release docs/examples/photo_editor -- holiday.jpg`.
 
@@ -234,10 +279,11 @@ This is where it has what GIMP has. Its single keys are GIMP's.
 
 | GIMP | In the example editor |
 | --- | --- |
-| File > New, Open, Export As, Close View | File: New, Open, Save as, Close. A name in `.xcf` or `.psd` keeps the layers |
+| File > New, Open, Export As, Close View | File: New, Open, Save as, Close. A name in `.xcf` or `.psd` keeps the layers, and one in `.exr` light in floats |
+| Image > Metadata > Edit Metadata | File: Title and author, with who made it, whose it is, keywords and the place |
 | Edit > Undo, Redo, Cut, Copy, Paste, Clear, Fill with FG Color | Edit, or the same keys with Control |
 | Edit > Undo History | The list of steps at the lower right |
-| Select > All, None, Invert, Feather, Grow, Shrink, Border | The tool Select, and its menu Change |
+| Select > All, None, Invert, Feather, Grow, Shrink, Border, Distort | The tool Select, and its menu Change |
 | View > Zoom, Fit Image in Window | Control and the wheel; Whole picture |
 | Windows > Dockable Dialogs > Histogram | View: Histogram |
 | View > Show Guides, Show Grid, Snap to Guides | View. A pull out of a ruler makes a guide |
@@ -251,16 +297,22 @@ This is where it has what GIMP has. Its single keys are GIMP's.
 | Layer > Mask | Layer: Add mask, Apply mask, Delete mask, Select by mask; Mask above the list |
 | Mode, opacity | Blending and Opacity below the list of layers |
 | Layer mode in perceptual or linear light | More, beside Blending: "Mix as Photoshop does" is perceptual |
-| Colors > Levels, Curves, Brightness-Contrast, Hue-Saturation, Color Balance, Invert, Desaturate | Filter; most also in Adjust, as a layer that changes no pixel |
+| Colors > Levels, Curves, Brightness-Contrast, Hue-Saturation, Color Balance, Invert, Desaturate | Filter: Colours; most also in Adjust, as a layer that changes no pixel |
 | A look from a `.cube` file, for which GIMP needs a plug-in | Adjust: Table from a file |
 | Colors > Exposure, Mono Mixer, Colorize, Threshold, Posterize | Adjust |
-| Filters > Blur > Gaussian, Median, Pixelize, Selective Gaussian, Linear Motion, Lens | Filter: Blur, Remove specks, Tiles, Smooth surfaces, Motion blur, Lens blur |
-| Filters > Enhance > Sharpen, Noise Reduction, High Pass; Edge-Detect; RGB Noise | Filter: Sharpen, Reduce noise, Fine detail; Edges; Grain |
-| Colors > Shadows-Highlights; Filters > Enhance > Red Eye Removal | Filter: Shadows and lights, Red eyes |
-| Colors > White Balance, Color Temperature, Sepia | Filter: White balance, Warmth, Old photograph |
+| Filters > Blur > Gaussian, Median, Pixelize, Selective Gaussian, Linear Motion, Lens | Filter: Blur; Remove specks is in Improve |
+| Filters > Enhance > Sharpen, High Pass, Noise Reduction, Antialias | Filter: Improve |
+| Filters > Distorts, Light and Shadow | Filter: Distort, Light and shadow, with ten and seven of them; Gradient Flare is Sun with rays |
+| Filters > Noise > RGB Noise, Hurl, Spread; Edge-Detect > Edge, Neon | Filter: Noise, Edges |
+| Filters > Artistic, Decor | Filter: Painting, Decoration, with nine and five of them |
+| Colors > White Balance, Color Temperature, Sepia, Threshold Alpha | Filter: Colours |
+| Colors > Map > Alien Map; Hot | Filter: Colours, as Strange colours; Safe for television, which darkens for NTSC |
+| Filters that stay on a layer, and the fx mark in the list of layers | The same mark; Layer: Filters, Merge filters. Those of an XCF file from GIMP 3 are there with their settings, but the points of Curves. A filter on a mask or a selection does not stay |
+| Colors > Shadows-Highlights; Filters > Enhance > Red Eye Removal | Filter: Shadows and lights in Colours, Red eyes in Improve |
 | Filters > Light and Shadow > Drop Shadow | Layer: Effects, also a glow, an outline and one colour |
-| Paintbrush, Pencil, Eraser, Bucket Fill, Gradient, Text, Color Picker | Paint, Erase, Fill, Gradient, Write, Pick a colour |
+| Paintbrush, Pencil, Eraser, Ink, Bucket Fill, Gradient, Text, Color Picker | Paint, where Ink is the tip Nib, Erase, Fill, Gradient, Write, Pick a colour |
 | Clone, Heal, Smudge, Dodge / Burn, Blur / Sharpen, Warp Transform | Retouch |
+| Cage Transform | Layer: Cage |
 | Rectangle, Ellipse, Free and Fuzzy Select | Select, with a choice of the shape |
 | Select > Save to Channel, Channel to Selection | Select: Kept |
 | Scissors Select | Path: a point here and there on the edge, then Along edges |

@@ -29,6 +29,7 @@ from images_exif_tags import (
     HEIGHT, MAKER, MORE, ORIENTATION, PACKET, PLACE, PREVIEWS, WIDTH, drop, entries, first_list,
     has, linked, names, put_number, text_of, without_thumbnail,
 )
+from images_notes_lists import exif_in_tiff
 
 
 class Exif(Struct):
@@ -100,13 +101,18 @@ class Exif(Struct):
 
 
 def exif_in(path: str) -> Raises[Exif | None, OSError | ValueError]:
-    """The notes of the JPEG or PNG file at `path`, or `None` for one without, or of another format.
+    """The notes of the JPEG, PNG, WebP or TIFF file at `path`, or `None` for one without, or of
+    another format. Of a TIFF file they are what its first page says about the photograph, without
+    what tells how the file stores it.
 
     # Errors
 
     `OSError` when the file cannot be read, and `ValueError` when the notes are damaged.
     """
-    data = exif_of(Array.fromfile(path, u8))
+    file = Array.fromfile(path, u8)
+    data = exif_of(file)
+    if len(data) == 0:
+        data = exif_in_tiff(file)
     if len(data) == 0:
         return None
     return Exif.from_bytes(data)

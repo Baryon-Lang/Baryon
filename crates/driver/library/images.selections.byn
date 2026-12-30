@@ -24,12 +24,13 @@ from math import isfinite
 
 from images import Image
 from images_blend import Blend, Composite
-from images_box import box_of
+from images_box import box_of, holds_shares
 from images_colors import linear
 from images_depth import to_floats
-from images_masks import Join, feathered, grown, inverted, joined, sharpened_mask, shrunk
+from images_exchanged import exchanged_greys
+from images_masks import Join, distorted, feathered, grown, inverted, joined, sharpened_mask
 from images_masks import border as _border
-from images_masks import without_holes
+from images_masks import shrunk, without_holes
 from images_matting import cut_out
 from images_mixed import How, mixed
 from images_modes import depth_in
@@ -289,10 +290,10 @@ class Selection(Struct):
 
         `ValueError` when a number is not from 0 to 1.
         """
-        for row in range(mask.shape[0]):
-            for column in range(mask.shape[1]):
-                if not (mask[row, column] >= 0.0 and mask[row, column] <= 1.0):
-                    raise ValueError(f"a selection holds 0 to 1, not {mask[row, column]}")
+        if not holds_shares(mask):
+            for share in mask.flatten():
+                if not (share >= 0.0 and share <= 1.0):
+                    raise ValueError(f"a selection holds 0 to 1, not {share}")
         return Selection(mask.copy())
 
     def from_image(image: Image) -> Raises[Selection, ValueError]:
@@ -406,6 +407,29 @@ class Selection(Struct):
         _check_radius(radius)
         return Selection(_border(self._mask, radius, continues))
 
+    def distort(
+        self, distance: f64 = 8.0, size: f64 = 16.0, seed: int = 0, continues: bool = False
+    ) -> Raises[Selection, ValueError]:
+        """Distort: an uneven outline, as if torn or drawn by hand. Each part of it moves up to
+        `distance` pixels in each direction, in bends about `size` pixels wide. Another `seed` gives
+        another outline. `continues` is as for `feather`.
+
+        ```python
+        def main() -> Raises[None, OSError | ValueError]:
+            photo = Image.open("harbour.png")
+            paper = Selection.rectangle(photo.size, (40, 40, 600, 440)).distort(12.0, 20.0)
+            (~paper).apply(photo, Image.new("RGB", photo.size, "white")).save("torn.png")
+        ```
+
+        # Errors
+
+        `ValueError` when `distance` is not from 0 to 10000, or `size` not from 1 to 10000.
+        """
+        _check_radius(distance)
+        if not (size >= 1.0 and size <= _MOST_RADIUS):
+            raise ValueError(f"size is 1 to 10000, not {size}")
+        return Selection(distorted(self._mask, distance, size, seed, continues))
+
     def remove_holes(self) -> Selection:
         """Remove Holes: selects what the selection surrounds, as much as the weakest place of the
         ring around it is. What reaches the edge of the picture is not a hole."""
@@ -446,6 +470,10 @@ class Selection(Struct):
         rows, columns = self._mask.shape[0], self._mask.shape[1]
         if not (_fits(image, rows, columns) and _fits(changed, rows, columns)):
             raise ValueError("images and selection do not match")
+        if _is_plain_grey(image) and _is_plain_grey(changed):
+            return Image._of(
+                exchanged_greys(image.to_array(u8), changed.to_array(u8), self._mask)
+            )
         # Only the first of the settings counts here.
         how = How(True, Blend.NORMAL, Composite.UNION, 1.0)
         return mixed(image, changed, self._mask, how)
@@ -466,6 +494,12 @@ def _samples(image: Image) -> Raises[Array[f32, 3], ValueError]:
 def _fits(image: Image, rows: int, columns: int) -> bool:
     """Whether `image` has that many rows and columns."""
     return image.height == rows and image.width == columns
+
+
+def _is_plain_grey(image: Image) -> bool:
+    """Whether `image` is a grey picture of 8 bits, with or without an alpha."""
+    mode = solid_mode(image)
+    return mode == "L" or mode == "LA"
 
 
 def _covers(selection: Selection, rows: int, columns: int) -> bool:

@@ -1,0 +1,75 @@
+"""Internal file of the image library (roadmap 4.8.10.13): `lighting` of `images.filters`, GIMP's
+Lighting Effects. A program cannot import this file.
+
+`crates/driver/tests/fixtures/gimp/sources.md` says where the rules come from.
+"""
+
+from images import Image
+from images_checks import check_finite, check_same_size
+from images_lamps import Lamp, Material, Vec3, as_long_as_one, scene_of, seen_under
+from images_light import image_of, light_of, numbers_of
+from images_light_between import Four, by_alpha
+from images_relief import heights_of, slopes_at
+from images_solid import solid_mode
+
+
+def lighting(
+    image: Image,
+    lamps: list[Lamp],
+    material: Material = Material(),
+    heights: Image | None = None,
+    depth: f64 = 10.0,
+    around: Image | None = None,
+    distance: f64 = 2.0,
+) -> Raises[Image, ValueError]:
+    """The picture under `lamps`, as a poster on a dark wall. Where no lamp shines only the
+    `ambient` part of the `material` is left.
+
+    With `heights`, a picture of the same size, it gets a relief: white is `depth` pixels higher
+    than black. With `around`, a picture of the surroundings that goes once round, 360 degrees wide
+    and 180 high, and a `mirror` above 0 in the material, it mirrors them. The eye is `distance`
+    longer sides away, which counts only for the highlights and the mirror.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        lamps = [Lamp.spot((0.2, 0.0), 0.5, (0.4, 0.5)), Lamp.sun(strength=0.2)]
+        lighting(Image.open("poster.png"), lamps).save("at_night.png")
+    ```
+
+    # Errors
+
+    `ValueError` when `heights` has another size, `depth` is not finite, `distance` is outside 0.1
+    to 1000, or a setting of the material is out of range.
+    """
+    check_finite(depth)
+    light = light_of(image)
+    rows, columns, channels = light.shape
+    scene = scene_of(lamps, material, around, image.size, distance)
+    relief: Array[f32, 2] = Array.zeros((0, 0), f32)
+    match heights:
+        case Image() as map:
+            check_same_size(image.size, map.size)
+            relief = heights_of(numbers_of(map))
+        case None:
+            pass
+    is_flat = relief.shape[0] == 0
+    by_alpha(light, False)
+    for row in prange(rows):
+        y = f64(row) + 0.5 - 0.5 * f64(rows)
+        above, below = max(row - 1, 0), min(row + 1, rows - 1)
+        for column in range(columns):
+            place = Vec3(f64(column) + 0.5 - 0.5 * f64(columns), y, 0.0)
+            normal = Vec3(0.0, 0.0, 1.0)
+            if not is_flat:
+                left, right = max(column - 1, 0), min(column + 1, columns - 1)
+                across, down = slopes_at(relief, (above, row, below), (left, column, right))
+                place[2] = depth * f64(relief[row, column])
+                normal = as_long_as_one(Vec3(-depth * across, -depth * down, 1.0))
+            own: Four = Four(0.0, 0.0, 0.0, 1.0)
+            for channel in range(channels):
+                own[channel] = f64(light[row, column, channel])
+            seen = seen_under(own, place, normal, scene)
+            for channel in range(3):
+                light[row, column, channel] = f32(seen[channel])
+    by_alpha(light, True)
+    return image_of(light, solid_mode(image))
