@@ -162,12 +162,12 @@ fn stats_functions_print_what_numpy_prints() -> io::Result<()> {
 
 /// A quantile of a long array, whose pivots come from a sample (roadmap 4.2.10.2), is the element
 /// sorting puts there, at both ends, near them and in the middle, for values in no order, rising,
-/// falling, and with a few values many times over. Percentiles asked for together are those asked
-/// for one by one, and all NaN with a NaN in the array.
+/// falling, and with a few values many times over. Percentiles asked for together, few or so many
+/// that the array is sorted, are those asked for one by one, and all NaN with a NaN in the array.
 #[test]
 fn quantiles_of_long_arrays_are_the_sorted_elements() -> io::Result<()> {
     let program = "\
-from math import isnan, nan
+from math import inf, isnan, nan
 from random import Philox
 from stats import median, percentile, quantile
 
@@ -203,10 +203,23 @@ def main():
             for found, q in zip(percentile(array, asked), asked):
                 if found != percentile(array, q):
                     wrong += 1
+            many = Array([k * 2.5 for k in range(41)])
+            for found, q in zip(percentile(array, many), many):
+                if found != percentile(array, q):
+                    wrong += 1
             array[n // 2] = nan
             for found in percentile(array, asked):
                 if not isnan(found):
                     wrong += 1
+            for found in percentile(array, many):
+                if not isnan(found):
+                    wrong += 1
+    few = Array([4.0, 1.0, inf, 2.0])
+    for found, q in zip(percentile(few, [0.0, 40.0, 50.0]), [0.0, 40.0, 50.0]):
+        if found != percentile(few, q):
+            wrong += 1
+    if not isnan(percentile(few, 100.0)) or not isnan(percentile(few, [0.0, 50.0, 100.0])[2]):
+        wrong += 1
     print(wrong)
 ";
     let directory = package("stats-long-quantiles", &[("main.byn", program)])?;
