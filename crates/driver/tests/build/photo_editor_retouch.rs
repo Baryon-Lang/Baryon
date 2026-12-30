@@ -34,9 +34,9 @@ fn the_example_photo_editor_retouches() -> io::Result<()> {
     )?;
     let drawn = [yellow, night[1]];
     assert_eq!(wait_for(&screen, places, drawn)?, drawn);
-    // Nothing selected, and the last tool of the list, which has fewer controls above it.
+    // Nothing selected, and the last tool of the list, which has other controls above it.
     screen.act("mousemove 600 440 click 1 mousemove 60 365 click 1")?;
-    assert_eq!(wait_for(&screen, [(240, 345)], [blue])?, [blue]);
+    assert_eq!(wait_for(&screen, [(240, 381)], [blue])?, [blue]);
     // Without a place to copy from a click changes nothing.
     screen.act("mousemove 580 330 click 1 mousemove 450 330 keydown ctrl click 1 keyup ctrl")?;
     // The white line lies on the edge between two rows, so half of it is on the dark rim.

@@ -53,7 +53,7 @@ fn the_example_photo_editor_paints_with_a_brush_file() -> io::Result<()> {
     // The list opens a dialog, which covers the picture.
     let white = [255; 3];
     for file in ["none.gbr", "ring.gbr"] {
-        screen.act("mousemove 150 186 click 1 mousemove 110 285 click 1")?;
+        screen.act("mousemove 150 186 click 1 mousemove 110 309 click 1")?;
         wait_for(&screen, [places[5]], [white])?;
         screen.act(&format!("type {file}"))?;
         screen.act("key Return")?;
@@ -113,5 +113,46 @@ fn the_example_photo_editor_shows_how_large_its_brush_is() -> io::Result<()> {
     running.kill()?;
     running.wait()?;
     assert_eq!(ended, [small]);
+    Ok(())
+}
+
+/// The nib of a pen is flat and leans to the right, and Retouch works in the shape of a square tip.
+#[test]
+fn the_example_photo_editor_has_a_nib_and_tips_for_retouch() -> io::Result<()> {
+    let (directory, program) = build_files("gui-photo-nib", EDITOR)?;
+    let Some(screen) = Screen::start(&directory)? else {
+        return Ok(());
+    };
+    let mut running = Command::new(program)
+        .current_dir(&*directory)
+        .env("DISPLAY", &screen.name)
+        .spawn()?;
+    screen.act("search --sync --onlyvisible --name Baryon windowfocus --sync")?;
+    wait_for(&screen, [(2, 2)], [BACKGROUND])?;
+    // The middle of a dot, up to the right in it, and up to the left beside it.
+    let nib = [(450, 300), (458, 292), (442, 292)];
+    let night = screen.colors(nib)?;
+    let yellow = [255, 208, 96];
+    // Tip, Nib, and a wide brush.
+    screen.act("mousemove 150 186 click 1 mousemove 110 285 click 1 mousemove 150 58 click 1")?;
+    screen.act("mousemove 450 300 click 1 mousemove 600 450")?;
+    let dot = [yellow, yellow, night[2]];
+    assert_eq!(wait_for(&screen, nib, dot)?, dot);
+    // A round dot, on which Retouch makes a smaller square lighter.
+    let square = [(500, 390), (508, 382), (500, 376)];
+    let round = [yellow; 3];
+    screen.act("mousemove 150 186 click 1 mousemove 110 213 click 1 mousemove 190 58 click 1")?;
+    screen.act("mousemove 500 390 click 1 mousemove 600 450")?;
+    assert_eq!(wait_for(&screen, square, round)?, round);
+    screen.act("mousemove 60 365 click 1 sleep 0.3 mousemove 130 129 click 1")?;
+    screen.act("mousemove 130 224 click 1 sleep 0.3 mousemove 110 58 click 1")?;
+    screen.act("mousemove 150 202 click 1 mousemove 110 253 click 1")?;
+    screen.act("mousemove 500 390 click 1 mousemove 600 450")?;
+    let lighter = [255, 242, 113];
+    let corner = [lighter, lighter, yellow];
+    let found = wait_for(&screen, square, corner)?;
+    running.kill()?;
+    running.wait()?;
+    assert_eq!(found, corner);
     Ok(())
 }
