@@ -25,6 +25,7 @@ const PARTS: [&str; 39] = [
     "images_guides",
     "images_hues",
     "images_knockout",
+    "images_layer_filters",
     "images_layered",
     "images_light",
     "images_limit",
