@@ -925,13 +925,14 @@ together.
 A picture takes its samples and nothing more: 72 MB for 24 million 8-bit RGB pixels, twice that in
 16 bits and four times in float. `to_array`, `fromarray` and `convert` make a copy, in one pass.
 
-A photograph of that size takes about 0.6 seconds to open and 1 to save as PNG on 4 cores, where
-Pillow takes 0.4 and 8 ([the benchmark](../../bench/images/README.md)). Saving uses every core: on
-one it takes about 2.7 seconds. `compress_level=1` is faster and gives a larger file.
+Photographs of that size take 0.50 seconds to open as PNG on 4 cores and 0.53 on one, where Pillow
+takes 0.65. A drawn picture opens in half that time or less. Saving takes about 1 second, where
+Pillow takes 5 to 8 ([the benchmark](../../bench/images/README.md)). It uses every core: on one it
+takes about 2.8 seconds. `compress_level=1` is faster and gives a larger file.
 
-A JPEG photograph of 24 million pixels and 5 MB opens in 0.09 seconds on 4 cores and 0.21 on one,
-one of 11 MB in 0.16 and 0.35, and a progressive one of 5 MB in 0.4 and 0.5. Pillow, which uses one
-core, takes 0.11, 0.17 and 0.28. From 100 KB on, every core reads some of a file's rows; the scans
+JPEG photographs of 24 million pixels and 4 MB open in 0.09 seconds on 4 cores and 0.21 on one, of
+11 MB in 0.18 and 0.47, and progressive ones of 4 MB in 0.37 and 0.46. Pillow, which uses one core,
+takes 0.09, 0.15 and 0.24. From 100 KB on, every core reads some of a file's rows; the scans
 of a progressive one are read one after another.
 
 Shrinking it to 1500 by 1000 takes 0.04 seconds with `BICUBIC` and 0.05 with `LANCZOS` on 4 cores,
