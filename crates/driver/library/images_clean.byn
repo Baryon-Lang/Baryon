@@ -14,8 +14,8 @@ like names give other results.
 `crates/driver/tests/fixtures/gimp/sources.md` says for each function where it comes from.
 """
 
-from images_blur import unweighed, weighed
 from images_middles import middle_changes
+from images_tables import Tables
 from math import sqrt
 
 _TO_DEVIATION: Final = 1.482602218505602  # a normal deviation over its median absolute deviation
@@ -65,22 +65,49 @@ def quietened_light(picture: Array[f32, 3], levels: int, strength: f64) -> Array
     )
 
 
-def deinterlaced(picture: Array[f64, 3], keep_even: bool) -> Array[f64, 3]:
+def deinterlaced[T: Number](
+    samples: Array[T, 3], keep_even: bool, comes_back: bool, tables: Tables,
+    load: Callable[[T, Tables], f64], share: Callable[[T, Tables], f64],
+    store: Callable[[f64, Tables], T], keep: Callable[[f64, Tables], T],
+) -> Array[T, 3]:
     """Deinterlace: mends a frame of old video, whose even and odd rows were taken a moment apart.
     One half of the rows stays, the even ones, counted from 0, with `keep_even`. Each of the others
     becomes the mean of the rows above and below, or a copy of the one there is at an edge.
 
-    Red, green, blue and alpha, with the colours not multiplied by the alpha: they count by it."""
-    rows = picture.shape[0]
-    source = weighed(picture)
-    result = source.copy()
+    The colours count by their alpha, the last of 2 or 4 channels, and a clear pixel becomes black.
+    `load` and `store` change a colour into light and back, and `share` and `keep` an alpha into 0
+    to 1. `comes_back` says that a sample changed into light and back is the same: then the rows
+    that stay are copied."""
+    rows, columns, channels = samples.shape
+    first = 0 if keep_even else 1
     if rows == 1:
-        return picture.copy()
-    for row in range(1 if keep_even else 0, rows, 2):
-        above = row - 1 if row > 0 else row + 1
-        below = row + 1 if row + 1 < rows else row - 1
-        result[row, :, :] = 0.5 * (source[above, :, :] + source[below, :, :])
-    return unweighed(result)
+        # There is nothing to mend with, and a clear pixel keeps its colour.
+        return samples.copy()
+    result = Array.zeros((rows, columns, channels), T)
+    for row in prange(rows):
+        stays = row % 2 == first
+        above = row if stays else (row - 1 if row > 0 else row + 1)
+        below = row if stays else (row + 1 if row + 1 < rows else row - 1)
+        for column in range(columns):
+            if channels % 2 == 1:
+                for channel in range(channels):
+                    if stays and comes_back:
+                        result[row, column, channel] = samples[row, column, channel]
+                    else:
+                        light = load(samples[above, column, channel], tables)
+                        other = load(samples[below, column, channel], tables)
+                        result[row, column, channel] = store(0.5 * (light + other), tables)
+                continue
+            alpha = share(samples[above, column, channels - 1], tables)
+            beside = share(samples[below, column, channels - 1], tables)
+            whole = 0.5 * (alpha + beside)
+            for channel in range(channels - 1):
+                light = alpha * load(samples[above, column, channel], tables)
+                other = beside * load(samples[below, column, channel], tables)
+                mean = 0.5 * (light + other) / whole if whole > 0.0 else 0.0
+                result[row, column, channel] = store(mean, tables)
+            result[row, column, channels - 1] = keep(whole, tables)
+    return result
 
 
 def _quietened[T: Number](
