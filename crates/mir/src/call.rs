@@ -294,6 +294,12 @@ pub enum Builtin {
     /// and 3 how many threads the machine runs at once. The standard `time` and `os` modules read
     /// them. The call cannot fail.
     SystemNumber,
+    /// `sys._from_library(given)` (roadmap 4.2.9.21): one argument, a function or a struct, passed as a
+    /// `Borrow`; the destination is a `bool`, whether calling the function, or the struct's methods,
+    /// runs the standard library's code alone. Only the library's own files can ask. The answer is
+    /// known once the body is compiled for the types it received: `monomorphize::origins` puts it
+    /// in place of the call, so no backend sees one. The call cannot fail.
+    FromLibrary,
     /// `time.sleep(seconds)` (roadmap 1.7.92): one argument, an `f64` passed `Owned`; the
     /// destination has type `None`. The thread that calls it waits that long, or a little longer,
     /// and uses no processor time. A negative number of seconds, a NaN and one too large for the
@@ -494,6 +500,7 @@ impl Builtin {
             Self::WallClock => "time.time",
             Self::LocalOffset => "time._local_offset",
             Self::SystemNumber => "time._system_number",
+            Self::FromLibrary => "sys._from_library",
             Self::Sleep => "time.sleep",
             Self::Sort => "sorted",
             Self::Copy => "copy through a type parameter",

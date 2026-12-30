@@ -1,0 +1,177 @@
+"""Models and functions of a program's own that look at all of their points or print, given to the
+library with enough work to share among the cores."""
+
+from astrobaryon.convolution import Model2DKernel, discretize_model
+from astrobaryon.modeling.fitting import LinearLSQFitter
+from astrobaryon.modeling.models import Fittable2DModel, Linear1DModel, Linear2DModel, Parameter
+from astrobaryon.stats import bootstrap as draws_of
+from astrobaryon.stats import jackknife_stats
+from linalg import LinAlgError
+from math import exp
+from photutils.centroids import centroid_com, centroid_sources
+from photutils.detection import find_peaks
+from stats import bootstrap
+
+
+class Shares(Struct, Fittable2DModel):
+    """A round star whose values add up to 1 over the points it is asked for."""
+
+    width: f64
+
+    def fit_parameters(self) -> list[Parameter]:
+        return [Parameter("width", self.width)]
+
+    def with_parameters(self, values: Array[f64, 1]) -> Shares:
+        return Shares(values[0])
+
+    def fit_evaluate(
+        self, x: Array[f64, 1], y: Array[f64, 1], values: Array[f64, 1]
+    ) -> Array[f64, 1]:
+        print("a star at", len(x), "points")
+        out: Array[f64, 1] = Array.zeros(len(x))
+        for k in range(len(x)):
+            out[k] = exp(-(x[k] * x[k] + y[k] * y[k]) / values[0])
+        return out / out.sum()
+
+    def fit_derivatives(
+        self, x: Array[f64, 1], y: Array[f64, 1], values: Array[f64, 1]
+    ) -> Array[f64, 2] | None:
+        return None
+
+
+class Line(Struct, Linear1DModel):
+    """`level + slope * x / x.max()`."""
+
+    level: f64
+    slope: f64
+
+    def fit_parameters(self) -> list[Parameter]:
+        return [Parameter("level", self.level), Parameter("slope", self.slope)]
+
+    def with_parameters(self, values: Array[f64, 1]) -> Line:
+        return Line(values[0], values[1])
+
+    def fit_evaluate(self, x: Array[f64, 1], values: Array[f64, 1]) -> Array[f64, 1]:
+        return values[0] + values[1] * x / x.max()
+
+    def fit_derivatives(self, x: Array[f64, 1], values: Array[f64, 1]) -> Array[f64, 2] | None:
+        print("a line at", len(x), "points")
+        out: Array[f64, 2] = Array.ones((2, len(x)))
+        out[1, :] = x / x.max()
+        return out
+
+    def fit_domain(self, x: Array[f64, 1]) -> Raises[Line, ValueError]:
+        return Line(self.level, self.slope)
+
+    def fit_mapped(self, x: Array[f64, 1]) -> Array[f64, 1]:
+        return x.copy()
+
+
+class Plane(Struct, Linear2DModel):
+    """`level + slope * (x + y) / (x + y).max()`."""
+
+    level: f64
+    slope: f64
+
+    def fit_parameters(self) -> list[Parameter]:
+        return [Parameter("level", self.level), Parameter("slope", self.slope)]
+
+    def with_parameters(self, values: Array[f64, 1]) -> Plane:
+        return Plane(values[0], values[1])
+
+    def fit_evaluate(
+        self, x: Array[f64, 1], y: Array[f64, 1], values: Array[f64, 1]
+    ) -> Array[f64, 1]:
+        along = x + y
+        return values[0] + values[1] * along / along.max()
+
+    def fit_derivatives(
+        self, x: Array[f64, 1], y: Array[f64, 1], values: Array[f64, 1]
+    ) -> Array[f64, 2] | None:
+        print("a plane at", len(x), "points")
+        along = x + y
+        out: Array[f64, 2] = Array.ones((2, len(x)))
+        out[1, :] = along / along.max()
+        return out
+
+    def fit_domain(self, x: Array[f64, 1], y: Array[f64, 1]) -> Raises[Plane, ValueError]:
+        return Plane(self.level, self.slope)
+
+    def fit_mapped(
+        self, x: Array[f64, 1], y: Array[f64, 1]
+    ) -> tuple[Array[f64, 1], Array[f64, 1]]:
+        return (x.copy(), y.copy())
+
+
+def mean(x: Array[f64, 1]) -> f64:
+    if x[0] > 195.0:
+        print("sample", x[0], x[1], x.mean())
+    return x.mean()
+
+
+def apart(x: Array[f64, 1], y: Array[f64, 1]) -> f64:
+    if x[0] > 195.0:
+        print("samples", x[0], y[0])
+    return x.mean() - y.mean()
+
+
+def first(data: Array[f64, 2], mask: Array[bool, 2] | None) -> Raises[Array[f64, 1], ValueError]:
+    if data[0, 0] % 7.0 == 3.0:
+        print("source", data[0, 0], data[5, 5])
+    return centroid_com(data, mask)
+
+
+def with_errors(
+    data: Array[f64, 2], error: Array[f64, 2] | None, mask: Array[bool, 2] | None
+) -> Raises[Array[f64, 1], ValueError]:
+    print("with errors", data[0, 0], data[5, 5])
+    return centroid_com(data, mask)
+
+
+def models() -> Raises[None, ValueError | LinAlgError]:
+    print(Model2DKernel(Shares(300.0), 121).array.sum())
+    image = discretize_model(Shares(300.0), (-20, 21), y_range=(-20, 21), mode="oversample")
+    print(f"{image.sum():.12f}")
+    x = Array.arange(1.0, 40001.0)
+    line = LinearLSQFitter()(Line(0.0, 1.0), x, 2.0 + 3.0 * x / 40000.0)
+    print(f"{line.level:.9f} {line.slope:.9f}")
+    y = x * 0.5
+    plane = LinearLSQFitter()(Plane(0.0, 1.0), x, y, 2.0 + 3.0 * (x + y) / 60000.0)
+    print(f"{plane.level:.9f} {plane.slope:.9f}")
+
+
+def statistics() -> Raises[None, ValueError]:
+    x = Array.arange(200.0)
+    print(bootstrap((x.copy(),), mean, n_resamples=500, rng=1).standard_error)
+    print(bootstrap((x.copy(), x + 1.0), apart, n_resamples=500, rng=1).standard_error)
+    print(bootstrap((x.copy(), x + 1.0), apart, n_resamples=500, rng=1, paired=True).standard_error)
+    print(draws_of(x, 500, bootfunc=mean, seed=1).sum())
+    print(jackknife_stats(x + 190.0, mean)[2])
+
+
+def centroids() -> Raises[None, ValueError | RuntimeError]:
+    data: Array[f64, 2] = Array.zeros((400, 400))
+    for i in range(400):
+        for j in range(400):
+            star = 200.0 if i % 13 == 5 and j % 13 == 6 else 1.0
+            data[i, j] = star + f64((i * i + 3 * j) % 11)
+    xs = Array([6.0 + 13.0 * f64(k % 30) for k in range(300)])
+    ys = Array([5.0 + 13.0 * f64(k // 30) for k in range(300)])
+    x, y = centroid_sources(data, xs, ys, centroid_func=first)
+    print(x[0], y[299])
+    x, y = centroid_sources(
+        data, xs, ys, footprint=Array.ones((11, 11), bool),
+        centroid_func=lambda cutout, mask: first(cutout, mask),
+    )
+    print(x[0], y[299])
+    x, y = centroid_sources(data, xs[:20].copy(), ys[:20].copy(), centroid_func=with_errors)
+    print(f"{x[0]:.9f} {y[19]:.9f}")
+    found = find_peaks(data, 150.0, box_size=11, centroid_func=first)
+    if found is not None:
+        print(len(found), found["x_peak"][0])
+
+
+def main() -> Raises[None, ValueError | RuntimeError | LinAlgError]:
+    models()
+    statistics()
+    centroids()

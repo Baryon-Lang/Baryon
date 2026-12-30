@@ -439,6 +439,7 @@ mod options_structs;
 mod os_path;
 mod overflow;
 mod overloaded_values;
+mod own_functions_in_order;
 mod owned_arguments;
 mod ownership;
 mod ownership_program;

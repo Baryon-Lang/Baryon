@@ -166,9 +166,9 @@ pieces of a line longer than 4096 values and the rows of a kernel or a `discreti
 8,192 samples or more run on every core. `Gaussian2DKernel(20.0, mode="oversample")`, 161 by 161
 pixels of 100 samples, takes 10 ms on one core and 3 on four, where AstroPy takes 50.
 
-A model of your own, in `Model2DKernel` or `discretize_model`, is given the points of one row of
-pixels at a time, several rows at once: its value at a point must depend on that point alone, and
-what it prints comes in any order.
+A model of your own, in `Model2DKernel` or `discretize_model`, is given every point in one call, on
+one core, as AstroPy gives them, so it may look at all of them, to divide by their sum say. The
+library's models are given a row of pixels at a time.
 
 Missing values interpolated over cost a second add per value and weight in the rows that they
 reach, so `convolve` takes up to about twice as long. `interpolate_replace_nans` works out only the

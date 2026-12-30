@@ -427,8 +427,7 @@ the four methods above and two more:
 | `fit_mapped(self, x)`, or `(self, x, y)` | The points mapped from the domain to the window, or a copy of the points for a model without a domain. `fit_derivatives` gets these. Two inputs give a tuple of two arrays |
 
 Its `fit_derivatives` must give the derivatives, which are the columns of the system the fitter
-solves, and each point's column must depend on that point alone: with 1,000 points or more the fitter
-asks for them a stretch of points at a time, on every core. Only `fit_domain` sees every point at once.
+solves. Each method is given every point in one call.
 
 ```python
 from astrobaryon.modeling.fitting import LinearLSQFitter
@@ -506,9 +505,9 @@ block of 4,096 points at a time, on every core. `TRFLSQFitter` fits a `Gaussian2
 million pixels in 0.69 s on one core and 0.37 on four, where AstroPy takes 1.75. `DogBoxLSQFitter`
 costs what `TRFLSQFitter` does, and `LMLSQFitter` what `LevMarLSQFitter` does. `LinearLSQFitter`
 decomposes the points-by-coefficients matrix by its singular values below 1,000 points. From there
-on it solves the equations of 512 points at a time, so that they stay in a core's cache, and shares
-them among the cores from about 20,000 points on: about 2mn² operations, and no matrix is decomposed
-but one of n by n. A `Polynomial2D(2)` fitted to a million points takes 52 ms on one core and 20 on
+on it solves the equations of the library's models for 512 points at a time, so that they stay in a
+core's cache, and shares them among the cores from about 20,000 points on: about 2mn² operations,
+and no matrix is decomposed but one of n by n; a model of your own is solved as fewer points are. A `Polynomial2D(2)` fitted to a million points takes 52 ms on one core and 20 on
 four, where AstroPy takes 200, and a straight line 19 and 7 (AstroPy 39). Points that do not settle
 every coefficient cost the decomposition of the whole matrix, several times as much.
 `SimplexLSQFitter` calls the model about twice per step, and takes hundreds of steps.

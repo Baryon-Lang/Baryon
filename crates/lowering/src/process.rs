@@ -296,6 +296,10 @@ impl<'db> Builder<'db> {
             }
             (("Philox", "uniform"), [generator]) => self.uniform(place, *generator, node),
             (("sys", "exit"), [] | [_]) => self.exit(place, arguments.first().copied(), node),
+            (("sys", "_from_library"), [given]) => {
+                let given = Argument::Borrow(self.borrow(*given));
+                self.call_builtin(Builtin::FromLibrary, vec![given], place, node);
+            }
             (("time", "perf_counter" | "monotonic"), []) => {
                 self.call_builtin(Builtin::MonotonicClock, Vec::new(), place, node);
             }

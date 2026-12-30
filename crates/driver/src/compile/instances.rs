@@ -391,6 +391,9 @@ pub(crate) fn ready<'db>(
         monomorphize::own_copies(&mut body, copy_method);
         super::sorts::choose(db, &mut body);
     }
+    monomorphize::origins(db, &mut body, &|file| {
+        database::library_module(file.source(db).name()).is_some()
+    });
     // A local that holds a module-level function, `f = sq`, is called directly in every body,
     // not only in a generic instance, where `instantiate` already did it (roadmap 1.9.43).
     monomorphize::direct_calls(db, &mut body);
