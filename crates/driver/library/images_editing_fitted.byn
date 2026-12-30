@@ -12,6 +12,7 @@ from images.selections import Selection
 from images.transforms import Transform
 from images_editing_depth import clear_image
 from images_editing_masks import changed_selection
+from images_editing_texts import rewrite_as, scaling_of
 from images_editing_turns import transformed, transformed_layer, transformed_mask
 from images_layer_filters import Filtered, LayerFilter
 
@@ -61,8 +62,11 @@ def transformed_kept(
     mode: str, keep_filters: bool,
 ) -> Raises[Layer, ValueError]:
     """`layer`, one of a picture of `size` whose layers have `mode`, after `transform`, with its
-    filters when asked to keep them. They do not stay when only what is `selected` goes."""
+    filters when asked to keep them, and as a text when it can be written so. Neither stays when
+    only what is `selected` goes."""
     made = transformed_layer(layer, transform, selected)
-    if keep_filters and selected is None:
-        made.filtered = transformed_filtered(layer.filtered, size, mode, transform)
+    if selected is None and layer.has_pixels():
+        if keep_filters:
+            made.filtered = transformed_filtered(layer.filtered, size, mode, transform)
+        rewrite_as(made, layer, scaling_of(transform))
     return made
