@@ -18,7 +18,8 @@ use super::print_array::{
 };
 use crate::length_word::{byte_count, no_bytes};
 use crate::panic::{Failure, panic};
-use crate::radix;
+use crate::radix::{self, Keyed};
+use crate::sort_doubles;
 use std::cmp::Ordering;
 use std::ffi::c_void;
 
@@ -26,10 +27,11 @@ use std::ffi::c_void;
 /// `reverse`. `element` is the element type, one of the `ELEMENT_*` constants for a `bool`, an
 /// integer or a float; a complex number has no order.
 ///
-/// Cost: O(n log n) comparisons, and no buffer. Many floats in no order go through the `radix`
-/// sort instead: at most seven passes over them, and a buffer of as many. Fewer floats with a NaN
-/// or `-0.0` among them, and a few sorted pieces one after the other, take a stable merge sort, with
-/// a buffer of half the elements: O(n) comparisons for a sorted list with one more at its end.
+/// Cost: O(n log n) comparisons, and no buffer. More than 64 `f64`s in no order take the sort of
+/// the `sort_doubles` module, on every core when there are very many, and many `f32`s the `radix`
+/// sort, with a buffer of as many. Up to 64 floats with a NaN or `-0.0` among them, and a few
+/// sorted pieces one after the other, take a stable merge sort, with a buffer of half the elements:
+/// O(n) comparisons for a sorted list with one more at its end.
 ///
 /// # Safety
 ///
@@ -94,9 +96,17 @@ pub unsafe extern "C" fn baryon_rt_sort(
         // SAFETY: as above.
         ELEMENT_U64 => unsafe { sort::<u64>(values, count, reverse) },
         // SAFETY: as above.
-        ELEMENT_F32 => sort_floats(unsafe { elements(values.cast::<f32>(), count) }, reverse),
+        ELEMENT_F32 => sort_floats(
+            unsafe { elements(values.cast::<f32>(), count) },
+            reverse,
+            sort_singles,
+        ),
         // SAFETY: as above.
-        ELEMENT_F64 => sort_floats(unsafe { elements(values.cast::<f64>(), count) }, reverse),
+        ELEMENT_F64 => sort_floats(
+            unsafe { elements(values.cast::<f64>(), count) },
+            reverse,
+            sort_doubles::sort,
+        ),
         _ => panic(
             Failure::Message("sorting an element type with no order"),
             None,
@@ -211,33 +221,47 @@ impl Text {
     }
 }
 
-/// So few floats that no sorted pieces among them make a merge sort the faster one.
+/// So few floats that no sorted pieces among them make a merge sort the faster one, and no other
+/// sort is faster than putting each in its place among the ones before it.
 const SHORT: usize = 64;
 
 /// Sorts `values` stably from the smallest, or from the largest when `reverse`, with every NaN
-/// last either way. A few sorted pieces, and floats with a NaN or `-0.0` among them, are sorted by
-/// comparing them; many floats in no order by their bits; and the others, whose equal ones cannot be
-/// told apart, by a sort that need not be stable, which takes half the time. Each gives the same
-/// result.
-fn sort_floats<T: radix::Keyed>(values: &mut [T], reverse: bool) {
-    let pieces = if values.len() > SHORT {
-        radix::pieces(values)
-    } else {
-        radix::MANY_PIECES
-    };
+/// last either way. A few sorted pieces are joined by comparing them, and many floats in no order
+/// go to `unordered`, which gives the same result in less time.
+fn sort_floats<T: Keyed>(values: &mut [T], reverse: bool, unordered: fn(&mut [T], bool)) {
+    if values.len() <= SHORT {
+        return sort_few(values, reverse);
+    }
+    let pieces = radix::pieces(values);
     if pieces == 1 && !reverse && values.first() <= values.last() {
         // One rising piece is in order: a NaN or a fall would have ended it.
     } else if pieces < radix::MANY_PIECES {
         compare_floats(values, reverse);
-    } else if radix::pays(values) {
-        radix::sort(values, reverse);
-    } else if values.iter().all(|value| value.told_by_value()) {
+    } else {
+        unordered(values, reverse);
+    }
+}
+
+/// Sorts `values` as [`sort_floats`] does: floats with a NaN or `-0.0` among them by comparing
+/// them, and the others, whose equal ones cannot be told apart, by a sort that need not be stable,
+/// which takes half the time.
+fn sort_few<T: Keyed>(values: &mut [T], reverse: bool) {
+    if values.iter().all(|value| value.told_by_value()) {
         values.sort_unstable_by(|a, b| a.partial_cmp(b).unwrap_or(Ordering::Equal));
         if reverse {
             values.reverse();
         }
     } else {
         compare_floats(values, reverse);
+    }
+}
+
+/// Sorts `values`, in no order, as [`sort_floats`] does: many by their bits.
+fn sort_singles(values: &mut [f32], reverse: bool) {
+    if radix::pays(values) {
+        radix::sort(values, reverse);
+    } else {
+        sort_few(values, reverse);
     }
 }
 
@@ -276,7 +300,6 @@ unsafe fn elements<'a, T>(values: *mut T, count: i64) -> &'a mut [T] {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::radix::Keyed;
 
     /// Sorts `values` of the type `element` names through the exported function.
     #[allow(unsafe_code, reason = "calls the exported function")]

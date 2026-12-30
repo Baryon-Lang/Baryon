@@ -414,7 +414,7 @@ It prints:
 | Code | Does |
 | --- | --- |
 | `fits.tabledump(filename, datafile=None, cdfile=None, hfile=None, ext=1, overwrite=False)` | writes the rows to `datafile`, which is `stars_1.txt` of `stars.fits` when left out, and the columns to `cdfile` and the header to `hfile` when they are given. A file already there that is not empty raises `OSError` unless `overwrite` |
-| `fits.tableload(datafile, cdfile, hfile=None)` | gives the `fits.HDU` of the table. Without `hfile` it has only the cards that say how the table is laid out |
+| `fits.tableload(datafile, cdfile, hfile=None)` | gives the `fits.HDU` of the table. Without `hfile` it has only the cards that say how the table is laid out. A line about a column of more than 10,000 characters raises a `ValueError` |
 
 - **The data file** has a line for each row and the values apart by spaces. Quotes are needed only
   around a text with a space in it. `1` and `0` stand for `True` and `False`.

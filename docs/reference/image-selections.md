@@ -354,7 +354,7 @@ Not built yet: choosing by one channel or by hue.
 
 ## Cost
 
-On 4 cores, for a photograph of 24 million 8-bit pixels: `by_color` 0.1 seconds, `region` 0.2,
+On 4 cores, for a drawn picture of 24 million 8-bit pixels: `by_color` 0.1 seconds, `region` 0.2,
 `feather(10)` 0.05, `grow(10)` 0.1, `remove_holes` 0.4 and `apply` 0.1, or 0.6 for one of floats.
 The time of `feather`, `grow`, `shrink` and `border` grows with the radius. `feather` is that fast
 because it works only near the edges: a selection that is soft everywhere takes 0.2 seconds. A

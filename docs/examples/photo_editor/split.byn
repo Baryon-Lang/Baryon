@@ -1,0 +1,154 @@
+"""The split view of the photo editor: the picture without a filter at the left of a line, and with
+it at the right, while a person changes its settings. The mouse pulls the line.
+"""
+
+import gui
+from images.editing import Editor
+from panels import Panel, turn_of
+from squares import Squares
+from stand_in import StandIn
+
+_NEAR: Final = 8.0  # how near the mouse takes hold of the line, in units of the desktop
+
+
+class Sides(Struct):
+    """A picture put together from two of the same size."""
+
+    before: Array[u8, 3]  # what shows at the left, or nothing before it is taken
+    seen: Array[u8, 3]  # both, as the window shows them
+    line: int  # how many columns of `seen` are from `before`
+
+    def first() -> Sides:
+        """No picture yet."""
+        return Sides(Array.zeros((0, 0, 3), dtype=u8), Array.zeros((0, 0, 3), dtype=u8), 0)
+
+    def take(self: InOut[Self], picture: Array[u8, 3]) -> None:
+        """Takes `picture` as the one at the left."""
+        self.before = picture.copy()
+        self.seen = picture.copy()
+        self.line = picture.shape[1]
+
+    def lay(
+        self: InOut[Self], after: Array[u8, 3], changed: tuple[int, int, int, int], line: int
+    ) -> tuple[int, int, int, int]:
+        """Puts `after`, in which the part `changed` is new, at the right of `line`. Gives the part
+        of `seen` that is another now."""
+        rows, columns, _ = self.before.shape
+        line = min(max(line, 0), columns)
+        left, top, right, bottom = changed
+        if line != self.line:
+            low, high = min(line, self.line), max(line, self.line)
+            if left < right:
+                low, high = min(low, left), max(high, right)
+            left, top, right, bottom = low, 0, high, rows
+            self.line = line
+        for row in prange(top, bottom):
+            for column in range(left, right):
+                for channel in range(3):
+                    old, new = self.before[row, column, channel], after[row, column, channel]
+                    self.seen[row, column, channel] = old if column < line else new
+        return (left, top, right, bottom)
+
+
+class Split(Struct):
+    """The line, and what lies at its two sides."""
+
+    is_on: bool
+    line: f64  # the column of the picture where the filter begins to show
+    is_held: bool  # whether the mouse pulls the line
+    whole: Sides
+    small: Sides  # of the stand-in for a large picture
+    turn: int  # what `turn_of` gave when the sides were taken, -1 for not at all
+    small_turn: int  # the same of the stand-in
+    wide: int  # how large the squares under a clear picture were in `whole`
+
+    def first() -> Split:
+        """No split."""
+        return Split(False, 0.0, False, Sides.first(), Sides.first(), -1, -1, 0)
+
+    def end(self: InOut[Self]) -> None:
+        """Shows the picture whole again, and gives back what the two sides took."""
+        self.is_on = False
+        self.is_held = False
+        self.forget()
+
+    def forget(self: InOut[Self]) -> None:
+        """Lets the two sides be taken anew."""
+        self.whole = Sides.first()
+        self.small = Sides.first()
+        self.turn = -1
+        self.small_turn = -1
+
+    def panel(
+        self: InOut[Self], ui: InOut[gui.Ui], panel: InOut[Panel], view: gui.View, columns: int
+    ) -> bool:
+        """The box that turns the split on and off, when `panel` has a filter to show, and the mouse
+        that pulls the line in a picture of so many `columns`, which `view` shows. Gives whether the
+        split was turned on or off."""
+        if turn_of(panel) < 0:
+            return False
+        ui.beside()
+        is_on = ui.check_box("Split view", self.is_on)
+        if is_on != self.is_on:
+            self.end()
+            self.is_on = is_on
+            middle = view.x + 0.5 * view.place.width / view.zoom
+            self.line = float(round(min(max(middle, 0.0), float(columns))))
+            ui.again()
+            return True
+        for event in ui.events:
+            if event.kind == gui.EventKind.PRESS and event.button == 1 and view.holds(event):
+                away = abs(view.column(event.x) - self.line) * view.zoom
+                self.is_held = self.is_on and away <= _NEAR * ui.view.scale
+            elif event.kind == gui.EventKind.MOVE and self.is_held:
+                self.line = float(round(min(max(view.column(event.x), 0.0), float(columns))))
+            elif event.kind == gui.EventKind.RELEASE or event.kind == gui.EventKind.BLUR:
+                self.is_held = False
+        return False
+
+    def lines(self, rows: int) -> list[tuple[f64, f64, f64, f64]]:
+        """The line down a picture of so many `rows`, for `gui.View.lines`, or nothing."""
+        if not self.is_on:
+            return []
+        return [(self.line, 0.0, self.line, float(rows))]
+
+    def take(
+        self: InOut[Self], panel: InOut[Panel], editor: InOut[Editor], squares: InOut[Squares],
+        wide: int
+    ) -> Raises[bool, RuntimeError | ValueError]:
+        """Takes the picture of `editor` without the filter of `panel`, with `squares` of so many
+        pixels where it is clear, unless it has that. Gives whether it did: then all of the picture
+        is to be shown again."""
+        turn = turn_of(panel)
+        is_same = turn == self.turn and (wide == self.wide or not squares.are_there())
+        if not self.is_on or is_same:
+            return False
+        was = panel.show(False)
+        panel.change(editor)
+        squares.follow(editor, (0, 0, 0, 0), True, wide)
+        self.whole.take(squares.seen if squares.are_there() else editor.shown)
+        panel.show(was)
+        panel.change(editor)
+        self.turn = turn
+        self.wide = wide
+        return True
+
+    def take_small(
+        self: InOut[Self], panel: InOut[Panel], stand_in: InOut[StandIn], squares: InOut[Squares],
+        wide: int
+    ) -> Raises[None, RuntimeError | ValueError]:
+        """The same of a `stand_in`, for which a new one needs `forget_small`."""
+        turn = turn_of(panel)
+        if not self.is_on or turn == self.small_turn:
+            return
+        was = panel.show(False)
+        panel.follow(stand_in)
+        corner = (int(stand_in.corner[0]), int(stand_in.corner[1]))
+        squares.follow(stand_in.editor, (0, 0, 0, 0), True, wide, corner, stand_in.step)
+        self.small.take(squares.seen if squares.are_there() else stand_in.editor.shown)
+        panel.show(was)
+        self.small_turn = turn
+
+    def forget_small(self: InOut[Self]) -> None:
+        """Lets the left side of the stand-in be taken anew, for another stand-in."""
+        self.small_turn = -1

@@ -198,15 +198,15 @@ def _lit[T: Number](
 
 def shares_of_row(layer: Layer, x: int, y: int, width: int) -> Array[f32, 1]:
     """How much the mask of `layer` shows of the `width` pixels of its row `y` from `x` on: all
-    without a mask."""
+    without a mask, or with one that is turned off."""
     match layer.mask:
-        case Selection() as mask:
+        case Selection() as mask if not layer.mask_is_off:
             shares: Array[f32, 1] = Array.zeros(width, f32)
             if 0 <= y < mask._mask.shape[0]:
                 for column in range(max(-x, 0), min(mask._mask.shape[1] - x, width)):
                     shares[column] = mask._mask[y, x + column]
             return shares
-        case None:
+        case _:
             return Array.fill(width, f32(1.0))
 
 
