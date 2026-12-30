@@ -305,6 +305,7 @@ mod images_guides;
 mod images_layers;
 mod images_light;
 mod images_maths;
+mod images_nearby;
 mod images_paths;
 mod images_photos;
 mod images_pillow;

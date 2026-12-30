@@ -213,6 +213,9 @@ Exchange.
 | Map > Map Object | `on_plane`, `on_sphere`, `on_box`, `on_cylinder` ≠ |
 | Generic > Convolution Matrix, Dilate, Erode | `convolve`, `dilate`, `erode` |
 | Generic > Distance Map, Normal Map | `distance_map`, `normal_map` |
+| Noise > HSV Noise, CIE LCh Noise | `hsv_noise` ≠, `lch_noise` ≠ |
+| Edge-Detect > Neon | `neon` ≠ |
+| Enhance > Antialias, NL Filter | `antialias`, `nl_filter` ≠ |
 | Noise > RGB Noise, Hurl, Pick, Slur, Spread | `rgb_noise` ≠, `hurl` ≠, `pick` ≠, `slur` ≠, `spread` ≠ |
 
 Not here: Gradient Flare, for which `lens_flare`, `supernova` and `sparkle` come nearest.

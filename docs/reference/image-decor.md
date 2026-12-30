@@ -117,7 +117,7 @@ dark land. `color` tints it: `"#ffd070"` gives gold.
 `add_border` follows the rule of GIMP's manual; the others are our own, so the same settings give
 another picture of the same kind. Each gives a finished picture, not layers. Add Bevel is
 [`bevel`](image-shadows.md). Stains have one `color`, not a gradient. `chrome` gives the metal
-alone, without GIMP's background and shadow.
+alone, without GIMP's background and shadow, in 8 bits also from a stencil in floats.
 
 [Where each function comes from](../../crates/driver/tests/fixtures/gimp/sources.md) lists the
 source of each.
