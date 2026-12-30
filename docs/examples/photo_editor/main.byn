@@ -73,6 +73,11 @@ Cage corners that a person sets around a part to bend it. These are in `filters.
 GIMP's names in `gimps.byn`, the black, grey and white picked in the picture in `picking.byn`, and
 `stand_in.byn` keeps a large picture quick meanwhile.
 
+Split view, beside Drop, shows the picture without the filter at the left of a line and with it at
+the right; the mouse pulls the line. The menu Settings, beside the panel's title, keeps the settings
+of a filter under a name, uses them again on any picture, and goes back to the first ones. These are
+in `split.byn` and `presets.byn`, and `panels.byn` says which panels show a filter.
+
 The tools Select and Retouch are in `selecting.byn` and `retouch.byn`, the brushes in `brushes.byn`,
 Fill and Gradient in `filling.byn`, Path in `tracing.byn`, Write in `writing.byn`, rulers, guides
 and the grid in `lining.byn`, the histogram in `counting.byn`, the clipboard in `exchange.byn`, what
@@ -106,12 +111,14 @@ from images.transforms import Transform
 from lining import Lining, show_small, show_whole
 from listing import WIDTH, Listing, list_steps, named
 from pictures import UNSAVED, Pictures, name_in, night, open_as_layer, open_file, opened
+from presets import Presets
 from printing import Printing
 from pulling import Pulling
 from retouch import Retouch
 from selecting import Change, Selecting
 from sizing import Ask, Sizing
-from squares import Squares
+from split import Split
+from squares import Squares, squares_for
 from staying import Staying
 from stand_in import StandIn, is_large, move_view
 from straighten import Straighten
@@ -154,6 +161,8 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
     histogram = Histogram.first()
     squares = Squares.first()
     small_squares = Squares.first()  # those of a stand-in
+    split = Split.first()
+    presets = Presets.first()
     rows_of_file = ["New", "Open", "Save as", "Title and author", "Close", "Open as layer"]
     exchange = Exchange.first()  # what was cut or copied last, here or in another program
     brushes = [Tool.PAINT, Tool.ERASE, Tool.RETOUCH, Tool.FILL, Tool.GRADIENT]  # change pixels
@@ -295,10 +304,16 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
 
         if trial is not None:
             ui.text(trial.title())
+            is_behind = presets.menu(ui, trial) or is_behind
             is_behind = trial.panel(ui, view) or is_behind
             keeps = ui.button("Keep") or shortcut == "enter"
             ui.beside()
             drops = ui.button("Drop") or shortcut == "escape"
+            wide = squares_for(view.zoom, scale)
+            if split.panel(ui, trial, view, size[0]):
+                is_behind = True
+                everything = True
+                stand_in = None
             if keeps:
                 is_behind = trial.keep() or is_behind
             # A large picture waits until the person does.
@@ -308,6 +323,8 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
             elif is_behind and (keeps or rests or not is_large(editor)):
                 changed = trial.change(editor)
                 is_behind = False
+                if not keeps:
+                    everything = split.take(trial, editor, squares, wide) or everything
                 match trial:
                     case Staying() as staying:
                         if staying.said != "":
@@ -319,17 +336,21 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
                 move_view(ui, editor, view)
                 if stand_in is None or not stand_in.fits(view):
                     stand_in = trial.small(editor, view)
+                    split.forget_small()
                 if stand_in is not None:
+                    split.take_small(trial, stand_in, small_squares, wide)
                     trial.follow(stand_in)
                 if not is_held and not trial.waits():
                     ui.again()
-            view.lines = [] if keeps or drops else trial.lines()
+            view.lines = [] if keeps or drops else trial.lines() + split.lines(size[1])
             start = max(start, ui.room().x)  # a narrow panel does not move the picture
             ui.text(f"{100.0 * view.zoom:.0f}%")
+            if keeps or drops:
+                split.end()
             if is_behind and not drops and stand_in is not None:
-                show_small(ui, stand_in, editor, view, start, lining, small_squares)
+                show_small(ui, stand_in, editor, view, start, lining, small_squares, split)
             else:
-                show_whole(ui, editor, view, changed, False, start, lining, squares)
+                show_whole(ui, editor, view, changed, everything, start, lining, squares, split)
             if keeps or drops:
                 trial = None
                 stand_in = None
@@ -594,8 +615,8 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
                 stand_in = pulling.small(editor, view)
             if stand_in is not None:
                 pulling.follow(stand_in, listing.waiting)
-                show_small(ui, stand_in, editor, view, start, lining, small_squares)
+                show_small(ui, stand_in, editor, view, start, lining, small_squares, split)
             continue
         everything = everything or stand_in is not None
         stand_in = None
-        show_whole(ui, editor, view, changed, everything, start, lining, squares)
+        show_whole(ui, editor, view, changed, everything, start, lining, squares, split)
