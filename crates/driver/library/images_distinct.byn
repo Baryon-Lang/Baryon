@@ -48,27 +48,30 @@ def answers[S](
     # A bit for each colour, 64 blues in a number.
     marks = Array.zeros((_BANDS, _PAIRS * 4), u64)
     for band in prange(_BANDS):
-        for row in range(band * rows // _BANDS, (band + 1) * rows // _BANDS):
-            for column in range(columns):
-                pair = int(samples[row, column, 0]) * 256 + int(samples[row, column, 1])
-                blue = int(samples[row, column, 2])
-                marks[band, pair * 4 + (blue >> 6)] |= u64(1) << u64(blue & 63)
+        with unsafe:  # a red, a green and a blue have a bit in every band
+            for row in range(band * rows // _BANDS, (band + 1) * rows // _BANDS):
+                for column in range(columns):
+                    pair = int(samples.unchecked[row, column, 0]) * 256
+                    pair += int(samples.unchecked[row, column, 1])
+                    blue = int(samples.unchecked[row, column, 2])
+                    marks.unchecked[band, pair * 4 + (blue >> 6)] |= u64(1) << u64(blue & 63)
     table = Array.zeros((_PAIRS, 256), u32)
     for pair in prange(_PAIRS):
-        for part in range(4):
-            seen = u64(0)
-            for band in range(_BANDS):
-                seen = seen | marks[band, pair * 4 + part]
-            if seen == u64(0):
-                continue
-            red, green = load(u8(pair >> 8), tables), load(u8(pair & 255), tables)
-            for place in range(64):
-                if (seen >> u64(place)) & u64(1) == u64(0):
+        with unsafe:  # the same, and a place in `table`
+            for part in range(4):
+                seen = u64(0)
+                for band in range(_BANDS):
+                    seen = seen | marks.unchecked[band, pair * 4 + part]
+                if seen == u64(0):
                     continue
-                blue = part * 64 + place
-                made = change((red, green, load(u8(blue), tables)), settings)
-                answer = int(store(made[0], tables)) + int(store(made[1], tables)) * 256
-                table[pair, blue] = u32(answer + int(store(made[2], tables)) * 65536)
+                red, green = load(u8(pair >> 8), tables), load(u8(pair & 255), tables)
+                for place in range(64):
+                    if (seen >> u64(place)) & u64(1) == u64(0):
+                        continue
+                    blue = part * 64 + place
+                    made = change((red, green, load(u8(blue), tables)), settings)
+                    answer = int(store(made[0], tables)) + int(store(made[1], tables)) * 256
+                    table.unchecked[pair, blue] = u32(answer + int(store(made[2], tables)) * 65536)
     return table
 
 

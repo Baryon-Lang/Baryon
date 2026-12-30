@@ -53,24 +53,34 @@ def sharpened(
         # As a grey picture, black where nothing changes.
         share = Array.ones((rows, columns, 2), f32)
         for row in prange(rows):
-            for column in range(columns):
-                if channels == 4:
-                    share[row, column, 1] = picture[row, column, 3]
-                red = abs(f64(picture[row, column, 0]) - f64(result[row, column, 0]))
-                green = abs(f64(picture[row, column, 1]) - f64(result[row, column, 1]))
-                blue = abs(f64(picture[row, column, 2]) - f64(result[row, column, 2]))
-                if encoded(2.0 * luminance(red, green, blue)) <= threshold:
-                    share[row, column, 0] = 0.0
+            with unsafe:  # all three are as large
+                for column in range(columns):
+                    if channels == 4:
+                        share.unchecked[row, column, 1] = picture.unchecked[row, column, 3]
+                    red = abs(f64(
+                        picture.unchecked[row, column, 0]
+                    ) - f64(result.unchecked[row, column, 0]))
+                    green = abs(f64(
+                        picture.unchecked[row, column, 1]
+                    ) - f64(result.unchecked[row, column, 1]))
+                    blue = abs(f64(
+                        picture.unchecked[row, column, 2]
+                    ) - f64(result.unchecked[row, column, 2]))
+                    if encoded(2.0 * luminance(red, green, blue)) <= threshold:
+                        share.unchecked[row, column, 0] = 0.0
         share = blurred_light(share, 1.0, 1.0, 0.0)
     for row in prange(rows):
-        for column in range(columns):
-            weight = amount * f64(share[row, column, 0]) if threshold > 0.0 else amount
-            for channel in range(3):
-                old = f64(picture[row, column, channel])
-                apart = old - f64(result[row, column, channel])
-                result[row, column, channel] = f32(old + weight * apart)
-            if channels == 4:
-                result[row, column, 3] = picture[row, column, 3]
+        with unsafe:  # all three are as large
+            for column in range(columns):
+                weight = amount * f64(
+                    share.unchecked[row, column, 0]
+                ) if threshold > 0.0 else amount
+                for channel in range(3):
+                    old = f64(picture.unchecked[row, column, channel])
+                    apart = old - f64(result.unchecked[row, column, channel])
+                    result.unchecked[row, column, channel] = f32(old + weight * apart)
+                if channels == 4:
+                    result.unchecked[row, column, 3] = picture.unchecked[row, column, 3]
     return result
 
 
@@ -125,22 +135,24 @@ def edges(picture: Array[f64, 3], edge: Edge, amount: f64, border: Border) -> Ar
             if y < 0:
                 near[i, :] = _outside(border)
                 continue
-            for column in range(columns):
-                for channel in range(3):
-                    place = (column + 1) * 3 + channel
-                    near[i, place] = encoded(picture[y, column, channel])
+            with unsafe:  # `y` is a row of the picture
+                for column in range(columns):
+                    for channel in range(3):
+                        place = (column + 1) * 3 + channel
+                        near.unchecked[i, place] = encoded(picture.unchecked[y, column, channel])
             for end in range(2):
                 x = inside(-1 if end == 0 else columns, columns, border)
                 for channel in range(3):
                     past = _outside(border) if x < 0 else near[i, (x + 1) * 3 + channel]
                     near[i, end * (columns + 1) * 3 + channel] = past
         block = Array.zeros((3, 3), f64)
-        for column in range(columns):
-            for channel in range(3):
-                for i in range(3):
-                    for j in range(3):
-                        block[i, j] = near[i, (column + j) * 3 + channel]
-                result[row, column, channel] = linear(edge_of(block, edge, amount))
+        with unsafe:  # `near` has a pixel more at either end
+            for column in range(columns):
+                for channel in range(3):
+                    for i in range(3):
+                        for j in range(3):
+                            block.unchecked[i, j] = near.unchecked[i, (column + j) * 3 + channel]
+                    result.unchecked[row, column, channel] = linear(edge_of(block, edge, amount))
     return result
 
 
