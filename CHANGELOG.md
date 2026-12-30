@@ -673,7 +673,9 @@ each may carry new features as well as fixes.
 - **`Selection.by_color` and `Selection.region`** in 8-bit pictures, with the same pixels selected
   as before. On one core a picture of 24 million pixels takes 0.20 s in `by_color` where it took 9.7
   and 0.32 s in `region` where it took 11 ([Cost](docs/reference/image-selections.md#cost), roadmap
-  4.8.103).
+  4.8.103). Pictures of less than a million pixels, and those of 16 bits or floats, take a quarter
+  to a third of the time in both. **`Selection.apply`** on a grey picture of 24 million pixels takes
+  0.05 s on four cores where it took 0.73, and on floats 0.57 where it took 0.92 (roadmap 4.8.183).
 - **`motion_blur` and `lens_blur`** of 8-bit pictures without clear pixels, with the same samples as
   before. On one core a picture of 24 million pixels takes 0.7 s in `motion_blur` with a length of
   20 where it took 18, and 1.4 s in `lens_blur` with a radius of 8 where it took 19, with a small
