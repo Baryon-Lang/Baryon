@@ -112,8 +112,8 @@ The formulas are published, geometry or our own, and stand with each function. `
 the rule in GIMP's manual. The others give another picture for the same settings: the pan and the
 zoom of the planets have other units, `fractal_trace` and `illusion` other rules, and the azimuth of
 `bump_map` is 0 at the right. The Inverse Transform of the planets is not here. The menu's tiles are
-on [a page of their own](image-tiles.md), and Map Object is planned. For Warp, which moves a picture
-in small steps along the slope of a map, call `displace` several times.
+on [a page of their own](image-tiles.md), and so is [Map Object](image-lamps.md). For Warp, which
+moves a picture in small steps along the slope of a map, call `displace` several times.
 
 [Where each function comes from](../../crates/driver/tests/fixtures/gimp/sources.md) lists the
 published source of each.

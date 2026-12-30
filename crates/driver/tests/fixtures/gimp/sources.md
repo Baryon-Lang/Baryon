@@ -102,6 +102,8 @@ What each filter is for and its settings are in GIMP's manual. The formulas are 
 | `perspective_shadow` | Geometry: lines on level ground meet at the horizon (Alberti, *De pictura*, 1435) |
 | `bevel` | Published: Lambert, *Photometria* (1760), as for `emboss`. The two shapes of the edge are geometry: the distance to the edge, and a blurred shape |
 | `lift` | What the manual says that the Xach-Effect puts on a picture: a shadow, a rim and a shine. The numbers are our own |
+| `lighting` | Published: Phong, "Illumination for computer generated pictures" (Communications of the ACM 18, 1975); Lambert, *Photometria* (1760); Blinn and Newell, "Texture and reflection in computer generated images" (Communications of the ACM 19, 1976) for the surroundings; the inverse square law. The settings and their numbers are our own |
+| `on_plane`, `on_sphere`, `on_box`, `on_cylinder` | Published: Whitted, "An improved illumination model for shaded display" (Communications of the ACM 23, 1980) for a ray through each pixel; Williams, "Pyramidal parametrics" (Computer Graphics 17, 1983) for the smaller copies of a picture. Where a ray meets a body is geometry, and the light is that of `lighting` |
 
 ## Parts of a colour and other colours (`images_parts`, `images_recolor`)
 
