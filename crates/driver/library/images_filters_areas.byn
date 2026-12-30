@@ -7,9 +7,10 @@ with what GIMP gives.
 
 from images import Image
 from images_areas import boxed, boxed_samples, selected
-from images_blur import Block, Border, balance, convolved, pixelized
+from images_blur import Block, Border, pixelized
 from images_checks import check_count, check_finite, check_radius, check_share
 from images_colors import encoded, linear
+from images_convolved import balance, convolved
 from images_light import image_of, light_of
 from images_modes import depth_in
 from images_named import color_of
@@ -46,7 +47,6 @@ from images_tables import (
     word_share,
     word_tables_for,
 )
-from images_whole import closed, opened
 
 
 def box_blur(image: Image, radius: int = 2) -> Raises[Image, ValueError]:
@@ -261,5 +261,25 @@ def convolve(
     check_finite(base)
     if share == 0.0:
         raise ValueError("divisor must not be 0")
-    changed = convolved(opened(image, True, 4), weights, share, base, border, True)
-    return closed(image, changed, True)
+    depth = depth_in(solid_mode(image))
+    if depth == 8:
+        return Image._of(
+            convolved(
+                image.to_array(u8), weights, share, base, border, True, byte_tables(), load_byte,
+                number_in_byte, store_byte, byte_for_number,
+            )
+        )
+    if depth == 16:
+        words = image.to_array(u16)
+        return Image._of(
+            convolved(
+                words, weights, share, base, border, True, word_tables_for(words), load_word,
+                number_in_word, store_word, word_for_number,
+            )
+        )
+    return Image._of(
+        convolved(
+            image.to_array(f32), weights, share, base, border, True, no_tables(), load_float,
+            number_in_float, store_float, float_for_number,
+        )
+    )
