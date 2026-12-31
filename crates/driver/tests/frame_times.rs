@@ -79,13 +79,6 @@ error: `describe` cannot describe the column `when`, which holds `Time[f64]`
    |           ^^^^^^^^^^^^^^^^ a column of times
    = note: make a column of numbers from the times, `df.assign(day=df.when.mjd)`, and use that
 
-error: the column `when` holds `Time[f64]`, which `groupby` cannot group by
-  --> main.byn:23:25
-   |
-23 |     print(shots.groupby("when").sum())
-   |                         ^^^^^^ times
-   = note: make a column of numbers from the times, `df.assign(day=df.when.mjd)`, and use that
-
 error: `agg` cannot reduce `when`, a column of times, with `mean`
   --> main.byn:24:45
    |
@@ -93,26 +86,12 @@ error: `agg` cannot reduce `when`, a column of times, with `mean`
    |                                             ^^^^^^ a column of times
    = note: a column of times has `count`, `size`, `first`, `last`, `min` and `max`; for the rest make a column of numbers from the times, `df.assign(day=df.when.mjd)`
 
-error: the column `when` holds `Time[f64]`, which `merge` cannot join on
-  --> main.byn:25:33
-   |
-25 |     print(shots.merge(shots, on="when"))
-   |                                 ^^^^^^ times
-   = note: make a column of numbers from the times, `df.assign(day=df.when.mjd)`, and use that
-
 error: this join would leave gaps in the column `when`, which holds `Time[f64]`
   --> main.byn:26:11
    |
 26 |     print(kinds.merge(shots, on="kind", how="left"))
    |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ a column of times cannot hold `None` yet
    = note: `how="inner"`, the default, keeps only the rows both frames have, so it leaves none
-
-error: `drop_duplicates` cannot compare the column `when`, which holds `Time[f64]`, yet
-  --> main.byn:27:11
-   |
-27 |     print(shots.drop_duplicates())
-   |           ^^^^^^^^^^^^^^^^^^^^^^^ times
-   = note: name the columns of real numbers to compare with `subset=`
 
 error: `>` cannot compare `Time[Array[f64, 1]]` and `f64`
   --> main.byn:28:27

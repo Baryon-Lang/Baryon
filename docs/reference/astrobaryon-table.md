@@ -151,11 +151,12 @@ tdb 2460690.9166666665
 - **`print` shows each time in the column's format**, as AstroPy does.
 
 - **`groupby("night").agg(first=("seen", "min"), last=("seen", "max"))`** gives the earliest and the
-  latest time of each group, as columns of times; `first`, `last`, `count` and `size` work too.
+  latest time of each group, as columns of times; `first`, `last`, `count`, `size` and `nunique`
+  work too.
+- **A column of times is a key** of `groupby`, `merge` and `drop_duplicates`, as below.
 
-These are compile errors that say what to do instead: `groupby` or `merge` by a column of times, the
-other reductions of `agg`, and `drop_duplicates` and `describe` of one (make a column of numbers first,
-`shots.assign(day=shots.seen.mjd)`); a join that would leave gaps in one, and a field `Time | None`;
+These are compile errors that say what to do instead: the other reductions of
+`agg`, and `describe` of one (make a column of numbers first, `shots.assign(day=shots.seen.mjd)`); a join that would leave gaps in one, and a field `Time | None`;
 and the plain files, `to_csv`, `read_csv`, Parquet and `fits`, which would lose the scale.
 
 A [FITS table](astrobaryon-table-fits.md#times-in-fits-files) keeps every bit of a time. In an ECSV file, a column of times is
@@ -169,6 +170,63 @@ bits AstroPy gives it. Two things to know:
 - **A time that says more than a `Time` holds is a `ValueError`** and is never read without it: a
   missing time, times taken at a place on Earth, times with their own UT1 offsets or stored in two
   columns (`serialize_method` `"jd1_jd2"`), and the formats `Time` does not have, such as `datetime64`.
+
+### Grouping and joining by times
+
+Exposures through several filters start at the same moment, and a log says what the sky was like
+then:
+
+```python
+from astrobaryon import units as u
+from astrobaryon.table import Table
+from astrobaryon.time import Time
+
+
+class Exposure(Struct):
+    start: Time
+    band: str
+    flux: Quantity[u.Jy]
+
+
+class Sky(Struct):
+    start: Time
+    seeing: Quantity[u.arcsec]
+
+
+def main() -> Raises[None, ValueError]:
+    exposures: DataFrame[Exposure] = DataFrame({
+        "start": Time(["2025-01-15 08:00", "2025-01-15 08:00", "2025-01-15 09:30"]),
+        "band": ["g", "r", "g"],
+        "flux": [1.5, 2.5, 0.5] * u.Jy,
+    })
+    print(exposures.groupby("start")["flux"].sum())
+    log: DataFrame[Sky] = DataFrame({
+        "start": Time(["2025-01-15 08:00", "2025-01-15 09:30"]).tai,
+        "seeing": [0.8, 1.1] * u.arcsec,
+    })
+    print(exposures.merge(log, on="start"))
+```
+
+```text
+                    start  flux
+                             Jy
+0 2025-01-15 08:00:00.000   4.0
+1 2025-01-15 09:30:00.000   0.5
+                    start band  flux  seeing
+                                  Jy  arcsec
+0 2025-01-15 08:00:00.000    g   1.5     0.8
+1 2025-01-15 08:00:00.000    r   2.5     0.8
+2 2025-01-15 09:30:00.000    g   0.5     1.1
+```
+
+- **Groups are in the order of the times**, and so are the rows of `how="outer"`, as in AstroPy.
+- **`merge` compares instants, whatever their scales**: the log above is in TAI, and the result has
+  the scale of the left frame. AstroPy's `join` finds none of these rows, because it compares the
+  Julian dates of each column in its own scale.
+- **Times within 86 picoseconds (`1e-15` of a day) of each other are one key.** A change of scale and
+  back moves a time by up to 20. AstroPy groups times of one column by their exact numbers.
+- To group by night or by hour, make that column first:
+  `exposures.assign(night=exposures.start.mjd.astype(int))`.
 
 ## Columns of positions
 

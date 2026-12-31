@@ -367,7 +367,7 @@ impl<'db> Body<'db> {
         let label = match key.element.kind(self.db) {
             TypeKind::Primitive(Primitive::Complex(_)) => Some(("complex numbers", None)),
             _ => ColumnClass::of(self.db, key.element)
-                .filter(|class| !class.is_plain())
+                .filter(|class| !class.is_ordered())
                 .map(|class| (class.values(), Some(class.as_numbers()))),
         };
         if let Some((label, hint)) = label {

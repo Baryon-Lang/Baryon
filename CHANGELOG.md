@@ -85,6 +85,10 @@ each may carry new features as well as fixes.
   `fits.writeto` take fields of `complex128` and `complex64`, in FITS, ECSV, VOTable, CSV and
   fixed-width files, with AstroPy's bytes in FITS and ECSV files
   ([reference](docs/reference/astrobaryon-table.md#complex-numbers), roadmap 4.2.6.33).
+- **A column of times is a key** of `groupby`, `merge` and `drop_duplicates`, also where the two
+  frames of a `merge` have their times in different scales
+  ([reference](docs/reference/astrobaryon-table.md#grouping-and-joining-by-times), roadmap
+  4.2.6.34).
 - **`q << u.km`**, AstroPy's short way to convert a quantity, and `3 << u.m`, `[1, 2] << u.deg` and
   `flux << u.Jy`, which give a number, a list or an array a unit
   ([reference](docs/reference/units.md#what-units-allow), roadmap 3.35.19).

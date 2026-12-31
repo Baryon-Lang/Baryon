@@ -497,7 +497,7 @@ impl<'db> Body<'db> {
         let (label, hint) = match element.kind(self.db) {
             TypeKind::Primitive(Primitive::Complex(_)) => ("complex numbers", None),
             _ => match ColumnClass::of(self.db, element) {
-                Some(class) if !class.is_plain() => (class.values(), Some(class.as_numbers())),
+                Some(class) if !class.is_ordered() => (class.values(), Some(class.as_numbers())),
                 _ => return true,
             },
         };

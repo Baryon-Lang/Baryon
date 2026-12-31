@@ -10,6 +10,7 @@ scale, as AstroPy converts them.
 from astrobaryon.time import Time
 from astrobaryon_time_formats import to_iso
 from astrobaryon_time_many import at_geocentre_many, numbers_written, ranks, texts_written
+from astrobaryon_time_order import close_ranks
 from astrobaryon_time_rules import (
     DATETIME, ISO, ISOT, JYEAR_STR, scale_name,
 )
@@ -42,6 +43,13 @@ def ranked(times: Time[Array[f64, 1]]) -> Array[i64, 1]:
     """A whole number for each row, in the order of the times, by which `agg` finds the earliest
     and the latest time of a group."""
     return ranks(times.jd1, times.jd2)
+
+
+def keyed(times: Time[Array[f64, 1]]) -> Array[i64, 1]:
+    """A whole number for each row, in the order of the times and the same for the same time, by
+    which `groupby`, `merge` and `drop_duplicates` compare rows. Times that differ only by the
+    rounding of a change of scale count as the same."""
+    return close_ranks(times.jd1, times.jd2)
 
 
 def element(times: Time[Array[f64, 1]], row: int) -> Time[f64]:
