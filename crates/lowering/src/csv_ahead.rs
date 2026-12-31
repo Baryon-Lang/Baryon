@@ -1,9 +1,9 @@
 //! The columns of a CSV file whose numbers are read while their cells are found (roadmap 3.14.11).
 //!
 //! `DataFrame.read_csv` finds the cells of a file and then reads each column's cells (the
-//! `frame_csv` module). For a column of `f64` or `i64` the two are one pass over the file's
-//! bytes: this module tells `csv_cells` of `<std>/frame_csv.byn` which columns those are, and then
-//! asks for the numbers it found.
+//! `frame_csv` module). For a column of numbers the two are one pass over the file's bytes:
+//! this module tells `csv_cells` of `<std>/frame_csv.byn` which columns those are, and then asks
+//! `<std>/frame_csv_ready.byn` for the numbers it found.
 
 use crate::builder::Builder;
 use mir::{Argument, Constant, ConstantValue, Local, Operand, Place, Projection};
@@ -26,13 +26,23 @@ impl<'db> Builder<'db> {
         {
             return None;
         }
-        match column.element.kind(self.db) {
-            TypeKind::Primitive(Primitive::Float(Float::F64)) => Some(('f', "csv_ready_floats")),
-            TypeKind::Primitive(Primitive::Integer(Integer::I64)) => {
-                Some(('i', "csv_ready_integers"))
+        let TypeKind::Primitive(primitive) = column.element.kind(self.db) else {
+            return None;
+        };
+        Some(match primitive {
+            Primitive::Float(Float::F64) => ('f', "csv_ready_floats"),
+            Primitive::Float(Float::F32) => ('f', "csv_ready_singles"),
+            Primitive::Integer(Integer::I64) => ('i', "csv_ready_integers"),
+            Primitive::Integer(Integer::I8) => ('b', "csv_ready_i8"),
+            Primitive::Integer(Integer::I16) => ('h', "csv_ready_i16"),
+            Primitive::Integer(Integer::I32) => ('j', "csv_ready_i32"),
+            Primitive::Integer(Integer::U8) => ('B', "csv_ready_u8"),
+            Primitive::Integer(Integer::U16) => ('H', "csv_ready_u16"),
+            Primitive::Integer(Integer::U32) => ('J', "csv_ready_u32"),
+            Primitive::Integer(Integer::U64) | Primitive::Bool | Primitive::Complex(_) => {
+                return None;
             }
-            _ => None,
-        }
+        })
     }
 
     /// `csv_column` for a column that `csv_cells` was asked to read ahead, which the library's

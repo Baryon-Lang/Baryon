@@ -7,6 +7,11 @@ each may carry new features as well as fixes.
 
 ## Unreleased
 ### Faster programs
+- **`DataFrame.read_csv` of a large file** reads it in pieces, where it held the whole file in
+  memory: 10 million rows of five columns of numbers, 433 MB, take 0.6 s and 0.73 GB at the peak
+  where they took 1.0 s and 2.1 GB, the same with a name in each row 1.2 GB where it took 2.6, and
+  100 million rows fit in 7.1 GB. Columns of `f32` and of the narrower whole numbers are read as
+  fast as those of `f64` and `i64` (roadmap 3.14.13).
 - **`hdu.section` of a tile-compressed FITS image** decodes only the tiles that the part touches,
   where it decoded the whole image: a cutout of 2,000 × 2,000 of an image of 400 million pixels
   takes 0.13 s and 54 MB where it took 2.2 s and 4.6 GB (roadmap 4.2.5.24).
