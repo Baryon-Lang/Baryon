@@ -550,6 +550,7 @@ mod reductions;
 mod reference_edges;
 mod regular_expressions;
 mod root_scalar;
+mod rows_as_one;
 mod scipy;
 mod scipy_distributions;
 mod scipy_guide;
