@@ -165,6 +165,8 @@ def _layer(
         made.filtered = [Filtered(filters, made.image.copy(), (0, 0))]
     elif not given.is_group:
         made.text = letters_in(file, given.properties)
+    made.mask_is_off = setting(file.data, given.properties, APPLY_MASK, 1) == 0
+    made.mask_is_off = made.mask_is_off and made.mask is not None
     made.kept = kept_of(file.data, given.properties)
     made.name = given.name.copy()
     made.is_older = is_older
@@ -491,6 +493,4 @@ def _left_out_of(file: Xcf, layer: XcfLayer) -> Raises[list[str], OSError]:
         if abs(setting(file.data, layer.properties, COMPOSITE_SPACE, 0)) == PERCEPTUAL:
             if is_cut(modes()[layer.mode - FIRST_MODE][0]):
                 found.append("the exact mixing, which is Photoshop's here,")
-    if setting(file.data, layer.properties, APPLY_MASK, 1) == 0 and layer.has_mask:
-        found.append("the mask, which is turned off,")
     return found

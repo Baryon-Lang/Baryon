@@ -49,6 +49,13 @@ def mask_of(
     return _plane_shares(file, given, MASK, given.mask, line if given.mask.is_drawn else paint, box)
 
 
+def off_mask(
+    file: Psd, given: PsdLayer, box: tuple[int, int, int, int]
+) -> Raises[Array[f32, 2], OSError]:
+    """How much the mask of `given`, one that it `keeps_off`, would show of each pixel in `box`."""
+    return _plane_shares(file, given, MASK, given.mask, given.mask.density, box)
+
+
 def _plane_shares(
     file: Psd, given: PsdLayer, id: int, mask: PsdMask, density: int,
     box: tuple[int, int, int, int],
