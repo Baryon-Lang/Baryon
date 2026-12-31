@@ -105,7 +105,7 @@ class Cage(Struct):
         self.unit = ui.view.scale / view.zoom
         changed = False
         for event in ui.events:
-            place = (view.column(event.x), view.row(event.y))
+            place = view.at(event.x, event.y)
             if event.kind == gui.EventKind.PRESS and event.button == 1 and view.holds(event):
                 self._take(place)
             elif event.kind == gui.EventKind.MOVE and self.held >= 0:

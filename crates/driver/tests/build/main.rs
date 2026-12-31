@@ -491,6 +491,7 @@ mod photo_editor_sizing;
 mod photo_editor_split;
 mod photo_editor_staying;
 mod photo_editor_tracing;
+mod photo_editor_turned;
 mod photo_editor_window;
 mod photo_editor_writing;
 mod photoshop;

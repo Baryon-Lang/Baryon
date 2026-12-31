@@ -161,7 +161,7 @@ class Brushes(Struct):
         ended = self.ended
         if ended is None or not self.aims or not view.place.holds(self.mouse[0], self.mouse[1]):
             return []
-        place = (view.column(self.mouse[0]), view.row(self.mouse[1]))
+        place = view.at(self.mouse[0], self.mouse[1])
         if self.slants:
             place = _slanted(ended, place)
         return [(ended[0], ended[1], place[0], place[1])]
@@ -188,7 +188,7 @@ class Brushes(Struct):
             if self.row >= _TIPS:
                 width, height = self.stamps[self.row - _TIPS].pictures[0].size
                 down *= float(height) / float(width)
-        column, row = view.column(x), view.row(y)
+        column, row = view.at(x, y)
         places: list[tuple[f64, f64]] = []
         for k in range(corners + 1):
             angle = turn + 2.0 * math.pi * float(k) / float(corners)

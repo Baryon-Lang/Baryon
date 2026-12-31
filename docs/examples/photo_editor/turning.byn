@@ -1,0 +1,127 @@
+"""How the picture lies in the window: turned, as paper on a desk, or mirrored, which shows what is
+wrong with a face. The picture itself stays as it is, and brushes and selections go on in its own
+columns and rows.
+"""
+
+import math
+
+import gui
+
+_PART: Final = 15.0  # the mouse turns the picture by whole parts of so many degrees
+
+
+class Turning(Struct):
+    """The mouse while it turns the picture: the middle button with Shift and Control."""
+
+    is_held: bool
+    began: f64  # which way the mouse was from the middle of the picture's place, in degrees
+    angle: f64  # how far the picture was turned then
+
+    def first() -> Turning:
+        """The mouse holds nothing."""
+        return Turning(False, 0.0, 0.0)
+
+    def menu(self, ui: InOut[gui.Ui], view: InOut[gui.View]) -> Raises[None, ValueError]:
+        """The menu that turns and mirrors `view`. Its name says how the picture lies now."""
+        name = f"{_signed(view.angle):.4g}°"
+        if view.mirrored:
+            name = f"{name} mirrored"
+        ways = [_PART, -_PART, 90.0, -90.0, 180.0]
+        chosen = ui.menu(name, [
+            "Turn 15° to the right", "Turn 15° to the left", "Turn 90° to the right",
+            "Turn 90° to the left", "Turn 180°", "Mirror left and right", "Mirror top and bottom",
+            "Turn to an angle", "Straight again: !",
+        ])
+        if chosen < 0:
+            return
+        if chosen < len(ways):
+            view.turn(ways[chosen])
+        elif chosen < 7:
+            view.mirror()
+            if chosen == 6:
+                view.turn(180.0)
+        elif chosen == 7:
+            _ask(ui, view)
+        else:
+            straighten_view(view)
+        ui.again()
+
+    def follow(self: InOut[Self], ui: InOut[gui.Ui], view: InOut[gui.View]) -> None:
+        """Turns `view` about the middle of its place as the mouse goes round that. The press is
+        taken out of `ui.events`, or the picture would be dragged too."""
+        kept: list[gui.Event] = []
+        for event in ui.events:
+            is_middle = event.button == 2
+            if event.kind == gui.EventKind.PRESS and is_middle:
+                self.is_held = event.control and event.shift and view.holds(event)
+                if self.is_held:
+                    self.began = _way(view, event)
+                    self.angle = view.angle
+                    continue
+            elif event.kind == gui.EventKind.MOVE and self.is_held:
+                parts = round((_way(view, event) - self.began) / _PART)
+                view.turn(self.angle + _PART * float(parts) - view.angle)
+            elif event.kind == gui.EventKind.RELEASE and is_middle:
+                self.is_held = False
+            elif event.kind == gui.EventKind.BLUR:
+                self.is_held = False  # whether the button comes up is never told
+            kept.append(event.copy())
+        ui.events = kept
+
+
+def is_straight_key(event: gui.Event) -> bool:
+    """Whether `event`, a key that went down, is an exclamation mark, on a keyboard that has it on
+    the 1 or on a key of its own."""
+    return event.key == "!" or event.key == "1" and event.shift
+
+
+def straighten_view(view: InOut[gui.View]) -> None:
+    """Shows the picture as it is: neither turned nor mirrored, with the same place in the
+    middle."""
+    if view.mirrored:
+        view.mirror()
+    view.turn(-view.angle)
+
+
+def lie_as(view: InOut[gui.View], other: gui.View) -> None:
+    """Turns and mirrors a new `view` as the `other` is."""
+    view.angle = other.angle
+    view.mirrored = other.mirrored
+
+
+def _signed(angle: f64) -> f64:
+    """`angle` of a view, with turns to the left below 0."""
+    return angle if angle <= 180.0 else angle - 360.0
+
+
+def _way(view: gui.View, event: gui.Event) -> f64:
+    """Which way the mouse is from the middle of the place of `view`, in degrees clockwise."""
+    right = event.x - view.place.x - 0.5 * view.place.width
+    down = event.y - view.place.y - 0.5 * view.place.height
+    return math.degrees(math.atan2(down, right))
+
+
+def _ask(ui: InOut[gui.Ui], view: InOut[gui.View]) -> Raises[None, ValueError]:
+    """Asks how far `view` is to be turned, in degrees, below 0 for the left."""
+    angle = _signed(view.angle)
+    agrees = False
+    ui.skip_turn()
+    ui.focus_number("Degrees")
+    while ui.frame():
+        leaves = False
+        agrees = False
+        for event in ui.events:
+            if event.kind == gui.EventKind.KEY_PRESS:
+                agrees = agrees or event.key == "enter"
+                leaves = leaves or event.key == "escape"
+        ui.text("How the picture lies in the window")
+        angle = ui.spin_box("Degrees", angle, -180.0, 180.0, 1.0)
+        ui.text("To the right, or to the left with a minus")
+        agrees = ui.button("Turn it") or agrees
+        ui.beside()
+        leaves = ui.button("Cancel") or leaves
+        if agrees or leaves:
+            break
+    ui.skip_turn()
+    if agrees:
+        view.turn(angle - view.angle)
