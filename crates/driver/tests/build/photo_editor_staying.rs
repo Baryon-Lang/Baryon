@@ -237,6 +237,7 @@ several True True True True 0
 moved False True True True 0
 a wide blur True True True True 0
 True False
+looked at False True True [True, True, True] True
 ";
 
 /// After a stroke below filters only the part around it is filtered, and every sample is as if all
