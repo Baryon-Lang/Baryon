@@ -1,0 +1,76 @@
+"""Lines along a path in the photo editor, full or in pieces, and the outlines of a text as a path.
+"""
+
+import math
+from filling import fill_below
+from images.editing import Editor, Text
+from images.fonts import Font
+from images.paths import Cap, Join, Path
+from images.selections import Selection
+
+Box = tuple[int, int, int, int]  # left, top, right and bottom, the last two left out
+
+
+class Line(Enum):
+    """What goes along a path, in the order of the list."""
+
+    BRUSH = 0  # the brush itself, with its tip and its soft edge
+    FULL = 1  # a line as wide as the brush, with a sharp edge and corners
+    DASHES = 2
+    DOTS = 3
+    DASHES_AND_DOTS = 4
+
+
+def line_names() -> list[str]:
+    """The kinds of `Line` as the list shows them."""
+    return ["The brush", "Full line", "Dashes", "Dots", "Dashes and dots"]
+
+
+def draw_line(
+    editor: InOut[Editor], path: Path, line: Line, width: f64, ink: str
+) -> Raises[Box, RuntimeError | ValueError]:
+    """Draws along `path` in the colour `ink`, inside of what is selected, as one step, and gives
+    the part of the picture that changed. Dashes are 3 times as long as `width`, and what lies
+    between two of them twice."""
+    cap = Cap.BUTT
+    dashes: list[f64] = []
+    match line:
+        case Line.DASHES:
+            dashes = [3.0 * width, 2.0 * width]
+        case Line.DOTS:
+            cap = Cap.ROUND
+            dashes = [0.0, 2.0 * width]
+        case Line.DASHES_AND_DOTS:
+            dashes = [3.0 * width, 1.5 * width, width, 1.5 * width]
+        case _:
+            pass
+    area = path.stroke(editor.size, width, cap, Join.MITER, dashes=dashes)
+    match editor.selection():
+        case Selection() as now:
+            area = area & now
+        case None:
+            pass
+    editor.settle()
+    changed = fill_below(editor, ink, area)
+    editor.name_step("Stroke")
+    editor.settle()
+    return changed
+
+
+def path_of_text(editor: Editor) -> Raises[Path | None, OSError | ValueError]:
+    """The outlines of the text of the chosen layer, or `None` when it has none. They are those of
+    the font, but for a text on a path, one with letters of several looks or one with more space
+    between its letters, whose outlines are found in its pixels."""
+    text = editor.text()
+    if text is None:
+        return None
+    is_plain = text.path is None and len(text.parts) == 0 and text.letter_spacing == 0.0
+    if not is_plain or text.align == "justify":
+        whole = Selection.from_image(editor.layers[editor.chosen].image.getchannel("A"))
+        return Path.from_selection(whole, 0.5)
+    font = Font.default(text.size) if text.font == "" else Font.truetype(text.font, text.size)
+    above = float(math.ceil(font.getmetrics()[0]))  # letters stand on whole rows
+    path = Path([])
+    for line in text.lines():
+        path.append(font.path(line.text, (line.places[0], line.top + above)))
+    return path

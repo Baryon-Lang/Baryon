@@ -1,5 +1,7 @@
 """The tool Path of the photo editor: curves through points that a person sets and pulls, to select
-what they go round, to paint along them, or to fill them on a layer of their own (`shaping.byn`).
+what they go round, to paint along them or draw a line there, also a dashed one (`outlining.byn`),
+or to fill them on a layer of their own (`shaping.byn`). An SVG file gives a path and takes one
+(`drawings.byn`), and so does a text its outlines.
 
 A click sets a point, and a pull while it is set bends the curve there. A point, one of its two
 handles or the line itself can be pulled later. The paths belong to the picture: undo knows them,
@@ -8,13 +10,16 @@ and files with layers keep them.
 
 import gui
 import math
+import outlining
 import shaping
 from arranging import refusal
 from brushes import Brushes
+from drawings import read_paths, write_path
 from images import Image
 from images.editing import Editor
 from images.paths import Curve, Node, Path
 from images.selections import Selection
+from outlining import Line, draw_line, line_names
 from selecting import Selecting
 from staying import put_back
 
@@ -56,10 +61,14 @@ class Tracing(Struct):
     is_pulled: bool  # whether the mouse has left that place since
     selects: bool  # whether Enter asked to select inside
     is_refused: bool  # whether the last turn asked to paint where nothing can be painted
+    line: Line  # what "Paint along" draws
+    said: str  # what a person has to know of the last turn, or empty
 
     def first() -> Tracing:
         """Nothing held."""
-        return Tracing(0, 0, 0, Hold.NOTHING, False, (0.0, 0.0), False, False, False)
+        return Tracing(
+            0, 0, 0, Hold.NOTHING, False, (0.0, 0.0), False, False, False, Line.BRUSH, ""
+        )
 
     def let_go(self: InOut[Self]) -> None:
         """Holds nothing any more, as when the button went up where the tool did not see it."""
@@ -129,6 +138,8 @@ class Tracing(Struct):
         ui.beside()
         shapes = ui.button("As shape")
         takes, puts = shaping.panel(ui) if editor.shape() is not None else (False, False)
+        self.line = Line(max(ui.drop_down("Line", line_names(), self.line.value), 0))
+        self._exchange(ui, editor)
         path = self.path(editor)
         if traces:
             self._trace(editor)
@@ -153,7 +164,9 @@ class Tracing(Struct):
         elif (paints or puts) and refusal(editor) != "":
             self.is_refused = True
         elif paints:
-            return _painted(editor, path, tips, ink)
+            if self.line == Line.BRUSH:
+                return _painted(editor, path, tips, ink)
+            return draw_line(editor, path, self.line, 2.0 * tips.radius, ink)
         elif puts:
             return shaping.put_path(editor, path)
         return (0, 0, 0, 0)
@@ -302,6 +315,35 @@ class Tracing(Struct):
                 path.curves[self.curve].closed = False
             self.node = max(self.node - 1, 0)
         self._put(editor, path)
+
+    def _exchange(
+        self: InOut[Self], ui: InOut[gui.Ui], editor: InOut[Editor]
+    ) -> Raises[None, ValueError]:
+        """Shows the buttons that take a path from an SVG file or from the text of the chosen layer,
+        and the one that writes the path into a file, and does what they say."""
+        self.said = ""
+        opens = ui.button("Open SVG")
+        ui.beside()
+        saves = ui.button("Save SVG")
+        traces = editor.text() is not None and ui.button("Path of text")
+        try:
+            if opens:
+                name = gui.open_file(ui, "Open a drawing", endings=[".svg"])
+                if name is not None:
+                    self._add(editor, read_paths(name))
+            elif saves and len(self.path(editor).curves) > 0:
+                name = gui.save_file(ui, "Save the path as", "path.svg")
+                if name is not None:
+                    write_path(self.path(editor), editor.size, name)
+                    self.said = "The path is saved."
+            elif traces:
+                found = outlining.path_of_text(editor)
+                if found is not None:
+                    self._add(editor, found)
+        except OSError as error:
+            self.said = "That did not work with the file."
+        except ValueError as error:
+            self.said = f"{error.message.capitalize()}."
 
     def _trace(self: InOut[Self], editor: InOut[Editor]) -> Raises[None, ValueError]:
         """Makes a new path round what is selected."""

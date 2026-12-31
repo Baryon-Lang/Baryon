@@ -337,7 +337,9 @@ photograph.
 | Select > Save to Channel, Channel to Selection | Select: Kept |
 | Scissors Select | Path: a point here and there on the edge, then Along edges |
 | Foreground Select | Select: a rough selection, also round legs and other thin parts, then Change: Fine edges |
-| Paths, Edit > Stroke Path, Select > From Path, To Path | Path: Select inside, Paint along, From selection |
+| Paths, Edit > Stroke Path, Select > From Path, To Path | Path: Select inside, Paint along, From selection. Line says whether that paints with the brush or draws a full line, dashes or dots |
+| Import and Export Path | Path: Open SVG and Save SVG. A file gives its outlines alone, in one path; styles, texts and pictures in it are left out |
+| Text to Path | Path: Path of text, while the layer of the text is chosen |
 | Vector layers of GIMP 3.2 | Path: As shape. While the layer is chosen, a click of Fill gives it another colour, Path of shape takes its path out and Put in shape fills the one that shows |
 | Move, Scale, Rotate, Shear, Perspective | Move the layer, which takes what shows under the mouse, as in GIMP, but a photograph that fills the picture only once it is chosen; with Shift the chosen one. Layer: Scale and turn, where a pull with Control takes one corner anywhere, as Perspective does |
 

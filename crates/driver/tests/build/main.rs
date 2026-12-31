@@ -469,6 +469,7 @@ mod photo_editor;
 mod photo_editor_brushes;
 mod photo_editor_cage;
 mod photo_editor_counting;
+mod photo_editor_drawings;
 mod photo_editor_export;
 mod photo_editor_filling;
 mod photo_editor_filters;
