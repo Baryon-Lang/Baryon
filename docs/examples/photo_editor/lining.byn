@@ -1,11 +1,14 @@
 """What the photo editor lines things up by: rulers beside the picture, guides pulled out of them,
 and a grid. The tools Select, Gradient, Paint and Erase snap to guides and grid where they are near,
-and so does a layer that is moved, by its edges and its middle.
+and so does a layer that is moved, by its edges and its middle. View also puts a guide at a number
+or guides around what is selected, as `guiding.byn` does.
 """
 
 import math
 import gui
+import guiding
 from counting import Histogram
+from guiding import Guiding
 from images.editing import Editor
 from listing import WIDTH
 from pulling import outline
@@ -43,8 +46,9 @@ class Lining(Struct):
     def menu(
         self: InOut[Self], ui: InOut[gui.Ui], editor: InOut[Editor], view: InOut[gui.View],
         histogram: InOut[Histogram]
-    ) -> Raises[None, ValueError]:
-        """The menu that switches them, and the `histogram`."""
+    ) -> Raises[None, OSError | ValueError]:
+        """The menu that switches them, puts guides at a number or around what is selected, and
+        shows the `histogram`."""
         steps = [0, 8, 16, 32, 64, 100]
         names = [
             "Hide guides" if self.shows else "Show guides",
@@ -53,6 +57,8 @@ class Lining(Struct):
         for step in steps:
             names.append(f"Grid of {step}" if step > 0 else "No grid")
         names.append("Hide histogram" if histogram.shows else "Histogram")
+        names.append("Guide at...")
+        names.append("Guides around selection")
         chosen = ui.menu("View", names)
         if chosen == 0:
             self.shows = not self.shows
@@ -65,8 +71,14 @@ class Lining(Struct):
             none.columns = []
             none.rows = []
             editor.put_guides(none)
-        elif chosen == len(names) - 1:
+        elif chosen == len(names) - 3:
             histogram.shows = not histogram.shows
+        elif chosen == len(names) - 2:
+            self.shows = True
+            Guiding.ask(ui, editor)
+        elif chosen == len(names) - 1:
+            self.shows = True
+            guiding.around(editor)
         elif chosen >= 3:
             self.grid = steps[chosen - 3]
             self.shows = True

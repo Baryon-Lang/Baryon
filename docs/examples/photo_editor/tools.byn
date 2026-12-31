@@ -39,6 +39,9 @@ def taken_up(
             if key == letter:
                 retouch.take(kind)
                 return Tool.RETOUCH
+        if key == "q":
+            selecting.shape = Shape.BRUSH
+            return Tool.SELECT
         return Tool.ERASE if key == "e" else Tool.FILL if key == "b" else now
     for letter, shape in [
         ("r", Shape.BOX), ("e", Shape.ELLIPSE), ("f", Shape.FREE_LINE), ("u", Shape.ONE_COLOUR)
