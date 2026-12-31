@@ -69,6 +69,7 @@ $ baryon run quickstart
 | `np.arange(24).reshape(2, 3, 4)` | `Array.arange(24).reshape(2, 3, 4)` | |
 | `np.arange(10000).reshape(100, 100)` | `Array.arange(10000).reshape(100, 100)` | Long arrays are cut short with `...`, as NumPy cuts them |
 | `np.set_printoptions(threshold=sys.maxsize)` | `for i in range(b.shape[0]):` | Print the rows in a loop to see them all |
+| `np.set_printoptions(precision=3)` | `print([f"{x:.3f}" for x in a])` | Each number is written the way its own line says |
 
 ### Basic operations
 

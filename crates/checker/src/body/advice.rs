@@ -7,9 +7,11 @@
 use super::Body;
 use super::calls::Arguments;
 use super::overload_notes::Candidate;
+use super::relations;
+use crate::traits::Trait;
 use database::File;
 use syntax::{NodeId, Operator, Role, SyntaxKind};
-use types::{Integer, Primitive, Type, TypeKind};
+use types::{Float, Integer, Primitive, Type, TypeKind};
 
 /// The most characters of the program's own text a note repeats; a longer value is written
 /// `value` in its place.
@@ -138,6 +140,41 @@ impl<'db> Body<'db> {
                     rank: given,
                 },
             ) if rank == given
+                && self.complex(*item).is_some()
+                && matches!(
+                    element.kind(self.db),
+                    TypeKind::Primitive(Primitive::Float(_))
+                ) =>
+            {
+                Some(format!(
+                    "it takes real numbers only: `{value}.real` is the real part of each, without \
+                     the imaginary one"
+                ))
+            }
+            // `xs.extend((2, 3))`: Python takes anything it can loop over.
+            (TypeKind::List(item), TypeKind::Tuple(items))
+                if items
+                    .iter()
+                    .all(|given| relations::compatible(self.db, *item, *given)) =>
+            {
+                match value
+                    .strip_prefix('(')
+                    .and_then(|value| value.strip_suffix(')'))
+                {
+                    Some(inside) if self.tree.kind(node) == SyntaxKind::Tuple => Some(format!(
+                        "write a list: `[{}]`",
+                        inside.trim_end_matches(',')
+                    )),
+                    _ => Some(format!("write its items in a list: `[{value}[0], ...]`")),
+                }
+            }
+            (
+                TypeKind::Array { element, rank },
+                TypeKind::Array {
+                    element: item,
+                    rank: given,
+                },
+            ) if rank == given
                 && self.is_arithmetic_number(*item)
                 && matches!(
                     element.kind(self.db),
@@ -145,8 +182,10 @@ impl<'db> Body<'db> {
                 ) =>
             {
                 let value = match self.tree.kind(node) {
-                    // A call that makes the array is better told the type to make.
-                    SyntaxKind::Call => return None,
+                    // A call that makes the array is better told the type to make, all but
+                    // `Array([1, 2])`, which has nowhere to say it.
+                    SyntaxKind::Call if !value.starts_with("Array([") => return None,
+                    SyntaxKind::Call => value,
                     SyntaxKind::Name | SyntaxKind::Attribute | SyntaxKind::Subscript => value,
                     _ => format!("({value})"),
                 };
@@ -157,6 +196,31 @@ impl<'db> Body<'db> {
             }
             _ => self.library_conversion_note(&value, wanted, found),
         }
+    }
+
+    /// How an argument of whole numbers among `arguments`, of the types `found`, becomes floats
+    /// for a type parameter bound by `Float`; `None` for another bound.
+    pub(super) fn float_note(
+        &self,
+        bound: Trait,
+        arguments: &[(NodeId, usize)],
+        found: &[Option<Type<'db>>],
+    ) -> Option<String> {
+        if bound != Trait::Float {
+            return None;
+        }
+        let f64 = Type::new(self.db, TypeKind::Primitive(Primitive::Float(Float::F64)));
+        arguments.iter().zip(found).find_map(|(&(node, _), ty)| {
+            let ty = (*ty)?;
+            let wanted = match ty.kind(self.db) {
+                TypeKind::Array { rank, .. } => {
+                    let rank = *rank;
+                    Type::new(self.db, TypeKind::Array { element: f64, rank })
+                }
+                _ => f64,
+            };
+            self.conversion_note(node, wanted, ty)
+        })
     }
 
     /// How the list written `value`, whose items are `item`s, becomes an array of `element`s.

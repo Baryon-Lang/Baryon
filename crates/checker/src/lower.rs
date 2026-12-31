@@ -465,7 +465,11 @@ impl<'db> Lowerer<'db> {
             }
             Kind::Function => {
                 let message = format!("`{written}` is a function, not a type");
-                self.error(node, &message, "expected a type", None)
+                let after = self.text.get(self.tree.span(node).end() as usize..);
+                let is_joined = after.is_some_and(|text| text.starts_with(".from_iterable("));
+                let hint =
+                    "join the lists in a comprehension: `[x for part in parts for x in part]`";
+                self.error(node, &message, "expected a type", is_joined.then_some(hint))
             }
             Kind::Unsupported => self.unknown(),
         }

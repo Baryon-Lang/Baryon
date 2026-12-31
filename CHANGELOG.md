@@ -86,6 +86,11 @@ each may carry new features as well as fixes.
   gets the call to write, `if x = 5:` the `==`, tabs mixed with spaces the first line that differs,
   and `Path`, `deprecated`, `datetime.now()` and other names pasted without their import get the
   line to add (roadmap 1.11.12).
+- **Errors that say what to write** where a program calls an array, a plot or a list as NumPy,
+  matplotlib and Python do: `linalg.eigh` of whole numbers, `linalg.eigvals` of complex ones,
+  `m.dot(v)`, `np.moveaxis`, `np.set_printoptions`, `ax.show()`, `ax.errorbar` with whole numbers,
+  `chain.from_iterable` and `xs.extend((2, 3))`. The errors of `rng.normal` name its parameters
+  as the documentation does (roadmap 1.11.13).
 - **Locks and colour tags of layers**: `layer.locks` and `layer.tag` of `images.layers` say which
   layers a person locked and how they marked them. `.psd` and `.xcf` files both keep them, also from
   one to the other; until now a Photoshop file lost them

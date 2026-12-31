@@ -137,7 +137,7 @@ impl<'db> Body<'db> {
                 self.generic_argument(argument, parameter, expected, unfixed, ty);
             }
         }
-        for (&(file, name), binding) in names.iter().zip(&bindings) {
+        for (&(file, name), binding) in names.iter().zip(&mut bindings) {
             let package = self.lowerer.package;
             let (Some(bound), Some(ty)) = (bound(self.db, package, file, name), *binding) else {
                 continue;
@@ -153,9 +153,15 @@ impl<'db> Body<'db> {
                     "`{callee}` needs `{parameter}` to be a `{bound_name}`, found `{}`",
                     self.show(ty)
                 );
-                let hint = traits::unmet_bound(self.db, bound, ty);
-                self.lowerer
-                    .error(node, &message, "bound not satisfied", hint.as_deref());
+                let hint = traits::unmet_bound(self.db, bound, ty)
+                    .or_else(|| self.float_note(bound, arguments, &found));
+                // The body is not checked for this type too: its errors would be the library's.
+                *binding = Some(self.lowerer.error(
+                    node,
+                    &message,
+                    "bound not satisfied",
+                    hint.as_deref(),
+                ));
             }
         }
         let returns = self

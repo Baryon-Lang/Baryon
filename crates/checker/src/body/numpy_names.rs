@@ -95,6 +95,15 @@ const FUNCTIONS: &Notes = &[
     (&["logical_not"], "write `~mask`"),
     (&["take"], "index with the positions: `a[Array([0, 2])]`"),
     (
+        &["swapaxes", "moveaxis", "rollaxis"],
+        "write the axes in their new order, `c.transpose(0, 2, 1)`, or `a.T` for a matrix",
+    ),
+    (
+        &["set_printoptions"],
+        "say how to write each number where it is written: `f\"{x:.3f}\"`, or \
+         `[f\"{x:.3f}\" for x in a]` for an array",
+    ),
+    (
         &["compress", "extract"],
         "index with the mask: `a[a > 1.0]`",
     ),
