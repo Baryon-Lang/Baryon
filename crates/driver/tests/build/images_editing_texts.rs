@@ -105,3 +105,19 @@ fn letters_of_a_text_have_their_own_look() -> io::Result<()> {
     );
     Ok(())
 }
+
+/// A text stands on a path, straight or bent, with several lines and looks, is scaled with its
+/// picture, and is refused when the path is none.
+#[test]
+fn a_text_stands_on_a_path() -> io::Result<()> {
+    let found = printed(
+        "images-editing-path-texts",
+        include_str!("../fixtures/images/editing_path_texts.byn"),
+        &[],
+    )?;
+    assert_eq!(
+        found,
+        include_str!("../fixtures/images/editing_path_texts.txt")
+    );
+    Ok(())
+}

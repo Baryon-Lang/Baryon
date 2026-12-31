@@ -7,10 +7,12 @@ from math import ceil, floor, isfinite
 
 from images import Image
 from images.fonts import Font
+from images.paths import Path
 from images_texts_lines import colored, lay, leans, places_in, signs_in, spaced, whole, words_in
 from images_texts_parts import (
     Look, Looks, TextPart, copied_parts, is_accent, looks_of, numbered, parts_of, retyped,
 )
+from images_texts_path import across, add_letters, box_of, cover_of, way_of
 
 # How far letters may lean out of the box of their text, in heights of the font's em.
 _LEAN: Final = 0.5
@@ -46,6 +48,9 @@ class Text(Struct):
     # height below which nothing shows; a width of 0 is no box, and a height of 0 has no end
     letter_spacing: f64 = 0.0  # pixels between the letters of a line, more than the font has
     parts: list[TextPart] = []  # letters with a size, colour or font of their own
+    path: Path | None = None  # one curve on which the first line stands, counted from `at`; `align`
+    # is for where on it, and there is no box
+    path_start: f64 = 0.0  # how many pixels farther along the path the letters stand
 
     def retype(self: InOut[Self], words: str) -> None:
         """Changes what the text says to `words`, and lets its `parts` follow: letters that stay
@@ -129,13 +134,25 @@ class Text(Struct):
                 print(line.text, line.start, round(line.places[-1]))
         ```
 
+        On a `path` the places are pixels along it, and the rows are counted from it; `cursors`
+        says where that is in the picture.
+
         # Errors
 
         As for `Editor.add_text`.
         """
         looks = looks_of(self._look(), self.parts, [letter.copy() for letter in self.text])
         row, left = float(self.at[1]), float(self.at[0])
-        if self.as_gimp and self.box[0] == 0:
+        room = float(self.box[0])
+        match self.path:
+            case None:
+                pass
+            case path:
+                if self.box[0] > 0:
+                    raise ValueError("a text on a path has no box")
+                room, left = path.length(), self.path_start
+                row = -looks.reach(0, len(self.text.split("\n")[0]))[0]
+        if self.as_gimp and self.box[0] == 0 and self.path is None:
             inked = _lean_of(self, looks)
             left -= inked[0]
             row -= inked[1]
@@ -167,7 +184,8 @@ class Text(Struct):
                 found.append(TextLine("".join(line), first, places, row, row + above + below))
                 row += float(ceil(above)) + _spacing_of(self, below)
             begin += len(letters) + 1
-        room = float(self.box[0]) if self.box[0] > 0 else max(widths)
+        if self.box[0] == 0 and self.path is None:
+            room = max(widths)
         share = {"center": 0.5, "right": 1.0}.get(self.align, 0.0)
         if self.as_gimp and self.box[0] > 0:
             lean = 0.0  # how far a letter leans out of the box to the left
@@ -183,6 +201,43 @@ class Text(Struct):
         return found
 
 
+    def cursors(self) -> Raises[list[tuple[f64, f64, f64, f64]], OSError | ValueError]:
+        """The line that a cursor before each letter is, line breaks too, and the one after the
+        last: the column and the row of its upper end and of its lower one. It leans where a `path`
+        turns.
+
+        ```python
+        def main() -> Raises[None, OSError | ValueError]:
+            for left, top, right, bottom in Text("Moon", 32.0).cursors():
+                print(round(left), round(top), round(right), round(bottom))
+        ```
+
+        # Errors
+
+        As for `Editor.add_text`.
+        """
+        found: list[tuple[f64, f64, f64, f64]] = []
+        lines = self.lines()
+        match self.path:
+            case None:
+                for line in lines:
+                    # Where a line breaks in a word, the letter there begins the next one. Spaces
+                    # where it breaks belong to neither, and stand at its end.
+                    while len(found) > line.start:
+                        found.pop()
+                    while len(found) < line.start and len(found) > 0:
+                        found.append(found[-1])
+                    for place in line.places:
+                        found.append((place, line.top, place, line.bottom))
+            case path:
+                way = way_of(path, self.at)
+                for line in lines:
+                    found.extend(across(way, line.places, line.top, line.bottom))
+        while len(found) <= len(self.text):
+            found.append(found[-1])
+        return found
+
+
 class Letters(Struct):
     """The letters of a text as a part of a picture."""
 
@@ -194,11 +249,17 @@ def copied_text(text: Text | None) -> Text | None:
     """A copy of `text`."""
     match text:
         case Text() as given:
-            return Text(
+            made = Text(
                 given.text.copy(), given.size, given.color.copy(), given.font.copy(), given.at,
                 given.align.copy(), given.spacing, given.as_gimp, given.box, given.letter_spacing,
-                copied_parts(given.parts),
+                copied_parts(given.parts), None, given.path_start,
             )
+            match given.path:
+                case None:
+                    pass
+                case path:
+                    made.path = path.copy()
+            return made
         case None:
             return None
 
@@ -247,6 +308,8 @@ def letters_of(text: Text, size: tuple[int, int]) -> Raises[Letters, OSError | V
         raise ValueError("the space between letters is no number")
     if text.box[0] == 0 and text.align == "justify":
         raise ValueError("only a text in a box can be justified")
+    if text.path is not None:
+        return _letters_on_path(text, size)
     if text.box[0] > 0 or text.letter_spacing != 0.0 or len(text.parts) > 0:
         return _letters_by_line(text, size)
     font = _font_of(text)
@@ -318,6 +381,39 @@ def _letters_by_line(
                 letters = colored(looks.all[look].color, cover).to_array(u8)
                 lay(made, letters, (part[0] - box[0], part[1] - box[1]))
     return Letters(Image.fromarray(made), box)
+
+
+def _letters_on_path(
+    text: Text, size: tuple[int, int]
+) -> Raises[Letters, OSError | ValueError]:
+    """`letters_of` for a text on a path."""
+    if text.align not in ["left", "center", "right"]:
+        raise ValueError(f"unknown align {text.align!r}")
+    if not isfinite(text.path_start):
+        raise ValueError("where a text starts on its path is no number")
+    found = Letters(Image.new("RGBA", (1, 1), text.color), (0, 0, 0, 0))
+    match text.path:
+        case None:
+            return found
+        case path:
+            way = way_of(path, text.at)
+    looks = looks_of(text._look(), text.parts, [letter.copy() for letter in text.text])
+    shapes = [Path([]) for _ in looks.all]
+    for line in text.lines():
+        letters = [letter.copy() for letter in line.text]
+        add_letters(shapes, way, looks, line.start, letters, line.places, line.top)
+    boxes = [box_of(shape, size) for shape in shapes]
+    room = boxes[0]
+    for box in boxes:
+        room = around(room, box)
+    if room[0] >= room[2]:
+        return found
+    made = Array.zeros((room[3] - room[1], room[2] - room[0], 4), u8)
+    for k, box in enumerate(boxes):
+        if box[0] < box[2]:
+            shown = colored(looks.all[k].color, cover_of(shapes[k], box)).to_array(u8)
+            lay(made, shown, (box[0] - room[0], box[1] - room[1]))
+    return Letters(Image.fromarray(made), room)
 
 
 def _room_for(size: f64) -> f64:
