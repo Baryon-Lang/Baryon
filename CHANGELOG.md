@@ -68,9 +68,9 @@ each may carry new features as well as fixes.
   the time, and are the same (roadmap 4.8.243).
 
 ### Added
-- **Print from the example photo editor**: Print in its File menu, or Control and P, takes the picture
-  to the system's printer, as large as its size in print or as the paper, and says why when that did
-  not work ([what replaces what in GIMP](docs/guide/coming-from-gimp.md), roadmap 4.8.253).
+- **Print from the example photo editor**: Print in its File menu, or Control and P, takes the
+  picture to the system's printer, as large as its size in print or as the paper, and says why when
+  that did not work ([what replaces what in GIMP](docs/guide/coming-from-gimp.md), roadmap 4.8.253).
 - **The picture inside a smart object**: `placed_file` of what `open_layers` gives is the
   file that was placed in a Photoshop file, and `replace_placed` puts another in its place, in every
   layer that shows it. An `Editor` has both, as a step that can be taken back
