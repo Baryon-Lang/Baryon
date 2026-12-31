@@ -83,9 +83,10 @@ Layer menu, opens those of the layer again, to change their settings and their o
 take them away. They stay on what was selected, and when the picture or the layer gets another size,
 by `fitting.byn`. The brushes, Fill, Gradient, Clear and Cut change what lies below them: `live.byn`
 shows a small part of the filters' work around the brush while it paints, and when the button comes
-up they work on the picture again. A filter that needs all of the picture is off until then. Merge
-filters makes what they did the layer's own pixels. Those that GIMP 3 kept in an `.xcf` file are
-there too, by GIMP's names for their settings. The Adjust menu lays such settings on a layer of
+up they work on the picture again, on what lies around the stroke alone where that makes the same
+pixels. A filter that needs all of the picture is off until then. Merge filters makes what they did
+the layer's own pixels. Those that GIMP 3 kept in an `.xcf` file are there too, by GIMP's names for
+their settings. The Adjust menu lays such settings on a layer of
 their own, which changes the colours of all below it and no pixel: Settings, in the Layer menu,
 opens them again. Effects, there too, gives a layer a shadow, a glow, an outline or one colour, and
 Scale and turn has handles to pull in the picture, and Cage corners that a person sets around a part
@@ -151,7 +152,7 @@ from selecting import Change, Selecting
 from sizing import Ask, Sizing
 from split import Split
 from squares import Squares, squares_for
-from staying import Staying, put_back
+from staying import Staying
 from stand_in import StandIn, is_large, move_view, whole_of
 from straighten import Straighten
 from tools import Tool, taken_up, tool_names
@@ -340,6 +341,7 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
         if tool == Tool.GRADIENT and last is not None and (lifted or not is_large(editor)):
             changed = filling.pull(editor, began, last, color)
             everything = everything or editor.is_lifted
+        live.paint(changed)
         if tool == Tool.SELECT and last is not None and lifted:
             selecting.end(editor)
             everything = True
@@ -349,7 +351,7 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
             selecting.trail = []
             filling.end()
             everything = everything or editor.is_lifted
-            put_back(editor)
+            live.put_back(editor)
             if pulling.waits():
                 changed = pulling.end(editor)
             if not lifted:

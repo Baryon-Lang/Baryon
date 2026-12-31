@@ -2,7 +2,9 @@
 
 To use them again on a photograph of 24 million pixels takes a part of a second, too long for each
 movement of a brush. So until the button comes up the window shows a small `StandIn`, in which only
-the part around the brush is filtered anew. `staying.byn` then puts them on the picture itself.
+the part around the brush is filtered anew. When the button comes up they are put on the picture
+itself: only around the stroke when each of them makes the same of a part as of the whole, bit for
+bit, and otherwise on all of it, as `staying.byn` does.
 """
 
 import gui
@@ -14,17 +16,27 @@ from images import Image
 from images.editing import Editor, LayerFilter
 from images.selections import Selection
 from stand_in import StandIn
-from staying import used
+from staying import put_back, used
 from trial import filter_in, settings_in
 
 
+# How many deviations away from a pixel a blur may still change it. What comes from farther is less
+# than a 64-bit number holds beside the rest.
+_FARTHEST: Final = 40.0
+
+
 class Live(Struct):
-    """What a stroke has to know to show the filters above it."""
+    """What a stroke has to know to show the filters above it, and to put them back."""
 
     filters: list[LayerFilter]  # with masks as large as the stand-in
     margin: int  # how far they look, in pixels of the stand-in
     patience: f64  # a turn that takes more seconds would hold the brush back
     is_on: bool = False
+    made: list[Image] = []  # the layer as the filters had made it, while they are off for a stroke
+    # that can be filtered by itself, or none. As large as the picture: 4 bytes a pixel, or 8.
+    reaches: list[int] = []  # how far each of them looks then, in pixels of the picture, to be
+    # right to the last bit
+    painted: tuple[int, int, int, int] = (0, 0, 0, 0)  # what the stroke changed so far
 
     def off(patience: f64 = 0.1) -> Live:
         """No stroke that shows filters."""
@@ -37,12 +49,18 @@ class Live(Struct):
         on it: call it before `Editor.lift_filters`. `None` when it has none, or when one cannot be
         used on a part of the picture; then the layer shows without them until the stroke ends."""
         self.is_on = False
+        if not editor.is_lifted:  # which it is when two strokes come in one turn of the window
+            self.made = []
+            self.painted = (0, 0, 0, 0)
         if editor.is_on_mask or view.zoom <= 0.0:
             return None
         filters = editor.filters()
         shown = [each.copy() for each in filters if each.visible]
         if len(shown) == 0 or any(_needs_more(each) for each in shown):
             return None
+        if not editor.is_lifted and _is_simple(editor) and all(_is_alike(each) for each in shown):
+            self.made = [editor.pixels()]
+            self.reaches = [_farthest_of(each) if each.visible else 0 for each in filters]
         stand_in = StandIn.of(editor, view, editor.layers[editor.chosen].image)
         self.filters = stand_in.reduced(shown)
         step = float(stand_in.step)
@@ -91,6 +109,99 @@ class Live(Struct):
             self.is_on = False
         if time.perf_counter() - began > self.patience:
             self.is_on = False
+
+    def paint(self: InOut[Self], changed: tuple[int, int, int, int]) -> None:
+        """Notes the part of the picture that the stroke `changed`."""
+        if changed[0] >= changed[2] or changed[1] >= changed[3]:
+            return
+        if self.painted[0] >= self.painted[2]:
+            self.painted = changed
+            return
+        self.painted = (
+            min(self.painted[0], changed[0]), min(self.painted[1], changed[1]),
+            max(self.painted[2], changed[2]), max(self.painted[3], changed[3]),
+        )
+
+    def put_back(
+        self: InOut[Self], editor: InOut[Editor]
+    ) -> Raises[tuple[int, int, int, int], RuntimeError | ValueError]:
+        """What `put_back` of `staying.byn` does, with the same pixels, once a stroke has ended. It
+        filters only what `paint` noted and as much around it as the filters see, where they allow
+        that and it is less than three quarters of the picture."""
+        if len(self.made) == 0:
+            return put_back(editor)
+        columns, rows = editor.size
+        inner = _widened(self.painted, sum(self.reaches), editor.size)
+        outer = _widened(inner, sum(self.reaches), editor.size)
+        is_small = 4 * (outer[2] - outer[0]) * (outer[3] - outer[1]) <= 3 * columns * rows
+        if not editor.is_lifted or not is_small or not _is_simple(editor):
+            self.made = []
+            return put_back(editor)
+        filters = editor.filters()
+        try:
+            part = editor.layers[editor.chosen].image.crop(outer)
+            left = sum(self.reaches)
+            for k in range(len(filters)):
+                part = used(part, filters, k, k + 1, 1.0, (outer[0], outer[1]))
+                left -= self.reaches[k]  # only so much is needed around `inner` from here on
+                next = _widened(inner, left, editor.size)
+                part = part.crop(
+                    (next[0] - outer[0], next[1] - outer[1], next[2] - outer[0], next[3] - outer[1])
+                )
+                outer = next
+            self.made[0].paste(part, inner)
+            editor.change_filters(filters, self.made[0], same_step=True, at=(0, 0))
+        except ValueError:
+            pass  # as in `staying.byn`: the layer stays without them until Undo
+        self.made = []
+        return (0, 0, columns, rows)
+
+
+def _is_simple(editor: Editor) -> bool:
+    """Whether the chosen layer is as large as the picture, as its filters saw it too. After the
+    layer was moved or the picture cut, they make something else at its edges."""
+    chosen = editor.chosen
+    if len(editor.layers[chosen].beyond) > 0:
+        return False
+    if len(editor.layers[chosen].filtered) == 0:
+        return True  # they are off
+    at = editor.layers[chosen].filtered[0].at
+    return at == (0, 0) and editor.layers[chosen].filtered[0].before.size == editor.size
+
+
+def _is_alike(filter: LayerFilter) -> bool:
+    """Whether `filter` makes the same of a part as of the whole picture, bit for bit, where it does
+    not see the part's edge. The test tries each of those named here."""
+    if is_gimps(filter):
+        return False
+    try:
+        kind = filter_in(filter)
+        values, _ = settings_in(filter)
+        if kind == Filter.WHITE_BALANCE:
+            return values[0] == 0.0  # else it goes by all colours of the picture
+        if kind.value <= Filter.CLEAR_OR_SOLID.value:
+            return True
+        return kind in [
+            Filter.BLUR, Filter.SHARPEN, Filter.FINE_DETAIL, Filter.REMOVE_SPECKS,
+            Filter.SMOOTH_SURFACES, Filter.MOTION_BLUR, Filter.LENS_BLUR, Filter.RED_EYES,
+            Filter.EDGES,
+        ]
+    except ValueError:
+        return False
+
+
+def _farthest_of(filter: LayerFilter) -> Raises[int, ValueError]:
+    """How many pixels of the picture away from a pixel `filter`, one of `_is_alike`, looks at the
+    most."""
+    kind = filter_in(filter)
+    values, _ = settings_in(filter)
+    if kind == Filter.SHADOWS_AND_LIGHTS:
+        return math.ceil(_FARTHEST * abs(values[2])) + 3
+    if kind in [Filter.BLUR, Filter.SHARPEN, Filter.FINE_DETAIL]:
+        return math.ceil(_FARTHEST * abs(values[0])) + 3
+    if kind.value < Filter.BLUR.value or len(values) == 0:
+        return 0
+    return math.ceil(abs(values[0])) + 3
 
 
 def _widened(
