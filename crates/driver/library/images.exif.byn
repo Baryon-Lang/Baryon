@@ -29,6 +29,7 @@ from images_exif_tags import (
     HEIGHT, MAKER, MORE, ORIENTATION, PACKET, PLACE, PREVIEWS, WIDTH, drop, entries, first_list,
     has, linked, names, put_number, text_of, without_thumbnail,
 )
+from images_file_start import start_of_file
 from images_notes_layers import exif_in_layers
 from images_notes_lists import exif_in_tiff
 
@@ -110,7 +111,7 @@ def exif_in(path: str) -> Raises[Exif | None, OSError | ValueError]:
 
     `OSError` when the file cannot be read, and `ValueError` when the notes are damaged.
     """
-    file = Array.fromfile(path, u8)
+    file = start_of_file(path)
     data = exif_of(file)
     if len(data) == 0:
         data = exif_in_tiff(file)

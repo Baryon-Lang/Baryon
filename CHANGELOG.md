@@ -7,6 +7,12 @@ each may carry new features as well as fixes.
 
 ## Unreleased
 ### Faster programs
+- **GIMP files with many layers** take half the memory or less, with the same pixels and the same
+  files. For ten layers of 100 million pixels `open_layers` takes 4.8 GB where it took 10.3, and
+  `save_layers` 4.9 where it took 9.9; the layers alone are 4.0. Changing one of them in an `Editor`
+  and saving takes 7.3 GB and ran out of memory at 15. A file of more than 64 MB replaces the old one
+  only when all of it is written. `caption_in`, `exif_in`, `dpi_in` and `profile_in` read the start
+  of such a file and not all of it (roadmap 4.8.258).
 - **Black and white, hue and saturation, colorize, the channel mixer and the threshold** as an
   adjustment layer over a large picture: 12 million pixels take 0.17 s on four cores where they
   took 0.43 for black and white, and about half the time for the others. The samples are the same,

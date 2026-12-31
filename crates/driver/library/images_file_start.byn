@@ -1,0 +1,47 @@
+"""Internal file of the image library (roadmap 4.8.258): reads as much of a file as says something
+about the picture. A program cannot import it.
+
+GIMP and Photoshop write the colour profile, the notes of a camera, the caption and the size in
+print ahead of the layers. With many layers those take gigabytes, which nobody has to read for a
+caption.
+"""
+
+from os.path import getsize
+from psd_parts import number
+from psd_read import is_psd
+from xcf_read import is_xcf, picture_properties
+
+_FIRST: Final = 1048576  # how many bytes are read at first
+
+
+def start_of_file(path: str) -> Raises[Array[u8, 1], OSError]:
+    """The start of the file at `path` up to its layers and some of these, or all of it when it is
+    short, damaged there or of a format without layers. `profile_of`, `dpi_of`, `exif_in_layers` and
+    the like find the same in it as in the whole file.
+
+    # Errors
+
+    `OSError` when the file cannot be read."""
+    size = getsize(path)
+    count = _FIRST
+    while count < size:
+        data = Array.fromfile(path, u8, count=count)
+        if not (is_xcf(data) or is_psd(data)):
+            break
+        if _is_enough(data):
+            return data
+        count *= 8
+    return Array.fromfile(path, u8)
+
+
+def _is_enough(data: Array[u8, 1]) -> bool:
+    """Whether all that comes before the layers is in `data`."""
+    try:
+        if is_xcf(data):
+            picture_properties(data)
+            return True
+        colors = number(data, 26, 4)
+        resources = number(data, 30 + colors, 4)
+        return 34 + colors + resources <= len(data)
+    except OSError as error:
+        return False

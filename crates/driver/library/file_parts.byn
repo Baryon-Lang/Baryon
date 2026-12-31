@@ -1,0 +1,55 @@
+"""Internal file of the standard library (roadmap 4.8.258): writes a file in parts, so that it is
+never in memory all at once, and changes parts that are there already. A program cannot import this
+file. The runtime does the work (`files/parts.rs`): it takes paths with a NUL in them, which no
+file has.
+
+What is written lies beside the file it replaces until all of it is there. So a program that stops
+halfway, or a full disk, leaves the old file as it was.
+"""
+
+import os
+from os.path import basename, dirname, join
+
+
+def begin_parts(path: str) -> str:
+    """The name of a new empty file in the folder of `path`, which only `finish_parts` or
+    `discard_parts` takes away, or nothing where a file has to be written in place to keep what it
+    is: a device, a link, a file with a second hard link, with attributes such as tags or a list of
+    who may use it, or of an owner that the new one cannot have. Also where the file may not be
+    written, or its folder lets none be made. The new file has the owner and the permissions of the
+    one at `path`."""
+    nothing: Array[u8, 1] = Array.zeros(0, u8)
+    for number in range(100):
+        name = join(dirname(path), f".{basename(path)}.baryon-{number}")
+        try:
+            nothing.tofile(f"\0begin\0{name}\0{path}")
+            return name
+        except OSError as error:
+            if error.kind != os.ErrorKind.FILE_EXISTS:
+                return ""
+    return ""
+
+
+def add_part(name: str, part: Array[u8, 1]) -> Raises[None, OSError]:
+    """Adds `part` to the end of the file `name`."""
+    part.tofile(f"\0after\0{name}")
+
+
+def put_part(name: str, part: Array[u8, 1], at: int) -> Raises[None, OSError]:
+    """Puts `part` in the file `name` in place of as many bytes from byte `at` on."""
+    part.tofile(f"\0at\0{at}\0{name}")
+
+
+def finish_parts(name: str, path: str) -> Raises[None, OSError]:
+    """Puts the file `name`, which `begin_parts` gave for `path`, there. When that fails the file
+    `name` is gone, and the old one is as it was."""
+    nothing: Array[u8, 1] = Array.zeros(0, u8)
+    nothing.tofile(f"\0finish\0{name}\0{path}")
+
+
+def discard_parts(name: str) -> None:
+    """Takes the file `name` away, which is not to replace any."""
+    try:
+        os.remove(name)
+    except OSError as error:
+        pass  # what kept it from being written is the error to report

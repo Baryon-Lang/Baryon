@@ -29,38 +29,37 @@ _MOST_GROWTH: Final = 100.0  # how far GIMP lets a shape grow
 _CIRCLE: Final = 1.0  # the shape it grows by, `grow-shape` of the filter
 
 
-def have_effects(layers: list[Layer]) -> bool:
-    """Whether one of `layers`, or of those in them, has an effect."""
-    for layer in layers:
-        if len(layer.effects) > 0 or have_effects(layer.layers):
-            return True
-    return False
+def check_effects(layer: Layer) -> Raises[None, ValueError]:
+    """Raises what `without_effects` does for the effects of `layer`."""
+    if len(layer.effects) > 0:
+        _refuse(layer)
+        _shadows(layer)
 
 
-def without_effects(layers: list[Layer]) -> Raises[list[Layer], ValueError]:
-    """A copy of `layers` with filters in the place of their effects.
+def without_effects(layer: Layer) -> Raises[Layer, ValueError]:
+    """A copy of `layer`, which has effects, with filters in their place.
 
     # Errors
 
     `ValueError` for effects that no Drop Shadow draws."""
-    made: list[Layer] = []
-    for layer in layers:
-        further = layer.copy()
-        further.layers = without_effects(layer.layers)
-        if len(layer.effects) > 0:
-            _refuse(layer)
-            filters = _shadows(layer)
-            further.effects = []
-            # Room for what is clear around the shadow, and for its colour.
-            mode = solid_mode(layer.image)
-            is_grey = channels_in(mode) < 3 and not any(is_colored(e) for e in layer.effects)
-            further.image = layer.image.convert(mode_name(depth_in(mode), 2 if is_grey else 4))
-            if can_keep(layer):
-                further.filtered[0].filters.extend(filters.copy())
-            else:
-                further.filtered = [Filtered(filters, further.image.copy(), (0, 0))]
-        made.append(further)
-    return made
+    _refuse(layer)
+    filters = _shadows(layer)
+    further = layer.copy()
+    further.effects = []
+    # Room for what is clear around the shadow, and for its colour.
+    depth = depth_in(solid_mode(layer.image))
+    further.image = layer.image.convert(mode_name(depth, 2 if is_grey(layer) else 4))
+    if can_keep(layer):
+        further.filtered[0].filters.extend(filters.copy())
+    else:
+        further.filtered = [Filtered(filters, further.image.copy(), (0, 0))]
+    return further
+
+
+def is_grey(layer: Layer) -> bool:
+    """Whether neither the pixels of `layer` nor its effects have a colour."""
+    is_plain = channels_in(solid_mode(layer.image)) < 3
+    return is_plain and not any(is_colored(effect) for effect in layer.effects)
 
 
 def _refuse(layer: Layer) -> Raises[None, ValueError]:

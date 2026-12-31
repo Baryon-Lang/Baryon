@@ -34,6 +34,7 @@ from xcf_read import (
     INDEXED,
     PARASITES,
     VISIBLE,
+    Holes,
     Pixels,
     Xcf,
     XcfLayer,
@@ -70,10 +71,11 @@ class GimpPicture(Struct):
 def gimp_picture(
     data: Owned[Array[u8, 1]], most_pixels: int,
     filters_in: Callable[[Xcf, XcfLayer, int], Raises[list[LayerFilter], OSError]],
+    holes: Holes = Holes("", []),
 ) -> Raises[GimpPicture, OSError]:
-    """The picture in `data`, all bytes of an XCF file, as `layered` takes it. `filters_in` reads
-    the filters of a layer that has some, or refuses them as `no_filters` does. Its `image` is still
-    what it is without them.
+    """The picture in `data`, all bytes of an XCF file but those in its `holes`, as `layered` takes
+    it. `filters_in` reads the filters of a layer that has some, or refuses them as `no_filters`
+    does. Its `image` is still what it is without them.
 
     # Errors
 
@@ -81,21 +83,24 @@ def gimp_picture(
     would make the picture look wrong if it were left out."""
     if not is_xcf(data):
         raise bad_xcf("it does not start as one")
-    file = read_xcf(data, most_pixels)
+    file = read_xcf(data, most_pixels, holes)
     left_out = _left_out(file)
     _check_order(file.layers)
+    for layer in file.layers:
+        check_floating(file, layer)
     # From the lowest layer up, so that what a group holds is there before the group is. Each list
     # holds the layers so far of one group inside the one before it.
     waiting: list[list[Layer]] = [[]]
     left = MASKS * most_pixels
-    for i in range(len(file.layers) - 1, -1, -1):
-        depth = max(len(file.layers[i].path), 1)
+    while len(file.layers) > 0:
+        given = file.layers.pop()  # its samples become the image, so they are never there twice
+        depth = max(len(given.path), 1)
         inside: list[Layer] = []
-        if file.layers[i].is_group and len(waiting) == depth + 1:
+        if given.is_group and len(waiting) == depth + 1:
             inside = waiting.pop()
         while len(waiting) < depth:
             waiting.append([])
-        waiting[depth - 1].append(_layer(file, file.layers[i], inside, filters_in, left))
+        waiting[depth - 1].append(_layer(file, given, inside, filters_in, left))
     depth = 8 if file.precision == 150 else 32
     if file.precision == 250:
         depth = 16
@@ -143,13 +148,12 @@ def no_filters(file: Xcf, given: XcfLayer, left: int) -> Raises[list[LayerFilter
 
 
 def _layer(
-    file: Xcf, given: XcfLayer, inside: Owned[list[Layer]],
+    file: Xcf, given: Owned[XcfLayer], inside: Owned[list[Layer]],
     filters_in: Callable[[Xcf, XcfLayer, int], Raises[list[LayerFilter], OSError]],
     left: InOut[int],
 ) -> Raises[Layer, OSError]:
     """The layer `given`, or the group of the layers `inside`. The masks of its filters may hold
     `left` numbers."""
-    check_floating(file, given)
     mode = Blend.NORMAL
     is_older = given.mode >= 0 and given.mode < FIRST_MODE
     if not (given.is_group and given.mode == PASSES):
@@ -162,7 +166,7 @@ def _layer(
     else:
         # A layer copies the picture it is made with, but not one that it is given later.
         made = Layer(Image._of(Array.zeros((1, 1, 1), u8)), mode, at=(given.left, given.top))
-        made.image = _image(file, given.pixels)
+        made.image = _image(file, given.pixels.pop())
         if len(given.mask.data) > 0:
             made.mask = _selection(shares_in(file, given.mask))
     if len(given.effects) > 0:
@@ -315,15 +319,16 @@ def modes() -> list[tuple[Blend, int]]:
     ]
 
 
-def _image(file: Xcf, pixels: Pixels) -> Raises[Image, OSError]:
+def _image(file: Xcf, pixels: Owned[Pixels]) -> Raises[Image, OSError]:
     """The picture a layer shows."""
+    channels = pixels.channels
     try:
         return _read(file, pixels)
     except ValueError:
-        raise bad_xcf(f"a layer has {pixels.channels} channels")
+        raise bad_xcf(f"a layer has {channels} channels")
 
 
-def _read(file: Xcf, pixels: Pixels) -> Raises[Image, OSError | ValueError]:
+def _read(file: Xcf, pixels: Owned[Pixels]) -> Raises[Image, OSError | ValueError]:
     """The picture a layer shows. Samples of 8 or 16 bits stay as they are if they are sRGB numbers;
     any others become `f32`.
 
@@ -334,7 +339,7 @@ def _read(file: Xcf, pixels: Pixels) -> Raises[Image, OSError | ValueError]:
     if file.base == INDEXED:
         return Image.fromarray(_colored(file.palette, pixels))
     if file.precision == 150:
-        return Image._of(pixels.data.copy().reshape(rows, columns, channels))
+        return Image._of(_taken(pixels).reshape(rows, columns, channels))
     if file.precision == 250:
         words = Array.frombuffer(pixels.data, u16, byteorder=">")
         deep = Array.zeros((rows, columns, channels), u16)
@@ -355,6 +360,11 @@ def _read(file: Xcf, pixels: Pixels) -> Raises[Image, OSError | ValueError]:
                 is_color = is_light and channel < colors
                 fine[row, column, channel] = f32(encoded(value) if is_color else value)
     return Image.fromarray(fine)
+
+
+def _taken(pixels: Owned[Pixels]) -> Array[u8, 1]:
+    """The bytes of `pixels` themselves, not a copy."""
+    return pixels.data
 
 
 def _colored(palette: Array[u8, 1], pixels: Pixels) -> Raises[Array[u8, 3], OSError]:

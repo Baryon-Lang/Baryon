@@ -36,6 +36,7 @@ from images_sources import give_source, source_of
 from images_texts import around
 from images_xcf import gimp_picture
 from xcf_filters import filters_of
+from xcf_large import file_with_holes
 from xcf_read import bad_xcf, is_xcf
 
 
@@ -61,10 +62,10 @@ def open_filtered(
     filters. The message names the layer and the filter. Also when blurs reach so far past
     their layers that these grow by more than `max_pixels` in all.
     """
-    data = Array.fromfile(path, u8)
+    data, holes = file_with_holes(path)
     if not is_xcf(data):
         return open_layers(path, max_pixels)
-    opened = LayeredImage._of_gimp(gimp_picture(data, max_pixels, filters_of))
+    opened = LayeredImage._of_gimp(gimp_picture(data, max_pixels, filters_of, holes))
     left = max_pixels
     _use(opened.layers, left)
     return opened

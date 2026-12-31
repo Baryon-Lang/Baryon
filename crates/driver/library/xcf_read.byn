@@ -13,10 +13,9 @@ compression here shrinks a tile more than 1032 times, which is the most DEFLATE 
 from os import ErrorKind
 
 from images_limit import MOST_PIXELS, past_limit
-from zlib_streams import first_bytes
+from xcf_tiles import SIDE, bands_of, rows_at_once
 
 NEWEST: Final = 26  # the version of the format that GIMP 3.2.6 writes
-SIDE: Final = 64  # the width and the height of a tile that no edge cuts
 LONGEST: Final = 524288  # pixels: the longest side that is read
 DENSEST: Final = 1032  # how many bytes of pixels one byte of a file can stand for
 
@@ -63,7 +62,8 @@ class XcfLayer(Struct):
     """A layer or a group, with its settings as the file has them."""
 
     name: str
-    pixels: Pixels  # without data for a group
+    pixels: list[Pixels]  # one, or none for a group
+    size: tuple[int, int]  # the width and the height of its pixels, 0 for a group
     mask: Pixels  # without data when there is none
     path: list[int]  # its place among its neighbours, after that of each group it lies in
     properties: list[Property]
@@ -98,6 +98,14 @@ class Xcf(Struct):
     precision: int  # 100 for 8 bits up to 750, as version 7 of the format numbers them
     version: int  # of the format
     compression: int  # 0 none, 1 runs, 2 zlib
+
+
+class Holes(Struct):
+    """The parts of a large file that are not in memory but 0 there, which hold only tiles. They are
+    read from the file at `path` when it is their turn, a few at a time (`xcf_large`)."""
+
+    path: str
+    places: list[tuple[int, int]]  # where each starts and ends
 
 
 class _File(Struct):
@@ -194,15 +202,15 @@ def setting(
 
 
 def read_xcf(
-    data: Owned[Array[u8, 1]], most_pixels: int = MOST_PIXELS
+    data: Owned[Array[u8, 1]], most_pixels: int = MOST_PIXELS, holes: Holes = Holes("", [])
 ) -> Raises[Xcf, OSError]:
-    """What the file `data`, one that `is_xcf`, holds.
+    """What the file `data`, one that `is_xcf` and has `holes`, holds.
 
     # Errors
 
     `OSError` when the file is damaged, of a version or precision that is not read, or of a picture
     with more than `most_pixels`."""
-    version = _version(data)
+    version = version_of(data)
     if version > NEWEST:
         raise bad_xcf(f"version {version} is newer than {NEWEST}, the newest that is read")
     width, height = word(data, 14), word(data, 18)
@@ -233,10 +241,10 @@ def read_xcf(
         paths, _ = places_at(data, at, file.pointer)
     layers: list[XcfLayer] = []
     for place in places:
-        layers.append(_layer(data, place, version, base, file))
+        layers.append(_layer(data, place, version, base, file, holes))
     channels: list[XcfChannel] = []
     for place in channel_places:
-        channels.append(_channel(data, place, version, width, height, file))
+        channels.append(_channel(data, place, version, width, height, file, holes))
     return Xcf(
         data, layers, channels, properties, palette, paths, width, height, base, precision, version,
         file.compression,
@@ -249,7 +257,7 @@ def filter_mask(file: Xcf, place: int) -> Raises[Pixels, OSError]:
     reader = _File(8, file.compression, _depth(file.precision), DENSEST * len(file.data))
     width, height = word(file.data, place), word(file.data, place + 4)
     _check_size(width, height, "the mask of a filter")
-    made = _channel(file.data, place, file.version, width, height, reader).pixels
+    made = _channel(file.data, place, file.version, width, height, reader, Holes("", [])).pixels
     is_empty = True
     for sample in made.data:
         is_empty = is_empty and sample == u8(0)
@@ -272,7 +280,7 @@ def picture_properties(data: Array[u8, 1]) -> Raises[list[Property], OSError]:
     # Errors
 
     `OSError` when the start of the file is damaged."""
-    version = _version(data)
+    version = version_of(data)
     properties, _ = properties_at(data, 30 if version >= 4 else 26, version)
     return properties
 
@@ -333,7 +341,7 @@ def place_at(data: Array[u8, 1], at: int, size: int) -> Raises[int, OSError]:
     return (high << 32) + low
 
 
-def _version(data: Array[u8, 1]) -> Raises[int, OSError]:
+def version_of(data: Array[u8, 1]) -> Raises[int, OSError]:
     """The version of the format: 0 for "file", else the three digits after a "v"."""
     if data[13] != u8(0):
         raise bad_xcf("the version is not one")
@@ -443,7 +451,8 @@ def _nothing() -> Pixels:
 
 
 def _layer(
-    data: Array[u8, 1], place: int, version: int, base: int, file: InOut[_File]
+    data: Array[u8, 1], place: int, version: int, base: int, file: InOut[_File],
+    holes: Holes,
 ) -> Raises[XcfLayer, OSError]:
     """The layer at `place`."""
     width, height, kind = word(data, place), word(data, place + 4), word(data, place + 8)
@@ -454,7 +463,7 @@ def _layer(
     _claim(DENSEST * (at - place), "names and settings", file)
     is_group = last(properties, GROUP) >= 0
     made = XcfLayer(
-        name, _nothing(), _nothing(), [], properties, 0, 0, 1.0, 0, is_group, [], place
+        name, [], (0, 0), _nothing(), [], properties, 0, 0, 1.0, 0, is_group, [], place
     )
     pixels = place_at(data, at, file.pointer)
     mask = place_at(data, at + file.pointer, file.pointer)
@@ -464,20 +473,22 @@ def _layer(
     if not is_group:
         _check_size(width, height, f"layer \"{made.name}\"")
         channels = (3 if base == 0 else 1) + kind % 2
-        made.pixels = _pixels(data, pixels, width, height, channels, file)
+        made.size = (width, height)
+        made.pixels.append(_pixels(data, pixels, width, height, channels, file, holes))
     if mask != 0:
         if word(data, mask) != width or word(data, mask + 4) != height:
             raise bad_xcf(f"the mask of layer \"{made.name}\" is not as large as the layer")
         _check_size(width, height, f"layer \"{made.name}\"")
         after = properties_at(data, text(data, mask + 8)[1], version)[1]
         inside = place_at(data, after, file.pointer)
-        made.mask = _pixels(data, inside, width, height, 1, file)
+        made.mask = _pixels(data, inside, width, height, 1, file, holes)
     _set_place(data, made)
     return made
 
 
 def _channel(
-    data: Array[u8, 1], place: int, version: int, width: int, height: int, file: InOut[_File]
+    data: Array[u8, 1], place: int, version: int, width: int, height: int, file: InOut[_File],
+    holes: Holes,
 ) -> Raises[XcfChannel, OSError]:
     """The saved channel at `place` of a picture `width` by `height`."""
     name, at = text(data, place + 8)
@@ -485,7 +496,7 @@ def _channel(
         raise bad_xcf(f"the channel \"{name}\" is not as large as the picture")
     at = properties_at(data, at, version)[1]
     _claim(DENSEST * (at - place), "names and settings", file)
-    pixels = _pixels(data, place_at(data, at, file.pointer), width, height, 1, file)
+    pixels = _pixels(data, place_at(data, at, file.pointer), width, height, 1, file, holes)
     return XcfChannel(name, pixels)
 
 
@@ -512,7 +523,8 @@ def _set_place(data: Array[u8, 1], made: InOut[XcfLayer]) -> Raises[None, OSErro
 
 
 def _pixels(
-    data: Array[u8, 1], place: int, width: int, height: int, channels: int, file: InOut[_File]
+    data: Array[u8, 1], place: int, width: int, height: int, channels: int, file: InOut[_File],
+    holes: Holes,
 ) -> Raises[Pixels, OSError]:
     """The samples of the hierarchy at `place`, which must have this size. Its first level holds the
     tiles; the others are empty."""
@@ -529,84 +541,23 @@ def _pixels(
     if len(tiles) != across * down:
         raise bad_xcf(f"a layer has {len(tiles)} tiles and not {across * down}")
     _claim(width * height * pixel, "pixels", file)
-    # The rows of tiles lie one after another, and only the last can have rows too many.
-    whole = _bands(data, tiles, width, height, pixel, file.compression).reshape(-1)
-    if height % SIDE != 0:
-        whole = whole[0:height * width * pixel].copy()
-    return Pixels(whole, width, height, channels)
-
-
-def _bands(
-    data: Array[u8, 1], tiles: list[int], width: int, height: int, pixel: int, compression: int
-) -> Raises[Array[u8, 2], OSError]:
-    """The bytes of the `tiles` of a level, one row for each row of tiles, as if all of them were
-    `SIDE` rows high. In it a row of pixels follows another."""
-    across, down = (width + SIDE - 1) // SIDE, (height + SIDE - 1) // SIDE
     line = width * pixel
-    bands: Array[u8, 2] = Array.zeros((down, SIDE * line), u8)
-    failed: Array[bool, 1] = Array.zeros(down, bool)
-    for band in prange(down):
-        high = min(SIDE, height - SIDE * band)
-        for column in range(across):
-            wide = min(SIDE, width - SIDE * column)
-            tile = _tile(data, tiles[band * across + column], compression, wide * high, pixel)
-            if len(tile) == 0:
-                failed[band] = True
-                break
-            for row in range(high):
-                start, length = row * line + column * SIDE * pixel, wide * pixel
-                bands[band, start:start + length] = tile[row * length:(row + 1) * length]
-    if failed.any():
-        raise bad_xcf("the pixels of a tile are damaged")
-    return bands
-
-
-def _tile(
-    data: Array[u8, 1], start: int, compression: int, count: int, pixel: int
-) -> Array[u8, 1]:
-    """The `count` pixels of `pixel` bytes in the tile at `start`, or nothing when it is damaged."""
-    size = count * pixel
-    if compression == 1:
-        return _runs(data, start, count, pixel)
-    if compression == 0:
-        return data[start:start + size].copy() if size <= len(data) - start else Array.zeros(0, u8)
-    # No stream of this many bytes is longer than this (RFC 1951, blocks stored as they are).
-    stop = min(len(data), start + size + size // 1000 + 64)
-    # One byte more than the tile has, so that a stream that holds more is seen to be damaged.
-    made, error = first_bytes(data[start:stop], size + 1)
-    return made if error == 0 and len(made) == size else Array.zeros(0, u8)
-
-
-def _runs(data: Array[u8, 1], start: int, count: int, pixel: int) -> Array[u8, 1]:
-    """`_tile` for runs: the first byte of every pixel, then the second, and so on. Each run starts
-    with how long it is, and holds one byte to repeat or all of its bytes."""
-    made: Array[u8, 1] = Array.zeros(count * pixel, u8)
-    at = start
-    for plane in range(pixel):
-        to = plane
-        left = count
-        while left > 0:
-            if at > len(data) - 2:
-                return Array.zeros(0, u8)
-            code = int(data[at])
-            at += 1
-            length = code + 1 if code < 127 else 256 - code
-            if code == 127 or code == 128:
-                if at > len(data) - 3:
-                    return Array.zeros(0, u8)
-                length = 256 * int(data[at]) + int(data[at + 1])
-                at += 2
-            held = 1 if code <= 127 else length
-            if length > left or at > len(data) - held:
-                return Array.zeros(0, u8)
-            if code <= 127:
-                value = data[at]
-                for i in range(length):
-                    made[to + i * pixel] = value
-            else:
-                for i in range(length):
-                    made[to + i * pixel] = data[at + i]
-            to += length * pixel
-            at += held
-            left -= length
-    return made
+    made: Array[u8, 1] = Array.zeros(height * line, u8)
+    bands = rows_at_once(line)
+    for band in range(0, down, bands):
+        high = min(bands * SIDE, height - band * SIDE)
+        some = tiles[band * across:min(band + bands, down) * across].copy()
+        # No tile that a program writes is longer than twice its samples.
+        first, stop = min(some), min(max(some) + 2 * SIDE * SIDE * pixel + 64, len(data))
+        if any(first < end and stop > start for start, end in holes.places):
+            packed = Array.fromfile(holes.path, u8, count=stop - first, offset=first)
+            some = [place - first for place in some]
+            rows = bands_of(packed, some, width, high, pixel, file.compression)
+        else:
+            rows = bands_of(data, some, width, high, pixel, file.compression)
+        if len(rows) == 0:
+            raise bad_xcf("the pixels of a tile are damaged")
+        # The rows of tiles lie one after another, and only the last can have rows too many.
+        start = band * SIDE * line
+        made[start:start + high * line] = rows.reshape(-1)[0:high * line]
+    return Pixels(made, width, height, channels)

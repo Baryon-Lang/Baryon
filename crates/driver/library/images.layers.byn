@@ -83,7 +83,8 @@ from images_xcf import GimpPicture, gimp_picture, no_filters
 from psd_guides import GUIDES, guides_resource
 from psd_read import is_psd
 from psd_write import photoshop_file
-from xcf_write import written
+from xcf_large import file_with_holes
+from xcf_write import save_xcf
 
 
 def with_layer(
@@ -234,10 +235,10 @@ def open_layers(
     message then names the layer. For a Photoshop file `left_out` says so. An XCF file with filters
     on its layers is for `open_filtered` of `images.gimp_filters`.
     """
-    data = Array.fromfile(path, u8)
+    data, holes = file_with_holes(path)
     if is_psd(data):
         return _from_photoshop(photoshop_picture(data, max_pixels))
-    return LayeredImage._of_gimp(gimp_picture(data, max_pixels, no_filters))
+    return LayeredImage._of_gimp(gimp_picture(data, max_pixels, no_filters, holes))
 
 
 def _from_photoshop(found: Owned[PhotoshopPicture]) -> LayeredImage:
@@ -266,9 +267,9 @@ def save_layers(
     camera, `Exif.data` of `images.exif`, and `xmp` a caption, `Caption.to_xmp()` of
     `images.captions`: they go in as they are, the place too. `dpi` says how many pixels are an
     inch in print, across and down, and `linked`, for a Photoshop file, holds the pictures that
-    smart objects show, `linked` of what was opened. A file at `path` is replaced. The `layers` of
-    an `Editor` do as well, and are copied when some lie in groups or reach past the picture, which
-    they do in the file too.
+    smart objects show, `linked` of what was opened. A file at `path` is replaced: it
+    keeps its owner and permissions, and a link stays one. The `layers` of an `Editor` do as well,
+    and are copied when some lie in groups or reach past the picture, which they do in the file too.
 
     Filters that stay on a layer of an `Editor` go along when GIMP 3 knows them, as
     `images.gimp_filters` says, which makes it a file for GIMP 3 alone. Of others the file holds
@@ -292,7 +293,8 @@ def save_layers(
     `INTERSECTION`, and for one with an `Adjustment` in an XCF file, which has no place for it.
     `OSError` when the file cannot be written.
     """
-    if is_listed(layers) or any(len(layer.beyond) > 0 for layer in layers):
+    is_xcf = not (path.lower().endswith(".psd") or path.lower().endswith(".psb"))
+    if not is_xcf and (is_listed(layers) or any(len(layer.beyond) > 0 for layer in layers)):
         whole = nested(whole_layers(layers))
         _write(path, whole, size, channels, paths, icc_profile, guides, exif, xmp, dpi, linked)
     else:
@@ -305,7 +307,7 @@ def _write(
     exif: Array[u8, 1] | None, xmp: Array[u8, 1] | None, dpi: tuple[f64, f64] | None,
     linked: Array[u8, 1] | None,
 ) -> Raises[None, OSError | ValueError]:
-    """What `save_layers` does, for layers that groups hold."""
+    """What `save_layers` does. For a file of Photoshop the groups hold their layers."""
     name = path.lower()
     if dpi is not None:
         check_dpi(dpi)
@@ -326,6 +328,4 @@ def _write(
         ).tofile(path)
         return
     more = attached_notes(notes, xmp)
-    written(
-        layers, size[0], size[1], channels, paths, icc_profile, guides, more, dpi
-    ).tofile(path)
+    save_xcf(path, layers, size[0], size[1], channels, paths, icc_profile, guides, more, dpi)

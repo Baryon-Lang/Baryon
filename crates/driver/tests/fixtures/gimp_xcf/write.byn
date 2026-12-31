@@ -5,7 +5,7 @@ from images_layered import layered
 from images_limit import MOST_PIXELS
 from images_xcf import GimpPicture, gimp_picture, no_filters
 from tell import tell
-from xcf_write import written
+from xcf_write import save_xcf
 
 
 def apart(ours: GimpPicture, theirs: GimpPicture) -> Raises[f64, ValueError]:
@@ -27,8 +27,8 @@ def main() -> Raises[None, OSError | ValueError]:
         "older-modes",
     ]:
         given = gimp_picture(Array.fromfile(name + ".xcf", u8), MOST_PIXELS, no_filters)
-        data = written(given.layers, given.width, given.height)
-        data.tofile("written-" + name + ".xcf")
+        save_xcf("written-" + name + ".xcf", given.layers, given.width, given.height)
+        data = Array.fromfile("written-" + name + ".xcf", u8)
         back = gimp_picture(data, MOST_PIXELS, no_filters)
         # GIMP 2.8 had opacities in steps of 1/255, which the newer format holds as 32-bit floats.
         is_same = apart(given, back) <= (1e-6 if name == "older-modes" else 0.0)
@@ -37,11 +37,13 @@ def main() -> Raises[None, OSError | ValueError]:
             tell(back.layers, "  ")
     bare = gimp_picture(Array.fromfile("rgb-u8-non-linear.xcf", u8), MOST_PIXELS, no_filters)
     try:
-        written(bare.layers, 0, 7)
+        save_xcf("size.xcf", bare.layers, 0, 7)
     except ValueError as error:
         print("size:", error.message)
     try:
-        written(bare.layers, 524289, 7)
+        save_xcf("long.xcf", bare.layers, 524289, 7)
     except ValueError as error:
         print("long:", error.message)
-    print("nothing:", len(gimp_picture(written([], 9, 7), MOST_PIXELS, no_filters).layers))
+    save_xcf("nothing.xcf", [], 9, 7)
+    nothing = Array.fromfile("nothing.xcf", u8)
+    print("nothing:", len(gimp_picture(nothing, MOST_PIXELS, no_filters).layers))

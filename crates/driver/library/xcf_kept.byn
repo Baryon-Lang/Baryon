@@ -9,7 +9,6 @@ bytes, its length in four more, and its bytes. GIMP's published description of t
 whole pieces of data in it.
 """
 
-from pathlib import Path
 from images_locks import ColorTag, Locks
 from xcf_read import PARASITES, Property, is_xcf, picture_properties, setting, text, word
 
@@ -102,16 +101,13 @@ def kept_of(data: Array[u8, 1], properties: list[Property]) -> Raises[Array[u8, 
     return made
 
 
-def kept_in_file(path: str) -> Raises[Array[u8, 1], OSError]:
-    """The data that plug-ins attached to the picture in the file at `path`, or nothing for a file
-    that is not GIMP's.
+def kept_of_picture(data: Array[u8, 1]) -> Raises[Array[u8, 1], OSError]:
+    """The data that plug-ins attached to the picture in the file `data`, of which the start is
+    enough, or nothing for a file that is not GIMP's.
 
     # Errors
 
-    `OSError` when the file cannot be read or its start is damaged."""
-    if Path(path).suffix.lower() != ".xcf":
-        return Array.zeros(0, u8)
-    data = Array.fromfile(path, u8)
+    `OSError` when the start of the file is damaged."""
     if not is_xcf(data):
         return Array.zeros(0, u8)
     attached: list[Property] = []

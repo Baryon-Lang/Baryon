@@ -24,7 +24,7 @@ from images_print_files import PRINT, check_dpi, exif_with_dpi, print_resource, 
 from pathlib import Path
 from psd_guides import GUIDES, guides_resource
 from psd_write import photoshop_file
-from xcf_write import written
+from xcf_write import save_xcf
 
 
 def write(
@@ -56,15 +56,15 @@ def write(
         check_dpi(dpi)
     exif, xmp = _notes_for(colors, size, place) if notes else (None, None)
     if has_layers(path):
-        whole = nested(whole_layers(layers))
         if name.endswith(".xcf"):
             written_as(".xcf")
             held = attached_notes(exif, xmp)
-            attached = colors.attached.copy()
-            written(
-                whole, size[0], size[1], channels, paths, data, guides, held, dpi, attached, notes
-            ).tofile(path)
+            save_xcf(
+                path, layers, size[0], size[1], channels, paths, data, guides, held, dpi,
+                colors.attached, notes,
+            )
         else:
+            whole = nested(whole_layers(layers))
             written_as(".psd .psb")
             is_large = name.endswith(".psb")
             more = resources_of(exif, xmp)

@@ -1,0 +1,92 @@
+"""Internal file of the image library (roadmap 4.8.18.1 and 4.8.258): the tiles that an XCF file
+keeps its pixels in. A program cannot import this file.
+"""
+
+from zlib_streams import first_bytes
+
+SIDE: Final = 64  # the width and the height of a tile that no edge cuts
+_STRIP: Final = 67108864  # about how many bytes of samples are packed or unpacked at once
+_BANDS: Final = 16  # and at least how many rows of tiles, so that every core has some
+
+
+def rows_at_once(line: int) -> int:
+    """How many rows of tiles to pack or unpack at once in a layer with `line` bytes in a row of
+    pixels. What is made on the way then takes little memory beside a large layer."""
+    return max(_STRIP // (SIDE * line), _BANDS)
+
+
+def bands_of(
+    data: Array[u8, 1], tiles: list[int], width: int, height: int, pixel: int, compression: int
+) -> Array[u8, 2]:
+    """The bytes of the `tiles` of some rows of a level, one row for each row of tiles, as if all of
+    them were `SIDE` rows high. In it a row of pixels follows another. No rows when one is damaged.
+    `compression` is that of the file: 0 for none, 1 for runs, 2 for zlib."""
+    across, down = (width + SIDE - 1) // SIDE, (height + SIDE - 1) // SIDE
+    line = width * pixel
+    bands: Array[u8, 2] = Array.zeros((down, SIDE * line), u8)
+    failed: Array[bool, 1] = Array.zeros(down, bool)
+    for band in prange(down):
+        high = min(SIDE, height - SIDE * band)
+        for column in range(across):
+            wide = min(SIDE, width - SIDE * column)
+            tile = _tile(data, tiles[band * across + column], compression, wide * high, pixel)
+            if len(tile) == 0:
+                failed[band] = True
+                break
+            for row in range(high):
+                start, length = row * line + column * SIDE * pixel, wide * pixel
+                bands[band, start:start + length] = tile[row * length:(row + 1) * length]
+    if failed.any():
+        return Array.zeros((0, 0), u8)
+    return bands
+
+
+def _tile(
+    data: Array[u8, 1], start: int, compression: int, count: int, pixel: int
+) -> Array[u8, 1]:
+    """The `count` pixels of `pixel` bytes in the tile at `start`, or nothing when it is damaged."""
+    size = count * pixel
+    if compression == 1:
+        return _runs(data, start, count, pixel)
+    if compression == 0:
+        return data[start:start + size].copy() if size <= len(data) - start else Array.zeros(0, u8)
+    # No stream of this many bytes is longer than this (RFC 1951, blocks stored as they are).
+    stop = min(len(data), start + size + size // 1000 + 64)
+    # One byte more than the tile has, so that a stream that holds more is seen to be damaged.
+    made, error = first_bytes(data[start:stop], size + 1)
+    return made if error == 0 and len(made) == size else Array.zeros(0, u8)
+
+
+def _runs(data: Array[u8, 1], start: int, count: int, pixel: int) -> Array[u8, 1]:
+    """`_tile` for runs: the first byte of every pixel, then the second, and so on. Each run starts
+    with how long it is, and holds one byte to repeat or all of its bytes."""
+    made: Array[u8, 1] = Array.zeros(count * pixel, u8)
+    at = start
+    for plane in range(pixel):
+        to = plane
+        left = count
+        while left > 0:
+            if at > len(data) - 2:
+                return Array.zeros(0, u8)
+            code = int(data[at])
+            at += 1
+            length = code + 1 if code < 127 else 256 - code
+            if code == 127 or code == 128:
+                if at > len(data) - 3:
+                    return Array.zeros(0, u8)
+                length = 256 * int(data[at]) + int(data[at + 1])
+                at += 2
+            held = 1 if code <= 127 else length
+            if length > left or at > len(data) - held:
+                return Array.zeros(0, u8)
+            if code <= 127:
+                value = data[at]
+                for i in range(length):
+                    made[to + i * pixel] = value
+            else:
+                for i in range(length):
+                    made[to + i * pixel] = data[at + i]
+            to += length * pixel
+            at += held
+            left -= length
+    return made
