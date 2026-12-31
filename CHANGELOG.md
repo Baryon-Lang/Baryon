@@ -52,6 +52,8 @@ each may carry new features as well as fixes.
   `Editor.picture`: when the lowest layer is solid all over, the layers are not put together again.
   `picture` takes 12 ms where it took 95 for 12 million pixels and an adjustment, and in the example
   photo editor saving a black and white JPEG takes 0.5 s where it took 1.8 (roadmap 4.8.213).
+- **Long lines without a space**, as Chinese has them: the places of 2,000 letters take a tenth of
+  the time, and are the same (roadmap 4.8.243).
 
 ### Added
 - **Text on a path**: `Text(..., path=curve)` of `images.editing` stands on any curve and stays a
