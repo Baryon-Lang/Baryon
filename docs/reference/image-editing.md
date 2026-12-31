@@ -939,6 +939,8 @@ Vega
 | `align`, `spacing` | How [several lines](image-text.md#several-lines) lie, `"left"`, `"center"` or `"right"`, in [a box](#a-text-in-a-box) also `"justify"`, and the pixels between them |
 | `as_gimp` | `False`: lines lie as in Pillow, `spacing` below the baseline. `True`: as in GIMP, each with room for what hangs below it, and no letter leans out to the left of `at` |
 | `letter_spacing` | Pixels between two letters of a line, more than the font has, or fewer below 0. After the last one there is none, as in GIMP |
+| `parts` | [Letters that look different](#letters-that-look-different) from the others, as `TextPart`s; none if left out |
+| `path`, `path_start` | [A path](#a-text-on-a-path) that the text stands on, and how many pixels farther along it; none if left out |
 | `box` | The width and height of [a box](#a-text-in-a-box) that the text fills, `(0, 0)` for none |
 
 A layer with the default name of its text changes that name along with the words. Calls of
@@ -953,6 +955,47 @@ which `text()` is `None`; `undo` makes it a text again. An [`.xcf`
 file](image-layers.md#the-letters-of-a-text) keeps the words, for GIMP too. In one of another format
 the letters are pixels. Most texts of a [Photoshop
 file](image-layers.md#the-texts-of-a-photoshop-file) are texts here too.
+
+### Letters that look different
+
+The `size`, `color` and `font` of a `Text` hold for all of it but the letters in its `parts`. Each
+`TextPart(start, end)` has a `size`, a `color` and a `font` for the letters from `start` up to
+`end`, counted from 0 with the line breaks, and `None` for what is as in the rest. `restyle` puts
+parts there, as few as it takes, or changes the text's own look when all letters get it. `retype`
+changes the words and lets the parts follow:
+
+```python
+from images import Image
+from images.editing import Editor, Text
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    editor = Editor.from_image(Image.new("RGB", (640, 480), "#203040"))
+    text = Text("The red moon", size=32.0, at=(40, 60))
+    text.restyle(4, 7, color="#ff4040")
+    text.restyle(8, 12, size=64.0)
+    text.retype("The dark red moon")
+    for part in text.parts:
+        print(part.start, part.end, part.size, part.color, part.font)
+    editor.add_text(text)
+    print([line.text.copy() for line in text.lines()])
+```
+
+```text
+9 12 None #ff4040 None
+13 17 64.0 None None
+['The dark red moon']
+```
+
+Letters typed between two looks take that of the letter before them, and at the very front that of
+the first letter. When two parts share a letter, the later one counts. A `start` or an `end` outside
+of the words is taken as their edge. Setting `text.text` changes the words alone, and the parts stay
+at their numbers.
+
+All letters of a line stand on one baseline, and a line is as high as its highest letters, so one
+large letter moves the lines below. The font moves no two letters of different looks together, as it
+does A and V. Bold and italic letters are fonts of their own, such as `"DejaVuSans-Bold"`; there is
+no underlining.
 
 ### A text that is scaled
 
@@ -1028,6 +1071,49 @@ A `TextLine` has its letters as `text`, the place of the first of them in the wh
 the column before each and after the last as `places`, and the rows `top` and `bottom`. The spaces at
 which a line breaks are in none. A word that no line holds breaks inside, without a hyphen; GIMP puts
 one there. `lines()` works without a box too. A page of 1,100 letters takes it 0.005 seconds.
+
+### A text on a path
+
+With a `path`, one curve of [`images.paths`](image-paths.md), the letters stand on it, each turned
+as the path turns below it. The path is counted from `at`, so that a text and its path move
+together:
+
+```python
+from images import Image
+from images.editing import Editor, Text
+from images.paths import Path
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    editor = Editor.from_image(Image.new("RGB", (640, 480), "#203040"))
+    hill = Path([])
+    hill.move_to((0.0, 0.0))
+    hill.curve_to((100.0, -150.0), (300.0, -150.0), (400.0, 0.0))
+    text = Text("Over the hill", 48.0, at=(120, 300), align="center", path=hill.copy())
+    editor.add_text(text)
+    print(round(hill.length()), round(text.lines()[0].places[0]))
+    left, top, right, bottom = text.cursors()[0]
+    print(round(left), round(top), round(right), round(bottom))
+```
+
+```text
+478 92
+156 198 189 243
+```
+
+The text follows the path in the direction in which it was drawn, and stands on its left: on the
+outside of `Path.ellipse`. `align` says where the line lies, at the start of the path, in its middle
+or at its end, and `path_start` moves it farther along. Letters past the ends of an open path go on
+straight, and around a closed one as often as it takes. A second line stands below the first at a
+right angle to the path, so in a bow it has less room. Parts, `letter_spacing` and scaling work as
+in other texts; a box does not go with a path.
+
+`lines()` gives the places of the letters in pixels along the path, and `cursors()` where a cursor
+before each letter stands in the picture, which leans with them; for a text without a path it stands
+upright. A path of [`editor.paths`](#paths) is counted from the corner of the picture: give
+`path.transform((1.0, 0.0, -x, 0.0, 1.0, -y))` for a text at `(x, y)`.
+
+GIMP's and Photoshop's files keep such a text as pixels.
 
 ### A text with filters
 

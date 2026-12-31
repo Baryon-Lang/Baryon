@@ -12,9 +12,22 @@ a sign of two numbers: '𝄞 a' in 'No-Such-Font', #000000, left
     (20.0, 0.0, 0.0) at (10, 11) of (10, 10) box (0, 0)
 usual settings: 'Moon' in 'No-Such-Font', #000000, left
     (12.0, 0.0, -0.6) at (10, 19) of (10, 10) box (0, 0)
+two sizes: 'Moon' in 'No-Such-Font', #000000, left
+    (20.0, 0.0, 0.0) at (10, 11) of (10, 10) box (0, 0)
+    letters 2 to 4 12.0 None None
+of many looks: 'One red\nBig STRAWS' in 'No-Such-Font', #000000, left
+    (20.0, 0.0, 0.0) at (10, 11) of (10, 10) box (0, 0)
+    letters 4 to 7 None #ff8000 None
+    letters 7 to 8 12.0 None None
+    letters 8 to 11 40.0 None Another(Font)
+    letters 12 to 18 None #ff8000 None
+blanks of another size: 'Moon ' in 'No-Such-Font', #000000, left
+    (20.0, 0.0, 0.0) at (10, 11) of (10, 10) box (0, 0)
+    letters 4 to 5 12.0 None None
 size without end: 'Moon' in 'No-Such-Font', #000000, left
     (12.0, 0.0, -0.6) at (10, 19) of (10, 10) box (0, 0)
-  left out: the text, which is kept as pixels, of layer "two sizes"
+  left out: the text, which is kept as pixels, of layer "letters less apart"
+  left out: the text, which is kept as pixels, of layer "one of small capitals"
   left out: the text, which is kept as pixels, of layer "small capitals"
   left out: the text, which is kept as pixels, of layer "underlined"
   left out: the text, which is kept as pixels, of layer "an indent"
