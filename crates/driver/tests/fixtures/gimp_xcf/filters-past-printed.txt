@@ -1,0 +1,6 @@
+(25, 3) in (55, 30) from (0, 0): opened 0, used again 0, undone 0 0, redone 0
+(-14, 3) in (54, 30) from (-14, 0): opened 0, used again 0, undone 0 0, redone 0
+(5, -12) in (40, 42) from (0, -12): opened 0, used again 0, undone 0 0, redone 0
+(22, 17) in (52, 41) from (0, 0): opened 0, used again 0, undone 0 0, redone 0
+(4, 3) in (40, 30) from (0, 0): opened 0, used again 0, undone 0 0, redone 0
+(43, 2) in (73, 30) from (0, 0): opened 0, used again 0, undone 0 0, redone 0

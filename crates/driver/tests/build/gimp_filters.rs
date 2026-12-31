@@ -184,6 +184,23 @@ fn filters_are_saved_as_gimp_keeps_them() -> io::Result<()> {
     Ok(())
 }
 
+/// A filter sees all of a layer that reaches past the picture, so the picture does not change when
+/// its file is opened again, nor when the filters are used again (roadmap 4.8.289).
+#[test]
+fn filters_see_what_lies_past_the_picture() -> io::Result<()> {
+    let main = include_str!("../fixtures/gimp_xcf/filters_past.byn");
+    let directory = package("gimp-filters-past", &[("main.byn", main)])?;
+    let (output, program) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = program_command(&program).current_dir(&directory).output()?;
+    assert_eq!(stderr(&ran), "");
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout),
+        include_str!("../fixtures/gimp_xcf/filters-past-printed.txt")
+    );
+    Ok(())
+}
+
 /// A shadow, a glow and an outline of a layer go into a file as GIMP's Drop Shadow, which draws
 /// nearly the same, and the file is, byte for byte, one that GIMP opened (roadmap 4.8.18.10). What
 /// that filter does not draw is refused by name.

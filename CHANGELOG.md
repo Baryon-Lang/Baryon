@@ -102,6 +102,9 @@ each may carry new features as well as fixes.
   widths are as before ([reference](docs/reference/image-text.md#the-built-in-font), roadmap 4.8.287).
 - `Image.alpha_composite` and `Image.blend` of two pictures that do not fit say how: `images do not
   match: (640, 480) and (800, 600)`, or the two modes (roadmap 4.8.288).
+- `use_filters` of [`images.gimp_filters`](docs/reference/image-gimp-filters.md#opening-a-file) sees
+  all of a layer that reaches past the picture. A blur took what lies outside for clear, so the
+  picture changed at its edge once the file was opened again (roadmap 4.8.289).
 - **A [`gui.View`](docs/reference/gui.md#turned-and-mirrored) that is turned or mirrored**, while
   the picture stays as it is: `turn(15.0)` and `mirror()` change what the window shows about its
   middle, `at(event.x, event.y)` gives the column and the row under the mouse, `shown_at` the way

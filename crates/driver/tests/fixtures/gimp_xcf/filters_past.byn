@@ -1,0 +1,42 @@
+"""Filters of GIMP on layers that reach past the picture, before saving and after opening again."""
+
+from images import Image
+from images.editing import Editor, LayerFilter
+from images.gimp_filters import open_editor, use_filters
+
+
+def differ(one: Image, other: Image) -> int:
+    """The largest difference of a sample."""
+    return int(abs(one.to_array(f32) * 255.0 - other.to_array(f32) * 255.0).max())
+
+
+def tried(at: tuple[int, int]) -> Raises[None, OSError | ValueError]:
+    """Blurs a striped layer that lies `at` a place in a picture of 40x30, and saves and opens the
+    file. All the numbers but the size are differences, and 0."""
+    editor = Editor.from_image(Image.new("RGB", (40, 30), "white"))
+    stripes = Image.new("RGBA", (30, 24), "navy")
+    stripes.paste(Image.new("RGBA", (9, 24), "orange"), (12, 0))
+    editor.add_layer("stripes", stripes, at)
+    before = editor.pixels()
+    use_filters(editor, [LayerFilter("gegl:gaussian-blur", [4.0, 4.0, 0.0, 1.0, 0.0])])
+    shown = editor.pixels()
+    whole = editor.whole_pixels()
+    print(at, "in", whole.image.size, "from", whole.at, end=": ")
+    editor.save("past.xcf")
+    again = open_editor("past.xcf")
+    again.choose(editor.chosen)
+    print("opened", differ(shown, again.pixels()), end=", ")
+    use_filters(editor, editor.filters())
+    print("used again", differ(shown, editor.pixels()), end=", ")
+    editor.undo()
+    editor.undo()
+    print("undone", differ(before, editor.pixels()), len(editor.filters()), end=", ")
+    editor.redo()
+    print("redone", differ(shown, editor.pixels()))
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    """A layer past the right edge, the left one, the upper one and a corner, one that lies in the
+    picture, and one that lies all outside and blurs into it."""
+    for at in [(25, 3), (-14, 3), (5, -12), (22, 17), (4, 3), (43, 2)]:
+        tried(at)
