@@ -189,3 +189,52 @@ fn the_example_photo_editor_selects_fixed_shapes() -> io::Result<()> {
     running.wait()?;
     Ok(())
 }
+
+/// Shift and Q takes up a brush that selects what it goes over, one stroke after another, and with
+/// Control takes it away. The key "]" makes it wider.
+#[test]
+fn the_example_photo_editor_selects_with_a_brush() -> io::Result<()> {
+    let (directory, program) = build_files("gui-photo-select-brush", EDITOR)?;
+    let Some(screen) = Screen::start(&directory)? else {
+        return Ok(());
+    };
+    let mut running = Command::new(program)
+        .current_dir(&*directory)
+        .env("DISPLAY", &screen.name)
+        .spawn()?;
+    screen.act("search --sync --onlyvisible --name Baryon windowfocus --sync")?;
+    wait_for(&screen, [(2, 2)], [BACKGROUND])?;
+    // On the first stroke, at its end, beside it, on the second stroke, and on a click.
+    let places = [(450, 250), (500, 250), (450, 280), (450, 330), (580, 300)];
+    let night = screen.colors(places)?;
+    let yellow = [255, 208, 96];
+    screen.act("key shift+q key bracketright key bracketright key bracketright")?;
+    let steps = [
+        (
+            "mousemove 400 250 mousedown 1 mousemove 460 250 mousemove 520 250 mouseup 1",
+            [yellow, yellow, night[2], night[3], night[4]],
+        ),
+        (
+            "mousemove 400 330 mousedown 1 mousemove 460 330 mousemove 520 330 mouseup 1 \
+             mousemove 580 300 click 1",
+            [yellow, yellow, night[2], yellow, yellow],
+        ),
+        (
+            "keydown ctrl mousemove 500 230 mousedown 1 mousemove 500 250 mousemove 500 270 \
+             mouseup 1 keyup ctrl",
+            [yellow, night[1], night[2], yellow, yellow],
+        ),
+    ];
+    for (action, expected) in steps {
+        screen.act(action)?;
+        // Edit, Fill, with the mouse away from the picture.
+        screen.act("mousemove 118 22 click 1 mousemove 118 169 click 1")?;
+        let found = wait_for(&screen, places, expected)?;
+        assert_eq!(found, expected, "after {action}");
+        screen.act("key ctrl+z")?;
+        assert_eq!(wait_for(&screen, places, night)?, night, "taken back");
+    }
+    running.kill()?;
+    running.wait()?;
+    Ok(())
+}

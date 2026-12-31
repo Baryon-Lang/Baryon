@@ -1,0 +1,77 @@
+"""Guides at a number in the photo editor, for places that a hand does not find: the middle, a third,
+or 40 pixels from the edge. And guides around what is selected.
+"""
+
+import gui
+from images.editing import Editor
+from images.selections import Selection
+
+
+class Guiding(Struct):
+    """The answers so far."""
+
+    is_row: bool  # whether the guide runs from left to right
+    is_share: bool  # whether `number` is in percent of the picture and not in pixels
+    number: f64
+
+    def line(self, size: tuple[int, int]) -> int:
+        """The column or row of the guide in a picture of `size`, no further than its edge."""
+        most = size[1] if self.is_row else size[0]
+        place = 0.01 * self.number * float(most) if self.is_share else self.number
+        return min(max(round(place), 0), most)
+
+    def ask(ui: InOut[gui.Ui], editor: InOut[Editor]) -> Raises[None, OSError | ValueError]:
+        """Asks where a guide goes and puts it there, or none when the person changes their mind."""
+        asked = Guiding(False, True, 50.0)
+        agrees = False
+        ui.skip_turn()
+        ui.focus_number("At")
+        while ui.frame():
+            leaves = False
+            agrees = False
+            for event in ui.events:
+                if event.kind == gui.EventKind.KEY_PRESS:
+                    agrees = agrees or event.key == "enter"
+                    leaves = leaves or event.key == "escape"
+            ui.text("A guide at a number")
+            ways = ["From top to bottom", "From left to right"]
+            asked.is_row = ui.drop_down("It runs", ways, 1 if asked.is_row else 0) == 1
+            asked.number = ui.spin_box("At", asked.number, 0.0, 65_535.0, 1.0)
+            ui.beside()
+            units = ["Percent", "Pixels"]
+            asked.is_share = ui.drop_down("In", units, 0 if asked.is_share else 1) != 1
+            side = "the top" if asked.is_row else "the left"
+            ui.text(f"{asked.line(editor.size)} pixels from {side}")
+            agrees = ui.button("Put it there") or agrees
+            ui.beside()
+            leaves = ui.button("Cancel") or leaves
+            if agrees or leaves:
+                break
+        ui.skip_turn()
+        if agrees and asked.is_row:
+            _put(editor, [], [asked.line(editor.size)])
+        elif agrees:
+            _put(editor, [asked.line(editor.size)], [])
+
+
+def around(editor: InOut[Editor]) -> Raises[None, ValueError]:
+    """Puts four guides along the edges of what is selected, and none when nothing is."""
+    match editor.selection():
+        case Selection() as now:
+            left, top, right, bottom = now.bounds()
+            _put(editor, [left, right], [top, bottom])
+        case None:
+            pass
+
+
+def _put(editor: InOut[Editor], columns: list[int], rows: list[int]) -> Raises[None, ValueError]:
+    """Adds guides at `columns` and `rows` where none lies yet, as a step of its own."""
+    guides = editor.guides.copy()
+    for column in columns:
+        if column not in guides.columns:
+            guides.columns.append(column)
+    for row in rows:
+        if row not in guides.rows:
+            guides.rows.append(row)
+    editor.settle()
+    editor.put_guides(guides)

@@ -88,3 +88,60 @@ fn the_example_photo_editor_pulls_guides_and_snaps_to_them() -> io::Result<()> {
     running.wait()?;
     Ok(())
 }
+
+/// View puts a guide at a quarter of the picture, by a number in percent, and guides around what is
+/// selected. Each is one step.
+#[test]
+fn the_example_photo_editor_puts_guides_at_a_number() -> io::Result<()> {
+    let (directory, program) = build_files("gui-photo-guides-at", EDITOR)?;
+    let Some(screen) = Screen::start(&directory)? else {
+        return Ok(());
+    };
+    let mut running = Command::new(program)
+        .current_dir(&*directory)
+        .env("DISPLAY", &screen.name)
+        .spawn()?;
+    screen.act("search --sync --onlyvisible --name Baryon windowfocus --sync")?;
+    wait_for(&screen, [(305, 440)], [BACKGROUND])?;
+    let blue = [0x2E, 0x9B, 0xFF];
+    // A row of the picture beside the selection, on which upright guides are single places.
+    let row: [_; 280] = std::array::from_fn(|column| (350 + column, 200));
+    let guides = |screen: &Screen, count: usize| -> io::Result<Vec<usize>> {
+        let mut found = Vec::new();
+        for _ in 0..100 {
+            let colors = screen.colors(row)?;
+            found = (0..row.len()).filter(|&k| colors[k] == blue).collect();
+            if found.len() == count {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        Ok(found)
+    };
+    // The keyboard is in the number, which gets another value; Enter puts the guide there.
+    screen.act("mousemove 46 472 click 1 key Up key Up key Return")?;
+    screen.act("sleep 0.5 key ctrl+a type 25")?;
+    screen.act("key Return")?;
+    let quarter = guides(&screen, 1)?;
+    screen.act("mousemove 46 472 click 1 key Up key Up key Return")?;
+    screen.act("sleep 0.5 key ctrl+a type 15")?;
+    screen.act("key Return")?;
+    let both = guides(&screen, 2)?;
+    // Around a box that is selected with the key of the tool.
+    screen.act("key r mousemove 540 260 mousedown 1 mousemove 600 330 mouseup 1 key p")?;
+    screen.act("mousemove 46 472 click 1 key Up key Return")?;
+    let around = guides(&screen, 4)?;
+    let down: [_; 90] = std::array::from_fn(|row| (400, 250 + row));
+    let level = screen.colors(down)?;
+    let level: Vec<_> = (0..90).filter(|&k| level[k] == blue).collect();
+    screen.act("key ctrl+z")?;
+    let ended = guides(&screen, 2)?;
+    running.kill()?;
+    running.wait()?;
+    assert_eq!((quarter.len(), both.len(), around.len()), (1, 2, 4));
+    assert_eq!(both[1], quarter[0]);
+    assert!(around[1].abs_diff(190) <= 1 && around[3].abs_diff(250) <= 1);
+    assert!(level[0].abs_diff(10) <= 1 && level[1].abs_diff(80) <= 1);
+    assert_eq!(ended, both);
+    Ok(())
+}
