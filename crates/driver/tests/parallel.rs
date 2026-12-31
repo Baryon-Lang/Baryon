@@ -444,3 +444,33 @@ error: a parallel loop cannot end early
   = note: every iteration runs; count failures with `failed += 1` and call `sys.exit` after the loop"
     );
 }
+
+/// A complex number is added up in `prange` and not multiplied, which building it refuses too; one
+/// of the loop's own, and one shared by a `simd` loop, may be (roadmap 1.7.167).
+#[test]
+fn a_shared_complex_product_is_reported() {
+    let program = "
+def main():
+    total = 0j
+    product = 1.0 + 0j
+    for i in prange(8):
+        turn = 1.0 + 0j
+        turn *= 1j
+        total += turn
+        product *= turn
+        product *= 2.0
+    for i in simd(range(8)):
+        product *= 1j
+    print(total, product)
+";
+    assert_eq!(
+        check_one(program),
+        "\
+error: `*=` of a complex number shared by a parallel loop is not built yet
+ --> main.byn:8:9
+  |
+8 |         product *= turn
+  |         ^^^^^^^ shared by the iterations
+  = note: multiply in a plain `for` loop, or store each factor in an array and multiply them after this loop"
+    );
+}

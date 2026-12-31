@@ -706,6 +706,8 @@ each may carry new features as well as fixes.
   and inner parts of AstroPy, and [the list](docs/reference/astropy-coverage.md) says for each what
   to use instead (roadmap 4.2.11.2).
 ### Fixed
+- **`baryon check` names `z *= e` of a complex number that a `prange` loop shares**, which only
+  `baryon build` refused ([#3898](https://github.com/Baryon-Lang/Baryon/issues/3898)).
 - **`accumulate=` of an array of complex numbers** builds and runs, as the reference said; the
   compiler refused every such loop ([#3889](https://github.com/Baryon-Lang/Baryon/issues/3889)).
 - **A program built on a new Linux starts on an older one**: one that took the remainder of two

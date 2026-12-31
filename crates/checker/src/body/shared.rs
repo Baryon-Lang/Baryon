@@ -222,7 +222,10 @@ impl Body<'_> {
                 match access.usage {
                     Usage::Read => {}
                     Usage::Reduce(reduction) if access.path == *path => match first {
-                        None => first = Some((access.node, reduction)),
+                        None => {
+                            self.refuse_complex_product(access, parallel.kind);
+                            first = Some((access.node, reduction));
+                        }
                         Some((_, known)) if known == reduction => {}
                         Some((site, _)) => self.mixed_reduction(access, site, noun),
                     },

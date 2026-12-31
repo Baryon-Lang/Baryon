@@ -3,7 +3,7 @@
 //! reductions, and the rule that the loop variable is never assigned in the body.
 
 use super::Body;
-use super::parallel::Path;
+use super::parallel::{Access, Kind, Path, Reduction, Usage};
 use database::Definition;
 use diagnostics::Diagnostic;
 use syntax::{NodeId, Role, SyntaxKind};
@@ -41,6 +41,29 @@ impl Body<'_> {
         ));
         self.lowerer.diagnostics.push(diagnostic);
         true
+    }
+
+    /// Reports `z *= e` of a shared complex number in `prange`, the reduction `access`: a chunk of
+    /// the loop starts from a number that changes nothing, and `1 * z` is not always `z`, as
+    /// `(1 + 0j) * inf` has a NaN part (roadmap 1.7.167).
+    pub(super) fn refuse_complex_product(&mut self, access: &Access, kind: Kind) {
+        let Some(&ty) = self.locals.get(&access.binding) else {
+            return;
+        };
+        let number = match ty.kind(self.db) {
+            TypeKind::Quantity { value, .. } => *value,
+            _ => ty,
+        };
+        if kind == Kind::Parallel
+            && access.usage == Usage::Reduce(Reduction::Product)
+            && self.complex(number).is_some()
+        {
+            let message = "`*=` of a complex number shared by a parallel loop is not built yet";
+            let hint = "multiply in a plain `for` loop, or store each factor in an array and \
+                        multiply them after this loop";
+            self.lowerer
+                .error(access.node, message, "shared by the iterations", Some(hint));
+        }
     }
 
     /// Whether `target` may be the target of a reduction: a variable of a number type, with a
