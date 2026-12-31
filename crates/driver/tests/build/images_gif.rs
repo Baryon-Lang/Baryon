@@ -203,7 +203,7 @@ fn animations_read_back_as_they_were_drawn() -> io::Result<()> {
 134
 counts 13 P it has 13 pages, counted from 0, and page 13 was asked for
 long 2 P it has 2 pages, counted from 0, and page 2 was asked for
-an animation is written to a .gif file
+an animation is written to a .gif or .webp file
 an animation has at least one frame
 images do not match
 cannot write empty image
@@ -237,3 +237,40 @@ a GIF file is at most 65535 pixels wide and high
     assert_eq!(&still.frames[0].1[76..], &[134, 134, 134, 255]);
     Ok(())
 }
+
+/// Each picture of an animation keeps its own time and the file its repeats, in both formats. WebP
+/// keeps every sample when asked to, and what it cannot hold raises an error. Pillow reads the same
+/// from these files.
+#[test]
+fn animations_keep_the_time_of_each_picture() -> io::Result<()> {
+    let program = include_str!("../fixtures/images/animation_times.byn");
+    let directory = package("images-animation-times", &[("main.byn", program)])?;
+    let (output, program) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = program_command(&program).current_dir(&directory).output()?;
+    assert_eq!(stderr(&ran), "");
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), TIMES);
+    Ok(())
+}
+
+/// What `animation_times.byn` prints. GIF cuts 129 thousandths down to 120.
+const TIMES: &str = "\
+ball.gif [40, 80, 0, 120] 3 more
+4 P [0, 0]
+ball.webp [40, 80, 0, 129] 3 more
+4 RGBA [0, 8]
+exact.webp [40, 80, 0, 129] 3 more
+4 RGBA [0, 0]
+solid.webp [50, 50, 50] 0 more
+[[255, 0, 0], [0, 255, 0], [0, 0, 255]]
+once.webp [100, 100, 100] once
+once.gif [10, 20, 30] once
+still.png [] once
+still.webp [] once
+3 frames have 2 durations
+duration is 0 to 16777215, not -3
+duration is 0 to 16777215, not 16777216
+loop is 0 to 65534, not 65535
+quality is 1 to 100, not 101
+duration is 0 to 655359, not 655360
+";

@@ -566,6 +566,7 @@ Words
   is not possible the nearest number that is counts. A group goes with all it holds. When nothing
   changes it is no step.
 - **`rename_layer(name)`** makes one step of calls that follow each other, as while a person types.
+  `rename_layers(names)` gives all layers another name in one step, the lowest first.
 
 ### Groups
 

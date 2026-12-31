@@ -477,6 +477,7 @@ mod photo_editor_joining;
 mod photo_editor_layers;
 mod photo_editor_lettering;
 mod photo_editor_picking;
+mod photo_editor_playing;
 mod photo_editor_presets;
 mod photo_editor_pulling;
 mod photo_editor_retouch;

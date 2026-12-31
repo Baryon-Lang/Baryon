@@ -38,6 +38,7 @@ class GifPart(Struct, Copy):
     clear: int  # the index that is transparent, or -1
     after: int  # what becomes of it before the next, such as `_WIPED`
     start: int  # where its compressed data starts, with the smallest size of a code
+    delay: int  # how long it shows, in hundredths of a second
 
 
 class GifFile(Struct):
@@ -46,6 +47,7 @@ class GifFile(Struct):
     width: int  # of the frame
     height: int
     parts: list[GifPart]
+    loop: int  # how many times it runs again, 0 for without end, or -1 when the file does not say
 
 
 def bad_gif(problem: str) -> OSError:
@@ -73,15 +75,23 @@ def gif_parts(data: Array[u8, 1]) -> Raises[GifFile, OSError]:
         raise bad_gif("the first bytes are not a GIF file's")
     if len(data) < 13:
         raise bad_gif("it ends inside the header")
-    file = GifFile(_number(data, 6), _number(data, 8), [])
+    file = GifFile(_number(data, 6), _number(data, 8), [], -1)
     shared, shared_colours = 13, _table_size(int(data[10]))
     at = 13 + 3 * shared_colours
-    clear, after = -1, 0
+    clear, after, delay = -1, 0, 0
     while at + 1 < len(data):
         if data[at] == 33:  # an extension
             if data[at + 1] == 249 and at + 7 < len(data):
                 clear = int(data[at + 6]) if data[at + 3] & 1 == 1 else -1
                 after = int(data[at + 3]) >> 2 & 7
+                delay = _number(data, at + 4)
+            elif data[at + 1] == 255 and at + 18 < len(data):
+                # The extension NETSCAPE2.0, or ANIMEXTS1.0, which says the same.
+                name = data[at + 3 : at + 14].copy()
+                is_loop = (name == "NETSCAPE2.0".encode()).all()
+                if is_loop or (name == "ANIMEXTS1.0".encode()).all():
+                    if data[at + 14] == 3 and data[at + 15] == 1:
+                        file.loop = _number(data, at + 16)
             at = _past_blocks(data, at + 2)
             continue
         if data[at] != 44 or at + 10 > len(data):
@@ -99,10 +109,11 @@ def gif_parts(data: Array[u8, 1]) -> Raises[GifFile, OSError]:
         is_interlaced = flags & 64 != 0
         file.parts.append(
             GifPart(
-                left, top, width, height, table, colours, is_interlaced, clear, after, start
+                left, top, width, height, table, colours, is_interlaced, clear, after, start,
+                delay
             )
         )
-        clear, after = -1, 0
+        clear, after, delay = -1, 0, 0
     if len(file.parts) == 0:
         raise bad_gif("it holds no whole picture")
     return file

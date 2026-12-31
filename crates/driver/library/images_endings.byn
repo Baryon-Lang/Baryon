@@ -11,6 +11,12 @@ def written_as(endings: str):
     """
 
 
+def animated_as(endings: str):
+    """Says that what comes after it writes only animations with one of these `endings`, as
+    `written_as` does for a picture (roadmap 4.8.239): the names given to `Image.save_all` count.
+    """
+
+
 def opened_as(endings: str):
     """Says that what comes after it reads only files with one of these `endings`, as `written_as`
     does for a writer (roadmap 2.64). It may stand only where `Editor.open` has chosen by the name of

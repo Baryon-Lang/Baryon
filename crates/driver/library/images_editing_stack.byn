@@ -178,6 +178,24 @@ class Stack(Struct):
             self._is_settled = False
         self.layers[chosen].name = name.copy()
 
+    def rename_layers(self: InOut[Self], names: list[str]) -> Raises[None, ValueError]:
+        """Calls all layers by `names`, the lowest first, in one step: for what names say about all
+        of them, such as the times of an animation.
+
+        # Errors
+
+        `ValueError` when there are not as many names as layers.
+        """
+        if len(names) != len(self.layers):
+            raise ValueError(f"there are {len(self.layers)} layers, not {len(names)}")
+        before = [layer.name.copy() for layer in self.layers]
+        if names == before:
+            return
+        self._record(Step(Change.NAME, self.chosen, self.look(), names=before), "Names")
+        for k in range(len(names)):
+            self.layers[k].name = names[k].copy()
+        self._is_settled = True
+
     def put_guides(self: InOut[Self], guides: Owned[Guides]) -> Raises[None, ValueError]:
         """Puts `guides` in place of those in the field `guides`. Calls that follow each other are
         one step, as while a person pulls one, until `settle` or another step. `crop`, `resize` and

@@ -121,8 +121,8 @@ fn the_example_photo_editor_lists_what_is_not_kept() -> io::Result<()> {
 }
 
 /// Every picture of an animation is on a layer of its own, one that breaks off says that only its
-/// first picture opens, and a file of one picture opens as before. The name of an animation is not
-/// proposed for saving, which would write one picture over it.
+/// first picture opens, and a file of one picture opens as before. The name of a GIF file is
+/// proposed for saving only while the picture has an animation, whose layers are all saved.
 #[test]
 fn the_example_photo_editor_opens_an_animation() -> io::Result<()> {
     let main = r#"
@@ -140,7 +140,7 @@ def main() -> Raises[None, OSError | ValueError]:
         editor = opened(name)
         print(name, [layer.name.copy() for layer in editor.layers], editor.flat[5, 5, :])
         print(f"  {said_of(editor)}")
-    print(Pictures.first("moving.gif").name_to_save())
+        print(f"  {Pictures.first(name).name_to_save(editor)}")
     for name in ["blendmodes.psd", "adjustment_clipping.psd"]:
         editor = opened(name)
         print(said_of(editor), editor.is_simplified, len(editor.left_out), editor.left_out[0])
@@ -150,7 +150,7 @@ def main() -> Raises[None, OSError | ValueError]:
             EDITOR
                 .iter()
                 .copied()
-                .filter(|(name, _)| ["pictures.byn", "squares.byn"].contains(name)),
+                .filter(|(name, _)| ["pictures.byn", "playing.byn", "squares.byn"].contains(name)),
         )
         .collect();
     let directory = package("photo-animation", &files)?;
@@ -164,13 +164,16 @@ def main() -> Raises[None, OSError | ValueError]:
     assert_eq!(
         String::from_utf8_lossy(&output.stdout),
         "\
-moving.gif ['Picture 1', 'Picture 2', 'Picture 3'] [  0   0 255]
+moving.gif ['Picture 1 (100ms) (replace)', 'Picture 2 (100ms) (replace)', \
+         'Picture 3 (100ms) (replace)'] [  0   0 255]
   3 pictures, a layer each.
+  moving.gif
 still.gif ['Picture', 'Paint 1'] [  0 255   0]
   
+  picture.png
 broken.gif ['Picture 1', 'Paint 1'] [255   0   0]
   Only its first picture opens.
-picture.png
+  picture.png
 Some looks different: see File. True 1 the blend mode Dissolve, read as Normal, which changes how it \
          looks, of layer \"dissolve\"
 Some is not kept: see File. True 2 the fill, which is kept as pixels, of layer \"Gradient \
