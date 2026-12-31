@@ -79,7 +79,9 @@ def go_on(editor: InOut[Editor], way: int) -> Raises[None, ValueError]:
 
 
 def main() -> Raises[None, OSError | ValueError]:
-    ways = ["put back", "lifted again", "undone", "another chosen", "another step", "put back undone"]
+    ways = [
+        "put back", "lifted again", "undone", "another chosen", "another step", "put back undone",
+    ]
     for mode in ["RGBA", "RGBA;16"]:
         for look in range(3):
             for way in range(len(ways)):
