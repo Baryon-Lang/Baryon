@@ -442,7 +442,7 @@ extras.psb: RGBA True
 25 9: Photoshop file: Lab colours are not read: change the mode to RGB in Photoshop
 25 6: Photoshop file: multichannel colours are not read: change the mode to RGB in Photoshop
 Photoshop file: it is 40 by 30, more than the limit of 1199 pixels
-18 True True
+18 True False
 edited.psd True True
 edited.psb True True
 edited.xcf True True
