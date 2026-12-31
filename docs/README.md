@@ -44,6 +44,8 @@ prints what the page shows.
    one line up.
 9. [Data, files and plots](guide/data-files-and-plots.md) covers `DataFrame`, files and paths,
    text tables and `.npy`, NetCDF, HDF5 and FITS, compression, and plots with `byplot`.
+   [Tables and files](guide/tables-and-files.md) reads a table from each kind of file and writes it
+   back, in six short programs.
 10. [A worked analysis with DataFrame](guide/dataframes.md) writes one pandas analysis again in
     Baryon, CSV files and missing values included, and times `DataFrame` against pandas and
     Polars.

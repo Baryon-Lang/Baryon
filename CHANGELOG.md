@@ -91,6 +91,11 @@ each may carry new features as well as fixes.
   on pictures and windows together, in the order they are needed, and [the chapter on
   controls](docs/reference/gui.md#functions-and-dialogs-of-your-own) says how to write functions and
   dialogs of your own (roadmap 4.8.285).
+- A guide page, [Tables and files](docs/guide/tables-and-files.md), reads a table from each kind of
+  file and writes it back, in six programs: sales by month, an export with other commas, a file
+  without headings, a folder of logs, dates in Parquet, FITS and HDF5. The
+  [list of the reference's chapters](docs/reference/README.md) has the pages on astronomy together,
+  under headings of their own (roadmap 3.14.14).
 - **Shadows and glows inside of a layer, satins and contours**: `Effect.inner_shadow`,
   `Effect.inner_glow` and `Effect.satin` of `images.layers`, a `ramp` for the colours of a glow, and
   `Contour`, a curve for how a shadow, a glow or a satin fades. `.psd` files keep all of them, and

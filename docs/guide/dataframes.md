@@ -185,8 +185,9 @@ Every method call is the one pandas has, with the same arguments. Step by step:
 - **Reading a file can fail, and the function says so.** `main` lists `OSError` and
   `ValueError` in its `Raises`, the two ways `read_csv` fails. [Errors](../reference/errors.md)
   explains `Raises`.
-- **A column is built from an array.** For the `stations` table pandas takes a Python list;
-  Baryon takes `Array([...])`, which stores the numbers side by side with no object for each.
+- **A column is an array.** The `stations` table gives each column as `Array([...])`, which moves
+  into the frame. A list works as in pandas, `{"elevation": [3.0, 12.0, 10.0]}`, and is copied into
+  a new array, its numbers side by side with no object for each.
 - **A missing cell is read as `None`, not `NaN`.** pandas reads the empty cell as the float `NaN`
   and prints `NaN`. Baryon reads it as `None`, in integer and text columns too, and prints
   `<NA>` as pandas does for its own nullable types. A `NaN` that a computation leaves counts as
@@ -220,9 +221,12 @@ too, and each has its page in the reference:
 | `isna`, `notna`, `fillna`, `dropna`, arithmetic and masks with missing values | [Missing values in frames](../reference/missing-values-in-frames.md) |
 | `DataFrame.read_csv(path)`, `df.to_csv(path)` | [CSV files](../reference/csv-files.md) |
 | `DataFrame.read_parquet(path)`, `df.to_parquet(path)` | [Parquet files](../reference/parquet-files.md) |
+| A column of dates, `df.when.dt.month`, `df.when.dt.strftime("%Y-%m")` | [Columns of dates](../reference/dataframes.md#columns-of-dates) |
 
-[What works and what is coming](../reference/status.md) lists what is not built yet, such as the
-`usecols=` and `names=` keywords of `read_csv`.
+`usecols=`, `names=` and `dtype=` of `read_csv` are not there, because the schema says it all: which
+columns, under which names and of which types. For a file without a line of headings see
+[Tables and files](tables-and-files.md#no-headings-and-dates-that-are-missing).
+[What works and what is coming](../reference/status.md#dataframes) lists what is not built yet.
 
 ## How fast is it
 
