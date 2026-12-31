@@ -3742,6 +3742,7 @@ THE SOFTWARE.
 | [`crates/driver/tests/fixtures/photoshop/dissolve.psd`](crates/driver/tests/fixtures/photoshop/dissolve.psd) | Three circles in the mode Dissolve |
 | [`crates/driver/tests/fixtures/photoshop/gradient-overlay-methods.psd`](crates/driver/tests/fixtures/photoshop/gradient-overlay-methods.psd) | Squares with gradients that mix in three ways |
 | [`crates/driver/tests/fixtures/photoshop/gradient-overlay-smooth.psd`](crates/driver/tests/fixtures/photoshop/gradient-overlay-smooth.psd) | Ten gradients of the method "Smooth" |
+| [`crates/driver/tests/fixtures/photoshop/gradient-map-v3-perceptual.psd`](crates/driver/tests/fixtures/photoshop/gradient-map-v3-perceptual.psd) | A gradient map |
 | [`crates/driver/tests/fixtures/photoshop/clipping-interior-independent.psd`](crates/driver/tests/fixtures/photoshop/clipping-interior-independent.psd) | A layer clipped to one with a colour over it, which it covers |
 | [`crates/driver/tests/fixtures/photoshop/clipping-independent.psd`](crates/driver/tests/fixtures/photoshop/clipping-independent.psd) | The same with the colour over both |
 | [`crates/driver/tests/fixtures/photoshop/pattern-downscale.psd`](crates/driver/tests/fixtures/photoshop/pattern-downscale.psd) | Squares with a pattern over them, around them and in them, made smaller |
@@ -3751,3 +3752,4 @@ THE SOFTWARE.
 | [`crates/driver/tests/fixtures/photoshop/shape-stroke-raster-mask-density.psd`](crates/driver/tests/fixtures/photoshop/shape-stroke-raster-mask-density.psd) | A shape with a partly clear gradient, a mask and a stroke |
 | [`crates/driver/tests/fixtures/photoshop/mask-fill-canvas-edge-shadow-45.psd`](crates/driver/tests/fixtures/photoshop/mask-fill-canvas-edge-shadow-45.psd) | A fill whose shadow falls into the picture from beyond its edge |
 | [`crates/driver/tests/fixtures/photoshop/adjustments.psd`](crates/driver/tests/fixtures/photoshop/adjustments.psd) | Settings of 15 adjustments from fourteen files, with 48 colours each before and after |
+| [`crates/driver/tests/fixtures/photoshop/brightness.psd`](crates/driver/tests/fixtures/photoshop/brightness.psd) | Settings of four adjustments from one file, with 48 colours each before and after |

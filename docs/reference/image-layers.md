@@ -241,7 +241,9 @@ BLACK_AND_WHITE [77, 77, 77, 255]
 | `levels(low_input=0.0, high_input=1.0, gamma=1.0, low_output=0.0, high_output=1.0, *, red, green, blue)` | Stretches a range of numbers over another. `red`, `green` and `blue` are the same five for one channel |
 | `curves(points, *, red=[], green=[], blue=[])` | A smooth curve through 2 to 19 points, each a number and what becomes of it |
 | `exposure(stops=0.0, offset=0.0, gamma=1.0)` | More or less light, in stops of a camera |
-| `brightness_contrast(brightness=0.0, contrast=0.0, middle=127/255)` | As Photoshop does with "Use Legacy" |
+| `brightness_curve(brightness=0.0, contrast=0.0)` | Brighter and with more contrast along curves that keep black and white, as Photoshop does. A brightness of 1 is its 150, and a contrast goes from -0.5 to 1 |
+| `brightness_contrast(brightness=0.0, contrast=0.0, middle=127/255)` | The same along straight lines, which cuts off bright and dark parts, as Photoshop does with "Use Legacy" |
+| `gradient_map(ramp)` | The colour of a [`Ramp`](#layer-effects) for each brightness: black becomes its start and white its end |
 | `hue_saturation(hue=0.0, saturation=0.0, lightness=0.0, *, bands=[])` | Turns the hues by degrees and makes colours stronger or lighter; up to six `HueBand` values do more to some hues |
 | `colorize(hue, saturation=0.25, lightness=0.0)` | One hue for everything |
 | `channel_mixer(red, green, blue)` | Each channel from shares of all three and a number that is added |
@@ -823,20 +825,19 @@ picture is not in the file or that have filters of their own. Shapes and fills a
 file has no pixels of them, as in 32 bits. Left out, and named there too: gradients of noise in an
 effect, the noise of a shadow or a glow, the texture of a bevel and its contour across the edge, and
 a bevel of a stroke; the channels that a layer leaves alone; a range of colours to blend in, the
-other adjustment layers, which are Vibrance, Color Balance, Photo Filter, Gradient Map, a Color
-Lookup whose table is not of RGB, Brightness/Contrast without "Use Legacy", curves drawn by hand and
-any in a file of 32 bits. The fill opacity is named for a group that passes through, the effects of
-a group that goes on beside the picture, or of a fill whose shadow falls in from further away than
-the picture is large, and the line of a shape that others are clipped to, which Photoshop draws over
-them. Whatever changes how the picture looks says so in `left_out`. The edges of a text agree when
-it was saved with the usual [gamma](#the-gamma-of-a-layer), and can be up to 40 of 255 away
-otherwise, and so can those of an outline that has a soft mask or, in 32 bits, of any shape. An
-adjustment is within 5 of 255 but in a few pixels: those that Threshold or Posterize puts on the
-other side of a step, those at a steep place of a curve, and nearly grey ones whose saturation is
-raised far. A gradient of the method "Smooth" is mostly within 3 of 255, and up to 23 away just in
-front of two stops at one place. A turned pattern, whose pixels Photoshop mixes in a way of its own,
-is named. CMYK, Lab and multichannel pictures raise an `OSError`; change them to RGB in Photoshop
-first.
+other adjustment layers, which are Vibrance, Color Balance, Photo Filter, a Color Lookup whose table
+is not of RGB, a gradient map of noise or of inks, curves drawn by hand and any in a file of 32
+bits. The fill opacity is named for a group that passes through, the effects of a group that goes on
+beside the picture, or of a fill whose shadow falls in from further away than the picture is large,
+and the line of a shape that others are clipped to, which Photoshop draws over them. Whatever
+changes how the picture looks says so in `left_out`. The edges of a text agree when it was saved
+with the usual [gamma](#the-gamma-of-a-layer), and can be up to 40 of 255 away otherwise, and so can
+those of an outline that has a soft mask or, in 32 bits, of any shape. An adjustment is within 6 of
+255 but in a few pixels: those that Threshold or Posterize puts on the other side of a step, those
+at a steep place of a curve, and nearly grey ones whose saturation is raised far. A gradient of the
+method "Smooth" is mostly within 3 of 255, and up to 23 away just in front of two stops at one
+place. A turned pattern, whose pixels Photoshop mixes in a way of its own, is named. CMYK, Lab and
+multichannel pictures raise an `OSError`; change them to RGB in Photoshop first.
 
 A shape or a fill layer has its pixels and, as `shape` of the layer, what they were drawn from,
 which an [`Editor`](image-editing.md#shapes) can change: one colour, a gradient or a pattern, inside

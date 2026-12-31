@@ -14,6 +14,7 @@ from psd_extras import is_on
 from psd_out import Out, begin, end, put, put_bytes, put_letters, put_wide_text
 from psd_parts import letters, number, signed
 from psd_read import COLORS, Part, Psd, PsdLayer, find
+from psd_tones import put_brightness, put_map, read_brightness, read_map
 
 GREY_POWER: Final = 1.735  # what an exposure takes in a grey picture for the 2.2 of colours
 _LEVELS: Final = 29  # how many times five numbers the block of Levels has
@@ -29,12 +30,12 @@ def adjustment_in(file: Psd, given: PsdLayer) -> Raises[Adjustment | None, OSErr
         return None
     is_grey = file.mode != COLORS
     for key in ["nvrt", "thrs", "post", "levl", "curv", "expA", "brit", "hue2", "mixr", "blwh",
-                "selc", "clrL"]:
+                "selc", "clrL", "grdm"]:
         i = find(given.parts, key)
         if i >= 0:
-            if key == "brit" and not _is_legacy(file.data, given):
-                return None
             try:
+                if key == "brit" and not _is_legacy(file.data, given):
+                    return read_brightness(file.data, given.parts[find(given.parts, "CgEd")].start)
                 return _read(file.data, given.parts[i], key, is_grey, file.depth)
             except OSError as error:
                 raise error
@@ -98,6 +99,8 @@ def _read(
         return _read_greys(data, at, at + part.length)
     if key == "clrL":
         return color_table_in(data, at)
+    if key == "grdm":
+        return read_map(data, at)
     inks: list[tuple[f64, f64, f64, f64]] = []
     for i in range(1, 10):
         ink = at + 4 + 8 * i
@@ -222,6 +225,7 @@ def has_colors(adjustment: Adjustment) -> bool:
     return kind not in [
         AdjustmentKind.INVERT, AdjustmentKind.THRESHOLD, AdjustmentKind.POSTERIZE,
         AdjustmentKind.EXPOSURE, AdjustmentKind.BRIGHTNESS_CONTRAST,
+        AdjustmentKind.BRIGHTNESS_CURVE,
     ]
 
 
@@ -291,6 +295,10 @@ def put_adjustment(out: InOut[Out], adjustment: Adjustment) -> None:
         at = _start(out, "blwh")
         _put_greys(out, given)
         end(out, at, 4, 4)
+    elif kind == AdjustmentKind.BRIGHTNESS_CURVE:
+        put_brightness(out, given[0], given[1])
+    elif kind == AdjustmentKind.GRADIENT_MAP:
+        put_map(out, given)
     elif kind == AdjustmentKind.COLOR_LOOKUP:
         at = _start(out, "clrL")
         put_color_table(out, adjustment)

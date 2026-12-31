@@ -61,6 +61,16 @@ fn adjustments_make_the_colours_photoshop_makes() -> io::Result<()> {
     Ok(())
 }
 
+/// Brightness/Contrast without "Use Legacy" comes within 6 of 255 of what Photoshop made of
+/// 192 colours, a gradient map colours by brightness, and both go through a file (roadmap 4.8.265).
+#[test]
+fn brightness_curves_and_gradient_maps_work() -> io::Result<()> {
+    let main = include_str!("../fixtures/photoshop/tones.byn");
+    let expected = include_str!("../fixtures/photoshop/tones.txt");
+    run("photoshop-tones", main, false, expected)?;
+    Ok(())
+}
+
 /// The fill opacity weakens the colour of a layer in the modes where Photoshop does so, and its
 /// cover in the others, through a file and in an editor (roadmap 4.8.23.4).
 #[test]

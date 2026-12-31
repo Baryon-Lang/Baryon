@@ -71,6 +71,12 @@ def adjusted(adjustment: Adjustment, rgb: _Color) -> _Color:
     kind = adjustment.kind
     if kind == AdjustmentKind.COLOR_LOOKUP:
         return color_in(adjustment._table, adjustment.settings, rgb)
+    if kind == AdjustmentKind.GRADIENT_MAP:
+        grey = _brightness(rgb)
+        return (
+            looked_up(adjustment._table, 0, grey), looked_up(adjustment._table, 1, grey),
+            looked_up(adjustment._table, 2, grey),
+        )
     if adjustment._table.shape[0] > 0:
         return (
             looked_up(adjustment._table, 0, rgb[0]), looked_up(adjustment._table, 1, rgb[1]),

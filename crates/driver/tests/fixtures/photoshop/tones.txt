@@ -1,0 +1,33 @@
+within 6 of 255: True
+on average: 1.1
+brightnesscontrast_rgb 0 BRIGHTNESS_CURVE [-0.6333, -0.5]
+brightnesscontrast_rgb 1 BRIGHTNESS_CURVE [-0.2067, 0.47]
+brightnesscontrast_rgb 2 BRIGHTNESS_CURVE [0.1533, 0.7]
+brightnesscontrast_rgb 3 BRIGHTNESS_CURVE [1.0, -0.21]
+0.0 0.0 [0, 32, 64, 96, 128, 160, 192, 224, 255]
+0.09 0.0 [0, 37, 73, 109, 144, 178, 208, 234, 255]
+1.0 0.0 [0, 77, 150, 204, 233, 246, 251, 254, 255]
+-1.0 0.0 [0, 13, 27, 40, 54, 69, 87, 115, 255]
+0.0 1.0 [0, 13, 39, 80, 128, 176, 217, 242, 255]
+0.0 -0.5 [0, 41, 76, 104, 128, 152, 180, 215, 255]
+1.0 1.0 [0, 32, 95, 180, 233, 249, 253, 255, 255]
+-1.0 -0.5 [0, 18, 35, 51, 66, 81, 97, 119, 255]
+-1.0 1.0 [0, 5, 16, 33, 54, 78, 107, 149, 255]
+GRADIENT_MAP [1.0, 0.0, 1.0, 0.0, 1.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0]
+CLASSIC False [0, 134, 215, 236, 255] True
+CLASSIC True [255, 236, 215, 131, 0] True
+PERCEPTUAL False [0, 131, 219, 244, 255] True
+PERCEPTUAL True [255, 243, 218, 129, 0] True
+LIGHT False [0, 171, 216, 238, 255] True
+LIGHT True [255, 237, 215, 169, 0] True
+SMOOTH False [0, 130, 228, 243, 255] True
+SMOOTH True [255, 243, 228, 128, 0] True
+red [76, 76, 76, 255]
+lime [150, 150, 150, 255]
+blue [28, 28, 28, 255]
+#336699 [92, 92, 92, 255]
+LA []
+BRIGHTNESS_CURVE [-0.2, 0.35]
+brightness is -1 to 1, not 1.5
+contrast must be from -0.5 to 1
+contrast is -1 to 1, not 1.1
