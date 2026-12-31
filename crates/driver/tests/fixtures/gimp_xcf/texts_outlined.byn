@@ -76,6 +76,17 @@ def drawn() -> Raises[None, OSError | ValueError]:
         print(error)
 
 
+def in_own_font(editor: InOut[Editor]) -> Raises[None, OSError | ValueError]:
+    """Gives the texts Baryon's own font, which every computer has: a text is only written anew in
+    another size when its font is there."""
+    for k in range(len(editor.layers)):
+        editor.choose(k)
+        text = editor.text()
+        if text is not None:
+            text.font = ""
+            editor.change_text(text)
+
+
 def main() -> Raises[None, OSError | ValueError]:
     editor = Editor.open("texts-outlined.xcf")
     print(editor.left_out)
@@ -101,6 +112,7 @@ def main() -> Raises[None, OSError | ValueError]:
     tell(again)
     same = again.picture().to_array(u8) == editor.picture().to_array(u8)
     print("same picture:", bool(same.all()))
+    in_own_font(again)
     again.resize((840, 640))
     print("twice as large:")
     tell(again)
