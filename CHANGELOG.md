@@ -814,7 +814,8 @@ each may carry new features as well as fixes.
   ([#3899](https://github.com/Baryon-Lang/Baryon/issues/3899), roadmap 1.7.175).
 - Notes that show what works: for `word = word.strip()` on a loop's variable, `return []`,
   `super().__init__()`, `import urllib.parse`, a `json.Value` where a list is asked for,
-  `rng.choice("abc")`, and an import of `decimal`, `html.parser`, `pickle`, `timeit` or `tkinter`
+  `rng.choice("abc")`, `random.randint`, and an import of `decimal`, `html.parser`, `pickle`,
+  `timeit` or `tkinter`
   (roadmap 1.7.175).
 
 ### Speed

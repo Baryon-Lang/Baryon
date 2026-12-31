@@ -255,7 +255,7 @@ pub(crate) fn python_member_note(module: &str, member: &str) -> Option<String> {
         ) => Some(format!(
             "every random number comes from a generator you make with its seed: \
              `rng = random.Random(42)`, then `rng.{member}(...)` gives Python's numbers for that \
-             seed"
+             seed, and `random.Random()` other numbers on every run"
         )),
         ("random", "rand" | "randn" | "normal" | "integers") => Some(
             "every random number comes from a generator you make with its seed: \
