@@ -2,7 +2,7 @@
 //! (`docs/examples/photo_editor`, roadmap 4.8.10.27) on a large picture, which a small stand-in
 //! shows while the button is down.
 
-use super::gui::{BACKGROUND, wait_for};
+use super::gui::{BACKGROUND, first_colors, wait_for};
 use super::photo_editor::EDITOR;
 use super::window::{Screen, build_files};
 use super::{baryon_build, package, stderr};
@@ -26,7 +26,7 @@ fn the_example_photo_editor_pulls_a_layer_of_a_large_picture() -> io::Result<()>
     wait_for(&screen, [(2, 2)], [BACKGROUND])?;
     // The stroke, where it goes, and a place that it only passes.
     let places = [(450, 300), (450, 380), (450, 340)];
-    let night = screen.colors(places)?;
+    let night = first_colors(&screen, places)?;
     let yellow = [255, 208, 96];
     // Edit, Scale, to twice the width, which the height follows.
     screen.act("mousemove 118 22 click 1 mousemove 118 337 click 1")?;
@@ -79,7 +79,7 @@ fn the_example_photo_editor_pulls_what_is_under_the_mouse() -> io::Result<()> {
     let yellow = [255, 208, 96];
     // Where the stroke of the first layer is and goes, and the same of the second.
     let places = [(400, 200), (400, 260), (400, 340), (400, 400)];
-    let night = screen.colors(places)?;
+    let night = first_colors(&screen, places)?;
     screen.act("mousemove 380 200 mousedown 1 mousemove 420 200 mouseup 1")?;
     // Layer, New.
     screen.act("mousemove 204 22 click 1 key Home key Return")?;

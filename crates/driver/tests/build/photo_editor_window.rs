@@ -1,7 +1,7 @@
 //! The right side of the example photo editor, single keys for its tools, and several pictures open
 //! (roadmap 4.8.93), on a screen of the test's own.
 
-use super::gui::{BACKGROUND, wait_for};
+use super::gui::{BACKGROUND, first_colors, wait_for};
 use super::photo_editor::EDITOR;
 use super::window::{Screen, build_files};
 use std::io;
@@ -25,7 +25,7 @@ fn the_example_photo_editor_lists_layers_and_steps() -> io::Result<()> {
     // The window's own colour between the picture and the lists.
     wait_for(&screen, [(305, 20)], [BACKGROUND])?;
     let places = [(100, 300), (160, 300)];
-    let [night, _] = screen.colors(places)?;
+    let [night, _] = first_colors(&screen, places)?;
     let (yellow, white, black) = ([255, 208, 96], [255; 3], [0; 3]);
     let stroke = "mousemove 60 300 mousedown 1 mousemove 200 300 mouseup 1";
     let steps = [
@@ -91,7 +91,7 @@ fn the_example_photo_editor_holds_several_pictures() -> io::Result<()> {
     screen.act("search --sync --onlyvisible --name Baryon windowfocus --sync")?;
     wait_for(&screen, [(305, 440)], [BACKGROUND])?;
     let place = [(500, 300)];
-    let [night] = screen.colors(place)?;
+    let [night] = first_colors(&screen, place)?;
     let (yellow, white) = ([255, 208, 96], [255; 3]);
     let push = "search --name Baryon windowmove --";
     let close = "mousemove 41 22 click 1 mousemove 41 145 click 1";

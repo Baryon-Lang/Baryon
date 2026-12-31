@@ -907,7 +907,7 @@ becomes transparent. The frames must all have one size, at most 65535 pixels a s
 Of each frame but the first the file holds only the box around what changes, and most of what stays
 the same inside it is left out. A ball that moves over a photograph of 600 by 400 pixels in 20
 frames takes 0.2 MB, where whole frames would take 3.3. Where everything moves nothing is saved.
-Frames with transparent pixels are stored whole.
+Where any frame has transparent pixels, all are stored whole, and each is wiped before the next.
 
 ```python
 from images import Image

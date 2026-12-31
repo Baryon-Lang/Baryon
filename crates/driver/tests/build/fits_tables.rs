@@ -343,7 +343,7 @@ fn tables_unlike_the_program_are_errors() {
     assert_eq!(
         String::from_utf8_lossy(&output.stdout),
         "ValueError: refused.fits: the column 'VEC' holds 3 values in each row, and a frame's \
-        column holds one\nValueError: refused.fits: the column 'Z' holds complex numbers, which \
+        column holds one; `hdu.columns[\"VEC\"].array` of `fits.open` reads them all\nValueError: refused.fits: the column 'Z' holds complex numbers, which \
         a frame's column does not hold yet\nValueError: refused.fits: the column 'VLA' holds \
         variable-length arrays, which are not read yet\nValueError: refused.fits: the column \
         'WORDS' holds an array of strings, shaped (3,2), and a frame's column holds one string\n\
