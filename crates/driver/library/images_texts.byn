@@ -56,7 +56,7 @@ class Text(Struct):
     # `(a * x + b * y, c * x + d * y)`
     stroke: TextStroke | None = None  # a line along the edges of the letters
     indent: f64 = 0.0  # how many pixels farther in the first line of each paragraph begins, or
-    # below 0 the lines after it; from the right when `align` is that, and not at all when it is "center"
+    # below 0 the lines after it; from the right when `align` is that, and with "center" not at all
 
     def retype(self: InOut[Self], words: str) -> None:
         """Changes what the text says to `words`, and lets its `parts` follow: letters that stay
