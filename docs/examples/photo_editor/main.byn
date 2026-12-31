@@ -71,7 +71,8 @@ and no pixel: Settings, in the Layer menu, opens them again. Effects, there too,
 shadow, a glow, an outline or one colour, and Scale and turn has handles to pull in the picture, and
 Cage corners that a person sets around a part to bend it. These are in `filters.byn`, `making.byn`,
 `trial.byn`, `adjusting.byn`, `effects.byn`, `staying.byn`, `handles.byn` and `cage.byn`, those by
-GIMP's names in `gimps.byn`, and `stand_in.byn` keeps a large picture quick meanwhile.
+GIMP's names in `gimps.byn`, the black, grey and white picked in the picture in `picking.byn`, and
+`stand_in.byn` keeps a large picture quick meanwhile.
 
 The tools Select and Retouch are in `selecting.byn` and `retouch.byn`, the brushes in `brushes.byn`,
 Fill and Gradient in `filling.byn`, Path in `tracing.byn`, Write in `writing.byn`, rulers, guides

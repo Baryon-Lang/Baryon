@@ -164,6 +164,11 @@ def settings_of(filter: Filter) -> list[Setting]:
             return [Setting("Amount", 0.0, 4.0, 1.0)]
         case Filter.TILES:
             return [Setting("Side", 2.0, 100.0, 16.0)]
+        case Filter.WHITE_BALANCE:
+            return [
+                Setting("Automatic", 0.0, 100.0, 100.0), Setting("Red", -100.0, 100.0, 0.0),
+                Setting("Green", -100.0, 100.0, 0.0), Setting("Blue", -100.0, 100.0, 0.0),
+            ]
         case Filter.WARMTH:
             return [Setting("Warmer", -100.0, 100.0, 0.0)]
         case Filter.OLD_PHOTOGRAPH:
