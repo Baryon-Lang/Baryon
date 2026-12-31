@@ -190,16 +190,20 @@ def read_font(data: Owned[Array[u8, 1]], index: int) -> Raises[FontFile, OSError
     return font
 
 
-def _measure_bars(font: InOut[FontFile], more: int) -> Raises[None, OSError]:
+def _measure_bars(font: InOut[FontFile], more: int) -> None:
     """Reads where `font` has the lines under and through its letters. `more` is where its `OS/2`
-    starts, or -1. A font that says nothing gets lines of a common height."""
+    starts, or -1. A font that says nothing, or whose tables end before that, gets lines of a common
+    height, as its letters can be drawn all the same."""
     thin = _THIN * font.units
     font.under, font.through = (_UNDER * font.units, thin), (-_THROUGH * font.units, thin)
     names = font.tables.get("post", -1)
-    if names >= 0 and font.signed(names + 10) > 0:
-        font.under = (float(-font.signed(names + 8)), float(font.signed(names + 10)))
-    if more >= 0 and font.signed(more + 26) > 0:
-        font.through = (float(-font.signed(more + 28)), float(font.signed(more + 26)))
+    try:
+        if names >= 0 and font.signed(names + 10) > 0:
+            font.under = (float(-font.signed(names + 8)), float(font.signed(names + 10)))
+        if more >= 0 and font.signed(more + 26) > 0:
+            font.through = (float(-font.signed(more + 28)), float(font.signed(more + 26)))
+    except OSError as error:
+        pass  # the file is cut off in one of the tables
 
 
 def _letter(byte: int) -> str:

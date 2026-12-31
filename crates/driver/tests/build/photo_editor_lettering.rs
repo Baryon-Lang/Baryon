@@ -235,10 +235,8 @@ fn the_example_photo_editor_puts_lines_under_letters() -> io::Result<()> {
     screen.act("mousemove 100 341 click 1 mousemove 100 94 click 1")?;
     screen.act("key ctrl+a type 150")?;
     for (action, shows) in [
-        (
-            "mousemove 450 200 click 1 type ll mousemove 238 130 click 1",
-            [false, true, true],
-        ),
+        ("mousemove 450 200 click 1 type ll", [false, false, false]),
+        ("mousemove 238 130 click 1", [false, true, true]),
         ("mousemove 284 130 click 1", [true, true, true]),
         (
             "mousemove 495 250 click 1 key shift+Left mousemove 238 130 click 1",
