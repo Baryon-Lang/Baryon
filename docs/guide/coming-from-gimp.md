@@ -342,7 +342,7 @@ photograph.
 | Foreground Select | Select: a rough selection, also round legs and other thin parts, then Change: Fine edges |
 | Paths, Edit > Stroke Path, Select > From Path, To Path | Path: Select inside, Paint along, From selection. Line says whether that paints with the brush or draws a full line, dashes or dots |
 | Color Management: Assign, Convert | Edit: Colour profile says what the numbers of the picture mean. Save as writes a file in the colours of sRGB; the open picture is not converted |
-| View > Color Management: Proof Colors, with its profile and intent | View: Look in print, and Look on the screen to go back |
+| View > Color Management: Proof Colors, with its profile and intent | View: Look in print, and Look on the screen to go back. With "Show the paper and its black" it is what GIMP shows once Display Rendering Intent is Absolute Colorimetric, within 4 of 255 on a photograph. As GIMP starts, it shows white paper with the ink's dark grey for black, which has no setting here |
 | Precision | Edit: 16 bits a colour, 32-bit floats |
 | A brush from the clipboard or a picture, also with layers that take turns | Tip: Brush from selection, Brush of all layers, Save this brush |
 | Palettes, also from the picture or a `.gpl` file | View: Palette of the picture, Open a palette, Save palette. A click on a square paints with it, one with the right button takes it as the second colour |
