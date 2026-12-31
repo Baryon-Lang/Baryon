@@ -946,7 +946,7 @@ takes 0.09, 0.15 and 0.24. From 100 KB on, every core reads some of a file's row
 of a progressive one are read one after another.
 
 Shrinking it to 1500 by 1000 takes 0.04 seconds with `BICUBIC` and 0.05 with `LANCZOS` on 4 cores,
-and enlarging the result back 0.05 and 0.07. Rotating it takes 0.6 seconds with `BICUBIC`.
+and enlarging the result back 0.05 and 0.07. Rotating it takes 0.3 seconds with `BICUBIC`.
 On one core, enlarging a colour picture to 24 million pixels with `BICUBIC` takes 0.16 seconds, a
 grey one 0.04, and one with alpha 0.37.
 
