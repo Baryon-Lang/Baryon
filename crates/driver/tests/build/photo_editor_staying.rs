@@ -1,5 +1,5 @@
 //! Filters that stay on a layer in the example photo editor (`docs/examples/photo_editor`, roadmap
-//! 4.8.10.29): what a layer keeps of each, and the panel that opens them again.
+//! 4.8.10.29): what a layer keeps of each, the panel that opens them again, and strokes below them.
 
 use super::gui::{BACKGROUND, wait_for};
 use super::photo_editor::EDITOR;
@@ -90,8 +90,8 @@ fn the_example_photo_editor_changes_a_filter_later() -> io::Result<()> {
     Ok(())
 }
 
-/// A stroke goes below the filters of a layer: they are off while the button is down, and work on
-/// what was painted when it comes up. Fill does the same, and undo takes each back in one step.
+/// A stroke goes below the filters of a layer, and the window shows what they make of it while the
+/// button is down as when it comes up. Fill does the same, and undo takes each back in one step.
 #[test]
 fn the_example_photo_editor_paints_below_the_filters() -> io::Result<()> {
     let (directory, program) = build_files("gui-photo-below", EDITOR)?;
@@ -104,7 +104,7 @@ fn the_example_photo_editor_paints_below_the_filters() -> io::Result<()> {
         .spawn()?;
     screen.act("search --sync --onlyvisible --name Baryon windowfocus --sync")?;
     wait_for(&screen, [(2, 2)], [BACKGROUND])?;
-    let (yellow, red) = ([255, 208, 96], [255, 0, 0]);
+    let red = [255, 0, 0];
     for action in [
         "mousemove 400 300 mousedown 1 mousemove 600 300 mouseup 1",
         "mousemove 293 22 click 1 mousemove 293 49 click 1",
@@ -117,7 +117,7 @@ fn the_example_photo_editor_paints_below_the_filters() -> io::Result<()> {
     let places = [(500, 300), (500, 360)];
     let sky = [17, 27, 72];
     screen.act("mousemove 400 360 mousedown 1 mousemove 600 360")?;
-    assert_eq!(wait_for(&screen, places, [yellow; 2])?, [yellow; 2]);
+    assert_eq!(wait_for(&screen, places, [red; 2])?, [red; 2]);
     screen.act("mouseup 1")?;
     assert_eq!(wait_for(&screen, places, [red; 2])?, [red; 2]);
     screen.act("key ctrl+z")?;
@@ -148,6 +148,46 @@ fn the_example_photo_editor_uses_kept_filters_again() -> io::Result<()> {
     let output = Command::new(program).output()?;
     assert_eq!(String::from_utf8_lossy(&output.stderr), "");
     assert_eq!(String::from_utf8_lossy(&output.stdout), STAYING);
+    Ok(())
+}
+
+/// What the program below prints: each filter with the zoom, whether it was shown to the end of the
+/// strokes, by how much that is off from the finished picture, and whether the strokes changed it.
+const LIVE: &str = "\
+NEGATIVE 1.0 True 0 True
+NEGATIVE 0.5 True 1 True
+BLUR 1.0 True 1 True
+BLUR 0.5 True 4 True
+SHARPEN 1.0 True 1 True
+REMOVE_SPECKS 1.0 True 0 True
+EDGES 1.0 True 0 True
+TILES 1.0 waits
+RIPPLES 1.0 waits
+part True 0 True
+shadow True 0 True
+mask waits
+";
+
+/// The filters above a brush show during its strokes what they make of the picture at the end:
+/// exactly on a picture drawn at its own size, one level off for a blur, and close when it is drawn
+/// small. Those that need all of the picture, and a stroke on a mask, wait.
+#[test]
+fn the_example_photo_editor_filters_the_part_around_a_brush() -> io::Result<()> {
+    let main = include_str!("../fixtures/images/editor_live.byn");
+    let files: Vec<_> = std::iter::once(("main.byn", main))
+        .chain(
+            EDITOR
+                .iter()
+                .copied()
+                .filter(|(name, _)| *name != "main.byn"),
+        )
+        .collect();
+    let directory = package("photo-live", &files)?;
+    let (built, program) = baryon_build(&directory)?;
+    assert!(built.status.success(), "{}", stderr(&built));
+    let output = Command::new(program).output()?;
+    assert_eq!(String::from_utf8_lossy(&output.stderr), "");
+    assert_eq!(String::from_utf8_lossy(&output.stdout), LIVE);
     Ok(())
 }
 
