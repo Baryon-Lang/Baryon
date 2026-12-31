@@ -30,10 +30,11 @@ def main() -> Raises[None, OSError | ValueError]:
 `format=` is `"ascii.ecsv"`, `"csv"`, `"fits"`, `"votable"`, `"ascii.ipac"`, `"ascii.cds"`,
 `"ascii.mrt"`, `"ascii.fixed_width"`, `"ascii.fixed_width_two_line"` or
 `"ascii.fixed_width_no_header"`, and for columns that spaces or tabs separate `"ascii"`,
-`"ascii.basic"`, `"ascii.commented_header"` or `"ascii.no_header"`. It may be left out for a path
-that ends in `.ecsv`, `.csv`, `.fits` or `.vot`. `columns=` ties a field to a column
-whose name is not a Baryon name, `columns={"b_v": "B-V"}`; the column's name may be any text, one
-the program's user typed included.
+`"ascii.basic"`, `"ascii.commented_header"` or `"ascii.no_header"`. `Table.write` also takes
+`"ascii.latex"` and `"ascii.aastex"`, a table for a paper. It may be left out for a path that ends
+in `.ecsv`, `.csv`, `.fits` or `.vot`. `columns=` ties a field to a column whose name is not a
+Baryon name, `columns={"b_v": "B-V"}`; the column's name may be any text, one the program's user
+typed included.
 
 The compiler knows `read` and `write`, since what they give depends on the struct, so this class
 holds no code for them. See the reference, `docs/reference/astrobaryon-table.md`.
