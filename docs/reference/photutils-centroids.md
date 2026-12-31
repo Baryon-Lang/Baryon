@@ -163,9 +163,9 @@ a radius of 15 takes about a hundred thousand spline evaluations.
 
 `centroid_sources` divides the sources among the cores when their boxes hold 32,768 pixels together,
 or from 8 sources on with `error`, and gives the same centroids on any number of them. A
-`centroid_func` of your own then runs for several sources at a time; its warnings still come in the
-order of the sources. A thousand sources, on one core and on four of a 2.3 GHz Xeon, in a
-`--release` build:
+`centroid_func` of your own runs on one core, for one source after the other, so what it prints or
+reads keeps its order; so does a function of your own that only calls one of ours. A thousand
+sources, on one core and on four of a 2.3 GHz Xeon, in a `--release` build:
 
 | Centroid | Box | One core | Four cores |
 | --- | --- | --- | --- |

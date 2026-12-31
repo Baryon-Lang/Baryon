@@ -103,7 +103,8 @@ def main() -> Raises[None, RuntimeError | ValueError]:
 - **`centroid_func`** is a function of an image and a mask, such as `centroid_com`, or of an image,
   its errors and a mask, such as `centroid_1dg` and `centroid_2dg`, that returns `(x, y)`. For
   `centroid_quadratic`, or a centroid with arguments of its own, write a small function that calls
-  it, as [`centroid_sources`](photutils-centroids.md) takes it too.
+  it, as [`centroid_sources`](photutils-centroids.md) takes it too. Any function of your own, one
+  that only calls ours included, runs on one core, for one peak after the other.
 - **`error`** is each pixel's 1-sigma error, for a `centroid_func` that takes errors. With one that
   does not, it is a compile error.
 - **The pixels** are those of the `footprint` about the peak, or of the `box_size` square, which

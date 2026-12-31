@@ -147,6 +147,10 @@ impl<'db> Body<'db> {
         match (module, member) {
             ("sys", "exit") => self.exit(node, arguments),
             ("os", "getenv") => self.getenv(node, "`os.getenv`", arguments),
+            ("sys", "_from_library") if self.in_library() => self.origin_call(arguments),
+            ("sys", private) if private.starts_with('_') => {
+                self.missing_member(node, (module, member), arguments)
+            }
             ("time", clock) if super::clock::is_clock(clock) => {
                 self.clock_call(node, clock, arguments)
             }
@@ -170,6 +174,18 @@ impl<'db> Body<'db> {
                 self.not_built(node, module, member)
             }
         }
+    }
+
+    /// `sys._from_library(given)`, which only the standard library may call: whether calling
+    /// `given`, a function or a struct with methods, runs the library's code alone, a `bool` known
+    /// when compiling. A library function that divides its calls among the cores, or the points
+    /// among its calls, asks first, since a program's own may print, read a file, end the program or
+    /// look at all of its points together (roadmap 4.2.9.21).
+    fn origin_call(&mut self, arguments: &Arguments) -> Type<'db> {
+        for &given in &arguments.positional {
+            self.expression(given, None);
+        }
+        Type::new(self.db, TypeKind::Primitive(Primitive::Bool))
     }
 
     /// `os.environ.get(name)` or `os.environ.get(name, default)`, which mean what
