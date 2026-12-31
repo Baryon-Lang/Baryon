@@ -659,6 +659,8 @@ class Ui(Struct):
                 place = k
         self._input.focus = self._names[(place + step + count) % count].copy()
         self._line.go(1000000000)  # the end of a text field, whatever it holds
+        if self.is_typing():
+            self._line.other = 0  # so that typing takes the place of the text or number there
 
     def _finish(self: InOut[Self]) -> Raises[None, ValueError]:
         """Ends a turn: lets go of the control the mouse was held on, and shows the rows of the

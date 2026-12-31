@@ -123,6 +123,9 @@ in a group 0
 in a group 0
 ['PATTERN_OVERLAY'] 0
 in a group 0
+effects of a clear layer 0
+of a small one 0
+in a group 0
 ";
 
 /// A clear layer above an adjustment with nothing below it changes the picture, and `undo` and
@@ -135,6 +138,28 @@ fn a_clear_layer_above_an_adjustment_redraws_the_picture() -> io::Result<()> {
         &[],
     )?;
     let expected = "True [128  64  32]\nTrue [0 0 0]\nTrue [128  64  32]\nTrue [0 0 0]\n";
+    assert_eq!(found, expected);
+    Ok(())
+}
+
+/// The room that `Editor.crop` adds gets a colour as a layer below the others, in one step that an
+/// undo takes back and a redo makes again, with 8 bits, 16 bits and floats.
+#[test]
+fn an_editor_gives_new_room_a_colour() -> io::Result<()> {
+    let found = printed(
+        "images-editing-rim",
+        include_str!("../fixtures/images/editing_rim.byn"),
+        &[],
+    )?;
+    let of_a_mode = "\
+(12, 12) [Rim Picture Paint 1 Dot] on Dot: [255, 255, 255] [64, 96, 128] True ['Add layer', 'Fill', 'Crop']
+(8, 6) [Picture Paint 1 Dot] on Dot: [64, 96, 128] [64, 96, 128]
+(12, 12) [Rim Picture Paint 1 Dot] on Dot: [255, 255, 255] [64, 96, 128]
+(13, 12) [Rim Picture Paint 1 Dot] on Dot: [0, 0, 0] [64, 96, 128] False
+(8, 7) [Rim Picture Paint 1 Dot] on Dot: [255, 255, 255] [64, 96, 128]
+(8, 7) [Rim Picture Paint 1 Dot] on Dot: [255, 255, 255] [64, 96, 128]
+";
+    let expected = [of_a_mode; 3].concat() + "unknown color specifier: 'no colour'\n";
     assert_eq!(found, expected);
     Ok(())
 }

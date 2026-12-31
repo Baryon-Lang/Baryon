@@ -10,6 +10,7 @@ from images.paths import Path as Curves
 from images.profiles import Profile
 from images.selections import Selection
 from images_caption_files import LONGEST_TEXT, with_xmp
+from images_editing_alpha import is_solid
 from images_editing_colors import Colors
 from images_editing_steps import picture_of
 from images_endings import written_as
@@ -146,7 +147,11 @@ def has_layers(path: str) -> bool:
 
 def whole_picture(layers: list[Layer], flat: Array[u8, 3]) -> Raises[Image, ValueError]:
     """What `layers` make, in their mode, or without its alpha when nothing is clear, since a file
-    is smaller without one of no use. In 8 bits that is `flat`, the same on black."""
+    is smaller without one of no use. In 8 bits that is `flat`, the same on black, and a photograph
+    whose lowest layer is solid all over needs nothing put together again."""
+    whole = (0, 0, flat.shape[1], flat.shape[0])
+    if layers[0].image.mode == "RGBA" and is_solid(layers, whole):
+        return Image.fromarray(flat)
     made = picture_of(layers, 0, len(layers) - 1)
     if made.mode == "RGBA":
         return made if made.getchannel("A").to_array(u8).min() < 255 else Image.fromarray(flat)

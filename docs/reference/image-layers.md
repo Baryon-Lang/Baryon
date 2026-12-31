@@ -474,7 +474,8 @@ or colours, space between letters, an indent, an outline or a turn. Those stay p
 `save_layers` and `Editor.save` write the letters back with the pixels, so that GIMP 3 opens the
 layer as a text. When its words change there, GIMP draws it anew in the font of that name, or in one
 it picks when there is none; for the font that is part of Baryon it takes DejaVu Sans. Lines of a
-text that is not `as_gimp` can then lie a little closer or wider.
+text that is not `as_gimp` can then lie a little closer or wider. A layer is as large as the box of
+its text, so a box of more than 178,956,970 pixels, the most that `open` takes, raises `ValueError`.
 
 ## Saving an XCF file
 

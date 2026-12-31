@@ -293,7 +293,7 @@ photograph.
 | View > Zoom, Fit Image in Window | Control and the wheel; Whole picture |
 | Windows > Dockable Dialogs > Histogram | View: Histogram |
 | View > Show Guides, Show Grid, Snap to Guides | View. A pull out of a ruler makes a guide |
-| Image > Scale Image, Canvas Size | Edit: Scale, Canvas size |
+| Image > Scale Image, Canvas Size | Edit: Scale, Canvas size. What GIMP calls Fill with is New room there: the colour is a layer of its own |
 | Image > Crop to Selection, Transform | Edit: Crop to selection, Turn left, Turn right, Mirror, Upside down |
 | Image > Transform > Arbitrary Rotation, the Measure tool's Straighten | Edit: Straighten |
 | Image > Encoding | Edit: 16 bits a colour |
@@ -328,7 +328,7 @@ photograph.
 | Scissors Select | Path: a point here and there on the edge, then Along edges |
 | Foreground Select | Select: a rough selection, also round legs and other thin parts, then Change: Fine edges |
 | Paths, Edit > Stroke Path, Select > From Path, To Path | Path: Select inside, Paint along, From selection |
-| Move, Scale, Rotate, Shear, Perspective | Move the layer; Layer: Scale and turn, where Shift lets a corner go anywhere |
+| Move, Scale, Rotate, Shear, Perspective | Move the layer; Layer: Scale and turn, where a pull with Control takes one corner anywhere, as Perspective does |
 
 Not in its window, though a program can do most of them: the other filters. The window works in
 colours throughout, and only a file is grey or has a palette. Printing is nowhere.

@@ -1,6 +1,6 @@
 //! Scaling and turning a layer by handles in the example photo editor
-//! (`docs/examples/photo_editor`, roadmap 4.8.84): in its window, and with the small stand-in for a
-//! large picture.
+//! (`docs/examples/photo_editor`, roadmap 4.8.84 and 4.8.210): in its window, and with the small
+//! stand-in for a large picture.
 
 use super::gui::{BACKGROUND, wait_for};
 use super::photo_editor::EDITOR;
@@ -11,7 +11,8 @@ use std::io;
 use std::process::Command;
 
 /// A corner pulled scales a layer, and a pull beside it with Shift turns it by a quarter. Escape
-/// puts it back, Enter keeps it as one step, and the frame is drawn over the picture alone.
+/// puts it back, Enter keeps it as one step, and the frame is drawn over the picture alone. With
+/// Control a corner goes alone.
 #[test]
 fn the_example_photo_editor_scales_and_turns_a_layer() -> io::Result<()> {
     let (directory, program) = build_files("gui-photo-handles", EDITOR)?;
@@ -67,16 +68,26 @@ fn the_example_photo_editor_scales_and_turns_a_layer() -> io::Result<()> {
     }
     screen.act("key ctrl+z")?;
     assert_eq!(wait_for(&screen, places, drawn)?, drawn, "taken back");
+    // A corner pulled with Control goes alone: right of the box, below its old middle, is yellow
+    // now, and beside its upper right corner there is as much sky as before.
+    let beside = [(530, 375), (510, 303), (418, 312)]; // between the lines in the frame
+    let sky = screen.colors(beside)?;
+    let pulled = [yellow, sky[1], yellow];
+    screen.act(
+        "mousemove 204 22 click 1 mousemove 204 265 click 1 mousemove 500 360 keydown ctrl \
+         mousedown 1 mousemove 550 390 mousemove 600 420 mouseup 1 keyup ctrl",
+    )?;
+    assert_eq!(wait_for(&screen, beside, pulled)?, pulled, "one corner");
+    screen.act("key Return")?;
+    assert_eq!(wait_for(&screen, tool, [blue])?, [blue]);
+    assert_eq!(wait_for(&screen, beside, pulled)?, pulled, "kept");
     running.kill()?;
     running.wait()?;
     Ok(())
 }
 
-/// In the small stand-in for a large picture a layer goes where it goes in the whole one, masked or
-/// not, and so does what is selected of it. Numbers and handles agree about where that is.
-#[test]
-fn the_example_photo_editor_s_handles_are_alike_on_the_small_picture() -> io::Result<()> {
-    let main = r##"
+/// Moves, bends and masks a layer in the whole picture and in its small stand-in, without a window.
+const SMALL: &str = r##"
 import gui
 from handles import Handles, Pose
 from images import Image
@@ -126,6 +137,12 @@ def is_alike(
     return most <= 8 and abs(x1 - x0) < near and abs(y1 - y0) < near
 
 
+def apart(old: tuple[f64, f64, f64, f64], new: tuple[f64, f64, f64, f64]) -> f64:
+    """How far the ends of two lines are apart at most."""
+    first = max(abs(new[0] - old[0]), abs(new[1] - old[1]))
+    return max(first, abs(new[2] - old[2]), abs(new[3] - old[3]))
+
+
 def main() -> Raises[None, RuntimeError | ValueError]:
     editor = Editor.from_image(Image.new("RGB", (2400, 1600), "#203040"))
     soft = Selection.ellipse(editor.size, (600, 400, 1400, 1000)).feather(40.0)
@@ -137,8 +154,18 @@ def main() -> Raises[None, RuntimeError | ValueError]:
             handles = found.copy()
             handles.pose = Pose(150.0, -80.0, 20.0, 30.0, 90.0, -40.0)
             print("alike", is_alike(editor, handles, 0.05))
+            # One corner alone, by where it lies in the picture: the others stay.
+            before = handles.lines()
+            print("pulled", handles.pull_corner(1, (1700.0, 500.0)))
+            after = handles.lines()
+            print("stays", apart(before[2], after[2]) < 1e-6, apart(before[3], after[3]) < 1e-6)
+            x, y, _, _ = after[1]
+            print("goes", round(x, 6), round(y, 6))
+            print("dented", handles.pull_corner(1, (1000.0, 750.0)))
+            # Rounded faint edges no longer even out: one side of the ellipse is larger now.
+            print("bent", is_alike(editor, handles, 0.1))
             editor.select(Selection.ellipse(editor.size, (300, 300, 1000, 900)).feather(40.0))
-            print("selected", is_alike(editor, handles, 0.05))
+            print("selected", is_alike(editor, handles, 0.1))
             editor.add_mask()
             editor.select(None)
             # The faint half of a soft mask on a soft edge rounds otherwise, unpulled too.
@@ -149,16 +176,22 @@ def main() -> Raises[None, RuntimeError | ValueError]:
     editor.fill("#00000000")
     print("empty", Handles.around(editor) is None)
 "##;
+
+/// In the small stand-in for a large picture a layer goes where it goes in the whole one, masked or
+/// not, and so does what is selected of it. Numbers and handles agree about where that is.
+#[test]
+fn the_example_photo_editor_s_handles_are_alike_on_the_small_picture() -> io::Result<()> {
     // The handles use the filters of the layer again, so they need nearly all of the example.
     let mut files = EDITOR.to_vec();
     files.retain(|(name, _)| *name != "main.byn");
-    files.push(("main.byn", main));
+    files.push(("main.byn", SMALL));
     let directory = package("photo-small-handles", &files)?;
     let (built, program) = baryon_build(&directory)?;
     assert!(built.status.success(), "{}", stderr(&built));
     let output = Command::new(program).output()?;
     assert_eq!(String::from_utf8_lossy(&output.stderr), "");
     let step = "step 2 36";
+    let bent = "step 2 40"; // and four lines inside the frame
     assert_eq!(
         String::from_utf8_lossy(&output.stdout)
             .lines()
@@ -166,9 +199,15 @@ def main() -> Raises[None, RuntimeError | ValueError]:
         [
             step,
             "alike True",
-            step,
+            "pulled True",
+            "stays True True",
+            "goes 1700.0 500.0",
+            "dented False",
+            bent,
+            "bent True",
+            bent,
             "selected True",
-            step,
+            bent,
             "masked True",
             "empty True"
         ]

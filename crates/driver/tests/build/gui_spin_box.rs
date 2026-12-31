@@ -79,7 +79,9 @@ fn a_spin_box_is_typed_in_and_stepped() -> io::Result<()> {
     screen.act("key Tab key Up key Up key Up mousemove 194 22 click 1")?;
     screen.act("key BackSpace key BackSpace key BackSpace key minus key 1 key period key 5")?;
     screen.act("key BackSpace key BackSpace key BackSpace key 9 mousemove 100 100 click 3")?;
-    screen.act("mousemove 226 22 click 1 key Tab key 5 key 0 key 0 key Down key a key Escape")?;
+    screen.act(
+        "mousemove 226 22 click 1 key Tab key End key 5 key 0 key 0 key Down key a key Escape",
+    )?;
     let output = running.wait_with_output()?;
     assert!(output.status.success(), "{}", stderr(&output));
     assert_eq!(String::from_utf8_lossy(&output.stdout), USED);

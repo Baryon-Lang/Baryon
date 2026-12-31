@@ -150,16 +150,17 @@ Home and End choose a row as in a `list_box`.
 ### The keyboard
 
 Tab goes to the next control and Shift+Tab to the one before; a blue line shows which one has the
-keyboard. Space or Enter presses a button or turns a check box. The arrow keys move a slider by a
-hundredth of its range, Home and End to its ends. In a spin box, up and down go a step, and what is
-typed counts at once: a number outside the range as the nearest one inside, and a text that is no
-number, such as `-`, not at all. In a text field, the arrow keys, Home, End, Backspace and Delete do
-what they do elsewhere. Shift with a key that moves selects, as does pulling the mouse across the
-text, and Control with A selects all of it. Control with C, X and V copies, cuts and pastes, [also
-from and to other programs](window.md#the-clipboard); on a Mac, Command does. A paste becomes one
-line of at most 10,000 characters. In a list, the arrow keys, Home and End choose a row. They do so
-in a drop-down list too, and Space or Enter opens its rows and those of a menu; there the arrow keys
-go to a row, Space or Enter chooses it, and Escape closes the rows.
+keyboard. In a text field or a spin box they select what is there, so that typing replaces it. Space
+or Enter presses a button or turns a check box. The arrow keys move a slider by a hundredth of its
+range, Home and End to its ends. In a spin box, up and down go a step, and what is typed counts at
+once: a number outside the range as the nearest one inside, and a text that is no number, such as
+`-`, not at all. In a text field, the arrow keys, Home, End, Backspace and Delete do what they do
+elsewhere. Shift with a key that moves selects, as does pulling the mouse across the text, and
+Control with A selects all of it. Control with C, X and V copies, cuts and pastes, [also from and to
+other programs](window.md#the-clipboard); on a Mac, Command does. A paste becomes one line of at
+most 10,000 characters. In a list, the arrow keys, Home and End choose a row. They do so in a
+drop-down list too, and Space or Enter opens its rows and those of a menu; there the arrow keys go
+to a row, Space or Enter chooses it, and Escape closes the rows.
 
 ### Controls with the same label
 
@@ -249,7 +250,8 @@ of it 7 to 20 ms.
 Both show the folders and files in the program's own window until the person has chosen, as
 `tkinter.filedialog` does in one of its own, and give `None` after Cancel, Escape or closing the
 window. They start in `folder`, or where the program runs. `endings=[".png", ".jpg"]` leaves other
-files out. A name that exists already has to be confirmed.
+files out. A name that exists already has to be confirmed. `save_file` selects `name` up to its
+ending, so that a new one can be typed at once.
 
 ```python
 if ui.button("Open"):
@@ -388,14 +390,14 @@ is the window around it:
 | Kept | "Keep this" keeps what is selected by a name, also in files with layers. The menu then has it to select again, joined as Selects says, and to drop |
 | Edit: Crop to selection, Turn left, Turn right, Mirror, Upside down | Change the whole picture, every layer of it |
 | Squares | Two greys in turn, where the picture is clear. They are in the window alone: a file keeps those places clear, or white when its format has no room for that, as JPEG |
-| Edit: Scale, Canvas size | Ask for a width and a height, up to 100 million pixels. Scale brings all layers to that size, and one side follows the other unless "Keep its shape" is off. Canvas size leaves the layers as they are and adds clear room around them or cuts them off, with the picture at one of nine places. Enter agrees and Escape leaves |
+| Edit: Scale, Canvas size | Ask for a width and a height, up to 100 million pixels. Scale brings all layers to that size, and one side follows the other unless "Keep its shape" is off. Canvas size leaves the layers as they are and adds room around them or cuts them off, with the picture at one of nine places. The room is clear, or gets a colour as a layer of its own, "Rim", such as a white frame. Enter agrees and Escape leaves |
 | Edit: Straighten | Shows the picture alone. A line drawn along the horizon, or along a wall, sets the angle that makes it level or upright, and a frame shows what is left. The angle can be typed too. "Cut off the corners" keeps only what is full to the corners |
 | Layer: New, Copy, Delete, Raise, Lower | Put a clear layer or a copy above the chosen one, take that one out, and swap it with the one above or below it |
 | Layers, Name | At the right of the window, the highest layer first, each with a small picture of itself and of its mask. A click chooses one, and the box before it hides or shows it. Pull a row to put the layer elsewhere, further right to put it into a group. Name is what the chosen one is called |
 | Layer: Add mask, Apply mask, Delete mask, Select by mask | Hide what is not selected of the layer without losing it; clear what the mask hides, or show all of it again; select what the mask shows |
 | Layer: Mask by brightness | A mask that shows the bright parts of the layer and hides the dark ones, as for two exposures of one place |
 | Layer: Merge down, Flatten | Lay the chosen layer on the one below for good, or make one layer of all |
-| Layer: Scale and turn | Shows a frame with handles round the layer, or round what is selected of it. Pull a corner or a side to scale, inside to move and outside to turn; Shift gives a corner any shape, and a turn steps of 15 degrees. The panel takes numbers, a slant and mirroring too, until Keep or Drop |
+| Layer: Scale and turn | Shows a frame with handles round the layer, or round what is selected of it. Pull a corner or a side to scale, inside to move and outside to turn; Shift gives a corner any shape, and a turn steps of 15 degrees. With Control a corner goes anywhere alone, which straightens a wall photographed from below or from the side, and four lines in the frame show what is upright and level. The panel takes numbers, a slant and mirroring too, until Keep or Drop |
 | Mask, or a click on the second small picture, for a layer that has a mask | While it is ticked, the brush, Fill, Clear and the filters change the mask: white shows the layer and black hides it |
 | Filter | 61 filters for the chosen layer: Levels, Curves, Brightness and contrast, Hue and saturation, Colour balance, Blur, Sharpen, Remove specks, Negative, Grey, Edges, Tiles, White balance, Warmth, Old photograph, Reduce noise, Smooth surfaces, Motion blur, Lens blur, Grain, Fine detail, Clear or solid, which leaves no half clear pixels, Ripples, Whirl and pinch, Lens, Ball, Relief, Newsprint, Mosaic, Wind, whose trails go to the left below 0, and Page curl. Negative and Grey act at once; the others show their settings |
 | A filter's settings | Take the place of the tools. The picture follows them until Keep, or Enter, makes them a step, or Drop, or Escape, puts the layer back. "Show it on the picture" shows the layer as it was. Levels and Curves, for all colours or one, show how many pixels are dark and light, and Auto sets the levels from that. After Pick: Black, Grey or White, a click in the picture makes what is there black, white or without colour, by the levels of red, green and blue; White balance does so for a grey by the light of each colour, as if the lamp had been another. What counts is the mean of 5 by 5 pixels, and a line says why when a place cannot be that. A press on the curve sets a point, dragging pulls it, and a point pulled past the next one goes. In a picture above 1.5 million pixels the filter works on what the window shows, as small as it is shown, until the mouse lets go: a colour change of 24 million pixels then answers in less than a thirtieth of a second instead of up to half a second. Smooth surfaces, Motion blur and Lens blur take up to 13 seconds for that many, so the whole waits for Keep and only the small picture follows. "Split view" has the picture without the filter at the left of a line, which the mouse pulls, and with it at the right. The menu Settings keeps the settings of the filter under a name, for any picture: they are in `baryon/photo_editor/filters.json` in the folder that `XDG_CONFIG_HOME` names, or in `~/.config` |

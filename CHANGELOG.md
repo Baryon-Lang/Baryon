@@ -36,8 +36,25 @@ each may carry new features as well as fixes.
   million points takes 9 ms on one core where it took 13, and 4 on four where it took 6.5, and a
   black body at a million wavelengths 18 and 10 where it took 23 and 10.6
   ([reference](docs/reference/astrobaryon-modeling.md#cost), roadmap 4.2.14.23).
+- **Effects of a small layer in a large photograph**, with the same result: `Editor.change_effects`
+  puts together only the part around the layer that they reach: 0.09 s where it took 1.05 for a
+  shadow of a stroke in 12 million pixels (roadmap 4.8.216). In the example photo editor a new
+  shadow, glow or outline is as wide as suits the size of the picture.
+- **Saving a photograph with adjustments or more layers** as JPEG, PNG and other flat files, and
+  `Editor.picture`: when the lowest layer is solid all over, the layers are not put together again.
+  `picture` takes 12 ms where it took 95 for 12 million pixels and an adjustment, and in the example
+  photo editor saving a black and white JPEG takes 0.5 s where it took 1.8 (roadmap 4.8.213).
 
 ### Added
+- **A wall photographed from below or from the side is straightened** in the example photo editor:
+  in Scale and turn, a pull with Control takes one corner anywhere, and lines in the frame show what
+  is upright ([the window](docs/reference/gui.md#the-example-photo-editor), roadmap 4.8.210).
+- **`Editor.crop(box, rim="white")`** gives the room it adds a colour, in a layer of its own below
+  the others, as one step: a frame around a photograph. Canvas size of the example photo editor
+  asks for it ([reference](docs/reference/image-editing.md#the-whole-picture), roadmap 4.8.214).
+- **What is typed takes the place of the old text** in the controls of
+  [`gui`](docs/reference/gui.md#the-keyboard): Tab selects all of a text field or a spin box, and
+  `gui.save_file` selects the name up to its ending (roadmap 4.8.211).
 - **Texts stay texts when they are scaled**: `resize` and `transform_layer` of an `Editor` write a
   text [anew in its new size](docs/reference/image-editing.md#a-text-that-is-scaled) when it keeps
   its shape, with sharp letters and words that can still be changed. Until now it became pixels

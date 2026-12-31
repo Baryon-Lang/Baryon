@@ -117,7 +117,8 @@ def _choose(
     chosen = -1
     result: str | None = None
     previews = _Previews.first(rows if has_previews else [], folders)
-    ui.focus_field("Name")
+    dot = name.rfind(".")
+    ui.focus_field("Name", 0, dot if dot > 0 else len(name))  # a new name keeps the ending
     while ui.frame():
         scale = ui.view.scale
         leave = False
