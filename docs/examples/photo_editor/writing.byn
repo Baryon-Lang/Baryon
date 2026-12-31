@@ -157,7 +157,8 @@ class Writing(Struct):
         if said is None:
             return (0, 0, 0, 0)
         part = (0, 0, 0, 0)
-        if words != self.text or was != self._chosen() or is_recolored:
+        is_moved = self._stand(ui, editor, said)
+        if is_moved or words != self.text or was != self._chosen() or is_recolored:
             said.retype(self.text)
             said.align = self.align.copy()
             said.letter_spacing, said.spacing = self.apart, self.lines_apart
@@ -253,6 +254,38 @@ class Writing(Struct):
                 self.said = f"This font has no {kind} letters here."
             case font:
                 self.font = font.copy()
+
+    def _stand(
+        self: InOut[Self], ui: InOut[gui.Ui], editor: Editor, said: InOut[Text]
+    ) -> Raises[bool, ValueError]:
+        """Shows which path of the picture the text stands on, once there is one, and how far along
+        it starts. Gives whether a person changed that."""
+        if len(editor.paths) == 0 and said.path is None:
+            return False
+        names = ["No path", "Its path"] if said.path is not None else ["No path"]
+        kept = len(names) - 1
+        for name in editor.paths.keys():
+            names.append(name.copy())
+        row = ui.drop_down("On", names, kept, 160.0 * ui.view.scale, key="On a path")
+        start = said.path_start
+        if said.path is not None:
+            start = ui.spin_box("Start", start, -100000.0, 100000.0)
+        if row == kept and start == said.path_start:
+            return False
+        said.path_start = start
+        if row == 0:
+            said.path = None
+        elif row > kept:
+            for k, path in enumerate(editor.paths.values()):
+                if k == row - kept - 1:
+                    # The path stays where it is, and the text goes there.
+                    back = (1.0, 0.0, -float(said.at[0]), 0.0, 1.0, -float(said.at[1]))
+                    said.path = path.transform(back)
+                    said.box = (0, 0)
+                    if said.align == "justify":
+                        said.align = "left"
+                        self.align = "left"
+        return True
 
     def _point(self: InOut[Self], ui: gui.Ui, said: Text) -> None:
         """Finds what shows in the picture: the sides of the text's box, and where the cursor

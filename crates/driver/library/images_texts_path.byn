@@ -1,0 +1,83 @@
+"""Internal file of the image library (roadmap 4.8.237): the letters of a `Text` that stands on a
+path. A program cannot import this file; `images_texts` says which letters stand how far along.
+
+Where a letter stands and how it is turned is as `images_fonts_along` says, whose source is SVG 2.
+What is below a line is measured at a right angle to the path, so a second line lies beside the
+first one all the way.
+"""
+
+from math import hypot
+
+from images import Image
+from images.paths import Path
+from images_texts_lines import signs_in, whole
+from images_texts_parts import Looks
+
+
+def way_of(path: Path, at: tuple[int, int]) -> Raises[Path, ValueError]:
+    """`path`, which is counted from `at`, where it lies in the picture."""
+    return path.transform((1.0, 0.0, float(at[0]), 0.0, 1.0, float(at[1])))
+
+
+def across(
+    way: Path, along: list[f64], top: f64, bottom: f64
+) -> Raises[list[tuple[f64, f64, f64, f64]], ValueError]:
+    """The straight lines at a right angle to `way`, each so many pixels `along` it, from `top` to
+    `bottom` pixels below it: the two ends of each."""
+    found: list[tuple[f64, f64, f64, f64]] = []
+    for x, y, right, down in way.places(along):
+        found.append((
+            x - top * down, y + top * right, x - bottom * down, y + bottom * right,
+        ))
+    return found
+
+
+def add_letters(
+    found: InOut[Path], way: Path, looks: Looks, start: int, letters: list[str],
+    places: list[f64], down: f64, part: tuple[int, int],
+) -> Raises[None, OSError | ValueError]:
+    """Adds to `found` the outlines of the `letters` of a line from the first of `part` up to the
+    other, which have one look. The line begins with letter `start` of the text, `places` says how
+    far along `way` each letter begins, and the line lies `down` pixels below it."""
+    look = looks.at(start + part[0])
+    said: list[str] = []
+    ends: list[f64] = []  # where each sign begins, its middle, and where it ends
+    for sign in signs_in(letters):
+        first, last = max(sign[0], part[0]), min(sign[1], part[1])
+        if first < last and letters[first] != " ":
+            said.append("".join(letters[first:last]))
+            wide = looks.fonts[look].getlength(said[-1])
+            ends.extend([places[first], places[first] + 0.5 * wide, places[first] + wide])
+    stands = way.places(ends)
+    for k in range(len(said)):
+        begin, middle, end = stands[3 * k], stands[3 * k + 1], stands[3 * k + 2]
+        # A letter is turned as the straight line from its begin to its end.
+        right, lower = end[0] - begin[0], end[1] - begin[1]
+        far = hypot(right, lower)
+        if far <= 1e-6:
+            right, lower, far = middle[2], middle[3], 1.0
+        right, lower = right / far, lower / far
+        half = 0.5 * (ends[3 * k + 2] - ends[3 * k])
+        found.append(looks.fonts[look].path(said[k]).transform((
+            right, -lower, middle[0] - half * right - down * lower,
+            lower, right, middle[1] - half * lower + down * right,
+        )))
+
+
+def cover_of(
+    path: Path, size: tuple[int, int]
+) -> Raises[tuple[Image, tuple[int, int, int, int]], ValueError]:
+    """How much of each pixel is inside `path`, as a grey picture, and which part of a picture of
+    `size` that is. Four zeros when nothing of it is there."""
+    nothing = (0, 0, 0, 0)
+    if len(path.curves) == 0:
+        return Image.new("L", (1, 1)), nothing
+    left, top, right, bottom = path.bounds()
+    box = (
+        max(whole(left) - 1, 0), max(whole(top) - 1, 0),
+        min(whole(right) + 2, size[0]), min(whole(bottom) + 2, size[1]),
+    )
+    if box[0] >= box[2] or box[1] >= box[3]:
+        return Image.new("L", (1, 1)), nothing
+    moved = path.transform((1.0, 0.0, -float(box[0]), 0.0, 1.0, -float(box[1])))
+    return moved.to_selection((box[2] - box[0], box[3] - box[1])).to_image(), box
