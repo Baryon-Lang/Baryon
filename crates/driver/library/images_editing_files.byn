@@ -72,7 +72,8 @@ def write(
             if len(guides.columns) + len(guides.rows) > 0:
                 more.append((GUIDES, guides_resource(guides, size)))
             photoshop_file(
-                whole, size[0], size[1], is_large, channels, paths, data, more
+                whole, size[0], size[1], is_large, channels, paths, data, more,
+                colors.linked if notes else None,
             ).tofile(path)
         return
     keeps_clear = _keeps_clear(name)

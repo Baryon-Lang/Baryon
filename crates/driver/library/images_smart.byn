@@ -1,0 +1,36 @@
+"""Internal file of the image library (roadmap 4.8.231): what says that a layer was made from a placed
+picture, a smart object of Photoshop's, for `images_layered`. A program cannot import this file;
+`images.layers` re-exports `SmartObject`.
+"""
+
+from math import isfinite
+
+
+class SmartObject(Struct):
+    """That a layer shows a picture which was placed in a Photoshop file whole, and can be laid anew
+    there from all its pixels. The layer has its own pixels as well, and those are what shows.
+
+    `open_layers` makes one, and `save_layers` writes it again with the picture itself, which is in
+    `linked` of what was opened, since many layers can show one."""
+
+    name: str  # by which the file finds the picture
+    blocks: Array[u8, 1]  # what the file says of the layer, as `psd_smart` has it
+    placed: tuple[f64, f64, f64, f64, f64, f64]  # what was done to the layer since the file was
+    # opened: a, b, c, d, e and f, which put the point x, y at a*x + c*y + e, b*x + d*y + f
+
+
+def smart_moved(
+    smart: SmartObject, by: tuple[f64, f64, f64, f64, f64, f64]
+) -> SmartObject | None:
+    """`smart` after the points of its layer went where `by` puts them, six numbers as `placed` has
+    them, or `None` when they leave no picture."""
+    a, b, c, d, e, f = by
+    p, q, r, s, t, u = smart.placed
+    made = (
+        a * p + c * q, b * p + d * q, a * r + c * s, b * r + d * s, a * t + c * u + e,
+        b * t + d * u + f,
+    )
+    size = made[0] * made[3] - made[1] * made[2]
+    if not (isfinite(size) and isfinite(made[4]) and isfinite(made[5])) or abs(size) < 1e-12:
+        return None
+    return SmartObject(smart.name.copy(), smart.blocks.copy(), made)

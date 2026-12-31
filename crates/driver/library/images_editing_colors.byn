@@ -1,6 +1,6 @@
 """Internal file of `images.editing` (roadmap 4.8.90): what the file of a picture says beside its
 samples, which is what they mean as colours, the notes of a camera, the caption, the size in print
-and the data of plug-ins, and what a screen shows of them. A program cannot import it.
+the data of plug-ins and the pictures of smart objects, and what a screen shows of them. A program cannot import it.
 """
 
 from images import Image
@@ -18,6 +18,7 @@ class Colors(Struct):
     caption: Caption  # what is written about it
     dpi: tuple[f64, f64] | None  # how many pixels are an inch in print, across and down
     attached: Array[u8, 1]  # what plug-ins of GIMP left with it, as `xcf_kept` has it
+    linked: Array[u8, 1]  # the pictures of its smart objects, as `psd_smart` has them
     _screen: Converter | None  # from that to sRGB, when it is another
 
     def of(profile: Profile | None) -> Colors:
@@ -28,10 +29,12 @@ class Colors(Struct):
                 if not given.is_srgb:
                     screen = given.converter(Profile.srgb())
                 return Colors(
-                    given.copy(), None, Caption(), None, Array.zeros(0, u8), screen
+                    given.copy(), None, Caption(), None, Array.zeros(0, u8), Array.zeros(0, u8),
+                    screen,
                 )
             case None:
-                return Colors(None, None, Caption(), None, Array.zeros(0, u8), None)
+                nothing: Array[u8, 1] = Array.zeros(0, u8)
+                return Colors(None, None, Caption(), None, nothing, nothing.copy(), None)
 
     def to_screen(self, image: Image) -> Raises[Image, ValueError]:
         """`image`, one with the samples of this picture such as `pixels()` or a cutout's, in sRGB:

@@ -74,6 +74,7 @@ from images_modes import mode_name
 from images_notes_layers import attached_notes, resources_of
 from images_print_files import PRINT, check_dpi, exif_with_dpi, print_resource
 from images_psd import PhotoshopPicture, photoshop_picture
+from images_smart import SmartObject as SmartObject
 from images_texts import Text as Text
 from images_tiles import Pattern as Pattern
 from images_xcf import GimpPicture, gimp_picture, no_filters
@@ -194,13 +195,16 @@ class LayeredImage(Struct):
     size: tuple[int, int]  # the width and the height
     mode: str  # that of an image which holds the picture without loss, `"LA"` for a grey one
     left_out: list[str]  # what the file also holds and the layers do not, in words
+    linked: Array[u8, 1]  # the pictures that smart objects of a Photoshop file show, for
+    # `save_layers`
 
     def _of_gimp(found: Owned[GimpPicture]) -> LayeredImage:
         """What was read of an XCF file."""
         size = (found.width, found.height)
         mode, left_out = found.mode.copy(), found.left_out.copy()
         return LayeredImage(
-            found.layers, found.channels, found.paths, found.guides, size, mode, left_out
+            found.layers, found.channels, found.paths, found.guides, size, mode, left_out,
+            Array.zeros(0, u8),
         )
 
 
@@ -240,7 +244,8 @@ def _from_photoshop(found: Owned[PhotoshopPicture]) -> LayeredImage:
     size = (found.width, found.height)
     mode, left_out = found.mode.copy(), found.left_out.copy()
     return LayeredImage(
-        found.layers, found.channels, found.paths, found.guides, size, mode, left_out
+        found.layers, found.channels, found.paths, found.guides, size, mode, left_out,
+        found.linked,
     )
 
 
@@ -249,7 +254,7 @@ def save_layers(
     channels: dict[str, Selection] | None = None, paths: dict[str, Path] | None = None,
     icc_profile: Array[u8, 1] | None = None, guides: Guides | None = None,
     exif: Array[u8, 1] | None = None, xmp: Array[u8, 1] | None = None,
-    dpi: tuple[f64, f64] | None = None,
+    dpi: tuple[f64, f64] | None = None, linked: Array[u8, 1] | None = None,
 ) -> Raises[None, OSError | ValueError]:
     """Saves `layers`, the lowest first, as an XCF file that GIMP 2.10 and later open, with `size`,
     the width and height of the picture. The file has colours when a layer has, and the depth of the
@@ -259,7 +264,8 @@ def save_layers(
     profile that the samples have, `Profile.data` of `images.profiles`, `exif` the notes of a
     camera, `Exif.data` of `images.exif`, and `xmp` a caption, `Caption.to_xmp()` of
     `images.captions`: they go in as they are, the place too. `dpi` says how many pixels are an
-    inch in print, across and down. A file at `path` is replaced. The `layers` of an `Editor` do as
+    inch in print, across and down, and `linked`, for a Photoshop file, holds the pictures that
+    smart objects show, `linked` of what was opened. A file at `path` is replaced. The `layers` of an `Editor` do as
     well, and are copied when some lie in groups.
 
     Filters that stay on a layer of an `Editor` go along when GIMP 3 knows them, as
@@ -286,15 +292,16 @@ def save_layers(
     """
     if is_listed(layers):
         whole = copied_in_groups(layers)
-        _write(path, whole, size, channels, paths, icc_profile, guides, exif, xmp, dpi)
+        _write(path, whole, size, channels, paths, icc_profile, guides, exif, xmp, dpi, linked)
     else:
-        _write(path, layers, size, channels, paths, icc_profile, guides, exif, xmp, dpi)
+        _write(path, layers, size, channels, paths, icc_profile, guides, exif, xmp, dpi, linked)
 
 
 def _write(
     path: str, layers: list[Layer], size: tuple[int, int], channels: dict[str, Selection] | None,
     paths: dict[str, Path] | None, icc_profile: Array[u8, 1] | None, guides: Guides | None,
     exif: Array[u8, 1] | None, xmp: Array[u8, 1] | None, dpi: tuple[f64, f64] | None,
+    linked: Array[u8, 1] | None,
 ) -> Raises[None, OSError | ValueError]:
     """What `save_layers` does, for layers that groups hold."""
     name = path.lower()
@@ -312,7 +319,8 @@ def _write(
         if guides is not None:
             resources.append((GUIDES, guides_resource(guides, size)))
         photoshop_file(
-            layers, size[0], size[1], is_large, channels, paths, icc_profile, resources
+            layers, size[0], size[1], is_large, channels, paths, icc_profile, resources,
+            linked,
         ).tofile(path)
         return
     more = attached_notes(notes, xmp)

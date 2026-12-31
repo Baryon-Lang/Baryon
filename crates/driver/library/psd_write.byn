@@ -40,6 +40,7 @@ from psd_out import (
 )
 from psd_patterns_out import put_reference, put_tiles
 from psd_read import GROUP_END, LAST_PATH, NAMES, OPEN_GROUP, PATHS, PROFILE, WIDE_NAMES
+from psd_smart import placed_in, put_linked, put_smart
 
 VERSION: Final = 1057  # the resource that says that the flat picture is there
 MOST_BYTES: Final = 2147483647  # how long a `.psd` file can be
@@ -58,11 +59,13 @@ def photoshop_file(
     layers: list[Layer], width: int, height: int, is_large: bool,
     channels: dict[str, Selection] | None = None, paths: dict[str, Path] | None = None,
     profile: Array[u8, 1] | None = None, resources: list[tuple[int, Array[u8, 1]]] = [],
+    linked: Array[u8, 1] | None = None,
 ) -> Raises[Array[u8, 1], ValueError]:
     """The bytes of a `.psd` file, or a `.psb` one when it `is_large`, with `layers`, the lowest
     first, in a picture `width` by `height`, the saved `channels` and the `paths` by their names. It
     has colours if a layer has, and the depth of the deepest layer. The colour `profile` is kept as
-    it is, and so are the `resources`, each under its number.
+    it is, and so are the `resources`, each under its number. `linked` holds the pictures of smart
+    objects, as `psd_smart` has them; a layer whose picture is not there is written without it.
 
     # Errors
 
@@ -81,9 +84,12 @@ def photoshop_file(
             pass
         case others:
             return photoshop_file(
-                others, width, height, is_large, channels, paths, profile, resources
+                others, width, height, is_large, channels, paths, profile, resources,
+                linked,
             )
-    out = Out(Array.zeros(65536, u8), 0, 8, 1, is_large)
+    out = Out(Array.zeros(65536, u8), 0, 8, 1, is_large, [])
+    if linked is not None:
+        out.placed = placed_in(layers, linked)
     _find_kind(layers, out)
     flat = layered_in_numbers(
         layers, width, height, mode_name(out.depth, out.colors + 1), out.depth != 32
@@ -114,7 +120,7 @@ def photoshop_file(
     put(out, kind, 2)
     put(out, 0, 4)
     _put_resources(out, channels, paths, profile, resources, (width, height))
-    _put_layers(out, layers, width, height, has_alpha)
+    _put_layers(out, layers, width, height, has_alpha, linked)
     put_flat(out, planes)
     if not is_large and out.length > MOST_BYTES:
         raise ValueError("the file would be longer than a .psd file can be: save a .psb file")
@@ -239,7 +245,8 @@ def _put_path(
 
 
 def _put_layers(
-    out: InOut[Out], layers: list[Layer], width: int, height: int, has_alpha: bool
+    out: InOut[Out], layers: list[Layer], width: int, height: int, has_alpha: bool,
+    linked: Array[u8, 1] | None,
 ) -> Raises[None, ValueError]:
     """Writes the part of the file with the layers. Those of more than 8 bits a sample go into a
     block of their own at its end, as Photoshop has them."""
@@ -253,7 +260,7 @@ def _put_layers(
         inside = begin(out, wide)
     count_at = begin(out, 2)
     # The settings of every layer come first, and then the samples of every layer.
-    samples = Out(Array.zeros(65536, u8), 0, out.depth, out.colors, out.is_large)
+    samples = Out(Array.zeros(65536, u8), 0, out.depth, out.colors, out.is_large, [])
     count = _put_all(out, samples, layers, (width, height))
     if count > 32767:
         raise ValueError("a Photoshop file has room for 32767 layers")
@@ -263,6 +270,8 @@ def _put_layers(
     if out.depth == 8:
         put(out, 0, 4)
     put_tiles(out, layers)
+    if linked is not None:
+        put_linked(out, linked)
     end(out, whole, wide, 2)
 
 
@@ -418,6 +427,7 @@ def _put_layer(
         put(out, int(look.fill * 255.0 + 0.5) << 24, 4)
     put_knockout(out, look)
     put_locks(out, look, layer)
+    put_smart(out, layer)
     if look.alpha_fills:
         put_letters(out, "8BIMtsly")
         put(out, 4, 4)

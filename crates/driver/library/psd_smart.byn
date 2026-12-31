@@ -1,0 +1,252 @@
+"""Internal file of the image library (roadmap 4.8.231): the smart objects of a `.psd` or `.psb` file,
+given back as they came. A program cannot import this file.
+
+A layer that shows a placed picture has one or two blocks that say so: `PlLd`, and `SoLd` or, for a
+picture that stays in a file of its own, `SoLE`. Each has the id of the picture, and the places of
+its four corners as eight 64-bit floats. The pictures are in blocks at the end of the layers, `lnk2`
+or its like, each with its length in eight bytes, four letters, a version and its id. Adobe's
+"Photoshop File Formats Specification" names these blocks; where in them the ids and the corners
+lie was read off files that Photoshop saved.
+
+Nothing else in them is understood here, so nothing else is changed. `linked` holds the blocks of
+pictures one after another: the name of each, its length in eight bytes, and its bytes.
+"""
+
+from images_layered import Layer
+from images_smart import SmartObject
+from psd_descriptors import put_double
+from psd_out import Out, begin, end, put_bytes, put_letters
+from psd_parts import bad_psd, letters, number
+from psd_read import Part, Psd, PsdLayer, find
+
+NAME: Final = "IdntTEXT"  # what stands before the id in `SoLd` and `SoLE`
+CORNERS: Final = "TrnfVlLs"  # what stands before them in `SoLd`, and before their count
+BENT: Final = "nonAffineTransformVlLs"  # the same for those of a picture in perspective
+
+
+def smart_in(file: Psd, layer: PsdLayer) -> Raises[SmartObject | None, OSError]:
+    """What says that `layer` shows a placed picture, or `None` when it shows none, one that the
+    file does not have, or one with filters that stay on it, whose settings lie elsewhere in the
+    file.
+
+    # Errors
+
+    `OSError` when a block ends too soon."""
+    name = ""
+    parts: list[Part] = []
+    for key in ["PlLd", "SoLd", "SoLE"]:
+        i = find(layer.parts, key)
+        if i < 0:
+            continue
+        part = layer.parts[i].copy()
+        if key == "PlLd":
+            count = number(file.data, part.start + 8, 1)
+            name = letters(file.data, part.start + 9, count)
+        else:
+            stop = part.start + part.length
+            if _place_of(file.data, part.start, stop, "filterFX") >= 0:
+                return None
+            at = _place_of(file.data, part.start, stop, NAME)
+            if at >= 0 and name == "":
+                name = _wide_name(file.data, at + len(NAME), stop)
+        parts.append(part)
+    known = False
+    for block in file.linked:
+        for item in _items_of(file.data, block):
+            known = known or item.name == name
+    if not known or len(parts) == 0:
+        return None
+    return SmartObject(name, _joined(file.data, parts), (1.0, 0.0, 0.0, 1.0, 0.0, 0.0))
+
+
+def linked_in(file: Psd) -> Raises[Array[u8, 1], OSError]:
+    """The placed pictures of `file`, as `linked` has them."""
+    return _joined(file.data, file.linked)
+
+
+def placed_in(layers: list[Layer], linked: Array[u8, 1]) -> Raises[list[str], ValueError]:
+    """The ids of the pictures in `linked` that `layers`, or those in them, show.
+
+    # Errors
+
+    `ValueError` when `linked` is damaged."""
+    names: list[str] = []
+    try:
+        for block in _blocks_of(linked):
+            for item in _items_of(linked, block):
+                names.append(item.name.copy())
+    except OSError as error:
+        raise ValueError(error.strerror)
+    return _used_of(layers, names)
+
+
+def put_smart(out: InOut[Out], layer: Layer) -> Raises[None, ValueError]:
+    """Writes the blocks of a `layer` that shows one of the placed pictures of the file, with its
+    corners where they are now.
+
+    # Errors
+
+    `ValueError` when its blocks are damaged."""
+    match layer.smart:
+        case SmartObject() as smart:
+            if smart.name in out.placed:
+                try:
+                    _put_blocks(out, smart)
+                except OSError as error:
+                    raise ValueError(error.strerror)
+        case None:
+            pass
+
+
+def _put_blocks(out: InOut[Out], smart: SmartObject) -> Raises[None, OSError]:
+    """Writes the blocks of `smart`."""
+    for part in _blocks_of(smart.blocks):
+        put_letters(out, "8BIM" + part.name)
+        at = begin(out, 4)
+        start, stop = part.start, part.start + part.length
+        corners: list[int] = []
+        if part.name == "PlLd":
+            corners.append(start + 9 + number(smart.blocks, start + 8, 1) + 16)
+        else:
+            for words in [CORNERS, BENT]:
+                found = _place_of(smart.blocks, start, stop, words)
+                if found >= 0 and number(smart.blocks, found + len(words), 4) == 8:
+                    corners.append(found + len(words) + 4)
+        gap = 8 if part.name == "PlLd" else 12  # "doub" stands before each in a descriptor
+        for first in corners:
+            if first < start or first + 8 * gap > stop:
+                raise bad_psd("a placed picture ends too soon")
+            put_bytes(out, smart.blocks[start:first])
+            _put_corners(out, smart, first, gap)
+            start = first + 8 * gap
+        put_bytes(out, smart.blocks[start:stop])
+        end(out, at, 4, 4)
+
+
+def put_linked(out: InOut[Out], linked: Array[u8, 1]) -> Raises[None, ValueError]:
+    """Writes those pictures in `linked` whose ids are in `out.placed`.
+
+    # Errors
+
+    `ValueError` when `linked` is damaged."""
+    try:
+        _put_pictures(out, linked)
+    except OSError as error:
+        raise ValueError(error.strerror)
+
+
+def _put_pictures(out: InOut[Out], linked: Array[u8, 1]) -> Raises[None, OSError]:
+    """Writes those pictures."""
+    wide = 8 if out.is_large else 4
+    for block in _blocks_of(linked):
+        items = [item.copy() for item in _items_of(linked, block) if item.name in out.placed]
+        if len(items) == 0:
+            continue
+        # In a `.psb` file "8B64" says that the length has eight bytes, which `lnk2` needs not say.
+        mark = "8B64" if out.is_large and block.name != "lnk2" else "8BIM"
+        put_letters(out, mark + block.name)
+        at = begin(out, wide)
+        for item in items:
+            put_bytes(out, linked[item.start : item.start + item.length])
+        end(out, at, wide, 4)
+
+
+def _used_of(layers: list[Layer], names: list[str]) -> list[str]:
+    """Those of `names` whose pictures `layers`, or those in them, show."""
+    found: list[str] = []
+    for layer in layers:
+        match layer.smart:
+            case SmartObject() as smart:
+                if smart.name in names:
+                    found.append(smart.name.copy())
+            case None:
+                pass
+        found.extend(_used_of(layer.layers, names))
+    return found
+
+
+def _wide_name(data: Array[u8, 1], at: int, stop: int) -> Raises[str, OSError]:
+    """The id at `at`: how many letters it has, a zero at the end among them, and two bytes for
+    each."""
+    count = number(data, at, 4)
+    if at + 4 + 2 * count > stop:
+        raise bad_psd("a placed picture ends too soon")
+    name = ""
+    for k in range(count):
+        if data[at + 5 + 2 * k] != 0:
+            name += letters(data, at + 5 + 2 * k, 1)
+    return name
+
+
+def _joined(data: Array[u8, 1], parts: list[Part]) -> Array[u8, 1]:
+    """The blocks `parts` of `data` one after another, each with its name and its length before
+    it."""
+    size = 0
+    for part in parts:
+        size += 12 + part.length
+    made: Array[u8, 1] = Array.zeros(size, u8)
+    at = 0
+    for part in parts:
+        made[at : at + 4] = part.name.encode()
+        for k in range(8):
+            made[at + 4 + k] = u8((part.length >> (56 - 8 * k)) & 255)
+        made[at + 12 : at + 12 + part.length] = data[part.start : part.start + part.length]
+        at += 12 + part.length
+    return made
+
+
+def _blocks_of(joined: Array[u8, 1]) -> Raises[list[Part], OSError]:
+    """Where the blocks in `joined` lie."""
+    found: list[Part] = []
+    at = 0
+    while at < len(joined):
+        length = number(joined, at + 4, 8)
+        if length > len(joined) - at - 12:
+            raise bad_psd("a placed picture ends too soon")
+        found.append(Part(0, letters(joined, at, 4), at + 12, length))
+        at += 12 + length
+    return found
+
+
+def _items_of(linked: Array[u8, 1], block: Part) -> Raises[list[Part], OSError]:
+    """The pictures in `block`: the id of each, and where it lies with its length before it and what
+    fills it up to a multiple of four."""
+    found: list[Part] = []
+    at, stop = block.start, block.start + block.length
+    while at + 17 <= stop:
+        size = 8 + number(linked, at, 8)
+        if size > stop - at:
+            raise bad_psd("a placed picture ends too soon")
+        name = letters(linked, at + 17, number(linked, at + 16, 1))
+        size = min(size + (4 - size % 4) % 4, stop - at)
+        found.append(Part(0, name, at, size))
+        at += size
+    return found
+
+
+def _place_of(data: Array[u8, 1], start: int, stop: int, words: str) -> int:
+    """Where `words` lie first between `start` and `stop` of `data`, or -1."""
+    wanted = words.encode()
+    for at in range(start, stop - len(wanted) + 1):
+        if data[at] == wanted[0] and all(data[at + k] == wanted[k] for k in range(len(wanted))):
+            return at
+    return -1
+
+
+def _put_corners(out: InOut[Out], smart: SmartObject, first: int, gap: int) -> None:
+    """Writes the four corners that lie from `first` on in the blocks of `smart`, moved as the layer
+    was since. `gap` bytes lie from one number to the next, and what stands before each stays."""
+    a, b, c, d, e, f = smart.placed
+    for corner in range(4):
+        at = first + 2 * corner * gap
+        x = _double_at(smart.blocks, at + gap - 8)
+        y = _double_at(smart.blocks, at + 2 * gap - 8)
+        put_bytes(out, smart.blocks[at : at + gap - 8])
+        put_double(out, a * x + c * y + e)
+        put_bytes(out, smart.blocks[at + gap : at + 2 * gap - 8])
+        put_double(out, b * x + d * y + f)
+
+
+def _double_at(data: Array[u8, 1], at: int) -> f64:
+    """The 64-bit float at `at`, the highest byte first."""
+    return Array.frombuffer(data, f64, count=1, offset=at, byteorder=">")[0]

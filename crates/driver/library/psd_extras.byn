@@ -25,6 +25,7 @@ from psd_read import (
     PsdLayer,
     find,
 )
+from psd_smart import smart_in
 from xcf_paths import own_name
 
 CLEAR_COLOR: Final = 1047  # the resource with the place in a palette that is clear
@@ -199,11 +200,12 @@ def _left_out_of_layer(file: Psd, layer: PsdLayer) -> Raises[list[str], OSError]
     for name, what in [
         ("TySh", "the text, which is kept as pixels,"),
         ("tySh", "the text, which is kept as pixels,"),
-        ("SoLd", "the smart object, which is kept as pixels,"),
-        ("SoLE", "the smart object, which is kept as pixels,"),
     ]:
         if find(layer.parts, name) >= 0 and (name != "TySh" or layer.text is None):
             found.append(what.copy())
+    if find(layer.parts, "SoLd") >= 0 or find(layer.parts, "SoLE") >= 0:
+        if smart_in(file, layer) is None:
+            found.append("the smart object, which is kept as pixels,")
     is_shaped = has_outline(layer)
     if is_fill(layer):
         what = "the shape" if is_shaped else "the fill"

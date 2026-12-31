@@ -63,6 +63,7 @@ from psd_read import (
     is_psd,
     read_psd,
 )
+from psd_smart import linked_in, smart_in
 from psd_texts import read_texts
 from xcf_paths import own_name
 
@@ -83,6 +84,7 @@ class PhotoshopPicture(Struct):
     width: int
     height: int
     mode: str  # that of an image which holds the picture without loss
+    linked: Array[u8, 1]  # the pictures that some layers show, as `psd_smart` has them
 
 
 def photoshop_picture(
@@ -129,7 +131,8 @@ def photoshop_picture(
     mode = mode_name(max(file.depth, 8), 2 if colors == 1 and file.mode != INDEXED else 4)
     guides, _ = guides_in(file)
     return PhotoshopPicture(
-        layers, channels, paths_in(file), guides, left_out, file.width, file.height, mode
+        layers, channels, paths_in(file), guides, left_out, file.width, file.height, mode,
+        linked_in(file),
     )
 
 
@@ -164,6 +167,7 @@ def _stack(
             else:
                 made = Layer(_image(file, given, True), at=(given.left, given.top))
                 made.text = copied_text(given.text)
+                made.smart = smart_in(file, given)
         else:
             if len(waiting) == 1:
                 raise bad_psd(f"the group \"{given.name}\" has no end")
