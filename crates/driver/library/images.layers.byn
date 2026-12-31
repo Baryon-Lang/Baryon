@@ -44,6 +44,8 @@ from images.selections import Selection
 from images_adjustments import Adjustment as Adjustment
 from images_adjustments import AdjustmentKind as AdjustmentKind
 from images_adjustments import HueBand as HueBand
+from images_bevels import Bevel as Bevel
+from images_bevels import BevelStyle as BevelStyle
 from images_blend import Blend as Blend
 from images_blend import Composite as Composite
 from images_blend import usual_composite

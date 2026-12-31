@@ -7,6 +7,7 @@ lists in a block `lmfx` beside it. An effect that a person never touched has "pr
 the descriptor holds under which key was read off files.
 """
 
+from images_bevels import Bevel, BevelStyle
 from images_blend import Blend
 from images_colors import hsv_to_rgb
 from images_effects import (
@@ -21,6 +22,7 @@ from psd_read import Psd, PsdLayer, find
 
 _MOST_EFFECTS: Final = 100  # of one layer; Photoshop makes up to ten of a kind
 _ANGLE: Final = 1037  # the resource with where the light comes from for all layers
+_ALTITUDE: Final = 1049  # and the one with how high it stands
 WHOLE: Final = 4096.0  # what stands for 1 in the places and the smoothness of a gradient
 
 
@@ -50,12 +52,15 @@ def overlays_first(file: Psd, given: PsdLayer) -> Raises[bool, OSError]:
     return i >= 0 and number(file.data, given.parts[i].start, 1) != 0 and given.is_apart
 
 
-def _light_of(file: Psd) -> Raises[f64, OSError]:
-    """The angle that the layers share."""
+def _light_of(file: Psd) -> Raises[tuple[f64, f64], OSError]:
+    """The angle and the altitude of the light that the layers share."""
+    angle, altitude = 120.0, 30.0
     for item in file.resources:
         if item.kind == _ANGLE and item.length >= 4:
-            return f64(signed(file.data, item.start, 4))
-    return 120.0
+            angle = f64(signed(file.data, item.start, 4))
+        elif item.kind == _ALTITUDE and item.length >= 4:
+            altitude = f64(signed(file.data, item.start, 4))
+    return (angle, altitude)
 
 
 def _take_all(
@@ -76,10 +81,6 @@ def _take_all(
         kind = nodes[i].text.copy()
         if len(found) == _MOST_EFFECTS:
             raise bad_psd(f"a layer has more than {_MOST_EFFECTS} of them")
-        if kind == "ebbl":
-            if is_shown:
-                lost.append("the bevel or emboss, which changes how it looks,")
-            continue
         try:
             effect = _taken(nodes, i, kind, light, lost)
             if effect is not None:
@@ -127,7 +128,7 @@ def _words_of(kind: str) -> str:
         ("DrSh", "drop shadow"), ("OrGl", "outer glow"), ("FrFX", "stroke"),
         ("SoFi", "color overlay"), ("GrFl", "gradient overlay"),
         ("patternFill", "pattern overlay"), ("IrSh", "inner shadow"), ("IrGl", "inner glow"),
-        ("ChFX", "satin"),
+        ("ChFX", "satin"), ("ebbl", "bevel or emboss"),
     ]:
         if key == kind:
             return name.copy()
@@ -140,9 +141,12 @@ def _is_patterned(nodes: list[Node], at: int, kind: str) -> bool:
 
 
 def _taken(
-    nodes: list[Node], at: int, kind: str, light: f64, lost: InOut[list[str]]
+    nodes: list[Node], at: int, kind: str, light: tuple[f64, f64],
+    lost: InOut[list[str]],
 ) -> Raises[Effect | None, ValueError]:
     """The effect of `kind` at the node `at`, or nothing for one that cannot be read as it is."""
+    if kind == "ebbl":
+        return _bevel_of(nodes, at, light, lost)
     found = _mode_of(text_of(nodes, at, "Md"))
     if found is None:
         return None
@@ -153,7 +157,7 @@ def _taken(
     is_shown = value_of(nodes, at, "enab") != 0.0
     paint = color_of(nodes, child(nodes, at, "Clr"))
     distance = value_of(nodes, at, "Dstn")
-    angle = light if value_of(nodes, at, "uglg") != 0.0 else value_of(nodes, at, "lagl")
+    angle = light[0] if value_of(nodes, at, "uglg") != 0.0 else value_of(nodes, at, "lagl")
     if kind == "DrSh" or kind == "IrSh":
         made = Effect.drop_shadow(
             opacity=opacity, spread=spread, size=size, mode=mode, distance=distance, angle=angle,
@@ -221,6 +225,42 @@ def _taken(
     made.visible = is_shown
     if is_shown:
         _name_rest(nodes, at, kind, lost)
+    return made
+
+
+def _bevel_of(
+    nodes: list[Node], at: int, light: tuple[f64, f64], lost: InOut[list[str]]
+) -> Raises[Effect | None, ValueError]:
+    """The bevel at the node `at`, or nothing for one of a stroke or in a mode that is not here."""
+    names = ["InrB", "OtrB", "Embs", "PlEb"]  # in the order of `BevelStyle`
+    name = text_of(nodes, at, "bvlS")
+    bright, dark = _mode_of(text_of(nodes, at, "hglM")), _mode_of(text_of(nodes, at, "sdwM"))
+    lit = color_of(nodes, child(nodes, at, "hglC"))
+    unlit = color_of(nodes, child(nodes, at, "sdwC"))
+    if bright is None or dark is None or lit is None or unlit is None or name not in names:
+        return None
+    is_shared, technique = value_of(nodes, at, "uglg") != 0.0, text_of(nodes, at, "bvlT")
+    made = Effect.bevel(
+        size=value_of(nodes, at, "blur"),
+        angle=light[0] if is_shared else value_of(nodes, at, "lagl"),
+        opacity=value_of(nodes, at, "hglO", 75.0) / 100.0, mode=bright,
+        contour=contour_of(nodes, at, "TrnS"),
+    )
+    made.color = lit
+    made.edge = Bevel(
+        value_of(nodes, at, "srgR", 100.0) / 100.0,
+        light[1] if is_shared else value_of(nodes, at, "Lald"), value_of(nodes, at, "Sftn"),
+        unlit, value_of(nodes, at, "sdwO", 75.0) / 100.0, dark, BevelStyle(names.index(name)),
+        text_of(nodes, at, "bvlD") == "Out", technique == "PrBL" or technique == "Slmt",
+    )
+    made.visible = value_of(nodes, at, "enab") != 0.0
+    if made.visible:
+        if technique == "Slmt":
+            lost.append("the soft chisel of the bevel, which is read as the hard one,")
+        if value_of(nodes, at, "useShape") != 0.0:
+            lost.append("the contour across the bevel, which changes how it looks,")
+        if value_of(nodes, at, "useTexture") != 0.0:
+            lost.append("the texture of the bevel, which changes how it looks,")
     return made
 
 

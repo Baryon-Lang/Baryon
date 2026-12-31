@@ -10,6 +10,8 @@ measures.
 
 from math import ceil
 
+from images_bevel_covers import bevel_cover, side_of
+from images_bevels import Bevel, BevelStyle
 from images_blend import Blend
 from images_colors import linear
 from images_effect_covers import glow_cover, satin_cover, shadow_cover
@@ -56,7 +58,7 @@ def sheets_of(
     for effect in effects:
         if effect.visible:
             reach = max(reach, reach_of(effect))
-            wide = max(wide, int(ceil(effect.size)) + 2)
+            wide = max(wide, _blur_of(effect))
     # What lies further outside of the picture than an effect is wide cannot change it.
     left, top = max(box[0] - reach, -wide), max(box[1] - reach, -wide)
     right, bottom = min(box[2] + reach, size[0] + wide), min(box[3] + reach, size[1] + wide)
@@ -70,13 +72,15 @@ def sheets_of(
             made.sheets.append(_sheet(effects[i], shadow_cover(shape, at, region, effects[i]),
                                       True, as_light))
     # The higher ones go last, and the first of a kind is its highest.
-    for order in range(1, 10):
+    for order in range(1, 11):
         for i in range(len(effects) - 1, -1, -1):
             if not effects[i].visible:
                 continue
             if order == 6 and effects[i].kind == EffectKind.SATIN:
                 cover = satin_cover(shape, at, region, effects[i])
                 made.sheets.append(_sheet(effects[i], cover, False, as_light))
+            elif order == 10:
+                _add_bevel(made, effects[i], inside, as_light)
             elif order == 8 and effects[i].kind == EffectKind.INNER_SHADOW:
                 shade = shadow_cover(shape, at, region, effects[i])
                 made.sheets.append(_sheet(effects[i], shade, False, as_light))
@@ -90,7 +94,41 @@ def reach_of(effect: Effect) -> int:
     """From how many pixels away the shape of the layer can still change what `effect` shows."""
     if effect.kind in [EffectKind.DROP_SHADOW, EffectKind.INNER_SHADOW, EffectKind.SATIN]:
         return int(ceil(effect.distance + effect.size)) + 2
-    return int(ceil(effect.size)) + 2
+    return _blur_of(effect)
+
+
+def _blur_of(effect: Effect) -> int:
+    """How far the blurs of `effect` reach, or its line."""
+    match effect.edge:
+        case Bevel() as bevel:
+            return int(ceil(effect.size + bevel.soften)) + 4
+        case None:
+            return int(ceil(effect.size)) + 2
+
+
+def _add_bevel(
+    made: InOut[Sheets], effect: Effect, shape: Array[f32, 2], as_light: bool
+) -> None:
+    """Adds the lit and the dark side of `effect` if it is a bevel, on the layer and beside it as
+    far as its style has them. They lie over all other sheets."""
+    match effect.edge:
+        case Bevel() as bevel:
+            dark = effect.copy()
+            dark.color, dark.opacity = bevel.shadow, bevel.shadow_opacity
+            dark.mode = bevel.shadow_mode
+            shine = bevel_cover(shape, effect, bevel, bevel.is_down)
+            for is_outside in [False, True]:
+                if bevel.style == (BevelStyle.INNER if is_outside else BevelStyle.OUTER):
+                    continue
+                if is_outside and bevel.style == BevelStyle.PILLOW:
+                    # The edge of a pillow falls to both sides, as a seam does.
+                    shine = bevel_cover(shape, effect, bevel, not bevel.is_down)
+                for is_lit in [True, False]:
+                    cover = side_of(shine, is_lit)
+                    sheet = _sheet(effect if is_lit else dark, cover, is_outside, as_light)
+                    made.sheets.append(sheet)
+        case None:
+            pass
 
 
 def _knock_out(made: InOut[Sheets]) -> None:
@@ -111,9 +149,9 @@ def _add(
     made: InOut[Sheets], effect: Effect, order: int, shape: Array[f32, 2],
     place: tuple[Box, tuple[int, int]], as_light: bool,
 ) -> None:
-    """Adds the sheets of `effect`, which is no shadow and no satin, that come in this place of the
-    `order`, which starts above the drop shadows at 1. `place` is the box of what the layer covers
-    and its upper left corner, and `shape` what it covers in the region of `made`."""
+    """Adds the sheets of `effect`, which is no shadow, satin or bevel, that come in this place of
+    the `order`, which starts above the drop shadows at 1. `place` is the box of what the layer
+    covers and its upper left corner, and `shape` what it covers in the region of `made`."""
     kind = effect.kind
     if (kind == EffectKind.OUTER_GLOW and order == 1) or (
         kind == EffectKind.INNER_GLOW and order == 7
