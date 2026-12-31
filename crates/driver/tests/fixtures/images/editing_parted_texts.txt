@@ -10,7 +10,7 @@ on one baseline: True
 'Moon' ["'Moon' 40.0 None None"]
 '' []
 'New' []
-["'M' None red None"]
+["'oon' None black None"]
 the same letters: True
 red: [False, True]
 20.0 ["'Mo' 30.0 None None", "'sea' None #ff0000 None"]

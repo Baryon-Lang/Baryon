@@ -69,7 +69,8 @@ class Text(Struct):
         color: Owned[str | None] = None, font: Owned[str | None] = None,
     ) -> None:
         """Gives the letters from `start` up to `end`, counted from 0, a size, a colour or a font,
-        and leaves what is `None` as it is. `parts` has as few parts as that takes.
+        and leaves what is `None` as it is. What all letters get becomes the text's own, and `parts`
+        has as few parts as the rest takes.
 
         ```python
         def main() -> None:
@@ -81,8 +82,37 @@ class Text(Struct):
         """
         parts = copied_parts(self.parts)
         parts.append(TextPart(start, end, size, color, font))
+        if start <= 0 and end >= len(self.text):
+            self._take(parts)
         all, of = numbered(self._look(), parts, len(self.text))
         self.parts = parts_of(all, of)
+
+    def _take(self: InOut[Self], parts: InOut[list[TextPart]]) -> None:
+        """Makes what the last of `parts`, one of all letters, says that of the text, and lets
+        no part say otherwise."""
+        last = parts.pop()
+        for k in range(len(parts)):
+            if last.size is not None:
+                parts[k].size = None
+            if last.color is not None:
+                parts[k].color = None
+            if last.font is not None:
+                parts[k].font = None
+        match last.size:
+            case None:
+                pass
+            case size:
+                self.size = size
+        match last.color:
+            case None:
+                pass
+            case color:
+                self.color = color.copy()
+        match last.font:
+            case None:
+                pass
+            case font:
+                self.font = font.copy()
 
     def _look(self) -> Look:
         """That of the letters outside of `parts`."""

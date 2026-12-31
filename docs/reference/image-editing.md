@@ -960,7 +960,8 @@ file](image-layers.md#the-texts-of-a-photoshop-file) are texts here too.
 The `size`, `color` and `font` of a `Text` hold for all of it but the letters in its `parts`. Each
 `TextPart(start, end)` has a `size`, a `color` and a `font` for the letters from `start` up to
 `end`, counted from 0 with the line breaks, and `None` for what is as in the rest. `restyle` puts
-parts there, as few as it takes, and `retype` changes the words and lets the parts follow:
+parts there, as few as it takes, or changes the text's own look when all letters get it. `retype`
+changes the words and lets the parts follow:
 
 ```python
 from images import Image

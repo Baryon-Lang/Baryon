@@ -57,7 +57,8 @@ each may carry new features as well as fixes.
 - **Letters of one text in several fonts, sizes and colours**: `Text.parts` and `TextPart` of
   `images.editing`, `Text.restyle` for some of the letters, and `Text.retype`, which changes the
   words and lets the parts follow. Such texts of GIMP's and Photoshop's files stay texts, and GIMP
-  finds them in the `.xcf` files that are saved
+  finds them in the `.xcf` files that are saved. In the example photo editor size, font, colour, B
+  and I are for the letters that are selected
   ([reference](docs/reference/image-editing.md#letters-that-look-different), roadmap 4.8.236).
 - **Texts of Photoshop files** that can still be changed: `open_layers` and `Editor.open` read the
   words, font, size, colour, alignment and box of a text layer in a `.psd` or `.psb` file, which
