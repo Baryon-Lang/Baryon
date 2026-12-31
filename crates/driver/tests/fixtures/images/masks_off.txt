@@ -1,0 +1,19 @@
+stacks wrong: 0
+steps: 58 wrong: 0
+taken back, wrong: 0
+a new mask is on: True
+xcf Ground no mask
+xcf On off False, the same True
+xcf Off off True, the same True
+xcf Group off True, the same True
+xcf True []
+psd Ground no mask
+psd On off False, the same True
+psd Off off True, the same True
+psd Group off True, the same True
+psd True []
+psb Ground no mask
+psb On off False, the same True
+psb Off off True, the same True
+psb Group off True, the same True
+psb True []
