@@ -34,9 +34,10 @@
 //! # Cost
 //!
 //! Only innermost loops are versioned, so the code of each grows to twice its size at most, or
-//! three times for a loop over pixels; the checks hoisting before it can already have doubled it. A
-//! loop that allocates an array is left as it is: allocating costs far more than the
-//! multiplications.
+//! three times for a loop over pixels. Of a loop that the hoisting of checks before it has doubled,
+//! only the copy without checks grows: the other seldom runs, and its checks cost more than the
+//! multiplications (roadmap 2.68). A loop that allocates an array is left as it is: allocating
+//! costs far more than the multiplications.
 
 use crate::loops::{CountedLoop, Headers, counted_loops, for_each_target, writes};
 use crate::pixels::pixels;
@@ -50,13 +51,14 @@ use types::{Declared, Integer, Nominal, Primitive, Type, TypeKind};
 const DEEPEST_FIELD: usize = 2;
 
 /// Versions every innermost counted loop of `body` that names an `Array` it does not replace,
-/// as the module documentation describes. `declared` says what each struct declares.
+/// as the module documentation describes, but for those whose headers are in `done`. `declared`
+/// says what each struct declares.
 pub(crate) fn version_all<'db>(
     db: &'db dyn salsa::Database,
     body: &mut Body<'db>,
+    mut done: Vec<usize>,
     declared: &dyn Fn(&Nominal<'db>) -> Declared<'db>,
 ) {
-    let mut done = Vec::new();
     let mut pixels_done = Vec::new();
     loop {
         let mut headers = Headers::new(body);

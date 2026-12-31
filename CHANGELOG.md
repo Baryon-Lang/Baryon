@@ -502,6 +502,10 @@ each may carry new features as well as fixes.
   kept their dither ([#3714](https://github.com/Baryon-Lang/Baryon/issues/3714), roadmap 1.9.2271).
 
 ### Speed
+- **Programs with loops over arrays build faster**: a table that is grouped and joined in 1.9 s as a
+  release build, from 2.2, a fit with `scipy.linalg` in 1.7, from 2.05, and nine image filters in
+  7.1, from 7.6. Programs run as fast as before, except that a loop over the samples of pixels in a
+  stepped or turned array may take up to 7% longer (roadmap 2.68).
 - **Release builds of programs that use pictures** take less time. One that blurs, resizes and saves
   a photograph builds in 5.0 s where it took 6.2, and one with nine filters, cloning, resizing and
   saving in 7.5 s where it took 9.8. The results are the same, and the programs as fast (roadmap
