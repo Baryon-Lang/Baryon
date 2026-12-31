@@ -12,7 +12,7 @@ import gui
 import math
 import outlining
 import shaping
-from arranging import refusal
+from arranging import locks_on, refusal
 from brushes import Brushes
 from drawings import read_paths, write_path
 from images import Image
@@ -403,7 +403,7 @@ def _painted(
     right, bottom = 0, 0
     editor.settle()
     editor.lift_filters()
-    editor.begin()
+    editor.begin(locks_on(editor, editor.chosen).alpha)
     tips.begin_alone()
     for curve in path.curves:
         last = curve.nodes[0].point

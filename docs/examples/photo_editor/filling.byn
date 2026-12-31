@@ -9,9 +9,10 @@ is chosen gives the shape that colour or pattern, and it stays a shape.
 
 import gui
 import math
+from arranging import locks_on
 from images import Image
 from images.editing import Editor
-from images.fills import Gradient, Shape, Spread, fill
+from images.fills import Gradient, Shape, Spread, fill, tiled
 from images.selections import Selection
 from patterns import Patterns
 from shaping import fill_shape, is_on_shape
@@ -72,6 +73,8 @@ class Filling(Struct):
         pattern = self.patterns.chosen(editor)
         match pattern:
             case Image() as tile:
+                if locks_on(editor, editor.chosen).alpha and not editor.is_on_mask:
+                    return _fill_kept(editor, tiled(tile, editor.size), area)
                 editor.lift_filters()
                 return _with_filters(editor, editor.fill(tile, area))
             case None:
@@ -95,7 +98,10 @@ class Filling(Struct):
         laid = Gradient(stops, start, end, self.shape, self.spread).render(editor.size)
         match self.before:
             case Image() as before:
-                changed = editor.replace(fill(before, laid), same_step=not is_first)
+                made = fill(before, laid)
+                if locks_on(editor, editor.chosen).alpha and not editor.is_on_mask:
+                    made.putalpha(before.getchannel("A"))
+                changed = editor.replace(made, same_step=not is_first)
                 editor.name_step("Gradient")
                 return changed
             case None:
@@ -111,8 +117,24 @@ def fill_below(
 ) -> Raises[tuple[int, int, int, int], RuntimeError | ValueError]:
     """Lays `color` on `area`, or on what is selected, below the filters of the chosen layer, and
     gives the part of the picture that changed."""
+    if locks_on(editor, editor.chosen).alpha and not editor.is_on_mask:
+        return _fill_kept(editor, Image.new("RGBA", editor.size, color), area)
     editor.lift_filters()
     return _with_filters(editor, editor.fill(color, area))
+
+
+def _fill_kept(
+    editor: InOut[Editor], ink: Image, area: Selection | None
+) -> Raises[tuple[int, int, int, int], RuntimeError | ValueError]:
+    """The same with `ink`, a picture as large as this one, on a layer whose alpha is locked: it
+    colours only what is there."""
+    editor.lift_filters()
+    before = editor.pixels()
+    made = fill(before, ink, area)
+    made.putalpha(before.getchannel("A"))
+    changed = editor.replace(made)
+    editor.name_step("Fill")
+    return _with_filters(editor, changed)
 
 
 def _with_filters(

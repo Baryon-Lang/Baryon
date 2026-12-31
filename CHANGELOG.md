@@ -182,6 +182,10 @@ each may carry new features as well as fixes.
   that later ([reference](docs/reference/image-editing.md#shapes)). The shapes and fill layers of a
   Photoshop file open as such. In the example photo editor Path makes one, and a click of Fill gives
   it another colour (roadmap 4.8.229).
+- **Strokes that colour only what is there:** [`Editor.begin(keeps_alpha=True)`](docs/reference/image-editing.md#only-what-is-there)
+  leaves every pixel of the layer as solid as it is, with every brush and tool that retouches. The
+  example photo editor sets the locks and the colours of layers, and obeys the locks (roadmap
+  4.8.262).
 - **Palettes and brushes written as files:**
   [`save_palette` and `save_brush`](docs/reference/image-resources.md#save-a-brush) of
   `images.resources` write the `.gpl`, `.gbr` and `.gih` files that GIMP opens. In the example photo

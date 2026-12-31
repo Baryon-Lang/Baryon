@@ -18,7 +18,7 @@ takes some back. A program that changes pictures one way, without going back, ne
 | [`ink(color)`, `to_screen(image)`, `from_screen(image)`](#colours) | Between the colours of a screen and those of a photograph with a colour profile |
 | [`assign_profile(profile)`](#colours) | Another colour profile for the same samples |
 | [`Editor.from_layers(layers, size)`](#files) | An editor of [layers](image-layers.md) you have |
-| [`begin()`, `paint(start, end, brush, color)`](#a-first-edit) | A stroke of a [brush](image-brushes.md), a piece at a time, also [with a pen or a brush file](#a-pen-and-brushes-from-files) |
+| [`begin(keeps_alpha=False)`, `paint(start, end, brush, color)`](#a-first-edit) | A stroke of a [brush](image-brushes.md), a piece at a time, also [with a pen or a brush file](#a-pen-and-brushes-from-files) |
 | [`clone`, `heal`, `dodge`, `smudge`, `blur`, `sharpen`, `warp`](#retouching) | The same strokes, which change what is on the layer in place of laying a colour |
 | [`fill(color, area=None)`](#a-first-edit), [`fill(pattern, area=None)`](#a-part-of-the-picture) | One colour, or a pattern, over the layer, or over [an area of it](#a-part-of-the-picture) |
 | [`replace(image, same_step=False, at=None)`](#filters) | Another picture in place of the layer's: how a filter becomes a step, or takes the place of the last try |
@@ -97,6 +97,31 @@ Methods that change pixels give the part of the picture they changed, as its lef
 bottom, the last two left out, or `(0, 0, 0, 0)` for none. A window that draws only that part again
 stays quick on a large photograph: one touch of a brush on 24 million pixels takes less than 3
 thousandths of a second in a `--release` build.
+
+### Only what is there
+
+A stroke that begins with `editor.begin(keeps_alpha=True)` leaves every pixel of the layer as solid
+as it is, with `paint` and with all tools that [retouch](#retouching). So it gives a text or a cut-out
+other colours and never paints beside it, and a clear colour does nothing:
+
+```python
+from images import Image
+from images.brushes import Brush
+from images.editing import Editor
+
+
+def main() -> Raises[None, ValueError]:
+    editor = Editor.from_image(Image.new("RGB", (100, 40), "white"))
+    editor.begin()
+    editor.paint((20.0, 20.0), (80.0, 20.0), Brush(10.0), "navy")
+    editor.begin(keeps_alpha=True)
+    editor.paint((50.0, 0.0), (50.0, 40.0), Brush(10.0), "orange")
+    print(editor.flat[20, 50, :], editor.flat[5, 50, :])
+```
+
+```text
+[255 165   0] [255 255 255]
+```
 
 ### A pen, and brushes from files
 
@@ -538,7 +563,8 @@ window calls when the mouse button goes down. In a picture from a Photoshop file
 [`fill`](image-layers.md#a-layer), the opacity of the pixels alone, a
 [`gamma`](image-layers.md#the-gamma-of-a-layer), which its texts have, and in any picture a
 [`knockout`](image-layers.md#knockout), and the `locks` and the `tag` that [mark the
-layer](image-layers.md#locks-and-colour-tags) for a person. The editor obeys no lock itself.
+layer](image-layers.md#locks-and-colour-tags) for a person. The editor obeys no lock itself;
+for `locks.alpha` a stroke can [leave clear what is clear](#only-what-is-there).
 
 `merge_down()` lays the chosen layer on the one below for good, with its mask and its opacity. The
 layer that comes out has the name and the blend mode of the lower one. When that is `NORMAL` the

@@ -41,8 +41,9 @@ class Painter(Struct):
     _mask_base: Array[f32, 2]  # the same of the layer's mask, no rows when neither concerns it
     _stroke: Stroke  # what that stroke covers so far
     _reach: tuple[int, int, int, int]  # the part it covers: left, top, right and bottom
-    _has_base: bool  # whether `_base` is made: from a mask only once a tool needs it
     _last: tuple[f64, f64] | None  # where `smudge` came to, `None` before its first piece
+    _has_base: bool  # whether `_base` is made: from a mask only once a tool needs it
+    _keeps_alpha: bool = False  # whether the stroke leaves every pixel as solid as it is
 
     def of(
         layers: Owned[list[Layer]], size: tuple[int, int], profile: Profile | None
@@ -51,17 +52,18 @@ class Painter(Struct):
         nothing: Array[f32, 2] = Array.zeros((0, 0), dtype=f32)
         return Painter(
             Order(Whole(Stack.of(layers, size, profile))), Image.new("RGBA", (1, 1)),
-            Array.zeros((0, 0), dtype=bool), nothing, Stroke.of((0, 0), 0), (0, 0, 0, 0), False,
-            None,
+            Array.zeros((0, 0), dtype=bool), nothing, Stroke.of((0, 0), 0), (0, 0, 0, 0), None,
+            False,
         )
 
-    def begin(self: InOut[Self]) -> None:
+    def begin(self: InOut[Self], keeps_alpha: bool = False) -> None:
         """Begins a stroke, as `begin` of `Warper` says."""
         if not (self.layers[self.chosen].has_pixels() or self.is_on_mask):
             self._going = Going.NOTHING
             return
         self._begin_change("Stroke")
         self._going = Going.PAINT
+        self._keeps_alpha = keeps_alpha
         columns, rows = self.size
         if self.is_on_mask:
             self._mask_base = part_of(self.layers[self.chosen], (0, 0, columns, rows)).before
@@ -367,7 +369,7 @@ class Painter(Struct):
         return self._put(box, chosen.apply(self._before(box), made.crop(inner)))
 
     def _put(
-        self: InOut[Self], box: tuple[int, int, int, int], made: Image
+        self: InOut[Self], box: tuple[int, int, int, int], made: Owned[Image]
     ) -> Raises[tuple[int, int, int, int], ValueError]:
         """Puts `made` into the part `box` of the stroke's layer, or of its mask, keeps what was
         there for the step, and gives `box`."""
@@ -387,7 +389,10 @@ class Painter(Struct):
             )
             self._done[-1].parts.append(now)
             return self._refresh(box)
-        self._done[-1].patches.append(Patch(left, top, self.layers[layer].image.crop(box)))
+        before = self.layers[layer].image.crop(box)
+        if self._keeps_alpha:
+            made = _kept_alpha(before, made)
+        self._done[-1].patches.append(Patch(left, top, before))
         self.layers[layer].image.paste(made, (left, top))
         return self._refresh(box)
 
@@ -408,7 +413,7 @@ class Painter(Struct):
         return self._lay_ink(box, _solid(self._stroke.colors(box)).convert(self.mode))
 
     def _lay_ink(
-        self: InOut[Self], box: tuple[int, int, int, int], ink: Image
+        self: InOut[Self], box: tuple[int, int, int, int], ink: Owned[Image]
     ) -> Raises[tuple[int, int, int, int], ValueError]:
         """Mixes `ink`, a picture of that part, into it by the same shares."""
         left, top, right, bottom = box
@@ -422,6 +427,11 @@ class Painter(Struct):
             return self._refresh(box)
         self._keep(box)
         now = self.layers[layer].image.crop(box)
+        if self._keeps_alpha:
+            # What of the ink is clear covers less, and one as solid as the layer changes colours
+            # alone.
+            shares = shares * ink.getchannel("A").to_array(f32)[:, :, 0]
+            ink.putalpha(now.getchannel("A"))
         mixed = Selection.from_array(shares).apply(self._base.crop(box), ink)
         self.layers[layer].image.paste(mixed, (left, top))
         self._done[-1].patches.append(Patch(left, top, now))
@@ -481,6 +491,21 @@ class Painter(Struct):
 def _at(place: tuple[f64, f64]) -> Touch:
     """A pen at `place`, a column and a row, pressed in full."""
     return Touch(place[0], place[1])
+
+
+def _kept_alpha(before: Image, made: Owned[Image]) -> Raises[Image, ValueError]:
+    """`made` as solid as `before`. Where it is clearer, as where a warp brings in what is clear, it
+    says little or nothing about the colour, and the rest is that of `before`."""
+    solid = before.getchannel("A")
+    old, new = solid.to_array(f32), made.getchannel("A").to_array(f32)
+    rows, columns, _ = old.shape
+    shares: Array[f32, 2] = Array.zeros((rows, columns), dtype=f32)
+    for row in range(rows):
+        for column in range(columns):
+            was, now = old[row, column, 0], new[row, column, 0]
+            shares[row, column] = f32(1.0) if now >= was else now / was
+    made.putalpha(solid)
+    return Selection.from_array(shares).apply(before, made)
 
 
 def _solid(image: Image) -> Raises[Image, ValueError]:

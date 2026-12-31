@@ -122,7 +122,9 @@ together only the pixels under it.
 import sys
 import gui
 from adjusting import Adjusting, add_table, adjustments
-from arranging import arrange, edit_names, layer_names, refusal, reshape
+from arranging import (
+    arrange, edit_names, layer_names, locks_on, refusal, refusal_to_move, reshape
+)
 from brushes import Brushes
 from cage import Cage
 from captions import Captioning
@@ -268,14 +270,14 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
                 tip = last
                 pulling = Pulling.first()
                 live.is_on = False
-                if tool in brushes and refusal(editor) == "":
+                if tool in brushes and refusal(editor, tool == Tool.ERASE) == "":
                     stand_in = live.begin(editor, view)
-                if tool in brushes and refusal(editor) != "":
-                    said = refusal(editor)
+                if tool in brushes and refusal(editor, tool == Tool.ERASE) != "":
+                    said = refusal(editor, tool == Tool.ERASE)
                     last = None
                 elif tool == Tool.PAINT or tool == Tool.ERASE:
                     editor.lift_filters()
-                    editor.begin()
+                    editor.begin(locks_on(editor, editor.chosen).alpha)
                     tips.begin(event)
                     if event.shift:
                         last = tips.join(began, event.control or event.command)
@@ -302,7 +304,10 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
                 if tool == Tool.MOVE and not event.shift:
                     editor.choose(layer_under(editor, (view.column(event.x), view.row(event.y))))
                 is_pulled = tool == Tool.MOVE or tool == Tool.WRITE and not writing.stretches
-                if is_pulled and last is not None:
+                if is_pulled and last is not None and refusal_to_move(editor) != "":
+                    said = refusal_to_move(editor)
+                    last = None
+                elif is_pulled and last is not None:
                     lining.lift(editor)
             elif event.kind == gui.EventKind.MOVE:
                 tips.hear(event)
@@ -486,6 +491,10 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
         needs_pixels = is_cut or edit == 5 or edit == 6 or change in [9, 16] or filter >= 0
         if (needs_pixels or is_copy and is_adjustment) and refusal(editor) != "":
             said = refusal(editor)
+        elif (is_cut or edit == 6) and refusal(editor, True) != "":
+            said = refusal(editor, True)
+        elif change == 9 and refusal_to_move(editor) != "":
+            said = refusal_to_move(editor)
         elif edit == 0 or shortcut == "z":
             changed = editor.undo()
         elif edit == 1 or shortcut == "y":

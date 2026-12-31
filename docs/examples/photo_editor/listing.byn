@@ -6,12 +6,14 @@ brush is on it, and all of them after anything larger.
 """
 
 import gui
+from arranging import locks_on
 from images.editing import Editor, Look
-from images.layers import Blend, Knockout
+from images.layers import Blend, ColorTag, Knockout, Locks
 from stand_in import is_large
 
 WIDTH: Final = 317.0  # of the lists, in units of the desktop
 _SIDE: Final = 32.0  # how wide and high a small picture is at most
+_STRIP: Final = 6.0  # how wide the colour of a layer is at the left of its small picture
 
 
 def grounds() -> list[str]:
@@ -51,16 +53,20 @@ class Listing(Struct):
         for k in range(count):
             row = count - 1 - k
             has_filters = len(editor.layers[k].filtered) > 0
-            self.rows[row].text = f"{editor.layers[k].name}{'  fx' if has_filters else ''}"
+            is_locked = editor.layers[k].locks.is_any()
+            signs = f"{'  fx' if has_filters else ''}{'  locked' if is_locked else ''}"
+            self.rows[row].text = f"{editor.layers[k].name}{signs}"
             self.rows[row].on = editor.layers[k].visible
             self.rows[row].depth = editor.layers[k].depth
             if is_new or is_changed and (k == editor.chosen or editor.layers[k].is_group):
-                self.rows[row].pictures = [editor.thumbnail(k, (side, side))]
+                small = editor.thumbnail(k, (side, side))
+                _mark(small, editor.layers[k].tag, int(_STRIP * scale))
+                self.rows[row].pictures = [small]
                 if editor.layers[k].mask is not None:
-                    small = editor.thumbnail(k, (side, side), mask=True)
+                    mask = editor.thumbnail(k, (side, side), mask=True)
                     if editor.layers[k].mask_is_off:
-                        _frame(small)
-                    self.rows[row].pictures.append(small)
+                        _frame(mask)
+                    self.rows[row].pictures.append(mask)
 
     def layers(
         self: InOut[Self], ui: InOut[gui.Ui], editor: InOut[Editor], is_held: bool
@@ -74,7 +80,7 @@ class Listing(Struct):
             "Layers", self.rows, last - editor.chosen, WIDTH * scale, 202.0 * scale
         )
         has_changed = False
-        if use.switched >= 0:
+        if use.switched >= 0 and not locks_on(editor, last - use.switched).visibility:
             self._switch(editor, last - use.switched)
             has_changed = True
         editor.choose(last - use.chosen)
@@ -131,6 +137,7 @@ class Listing(Struct):
         if has_more != self.has_more:
             self.has_more = has_more
             ui.again()
+        tag = look.tag
         has_changed = self._more(ui, editor, look) or faded != percent or mode != way
         if faded != percent:
             look.opacity = 0.01 * faded
@@ -146,6 +153,9 @@ class Listing(Struct):
             self.waiting, self.waits_for = look, editor.chosen
             return False
         editor.change_look(look)
+        if look.tag != tag:
+            self.rows = []  # for small pictures with the new colour
+            ui.again()
         return True
 
     def _more(
@@ -154,6 +164,7 @@ class Listing(Struct):
         """Shows the settings of `look` that few layers need, puts what a person sets into it, and
         gives whether that is anything."""
         was = look
+        turns_lock = False
         # Its own pixels without its effects, so it matters most to a layer that has some.
         if self.has_more or look.fill < 1.0 or len(editor.layers[editor.chosen].effects) > 0:
             fill = ui.slider("Fill", 100.0 * look.fill, 0.0, 100.0)
@@ -167,9 +178,21 @@ class Listing(Struct):
             if look.in_numbers:
                 # At 0 the numbers of the colours are mixed as they are.
                 look.gamma = ui.slider("Gamma", look.gamma, 0.0, max(2.2, was.gamma))
+            tags = ["No colour"] + [named(ColorTag(k).name) for k in range(1, 9)]
+            look.tag = ColorTag(max(ui.drop_down("Colour", tags, look.tag.value), 0))
+            ui.text("Lock")
+            for name, is_on in [
+                ("Pixels", look.locks.pixels), ("Place", look.locks.place),
+                ("Alpha", look.locks.alpha), ("Eye", look.locks.visibility),
+            ]:
+                ui.beside()
+                if ui.check_box(name, is_on) != is_on:
+                    look.locks = _turned(look.locks, name)
+                    turns_lock = True
         return (
             look.fill != was.fill or look.knockout != was.knockout
             or look.in_numbers != was.in_numbers or look.gamma != was.gamma
+            or look.tag != was.tag or turns_lock
         )
 
 
@@ -185,6 +208,33 @@ def list_steps(
     high = max(ui.room().height, 60.0 * scale)
     row = ui.list_box("Steps", names, last - editor.steps_made, WIDTH * scale, high)
     return editor.go_to_step(last - max(row, 0))
+
+
+def _turned(locks: Locks, name: str) -> Locks:
+    """`locks` with the one switched on or off that the window calls `name`."""
+    now = locks
+    if name == "Pixels":
+        now.pixels = not now.pixels
+    elif name == "Place":
+        now.place = not now.place
+    elif name == "Alpha":
+        now.alpha = not now.alpha
+    else:
+        now.visibility = not now.visibility
+    return now
+
+
+def _mark(small: InOut[Array[u8, 3]], tag: ColorTag, wide: int) -> None:
+    """Puts the colour of a layer on the left edge of its small picture, `wide` pixels of it."""
+    colors = [
+        (0, 0, 0), (224, 60, 50), (240, 140, 30), (240, 210, 40), (80, 170, 70), (60, 120, 220),
+        (150, 80, 200), (150, 150, 150), (130, 85, 45),
+    ]
+    if tag == ColorTag.NONE:
+        return
+    red, green, blue = colors[tag.value]
+    for channel, value in [(0, red), (1, green), (2, blue)]:
+        small[:, :min(wide, small.shape[1]), channel] = u8(value)
 
 
 def _frame(small: InOut[Array[u8, 3]]) -> None:

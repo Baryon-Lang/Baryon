@@ -5,8 +5,9 @@ picture.
 from fitting import use_again
 from images import Transpose
 from images.editing import Editor
-from images.layers import Layer
+from images.layers import Layer, Locks
 from images.selections import Selection
+from stand_in import changing
 from staying import merge
 
 
@@ -31,14 +32,44 @@ def layer_names(chosen: Layer) -> list[str]:
     ]
 
 
-def refusal(editor: Editor) -> str:
+def refusal(editor: Editor, clears: bool = False) -> str:
     """Why the pixels of the chosen layer cannot be changed, or nothing when they can. A group and
-    an adjustment have none, only perhaps a mask."""
-    if editor.is_on_mask or editor.layers[editor.chosen].has_pixels():
+    an adjustment have none, only perhaps a mask. What `clears` some needs their alpha too."""
+    if editor.is_on_mask:
+        return ""
+    if editor.layers[editor.chosen].has_pixels():
+        if locks_on(editor, editor.chosen).pixels:
+            return "The pixels are locked."
+        if clears and locks_on(editor, editor.chosen).alpha:
+            return "The alpha is locked."
         return ""
     if editor.layers[editor.chosen].is_group:
         return "Choose a layer of the group."
     return "An adjustment has no pixels. Choose another layer."
+
+
+def refusal_to_move(editor: Editor) -> str:
+    """Why the chosen layer, or the group with all it holds, cannot be moved, or nothing when it
+    can."""
+    for k in changing(editor):
+        if locks_on(editor, k).place:
+            return "The place is locked."
+    return ""
+
+
+def locks_on(editor: Editor, layer: int) -> Locks:
+    """What of a `layer` is locked, by its own locks or by those of a group that holds it."""
+    found = editor.layers[layer].locks
+    depth = editor.layers[layer].depth
+    for k in range(layer + 1, len(editor.layers)):
+        if editor.layers[k].depth < depth:  # the group that holds what came before
+            depth = editor.layers[k].depth
+            locks = editor.layers[k].locks
+            found.pixels = found.pixels or locks.pixels
+            found.place = found.place or locks.place
+            found.alpha = found.alpha or locks.alpha
+            found.visibility = found.visibility or locks.visibility
+    return found
 
 
 def arrange(editor: InOut[Editor], deed: int) -> Raises[None, ValueError]:

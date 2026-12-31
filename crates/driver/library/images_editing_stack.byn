@@ -19,9 +19,8 @@ from images_editing_paths import check_paths, copied_paths
 from images_editing_small import small_layer, small_mask, small_size
 from images_editing_starts import starts_of
 from images_editing_steps import (
-    Change, Look, Step, look_of, put_together, reach_in, show_as, swap_beyond,
-    swap_filtered,
-    turn_back, widened,
+    Change, Look, Step, is_shown_as, look_of, put_together, reach_in, show_as, swap_beyond,
+    swap_filtered, turn_back, widened,
 )
 from images_editing_tiles import finish, keep_changed, memory_of
 from images_groups import size_of
@@ -153,6 +152,7 @@ class Stack(Struct):
         `ValueError` when the opacity or the fill is not from 0 to 1, or for an older mode on a layer
         with effects.
         """
+        is_same = is_shown_as(self.layers[self.chosen], look)
         if not (look.opacity >= 0.0 and look.opacity <= 1.0):
             raise ValueError(f"opacity is 0 to 1, not {look.opacity}")
         if not (look.fill >= 0.0 and look.fill <= 1.0):
@@ -164,7 +164,8 @@ class Stack(Struct):
             self._record(Step(Change.LOOK, chosen, look_of(self.layers[chosen])), "Look")
             self._is_settled = False
         show_as(self.layers[chosen], look)
-        self._refresh_all()
+        if not is_same:
+            self._refresh_all()
 
     def rename_layer(self: InOut[Self], name: str) -> Raises[None, ValueError]:
         """Calls the chosen layer `name`. Calls that follow each other are one step, as while a
