@@ -65,8 +65,8 @@ class RampMix(Enum):
 
 class Ramp(Struct):
     """Colours that run into each other over a layer. Unlike a `Gradient` of `images.fills` it has
-    no start and no end of its own: it runs from edge to edge of the layer, whatever its size.
-    `Ramp.through` makes one."""
+    no start and no end of its own: it runs from edge to edge of the layer, whatever its size,
+    or of the picture. `Ramp.through` makes one."""
 
     colors: list[tuple[f64, Rgb]]  # places from 0, the start, to 1, in order, and their colours
     alphas: list[tuple[f64, f64]]  # the same for how solid it is there, 0 to 1
@@ -74,16 +74,18 @@ class Ramp(Struct):
     scale: f64  # 1 when it runs from edge to edge, 0.5 for half as long
     offset: tuple[f64, f64]  # how far its middle is moved, in shares of the width and the height
     smoothness: f64  # 0 for straight ways from stop to stop, to 1 for one curve through all
+    middles: list[f64]  # where between a colour and the next the one half way lies; none for 0.5
+    alpha_middles: list[f64]  # the same for `alphas`
     shape: RampShape
     mix: RampMix
     is_reversed: bool
-    middles: list[f64]  # where between a colour and the next the one half way lies; none for 0.5
-    alpha_middles: list[f64]  # the same for `alphas`
+    follows_layer: bool  # for an effect, whether it runs over the layer, not all of the picture
 
     def through(
         stops: list[tuple[f64, str]], shape: RampShape = RampShape.LINEAR, *, angle: f64 = 90.0,
         scale: f64 = 1.0, offset: tuple[f64, f64] = (0.0, 0.0), smoothness: f64 = 1.0,
         mix: RampMix = RampMix.CLASSIC, is_reversed: bool = False, middles: list[f64] = [],
+        follows_layer: bool = True,
     ) -> Raises[Ramp, ValueError]:
         """A ramp through `stops`, places from 0 to 1 in order with the colour there, whose alpha
         counts too, along the same `middles`. The other arguments are the fields of the same names.
@@ -101,8 +103,8 @@ class Ramp(Struct):
                                    f64(given[2]) / full)))
             alphas.append((place, f64(given[3]) / full))
         made = Ramp(
-            colors, alphas, angle, scale, offset, smoothness, shape, mix, is_reversed,
-            middles.copy(), middles.copy(),
+            colors, alphas, angle, scale, offset, smoothness, middles.copy(), middles.copy(), shape,
+            mix, is_reversed, follows_layer,
         )
         check_ramp(made)
         return made

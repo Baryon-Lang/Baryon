@@ -356,15 +356,15 @@ The opacity of the layer counts for its effects too, its `fill` only for the lay
 `layer.fill = 0.0` the effects are all that shows.
 
 `Ramp.through(stops, shape=RampShape.LINEAR, *, angle=90.0, scale=1.0, offset=(0.0, 0.0),
-smoothness=1.0, mix=RampMix.CLASSIC, is_reversed=False, middles=[])` makes the colours that run into
-each other, from edge to edge of the layer. Each stop is a place from 0 to 1 and a colour, which may
-be partly clear. At an `angle` of 0 it runs to the right, at 90 up. The shapes are `LINEAR`,
-`RADIAL`, `ANGLE`, once around the middle, `REFLECTED`, the same on both sides of it, and `DIAMOND`.
-With a `smoothness` of 1 the colours go through the stops along one curve, and with 0 straight from
-each to the next. `middles` has a number for each two neighbours: at which share of the way the
-colour is half way, 0.5 when there are none. `mix` is Photoshop's "Method": `CLASSIC`, `PERCEPTUAL`,
-`LIGHT`, which Photoshop calls "Linear", or `SMOOTH`, which has a curve of its own, whatever
-`smoothness` is.
+smoothness=1.0, mix=RampMix.CLASSIC, is_reversed=False, middles=[], follows_layer=True)` makes the
+colours that run into each other, from edge to edge of the layer, or of the whole picture where
+`follows_layer` is `False`. Each stop is a place from 0 to 1 and a colour, which may be partly
+clear. At an `angle` of 0 it runs to the right, at 90 up. The shapes are `LINEAR`, `RADIAL`,
+`ANGLE`, once around the middle, `REFLECTED`, the same on both sides of it, and `DIAMOND`. With a
+`smoothness` of 1 the colours go through the stops along one curve, and with 0 straight from each to
+the next. `middles` has a number for each two neighbours: at which share of the way the colour is
+half way, 0.5 when there are none. `mix` is Photoshop's "Method": `CLASSIC`, `PERCEPTUAL`, `LIGHT`,
+which Photoshop calls "Linear", or `SMOOTH`, which has a curve of its own, whatever `smoothness` is.
 
 `Pattern(tile, *, scale=1.0, angle=0.0, offset=(0.0, 0.0), follows_layer=True)` repeats the image
 `tile` without a gap. `scale` is 0.01 to 100, and `angle` turns it in degrees against the clock. Its

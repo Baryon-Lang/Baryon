@@ -243,7 +243,7 @@ def _put_ramp(out: InOut[Out], given: Ramp | None, method: str) -> None:
             mix = "Smoo" if ramp.mix == RampMix.SMOOTH else mix
             put_choice(out, method, "gradientInterpolationMethodType",
                        "Lnr " if ramp.mix == RampMix.LIGHT else mix)
-            put_switch(out, "Algn", True)
+            put_switch(out, "Algn", ramp.follows_layer)
             put_float(out, "Scl ", "#Prc", 100.0 * ramp.scale)
             put_key(out, "Ofst")
             put_letters(out, "Objc")

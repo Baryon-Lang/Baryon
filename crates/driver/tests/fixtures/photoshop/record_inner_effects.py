@@ -162,7 +162,7 @@ def main():
     (here / "inner-effects.psd").write_bytes(made)
     data = (Path(sys.argv[1]) / "layer_params.psd").read_bytes()
     layers, light, after = layers_of(data)
-    made = written(layers, light, flat_of(data, after), (50, 100, 570, 500))
+    made = written(layers, light, flat_of(data, after), (0, 0, 600, 600))
     (here / "contours.psd").write_bytes(made)
 
 

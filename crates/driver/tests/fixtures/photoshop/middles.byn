@@ -1,5 +1,6 @@
 """Gradients of many colours, whose middles a person moved (roadmap 4.8.266): against a file that
-Photoshop saved, through a file and back, and at each way to mix."""
+Photoshop saved, through a file and back, and at each way to mix. And gradients that run over the
+picture and not over their layer."""
 
 from images import Image
 from images.layers import Effect, Layer, Ramp, RampMix, merge_layers, open_layers, save_layers
@@ -68,6 +69,32 @@ def mixed() -> Raises[None, OSError | ValueError]:
     print("none are halves:", along(even) == along(halves))
 
 
+def over_picture() -> Raises[None, OSError | ValueError]:
+    """A gradient that does not follow its layer shows the part of the picture's that lies there,
+    also in a group, after a file and where the layer is moved."""
+    size = (16, 2)
+    ramp = Ramp.through([(0.0, "black"), (1.0, "white")], angle=0.0, smoothness=0.0)
+    ramp.follows_layer = False
+    whole = Layer(Image.new("RGB", size, "red"))
+    whole.effects = [Effect.gradient_overlay(ramp.copy())]
+    small = Layer(Image.new("RGB", (4, 2), "red"), at=(3, 0))
+    small.effects = [Effect.gradient_overlay(ramp.copy())]
+    print("over the picture", reds([whole], size))
+    print("a layer of it", reds([small.copy()], size))
+    print("in a group", reds([Layer.group([small.copy()])], size))
+    save_layers("again.psd", [small.copy()], size)
+    print("after a file", reds(open_layers("again.psd").layers, size))
+    small.at = (9, 0)
+    print("moved", reds([small.copy()], size))
+
+
+def reds(layers: list[Layer], size: tuple[int, int]) -> Raises[list[int], ValueError]:
+    """The red of the first row of `layers` on black."""
+    under = [Layer(Image.new("RGB", size, "black")), Layer(merge_layers(layers, size))]
+    made = merge_layers(under, size).to_array(u8)
+    return [int(value) for value in made[0, :, 0]]
+
+
 def refused() -> None:
     """What is said of middles that do not fit."""
     for middles in [[0.5, 0.5], [0.0], [1.0]]:
@@ -80,4 +107,5 @@ def refused() -> None:
 def main() -> Raises[None, OSError | ValueError]:
     as_photoshop()
     mixed()
+    over_picture()
     refused()

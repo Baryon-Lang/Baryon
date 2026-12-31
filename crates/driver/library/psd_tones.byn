@@ -82,8 +82,8 @@ def read_map(data: Array[u8, 1], start: int) -> Raises[Adjustment | None, OSErro
     if number(data, at + 6, 2) != 0:
         return None
     ramp = Ramp(
-        colors, [(0.0, 1.0)], 0.0, 1.0, (0.0, 0.0), smoothness, RampShape.LINEAR, mix,
-        number(data, start + 2, 1) != 0, middles, [],
+        colors, [(0.0, 1.0)], 0.0, 1.0, (0.0, 0.0), smoothness, middles, [],
+        RampShape.LINEAR, mix, number(data, start + 2, 1) != 0, True,
     )
     return Adjustment.gradient_map(ramp)
 
