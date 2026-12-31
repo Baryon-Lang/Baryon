@@ -8,6 +8,7 @@ file are, and each cell is checked against its field's type, since the file name
 """
 
 from astrobaryon_table_columns import TableColumns
+from gzip_named import packed, plain_name
 
 
 def table_is_csv(path: str, format: str) -> bool:
@@ -92,10 +93,12 @@ def csv_table_write(
         if found != "":
             message = f"{path}: the column '{names[at]}' {found}, which a CSV file cannot say"
             raise ValueError(message + "; write an .ecsv file, or a plain column")
-    with open(path, "w") as out:
+    unpacked = plain_name(path)
+    with open(unpacked, "w") as out:
         out.write(",".join([_bare(name) for name in names]) + "\n")
         for row in range(rows):
             cells = [_bare(column[row]) for column in columns]
             # A row of one empty field would otherwise be a blank line, which no reader sees.
             out.write("\"\"" if len(cells) == 1 and cells[0] == "" else ",".join(cells))
             out.write("\n")
+    packed(unpacked, path)

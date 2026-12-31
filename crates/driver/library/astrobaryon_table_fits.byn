@@ -235,10 +235,7 @@ def fits_table_units(
     """What each column's `TUNITn` card holds, as AstroPy writes it, for the columns `names`, of
     which `quantities` says which have a unit and `units` which one, written as `str(unit)` is;
     empty for a column without one. Raises `ValueError`, naming the file and the column, for a unit
-    that FITS has no way to write, which the file would lose, for two columns of one name, and for a
-    path that ends in `.gz`, which AstroPy would compress."""
-    if path.lower().endswith(".gz"):
-        raise ValueError(f"{path}: `Table` does not write compressed files yet")
+    that FITS has no way to write, which the file would lose, and for two columns of one name."""
     cards: list[str] = []
     for at in range(len(names)):
         if names[at] in names[:at]:

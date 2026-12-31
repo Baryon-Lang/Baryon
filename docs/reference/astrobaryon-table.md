@@ -458,6 +458,12 @@ AstroPy does not read back as they were:
 A file already there is an `OSError` of the kind `FILE_EXISTS`, with AstroPy's message, unless
 `overwrite=True`. Two columns of one name are a `ValueError`, and nothing is written.
 
+A path that ends in `.gz` gives a [gzipped file](data-files.md#gzipped-files) in every format:
+`Table.write(stars, "stars.ecsv.gz", format="ecsv")`. FITS files and VOTables are known by their name
+with `.gz` after it, `stars.fits.gz` and `stars.vot.gz`; the others need `format=`, as in AstroPy.
+`Table.read` reads them all. AstroPy gzips FITS files and VOTables only, and writes a plain file under
+the name `stars.ecsv.gz`.
+
 ## FITS files
 
 `Table.read("stars.fits")` and `Table.write(stars, "stars.fits")` read and write FITS binary tables, the

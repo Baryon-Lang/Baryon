@@ -313,7 +313,9 @@ def main() -> Raises[None, OSError | ValueError]:
     except ValueError as error:
         print(error.message)
     try:
-        Table.write(DataFrame([Text("a")]), "z.txt.gz", format=ipac)
+        Table.write(DataFrame([Text("a")]), "z.txt.bz2", format=ipac)
+    except OSError as error:
+        print(error.strerror)
     except ValueError as error:
         print(error.message)
     try:
@@ -325,7 +327,7 @@ def main() -> Raises[None, OSError | ValueError]:
         print(lengths)
     except ValueError as error:
         print(error.message)
-    print(Path("z.txt.gz").exists())
+    print(Path("z.txt.bz2").exists())
     long = "|n|\n 99999999999999999999\n"
     Path("x.txt").write_text(long.replace("|n|", "|                   n|"))
     print(Table.info("x.txt", format=ipac).types)
@@ -372,7 +374,7 @@ y.txt: a fixed-width file cannot have a column named ' x'; give it another with 
 u.txt: the column 'x' has the unit 'm', which a fixed-width file has no place for; write an IPAC or ECSV file, or its numbers alone, `frame.x.value`
 u.txt: a file without a header cannot hold a table of no rows
 u.txt: the column 'x' holds times, which `Table` reads and writes in ECSV, FITS and VOTable files, not in ascii.ipac files
-z.txt.gz: `Table` reads compressed tables of text and does not write them
+a .bz2 file is not written; end the name in .gz, or leave .bz2 out
 File x.txt already exists. If you mean to replace it then use the argument "overwrite=True".
 x.txt: the column 'col1' has no unit, and its field is a quantity in 'm'; declare the field as a plain number to read it
 False

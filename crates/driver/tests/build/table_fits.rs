@@ -222,7 +222,9 @@ def main() -> Raises[None, OSError | ValueError]:
     except ValueError as error:
         print(error.message)
     try:
-        Table.write(DataFrame([Two(1.0, 2.0)]), "stars.fits.gz")
+        Table.write(DataFrame([Two(1.0, 2.0)]), "stars.fits.bz2", format="fits")
+    except OSError as error:
+        print(error.strerror)
     except ValueError as error:
         print(error.message)
     try:
@@ -249,7 +251,7 @@ fk5 [1. 2.]
 rates.fits: the column 'x' cannot be written to a FITS file: FITS has no unit 'electron'; an ECSV file holds any unit
 rates.fits: the column 'y' cannot be written to a FITS file: FITS cannot write the unit 'wk', whose number in units that FITS has, 7, is not a power of 10; an ECSV file holds any unit
 two.fits: two columns would be named 'y'
-stars.fits.gz: `Table` does not write compressed files yet
+a .bz2 file is not written; end the name in .gz, or leave .bz2 out
 File stars.fits already exists. If you mean to replace it then use the argument "overwrite=True".
 "#;
 

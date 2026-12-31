@@ -1,0 +1,32 @@
+"""The bytes of a file that may be gzipped, for the readers of text: tables, CSV files and
+`Array.loadtxt` (roadmap 4.2.19.48). How the file starts counts, not its name, so a plain file whose
+name ends in `.gz` is read too: no text in UTF-8 starts with the two bytes of a gzip file. A program
+cannot import this file.
+"""
+
+import gzip
+import os
+
+
+def is_gzip(path: str) -> Raises[bool, OSError]:
+    """Whether the file `path` starts as a gzip file does."""
+    if os.path.getsize(path) < 2:
+        return False
+    return _starts(Array.fromfile(path, u8, count=2))
+
+
+def table_bytes(path: str) -> Raises[Array[u8, 1], OSError]:
+    """The bytes of the file `path`, decompressed when they are gzip's. Cost: memory for both."""
+    data = Array.fromfile(path, u8)
+    if not _starts(data):
+        return data
+    try:
+        return gzip.decompress(data)
+    except OSError as error:
+        # It says what is wrong with the bytes, and not whose they are.
+        raise OSError(error.kind, error.errno, error.strerror, path.copy())
+
+
+def _starts(data: Array[u8, 1]) -> bool:
+    """Whether `data` starts with the two bytes that every gzip member does."""
+    return len(data) > 1 and data[0] == u8(31) and data[1] == u8(139)

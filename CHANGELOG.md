@@ -77,6 +77,10 @@ each may carry new features as well as fixes.
   the time, and are the same (roadmap 4.8.243).
 
 ### Added
+- **Gzipped files are written by name**: `fits.writeto("m31.fits.gz", image)`, `hdul.writeto`,
+  `Table.write` in every format, `df.to_csv("stars.csv.gz")` and `Array.savetxt` compress on every
+  core, and `read_csv` and `Array.loadtxt` read such a file
+  ([reference](docs/reference/data-files.md#gzipped-files), roadmap 4.2.19.48).
 - **Errors that say what to write** for four mistakes of AstroPy's users: `cosmo = Planck18` without
   its `()`, an array of one axis where a function reads two, `Angle` with a unit it does not take,
   and an image of whole numbers where one of floats is needed (roadmap 4.2.19.47).
@@ -1334,6 +1338,10 @@ each may carry new features as well as fixes.
 
 ### What may need a change in your program
 
+- A file written under a name that ends in `.gz` is a gzipped one, where 1.0.0 wrote a plain file
+  under that name, or refused it. `Table.read`, `fits.open`, `read_csv` and `Array.loadtxt` read both;
+  a program that reads the file as text with `open` needs `gzip.open`. Names that end in `.bz2`,
+  `.xz`, `.zst`, `.zip` or `.Z` raise `OSError`, where 1.0.0 wrote a plain file (roadmap 4.2.19.48).
 - `eigh` and `eigvalsh` of a matrix of more than 96 rows no longer give eigenvalues that are equal
   bit for bit, only to within rounding, which is what the reference promises: compare the two with a
   tolerance. The last digits of `svd`, `svdvals` and `eigh` of large matrices, and of `eigvalsh` past

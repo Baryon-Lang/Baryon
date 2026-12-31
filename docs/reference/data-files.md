@@ -99,7 +99,7 @@ With `run.csv` holding the lines `time,energy`, `0.0,-1.5` and `0.5,-1.25`, this
 - **A file with no data** gives an array of shape `(0, 1)`, as NumPy's does, or `(0,)` at rank 1.
 - **Cost.** The file is read one line at a time. The numbers are kept in a list until the last
   line, then copied into the array, so for a moment a table of n numbers takes about 2n numbers
-  of memory.
+  of memory. A gzipped file is unpacked in memory first, as a whole.
 
 A file with a column of names, read for its two columns of numbers and then for one of them:
 
@@ -127,6 +127,9 @@ This prints `(2, 2) [12.75  8.5 ]` and writes the lines `0,12.8` and `1,8.5`.
 | `header` | `""` | text written before the table, each of its lines behind `comments` |
 | `footer` | `""` | text written after the table, the same way |
 | `comments` | `"# "` | the text put before each line of `header` and `footer` |
+
+A name that ends in `.gz` gives a gzipped file, as in NumPy, and `Array.loadtxt` reads one whatever
+its name. `.bz2`, `.xz` and other compressed names raise `OSError`; NumPy writes those two.
 
 `fname` and `X` may be given by position; the rest are given by keyword. Without `fmt`, every
 number is written as NumPy's default format, `%.18e`, writes it: 19 significant digits, enough to
@@ -338,16 +341,16 @@ Tile-compressed images, which `fits.getdata` reads and `fits.CompImageHDU` write
 
 Archives hand out many images as `.fits.gz`. `fits.open`, `fits.getdata`, `fits.getheader`,
 `fits.info`, `fits.getval`, `fits.FITSDiff` and [`Table.read`](astrobaryon-table-fits.md) read one
-without unpacking it first, as AstroPy does (roadmap 4.2.19.29):
+without unpacking it first, and `fits.writeto`, `hdul.writeto` and `Table.write` write one, as
+AstroPy does (roadmap 4.2.19.29 and 4.2.19.48):
 
 ```python
 import fits
-import gzip
 
 
 def main() -> Raises[None, OSError | KeyError]:
-    fits.writeto("m31.fits", Array.arange(6).astype(f32).reshape((2, 3)).copy(), overwrite=True)
-    gzip.compress(Array.fromfile("m31.fits", u8)).tofile("m31.fits.gz")
+    pixels = Array.arange(6).astype(f32).reshape((2, 3)).copy()
+    fits.writeto("m31.fits.gz", pixels, overwrite=True)
     image: Array[f32, 2] = fits.getdata("m31.fits.gz")
     print(image)
 ```
@@ -359,7 +362,15 @@ It prints:
  [3. 4. 5.]]
 ```
 
-- **How the file starts counts, not its name**, so a gzipped file named `m31.fits` is read too.
+- **When reading, how the file starts counts, not its name**, so a gzipped file named `m31.fits` is
+  read too, and so is a plain file named `m31.fits.gz`, as Baryon 1.0.0 wrote it.
+- **When writing, the name counts**: one that ends in `.gz` gives a gzipped file, whose content is,
+  byte for byte, the file that the name without `.gz` gives. The plain file is written first, beside
+  the other, as `m31.fits.gz.0.plain`, so the disk needs room for both, and an older file stays as
+  it was until the new one is whole.
+- **Other compressed names are refused**: `.bz2`, `.xz`, `.zst`, `.zip` and `.Z` raise `OSError`, `a
+  .bz2 file is not written; end the name in .gz, or leave .bz2 out: 'm31.fits.bz2'`, and nothing is
+  written. AstroPy writes `.bz2` and `.xz`, and [`bz2` and `lzma`](compression.md) do it by hand.
 - **`fits.open` keeps the data of every HDU in memory**, unzipped once, and `hdu.data` and
   `hdu.section` then read it from there. For one HDU of a large file, `fits.getdata` needs less: it
   unzips up to that HDU, keeps that one alone and stops. An `ext` below 0 unzips the file twice.
@@ -369,8 +380,7 @@ It prints:
   unzip to, or a header of more than 11 MB, is refused before memory is taken for it.
 - **It is not changed in place**: `mode="update"`, `fits.setval`, `delval`, `append` and `update`
   raise `OSError`, and so does `checksum=True`. Unpack the file first, with `gunzip`. AstroPy writes
-  it gzipped again. `fits.writeto("m31.fits.gz", image)` writes a plain file under that name, where
-  AstroPy gzips it.
+  it gzipped again.
 - **A tile-compressed image inside a gzipped file** gives its header and no pixels: `OSError`.
 - **Cost.** Unzipping: 64 MB of pixels take about 1 second, as in AstroPy. A plain file is read as
   fast as before.
