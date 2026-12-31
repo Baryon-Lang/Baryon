@@ -33,24 +33,30 @@ def across(
 
 
 def add_letters(
-    found: InOut[Path], way: Path, looks: Looks, start: int, letters: list[str],
-    places: list[f64], down: f64, part: tuple[int, int],
+    found: InOut[list[Path]], way: Path, looks: Looks, start: int, letters: list[str],
+    places: list[f64], top: f64,
 ) -> Raises[None, OSError | ValueError]:
-    """Adds to `found` the outlines of the `letters` of a line from the first of `part` up to the
-    other, which have one look. The line begins with letter `start` of the text, `places` says how
-    far along `way` each letter begins, and the line lies `down` pixels below it."""
-    look = looks.at(start + part[0])
+    """Adds the outlines of the `letters` of a line to `found`, which has one path for each of
+    `looks`: letters of one look lie over each other as one shape does. The line begins with letter
+    `start` of the text, `places` says how far along `way` each letter begins, and the line's `top`
+    lies so many pixels below it."""
+    down = top + looks.reach(start, start + len(letters))[0]
     said: list[str] = []
-    ends: list[f64] = []  # where each sign begins, its middle, and where it ends
+    of: list[int] = []  # the look of each
+    ends: list[f64] = []  # where each begins, its middle, and where it ends
     for sign in signs_in(letters):
-        first, last = max(sign[0], part[0]), min(sign[1], part[1])
-        if first < last and letters[first] != " ":
-            said.append("".join(letters[first:last]))
-            wide = looks.fonts[look].getlength(said[-1])
-            ends.extend([places[first], places[first] + 0.5 * wide, places[first] + wide])
-    stands = way.places(ends)
+        # An accent may have another look than its letter.
+        for run in looks.runs(start + sign[0], start + sign[1]):
+            first, last = run[0] - start, run[1] - start
+            if first < last and letters[first] != " ":
+                said.append("".join(letters[first:last]))
+                of.append(looks.at(run[0]))
+                wide = looks.fonts[of[-1]].getlength(said[-1])
+                begins = places[first]
+                ends.extend([begins, begins + 0.5 * wide, begins + wide])
+    where = way.places(ends)
     for k in range(len(said)):
-        begin, middle, end = stands[3 * k], stands[3 * k + 1], stands[3 * k + 2]
+        begin, middle, end = where[3 * k], where[3 * k + 1], where[3 * k + 2]
         # A letter is turned as the straight line from its begin to its end.
         right, lower = end[0] - begin[0], end[1] - begin[1]
         far = hypot(right, lower)
@@ -58,26 +64,29 @@ def add_letters(
             right, lower, far = middle[2], middle[3], 1.0
         right, lower = right / far, lower / far
         half = 0.5 * (ends[3 * k + 2] - ends[3 * k])
-        found.append(looks.fonts[look].path(said[k]).transform((
+        found[of[k]].append(looks.fonts[of[k]].path(said[k]).transform((
             right, -lower, middle[0] - half * right - down * lower,
             lower, right, middle[1] - half * lower + down * right,
         )))
 
 
-def cover_of(
+def box_of(
     path: Path, size: tuple[int, int]
-) -> Raises[tuple[Image, tuple[int, int, int, int]], ValueError]:
-    """How much of each pixel is inside `path`, as a grey picture, and which part of a picture of
-    `size` that is. Four zeros when nothing of it is there."""
+) -> Raises[tuple[int, int, int, int], ValueError]:
+    """The part of a picture of `size` that `path` reaches: left, top, right and bottom. Four zeros
+    when nothing of it is there."""
     nothing = (0, 0, 0, 0)
     if len(path.curves) == 0:
-        return Image.new("L", (1, 1)), nothing
+        return nothing
     left, top, right, bottom = path.bounds()
     box = (
         max(whole(left) - 1, 0), max(whole(top) - 1, 0),
         min(whole(right) + 2, size[0]), min(whole(bottom) + 2, size[1]),
     )
-    if box[0] >= box[2] or box[1] >= box[3]:
-        return Image.new("L", (1, 1)), nothing
+    return box if box[0] < box[2] and box[1] < box[3] else nothing
+
+
+def cover_of(path: Path, box: tuple[int, int, int, int]) -> Raises[Image, ValueError]:
+    """How much of each pixel of `box` is inside `path`, as a grey picture."""
     moved = path.transform((1.0, 0.0, -float(box[0]), 0.0, 1.0, -float(box[1])))
-    return moved.to_selection((box[2] - box[0], box[3] - box[1])).to_image(), box
+    return moved.to_selection((box[2] - box[0], box[3] - box[1])).to_image()
