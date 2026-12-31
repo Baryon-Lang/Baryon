@@ -26,6 +26,10 @@ image library (roadmap 4.8.18.1, 4.8.18.2, 4.8.18.4 and 4.8.18.6). GIMP is run a
 | `texts-newer.xcf`, `texts-older.xcf` | Files with text layers (roadmap 4.8.18.7) that GIMP 3.2.2 and GIMP 2.8.22 saved |
 | `texts.byn`, `texts-printed.txt`, `written-texts.xcf` | The program that reads them, writes the texts anew and saves them, what it prints, and the file, whose texts GIMP changes without moving them |
 | `record_texts.py`, `inside_gimp_texts.py`, `inside_gimp_2_8_texts.scm` | The scripts that write and check them, the last two run by GIMP |
+| `notes.jpg`, `notes-iptc.jpg` | Photographs made by `record_notes.py`, with the notes that Exif 3.0 describes and a caption, and with a caption in the older form of the IPTC (roadmap 4.8.24.2). The second is made and not kept |
+| `notes-newer.xcf`, `notes-older.xcf`, `notes-iptc.xcf` | What GIMP 3.2.2, GIMP 2.8.22 and, of the second, GIMP 3.2.2 saved of them |
+| `notes.byn`, `notes-printed.txt`, `written-notes.xcf`, `written-notes.psd` | The program that reads those and saves the notes with layers, what it prints, and the files, in which GIMP finds every note |
+| `record_notes.py`, `inside_gimp_notes.py`, `inside_gimp_2_8_notes.scm` | The scripts that write and check them, the last two run by GIMP |
 | `filters.xcf`, `filters-seen.xcf` | 54 layers of 16 bits, each with a filter that GIMP 3.2.2 keeps (roadmap 4.8.18.5), and what GIMP shows of each |
 | `filters-more.xcf`, `filters-more-seen.xcf` | 26 more of them, with the six filters of roadmap 4.8.10.36 |
 | `filters-stack.xcf`, `filters-stack-seen.xcf` | Filters one after the other, one that is off, one on a masked layer in a group, and what GIMP shows |
