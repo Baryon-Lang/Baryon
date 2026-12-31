@@ -82,8 +82,10 @@ def block_reduce(data: Array[f64, 2], block_size: tuple[int, int]) -> Raises[
     columns = data.shape[1] // width
     reduced: Array[f64, 2] = Array.zeros((rows, columns))
     if columns == 1:
+        pixels: Array[f64, 1] = Array.zeros(height * width)
         for i in range(rows):
-            reduced[i, 0] = 0.0 + _block(data, i, 0, height, width).sum()
+            _take_block(data, i, 0, height, width, pixels)
+            reduced[i, 0] = 0.0 + pixels.sum()
         return reduced
     for i in prange(rows):
         for j in range(columns):
@@ -121,9 +123,11 @@ def block_reduce(
     rows = data.shape[0] // height
     columns = data.shape[1] // width
     reduced: Array[f64, 2] = Array.zeros((rows, columns))
+    pixels: Array[f64, 1] = Array.zeros(height * width)
     for i in range(rows):
         for j in range(columns):
-            reduced[i, j] = func(_block(data, i, j, height, width))
+            _take_block(data, i, j, height, width, pixels)
+            reduced[i, j] = func(pixels)
     return reduced
 
 
@@ -146,15 +150,14 @@ def block_reduce(
     return reduced
 
 
-def _block(
+def _take_block(
     data: Array[f64, 2], row: int, column: int, height: int, width: int,
-) -> Array[f64, 1]:
-    """The pixels of block `(row, column)` as one line, row after row."""
-    values: Array[f64, 1] = Array.zeros(height * width)
+    pixels: InOut[Array[f64, 1]],
+) -> None:
+    """Puts the pixels of block `(row, column)` in `pixels` as one line, row after row."""
     for k in range(height):
         for l in range(width):
-            values[k * width + l] = data[row * height + k, column * width + l]
-    return values
+            pixels[k * width + l] = data[row * height + k, column * width + l]
 
 
 def block_replicate(
