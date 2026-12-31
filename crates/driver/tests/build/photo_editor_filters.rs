@@ -18,11 +18,15 @@ const GUIDE: [u8; 3] = [0x2E, 0x9B, 0xFF];
 /// `main` with the files of the example that try a filter without a window.
 fn with_filters(main: &'static str) -> Vec<(&'static str, &'static str)> {
     let needed = [
+        "arranging.byn",
         "filters.byn",
+        "fitting.byn",
+        "gimps.byn",
         "listing.byn",
         "making.byn",
         "picking.byn",
         "stand_in.byn",
+        "staying.byn",
         "trial.byn",
     ];
     let files = EDITOR.iter().filter(|(name, _)| needed.contains(name));
