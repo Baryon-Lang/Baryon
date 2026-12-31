@@ -16,6 +16,7 @@ takes some back. A program that changes pictures one way, without going back, ne
 | [`Editor.from_image(picture)`](#a-first-edit) | An editor of a picture, with a clear layer above it to paint on |
 | [`Editor.open(path)`, `editor.save(path)`](#files) | From and to a file: `.xcf`, `.psd` and `.psb` with its layers, any other as one picture |
 | [`ink(color)`, `to_screen(image)`, `from_screen(image)`](#colours) | Between the colours of a screen and those of a photograph with a colour profile |
+| [`assign_profile(profile)`](#colours) | Another colour profile for the same samples |
 | [`Editor.from_layers(layers, size)`](#files) | An editor of [layers](image-layers.md) you have |
 | [`begin()`, `paint(start, end, brush, color)`](#a-first-edit) | A stroke of a [brush](image-brushes.md), a piece at a time, also [with a pen or a brush file](#a-pen-and-brushes-from-files) |
 | [`clone`, `heal`, `dodge`, `smudge`, `blur`, `sharpen`, `warp`](#retouching) | The same strokes, which change what is on the layer in place of laying a colour |
@@ -1684,6 +1685,28 @@ $ baryon run main.byn
 [ 32 128  64] [  0 130  56]
 [239 135  51] [255 128   1]
 Display P3
+```
+
+A picture can have such colours while its file does not say so, and then it looks pale.
+`assign_profile(profile)` says what its samples mean, or with `None` that they are sRGB. It changes
+no sample, only `shown` and what is saved with them, and as `dpi` it is no step of undo. A profile
+for greys is a `ValueError`.
+
+```python
+from images import Image
+from images.editing import Editor
+from images.profiles import Profile
+
+
+def main() -> Raises[None, ValueError]:
+    editor = Editor.from_image(Image.new("RGB", (60, 40), "#208040"))
+    editor.assign_profile(Profile.adobe_rgb())
+    print(editor.flat[0, 0, :], editor.shown[0, 0, :])
+```
+
+```text
+$ baryon run main.byn
+[ 32 128  64] [  0 129  57]
 ```
 
 Layers are mixed as if the samples were sRGB. A grey picture with a profile for greys is turned into

@@ -4,6 +4,7 @@ colours have. A program cannot import this file; it reaches all of this through 
 """
 
 from images import Image, Transpose
+from images.profiles import Profile
 from images.selections import Selection
 from images.layers import Layer
 from images_editing_depth import clear_image
@@ -196,6 +197,18 @@ class Whole(Struct):
         exchange(self.layers, layers)
         step.held = layers
         self._record(step, "Colour depth")
+        self._refresh_all()
+
+    def assign_profile(self: InOut[Self], profile: Profile | None) -> Raises[None, ValueError]:
+        """Says that the samples have the colours of `profile`, or of sRGB for `None`: for a picture
+        whose file does not say it, or says it wrongly. No sample changes, but `shown` does. As
+        `dpi` it is no step of undo.
+
+        # Errors
+
+        `ValueError` for a profile for greys, since layers have colours.
+        """
+        self._colors._mean(profile)
         self._refresh_all()
 
     def put_channel(

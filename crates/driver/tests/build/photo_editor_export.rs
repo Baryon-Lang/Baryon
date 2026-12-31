@@ -183,6 +183,7 @@ def main() -> Raises[None, OSError | ValueError]:
                 "indexed.byn",
                 "pictures.byn",
                 "playing.byn",
+                "profiling.byn",
                 "squares.byn",
             ]
             .contains(name)
