@@ -7,7 +7,8 @@
 //! [`ParallelFor`](TerminatorKind::ParallelFor) a `prange` becomes, because the checker lets a
 //! `prange` body write an array only at the loop variable's own index, and a block writes a run
 //! of elements. The parts do not overlap, so no element is written twice. `gap_starts` and
-//! `present_block` do the same from a validity bitmap.
+//! `present_block` do the same from a validity bitmap. The `csv_ahead` module fills the columns of
+//! a CSV file with the same loop.
 //!
 //! A mask on a plain array, `a[mask]`, does not come here: the program did not ask for more
 //! than one core, and it stays the loop the `selection` module makes.
@@ -98,26 +99,46 @@ impl<'db> Builder<'db> {
             Rvalue::Binary(BinaryOperator::Less, length, bound),
             node,
         );
-        let (then, otherwise, after) = (self.new_block(), self.new_block(), self.new_block());
+        let condition = Operand::Copy(Place::from(is_short));
+        self.either(
+            condition,
+            returns,
+            node,
+            |builder| builder.frame_call(name, types, arguments, returns, node),
+            long,
+        )
+    }
+
+    /// The value of type `returns` that the code `then` makes gives when `condition` is true, and
+    /// that of `otherwise` when it is false. The caller owns it. `None` after a report.
+    pub(crate) fn either(
+        &mut self,
+        condition: Operand<'db>,
+        returns: Type<'db>,
+        node: NodeId,
+        then: impl FnOnce(&mut Self) -> Option<Local>,
+        otherwise: impl FnOnce(&mut Self) -> Option<Local>,
+    ) -> Option<Local> {
+        let (yes, no, after) = (self.new_block(), self.new_block(), self.new_block());
         self.terminate(
             TerminatorKind::Branch {
-                condition: Operand::Copy(Place::from(is_short)),
-                then,
-                otherwise,
+                condition,
+                then: yes,
+                otherwise: no,
             },
             node,
         );
         let result = self.temporary(returns, node);
-        self.start(then);
-        let made = self.frame_call(name, types, arguments, returns, node)?;
+        self.start(yes);
+        let made = then(self)?;
         self.assign(
             Place::from(result),
             Rvalue::Use(Operand::Move(Place::from(made))),
             node,
         );
         self.terminate(TerminatorKind::Goto(after), node);
-        self.start(otherwise);
-        let made = long(self)?;
+        self.start(no);
+        let made = otherwise(self)?;
         self.assign(
             Place::from(result),
             Rvalue::Use(Operand::Move(Place::from(made))),
@@ -156,11 +177,35 @@ impl<'db> Builder<'db> {
         starts: Local,
         node: NodeId,
     ) -> Option<Local> {
+        let array = erase(self.db, self.array_of(element));
+        let flags = if copy == "choose_block" {
+            self.array_of(self.boolean_type())
+        } else {
+            self.bitmap_type()
+        };
+        let read = vec![(column, array), (by, flags)];
+        self.built_in_blocks(element, (copy, vec![element]), read, starts, node)
+    }
+
+    /// A new array of `element`s that the caller owns, filled block by block on every core by the
+    /// library function `fill`, its name and type arguments. The function gets the array to fill,
+    /// the places `read`, each with its type, `starts` and the block's number, and may write only
+    /// the block's own elements, from `starts[block]` up to `starts[block + 1]`. `starts` holds an
+    /// `Array[i64, 1]` with one element more than there are blocks, the last the array's length.
+    /// `None` after a report.
+    pub(crate) fn built_in_blocks(
+        &mut self,
+        element: Type<'db>,
+        (fill, types): (&str, Vec<Type<'db>>),
+        read: Vec<(Place, Type<'db>)>,
+        starts: Local,
+        node: NodeId,
+    ) -> Option<Local> {
         let int = self.int_type();
         let positions = self.array_of(int);
         let array = erase(self.db, self.array_of(element));
         let starts = Place::from(starts);
-        // `starts` has one element more than there are blocks, the number of rows kept.
+        // `starts` has one element more than there are blocks, the length of the array.
         let length = self.temporary(int, node);
         self.assign(Place::from(length), Rvalue::Length(starts.clone(), 0), node);
         let blocks = self.temporary(int, node);
@@ -181,30 +226,22 @@ impl<'db> Builder<'db> {
             node,
         );
 
-        let flags = if copy == "choose_block" {
-            self.array_of(self.boolean_type())
-        } else {
-            self.bitmap_type()
-        };
-        let passed: [Passed<'db>; 5] = [
+        let mut passed: Vec<Passed<'db>> = vec![
             ("block".into(), int, Mode::Owned, None),
             ("result".into(), array, Mode::InOut, None),
-            ("column".into(), array, Mode::Borrow, None),
-            ("by".into(), flags, Mode::Borrow, None),
-            ("starts".into(), positions, Mode::Borrow, None),
         ];
+        let read_types = read.iter().map(|(_, ty)| *ty);
+        passed.extend(read_types.map(|ty| ("read".into(), ty, Mode::Borrow, None)));
+        passed.push(("starts".into(), positions, Mode::Borrow, None));
         let mut nested = self.nested(node, &passed, &BTreeSet::new());
-        let [block, chosen, column_there, by_there, starts_there] =
-            [1, 2, 3, 4, 5].map(|position| Place::from(Local::new(position)));
-        nested.frame_update(
-            copy,
-            vec![element],
-            (
-                vec![chosen],
-                vec![column_there, by_there, starts_there, block],
-            ),
-            node,
-        );
+        // Local 1 is the block's number and local 2 the array; what is read and `starts` follow.
+        let [block, filled] = [1, 2].map(|position| Place::from(Local::new(position)));
+        let mut given: Vec<Place> = (3..)
+            .take(read.len() + 1)
+            .map(|position| Place::from(Local::new(position)))
+            .collect();
+        given.push(block);
+        nested.frame_update(fill, types, (vec![filled], given), node);
         nested.return_none(node);
         nested.terminate(TerminatorKind::Return, node);
         let body = match nested.finish() {
@@ -214,17 +251,15 @@ impl<'db> Builder<'db> {
                 return None;
             }
         };
+        let mut arguments = vec![Argument::InOut(Place::from(result))];
+        arguments.extend(read.into_iter().map(|(place, _)| Argument::Borrow(place)));
+        arguments.push(Argument::Borrow(starts));
         let position = u32::try_from(self.body.outlined.len()).unwrap_or(u32::MAX);
         self.body.outlined.push(body);
         self.then(node, |target| TerminatorKind::ParallelFor {
             body: position,
             count: Operand::Copy(Place::from(blocks)),
-            arguments: vec![
-                Argument::InOut(Place::from(result)),
-                Argument::Borrow(column),
-                Argument::Borrow(by),
-                Argument::Borrow(starts),
-            ],
+            arguments,
             reductions: Vec::new(),
             accumulations: Vec::new(),
             target,

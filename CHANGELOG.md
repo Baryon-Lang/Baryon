@@ -7,6 +7,11 @@ each may carry new features as well as fixes.
 
 ## Unreleased
 ### Faster programs
+- **`DataFrame.read_csv` of files with text**, and of any large file, with the same values and the
+  same errors: a file is read once where it was read twice, and the columns are put together on
+  every core. A million orders of eight columns, three of them of `str`, take 0.05 s where they took
+  0.10, 10 million rows of long floats 0.24 s where they took 0.29, and 100 million rows of five
+  columns of numbers 3.7 s where they took 4.5 (roadmap 3.14.18).
 - **`DataFrame.read_csv` of a large file** reads it in pieces, where it held the whole file in
   memory: 10 million rows of five columns of numbers, 433 MB, take 0.6 s and 0.73 GB at the peak
   where they took 1.0 s and 2.1 GB, the same with a name in each row 1.2 GB where it took 2.6, and

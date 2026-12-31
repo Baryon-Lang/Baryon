@@ -354,6 +354,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "frame_csv_marks",
     "frame_csv_numbers",
     "frame_csv_parts",
+    "frame_csv_pieces",
     "frame_csv_ready",
     "frame_csv_records",
     "frame_csv_stream",
