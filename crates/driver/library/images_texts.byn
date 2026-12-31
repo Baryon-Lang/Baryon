@@ -271,8 +271,8 @@ class Text(Struct):
 
     def outline(self) -> Raises[Path, OSError | ValueError]:
         """The outlines of all its letters where they lie in the picture, as one path: to fill, to
-        bend, or for a `Shape`. It does not know the colours of the letters, and has what hangs out
-        of a `box` too.
+        bend, or for a `Shape`. It does not know the colours of the letters nor their `stroke`, and
+        has what hangs out of a `box` too.
 
         ```python
         def main() -> Raises[None, OSError | ValueError]:
