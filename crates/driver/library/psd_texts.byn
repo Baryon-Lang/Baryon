@@ -13,14 +13,17 @@ them with the pixels that Photoshop had made of them:
   letter d, were there one in its first line, at the top of the box, as Adobe's help for InDesign
   says of its boxes;
 - what the settings of a run leave out is in the sheet that the file calls its normal one;
+- `HorizontalScale` and `VerticalScale` stretch the letters, but not the way from line to line, and
+  not a box. That the space between letters widens with them is our own reading;
 - `BaselineShift` counts upwards, as sizes do. Letters raised alike are a text that lies higher.
 
-Letters of other fonts, sizes and colours become the `parts` of a `Text`. One that is turned, bent,
-stretched, underlined or set along a path stays pixels, and so does one that is damaged.
+Letters of other fonts, sizes and colours become the `parts` of a `Text`, and a turn, a slant or a
+stretch its `matrix`, whose area is 1 here, so that `size` is that of the letters as they show. One
+that is bent, underlined or set along a path stays pixels, and so does one that is damaged.
 The pixels of the layer are those of the file in any case, until somebody changes the words.
 """
 
-from math import ceil, isfinite
+from math import ceil, isfinite, sqrt
 
 from images_texts import Text, reach_of
 from images_texts_parts import TextPart
@@ -29,7 +32,8 @@ from psd_engine import engine_data, held
 from psd_parts import bad_psd, letters, number
 from psd_read import Psd, PsdLayer, find
 
-_EVEN: Final = 1e-4  # how much a matrix may turn or stretch a text that counts as straight
+_EVEN: Final = 1e-4  # how much a matrix may turn or stretch a text that counts as level
+_LEAST: Final = 1e-6  # the least that a matrix may leave of a letter, in each way
 _FINE: Final = 1000.0  # the size at which a font is measured
 _MOST_PARTS: Final = 1000  # more than any text has whose looks a person chose
 _LARGEST: Final = 100_000.0  # pixels: more than any size, space or place of a text here
@@ -38,7 +42,7 @@ _MOST_SETTINGS: Final = 500  # in the normal sheet of a file; Photoshop writes f
 _CAPITALS: Final = 2.0  # what `FontCaps` is when small letters show as large ones
 # What a run has when its letters are as the font has them, each with the value it has then.
 _PLAIN_LETTERS: Final = (
-    "HorizontalScale=1 VerticalScale=1 FontBaseline=0 FauxBold=0 FauxItalic=0 "
+    "FontBaseline=0 FauxBold=0 FauxItalic=0 "
     "Underline=0 Strikethrough=0 StrokeFlag=0 FillFlag=1 Tsume=0"
 )
 # The same for a paragraph.
@@ -86,13 +90,16 @@ class _Look(Struct):
     tracking: f64  # the space between letters, in thousandths of the size
     capitals: f64
     raised: f64  # how far the letters stand above their line
+    stretch: tuple[f64, f64]  # what their widths and heights are multiplied with
 
 
 class _Said(Struct):
-    """A text before its matrix, and how far all of its letters stand above their lines."""
+    """A text before its matrix, and what holds for all of its letters."""
 
     text: Text
-    raised: f64
+    raised: f64  # how far they stand above their lines
+    wider: f64  # how they are stretched from left to right
+    taller: f64  # and upwards
 
 
 class _Reach(Struct, Copy):
@@ -125,12 +132,10 @@ def _text_at(
 ) -> Raises[Text | None, OSError | ValueError]:
     """The text in the block at `start`, for the image of `layer`. `fonts` has the measures of those
     that were looked for."""
-    across, slant = _float(file.data, start + 2), _float(file.data, start + 10)
-    lean, down = _float(file.data, start + 18), _float(file.data, start + 26)
+    a, c = _float(file.data, start + 2), _float(file.data, start + 10)
+    b, d = _float(file.data, start + 18), _float(file.data, start + 26)
     place = (_float(file.data, start + 34), _float(file.data, start + 42))
-    is_straight = across > 0.0 and abs(down - across) <= _EVEN * across
-    is_straight = is_straight and abs(slant) <= _EVEN * across and abs(lean) <= _EVEN * across
-    if number(file.data, start, 2) != 1 or not is_straight:
+    if number(file.data, start, 2) != 1:
         return None
     if not (abs(place[0]) < _LARGEST and abs(place[1]) < _LARGEST):  # so for what is no number
         return None
@@ -145,6 +150,14 @@ def _text_at(
     if said is None:
         return None
     made = said.text.copy()
+    a, b, c, d = a * said.wider, b * said.taller, c * said.wider, d * said.taller
+    area = abs(a * d - b * c)
+    # So for numbers that are none, and for letters that are a line.
+    if not _LEAST < area < _LARGEST * _LARGEST or not max(abs(a), abs(b), abs(c), abs(d)) < _LARGEST:
+        return None
+    across = sqrt(area)
+    made.matrix = _settled((a / across, b / across, c / across, d / across))
+    made.spacing /= said.taller
     made.size *= across
     made.spacing *= across
     made.letter_spacing *= across
@@ -159,23 +172,25 @@ def _text_at(
         return None
     if not (abs(made.spacing) < _LARGEST and abs(made.letter_spacing) < _LARGEST):
         return None
-    place = (place[0], place[1] - said.raised * across)
-    if not abs(place[1]) < _LARGEST:
+    begin = (0.0, -said.raised * across / said.taller)  # from `place`, before the matrix
+    if not abs(begin[1]) < _LARGEST:
         return None
     kind = value_of(nodes, shape, "ShapeType", -1.0)
     bounds = held(nodes, _under(nodes, shape, "Cookie Photoshop BoxBounds"))
     if kind == 1.0 and len(bounds) == 4:
         sides = [nodes[i].value * across for i in bounds]
+        sides = [sides[0] / said.wider, sides[1] / said.taller, sides[2] / said.wider,
+                 sides[3] / said.taller]
         wide, high = sides[2] - sides[0], sides[3] - sides[1]
         if not (0.0 < wide < _LARGEST and 0.0 < high < _LARGEST):
             return None
         if not (abs(sides[0]) < _LARGEST and abs(sides[1]) < _LARGEST):
             return None
         made.box = (ceil(wide), ceil(high))
-        place = (place[0] + sides[0], place[1] + sides[1])
+        begin = (sides[0], begin[1] + sides[1])
     elif kind != 0.0:
         return None  # along a path, or of a kind that is not known
-    _settle(made, fonts, place, (layer.left, layer.top))
+    _settle(made, fonts, begin, place, (layer.left, layer.top))
     return made
 
 
@@ -253,7 +268,7 @@ def _with_looks(
         is_alike = abs(look.tracking * look.size - first.tracking * first.size) <= 500.0
         is_alike = is_alike and (run.sheet.value(nodes, "AutoLeading", 1.0) == 0.0) == is_fixed
         is_alike = is_alike and (look.pitch == first.pitch or not is_fixed)
-        is_alike = is_alike and look.raised == first.raised
+        is_alike = is_alike and look.raised == first.raised and look.stretch == first.stretch
         if not (is_known and is_alike and run.sheet.is_plain(nodes, _PLAIN_LETTERS)):
             return None
         pitch = max(pitch, look.pitch)
@@ -275,7 +290,10 @@ def _with_looks(
         spacing=pitch, as_gimp=True, letter_spacing=first.tracking * first.size / 1000.0,
         parts=parts,
     )
-    return _Said(made, first.raised)
+    wider, taller = first.stretch
+    if not (_LEAST < wider < 1.0 / _LEAST and _LEAST < taller < 1.0 / _LEAST):
+        return None
+    return _Said(made, first.raised, wider, taller)
 
 
 def _look(nodes: list[Node], sheet: _Sheet, leading: f64, fonts: list[int]) -> _Look:
@@ -297,7 +315,9 @@ def _look(nodes: list[Node], sheet: _Sheet, leading: f64, fonts: list[int]) -> _
     if sheet.value(nodes, "AutoLeading", 1.0) != 0.0:
         pitch = leading * size
     return _Look(font, color, size, pitch, sheet.value(nodes, "Tracking"),
-                 sheet.value(nodes, "FontCaps"), sheet.value(nodes, "BaselineShift"))
+                 sheet.value(nodes, "FontCaps"), sheet.value(nodes, "BaselineShift"),
+                 (sheet.value(nodes, "HorizontalScale", 1.0),
+                  sheet.value(nodes, "VerticalScale", 1.0)))
 
 
 def _reach_of(
@@ -318,13 +338,19 @@ def _reach_of(
 
 
 def _settle(
-    text: InOut[Text], fonts: InOut[dict[str, _Reach]], place: tuple[f64, f64],
-    corner: tuple[int, int],
+    text: InOut[Text], fonts: InOut[dict[str, _Reach]], begin: tuple[f64, f64],
+    place: tuple[f64, f64], corner: tuple[int, int],
 ) -> Raises[None, OSError | ValueError]:
-    """Puts `text` where the file has it: at `place` in the picture, counted from `corner`, that of
-    the layer. Its `spacing`, which is from line to line, becomes what `Text` has there. Without
-    the letters of its fonts, lines that do not begin at `place` begin where the layer does."""
-    left, top = place[0] - float(corner[0]), place[1] - float(corner[1])
+    """Puts `text` where the file has it: it begins at `begin`, which its matrix turns around
+    `place` in the picture, counted from `corner`, that of the layer. Its `spacing`, which is from
+    line to line, becomes what `Text` has there. Without the letters of its fonts, lines that do not
+    begin there begin where the layer does.
+
+    # Errors
+
+    `ValueError` when that would be for a text that is not level."""
+    left, top = begin
+    has_left = True
     pitch = text.spacing
     reach = _reach_of(text.font, fonts)
     # How far the letters reach, those of the first line and all, and the letter d there.
@@ -362,9 +388,20 @@ def _settle(
             left -= line.places[0] + share * (line.places[-1] - line.places[0])
             top -= line.top  # a line begins lower when one of its letters is higher than it
         except (OSError, ValueError) as error:
-            left = left if text.align == "left" else 0.0
+            has_left = text.align == "left"
+            if not has_left and text.matrix != (1.0, 0.0, 0.0, 1.0):
+                raise ValueError("nobody knows where its lines begin")
     text.spacing = pitch - float(ceil(highest)) - float(ceil(below))
-    text.at = (round(left), round(top))
+    a, b, c, d = text.matrix
+    across = place[0] + a * left + b * top - float(corner[0]) if has_left else 0.0
+    text.at = (round(across), round(place[1] + c * left + d * top - float(corner[1])))
+
+
+def _settled(matrix: tuple[f64, f64, f64, f64]) -> tuple[f64, f64, f64, f64]:
+    """`matrix`, or that of a level text when it is so near to it that nobody would see it."""
+    a, b, c, d = matrix
+    off = max(abs(a - 1.0), abs(b), abs(c), abs(d - 1.0))
+    return (1.0, 0.0, 0.0, 1.0) if off <= _EVEN else matrix
 
 
 def _runs(

@@ -68,6 +68,12 @@ each may carry new features as well as fixes.
   the time, and are the same (roadmap 4.8.243).
 
 ### Added
+- **A turned text stays a text**: `transpose`, `rotate`, `resize` to another shape and
+  `transform_layer` of an `Editor` keep a text one whose words can be changed, with sharp letters,
+  and only a perspective makes it pixels. `Text.matrix` says how it is turned, slanted, mirrored or
+  stretched, and `Text.outline()` gives its letters as a path. Turned and stretched texts of
+  Photoshop files open as such, so that all of 306 texts in real files do
+  ([a text that is turned](docs/reference/image-editing.md#a-text-that-is-turned), roadmap 4.8.261).
 - **More texts of Photoshop files** can be changed: those with blank lines that are set to another
   side, with larger blanks at the end of a line, and with letters that are all raised alike. Of 306
   texts in real files 289 are texts now, 10 more than before

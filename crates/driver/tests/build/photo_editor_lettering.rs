@@ -29,6 +29,8 @@ False right 17 17 (33, 27, 109, 184) 113 146 20.0
 ['a word', 'that', 'breaks'] 11 7
 0 18
 True False
+4 True False [(5.0, 105.0, 5.0, 15.0), (5.0, 15.0, 65.0, 15.0), (65.0, 15.0, 65.0, 105.0), \
+(65.0, 105.0, 5.0, 105.0)]
 ";
 
 /// The cursor stands between the letters that the library draws, in every line and however the
@@ -85,6 +87,16 @@ def main() -> Raises[None, OSError | ValueError]:
     print([line.text.copy() for line in boxed.lines], boxed.beyond(4, 1), boxed.beyond(12, -1))
     print(boxed.beyond(3, -1), boxed.beyond(15, 1))
     print(boxed.covers((94.0, 64.0)), boxed.covers((96.0, 9.0)))
+
+    # A turned text finds its places where they show, and its box has turned sides.
+    turned = Lettering.of(
+        Text("a word that breaks", 20.0, at=(5, 105), box=(90, 60), matrix=(0.0, 1.0, -1.0, 0.0))
+    )
+    near = 0
+    for place in [0, 3, 8, 14]:
+        a, b, c, d = turned.cursor(place)
+        near += int(turned.nearest((0.5 * (a + c), 0.5 * (b + d) - 1.0)) == place)
+    print(near, turned.covers((64.0, 16.0)), turned.covers((66.0, 90.0)), turned.sides())
 "#;
     let mut files = EDITOR.to_vec();
     files.retain(|(name, _)| *name != "main.byn");

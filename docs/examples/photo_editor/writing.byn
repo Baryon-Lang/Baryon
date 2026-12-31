@@ -15,7 +15,7 @@ import math
 from images.editing import Editor, Text
 from images.fonts import installed_fonts
 from images.layers import Layer
-from lettering import END, Lettering, is_bold, is_slanted, look_at, styled
+from lettering import END, Lettering, is_bold, is_slanted, level_in, look_at, styled
 from staying import used
 
 # What the list calls the font that is part of Baryon.
@@ -58,8 +58,10 @@ class Writing(Struct):
         self.stretches = False
         chosen = editor.text()
         if chosen is not None and chosen.box[0] > 0:
-            across = float(chosen.at[0] + chosen.box[0]) - place[0]
-            down = float(chosen.at[1] + chosen.box[1]) - place[1]
+            corner = (float(chosen.at[0]), float(chosen.at[1]))
+            spot = level_in(chosen.matrix, corner, place)
+            across = corner[0] + float(chosen.box[0]) - spot[0]
+            down = corner[1] + float(chosen.box[1]) - spot[1]
             if math.hypot(across, down) <= near:
                 self.stretches = True
                 return True
@@ -100,6 +102,7 @@ class Writing(Struct):
             return (0, 0, 0, 0)
         if said.box[0] > 0:
             began = (float(said.at[0]), float(said.at[1]))
+            tip = level_in(said.matrix, began, tip)
         wide, high = round(tip[0] - began[0]), round(tip[1] - began[1])
         if said.box[0] == 0 and float(min(wide, high)) < 0.5 * said.size:
             return (0, 0, 0, 0)
@@ -292,13 +295,7 @@ class Writing(Struct):
         stands while a person types."""
         try:
             letters = Lettering.of(said)
-            box = letters.box
-            if box is not None:
-                left, top, right, low = box
-                self.cursor = [
-                    (left, top, right, top), (left, low, right, low), (left, top, left, low),
-                    (right, top, right, low),
-                ]
+            self.cursor = letters.sides()
             place = ui.selected_in("Text")
             if place is not None:
                 self.cursor.append(letters.cursor(place[1]))

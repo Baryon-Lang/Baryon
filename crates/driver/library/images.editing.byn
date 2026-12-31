@@ -537,9 +537,9 @@ class Editor(Struct):
     def add_text(self: InOut[Self], text: Text) -> Raises[None, OSError | ValueError]:
         """Puts `text` on a layer of its own above the chosen one, and chooses that layer, named
         after its first line. It stays a text, which `change_text` can write anew, for as long as
-        only that, `move_layer`, `crop`, a mask, the layer's look, or `resize` and
-        `transform_layer` that keep its shape change it: any other change of its pixels makes it a
-        layer as others are, and `undo` makes it a text again.
+        only that, `move_layer`, `crop`, a mask, the layer's look, `resize`, a turn, a mirror or
+        `transform_layer` without a perspective change it: any other change of its pixels makes it
+        a layer as others are, and `undo` makes it a text again.
 
         An `.xcf` file keeps that, for GIMP too. In any other the letters are pixels.
 
@@ -765,8 +765,8 @@ class Editor(Struct):
         blurred twice and what left the picture comes back. An empty layer stays, and that is no
         step. Of a group each layer goes.
 
-        A text that is only moved, or scaled alike in both ways, is written anew in its new size.
-        Any other transform makes it pixels.
+        A text is written anew, larger, turned, slanted or stretched, which `Text.matrix` holds.
+        Only a perspective makes it pixels.
 
         What the filters of the layer made becomes its own pixels, unless `keep_filters` is true and
         nothing is selected: then they stay, as `resize` says."""
