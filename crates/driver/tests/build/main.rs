@@ -269,6 +269,7 @@ mod gui;
 mod gui_fields;
 mod gui_menus;
 mod gui_previews;
+mod gui_quick;
 mod gui_rows;
 mod gui_spin_box;
 mod guide;
