@@ -7,6 +7,9 @@ each may carry new features as well as fixes.
 
 ## Unreleased
 ### Faster programs
+- **A write in the middle of an `io.StringIO`** no longer copies the rest of the text when the new
+  characters take as many bytes as the old: 2,000 writes over a text of 1 MB take 0.0005 s, not
+  0.27 s (roadmap 1.7.165).
 - **Expressions on arrays with short rows**, such as positions of shape `(n, 3)`, run as one loop
   over all the elements where the arrays lie in one piece. With rows of three numbers, arithmetic
   takes 0.4 of the time it did and `exp` 0.3 (roadmap 2.76).
