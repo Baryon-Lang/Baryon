@@ -147,6 +147,7 @@ but `baryon build`, `baryon run` and `baryon test` compile only part of the lang
 | [`design/windows-and-controls-study.md`](design/windows-and-controls-study.md) | Windows, input, drawing and controls for the image editor: what was measured, and a recommendation for D.30 to D.35 |
 | [`design/astrobaryon-modeling-design.md`](design/astrobaryon-modeling-design.md) | Study: AstroBaryon modeling design. Compound models, parameters that carry units and tied parameters: AstroPy's behaviour, the options with their costs, measured run-time dispatch, and three questions for the chief designer |
 | [`design/regular-expressions-design.md`](design/regular-expressions-design.md) | Regular expressions, Python's `re`: the matching engine, how it keeps patterns that explode elsewhere to a bounded time, what is built first, and what was settled |
+| [`design/fast-escape-monte-carlo-plan.md`](design/fast-escape-monte-carlo-plan.md) | A Monte Carlo search in Baryon for launches that pass Voyager 1's distance within 10, 15, 20 or 25 years: the physics target, exotic trajectory layers, capability tiers, the top ten per bound, what it samples, how trajectories are followed, which Baryon features exist, validation and licences, run size and speed, and its rows |
 | [`design/user-complaints-study.md`](design/user-complaints-study.md) | What users complain about in AstroPy, Photutils and GIMP, with sources and measurements, and whether AstroBaryon, Photutils-Baryon and the image editor should do anything about each |
 
 ## Integrating a crate
