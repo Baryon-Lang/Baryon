@@ -147,8 +147,9 @@ To keep several pictures apart, each with its own place, mask and opacity, see
 With a `selection` the layer shows only there. [Image selections](image-selections.md) has those,
 and limits any filter to a part of the picture as well.
 
-`NORMAL` and `DISSOLVE` also fill in where `image` is clear. Every other mode changes only what is there. Half a
-white layer on black gives 188 of 255, half the light, where the mean of the numbers would be 128.
+`NORMAL` and `DISSOLVE` also fill in where `image` is clear. Every other mode changes only what is
+there. Half a white layer on black gives 188 of 255, half the light, where the mean of the numbers
+would be 128.
 
 ## A filter of your own
 

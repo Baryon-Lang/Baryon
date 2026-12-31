@@ -176,8 +176,8 @@ still.gif ['Picture', 'Paint 1'] [  0 255   0]
 broken.gif ['Picture 1', 'Paint 1'] [255   0   0]
   Only its first picture opens.
   picture.png
-Some looks different: see File. True 1 a gradient that is not aligned with the layer, which changes \
-         it, of layer \"Test caption\"
+Some looks different: see File. True 1 a gradient that is not aligned with the layer, which \
+         changes it, of layer \"Test caption\"
 Some is not kept: see File. True 2 the fill, which is kept as pixels, of layer \"Gradient \
          Fill 1\"
 "

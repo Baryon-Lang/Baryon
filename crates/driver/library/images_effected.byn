@@ -77,7 +77,9 @@ def lay_effected(
             if is_turned:
                 above = _encoded(above)
                 below = _encoded(below)
-            made = _pixel(below, above, share, sheets.sheets, row - top, column - left, manner, here)
+            made = _pixel(
+                below, above, share, sheets.sheets, row - top, column - left, manner, here
+            )
             if is_turned:
                 made = (linear(made[0]), linear(made[1]), linear(made[2]), made[3])
             picture[row, column, 0] = f32(made[0])

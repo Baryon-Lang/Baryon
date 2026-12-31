@@ -153,8 +153,8 @@ def adjusted_and_effects() -> Raises[None, OSError | ValueError]:
 
 
 def beside_photoshop() -> Raises[None, OSError | ValueError]:
-    """Three circles of half opacity that Photoshop saved: how much of the red one it covers, and how
-    much we do."""
+    """Three circles of half opacity that Photoshop saved: how much of the red one it covers, and
+    how much we do."""
     opened = open_layers("dissolve.psd")
     print([layer.mode.name for layer in opened.layers], opened.left_out)
     flat_alone(Array.fromfile("dissolve.psd", u8)).tofile("flat.psd")
