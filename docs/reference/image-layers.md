@@ -693,19 +693,19 @@ them. In a file of 32-bit floats Photoshop mixes light, and so does this.
 | 8, 16 and 32 bits; RGB, grey, a palette, bitmap, duotone | Images of 8 or 16 bits or floats, in colour or grey |
 
 Kept as pixels, and named in `left_out`: other texts, shapes, fills, smart objects. Shapes and fills
-are drawn where the file has no pixels of them, as in 32 bits. Left out, and named there too: the other
-layer effects, which are Inner Shadow, Inner Glow, Bevel & Emboss, Satin and gradients of noise, and
-the noise and the contour of those that are kept; a range of colours to blend in, the other
-adjustment layers, which are Vibrance, Color Balance, Photo Filter, Gradient Map, a Color Lookup
-whose table is not of RGB, Brightness/Contrast without "Use Legacy", curves drawn by hand and any in
-a file of 32 bits, locks and colour tags. The fill opacity is named for a group that passes through,
-the effects of a group that goes on beside the picture, or of a fill whose shadow falls in from
-further away than the picture is large, and the line of a shape that others are clipped to, which
-Photoshop draws over them. Whatever changes how the picture looks says so in `left_out`. The edges
-of a text agree when it was saved with the usual [gamma](#the-gamma-of-a-layer), and can be up to 40
-of 255 away otherwise, and so can those of an outline that has a soft mask or, in 32 bits, of any
-shape. An adjustment is within 5 of 255 but in a few pixels: those that Threshold or Posterize puts
-on the other side of a step, those at a steep place of a curve, and nearly grey ones whose
+are drawn where the file has no pixels of them, as in 32 bits. Left out, and named there too: the
+other layer effects, which are Inner Shadow, Inner Glow, Bevel & Emboss, Satin and gradients of
+noise, and the noise and the contour of those that are kept; a range of colours to blend in, the
+other adjustment layers, which are Vibrance, Color Balance, Photo Filter, Gradient Map, a Color
+Lookup whose table is not of RGB, Brightness/Contrast without "Use Legacy", curves drawn by hand and
+any in a file of 32 bits, locks and colour tags. The fill opacity is named for a group that passes
+through, the effects of a group that goes on beside the picture, or of a fill whose shadow falls in
+from further away than the picture is large, and the line of a shape that others are clipped to,
+which Photoshop draws over them. Whatever changes how the picture looks says so in `left_out`. The
+edges of a text agree when it was saved with the usual [gamma](#the-gamma-of-a-layer), and can be up
+to 40 of 255 away otherwise, and so can those of an outline that has a soft mask or, in 32 bits, of
+any shape. An adjustment is within 5 of 255 but in a few pixels: those that Threshold or Posterize
+puts on the other side of a step, those at a steep place of a curve, and nearly grey ones whose
 saturation is raised far. A gradient of the method "Smooth" is read as `PERCEPTUAL`, which is near
 it, and is named, and so is a turned pattern, whose pixels Photoshop mixes in a way of its own.
 CMYK, Lab and multichannel pictures raise an `OSError`; change them to RGB in Photoshop first.
