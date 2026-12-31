@@ -89,13 +89,17 @@ fn the_example_photo_editor_changes_sizes() -> io::Result<()> {
     // Near the left edge of the picture, and near its middle.
     let places = [(420, 380), (620, 380)];
     let night = screen.colors(places)?;
-    let (white, clear) = ([255; 3], [0; 3]);
+    let (white, clear) = ([255; 3], [153; 3]); // a square
     let canvas = "mousemove 118 22 click 1 mousemove 118 361 click 1 sleep 0.3 \
                   mousemove 140 58 click 1 key ctrl+a";
     let steps = [
         // The questions take the place of the picture.
         ("key ctrl+n".to_owned(), [BACKGROUND; 2]),
         ("key Escape".to_owned(), night),
+        ("key ctrl+n sleep 0.3 key Return".to_owned(), [white; 2]),
+        // What is typed takes the place of the width, without a click.
+        ("key ctrl+n sleep 0.3 type 900".to_owned(), [BACKGROUND; 2]),
+        ("key Return".to_owned(), [[80, 84, 89], white]),
         ("key ctrl+n sleep 0.3 key Return".to_owned(), [white; 2]),
         (format!("{canvas} type 3840"), [BACKGROUND; 2]),
         ("key Return".to_owned(), [clear, white]),
@@ -173,7 +177,7 @@ fn the_example_photo_editor_sets_the_size_in_print() -> io::Result<()> {
     for (dense, key) in [("150", "Return"), ("90", "Escape")] {
         screen.act("mousemove 118 22 click 1 mousemove 118 433 click 1")?;
         wait_for(&screen, place, [BACKGROUND])?;
-        screen.act(&format!("key Tab key ctrl+a type {dense}"))?;
+        screen.act(&format!("type {dense}"))?;
         screen.act(&format!("key {key}"))?;
         assert_eq!(wait_for(&screen, place, night)?, night);
     }

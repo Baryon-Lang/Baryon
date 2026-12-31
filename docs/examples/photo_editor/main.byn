@@ -77,8 +77,8 @@ Fill and Gradient in `filling.byn`, Path in `tracing.byn`, Write in `writing.byn
 and the grid in `lining.byn`, the histogram in `counting.byn`, the clipboard in `exchange.byn`, what
 happens to the layers themselves in `arranging.byn`, questions about sizes, prints, turns and what
 is written about a picture in `sizing.byn`, `printing.byn`, `straighten.byn` and `captions.byn`, the
-lists at the right in `listing.byn`, a pulled layer in `pulling.byn`, and the other open pictures in
-`pictures.byn`.
+lists at the right in `listing.byn`, a pulled layer in `pulling.byn`, the squares where the picture
+is clear in `squares.byn`, and the other open pictures in `pictures.byn`.
 
 What it does to a picture is `Editor` of `images.editing`; this program is the window around it.
 Painting stays quick on a photograph of 24 million pixels, because each touch of the brush puts
@@ -102,14 +102,15 @@ from filters import groups
 from handles import Handles
 from images.editing import Editor
 from images.transforms import Transform
-from lining import Lining, show, show_small
+from lining import Lining, show_small, show_whole
 from listing import WIDTH, Listing, list_steps, named
-from pictures import UNSAVED, Pictures, name_in, night, open_file, opened
+from pictures import UNSAVED, Pictures, name_in, night, open_as_layer, open_file, opened
 from printing import Printing
 from pulling import Pulling
 from retouch import Retouch
 from selecting import Change, Selecting
 from sizing import Ask, Sizing
+from squares import Squares
 from staying import Staying
 from stand_in import StandIn, is_large, move_view
 from straighten import Straighten
@@ -150,6 +151,9 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
     lining = Lining.first()
     tracing = Tracing.first()
     histogram = Histogram.first()
+    squares = Squares.first()
+    small_squares = Squares.first()  # those of a stand-in
+    rows_of_file = ["New", "Open", "Save as", "Title and author", "Close", "Open as layer"]
     exchange = Exchange.first()  # what was cut or copied last, here or in another program
     brushes = [Tool.PAINT, Tool.ERASE, Tool.RETOUCH, Tool.FILL, Tool.GRADIENT]  # change pixels
     snapping = [Tool.PAINT, Tool.ERASE, Tool.SELECT, Tool.GRADIENT]  # to the guides
@@ -324,9 +328,9 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
             start = max(start, ui.room().x)  # a narrow panel does not move the picture
             ui.text(f"{100.0 * view.zoom:.0f}%")
             if is_behind and not drops and stand_in is not None:
-                show_small(ui, stand_in, editor, view, start, lining)
+                show_small(ui, stand_in, editor, view, start, lining, small_squares)
             else:
-                show(ui, editor.shown, view, changed, False, start, lining)
+                show_whole(ui, editor, view, changed, False, start, lining, squares)
             if keeps or drops:
                 trial = None
                 stand_in = None
@@ -336,7 +340,7 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
                 ui.again()
             continue
 
-        asked = ui.menu("File", ["New", "Open", "Save as", "Title and author", "Close"])
+        asked = ui.menu("File", rows_of_file)
         ui.beside()
         edit = ui.menu("Edit", edit_names(editor))
         ui.beside()
@@ -363,7 +367,7 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
             said = "Opened as plain layers." if editor.is_simplified else ""
             everything = True
         if asked == 2 or shortcut == "s":
-            path = gui.save_file(ui, "Save the picture as", "picture.png")
+            path = gui.save_file(ui, "Save the picture as", pictures.name_to_save())
             if path is not None:
                 try:
                     said = export.save(ui, editor, path)
@@ -378,6 +382,9 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
         if asked == 3:
             if Captioning.ask(ui, editor):
                 pictures.is_saved[pictures.shown] = False
+            everything = True
+        if asked == 5:
+            said = open_as_layer(ui, editor)
             everything = True
         closes = False
         if asked == 4:
@@ -510,7 +517,7 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
             writing.color = color.copy()  # taking up the tool changes no text
             ui.again()  # with the controls of that tool
 
-        has_chosen = max(edit, change, filter) >= 0 or asked >= 0 and asked <= 3
+        has_chosen = max(edit, change, filter) >= 0 or asked >= 0 and asked != 4
         if pictures.is_warned and (goes_on or has_chosen or shortcut != "" or tool != held):
             pictures.is_warned = False
             if said == UNSAVED:
@@ -586,8 +593,8 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
                 stand_in = pulling.small(editor, view)
             if stand_in is not None:
                 pulling.follow(stand_in, listing.waiting)
-                show_small(ui, stand_in, editor, view, start, lining)
+                show_small(ui, stand_in, editor, view, start, lining, small_squares)
             continue
         everything = everything or stand_in is not None
         stand_in = None
-        show(ui, editor.shown, view, changed, everything, start, lining)
+        show_whole(ui, editor, view, changed, everything, start, lining, squares)
