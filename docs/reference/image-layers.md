@@ -384,8 +384,8 @@ def main() -> Raises[None, ValueError]:
 
 #### The contour of an effect
 
-A shadow, a glow and a satin fade from strong to nothing. A `contour` is a curve that says how strong
-they are on that way: from 0, where nothing is left, to 1, where they are solid.
+A shadow, a glow and a satin fade from strong to nothing. A `contour` is a curve that says how
+strong they are on that way: from 0, where nothing is left, to 1, where they are solid.
 `Contour.through(points, *, is_round=True)` makes one from pairs of how strong the effect was and
 becomes, joined by a smooth curve or by straight lines. This one makes a ring of a glow:
 
@@ -433,10 +433,10 @@ colour more than an eighth from that it is refused.
 
 Where GIMP could not draw it, `save_layers` raises a `ValueError` that names the effect or the
 layer: for an overlay, a satin and what lies inside the layer, a stroke in the middle of the edge,
-one of many colours, a contour, a shadow and a glow on the same layer or two of a kind, one that grows by more than 100 pixels, and
-for any effect of a group, of a layer with a mask that is on, with another mode than `NORMAL` or
-with `fill` below 1. A `.psd` file holds all of these. Or turn the effect into pixels first: put
-the layer in a group of its own, and call `merge_group()` of an
+one of many colours, a contour, a shadow and a glow on the same layer or two of a kind, one that
+grows by more than 100 pixels, and for any effect of a group, of a layer with a mask that is on,
+with another mode than `NORMAL` or with `fill` below 1. A `.psd` file holds all of these. Or turn
+the effect into pixels first: put the layer in a group of its own, and call `merge_group()` of an
 [`Editor`](image-editing.md#groups).
 
 ## Putting layers together
@@ -733,18 +733,18 @@ them. In a file of 32-bit floats Photoshop mixes light, and so does this.
 
 Kept as pixels, and named in `left_out`: other texts, shapes, fills, smart objects. Shapes and fills
 are drawn where the file has no pixels of them, as in 32 bits. Left out, and named there too: the
-other layer effects, which are Bevel & Emboss and gradients of noise, and the noise of those that are
-kept; the channels that a layer leaves alone; a range of colours to blend in, the
-other adjustment layers, which are Vibrance, Color Balance, Photo Filter, Gradient Map, a Color
-Lookup whose table is not of RGB, Brightness/Contrast without "Use Legacy", curves drawn by hand and
-any in a file of 32 bits, locks and colour tags. The fill opacity is named for a group that passes
-through, the effects of a group that goes on beside the picture, or of a fill whose shadow falls in
-from further away than the picture is large, and the line of a shape that others are clipped to,
-which Photoshop draws over them. Whatever changes how the picture looks says so in `left_out`. The
-edges of a text agree when it was saved with the usual [gamma](#the-gamma-of-a-layer), and can be up
-to 40 of 255 away otherwise, and so can those of an outline that has a soft mask or, in 32 bits, of
-any shape. An adjustment is within 5 of 255 but in a few pixels: those that Threshold or Posterize
-puts on the other side of a step, those at a steep place of a curve, and nearly grey ones whose
+other layer effects, which are Bevel & Emboss and gradients of noise, and the noise of those that
+are kept; the channels that a layer leaves alone; a range of colours to blend in, the other
+adjustment layers, which are Vibrance, Color Balance, Photo Filter, Gradient Map, a Color Lookup
+whose table is not of RGB, Brightness/Contrast without "Use Legacy", curves drawn by hand and any in
+a file of 32 bits, locks and colour tags. The fill opacity is named for a group that passes through,
+the effects of a group that goes on beside the picture, or of a fill whose shadow falls in from
+further away than the picture is large, and the line of a shape that others are clipped to, which
+Photoshop draws over them. Whatever changes how the picture looks says so in `left_out`. The edges
+of a text agree when it was saved with the usual [gamma](#the-gamma-of-a-layer), and can be up to 40
+of 255 away otherwise, and so can those of an outline that has a soft mask or, in 32 bits, of any
+shape. An adjustment is within 5 of 255 but in a few pixels: those that Threshold or Posterize puts
+on the other side of a step, those at a steep place of a curve, and nearly grey ones whose
 saturation is raised far. A gradient of the method "Smooth" is read as `PERCEPTUAL`, which is near
 it, and is named, and so is a turned pattern, whose pixels Photoshop mixes in a way of its own.
 CMYK, Lab and multichannel pictures raise an `OSError`; change them to RGB in Photoshop first.
