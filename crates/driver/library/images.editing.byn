@@ -45,6 +45,7 @@ from images.layers import Layer, LayeredImage, open_layers
 from images.profiles import Profile
 from images.selections import Selection
 from images.transforms import Transform
+from images_editing_alpha import alpha_in
 from images_editing_channels import copied_channels
 from images_editing_colors import profile_of
 from images_editing_cutouts import Cutout as Cutout
@@ -218,16 +219,38 @@ class Editor(Struct):
         `flat` is the same on black with 8 bits for a colour, and costs nothing."""
         return whole_picture(self.layers, self.flat)
 
+    def alpha(
+        self, box: tuple[int, int, int, int] | None = None
+    ) -> Raises[Array[u8, 2] | None, ValueError]:
+        """How solid the picture is that all layers make together, in rows and columns: 0 where it
+        is clear, 255 where nothing shows through it. `None` when it is solid all over, as a
+        photograph is, which is found out quicker. With a `box`, its left, top, right and bottom, it
+        looks at that part alone.
+
+        It is for a window that draws something under what is clear, which is black in `flat` and
+        `shown`: after each change it asks for the part that changed.
+
+        # Errors
+
+        `ValueError` for a `box` without pixels or one that reaches past the picture.
+        """
+        columns, rows = self.size
+        left, top, right, bottom = (0, 0, columns, rows) if box is None else box
+        if not (0 <= left < right <= columns and 0 <= top < bottom <= rows):
+            raise ValueError(f"the picture of {columns} by {rows} pixels has no such part")
+        return alpha_in(self.layers, (left, top, right, bottom))
+
     def save(
         self, path: str, quality: int = 75, notes: bool = True, place: bool = False,
-        lossless: bool = False,
+        lossless: bool = False, background: str = "black",
     ) -> Raises[None, OSError | ValueError]:
         """Saves the layers for a name that `Editor.open` takes them from, and otherwise the
         picture they make, in the format that the ending names, as `Image.save` does. An `.xcf` file
         keeps the filters of a layer too, when they are GIMP's (`images.gimp_filters`).
 
         PNG, WebP, TIFF, BMP, TGA, QOI, PAM, SGI, ICO and GIF files keep what is clear, GIF only
-        what is clear all through. The others have no room for that and get `flat`, on black.
+        what is clear all through. The others, such as JPEG, have no room for that: what is clear
+        gets the colour `background` there, black as in `flat` unless you say another.
 
         The `profile` goes into a file with layers and PNG, WebP, TIFF and JPEG files. For any other
         the colours are turned into sRGB. The notes in `exif` go into the same files, changed to say
@@ -244,13 +267,13 @@ class Editor(Struct):
         # Errors
 
         `OSError` when the file cannot be written, and `ValueError` for an ending of no format, a
-        quality outside 1 to 100, or a layer that Photoshop's files cannot hold, as `save_layers`
-        says.
+        quality outside 1 to 100, a `background` that is no colour, or a layer that Photoshop's
+        files cannot hold, as `save_layers` says.
         """
         write(
             path, self.layers, self.flat,
             self._warper._painter._order._whole._stack._colors, quality,
-            notes, place, lossless, self.guides, self.paths, self.channels,
+            notes, place, lossless, self.guides, self.paths, self.channels, background,
         )
 
     def fill(

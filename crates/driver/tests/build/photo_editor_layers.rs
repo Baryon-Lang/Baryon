@@ -141,7 +141,7 @@ fn the_example_photo_editor_sets_how_a_layer_mixes() -> io::Result<()> {
             yellow,
         ),
         // Fill at 0.
-        ("mousemove 347 136 click 1", [0, 0, 0]),
+        ("mousemove 347 136 click 1", [102; 3]),
         ("key ctrl+z", yellow),
         ("key ctrl+z", yellow),
         // Fill at 47: light, then as numbers, then at a gamma of 0.87, which is nearly light.

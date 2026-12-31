@@ -174,7 +174,8 @@ class Order(Struct):
         group.pass_through = True
         group.in_numbers = self.layers[self.chosen].in_numbers
         inside = self.chosen - first + 1
-        self._record(Step(Change.ADD, self.chosen + 1, look_of(group), inside=inside), "Group")
+        step = Step(Change.ADD, self.chosen + 1, look_of(group), inside=inside, to=self.chosen)
+        self._record(step, "Group")
         for k in range(first, first + inside):
             self.layers[k].depth += 1
         self.chosen += 1
@@ -194,7 +195,7 @@ class Order(Struct):
         self._check_group()
         self._finish()
         inside = chosen - start_of(self.layers, chosen)
-        step = Step(Change.REMOVE, chosen, self.look(), inside=inside)
+        step = Step(Change.REMOVE, chosen, self.look(), inside=inside, to=max(chosen - 1, 0))
         step.held.append(self.layers.pop(chosen))
         for k in range(chosen - inside, chosen):
             self.layers[k].depth -= 1

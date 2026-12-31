@@ -26,7 +26,7 @@ def layer_names(chosen: Layer) -> list[str]:
         "Select by mask", "Scale and turn", "Merge down", "Flatten", "Group", "Ungroup",
         "Merge group", "Effects" if chosen.adjustment is None else "Settings",
         "Cage", "Filters", "Merge filters",
-        "Turn mask on" if chosen.mask_is_off else "Turn mask off",
+        "Turn mask on" if chosen.mask_is_off else "Turn mask off", "Mask by brightness",
     ]
 
 
@@ -76,6 +76,17 @@ def arrange(editor: InOut[Editor], deed: int) -> Raises[None, ValueError]:
         look.mask_is_off = not look.mask_is_off
         editor.change_look(look)
         editor.name_step("Mask off" if look.mask_is_off else "Mask on")
+    elif deed == 20:
+        editor.add_mask(_brightness(editor))
+
+
+def _brightness(editor: Editor) -> Raises[Selection, ValueError]:
+    """How bright each pixel of the chosen layer is, as a mask that hides what is black."""
+    if not editor.layers[editor.chosen].has_pixels():
+        raise ValueError("choose a layer with a picture")
+    if editor.mode == "RGBA;F":  # with lights beyond white, which a mask cannot say
+        return Selection.from_image(editor.layers[editor.chosen].image.convert("RGBA;16"))
+    return Selection.from_image(editor.layers[editor.chosen].image)
 
 
 def reshape(editor: InOut[Editor], deed: int) -> Raises[None, ValueError]:
