@@ -588,7 +588,8 @@ It prints:
   `QTable.read` finds it. [Tables with units](astrobaryon-table.md) has the rules.
 - **Some of the default columns** need no more than `catalog.to_table()[["label", "kron_flux"]]`.
 - **The right ascension and the declination are two columns** here. One
-  [column of positions](astrobaryon-table.md#columns-of-positions) works too, `"place": places.copy()`.
+  [column of positions](astrobaryon-table.md#columns-of-positions) works too:
+  `"place": places.copy()`.
 - The same goes for every class with one value per source: `ApertureStats`, `AperturePhotometry` and
   `IsophoteList`.
 

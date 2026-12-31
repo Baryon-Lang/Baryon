@@ -272,7 +272,8 @@ sky 181.14, noise 7.07
 
 The header is read with `fits.getheader`; `fits.getdata(name, header=True)` gives both, as in
 AstroPy. The six frames go into one array of three dimensions, and `middle` takes the median of the
-frames at each pixel. The noise falls from 15.3 to 7.1, near the 6.2 that averaging six frames can give at best.
+frames at each pixel. The noise falls from 15.3 to 7.1, near the 6.2 that averaging six frames can
+give at best.
 
 ## 2. Follow a star through the night
 
