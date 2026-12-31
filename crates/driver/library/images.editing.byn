@@ -90,6 +90,7 @@ class Editor(Struct):
     _move: Move  # how far the layer lies from its place in `_base`, while it moves
     _starts: list[Start]  # where the patterns of its layer started before those moves
     is_simplified: bool  # whether the file held more than the editor keeps
+    left_out: list[str]  # what that was, in words, each with the layer that had it
 
     def __init__(
         self, layers: Owned[list[Layer]], size: tuple[int, int], is_simplified: bool,
@@ -102,6 +103,7 @@ class Editor(Struct):
         self._move = Move((0, 0, 0, 0), 0, 0)
         self._starts = []
         self.is_simplified = is_simplified
+        self.left_out = []
 
     def from_image(picture: Image, profile: Profile | None = None) -> Raises[Editor, ValueError]:
         """An editor of `picture`, with one clear layer above it to paint on, which is chosen. Its
@@ -164,7 +166,8 @@ class Editor(Struct):
 
         `is_simplified` says whether the file holds more than the editor keeps: guides
         outside of its picture, or a colour profile that is not read. Saving over such a file
-        would lose them.
+        would lose them. `left_out` names each, such as `the smart object, which is kept as pixels,
+        of layer "Logo"`.
 
         # Errors
 
@@ -177,6 +180,8 @@ class Editor(Struct):
         profile, is_known = profile_of(path)
         editor = Editor.from_image(Image.open(path), profile)
         editor.is_simplified = not is_known
+        if not is_known:
+            editor.left_out.append("the colour profile: colours are read as sRGB")
         editor._take_notes(path)
         return editor
 
@@ -198,11 +203,11 @@ class Editor(Struct):
         if profile is not None and profile.is_grey:
             profile = None  # the layers here have colours
             is_known = False
-        extras = 0
+        left_out: list[str] = []
         for what in opened.left_out:
             is_kept = what.startswith("the metadata") or what.startswith("the attached data")
             if not (is_kept or (is_known and what.startswith("the colour profile"))):
-                extras += 1
+                left_out.append(what.copy())
         guides = opened.guides.copy()
         paths = copied_paths(opened.paths)
         channels = copied_channels(opened.channels)
@@ -210,7 +215,8 @@ class Editor(Struct):
         editor._warper._painter._order._whole._stack.guides = guides
         editor._warper._painter._order._whole._stack.paths = paths
         editor._warper._painter._order._whole._stack.channels = channels
-        editor.is_simplified = extras > 0
+        editor.is_simplified = len(left_out) > 0
+        editor.left_out = left_out
         editor._take_notes(path)
         editor._warper._painter._order._whole._stack._colors.attached = kept_in_file(path)
         return editor

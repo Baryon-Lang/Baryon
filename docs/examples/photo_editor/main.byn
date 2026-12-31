@@ -61,6 +61,8 @@ files with layers.
 A click on one of the two colours beside the strip asks for an exact one in its place, such as
 #e0a040 or orange.
 
+Not kept, the last row of the File menu, lists what a file held that is not in its layers here.
+
 Fill lays the colour on all that looks like the place of a click and hangs together with it.
 Gradient lays colours from where the button goes down to where it comes up: from the chosen one to a
 second, which a click with the right button in the colours sets, or to nothing. Path draws curves
@@ -124,6 +126,7 @@ from lining import Lining, show_small, show_whole
 from listing import WIDTH, Listing, list_steps, named
 from pictures import (
     UNSAVED, Pictures, name_in, night, open_as_layer, open_file, opened, said_of,
+    show_left_out,
 )
 from presets import Presets
 from printing import Printing
@@ -178,7 +181,7 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
     small_squares = Squares.first()  # those of a stand-in
     split = Split.first()
     presets = Presets.first()
-    rows_of_file = ["New", "Open", "Save as", "Title and author", "Close", "Open as layer"]
+    rows_of_file = ["New", "Open", "Save as", "Title and author", "Close", "Open as layer", "Not kept"]
     exchange = Exchange.first()  # what was cut or copied last, here or in another program
     brushes = [Tool.PAINT, Tool.ERASE, Tool.RETOUCH, Tool.FILL, Tool.GRADIENT]  # change pixels
     snapping = [Tool.PAINT, Tool.ERASE, Tool.SELECT, Tool.GRADIENT]  # to the guides
@@ -438,6 +441,9 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
             everything = True
         if asked == 5:
             said = open_as_layer(ui, editor)
+            everything = True
+        if asked == 6:
+            show_left_out(ui, editor)
             everything = True
         closes = False
         if asked == 4:
