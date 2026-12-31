@@ -20,10 +20,13 @@ def holds(path: str, words: str) -> Raises[bool, OSError]:
 
 
 def told(path: str) -> Raises[None, OSError | ValueError]:
-    """How much each layer of a file keeps, and which data is in it."""
+    """What each layer of a file keeps, its locks and its tag, and which data is in it."""
     editor = Editor.open(path)
     kept = [(layer.name.copy(), len(layer.kept)) for layer in editor.layers]
     print(path, kept, editor.is_simplified)
+    for layer in editor.layers:
+        locks = [layer.locks.alpha, layer.locks.pixels, layer.locks.place, layer.locks.visibility]
+        print("  ", layer.name, locks, layer.tag)
     names = ["my-plug-in", "depth=3", "other", "empty", "whole", "my-exif-copy", "Camera 7"]
     print("  ", [name.copy() for name in names if holds(path, name)])
 
@@ -80,6 +83,8 @@ def main() -> Raises[None, OSError | ValueError]:
     # A layer can take what another has.
     layers = [Layer(Image.new("RGB", (4, 4), "navy"), name="New")]
     layers[0].kept = opened.layers[0].kept.copy()
+    layers[0].locks = opened.layers[0].locks
+    layers[0].tag = opened.layers[0].tag
     save_layers("made-new.xcf", layers, (4, 4))
     told("made-new.xcf")
     layers[0].kept = Array([1, 2, 3, 0, 0, 0, 0, 9, 9]).astype(u8)

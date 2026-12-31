@@ -22,7 +22,7 @@ from images_xcf import FIRST_MODE, PASSES, PERCEPTUAL, modes, older_modes
 from xcf_effects import have_effects, without_effects
 from xcf_filters_write import can_keep, filter_bytes, filter_channel
 from xcf_guides import GUIDES, guides_property
-from xcf_kept import CHAIN, records
+from xcf_kept import CHAIN, marks_of, records
 from xcf_out import (
     Out,
     attach,
@@ -128,9 +128,12 @@ def written(
             if len(places) > 0:
                 put_property(out, GUIDES, len(places))
                 put_bytes(out, places, len(places))
-    if dpi is not None:
+    # The sizes of a text of several looks count in points, so the file has to say how large one is.
+    if dpi is not None or any([_has_parts(layer) for layer in layers]):
+        sharpness = dpi if dpi is not None else (72.0, 72.0)
+        out.density = sharpness[1]
         put_property(out, RESOLUTION, 8)
-        for value in [dpi[0], dpi[1]]:
+        for value in [sharpness[0], sharpness[1]]:
             put_reversed(out, Array.fill((1,), f32(value)).tobytes())
     attached_at = begin_attached(out)
     match profile:
@@ -393,6 +396,9 @@ def _put_settings(
     put_property(out, OFFSETS, 8)
     put(out, extent.left, 4)
     put(out, extent.top, 4)
+    for kind, value in marks_of(layer.locks, layer.tag):
+        put_property(out, kind, 4)
+        put(out, value, 4)
     for item in records(layer.kept):
         if item.kind != PARASITES and not (item.kind == CHAIN and out.has_filters):
             put_property(out, item.kind, item.length)
@@ -402,7 +408,7 @@ def _put_settings(
     match layer.text:
         case Text() as given:
             if says(layer):
-                data = Array(attached(given)).astype(u8)
+                data = Array(attached(given, out.density)).astype(u8)
                 put_bytes(out, data, len(data))
         case None:
             pass
@@ -415,6 +421,15 @@ def _put_settings(
         case None:
             pass
     put_property(out, 0, 0)
+
+
+def _has_parts(layer: Layer) -> bool:
+    """Whether `layer` or one in it is a text of several looks."""
+    match layer.text:
+        case Text() as given:
+            return len(given.parts) > 0
+        case None:
+            return any([_has_parts(inner) for inner in layer.layers])
 
 
 def _number_of(layer: Layer) -> int:

@@ -1,0 +1,67 @@
+Background ['COLOR_OVERLAY'] 77 True
+Bevel ['BEVEL'] 2 True
+Emboss ['BEVEL'] 1 True
+Outer Glow ['OUTER_GLOW'] 2 True
+Inner Glow ['INNER_GLOW'] 1 True
+Inner Shadow ['INNER_SHADOW'] 2 True
+Drop Shadow ['DROP_SHADOW', 'COLOR_OVERLAY'] 1 True
+Satin ['STROKE', 'SATIN'] 1 True
+Test caption ['DROP_SHADOW', 'STROKE', 'BEVEL'] 129 True
+Фигура 1 ['DROP_SHADOW', 'OUTER_GLOW'] 24 True
+left out: a gradient that is not aligned with the layer, which changes it, of layer "Test caption"
+INNER_SHADOW [[192, 192, 160, 255], [18, 36, 53, 255], [59, 117, 176, 255], [64, 128, 192, 255]] [True, True, True]
+INNER_SHADOW [[192, 192, 160, 255], [16, 32, 120, 255], [62, 124, 189, 255], [59, 118, 185, 255]] [True, True, True]
+INNER_GLOW [[192, 192, 160, 255], [207, 223, 239, 255], [82, 140, 198, 255], [64, 128, 192, 255]] [True, True, True]
+INNER_GLOW [[192, 192, 160, 255], [207, 223, 234, 255], [150, 185, 217, 255], [64, 128, 192, 255]] [True, True, True]
+INNER_GLOW [[192, 192, 160, 255], [64, 128, 192, 255], [159, 191, 208, 255], [207, 223, 216, 255]] [True, True, True]
+INNER_GLOW [[192, 192, 160, 255], [74, 128, 192, 255], [175, 128, 192, 255], [207, 198, 192, 255]] [True, True, True]
+SATIN [[192, 192, 160, 255], [43, 85, 128, 255], [53, 107, 160, 255], [32, 64, 96, 255]] [True, True, True]
+SATIN [[192, 192, 160, 255], [64, 128, 192, 255], [64, 112, 168, 255], [64, 128, 192, 255]] [True, True, True]
+SATIN [[192, 192, 160, 255], [45, 90, 134, 255], [56, 112, 168, 255], [32, 64, 96, 255]] [True, True, True]
+DROP_SHADOW [[77, 77, 64, 255], [64, 128, 192, 255], [64, 128, 192, 255], [64, 128, 192, 255]] [True, True, True]
+OUTER_GLOW [[194, 194, 162, 255], [64, 128, 192, 255], [64, 128, 192, 255], [64, 128, 192, 255]] [True, True, True]
+OUTER_GLOW [[196, 192, 160, 255], [64, 128, 192, 255], [64, 128, 192, 255], [64, 128, 192, 255]] [True, True, True]
+OUTER_GLOW [[225, 192, 160, 255], [64, 128, 192, 255], [64, 128, 192, 255], [64, 128, 192, 255]] [True, True, True]
+BEVEL [[192, 192, 160, 255], [179, 204, 230, 255], [98, 151, 203, 255], [64, 128, 192, 255]] [True, True, True]
+BEVEL [[143, 143, 119, 255], [64, 128, 192, 255], [64, 128, 192, 255], [64, 128, 192, 255]] [True, True, True]
+BEVEL [[207, 207, 160, 255], [16, 32, 48, 255], [48, 97, 145, 255], [64, 128, 192, 255]] [True, True, True]
+BEVEL [[208, 208, 184, 255], [189, 211, 233, 255], [95, 149, 202, 255], [64, 128, 192, 255]] [True, True, True]
+BEVEL [[192, 192, 160, 255], [48, 96, 168, 255], [134, 174, 215, 255], [109, 158, 207, 255]] [True, True, True]
+BEVEL [[192, 192, 160, 255], [64, 128, 192, 255], [64, 128, 192, 255], [64, 128, 192, 255]] [True, True, True]
+INNER_SHADOW [[0, 0, 0, 0], [18, 36, 53, 255], [59, 117, 176, 255], [64, 128, 192, 255]] [True, True, True]
+INNER_SHADOW [[0, 0, 0, 0], [16, 32, 120, 255], [62, 124, 189, 255], [59, 118, 185, 255]] [True, True, True]
+INNER_GLOW [[0, 0, 0, 0], [207, 223, 239, 255], [82, 140, 198, 255], [64, 128, 192, 255]] [True, True, True]
+INNER_GLOW [[0, 0, 0, 0], [207, 223, 234, 255], [150, 185, 217, 255], [64, 128, 192, 255]] [True, True, True]
+INNER_GLOW [[0, 0, 0, 0], [64, 128, 192, 255], [159, 191, 208, 255], [207, 223, 216, 255]] [True, True, True]
+INNER_GLOW [[0, 0, 0, 0], [74, 128, 192, 255], [175, 128, 192, 255], [207, 198, 192, 255]] [True, True, True]
+SATIN [[0, 0, 0, 0], [43, 85, 128, 255], [53, 107, 160, 255], [32, 64, 96, 255]] [True, True, True]
+SATIN [[0, 0, 0, 0], [64, 128, 192, 255], [64, 112, 168, 255], [64, 128, 192, 255]] [True, True, True]
+SATIN [[0, 0, 0, 0], [45, 90, 134, 255], [56, 112, 168, 255], [32, 64, 96, 255]] [True, True, True]
+DROP_SHADOW [[0, 0, 0, 152], [64, 128, 192, 255], [64, 128, 192, 255], [64, 128, 192, 255]] [True, True, True]
+OUTER_GLOW [[255, 255, 224, 7], [64, 128, 192, 255], [64, 128, 192, 255], [64, 128, 192, 255]] [True, True, True]
+OUTER_GLOW [[73, 0, 0, 55], [64, 128, 192, 255], [64, 128, 192, 255], [64, 128, 192, 255]] [True, True, True]
+OUTER_GLOW [[212, 0, 0, 159], [64, 128, 192, 255], [64, 128, 192, 255], [64, 128, 192, 255]] [True, True, True]
+BEVEL [[0, 0, 0, 0], [179, 204, 230, 255], [98, 151, 203, 255], [64, 128, 192, 255]] [True, True, True]
+BEVEL [[0, 0, 0, 66], [64, 128, 192, 255], [64, 128, 192, 255], [64, 128, 192, 255]] [True, True, True]
+BEVEL [[255, 255, 0, 62], [16, 32, 48, 255], [48, 97, 145, 255], [64, 128, 192, 255]] [True, True, True]
+BEVEL [[255, 255, 255, 65], [189, 211, 233, 255], [95, 149, 202, 255], [64, 128, 192, 255]] [True, True, True]
+BEVEL [[0, 0, 0, 0], [48, 96, 168, 255], [134, 174, 215, 255], [109, 158, 207, 255]] [True, True, True]
+BEVEL [[0, 0, 0, 0], [64, 128, 192, 255], [64, 128, 192, 255], [64, 128, 192, 255]] [True, True, True]
+edge [225, 255, 255, 255]
+edge [255, 255, 255, 255]
+order [[255, 0, 0, 255], [0, 0, 255, 255], [255, 255, 255, 255]]
+a contour has 1 to 1000 points, not 0
+the points of a contour must be in order
+a point of a contour is 0 to 1, not 1.5
+a point of a contour is 0 to 1, not nan
+the depth of a bevel is 0 to 10.0, not 11.0
+the altitude of a light is 0 to 90 degrees, not 91.0
+soften is 0 to 100.0 pixels, not -1.0
+the opacity of a shadow is 0 to 1, not nan
+a bevel needs its settings
+a contour of 1 points says so often whether there is a corner
+a layer in a Photoshop file has room for one inner glow
+a layer in a Photoshop file has room for one satin
+a layer in a Photoshop file has room for one bevel
+an effect in a Photoshop file has no Blend.GRAIN_MERGE
+a glow in a Photoshop file mixes its colours as CLASSIC

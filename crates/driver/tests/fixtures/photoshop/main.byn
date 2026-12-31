@@ -5,29 +5,9 @@ not read. Then it opens and saves one in an editor."""
 from images.editing import Editor
 from images.layers import open_layers, save_layers
 from images.profiles import profile_in
-from tell import farthest, shown, tell
+from tell import farthest, flat_alone, shown, tell
 
 MODE: Final = 25  # where the kind of colours is in a file, in its low byte
-
-
-def flat_alone(data: Array[u8, 1]) -> Array[u8, 1]:
-    """The .psd file `data` without its layers: the flat picture is what is left."""
-    at = 26  # the colours, the resources, and then the layers, each after its length in 4 bytes
-    for _ in range(2):
-        at += 4 + _length(data, at)
-    after = at + 4 + _length(data, at)
-    made: Array[u8, 1] = Array.zeros(at + 4 + len(data) - after, u8)
-    made[:at] = data[:at]
-    made[at + 4 :] = data[after:]
-    return made
-
-
-def _length(data: Array[u8, 1], at: int) -> int:
-    """The number in the 4 bytes at `at`."""
-    found = 0
-    for k in range(4):
-        found = 256 * found + int(data[at + k])
-    return found
 
 
 def off_white(picture: InOut[Array[f32, 3]]) -> None:

@@ -60,18 +60,25 @@ impl FlagLoops {
             return Self::default();
         }
         let predecessors = predecessors(body);
-        let loops: Vec<BTreeSet<usize>> = (body.blocks.iter().enumerate())
+        // Each loop's first block, and all of them.
+        let loops: Vec<(usize, BTreeSet<usize>)> = (body.blocks.iter().enumerate())
             .filter_map(|(last, block)| match block.terminator.kind {
                 TerminatorKind::Goto(header) if header.index() <= last => {
                     loop_blocks(&predecessors, last, header.index())
+                        .map(|blocks| (header.index(), blocks))
                 }
                 _ => None,
             })
             .collect();
         let mut found = BTreeSet::new();
         for block in storing {
-            let around = loops.iter().filter(|blocks| blocks.contains(&block));
-            if let Some(blocks) = around.min_by_key(|blocks| blocks.len())
+            let around = loops.iter().filter(|(_, blocks)| blocks.contains(&block));
+            if let Some((header, blocks)) = around.min_by_key(|(_, blocks)| blocks.len())
+                // One that stores beside an inner loop is not innermost, and the inner one may
+                // only read a mask.
+                && !loops
+                    .iter()
+                    .any(|(inner, _)| inner != header && blocks.contains(inner))
                 && !compares_wide(types, body, blocks)
             {
                 found.extend(blocks);
