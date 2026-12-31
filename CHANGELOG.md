@@ -38,6 +38,11 @@ each may carry new features as well as fixes.
   ([reference](docs/reference/astrobaryon-modeling.md#cost), roadmap 4.2.14.23).
 
 ### Added
+- **What eighteen everyday jobs of an astronomer missed**: `radial_velocity_correction` at many times
+  without `kind=`, `fill_between(where=...)`, `errorbar(linewidth=..., elinewidth=...)`, the sum of
+  two FITS headers and `angle.mas`. A frame indexed by an array of row numbers is now told of
+  `take`, and a function or `None` chosen by a condition no longer gets a note that is refused in
+  turn (roadmap 4.2.19.43).
 - **Tables with a spectrum in each row**: `hdu.columns["FLUX"].array` of `fits.open` gives the numbers
   of a column whose cells are arrays, as in Hubble's `x1d` files
   ([reference](docs/reference/fits-tables.md#a-spectrum-in-each-row), roadmap 4.2.5.21).

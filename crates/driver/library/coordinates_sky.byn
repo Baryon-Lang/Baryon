@@ -1807,6 +1807,13 @@ class SkyCoord[V](Struct, Copy):
         """The correction at each of many times, each as one time's: a season of spectra."""
         return corrections(self.icrs, kind, obstime, location) * (u.m / u.s)
 
+    def radial_velocity_correction(
+        self: SkyCoord[f64], *, obstime: Time[Array[f64, 1]],
+        location: EarthLocation | None = None,
+    ) -> Raises[Quantity[Array[f64, 1], u.m / u.s], OSError | ValueError | IERSRangeError]:
+        """The barycentric correction at each of many times, `kind` being left out."""
+        return self.radial_velocity_correction("barycentric", obstime, location)
+
     # Many positions, `SkyCoord[Array[f64, 1]]`, one element each (decision 0084, roadmap 4.2.16).
     # Each form is a short call into `coordinates_sky_many` (card 181).
 
