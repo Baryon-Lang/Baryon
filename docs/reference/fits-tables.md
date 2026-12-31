@@ -203,7 +203,8 @@ These columns are a `ValueError` that names the column and says why, never read 
 - **More than one value in a row**, such as `3E`, a vector of three floats, `12X`, a field of
   12 bits, or `6A` with `TDIM = '(3,2)'`, an array of strings: a frame's column holds one value
   in each row.
-- **Complex numbers**, `C` and `M`: a frame's column does not hold complex numbers yet.
+- **Complex numbers**, `C` and `M`: a frame holds them, and is neither read from nor written to a
+  table of a file with them. [`BinTableHDU.from_columns`](#tables-made-of-columns) writes them.
 - **Variable-length arrays**, `P` and `Q`: roadmap 4.2.5.
 
 Writing a frame's table with a header of the program, compressed tables and memory-mapping a table

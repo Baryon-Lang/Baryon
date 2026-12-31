@@ -377,8 +377,9 @@ only when the file has a system that was not read. `WCS(fits.getheader(filename)
 for one, and its `ValueError` says what is not built.
 
 Taking the mask, the uncertainty or the world coordinate system out of a container moves the
-container, `spread = again.uncertainty` above, since a copy of a struct that may be None is not
-built yet. Read the other attributes first, or read the file again.
+container, `spread = again.uncertainty` above. To keep both, look at the attribute where it is and
+copy what is there, `match again.uncertainty:` with `case None:` and `case value:`, and
+`spread = value.copy()` in the second.
 
 ### The header and the HDUs
 

@@ -569,7 +569,8 @@ and 0.10 on four, where 1.0.0 took 0.45 and 0.39 and AstroPy takes 2.07.
 - Stacking or joining positions in a frame that is itself at many times, such as an `AltAz` with a time
   for each row, which stops the program.
 - Grouping and joining by a time, the mean time of each group in `agg`, and times that may be missing.
-- Columns with several values in a row, and complex columns.
+- Columns with several values in a row, and complex columns in files: a frame holds complex numbers,
+  and neither `Table.read` nor `Table.write` takes them.
 - `Table.meta` and the columns' descriptions: a frame does not keep them. `Table.read` skips the
   file's, and `Table.info` gives them.
 
