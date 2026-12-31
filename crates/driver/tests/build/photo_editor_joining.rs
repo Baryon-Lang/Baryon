@@ -1,10 +1,11 @@
 //! Two pictures in one, in the example photo editor (`docs/examples/photo_editor`, roadmap
 //! 4.8.198): a file opened as a layer, and what is pasted into its mask or taken from its
-//! brightness.
+//! brightness. And the many pictures of one file (roadmap 4.8.221).
 
 use super::gui::{BACKGROUND, wait_for};
 use super::photo_editor::EDITOR;
 use super::window::{Screen, build_files};
+use super::{baryon_build, package, stderr};
 use std::io;
 use std::process::Command;
 
@@ -79,5 +80,55 @@ fn the_example_photo_editor_joins_two_pictures() -> io::Result<()> {
     }
     running.kill()?;
     running.wait()?;
+    Ok(())
+}
+
+/// Every picture of an animation is on a layer of its own, one that breaks off says that only its
+/// first picture opens, and a file of one picture opens as before. The name of an animation is not
+/// proposed for saving, which would write one picture over it.
+#[test]
+fn the_example_photo_editor_opens_an_animation() -> io::Result<()> {
+    let main = r#"
+from images import Image
+from pictures import Pictures, opened, said_of
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    frames = [Image.new("RGB", (40, 30), color) for color in ["red", "lime", "blue"]]
+    Image.save_all("moving.gif", frames)
+    frames[1].save("still.gif")
+    whole = Array.fromfile("moving.gif", u8)
+    whole[0 : len(whole) - 20].copy().tofile("broken.gif")
+    for name in ["moving.gif", "still.gif", "broken.gif"]:
+        editor = opened(name)
+        print(name, [layer.name.copy() for layer in editor.layers], editor.flat[5, 5, :])
+        print(f"  {said_of(editor)}")
+    print(Pictures.first("moving.gif").name_to_save())
+"#;
+    let files: Vec<_> = std::iter::once(("main.byn", main))
+        .chain(
+            EDITOR
+                .iter()
+                .copied()
+                .filter(|(name, _)| ["pictures.byn", "squares.byn"].contains(name)),
+        )
+        .collect();
+    let directory = package("photo-animation", &files)?;
+    let (built, program) = baryon_build(&directory)?;
+    assert!(built.status.success(), "{}", stderr(&built));
+    let output = Command::new(program).current_dir(&*directory).output()?;
+    assert_eq!(String::from_utf8_lossy(&output.stderr), "");
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "\
+moving.gif ['Picture 1', 'Picture 2', 'Picture 3'] [  0   0 255]
+  3 pictures, a layer each.
+still.gif ['Picture', 'Paint 1'] [  0 255   0]
+  
+broken.gif ['Picture 1', 'Paint 1'] [255   0   0]
+  Only its first picture opens.
+picture.png
+"
+    );
     Ok(())
 }

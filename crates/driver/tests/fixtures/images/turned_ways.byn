@@ -1,6 +1,7 @@
 """The two ways by which `Image.transform` makes a picture (roadmap 4.8.128): in runs of pixels for
-a wide one and pixel by pixel for a narrow one. And every 8-bit colour with every alpha, multiplied
-by it and divided by it again.
+a wide one and pixel by pixel for a narrow one, and with `BICUBIC` for all colours of 8 bits
+together or for each by itself (roadmap 4.8.209). And every 8-bit colour with every alpha,
+multiplied by it and divided by it again.
 """
 
 from images import Image, Resampling, Transform
@@ -13,6 +14,7 @@ def main() -> Raises[None, ValueError]:
         for filter in [Resampling.NEAREST, Resampling.BILINEAR, Resampling.BICUBIC]:
             apart += parts_differ(whole, filter)
     print("wide and narrow:", apart)
+    print("together and alone:", colors_differ())
     print("colours with alpha:", weights_differ())
 
 
@@ -39,6 +41,36 @@ def parts_differ(whole: Image, filter: Resampling) -> Raises[int, ValueError]:
         data = (0.625, 0.25, across, -0.25, 0.75, down)
         part = whole.transform((20, 90), Transform.AFFINE, data, filter).to_array(u16)
         count += int((part != wide.crop((left, 0, left + 20, 90)).to_array(u16)).sum())
+    return count
+
+
+def colors_differ() -> Raises[int, ValueError]:
+    """How many samples of turned pictures differ from those of each channel turned by itself. The
+    pictures have random samples, only the darkest and brightest, one colour, and slow changes."""
+    count = 0
+    for kind in range(4):
+        pixels = noise("RGB").to_array(u8)
+        for row in range(150):
+            for column in range(170):
+                for channel in range(3):
+                    if kind == 1:
+                        pixels[row, column, channel] //= 128
+                        pixels[row, column, channel] *= 255
+                    elif kind == 2:
+                        pixels[row, column, channel] = u8(80 * channel)
+                    elif kind == 3:
+                        pixels[row, column, channel] = u8((row + (channel + 1) * column) // 3)
+        image = Image.fromarray(pixels)
+        for angle in [1.97, -45.0, 90.5]:
+            made = image.rotate(angle, Resampling.BICUBIC, expand=True).to_array(u8)
+            opaque = image.convert("RGBA").rotate(angle, Resampling.BICUBIC).to_array(u8)
+            cut = image.rotate(angle, Resampling.BICUBIC).to_array(u8)
+            for channel in range(3):
+                alone = Image.fromarray(pixels[:, :, channel].copy())
+                turned = alone.rotate(angle, Resampling.BICUBIC, expand=True).to_array(u8)
+                count += int((made[:, :, channel] != turned[:, :, 0]).sum())
+                is_solid = opaque[:, :, 3] == u8(255)
+                count += int(((opaque[:, :, channel] != cut[:, :, channel]) & is_solid).sum())
     return count
 
 

@@ -132,9 +132,9 @@ def _read(values: list[_Value], density: f64) -> Raises[Text, ValueError]:
         if unit not in inches:
             raise ValueError("a size in another unit")
         made.size *= density / inches[unit]
-    if not (made.size > 0.0 and made.size <= 1.0e5) or not (
-        max(abs(made.spacing), abs(made.letter_spacing)) <= 1.0e5
-    ):
+    # Written so that NaN is refused.
+    is_near = abs(made.spacing) <= 1.0e5 and abs(made.letter_spacing) <= 1.0e5
+    if not (made.size > 0.0 and made.size <= 1.0e5 and is_near):
         raise ValueError("a size of no letter")
     return made
 
