@@ -40,6 +40,7 @@ The maths of the modes, and where each comes from, is in the file `images_blend`
 
 from images import Image
 from images.paths import Path
+from images.profiles import Profile
 from images.selections import Selection
 from images_adjustments import Adjustment as Adjustment
 from images_adjustments import AdjustmentKind as AdjustmentKind
@@ -73,6 +74,8 @@ from images_locks import Locks as Locks
 from images_mixed import How, mixed
 from images_modes import mode_name
 from images_notes_layers import attached_notes, resources_of
+from images_placed import PlacedFile as PlacedFile
+from images_placed import placed_file, replace_placed
 from images_print_files import PRINT, check_dpi, exif_with_dpi, print_resource
 from images_psd import PhotoshopPicture, photoshop_picture
 from images_smart import SmartObject as SmartObject
@@ -199,6 +202,45 @@ class LayeredImage(Struct):
     left_out: list[str]  # what the file also holds and the layers do not, in words
     linked: Array[u8, 1] | None = None  # the pictures that smart objects of a Photoshop file
     # show, for `save_layers`
+
+    def placed_file(self, layer: Layer) -> Raises[PlacedFile | None, ValueError]:
+        """The file inside the smart object that `layer`, one of these, shows, or `None` when it
+        shows none: to look at, to save as a file of its own, or to change.
+
+        # Errors
+
+        `ValueError` when the picture stays in a file outside, whose name the message says, or when
+        `linked` is damaged."""
+        match self.linked:
+            case None:
+                return None
+            case linked:
+                return placed_file(layer, linked)
+
+    def replace_placed(
+        self: InOut[Self], old: PlacedFile, new: PlacedFile, profile: Profile | None = None
+    ) -> Raises[None, ValueError]:
+        """Puts the file `new` in place of `old`, one that `placed_file` gave, in all layers that
+        show it, those in groups too.
+
+        Each layer is drawn anew from the new picture. One as large as the old goes to the same four
+        corners. Another keeps the scale, the turn and the middle of the old one, so it covers more
+        or less. A mask stays where it is, and goes on outside as at its nearest edge. Colours are
+        those of the file, turned into those of `profile`, the one of this picture; without one they
+        are sRGB.
+
+        # Errors
+
+        `ValueError` when `new` is no PNG, JPEG, PSD or PSB file or is damaged; when `old` is not in
+        this file; and when a layer shows it bent, or the new one does not fit. Nothing changes
+        then."""
+        linked: Array[u8, 1] = Array.zeros(0, u8)
+        match self.linked:
+            case None:
+                pass
+            case pictures:
+                linked = pictures.copy()
+        self.linked = replace_placed(self.layers, linked, old, new, profile)
 
     def _of_gimp(found: Owned[GimpPicture]) -> LayeredImage:
         """What was read of an XCF file."""

@@ -1,0 +1,276 @@
+"""Internal file of the image library (roadmap 4.8.247): the picture inside a smart object opened,
+and another put in its place, in every layer that shows it. A program cannot import this file;
+`images.layers` re-exports `PlacedFile` and has the rest in `LayeredImage`, and `Editor` does the
+same as one step.
+
+A layer that gets another picture is drawn anew from all of its pixels, over the four corners where
+the old one lay. Photoshop does the same with a rule of its own for the pixels between, so its edges
+can differ by a few steps from what is drawn here.
+"""
+
+from io import BytesIO
+
+from images import Image
+from images.profiles import Profile
+from images.selections import Selection
+from images.transforms import Motion, Transform, resample
+from images_editing_beyond import check_room, whole_shares
+from images_editing_depth import cleaned, mode_for
+from images_layered import Layer, deepest, layered, shares_of
+from images_modes import mode_name
+from images_profile_files import profile_of
+from images_psd import photoshop_picture
+from images_smart import SmartObject, smart_moved
+from images_warp import Clamp
+from math import ceil, floor, sqrt
+from psd_placed import corners_of, id_for, inside_of, kind_of, with_contents, with_picture
+from psd_read import is_psd
+
+_NEAR: Final = 1e-6  # how far from a whole pixel a corner may lie that counts as one
+
+
+class PlacedFile(Struct):
+    """The file inside a smart object, as somebody placed it: a PNG, JPEG, PSD or PSB file.
+
+    ```python
+    from images import Image
+    from images.layers import PlacedFile
+
+
+    def main() -> Raises[None, OSError | ValueError]:
+        logo = PlacedFile.of("logo.png", Image.new("RGBA", (400, 300), "#c04020"))
+        print(logo.name, logo.image().size)
+        logo.data.tofile(logo.name)
+    ```
+    """
+
+    name: str  # that of the file, for people
+    data: Array[u8, 1]  # all its bytes
+    _id: str = ""  # by which the Photoshop file finds it, for one that came out of such a file
+
+    def of(name: str, image: Image) -> Raises[PlacedFile, OSError | ValueError]:
+        """`image` as a PNG file called `name`.
+
+        # Errors
+
+        As for `Image.save`."""
+        file = BytesIO()
+        image.save(file, "PNG")
+        return PlacedFile(name.copy(), file.getvalue())
+
+    def image(self) -> Raises[Image, OSError | ValueError]:
+        """The picture in it, all layers put together.
+
+        # Errors
+
+        `OSError` when it is damaged or of a kind that `Image.open` and `open_layers` do not
+        read."""
+        if not is_psd(self.data):
+            return Image.open(BytesIO(self.data.copy()))
+        found = photoshop_picture(self.data.copy())
+        mode = mode_name(deepest(found.layers), 4)
+        return layered(found.layers, found.width, found.height, mode)
+
+
+class Contents(Struct):
+    """Another picture for the layers that show the one called `old`."""
+
+    old: str  # its id, by which `linked` has it
+    id: str  # that of the new one
+    image: Image  # with alpha, in the colours of the file
+    linked: Array[u8, 1]  # the pictures of the file with the new one
+
+
+class Drawn(Struct):
+    """A placed picture as a layer shows it."""
+
+    image: Image
+    at: tuple[int, int]  # where its corner lies, counted from where the corner of the layer lay
+    smart: SmartObject  # what says so
+
+
+def placed_file(layer: Layer, linked: Array[u8, 1]) -> Raises[PlacedFile | None, ValueError]:
+    """The file in `linked` that `layer` shows, or `None` when it is no smart object.
+
+    # Errors
+
+    `ValueError` when `linked` does not hold it."""
+    match layer.smart:
+        case SmartObject() as smart:
+            try:
+                inside = inside_of(linked, smart.name)
+                data = linked[inside.start : inside.start + inside.length].copy()
+                return PlacedFile(inside.name.copy(), data, smart.name.copy())
+            except OSError as error:
+                raise ValueError(error.strerror)
+        case None:
+            return None
+
+
+def replace_placed(
+    layers: InOut[list[Layer]], linked: Array[u8, 1], old: PlacedFile, new: PlacedFile,
+    profile: Profile | None,
+) -> Raises[Array[u8, 1], ValueError]:
+    """What `LayeredImage.replace_placed` does to its `layers`. Gives `linked` with `new`.
+
+    # Errors
+
+    `ValueError` as there."""
+    made = contents(linked, old, new, profile)
+    drawn = _all_drawn(layers, made)
+    _put_all(layers, made, drawn)
+    return made.linked.copy()
+
+
+def contents(
+    linked: Array[u8, 1], old: PlacedFile, new: PlacedFile, profile: Profile | None
+) -> Raises[Contents, ValueError]:
+    """`new` for the layers that show `old`, one that `placed_file` gave.
+
+    # Errors
+
+    `ValueError` as for `LayeredImage.replace_placed`."""
+    if kind_of(new.data) == "":
+        raise ValueError(f"\"{new.name}\" is no PNG, JPEG, PSD or PSB file")
+    try:
+        id = id_for(new.data)
+        more = with_picture(linked, old._id, id, new.name, new.data)
+        image = _in_colors_of(profile, new.image(), profile_of(new.data))
+        return Contents(old._id.copy(), id, image, more)
+    except OSError as error:
+        raise ValueError(error.strerror)
+
+
+def drawn_with(layer: Layer, new: Contents) -> Raises[Drawn | None, ValueError]:
+    """How `layer` shows the picture in `new`, or `None` when it shows another or none.
+
+    # Errors
+
+    `ValueError` as for `LayeredImage.replace_placed`."""
+    match layer.smart:
+        case SmartObject() as smart:
+            if smart.name != new.old:
+                return None
+            try:
+                changed = with_contents(smart, new.id, new.image.size)
+                image, at = _over_corners(new.image, changed)
+                if image.mode != layer.image.mode:
+                    image = image.convert(layer.image.mode)
+                return Drawn(image, at, changed)
+            except OSError as error:
+                raise ValueError(error.strerror)
+        case None:
+            return None
+
+
+def _all_drawn(layers: list[Layer], new: Contents) -> Raises[list[Drawn], ValueError]:
+    """How those of `layers`, and in them, that show the old picture show the one in `new`, in the
+    order in which `_put_all` takes them."""
+    found: list[Drawn] = []
+    for layer in layers:
+        match drawn_with(layer, new):
+            case Drawn() as drawn:
+                if len(layer.filtered) > 0:
+                    raise ValueError(f"layer \"{layer.name}\" has filters: take them off first")
+                found.append(drawn.copy())
+            case None:
+                pass
+        found.extend(_all_drawn(layer.layers, new))
+    return found
+
+
+def _put_all(
+    layers: InOut[list[Layer]], new: Contents, drawn: InOut[list[Drawn]]
+) -> Raises[None, ValueError]:
+    """Gives `layers`, and those in them, what `_all_drawn` made, and takes that out of `drawn`."""
+    for i in range(len(layers)):
+        is_shown = False
+        match layers[i].smart:
+            case SmartObject() as smart:
+                is_shown = smart.name == new.old
+            case None:
+                pass
+        if is_shown:
+            next = drawn.pop(0)
+            if layers[i].mask is not None:
+                right, low = next.at[0] + next.image.width, next.at[1] + next.image.height
+                box = (next.at[0], next.at[1], right, low)
+                layers[i].mask = Selection.from_array(whole_shares(shares_of(layers[i]), [], box))
+            layers[i].at = (layers[i].at[0] + next.at[0], layers[i].at[1] + next.at[1])
+            layers[i].smart = smart_moved(next.smart, (-next.at[0], -next.at[1]))
+            layers[i].image = next.image.copy()
+        _put_all(layers[i].layers, new, drawn)
+
+
+def _in_colors_of(
+    profile: Profile | None, image: Image, own: Array[u8, 1]
+) -> Raises[Image, ValueError]:
+    """`image`, whose file has the colour profile `own`, or none, with alpha and in the colours of
+    `profile`. Floats become 16 bits when they have to be turned."""
+    given = image.convert(mode_for(image))
+    into = Profile.srgb() if profile is None else profile.copy()
+    out_of = Profile.srgb()
+    if len(own) > 0:
+        try:
+            out_of = Profile.from_bytes(own)
+        except ValueError:
+            pass  # one that is not read counts as none, as in an `Editor`
+    is_same = out_of.is_srgb and into.is_srgb
+    if is_same or (len(own) == len(into.data) and bool((own == into.data).all())):
+        return given
+    if out_of.is_grey or into.is_grey:
+        return given  # the colours of the other are no grey ones
+    if given.mode == "RGBA;F":
+        given = given.convert("RGBA;16")
+    return out_of.converted(given, into)
+
+
+def _over_corners(
+    image: Image, smart: SmartObject
+) -> Raises[tuple[Image, tuple[int, int]], OSError | ValueError]:
+    """`image` drawn over the corners that `smart` says it has on its layer, and where the upper
+    left corner of that lies."""
+    lay = corners_of(smart)
+    a, b, c, d, e, f = smart.placed
+    x = [a * lay[2 * k] + c * lay[2 * k + 1] + e for k in range(4)]
+    y = [b * lay[2 * k] + d * lay[2 * k + 1] + f for k in range(4)]
+    if not all([abs(each) < 1e9 for each in x + y]):
+        raise ValueError("a layer lies too far outside of the picture: move it nearer")
+    left, top = floor(min(x) + _NEAR), floor(min(y) + _NEAR)
+    right, low = max(ceil(max(x) - _NEAR), left + 1), max(ceil(max(y) - _NEAR), top + 1)
+    check_room((left, top, right, low))
+    across, down = f64(image.width), f64(image.height)
+    pad = 0
+    if not _is_upright(x, y):
+        # Clear pixels around it, as many as one of the new covers, make its edge soft.
+        shrunk = across * down / max(_area_of(x, y), 1.0)
+        pad = min(ceil(2.0 * sqrt(max(shrunk, 1.0))), 64)
+    given = image.crop((-pad, -pad, image.width + pad, image.height + pad))
+    old: Array[f64, 2] = Array.zeros((4, 2))
+    new: Array[f64, 2] = Array.zeros((4, 2))
+    for k in range(4):
+        # The places of a transform are the middles of pixels.
+        old[k, 0] = (across if k == 1 or k == 2 else 0.0) + f64(pad) - 0.5
+        old[k, 1] = (down if k >= 2 else 0.0) + f64(pad) - 0.5
+        new[k, 0] = x[k] - f64(left) - 0.5
+        new[k, 1] = y[k] - f64(top) - 0.5
+    is_even = abs(x[0] + x[2] - x[1] - x[3]) + abs(y[0] + y[2] - y[1] - y[3]) < _NEAR
+    way = Transform.from_points(old, new, Motion.AFFINE if is_even else Motion.PERSPECTIVE)
+    made = resample(given, way, (right - left, low - top), clamp=Clamp.BOTH)
+    return (cleaned(made), (left, top))
+
+
+def _is_upright(x: list[f64], y: list[f64]) -> bool:
+    """Whether four corners are those of a rectangle that has whole pixels and lies straight, as it
+    is, on its side or mirrored."""
+    for each in x + y:
+        if abs(each - f64(round(each))) > _NEAR:
+            return False
+    lies = max(abs(x[0] - x[3]), abs(x[1] - x[2]), abs(y[0] - y[1]), abs(y[2] - y[3]))
+    stands = max(abs(x[0] - x[1]), abs(x[2] - x[3]), abs(y[0] - y[3]), abs(y[1] - y[2]))
+    return min(lies, stands) < 0.5  # all of them are whole
+
+
+def _area_of(x: list[f64], y: list[f64]) -> f64:
+    """How many pixels lie between four corners."""
+    return 0.5 * abs((x[2] - x[0]) * (y[3] - y[1]) - (x[3] - x[1]) * (y[2] - y[0]))

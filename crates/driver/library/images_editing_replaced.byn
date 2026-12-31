@@ -1,0 +1,44 @@
+"""Internal file of the image library (roadmap 4.8.247): a layer of an `Editor` of `images.editing`
+that shows another placed picture, for `Editor.replace_placed`. A program cannot import this file.
+"""
+
+from images.layers import Layer
+from images.selections import Selection
+from images_editing_beyond import beyond_of, room_of, whole_shares
+from images_editing_depth import clear_image
+from images_editing_outside import laid
+from images_layered import shares_of
+from images_placed import Drawn
+from images_smart import smart_moved
+from images_texts import around
+
+
+def with_placed(
+    layer: Layer, drawn: Drawn, size: tuple[int, int]
+) -> Raises[Layer, ValueError]:
+    """`layer` of a picture of `size` with the picture `drawn` as all that is on it. Its mask, its
+    effects and its look stay.
+
+    # Errors
+
+    `ValueError` when the layer has filters, which would have to run again."""
+    if len(layer.filtered) > 0:
+        raise ValueError(f"layer \"{layer.name}\" has filters: take them off first")
+    made = layer.copy()
+    made.smart = smart_moved(drawn.smart, (0, 0))
+    if layer.mask is None:
+        made.image = clear_image(size, layer.image.mode)
+        made.image.paste(drawn.image, drawn.at)
+        made.beyond = beyond_of(drawn.image, drawn.at, size, layer.image.mode)
+        return made
+    left, top = drawn.at
+    box = (left, top, left + drawn.image.width, top + drawn.image.height)
+    room = around(room_of(layer), box)
+    all_of_it = clear_image((room[2] - room[0], room[3] - room[1]), layer.image.mode)
+    all_of_it.paste(drawn.image, (left - room[0], top - room[1]))
+    shares = whole_shares(shares_of(layer), layer.beyond, room)
+    parts = laid(all_of_it, shares, (room[0], room[1]), size)
+    made.image = parts.image.copy()
+    made.beyond = parts.beyond.copy()
+    made.mask = Selection.from_array(parts.shares)
+    return made

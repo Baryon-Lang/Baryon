@@ -26,6 +26,7 @@ takes some back. A program that changes pictures one way, without going back, ne
 | [`lift_filters()`, `is_lifted`](#painting-below-filters) | Strokes and fills on what the filters of a layer work on |
 | [`select(selection)`, `selection()`](#a-part-of-the-picture) | Keep changes to a [selection](image-selections.md), or to everything again with `None` |
 | [`crop(box, rim="#00000000", keep_outside=False)`, `resize(size)`, `transpose(method)`](#the-whole-picture) | Cut, scale, turn or mirror every layer |
+| [`placed_file()`, `replace_placed(file)`](image-layers.md#smart-objects) | Give the file inside a smart object of Photoshop's, and put another in its place |
 | [`rotate(angle, crop=True)`](#straightening) | Turn every layer by any angle |
 | [`convert(mode)`](#more-than-8-bits-for-a-colour) | More bits for a colour in every layer, or fewer |
 | [`undo()`, `redo()`, `can_undo`, `can_redo`](#steps) | Take the last step back, and make it again |
@@ -1701,7 +1702,9 @@ and JPEG files, and for any other the colours are turned into sRGB. The steps ar
 The [smart objects](image-layers.md#smart-objects) of a Photoshop file go into the next one, where
 the layer lies by then, for each layer that was only moved, scaled, turned, slanted or mirrored.
 **They hold the placed picture whole**, also what `crop` cut off and the notes of its camera.
-`notes=False` leaves them out, and the layers have their pixels alone.
+`notes=False` leaves them out, and the layers have their pixels alone. `placed_file()` opens the
+picture inside the chosen layer, and `replace_placed(file)` puts another in, for every layer that
+shows it, as one step.
 
 A program builds faster where the names it opens and saves stand in its text, `"photo.png"` or
 `f"photo{k}.png"`: only the writers of those formats are compiled, and the readers of files with

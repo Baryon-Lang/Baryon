@@ -902,7 +902,48 @@ by hand needs `layer.smart = None` for the same reason.
 - A picture that stays in a file of its own is found by the name of that file, which is written as
   it was too.
 - An `.xcf` file gets the pixels alone: GIMP has nothing like it in the files written here.
-- The placed picture cannot be opened or replaced here yet (roadmap 4.8.247).
+
+`opened.placed_file(layer)` gives the file inside, a `PlacedFile` with a `name`, its bytes in `data`
+and `image()`, the picture in it, or `None` for a layer that shows none. `replace_placed(old, new)`
+puts another in its place, in all layers that show the same one, and draws them anew:
+
+```python
+import sys
+
+from images.filters import gaussian_blur
+from images.layers import PlacedFile, open_layers, save_layers
+
+
+def main() -> Raises[None, OSError | RuntimeError | ValueError]:
+    for path in sys.argv[1:]:  # such as poster.psd
+        opened = open_layers(path)
+        logo = opened.placed_file(opened.layers[-1])
+        if logo is not None:
+            print(logo.name, logo.image().size)
+            soft = PlacedFile.of("soft.png", gaussian_blur(logo.image(), 3.0))
+            opened.replace_placed(logo, soft)
+            save_layers("changed.psd", opened.layers, opened.size, linked=opened.linked)
+```
+
+In an `Editor`, `placed_file()` gives the file of the chosen layer, or `None`, and
+`replace_placed(file)` puts another in as one step, which `undo` takes back.
+
+| What | What becomes of it |
+| --- | --- |
+| A file | A PNG, JPEG, PSD or PSB file. `PlacedFile.of(name, image)` makes a PNG file of an image |
+| A picture of the same size | It goes to the four corners where the old one was, turned or in perspective too |
+| A picture of another size | It keeps the scale, the turn and the middle, so it covers more or less of the picture. Only pixels count: Photoshop may also go by how many the file says are an inch |
+| The mask, the effects and the look of a layer | They stay. The mask goes on outside of the old picture as it is at its edge |
+| Colours | Turned from the profile of the file put in, or sRGB, into the `profile` given to `replace_placed`, or sRGB. An `Editor` takes its own |
+
+The pixels are made from all of the placed picture, with the rule of
+[`resample`](image-transforms.md). Where a picture lies at its full size they are the same as
+Photoshop's; where it is made small, soft edges differ a little. Photoshop draws the layer itself
+once somebody changes it there.
+
+A `ValueError` says what cannot be done, and nothing changes then: a picture that stays in a file of
+its own, whose name the message has; one that is bent in Photoshop; and in an `Editor`, a layer with
+filters.
 
 ### The texts of a Photoshop file
 

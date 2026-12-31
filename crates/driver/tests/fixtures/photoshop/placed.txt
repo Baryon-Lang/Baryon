@@ -1,0 +1,61 @@
+artboard-duplicate.psd [100.0, 100.0] [700.0, 250.0, 800.0, 250.0, 800.0, 350.0, 700.0, 350.0] pixels (100, 100) at (700, 250)
+  smart.psd 30134 (100, 100) RGBA
+  the same drawn here: True a77c26a1-1706-882b-aa11-3c745c3d83b5
+  layer: [100.0, 100.0] [200.0, 50.0, 300.0, 50.0, 300.0, 150.0, 200.0, 150.0] pixels (100, 100) at (200, 50)
+    ff0000ff 00ff00ff 0000ffff ffff0080
+  layer: [100.0, 100.0] [700.0, 250.0, 800.0, 250.0, 800.0, 350.0, 700.0, 350.0] pixels (100, 100) at (700, 250)
+    ff0000ff 00ff00ff 0000ffff ffff0080
+  in the file: card.png (100, 100) True
+  the old one: True
+  layer: [200.0, 50.0] [150.0, 75.0, 350.0, 75.0, 350.0, 125.0, 150.0, 125.0] pixels (200, 50) at (150, 75)
+    ff0000ff 00ff00ff 0000ffff ffff0080
+  layer: [200.0, 50.0] [650.0, 275.0, 850.0, 275.0, 850.0, 325.0, 650.0, 325.0] pixels (200, 50) at (650, 275)
+    ff0000ff 00ff00ff 0000ffff ffff0080
+  in the file: card.png (200, 50) True
+  the old one: True
+placedLayer.psb [64.0, 64.0] [96.0, 96.0, 160.0, 96.0, 160.0, 160.0, 96.0, 160.0] pixels (64, 64) at (96, 96)
+  linked-layer.png 17272 (64, 64) RGB
+  the same drawn here: True 8d258e5e-4f4e-8b10-a69b-840d7f7f5154
+  layer: [64.0, 64.0] [96.0, 96.0, 160.0, 96.0, 160.0, 160.0, 96.0, 160.0] pixels (64, 64) at (96, 96)
+    000000ff 000000ff 000000ff 000000ff
+  layer: [101.0, 55.0] [27.0, 73.0, 229.0, 73.0, 229.0, 183.0, 27.0, 183.0] pixels (202, 110) at (27, 73)
+    5fe125ff 5fe125ff 5fe125ff 5fe125ff
+  layer: [64.0, 64.0] [96.0, 96.0, 160.0, 96.0, 160.0, 160.0, 96.0, 160.0] pixels (64, 64) at (96, 96)
+    ff0000ff 00ff00ff 0000ffff ffff0080
+  in the file: card.png (64, 64) True
+  the old one: True
+  layer: [64.0, 64.0] [96.0, 96.0, 160.0, 96.0, 160.0, 160.0, 96.0, 160.0] pixels (64, 64) at (96, 96)
+    000000ff 000000ff 000000ff 000000ff
+  layer: [101.0, 55.0] [27.0, 73.0, 229.0, 73.0, 229.0, 183.0, 27.0, 183.0] pixels (202, 110) at (27, 73)
+    5fe125ff 5fe125ff 5fe125ff 5fe125ff
+  layer: [128.0, 32.0] [64.0, 112.0, 192.0, 112.0, 192.0, 144.0, 64.0, 144.0] pixels (128, 32) at (64, 112)
+    ff0000ff 00ff00ff 0000ffff ffff0080
+  in the file: card.png (128, 32) True
+  the old one: True
+a photograph: True
+inside: linked-layer.png (64, 64)
+turned: 00ff00ff ffff0080 ff0000ff 0000ffff
+its edge: [0, 255, 128, 0]
+undone: True
+again: True 3
+saved: [64.0, 64.0] [96.0, 160.0, 96.0, 96.0, 160.0, 96.0, 160.0, 160.0] pixels (256, 256) at (0, 0)
+larger: [400.0, 64.0] [96.0, 328.0, 96.0, -72.0, 160.0, -72.0, 160.0, 328.0] pixels (256, 400) at (0, -72)
+smaller: 00ff00ff ffff0080 ff0000ff 0000ffff
+on a slant: (106, 106, 150, 150) 255 255
+both: 2 True True
+both undone: 89a52443-ac22-4e4e-aa70-fd6ec97f7f7a
+mask: (128, 64) [1.0, 1.0, 0.0, 0.0]
+in perspective: [32.0, 32.0] [121.6, 115.2, 150.86, 118.86, 150.86, 137.14, 121.6, 140.8] pixels (30, 26) at (121, 115)
+   ff0000ff 00ff00ff 0000ffff ffff0080
+profile: 00c900ff
+profile: 00c800ff
+no picture: "notes.txt" is no PNG, JPEG, PSD or PSB file True
+cut short: PNG file: it ends inside a chunk True
+outside: the picture is not in this file but in "linked-layer.png" True
+unknown: the pictures of the file have none of this name True
+of another file: the pictures of the file have none of this name
+bent: a smart object that is bent cannot get another picture here True
+no smart object: the chosen layer is no smart object
+filtered: layer "embedded-png" has filters: take them off first
+painted: True
+damaged: True

@@ -44,15 +44,15 @@ def smart_in(file: Psd, layer: PsdLayer) -> Raises[SmartObject | None, OSError]:
             name = letters(file.data, part.start + 9, count)
         else:
             stop = part.start + part.length
-            if _place_of(file.data, part.start, stop, "filterFX") >= 0:
+            if place_of(file.data, part.start, stop, "filterFX") >= 0:
                 return None
-            at = _place_of(file.data, part.start, stop, NAME)
+            at = place_of(file.data, part.start, stop, NAME)
             if at >= 0 and name == "":
                 name = _wide_name(file.data, at + len(NAME), stop)
         parts.append(part)
     known = False
     for block in file.linked:
-        for item in _items_of(file.data, block):
+        for item in items_of(file.data, block):
             known = known or item.name == name
     if not known or len(parts) == 0:
         return None
@@ -72,8 +72,8 @@ def placed_in(layers: list[Layer], linked: Array[u8, 1]) -> Raises[list[str], Va
     `ValueError` when `linked` is damaged."""
     names: list[str] = []
     try:
-        for block in _blocks_of(linked):
-            for item in _items_of(linked, block):
+        for block in blocks_of(linked):
+            for item in items_of(linked, block):
                 names.append(item.name.copy())
     except OSError as error:
         raise ValueError(error.strerror)
@@ -100,7 +100,7 @@ def put_smart(out: InOut[Out], layer: Layer) -> Raises[None, ValueError]:
 
 def _put_blocks(out: InOut[Out], smart: SmartObject) -> Raises[None, OSError]:
     """Writes the blocks of `smart`."""
-    for part in _blocks_of(smart.blocks):
+    for part in blocks_of(smart.blocks):
         put_letters(out, "8BIM" + part.name)
         at = begin(out, 4)
         start, stop = part.start, part.start + part.length
@@ -111,7 +111,7 @@ def _put_blocks(out: InOut[Out], smart: SmartObject) -> Raises[None, OSError]:
             corners.append(start + 9 + number(smart.blocks, start + 8, 1) + 16)
         else:
             for words in [CORNERS, BENT]:
-                found = _place_of(smart.blocks, start, stop, words)
+                found = place_of(smart.blocks, start, stop, words)
                 if found >= 0 and number(smart.blocks, found + len(words), 4) == 8:
                     corners.append(found + len(words) + 4)
         gap = 8 if part.name == "PlLd" else 12  # "doub" stands before each in a descriptor
@@ -140,8 +140,8 @@ def put_linked(out: InOut[Out], linked: Array[u8, 1]) -> Raises[None, ValueError
 def _put_pictures(out: InOut[Out], linked: Array[u8, 1]) -> Raises[None, OSError]:
     """Writes those pictures."""
     wide = 8 if out.is_large else 4
-    for block in _blocks_of(linked):
-        items = [item.copy() for item in _items_of(linked, block) if item.name in out.placed]
+    for block in blocks_of(linked):
+        items = [item.copy() for item in items_of(linked, block) if item.name in out.placed]
         if len(items) == 0:
             continue
         # In a `.psb` file "8B64" says that the length has eight bytes, which `lnk2` needs not say.
@@ -203,7 +203,7 @@ def _joined(data: Array[u8, 1], parts: list[Part]) -> Array[u8, 1]:
     return made
 
 
-def _blocks_of(joined: Array[u8, 1]) -> Raises[list[Part], OSError]:
+def blocks_of(joined: Array[u8, 1]) -> Raises[list[Part], OSError]:
     """Where the blocks in `joined` lie."""
     found: list[Part] = []
     at = 0
@@ -216,7 +216,7 @@ def _blocks_of(joined: Array[u8, 1]) -> Raises[list[Part], OSError]:
     return found
 
 
-def _items_of(linked: Array[u8, 1], block: Part) -> Raises[list[Part], OSError]:
+def items_of(linked: Array[u8, 1], block: Part) -> Raises[list[Part], OSError]:
     """The pictures in `block`: the id of each, and where it lies with its length before it and what
     fills it up to a multiple of four."""
     found: list[Part] = []
@@ -232,7 +232,7 @@ def _items_of(linked: Array[u8, 1], block: Part) -> Raises[list[Part], OSError]:
     return found
 
 
-def _place_of(data: Array[u8, 1], start: int, stop: int, words: str) -> int:
+def place_of(data: Array[u8, 1], start: int, stop: int, words: str) -> int:
     """Where `words` lie first between `start` and `stop` of `data`, or -1."""
     wanted = words.encode()
     for at in range(start, stop - len(wanted) + 1):
@@ -247,14 +247,14 @@ def _put_corners(out: InOut[Out], smart: SmartObject, first: int, gap: int) -> N
     a, b, c, d, e, f = smart.placed
     for corner in range(4):
         at = first + 2 * corner * gap
-        x = _double_at(smart.blocks, at + gap - 8)
-        y = _double_at(smart.blocks, at + 2 * gap - 8)
+        x = double_at(smart.blocks, at + gap - 8)
+        y = double_at(smart.blocks, at + 2 * gap - 8)
         put_bytes(out, smart.blocks[at : at + gap - 8])
         put_double(out, a * x + c * y + e)
         put_bytes(out, smart.blocks[at + gap : at + 2 * gap - 8])
         put_double(out, b * x + d * y + f)
 
 
-def _double_at(data: Array[u8, 1], at: int) -> f64:
+def double_at(data: Array[u8, 1], at: int) -> f64:
     """The 64-bit float at `at`, the highest byte first."""
     return Array.frombuffer(data, f64, count=1, offset=at, byteorder=">")[0]
