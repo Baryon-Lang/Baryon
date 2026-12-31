@@ -461,7 +461,7 @@ Seconds for a drawn picture of 24 million 8-bit pixels on 4 cores:
 | `levels`, `curves`, `brightness_contrast`, `exposure`, `posterize`, `invert`, `threshold` | 0.2 to 0.3 |
 | `desaturate`, `sepia`, `saturation`, the mixers, `color_temperature`, `colorize` | 0.3 to 0.4 |
 | `hue_saturation`, `rotate_colors`, `color_balance`, `gradient_map`, `palette_map`, `hue_chroma` | 0.1 |
-| `remove_red_eye`, `shadows_highlights` | 0.1, 0.7 |
+| `remove_red_eye`, `shadows_highlights` | 0.1, 0.4 |
 | `broadcast_safe` | 0.5 |
 | `alien_map` | 1.6 to 1.8 |
 | `color_to_alpha` | 0.2 |

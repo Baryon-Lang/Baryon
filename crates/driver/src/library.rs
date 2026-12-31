@@ -704,6 +704,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "images_range",
     "images_ranks",
     "images_recolor",
+    "images_relit",
     "images_phase",
     "images_pillow",
     "images_points",

@@ -494,8 +494,8 @@ class Editor(Struct):
         is_first = self._is_settled or self._going != Going.TEXT
         match image:
             case Image() as shown:
-                self._change_filtered(text, shown, self._lettered(letters), is_first)
-                return self._refresh((0, 0, self.size[0], self.size[1]))
+                own = self._lettered(letters)
+                return self._refresh(self._change_filtered(text, shown, own, is_first))
             case None:
                 pass
         # The part that the step keeps: where letters were or are. Before it, the rest was clear.

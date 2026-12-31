@@ -938,6 +938,7 @@ Vega
 | `at` | The column and row of the upper left corner of the first line, on the layer |
 | `align`, `spacing` | How [several lines](image-text.md#several-lines) lie, `"left"`, `"center"` or `"right"`, in [a box](#a-text-in-a-box) also `"justify"`, and the pixels between them |
 | `as_gimp` | `False`: lines lie as in Pillow, `spacing` below the baseline. `True`: as in GIMP, each with room for what hangs below it, and no letter leans out to the left of `at` |
+| `letter_spacing` | Pixels between two letters of a line, more than the font has, or fewer below 0. After the last one there is none, as in GIMP |
 | `box` | The width and height of [a box](#a-text-in-a-box) that the text fills, `(0, 0)` for none |
 
 A layer with the default name of its text changes that name along with the words. Calls of

@@ -33,9 +33,9 @@ def write(
 ) -> Raises[None, OSError | ValueError]:
     """What `Editor.save` does with the `layers`, the picture they make, `flat`, its `colors` and
     the notes of its camera and its caption, and the `quality` of a JPEG or WebP file, or that this
-    one is `lossless`. A file with layers keeps the `paths`, `channels` and `guides`. A file without an alpha has the colour `background` where the layers are clear.
-    `notes` and `place` say whether those go into the file. A JPEG file goes without notes
-    or a caption that it has no room for.
+    one is `lossless`. A file with layers keeps the `paths`, `channels` and `guides`. A file without
+    an alpha has the colour `background` where the layers are clear. `notes` and `place` say whether
+    those go into the file. A JPEG file goes without notes or a caption that it has no room for.
 
     # Errors
 
