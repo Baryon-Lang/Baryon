@@ -38,6 +38,9 @@ each may carry new features as well as fixes.
   ([reference](docs/reference/astrobaryon-modeling.md#cost), roadmap 4.2.14.23).
 
 ### Added
+- **A wall photographed from below or from the side is straightened** in the example photo editor:
+  in Scale and turn, a pull with Control takes one corner anywhere, and lines in the frame show what
+  is upright ([the window](docs/reference/gui.md#the-example-photo-editor), roadmap 4.8.210).
 - **Texts stay texts when they are scaled**: `resize` and `transform_layer` of an `Editor` write a
   text [anew in its new size](docs/reference/image-editing.md#a-text-that-is-scaled) when it keeps
   its shape, with sharp letters and words that can still be changed. Until now it became pixels
