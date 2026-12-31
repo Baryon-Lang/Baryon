@@ -89,7 +89,7 @@ All of these are in [`images`](../reference/images.md).
 | Undo, Redo | `editor.undo()`, `editor.redo()` of an [`Editor`](../reference/image-editing.md), which holds a picture in layers |
 | The Layers list, and Undo History | `editor.thumbnail(layer, size)`, `put_layer(at, depth)` and `rename_layer(name)`, and `editor.steps()` with `go_to_step(count)`, [for a window of your own](../reference/image-editing.md#a-list-of-layers-in-a-window) |
 | Fill with FG Color | `image.rectangle(box, fill="red")`, or `fill(image, "red", selection)` |
-| Fill with Pattern | [`fill(image, tiled(pattern, image.size), selection)`](../reference/image-fills.md) |
+| Fill with Pattern | `editor.fill(pattern)` of [an `Editor`](../reference/image-editing.md#a-part-of-the-picture), or [`fill(image, tiled(pattern, image.size), selection)`](../reference/image-fills.md) |
 
 The clipboard belongs to a window:
 [`window.copy_png` and `pasted_png`](../reference/window.md#the-clipboard), which the example photo
@@ -322,6 +322,7 @@ photograph.
 | Colors > Shadows-Highlights; Filters > Enhance > Red Eye Removal | Filter: Shadows and lights in Colours, Red eyes in Improve |
 | Filters > Light and Shadow > Drop Shadow | Layer: Effects, also a glow, an outline and one colour. In an `.xcf` file the first three are GIMP's Drop Shadow |
 | Paintbrush, Pencil, Eraser, Ink, Bucket Fill, Gradient, Text, Color Picker | Paint, where Ink is the tip Nib, Erase, Fill, Gradient, Write, Pick a colour |
+| Pattern fill, the Patterns dialog, Edit > Paste as > New Pattern | With, below the colours while the tool is Fill: patterns from `.pat` files and pictures, or kept from what is selected. None is there from the start, and the brush does not paint with one |
 | The colour dialog, HTML notation | A click on one of the two colours beside the strip, then #e0a040, a name such as orange, or red, green and blue from 0 to 255 |
 | Locks, colour tags and the data of plug-ins | Kept in an XCF file, and not shown |
 | Text layers of an XCF file, whose words can be changed | Write, and a click on the text to type on the picture. Bold, italic and the space between letters and lines hold for the whole text. Their filters, such as a shadow, stay. A pull makes a box of a fixed size, where lines break as in GIMP, but a word too long for one has no hyphen. A text stays one when it is scaled and keeps its shape, with sharp letters. Texts with several fonts or an outline are pixels |

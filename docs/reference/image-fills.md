@@ -99,7 +99,8 @@ outside [255 255 255]
 ## Patterns
 
 `tiled` puts a small picture side by side until the size is reached. A
-[brush](image-brushes.md) can paint with it, by filling its stroke:
+[brush](image-brushes.md) can paint with it, by filling its stroke. `Editor.fill` lays one on a
+[layer](image-editing.md#a-part-of-the-picture).
 
 ```python
 from images import Image

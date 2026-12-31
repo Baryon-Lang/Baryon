@@ -40,6 +40,7 @@ small pictures of layers in `images_editing_small`, and saving in `images_editin
 from images import Image
 from images.captions import caption_in
 from images.exif import exif_in
+from images.fills import fill as filled, tiled
 from images.printing import dpi_in
 from images.layers import Layer, LayeredImage, open_layers
 from images.profiles import Profile
@@ -323,6 +324,45 @@ class Editor(Struct):
         box = self.replace(ink)
         if not self._area.is_set and self.is_on_mask and reaches_out(self.layers[self.chosen]):
             self._renew_outside()
+        self.name_step("Fill")
+        return box
+
+    def fill(
+        self: InOut[Self], pattern: Image, area: Selection | None = None
+    ) -> Raises[tuple[int, int, int, int], ValueError]:
+        """The same with a `pattern`, laid side by side from the picture's upper left corner on, so
+        that what is filled in turn fits together. What shows through it leaves the layer as it is.
+        Its samples are taken as those of this picture: give one in sRGB to `from_screen` first.
+
+        ```python
+        def main() -> Raises[None, OSError | RuntimeError | ValueError]:
+            editor = Editor.open("shirt.xcf")
+            editor.select(Selection.ellipse(editor.size, (40, 40, 200, 160)))
+            editor.fill(Image.open("dots.png"))
+            editor.save("dotted.xcf")
+        ```
+
+        # Errors
+
+        `ValueError` for a `pattern` without pixels, an `area` of another size, or a group.
+        """
+        box = (0, 0, 0, 0)
+        if self.is_on_mask:
+            ink = tiled(pattern, self.size).convert(self.mode)
+            match area:
+                case Selection() as part:
+                    return self._fill_mask(shares_from(ink), part)
+                case None:
+                    box = self.replace(ink)
+            if not self._area.is_set and reaches_out(self.layers[self.chosen]):
+                self._renew_outside()
+        elif area is None and not self._area.is_set:
+            whole = self.whole_pixels()
+            left, top = whole.at
+            laid = tiled(pattern, whole.image.size, (-left, -top))
+            box = self.replace(filled(whole.image, laid), at=whole.at)
+        else:
+            box = self.replace(filled(self.pixels(), tiled(pattern, self.size), area))
         self.name_step("Fill")
         return box
 

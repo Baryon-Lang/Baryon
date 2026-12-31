@@ -1,0 +1,85 @@
+"""The patterns of the photo editor: small pictures that the tool Fill lays side by side in place of
+the colour. One is kept from what is selected, as the window shows it with all layers together, or
+opened from a file.
+"""
+
+import gui
+from images import Image
+from images.editing import Editor
+from images.filters import tile_seamless
+from images.resources import load_pattern
+from images.selections import Selection
+from pictures import known_endings, opened
+
+# The last lines of the list, which are no patterns.
+_KEEP: Final = "Keep what is selected"
+_SEAMLESS: Final = "The same without edges"
+_OPEN: Final = "Open a pattern..."
+
+
+class Patterns(Struct):
+    """What Fill lays, and the others in the list."""
+
+    names: list[str]  # as the list shows them: the colour, the patterns, and three lines that add
+    pictures: list[Image]  # the patterns, in the colours of a screen, since each picture has its own
+    row: int  # which of `names` it is, 0 for the colour
+
+    def first() -> Patterns:
+        """The colour alone."""
+        return Patterns(["The colour", _KEEP, _SEAMLESS, _OPEN], [], 0)
+
+    def chosen(self, editor: Editor) -> Raises[Image | None, ValueError]:
+        """The pattern, with the samples that show it in `editor`, or None for the colour."""
+        if self.row == 0:
+            return None
+        return editor.from_screen(self.pictures[self.row - 1])
+
+    def choose(self: InOut[Self], ui: InOut[gui.Ui], editor: Editor) -> str | None:
+        """Shows which it is, and adds one when the person asks. Gives what they have to know then,
+        and None while nothing happens."""
+        row = ui.drop_down("With", self.names, self.row, 180.0 * ui.view.scale)
+        first = len(self.pictures) + 1
+        if row < first:
+            self.row = max(row, 0)
+            return None
+        try:
+            if self.names[row] != _OPEN:
+                picture = _selected(editor)
+                if picture.getbbox() is None:
+                    return "There is nothing here."
+                if self.names[row] == _SEAMLESS:
+                    picture = tile_seamless(picture)
+                self._add(f"Pattern {first}", picture)
+                return f"Kept {picture.width} x {picture.height} pixels."
+            path = gui.open_file(ui, "Open a pattern", endings=known_endings() + [".pat"])
+            if path is None:
+                return None
+            name = path.split("/")[-1].rsplit(".", 1)[0].copy()
+            if path.lower().endswith(".pat"):
+                self._add(name, load_pattern(path))
+            else:
+                whole = opened(path)
+                self._add(name, whole.to_screen(whole.picture()))
+            return ""
+        except OSError as error:
+            return "That file is no pattern."
+        except ValueError as error:
+            return f"{error.message.capitalize()}."
+
+    def _add(self: InOut[Self], name: str, picture: Image) -> None:
+        """Puts `picture` at the end of the patterns, and chooses it."""
+        self.pictures.append(picture.copy())
+        self.row = len(self.pictures)
+        self.names.insert(self.row, name.copy())
+
+
+def _selected(editor: Editor) -> Raises[Image, ValueError]:
+    """What is selected of the picture that all layers make, clear where it is not selected, or all
+    of the picture, in the colours of a screen."""
+    whole = editor.picture()
+    match editor.selection():
+        case Selection() as area:
+            made = area.apply(Image.new(editor.mode, editor.size), whole.convert(editor.mode))
+            return editor.to_screen(made.crop(area.bounds()))
+        case None:
+            return editor.to_screen(whole)

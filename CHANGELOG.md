@@ -120,6 +120,9 @@ each may carry new features as well as fixes.
   animated WebP files too, and [`timing`](docs/reference/image-animation.md#the-times-of-a-file) of
   `images.animation` reads the times of a file. The example photo editor plays layers, sets how long
   each shows, and saves them all (roadmap 4.8.239).
+- **Patterns in the example photo editor:** the tool Fill lays one side by side, opened from a file or
+  kept from what is selected. [`Editor.fill`](docs/reference/image-editing.md#a-part-of-the-picture)
+  takes a pattern in place of the colour (roadmap 4.8.240).
 - **`Editor.rename_layers(names)`** names all layers in one step (roadmap 4.8.239).
 - **Texts fill a box**: `Text(..., box=(300, 200))` of `images.editing` breaks its lines at spaces,
   `align="justify"` makes them all fill the width, and `Text.lines()` says where each letter stands.
