@@ -228,7 +228,7 @@ class IRAFStarFinder(Struct):
 
     def __str__(self) -> str:
         """What `print` writes, Photutils' text."""
-        return long_text("photutils.detection.irafstarfinder.IRAFStarFinder", self._words())
+        return long_text("photutils.detection.IRAFStarFinder", self._words())
 
     def __repr__(self) -> str:
         """What a list of them or `f"{x!r}"` writes, Photutils' text."""

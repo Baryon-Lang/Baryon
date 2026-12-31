@@ -7,10 +7,10 @@ Points at (90, 60): ['Hp'] 24.00 #000000 ['DejaVuSans'] (0, 0) left 0.0 True (0,
 Apart at (90, 60): ['Hp'] 12.00 #000000 ['DejaVuSans'] (0, 0) left 0.0 True (0, 0) 3.0 apart
 Indent at (90, 60): no text
 Box at (90, 60): ['words that go on'] 12.00 #000000 ['DejaVuSans'] (0, 0) left 0.0 True (40, 50)
-Marks at (90, 60): no text
+Marks at (90, 60): ['bold not'] 12.00 #000000 ['DejaVuSans'] (0, 0) left 0.0 True (0, 0)
 Outline at (90, 60): no text
 Painted at (90, 60): no text
-['the metadata, such as Exif', 'the text, which is kept as pixels, of layer "Painted"', 'the text, which is kept as pixels, of layer "Outline"', 'the text, which is kept as pixels, of layer "Marks"', 'the text, which is kept as pixels, of layer "Indent"']
+['the metadata, such as Exif', 'the text, which is kept as pixels, of layer "Painted"', 'the text, which is kept as pixels, of layer "Outline"', 'the text, which is kept as pixels, of layer "Indent"']
 saved again: True []
 texts-older.xcf
 Hxp ... at (7, 9): ['Hxp\n"jf" é'] 24.00 #ff8000 ['DejaVuSans-Bold'] (0, 0) right 2.5 True (0, 0)
@@ -31,7 +31,7 @@ Points at (90, 60): ['Hp'] 24.00 #000000 ['DejaVuSans'] (0, 0) left 0.0 True (0,
 Apart at (90, 60): ['Hp'] 12.00 #000000 ['DejaVuSans'] (0, 0) left 0.0 True (0, 0) 3.0 apart
 Indent at (0, 0): no text
 Box at (90, 60): ['words that go on'] 12.00 #000000 ['DejaVuSans'] (0, 0) left 0.0 True (40, 50)
-Marks at (0, 0): no text
+Marks at (90, 60): ['bold not'] 12.00 #000000 ['DejaVuSans'] (0, 0) left 0.0 True (0, 0)
 Outline at (0, 0): no text
 Painted at (0, 0): no text
 Own "q" at (30, 44): ['Own "q"\nfjörd \\'] 20.00 #ff8000 [''] (0, 0) center 3.0 True (0, 0)
@@ -42,3 +42,16 @@ still texts: True
 good: True
 a long name: False
 many values: False
+looks: True
+signs in each other: False
+many signs: False
+many letters: True
+a sign without an end: False
+an end without a sign: False
+a sign that is cut off: False
+another sign: False
+a letter by a name: False
+a size of nothing: False
+a size that is none: False
+a color by its name: False
+a setting without a value: False

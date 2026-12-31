@@ -56,10 +56,25 @@ each may carry new features as well as fixes.
   the time, and are the same (roadmap 4.8.243).
 
 ### Added
+- **Shadows and glows inside of a layer, satins and contours**: `Effect.inner_shadow`,
+  `Effect.inner_glow` and `Effect.satin` of `images.layers`, a `ramp` for the colours of a glow, and
+  `Contour`, a curve for how a shadow, a glow or a satin fades. `.psd` files keep all of them, and
+  those that Photoshop saved look as it shows them. In the example photo editor Effects has the
+  three ([reference](docs/reference/image-layers.md#layer-effects), roadmap 4.8.241).
+- **Text on a path**: `Text(..., path=curve)` of `images.editing` stands on any curve and stays a
+  text whose words, looks and size can be changed. `Text.cursors` says where a cursor stands between
+  its letters, and `Path.places` gives the places and directions along any curve. In the example
+  photo editor Write has On, which puts a text on a path of the picture
+  ([reference](docs/reference/image-editing.md#a-text-on-a-path), roadmap 4.8.237).
+- **Letters of one text in several fonts, sizes and colours**: `Text.parts` and `TextPart` of
+  `images.editing`, `Text.restyle` for some of the letters, and `Text.retype`, which changes the
+  words and lets the parts follow. Such texts of GIMP's and Photoshop's files stay texts, and GIMP
+  finds them in the `.xcf` files that are saved. In the example photo editor size, font, colour, B
+  and I are for the letters that are selected
+  ([reference](docs/reference/image-editing.md#letters-that-look-different), roadmap 4.8.236).
 - **Texts of Photoshop files** that can still be changed: `open_layers` and `Editor.open` read the
   words, font, size, colour, alignment and box of a text layer in a `.psd` or `.psb` file, which
-  keeps Photoshop's pixels until then, and an `.xcf` file saved from it has them for GIMP. Texts
-  with several fonts, sizes or colours stay pixels
+  keeps Photoshop's pixels until then, and an `.xcf` file saved from it has them for GIMP
   ([reference](docs/reference/image-layers.md#the-texts-of-a-photoshop-file), roadmap 4.8.227).
 - **Guides of Photoshop files** are read and written, by `open_layers`, `save_layers` and an
   `Editor` ([reference](docs/reference/image-layers.md#guides), roadmap 4.8.219).
@@ -523,6 +538,11 @@ each may carry new features as well as fixes.
 - `Covariance` holds how the errors of a smoothed or rebinned spectrum or image hang together, made
   from a matrix, from draws, or from the weights of the smoothing
   ([Covariance](docs/reference/astrobaryon-nddata.md#covariance), roadmap 4.2.15.11).
+- `make_gaussian_noise` of `photutils.simulation` takes a generator that several calls share,
+  `rng=rng`, as well as a seed
+  ([Random numbers](docs/reference/photutils-simulation.md#random-numbers)); the user guide of
+  Photutils 3.2.0 was run in both languages, with the results on
+  [its page](docs/reference/photutils-user-guide.md) (roadmap 4.7.101).
 - **Scaling and turning one layer**: `editor.transform_layer(transform)` of `images.editing` scales,
   turns, slants or mirrors a layer, or what is selected of it, with soft edges
   ([reference](docs/reference/image-editing.md#scaling-and-turning-a-layer), roadmap 4.8.84). The
@@ -617,8 +637,6 @@ each may carry new features as well as fixes.
   69%; counted as before, 78% are there. The names left out are mostly error classes, base classes
   and inner parts of AstroPy, and [the list](docs/reference/astropy-coverage.md) says for each what
   to use instead (roadmap 4.2.11.2).
-### Fixed
-
 ### Fixed
 - A damaged `.xcf` file of 3 MB whose layers share one long name or one piece of attached data is an
   `OSError`, where it took more than 3.5 GB of memory
@@ -1241,6 +1259,10 @@ each may carry new features as well as fixes.
   bit for bit, only to within rounding, which is what the reference promises: compare the two with a
   tolerance. The last digits of `svd`, `svdvals` and `eigh` of large matrices, and of `eigvalsh` past
   800 rows, differ from 1.0.0's, and a vector can come out with the other sign (roadmap 3.10.22).
+- Photutils' classes print the text of Photutils 3.2.0, where they printed 3.1.1's:
+  `<photutils.aperture.CircularAperture>` for `Aperture: CircularAperture`, for one. Only a program
+  that reads or compares printed text notices
+  ([how the classes print](docs/reference/photutils-printing.md), roadmap 4.7.103).
 
 
 - `Editor.save` of `images.editing` gives a picture that is clear in part an alpha in PNG, TIFF,
