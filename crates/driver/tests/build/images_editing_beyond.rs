@@ -1,4 +1,5 @@
-//! Layers of an `Editor` of `images.editing` that reach past the picture (roadmap 4.8.228).
+//! Layers of an `Editor` of `images.editing` that reach past the picture (roadmap 4.8.228 and
+//! 4.8.234).
 
 use super::images::printed;
 use std::io;
@@ -14,6 +15,20 @@ fn layers_keep_what_lies_outside_of_the_picture() -> io::Result<()> {
         &[],
     )?;
     assert_eq!(found, BEYOND);
+    Ok(())
+}
+
+/// What lies outside of the picture is scaled, turned and mirrored along, stays through `crop` when
+/// asked to, and takes part in a filter used on all of the layer. Random changes give what they give
+/// in a picture so large that nothing leaves it, but for rounding.
+#[test]
+fn layers_take_what_lies_outside_through_other_shapes() -> io::Result<()> {
+    let found = printed(
+        "images-editing-reshaped",
+        include_str!("../fixtures/images/editing_reshaped.byn"),
+        &[],
+    )?;
+    assert_eq!(found, RESHAPED);
     Ok(())
 }
 
@@ -58,5 +73,35 @@ cropped: inside [  0 255   0] [0 0 0]
 uncropped: (-20, 0, 30, 8) [  0 255   0] [0 0 0]
 flattened: inside [  0 255   0] [0 0 0]
 counted: True
+random: []
+";
+
+/// What `editing_reshaped.byn` prints: the size of the picture, the box of all that is on the chosen
+/// layer, and the colour of a pixel at the left of the picture.
+const RESHAPED: &str = "\
+added: (10, 8) (-20, 0, 30, 8) [  0 255   0]
+moved: (10, 8) (-70, 0, -20, 8) [255 255 255]
+back: (10, 8) (-20, 0, 30, 8) [  0 255   0]
+the same step: (10, 8) (-30, 0, 20, 8) [  0   0 255]
+undone: (10, 8) (-20, 0, 30, 8) [  0 255   0]
+mirrored: (10, 8) (-20, 0, 30, 8) [  0 255   0]
+turned: (8, 10) (0, -20, 8, 30) [  0 255   0]
+doubled: (20, 16) (-41, 0, 61, 16) [ 52 203   0]
+levelled: (5, 4) (0, 0, 5, 4) [  0 255   0]
+cut: (5, 8) (0, 0, 5, 8) [  0 255   0]
+kept: (4, 8) (-24, 0, 26, 8) [  0 255   0]
+larger: (50, 8) (0, 0, 50, 8) [255   0   0]
+as before: (10, 8) (-20, 0, 30, 8) [  0 255   0]
+whole: (-20, 0) (50, 8) (-22, -2)
+grey: (10, 8) (0, 0, 50, 8) [76 76 76]
+grey inside: (10, 8) (0, 0, 50, 8) [255   0   0]
+grey selected: (10, 8) (0, 0, 50, 8) [255   0   0]
+grey yellow: (10, 8) (0, 0, 50, 8) [226 226 226]
+yellow: (10, 8) (0, 0, 50, 8) [255 255   0]
+all undone: (10, 8) (-20, 0, 30, 8) [  0 255   0]
+the image does not cover the picture
+the image does not cover the picture
+a mask is replaced from the picture's corner on
+empty: None
 random: []
 ";

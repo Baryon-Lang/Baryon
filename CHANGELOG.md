@@ -105,9 +105,12 @@ each may carry new features as well as fixes.
   made what the filters did the layer's own pixels (roadmap 4.8.12.7).
 - **Layers larger than the picture**: in an `Editor` of `images.editing` what lies outside of the
   picture stays on its layer when a file is opened, a picture is added or pasted, the layer is moved
-  or merged, and in the `.xcf` and `.psd` files it saves. It was cut off before. Strokes and filters
-  work on what is in the picture, and `crop`, `resize`, turning and `transform_layer` still cut
+  or merged, and in the `.xcf` and `.psd` files it saves. It was cut off before. Strokes
+  work on what is in the picture
   ([reference](docs/reference/image-editing.md#what-lies-outside-of-the-picture), roadmap 4.8.228).
+  `resize`, `transpose`, `transform_layer` and `rotate` with `crop=False` take it along, and `crop`
+  keeps it with `keep_outside=True`. `whole_pixels` gives all of a layer for a filter, and `replace`
+  and `change_filters` take that back with `at` (roadmap 4.8.234).
 - **Texts fill a box**: `Text(..., box=(300, 200))` of `images.editing` breaks its lines at spaces,
   `align="justify"` makes them all fill the width, and `Text.lines()` says where each letter stands.
   `.xcf` files carry such texts to GIMP and back, where they were pixels until now, and in the

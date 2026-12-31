@@ -7,8 +7,8 @@ from images import Image, Transpose
 from images.selections import Selection
 from images.layers import Layer
 from images_editing_channels import changed_channels, copied_channels, exchanged
-from images_editing_fitted import fitted
 from images_editing_paths import copied_paths, moved_paths
+from images_editing_reshaped import Deed, Reshape, reshaped_filtered, reshaped_layer
 from images_editing_stack import Going, Stack
 from images_editing_starts import (
     Start, sent, shifted, start_at, starts_of, transformed_start, turned_start,
@@ -30,11 +30,15 @@ class Whole(Struct):
     _stack: Embed[Stack]  # `layers`, `flat`, `shown`, `chosen` and `is_on_mask`, and the steps
 
     def crop(
-        self: InOut[Self], box: tuple[int, int, int, int], rim: str = "#00000000"
+        self: InOut[Self], box: tuple[int, int, int, int], rim: str = "#00000000",
+        keep_outside: bool = False,
     ) -> Raises[None, ValueError]:
         """Cuts the picture to `box`, its left, top, right and bottom, as one step. A side beyond
         the picture adds clear space there instead. This ends a selection, as `resize` and
         `transpose` do. `selection.bounds()` is the box of what is selected.
+
+        What lies outside of the box is gone, on each layer. With `keep_outside` it stays there, as
+        what lies outside of the picture does otherwise: `move_layer` or a larger box bring it back.
 
         With a `rim`, a colour such as `"white"` or `"#a0522d"`, the space added has it: a new layer
         called "Rim" below all others, clear where the picture was. So a photograph gets a frame,
@@ -55,10 +59,14 @@ class Whole(Struct):
             colored.paste(Image.new(self.mode, (columns, rows)), (-left, -top))
             under = colored
         texts = [moved_text(layer.text, (-left, -top)) for layer in self.layers]
-        filtered = [cut_filtered(layer.filtered, box) for layer in self.layers]
+        filtered = [
+            moved_filtered(layer.filtered, (-left, -top)) if keep_outside
+            else cut_filtered(layer.filtered, box) for layer in self.layers
+        ]
+        reshape = Reshape(self.size, (right - left, bottom - top), (left, top))
         self._change_all(
             lambda image: image.crop(box), lambda x, y: shifted((x, y), (-left, -top)), "Crop",
-            cut(self.guides, box),
+            cut(self.guides, box), reshape, keep_outside,
         )
         for k in range(len(texts)):
             self.layers[k].text = copied_text(texts[k])
@@ -82,7 +90,8 @@ class Whole(Struct):
         self: InOut[Self], size: tuple[int, int], keep_filters: bool = False
     ) -> Raises[None, ValueError]:
         """Scales the picture to `size`, a width and a height, as `Image.resize` does, as one step.
-        A text is written anew in its new size when the picture keeps its shape, and otherwise it is
+        What lies outside of it on a layer is scaled along, and `transpose` turns that too. A text
+        is written anew in its new size when the picture keeps its shape, and otherwise it is
         pixels.
 
         What the filters of a layer made becomes its own pixels. With `keep_filters` they stay: the
@@ -98,7 +107,8 @@ class Whole(Struct):
         across, down = f64(size[0]) / f64(columns), f64(size[1]) / f64(rows)
         self._change_all(
             lambda image: image.resize(size), lambda x, y: (x * across, y * down), "Resize",
-            scaled(self.guides, self.size, size), keep_filters, scaling_between(self.size, size),
+            scaled(self.guides, self.size, size), Reshape(self.size, size, deed=Deed.SCALE), True,
+            keep_filters, scaling_between(self.size, size),
         )
 
     def transpose(
@@ -107,10 +117,14 @@ class Whole(Struct):
         """Turns the picture by quarters or mirrors it, as `Image.transpose` does, as one step.
         `keep_filters` is as for `resize`."""
         before = self.size
+        x, y = turned_start((0.0, 0.0), method, before)
+        far, low = turned_start((f64(before[0]), f64(before[1])), method, before)
+        after = (int(abs(far - x)), int(abs(low - y)))
         self._change_all(
             lambda image: image.transpose(method),
             lambda x, y: turned_start((x, y), method, before), "Turn",
-            turned(self.guides, before, method), keep_filters,
+            turned(self.guides, before, method),
+            Reshape(before, after, deed=Deed.TURN, method=method), True, keep_filters,
         )
 
     def rotate(
@@ -118,9 +132,10 @@ class Whole(Struct):
     ) -> Raises[None, ValueError]:
         """Turns the picture by `angle` degrees against the clock, as `Image.rotate` does, as one
         step: 1.5 levels a horizon that falls to the right by so much. With `crop` it keeps the
-        largest upright part of the picture's shape that is full to the corners, and without it all
-        of the picture, with clear corners. Guides are gone after it, and texts are pixels.
-        `keep_filters` is as for `resize`.
+        largest upright part of the picture's shape that is full to the corners, and the layers have
+        nothing outside of that then, as after `crop`. Without it all of the picture stays, with
+        clear corners, and what lies outside turns along. Guides are gone after it, and texts are
+        pixels. `keep_filters` is as for `resize`.
 
         # Errors
 
@@ -138,7 +153,7 @@ class Whole(Struct):
         self._change_all(
             lambda image: turned_whole(image, way, size),
             lambda x, y: transformed_start((x, y), way), "Turn", Guides([], []),
-            keep_filters,
+            Reshape(self.size, size, way=way.copy(), deed=Deed.ROTATE), not crop, keep_filters,
         )
 
     def convert(self: InOut[Self], mode: str) -> Raises[None, ValueError]:
@@ -209,20 +224,28 @@ class Whole(Struct):
 
     def _change_all(
         self: InOut[Self], change: Callable[[Image], Raises[Image, ValueError]],
-        way: Callable[[f64, f64], Start], title: str, guides: Owned[Guides],
-        keep_filters: bool = False, scaling: Scaling | None = None,
+        way: Callable[[f64, f64], Start], title: str, guides: Owned[Guides], reshape: Reshape,
+        keeps_outside: bool, keep_filters: bool = False, scaling: Scaling | None = None,
     ) -> Raises[None, ValueError]:
         """Does `change` to each layer and its mask, all to one size, as a step called `title`,
         after which the picture has these `guides`. `way` says where a place of the picture goes,
-        for the paths and for the start of a pattern that follows its layer. The filters of the
-        layers go along when asked to `keep_filters`, and texts are written anew after `scaling`."""
+        for the paths and for the start of a pattern that follows its layer. `reshape` does the same
+        to what lies outside of the picture, which goes unless it `keeps_outside`. The filters of
+        the layers go along when asked to `keep_filters`, and texts are written anew after
+        `scaling`."""
         self._finish()
         has_kept = False
         layers: list[Layer] = []
         for layer in self.layers:
-            layers.append(changed_layer(layer, change))
+            if keeps_outside:
+                layers.append(reshaped_layer(layer, reshape, change))
+            else:
+                layers.append(changed_layer(layer, change))
             if keep_filters:
-                layers[-1].filtered = fitted(layer.filtered, self.size, self.mode, change)
+                size, mode = self.size, self.mode
+                layers[-1].filtered = reshaped_filtered(
+                    layer.filtered, size, mode, reshape, change
+                )
                 has_kept = has_kept or len(layer.filtered) > 0
             if scaling is not None:
                 rewrite_as(layers[-1], layer, scaling)

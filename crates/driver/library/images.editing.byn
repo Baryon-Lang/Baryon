@@ -59,6 +59,7 @@ from images_editing_filters import Filtering
 from images_editing_fitted import transformed_filtered
 from images_editing_masks import part_of, shares_from
 from images_editing_moves import pull, way_for
+from images_editing_outside import Laid, sent_layer
 from images_editing_paths import copied_paths
 from images_editing_starts import Start, sent, shifted, start_at, starts_of, transformed_start
 from images_editing_steps import (
@@ -68,7 +69,6 @@ from images_editing_steps import (
 from images_editing_painter import Painter
 from images_editing_stack import Going
 from images_editing_steps import Look as Look
-from images_editing_turns import transformed, transformed_mask
 from images_editing_warper import Warper
 from images_endings import opened_as
 from images_groups import is_whole, listed, pictures_in, start_of
@@ -335,12 +335,17 @@ class Editor(Struct):
             self.layers[self.chosen].beyond.append(filled)
 
     def replace(
-        self: InOut[Self], image: Image, same_step: bool = False
+        self: InOut[Self], image: Image, same_step: bool = False,
+        at: tuple[int, int] | None = None,
     ) -> Raises[tuple[int, int, int, int], ValueError]:
         """Puts `image` in place of what is selected of the chosen layer, or of all of it, as one
         step. What of the layer lies outside of the picture stays as it is. This is how a filter
-        becomes a step: give it `pixels()`, whole, so that a blur sees
-        what lies beyond the selection, and give `replace` what comes out.
+        becomes a step: give it `pixels()`, whole, so that a blur sees what lies beyond the
+        selection, and give `replace` what comes out.
+
+        With `at`, `image` is all of the layer, made of `whole_pixels()`, and its upper left corner
+        lies there: what lies outside of the picture changes with the rest, unless something is
+        selected or `is_on_mask`.
 
         With `same_step`, a call that follows another takes its place in the same step, as while a
         person tries a filter with one strength after another: each `image` is made from the layer
@@ -348,16 +353,27 @@ class Editor(Struct):
 
         # Errors
 
-        `ValueError` when `image` is not as large as the picture, or the chosen layer is a group.
+        `ValueError` when `image` is not as large as the picture, or does not cover it from `at` on,
+        or the chosen layer is a group.
         """
         self._check_pixels()
-        if image.size != self.size:
-            raise ValueError("images do not match")
         box = self._area.bounds(self.size)
+        if at is not None and at != (0, 0) and self.is_on_mask:
+            raise ValueError("a mask is replaced from the picture's corner on")
         if self.is_on_mask:
+            if image.size != self.size:
+                raise ValueError("images do not match")
             return self._replace_mask(image.crop(box), box, same_step)
-        made = image.crop(box) if image.mode == self.mode else image.convert(self.mode).crop(box)
-        return self._replace_part(made, box, same_step)
+        if at is None:
+            if image.size != self.size:
+                raise ValueError("images do not match")
+            is_same = image.mode == self.mode
+            part = image.crop(box) if is_same else image.convert(self.mode).crop(box)
+            return self._replace_part(part, box, same_step)
+        changed = self._replace_part(self._sheet_of(image, at).crop(box), box, same_step)
+        if not self._area.is_set:
+            self._put_outside(image, at)
+        return changed
 
     def _replace_part(
         self: InOut[Self], image: Owned[Image], box: tuple[int, int, int, int], same_step: bool
@@ -621,8 +637,9 @@ class Editor(Struct):
         stay as they are.
 
         The places that `transform` takes are columns and rows with the middle of a pixel at a whole
-        number, as in `images.transforms`. Edges come out soft. What leaves the picture is cut off,
-        and so is what lay outside, unless only a part goes.
+        number, as in `images.transforms`. Edges come out soft. What leaves the picture stays on the
+        layer, and what lies outside goes too. A perspective that takes a part of the layer past
+        its horizon, and one that would make more pixels than a picture may have, cut it off.
 
         With `same_step`, a call that follows another takes its place in the same step, as while a
         person pulls a handle: each starts from the layer as it was before the first, so nothing is
@@ -643,23 +660,19 @@ class Editor(Struct):
             same_step and self._going == Going.TRANSFORM and self._done[-1].layer == chosen
             and self._done[-1].change == Change.PAINT
         )
+        made = self._sent(transform, is_first)
+        if len(made) == 0:
+            return (0, 0, 0, 0)
         if is_first:
-            made = transformed(self.layers[chosen].image, transform, self._area.within(whole))
-            if made is None:
-                return (0, 0, 0, 0)
             self._record(Step(Change.PAINT, chosen, look_of(self.layers[chosen])), "Transform")
             if self.layers[chosen].mask is not None and not self._area.is_set:
                 self._done[-1].parts.append(part_of(self.layers[chosen], whole))
-            self._swap_image(made, True)
-            if not self._area.is_set and len(self.layers[chosen].beyond) > 0:
-                swap_beyond(self.layers[chosen], self._done[-1])
-        else:
-            made = transformed(
-                self._done[-1].patches[0].before, transform, self._area.within(whole)
-            )
-            if made is None:
-                return (0, 0, 0, 0)
-            self._swap_image(made, False)
+            swap_beyond(self.layers[chosen], self._done[-1])
+        now = made.pop()
+        self.layers[chosen].beyond = now.beyond.copy()
+        if len(self._done[-1].parts) > 0:
+            self.layers[chosen].mask = Selection.from_array(now.shares)
+        self._swap_image(now.image, is_first)
         kept: list[Filtered] = []
         if keep_filters and not self._area.is_set:
             size, mode = self.size, self.mode
@@ -667,9 +680,6 @@ class Editor(Struct):
         self.layers[chosen].filtered = kept
         if not self._area.is_set:
             self._rewrite_scaled(transform)
-        if len(self._done[-1].parts) > 0:
-            shares = transformed_mask(self._done[-1].parts[0].before, transform)
-            self.layers[chosen].mask = Selection.from_array(shares)
         if not self._area.is_set:
             starts = sent(
                 self._done[-1].starts, lambda x, y: transformed_start((x, y), transform)
@@ -677,3 +687,22 @@ class Editor(Struct):
             start_at(self.layers[chosen].effects, starts)
         self._going = Going.TRANSFORM
         return self._refresh(whole)
+
+    def _sent(
+        self, transform: Transform, is_first: bool
+    ) -> Raises[list[Laid], ValueError]:
+        """What `transform` makes of the chosen layer as it is, when `is_first`, or as it was before
+        the newest step. Nothing for an empty one."""
+        chosen = self.chosen
+        columns, rows = self.size
+        selected = self._area.within((0, 0, columns, rows))
+        shares = shares_of(self.layers[chosen])
+        if is_first:
+            return sent_layer(
+                self.layers[chosen].image, self.layers[chosen].beyond, shares, transform, selected
+            )
+        if len(self._done[-1].parts) > 0:
+            shares = self._done[-1].parts[0].before.copy()
+        return sent_layer(
+            self._done[-1].patches[0].before, self._done[-1].beyond, shares, transform, selected
+        )
