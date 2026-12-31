@@ -240,6 +240,7 @@ def _put_ramp(out: InOut[Out], given: Ramp | None, method: str) -> None:
             put_switch(out, "Rvrs", ramp.is_reversed)
             put_switch(out, "Dthr", False)
             mix = "Perc" if ramp.mix == RampMix.PERCEPTUAL else "Gcls"
+            mix = "Smoo" if ramp.mix == RampMix.SMOOTH else mix
             put_choice(out, method, "gradientInterpolationMethodType",
                        "Lnr " if ramp.mix == RampMix.LIGHT else mix)
             put_switch(out, "Algn", True)

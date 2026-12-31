@@ -60,6 +60,7 @@ class RampMix(Enum):
     CLASSIC = 0  # sRGB numbers, as Photoshop always did
     PERCEPTUAL = 1  # those of Oklab, which runs evenly for the eye
     LIGHT = 2  # linear light
+    SMOOTH = 3  # those of Oklab, along a curve without corners at the stops
 
 
 class Ramp(Struct):

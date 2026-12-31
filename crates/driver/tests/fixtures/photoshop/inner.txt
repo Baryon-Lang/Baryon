@@ -9,6 +9,18 @@ Satin ['STROKE', 'SATIN'] 1 True
 Test caption ['DROP_SHADOW', 'STROKE', 'BEVEL'] 129 True
 Фигура 1 ['DROP_SHADOW', 'OUTER_GLOW'] 24 True
 left out: a gradient that is not aligned with the layer, which changes it, of layer "Test caption"
+two ['GRADIENT_OVERLAY'] 1 True
+two-smoothness-0 ['GRADIENT_OVERLAY'] 1 True
+colors ['GRADIENT_OVERLAY'] 3 True
+low ['GRADIENT_OVERLAY'] 1 True
+zigzag ['GRADIENT_OVERLAY'] 1 True
+uneven ['GRADIENT_OVERLAY'] 9 True
+late ['GRADIENT_OVERLAY'] 3 True
+flat ['GRADIENT_OVERLAY'] 1 True
+three-colors ['GRADIENT_OVERLAY'] 2 True
+hard-edge ['GRADIENT_OVERLAY'] 23 True
+left out: the metadata, such as Exif
+left out: the colour profile: colours are read as sRGB
 INNER_SHADOW [[192, 192, 160, 255], [18, 36, 53, 255], [59, 117, 176, 255], [64, 128, 192, 255]] [True, True, True]
 INNER_SHADOW [[192, 192, 160, 255], [16, 32, 120, 255], [62, 124, 189, 255], [59, 118, 185, 255]] [True, True, True]
 INNER_GLOW [[192, 192, 160, 255], [207, 223, 239, 255], [82, 140, 198, 255], [64, 128, 192, 255]] [True, True, True]

@@ -1,6 +1,6 @@
-"""Shadows and glows inside of a layer, satins, bevels and contours (roadmap 4.8.241 and 4.8.242):
-beside pictures that Photoshop saved, over a solid and a clear picture, through a file, and what is
-refused."""
+"""Shadows and glows inside of a layer, satins, bevels, contours and smooth gradients (roadmap
+4.8.241, 4.8.242 and 4.8.263): beside pictures that Photoshop saved, over a solid and a clear
+picture, through a file, and what is refused."""
 
 from images import Image
 from images.layers import (
@@ -15,7 +15,7 @@ SIDE: Final = 24  # how wide and high the small pictures are
 def beside_photoshop() -> Raises[None, OSError | ValueError]:
     """How far each layer with effects is from the flat picture that Photoshop put into the file, of
     255."""
-    for name in ["inner-effects", "contours"]:
+    for name in ["inner-effects", "contours", "gradient-overlay-smooth"]:
         picture = open_layers(f"{name}.psd")
         flat_alone(Array.fromfile(f"{name}.psd", u8)).tofile("flat.psd")
         theirs, ours = shown(open_layers("flat.psd")), shown(picture)

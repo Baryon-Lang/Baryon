@@ -4,7 +4,9 @@
 Where a ramp starts and ends, to the pixel, how a smooth one slows down near its stops and what
 "perceptual" and "linear" mix was read off pictures that Photoshop saved:
 `tests/fixtures/photoshop/README.md` of the driver has the measurements. Oklab is that of Björn
-Ottosson, "A perceptual color space for image processing", 2020.
+Ottosson, "A perceptual color space for image processing", 2020. The curve of a "smooth" one is our
+own, fitted to such pictures, with the slopes of Edwin Catmull and Raphael Rom, "A class of local
+interpolating splines", 1974.
 """
 
 from math import atan2, cbrt, cos, floor, hypot, pi, radians, sin, trunc
@@ -12,6 +14,7 @@ from math import atan2, cbrt, cos, floor, hypot, pi, radians, sin, trunc
 from images_colors import encoded, linear
 from images_effects import Ramp, RampMix, RampShape, Rgb
 
+END_SLOPE: Final = 0.7  # of the way to the next point, for the curve of `SMOOTH` at both ends
 Box = tuple[int, int, int, int]  # left, top, right and bottom, the last two left out
 
 
@@ -69,15 +72,77 @@ class Tidied(Struct):
     smoothness: f64
     mix: RampMix
     is_reversed: bool
+    slopes: list[Rgb]  # of the curve of a `SMOOTH` one at each place, and empty for the others
 
 
 def _tidied(ramp: Ramp) -> Tidied:
     """`ramp` made ready for `_shown`."""
+    places = [stop[0] for stop in ramp.colors]
+    mixed = [_to_mix(stop[1], ramp.mix) for stop in ramp.colors]
+    slopes: list[Rgb] = []
+    if ramp.mix == RampMix.SMOOTH:
+        places, mixed = _with_middles(places, mixed)
+        slopes = [_slope(places, mixed, i) for i in range(len(places))]
     return Tidied(
-        [stop[0] for stop in ramp.colors], [_to_mix(stop[1], ramp.mix) for stop in ramp.colors],
-        [stop[0] for stop in ramp.alphas], [stop[1] for stop in ramp.alphas], ramp.smoothness,
-        ramp.mix, ramp.is_reversed,
+        places, mixed, [stop[0] for stop in ramp.alphas], [stop[1] for stop in ramp.alphas],
+        ramp.smoothness, ramp.mix, ramp.is_reversed, slopes,
     )
+
+
+def _with_middles(places: list[f64], mixed: list[Rgb]) -> tuple[list[f64], list[Rgb]]:
+    """The stops with one more half way between each two that are apart, of the colour between."""
+    more = [places[0]]
+    colors = [mixed[0]]
+    for i in range(1, len(places)):
+        if places[i] > places[i - 1]:
+            more.append(0.5 * (places[i - 1] + places[i]))
+            colors.append((
+                0.5 * (mixed[i - 1][0] + mixed[i][0]), 0.5 * (mixed[i - 1][1] + mixed[i][1]),
+                0.5 * (mixed[i - 1][2] + mixed[i][2]),
+            ))
+        more.append(places[i])
+        colors.append(mixed[i])
+    return (more, colors)
+
+
+def _slope(places: list[f64], mixed: list[Rgb], i: int) -> Rgb:
+    """How fast each number changes at a place: as from the one before to the one after."""
+    before, after = max(i - 1, 0), min(i + 1, len(places) - 1)
+    apart = places[after] - places[before]
+    if apart <= 0.0:
+        return (0.0, 0.0, 0.0)
+    share = (END_SLOPE if before == i or after == i else 1.0) / apart
+    return (
+        share * (mixed[after][0] - mixed[before][0]), share * (mixed[after][1] - mixed[before][1]),
+        share * (mixed[after][2] - mixed[before][2]),
+    )
+
+
+def _curved(ramp: Tidied, i: int, share: f64) -> Rgb:
+    """The numbers of a `SMOOTH` ramp at `share`, past the place `i` and not past the next one."""
+    if i + 1 == len(ramp.places) or share <= ramp.places[i]:
+        # Of two stops at one place the first is the colour there.
+        is_pair = i > 0 and share == ramp.places[i] and ramp.places[i - 1] == share
+        return ramp.mixed[i - 1] if is_pair else ramp.mixed[i]
+    wide = ramp.places[i + 1] - ramp.places[i]
+    part = (share - ramp.places[i]) / wide
+    start, end = ramp.mixed[i], ramp.mixed[i + 1]
+    first, last = ramp.slopes[i], ramp.slopes[i + 1]
+    return (
+        _cubic(start[0], end[0], wide * first[0], wide * last[0], part),
+        _cubic(start[1], end[1], wide * first[1], wide * last[1], part),
+        _cubic(start[2], end[2], wide * first[2], wide * last[2], part),
+    )
+
+
+def _cubic(start: f64, end: f64, first: f64, last: f64, part: f64) -> f64:
+    """The cubic from `start` to `end` with the slopes `first` and `last`, cut to between both."""
+    rest = 1.0 - part
+    height = (
+        rest * rest * ((1.0 + 2.0 * part) * start + part * first)
+        + part * part * ((1.0 + 2.0 * rest) * end - rest * last)
+    )
+    return max(min(start, end), min(max(start, end), height))
 
 
 def _shown(ramp: Tidied, place: f64, as_light: bool) -> tuple[Rgb, f64]:
@@ -86,11 +151,14 @@ def _shown(ramp: Tidied, place: f64, as_light: bool) -> tuple[Rgb, f64]:
     share = 1.0 - share if ramp.is_reversed else share
     i, part = _between(ramp.places, share, ramp.smoothness)
     j = min(i + 1, len(ramp.places) - 1)
-    color = _from_mix((
+    mixed = (
         ramp.mixed[i][0] + part * (ramp.mixed[j][0] - ramp.mixed[i][0]),
         ramp.mixed[i][1] + part * (ramp.mixed[j][1] - ramp.mixed[i][1]),
         ramp.mixed[i][2] + part * (ramp.mixed[j][2] - ramp.mixed[i][2]),
-    ), ramp.mix)
+    )
+    if ramp.mix == RampMix.SMOOTH:
+        mixed = _curved(ramp, i, share)
+    color = _from_mix(mixed, ramp.mix)
     if as_light:
         color = (linear(color[0]), linear(color[1]), linear(color[2]))
     i, part = _between(ramp.marks, share, ramp.smoothness)
@@ -180,7 +248,7 @@ def _from_mix(mixed: Rgb, mix: RampMix) -> Rgb:
     if mix == RampMix.CLASSIC:
         return mixed
     red, green, blue = mixed
-    if mix == RampMix.PERCEPTUAL:
+    if mix != RampMix.LIGHT:
         long = (mixed[0] + 0.3963377774 * mixed[1] + 0.2158037573 * mixed[2]) ** 3
         middle = (mixed[0] - 0.1055613458 * mixed[1] - 0.0638541728 * mixed[2]) ** 3
         short = (mixed[0] - 0.0894841775 * mixed[1] - 1.2914855480 * mixed[2]) ** 3
