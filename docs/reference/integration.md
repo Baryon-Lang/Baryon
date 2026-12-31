@@ -16,13 +16,14 @@ times them against SciPy:
 
 | Function | Result | SciPy |
 | --- | --- | --- |
-| `trapezoid(y, x=None, dx=1.0, axis=-1)` | The integral of `y` by the trapezoidal rule, of a matrix along one axis | `scipy.integrate.trapezoid` |
-| `cumulative_trapezoid(y, x=None, dx=1.0, *, initial=None)` | The running integral, one value per interval | `scipy.integrate.cumulative_trapezoid` |
-| `simpson(y, x=None, dx=1.0)` | The integral of `y` by Simpson's rule | `scipy.integrate.simpson` |
-| `romb(y, dx=1.0)` | The integral of `2**k + 1` evenly spaced samples by Romberg's method | `scipy.integrate.romb` |
+| `trapezoid(y, x=None, dx=1.0, axis=-1)` | The integral of `y` by the trapezoidal rule | `scipy.integrate.trapezoid` |
+| `cumulative_trapezoid(y, x=None, dx=1.0, *, initial=None)`, of a matrix with `axis=-1` too | The running integral, one value per interval | `scipy.integrate.cumulative_trapezoid` |
+| `simpson(y, x=None, dx=1.0, axis=-1)` | The integral of `y` by Simpson's rule | `scipy.integrate.simpson` |
+| `romb(y, dx=1.0, axis=-1)` | The integral of `2**k + 1` evenly spaced samples by Romberg's method | `scipy.integrate.romb` |
 
-Each takes the samples `y` as an `Array[f64, 1]`. They lie at the points `x`, also an `Array[f64,
-1]`, or `dx` apart when `x` is not given; `romb` takes only `dx`. Each gives the bits SciPy 1.18
+Each takes the samples `y` as an `Array[f64, 1]`, or a matrix of them,
+[along one axis](#samples-in-a-matrix). They lie at the points `x`, an `Array[f64, 1]`, or `dx`
+apart when `x` is not given; `romb` takes only `dx`. Each gives the bits SciPy 1.18
 gives for the same samples: every sum adds in NumPy's pairwise order, through
 [`a.sum()`](array-methods.md#the-order-sum-adds-in), and every other step rounds where SciPy's does,
 so a test can compare a result with SciPy's using `==`.
@@ -44,18 +45,7 @@ Each reads its arrays once. `cumulative_trapezoid` stores its result, one `f64` 
 ## The rules
 
 `trapezoid` adds `(x[i + 1] - x[i]) * (y[i + 1] + y[i]) / 2.0` for each interval. Fewer than two
-samples give 0.0. Of a matrix, it gives one integral for each column with `axis=0`, and for each
-row with `axis=1` or without `axis`; `x` is then as long as that axis:
-
-```python
-from integrate import trapezoid
-
-
-def main() -> None:
-    times = Array([0.0, 0.5, 2.0])
-    signals = Array([[0.0, 1.0], [1.0, 1.0], [4.0, 1.0]])  # one column for each channel
-    print(trapezoid(signals, times, axis=0))  # [4. 2.]
-```
+samples give 0.0.
 
 `trapezoid` also takes [quantities](astrobaryon-units.md), as NumPy's does with AstroPy's: the
 result has the unit of `x`, or of `dx`, times that of `y`, and a plain number counts as having no
@@ -86,6 +76,29 @@ as SciPy does since version 1.11. Two samples give the trapezoid and one gives 0
 
 `romb` takes trapezoid sums on halving steps and refines them by Richardson extrapolation. It
 needs one plus a power of 2 samples. SciPy's `show=` table is not printed.
+
+### Samples in a matrix
+
+Of a matrix, the four rules give one integral for each column with `axis=0`, and for each row with
+`axis=1` or without `axis`. `x` is then as long as that axis. `cumulative_trapezoid` gives a matrix,
+one shorter along the axis, or as long with `initial=0.0`:
+
+```python
+from integrate import cumulative_trapezoid, simpson, trapezoid
+
+
+def main() -> None:
+    times = Array([0.0, 0.5, 2.0])
+    signals = Array([[0.0, 1.0], [1.0, 1.0], [4.0, 1.0]])  # one column for each channel
+    print(trapezoid(signals, times, axis=0))  # [4. 2.]
+    print(simpson(signals, times, axis=0))  # [3.66666667 2.        ]
+    print(cumulative_trapezoid(signals, times, axis=0)[-1, :])  # [4. 2.]
+```
+
+The results have SciPy's bits here too: down the columns the rows are added one after the other, as
+NumPy adds them, which also reads the memory in its order. On one core, `simpson` of 2049 × 2049
+samples takes 3.4 ms down the columns and 4.1 ms along the rows, where SciPy takes 9.4 and 15.8 ms;
+`romb` 4.8 and 9.6 ms (SciPy 4.6 and 8.7), and `cumulative_trapezoid` 23 and 17 ms (SciPy 23 and 36).
 
 ## Samples that do not fit
 
@@ -412,8 +425,8 @@ t = 1, 5 and 10 with RK45 at `rtol=1e-6`, and within 1e-9 with DOP853 at `rtol=1
 
 ## Differences from SciPy
 
-- `trapezoid` takes a matrix and an `axis`; the samples of `cumulative_trapezoid`, `simpson` and
-  `romb` are rank-1. Arrays of higher rank are not built yet.
+- The fixed rules take a line or a matrix of samples; arrays of higher rank are not built yet, nor
+  an `x` that is a matrix with points of its own for each line.
 - `x` must be an array; SciPy also takes a list.
 - `quad` raises `IntegrationError` where SciPy warns, and panics where SciPy raises
   `ValueError`. The panic for too many break points leaves out the two numbers SciPy's message

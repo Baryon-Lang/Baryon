@@ -75,6 +75,119 @@ def main():
     .unwrap();
 }
 
+/// The program of [`fixed_rules_along_an_axis_give_scipys_bits`].
+const ALONG_AN_AXIS: &str = "\
+from integrate import cumulative_trapezoid, romb, simpson, trapezoid
+
+
+def samples(rows: int, columns: int) -> Array[f64, 2]:
+    y = Array.zeros((rows, columns))
+    for i in range(rows):
+        for j in range(columns):
+            k = i * columns + j
+            y[i, j] = f64((k * 7919 + 13) % 1009) / 997.0 * (1e6 if k % 3 == 0 else 1.0) - 0.4
+    return y
+
+
+def main():
+    for shape in [(33, 33), (10, 5), (2, 3), (17, 1), (1, 17)]:
+        y = samples(shape[0], shape[1])
+        for i in range(shape[1] if shape[0] > 1 else 0):
+            if i % 8 > 0:
+                continue
+            x = Array.arange(shape[0]) ** 2 / 7.0 + 0.1
+            print(simpson(y, axis=0)[i], simpson(y, x, axis=0)[i], simpson(y, dx=0.3, axis=0)[i])
+            print(trapezoid(y, axis=0)[i], cumulative_trapezoid(y, x, axis=0)[-1, i])
+            print(cumulative_trapezoid(y, dx=0.3, axis=0, initial=0.0)[1, i])
+            if shape[0] in (33, 2, 17):
+                print(romb(y, axis=0)[i], romb(y, 0.3, axis=-2)[i])
+        for i in range(shape[0]):
+            if i % 8 > 0:
+                continue
+            x = Array.arange(shape[1]) ** 2 / 7.0 + 0.1
+            print(simpson(y)[i], simpson(y, x, axis=1)[i], simpson(y, dx=0.3, axis=-1)[i])
+            print(cumulative_trapezoid(y, x, initial=0.0)[i, -1])
+            if shape[1] in (33, 17):
+                print(romb(y)[i], romb(y, 0.3, axis=1)[i])
+        print(cumulative_trapezoid(y, axis=0).shape, cumulative_trapezoid(y, initial=0.0).shape)
+";
+
+/// Every fixed rule along each axis of a matrix, with `x`, with `dx` and with neither: an odd and an
+/// even number of samples, two of them, lines longer than `NumPy` adds in one run, and a matrix of
+/// one column and of one row. Each number is `SciPy`'s, to the last bit.
+#[test]
+fn fixed_rules_along_an_axis_give_scipys_bits() {
+    let expected = "\
+27037432.870344363 135491439.483764 8111229.861103309
+27206105.555065196 135629043.0762
+3309.8097893681042
+27010437.091703117 8103131.127510936
+11.047542627883645 47.37260253615382 3.3142627883650935
+11.04754262788365 47.37595644075081
+0.12222668004012034
+11.04754262788365 3.3142627883650952
+4.146840521564693 15.826535764410016 1.244052156469408
+4.146840521564694 15.829889669007017
+0.05753259779338013
+4.146840521564693 1.244052156469408
+10046125.615245737 42794696.19266622 3013837.684573721
+10046125.615245739 42798050.097263224
+112838.3955466399
+10046125.615245737 3013837.684573721
+-9.654563691073221 -47.26559777907758 -2.8963691073219664
+-9.654563691073221 -47.262243874480596
+-0.0718555667001003
+-9.654563691073221 -2.8963691073219664
+5942157.710197257 29425010.666557465 1782647.313059177
+26519046.30288006
+6196165.1627348075 1858849.5488204416
+5947840.7325977925 27863736.766647816 1784352.2197793378
+25075928.063590765
+6175793.199519562 1852737.9598558678
+5616179.734938148 26398852.27742073 1684853.9204814443
+23560525.28984095
+5847081.569637249 1754124.4708911749
+5284518.062587762 24933967.777060006 1585355.4187763287
+22045126.275082383
+5518368.961140954 1655510.6883422856
+5627546.454429956 24609514.562316075 1688263.936328987
+22264638.78518412
+5680397.773038717 1704119.3319116149
+(32, 33) (33, 33)
+1393430.1820127047 1597545.050681515 418029.0546038114
+1318956.920561685 1678751.3442040407
+1955.7862688064192
+757271.9934470076 662561.7517750532 227181.59803410227
+484954.81533170945
+434637.81825476425 215249.037594416 130391.34547642927
+372546.1941825476
+(9, 5) (10, 5)
+288866.1997993982 41266.5999713426 86659.85993981945
+288866.1997993982 41266.5999713426
+86659.85993981945
+288866.1997993982 86659.85993981945
+4346.973988632564 -1241.4925538520315 1304.0921965897692
+931.5398767731766
+(1, 3) (2, 3)
+2828150.4572383817 7756304.487420962 848445.1371715144
+2274322.6912738215 6223597.6213211045
+1955.8783450351052
+3029203.9846062735 908761.1953818819
+0.0 0.0 0.0
+0.0
+0.0 0.0 0.0
+0.0
+0.0 0.0 0.0
+0.0
+(16, 1) (17, 1)
+2828150.4572383817 7756304.487420962 848445.1371715144
+6223597.6213211045
+3029203.9846062735 908761.1953818819
+(0, 17) (1, 17)
+";
+    prints("integrate-axis", ALONG_AN_AXIS, expected).unwrap();
+}
+
 /// Samples that do not fit a rule panic with a message that says what the rule needs, where
 /// `SciPy` raises `ValueError`.
 #[test]
@@ -94,6 +207,6 @@ def main():
     assert_eq!(
         panic_report(&run),
         "panic: assertion failed: romb needs one plus a power of 2 samples\n  \
-         --> <std>/integrate.byn:202:5\n"
+         --> <std>/integrate_samples.byn:337:5\n"
     );
 }
