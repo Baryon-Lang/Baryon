@@ -59,6 +59,23 @@ fn letters_of_a_text_look_different_as_in_gimp() -> io::Result<()> {
     Ok(())
 }
 
+/// Lines under and through the letters of GIMP's texts are drawn on the same rows, and GIMP finds
+/// them in the file that is saved. They follow a text that is turned or on a path.
+#[test]
+fn letters_have_lines_as_in_gimp() -> io::Result<()> {
+    let found = printed(
+        "gimp-texts-lined",
+        include_str!("../fixtures/gimp_xcf/texts_lined.byn"),
+        &["texts-lined.xcf"],
+        "written-texts-lined.xcf",
+    )?;
+    assert_eq!(
+        found,
+        include_str!("../fixtures/gimp_xcf/texts-lined-printed.txt")
+    );
+    Ok(())
+}
+
 /// Texts under filters of GIMP stay texts: their words change and the filters work on the new
 /// letters, back and forth through the steps, and in the file that is saved GIMP finds both.
 #[test]

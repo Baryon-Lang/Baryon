@@ -125,6 +125,29 @@ def save_marked():
     Gimp.file_save(Gimp.RunMode.NONINTERACTIVE, image, file_of("marked.xcf"), None)
 
 
+def save_lined():
+    """Saves a picture of 400 by 300 pixels with texts that have lines under and through letters."""
+    image = Gimp.Image.new(400, 300, Gimp.ImageBaseType.RGB)
+    font = Gimp.Font.get_by_name("DejaVu Sans Book")
+    for name, size, at, marks in [
+        ("Some", 24.0, (10, 5), "Moon <u>and gypsy</u> sea"),
+        ("Both", 40.0, (10, 40), "<s>Moon</s> <u><s>gypsy</s></u>"),
+        ("All", 30.0, (10, 100), "<u>two\nlines go</u>"),
+        ("Sizes", 30.0, (200, 100), '<u>ab <span size="14400" foreground="#ff0000">big</span></u>'),
+        ("Span", 24.0, (10, 200), 'a <span underline="single" strikethrough="true">pair </span>of'),
+        ("Through", 30.0, (150, 200), '<s>as <span size="9216">one</span></s>'),
+        ("Apart", 30.0, (150, 250), '<s>as <span foreground="#ff0000"><u>one</u></span> go</s>'),
+        ("Double", 24.0, (10, 240), '<span underline="double">double</span>'),
+    ]:
+        layer = Gimp.TextLayer.new(image, "x", font, size, Gimp.Unit.pixel())
+        image.insert_layer(layer, None, 0)
+        layer.set_offsets(*at)
+        layer.set_name(name)
+        layer.set_hint_style(Gimp.TextHintStyle.NONE)
+        layer.set_markup(marks)
+    Gimp.file_save(Gimp.RunMode.NONINTERACTIVE, image, file_of("lined.xcf"), None)
+
+
 def change():
     """Opens the file that one of the programs `texts*.byn` wrote, says what each text is and
     which filters it has, and writes each anew."""
@@ -162,6 +185,7 @@ ACTIONS = {
     "box": save_boxes,
     "filter": save_filtered,
     "mark": save_marked,
+    "line": save_lined,
     "change": change,
 }
 ACTIONS[ACTION]()  # noqa: F821

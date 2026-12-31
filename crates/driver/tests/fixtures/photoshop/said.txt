@@ -14,16 +14,22 @@ usual settings: 'Moon' in 'No-Such-Font', #000000, left
     (12.0, 0.0, -0.6) at (10, 19) of (10, 10) box (0, 0)
 two sizes: 'Moon' in 'No-Such-Font', #000000, left
     (20.0, 0.0, 0.0) at (10, 11) of (10, 10) box (0, 0)
-    letters 2 to 4 12.0 None None
+    letters 2 to 4 12.0 None None None None
 of many looks: 'One red\nBig STRAWS' in 'No-Such-Font', #000000, left
     (20.0, 0.0, 0.0) at (10, 11) of (10, 10) box (0, 0)
-    letters 4 to 7 None #ff8000 None
-    letters 7 to 8 12.0 None None
-    letters 8 to 11 40.0 None Another(Font)
-    letters 12 to 18 None #ff8000 None
+    letters 4 to 7 None #ff8000 None None None
+    letters 7 to 8 12.0 None None None None
+    letters 8 to 11 40.0 None Another(Font) None None
+    letters 12 to 18 None #ff8000 None None None
 blanks of another size: 'Moon ' in 'No-Such-Font', #000000, left
     (20.0, 0.0, 0.0) at (10, 11) of (10, 10) box (0, 0)
-    letters 4 to 5 12.0 None None
+    letters 4 to 5 12.0 None None None None
+underlined: 'Moon' in 'No-Such-Font', #000000, left
+    (20.0, 0.0, 0.0) at (10, 11) of (10, 10) box (0, 0)
+    a line under it True and through it False
+a line through some: 'Moon' in 'No-Such-Font', #000000, left
+    (20.0, 0.0, 0.0) at (10, 11) of (10, 10) box (0, 0)
+    letters 2 to 4 None None None None True
 turned: 'Moon' in 'No-Such-Font', #000000, left
     (20.0, 0.0, 0.0) at (29, 30) of (10, 10) box (0, 0)
 stretched: 'Moon' in 'No-Such-Font', #000000, left
@@ -39,7 +45,6 @@ size without end: 'Moon' in 'No-Such-Font', #000000, left
   left out: the text, which is kept as pixels, of layer "letters less apart"
   left out: the text, which is kept as pixels, of layer "one of small capitals"
   left out: the text, which is kept as pixels, of layer "small capitals"
-  left out: the text, which is kept as pixels, of layer "underlined"
   left out: the text, which is kept as pixels, of layer "an indent"
   left out: the text, which is kept as pixels, of layer "justified to the end"
   left out: the text, which is kept as pixels, of layer "along a path"

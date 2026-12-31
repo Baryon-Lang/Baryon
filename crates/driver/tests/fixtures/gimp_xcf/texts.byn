@@ -130,7 +130,7 @@ def endless() -> Raises[None, OSError]:
         ("a sign without an end:", "<b>x"),
         ("an end without a sign:", "x</b>"),
         ("a sign that is cut off:", "x<b"),
-        ("another sign:", "<u>x</u>"),
+        ("another sign:", "<sup>x</sup>"),
         ("a letter by a name:", "&hearts;"),
         ("a size of nothing:", "<span size='0'>x</span>"),
         ("a size that is none:", "<span size='nan'>x</span>"),

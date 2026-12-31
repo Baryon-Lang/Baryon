@@ -15,6 +15,11 @@ from images_fonts_file import FontFile
 # leaves no gap between lines.
 _ASCENT: Final = 1901.0
 _DESCENT: Final = 483.0
+# The lines under and through its letters: where they begin below the baseline, and how thick.
+_UNDER: Final = 40.0
+_UNDER_THICK: Final = 90.0
+_THROUGH: Final = -530.0
+_THROUGH_THICK: Final = 102.0
 
 
 def default_font() -> FontFile:
@@ -75,7 +80,10 @@ def default_font() -> FontFile:
     data = Array.zeros((len(out),), u8)
     for k in range(len(out)):
         data[k] = u8(out[k])
-    return FontFile(data, tables, UNITS, count, count, _ASCENT, _DESCENT, 0.0, 0, True, False)
+    return FontFile(
+        data, tables, UNITS, count, count, _ASCENT, _DESCENT, 0.0, (_UNDER, _UNDER_THICK),
+        (_THROUGH, _THROUGH_THICK), 0, True, False,
+    )
 
 
 def _add_outline(out: InOut[list[int]], glyph: Glyph) -> None:

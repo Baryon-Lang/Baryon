@@ -1,0 +1,56 @@
+['the text, which is kept as pixels, of layer "Double"']
+Some: 'Moon and gypsy sea' 24.0 False False
+    'and gypsy' None None True None
+Both: 'Moon gypsy' 40.0 False False
+    'Moon' None None None True
+    'gypsy' None None True None
+    'gypsy' None None None True
+All: 'two\nlines go' 30.0 True False
+Sizes: 'ab big' 30.0 True False
+    'big' 58.59375 #ff0000 None None
+Span: 'a pair of' 24.0 False False
+    'pair ' None None True True
+Through: 'as one' 30.0 False True
+    'one' 37.5 None None None
+Apart: 'as one go' 30.0 False True
+    'one' None #ff0000 None None
+    'one' None None True None
+Double is no text
+Some 2 rows True
+Both 6 rows True
+All 4 rows True
+Sizes 4 rows True
+Span 4 rows True
+Through 2 rows True
+Apart 4 rows True
+[]
+Some: 'Moon and gypsy sea' 24.0 False False
+    'and gypsy' None None True None
+Both: 'Moon gypsy' 40.0 False False
+    'Moon' None None None True
+    'gypsy' None None True True
+All: 'two\nlines go' 30.0 True False
+Sizes: 'ab big' 30.0 False False
+    'ab ' None None True None
+    'big' 58.59375 #ff0000 True None
+Span: 'a pair of' 24.0 False False
+    'pair ' None None True True
+Through: 'as one' 30.0 False False
+    'as ' None None None True
+    'one' 37.5 None None True
+Apart: 'as one go' 30.0 False False
+    'as ' None None None True
+    'one' None #ff0000 True True
+    ' go' None None None True
+Double is no text
+Own words: 'Own words' 20.0 False False
+    ' ' None None True None
+    'words' None #ff8000 True True
+same picture: True
+more covered: 35
+more covered: 35
+more covered: 35
+along a path: True
+in a box: [70, 43]
+(0.0, 7.798828125, 12.0, 20.0)
+False True [(1, 2, False)]

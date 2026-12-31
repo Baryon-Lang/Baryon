@@ -1,0 +1,135 @@
+"""Internal file of the image library (roadmap 4.8.268): the lines under the letters of a `Text` and
+through them. A program cannot import this file; `images_texts` and `images_texts_path` draw them.
+
+How high a line lies and how thick it is is said by the font, in the tables `post` and `OS/2` of the
+OpenType specification. That both are whole rows, and where a line begins and ends, was read off
+texts that GIMP 3.2.2 drew in six fonts at four sizes, as was how a line goes on through letters of
+several sizes. There it gives the mean parts of a row, and here the nearest whole one.
+"""
+
+from math import ceil, floor
+
+from images.paths import Path
+from images_texts_parts import Look, Looks
+
+# So near to a whole number a row counts as one, though its sum is a little off.
+_NEAR: Final = 1.0 / 128.0
+# Into how many parts a line on a path is cut for each em of its length.
+_CUTS: Final = 16.0
+
+
+class Bar(Struct, Copy):
+    """One line of letters of one look."""
+
+    look: int  # which of the looks
+    first: int  # which letter of the line is its first
+    left: f64  # where it begins, counted as the places of the letters are
+    right: f64
+    top: f64  # so many pixels below the row on which the letters stand
+    bottom: f64
+
+
+def bars_of(
+    looks: Looks, begin: int, letters: list[str], places: list[f64]
+) -> Raises[list[Bar], OSError | ValueError]:
+    """The lines under and through the `letters` of a line of the text, whose first is letter
+    `begin` and whose places are `places`. One under letters is as wide as the pen moves, spaces
+    too. One through them is as wide as what is drawn, and goes on to the next letters where these
+    have one too."""
+    found: list[Bar] = []
+    runs = looks.runs(begin, begin + len(letters))
+    if len(letters) == 0:
+        return found
+    of = [looks.at(run[0]) for run in runs]
+    for k in range(len(runs)):
+        which, first, last = of[k], runs[k][0] - begin, runs[k][1] - begin
+        starts, stops = float(floor(places[first] + 0.5)), float(floor(places[last] + 0.5))
+        if looks.all[which].underline:
+            under = _whole(looks.fonts[which]._bars()[0])
+            found.append(Bar(which, first, starts, stops, under[0], under[0] + under[1]))
+        if not looks.all[which].strike:
+            continue
+        goes_before = k > 0 and looks.all[of[k - 1]].strike
+        goes_on = k + 1 < len(runs) and looks.all[of[k + 1]].strike
+        said = "".join(letters[first:last])
+        drawn = looks.fonts[which].path(said)
+        if len(drawn.curves) > 0:
+            ink = drawn.bounds()
+            if not goes_before:
+                starts = float(floor(places[first] + ink[0] + _NEAR))
+            if not goes_on:
+                # The last letter is not where the font has it when there is more space between.
+                end = places[last] - looks.fonts[which].getlength(said) + ink[2]
+                stops = float(ceil(end - _NEAR))
+        elif not (goes_before and goes_on):
+            continue
+        top, thick = _through(looks, runs, of, k)
+        found.append(Bar(which, first, starts, stops, top, top + thick))
+    return found
+
+
+def rows_above(reach: f64) -> f64:
+    """How many whole rows letters take that `reach` so far above the row on which they stand. All
+    letters of a line stand on the row that the highest of them give."""
+    return float(ceil(reach - _NEAR))
+
+
+def shape_of(bar: Bar, way: Path, down: f64, size: f64, letters: Path) -> Raises[Path, ValueError]:
+    """The outline of `bar` along `way`, for letters of `size` that stand `down` pixels below it. It
+    goes round as `letters` do, so that neither cuts a hole into the other."""
+    cuts = 1
+    if len(way.curves[0].nodes) > 2 or way.curves[0].nodes[0].after != way.curves[0].nodes[0].point:
+        cuts = int(min(ceil((bar.right - bar.left) / size * _CUTS), 10_000.0)) + 1
+    along = [bar.left + (bar.right - bar.left) * float(k) / float(cuts) for k in range(cuts + 1)]
+    upper: list[tuple[f64, f64]] = []
+    lower: list[tuple[f64, f64]] = []
+    for x, y, right, below in way.places(along):
+        upper.append((x - (down + bar.top) * below, y + (down + bar.top) * right))
+        lower.append((x - (down + bar.bottom) * below, y + (down + bar.bottom) * right))
+    is_clockwise = _is_clockwise(letters)
+    around = upper.copy() if is_clockwise else lower.copy()
+    for place in reversed(lower if is_clockwise else upper):
+        around.append(place)
+    return Path.polygon(around)
+
+
+def _through(
+    looks: Looks, runs: list[tuple[int, int]], of: list[int], k: int
+) -> tuple[f64, f64]:
+    """Where the line through the letters of `runs[k]` begins and how thick it is. Letters of one
+    colour beside each other share one straight line, at the mean of what each would have."""
+    first, last = k, k
+    color = looks.all[of[k]].color.copy()
+    while first > 0 and _joins(looks.all[of[first - 1]], color):
+        first -= 1
+    while last + 1 < len(runs) and _joins(looks.all[of[last + 1]], color):
+        last += 1
+    top, thick, count = 0.0, 0.0, 0.0
+    for i in range(first, last + 1):
+        own = _whole(looks.fonts[of[i]]._bars()[1])
+        many = float(runs[i][1] - runs[i][0])
+        top, thick, count = top + many * own[0], thick + many * own[1], count + many
+    return (float(floor(top / count + 0.5)), max(float(floor(thick / count + 0.5)), 1.0))
+
+
+def _joins(look: Look, color: str) -> bool:
+    """Whether a line through letters of `color` goes on through letters of `look` as the same."""
+    return look.strike and look.color == color
+
+
+def _whole(said: tuple[f64, f64]) -> tuple[f64, f64]:
+    """Where a line begins and how thick it is in whole rows, for what the font has `said`."""
+    return (float(floor(said[0] + _NEAR)), max(float(ceil(said[1] - _NEAR)), 1.0))
+
+
+def _is_clockwise(path: Path) -> bool:
+    """Whether the curves of `path` go round clockwise on the screen, holes left out as they are
+    smaller than what they lie in. The nodes alone say so well enough."""
+    twice = 0.0
+    for curve in path.curves:
+        count = len(curve.nodes)
+        for k in range(count):
+            x, y = curve.nodes[k].point
+            after = curve.nodes[(k + 1) % count].point
+            twice += x * after[1] - after[0] * y
+    return twice >= 0.0

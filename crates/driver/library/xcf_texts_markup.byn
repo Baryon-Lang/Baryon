@@ -29,6 +29,8 @@ class _Sign(Struct):
     size: f64 | None = None
     color: str | None = None
     font: str | None = None
+    underline: bool | None = None
+    strike: bool | None = None
 
 
 def read_markup(
@@ -76,13 +78,32 @@ def read_markup(
                 raise ValueError("too many signs in the text")
             places.append(len(outer))
             open.append(sign.name.copy())
-            outer.append(TextPart(sign.start, sign.start, sign.size, sign.color, sign.font))
+            outer.append(TextPart(
+                sign.start, sign.start, sign.size, sign.color, sign.font, sign.underline,
+                sign.strike,
+            ))
     if len(open) > 0:
         raise ValueError("a sign in the text has no end")
     made.text = "".join(words)
     parts: list[TextPart] = []
-    for part in outer:
+    for k in range(len(outer)):
+        part = outer[k].copy()
+        if part.start == 0 and part.end == len(words):
+            # A line that all letters have is the text's own. No sign before this one ends earlier.
+            match part.underline:
+                case None:
+                    pass
+                case underline:
+                    made.underline = underline
+            match part.strike:
+                case None:
+                    pass
+                case strike:
+                    made.strike = strike
+            part.underline = None
+            part.strike = None
         is_plain = part.size is None and part.color is None and part.font is None
+        is_plain = is_plain and part.underline is None and part.strike is None
         if part.end > part.start and not is_plain:
             parts.append(part.copy())
     made.parts = parts
@@ -92,20 +113,24 @@ def markup_of(given: Text, density: f64) -> Raises[str, ValueError]:
     """The words of `given` with its looks, for a picture with `density` pixels in an inch.
     `ValueError` for a colour that is none."""
     letters = [letter.copy() for letter in given.text]
-    usual = Look(given.size, given.color.copy(), given.font.copy())
+    usual = Look(
+        given.size, given.color.copy(), given.font.copy(), given.underline, given.strike
+    )
     all, of = numbered(usual, given.parts, len(letters))
     fonts = fonts_in(given)
-    made = "<markup>"
+    made, is_open = "<markup>", False
     for k in range(len(letters)):
         look = of[k] if len(of) > 0 else 0
         before = of[k - 1] if len(of) > 0 and k > 0 else 0
-        if look != before:
-            if before != 0:
+        if look != before or k == 0:
+            if is_open:
                 made += "</span>"
-            if look != 0:
-                made += _span_of(all[look], usual, density, fonts)
+            sign = _span_of(all[look], usual, density, fonts)
+            is_open = sign != "<span>"
+            if is_open:
+                made += sign
         made += _safe(letters[k])
-    if len(of) > 0 and of[-1] != 0:
+    if is_open:
         made += "</span>"
     return made + "</markup>"
 
@@ -140,6 +165,10 @@ def _span_of(look: Look, usual: Look, density: f64, fonts: list[str]) -> Raises[
         made += f" size=\"{round(look.size * _POINTS / density * _STEPS)}\""
     if look.color != usual.color:
         made += f" foreground=\"{_in_steps(look.color)}\""
+    if look.underline:
+        made += " underline=\"single\""
+    if look.strike:
+        made += " strikethrough=\"true\""
     return made + ">"
 
 
@@ -190,6 +219,10 @@ def _sign_of(
             pass
         case "b":
             made.font = _styled(font, True)
+        case "u":
+            made.underline = True
+        case "s":
+            made.strike = True
         case "i":
             made.font = slanted.get(font, "")
         case "span":
@@ -208,6 +241,12 @@ def _sign_of(
                         if value not in fonts:
                             raise ValueError("a font that the file does not have")
                         made.font = fonts.get(value, "")
+                    case "underline":
+                        if value not in ["none", "single"]:
+                            raise ValueError("a line of another kind")
+                        made.underline = value == "single"
+                    case "strikethrough":
+                        made.strike = value in ["true", "yes", "1"]
                     case _:
                         raise ValueError(f"a text with {key}")
             return made

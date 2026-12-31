@@ -8,6 +8,7 @@ from math import ceil, floor, isfinite
 from images import Image
 from images.fonts import Font
 from images.paths import Path
+from images_texts_bars import bars_of, rows_above
 from images_texts_lines import TextLine as TextLine
 from images_texts_lines import (
     broken, colored, lay, leans, places_in, signs_in, spaced, whole, words_in,
@@ -40,6 +41,8 @@ class Text(Struct):
     spacing: f64 = 4.0  # pixels between lines
     as_gimp: bool = False  # laid out as in GIMP, not Pillow: lines have room for what hangs below
     # them, and no letter leans out to the left or above
+    underline: bool = False  # whether a line is under the letters
+    strike: bool = False  # whether one goes through them
     box: tuple[int, int] = (0, 0)  # a width in pixels at which lines break by themselves, and a
     # height below which nothing shows; a width of 0 is no box, and a height of 0 has no end
     letter_spacing: f64 = 0.0  # pixels between the letters of a line, more than the font has
@@ -71,10 +74,11 @@ class Text(Struct):
     def restyle(
         self: InOut[Self], start: int, end: int, *, size: f64 | None = None,
         color: Owned[str | None] = None, font: Owned[str | None] = None,
+        underline: bool | None = None, strike: bool | None = None,
     ) -> None:
-        """Gives the letters from `start` up to `end`, counted from 0, a size, a colour or a font,
-        and leaves what is `None` as it is. What all letters get becomes the text's own, and `parts`
-        has as few parts as the rest takes.
+        """Gives the letters from `start` up to `end`, counted from 0, a size, a colour or a font, a
+        line under them or one through them, and leaves what is `None` as it is. What all letters
+        get becomes the text's own, and `parts` has as few parts as the rest takes.
 
         ```python
         def main() -> None:
@@ -85,7 +89,7 @@ class Text(Struct):
         ```
         """
         parts = copied_parts(self.parts)
-        parts.append(TextPart(start, end, size, color, font))
+        parts.append(TextPart(start, end, size, color, font, underline, strike))
         if start <= 0 and end >= len(self.text):
             self._take(parts)
         all, of = numbered(self._look(), parts, len(self.text))
@@ -102,6 +106,10 @@ class Text(Struct):
                 parts[k].color = None
             if last.font is not None:
                 parts[k].font = None
+            if last.underline is not None:
+                parts[k].underline = None
+            if last.strike is not None:
+                parts[k].strike = None
         match last.size:
             case None:
                 pass
@@ -117,10 +125,22 @@ class Text(Struct):
                 pass
             case font:
                 self.font = font.copy()
+        match last.underline:
+            case None:
+                pass
+            case underline:
+                self.underline = underline
+        match last.strike:
+            case None:
+                pass
+            case strike:
+                self.strike = strike
 
     def _look(self) -> Look:
         """That of the letters outside of `parts`."""
-        return Look(self.size, self.color.copy(), self.font.copy())
+        return Look(
+            self.size, self.color.copy(), self.font.copy(), self.underline, self.strike
+        )
 
     def lines(self) -> Raises[list[TextLine], OSError | ValueError]:
         """Where each line and each letter is, for a cursor in it or to find the letter of a click.
@@ -281,8 +301,9 @@ def copied_text(text: Text | None) -> Text | None:
         case Text() as given:
             made = Text(
                 given.text.copy(), given.size, given.color.copy(), given.font.copy(), given.at,
-                given.align.copy(), given.spacing, given.as_gimp, given.box, given.letter_spacing,
-                copied_parts(given.parts), None, given.path_start, given.matrix,
+                given.align.copy(), given.spacing, given.as_gimp, given.underline, given.strike,
+                given.box, given.letter_spacing, copied_parts(given.parts), None,
+                given.path_start, given.matrix,
             )
             match given.path:
                 case None:
@@ -327,7 +348,8 @@ def letters_of(text: Text, size: tuple[int, int]) -> Raises[Letters, OSError | V
         raise ValueError("only a text in a box can be justified")
     if text.path is not None or not is_level(text.matrix):
         return _letters_by_outline(text, size)
-    if text.box[0] > 0 or text.letter_spacing != 0.0 or len(text.parts) > 0:
+    is_lined = text.underline or text.strike
+    if text.box[0] > 0 or text.letter_spacing != 0.0 or len(text.parts) > 0 or is_lined:
         return _letters_by_line(text, size)
     font = _font_of(text)
     spacing, column, row = _spacing_of(text, font.getmetrics()[1]), text.at[0], text.at[1]
@@ -461,7 +483,8 @@ def _draw(
     letters = [letter.copy() for letter in line.text]
     look = looks.at(line.start + part[0])
     above = looks.reach(line.start, line.start + len(letters))[0]
-    top = line.top + above - looks.above[look] - float(corner[1])
+    base = line.top + rows_above(above)
+    top = base - rows_above(looks.above[look]) - float(corner[1])
     pieces = [part]
     if text.letter_spacing != 0.0:
         pieces = signs_in(letters)
@@ -472,6 +495,12 @@ def _draw(
         if first < last and top < float(cover.height):
             place = (line.places[first] - float(corner[0]), top)
             cover.text(place, "".join(letters[first:last]), 255, looks.fonts[look])
+    row = whole(float(floor(base + 0.5))) - corner[1]
+    for bar in bars_of(looks, line.start, letters, line.places):
+        left, right = whole(bar.left) - corner[0], whole(bar.right) - corner[0] - 1
+        upper, lower = row + int(bar.top), row + int(bar.bottom) - 1
+        if bar.first == part[0] and left <= right:
+            cover.rectangle((left, upper, right, lower), 255)
 
 
 def _font_of(text: Text) -> Raises[Font, OSError | ValueError]:

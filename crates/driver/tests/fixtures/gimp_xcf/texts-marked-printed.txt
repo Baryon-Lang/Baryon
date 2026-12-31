@@ -1,4 +1,4 @@
-['the text, which is kept as pixels, of layer "Raised"', 'the text, which is kept as pixels, of layer "Lines"']
+['the text, which is kept as pixels, of layer "Raised"']
 Colors: 'The red & blue <moon>' 24.0 #000000 'DejaVuSans'
     'red' None #ff4040 None
     'blue' None #4080ff80 None
@@ -12,7 +12,8 @@ Fonts: 'A serif bold B' 24.0 #000000 'DejaVuSans'
 Inside: 'out in' 24.0 #000000 'DejaVuSans'
     'out in' None #00aa00 None
     'in' 60.0 None None
-Lines is no text
+Lines: 'an underlined word' 24.0 #000000 'DejaVuSans'
+    'underlined' None None None
 Raised is no text
 Colors near True
 Sizes near True
@@ -34,7 +35,8 @@ Inside: 'out in' 24.0 #000000 'DejaVuSans'
 Own <signs> & "q": 'Own <signs> & "q"\nof two' 20.0 #000080 ''
     '<signs>' 33.0 #ffa500 None
     'of two' None #ff000080 None
-Lines is no text
+Lines: 'an underlined word' 24.0 #000000 'DejaVuSans'
+    'underlined' None None None
 Raised is no text
 same picture: True
 Picture is no text

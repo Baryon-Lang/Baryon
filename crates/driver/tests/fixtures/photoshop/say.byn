@@ -16,9 +16,11 @@ def told(layers: list[Layer]) -> None:
                 print(f"{layer.name}: {said.text!r} in {said.font!r}, {said.color}, {said.align}")
                 sizes = (round(said.size, 3), round(said.letter_spacing, 3), round(said.spacing, 3))
                 print("   ", sizes, "at", said.at, "of", layer.at, "box", said.box)
+                if said.underline or said.strike:
+                    print("    a line under it", said.underline, "and through it", said.strike)
                 for part in said.parts:
                     print("    letters", part.start, "to", part.end, end=" ")
-                    print(part.size, part.color, part.font)
+                    print(part.size, part.color, part.font, part.underline, part.strike)
             case None:
                 pass
 

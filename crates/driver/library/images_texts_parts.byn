@@ -21,6 +21,8 @@ class TextPart(Struct):
     size: f64 | None = None  # the height of the font's em in pixels
     color: str | None = None
     font: str | None = None  # what `Font.truetype` reads; "" is the font that is part of Baryon
+    underline: bool | None = None  # whether a line is under them
+    strike: bool | None = None  # whether one goes through them
 
 
 class Look(Struct):
@@ -29,6 +31,8 @@ class Look(Struct):
     size: f64
     color: str
     font: str
+    underline: bool = False
+    strike: bool = False
 
 
 class Looks(Struct):
@@ -73,6 +77,7 @@ def copied_parts(parts: list[TextPart]) -> list[TextPart]:
     made: list[TextPart] = []
     for part in parts:
         made.append(TextPart(part.start, part.end, part.size))
+        made[-1].underline, made[-1].strike = part.underline, part.strike
         match part.color:
             case None:
                 pass
@@ -118,7 +123,7 @@ def numbered(
 ) -> tuple[list[Look], list[int]]:
     """The looks that `count` letters have, `usual` the first, and which of them each has: nothing
     when all have the first. Of parts that share a letter the later ones count."""
-    all = [Look(usual.size, usual.color.copy(), usual.font.copy())]
+    all = [usual.copy()]
     if len(parts) == 0 or count == 0:
         return (all, [])
     of = [0] * count
@@ -127,8 +132,7 @@ def numbered(
         made: dict[int, int] = {}
         for k in range(max(part.start, 0), min(part.end, count)):
             if of[k] not in made:
-                old = Look(all[of[k]].size, all[of[k]].color.copy(), all[of[k]].font.copy())
-                look = _changed(old, part)
+                look = _changed(all[of[k]].copy(), part)
                 made[of[k]] = _place_in(all, look)
             of[k] = made.get(of[k], 0)
     return (all, of if max(of) > 0 else [])
@@ -150,6 +154,10 @@ def parts_of(all: list[Look], of: list[int]) -> list[TextPart]:
             look.color = all[of[k]].color.copy()
         if all[of[k]].font != all[0].font:
             look.font = all[of[k]].font.copy()
+        if all[of[k]].underline != all[0].underline:
+            look.underline = all[of[k]].underline
+        if all[of[k]].strike != all[0].strike:
+            look.strike = all[of[k]].strike
         parts.append(look)
     return parts
 
@@ -195,13 +203,25 @@ def _changed(look: Owned[Look], part: TextPart) -> Look:
             pass
         case font:
             look.font = font.copy()
+    match part.underline:
+        case None:
+            pass
+        case underline:
+            look.underline = underline
+    match part.strike:
+        case None:
+            pass
+        case strike:
+            look.strike = strike
     return look
 
 
 def _place_in(all: InOut[list[Look]], look: Owned[Look]) -> int:
     """Which of `all` is `look`, which is added when none is."""
     for k in range(len(all)):
-        if all[k].size == look.size and all[k].color == look.color and all[k].font == look.font:
+        is_alike = all[k].underline == look.underline and all[k].strike == look.strike
+        is_alike = is_alike and all[k].size == look.size and all[k].color == look.color
+        if is_alike and all[k].font == look.font:
             return k
     all.append(look)
     return len(all) - 1

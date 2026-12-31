@@ -2,7 +2,7 @@
 draws a character. A program cannot import this file.
 
 Source: the OpenType specification 1.9.1 (ISO/IEC 14496-22), its pages on the font file, `cmap`,
-`head`, `hhea`, `hmtx`, `maxp` and `OS/2`. Numbers in a font are big-endian.
+`head`, `hhea`, `hmtx`, `maxp`, `OS/2` and `post`. Numbers in a font are big-endian.
 
 Font files come from strangers. Every read goes through `FontFile.byte` or `FontFile.short`, which
 raise where the file ends, so a damaged font is an error or draws wrongly, and never stops the
@@ -10,6 +10,11 @@ program.
 """
 
 from os import ErrorKind
+
+# The lines under and through letters in a font that says nothing of them, in shares of the em.
+_THIN: Final = 0.05
+_UNDER: Final = 0.08
+_THROUGH: Final = 0.27
 
 
 class FontFile(Struct):
@@ -23,6 +28,9 @@ class FontFile(Struct):
     ascent: f64  # how far a line reaches above its baseline, in units
     descent: f64  # and below it, as a number above 0
     gap: f64  # what is left free between two lines
+    under: tuple[f64, f64]  # how far below the baseline a line under letters begins, and its
+    # thickness
+    through: tuple[f64, f64]  # the same for one through letters, which begins above it, below 0
     letters: int  # where the part of `cmap` that is used starts
     wide_places: bool  # whether `loca` has 32-bit numbers
     symbols: bool  # whether that part numbers its characters from 0xF000
@@ -142,7 +150,9 @@ def read_font(data: Owned[Array[u8, 1]], index: int) -> Raises[FontFile, OSError
     """The font in `data`. Of a collection, a file with several fonts, `index` picks one.
 
     `OSError` when `data` is not a font in OpenType's layout, or lacks a table every font has."""
-    font = FontFile(data, {}, 0.0, 0, 0, 0.0, 0.0, 0.0, 0, False, False)
+    font = FontFile(
+        data, {}, 0.0, 0, 0, 0.0, 0.0, 0.0, (0.0, 0.0), (0.0, 0.0), 0, False, False
+    )
     start = 0
     if font.long(0) == 0x74746366:  # "ttcf", a collection
         if index < 0 or index >= font.long(8):
@@ -175,8 +185,25 @@ def read_font(data: Owned[Array[u8, 1]], index: int) -> Raises[FontFile, OSError
         font.ascent = float(font.signed(more + 68))
         font.descent = float(-font.signed(more + 70))
         font.gap = float(font.signed(more + 72))
+    _measure_bars(font, more)
     choose_letters(font)
     return font
+
+
+def _measure_bars(font: InOut[FontFile], more: int) -> None:
+    """Reads where `font` has the lines under and through its letters. `more` is where its `OS/2`
+    starts, or -1. A font that says nothing, or whose tables end before that, gets lines of a common
+    height, as its letters can be drawn all the same."""
+    thin = _THIN * font.units
+    font.under, font.through = (_UNDER * font.units, thin), (-_THROUGH * font.units, thin)
+    names = font.tables.get("post", -1)
+    try:
+        if names >= 0 and font.signed(names + 10) > 0:
+            font.under = (float(-font.signed(names + 8)), float(font.signed(names + 10)))
+        if more >= 0 and font.signed(more + 26) > 0:
+            font.through = (float(-font.signed(more + 28)), float(font.signed(more + 26)))
+    except OSError as error:
+        pass  # the file is cut off in one of the tables
 
 
 def _letter(byte: int) -> str:

@@ -2,12 +2,12 @@
 text chooses its layer, which a pull then moves. What is typed then goes to where the click was, and
 a cursor in the picture shows it.
 
-While a layer with a text is chosen, the words, the size, the font and the colour beside the picture
-are those of that text, and changing them writes it anew. While some of its letters are selected,
-the size, the font and the colour are for these alone. Typing is one step for `undo`, until the
-next press of the mouse. Filters that stay on the layer work on the new letters again. Once
-something else changes its pixels, such as the brush, it is a picture like any other, until that is
-taken back.
+While a layer with a text is chosen, the words, the size, the font, the lines under and through the
+letters and the colour beside the picture are those of that text, and changing them writes it anew.
+While some of its letters are selected, all but the words are for these alone. Typing is one step
+for `undo`, until the next press of the mouse. Filters that stay on the layer work on the new
+letters again. Once something else changes its pixels, such as the brush, it is a picture like any
+other, until that is taken back.
 """
 
 import gui
@@ -34,6 +34,8 @@ class Writing(Struct):
     align: str = "left"  # how lines of different lengths lie
     apart: f64 = 0.0  # how much more space than usual is between letters, in pixels
     lines_apart: f64 = 0.0  # and between lines
+    underline: bool = False  # whether a line is under the letters
+    strike: bool = False  # whether one goes through them
     is_sized: bool = False  # whether a person said how large, or chose a text with a size
     stretches: bool = False  # whether a pull is for the box of the text, and not for its place
     typed: tuple[int, int] | None = None  # what the field is to have selected in the next turn
@@ -85,7 +87,8 @@ class Writing(Struct):
         editor.add_text(Text(
             self.text.copy(), self.size, editor.ink(color), self.font.copy(), at,
             align="left" if self.align == "justify" else self.align.copy(),
-            spacing=self.lines_apart, as_gimp=True, letter_spacing=self.apart,
+            spacing=self.lines_apart, as_gimp=True, underline=self.underline, strike=self.strike,
+            letter_spacing=self.apart,
         ))
         self.stretches = True
         self.typed = (0, len([letter for letter in self.text]))
@@ -128,7 +131,7 @@ class Writing(Struct):
         self.text = ui.text_field("Text", self.text.replace("\n", END)).replace(END, "\n")
         self._pick(ui, editor)
         if said is not None:
-            size, font = look_at(said, self.picked)
+            size, font, self.underline, self.strike = look_at(said, self.picked)
             self.size = size
             # A file may name a font that this computer has not.
             self.font = font.copy() if font in self.fonts else ""
@@ -151,9 +154,13 @@ class Writing(Struct):
         for k in range(1, len(self.fonts)):
             if self.fonts[k] == self.font:
                 row = k
-        chosen = ui.drop_down("Font", self.fonts, row, 230.0 * ui.view.scale)
+        chosen = ui.drop_down("Font", self.fonts, row, 170.0 * ui.view.scale)
         if chosen != row:
             self.font = "" if chosen == 0 else self.fonts[chosen].copy()
+        ui.beside()
+        self.underline = ui.check_box("U", self.underline, key="Underline")
+        ui.beside()
+        self.strike = ui.check_box("S", self.strike, key="Strikethrough")
         self.apart = ui.spin_box("Letters apart", self.apart, -1000.0, 1000.0)
         self.lines_apart = ui.spin_box("Lines apart", self.lines_apart, -1000.0, 1000.0)
         self.cursor = []
@@ -165,7 +172,7 @@ class Writing(Struct):
             said.retype(self.text)
             said.align = self.align.copy()
             said.letter_spacing, said.spacing = self.apart, self.lines_apart
-            self._dress(said, self.size != was[0], self.font != was[1])
+            self._dress(said, was)
             if is_recolored and self.picked[0] < self.picked[1]:
                 said.restyle(self.picked[0], self.picked[1], color=editor.ink(color))
             elif is_recolored:
@@ -174,10 +181,11 @@ class Writing(Struct):
         self._point(ui, said)
         return part
 
-    def _chosen(self) -> tuple[f64, str, str, f64, f64]:
+    def _chosen(self) -> tuple[f64, str, bool, bool, str, f64, f64]:
         """What the controls below the field say, to see whether they change."""
         return (
-            self.size, self.font.copy(), self.align.copy(), self.apart, self.lines_apart,
+            self.size, self.font.copy(), self.underline, self.strike, self.align.copy(),
+            self.apart, self.lines_apart,
         )
 
     def _pick(self: InOut[Self], ui: gui.Ui, editor: Editor) -> None:
@@ -192,9 +200,11 @@ class Writing(Struct):
             self.picked = (0, 0)
         self.of = editor.chosen
 
-    def _dress(self, said: InOut[Text], is_sized: bool, is_lettered: bool) -> None:
-        """Gives the size and the font to the selected letters of `said` when a person changed them,
-        or without any to all that have none of their own."""
+    def _dress(
+        self, said: InOut[Text], was: tuple[f64, str, bool, bool, str, f64, f64]
+    ) -> None:
+        """Gives the size, the font and the lines to the selected letters of `said` when a person
+        changed what `was` there, or without any to all that have none of their own."""
         for k in range(len(said.parts)):
             own = ""
             match said.parts[k].font:
@@ -210,11 +220,16 @@ class Writing(Struct):
         if one == two:
             said.size = self.size
             said.font = self.font.copy()
+            said.underline, said.strike = self.underline, self.strike
             return
-        if is_sized:
+        if self.size != was[0]:
             said.restyle(one, two, size=self.size)
-        if is_lettered:
+        if self.font != was[1]:
             said.restyle(one, two, font=self.font.copy())
+        if self.underline != was[2]:
+            said.restyle(one, two, underline=self.underline)
+        if self.strike != was[3]:
+            said.restyle(one, two, strike=self.strike)
 
     def _type(self: InOut[Self], ui: InOut[gui.Ui], editor: Editor) -> None:
         """Gives the keyboard to the field after a click in the picture, and does what a field of

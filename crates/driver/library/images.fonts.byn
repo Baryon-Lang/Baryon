@@ -120,6 +120,15 @@ class Font(Struct, TextFont):
         scale = self.size / self._face.file.units
         return (self._face.file.ascent * scale, self._face.file.descent * scale)
 
+    def _bars(self) -> tuple[tuple[f64, f64], tuple[f64, f64]]:
+        """How far below its baseline a line under letters begins and how thick it is, in pixels,
+        and the same for one through letters. `Text` of `images.editing` draws them."""
+        under, through = self._face.file.under, self._face.file.through
+        scale = self.size / self._face.file.units
+        return (
+            (under[0] * scale, under[1] * scale), (through[0] * scale, through[1] * scale),
+        )
+
     def getlength(self, text: str) -> Raises[f64, OSError | ValueError]:
         """How far the pen moves along `text`, in pixels: of several lines, the longest.
 

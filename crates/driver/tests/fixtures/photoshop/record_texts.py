@@ -173,6 +173,10 @@ def main() -> None:
         ),
         text_layer("small capitals", engine("Moon", [(5, look | {"FontCaps": 1})], {}, point)),
         text_layer("underlined", engine("Moon", [(5, look | {"Underline": True})], {}, point)),
+        text_layer(
+            "a line through some",
+            engine("Moon", [(2, look), (3, look | {"Strikethrough": True})], {}, point),
+        ),
         text_layer("an indent", engine("Moon", [(5, look)], {"FirstLineIndent": 5.0}, point)),
         text_layer("justified to the end", engine("Moon", [(5, look)], {"Justification": 6}, box)),
         text_layer("along a path", engine("Moon", [(5, look)], {}, {"ShapeType": 2})),
