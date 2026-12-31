@@ -17,7 +17,8 @@ def told(layers: list[Layer]) -> None:
                 sizes = (round(said.size, 3), round(said.letter_spacing, 3), round(said.spacing, 3))
                 print("   ", sizes, "at", said.at, "of", layer.at, "box", said.box)
                 for part in said.parts:
-                    print("    letters", part.start, "to", part.end, part.size, part.color, part.font)
+                    print("    letters", part.start, "to", part.end, end=" ")
+                    print(part.size, part.color, part.font)
             case None:
                 pass
 

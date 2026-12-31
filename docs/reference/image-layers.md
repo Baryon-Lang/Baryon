@@ -474,8 +474,8 @@ lines break where they do in GIMP. The space between its letters is its `letter_
 with a size, a colour or a font of their own, bold and italic ones too, are its
 [`parts`](image-editing.md#letters-that-look-different). Some texts have more to them than a `Text`
 can say: letters that are underlined, raised or further apart than the others, an indent, an outline
-or a turn. Those stay pixels, `text` is `None`, and `left_out` names the layer. So do texts that a person
-painted on. One with [filters](image-gimp-filters.md) is a text that [keeps
+or a turn. Those stay pixels, `text` is `None`, and `left_out` names the layer. So do texts that a
+person painted on. One with [filters](image-gimp-filters.md) is a text that [keeps
 them](image-editing.md#a-text-with-filters).
 
 `save_layers` and `Editor.save` write the letters back with the pixels, so that GIMP 3 opens the
@@ -767,8 +767,8 @@ become capitals, and those with a font, a size or a colour of their own are
 Of 306 texts in files that came with free programs 279 are read. The others stay pixels, `text` is
 `None`, and `left_out` names the layer: those that are turned, stretched, bent, underlined,
 indented, downwards or along a path, and those with other spaces between some letters or lines than
-between the rest. So do the texts of a file of 32 bits. Where lines end can differ from Photoshop's once a text in a box is changed, since
-words are not hyphenated here.
+between the rest. So do the texts of a file of 32 bits. Where lines end can differ from Photoshop's
+once a text in a box is changed, since words are not hyphenated here.
 
 `save_layers` writes a text into an [XCF file](#the-letters-of-a-text) as one that GIMP can change,
 and into a `.psd` file as pixels.
