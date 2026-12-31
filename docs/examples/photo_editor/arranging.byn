@@ -14,6 +14,7 @@ def edit_names(editor: Editor) -> list[str]:
         "Undo", "Redo", "Cut", "Copy", "Paste", "Fill", "Clear", "Crop to selection", "Turn left",
         "Turn right", "Mirror", "Upside down", "Scale", "Canvas size", "Straighten",
         "16 bits a colour" if editor.mode == "RGBA" else "8 bits a colour",
+        "Size in print",
     ]
 
 
