@@ -77,23 +77,28 @@ fn wrong_calls_say_what_to_write() {
     assert!(said(&["repl"], "").starts_with("baryon: there is no command `repl`\nusage: "));
 }
 
+/// Checks that `baryon` with each of these `words`, in `directory`, prints the message beside them
+/// and exits with 2.
+fn assert_refused(directory: &Path, cases: &[(&str, String)]) -> std::io::Result<()> {
+    for (words, message) in cases {
+        let ran = Command::new(BARYON)
+            .args(words.split(' '))
+            .current_dir(directory)
+            .output()?;
+        assert_eq!(
+            String::from_utf8_lossy(&ran.stderr),
+            format!("baryon: {message}\n")
+        );
+        assert_eq!(ran.status.code(), Some(2));
+    }
+    Ok(())
+}
+
 /// Each of these names the word that was wrong (roadmap 1.11.11). Before, those with a usage line
-/// had that line alone, `--release` before the command did not exist, and the files gave the
-/// system's words, such as `No such file or directory (os error 2)`.
+/// had that line alone, and `--release` before the command did not exist.
 #[test]
 fn a_wrong_word_is_named() {
-    let directory = Path::new(env!("CARGO_TARGET_TMPDIR")).join("wrong-words");
-    for folder in ["hello", "deep/first", "latin", "wide"] {
-        fs::create_dir_all(directory.join(folder)).unwrap();
-        fs::write(
-            directory.join(folder).join("main.byn"),
-            "def main():\n    print(1)\n",
-        )
-        .unwrap();
-    }
-    fs::write(directory.join("latin/main.byn"), b"# one\n# caf\xE9\n").unwrap();
-    fs::write(directory.join("wide/main.byn"), b"\xFF\xFEd\0").unwrap();
-    fs::write(directory.join("file"), "").unwrap();
+    let directory = Path::new(env!("CARGO_TARGET_TMPDIR"));
     let run = "usage: baryon run [--release] [--blas] [--timings] [-W <filter>] <directory> \
                [-- <argument>...]";
     let build =
@@ -101,7 +106,7 @@ fn a_wrong_word_is_named() {
     let test = "usage: baryon test [--release] [--blas] [--timings] [-W <filter>] [-k <text>] \
                 <directory>";
     let watch = "usage: baryon watch [--release] [--blas] [--run] <directory> <output>";
-    for (words, message) in [
+    let cases = [
         (
             "run hello 1 2",
             format!(
@@ -145,6 +150,27 @@ fn a_wrong_word_is_named() {
             "chekc hello",
             "there is no command `chekc`; did you mean `baryon check`?".to_owned(),
         ),
+    ];
+    assert_refused(directory, &cases).unwrap();
+}
+
+/// So does each of these, whose folder or file is wrong. Before, they gave the system's words, such
+/// as `No such file or directory (os error 2)`.
+#[test]
+fn a_wrong_folder_or_file_is_named() {
+    let directory = Path::new(env!("CARGO_TARGET_TMPDIR")).join("wrong-words");
+    for folder in ["hello", "deep/first", "latin", "wide"] {
+        fs::create_dir_all(directory.join(folder)).unwrap();
+        fs::write(
+            directory.join(folder).join("main.byn"),
+            "def main():\n    print(1)\n",
+        )
+        .unwrap();
+    }
+    fs::write(directory.join("latin/main.byn"), b"# one\n# caf\xE9\n").unwrap();
+    fs::write(directory.join("wide/main.byn"), b"\xFF\xFEd\0").unwrap();
+    fs::write(directory.join("file"), "").unwrap();
+    let cases = [
         (
             "run helo",
             "there is no folder helo; did you mean `hello`?".to_owned(),
@@ -173,18 +199,8 @@ fn a_wrong_word_is_named() {
             "doc hello file",
             "file is a file; name a folder for the pages, which need not exist".to_owned(),
         ),
-    ] {
-        let ran = Command::new(BARYON)
-            .args(words.split(' '))
-            .current_dir(&directory)
-            .output()
-            .unwrap();
-        assert_eq!(
-            String::from_utf8_lossy(&ran.stderr),
-            format!("baryon: {message}\n")
-        );
-        assert_eq!(ran.status.code(), Some(2));
-    }
+    ];
+    assert_refused(&directory, &cases).unwrap();
 }
 
 /// A folder, a file in a folder that does not exist and a source file cannot take the executable:
