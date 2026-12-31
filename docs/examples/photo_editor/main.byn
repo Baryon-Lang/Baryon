@@ -68,7 +68,10 @@ pattern: one kept from what is selected, or one from a file. The Fill of the Edi
 while the tool is in hand, and otherwise the colour.
 Gradient lays colours from where the button goes down to where it comes up: from the chosen one to a
 second, which a click with the right button in the colours sets, or to nothing. Path draws curves
-through points, to select inside them or to paint along them.
+through points, to select inside them or to paint along them. As shape fills one on a layer of its
+own, which keeps the path: while that layer is chosen, a click of Fill gives it another colour, Path
+of shape takes the path out to change its points, and Put in shape fills the path that shows. The
+shapes and fill layers of Photoshop's files are such layers too. These are in `shaping.byn`.
 
 The Filter menu has nine groups. One shows its first filter in place of the tools, a list to turn to
 its others, their settings, and what they do on the picture, until Keep or Drop, which Enter and

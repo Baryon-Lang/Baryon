@@ -27,7 +27,8 @@ from images_editing_tiles import finish, keep_changed, memory_of
 from images_groups import size_of
 from images_guides import Guides, check_guides
 from images_layered import check_takes_effects
-from images_texts import around, copied_text
+from images_sources import Source, give_source, source_of
+from images_texts import around
 
 # How many bytes the steps of an editor may take, if a program does not say.
 _MEMORY: Final = 2_000_000_000
@@ -408,10 +409,10 @@ class Stack(Struct):
         """Adds a step called `title`. What was taken back before it cannot be made again. A
         layer whose pixels change is no text any more, unless the caller says so again."""
         if step.change == Change.PAINT or step.change == Change.MASK:
-            step.text = copied_text(self.layers[step.layer].text)
+            step.source = source_of(self.layers[step.layer])
             step.starts = starts_of(self.layers[step.layer].effects)
             if step.change == Change.PAINT and not self.is_on_mask:
-                self.layers[step.layer].text = None
+                give_source(self.layers[step.layer], Source())
                 if len(self.layers[step.layer].filtered) > 0:
                     swap_filtered(self.layers[step.layer], step)
         step.title = title.copy()

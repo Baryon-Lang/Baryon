@@ -206,7 +206,8 @@ def _left_out_of_layer(file: Psd, layer: PsdLayer) -> Raises[list[str], OSError]
     is_shaped = has_outline(layer)
     if is_fill(layer):
         what = "the shape" if is_shaped else "the fill"
-        found.append(f"{what}, which is kept as pixels,")
+        if layer.shape is None:
+            found.append(f"{what}, which is kept as pixels,")
         if layer.mask.outline_density < 255 or layer.mask.outline_feather > 0.0:
             found.append("the soft or thin outline of a shape, which changes how it looks,")
     elif is_shaped and layer.has_mask:

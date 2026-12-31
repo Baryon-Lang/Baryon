@@ -141,3 +141,13 @@ fn photoshop_files_that_ask_for_too_much_are_refused() -> io::Result<()> {
     run("photoshop-drawn", main, true, expected)?;
     Ok(())
 }
+
+/// The shapes and fill layers of Photoshop's files are drawn anew as Photoshop drew them, but for
+/// lines much thinner than a pixel, and what cannot be drawn so stays pixels (roadmap 4.8.229).
+#[test]
+fn shapes_are_drawn_as_photoshop_drew_them() -> io::Result<()> {
+    let main = include_str!("../fixtures/photoshop/shapes.byn");
+    let expected = include_str!("../fixtures/photoshop/shapes.txt");
+    run("photoshop-shapes", main, false, expected)?;
+    Ok(())
+}

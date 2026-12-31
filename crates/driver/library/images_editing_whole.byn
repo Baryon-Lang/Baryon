@@ -6,6 +6,7 @@ colours have. A program cannot import this file; it reaches all of this through 
 from images import Image, Transpose
 from images.selections import Selection
 from images.layers import Layer
+from images_editing_depth import clear_image
 from images_editing_channels import changed_channels, copied_channels, exchanged
 from images_editing_paths import copied_paths, moved_paths
 from images_editing_reshaped import Deed, Reshape, reshaped_filtered, reshaped_layer
@@ -20,7 +21,7 @@ from images_editing_texts import Scaling, rewrite_as, scaling_between
 from images_editing_turns import turned_size, turned_way, turned_whole
 from images_guides import Guides, cut, scaled, turned
 from images_layer_filters import cut_filtered, moved_filtered
-from images_texts import copied_text, moved_text
+from images_sources import give_source, source_of
 from math import isfinite
 
 
@@ -58,7 +59,7 @@ class Whole(Struct):
             colored = Image.new(self.mode, (right - left, bottom - top), rim)
             colored.paste(Image.new(self.mode, (columns, rows)), (-left, -top))
             under = colored
-        texts = [moved_text(layer.text, (-left, -top)) for layer in self.layers]
+        sources = [source_of(layer).moved((-left, -top)) for layer in self.layers]
         filtered = [
             moved_filtered(layer.filtered, (-left, -top)) if keep_outside
             else cut_filtered(layer.filtered, box) for layer in self.layers
@@ -68,8 +69,15 @@ class Whole(Struct):
             lambda image: image.crop(box), lambda x, y: shifted((x, y), (-left, -top)), "Crop",
             cut(self.guides, box), reshape, keep_outside,
         )
-        for k in range(len(texts)):
-            self.layers[k].text = copied_text(texts[k])
+        for k in range(len(sources)):
+            give_source(self.layers[k], sources[k])
+            if sources[k].covers_all() and len(self.layers[k].filtered) == 0:
+                try:
+                    self.layers[k].image = clear_image(self.size, self.mode)
+                    made = sources[k].drawn(self.size, self.mode)
+                    self.layers[k].image.paste(made.image, made.box)
+                except OSError:
+                    pass  # never: only a font is read from a file
         for k in range(len(filtered)):
             self.layers[k].filtered = filtered.pop(0)
         match under:
@@ -175,7 +183,7 @@ class Whole(Struct):
                 layers.append(layer.copy())
                 continue
             layers.append(with_image(layer, layer.image.convert(mode)))
-            layers[-1].text = copied_text(layer.text)
+            give_source(layers[-1], source_of(layer))
             layers[-1].filtered = moved_filtered(layer.filtered, (0, 0))
             layers[-1].beyond = layer.beyond.copy()
             if len(layer.beyond) > 0:

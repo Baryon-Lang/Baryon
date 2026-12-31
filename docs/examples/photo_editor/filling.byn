@@ -3,7 +3,8 @@
 into each other from where the button went down to where it comes up.
 
 Both keep to what is selected. What a click fills is what the window shows there, all layers
-together, and what it lays goes on the chosen layer.
+together, and what it lays goes on the chosen layer. A click on a shape of `shaping.byn` whose layer
+is chosen gives the shape that colour or pattern, and it stays a shape.
 """
 
 import gui
@@ -13,6 +14,7 @@ from images.editing import Editor
 from images.fills import Gradient, Shape, Spread, fill
 from images.selections import Selection
 from patterns import Patterns
+from shaping import fill_shape, is_on_shape
 from staying import put_back
 
 
@@ -56,6 +58,8 @@ class Filling(Struct):
         at = (math.floor(place[0]), math.floor(place[1]))
         if not (0 <= at[0] < columns and 0 <= at[1] < rows):
             return (0, 0, 0, 0)
+        if is_on_shape(editor, at):
+            return fill_shape(editor, color, self.patterns.chosen(editor))
         shown = Image.fromarray(editor.flat)
         if self.is_apart:
             return self.lay(editor, color, Selection.by_color(shown, at, self.threshold))

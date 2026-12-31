@@ -156,6 +156,7 @@ def transformed_layer(
             made.image = now.image.copy()
             made.beyond = now.beyond.copy()
             made.text = None
+            made.shape = None
             made.filtered = []
             if layer.mask is not None and selected is None:
                 made.mask = Selection.from_array(now.shares)

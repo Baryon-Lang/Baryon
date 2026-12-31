@@ -30,7 +30,8 @@ from images_knockout import Knockout
 from images_layered import deepest, shares_of
 from images_tables import byte_tables
 from images_layer_filters import Filtered, LayerFilter, moved_filtered
-from images_texts import Text, around, copied_text, moved_text, text_name
+from images_sources import Source, give_source, source_of
+from images_texts import around
 
 
 class Change(Enum):
@@ -95,7 +96,7 @@ class Step(Struct):
     patches: list[Patch] = []  # for `PAINT`, what was covered; the last is put back first
     parts: list[MaskPart] = []  # for `PAINT`, the same of the layer's mask
     mask: Selection | None = None  # for `MASK`, the mask before, and for `CHANNEL` that one
-    text: Text | None = None  # for `PAINT` and `MASK`, what the layer said before
+    source: Source = Source()  # for `PAINT` and `MASK`, what the layer was made from before
     filtered: list[Filtered] = []  # the layer's filters before, when `ends_filters`
     ends_filters: int = 0  # 1 when `filtered` is what the layer had instead, one or none, and 0
     #                        when the step left that alone; a `bool` would take as much room
@@ -143,8 +144,8 @@ def turn_back(
                     layers[layer].mask = None
         _turn_back_beyond(layers[layer], step, back)
         _turn_back_filters(layers[layer], step, back)
-        back.text = copied_text(layers[layer].text)
-        _say(layers[layer], step.text)
+        back.source = source_of(layers[layer])
+        give_source(layers[layer], step.source)
         back.starts = starts_of(layers[layer].effects)
         start_at(layers[layer].effects, step.starts)
         box = _turn_back_pixels(layers[layer], step, back)
@@ -293,19 +294,6 @@ def _turn_back_filters(
             put_patch(layer.filtered[0].before, patch, (0, 0))
 
 
-def _say(layer: InOut[Layer], text: Text | None) -> None:
-    """Makes `layer` one that says `text`, or no text. Its name follows when it was that of its
-    text."""
-    match text:
-        case Text() as next:
-            now = copied_text(layer.text)
-            if now is not None and layer.name == text_name(now):
-                layer.name = text_name(next)
-        case None:
-            pass
-    layer.text = copied_text(text)
-
-
 def put_patch(
     image: InOut[Image], patch: Patch, by: tuple[int, int]
 ) -> Raises[None, ValueError]:
@@ -393,7 +381,7 @@ def plain_layer(
         layer = whole_layer(layer)  # one of another editor
     look = look_of(layer)
     name = layer.name.copy()
-    text = moved_text(layer.text, layer.at)
+    source = source_of(layer).moved(layer.at)
     filtered = moved_filtered(layer.filtered, layer.at)
     composite = layer.composite
     effects = moved(layer.effects, layer.at)  # its corner will be that of the picture
@@ -409,7 +397,7 @@ def plain_layer(
     made.mask = mask
     made.composite = composite
     made.effects = effects
-    made.text = text
+    give_source(made, source)
     made.filtered = filtered
     made.kept = kept
     made.depth = depth

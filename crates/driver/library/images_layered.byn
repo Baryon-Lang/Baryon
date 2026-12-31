@@ -56,6 +56,7 @@ from images_numbers import has_own_fill, laid_over_as_numbers, laid_over_numbers
 from images_shapes import check_place
 from images_layer_filters import Filtered
 from images_texts import Text
+from images_vectors import Shape
 
 
 class Layer(Struct):
@@ -87,6 +88,7 @@ class Layer(Struct):
     effects: list[Effect]  # what follows its shape, such as a shadow, in any order
     adjustment: Adjustment | None  # what it changes below it, for a layer that shows nothing itself
     text: Text | None  # what `image` says, for a layer that `Editor` can still write anew
+    shape: Shape | None  # what `image` was drawn from, for one that `Editor` can still draw anew
     filtered: list[Filtered]  # the filters that made `image`, for a layer of an `Editor` that has
     # some: one entry with all of them, or none
     beyond: list[Beyond]  # all of a layer of an `Editor` that reaches past the picture, which
@@ -131,6 +133,7 @@ class Layer(Struct):
         self.pass_through = False
         self.is_older = False
         self.text = None
+        self.shape = None
         self.filtered = []
         self.beyond = []
         self.kept = Array.zeros(0, u8)

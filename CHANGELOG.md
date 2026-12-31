@@ -123,6 +123,11 @@ each may carry new features as well as fixes.
 - **Patterns in the example photo editor:** the tool Fill lays one side by side, opened from a file or
   kept from what is selected. [`Editor.fill`](docs/reference/image-editing.md#a-part-of-the-picture)
   takes a pattern in place of the colour (roadmap 4.8.240).
+- **Shapes that stay shapes**: `Editor.add_shape` fills a path with a colour, a ramp or a pattern, or
+  all of the picture, with a line along the edge or without, and `change_shape` changes any of that
+  later ([reference](docs/reference/image-editing.md#shapes)). The shapes and fill layers of a
+  Photoshop file open as such. In the example photo editor Path makes one, and a click of Fill gives
+  it another colour (roadmap 4.8.229).
 - **`Editor.rename_layers(names)`** names all layers in one step (roadmap 4.8.239).
 - **Texts fill a box**: `Text(..., box=(300, 200))` of `images.editing` breaks its lines at spaces,
   `align="justify"` makes them all fill the width, and `Text.lines()` says where each letter stands.

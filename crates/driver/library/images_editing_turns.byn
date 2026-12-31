@@ -13,7 +13,7 @@ from images_editing_masks import moved_mask
 from images_editing_starts import sent, shifted, start_at, starts_of
 from images_editing_steps import shift_filtered
 from images_layered import shares_of
-from images_texts import moved_text
+from images_sources import give_source, source_of
 from images_warp import Clamp
 from math import ceil, cos, floor, isfinite, radians, sin
 
@@ -69,7 +69,7 @@ def moved_layer(layer: Layer, by: tuple[int, int]) -> Raises[Layer, ValueError]:
         else:
             made.image.paste(layer.image, by)
         drop_inside(made)
-        made.text = moved_text(layer.text, by)
+        give_source(made, source_of(layer).moved(by))
         shift_filtered(made, by)
     starts = sent(starts_of(layer.effects), lambda x, y: shifted((x, y), by))
     start_at(made.effects, starts)

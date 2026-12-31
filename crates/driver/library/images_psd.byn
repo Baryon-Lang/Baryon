@@ -26,6 +26,7 @@ from images_layered import Layer, layered
 from images_limit import MOST_PIXELS
 from images_modes import mode_name
 from images_tiles import Pattern
+from images_vectors import moved_shape
 from psd_adjustments import adjustment_in
 from psd_artboards import cut_to_artboard
 from psd_drawn import draw
@@ -61,6 +62,7 @@ from psd_read import (
     is_psd,
     read_psd,
 )
+from psd_shapes import read_shapes
 from xcf_paths import own_name
 
 # At what gamma Photoshop mixes the colours of a text unless its colour settings say another. A file
@@ -102,6 +104,7 @@ def photoshop_picture(
     # What layers may need that the file only describes: as much as the largest picture with alpha,
     # and as packed bytes of the file's length could hold.
     room = 4 * max(file.depth // 8, 1) * min(most_pixels, 1 << 50) + DENSEST * len(file.data)
+    read_shapes(file)
     draw(file, room)
     layers = _stack(file, left_out, room)
     colors = 3 if file.mode == COLORS else 1
@@ -159,6 +162,7 @@ def _stack(
                 continue
             else:
                 made = Layer(_image(file, given, True), at=(given.left, given.top))
+                made.shape = moved_shape(given.shape, (-given.left, -given.top))
         else:
             if len(waiting) == 1:
                 raise bad_psd(f"the group \"{given.name}\" has no end")

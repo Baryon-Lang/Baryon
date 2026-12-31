@@ -11,7 +11,7 @@ from images.selections import Selection
 from images.transforms import Transform
 from images_beyond import Beyond
 from images_editing_beyond import (
-    beyond_of, check_room, letter_outside, put_beyond, whole_image, whole_layer,
+    beyond_of, check_room, draw_outside, put_beyond, whole_image, whole_layer,
 )
 from images_editing_cutouts import Cutout
 from images_editing_depth import clear_image
@@ -22,7 +22,9 @@ from images_editing_texts import rewrite, scaling_of
 from images_groups import start_of
 from images_layer_filters import Filtered, LayerFilter, placed_filters
 from images_limit import MOST_PIXELS
-from images_texts import Letters, Text, around, copied_text, letters_of, text_name
+from images_sources import Source, give_source, source_of
+from images_texts import Letters, Text, around, copied_text, letters_of
+from images_vectors import Shape, drawn
 
 
 class Filtering(Struct):
@@ -197,7 +199,7 @@ class Filtering(Struct):
                         raise ValueError("images and selection do not match")
                 case None:
                     pass
-        said = copied_text(self.layers[chosen].text)
+        source = source_of(self.layers[chosen])
         if same_step and self.is_lifted:
             self.layers[chosen].filtered.append(self._lifted())
             self._is_lifted = False
@@ -207,7 +209,7 @@ class Filtering(Struct):
             changed = self._part_with(made)
             self._swap_image(made, False)
             self._put_outside(image, at)
-            self.layers[chosen].text = said
+            give_source(self.layers[chosen], source)
             return self._refresh(changed)
         is_first = not (
             same_step and self._going == Going.FILTER and self._done[-1].layer == chosen
@@ -226,7 +228,7 @@ class Filtering(Struct):
         changed = self._part_with(made)
         self._swap_image(made, is_first)
         self._put_outside(image, at)
-        self.layers[chosen].text = said  # the filters work on its letters
+        give_source(self.layers[chosen], source)  # the filters work on its pixels
         self._going = Going.FILTER
         return self._refresh(changed)
 
@@ -259,9 +261,9 @@ class Filtering(Struct):
         chosen = self.chosen
         if len(self.layers[chosen].filtered) == 0:
             return (0, 0, 0, 0)
-        said = copied_text(self.layers[chosen].text)
+        source = source_of(self.layers[chosen])
         self._take_off()
-        self.layers[chosen].text = said
+        give_source(self.layers[chosen], source)
         columns, rows = self.size
         return self._refresh((0, 0, columns, rows))
 
@@ -324,13 +326,13 @@ class Filtering(Struct):
         part = image.crop((-at[0], -at[1], columns - at[0], rows - at[1]))
         return part if part.mode == self.mode else part.convert(self.mode)
 
-    def _letter_outside(
-        self: InOut[Self], text: Text, seen: tuple[int, int, int, int]
+    def _draw_outside(
+        self: InOut[Self], source: Source, seen: tuple[int, int, int, int]
     ) -> Raises[None, OSError | ValueError]:
-        """Gives the chosen layer the letters of `text` that lie outside of the picture, as a part
-        of the newest step. Those in it are `seen` in that box."""
+        """Gives the chosen layer what of `source` lies outside of the picture, as a part of the
+        newest step. In the picture it is `seen` in that box."""
         self._keep_outside()
-        letter_outside(self.layers[self.chosen], text, seen)
+        draw_outside(self.layers[self.chosen], source, seen)
 
     def written(self, text: Text) -> Raises[Image, OSError | ValueError]:
         """The letters of `text` alone, in a clear picture as large as this one: what the filters of
@@ -339,9 +341,18 @@ class Filtering(Struct):
         # Errors
 
         As for `add_text`."""
-        return self._lettered(letters_of(text, self.size))
+        return self._drawn(letters_of(text, self.size))
 
-    def _lettered(self, letters: Letters) -> Raises[Image, ValueError]:
+    def written(self, shape: Shape) -> Raises[Image, ValueError]:
+        """The pixels of `shape` alone, in the same way.
+
+        # Errors
+
+        As for `add_shape`."""
+        made = drawn(shape, (0, 0, self.size[0], self.size[1]), self.mode)
+        return self._drawn(Letters(made.image.copy(), made.box))
+
+    def _drawn(self, letters: Letters) -> Raises[Image, ValueError]:
         """`letters` in a clear picture as large as this one."""
         made = clear_image(self.size, self.mode)
         if letters.box[0] < letters.box[2]:
@@ -349,39 +360,42 @@ class Filtering(Struct):
         return made
 
     def _rewrite_scaled(self: InOut[Self], transform: Transform) -> Raises[None, ValueError]:
-        """Writes the text that the chosen layer had before the newest step, a `transform` of it,
-        anew there when that only moved and scaled it, and its filters were kept if it had any."""
+        """Draws the text or the shape that the chosen layer had before the newest step, a
+        `transform` of it, anew there when that only moved and scaled it, and its filters were kept
+        if it had any."""
         chosen, step = self.chosen, len(self._done) - 1
         has_filters = len(self._done[step].filtered) > 0
-        if self._done[step].text is None or has_filters != (len(self.layers[chosen].filtered) > 0):
+        keeps_filters = len(self.layers[chosen].filtered) > 0
+        if not self._done[step].source.is_any() or has_filters != keeps_filters:
             return
-        text = copied_text(self._done[step].text)
+        source = self._done[step].source.copy()
         letters = self._done[step].patches[0].before.copy()
         if has_filters:
             letters = self._done[step].filtered[0].pixels(self.size, self.mode)
-        rewrite(self.layers[chosen], text, letters, scaling_of(transform))
+        rewrite(self.layers[chosen], source, letters, scaling_of(transform))
 
-    def _say(self: InOut[Self], text: Text, before: Text) -> None:
-        """Ends a call of `change_text`: the chosen layer, which said `before`, says `text`."""
+    def _give(self: InOut[Self], source: Source, before: Source) -> None:
+        """Ends a call of `change_text` or `change_shape`: the chosen layer, which was made from
+        `before`, is made from `source`."""
         self._going = Going.TEXT
         self._is_settled = False
-        if self.layers[self.chosen].name == text_name(before):
-            self.layers[self.chosen].name = text_name(text)
-        self.layers[self.chosen].text = copied_text(text)
+        self.layers[self.chosen].text = copied_text(before.text)  # which may have named the layer
+        give_source(self.layers[self.chosen], source)
 
     def _change_filtered(
-        self: InOut[Self], text: Text, image: Image, letters: Owned[Image], is_first: bool
+        self: InOut[Self], source: Source, image: Image, letters: Owned[Image], title: str,
+        is_first: bool,
     ) -> Raises[tuple[int, int, int, int], ValueError]:
-        """What `change_text` does to a text with filters, which make `image` of its `letters`. It
-        gives the part to put together again."""
+        """What `change_text` does to a layer with filters, which make `image` of its `letters`,
+        as a step called `title`. It gives the part to put together again."""
         if image.size != self.size:
             raise ValueError("images do not match")
         chosen = self.chosen
         made = image.convert(self.mode)
         filters = self.filters()
-        before = copied_text(self.layers[chosen].text)
+        before = source_of(self.layers[chosen])
         if is_first:
-            self._record(Step(Change.PAINT, chosen, look_of(self.layers[chosen])), "Text")
+            self._record(Step(Change.PAINT, chosen, look_of(self.layers[chosen])), title)
             if self._done[-1].ends_filters == 0:  # the mask was chosen
                 swap_filtered(self.layers[chosen], self._done[-1])
             self.layers[chosen].filtered.append(Filtered(filters, letters, (0, 0)))
@@ -389,8 +403,7 @@ class Filtering(Struct):
             self.layers[chosen].filtered[0].before = letters
         changed = self._part_with(made)
         self._swap_image(made, is_first)
-        if before is not None:
-            self._say(text, before)
+        self._give(source, before)
         return changed
 
 

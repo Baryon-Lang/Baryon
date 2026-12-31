@@ -14,38 +14,38 @@ from images_effects import moved
 from images_layer_filters import moved_filtered
 from images_layered import Layer, shares_of
 from images_limit import MOST_PIXELS
-from images_texts import Text, around, letters_of, moved_text
+from images_sources import Source, give_source, source_of
+from images_texts import around
 
 
-# How far outside of a small picture the letters of a text are kept, in pixels.
+# How far outside of a small picture a text or a shape is kept, in pixels.
 _ROOM: Final = 2000
 
 
-def lettered_beyond(
-    text: Text, seen: tuple[int, int, int, int], size: tuple[int, int], mode: str
+def drawn_beyond(
+    source: Source, seen: tuple[int, int, int, int], size: tuple[int, int], mode: str
 ) -> Raises[list[Beyond], OSError | ValueError]:
-    """What a layer of a picture of `size` keeps for `text`, whose letters are `seen` in that box of
-    it: none when no letter comes near the picture's edge. Letters further out than `_ROOM`, or
-    than the picture is wide or high, are left out, so that a text takes no more memory than a few
-    pictures."""
+    """What a layer of a picture of `size` keeps for `source`, which is `seen` in that box of it:
+    none when nothing comes near the picture's edge, or for what fills any picture. What lies
+    further out than `_ROOM`, or than the picture is wide or high, is left out, so that a text takes
+    no more memory than a few pictures."""
     if seen[0] > 0 and seen[1] > 0 and seen[2] < size[0] and seen[3] < size[1]:
         return []
+    if source.covers_all():
+        return []
     wide, high = max(size[0], _ROOM), max(size[1], _ROOM)
-    moved = moved_text(text, (wide, high))
-    if moved is None:
+    made = source.drawn(size, mode, (wide, high))
+    if made.box[0] >= made.box[2]:
         return []
-    letters = letters_of(moved, (2 * wide + size[0], 2 * high + size[1]))
-    if letters.box[0] >= letters.box[2]:
-        return []
-    return beyond_of(letters.image, (letters.box[0] - wide, letters.box[1] - high), size, mode)
+    return beyond_of(made.image, (made.box[0], made.box[1]), size, mode)
 
 
-def letter_outside(
-    layer: InOut[Layer], text: Text, seen: tuple[int, int, int, int]
+def draw_outside(
+    layer: InOut[Layer], source: Source, seen: tuple[int, int, int, int]
 ) -> Raises[None, OSError | ValueError]:
-    """Gives `layer` the letters of `text` that lie outside of the picture in place of what it had
-    there. Those in it are `seen` in that box. The mask stays."""
-    put_beyond(layer, lettered_beyond(text, seen, layer.image.size, layer.image.mode))
+    """Gives `layer` what of `source` lies outside of the picture in place of what it had there. In
+    the picture it is `seen` in that box. The mask stays."""
+    put_beyond(layer, drawn_beyond(source, seen, layer.image.size, layer.image.mode))
 
 
 def put_beyond(layer: InOut[Layer], made: Owned[list[Beyond]]) -> None:
@@ -242,7 +242,7 @@ def enlarged(layer: Layer, box: tuple[int, int, int, int]) -> Raises[Layer, Valu
         made.image = whole_image(layer.image, layer.beyond, box)
     by = (-box[0], -box[1])
     made.effects = moved(layer.effects, by)
-    made.text = moved_text(layer.text, by)
+    give_source(made, source_of(layer).moved(by))
     made.filtered = moved_filtered(layer.filtered, by)
     return made
 
