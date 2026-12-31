@@ -63,7 +63,8 @@ from images_paste import put_through, repeated
 from images_places import Transform as Transform
 from images_places import Mapping, mapped, mapping_of
 from images_pillow import (
-    byte_as_number, laid_over, mixed, reduced, tallied, tallied_greys, word_as_number,
+    MOST_ACROSS, byte_as_number, laid_over, mixed, reduced, reduced_with_alpha, tallied,
+    tallied_greys, word_as_number,
 )
 from images_print_files import with_dpi
 from images_resample import Resampling as Resampling
@@ -948,6 +949,8 @@ class Image(Struct):
         if self._depth == 8:
             if not clear:
                 return _of_bytes(reduced(self._bytes, across, down))
+            if self._shape()[2] == 4 and across <= MOST_ACROSS:
+                return _of_bytes(reduced_with_alpha(self._bytes, across, down))
             weighed = multiplied(self._bytes, times_byte)
             small = reduced(weighed, across, down)
             return _of_bytes(divided(small, parted_byte))

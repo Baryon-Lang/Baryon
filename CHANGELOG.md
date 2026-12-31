@@ -16,6 +16,8 @@ each may carry new features as well as fixes.
   took 0.8. `Editor.lift_filters(refresh=False)` leaves out the time in which the picture is put
   together without the filters, for a window that shows the stroke in some other way, and the stroke
   before is compared only where it was (roadmap 4.8.283).
+- **`Image.reduce` of a picture with red, green, blue and alpha** takes half the time with the same
+  pixels, and no longer makes a copy of the picture on the way (roadmap 4.8.286).
 - **`WCS.world_to_pixel` of many positions** in the frame of the image, with the same bits: 3.2
   million take 0.23 s on one core where they took 0.30. `block_reduce` with a function of your own
   makes no new array for each block (roadmap 4.2.4.18).

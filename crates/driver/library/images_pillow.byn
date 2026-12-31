@@ -3,9 +3,11 @@
 """
 
 from images_counts import counted
+from images_resample import parted_byte, times_byte
 
 _MANY_GREYS: Final = 4096  # samples from which on a table of all greys pays
 _PARTS: Final = 24  # the bits after the point in the shares that `reduced` multiplies by
+MOST_ACROSS: Final = 8_000_000  # how many samples of 8 bits an `i32` can add up
 
 
 def reduced(samples: Array[u8, 3], across: int, down: int) -> Array[u8, 3]:
@@ -26,6 +28,37 @@ def reduced(samples: Array[u8, 3], across: int, down: int) -> Array[u8, 3]:
                     for x in range(column * across, stop):
                         total += int(samples[y, x, channel])
                 out[row, column, channel] = u8((total * share) >> _PARTS)
+    return out
+
+
+def reduced_with_alpha(samples: Array[u8, 3], across: int, down: int) -> Array[u8, 3]:
+    """`reduced` for red, green, blue and alpha, each colour counted by how opaque it is: the same
+    as `divided(reduced(multiplied(samples)))` of `images_resample`, without a copy of the samples.
+    `across` is `MOST_ACROSS` or less."""
+    rows, columns, _ = samples.shape
+    height, width = _blocks(rows, down), _blocks(columns, across)
+    out: Array[u8, 3] = Array.zeros((height, width, 4), u8)
+    for row in prange(height):
+        end = min((row + 1) * down, rows)
+        for column in range(width):
+            stop = min((column + 1) * across, columns)
+            pixels = (end - row * down) * (stop - column * across)
+            share = (1 << _PARTS) // pixels
+            red, green, blue, solid = pixels // 2, pixels // 2, pixels // 2, pixels // 2
+            for y in range(row * down, end):
+                r, g, b, a = i32(0), i32(0), i32(0), i32(0)
+                for x in range(column * across, stop):
+                    alpha = samples[y, x, 3]
+                    r += i32(times_byte(samples[y, x, 0], alpha))
+                    g += i32(times_byte(samples[y, x, 1], alpha))
+                    b += i32(times_byte(samples[y, x, 2], alpha))
+                    a += i32(alpha)
+                red, green, blue, solid = red + int(r), green + int(g), blue + int(b), solid + int(a)
+            dense = u8((solid * share) >> _PARTS)
+            out[row, column, 0] = parted_byte(u8((red * share) >> _PARTS), dense)
+            out[row, column, 1] = parted_byte(u8((green * share) >> _PARTS), dense)
+            out[row, column, 2] = parted_byte(u8((blue * share) >> _PARTS), dense)
+            out[row, column, 3] = dense
     return out
 
 
