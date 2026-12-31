@@ -1,4 +1,5 @@
-//! Texts in boxes in `images.editing` (roadmap 4.8.206), as a built program uses them.
+//! Texts in boxes in `images.editing` (roadmap 4.8.206), scaled ones (roadmap 4.8.212) and those
+//! with space between their letters (roadmap 4.8.222), as a built program uses them.
 
 use super::images::printed;
 use std::io;
@@ -55,4 +56,36 @@ and its layer: 30.00, lines 3.00 apart, at (45, 23), box (0, 0), 2 lines, True
 what the filter made: pixels at (22, 13, 116, 42)
 in a group: 20.00, lines 2.00 apart, at (30, 15), box (0, 0), 2 lines, True
 letters of another program: pixels at (49, 49, 101, 61)
+";
+
+/// More or less space between the letters of a text moves each by as much as in GIMP, breaks lines
+/// in a box elsewhere, and is scaled with the letters.
+#[test]
+fn a_text_has_space_between_its_letters() -> io::Result<()> {
+    let found = printed(
+        "images-editing-spaced-texts",
+        include_str!("../fixtures/images/editing_spaced_texts.byn"),
+        &[],
+    )?;
+    assert_eq!(found, SPACED_TEXTS);
+    Ok(())
+}
+
+/// What `editing_spaced_texts.byn` prints: for each word and space the columns where its letters
+/// begin and end and the place of each; the lines in a box; and a text after scaling.
+const SPACED_TEXTS: &str = "\
+Hello 10.0 [6, 40, 58, 89, 107, 113, 134, 140, 158, 189] [0.0, 55.1, 102.0, 128.7, 155.4, 192.1]
+Hello -3.0 [6, 40, 45, 76, 81, 87, 95, 101, 106, 137] [0.0, 42.1, 76.0, 89.7, 103.4, 140.1]
+AVAV 10.0 [0, 41, 48, 88, 95, 135, 142, 182] [0.0, 47.2, 94.4, 141.6, 182.7]
+AVAV -3.0 [0, 143] [0.0, 34.2, 68.4, 102.6, 143.7]
+H 10.0 [6, 40] [0.0, 45.1]
+H -3.0 [6, 40] [0.0, 45.1]
+
+['The moon'] 20.0 280.0
+['over the'] 20.0 280.0
+['sea, wide'] 20.0 241.2
+[204.8, 204.8]
+
+20.0 2.0 2.0
+the space between letters is no number
 ";

@@ -3,7 +3,7 @@ and the letters it takes. A program cannot import this file; `images.editing` an
 re-export `Text`, and `images.editing` `TextLine` too.
 """
 
-from math import ceil, floor
+from math import ceil, floor, isfinite
 
 from images import Image
 from images.fonts import Font
@@ -40,6 +40,7 @@ class Text(Struct):
     # them, and no letter leans out to the left or above
     box: tuple[int, int] = (0, 0)  # a width in pixels at which lines break by themselves, and a
     # height below which nothing shows; a width of 0 is no box, and a height of 0 has no end
+    letter_spacing: f64 = 0.0  # pixels between the letters of a line, more than the font has
 
     def lines(self) -> Raises[list[TextLine], OSError | ValueError]:
         """Where each line and each letter is, for a cursor in it or to find the letter of a click.
@@ -74,6 +75,7 @@ class Text(Struct):
             for k, part in enumerate(parts):
                 line = letters[part[0]:part[1]]
                 places = _places_in(font, line)
+                places = _spaced(places, font, line, self.letter_spacing)
                 width = places[-1]
                 gaps = line.count(" ")
                 if self.align == "justify" and k + 1 < len(parts) and gaps > 0:
@@ -118,7 +120,7 @@ def copied_text(text: Text | None) -> Text | None:
         case Text() as given:
             return Text(
                 given.text.copy(), given.size, given.color.copy(), given.font.copy(), given.at,
-                given.align.copy(), given.spacing, given.as_gimp, given.box,
+                given.align.copy(), given.spacing, given.as_gimp, given.box, given.letter_spacing,
             )
         case None:
             return None
@@ -164,10 +166,12 @@ def letters_of(text: Text, size: tuple[int, int]) -> Raises[Letters, OSError | V
     """
     if text.box[0] < 0 or text.box[1] < 0:
         raise ValueError("the box of a text has a size of less than 0")
-    if text.box[0] > 0:
-        return _letters_in_box(text, size)
-    if text.align == "justify":
+    if not isfinite(text.letter_spacing):
+        raise ValueError("the space between letters is no number")
+    if text.box[0] == 0 and text.align == "justify":
         raise ValueError("only a text in a box can be justified")
+    if text.box[0] > 0 or text.letter_spacing != 0.0:
+        return _letters_by_line(text, size)
     font = _font_of(text)
     spacing, column, row = _spacing_of(text, font.getmetrics()[1]), text.at[0], text.at[1]
     left, top, right, bottom = font.getbbox(text.text, spacing=spacing, align=text.align)
@@ -189,33 +193,46 @@ def letters_of(text: Text, size: tuple[int, int]) -> Raises[Letters, OSError | V
     return Letters(_colored(text.color, cover), box)
 
 
-def _letters_in_box(
+def _letters_by_line(
     text: Text, size: tuple[int, int]
 ) -> Raises[Letters, OSError | ValueError]:
-    """`letters_of` for a text in a box, outside of which nothing shows."""
+    """`letters_of` for a text whose letters lie where `Text.lines` puts them, since they have a box
+    or more space between them than their font gives. Outside of a box nothing shows."""
     if text.align not in ["left", "center", "right", "justify"]:
         raise ValueError(f"unknown align {text.align!r}")
     font = _font_of(text)
     lines = text.lines()
-    # A letter may hang below its line, as far as one leans out of a text without a box.
-    low = int(min(ceil(lines[-1].bottom) + _LEAN * text.size, 1.0e9)) + 2
-    if text.box[1] > 0:
+    # A letter may lean out of its line and hang below it, as far as one leans out of any text.
+    lean = min(_LEAN * text.size, 100_000.0) + 2.0
+    low = _whole(lines[-1].bottom + lean)
+    left, top, right = text.at[0], text.at[1], text.at[0] + text.box[0]
+    if text.box[0] == 0:
+        left = _whole(min([line.places[0] for line in lines]) - lean)
+        right = _whole(max([max(line.places) for line in lines]) + lean)
+        top = _whole(lines[0].top) - 2
+    elif text.box[1] > 0:
         low = text.at[1] + text.box[1]
-    box = (
-        max(text.at[0], 0), max(text.at[1], 0),
-        min(text.at[0] + text.box[0], size[0]), min(low, size[1]),
-    )
+    box = (max(left, 0), max(top, 0), min(right, size[0]), min(low, size[1]))
     if text.text.strip() == "" or box[0] >= box[2] or box[1] >= box[3]:
         return Letters(Image.new("RGBA", (1, 1), text.color), (0, 0, 0, 0))
     cover = Image.new("L", (box[2] - box[0], box[3] - box[1]))
     for line in lines:
         letters = [letter.copy() for letter in line.text]
-        # Each word of a justified line by itself, since the spaces between them are wider.
-        for first, last in _words_in(letters) if text.align == "justify" else [(0, len(letters))]:
+        pieces = [(0, len(letters))]
+        if text.letter_spacing != 0.0:
+            pieces = _signs_in(letters)
+        elif text.align == "justify":
+            pieces = _words_in(letters)  # since the spaces between them are wider
+        for first, last in pieces:
             place = (line.places[first] - float(box[0]), line.top - float(box[1]))
             if first < last and place[1] < float(box[3] - box[1]):
                 cover.text(place, "".join(letters[first:last]), 255, font)
     return Letters(_colored(text.color, cover), box)
+
+
+def _whole(place: f64) -> int:
+    """A column or a row as a whole number, or one that no picture reaches."""
+    return int(min(max(place, -1.0e9), 1.0e9))
 
 
 def _colored(color: str, cover: Image) -> Raises[Image, ValueError]:
@@ -257,6 +274,43 @@ def _words_in(letters: list[str]) -> list[tuple[int, int]]:
     return words
 
 
+def _signs_in(letters: list[str]) -> list[tuple[int, int]]:
+    """The first letter of each sign in a line, and the one after its last. An accent that is a
+    letter of its own belongs to the one before it."""
+    signs: list[tuple[int, int]] = []
+    for k in range(len(letters)):
+        if _is_accent(letters[k]) and len(signs) > 0:
+            signs[-1] = (signs[-1][0], k + 1)
+        else:
+            signs.append((k, k + 1))
+    return signs
+
+
+def _is_accent(letter: str) -> bool:
+    """Whether `letter` stands on the one before it: Unicode's block of combining marks."""
+    return 0x300 <= ord(letter) <= 0x36F
+
+
+def _spaced(
+    places: Owned[list[f64]], font: Font, letters: list[str], more: f64
+) -> Raises[list[f64], OSError | ValueError]:
+    """The `places` of the `letters` of a line, with `more` between two signs. After the last one
+    there is none, as in GIMP."""
+    if more == 0.0:
+        return places
+    signs = _signs_in(letters)
+    after = places.copy()
+    for k in range(len(signs)):
+        first, last = signs[k]
+        # A sign ends where the line up to it does. It begins its own width before that, which is
+        # not where the one before ends when the font moves the two together, as A and V.
+        begins = after[last] - font.getlength("".join(letters[first:last])) if k > 0 else 0.0
+        for along in range(first, last):
+            places[along] = begins + more * float(k)
+    places[-1] += more * float(max(len(signs) - 1, 0))
+    return places
+
+
 def _places_in(font: Font, letters: list[str]) -> Raises[list[f64], OSError | ValueError]:
     """How far the pen has moved before each of the `letters` of a line and after the last. Each
     word is measured by itself, so that a long line takes no more time than its letters do."""
@@ -278,7 +332,8 @@ def _broken(places: list[f64], letters: list[str], text: Text) -> list[tuple[int
         step = places[k + 1] - places[k]
         # GIMP's pen moves by whole pixels, as the lines of its text layers show, so a word can fit
         # there that is part of a pixel too long.
-        ends.append(ends[k] + (float(floor(step + 0.5)) if text.as_gimp else step))
+        more = 0.0 if _is_accent(letters[k]) else text.letter_spacing
+        ends.append(ends[k] + (float(floor(step + 0.5)) if text.as_gimp else step) + more)
     parts: list[tuple[int, int]] = []
     start = 0
     while start < len(letters):
@@ -289,13 +344,13 @@ def _broken(places: list[f64], letters: list[str], text: Text) -> list[tuple[int
                 stop += 1
             while stop < len(letters) and letters[stop] != " ":
                 stop += 1
-            if ends[stop] - ends[start] > width:
+            if ends[stop] - ends[start] - text.letter_spacing > width:
                 break
             end = stop
         if end == start:  # a word that no line holds: as many letters as fit, but one at least
             end += 1
             while end < len(letters) and letters[end] != " ":
-                if ends[end + 1] - ends[start] > width:
+                if ends[end + 1] - ends[start] - text.letter_spacing > width:
                     break
                 end += 1
         parts.append((start, end))

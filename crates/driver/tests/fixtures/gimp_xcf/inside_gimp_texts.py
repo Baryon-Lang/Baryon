@@ -111,6 +111,7 @@ def change():
         room = (layer.get_width(), layer.get_height())
         said = [words, layer.get_font().get_name(), round(size, 3), unit.get_name()]
         said += [layer.get_justification().value_nick, round(layer.get_line_spacing(), 3)]
+        said += [round(layer.get_letter_spacing(), 3)]
         said += [[round(part, 4) for part in layer.get_color().get_rgba()]]
         layer.set_text(words + " ")
         layer.set_text(words)
