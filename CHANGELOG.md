@@ -668,6 +668,9 @@ each may carry new features as well as fixes.
 - **`Selection.foreground` in small pictures with few marks** could give shares up to 0.31 off, as
   in 1.0.0 ([#3728](https://github.com/Baryon-Lang/Baryon/issues/3728), roadmap 4.8.13.7). It
   searches for longer now, and each step takes less time, so photographs take no longer.
+- **Animated GIF files with clear pixels** written by `Image.save_all` showed a solid frame through
+  the clear part of the one after it, in 1.0.0 too. Files that 1.0.0 wrote stay wrong: save them
+  again ([#3752](https://github.com/Baryon-Lang/Baryon/issues/3752), roadmap 4.8.10.41).
 - `median_blur` of a picture with an alpha channel ended the program at a radius from 817 to 1000
   ([#3705](https://github.com/Baryon-Lang/Baryon/issues/3705), found by Claude).
 - `LinearLSQFitter(calc_uncertainties=True)` stopped the program for a model whose parameters are
