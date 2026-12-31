@@ -1,5 +1,6 @@
-"""The filters that stay on the layers of the photo editor when the picture or a layer is scaled or
-turned: they are used again on the new pixels, with settings that make them look as they did.
+"""The filters that stay on the layers of the photo editor when the picture or a layer is scaled,
+turned, moved or cut: they are used again on the new pixels, with settings that make them look as
+they did.
 
 A blur of 10 pixels in a picture of 6000 is one of 2 pixels when that is scaled to 1200. GIMP leaves
 the 10, which blurs the small picture five times as much. Angles and directions stay as they are, as
@@ -32,6 +33,20 @@ def use_again(
             pass  # a setting is too large now: the layer shows what was made before, scaled
     editor.choose(chosen)
     editor.edit_mask(was_on_mask)
+
+
+def use_after_move(editor: InOut[Editor]) -> Raises[bool, RuntimeError | ValueError]:
+    """Uses the filters of the chosen layer again, or of all in a chosen group, when a pull is over,
+    as a part of its step, and gives whether there was any. What they made was as large as the
+    picture, so a shadow from beyond its edge is missing until then."""
+    last = editor.chosen
+    first = last
+    while first > 0 and editor.layers[first - 1].depth > editor.layers[last].depth:
+        first -= 1
+    if sum([len(editor.layers[k].filtered) for k in range(first, last + 1)]) == 0:
+        return False
+    use_again(editor, first, last, 1.0)
+    return True
 
 
 def scaled(filter: LayerFilter, scale: f64) -> Raises[LayerFilter, ValueError]:

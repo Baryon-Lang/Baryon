@@ -97,6 +97,7 @@ def reshape(editor: InOut[Editor], deed: int) -> Raises[None, RuntimeError | Val
         match editor.selection():
             case Selection() as chosen:
                 editor.crop(chosen.bounds())
+                use_again(editor, 0, len(editor.layers) - 1, 1.0)
             case None:
                 pass
     elif deed <= 4:
