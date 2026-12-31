@@ -140,16 +140,13 @@ impl<'db> Body<'db> {
                     rank: given,
                 },
             ) if rank == given
-                && self.complex(*item).is_some()
+                && self.is_arithmetic_number(*item)
                 && matches!(
                     element.kind(self.db),
                     TypeKind::Primitive(Primitive::Float(_))
                 ) =>
             {
-                Some(format!(
-                    "it takes real numbers only: `{value}.real` is the real part of each, without \
-                     the imaginary one"
-                ))
+                self.float_array_note((node, value), *element, *item)
             }
             // `xs.extend((2, 3))`: Python takes anything it can loop over.
             (TypeKind::List(item), TypeKind::Tuple(items))
@@ -157,44 +154,50 @@ impl<'db> Body<'db> {
                     .iter()
                     .all(|given| relations::compatible(self.db, *item, *given)) =>
             {
-                match value
-                    .strip_prefix('(')
-                    .and_then(|value| value.strip_suffix(')'))
-                {
-                    Some(inside) if self.tree.kind(node) == SyntaxKind::Tuple => Some(format!(
-                        "write a list: `[{}]`",
-                        inside.trim_end_matches(',')
-                    )),
-                    _ => Some(format!("write its items in a list: `[{value}[0], ...]`")),
-                }
-            }
-            (
-                TypeKind::Array { element, rank },
-                TypeKind::Array {
-                    element: item,
-                    rank: given,
-                },
-            ) if rank == given
-                && self.is_arithmetic_number(*item)
-                && matches!(
-                    element.kind(self.db),
-                    TypeKind::Primitive(Primitive::Float(_))
-                ) =>
-            {
-                let value = match self.tree.kind(node) {
-                    // A call that makes the array is better told the type to make, all but
-                    // `Array([1, 2])`, which has nowhere to say it.
-                    SyntaxKind::Call if !value.starts_with("Array([") => return None,
-                    SyntaxKind::Call => value,
-                    SyntaxKind::Name | SyntaxKind::Attribute | SyntaxKind::Subscript => value,
-                    _ => format!("({value})"),
-                };
-                Some(format!(
-                    "convert it: `{value}.astype({})`",
-                    self.show(*element)
-                ))
+                Some(self.listed_note(node, &value))
             }
             _ => self.library_conversion_note(&value, wanted, found),
+        }
+    }
+
+    /// How the array `node`, written `value`, of numbers of the type `item` becomes one of the
+    /// float type `element`; `None` for a call that is better told the type to make.
+    fn float_array_note(
+        &self,
+        (node, value): (NodeId, String),
+        element: Type<'db>,
+        item: Type<'db>,
+    ) -> Option<String> {
+        if self.complex(item).is_some() {
+            return Some(format!(
+                "it takes real numbers only: `{value}.real` is the real part of each, without the \
+                 imaginary one"
+            ));
+        }
+        let value = match self.tree.kind(node) {
+            // All but `Array([1, 2])`, which has nowhere to say its type.
+            SyntaxKind::Call if !value.starts_with("Array([") => return None,
+            SyntaxKind::Call | SyntaxKind::Name | SyntaxKind::Attribute | SyntaxKind::Subscript => {
+                value
+            }
+            _ => format!("({value})"),
+        };
+        Some(format!(
+            "convert it: `{value}.astype({})`",
+            self.show(element)
+        ))
+    }
+
+    /// How the tuple `node`, written `value`, is written as a list.
+    fn listed_note(&self, node: NodeId, value: &str) -> String {
+        let inside = value
+            .strip_prefix('(')
+            .and_then(|value| value.strip_suffix(')'));
+        match inside {
+            Some(inside) if self.tree.kind(node) == SyntaxKind::Tuple => {
+                format!("write a list: `[{}]`", inside.trim_end_matches(','))
+            }
+            _ => format!("write its items in a list: `[{value}[0], ...]`"),
         }
     }
 

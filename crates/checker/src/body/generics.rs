@@ -148,20 +148,9 @@ impl<'db> Body<'db> {
                     .parse(file)
                     .tree()
                     .text(name, file.source(self.db).text());
-                let bound_name = bound.name(self.db);
-                let message = format!(
-                    "`{callee}` needs `{parameter}` to be a `{bound_name}`, found `{}`",
-                    self.show(ty)
-                );
                 let floats = self.float_note(bound, arguments, &found);
-                let hint = traits::unmet_bound(self.db, bound, ty).or_else(|| floats.clone());
-                let refused =
-                    self.lowerer
-                        .error(node, &message, "bound not satisfied", hint.as_deref());
-                if floats.is_some() {
-                    // Not checked for whole numbers too: those errors would be the library's.
-                    *binding = Some(refused);
-                }
+                let refused = self.bound_refused(node, (callee, parameter), (bound, ty), floats);
+                *binding = refused.or(*binding);
             }
         }
         let returns = self
@@ -176,6 +165,30 @@ impl<'db> Body<'db> {
             .map(|ty| ty.unwrap_or_else(|| self.lowerer.unknown()))
             .collect();
         (returns, found, type_arguments)
+    }
+
+    /// Reports at `node` that the type parameter `parameter` of `callee` cannot be `ty`, which
+    /// `bound` does not allow. `floats` is how whole numbers become the floats it wants: then the
+    /// type is unknown from here on, since the call checked for whole numbers would have errors
+    /// inside the library too.
+    fn bound_refused(
+        &mut self,
+        node: NodeId,
+        (callee, parameter): (&str, &str),
+        (bound, ty): (Trait, Type<'db>),
+        floats: Option<String>,
+    ) -> Option<Type<'db>> {
+        let message = format!(
+            "`{callee}` needs `{parameter}` to be a `{}`, found `{}`",
+            bound.name(self.db),
+            self.show(ty)
+        );
+        let is_float = floats.is_some();
+        let hint = traits::unmet_bound(self.db, bound, ty).or(floats);
+        let refused = self
+            .lowerer
+            .error(node, &message, "bound not satisfied", hint.as_deref());
+        is_float.then_some(refused)
     }
 
     /// Checks the argument `argument`, of type `ty`, against `parameter`, whose type is
