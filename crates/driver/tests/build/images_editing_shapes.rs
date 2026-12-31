@@ -32,8 +32,8 @@ in 16 bits: #ff8000 40.0 10.0 120.0 40.0, (40, 10, 120, 40) [65535, 32896, 0, 65
 turned: pixels, (0, 0, 71, 23) [65535, 32896, 0, 65535]
 painted on: pixels
 undone: #ff8000 40.0 10.0 120.0 40.0
-40 #ffffff everywhere 0 128 252
-80 #ffffff everywhere 0 128 253
+40 #ffffff everywhere 0 128 252 True
+80 #ffffff everywhere 0 128 253 True
 moved: pixels
 StrokeSide.INSIDE True ....##rrrr##....
 StrokeSide.INSIDE False ....##....##....

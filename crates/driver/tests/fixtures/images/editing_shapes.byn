@@ -79,7 +79,8 @@ def everywhere() -> Raises[None, OSError | ValueError]:
     for size in [40, 80]:
         editor.crop((0, 0, size, 30))
         row = editor.layers[editor.chosen].image.to_array(u8)[15, :, 0].copy()
-        print(size, shaped(editor), row[0], row[size // 2], row[size - 1])
+        shown = editor.flat[15, :, 0].copy()
+        print(size, shaped(editor), row[0], row[size // 2], row[size - 1], (row == shown).all())
     editor.move_layer((5, 0))
     print("moved:", shaped(editor))
 

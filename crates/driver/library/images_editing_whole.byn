@@ -69,9 +69,11 @@ class Whole(Struct):
             lambda image: image.crop(box), lambda x, y: shifted((x, y), (-left, -top)), "Crop",
             cut(self.guides, box), reshape, keep_outside,
         )
+        is_refilled = False
         for k in range(len(sources)):
             give_source(self.layers[k], sources[k])
             if sources[k].covers_all() and len(self.layers[k].filtered) == 0:
+                is_refilled = True
                 try:
                     self.layers[k].image = clear_image(self.size, self.mode)
                     made = sources[k].drawn(self.size, self.mode)
@@ -84,7 +86,8 @@ class Whole(Struct):
             case Image() as around:
                 self._put_under(around)
             case None:
-                pass
+                if is_refilled:
+                    self._refresh_all()
 
     def _put_under(self: InOut[Self], image: Image) -> Raises[None, ValueError]:
         """Puts `image`, the rim that `crop` adds, below all layers, as a part of its step."""
