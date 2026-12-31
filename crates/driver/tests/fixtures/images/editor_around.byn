@@ -1,0 +1,161 @@
+"""A stroke below the filters of the example photo editor, whose files lie beside this one: what is
+filtered around it alone against all of the picture filtered anew."""
+
+import gui
+import math
+from filters import Filter
+from images import Image
+from images.brushes import Brush
+from images.editing import Editor, LayerFilter
+from images.selections import Selection
+from listing import named
+from live import Live
+from staying import put_back, used
+
+_COLUMNS: Final = 640
+_ROWS: Final = 480
+
+
+def picture(is_wide: bool) -> Raises[Image, ValueError]:
+    """Waves, flat squares and noise, clear in one corner, with 8 or 16 bits a sample."""
+    columns, rows = _COLUMNS, _ROWS
+    samples: Array[f32, 3] = Array.zeros((rows, columns, 4), dtype=f32)
+    for y in range(rows):
+        for x in range(columns):
+            for channel in range(4):
+                value = 0.5 + 0.5 * math.sin(0.07 * float(x * (channel + 1)) + 0.05 * float(y))
+                if x // 100 % 3 == 1:
+                    value = 0.5 * float((x // 50 + y // 40 + channel) % 3)
+                elif x // 100 % 3 == 2:
+                    value = float((x * x * 31 + y * 17 * (x + channel)) % 251) / 250.0
+                if channel == 3 and (x > 300 or y > 200):
+                    value = 1.0
+                samples[y, x, channel] = f32(value)
+    if is_wide:
+        return Image.fromarray((samples * 65535.0).astype(u16))
+    return Image.fromarray((samples * 255.0).astype(u8))
+
+
+def alike(first: Image, second: Image) -> bool:
+    """Whether two pictures are the same, sample by sample."""
+    return (first.to_array(u16) == second.to_array(u16)).all()
+
+
+def shown(picture: Image, filters: list[LayerFilter]) -> Raises[Editor, RuntimeError | ValueError]:
+    """`picture` as the chosen layer, with `filters` that stay on it."""
+    editor = Editor.from_image(picture)
+    editor.choose(0)
+    whole = editor.pixels()
+    editor.change_filters(filters, used(whole, filters, 0, len(filters), 1.0))
+    return editor
+
+
+def painted(
+    name: str, picture: Image, filters: list[LayerFilter], start: tuple[f64, f64],
+    moved: int = 0,
+) -> Raises[None, RuntimeError | ValueError]:
+    """Paints from `start` below `filters` twice, and prints whether the filters may work on a part
+    the first time, whether the layer is then as if they had worked on all of it, whether it changed
+    at all, whether undo takes that back, and how many pictures `Live` still holds."""
+    view = gui.view()
+    view.zoom = 0.5
+    view.place = gui.Box(0.0, 0.0, 300.0, 200.0)
+    first, second = shown(picture, filters), shown(picture, filters)
+    if moved != 0:
+        first.move_layer((moved, 0))
+        second.move_layer((moved, 0))
+    before = first.pixels()
+    live = Live.off(patience=3600.0)
+    small = live.begin(first, view)
+    first.lift_filters()
+    first.begin()
+    second.lift_filters()
+    second.begin()
+    brush = Brush(12.0, hardness=0.6)
+    for k in range(3):
+        begins = (start[0] + 9.0 * float(k), start[1] + 7.0 * float(k))
+        ends = (begins[0] + 9.0, begins[1] + 7.0)
+        live.paint(first.paint(begins, ends, brush, "#d0308080"))
+        second.paint(begins, ends, brush, "#d0308080")
+    in_part = len(live.made) == 1
+    live.put_back(first)
+    put_back(second)
+    is_same = alike(first.pixels(), second.pixels())
+    is_same = is_same and alike(first.picture(), second.picture())
+    is_changed = not alike(first.pixels(), before)
+    first.undo()
+    print(name, in_part, is_same, is_changed, alike(first.pixels(), before), len(live.made))
+
+
+def is_around(
+    picture: Image, filters: list[LayerFilter]
+) -> Raises[bool, RuntimeError | ValueError]:
+    """Whether only what lies around a stroke is filtered: what was there before is made clear, and
+    stays so far away from the stroke."""
+    editor = shown(picture, filters)
+    view = gui.view()
+    view.zoom = 0.5
+    view.place = gui.Box(0.0, 0.0, 300.0, 200.0)
+    live = Live.off()
+    small = live.begin(editor, view)
+    editor.lift_filters()
+    editor.begin()
+    live.paint(editor.paint((400.0, 260.0), (410.0, 260.0), Brush(12.0), "red"))
+    live.made = [Image.new("RGBA", editor.size)]
+    live.put_back(editor)
+    return editor.pixels().to_array(u8)[_ROWS - 1, 0, 3] == u8(0)
+
+
+def main() -> Raises[None, RuntimeError | ValueError]:
+    kinds: list[tuple[Filter, list[f64]]] = [
+        (Filter.LEVELS, [10.0, 5.0, 90.0, 0.0, 9.0, 80.0, 3.0, 0.0, 99.0, 0.0, 0.0, 95.0]),
+        (Filter.CURVES, [
+            3.0, 0.0, 0.1, 0.5, 0.7, 1.0, 1.0, 2.0, 0.0, 0.0, 1.0, 1.0, 2.0, 0.0, 0.0, 1.0, 1.0,
+            2.0, 0.0, 0.2, 1.0, 0.9,
+        ]),
+        (Filter.BRIGHTNESS_AND_CONTRAST, [20.0, 30.0]),
+        (Filter.HUE_AND_SATURATION, [40.0, 30.0, -10.0]),
+        (Filter.COLOUR_BALANCE, [20.0, -10.0, 5.0, 0.0, 15.0, 0.0, -20.0, 0.0, 30.0]),
+        (Filter.WHITE_BALANCE, [0.0, 20.0, -10.0, 5.0]),
+        (Filter.WHITE_BALANCE, [50.0, 0.0, 0.0, 0.0]),
+        (Filter.WARMTH, [40.0]),
+        (Filter.NEGATIVE, []),
+        (Filter.GREY, []),
+        (Filter.OLD_PHOTOGRAPH, [80.0]),
+        (Filter.STRANGE_COLOURS, [1.0, 10.0, 2.0, 20.0, 1.5, 30.0]),
+        (Filter.SAFE_FOR_TELEVISION, []),
+        (Filter.SHADOWS_AND_LIGHTS, [50.0, -20.0, 5.0]),
+        (Filter.CLEAR_OR_SOLID, [50.0]),
+        (Filter.BLUR, [0.7]),
+        (Filter.BLUR, [3.0]),
+        (Filter.SMOOTH_SURFACES, [3.0, 20.0]),
+        (Filter.MOTION_BLUR, [15.0, 30.0]),
+        (Filter.LENS_BLUR, [4.0, 30.0]),
+        (Filter.SHARPEN, [2.0, 0.9, 2.0]),
+        (Filter.FINE_DETAIL, [3.0, 1.5]),
+        (Filter.REMOVE_SPECKS, [2.0]),
+        (Filter.RED_EYES, [40.0]),
+        (Filter.EDGES, [1.5]),
+        (Filter.REDUCE_NOISE, [3.0]),
+        (Filter.RIPPLES, [20.0, 60.0]),
+    ]
+    middle, corner = (400.0, 260.0), (2.0, 3.0)
+    small, wide = picture(is_wide=False), picture(is_wide=True)
+    for kind, settings in kinds:
+        filters = [LayerFilter(named(kind.name), settings.copy())]
+        painted(kind.name, small, filters, middle)
+        if kind in [Filter.BLUR, Filter.SHARPEN, Filter.LEVELS, Filter.LENS_BLUR]:
+            painted(f"{kind.name} in a corner", small, filters, corner)
+            painted(f"{kind.name} of 16 bits", wide, filters, middle)
+    # Several, of which one is off and one works on what was selected alone.
+    several = [
+        LayerFilter("Negative"), LayerFilter("Blur", [1.0]),
+        LayerFilter("Ripples", [20.0, 60.0], visible=False), LayerFilter("Edges", [1.0]),
+        LayerFilter("Sharpen", [1.0, 0.6, 0.0]),
+    ]
+    several[3].mask = Selection.ellipse((_COLUMNS, _ROWS), (340, 220, 480, 330))
+    painted("several", small, several, middle)
+    # A layer that was moved has other edges than its filters saw, and a wide blur needs it all.
+    painted("moved", small, several, middle, moved=30)
+    painted("a wide blur", small, [LayerFilter("Blur", [40.0])], middle)
+    print(is_around(small, several), is_around(small, [LayerFilter("Blur", [40.0])]))

@@ -191,6 +191,76 @@ fn the_example_photo_editor_filters_the_part_around_a_brush() -> io::Result<()> 
     Ok(())
 }
 
+/// What the program below prints: each filter, whether it may work on a part, whether the layer is
+/// then as if it had worked on the whole, whether the stroke changed it, whether undo takes that
+/// back, and how many pictures are still held. Last, whether several filters leave what lies far
+/// from the stroke alone, and whether a wide blur does.
+const AROUND: &str = "\
+LEVELS True True True True 0
+LEVELS in a corner True True True True 0
+LEVELS of 16 bits True True True True 0
+CURVES True True True True 0
+BRIGHTNESS_AND_CONTRAST True True True True 0
+HUE_AND_SATURATION True True True True 0
+COLOUR_BALANCE True True True True 0
+WHITE_BALANCE True True True True 0
+WHITE_BALANCE False True True True 0
+WARMTH True True True True 0
+NEGATIVE True True True True 0
+GREY True True True True 0
+OLD_PHOTOGRAPH True True True True 0
+STRANGE_COLOURS True True True True 0
+SAFE_FOR_TELEVISION True True True True 0
+SHADOWS_AND_LIGHTS True True True True 0
+CLEAR_OR_SOLID True True True True 0
+BLUR True True True True 0
+BLUR in a corner True True True True 0
+BLUR of 16 bits True True True True 0
+BLUR True True True True 0
+BLUR in a corner True True True True 0
+BLUR of 16 bits True True True True 0
+SMOOTH_SURFACES True True True True 0
+MOTION_BLUR True True True True 0
+LENS_BLUR True True True True 0
+LENS_BLUR in a corner True True True True 0
+LENS_BLUR of 16 bits True True True True 0
+SHARPEN True True True True 0
+SHARPEN in a corner True True True True 0
+SHARPEN of 16 bits True True True True 0
+FINE_DETAIL True True True True 0
+REMOVE_SPECKS True True True True 0
+RED_EYES True True True True 0
+EDGES True True True True 0
+REDUCE_NOISE False True True True 0
+RIPPLES False True True True 0
+several True True True True 0
+moved False True True True 0
+a wide blur True True True True 0
+True False
+";
+
+/// After a stroke below filters only the part around it is filtered, and every sample is as if all
+/// of the picture had been. Filters for which that does not hold work on all of it.
+#[test]
+fn the_example_photo_editor_filters_only_around_a_stroke() -> io::Result<()> {
+    let main = include_str!("../fixtures/images/editor_around.byn");
+    let files: Vec<_> = std::iter::once(("main.byn", main))
+        .chain(
+            EDITOR
+                .iter()
+                .copied()
+                .filter(|(name, _)| *name != "main.byn"),
+        )
+        .collect();
+    let directory = package("photo-around", &files)?;
+    let (built, program) = baryon_build(&directory)?;
+    assert!(built.status.success(), "{}", stderr(&built));
+    let output = Command::new(program).output()?;
+    assert_eq!(String::from_utf8_lossy(&output.stderr), "");
+    assert_eq!(String::from_utf8_lossy(&output.stdout), AROUND);
+    Ok(())
+}
+
 /// What the program below prints: how many numbers each filter has and how many of them the panel
 /// shows, whether a layer looks the same with its filters used again, and with one of this
 /// program's on top of GIMP's.

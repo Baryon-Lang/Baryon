@@ -7,6 +7,10 @@ each may carry new features as well as fixes.
 
 ## Unreleased
 ### Faster programs
+- **A stroke below the filters of a layer** in the example photo editor, with the same pixels: when
+  the button comes up only what lies around it is filtered. With five filters on a photograph of 24
+  million pixels that takes 0.3 s where it took 2.2, on one core 0.7 where it took 7 to 9 (roadmap
+  4.8.276).
 - **`WCS.world_to_pixel` of many positions** in the frame of the image, with the same bits: 3.2
   million take 0.23 s on one core where they took 0.30. `block_reduce` with a function of your own
   makes no new array for each block (roadmap 4.2.4.18).
