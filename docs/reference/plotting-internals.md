@@ -24,13 +24,15 @@ backends to come.
 | `Patch(x, y, facecolor, edgecolor, linewidth, alpha)`, `outline_patch(x, y, fill, color, edgecolor, facecolor, linewidth, alpha)`, `add_patch_artists(artists, patch)` | A patch as its outline, closed loops with NaN between them; the patch of any outline, with matplotlib's default colors; the fill and edge artists `add_patch` draws | `patches.Patch`, `patches.PathPatch` |
 | `Text(x, y, text, size, ha, va)` | A piece of text as an axes keeps it | `text.Text` |
 | `axes_fields()`, `AxesFields` | An empty `AxesFields`, which embeds an `AxesBase` and holds the images and colorbars, with the methods that draw values over a plane | `axes._axes.Axes` |
-| `axes_streams()`, `AxesStreams` | An empty `AxesStreams`, between `Axes` and `AxesFields`, with the methods that draw streamlines | `axes._axes.Axes` |
+| `axes_streams()`, `AxesStreams` | An empty `AxesStreams`, between `AxesPoints` and `AxesFields`, with the methods that draw streamlines | `axes._axes.Axes` |
+| `axes_points()`, `AxesPoints` | An empty `AxesPoints`, between `Axes` and `AxesStreams`, with the methods that draw markers and error bars | `axes._axes.Axes` |
 | `axes_contours()`, `AxesContours`, `ContourSet(levels, _first)` | An empty `AxesContours`, between `AxesFields` and `AxesMarks`, with the methods that draw contour lines and write on them; the lines of one `contour` | `axes._axes.Axes`, `contour.ContourSet` |
 | `axes_bars()`, `AxesBars` | An empty `AxesBars`, between `AxesContours` and `AxesMarks`, with the methods that draw bars and stems | `axes._axes.Axes` |
 | `draw_bars(artist, view, renderer)`, `bar_sides(artist, view)`, `is_based(kind)`, `is_bars(kind)` | Draws bars that each have a corner of their own; where their sides are on the page; whether an artist is such bars, or any bars | `patches.Rectangle` |
 | `LevelLabels(lines, texts, size, color, spacing)`, `format_levels(levels)`, `percent_levels(format, levels)`, `draw_broken_lines(labels, view, renderer)`, `draw_level_labels(labels, view, renderer)` | What one `clabel` writes and on which lines; the text of each level; draws the lines with a break for each label, then the labels | `contour.ContourLabeler` |
 | `zoom_frame(inset, outer)` | The frame around what an inset shows and its two lines | `inset.InsetIndicator` |
-| `axes_marks()`, `AxesMarks` | An empty `AxesMarks`, between those two, with the methods that draw histograms, steps, bands, lines and text, and that style ticks | `axes._axes.Axes` |
+| `axes_marks()`, `AxesMarks` | An empty `AxesMarks`, between those two, with the methods that draw histograms, steps, bands, lines and text | `axes._axes.Axes` |
+| `axes_ticks()`, `AxesTicks` | An empty `AxesTicks`, between `AxesMarks` and `AxesBase`, with the methods that place, name and style ticks | `axes._axes.Axes` |
 | `widened(ax, shown, ratio)` | The range shown, with one direction widened for `axis("equal")` | `Axes.apply_aspect` |
 | `Layout`, `Linked`, `make_linked(grid, sharex, sharey, heights, widths)`, `linked_axes(grid, ncols, layout)` | Whether a figure's axes share anything; the axes of a grid as they share it | `sharex`, `GridSpec` |
 | `linear_table(name, reverse)` | The colors of a colormap that runs evenly between a few | `LinearSegmentedColormap` |
@@ -67,6 +69,7 @@ backends to come.
 | `css_color(name)` | The `rrggbb` of a CSS color name, or `""`; `images` reads its names here too | `colors.CSS4_COLORS` |
 | `draw_legend(artists, loc, layout, view, renderer)` | Draws a legend of the labelled artists at `loc`, `"best"` included | `legend.Legend` |
 | `location_code(loc)` | matplotlib's number for a legend place: 0 for `"best"`, 1 to 10, or -1 | `Legend.codes` |
+| `make_picture(X, origin, extent, alpha)`, `picture_bytes(X)`, `cell_color(image, i, j)`, `check_interpolation(interpolation)` | The `Image` of a picture with its own colors; colors from 0 to 1 as bytes; the color of one cell; the kind of blending `imshow` was asked for | `image.AxesImage`, `ScalarMappable.to_rgba` |
 | `Image(data, cmap, vmin, vmax, extent, upper, log, alpha)`, `Colorbar(label, ticks, ticklabels, image)` | An image, and a colorbar, as an axes keeps it | `image.AxesImage`, `colorbar.Colorbar` |
 | `make_point_values(x, y, c, cmap, vmin, vmax, alpha, norm)`, `point_colors(image)`, `first_color(image)` | The values that color a `scatter`, kept as an image of one row with no place on the axes, which an artist's `mapped` names; each point's color; the color of the first drawn | `Collection.set_array`, `ScalarMappable.to_rgba` |
 | `draw_image(image, view, renderer)`, `normalize(value, vmin, vmax)` | Draws an image where a view puts it; maps a value to 0 to 1 | `AxesImage.draw`, `colors.Normalize` |

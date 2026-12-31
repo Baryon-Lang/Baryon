@@ -256,6 +256,17 @@ class AxesMarks(Struct):
         )
 
     def hist(
+        self: InOut[Self], x: list[int], bins: int = 10, color: str = "", label: str = "",
+        density: bool = False, alpha: f64 = 1.0, *,
+        histtype: str = "bar", edgecolor: str = "", linewidth: f64 = 1.0,
+    ) -> tuple[Array[f64, 1], Array[f64, 1]]:
+        """`hist` of whole numbers in a list."""
+        return self.hist(
+            Array(x).astype(f64), bins, color, label, density, alpha, histtype=histtype,
+            edgecolor=edgecolor, linewidth=linewidth,
+        )
+
+    def hist(
         self: InOut[Self], x: Array[f64, 1], bins: list[f64], color: str = "", label: str = "",
         density: bool = False, alpha: f64 = 1.0, *,
         histtype: str = "bar", edgecolor: str = "", linewidth: f64 = 1.0,

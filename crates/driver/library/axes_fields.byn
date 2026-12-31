@@ -15,7 +15,10 @@ from cm import get_cmap, listed
 from colorbar import band_colorbar, curve_colorbar, make_colorbar
 from colors import to_hex
 from contour import band_image, contour_levels, contour_set, counted, extended_bands, plane
-from image import end_colors, equal_aspect, first_color, make_image, make_point_values
+from image import (
+    check_interpolation, end_colors, equal_aspect, first_color, make_image, make_picture,
+    make_point_values, picture_bytes,
+)
 from mesh import line_of, mesh_image
 from quiver import Arrows, check_arrows, points_along
 from stats import histogram2d
@@ -311,6 +314,7 @@ class AxesFields(Struct):
         self: InOut[Self], X: Array[f64, 2], cmap: str = "viridis", vmin: f64 | None = None,
         vmax: f64 | None = None, origin: str = "upper", aspect: str = "equal",
         extent: tuple[f64, f64, f64, f64] | None = None, alpha: f64 = 1.0, norm: str = "linear",
+        *, interpolation: str = "auto",
     ) -> None:
         """Draws `X` as an image, as matplotlib's `imshow`: element `X[i, j]` is a cell centred
         on x = `j` and y = `i`, colored by the colormap `cmap`, a name `cm.get_cmap` knows,
@@ -321,35 +325,68 @@ class AxesFields(Struct):
         `aspect="equal"` keeps a unit of x and of y the same length by narrowing the axes, and
         `"auto"` lets the image fill the axes. `norm="log"` spreads the colors over the logarithms
         of the elements, as matplotlib's `LogNorm(vmin, vmax)`, and leaves one at or below 0
-        clear. An `X` with no rows or no columns draws no image. Copies `X`. Panics on a `cmap`,
-        `origin`, `aspect`, `alpha` or `norm` matplotlib raises `ValueError` for."""
+        clear. `interpolation="nearest"`, or `"none"`, keeps every cell sharp, `"bilinear"` blends
+        neighbouring ones, and `"auto"`, or `"antialiased"`, blends cells below three pixels in
+        size. An `X` with no rows or no columns draws no image. Copies `X`. Panics on a `cmap`,
+        `origin`, `aspect`, `alpha` or `norm` matplotlib raises `ValueError` for, and on its other
+        kinds of `interpolation`."""
         self._place_image(
-            make_image(X, get_cmap(cmap), vmin, vmax, origin, extent, alpha, norm), aspect
+            make_image(X, get_cmap(cmap), vmin, vmax, origin, extent, alpha, norm), aspect,
+            interpolation,
         )
 
     def imshow(
         self: InOut[Self], X: Array[f64, 2], cmap: Array[f64, 2], vmin: f64 | None = None,
         vmax: f64 | None = None, origin: str = "upper", aspect: str = "equal",
         extent: tuple[f64, f64, f64, f64] | None = None, alpha: f64 = 1.0, norm: str = "linear",
+        *, interpolation: str = "auto",
     ) -> None:
         """`imshow` colored by the rows of `cmap`, red, green, blue and perhaps alpha from 0 to
         1, as matplotlib draws with `ListedColormap(cmap)`: the first at `vmin`, the last at
         `vmax`, each over an equal part of the range between."""
         self._place_image(
-            make_image(X, listed(cmap), vmin, vmax, origin, extent, alpha, norm), aspect
+            make_image(X, listed(cmap), vmin, vmax, origin, extent, alpha, norm), aspect,
+            interpolation,
         )
 
     def imshow(
         self: InOut[Self], X: Array[i64, 2], cmap: str = "viridis", vmin: f64 | None = None,
         vmax: f64 | None = None, origin: str = "upper", aspect: str = "equal",
         extent: tuple[f64, f64, f64, f64] | None = None, alpha: f64 = 1.0, norm: str = "linear",
+        *, interpolation: str = "auto",
     ) -> None:
         """`imshow` of whole numbers, such as counts or the spins of a lattice."""
-        self.imshow(X.astype(f64), cmap, vmin, vmax, origin, aspect, extent, alpha, norm)
+        self.imshow(
+            X.astype(f64), cmap, vmin, vmax, origin, aspect, extent, alpha, norm,
+            interpolation=interpolation,
+        )
 
-    def _place_image(self: InOut[Self], image: Owned[Image], aspect: str) -> None:
+    def imshow(
+        self: InOut[Self], X: Array[u8, 3], *, origin: str = "upper", aspect: str = "equal",
+        extent: tuple[f64, f64, f64, f64] | None = None, alpha: f64 = 1.0,
+        interpolation: str = "auto",
+    ) -> None:
+        """`imshow` of a picture with colors of its own: `X[i, j]` is a pixel's red, green, blue and
+        perhaps alpha, from 0 to 255. Panics when `X` has not 3 or 4 numbers a pixel, where
+        matplotlib raises `TypeError`."""
+        self._place_image(make_picture(X, origin, extent, alpha), aspect, interpolation)
+
+    def imshow(
+        self: InOut[Self], X: Array[f64, 3], *, origin: str = "upper", aspect: str = "equal",
+        extent: tuple[f64, f64, f64, f64] | None = None, alpha: f64 = 1.0,
+        interpolation: str = "auto",
+    ) -> None:
+        """`imshow` of a picture whose colors run from 0 to 1. A number outside is taken as the
+        nearest end, and a pixel with a NaN is clear."""
+        pixels = picture_bytes(X)
+        self._place_image(make_picture(pixels, origin, extent, alpha), aspect, interpolation)
+
+    def _place_image(
+        self: InOut[Self], image: Owned[Image], aspect: str, interpolation: str
+    ) -> None:
         """Adds `image`, whose extent now says which way round the axes run, and takes its
-        `aspect`."""
+        `aspect` and `interpolation`."""
+        image.interpolation = check_interpolation(interpolation)
         self.images.append(image)
         self._turned_x = False
         self._turned_y = False

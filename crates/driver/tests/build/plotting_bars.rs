@@ -146,6 +146,27 @@ fn bars_that_do_not_match_panic() {
             "stem needs x and y of the same length: x has 2 and y has 1",
         ),
         (
+            "places",
+            "ax.bar([1.0], [1.0], align=\"left\")",
+            "'left' is not a valid value for align: use 'center' or 'edge'",
+        ),
+        (
+            "errors",
+            "ax.bar([1.0, 2.0], [1.0, 2.0], yerr=[0.1])",
+            "errorbar needs",
+        ),
+        (
+            "blending",
+            "ax.imshow(Array([[1.0]]), interpolation=\"bicubic\")",
+            "interpolation='bicubic' is not built: use 'auto', 'antialiased', 'nearest', 'none' or \
+             'bilinear'",
+        ),
+        (
+            "channels",
+            "ax.imshow(Array([[[1.0, 2.0]]]))",
+            "Invalid shape (1, 1, 2) for image data",
+        ),
+        (
             "nothing",
             "ax.stem(Array.zeros(0))",
             "stem needs at least one point",
@@ -165,7 +186,13 @@ fn bars_that_do_not_match_panic() {
 #[test]
 fn the_examples_of_the_page_run() {
     let page = include_str!("../../../../docs/reference/plot-bars.md");
-    let pictures = ["moons.svg", "power.svg", "spectrum.svg"];
+    let pictures = [
+        "moons.svg",
+        "power.svg",
+        "nights.svg",
+        "bands.svg",
+        "spectrum.svg",
+    ];
     let programs: Vec<&str> = page
         .split("```python\n")
         .skip(1)

@@ -1,5 +1,5 @@
-"""The `axes_points` library file: the `Axes` methods that draw a marker at each point, or an error bar,
-as matplotlib's `scatter` and `errorbar` do (decision 0046).
+"""The `axes_points` library file: the `Axes` methods that draw a marker or an error bar at each
+point, as matplotlib's `scatter` and `errorbar` do (decision 0046).
 
 It is internal to the standard library: `byplot` and the files under it import it, and a program
 cannot, so a program's own `axes_points.byn` is never hidden by it.
@@ -193,6 +193,61 @@ class AxesPoints(Struct):
     ) -> None:
         """`scatter` of one point, `ax.scatter(0, 0)`."""
         self.scatter(Array([x]), Array([y]), s, color, marker, label, alpha)
+
+    def scatter(
+        self: InOut[Self], x: Array[f64, 1], y: Array[i64, 1], s: f64 = 36.0, color: str = "",
+        marker: str = "o", label: str = "", alpha: f64 = 1.0, c: Array[f64, 1] | None = None,
+        cmap: str = "viridis", vmin: f64 | None = None, vmax: f64 | None = None,
+    ) -> None:
+        """`scatter` of whole numbers, such as counts."""
+        self.scatter(
+            x, y.astype(f64), s, color, marker, label, alpha, c, cmap,
+            vmin, vmax,
+        )
+
+    def scatter(
+        self: InOut[Self], x: Array[i64, 1], y: Array[i64, 1], s: f64 = 36.0, color: str = "",
+        marker: str = "o", label: str = "", alpha: f64 = 1.0, c: Array[f64, 1] | None = None,
+        cmap: str = "viridis", vmin: f64 | None = None, vmax: f64 | None = None,
+    ) -> None:
+        """`scatter` of whole numbers against whole numbers."""
+        self.scatter(
+            x.astype(f64), y.astype(f64), s, color, marker, label, alpha, c, cmap,
+            vmin, vmax,
+        )
+
+    def scatter(
+        self: InOut[Self], x: list[int], y: list[int], s: f64 = 36.0, color: str = "",
+        marker: str = "o", label: str = "", alpha: f64 = 1.0, c: Array[f64, 1] | None = None,
+        cmap: str = "viridis", vmin: f64 | None = None, vmax: f64 | None = None,
+    ) -> None:
+        """`scatter` of whole numbers in lists."""
+        self.scatter(
+            Array(x).astype(f64), Array(y).astype(f64), s, color, marker, label, alpha, c, cmap,
+            vmin, vmax,
+        )
+
+    def scatter(
+        self: InOut[Self], x: list[int], y: list[f64], s: f64 = 36.0, color: str = "",
+        marker: str = "o", label: str = "", alpha: f64 = 1.0, c: Array[f64, 1] | None = None,
+        cmap: str = "viridis", vmin: f64 | None = None, vmax: f64 | None = None,
+    ) -> None:
+        """`scatter` of numbers in a list over whole numbers in one."""
+        self.scatter(
+            Array(x).astype(f64), Array(y), s, color, marker, label, alpha, c, cmap,
+            vmin, vmax,
+        )
+
+    def scatter(
+        self: InOut[Self], x: list[f64], y: list[int], s: f64 = 36.0, color: str = "",
+        marker: str = "o", label: str = "", alpha: f64 = 1.0, c: Array[f64, 1] | None = None,
+        cmap: str = "viridis", vmin: f64 | None = None, vmax: f64 | None = None,
+    ) -> None:
+        """`scatter` of whole numbers in a list."""
+        self.scatter(
+            Array(x), Array(y).astype(f64), s, color, marker, label, alpha, c, cmap,
+            vmin, vmax,
+        )
 
     def errorbar(
         self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1],

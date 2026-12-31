@@ -105,6 +105,15 @@ class Image(Struct):
     # evenly spaced numbers from `vmin` to `vmax` stand for, rising; else none
     under: str = ""  # the color of values below the lowest, which a colorbar shows as a point
     over: str = ""  # and of those above the highest; "" for no point
+    pixels: Array[u8, 3] = Array.zeros((0, 0, 0))  # for a picture with colors of its own, those as
+    # red, green, blue and alpha, rows by columns, and no `data`; else none
+    interpolation: str = "auto"  # `imshow`'s: `"nearest"`, `"bilinear"` or `"auto"`
+
+    def grid(self: Self) -> tuple[int, int]:
+        """How many rows and columns of cells the image has."""
+        if self.pixels.size > 0:
+            return (self.pixels.shape[0], self.pixels.shape[1])
+        return self.data.shape
 
 
 class Colorbar(Struct):

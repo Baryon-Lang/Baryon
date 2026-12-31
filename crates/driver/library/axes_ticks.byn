@@ -1,5 +1,6 @@
-"""The `axes_ticks` library file: the `Axes` methods that place an axes's ticks, name them and say how
-they are drawn, as matplotlib's `set_xticks`, `tick_params` and `minorticks_on` do (decision 0046).
+"""The `axes_ticks` library file: the `Axes` methods that place an axes's ticks, name them and say
+how they are drawn, as matplotlib's `set_xticks`, `tick_params` and `minorticks_on` do (decision
+0046).
 
 It is internal to the standard library: `byplot` and the files under it import it, and a program
 cannot, so a program's own `axes_ticks.byn` is never hidden by it.
@@ -31,6 +32,10 @@ class AxesTicks(Struct):
         """`set_xticks` at whole numbers."""
         self.xticks = make_ticks(ticks.astype(f64), labels)
 
+    def set_xticks(self: InOut[Self], ticks: list[int], labels: list[str] = []) -> None:
+        """`set_xticks` at the whole numbers of a list."""
+        self.xticks = make_ticks(Array(ticks).astype(f64), labels)
+
     def set_yticks(self: InOut[Self], ticks: Array[f64, 1], labels: list[str] = []) -> None:
         """Puts the y axis's ticks at `ticks`, as `set_xticks` does the x axis's."""
         self.yticks = make_ticks(ticks, labels)
@@ -42,6 +47,10 @@ class AxesTicks(Struct):
     def set_yticks(self: InOut[Self], ticks: Array[i64, 1], labels: list[str] = []) -> None:
         """`set_yticks` at whole numbers."""
         self.yticks = make_ticks(ticks.astype(f64), labels)
+
+    def set_yticks(self: InOut[Self], ticks: list[int], labels: list[str] = []) -> None:
+        """`set_yticks` at the whole numbers of a list."""
+        self.yticks = make_ticks(Array(ticks).astype(f64), labels)
 
     def set_xticks(
         self: InOut[Self], ticks: Array[f64, 1], labels: list[str] = [], *, rotation: f64,
