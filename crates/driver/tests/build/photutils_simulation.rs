@@ -96,6 +96,26 @@ def main():
     )
 }
 
+/// The functions with one form in 1.0.0 are still values by their bare names, as decision 0105
+/// promises: a second form would stop such a program from building.
+#[test]
+fn functions_of_one_form_are_still_values() -> io::Result<()> {
+    prints(
+        "photutils-simulation-values",
+        "\
+from photutils.simulation import apply_poisson_noise, make_galaxy_sources
+
+
+def main() -> Raises[None, ValueError]:
+    noisy = apply_poisson_noise
+    galaxies = make_galaxy_sources
+    print(noisy(Array.zeros((2, 3))).sum())
+    print(len(galaxies(4)[\"flux\"]))
+",
+        "0.0\n4\n",
+    )
+}
+
 /// The reference page's two examples run and print what the page shows.
 #[test]
 fn the_simulation_page_s_examples_run() -> io::Result<()> {

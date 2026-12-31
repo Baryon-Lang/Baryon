@@ -115,8 +115,7 @@ def make_galaxy_sources(
     """A table of `n_sources` random galaxies for `SersicSource`, as Photutils'
     `make_galaxy_sources`: `make_sources` with the fluxes of `flux`, `PowerLaw(100.0, 1e5,
     index=-2.0)` for None, and a radius, index, ellipticity and angle for each. Brighter galaxies
-    are larger; four in five are disks (`n` 1), the others elliptical (`n` 4). `rng` is a seed, None
-    for other galaxies each time, or a generator of `default_rng`, which goes on from where it is.
+    are larger; four in five are disks (`n` 1), the others elliptical (`n` 4).
 
     ```
     from photutils.simulation import SersicSource, make_galaxy_sources, make_image
@@ -130,18 +129,6 @@ def make_galaxy_sources(
 
     Raises what `make_sources` raises, and `ValueError` for a `flux` that is not above 0."""
     draws = default_rng(rng)
-    return make_galaxy_sources(
-        n_sources, shape=shape, flux=flux, density=density, min_separation=min_separation,
-        border=border, rng=draws,
-    )
-
-
-def make_galaxy_sources(
-    n_sources: int, *, shape: tuple[int, int] | None = None, flux: Distribution | None = None,
-    density: Array[f64, 2] | None = None, min_separation: f64 = 0.0,
-    border: tuple[int, int] = (0, 0), rng: InOut[Generator],
-) -> Raises[dict[str, Array[f64, 1]], ValueError]:
-    """`make_galaxy_sources` with the generator `rng`."""
     fluxes: Distribution = PowerLaw(100.0, 1e5, index=-2.0)
     if flux is not None:
         fluxes = flux
@@ -149,7 +136,7 @@ def make_galaxy_sources(
         "flux": fluxes, "r_eff": LogNormal(1.2, 0.3), "n": Uniform(0.0, 1.0),
         "ellip": Uniform(0.0, 0.8), "theta": Uniform(0.0, 180.0),
     }
-    sources = sources_from(n_sources, shape, params, density, min_separation, border, rng)
+    sources = sources_from(n_sources, shape, params, density, min_separation, border, draws)
     if n_sources == 0:
         return sources
     drawn = sources["flux"].copy()

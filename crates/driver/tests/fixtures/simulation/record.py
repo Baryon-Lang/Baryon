@@ -69,16 +69,13 @@ def noise():
 
 
 def shared():
-    """Every call that takes a generator, one after another from the same one."""
+    """Noise of both kinds of `sigma` and Poisson numbers, one after another from one generator."""
     shape = (60, 80)
     rng = np.random.default_rng(5)
-    galaxies = make_galaxy_sources(12, shape=shape, border=(5, 6), rng=rng)
     even = make_gaussian_noise(shape, sigma=2, mean=50, rng=rng)
     uneven = make_gaussian_noise(shape, sigma=0.1 * even, rng=rng)
     poisson = apply_poisson_noise(even, rng=rng)
-    names = ("x", "y", "flux", "r_eff", "n", "ellip", "theta")
-    lines = [written(np.asarray(galaxies[name])) for name in names]
-    lines += [written(image[59, 70:]) for image in (even, uneven, poisson)]
+    lines = [written(image[59, 70:]) for image in (even, uneven, poisson)]
     return [*lines, str(rng.random())]
 
 

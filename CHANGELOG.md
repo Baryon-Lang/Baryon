@@ -341,8 +341,8 @@ each may carry new features as well as fixes.
 - `Covariance` holds how the errors of a smoothed or rebinned spectrum or image hang together, made
   from a matrix, from draws, or from the weights of the smoothing
   ([Covariance](docs/reference/astrobaryon-nddata.md#covariance), roadmap 4.2.15.11).
-- `make_gaussian_noise`, `apply_poisson_noise` and `make_galaxy_sources` of `photutils.simulation`
-  take a generator that several calls share, `rng=rng`, as well as a seed
+- `make_gaussian_noise` of `photutils.simulation` takes a generator that several calls share,
+  `rng=rng`, as well as a seed
   ([Random numbers](docs/reference/photutils-simulation.md#random-numbers)); the user guide of
   Photutils 3.2.0 was run in both languages, with the results on
   [its page](docs/reference/photutils-user-guide.md) (roadmap 4.7.101).

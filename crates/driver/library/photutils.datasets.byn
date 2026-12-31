@@ -21,8 +21,7 @@ from photutils_model_image import make_model_image as make_model_image
 from photutils_model_params import make_model_params as make_model_params
 from photutils_model_params import make_random_models_table as make_random_models_table
 from photutils_model_params import params_table_to_models as params_table_to_models
-from math import cos, pi, sin
-from photutils_simdraws import poisson_image
+from math import cos, isfinite, pi, sin
 from random import default_rng
 from random_normal import normal_tables
 from random_stream import stream
@@ -100,8 +99,18 @@ def apply_poisson_noise(
     Raises `ValueError` with Photutils' message when a pixel is not finite or is negative, and
     with NumPy's for a pixel past NumPy's largest Poisson mean or a negative `seed` (roadmap
     1.9.1023)."""
+    rows = data.shape[0]
+    columns = data.shape[1]
+    for row in range(rows):
+        for column in range(columns):
+            if not isfinite(data[row, column]):
+                raise ValueError("data must not contain any nonfinite values")
+    for row in range(rows):
+        for column in range(columns):
+            if data[row, column] < 0.0:
+                raise ValueError("data must not contain any negative values")
     rng = default_rng(seed)
-    return poisson_image(data, rng)
+    return rng.poisson(data).astype(f64)
 
 
 def make_wcs(shape: tuple[int, int], galactic: bool = False) -> WCS:

@@ -65,7 +65,7 @@ columns are fixed when the program compiles.
 | `stars['theta'] = 30.0` in such a table | `stars["theta"] = Array.fill(100, 30.0)`, a value for each source |
 | `density=cluster`, a function | The image it makes on a grid, `density=cluster(xx, yy)` |
 | `params = {'flux': PowerLaw(...), 'x_fwhm': Uniform(1, 3)}` kept in a variable | `params: dict[str, Distribution] = {...}`; written in the call it needs nothing |
-| `rng = np.random.default_rng(0)` given to `make_sources`, `make_random_image` or `make_galaxy_image` | A seed for each: [what takes a generator](photutils-simulation.md#random-numbers) |
+| `rng = np.random.default_rng(0)` given to `make_sources`, `make_galaxy_sources`, `make_random_image`, `make_galaxy_image` or `apply_poisson_noise` | A seed for each: [what takes a generator](photutils-simulation.md#random-numbers) |
 | `groups = grouper(x, y, return_groups_object=True)` | `SourceGroups(x, y, grouper(x, y))` |
 | `np.ma.masked_array(data, mask=mask)` given to `Ellipse` | `Ellipse(data, geometry=geometry, mask=mask)` |
 | `phot.flux - level * phot.area.value` | `phot.flux - level * phot.area`: areas are plain numbers |

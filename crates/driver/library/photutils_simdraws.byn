@@ -14,24 +14,6 @@ from photutils_shown import brief_text, long_text
 from stats_truncnorm import truncnorm
 
 
-def poisson_image(
-    data: Array[f64, 2], rng: InOut[Generator]
-) -> Raises[Array[f64, 2], ValueError]:
-    """`data` with each pixel replaced by a Poisson number from `rng` whose mean is the pixel.
-    Raises `ValueError` with Photutils' messages for a pixel that is negative or not finite, and
-    with NumPy's for one past its largest Poisson mean (roadmap 1.9.1023)."""
-    rows, columns = data.shape
-    for row in range(rows):
-        for column in range(columns):
-            if not isfinite(data[row, column]):
-                raise ValueError("data must not contain any nonfinite values")
-    for row in range(rows):
-        for column in range(columns):
-            if data[row, column] < 0.0:
-                raise ValueError("data must not contain any negative values")
-    return rng.poisson(data).astype(f64)
-
-
 def finite_number(value: f64, name: str) -> Raises[f64, ValueError]:
     """`value`. Raises `ValueError` with Photutils' message when it is not finite."""
     if not isfinite(value):

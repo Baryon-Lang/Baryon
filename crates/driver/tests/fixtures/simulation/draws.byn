@@ -5,7 +5,7 @@ from astrobaryon import units as u
 from astrobaryon.coordinates import SkyCoord
 from photutils.simulation import (
     LogNormal, LogUniform, Normal, PowerLaw, SersicSource, Uniform, apply_poisson_noise,
-    make_galaxy_sources, make_gaussian_noise, make_wcs,
+    make_gaussian_noise, make_wcs,
 )
 from random import Generator, default_rng
 
@@ -53,15 +53,12 @@ def _noise() -> Raises[None, ValueError]:
 
 
 def _shared() -> Raises[None, ValueError]:
-    """Every call that takes a generator, one after another from the same one."""
+    """Noise of both kinds of `sigma` and Poisson numbers, one after another from one generator."""
     shape = (60, 80)
     rng = default_rng(5)
-    galaxies = make_galaxy_sources(12, shape=shape, border=(5, 6), rng=rng)
     even = make_gaussian_noise(shape, sigma=2.0, mean=50.0, rng=rng)
     uneven = make_gaussian_noise(shape, sigma=0.1 * even, rng=rng)
-    poisson = apply_poisson_noise(even, rng=rng)
-    for name in ["x", "y", "flux", "r_eff", "n", "ellip", "theta"]:
-        _written(galaxies[name].copy())
+    poisson = rng.poisson(even).astype(f64)
     for image in [even, uneven, poisson]:
         _written(image[59, 70:].copy())
     print(rng.random())
