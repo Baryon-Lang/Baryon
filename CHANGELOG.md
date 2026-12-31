@@ -68,6 +68,10 @@ each may carry new features as well as fixes.
   the time, and are the same (roadmap 4.8.243).
 
 ### Added
+- **Tables whose columns spaces or tabs separate**: `Table.read("stars.txt", format="ascii")` and
+  `Table.write` of `astrobaryon.table` take the plain text files that astronomers pass around, with
+  the names in the first line or in a line that starts with `#`, or without names
+  ([reference](docs/reference/astrobaryon-table.md#columns-split-by-spaces), roadmap 4.2.6.31).
 - **Locks and colour tags of layers**: `layer.locks` and `layer.tag` of `images.layers` say which
   layers a person locked and how they marked them. `.psd` and `.xcf` files both keep them, also from
   one to the other; until now a Photoshop file lost them
