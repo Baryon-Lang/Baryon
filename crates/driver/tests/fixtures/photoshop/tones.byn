@@ -1,0 +1,118 @@
+"""Brightness/Contrast as Photoshop has it since CS3, against a file that it saved, and gradient maps
+(roadmap 4.8.265), with every setting through a file and back."""
+
+from images import Image
+from images.layers import (
+    Adjustment, Layer, Ramp, RampMix, merge_layers, open_layers, save_layers,
+)
+from tell import farthest, flat_alone, shown
+
+
+def as_photoshop() -> Raises[None, OSError | ValueError]:
+    """Four settings of both, each in a row with 48 colours."""
+    picture = open_layers("brightness.psd")
+    flat_alone(Array.fromfile("brightness.psd", u8)).tofile("flat.psd")
+    theirs = shown(open_layers("flat.psd"))
+    ours = shown(picture)
+    print("within 6 of 255:", 255.0 * farthest(ours, theirs) < 6.0)
+    sum = 0.0
+    rows, columns, _ = ours.shape
+    for row in range(rows):
+        for column in range(columns):
+            for channel in range(3):
+                sum += abs(f64(ours[row, column, channel]) - f64(theirs[row, column, channel]))
+    print("on average:", round(255.0 * sum / f64(3 * rows * columns), 1))
+    for layer in picture.layers:
+        match layer.adjustment:
+            case None:
+                pass
+            case adjustment:
+                print(layer.name, adjustment.kind.name, _rounded(adjustment))
+
+
+def curves() -> Raises[None, OSError | ValueError]:
+    """What becomes of nine greys. Black and white stay, and no step goes back."""
+    greys: Array[u8, 3] = Array.zeros((1, 9, 3), u8)
+    for column in range(9):
+        greys[0, column, :] = u8(min(32 * column, 255))
+    photo = Image.fromarray(greys)
+    for brightness, contrast in [
+        (0.0, 0.0), (14.0 / 150.0, 0.0), (1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -0.5),
+        (1.0, 1.0), (-1.0, -0.5), (-1.0, 1.0),
+    ]:
+        change = Adjustment.brightness_curve(brightness, contrast)
+        layers = [Layer(photo), Layer.adjust(change)]
+        made = merge_layers(layers, photo.size).to_array(u8)
+        print(round(brightness, 2), contrast, [int(value) for value in made[0, :, 0]])
+
+
+def maps() -> Raises[None, OSError | ValueError]:
+    """The settings that Photoshop wrote, and each way to mix with its colours, through a file."""
+    opened = open_layers("gradient-map-v3-perceptual.psd")
+    for layer in opened.layers:
+        match layer.adjustment:
+            case None:
+                pass
+            case adjustment:
+                print(adjustment.kind.name, _rounded(adjustment))
+    greys: Array[u8, 3] = Array.zeros((1, 5, 3), u8)
+    for column in range(5):
+        greys[0, column, :] = u8(min(64 * column, 255))
+    photo = Image.fromarray(greys)
+    stops = [(0.0, "navy"), (0.4, "#d04020"), (1.0, "ivory")]
+    for mix in [RampMix.CLASSIC, RampMix.PERCEPTUAL, RampMix.LIGHT, RampMix.SMOOTH]:
+        for is_reversed in [False, True]:
+            ramp = Ramp.through(stops, smoothness=0.5, mix=mix, is_reversed=is_reversed)
+            layers = [Layer(photo), Layer.adjust(Adjustment.gradient_map(ramp))]
+            save_layers("map.psd", layers, photo.size)
+            again = open_layers("map.psd")
+            made = merge_layers(layers, photo.size).to_array(u8)
+            same = bool((merge_layers(again.layers, photo.size).to_array(u8) == made).all())
+            print(mix.name, is_reversed, [int(value) for value in made[0, :, 0]], same)
+
+
+def of_colors() -> Raises[None, OSError | ValueError]:
+    """A colour counts as bright as Photoshop sees it, and a grey picture gets colours."""
+    ramp = Ramp.through([(0.0, "black"), (1.0, "white")], smoothness=0.0)
+    for color in ["red", "lime", "blue", "#336699"]:
+        layers = [
+            Layer(Image.new("RGB", (1, 1), color)), Layer.adjust(Adjustment.gradient_map(ramp)),
+        ]
+        print(color, merge_layers(layers, (1, 1)).getpixel((0, 0)))
+
+
+def through_files() -> Raises[None, OSError | ValueError]:
+    """The settings come back as whole numbers of Photoshop, and a grey file stays grey."""
+    photo = Image.new("L", (2, 1), "#606060")
+    change = Adjustment.brightness_curve(-0.2, 0.35)
+    save_layers("curve.psd", [Layer(photo), Layer.adjust(change)], photo.size)
+    again = open_layers("curve.psd")
+    print(again.mode, again.left_out)
+    match again.layers[1].adjustment:
+        case None:
+            print("lost")
+        case adjustment:
+            print(adjustment.kind.name, _rounded(adjustment))
+
+
+def refused() -> None:
+    """What is said of settings that are out of range."""
+    for brightness, contrast in [(1.5, 0.0), (0.0, -0.6), (0.0, 1.1)]:
+        try:
+            Adjustment.brightness_curve(brightness, contrast)
+        except ValueError as error:
+            print(error.message)
+
+
+def _rounded(adjustment: Adjustment) -> list[f64]:
+    """The settings, to four digits."""
+    return [round(setting, 4) for setting in adjustment.settings]
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    as_photoshop()
+    curves()
+    maps()
+    of_colors()
+    through_files()
+    refused()

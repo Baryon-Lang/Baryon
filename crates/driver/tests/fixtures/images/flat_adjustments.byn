@@ -2,7 +2,7 @@
 way with a table of bytes beside the long way for any stack. Both must give the same."""
 
 from images import Image
-from images.layers import Adjustment, Blend, Layer, merge_layers
+from images.layers import Adjustment, Blend, Layer, Ramp, merge_layers
 from images.selections import Selection
 from random import default_rng
 
@@ -44,6 +44,10 @@ def main() -> Raises[None, ValueError]:
                     layers[-1].mask = ellipse.feather(3.0)
                     layers.append(Layer(over.copy(), Blend.NORMAL, 0.9, at=(-5, 3)))
                     layers.append(Layer.adjust(Adjustment.brightness_contrast(0.1, 0.2)))
+                    layers.append(Layer.adjust(Adjustment.brightness_curve(0.3, -0.2), mode))
+                if run % 5 == 4:
+                    ramp = Ramp.through([(0.0, "navy"), (1.0, "gold")])
+                    layers.append(Layer.adjust(Adjustment.gradient_map(ramp), mode, opacity))
                 short = merge_layers(layers, (size, size)).to_array(u8)
                 # A hidden grey layer changes nothing, but such a stack takes the long way.
                 layers.append(Layer(Image.new("L", (1, 1)), visible=False))

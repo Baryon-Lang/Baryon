@@ -21,6 +21,8 @@ GIMP is run as a finished program, as [`../gimp/README.md`](../gimp/README.md) s
 | `artboard-duplicate.psd`, `shape-stroke-raster-mask-density.psd`, `mask-fill-canvas-edge-shadow-45.psd` | Files that Photoshop saved: two white artboards with a text on each, a stroke around a gradient that is partly clear, with an outline and a mask of half density, and a fill whose shadow falls into the picture from beyond its edge. From the same tests |
 | `dissolve.psd` | Three circles in the mode Dissolve at half opacity that Photoshop saved. From the same tests |
 | `gradient-overlay-smooth.psd` | Ten ramps of the method "Smooth" that Photoshop saved, of two to four stops. From the same tests |
+| `brightness.psd` | The same as `adjustments.psd` for Brightness/Contrast without "Use Legacy", at four settings |
+| `gradient-map-v3-perceptual.psd` | A gradient map over nothing that Photoshop saved. From the same tests |
 | `inner-effects.psd`, `contours.psd` | Letters with an inner shadow, an inner glow, a satin, a shadow, a glow, a bevel and an emboss, and a figure with a glow of many colours and contours, with the pictures that Photoshop made. Parts of `layer_effects.psd` and `layer_params.psd` of the same tests, without what makes the letters a text, written by `record_inner_effects.py` |
 | `outline-*.psd` | A shape whose outline has a group of curves left out, taken away or kept, and the picture that Photoshop made. Files of the same tests without the pixels of the shape, written by `record_outlines.py` |
 | `gimp-*.psd`, `gimp-extras.psb` | Files that GIMP saved, from files of [`../gimp_xcf`](../gimp_xcf/README.md) |
@@ -34,6 +36,7 @@ GIMP is run as a finished program, as [`../gimp/README.md`](../gimp/README.md) s
 | `placedLayer.psb` | A file that Photoshop saved, with one picture placed in it and two that stay in files of their own. From the same tests |
 | `smart.byn`, `smart.txt` | The program that saves, moves and damages the smart objects of it and of `artboard-duplicate.psd`, and what it prints |
 | `drawn.byn`, `drawn.txt` | The program that opens those, and what it prints |
+| `tones.byn`, `tones.txt` | The program that compares `brightness.psd` and uses gradient maps, and what it prints |
 | `adjust.byn`, `adjusted.txt` | The program that compares `adjustments.psd`, writes and edits adjustment layers, and what it prints |
 | `fill.byn`, `filled.txt` | The program that mixes and edits layers with a fill opacity in each mode, and what it prints |
 | `knockout.byn`, `knocked.txt` | The program that compares each knockout with plain layers, writes and edits them, and what it prints |
@@ -48,7 +51,7 @@ GIMP is run as a finished program, as [`../gimp/README.md`](../gimp/README.md) s
 | `record_inner_effects.py` | The script that writes `inner-effects.psd` and `contours.psd` |
 | `record_drawn.py` | The script that writes `drawn/*.psd` |
 | `record_texts.py` | The script that writes `texts.psd` |
-| `record_adjustments.py`, `before.byn` | The script that writes `adjustments.psd`, and the program that it asks for the colours below each adjustment |
+| `record_adjustments.py`, `before.byn` | The script that writes `adjustments.psd` and `brightness.psd`, and the program that it asks for the colours below each adjustment |
 
 ## Read off files that Photoshop saved
 
@@ -158,6 +161,8 @@ out. `images_adjusted.byn` and `images_adjustment_tables.byn` of the library hol
 | Exposure | 5, in the darkest colours |
 | Curves | 12, in 7 pixels where the curve is steepest |
 | Lightness | 4 |
+| Brightness and contrast without "Use Legacy" | 6, and 1.1 on average. The rule is our own, fitted to the four settings of `brightness.psd` and one of brightness alone in another file of the same tests, where 14 makes 219 of 204. A brightness b of 150 makes s x / (1 + (s⁴ - 1) x⁴)^¼ of x, with s = exp(0.88 (b / 150)^0.8), and a brightness below 0 undoes that. A contrast is a natural cubic spline that moves 0.17 and 0.83 apart by up to 0.09. The contrast comes first, but last when both are below 0. Other settings than these five lie between them, and were not measured |
+| Gradient map | Not measured: the only files have nothing below it. It takes the brightness that Threshold does, and the colours that the same gradient has over a layer. The noise of "Dither" is left out |
 | Hue and saturation | 21 for colours that are nearly grey and made much stronger, and 63 in a file with several bands. Half a step to 3 on average |
 | Threshold and posterize | 0, but for a whole step in the few pixels where what lies below is rounded another way. 8 bits have 256 steps, which Posterize shares out as v · n / 256, and Threshold rounds a brightness, a half down. 16 bits have 32768 steps and one more, shared out as v · n / 32768, and nothing below the level is white |
 | Three files with adjustments in groups inside groups | 18 |

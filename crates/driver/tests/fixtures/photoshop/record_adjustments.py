@@ -1,9 +1,9 @@
-"""Writes `adjustments.psd` from files that Photoshop saved, those of the tests of psd-tools. Needs
+"""Writes `adjustments.psd` and `brightness.psd` from files that Photoshop saved, those of the tests of psd-tools. Needs
 psd-tools 1.29 and NumPy, and is run with the compiler and the folder of those files:
 
     python3 record_adjustments.py target/release/baryon psd-tools/tests/psd_files/adjustments
 
-Each row of the picture is for one adjustment layer. The layer below has colours that the layers of
+Each row of a picture is for one adjustment layer. The layer below has colours that the layers of
 the file make before it, which `before.byn` works out. The adjustment has the block of settings that
 Photoshop wrote, byte for byte, with a mask for this row, and the flat picture has the colours that
 Photoshop made of them.
@@ -28,6 +28,7 @@ FILES = [  # the name of a file, and which of its adjustment layers
     ("huesaturation_lightness_rgb", 1), ("huesaturation_colorize_rgb", 0),
     ("blackandwhite_rgb", 0), ("blackandwhite_out_of_range_rgb", 0), ("blackandwhite_tint_rgb", 0),
 ]
+BRIGHTNESS = [("brightnesscontrast_rgb", place) for place in range(4)]  # without "Use Legacy"
 
 
 def mask_of(layer, width, height):
@@ -50,7 +51,7 @@ def mask_of(layer, width, height):
 
 
 def row_of(folder, colors, name, place):
-    """The block of the adjustment at `place` of a file, and colours before and after it."""
+    """The blocks of the adjustment at `place` of a file, and colours before and after it."""
     path = folder / f"{name}.psd"
     picture = PSDImage.open(path)
     width, height = picture.size
@@ -63,9 +64,12 @@ def row_of(folder, colors, name, place):
     data = path.read_bytes()
     for found in re.finditer(b"8BIM(....)", data, re.S):
         kind = found[1].decode("latin1")
+        size = struct.unpack(">I", data[found.end() : found.end() + 4])[0]
+        settings = (kind, data[found.end() + 4 : found.end() + 4 + size])
         if kind in KINDS:
-            size = struct.unpack(">I", data[found.end() : found.end() + 4])[0]
-            blocks.append((kind, data[found.end() + 4 : found.end() + 4 + size]))
+            blocks.append([settings])
+        elif kind == "CgEd":  # more about the block before it
+            blocks[-1].append(settings)
     alone = (masks[place] == 255) & (below[..., 3] == 255)
     for k, mask in enumerate(masks):
         if k != place:
@@ -101,17 +105,17 @@ def layer_of(name, box, channels, mask, blocks):
     return head + struct.pack(">I", len(extra)) + extra, samples
 
 
-def main():
-    """Writes the file into the folder of this script."""
+def record(files, target):
+    """Writes the file `target` into the folder of this script, with a row for each of `files`."""
     baryon, folder = sys.argv[1], Path(sys.argv[2])
     with tempfile.TemporaryDirectory() as place:
         program = Path(place) / "program"
         program.mkdir()
         here = Path(__file__).parent
         (program / "main.byn").write_bytes((here / "before.byn").read_bytes())
-        names = sorted({name for name, _ in FILES})
+        names = sorted({name for name, _ in files})
         subprocess.run([baryon, "run", program, "--", folder, place, *names], check=True)
-        rows = [row_of(folder, Path(place), *one) for one in FILES]
+        rows = [row_of(folder, Path(place), *one) for one in files]
     height = len(rows)
     before = np.stack([row[1] for row in rows])
     after = np.stack([row[2] for row in rows])
@@ -120,8 +124,8 @@ def main():
     layers = [layer_of("Colours", whole, planes, None, [])]
     for i, (settings, _, _) in enumerate(rows):
         channels = [(-1, b""), (0, b""), (1, b""), (2, b""), (-2, bytes([255]) * WIDTH)]
-        name = f"{FILES[i][0]} {FILES[i][1]}"
-        layers.append(layer_of(name, (0, 0, 0, 0), channels, (0, i, WIDTH, i + 1), [settings]))
+        name = f"{files[i][0]} {files[i][1]}"
+        layers.append(layer_of(name, (0, 0, 0, 0), channels, (0, i, WIDTH, i + 1), settings))
     info = struct.pack(">h", len(layers)) + b"".join(one[0] for one in layers)
     info += b"".join(one[1] for one in layers)
     info += bytes(-len(info) % 4)
@@ -129,7 +133,8 @@ def main():
     file = b"8BPS" + struct.pack(">H6xHIIHH", 1, 3, height, WIDTH, 8, 3) + bytes(8)
     file += struct.pack(">I", len(info)) + info + b"\0\0"
     file += b"".join(after[..., k].tobytes() for k in range(3))
-    Path(__file__).with_name("adjustments.psd").write_bytes(file)
+    Path(__file__).with_name(target).write_bytes(file)
 
 
-main()
+record(FILES, "adjustments.psd")
+record(BRIGHTNESS, "brightness.psd")

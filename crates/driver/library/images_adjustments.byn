@@ -8,9 +8,11 @@ functions of `images.filters` have GIMP's instead, and many of the same names: t
 and exposures come out a little different.
 """
 
-from images_adjustment_tables import curves_table, exposure_table, levels_table
+from images_adjustment_tables import brightness_table, curves_table, exposure_table, levels_table
 from images_checks import check_finite, check_share, check_signed
 from images_color_tables import rows_of
+from images_effects import Ramp, check_ramp
+from images_ramps import map_table
 
 Range = tuple[f64, f64, f64, f64, f64]  # the five numbers of `Adjustment.levels`
 Points = list[tuple[f64, f64]]  # those of `Adjustment.curves`
@@ -36,6 +38,8 @@ class AdjustmentKind(Enum):
     BLACK_AND_WHITE = 10
     SELECTIVE_COLOR = 11
     COLOR_LOOKUP = 12
+    BRIGHTNESS_CURVE = 13
+    GRADIENT_MAP = 14
 
 
 class HueBand(Struct, Copy):
@@ -163,7 +167,7 @@ class Adjustment(Struct):
     ) -> Raises[Adjustment, ValueError]:
         """Adds `brightness`, -1 to 1, to each number, and moves it away from `middle` with a
         `contrast` above 0, or towards it below 0, down to -1. It cuts off bright and dark parts,
-        as Photoshop does with "Use Legacy"; `levels` and `curves` keep them.
+        as Photoshop does with "Use Legacy"; `brightness_curve` keeps them.
 
         # Errors
 
@@ -173,6 +177,42 @@ class Adjustment(Struct):
         check_share("middle", middle)
         settings = [brightness, contrast, middle]
         return Adjustment(AdjustmentKind.BRIGHTNESS_CONTRAST, settings, _no_table())
+
+    def brightness_curve(
+        brightness: f64 = 0.0, contrast: f64 = 0.0
+    ) -> Raises[Adjustment, ValueError]:
+        """Brighter or darker by `brightness`, -1 to 1, along a curve that keeps black black and
+        white white, so that nothing is cut off. A `contrast` above 0, to 1, moves the dark and the
+        bright parts away from each other along a second curve, and one below 0, down to -0.5,
+        towards each other. This is the Brightness/Contrast of Photoshop, where a brightness of 1
+        is 150.
+
+        # Errors
+
+        `ValueError` when a setting is out of range."""
+        check_signed("brightness", brightness)
+        check_signed("contrast", contrast)
+        if contrast < -0.5:
+            raise ValueError("contrast must be from -0.5 to 1")
+        table = brightness_table(brightness, contrast)
+        return Adjustment(AdjustmentKind.BRIGHTNESS_CURVE, [brightness, contrast], table)
+
+    def gradient_map(ramp: Ramp) -> Raises[Adjustment, ValueError]:
+        """The colour of `ramp` that lies as far along it as a colour is bright: black becomes its
+        start and white its end. Of a ramp only its colours, `smoothness`, `mix` and `is_reversed`
+        count, as it runs over brightness and not over a layer.
+
+        The `settings` are the number of `mix`, 1 for a reversed one, the smoothness, and four for
+        each colour: its place, red, green and blue.
+
+        # Errors
+
+        `ValueError` when a place or a setting of `ramp` is out of range."""
+        check_ramp(ramp)
+        settings = [f64(ramp.mix.value), f64(int(ramp.is_reversed)), ramp.smoothness]
+        for place, color in ramp.colors:
+            settings.extend([place, color[0], color[1], color[2]])
+        return Adjustment(AdjustmentKind.GRADIENT_MAP, settings, map_table(ramp))
 
     def hue_saturation(
         hue: f64 = 0.0, saturation: f64 = 0.0, lightness: f64 = 0.0, *, bands: list[HueBand] = [],

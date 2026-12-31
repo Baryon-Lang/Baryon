@@ -31,7 +31,7 @@ def is_by_byte(layer: Layer) -> bool:
     match layer.adjustment:
         case Adjustment() as adjustment:
             kind = adjustment.kind
-            if kind == AdjustmentKind.COLOR_LOOKUP:
+            if kind == AdjustmentKind.COLOR_LOOKUP or kind == AdjustmentKind.GRADIENT_MAP:
                 return False
             has_table = adjustment._table.shape[0] > 0 or kind == AdjustmentKind.INVERT
             is_step = kind == AdjustmentKind.POSTERIZE or kind == AdjustmentKind.BRIGHTNESS_CONTRAST

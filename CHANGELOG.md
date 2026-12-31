@@ -68,6 +68,9 @@ each may carry new features as well as fixes.
   the time, and are the same (roadmap 4.8.243).
 
 ### Added
+- **Brightness/Contrast and Gradient Map of Photoshop files** open and are saved as adjustment
+  layers, with `Adjustment.brightness_curve` and `Adjustment.gradient_map` for programs. The first
+  keeps black and white, and comes within 6 of 255 of Photoshop (roadmap 4.8.265).
 - **The blend mode Dissolve**, `Blend.DISSOLVE`: each pixel of a layer covers or is left out, by a
   grain that lies still on the picture. `.xcf` files with it, which could not be opened, and `.psd`
   files, which lost it, are read and written with it

@@ -1019,6 +1019,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "psd_shapes",
     "psd_smart",
     "psd_texts",
+    "psd_tones",
     "psd_write",
     "qoi_read",
     "qoi_write",

@@ -9,11 +9,19 @@ Sources: Adobe's published "Photoshop File Formats Specification" for the settin
 come out was read off pictures that Photoshop saved, as `tests/fixtures/photoshop/README.md` of the
 driver says: a curve is the natural cubic spline through its points, an exposure works on the number
 to the power 2.2, and a gamma above 1 in Levels bends to a parabola in the darkest eighth, where the
-power alone would be too steep.
+power alone would be too steep. The curves of brightness and contrast are our own, fitted to such
+pictures, which are at four settings of both and one of brightness alone.
 """
+
+from math import exp
 
 STEPS: Final = 4080  # 16 for each step of 8 bits
 _TOE: Final = 30.0 / 255.0  # where the parabola ends
+
+_STRETCH: Final = 0.88  # how steep a brightness of 1 makes the dark end, as a natural logarithm
+_BEND: Final = 0.8  # the power that takes a smaller brightness to its share of `_STRETCH`
+_LOWER: Final = 0.17  # the lower point of a curve of contrast; the upper is as far below white
+_PULL: Final = 0.09  # how far a contrast of 1 moves both
 
 
 def looked_up(table: Array[f64, 2], channel: int, value: f64) -> f64:
@@ -76,6 +84,36 @@ def curves_table(settings: list[f64]) -> Array[f64, 2]:
             table[channel, i] = _curved(settings, 0, bends_of_all, own)
         at += 1 + 2 * int(settings[at])
     return table
+
+
+def brightness_table(brightness: f64, contrast: f64) -> Array[f64, 2]:
+    """The table for the settings of `Adjustment.brightness_curve`. The contrast comes first, but
+    after a brightness below 0 if it is below 0 too.
+
+    A brightness makes s x / (1 + (s⁴ - 1) x⁴) to the power 1/4 of x: s times as steep as x at
+    black, always rising, and undone by the same with 1/s. A contrast is a natural cubic spline
+    through two points between black and white."""
+    size = _STRETCH * abs(brightness) ** _BEND
+    steepness = exp(-size if brightness < 0.0 else size)
+    pull = _PULL * contrast
+    apart = [4.0, 0.0, 0.0, _LOWER, _LOWER - pull, 1.0 - _LOWER, 1.0 - _LOWER + pull, 1.0, 1.0]
+    bends = _bends(apart, 0)
+    is_last = brightness < 0.0 and contrast < 0.0
+    table = Array.zeros((3, STEPS + 1), f64)
+    for i in range(STEPS + 1):
+        value = f64(i) / f64(STEPS)
+        if is_last:
+            made = _curved(apart, 0, bends, _brightened(value, steepness))
+        else:
+            made = _brightened(_curved(apart, 0, bends, value), steepness)
+        for channel in range(3):
+            table[channel, i] = made
+    return table
+
+
+def _brightened(value: f64, steepness: f64) -> f64:
+    """What the curve of brightness that is so steep at black makes of `value`."""
+    return steepness * value / (1.0 + (steepness ** 4 - 1.0) * value ** 4) ** 0.25
 
 
 def _bends(settings: list[f64], at: int) -> list[f64]:

@@ -1,0 +1,128 @@
+"""Internal file of the image library (roadmap 4.8.23.3): the adjustment layers Gradient Map and
+Brightness/Contrast as Photoshop has it since CS3, in a `.psd` or `.psb` file. A program cannot
+import this file.
+
+A gradient map has the block `grdm`, whose layout is that of Adobe's published "Photoshop File
+Formats Specification". Files of today have a version 3 of it, which says after the two switches
+how the colours mix, in the four letters that a gradient over a layer has for it too. The new
+Brightness/Contrast leaves the block `brit` empty and has its settings in the list of names `CgEd`.
+"""
+
+from images_adjustments import Adjustment
+from images_colors import hsv_to_rgb
+from images_effects import Ramp, RampMix, RampShape, Rgb
+from psd_descriptors import descriptor, put_switch, put_tree, put_whole, value_of
+from psd_out import Out, begin, end, put, put_letters, put_wide_text
+from psd_parts import letters, number, wide_text
+
+BRIGHTEST: Final = 150.0  # what Photoshop calls a brightness of 1
+_PLACES: Final = 4096.0  # what stands for 1 in the places and the smoothness
+_WORD: Final = 65535.0  # and in the colours
+_HUES: Final = 1  # the number of colours given by hue, saturation and brightness; 0 is RGB
+
+
+def read_brightness(data: Array[u8, 1], at: int) -> Raises[Adjustment, OSError | ValueError]:
+    """The adjustment in the block `CgEd` that starts at `at`."""
+    nodes = descriptor(data, at + 4)
+    return Adjustment.brightness_curve(
+        value_of(nodes, 0, "Brgh") / BRIGHTEST, value_of(nodes, 0, "Cntr") / 100.0
+    )
+
+
+def put_brightness(out: InOut[Out], brightness: f64, contrast: f64) -> None:
+    """Writes the blocks of `Adjustment.brightness_curve`."""
+    put_letters(out, "8BIMbrit")
+    put(out, 8, 4)
+    put(out, 0, 8)
+    put_letters(out, "8BIMCgEd")
+    at = begin(out, 4)
+    put(out, 16, 4)
+    put_tree(out, "null", 7)
+    put_whole(out, "Vrsn", 1)
+    put_whole(out, "Brgh", int(round(BRIGHTEST * brightness)))
+    put_whole(out, "Cntr", int(round(100.0 * contrast)))
+    put_whole(out, "means", 127)
+    put_switch(out, "Lab ", False)
+    put_switch(out, "useLegacy", False)
+    put_switch(out, "Auto", False)
+    end(out, at, 4, 4)
+
+
+def read_map(data: Array[u8, 1], start: int) -> Raises[Adjustment | None, OSError | ValueError]:
+    """The gradient map in the block that starts at `start`, or `None` for one of noise or of
+    colours of inks. A middle that is not half way between two colours becomes a colour of its
+    own."""
+    version = number(data, start, 2)
+    at = start + 4
+    mix = RampMix.CLASSIC
+    if version == 3:
+        method = letters(data, at, 4)
+        mix = RampMix.PERCEPTUAL if method == "Perc" else mix
+        mix = RampMix.SMOOTH if method == "Smoo" else RampMix.LIGHT if method == "Lnr " else mix
+        at += 4
+    _, at = wide_text(data, at)
+    colors: list[tuple[f64, Rgb]] = []
+    count = number(data, at, 2)
+    at += 2
+    for i in range(count):
+        place = f64(number(data, at, 4)) / _PLACES
+        middle = f64(number(data, at + 4, 4)) / 100.0
+        kind = number(data, at + 8, 2)
+        first, second = f64(number(data, at + 10, 2)) / _WORD, f64(number(data, at + 12, 2)) / _WORD
+        third = f64(number(data, at + 14, 2)) / _WORD
+        if kind != 0 and kind != _HUES:
+            return None
+        own = hsv_to_rgb(360.0 * first, second, third) if kind == _HUES else (first, second, third)
+        if i > 0 and middle != 0.5 and place > colors[-1][0]:
+            before, last = colors[-1]
+            half = (0.5 * (last[0] + own[0]), 0.5 * (last[1] + own[1]), 0.5 * (last[2] + own[2]))
+            colors.append((before + middle * (place - before), half))
+        colors.append((place, own))
+        at += 20
+    at += 2 + 10 * number(data, at, 2)  # how solid it is, which does not count
+    smoothness = f64(number(data, at + 2, 2)) / _PLACES
+    if number(data, at + 6, 2) != 0:
+        return None
+    ramp = Ramp(
+        colors, [(0.0, 1.0)], 0.0, 1.0, (0.0, 0.0), smoothness, RampShape.LINEAR, mix,
+        number(data, start + 2, 1) != 0,
+    )
+    return Adjustment.gradient_map(ramp)
+
+
+def put_map(out: InOut[Out], given: list[f64]) -> None:
+    """Writes the block of `Adjustment.gradient_map` with the settings `given`."""
+    put_letters(out, "8BIMgrdm")
+    at = begin(out, 4)
+    mix = int(given[0])
+    put(out, 1 if mix == RampMix.CLASSIC.value else 3, 2)
+    put(out, int(given[1]), 1)
+    put(out, 0, 1)
+    if mix != RampMix.CLASSIC.value:
+        method = "Perc" if mix == RampMix.PERCEPTUAL.value else "Lnr "
+        put_letters(out, "Smoo" if mix == RampMix.SMOOTH.value else method)
+    put_wide_text(out, "Custom\0")
+    count = (len(given) - 3) // 4
+    put(out, count, 2)
+    for i in range(count):
+        put(out, int(round(_PLACES * given[3 + 4 * i])), 4)
+        put(out, 50, 4)
+        put(out, 0, 2)
+        for k in range(3):
+            put(out, int(round(_WORD * given[4 + 4 * i + k])), 2)
+        put(out, 0, 4)
+    put(out, 2, 2)
+    for place in [0, int(_PLACES)]:
+        put(out, place, 4)
+        put(out, 50, 4)
+        put(out, 100, 2)
+    put(out, 2, 2)
+    put(out, int(round(_PLACES * given[2])), 2)
+    put(out, 32, 2)
+    put(out, 0, 14)  # a gradient of stops, and what only one of noise needs: its seed and strength,
+    put(out, 3, 2)  # in which numbers it is, and from where to where these go
+    put(out, 0, 8)
+    for _ in range(4):
+        put(out, 32768, 2)
+    put(out, 0, 2)
+    end(out, at, 4, 4)
