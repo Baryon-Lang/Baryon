@@ -1,0 +1,35 @@
+error: `print` needs parentheses around what it prints
+ --> error_print.byn:2:11
+  |
+2 |     print "hi"
+  |           ^^^^ this is not inside the parentheses
+  = note: write `print("hi")`
+
+error: `print` needs parentheses around what it prints
+ --> error_print.byn:3:11
+  |
+3 |     print name, 2  # two
+  |           ^^^^ this is not inside the parentheses
+  = note: `print` is a function: `print("hi")`
+
+error: `print` needs parentheses around what it prints
+ --> error_print.byn:4:21
+  |
+4 |     if ready: print "go"
+  |                     ^^^^ this is not inside the parentheses
+  = note: write `print("go")`
+
+error: `print` needs parentheses around what it prints
+ --> error_print.byn:5:11
+  |
+5 |     print f(2),
+  |           ^ this is not inside the parentheses
+  = note: `print` is a function: `print("hi")`
+
+error: two statements on one line
+ --> error_print.byn:7:10
+  |
+7 |     name print
+  |          ^^^^^ a new statement starts here
+  = note: put each statement on its own line
+

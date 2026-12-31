@@ -1,0 +1,17 @@
+Module 0..59
+  FunctionDefinition @Body 0..58
+    Name @Name 4..8 "main"
+    Parameters @Parameters 8..10 "()"
+    If @Body 16..38
+      True @Condition 19..23 "True"
+      Assign @Body 33..38
+        Name @Target 33..34 "x"
+        Integer @Value 37..38 "1"
+    Assign @Body 40..45
+      Name @Target 40..41 "y"
+      Integer @Value 44..45 "2"
+    ExpressionStatement @Body 50..58
+      Call @Value 50..58
+        Name @Function 50..55 "print"
+        Arguments @Arguments 55..58
+          Integer 56..57 "1"

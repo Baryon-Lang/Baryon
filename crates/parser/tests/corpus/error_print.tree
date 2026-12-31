@@ -1,0 +1,39 @@
+Module 0..129
+  FunctionDefinition @Body 0..128
+    Name @Name 4..8 "main"
+    Parameters @Parameters 8..10 "()"
+    ExpressionStatement @Body 16..21
+      Name @Value 16..21 "print"
+    ExpressionStatement @Body 22..26
+      StringLiteral @Value 22..26 "\"hi\""
+    ExpressionStatement @Body 31..36
+      Name @Value 31..36 "print"
+    ExpressionStatement @Body 37..44
+      Tuple @Value 37..44
+        Name 37..41 "name"
+        Integer 43..44 "2"
+    If @Body 56..76
+      Name @Condition 59..64 "ready"
+      ExpressionStatement @Body 66..71
+        Name @Value 66..71 "print"
+      ExpressionStatement @Body 72..76
+        StringLiteral @Value 72..76 "\"go\""
+    ExpressionStatement @Body 81..86
+      Name @Value 81..86 "print"
+    ExpressionStatement @Body 87..92
+      Tuple @Value 87..92
+        Call 87..91
+          Name @Function 87..88 "f"
+          Arguments @Arguments 88..91
+            Integer 89..90 "2"
+    ExpressionStatement @Body 97..113
+      Tuple @Value 97..113
+        Call 97..110
+          Name @Function 97..102 "print"
+          Arguments @Arguments 102..110
+            StringLiteral 103..109 "\"fine\""
+        Integer 112..113 "3"
+    ExpressionStatement @Body 118..122
+      Name @Value 118..122 "name"
+    ExpressionStatement @Body 123..128
+      Name @Value 123..128 "print"

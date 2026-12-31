@@ -305,3 +305,45 @@ error: undefined name `__name__`
   = note: a program always starts at `main`, so nothing needs to ask: `if __name__ == "__main__": main()` is accepted as a file's last lines, in only that shape. Put other code in `main`, which ends with `sys.exit(status)` to give a status"#;
     assert_eq!(check_one(program), expected.trim_start());
 }
+
+/// A name that only lacks its import gets the line to add, and each of those lines is one that the
+/// compiler takes. `datetime.now()` is of the class, `@dataclass` has one error and not two.
+#[test]
+fn a_name_without_its_import_gets_the_line_to_write() {
+    let names = "\
+Counter, defaultdict, deque, Path, timedelta, reduce, accumulate, combinations, islice, pairwise, \
+permutations, zip_longest, BytesIO, StringIO, ErrorKind, default_rng, perf_counter, sleep, \
+bisect_left, bisect_right, heapify, heappop, heappush, dedent, stdev, quad, simpson, solve_ivp, \
+trapezoid, curve_fit, minimize, CubicSpline, EarthLocation, SkyCoord, Table, Time, \
+datetime.now(), glob(\"*\"), bisect([1])";
+    let found = check_one(&format!(
+        "@deprecated(\"use g\")\ndef f() -> None:\n    pass\n\n\ndef main():\n    print({names})\n"
+    ));
+    let imports: Vec<&str> = found
+        .lines()
+        .filter_map(|line| line.split_once("import it first, `")?.1.strip_suffix('`'))
+        .collect();
+    assert_eq!(imports.len(), 1 + names.split(", ").count(), "{found}");
+    assert!(imports.contains(&"from datetime import datetime"));
+    assert!(imports.contains(&"from warnings import deprecated"));
+    let program = format!("{}\n\n\ndef main():\n    print(1)\n", imports.join("\n"));
+    assert_eq!(check_one(&program), "");
+
+    let program = r"
+@dataclass
+class Star(Struct):
+    mass: f64
+
+
+def main():
+    print(Star(1.0))
+";
+    let expected = r"
+error: `@dataclass` is not needed
+ --> main.byn:1:1
+  |
+1 | @dataclass
+  | ^^^^^^^^^^
+  = note: a class with the base `Struct` is one already: `class Star(Struct):`";
+    assert_eq!(check_one(program), expected.trim_start());
+}

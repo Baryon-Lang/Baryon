@@ -2,7 +2,8 @@
 
 use crate::imports::Importer;
 use crate::items::{Binding, ModuleItems, imports};
-use crate::numpy_names::{import_note, numpy_note};
+use crate::missing_imports::import_note;
+use crate::numpy_names::numpy_note;
 use crate::python_names::built_in_note;
 use crate::scopes::{Scope, ScopeKind, Scopes, UNUSED};
 use database::{BUILTINS, Definition, File};
@@ -213,7 +214,12 @@ impl<'a> Walker<'a> {
 
     /// Resolves a class definition: decorators and bases outside, the body in a class scope.
     fn class(&mut self, node: NodeId) {
-        self.children(node, Role::Decorator);
+        let decorators: Vec<NodeId> = self.tree.children_with(node, Role::Decorator).collect();
+        for decorator in decorators {
+            if !self.is_dataclass(decorator) {
+                self.children(decorator, Role::Value);
+            }
+        }
         self.optional_target(node, Role::Name);
         let type_parameters = self.type_parameters(node);
         self.children(node, Role::Arguments);
@@ -225,6 +231,16 @@ impl<'a> Walker<'a> {
         if type_parameters {
             self.scopes.pop();
         }
+    }
+
+    /// Whether `decorator` is `@dataclass` or `@dataclass(...)`, which the syntax check refuses with
+    /// what to write, so that its name is not reported as undefined as well.
+    fn is_dataclass(&self, decorator: NodeId) -> bool {
+        let value = self.tree.child(decorator, Role::Value);
+        let named = value.map(|value| self.tree.child(value, Role::Function).unwrap_or(value));
+        named.is_some_and(|named| {
+            self.tree.kind(named) == SyntaxKind::Name && self.name(named) == "dataclass"
+        })
     }
 
     /// Enters a scope for the type parameters of a definition, if it has any, resolving their
@@ -394,7 +410,7 @@ impl<'a> Walker<'a> {
         } else {
             let mut undefined = Diagnostic::error(format!("undefined name `{name}`"))
                 .with_primary(self.tree.span(node), "not defined in this scope");
-            let known = built_in_note(name).or_else(|| import_note(name));
+            let known = built_in_note(name).or_else(|| import_note(name, member));
             if let Some(note) = numpy_note(name, member).or(known) {
                 undefined = undefined.with_note(note);
             }

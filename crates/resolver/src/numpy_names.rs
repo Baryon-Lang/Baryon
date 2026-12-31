@@ -1,5 +1,5 @@
-//! What to write for a `NumPy` name read through a prefix nothing imports, `np.isnan(a)`, and for
-//! a function or a module that only lacks its import (roadmap 1.14.46).
+//! What to write for a `NumPy` name read through a prefix nothing imports, `np.isnan(a)` (roadmap
+//! 1.14.46).
 //!
 //! A program copied from Python without its first lines fails at every `np.`, and "undefined name
 //! `np`" is true of each and helps with none. The note here is about the name after the dot. It
@@ -7,7 +7,6 @@
 //! take over once the program says `Array.`.
 
 use crate::python_names::SCIENTIFIC;
-use database::STANDARD_MODULES;
 
 /// The functions of `math` that have `NumPy`'s names, with the constants last.
 const MATH: [&str; 25] = [
@@ -53,8 +52,7 @@ const TYPES: [(&str, &str); 10] = [
 /// The note for `prefix.member` when `prefix` is `np` or `numpy` and nothing defines it; `None`
 /// for another prefix, and without a member.
 ///
-/// Cost: a few comparisons, and only when a name has already failed to resolve, as for
-/// [`import_note`].
+/// Cost: a few comparisons, and only when a name has already failed to resolve.
 pub(crate) fn numpy_note(prefix: &str, member: Option<&str>) -> Option<String> {
     let member = member.filter(|_| prefix == "np" || prefix == "numpy")?;
     if let Some(module) = module_of(member) {
@@ -91,19 +89,8 @@ pub(crate) fn numpy_note(prefix: &str, member: Option<&str>) -> Option<String> {
     })
 }
 
-/// The note for `name`, which nothing defines, when a standard module has it or is it.
-pub(crate) fn import_note(name: &str) -> Option<String> {
-    if let Some(module) = module_of(name).filter(|_| name != "e") {
-        return Some(format!(
-            "it is in `{module}`: import it first, `from {module} import {name}`"
-        ));
-    }
-    let module = STANDARD_MODULES.iter().find(|module| **module == name)?;
-    Some(format!("import it first: `import {module}`"))
-}
-
 /// The module that has `name`, `math` or `stats`.
-fn module_of(name: &str) -> Option<&'static str> {
+pub(crate) fn module_of(name: &str) -> Option<&'static str> {
     if MATH.contains(&name) {
         return Some("math");
     }
@@ -132,20 +119,5 @@ mod tests {
         );
         assert_eq!(numpy_note("np", None), None);
         assert_eq!(numpy_note("pd", Some("isnan")), None);
-    }
-
-    /// A name that is one letter long is a variable the program forgot, not a constant.
-    #[test]
-    fn a_name_that_lacks_its_import_is_told_apart_from_a_variable() {
-        assert_eq!(
-            import_note("sqrt").as_deref(),
-            Some("it is in `math`: import it first, `from math import sqrt`")
-        );
-        assert_eq!(
-            import_note("stats").as_deref(),
-            Some("import it first: `import stats`")
-        );
-        assert_eq!(import_note("e"), None);
-        assert_eq!(import_note("velocity"), None);
     }
 }

@@ -47,6 +47,7 @@ mod errors;
 mod expressions;
 mod lower;
 mod patterns;
+mod slips;
 mod statements;
 
 use diagnostics::Diagnostic;
@@ -97,10 +98,24 @@ impl Parsed {
 #[must_use]
 pub fn parse(file: FileId, text: &str) -> Parsed {
     let options = ParseOptions::from(Mode::Module).with_target_version(GRAMMAR);
-    let parsed = ruff_python_parser::parse_unchecked(text, options);
-    let mut diagnostics = match errors::rich_text(file, text) {
-        Some(rich_text) => vec![rich_text],
-        None => errors::diagnostics(file, parsed.errors(), parsed.unsupported_syntax_errors()),
+    let (parsed, mended, places) = slips::mend(text, &options);
+    // The text that the tree is of: `text`, but for a `<` in place of each `=` reported below.
+    let text = mended.as_deref().unwrap_or(text);
+    let mut diagnostics = if let Some(rich_text) = errors::rich_text(file, text) {
+        vec![rich_text]
+    } else {
+        let mut found = errors::diagnostics(
+            file,
+            text,
+            parsed.errors(),
+            parsed.unsupported_syntax_errors(),
+        );
+        found.extend(
+            places
+                .into_iter()
+                .filter_map(|place| slips::single_equals(file, place)),
+        );
+        found
     };
     diagnostics.sort_by_key(|diagnostic| diagnostic.primary().map(|label| label.span().start()));
     // Ruff always returns a module in module mode. Were a future version not to, the file gets

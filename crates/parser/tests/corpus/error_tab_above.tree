@@ -1,0 +1,22 @@
+Module 0..75
+  FunctionDefinition @Body 0..45
+    Name @Name 4..8 "main"
+    Parameters @Parameters 8..10 "()"
+    Assign @Body 13..18
+      Name @Target 13..14 "x"
+      Integer @Value 17..18 "1"
+    Assign @Body 23..28
+      Name @Target 23..24 "y"
+      Integer @Value 27..28 "2"
+    ExpressionStatement @Body 33..45
+      Call @Value 33..45
+        Name @Function 33..38 "print"
+        Arguments @Arguments 38..45
+          BinaryOperation + 39..44
+            Name @Left 39..40 "x"
+            Name @Right 43..44 "y"
+  FunctionDefinition @Body 48..75
+    Name @Name 52..57 "other"
+    Parameters @Parameters 57..59 "()"
+    Return @Body 65..74
+      Integer @Value 73..74 "1"

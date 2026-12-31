@@ -1,0 +1,7 @@
+def main():
+    print "hi"
+    print name, 2  # two
+    if ready: print "go"
+    print f(2),
+    print("fine"), 3
+    name print
