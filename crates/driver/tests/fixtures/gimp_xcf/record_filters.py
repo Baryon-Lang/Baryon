@@ -4,7 +4,8 @@ whose layers have filters, and what it shows of them, `filters-seen.xcf` and
 
     python3 record_filters.py /opt/gimp
 
-The tiles are packed again as DEFLATE streams, which GIMP reads as well, to keep the files small.
+The tiles are packed again as DEFLATE streams, which GIMP reads as well, where that makes a
+file smaller.
 """
 
 import os
@@ -34,7 +35,7 @@ def main():
             with open(f"{work}/{name}", "rb") as file:
                 data = file.read()
             with open(f"{record.HERE}/{name}", "wb") as file:
-                file.write(record.repacked(data, 2))
+                file.write(min(record.repacked(data, 2), data, key=len))
 
 
 if __name__ == "__main__":

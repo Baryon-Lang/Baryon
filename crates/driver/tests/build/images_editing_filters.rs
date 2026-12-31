@@ -1,5 +1,5 @@
 //! Filters that stay on a layer of an `Editor` (roadmap 4.8.12.6): through steps, moves, cuts,
-//! masks and groups.
+//! masks and groups, and through scaling and turning (roadmap 4.8.202).
 
 use super::images::printed;
 use std::io;
@@ -58,4 +58,42 @@ no filters to keep: `remove_filters` takes them away
 images do not match
 a group has no pixels of its own: choose one of its layers
 (0, 0, 0, 0)
+";
+
+/// Filters that a program asks to keep stay when the picture or a layer is scaled or turned, each
+/// with the part that it changes, and what they make of the new pixels is part of that step.
+#[test]
+fn an_editor_keeps_filters_through_other_sizes() -> io::Result<()> {
+    let found = printed(
+        "images-editing-fitted",
+        include_str!("../fixtures/images/editing_fitted.byn"),
+        &[],
+    )?;
+    assert_eq!(found, FITTED);
+    Ok(())
+}
+
+/// What `editing_fitted.byn` prints: after each step the size, the filters of both layers, the box
+/// of the part that the blur changes and whether each layer shows what its filters make.
+const FITTED: &str = "\
+begun (60, 40) Blur[4.0] in (0, 0, 30, 40) of (60, 40) True; Negative[] True; 4 steps
+scaled (30, 20) Blur[4.0] in (0, 0, 16, 20) of (30, 20) False; Negative[] False; 5 steps
+used again (30, 20) Blur[2.0] in (0, 0, 16, 20) of (30, 20) True; Negative[] True; 5 steps
+undo (60, 40) Blur[4.0] in (0, 0, 30, 40) of (60, 40) True; Negative[] True; 5 steps
+True
+redo (30, 20) Blur[2.0] in (0, 0, 16, 20) of (30, 20) True; Negative[] True; 5 steps
+mirrored (30, 20) Blur[2.0] in (14, 0, 30, 20) of (30, 20) True; Negative[] True; 6 steps
+turned (20, 30) Blur[2.0] in (0, 0, 20, 16) of (20, 30) True; Negative[] True; 7 steps
+straightened (13, 20) Blur[2.0] in (0, 0, 13, 13) of (13, 20) True; Negative[] True; 8 steps
+three undone (30, 20) Blur[2.0] in (0, 0, 16, 20) of (30, 20) True; Negative[] True; 8 steps
+a layer (30, 20) Blur[0.5] in (0, 0, 5, 20) of (30, 20) True; Negative[] True; 6 steps
+moved (30, 20) Blur[0.5] in (3, 2, 8, 20) of (30, 20) False; Negative[] True; 7 steps
+both undone (30, 20) Blur[2.0] in (0, 0, 16, 20) of (30, 20) True; Negative[] True; 7 steps
+another layer (30, 20) Blur[2.0] in (0, 0, 8, 20) of (30, 20) False; Negative[] True; 7 steps
+not kept (30, 20) True; Negative[] True; 6 steps
+only a part (30, 20) True; Negative[] True; 6 steps
+pixels (60, 40) True; True; 6 steps
+images and selection do not match
+a group (40, 40) Blur[1.0] True; Negative[] True; 7 steps
+undone (40, 40) Blur[2.0] True; Negative[] True; 7 steps
 ";

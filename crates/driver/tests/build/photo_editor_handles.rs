@@ -149,10 +149,11 @@ def main() -> Raises[None, RuntimeError | ValueError]:
     editor.fill("#00000000")
     print("empty", Handles.around(editor) is None)
 "##;
-    let directory = package(
-        "photo-small-handles",
-        &[("main.byn", main), EDITOR[5], EDITOR[8]],
-    )?;
+    // The handles use the filters of the layer again, so they need nearly all of the example.
+    let mut files = EDITOR.to_vec();
+    files.retain(|(name, _)| *name != "main.byn");
+    files.push(("main.byn", main));
+    let directory = package("photo-small-handles", &files)?;
     let (built, program) = baryon_build(&directory)?;
     assert!(built.status.success(), "{}", stderr(&built));
     let output = Command::new(program).output()?;

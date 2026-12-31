@@ -39,7 +39,7 @@ takes some back. A program that changes pictures one way, without going back, ne
 | [`copied()`, `cut()`, `paste(cutout, name)`](#cut-copy-and-paste) | Take what is selected of a layer, as a `Cutout`, and put it on a layer of its own, here or in another editor |
 | [`add_mask(shows=None)`, `edit_mask(on)`, `remove_mask(apply)`, `mask()`](#masks) | Hide a part of a layer without losing it, and paint what is hidden |
 | [`move_layer(by)`](#moving-a-layer) | Pull what is on the chosen layer right and down |
-| [`transform_layer(transform, same_step=False)`](#scaling-and-turning-a-layer) | Scale, turn, slant or mirror the chosen layer, or what is selected of it |
+| [`transform_layer(transform, same_step=False, keep_filters=False)`](#scaling-and-turning-a-layer) | Scale, turn, slant or mirror the chosen layer, or what is selected of it |
 | [`put_guides(guides)`](#guides), [`put_paths(paths)`](#paths) | Lines to put things in line by, and curves to select or paint along |
 | [`put_channel(name, selection)`, `remove_channel(name)`](#kept-selections) | Keep a selection with the picture, and drop it |
 | [`look()`, `change_look(look)`, `settle()`](#layers) | How the chosen layer shows: a `Look` of opacity, blend mode and whether it shows at all, and for a [group](#groups) whether it passes through |
@@ -362,19 +362,63 @@ def main() -> Raises[None, ValueError]:
 | `name` | Which filter it is, a word of your choice |
 | `settings` | Its numbers, a `list[f64]` in an order of your choice |
 | `visible` | Whether you use it, or pass over it for now |
+| `mask` | How much of each pixel it changes, a [`Selection`](image-selections.md) as large as the picture, or `None` for all of it |
 
 `change_filters(filters, image, same_step=True)` takes the place of the call before it in the same
-step, as while a person pulls a slider. A selection does not hold it back. To keep a filter to what
-is selected, mix the two yourself: `selection.apply(editor.unfiltered(), made)`. Each call gives the
-part of the picture that changed.
+step, as while a person pulls a slider. Each call gives the part of the picture that changed. A
+selection does not hold it back: a filter that is to change a part alone has that part as its
+`mask`, such as `LayerFilter("Blur", [4.0], mask=editor.selection())`. Mix the two with
+`filter.masked(before, made)`, which gives what the filter made where its mask says, and the picture
+before it elsewhere. The mask goes with the layer when that is moved, cut, scaled or turned.
 
 The filters stay through `move_layer`, `crop`, `convert`, `copy_layer`, a mask, and changes of how
-the layer shows. Anything else that changes its pixels, such as a stroke, `replace`,
-`transform_layer` or `resize`, makes what the filters made the layer's own pixels, and `filters()`
-is empty then; `undo` brings them back. `replace(pixels())` does only that. GIMP lets you paint
+the layer shows, and with `keep_filters=True` through `resize`, `transpose`, `rotate` and
+`transform_layer`. Anything else that changes its pixels, such as a stroke or `replace`, makes what
+the filters made the layer's own pixels, and `filters()` is empty then; `undo` brings them back. `replace(pixels())` does only that. GIMP lets you paint
 below the filters; here you take them away first and put them back after it.
 
-A layer with filters takes twice the memory, 192 MB for 24 million pixels. On 4 cores
+With `keep_filters=True` the editor scales or turns the pixels before the filters, the masks, and
+what the filters made, which it shows. That is not what they would make of the new pixels: a blur of
+4 pixels was scaled along, and is one of 2 in a picture half as wide. So use them again, with the
+numbers that you want, on each layer that has some. `same_step=True` makes it one step with the
+change:
+
+```python
+from images import Image
+from images.editing import Editor, LayerFilter
+from images.filters import gaussian_blur
+from images.selections import Selection
+
+
+def blurred(editor: InOut[Editor], blur: LayerFilter, goes_on: bool) -> Raises[None, ValueError]:
+    """Puts `blur` alone on the chosen layer, as a part of the step before if it `goes_on`."""
+    before = editor.unfiltered()
+    made = blur.masked(before, gaussian_blur(before, blur.settings[0]))
+    editor.change_filters([blur.copy()], made, same_step=goes_on)
+
+
+def main() -> Raises[None, ValueError]:
+    editor = Editor.from_image(Image.new("RGB", (640, 480), "#ffffff"))
+    editor.choose(0)
+    left = Selection.rectangle(editor.size, (0, 0, 320, 480))
+    blurred(editor, LayerFilter("Blur", [4.0], mask=left), False)
+
+    editor.resize((320, 240), keep_filters=True)
+    blur = editor.filters()[0].copy()
+    blur.settings[0] *= 0.5
+    blurred(editor, blur, True)
+    print(editor.filters()[0].settings, len(editor.steps()))
+    editor.undo()
+    print(editor.size, editor.filters()[0].settings)
+```
+
+```text
+[2.0] 2
+(640, 480) [4.0]
+```
+
+A mask takes 4 bytes for each pixel of the picture. A layer with filters takes twice the memory,
+192 MB for 24 million pixels. On 4 cores
 `change_filters` takes about 0.17 seconds for so many, beside the time of the filters. A text
 becomes pixels under a filter. `save` keeps filters with GIMP's names in an `.xcf` file, for GIMP 3
 and for [`images.gimp_filters`](image-gimp-filters.md#saving-a-file), which runs them. With any

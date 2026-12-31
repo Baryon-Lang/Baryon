@@ -57,12 +57,10 @@ line 99.0 100.0 -44.71
 #[test]
 fn the_example_photo_editor_reckons_sizes() -> io::Result<()> {
     let main = include_str!("../fixtures/images/editor_sizing.byn");
-    let mut files = vec![("main.byn", main)];
-    files.extend(
-        EDITOR
-            .iter()
-            .filter(|(name, _)| ["sizing.byn", "printing.byn", "straighten.byn"].contains(name)),
-    );
+    // A new size uses the filters of the layers again, so it needs nearly all of the example.
+    let mut files = EDITOR.to_vec();
+    files.retain(|(name, _)| *name != "main.byn");
+    files.push(("main.byn", main));
     let directory = package("photo-sizing", &files)?;
     let (built, program) = baryon_build(&directory)?;
     assert!(built.status.success(), "{}", stderr(&built));
