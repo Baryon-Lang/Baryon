@@ -74,9 +74,13 @@ def _is_empty[T: Number](
     samples: Array[T, 3], row: int, start: int, end: int, first: int
 ) -> bool:
     """Whether the pixels of `row` from the column `start` to `end` are 0 in each channel from
-    `first` on."""
-    for column in range(start, end):
-        for channel in range(first, samples.shape[2]):
-            if samples[row, column, channel] != T(0):
-                return False
+    `first` on. One channel after the other, and without a way out in the middle of one, a
+    processor looks at many samples at once."""
+    for channel in range(first, samples.shape[2]):
+        found = False
+        with unsafe:  # `row`, `start` and `end` lie within `samples`
+            for column in range(start, end):
+                found |= samples.unchecked[row, column, channel] != T(0)
+        if found:
+            return False
     return True

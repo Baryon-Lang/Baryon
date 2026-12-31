@@ -67,10 +67,11 @@ its others, their settings, and what they do on the picture, until Keep or Drop,
 Escape press too. A filter stays on its layer unless Can be changed later is off: Filters, in the
 Layer menu, opens those of the layer again, to change their settings and their order, hide them or
 take them away. They stay on what was selected, and when the picture or the layer gets another size,
-by `fitting.byn`. The brushes, Fill, Gradient, Clear and Cut change what lies below them: while a
-brush paints, the layer shows without its filters, and when the button comes up they work again.
-Merge filters makes what they did the layer's own pixels. Those that GIMP 3 kept in an `.xcf` file
-are there too, by GIMP's names for their settings. The Adjust menu lays such settings on a layer of
+by `fitting.byn`. The brushes, Fill, Gradient, Clear and Cut change what lies below them: `live.byn`
+shows a small part of the filters' work around the brush while it paints, and when the button comes
+up they work on the picture again. A filter that needs all of the picture is off until then. Merge
+filters makes what they did the layer's own pixels. Those that GIMP 3 kept in an `.xcf` file are
+there too, by GIMP's names for their settings. The Adjust menu lays such settings on a layer of
 their own, which changes the colours of all below it and no pixel: Settings, in the Layer menu,
 opens them again. Effects, there too, gives a layer a shadow, a glow, an outline or one colour, and
 Scale and turn has handles to pull in the picture, and Cage corners that a person sets around a part
@@ -114,6 +115,7 @@ from filters import groups
 from handles import Handles
 from images.editing import Editor
 from images.transforms import Transform
+from live import Live
 from lining import Lining, show_small, show_whole
 from listing import WIDTH, Listing, list_steps, named
 from pictures import (
@@ -161,6 +163,7 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
     # What a person tries.
     trial: Trial | Handles | Cage | Adjusting | Effects | Staying | None = None
     stand_in: StandIn | None = None  # shows while a large picture waits for a filter or a pull
+    live = Live.off()  # while a brush paints below filters
     is_behind = False  # whether the picture does not show the filter's settings yet
     is_held = False  # whether the left button is down
     export = Export.first()
@@ -235,6 +238,9 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
                 last = began
                 tip = last
                 pulling = Pulling.first()
+                live.is_on = False
+                if tool in brushes and refusal(editor) == "":
+                    stand_in = live.begin(editor, view)
                 if tool in brushes and refusal(editor) != "":
                     said = refusal(editor)
                     last = None
@@ -645,6 +651,14 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
                 pulling.follow(stand_in, listing.waiting)
                 show_small(ui, stand_in, editor, view, start, lining, small_squares, split)
             continue
+        if live.is_on and last is not None and stand_in is not None:
+            move_view(ui, editor, view)
+            if stand_in.fits(view):
+                live.follow(stand_in, editor, changed)
+                stand_in.draw(view.lines)
+                show_small(ui, stand_in, editor, view, start, lining, small_squares, split)
+                continue
+        live.is_on = False
         everything = everything or stand_in is not None
         stand_in = None
         show_whole(ui, editor, view, changed, everything, start, lining, squares, split)
