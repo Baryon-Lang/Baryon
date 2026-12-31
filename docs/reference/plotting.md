@@ -290,8 +290,8 @@ rows split the range from `vmin` to `vmax` into `n` equal parts. For whole numbe
 An array of three axes is a picture: `X[i, j]` holds a pixel's red, green and blue, and its opacity
 if there is a fourth number. An `Array[u8, 3]` runs from 0 to 255, and an `Array[f64, 3]` from 0 to
 1, where a number outside is taken as the nearest end and a pixel with a NaN is clear. `cmap`,
-`vmin` and `norm` have no meaning here and are not arguments of this form, where matplotlib passes over
-them:
+`vmin` and `norm` have no meaning here and are not arguments of this form, where matplotlib passes
+over them:
 
 ```python
 import byplot as plt
