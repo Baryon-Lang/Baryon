@@ -97,6 +97,16 @@ def _read(
     elif kind == "long":
         value = _number(data, walk, 4)
         walk.nodes[me].value = f64(value - (1 << 32) if value >= 1 << 31 else value)
+    elif kind == "comp":
+        # A whole number of eight bytes. Halves, for `number` takes eight only as a length.
+        high = _number(data, walk, 4)
+        low = _number(data, walk, 4)
+        high -= 1 << 32 if high >= 1 << 31 else 0
+        walk.nodes[me].value = f64(high) * 4294967296.0 + f64(low)
+    elif kind == "type" or kind == "GlbC":
+        walk.at = wide_text(data, walk.at)[1]
+        name = _key(data, walk)
+        walk.nodes[me].text = name.copy()
     elif kind == "bool":
         switch = _number(data, walk, 1)
         walk.nodes[me].value = f64(switch)
