@@ -425,7 +425,17 @@ def few_numbers(keys: Array[i64, 1], floats: bool) -> Array[i64, 1]:
 
 def group_numbers(keys: Array[i64, 1], floats: bool) -> Array[i64, 1]:
     """`few_numbers` for groups that are reduced without a sort of the rows once their keys are
-    close: it numbers up to about a quarter as many different keys as rows, or 100,000."""
+    close: it numbers up to about a quarter as many different keys as rows, or 100,000. Such a
+    reduction has a place for each number, so close keys of which few are there get numbers
+    without gaps where all the places would not fit in the processor's cache."""
+    low, width = key_range(keys)
+    if width > 65536 and width <= len(keys) + 1024 and not _too_many(keys, width // 4):
+        return _without_gaps(keys, low, width)
+    return sorted_group_numbers(keys, floats)
+
+
+def sorted_group_numbers(keys: Array[i64, 1], floats: bool) -> Array[i64, 1]:
+    """`group_numbers` for reductions that sort the rows by them: gaps cost those nothing."""
     return _closer(keys, floats, True, _few_unsorted(len(keys)))
 
 
@@ -437,6 +447,29 @@ def _in_order(keys: Array[i64, 1]) -> bool:
         if keys[row] < keys[row - 1]:
             return False
     return True
+
+
+def _without_gaps(keys: Array[i64, 1], low: int, width: int) -> Array[i64, 1]:
+    """A number for each row from 0 up without a gap, in the order of `keys`, which lie in the
+    `width` whole numbers from `low` up. Cost: two passes over the rows and one over those numbers,
+    with an array of `width` integers."""
+    ranks = Array.zeros(width, dtype=i64)
+    for key in keys:
+        ranks[key - low] = 1
+    rank = 0
+    for at in range(width):
+        there = ranks[at]
+        ranks[at] = rank
+        rank += there
+    rows = len(keys)
+    result = Array.zeros(rows, dtype=i64)
+    if rows < SHORT:
+        for row in range(rows):
+            result[row] = ranks[keys[row] - low]
+        return result
+    for row in prange(rows):
+        result[row] = ranks[keys[row] - low]
+    return result
 
 
 def _closer(keys: Array[i64, 1], floats: bool, few: bool, most: int) -> Array[i64, 1]:
@@ -464,21 +497,7 @@ def _closer(keys: Array[i64, 1], floats: bool, few: bool, most: int) -> Array[i6
     if few and many:
         return keys.copy()
     if width <= 4 * rows + 1024:
-        ranks = Array.zeros(width, dtype=i64)
-        for key in keys:
-            ranks[key - low] = 1
-        rank = 0
-        for at in range(width):
-            there = ranks[at]
-            ranks[at] = rank
-            rank += there
-        if rows < SHORT:
-            for row in range(rows):
-                result[row] = ranks[keys[row] - low]
-            return result
-        for row in prange(rows):
-            result[row] = ranks[keys[row] - low]
-        return result
+        return _without_gaps(keys, low, width)
     ids, firsts = _numbered(keys, 0 if many else _most_held(most, rows), True)
     if len(ids) == 0:
         if few:

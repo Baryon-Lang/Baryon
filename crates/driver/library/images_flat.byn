@@ -22,7 +22,7 @@ from images_flat_adjusted import adjust_row, is_by_byte, runs_of
 from images_flat_light import light_row, lights_for
 from images_groups import Task, tasks_of
 from images_knockout import Knockout
-from images_layered import Layer, composite_of, opacity_of
+from images_layered import Layer, composite_of, is_masked, opacity_of
 from images_tables import Tables, byte_tables, load_byte, store_byte, to_byte
 
 # From how many pixels that can use them on the 65,536 answers for a layer are worked out first.
@@ -108,13 +108,13 @@ def flatten(
             y = row - layers[k].at[1]
             if 0 <= y < layers[k].image.height:
                 match layers[k].mask:
-                    case Selection() as mask:
+                    case Selection() as mask if not layers[k].mask_is_off:
                         _lay_row(
                             held, light, is_mixed, layers[k].image._bytes, mask._mask, y,
                             left - layers[k].at[0], mode, opacity, composite, tables,
                             alphas, numbers, answers[k],
                         )
-                    case None:
+                    case _:
                         _lay_row(
                             held, light, is_mixed, layers[k].image._bytes, unmasked, y,
                             left - layers[k].at[0], mode, opacity, composite, tables,
@@ -197,7 +197,7 @@ def _uses_of_answers(
                 alpha = layers[k].image._bytes[y, x, 3] if has_alpha else u8(255)
                 if alpha == 0:
                     continue
-                is_whole = layers[k].mask is None and opacity_of(layers[k], task.is_lowest) == 1.0
+                is_whole = not is_masked(layers[k]) and opacity_of(layers[k], task.is_lowest) == 1.0
                 is_normal = task.is_lowest or layers[k].mode == Blend.NORMAL
                 if is_whole and (is_clear or (is_normal and alpha == 255)):
                     is_mixed = False

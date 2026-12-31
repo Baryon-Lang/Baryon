@@ -151,7 +151,7 @@ fn the_pages_programs_build_and_the_photo_editor_saves() -> io::Result<()> {
             }
         }
     }
-    assert_eq!(built.len(), 3);
+    assert_eq!(built.len(), 4);
     let Some((directory, editor)) = built.pop() else {
         return Ok(());
     };
@@ -368,7 +368,8 @@ fn a_list_and_a_large_picture_follow_the_mouse() -> io::Result<()> {
     Ok(())
 }
 
-/// Asks for a file twice, starting in folders named in two ways, and prints the paths; then what
+/// Asks for a file twice, starting in folders named in two ways, and twice where to save one, and
+/// prints the paths; then what
 /// a view and a list make of numbers that no mouse on this screen gives.
 const ASKED: &str = r#"
 import gui
@@ -378,6 +379,9 @@ def main() -> Raises[None, gui.WindowError | ValueError]:
     ui = gui.open("Asked", 420, 320)
     for folder in ["sub/inner", "sub/../sub"]:
         path = gui.open_file(ui, folder=folder)
+        print("none" if path is None else path, flush=True)
+    for name in ["holiday.txt", "holiday"]:
+        path = gui.save_file(ui, name=name, folder="sub")
         print("none" if path is None else path, flush=True)
     view = gui.view()
     view.zoom = 1.0
@@ -389,8 +393,9 @@ def main() -> Raises[None, gui.WindowError | ValueError]:
     print(ui.list_box("Rows", ["a", "b"], -7), ui.list_box("Rows", ["a", "b"], 7))
 "#;
 
-/// Up leaves a folder given by a part of its path; a step that touches life size stops there and a
-/// small one leaves it; and a list has no row below the first or after the last.
+/// Up leaves a folder given by a part of its path; a new name takes the place of the old one, but
+/// for its ending; a step that touches life size stops there and a small one leaves it; and a list
+/// has no row below the first or after the last.
 #[test]
 fn a_dialog_goes_up_from_a_folder_named_in_part() -> io::Result<()> {
     let (directory, program) = build("gui-asked", ASKED)?;
@@ -414,12 +419,19 @@ fn a_dialog_goes_up_from_a_folder_named_in_part() -> io::Result<()> {
     screen.act("key Return")?;
     screen.act("key shift+Tab key shift+Tab key space key Tab key Tab type top.txt")?;
     screen.act("key Return")?;
+    // What is typed takes the place of the name, but for its ending.
+    screen.act("type night")?;
+    screen.act("key Return")?;
+    screen.act("type day")?;
+    screen.act("key Return")?;
     let output = running.wait_with_output()?;
     assert!(output.status.success(), "{}", stderr(&output));
     let path = whole.join("top.txt");
     let expected = format!(
-        "{0}\n{0}\n1.0200\n1.0404\n1.0000\n0.9900\n-1 1\n",
-        path.display()
+        "{0}\n{0}\n{1}\n{2}\n1.0200\n1.0404\n1.0000\n0.9900\n-1 1\n",
+        path.display(),
+        whole.join("sub/night.txt").display(),
+        whole.join("sub/day").display()
     );
     assert_eq!(String::from_utf8_lossy(&output.stdout), expected);
     Ok(())

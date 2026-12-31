@@ -22,8 +22,9 @@ takes some back. A program that changes pictures one way, without going back, ne
 | [`fill(color, area=None)`](#a-first-edit) | One colour over the layer, or over [an area of it](#a-part-of-the-picture) |
 | [`replace(image, same_step=False)`](#filters) | Another picture in place of the layer's: how a filter becomes a step, or takes the place of the last try |
 | [`change_filters(filters, image, same_step=False)`, `filters()`, `unfiltered()`, `remove_filters()`](#filters-that-stay) | Filters that can be changed or taken away later |
+| [`lift_filters()`, `is_lifted`](#painting-below-filters) | Strokes and fills on what the filters of a layer work on |
 | [`select(selection)`, `selection()`](#a-part-of-the-picture) | Keep changes to a [selection](image-selections.md), or to everything again with `None` |
-| [`crop(box)`, `resize(size)`, `transpose(method)`](#the-whole-picture) | Cut, scale, turn or mirror every layer |
+| [`crop(box, rim="#00000000")`, `resize(size)`, `transpose(method)`](#the-whole-picture) | Cut, scale, turn or mirror every layer |
 | [`rotate(angle, crop=True)`](#straightening) | Turn every layer by any angle |
 | [`convert(mode)`](#more-than-8-bits-for-a-colour) | More bits for a colour in every layer, or fewer |
 | [`undo()`, `redo()`, `can_undo`, `can_redo`](#steps) | Take the last step back, and make it again |
@@ -32,14 +33,14 @@ takes some back. A program that changes pictures one way, without going back, ne
 | [`choose(layer)`, `add_layer(name, image, at)`, `copy_layer(name)`, `remove_layer()`, `raise_layer()`, `lower_layer()`, `merge_down()`, `flatten()`](#layers) | Which layer the rest changes, and the list of layers |
 | [`thumbnail(layer, size, mask=False)`, `rename_layer(name)`, `put_layer(at, depth)`](#a-list-of-layers-in-a-window) | A small picture of a layer or its mask, another name, and another place in the list |
 | [`add_group(name)`, `remove_group()`, `merge_group()`](#groups) | Layers that show, move and turn as one |
-| [`picture()`](#files) | What all layers make, with what is clear |
+| [`picture()`, `alpha(box=None)`](#files) | What all layers make, with what is clear, and where that is |
 | [`add_adjustment(adjustment, name)`, `change_adjustment(adjustment, *, same_step=False)`](#adjustment-layers) | A layer that changes the colours of those below it, and other settings for it |
 | [`change_effects(effects)`](#layer-effects) | The shadow, stroke, glow or colours that follow the shape of a layer or a group |
-| [`add_text(text)`, `text()`, `change_text(text)`](#texts) | Write on a layer of its own, and change the words, size, colour or font later |
+| [`add_text(text)`, `text()`, `change_text(text)`, `written(text)`](#texts) | Write on a layer of its own, and change the words, size, colour or font later |
 | [`copied()`, `cut()`, `paste(cutout, name)`](#cut-copy-and-paste) | Take what is selected of a layer, as a `Cutout`, and put it on a layer of its own, here or in another editor |
-| [`add_mask()`, `edit_mask(on)`, `remove_mask(apply)`, `mask()`](#masks) | Hide a part of a layer without losing it, and paint what is hidden |
+| [`add_mask(shows=None)`, `edit_mask(on)`, `remove_mask(apply)`, `mask()`](#masks) | Hide a part of a layer without losing it, and paint what is hidden |
 | [`move_layer(by)`](#moving-a-layer) | Pull what is on the chosen layer right and down |
-| [`transform_layer(transform, same_step=False)`](#scaling-and-turning-a-layer) | Scale, turn, slant or mirror the chosen layer, or what is selected of it |
+| [`transform_layer(transform, same_step=False, keep_filters=False)`](#scaling-and-turning-a-layer) | Scale, turn, slant or mirror the chosen layer, or what is selected of it |
 | [`put_guides(guides)`](#guides), [`put_paths(paths)`](#paths) | Lines to put things in line by, and curves to select or paint along |
 | [`put_channel(name, selection)`, `remove_channel(name)`](#kept-selections) | Keep a selection with the picture, and drop it |
 | [`look()`, `change_look(look)`, `settle()`](#layers) | How the chosen layer shows: a `Look` of opacity, blend mode and whether it shows at all, and for a [group](#groups) whether it passes through |
@@ -57,6 +58,7 @@ These fields are there to read. Change them only through the methods, or the cha
 | `guides`, `paths`, `channels` | Its [guides](#guides), and its [paths](#paths) and [kept selections](#kept-selections) by their names |
 | `profile` | What the samples [mean as colours](#colours), or `None` for sRGB |
 | `exif` | The [notes of its camera](image-exif.md), or `None` |
+| `dpi` | [How many pixels are an inch in print](image-printing.md), across and down, or `None`. It can be set |
 | `caption` | [What is written about it](image-captions.md): title, author, copyright and more, whose fields can be changed |
 | `is_simplified` | Whether what was opened held [more than the editor keeps](#files) |
 
@@ -361,23 +363,115 @@ def main() -> Raises[None, ValueError]:
 | `name` | Which filter it is, a word of your choice |
 | `settings` | Its numbers, a `list[f64]` in an order of your choice |
 | `visible` | Whether you use it, or pass over it for now |
+| `mask` | How much of each pixel it changes, a [`Selection`](image-selections.md) as large as the picture, or `None` for all of it |
 
 `change_filters(filters, image, same_step=True)` takes the place of the call before it in the same
-step, as while a person pulls a slider. A selection does not hold it back. To keep a filter to what
-is selected, mix the two yourself: `selection.apply(editor.unfiltered(), made)`. Each call gives the
-part of the picture that changed.
+step, as while a person pulls a slider. Each call gives the part of the picture that changed. A
+selection does not hold it back: a filter that is to change a part alone has that part as its
+`mask`, such as `LayerFilter("Blur", [4.0], mask=editor.selection())`. Mix the two with
+`filter.masked(before, made)`, which gives what the filter made where its mask says, and the picture
+before it elsewhere. The mask goes with the layer when that is moved, cut, scaled or turned.
 
-The filters stay through `move_layer`, `crop`, `convert`, `copy_layer`, a mask, and changes of how
-the layer shows. Anything else that changes its pixels, such as a stroke, `replace`,
-`transform_layer` or `resize`, makes what the filters made the layer's own pixels, and `filters()`
-is empty then; `undo` brings them back. `replace(pixels())` does only that. GIMP lets you paint
-below the filters; here you take them away first and put them back after it.
+The filters stay through `change_text`, `move_layer`, `crop`, `convert`, `copy_layer`, a mask, and
+changes of how the layer shows, and with `keep_filters=True` through `resize`, `transpose`, `rotate`
+and `transform_layer`. Anything else that changes its pixels, such as a stroke or `replace`, makes
+what the filters made the layer's own pixels, and `filters()` is empty then; `undo` brings them
+back. `replace(pixels())` does only that. To change what the filters work on and keep them, call
+[`lift_filters`](#painting-below-filters) first.
 
-A layer with filters takes twice the memory, 192 MB for 24 million pixels. On 4 cores
-`change_filters` takes about 0.17 seconds for so many, beside the time of the filters. A text
-becomes pixels under a filter. `save` keeps filters with GIMP's names in an `.xcf` file, for GIMP 3
-and for [`images.gimp_filters`](image-gimp-filters.md#saving-a-file), which runs them. With any
-other the layer is saved as what they made.
+With `keep_filters=True` the editor scales or turns the pixels before the filters, the masks, and
+what the filters made, which it shows. That is not what they would make of the new pixels: a blur of
+4 pixels was scaled along, and is one of 2 in a picture half as wide. So use them again, with the
+numbers that you want, on each layer that has some. `same_step=True` makes it one step with the
+change:
+
+```python
+from images import Image
+from images.editing import Editor, LayerFilter
+from images.filters import gaussian_blur
+from images.selections import Selection
+
+
+def blurred(editor: InOut[Editor], blur: LayerFilter, goes_on: bool) -> Raises[None, ValueError]:
+    """Puts `blur` alone on the chosen layer, as a part of the step before if it `goes_on`."""
+    before = editor.unfiltered()
+    made = blur.masked(before, gaussian_blur(before, blur.settings[0]))
+    editor.change_filters([blur.copy()], made, same_step=goes_on)
+
+
+def main() -> Raises[None, ValueError]:
+    editor = Editor.from_image(Image.new("RGB", (640, 480), "#ffffff"))
+    editor.choose(0)
+    left = Selection.rectangle(editor.size, (0, 0, 320, 480))
+    blurred(editor, LayerFilter("Blur", [4.0], mask=left), False)
+
+    editor.resize((320, 240), keep_filters=True)
+    blur = editor.filters()[0].copy()
+    blur.settings[0] *= 0.5
+    blurred(editor, blur, True)
+    print(editor.filters()[0].settings, len(editor.steps()))
+    editor.undo()
+    print(editor.size, editor.filters()[0].settings)
+```
+
+```text
+[2.0] 2
+(640, 480) [4.0]
+```
+
+A mask takes 4 bytes for each pixel of the picture. A layer with filters takes twice the memory,
+192 MB for 24 million pixels. On 4 cores `change_filters` takes about 0.17 seconds for so many,
+beside the time of the filters. A text [stays a text](#a-text-with-filters) under them. `save` keeps
+filters with GIMP's names in an `.xcf` file, for GIMP 3 and for
+[`images.gimp_filters`](image-gimp-filters.md#saving-a-file), which runs them. With any other the
+layer is saved as what they made.
+
+### Painting below filters
+
+`lift_filters` takes the filters of the chosen layer off for a while, so that a stroke of any tool,
+`fill` and `replace` change the pixels below them. The layer shows without the filters meanwhile.
+Then use them again, as after `resize` with `keep_filters=True`: `filters()` still gives them,
+`unfiltered()` is what you painted, and `same_step=True` makes all of it one step. GIMP shows the
+filters while you paint, too; here they come back when you put them back.
+
+```python
+from images import Image
+from images.brushes import Brush
+from images.editing import Editor, LayerFilter
+from images.filters import invert
+
+
+def main() -> Raises[None, ValueError]:
+    editor = Editor.from_image(Image.new("RGB", (640, 480), "white"))
+    editor.choose(0)
+    editor.change_filters([LayerFilter("Negative")], invert(editor.unfiltered()))
+
+    editor.lift_filters()
+    editor.begin()
+    editor.paint((100.0, 100.0), (300.0, 100.0), Brush(20.0), "#ff0000")
+    print("while painting", editor.flat[100, 200, :], editor.flat[0, 0, :])
+
+    filters = editor.filters()
+    editor.change_filters(filters, invert(editor.unfiltered()), same_step=True)
+    print("after it", editor.flat[100, 200, :], editor.flat[0, 0, :], editor.steps())
+    editor.undo()
+    print("undone", editor.flat[100, 200, :], len(editor.filters()))
+```
+
+```text
+while painting [255   0   0] [255 255 255]
+after it [  0 255 255] [0 0 0] ['Filters', 'Stroke']
+undone [0 0 0] 1
+```
+
+`is_lifted` says whether filters are off and wait to be put back, so a window can ask that whenever
+the button of the mouse comes up. Any other step leaves the layer without them, as `remove_filters`
+does, until `undo`. `lift_filters` does nothing for a layer without filters, or while the mask is
+what changes. A text that is painted on is no text any more, with filters or without.
+
+On 4 cores, for a layer of 24 million pixels, `lift_filters` takes about 0.08 seconds and putting
+the filters back 0.13, beside the time of the filters themselves. The step keeps only the tiles of
+128 by 128 pixels that changed, below the filters and above.
 
 ## Layers
 
@@ -588,6 +682,10 @@ def main() -> Raises[None, ValueError]:
 [255 255 255] 0
 ```
 
+`save` keeps effects in a `.psd` file, and in an `.xcf` file as
+[GIMP's Drop Shadow](image-layers.md#effects-in-an-xcf-file) where that can draw them. Such a file
+has filters then, which `Editor.open` refuses: open it with
+[`open_editor`](image-gimp-filters.md#opening-a-file) of `images.gimp_filters`.
 `merge_down()` draws them into the layer below for good. `ValueError` for an effect with a setting
 out of range, for an adjustment, which has no shape, and for a layer with an older mode of GIMP or
 one composited by `LAYER` or `INTERSECTION`. While a layer has an effect, a change
@@ -706,8 +804,10 @@ False [255 128  64]
 | Call | What it does |
 | --- | --- |
 | `add_mask()` | A mask from what is selected. One that was there goes |
+| `add_mask(Selection.from_image(picture))` | One that shows the more, the brighter `picture` is, as GIMP's "Grayscale copy of layer" does with the layer's own. With it, the bright parts of one exposure lie on another |
 | `edit_mask(on=True)` | Which of the two the other methods change |
 | `remove_mask()` | Takes the mask away: all of the layer shows |
+| `look.mask_is_off = True` with `look()` and `change_look(look)` | Turns the mask off: all of the layer shows, and the mask waits. `False` turns it on again. It can be painted on meanwhile |
 | `remove_mask(apply=True)` | Takes it away and clears what it hid |
 | `mask()` | A copy of the mask as a [`Selection`](image-selections.md), or `None`. `select(mask())` selects what shows |
 | `pixels()` | A copy of what is being changed, the layer's image or its mask as greys: what to give a filter |
@@ -834,8 +934,10 @@ Vega
 | `size` | The height of the font's em in pixels, 48 if left out, as in [`images.fonts`](image-text.md) |
 | `color` | As `Image.new` takes it, white if left out. `"#ffd06080"` is half clear |
 | `font` | What [`Font.truetype`](image-text.md#which-font-file) reads: a file, or an installed font by name. Empty for [the built-in font](image-text.md#the-built-in-font) |
-| `at` | The column and row of the upper left corner of the first line |
-| `align`, `spacing` | How [several lines](image-text.md#several-lines) lie, `"left"`, `"center"` or `"right"`, and the pixels between them |
+| `at` | The column and row of the upper left corner of the first line, on the layer |
+| `align`, `spacing` | How [several lines](image-text.md#several-lines) lie, `"left"`, `"center"` or `"right"`, in [a box](#a-text-in-a-box) also `"justify"`, and the pixels between them |
+| `as_gimp` | `False`: lines lie as in Pillow, `spacing` below the baseline. `True`: as in GIMP, each with room for what hangs below it, and no letter leans out to the left of `at` |
+| `box` | The width and height of [a box](#a-text-in-a-box) that the text fills, `(0, 0)` for none |
 
 A layer with the default name of its text changes that name along with the words. Calls of
 `change_text` that follow each other are one step, as while a person types, until `settle` or
@@ -843,9 +945,128 @@ another step. It gives the part that changed. In a picture of 24 million pixels 
 takes about 0.06 seconds and each after it less than 0.01, on 4 cores.
 
 The layer stays a text through `move_layer`, `crop`, `copy_layer`, a mask, and changes of how it
-shows. Anything else that changes its pixels, such as a stroke, a filter, `transform_layer` or
-`resize`, makes it a layer like any other, for which `text()` is `None`; `undo` makes it a text
-again. A file does not keep the words yet: in one that is opened again, the letters are pixels.
+shows, under filters that stay, and [when it is scaled](#a-text-that-is-scaled). Anything else that
+changes its pixels, such as a stroke, `replace` or a turn, makes it a layer like any other, for
+which `text()` is `None`; `undo` makes it a text again. An [`.xcf`
+file](image-layers.md#the-letters-of-a-text) keeps the words, for GIMP too. In one of another format
+the letters are pixels.
+
+### A text that is scaled
+
+`resize` and `transform_layer` write a text anew in its new size, so its letters are as sharp as
+before and its words can still be changed. GIMP 3.2.2 scales the letters as pixels and leaves the
+size of the font as it was.
+
+```python
+from images import Image
+from images.editing import Editor, Text
+from images.transforms import Transform
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    editor = Editor.from_image(Image.new("RGB", (640, 480), "white"))
+    editor.add_text(Text("Moon over sea", size=48.0, color="#203040", at=(40, 60)))
+    editor.resize((1280, 960))
+    text = editor.text()
+    if text is not None:
+        print(text.size, text.at)
+    editor.transform_layer(Transform.rotation(5.0))
+    print(editor.text() is None)
+```
+
+```text
+96.0 (80, 120)
+True
+```
+
+A text becomes pixels, scaled as any others, when
+
+- the picture or the layer does not keep its shape, or is turned, slanted or mirrored,
+- its layer has filters and `keep_filters` is not true, or a part of the layer is selected for
+  `transform_layer`,
+- the lines in its [box](#a-text-in-a-box) would break elsewhere, the font is not there, or the
+  letters do not lie where the text would put them, as in a file of a program that lays them out in
+  another way.
+
+`at` and the sides of a box are whole pixels, so after a scaling the letters can lie half a pixel
+from where they would as a picture.
+
+### A text in a box
+
+With a `box` a text fills lines of that many pixels, which break at its spaces. `"justify"` widens
+the spaces until each line but the last of a paragraph fills the box. Nothing shows outside of it: a
+height of 0 leaves it open below. `lines()` says where each line and each letter stands, for a cursor
+between two of them or to find the letter under the mouse:
+
+```python
+from images import Image
+from images.editing import Editor, Text
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    editor = Editor.from_image(Image.new("RGB", (640, 480), "#203040"))
+    text = Text(
+        "The moon rises over the sea while the harbour sleeps.", size=32.0, at=(40, 60),
+        align="justify", box=(300, 200),
+    )
+    editor.add_text(text)
+    for line in text.lines():
+        print(line.start, line.text, round(line.places[0]), round(line.places[-1]))
+```
+
+```text
+0 The moon rises 40 340
+15 over the sea while 40 340
+34 the harbour 40 340
+46 sleeps. 40 152
+```
+
+A `TextLine` has its letters as `text`, the place of the first of them in the whole text as `start`,
+the column before each and after the last as `places`, and the rows `top` and `bottom`. The spaces at
+which a line breaks are in none. A word that no line holds breaks inside, without a hyphen; GIMP puts
+one there. `lines()` works without a box too. A page of 1,100 letters takes it 0.005 seconds.
+
+### A text with filters
+
+A text can have [filters that stay](#filters-that-stay), such as the shadow that a title from GIMP
+has. They work on its letters, so new words need new pixels from them. `written(text)` gives the
+letters alone, and `change_text` takes what your filters make of those as its second argument:
+
+```python
+from images import Image
+from images.editing import Editor, LayerFilter, Text
+from images.gimp_filters import use_filters, with_filters
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    editor = Editor.from_image(Image.new("RGB", (640, 480), "#ffffff"))
+    editor.add_text(Text("Moon", size=64.0, color="#203040", at=(60, 40)))
+    # Two columns to the right, three rows down, two pixels soft, in black at half strength.
+    shadow = LayerFilter(
+        "gegl:dropshadow", [2.0, 3.0, 2.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.5]
+    )
+    use_filters(editor, [shadow])
+
+    text = editor.text()
+    if text is not None:
+        text.text = "Full moon"
+        editor.change_text(text, with_filters(editor.written(text), editor.filters()))
+    print(editor.layers[editor.chosen].name, [each.name.copy() for each in editor.filters()])
+    editor.save("card.xcf")
+```
+
+```text
+Full moon ['gegl:dropshadow']
+```
+
+Without that second argument `change_text` raises a `ValueError` for such a text and changes
+nothing, so the letters and what you see cannot come apart. In `card.xcf` GIMP finds the words and
+the shadow, and can change both.
+
+GIMP keeps a text on a layer that is no larger than its letters. A shadow makes room for itself, and
+filters that change each pixel by itself, such as Levels or Sepia, need none. Under any other
+filter, such as a blur, the letters would look cut off there, so an `.xcf` file keeps the filter and
+the picture of the letters, and not the words.
 
 ## The whole picture
 
@@ -877,9 +1098,10 @@ def main() -> Raises[None, ValueError]:
 (200, 220)
 ```
 
-A side of `crop`'s box beyond the picture adds clear space, here 20 columns on the left. All three
-end the selection, and so does taking them back. Such a step keeps every layer as it was: 96 MB for
-each layer of 24 million pixels.
+A side of `crop`'s box beyond the picture adds clear space, here 20 columns on the left. With
+`rim="white"` that space is white, in a new layer called "Rim" below the others: a frame around a
+photograph, in one step. All three end the selection, and so does taking them back. Such a step
+keeps every layer as it was: 96 MB for each layer of 24 million pixels.
 
 ### Straightening
 
@@ -1065,8 +1287,9 @@ beyond, such as a very bright light, stay in the layers.
 
 ## Steps
 
-`undo` takes the last step back and chooses the layer it was on, and `redo` makes it again. A new
-step forgets those that were taken back. Without a step both do nothing.
+`undo` takes the last step back and chooses the layer it was on, or for a layer that the step put in
+the one that was chosen before, and `redo` makes it again. A new step forgets those that were taken
+back. Without a step both do nothing.
 
 A step that changed pixels holds them as they were, 4 bytes for each, in tiles of 128 by 128 pixels.
 Once the next step begins it keeps only the tiles that it changed, and of tiles of one colour that
@@ -1183,8 +1406,9 @@ sRGB when it is opened, as the layers have colours.
 with a clear layer above it. `save` writes the layers to a name that ends so, and the picture they
 make to any other, in the format its ending names. PNG, WebP, TIFF, BMP, TGA, QOI, PAM, SGI, ICO and
 GIF files keep what is clear, GIF only what is clear all through. The others, such as JPEG, have no
-room for that and get `flat`, on black. A picture with nothing clear in it is saved without an
-alpha. `picture()` gives what `save` writes into a PNG file, in the `mode` of the layers, without
+room for that and get the colour `background` there, black unless you say another, as in
+`editor.save("card.jpg", background="white")`. A picture with nothing clear in it is saved without
+an alpha. `picture()` gives what `save` writes into a PNG file, in the `mode` of the layers, without
 its alpha when nothing is clear. The `profile` goes into files with layers and PNG, WebP, TIFF
 and JPEG files, and for any other the colours are turned into sRGB. The steps are not saved.
 
@@ -1193,22 +1417,54 @@ A program builds faster where the names it opens and saves stand in its text, `"
 layers only where a name that `open` gets ends in `.xcf`, `.psd` or `.psb`. A name from outside, such
 as one of a file dialog, keeps them all.
 
+A window that shows squares where the picture is clear asks `alpha(box)` for them. It gives how
+solid each pixel of a part is, 0 to 255, or `None` when all of it is solid, which it finds out
+without putting the layers together:
+
+```python
+from images import Image
+from images.editing import Editor
+
+
+def main() -> Raises[None, ValueError]:
+    editor = Editor.from_image(Image.new("RGB", (60, 40), "navy"))
+    print(editor.alpha() is None)
+    editor.crop((-1, 0, 60, 40))  # room for one more column at the left
+    match editor.alpha((0, 0, 3, 1)):
+        case None:
+            print("solid")
+        case found:
+            print(found)
+```
+
+```text
+True
+[[  0 255 255]]
+```
+
 The layers of a Photoshop file mix as they do there, and a layer or a group that is added mixes as
 the chosen one does. An `.xcf` file keeps that for the modes that GIMP can mix so. `save` raises
 `ValueError` for a layer that a Photoshop file has no room for, such as one in the mode `HSV_HUE`.
 
-The [notes of the camera](image-exif.md) in a PNG, WebP, TIFF or JPEG file become `exif`, and what
-is [written about the picture](image-captions.md), such as its title, author and copyright, becomes
-`caption`. `save` writes both into files of these four formats, the notes put right for the picture
-as it is now and without the camera's small copy of it.
+The [notes of the camera](image-exif.md) in a PNG, WebP, TIFF or JPEG file or one with layers
+become `exif`, and what is [written about the picture](image-captions.md), such as its title, author
+and copyright, becomes `caption`. `save` writes both into files of these formats, the notes put
+right for the picture as it is now and without the camera's small copy of it. So a photograph that
+is kept as an `.xcf` or `.psd` file while you work on it still says when it was taken once it is a
+JPEG file.
 
 `save` drops the rest of what the opened file said about the picture:
 
 - where it was taken, both in the camera's notes and in the caption's city and other fields of the
-  place, unless you save with `place=True`;
+  place, unless you save with `place=True`. That holds for a file with layers too: save it so when
+  you want the place later;
 - what other programs wrote into the text called XMP beside the fields of a `Caption`: what was done
   to the picture and when, numbers of the camera and of the file, small copies of it, and places
   under other names;
+- data that a plug-in of GIMP attached to an `.xcf` file under a name with `exif`, `iptc`, `xmp` or
+  `metadata` in it. Other such data [stays as it
+  is](image-layers.md#locks-colour-tags-and-data-of-plug-ins) in an `.xcf` file, unless you save
+  with `notes=False`: Baryon does not know what is in it;
 - the serial numbers of the camera and the lens, by which all pictures of one camera can be found.
   Baryon 1.0.0 kept them;
 - what the camera's maker writes in a form of its own;
@@ -1216,8 +1472,7 @@ as it is now and without the camera's small copy of it.
   than it has room for, about 65,000 bytes each.
 
 `quality=90` is that of a JPEG or WebP file, 1 to 100, and 75 without it;
-`lossless=True` keeps every pixel in a WebP file as it is. A file with layers gets neither
-the notes nor the caption.
+`lossless=True` keeps every pixel in a WebP file as it is.
 
 With [more than 8 bits for a colour](#more-than-8-bits-for-a-colour) a file with layers or a TIFF
 file keeps the samples as they are, and a PNG, PAM or SGI file 16 bits. In any other format they

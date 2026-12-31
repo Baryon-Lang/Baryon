@@ -122,6 +122,24 @@ def lowest() -> Raises[None, ValueError]:
     print("none of it on the left:", shows(editor))
 
 
+def of_a_picture() -> Raises[None, ValueError]:
+    """A mask that shows a layer where another picture is bright, also while something else is
+    selected, and one of another size."""
+    editor = made()
+    bright = Image.new("RGB", (8, 6), "black")
+    bright.paste("#808080", (2, 0, 4, 6))
+    bright.paste("white", (4, 0, 8, 6))
+    editor.select(Selection.rectangle(editor.size, (0, 0, 1, 1)))
+    editor.add_mask(Selection.from_image(bright))
+    print("from a picture:", editor.is_on_mask, shows(editor))
+    editor.undo()
+    print("back:", editor.mask() is None, shows(editor))
+    try:
+        editor.add_mask(Selection.rectangle((3, 3), (0, 0, 1, 1)))
+    except ValueError as error:
+        print(error)
+
+
 def files() -> Raises[None, OSError | ValueError]:
     """A layer smaller than the picture with a mask, and its file."""
     mask = Selection.rectangle((4, 4), (0, 0, 2, 4))
@@ -143,4 +161,5 @@ def main() -> Raises[None, OSError | ValueError]:
     taking_away()
     places()
     lowest()
+    of_a_picture()
     files()

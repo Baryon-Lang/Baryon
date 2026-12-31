@@ -1,0 +1,17 @@
+kept.xcf [('Leaf', 24), ('Group', 36), ('Ground', 140), ('Plain', 0)] True
+   ['my-plug-in', 'depth=3', 'other', 'empty', 'whole', 'my-exif-copy', 'Camera 7']
+['the attached data "my-plug-in"', 'the attached data "empty"', 'the attached notes "my-exif-copy"', 'the metadata, such as Exif']
+made-layers.xcf [('Leaf', 24), ('Group', 36), ('Ground', 140), ('Plain', 0)] False
+   ['my-plug-in', 'depth=3', 'other']
+made-editor.xcf [('Leaf', 24), ('Group', 36), ('Ground', 140), ('Plain', 0)] False
+   ['my-plug-in', 'depth=3', 'other', 'empty', 'whole']
+made-turned.xcf [('Leaf', 24), ('Group', 36), ('Ground', 140), ('Plain', 0)] False
+   ['my-plug-in', 'depth=3', 'other', 'empty', 'whole']
+made-bare.xcf [('Leaf', 24), ('Group', 36), ('Ground', 36), ('Plain', 0)] False
+   []
+made-new.xcf [('New', 36)] False
+   []
+odd.xcf [('New', 0)] False
+   []
+cut short: ['a damaged piece of attached data of layer "Ground"']
+damaged: 1356 True

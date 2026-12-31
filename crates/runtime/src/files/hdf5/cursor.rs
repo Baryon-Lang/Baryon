@@ -248,6 +248,38 @@ impl<'a> Cursor<'a> {
         }
     }
 
+    /// Checks that the next bytes are the signature `signature` of the structure `what`, then its
+    /// version, 0 in every file, and its type or class, `kind`: what its entries are. Entries
+    /// read as those of another kind would give wrong addresses, and so wrong values, with nothing
+    /// said (issue #3707).
+    pub(super) fn structure(
+        &mut self,
+        signature: [u8; 4],
+        kind: u8,
+        what: &str,
+    ) -> Result<(), Failure> {
+        self.signature(signature, what)?;
+        if self.take(2)? == [0, kind] {
+            Ok(())
+        } else {
+            Err(format!(
+                "the HDF5 file has a {what} of another version or kind than its place asks for"
+            ))
+        }
+    }
+
+    /// Checks that the next address is `header`, that of the header which the block `what` belongs
+    /// to, as every block of an array says.
+    pub(super) fn belongs(&mut self, header: u64, what: &str) -> Result<(), Failure> {
+        if self.address()? == header {
+            Ok(())
+        } else {
+            Err(format!(
+                "the HDF5 file has a {what} that belongs to another array"
+            ))
+        }
+    }
+
     /// Where the next field begins.
     pub(super) fn position(&self) -> usize {
         self.at

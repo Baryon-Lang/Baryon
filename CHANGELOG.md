@@ -17,12 +17,160 @@ each may carry new features as well as fixes.
 - **`a @ b` where `b` has few columns**, with the same bits: a 2000 × 2000 matrix times one of 4
   columns takes 2.1 ms on one core where it took 10, and 1.3 on four where it took 2.4. `moments`
   of a picture takes about half the time (roadmap 3.10.27).
+- **Sorting a list of `f64`s**, with the same result: `values.sort()` and `sorted(values)` of a
+  thousand numbers in no order take 3.6 microseconds where they took 7.1, of a million 8 ms where
+  they took 14, and on four cores 4. It uses the processor's vector instructions, AVX2 or AVX-512,
+  and every core from 300,000 numbers on ([reference](docs/reference/collection-types.md#lists),
+  roadmap 2.70). `Array.sort(a)` and `a.sort()` of `f64`s do the same on x86-64: a million numbers
+  take 8.7 ms where they took 19, on four cores 4 where they took 9.7, and with NaN among them 8.6
+  where they took 36 ([reference](docs/reference/array-order.md#sorting), roadmap 2.72). A few sorted
+  pieces one after the other take a third to three quarters of what joining them took: 500 numbers
+  in six pieces 2.8 microseconds where they took 9.1 (roadmap 2.73).
+- **Nearest neighbours of many points**, with the same results: `KDTree.query` of 100,000 points
+  among 10,000 in the plane takes 37 ms on one core for the nearest where it took 76, and 90 for the
+  nearest eight where it took 134; on four cores 13 and 27 where it took 29 and 42.
+  `ShepardIDWInterpolator` takes 87 ms where it took 163, and 24 on four where it took 54
+  ([reference](docs/reference/spatial.md#cost), roadmap 3.22.18).
+- **Powers with a whole exponent**, with the same bits: `x ** 3.0`, `r ** -6.0` and every other from
+  2 to 16 and from -16 to -2 take 1.2 to 1.6 nanoseconds in a loop where they took about 5, and 40
+  for `x` below zero, and 9 outside a loop where they took 32
+  ([reference](docs/reference/array-functions.md#in-loops), roadmap 1.13.47).
+- **Compound models and black bodies at many points**, with the same bits: a sum of three models at a
+  million points takes 9 ms on one core where it took 13, and 4 on four where it took 6.5, and a
+  black body at a million wavelengths 18 and 10 where it took 23 and 10.6
+  ([reference](docs/reference/astrobaryon-modeling.md#cost), roadmap 4.2.14.23).
+- **Effects of a small layer in a large photograph**, with the same result: `Editor.change_effects`
+  puts together only the part around the layer that they reach: 0.09 s where it took 1.05 for a
+  shadow of a stroke in 12 million pixels (roadmap 4.8.216). In the example photo editor a new
+  shadow, glow or outline is as wide as suits the size of the picture.
+- **Saving a photograph with adjustments or more layers** as JPEG, PNG and other flat files, and
+  `Editor.picture`: when the lowest layer is solid all over, the layers are not put together again.
+  `picture` takes 12 ms where it took 95 for 12 million pixels and an adjustment, and in the example
+  photo editor saving a black and white JPEG takes 0.5 s where it took 1.8 (roadmap 4.8.213).
 
 ### Added
+- **Move the layer in the example photo editor takes what is under the mouse**, and chooses it, so
+  that a person need not look for it in the list; with Shift it pulls the chosen layer. A photograph
+  that fills the picture is pulled only once it is chosen
+  ([An editor with a window](docs/guide/coming-from-gimp.md#an-editor-with-a-window), roadmap
+  4.8.223).
+- **The example photo editor opens animations and TIFF files of several pages**, every picture on a
+  layer of its own, where it showed the first and did not say so. Its Open dialog lists every kind of
+  file that `Image.open` reads ([An editor with a window](docs/guide/coming-from-gimp.md#an-editor-with-a-window),
+  roadmap 4.8.221).
+- **A brush shows the filters above it while it paints** in the example photo editor: a shadow, a
+  blur or Curves follow the stroke, as in GIMP 3, where the layer was shown without them until the
+  button came up. Filters that need all of the picture still wait (roadmap 4.8.220).
+- **XCF files saved while something pasted still floated** above a plain layer open, with
+  [that part as a layer of its own](docs/reference/image-layers.md) (roadmap 4.8.218).
+- **A wall photographed from below or from the side is straightened** in the example photo editor:
+  in Scale and turn, a pull with Control takes one corner anywhere, and lines in the frame show what
+  is upright ([the window](docs/reference/gui.md#the-example-photo-editor), roadmap 4.8.210).
+- **`Editor.crop(box, rim="white")`** gives the room it adds a colour, in a layer of its own below
+  the others, as one step: a frame around a photograph. Canvas size of the example photo editor
+  asks for it ([reference](docs/reference/image-editing.md#the-whole-picture), roadmap 4.8.214).
+- **What is typed takes the place of the old text** in the controls of
+  [`gui`](docs/reference/gui.md#the-keyboard): Tab selects all of a text field or a spin box, and
+  `gui.save_file` selects the name up to its ending (roadmap 4.8.211).
+- **Texts stay texts when they are scaled**: `resize` and `transform_layer` of an `Editor` write a
+  text [anew in its new size](docs/reference/image-editing.md#a-text-that-is-scaled) when it keeps
+  its shape, with sharp letters and words that can still be changed. Until now it became pixels
+  (roadmap 4.8.212).
+- **Painting below the filters of a layer**:
+  [`Editor.lift_filters`](docs/reference/image-editing.md#painting-below-filters) takes them off, a
+  stroke or `fill` changes what they work on, and `change_filters` puts them back in the same step.
+  The brushes, Fill, Gradient, Clear and Cut of the example photo editor do so; until now a stroke
+  made what the filters did the layer's own pixels (roadmap 4.8.12.7).
+- **Texts fill a box**: `Text(..., box=(300, 200))` of `images.editing` breaks its lines at spaces,
+  `align="justify"` makes them all fill the width, and `Text.lines()` says where each letter stands.
+  `.xcf` files carry such texts to GIMP and back, where they were pixels until now, and in the
+  example photo editor a pull with Write makes the box
+  ([a text in a box](docs/reference/image-editing.md#a-text-in-a-box), roadmap 4.8.206).
+- **Fine edges of the example photo editor keep legs, tails and handles** that the rough selection
+  goes round. `Selection.shrink` takes `keeps_thin=True` for that, which leaves [the middle of thin
+  parts](docs/reference/image-selections.md#cutting-out-a-soft-thing) (roadmap 4.8.13.9).
+- **Texts are typed on the picture** in the example photo editor, with a cursor where the click was
+  and Enter for a new line. They can be bold, italic, centred or to the right, and a click beside a
+  letter finds the text too. For this `ui.focus_field` can select a part of a text field,
+  `ui.selected_in` says where the person is in it, and `ui.leave_field` takes the keyboard away
+  ([the controls](docs/reference/gui.md#the-controls), roadmap 4.8.204).
+- **Shadows, glows and outlines of layers go into `.xcf` files**: `save_layers` and `Editor.save`
+  write them as [GIMP's Drop Shadow](docs/reference/image-layers.md#effects-in-an-xcf-file),
+  where that draws nearly the same, so that GIMP 3 shows and changes them (roadmap 4.8.18.10).
+  Until now a layer with an effect could not be saved there.
+- **Texts keep their filters, and filters their texts**: a title with a shadow from GIMP opens as a
+  text whose words can be changed, in the example photo editor too, and `.xcf` files keep both.
+  `Editor.change_text` takes what the filters make of the new letters, `Editor.written`. A text no
+  longer turns into pixels when a filter that stays is put on it. Shadows and blurs work only around
+  the letters, so typing stays quick in a large picture.
+- **Pictures of the files in the Open dialog**: [`gui.open_file(ui, preview=small)`](docs/reference/gui.md#pictures-of-the-files)
+  shows a small picture before each name and a large one of the chosen file, as the example photo
+  editor does. The rows of `ui.picture_list` may be higher (`row_height=`) and have no box
+  (`Row(has_box=False)`), and `ListUse` says which are in sight (roadmap 4.8.203).
+- **Fine edges of the example photo editor say that they are at work**: "Finding the edges ..."
+  shows in the Select panel meanwhile.
+- **Split view and settings kept by a name** in the example photo editor: a line in the picture has
+  it without the filter at the left and with it at the right, and the menu Settings keeps what a
+  filter is set to for other pictures (roadmap 4.8.200).
+- **Black, grey and white picked in the picture** in the example photo editor, for Levels and White
+  balance: a click on a grey card takes the colour of the lamp out of a photograph, and the settings
+  can be changed further (roadmap 4.8.201).
+- **Filters stay when the picture gets another size, and on a selected part**: `Editor.resize`,
+  `transpose`, `rotate` and `transform_layer` take `keep_filters=True`, a `LayerFilter` has a
+  [`mask`](docs/reference/image-editing.md#filters-that-stay), and `.xcf` files with such filters are
+  read and written. The example photo editor uses the filters again after each of these, a blur as
+  much smaller as the picture (roadmap 4.8.202).
+- **Fewer steps in the example photo editor**: the tool Select has boxes of a fixed shape, such as
+  3 to 2, Sharpen a threshold that leaves noise alone, Save as begins with the name of the opened
+  file, and a dialog that asks for a size takes the number at once, with the new
+  [`ui.focus_number`](docs/reference/gui.md) (roadmap 4.8.199).
+- **Two pictures in one** in the example photo editor: Open as layer puts a file above the picture
+  that is open, Paste goes into a mask while that is painted, and Mask by brightness lays the bright
+  parts of one exposure on another. `Editor.add_mask` takes the mask to give (roadmap 4.8.198). A
+  paste leaves the rest of a mask as fine as it was, and `.psb` files show in the dialog (roadmap
+  4.8.205).
+- **Squares where a picture is clear** in the window of the example photo editor, which had black
+  there, and white in a JPEG file. `Editor.alpha` says where that is, quickly after a small change,
+  and `Editor.save` takes a `background` for formats without clear parts (roadmap 4.8.197).
+- **A photograph is ready to be changed once it is open** in the example photo editor: the layer it
+  is on is chosen, not the clear one above it, so that a filter or a cut works at once. After
+  `Editor.undo` of a new layer, the layer that was chosen before is chosen again (roadmap
+  4.8.196).
+- **A layer mask can be turned off**: `layer.mask_is_off`, and `mask_is_off` of an editor's
+  `look()`, show all of the layer and keep the mask, and the files of GIMP and Photoshop hold both
+  (roadmap 4.8.10.40). Until now a mask that was turned off in such a file was lost. The example
+  photo editor has it in its Layer menu.
+- **GIMP's locks, colour tags and data of plug-ins stay in `.xcf` files**: a layer keeps them as
+  [`layer.kept`](docs/reference/image-layers.md#locks-colour-tags-and-data-of-plug-ins), an `Editor`
+  also what is attached to the picture, and both are written back (roadmap 4.8.18.8). Until now they
+  were lost, and `is_simplified` was `True` for such a file.
+- **Size in print in the example photo editor**: its Edit menu asks how many pixels are an inch, or
+  how wide the picture is on paper, and the saved file says so (roadmap 4.8.10.39).
+- **The size in print stays**: an `Editor` keeps how many pixels of a picture are an inch on paper,
+  which [`dpi_in`](docs/reference/image-printing.md) of the new module `images.printing` reads from
+  JPEG, PNG, TIFF, WebP, BMP, XCF and Photoshop files, and `Image.save` and `save_layers` write with
+  `dpi` (roadmap 4.8.24.3). Until now each saved file lost it, so that a picture of 300 pixels an
+  inch was printed four times as large.
+- **The filter `gegl:median-blur` of layers stays quick at a large radius**, in all three shapes: its
+  time grows with the radius, where it grew with the square of it (roadmap 4.8.7.11).
+- **A photograph keeps its notes while it has layers**: `.xcf`, `.psd` and `.psb` files carry the
+  [camera's notes and the caption](docs/reference/image-layers.md#notes-and-caption), in the forms
+  that GIMP and Photoshop use. `Editor.save` writes them, `save_layers` takes `exif` and `xmp`, and
+  `exif_in`, `caption_in` and `xmp_in` read them (roadmap 4.8.24.2). Until now they were lost, and
+  `is_simplified` was `True` for every file of GIMP 3, which writes notes into all of them.
 - **Title and author in the example photo editor**: its File menu asks what to write about a
   picture, which JPEG, PNG, WebP and TIFF files then carry (roadmap 4.8.10.35).
 - **Three more filters in the example photo editor**: Strange colours, Safe for television and Sun
   with rays are GIMP's Alien Map, Hot and Gradient Flare (roadmap 4.8.10.34).
+- **Texts stay texts in `.xcf` files**: the words, font, size and colour of a text layer of GIMP
+  are read into [`layer.text`](docs/reference/image-layers.md#the-letters-of-a-text) and written
+  back, so that a text can be changed here and in GIMP. `Text` has `as_gimp`, which lays lines where
+  GIMP does (roadmap 4.8.18.7). Until now such a layer became pixels.
+- **Six more of GIMP's filters in `.xcf` files**: Drop Shadow, Convolution Matrix, Distance Map,
+  Image Gradient, Normal Map and Alien Map are opened with their settings, changed in the example
+  photo editor and saved again (roadmap 4.8.10.36). A Linear Motion Blur longer than 1,000 pixels
+  and a Mean Curvature Blur of more than 500 steps, which GIMP does not write, are refused: a file
+  of 3 kB could keep a program busy for minutes.
 - **Filters go back into `.xcf` files**: `save_layers` and `Editor.save` keep the filters of a layer
   that GIMP 3 knows, with its pixels before them, so that GIMP shows and changes them (roadmap
   4.8.10.32).
@@ -257,7 +405,9 @@ each may carry new features as well as fixes.
 - **Photoshop files**: `open_layers`, `save_layers`, `Editor.open` and `editor.save` read and write
   `.psd` and `.psb` files with their layers, groups, masks, clipping masks, channels and paths, and
   `merge_layers` mixes them as Photoshop does
-  ([reference](docs/reference/image-layers.md#photoshop-files), roadmap 4.8.23.1).
+  ([reference](docs/reference/image-layers.md#photoshop-files), roadmap 4.8.23.1). A small file
+  that asks for more memory than `max_pixels` allows raises an `OSError`, and a gradient or a
+  pattern with settings that cannot be is named in `left_out` (roadmap 4.8.10.37).
 - **Adjustment layers**: `Layer.adjust(Adjustment.levels(0.1, 0.9))` changes the colours of the
   layers below it and none of their pixels, and so do curves, exposure, hue and saturation, black
   and white and seven more. `.psd` files keep them, `Editor.add_adjustment` and `change_adjustment`
@@ -438,8 +588,17 @@ each may carry new features as well as fixes.
   69%; counted as before, 78% are there. The names left out are mostly error classes, base classes
   and inner parts of AstroPy, and [the list](docs/reference/astropy-coverage.md) says for each what
   to use instead (roadmap 4.2.11.2).
+### Fixed
 
 ### Fixed
+- XCF files that GIMP saved before version 2 open when a name in them has a letter such as "é", where
+  "a text is not UTF-8" was raised ([#3762](https://github.com/Baryon-Lang/Baryon/issues/3762),
+  roadmap 4.8.218).
+- **`Selection.foreground` in small pictures with few marks** could give shares up to 0.31 off, as
+  in 1.0.0 ([#3728](https://github.com/Baryon-Lang/Baryon/issues/3728), roadmap 4.8.13.7). It
+  searches for longer now, and each step takes less time, so photographs take no longer.
+- `median_blur` of a picture with an alpha channel ended the program at a radius from 817 to 1000
+  ([#3705](https://github.com/Baryon-Lang/Baryon/issues/3705), found by Claude).
 - `LinearLSQFitter(calc_uncertainties=True)` stopped the program for a model whose parameters are
   all fixed; the model now comes back unchanged with an empty covariance, as in AstroPy (#3511,
   roadmap 4.2.14.22).
@@ -480,8 +639,36 @@ each may carry new features as well as fixes.
 - A FITS file in which a header with `NAXIS = 0` has a `PCOUNT` above 0 can be read: no data follow
   such a header, and `fits.info` and `fits.getdata` looked for the next one too far on
   ([#3491](https://github.com/Baryon-Lang/Baryon/issues/3491), roadmap 1.9.2262).
+- `fits.Column` with a `bzero` of NaN raises the `ValueError` of any other wrong one, where the
+  program stopped, and `fits.tableload` refuses a line of more than 10,000 characters about a column,
+  which took minutes ([#3647](https://github.com/Baryon-Lang/Baryon/issues/3647), roadmap
+  1.9.2265).
+- A compressed FITS image that claims a huge size, after a first header that is not a FITS file's,
+  raises an `OSError` where the program stopped for lack of memory
+  ([#3702](https://github.com/Baryon-Lang/Baryon/issues/3702), roadmap 1.9.2266).
+- `gzip.decompress` and `gzip.open` read a file of many small members in one pass: 420 kB of 20,000
+  members take 5 ms where they took 14 seconds
+  ([#3703](https://github.com/Baryon-Lang/Baryon/issues/3703), roadmap 1.9.2267).
+- A damaged HDF5 or NetCDF-4 file whose chunk index, datatype, dataspace or shuffle filter says
+  what the format does not allow raises an `OSError`, as in h5py, where some gave wrong numbers
+  ([#3707](https://github.com/Baryon-Lang/Baryon/issues/3707), roadmap 1.9.2268).
+- A damaged Parquet file raises a `ValueError` when a column's type or repetition contradicts the
+  rest of its metadata, or its levels are in an encoding that is not read, where some gave wrong
+  numbers ([#3711](https://github.com/Baryon-Lang/Baryon/issues/3711), roadmap 1.9.2269).
+- A NetCDF variable whose `scale_factor` or `add_offset` holds several numbers raises an `OSError`,
+  where its values were scaled by the first of them
+  ([#3713](https://github.com/Baryon-Lang/Baryon/issues/3713), roadmap 1.9.2270).
+- A compressed FITS image whose `ZQUANTIZ` card holds no text raises an `OSError`, where its pixels
+  kept their dither ([#3714](https://github.com/Baryon-Lang/Baryon/issues/3714), roadmap 1.9.2271).
 
 ### Speed
+- The first `baryon run` of a program shows its output some milliseconds sooner: the program starts
+  at once, and is kept for the next run meanwhile
+  ([`baryon run`](docs/reference/commands.md), roadmap 2.57).
+- **Programs with loops over arrays build faster**: a table that is grouped and joined in 1.9 s as a
+  release build, from 2.2, a fit with `scipy.linalg` in 1.7, from 2.05, and nine image filters in
+  7.1, from 7.6. Programs run as fast as before, except that a loop over the samples of pixels in a
+  stepped or turned array may take up to 7% longer (roadmap 2.68).
 - **Release builds of programs that use pictures** take less time. One that blurs, resizes and saves
   a photograph builds in 5.0 s where it took 6.2, and one with nine filters, cloning, resizing and
   saving in 7.5 s where it took 9.8. The results are the same, and the programs as fast (roadmap
@@ -651,7 +838,8 @@ each may carry new features as well as fixes.
 - **`LinearLSQFitter` with 1,000 points or more takes two fifths of the time on one core and a sixth
   on four**: a `Polynomial1D(5)` fitted to 200,000 points takes 6.9 ms on one core and 2.7 on four
   where it took 20 and 19 (AstroPy 17), and a `Polynomial2D(3)` to an image of 512 by 512 30 and 10
-  from 75 and 71 (AstroPy 69). The last digits change; the errors are as small as they were
+  from 75 and 71 (AstroPy 69). The last digits change; the errors are as small as they were. A model
+  of your own is still given all of its points in one call, and its fits take the time they took
   ([Cost](docs/reference/astrobaryon-fitting.md#cost), roadmap 4.2.14.22).
 - **Photutils' `SegmentationImage` is made in half the time or less**, and with it each of its edits
   measures its sources sooner: 2048 by 2048 pixels with 1200 sources take 5 ms on four cores where
@@ -680,10 +868,11 @@ each may carry new features as well as fixes.
   `ccdproc.ccdmask` of a 2048 by 2048 frame takes 0.35 s on four cores where it took 8.3, and
   `cosmicray_median` with a box of 11 takes 0.19 s where it took 2.0
   ([Cost](docs/reference/ndimage.md#cost), roadmap 3.22.14).
-- **Kernels are sampled faster, on every core**, with the same bits:
+- **Kernels of the library's models are sampled faster, on every core**, with the same bits:
   `Gaussian2DKernel(20.0, mode="oversample")` takes 10 ms on one core and 2.6 on four where it took
   37, a tilted one 17 and 5 where it took 125, and `discretize_model` and `Model2DKernel` of many
-  samples a third of the time or less on four cores
+  samples a third of the time or less on four cores. A model of your own is still given all of its
+  points in one call
   ([Cost](docs/reference/astrobaryon-convolution.md#cost), roadmap 4.2.9.14).
 - **CCD images are made and divided faster.** `CCDData(image, unit="adu")` takes 2.4 µs more than
   its copies where it took 50, as do other small jobs that read a unit from text, and dividing a
@@ -696,12 +885,13 @@ each may carry new features as well as fixes.
   `make_rgb` 0.03 where it took 0.14, and an `ImageNormalize` from the smallest to the largest value
   0.012 where it took 0.041 ([Cost](docs/reference/astrobaryon-visualization.md#cost), roadmap
   4.2.10.10).
-- **Bootstraps and jackknives work their statistics out on every core**, with the same digits:
-  `jackknife_stats` of `astrobaryon.stats` takes 19 ms for 10,000 values on four cores where it took
-  300, and `bootstrap` of `stats` 0.11 s for a median of as many where it took 0.28
-  ([Speed](docs/reference/statistical-resampling.md#speed), roadmap 4.2.9.13).
+- **`jackknife_stats` of `astrobaryon.stats` no longer writes all of its samples first**: the mean of
+  10,000 values takes 15 ms on one core where it took 300, with the same digits
+  ([What it holds](docs/reference/astrobaryon-stats-tests.md#what-it-holds), roadmap
+  4.2.9.13).
 - **`photutils.centroids.centroid_sources` uses every core**, with the same centroids: a thousand
-  stars fitted by `centroid_2dg` take 0.12 s on four cores where they took 0.37
+  stars fitted by `centroid_2dg` take 0.12 s on four cores where they took 0.37. A `centroid_func`
+  of your own is still called for one source after the other
   ([Cost](docs/reference/photutils-centroids.md#cost), roadmap 4.7.88).
 - **Lomb-Scargle periodograms use every core**, with the same bits: the methods `"slow"`,
   `"cython"`, `"scipy"` and `"chi2"` of `LombScargle`, `"flexible"` of `LombScargleMultiband` and the
@@ -743,14 +933,19 @@ each may carry new features as well as fixes.
 - **`groupby` by floats with many different values**, slower on one core in 1.0.0 than in 0.5.0: a
   million rows in 500,000 groups take 65 ms on one core where 1.0.0 took 93 and 0.5.0 took 67, and
   300,000 rows in 30,000 groups by a float and a whole number 11 ms, from 21 and 12. Sorting more
-  than 100,000 floats is faster too. With a second key and about 5 or 20 rows in each group it still
-  takes up to 1.2 times as long as in 0.5.0 on one core (roadmap 3.13.79).
+  than 100,000 floats is faster too (roadmap 3.13.79).
+- **`groupby` by a float and a second key with 8 to 100 rows in each group** takes about half the
+  time in many tables: 300,000 rows in groups of 20 take 11 ms on one core where they took 20, as
+  in 0.5.0, and 10 ms on four where they took 20. With about 5 rows in each group it still takes up
+  to 1.4 times as long as in 0.5.0 on one core. **Sorting 101,000 to 130,000 floats of about 1,000
+  different values** takes a quarter less time on one core and a third less on four (roadmap
+  3.13.80).
 - **`linalg.svd` and `svdvals` of a matrix of more than 20 rows and columns are up to ten times as
   fast**: 300 by 300 takes 22 ms on one core where it took 243. `eigh` of more than 96 rows is up to
   three times as fast, 1000 rows in 0.28 s where it took 0.78. The errors are like LAPACK's
   ([Large matrices](docs/reference/linear-algebra.md#large-matrices), roadmap 3.10.22).
 - **Sharpening and finding edges in 8-bit pictures**, with the same samples as before. On one core a
-  photograph of 24 million pixels takes 1.2 s in `edge` where it took 17.6, 1.7 s in `high_pass`
+  drawn picture of 24 million pixels takes 1.2 s in `edge` where it took 17.6, 1.7 s in `high_pass`
   where it took 13.8, 2.3 s in `difference_of_gaussians` where it took 5.0, and 1.0 s in
   `unsharp_mask` where it took 1.7, with half the memory or less (roadmap 4.8.98).
 - **`hue_saturation`, `color_balance`, `hue_chroma`, `gradient_map`, `palette_map` and
@@ -915,7 +1110,7 @@ each may carry new features as well as fixes.
 - **`convolve`** with 5 by 5 weights takes 0.31 s on four cores for 24 million RGB pixels where it
   took 1.04, and with 3 by 3 weights 0.2 s for 0.56. It needs 0.3 GB for 1.6. The results are the
   same (roadmap 4.8.166).
-- **`images.transforms.resample`** of photographs. 24 million RGB pixels are turned with
+- **`images.transforms.resample`** of large pictures. 24 million RGB pixels are turned with
   `Kernel.CUBIC` in 0.41 s on four cores where it took 0.66, and shifted or scaled in 0.33 s for
   0.76; on one core in 1.4 s for 2.0 and in 0.8 for 1.8. It needs 0.5 GB for 1.5. Frames gain when
   they are shifted or scaled. The results are the same
@@ -980,6 +1175,24 @@ each may carry new features as well as fixes.
 - **Large programs build faster**: what frees a large value, such as a struct with ten arrays, is
   written once for each function, not at every point where the function can end. The example photo
   editor builds in 17.9 s, from 22.7, as a release build (roadmap 2.62).
+- `cdist` and `pdist` with weights take about a third of the time on one core, and half on four,
+  for `"euclidean"`, `"sqeuclidean"`, `"cityblock"` and `"chebyshev"`, with the same results
+  (roadmap 3.22.13).
+- `fft`, `ifft`, `fft2` and `ifft2` of a large matrix take about half the time, with the same
+  results: `fft2` of 2,048 by 2,048 complex numbers takes 91 ms on one core, from 157, and 28 on
+  four, from 54 (roadmap 3.10.28).
+- Floats turn into text in about 0.4 of the time, with the same digits as before: `f"{x}"`
+  takes 71 ns, where it took 187, and a list of 900 floats 73 microseconds, from 126. `to_csv`
+  writes a million rows of three number columns in 0.30 s on one core, where it took 0.53 (roadmap
+  1.13.45).
+- A short text made in a [`prange`](docs/reference/parallel-loops.md) loop, such as an f-string of a
+  number, no longer waits for the other cores: `f"{x}"` of a number of up to about ten digits takes
+  15 ns on 4 cores, where it took 84 to 100 (roadmap 1.13.46).
+- `to_csv` works on every core and holds the cells of 65,536 rows at a time, where it held every
+  cell of the table. A million rows of three number columns take 0.19 s on 4 cores, where they took
+  0.50 and pandas 3.1.2 takes 2.4 ([Cost](docs/reference/csv-files.md#cost), roadmap 3.14.12).
+  A small table without a column of floats is written a little slower: 3 to 4% at 1,000 rows, up to 7%
+  at 10,000 rows on one core, and 1 to 3 microseconds more for 1 to 100 rows.
 - **Growing a source mask is up to hundreds of times faster**:
   `SegmentationImage.make_source_mask(footprint=...)` took longer the larger the footprint, 41 ms for
   the example of Photutils' guide, where Photutils takes 5; it now takes 0.2
@@ -991,19 +1204,12 @@ each may carry new features as well as fixes.
   took 0.69, and making a `WCS` from a header takes a fifth of the time.
 
 ### What may need a change in your program
-- `Model2DKernel` and `discretize_model` give a model of your own the points of one row of pixels at
-  a time, several rows at once, where it was given all of them together: its value at a point must
-  depend on that point alone, and what it prints comes in any order (roadmap 4.2.9.14).
-- A statistic given to `bootstrap` or `jackknife_stats`, and the `bootfunc` of `astrobaryon.stats`'s
-  `bootstrap`, run for several samples at a time once there are 8,192 values in all, so what the
-  function prints comes in any order (roadmap 4.2.9.13).
-- `centroid_sources` calls a `centroid_func` of your own for several sources at a time, so what the
-  function prints comes in any order (roadmap 4.7.88).
 
 - `eigh` and `eigvalsh` of a matrix of more than 96 rows no longer give eigenvalues that are equal
   bit for bit, only to within rounding, which is what the reference promises: compare the two with a
   tolerance. The last digits of `svd`, `svdvals` and `eigh` of large matrices, and of `eigvalsh` past
   800 rows, differ from 1.0.0's, and a vector can come out with the other sign (roadmap 3.10.22).
+
 
 - `Editor.save` of `images.editing` gives a picture that is clear in part an alpha in PNG, TIFF,
   BMP, TGA, QOI, PAM, SGI, ICO and GIF files, where 1.0.0 laid it on black. Such a file reads back
@@ -1025,6 +1231,8 @@ each may carry new features as well as fixes.
   (roadmap 4.8.116).
 - `Image.open` turns a PNG file upright when a camera's note in it says how it lies, as it does a
   JPEG file. `upright=False` gives it as stored (roadmap 4.8.91).
+
+
 
 ## 1.0.0: programs that keep building
 

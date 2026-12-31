@@ -451,11 +451,19 @@ macro_rules! fast_steps {
             let (x, y) = (gather(bases), gather(exponents));
             let mut settled = !needed & ((1 << LANES) - 1);
             // One register after another, as in `all`.
-            $(
-                let (values, good) = one(power(x[$group], y[$group]));
-                results[$group * $width..][..$width].copy_from_slice(&values);
-                settled |= good << ($group * $width);
-            )+
+            if let Some((count, inverse)) = same_whole(&y) {
+                $(
+                    let (values, good) = one(whole_power(x[$group], count, inverse));
+                    results[$group * $width..][..$width].copy_from_slice(&values);
+                    settled |= good << ($group * $width);
+                )+
+            } else {
+                $(
+                    let (values, good) = one(power(x[$group], y[$group]));
+                    results[$group * $width..][..$width].copy_from_slice(&values);
+                    settled |= good << ($group * $width);
+                )+
+            }
             if settled != (1 << LANES) - 1 {
                 finish_two(results, bases, exponents, settled, crate::rounded::pow);
             }

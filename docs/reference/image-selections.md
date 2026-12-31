@@ -17,7 +17,7 @@ release may change its names and forms. [Roadmap](../../ROADMAP.md) 4.8.13 lists
 | [`Selection.from_array(mask)`, `Selection.from_image(image)`](#as-numbers-and-as-a-picture) | One of your own, or one that was painted or [saved](#keeping-selections) |
 | [`a \| b`, `a & b`, `a - b`, `~a`](#joining) | Add, intersect, subtract, invert |
 | [`feather(radius)`, `sharpen()`](#changing) | A soft or a hard edge |
-| [`grow(radius)`, `shrink(radius)`, `border(radius)`, `remove_holes()`](#changing) | Larger, smaller, just the edge, no gaps |
+| [`grow(radius)`, `shrink(radius, keeps_thin=False)`, `border(radius)`, `remove_holes()`](#changing) | Larger, smaller, just the edge, no gaps |
 | [`distort(distance=8.0, size=16.0, seed=0)`](#changing) | An uneven outline, as if torn |
 | [`bounds()`](#using-a-selection) | The smallest box around it, for `image.crop` |
 | [`apply(image, changed)`](#using-a-selection) | A picture with another in its place where selected |
@@ -195,6 +195,34 @@ The method is by Levin, Lischinski and Weiss. It takes the colours of thing and 
 little from one pixel to the next, so a strong pattern on both sides needs marks near the edge. A
 rough selection gives good marks: shrink it for `inside`, and grow and invert it for `outside`.
 
+Shrinking takes away legs, a tail or a handle as a whole where they are thinner than twice the
+radius, and `foreground` then loses them too. With `keeps_thin=True` the middle fifth of such a part
+stays:
+
+```python
+from images.selections import Selection
+
+
+def main() -> Raises[None, ValueError]:
+    size = (400, 300)
+    rough = Selection.ellipse(size, (40, 60, 240, 240))
+    rough = rough | Selection.polygon(size, [(200, 130), (380, 200), (374, 220), (200, 165)])
+    outside = ~rough.grow(20.0)
+    for keeps_thin in [False, True]:
+        inside = rough.shrink(20.0, keeps_thin=keeps_thin)
+        print("body", inside.to_array()[150, 140], "tail", inside.to_array()[190, 320])
+```
+
+It prints:
+
+```text
+body 1.0 tail 0.0
+body 1.0 tail 1.0
+```
+
+So draw the rough line round thin parts with the same room on both sides: what is in the middle
+counts as surely in the thing.
+
 A pixel that is half hair keeps the colour of the old background in its other half. On a new
 background of another colour that shows as a faint rim.
 
@@ -210,7 +238,7 @@ does not get harder when a selection is joined with itself. Both must be for pic
 | --- | --- |
 | `feather(radius)` | A Gaussian blur with the standard deviation `radius`. An edge fades over about four times the radius, half of it inside |
 | `sharpen()` | Hard again, where half was selected |
-| `grow(radius)`, `shrink(radius)` | By a disc, so corners become round. Soft edges stay soft |
+| `grow(radius)`, `shrink(radius)` | By a disc, so corners become round. Soft edges stay soft. `shrink(radius, keeps_thin=True)` leaves the [middle of thin parts](#cutting-out-a-soft-thing) |
 | `border(radius)` | A band that reaches `radius` to each side of the edge |
 | `distort(distance, size)` | Each part of the outline moves up to `distance` in each direction, in bends about `size` wide. With `distance` above half of `size` parts come off |
 | `remove_holes()` | A gap that reaches the edge of the picture is not a hole |
@@ -354,11 +382,12 @@ Not built yet: choosing by one channel or by hue.
 
 ## Cost
 
-On 4 cores, for a photograph of 24 million 8-bit pixels: `by_color` 0.1 seconds, `region` 0.2,
+On 4 cores, for a drawn picture of 24 million 8-bit pixels: `by_color` 0.1 seconds, `region` 0.2,
 `feather(10)` 0.05, `grow(10)` 0.1, `remove_holes` 0.4 and `apply` 0.1, or 0.6 for one of floats.
 The time of `feather`, `grow`, `shrink` and `border` grows with the radius. `feather` is that fast
-because it works only near the edges: a selection that is soft everywhere takes 0.2 seconds. A
-selection takes 4 bytes a pixel.
+because it works only near the edges: a selection that is soft everywhere takes 0.2 seconds.
+`keeps_thin` adds about 0.02 seconds to a `shrink` for every million pixels. A selection takes 4
+bytes a pixel.
 
 `by_color` and `region` measure each colour of an 8-bit picture of a million pixels or more once. A
 picture that hardly repeats a colour, such as one of pure noise, and pictures of 16 bits or floats
@@ -368,5 +397,5 @@ higher the `threshold` is.
 `scissors` takes 0.6 seconds between two points 800 pixels apart. That grows with the square of the
 distance, so an outline round a whole large photograph is faster with more points.
 
-`foreground` takes 2.3 seconds in a picture of 4 million pixels where 150,000 are to be found, and
-5.2 where 750,000 are. It needs about 200 bytes for each pixel of the box around those.
+`foreground` takes 1.7 seconds in a picture of 4 million pixels where 150,000 are to be found, and
+6.6 where 750,000 are. It needs about 200 bytes for each pixel of the box around those.

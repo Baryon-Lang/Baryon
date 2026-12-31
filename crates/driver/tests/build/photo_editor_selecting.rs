@@ -142,3 +142,50 @@ fn the_example_photo_editor_keeps_a_selection() -> io::Result<()> {
     running.wait()?;
     Ok(())
 }
+
+/// A box of a fixed shape is as large as fits into the pull, from where it began, and stands
+/// upright when the pull goes further down than across.
+#[test]
+fn the_example_photo_editor_selects_fixed_shapes() -> io::Result<()> {
+    let (directory, program) = build_files("gui-photo-shapes", EDITOR)?;
+    let Some(screen) = Screen::start(&directory)? else {
+        return Ok(());
+    };
+    let mut running = Command::new(program)
+        .current_dir(&*directory)
+        .env("DISPLAY", &screen.name)
+        .spawn()?;
+    screen.act("search --sync --onlyvisible --name Baryon windowfocus --sync")?;
+    wait_for(&screen, [(2, 2)], [BACKGROUND])?;
+    // In the square, beside it, in the upright box, and below that.
+    let places = [(430, 280), (520, 280), (530, 400), (530, 445)];
+    let night = screen.colors(places)?;
+    let yellow = [255, 208, 96];
+    let blue = [38, 102, 204];
+    screen.act("mousemove 60 269 click 1")?;
+    assert_eq!(wait_for(&screen, [(240, 269)], [blue])?, [blue]);
+    let square = [yellow, night[1], night[2], night[3]];
+    let steps = [
+        // Shape: Square, the last one, and then Box 3 to 2.
+        (
+            "mousemove 100 58 click 1 mousemove 100 253 click 1 \
+             mousemove 400 250 mousedown 1 mousemove 600 310 mouseup 1",
+            square,
+        ),
+        (
+            "mousemove 100 58 click 1 mousemove 100 181 click 1 \
+             mousemove 500 330 mousedown 1 mousemove 560 460 mouseup 1",
+            [yellow, night[1], yellow, night[3]],
+        ),
+    ];
+    for (action, expected) in steps {
+        screen.act(action)?;
+        // Edit, Fill.
+        screen.act("mousemove 118 22 click 1 mousemove 118 169 click 1")?;
+        let found = wait_for(&screen, places, expected)?;
+        assert_eq!(found, expected, "after {action}");
+    }
+    running.kill()?;
+    running.wait()?;
+    Ok(())
+}

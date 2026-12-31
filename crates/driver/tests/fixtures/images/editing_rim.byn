@@ -1,0 +1,40 @@
+"""Room with a colour around a picture."""
+
+from images import Image
+from images.editing import Editor
+from images.selections import Selection
+
+
+def said(editor: Editor) -> Raises[str, ValueError]:
+    """What a person sees of the editor."""
+    names = " ".join([layer.name.copy() for layer in editor.layers])
+    corner = [int(editor.flat[0, 0, k]) for k in range(3)]
+    inside = [int(editor.flat[4, 5, k]) for k in range(3)]
+    return f"{editor.size} [{names}] on {editor.layers[editor.chosen].name}: {corner} {inside}"
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    for mode in ["RGBA", "RGBA;16", "RGBA;F"]:
+        editor = Editor.from_image(Image.new("RGB", (8, 6), "#406080").convert(mode))
+        editor.add_layer("Dot")
+        editor.fill("#ff000000", Selection.rectangle((8, 6), (1, 1, 3, 3)))
+        editor.crop((-2, -3, 10, 9), rim="white")
+        print(said(editor), editor.alpha() is None, editor.steps())
+        editor.undo()
+        print(said(editor))
+        editor.redo()
+        print(said(editor))
+        editor.crop((-1, 0, 12, 12))
+        print(said(editor), editor.alpha() is None)
+        editor.crop((1, 0, 9, 7), rim="black")
+        print(said(editor))
+        while editor.can_undo:
+            editor.undo()
+        while editor.can_redo:
+            editor.redo()
+        print(said(editor))
+    editor = Editor.from_image(Image.new("RGB", (8, 6), "white"))
+    try:
+        editor.crop((0, 0, 4, 4), rim="no colour")
+    except ValueError as error:
+        print(error)
