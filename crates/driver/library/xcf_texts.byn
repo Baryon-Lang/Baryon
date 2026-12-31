@@ -14,6 +14,7 @@ from images_texts import Text
 from xcf_read import (
     PARASITES, RESOLUTION, Property, Xcf, bad_xcf, last, setting, text, word,
 )
+from xcf_texts_markup import read_markup
 
 NAME: Final = "gimp-text-layer"  # of the attached data
 FLAGS: Final = 26  # the property that says what a person did to a text layer
@@ -40,8 +41,8 @@ class _Value(Struct):
 
 def letters_in(file: Xcf, properties: list[Property]) -> Raises[Text | None, OSError]:
     """What a layer with these `properties` says, its upper left corner at (0, 0), or `None` for one
-    that is no text, or whose text has more to it than `Text`: several fonts or colours, space
-    between letters, an indent, an outline or a turn, or that was painted on.
+    that is no text, or whose text has more to it than `Text`: underlined letters, an indent, an
+    outline or a turn, or that was painted on.
 
     # Errors
 
@@ -80,10 +81,26 @@ def _read(values: list[_Value], density: f64) -> Raises[Text, ValueError]:
     made = Text("", 18.0, "#000000", "", (0, 0), "left", 0.0, True)
     unit, full = "pixels", ""
     box_unit, box, is_boxed = "pixels", (0.0, 0.0), False
+    markup, named = "", ""  # the words with signs in them, and the last font named there
+    is_ours = False  # whether that is of a file written here
+    fonts: dict[str, str] = {}
     for value in values:
         match value.path:
             case "text":
                 made.text = _letters(value.bytes)
+            case "markup":
+                markup = _letters(value.bytes)
+                fonts = _fonts_named(markup)
+            case "markup markupfont":
+                named = _letters(value.bytes)
+            case "markup markupfont font fullname":
+                name = _letters(value.bytes)
+                is_ours = name.startswith(MARK)
+                if is_ours:
+                    fonts[named.copy()] = name[len(MARK):].strip()
+            case "markup markupfont font psname":
+                if not is_ours:
+                    fonts[named.copy()] = _letters(value.bytes)
             case "font-size":
                 made.size = float(value.word)
             case "font-size-unit":
@@ -117,7 +134,7 @@ def _read(values: list[_Value], density: f64) -> Raises[Text, ValueError]:
                 if not _is_usual(value):
                     raise ValueError(f"a text with {value.path}")
     made.color = _color_in(values)
-    if made.align not in _ALIGNS.split() or made.text == "":
+    if made.align not in _ALIGNS.split() or made.text == "" and markup == "":
         raise ValueError("a text of another kind")
     if is_boxed:
         if box_unit != "pixels" or not (0.5 <= min(box[0], box[1]) and max(box[0], box[1]) <= 1e6):
@@ -132,6 +149,8 @@ def _read(values: list[_Value], density: f64) -> Raises[Text, ValueError]:
         if unit not in inches:
             raise ValueError("a size in another unit")
         made.size *= density / inches[unit]
+    if markup != "":
+        read_markup(made, markup, density, fonts)
     # Written so that NaN is refused.
     is_near = abs(made.spacing) <= 1.0e5 and abs(made.letter_spacing) <= 1.0e5
     if not (made.size > 0.0 and made.size <= 1.0e5 and is_near):
@@ -142,11 +161,9 @@ def _read(values: list[_Value], density: f64) -> Raises[Text, ValueError]:
 def _is_usual(value: _Value) -> bool:
     """Whether a value of a setting that `Text` has not is the one that changes nothing."""
     first = value.path.split(" ")[0].copy()
-    if first in _PASSED.split() or value.path.startswith("font "):
+    if first in _PASSED.split() or value.path.startswith("font ") or first == "markup":
         return True
     match value.path:
-        case "markup":
-            return len(value.bytes) == 0
         case "base-direction":
             return value.word == "ltr"
         case "outline":
@@ -199,6 +216,15 @@ def _file_name(named: str) -> str:
         elif part not in ["Book", "Regular", "Normal"]:
             family += part
     return family if style == "" else f"{family}-{style}"
+
+
+def _fonts_named(markup: str) -> dict[str, str]:
+    """The files of the fonts that `markup` names, by the names there."""
+    fonts: dict[str, str] = {}
+    for part in markup.replace(" font_desc=", " font=").split(" font=\"")[1:]:
+        name = part.split("\"")[0].replace("&amp;", "&")
+        fonts[name.copy()] = _file_name(name)
+    return fonts
 
 
 def _letters(bytes: list[int]) -> Raises[str, ValueError]:

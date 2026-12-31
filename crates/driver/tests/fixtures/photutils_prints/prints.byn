@@ -2,6 +2,7 @@
 
 from astrobaryon import units as u
 from astrobaryon.coordinates import SkyCoord
+from astrobaryon.modeling.fitting import LevMarLSQFitter
 from astrobaryon.nddata import NoOverlapError, PartialOverlapError
 from photutils.aperture import (
     AperturePhotometry, ApertureStats, CircularAnnulus, CircularAperture, EllipticalAnnulus,
@@ -9,7 +10,9 @@ from photutils.aperture import (
     SkyCircularAnnulus, SkyCircularAperture, SkyEllipticalAnnulus, SkyEllipticalAperture,
     SkyPolygonAperture, SkyRectangularAnnulus, SkyRectangularAperture,
 )
-from photutils.background import Background2D, LocalBackground, MedianBackground, StdBackgroundRMS
+from photutils.background import (
+    Background2D, BiweightLocationBackground, LocalBackground, MedianBackground, StdBackgroundRMS,
+)
 from photutils.detection import DAOStarFinder, IRAFStarFinder, StarFinder
 from photutils.profiles import (
     CurveOfGrowth, EllipticalCurveOfGrowth, EnsquaredCurveOfGrowth, RadialProfile,
@@ -66,12 +69,12 @@ def on_an_image(data: Array[f64, 2], labels: Array[int, 2]) -> Raises[
     places = CircularAperture([(20.0, 20.0), (30.0, 20.0)], 5.0)
     print(AperturePhotometry(data, places))
     print([AperturePhotometry(data, places)])
-    print(ApertureStats(data, places))
+    print(ApertureStats(data, places), [ApertureStats(data, places)])
     segm = SegmentationImage(labels.copy())
     print(segm)
     print([segm.copy()])
-    print(segm.segments[2])
-    print(SourceCatalog(data, segm))
+    print(segm.segments[2], f"{segm.segments[2]!r}")
+    print(SourceCatalog(data, segm), [SourceCatalog(data, segm)])
     many: Array[int, 2] = Array.zeros((4, 300), int)
     for j in range(300):
         many[1, j] = 31234567 * j
@@ -100,7 +103,10 @@ def finders(data: Array[f64, 2]) -> Raises[None, ValueError]:
     kernel[2, 3] = 2.0
     print(StarFinder(5.0, kernel))
     print(SourceFinder(10))
+    print([SourceFinder((10, 5))])
+    print(MedianBackground(sigma_clip=None), BiweightLocationBackground())
     print(LocalBackground(5.0, 10.0, MedianBackground(sigma_clip=None)))
+    print([LocalBackground(5.0, 10.0, MedianBackground(sigma_clip=None))])
     print(LocalBackground(5.0, 10.0, StdBackgroundRMS(sigma_clip=None)))
     print(ImageDepth(4.0, sigma_clip=None))
 
@@ -118,9 +124,11 @@ def stars(data: Array[f64, 2]) -> Raises[None, ValueError]:
     finder = DAOStarFinder(threshold=5.0, fwhm=3.0)
     model = CircularGaussianPRF(fwhm=2.7)
     print(PSFPhotometry(model, (5, 7), aperture_radius=4.0))
-    print(IterativePSFPhotometry(model, (5, 7), finder, aperture_radius=4.0))
+    print([PSFPhotometry(model, (5, 7), xy_bounds=(None, 2.0), fitter=LevMarLSQFitter())])
+    print(IterativePSFPhotometry(model, (5, 7), finder, aperture_radius=4.0, sub_shape=(9, 11)))
     x = Array([1.0, 2.0, 50.0])
     grouper = SourceGrouper(min_separation=10.0)
+    print(grouper, [grouper])
     print(SourceGroups(x, x, grouper(x, x)))
     print(HanningWindow(), TukeyWindow(alpha=0.4), CosineBellWindow(alpha=0.3))
     print(SplitCosineBellWindow(alpha=0.4, beta=0.3), TopHatWindow(beta=0.4))

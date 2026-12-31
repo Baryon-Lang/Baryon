@@ -24,6 +24,7 @@ The maths, and where each part comes from, is in the files `images_paths_curves`
 from math import inf, isfinite, nan, sqrt
 
 from images.selections import Selection
+from images_fonts_along import stand, track_of
 from images_paths_areas import inside
 from images_paths_curves import Curve as Curve
 from images_paths_curves import Node as Node
@@ -331,6 +332,35 @@ class Path(Struct):
         for curve in self.curves:
             total += length_of(curve)
         return total
+
+    def places(
+        self, along: list[f64]
+    ) -> Raises[list[tuple[f64, f64, f64, f64]], ValueError]:
+        """The places that lie so many pixels `along` the path from its start, for marks or letters
+        on it: the column and the row of each, and how far the path goes to the right and down there
+        in one pixel. An open path goes on straight past its ends, a closed one goes round again.
+
+        ```python
+        def main() -> Raises[None, ValueError]:
+            corner = Path.polygon([(0.0, 0.0), (9.0, 0.0), (9.0, 9.0)], closed=False)
+            print(corner.places([4.0, 10.0, 20.0]))
+        ```
+
+        # Errors
+
+        `ValueError` for a path that is not one curve with a length, or a node or a number that is
+        not finite.
+        """
+        if len(self.curves) != 1:
+            raise ValueError(f"only a path of one curve has places, not one of {len(self.curves)}")
+        track = track_of(self.curves[0])
+        found: list[tuple[f64, f64, f64, f64]] = []
+        for far in along:
+            if not isfinite(far):
+                raise ValueError("how far along a path must be finite")
+            place, turn = stand(track, far, 0.0)
+            found.append((place[0], place[1], turn[0], turn[1]))
+        return found
 
     def bounds(self) -> Raises[tuple[f64, f64, f64, f64], ValueError]:
         """The left, top, right and bottom of the smallest box around the curves. A pen reaches half

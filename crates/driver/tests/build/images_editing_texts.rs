@@ -72,7 +72,8 @@ fn a_text_has_space_between_its_letters() -> io::Result<()> {
 }
 
 /// What `editing_spaced_texts.byn` prints: for each word and space the columns where its letters
-/// begin and end and the place of each; the lines in a box; and a text after scaling.
+/// begin and end and the place of each; the lines in a box; a text after scaling; and words of many
+/// letters.
 const SPACED_TEXTS: &str = "\
 Hello 10.0 [6, 40, 58, 89, 107, 113, 134, 140, 158, 189] [0.0, 55.1, 102.0, 128.7, 155.4, 192.1]
 Hello -3.0 [6, 40, 45, 76, 81, 87, 95, 101, 106, 137] [0.0, 42.1, 76.0, 89.7, 103.4, 140.1]
@@ -88,4 +89,39 @@ H -3.0 [6, 40] [0.0, 45.1]
 
 20.0 2.0 2.0
 the space between letters is no number
+
+10437.9 True
+long words: True
 ";
+
+/// Letters of a text have a size, a colour or a font of their own: they stand on one baseline, keep
+/// their look while words are typed, and are scaled with the picture.
+#[test]
+fn letters_of_a_text_have_their_own_look() -> io::Result<()> {
+    let found = printed(
+        "images-editing-parted-texts",
+        include_str!("../fixtures/images/editing_parted_texts.byn"),
+        &[],
+    )?;
+    assert_eq!(
+        found,
+        include_str!("../fixtures/images/editing_parted_texts.txt")
+    );
+    Ok(())
+}
+
+/// A text stands on a path, straight or bent, with several lines and looks, is scaled with its
+/// picture, and is refused when the path is none.
+#[test]
+fn a_text_stands_on_a_path() -> io::Result<()> {
+    let found = printed(
+        "images-editing-path-texts",
+        include_str!("../fixtures/images/editing_path_texts.byn"),
+        &[],
+    )?;
+    assert_eq!(
+        found,
+        include_str!("../fixtures/images/editing_path_texts.txt")
+    );
+    Ok(())
+}

@@ -76,11 +76,22 @@ def written_anew(
     made.size *= scaling.size
     made.spacing *= scaling.size
     made.letter_spacing *= scaling.size
+    for i in range(len(made.parts)):
+        own = made.parts[i].size
+        if own is not None:
+            made.parts[i].size = own * scaling.size
+    made.path_start *= scaling.size
     made.at = (
         round(f64(given.at[0]) * scaling.across + scaling.right),
         round(f64(given.at[1]) * scaling.down + scaling.lower),
     )
     try:
+        match given.path:
+            case None:
+                pass
+            case path:
+                by = scaling.size
+                made.path = path.transform((by, 0.0, 0.0, 0.0, by, 0.0))
         if not _is_as_written(given, letters):
             return None
         if given.box[0] > 0 and not _fits(given, made, scaling):
