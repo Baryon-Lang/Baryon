@@ -1085,6 +1085,7 @@ Vega
 | `parts` | [Letters that look different](#letters-that-look-different) from the others, as `TextPart`s; none if left out |
 | `path`, `path_start` | [A path](#a-text-on-a-path) that the text stands on, and how many pixels farther along it; none if left out |
 | `box` | The width and height of [a box](#a-text-in-a-box) that the text fills, `(0, 0)` for none |
+| `indent` | How many pixels farther in [the first line of each paragraph](#a-text-whose-first-lines-are-indented) begins, or below 0 the lines after it; 0 if left out |
 | `matrix` | How the text is [turned, slanted or stretched](#a-text-that-is-turned) around `at`, `(1, 0, 0, 1)` if left out |
 | `stroke` | A [line along the edges](#a-line-along-the-edges-of-letters) of the letters, a `TextStroke`, or `None` |
 
@@ -1358,6 +1359,32 @@ A `TextLine` has its letters as `text`, the place of the first of them in the wh
 the column before each and after the last as `places`, and the rows `top` and `bottom`. The spaces at
 which a line breaks are in none. A word that no line holds breaks inside, without a hyphen; GIMP puts
 one there. `lines()` works without a box too. A page of 1,100 letters takes it 0.005 seconds.
+
+### A text whose first lines are indented
+
+`indent` moves the first line of each paragraph so many pixels in. Below 0 it moves the lines that
+follow instead, as in a list or a bibliography:
+
+```python
+from images.editing import Text
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    text = Text("The moon rises over the sea.\nThe harbour sleeps.", size=32.0, box=(240, 0))
+    for indent in [30.0, -30.0]:
+        text.indent = indent
+        print([(line.text.copy(), round(line.places[0])) for line in text.lines()])
+```
+
+```text
+[('The moon', 30), ('rises over the', 0), ('sea.', 0), ('The harbour', 30), ('sleeps.', 0)]
+[('The moon', 0), ('rises over', 30), ('the sea.', 30), ('The harbour', 0), ('sleeps.', 30)]
+```
+
+An indented line has less room and breaks sooner. With `align="right"` the indent is counted from
+the right, and `"center"` has none, all as in GIMP. Without a box each line is the first of a
+paragraph, so an indent below 0 does nothing. On a path the text begins that much farther along. A
+picture that is resized scales the indent, and an `.xcf` file keeps it.
 
 ### A text on a path
 

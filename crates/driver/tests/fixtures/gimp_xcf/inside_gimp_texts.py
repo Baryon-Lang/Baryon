@@ -205,6 +205,39 @@ def save_raised():
     Gimp.file_save(Gimp.RunMode.NONINTERACTIVE, image, file_of("raised.xcf"), None)
 
 
+def save_indented():
+    """Saves a picture of 640 by 700 pixels with texts whose first lines, or those after them, begin
+    farther in."""
+    image = Gimp.Image.new(640, 700, Gimp.ImageBaseType.RGB)
+    font = Gimp.Font.get_by_name("DejaVu Sans Book")
+    side = Gimp.TextJustification
+    long, short = "ll ll ll ll\nll ll ll", "ll ll\nl"
+    for name, at, words, indent, where, wide in [
+        ("Left", (10, 5), short, 20.0, side.LEFT, 0),
+        ("Right", (150, 5), short, 20.0, side.RIGHT, 0),
+        ("Little", (290, 5), short, 2.0, side.RIGHT, 0),
+        ("Center", (410, 5), short, 20.0, side.CENTER, 0),
+        ("Out", (520, 5), short, -20.0, side.LEFT, 0),
+        ("Box", (10, 150), long, 20.0, side.LEFT, 120),
+        ("Hanging", (140, 150), long, -20.0, side.LEFT, 120),
+        ("Box right", (270, 150), long, 20.0, side.RIGHT, 120),
+        ("Box center", (400, 150), long, 20.0, side.CENTER, 100),
+        ("Filled", (10, 430), long, 20.0, side.FILL, 120),
+        ("Hanging filled", (140, 430), long, -20.0, side.FILL, 120),
+        ("Breaks sooner", (270, 430), "ll ll ll", 20.0, side.LEFT, 100),
+    ]:
+        layer = Gimp.TextLayer.new(image, words, font, 60.0, Gimp.Unit.pixel())
+        image.insert_layer(layer, None, 0)
+        layer.set_offsets(*at)
+        layer.set_name(name)
+        layer.set_hint_style(Gimp.TextHintStyle.NONE)
+        if wide > 0:
+            layer.resize(wide, 270)
+        layer.set_justification(where)
+        layer.set_indent(indent)
+    Gimp.file_save(Gimp.RunMode.NONINTERACTIVE, image, file_of("indented.xcf"), None)
+
+
 def change():
     """Opens the file that one of the programs `texts*.byn` wrote, says what each text is and
     which filters it has, and writes each anew."""
@@ -218,7 +251,7 @@ def change():
         room = (layer.get_width(), layer.get_height())
         said = [words, layer.get_font().get_name(), round(size, 3), unit.get_name()]
         said += [layer.get_justification().value_nick, round(layer.get_line_spacing(), 3)]
-        said += [round(layer.get_letter_spacing(), 3)]
+        said += [round(layer.get_letter_spacing(), 3), round(layer.get_indent(), 3)]
         said += [[round(part, 4) for part in layer.get_color().get_rgba()]]
         marks = layer.get_markup()
         if marks:
@@ -251,6 +284,7 @@ ACTIONS = {
     "line": save_lined,
     "outline": save_outlined,
     "raise": save_raised,
+    "indent": save_indented,
     "change": change,
 }
 ACTIONS[ACTION]()  # noqa: F821
