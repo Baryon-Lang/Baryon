@@ -27,8 +27,8 @@ and print the same lines, run with AstroPy 8.0.3, Photutils 3.2.0, NumPy 2.5.5 a
 - The statements go in `def main()`, and `Raises[None, OSError | ValueError]` names the errors the
   program may end with. Leave one out and the compiler says which
   ([errors](../reference/errors.md)).
-- A decimal number is written with its point, `sigma=3.0`: Baryon does not turn an `int` into a
-  `float` in silence.
+- A whole number written in a call may stand for a decimal one, `sigma=3`. A variable that holds an
+  `int` is converted by hand, `float(n)`: Baryon does not do that in silence.
 - A table's columns are named in a `Struct`, with their types and units, and read as attributes,
   `stars.parallax` ([DataFrame](../reference/dataframes.md)).
 - An image read from a file says its type, `image: Array[f64, 2] = fits.getdata("m31.fits")`.
@@ -270,9 +270,10 @@ sky 181.15, noise 15.30
 sky 181.14, noise 7.07
 ```
 
-`fits.getdata` gives one thing, so the header is read with `fits.getheader`. The six frames go into
-one array of three dimensions, and `middle` takes the median of the frames at each pixel. The noise
-falls from 15.3 to 7.1, near the 6.2 that averaging six frames can give at best.
+The header is read with `fits.getheader`; `fits.getdata(name, header=True)` gives both, as in
+AstroPy. The six frames go into one array of three dimensions, and `middle` takes the median of the
+frames at each pixel. The noise falls from 15.3 to 7.1, near the 6.2 that averaging six frames can
+give at best.
 
 ## 2. Follow a star through the night
 

@@ -66,10 +66,7 @@ impl<'db> Body<'db> {
         if let (Some((_, unit)), TypeKind::Primitive(primitive)) =
             (self.quantity_parts(wanted), found.kind(self.db))
         {
-            let value = match self.tree.kind(node) {
-                SyntaxKind::BinaryOperation => format!("({value})"),
-                _ => value,
-            };
+            let value = self.quoted_operand(node);
             let unit = unit.to_string();
             return (*primitive != Primitive::Bool).then(|| {
                 if unit.chars().all(char::is_alphabetic) {
@@ -86,10 +83,7 @@ impl<'db> Body<'db> {
             && self.quantity_parts(wanted).is_none()
             && number == wanted
         {
-            let value = match self.tree.kind(node) {
-                SyntaxKind::BinaryOperation => format!("({value})"),
-                _ => value,
-            };
+            let value = self.quoted_operand(node);
             return Some(format!(
                 "`{value}.value` is the number alone, in `{unit}`; `.to_value(...)` gives it in a \
                  unit you name"
@@ -155,7 +149,49 @@ impl<'db> Body<'db> {
                     self.show(*element)
                 ))
             }
+            (TypeKind::Array { rank, .. }, &TypeKind::Array { rank: given, .. })
+                if *rank != given =>
+            {
+                Some(self.axis_count_note(node, *rank, given))
+            }
             _ => self.library_conversion_note(&value, wanted, found),
+        }
+    }
+
+    /// `node` as the program writes it, in parentheses when it is an operation, so that a method or
+    /// a unit can follow.
+    pub(super) fn quoted_operand(&self, node: NodeId) -> String {
+        match self.tree.kind(node) {
+            SyntaxKind::BinaryOperation => format!("({})", self.quoted(node)),
+            _ => self.quoted(node),
+        }
+    }
+
+    /// The note for the value `node`, an array of `given` axes where one of `wanted` is needed:
+    /// how one row or one column is made of an array of one axis, and how one part is taken from
+    /// an array of one axis more. `NumPy`'s functions often take either.
+    fn axis_count_note(&self, node: NodeId, wanted: u32, given: u32) -> String {
+        let axes = |count: u32| match count {
+            1 => "1 axis".to_owned(),
+            _ => format!("{count} axes"),
+        };
+        let counted = format!(
+            "the array has {}, and {} needed",
+            axes(given),
+            match wanted {
+                1 => "1 is".to_owned(),
+                _ => format!("{wanted} are"),
+            }
+        );
+        let value = self.quoted_value(node);
+        match (wanted, given) {
+            (2, 1) => format!(
+                "{counted}: `{value}.reshape((1, -1))` is one row, and `{value}.reshape((-1, 1))` \
+                 one column"
+            ),
+            (1, _) => format!("{counted}: `{value}.flatten()` holds all its elements in a row"),
+            _ if given == wanted + 1 => format!("{counted}: `{value}[0]` is its first part"),
+            _ => counted,
         }
     }
 

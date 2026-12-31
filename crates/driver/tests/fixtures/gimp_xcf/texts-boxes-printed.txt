@@ -1,0 +1,28 @@
+Left (0, 0) (140, 150) left 16.0 ['DejaVuSans']
+Right (150, 0) (140, 150) right 16.0 ['DejaVuSans']
+Center (0, 20) (111, 160) center 16.0 ['DejaVuSans']
+Fill (150, 20) (140, 150) justify 16.0 ['DejaVuSans']
+Low (20, 150) (180, 27) left 16.0 ['DejaVuSans']
+Left near True
+    ['The moon rises'] 0 0.0
+    ['over the sea, and'] 15 19.0
+    ['nobody  sees it'] 33 38.0
+    ['from the'] 49 57.0
+    ['harbour.'] 58 76.0
+Right near True
+Center near True
+Fill near True
+    ['The moon rises'] 0 20.0
+    ['over the sea, and'] 15 39.0
+    ['nobody  sees it'] 33 58.0
+    ['from the'] 49 77.0
+    ['harbour.'] 58 96.0
+Low near True
+Left (0, 0) (140, 150) left 16.0 ['']
+Right (150, 0) (140, 150) right 16.0 ['']
+Center (0, 20) (111, 160) center 16.0 ['']
+Fill (150, 20) (140, 150) justify 16.0 ['']
+Low (20, 150) (180, 27) left 16.0 ['']
+Three words here (10, 20) (90, 76) left 20.0 ['']
+Three words here (-30, 90) (150, 40) justify 20.0 ['']
+an XCF file has no room for the text "Far": it is 1000000 by 1000000, more than the limit of 178956970 pixels False

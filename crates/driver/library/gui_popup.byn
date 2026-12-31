@@ -25,6 +25,8 @@ TEXT: Final = 14.0  # how high text is
 TRACK: Final = 180.0  # how wide a slider, a text field and a spin box are
 ROW: Final = 24.0  # how high a row of a list is
 
+PAUSE: Final = 1.0  # seconds without a key after which a letter begins a new search
+
 
 class Popup(Struct):
     """The rows that are open over the window, of one menu or drop-down list at most. While they
@@ -38,6 +40,8 @@ class Popup(Struct):
     picked: int  # the row chosen in this turn, -1 for none
     chooser: str  # the control whose row was chosen in this turn, by name, or empty
     kept: bool  # whether the control was named in this turn
+    sought: str  # the letters typed to find a row, in small letters
+    since: f64  # when the last key went down, in seconds
 
     def open(
         self: InOut[Self], owner: str, rows: list[str], under: Box, lit: int, width: f64,
@@ -59,6 +63,7 @@ class Popup(Struct):
         self.scroll = 0.0
         self.lit = lit
         self.kept = True
+        self.sought = ""
         self._show_lit(scale)
 
     def close(self: InOut[Self]) -> None:
@@ -84,7 +89,14 @@ class Popup(Struct):
             self._keep_in(scale)
             self.lit = self._row_at(event, scale)
             return True
+        if kind == EventKind.TEXT:
+            self._seek(event.text.lower())
+            self._show_lit(scale)
+            return True
         if kind == EventKind.KEY_PRESS:
+            if event.time - self.since > PAUSE:
+                self.sought = ""
+            self.since = event.time
             last = len(self.rows) - 1
             if event.key == "enter" or event.key == "space":
                 self._choose()
@@ -100,7 +112,7 @@ class Popup(Struct):
                 self.lit = last
             self._show_lit(scale)
             return True
-        return kind == EventKind.KEY_RELEASE or kind == EventKind.TEXT
+        return kind == EventKind.KEY_RELEASE
 
     def draw(self, canvas: InOut[Canvas], scale: f64) -> None:
         """Draws the open rows over what `canvas` holds."""
@@ -131,6 +143,20 @@ class Popup(Struct):
         row = math.floor((event.y - self.box.y - scale + self.scroll) / (ROW * scale))
         return row if 0 <= row < len(self.rows) else -1
 
+    def _seek(self: InOut[Self], letter: str) -> None:
+        """Lights the next row that begins with the letters typed so far and `letter`, or where none
+        does, the next after the lit one that begins with `letter` alone. After the last row it goes
+        on with the first."""
+        count = len(self.rows)
+        tries = [(self.sought + letter, max(self.lit, 0)), (letter.copy(), self.lit + 1)]
+        for words, first in tries:
+            for k in range(count):
+                row = (first + k) % count
+                if self.rows[row].lower().startswith(words):
+                    self.lit = row
+                    self.sought = words.copy()
+                    return
+
     def _choose(self: InOut[Self]) -> None:
         """Chooses the lit row, if there is one, and closes the rows."""
         if self.lit >= 0:
@@ -156,5 +182,6 @@ def no_popup() -> Popup:
     """No open rows."""
     nowhere = Box(0.0, 0.0, 0.0, 0.0)
     return Popup(
-        owner="", rows=[], box=nowhere, lit=-1, scroll=0.0, picked=-1, chooser="", kept=False
+        owner="", rows=[], box=nowhere, lit=-1, scroll=0.0, picked=-1, chooser="", kept=False,
+        sought="", since=0.0
     )

@@ -18,20 +18,6 @@ locked: RGBA 1 True True
     transparency_locked in group: 133x54 at 553,50 NORMAL 1.00
   left out: the metadata, such as Exif
   left out: the colour profile: colours are read as sRGB
-  left out: the locks of layer "transparency_locked in group"
-  left out: the locks of layer "transparency_locked copy"
-  left out: the locks of layer "position_locked copy"
-  left out: the locks of layer "all_locked copy"
-  left out: the locks of layer "position_locked & transparency_locked copy"
-  left out: the locks of layer "subgroup layer position_locked"
-  left out: the locks of layer "subgroup all_locked"
-  left out: the locks of layer "group all_locked"
-  left out: the locks of layer "position_locked & transparency_locked"
-  left out: the locks of layer "position_locked & composite_locked"
-  left out: the locks of layer "transparency_locked"
-  left out: the locks of layer "composite_locked"
-  left out: the locks of layer "position_locked"
-  left out: the locks of layer "all_locked"
 blendmodes: RGBA 1 True True
   normal: 1x1 at 0,0 NORMAL 1.00
   dissolve: 1x1 at 0,0 NORMAL 1.00
@@ -87,7 +73,6 @@ clipping-mask4: RGBA 1 True True
       Rectangle 1: 24x24 at 4,4 EXCLUSION 1.00
   Layer 0: 32x32 at -16,0 NORMAL 1.00
   left out: the metadata, such as Exif
-  left out: the guides
   left out: the colour profile: colours are read as sRGB
   left out: the shape, which is kept as pixels, of layer "Rectangle 1"
   left out: the shape, which is kept as pixels, of layer "Rectangle 2"
@@ -113,7 +98,6 @@ mask-density-layervectormask: RGBA 0 True True
   path Work Path 1
   left out: the metadata, such as Exif
   left out: the colour profile: colours are read as sRGB
-  left out: the locks of layer "Background"
   left out: the outline, which is kept as a mask, of layer "Layer 1"
   left out: the outline, which is kept as a mask, of layer "Layer 1 copy"
   left out: the outline, which is kept as a mask, of layer "Layer 1 copy 2"
@@ -141,7 +125,6 @@ adjustment_clipping: RGBA 0 True True
     Gradient Fill 2: 96x96 at 52,52 NORMAL 1.00 masked
   Gradient Fill 1: 200x200 at 0,0 NORMAL 1.00 masked
   left out: the metadata, such as Exif
-  left out: the guides
   left out: the fill, which is kept as pixels, of layer "Gradient Fill 1"
   left out: the fill, which is kept as pixels, of layer "Gradient Fill 2"
 passthrough_clipping_mask_adjustment: RGBA 0 True True
@@ -157,7 +140,6 @@ passthrough_clipping_mask_adjustment: RGBA 0 True True
   path Work Path 1
   left out: the adjustment layer "Exposure 1", which does nothing under clipped layers, and is hidden
   left out: the metadata, such as Exif
-  left out: the guides
   left out: the colour profile: colours are read as sRGB
   left out: the fill, which is kept as pixels, of layer "Color Fill 1"
 selectivecolor_rgb: RGBA 0 True True
@@ -166,14 +148,12 @@ selectivecolor_rgb: RGBA 0 True True
   relative: SELECTIVE_COLOR at 0,0 NORMAL 1.00 masked
   Background: 8x8 at 0,0 NORMAL 1.00
   left out: the metadata, such as Exif
-  left out: the locks of layer "Background"
 channelmixer_rgb: RGBA 0 True True
   limits: CHANNEL_MIXER at 0,0 NORMAL 1.00 masked
   mono: CHANNEL_MIXER at 0,0 NORMAL 1.00 masked
   color: CHANNEL_MIXER at 0,0 NORMAL 1.00 masked
   Background: 8x8 at 0,0 NORMAL 1.00
   left out: the metadata, such as Exif
-  left out: the locks of layer "Background"
 vivid-flag0-fill128-16bit: RGBA;16 0 True True
   Synthetic RGB dodge: 31x32 at 1,0 VIVID_LIGHT 1.00 fill 0.50 with its alpha
   Synthetic RGB backdrop: 32x32 at 0,0 NORMAL 1.00
@@ -205,7 +185,6 @@ drop-shadow-stroke-center: RGBA 0 True True
   Background: 100x100 at 0,0 NORMAL 1.00
   left out: the metadata, such as Exif
   left out: the colour profile: colours are read as sRGB
-  left out: the locks of layer "Background"
   left out: the shape, which is kept as pixels, of layer "Rectangle 1"
 drop-shadow-stroke-effect-knockout: RGBA 0 True True
   Layer 1: 60x60 at 40,40 NORMAL 1.00
@@ -214,21 +193,18 @@ drop-shadow-stroke-effect-knockout: RGBA 0 True True
   Background: 200x200 at 0,0 NORMAL 1.00
   left out: the metadata, such as Exif
   left out: the colour profile: colours are read as sRGB
-  left out: the locks of layer "Background"
 outer-glow-softer-range: RGBA 0 True True
   obj: 40x40 at 60,60 NORMAL 1.00
     OUTER_GLOW NORMAL 1.00 size 20.0
   Background: 160x160 at 0,0 NORMAL 1.00
   left out: the metadata, such as Exif
   left out: the colour profile: colours are read as sRGB
-  left out: the locks of layer "Background"
 outer-glow-precise-feathered: RGBA 0 True True
   obj: 72x72 at 44,44 NORMAL 1.00
     OUTER_GLOW NORMAL 1.00 size 20.0
   Background: 160x160 at 0,0 NORMAL 1.00
   left out: the metadata, such as Exif
   left out: the colour profile: colours are read as sRGB
-  left out: the locks of layer "Background"
 center-stroke-sizes: RGBA 1 True True
   Size 7: 16x16 at 144,16 NORMAL 1.00
     STROKE NORMAL 1.00 size 7.0
@@ -264,7 +240,6 @@ gradient-overlay-methods: RGBA 0 True True
   Background: 240x720 at 0,0 NORMAL 1.00
   left out: the metadata, such as Exif
   left out: the colour profile: colours are read as sRGB
-  left out: the locks of layer "Background"
 clipping-interior-independent: RGBA 1 True True
   Base - red Color Overlay: group at 0,0 NORMAL 1.00
     Clipped checkerboard: 48x48 at 8,8 NORMAL 1.00
@@ -297,14 +272,12 @@ mask-feather-user-21-vector-10: RGBA 0 True True
   path rect 1
   left out: the metadata, such as Exif
   left out: the colour profile: colours are read as sRGB
-  left out: the locks of layer "Background"
   left out: the outline, which is kept as a mask, of layer "Yellow"
 mask-feather-fill-selection-21: RGBA 0 True True
   Yellow: 400x300 at 0,0 NORMAL 1.00 masked
   Background: 400x300 at 0,0 NORMAL 1.00
   left out: the metadata, such as Exif
   left out: the colour profile: colours are read as sRGB
-  left out: the locks of layer "Background"
   left out: the fill, which is kept as pixels, of layer "Yellow"
 vivid-flag0-fill128-vmask-feather: RGBA 0 True True
   Synthetic RGB dodge: 32x32 at 0,0 VIVID_LIGHT 1.00 fill 0.50 with its alpha masked
@@ -342,7 +315,6 @@ gradient-fill-float: RGBA;F 0 True True
   Background: 100x150 at 0,0 NORMAL 1.00
   left out: the metadata, such as Exif
   left out: the colour profile: colours are read as sRGB
-  left out: the locks of layer "Background"
   left out: the fill, which is kept as pixels, of layer "Gradient Fill 1"
 knockout-deep-nested-pt: RGBA 0 True True
   Outer: group at 0,0 PASS_THROUGH 1.00
@@ -353,7 +325,6 @@ knockout-deep-nested-pt: RGBA 0 True True
   Background: 32x32 at 0,0 NORMAL 1.00
   left out: the metadata, such as Exif
   left out: the colour profile: colours are read as sRGB
-  left out: the locks of layer "Background"
 knockout-shallow-nested-pt: RGBA 0 True True
   Outer: group at 0,0 PASS_THROUGH 1.00
     Inner: group at 0,0 NORMAL 1.00 fill 0.50
@@ -363,7 +334,6 @@ knockout-shallow-nested-pt: RGBA 0 True True
   Background: 32x32 at 0,0 NORMAL 1.00
   left out: the metadata, such as Exif
   left out: the colour profile: colours are read as sRGB
-  left out: the locks of layer "Background"
 knockout-deep-nobg: RGBA 1 True True
   KnockoutGroup: group at 0,0 NORMAL 1.00 fill 0.50
     BLUE: 32x32 at 0,0 NORMAL 1.00
@@ -376,7 +346,6 @@ linearburn-deep-flag1-fill128-knockout: RGBA 0 True True
   Synthetic mid: 32x32 at 0,0 NORMAL 1.00
   Background: 32x32 at 0,0 NORMAL 1.00
   left out: the metadata, such as Exif
-  left out: the locks of layer "Background"
 artboard-duplicate: RGBA 1 True False
   Artboard 1 copy: group at 0,0 NORMAL 1.00
     text copy: 51x18 at 701,413 NORMAL 1.00
@@ -402,18 +371,15 @@ artboard-duplicate: RGBA 1 True False
   left out: the shape, which is kept as pixels, of layer "shape"
   left out: the shape, which is kept as pixels, of layer "rect"
   left out: the smart object, which is kept as pixels, of layer "smart"
-  left out: the text, which is kept as pixels, of layer "text"
   left out: the shape, which is kept as pixels, of layer "shape copy"
   left out: the shape, which is kept as pixels, of layer "rect copy"
   left out: the smart object, which is kept as pixels, of layer "smart copy"
-  left out: the text, which is kept as pixels, of layer "text copy"
 shape-stroke-raster-mask-density: RGBA 0 True True
   Shape Rectangle: 25x24 at 2,2 NORMAL 1.00 with its alpha masked
     STROKE NORMAL 1.00 size 3.0
   Background: 40x40 at 0,0 NORMAL 1.00
   left out: the metadata, such as Exif
   left out: the colour profile: colours are read as sRGB
-  left out: the locks of layer "Background"
   left out: the shape, which is kept as pixels, of layer "Shape Rectangle"
 mask-fill-canvas-edge-shadow-45: RGBA 0 True True
   Color Fill 1: 416x316 at 0,-16 NORMAL 1.00 masked
@@ -421,7 +387,6 @@ mask-fill-canvas-edge-shadow-45: RGBA 0 True True
   Background: 400x300 at 0,0 NORMAL 1.00
   left out: the metadata, such as Exif
   left out: the colour profile: colours are read as sRGB
-  left out: the locks of layer "Background"
   left out: the fill, which is kept as pixels, of layer "Color Fill 1"
 exclude-group: True 0 True
   Ellipse 1: 64x64 at 0,0 NORMAL 1.00
@@ -466,9 +431,7 @@ extras.psb: RGBA True
   Below: 9x7 at 0,0 NORMAL 1.00
   channel Saved
   path Line 1
-  left out: the guides
   left out: the colour profile: colours are read as sRGB
-  left out: the colour tag of layer "Below"
 0 65: XCF file: it does not start as one
 5 3: XCF file: it does not start as one
 13 0: Photoshop file: it has 0 channels
@@ -479,7 +442,7 @@ extras.psb: RGBA True
 25 9: Photoshop file: Lab colours are not read: change the mode to RGB in Photoshop
 25 6: Photoshop file: multichannel colours are not read: change the mode to RGB in Photoshop
 Photoshop file: it is 40 by 30, more than the limit of 1199 pixels
-18 True True
+18 True False
 edited.psd True True
 edited.psb True True
 edited.xcf True True

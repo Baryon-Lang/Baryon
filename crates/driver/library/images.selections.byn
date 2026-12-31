@@ -38,6 +38,7 @@ from images_named import color_of
 from images_scissors import traced
 from images_select import alike, alike_bytes, color_at, connected, filled, round_box
 from images_solid import solid_mode
+from images_thin import with_middles
 
 # The largest radius that is taken, in pixels. The time grows with it.
 _MOST_RADIUS: Final = 10000.0
@@ -384,16 +385,24 @@ class Selection(Struct):
         _check_radius(radius)
         return Selection(grown(self._mask, radius))
 
-    def shrink(self, radius: f64, continues: bool = False) -> Raises[Selection, ValueError]:
+    def shrink(
+        self, radius: f64, continues: bool = False, keeps_thin: bool = False
+    ) -> Raises[Selection, ValueError]:
         """Shrink: `radius` pixels smaller on every side. `continues` is as for `feather`: without
         it a selection that touches the edge of the picture leaves it.
+
+        What is thinner than twice `radius` goes as a whole. With `keeps_thin` the middle fifth of
+        such a part stays, so that `foreground` still finds the legs of an animal.
 
         # Errors
 
         `ValueError` when `radius` is not from 0 to 10000.
         """
         _check_radius(radius)
-        return Selection(shrunk(self._mask, radius, continues))
+        less = shrunk(self._mask, radius, continues)
+        if keeps_thin:
+            less = with_middles(less, self._mask, radius, continues)
+        return Selection(less)
 
     def border(self, radius: f64, continues: bool = False) -> Raises[Selection, ValueError]:
         """Border: a band along the edge, `radius` pixels to each side of it. `continues` is as for

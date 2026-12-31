@@ -9,7 +9,8 @@ number of cores.
 
 from images import Image
 from images_checks import check_count, check_radius, check_seed, check_share
-from images_clean import deinterlaced, quietened_light, wavelet_planes
+from images_clean import deinterlaced, parts_of, quieten_samples, quietened_light, wavelet_planes
+from images_depth import float_to_byte, float_to_word
 from images_modes import channels_in, depth_in, mode_name
 from images_nearer import mean_of_nearer
 from images_noise import hsv_noisy, hurled, lch_noisy, noisy, picked, scattered, slurred
@@ -62,11 +63,50 @@ def noise_reduction(
         return image.convert(solid_mode(image))
     held = channels_in(solid_mode(image))
     colors = held - 1 if held % 2 == 0 else held
-    pixels = image.to_array(f32)
-    if colors == held:
-        return Image._of(quietened_light(pixels, levels, strength)).convert(solid_mode(image))
-    pixels[:, :, :colors] = quietened_light(pixels[:, :, :colors].copy(), levels, strength)
-    return Image._of(pixels).convert(solid_mode(image))
+    parts = parts_of(image.height, levels)
+    if parts == 0:
+        pixels = image.to_array(f32)
+        if colors == held:
+            return Image._of(quietened_light(pixels, levels, strength)).convert(solid_mode(image))
+        pixels[:, :, :colors] = quietened_light(pixels[:, :, :colors].copy(), levels, strength)
+        return Image._of(pixels).convert(solid_mode(image))
+    depth = depth_in(solid_mode(image))
+    if depth == 8:
+        bytes = image.to_array(u8)
+        quieten_samples(bytes, parts, colors, levels, strength, _light_of_byte, _byte_for_light)
+        return Image._of(bytes)
+    if depth == 16:
+        words = image.to_array(u16)
+        quieten_samples(words, parts, colors, levels, strength, _light_of_word, _word_for_light)
+        return Image._of(words)
+    floats = image.to_array(f32)
+    quieten_samples(floats, parts, colors, levels, strength, _same_light, _same_light)
+    return Image._of(floats)
+
+
+def _light_of_byte(sample: u8) -> f32:
+    """The number of an 8-bit sample, 0 to 1, as `to_array` gives it."""
+    return f32(sample) / 255
+
+
+def _light_of_word(sample: u16) -> f32:
+    """The number of a 16-bit sample."""
+    return f32(sample) / 65535
+
+
+def _byte_for_light(number: f32) -> u8:
+    """The 8-bit sample nearest to a number."""
+    return float_to_byte(f64(number))
+
+
+def _word_for_light(number: f32) -> u16:
+    """The 16-bit sample nearest to a number."""
+    return float_to_word(f64(number))
+
+
+def _same_light(number: f32) -> f32:
+    """The number of a float sample, and the way back."""
+    return number
 
 
 def symmetric_nearest_neighbor(image: Image, radius: int = 2) -> Raises[Image, ValueError]:

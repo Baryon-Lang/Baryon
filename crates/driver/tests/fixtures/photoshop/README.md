@@ -19,6 +19,7 @@ GIMP is run as a finished program, as [`../gimp/README.md`](../gimp/README.md) s
 | `mask-feather-*.psd`, `vivid-flag0-fill128-vmask-feather.psd`, `vector-mask2.psd`, `gradient-fill-float.psd` | Files that Photoshop saved: soft edges of painted masks and outlines, a fill that a soft mask cuts, one with an outline that has no curve, and a gradient in 32 bits, the last two without their pixels. From the same tests, where the last is `gradient-fill.psd` |
 | `knockout-*.psd`, `linearburn-deep-flag1-fill128-knockout.psd` | Files that Photoshop saved: a half filled group that knocks out, deep and shallow in a group that passes through, and deep where no layer is the Background, and a layer that does it in a mode of its own. From the same tests |
 | `artboard-duplicate.psd`, `shape-stroke-raster-mask-density.psd`, `mask-fill-canvas-edge-shadow-45.psd` | Files that Photoshop saved: two white artboards with a text on each, a stroke around a gradient that is partly clear, with an outline and a mask of half density, and a fill whose shadow falls into the picture from beyond its edge. From the same tests |
+| `inner-effects.psd`, `contours.psd` | Letters with an inner shadow, an inner glow, a satin, a shadow, a glow, a bevel and an emboss, and a figure with a glow of many colours and contours, with the pictures that Photoshop made. Parts of `layer_effects.psd` and `layer_params.psd` of the same tests, without what makes the letters a text, written by `record_inner_effects.py` |
 | `outline-*.psd` | A shape whose outline has a group of curves left out, taken away or kept, and the picture that Photoshop made. Files of the same tests without the pixels of the shape, written by `record_outlines.py` |
 | `gimp-*.psd`, `gimp-extras.psb` | Files that GIMP saved, from files of [`../gimp_xcf`](../gimp_xcf/README.md) |
 | `gimp.npy` | What GIMP shows for them, one after another, as red, green, blue and alpha in linear light |
@@ -33,11 +34,16 @@ GIMP is run as a finished program, as [`../gimp/README.md`](../gimp/README.md) s
 | `fill.byn`, `filled.txt` | The program that mixes and edits layers with a fill opacity in each mode, and what it prints |
 | `knockout.byn`, `knocked.txt` | The program that compares each knockout with plain layers, writes and edits them, and what it prints |
 | `texts.byn`, `texts.txt` | The program that mixes layers at a gamma, changes the settings of an artboard in the file, and draws a stroke around a layer whose clear parts count as solid, and what it prints |
+| `texts.psd` | Layers with a text, each named for what is special about it, such as two sizes or a turn. No program saved it: `record_texts.py` puts it together |
+| `say.byn`, `said.txt` | The program that opens it, changes and saves its texts and damages them, and what it prints |
 | `effects.byn`, `effects.txt` | The program that draws each effect in every way that layers are mixed, writes and edits them, and what it prints |
+| `inner.byn`, `inner.txt` | The program that compares shadows and glows inside of a layer, satins, bevels and contours with those, and draws and writes one of each, and what it prints |
 | `tell.byn` | Prints a stack and compares pictures, for the programs |
 | `record.py`, `inside_gimp.py` | The scripts that write the files of GIMP and psd-tools, the second run by GIMP |
 | `record_outlines.py` | The script that writes `outline-*.psd` |
+| `record_inner_effects.py` | The script that writes `inner-effects.psd` and `contours.psd` |
 | `record_drawn.py` | The script that writes `drawn/*.psd` |
+| `record_texts.py` | The script that writes `texts.psd` |
 | `record_adjustments.py`, `before.byn` | The script that writes `adjustments.psd`, and the program that it asks for the colours below each adjustment |
 
 ## Read off files that Photoshop saved
@@ -51,6 +57,8 @@ psd-tools were compared; forty are kept here.
 | Whether light or numbers are mixed | Numbers. The half clear layers of the gem's `example.psd` are at most 0.5 of 255 from Photoshop's picture that way, and 5.1 when light is mixed |
 | How close the pictures are | Within 1 of 255 for the files of the gem and of Pillow without layer effects, away from the edges of texts |
 | The edges of texts | Photoshop has a setting for them, "Blend Text Colors Using Gamma", which is 1.45 at first. Each number becomes light, and that the number of a curve of this gamma; these are mixed, and the outcome turned back. Five files saved by four versions, CS5 to 27.11, agree within 1 of 255. A file does not keep the setting: two others were saved with it off and one with another gamma, and their texts are up to 40 away. In 32 bits texts mix as light, as everything there |
+| What a text says | The block `TySh` has a matrix and, as `EngineData`, settings with names of their own. Of 306 texts in 21 files of free programs, which are not kept here, 247 have one font, size and colour, are level and are read as a `Text`. Drawn anew in a font of the same measures, their letters lie within 2 pixels of Photoshop's |
+| Where a text begins | At a point: the baseline of its first line. In a box: its top is where that of the letter d is, as Adobe's help for InDesign says of its boxes. 219 of the 306 are in one |
 | Artboards | A group whose block `artb` has its edges, which cut what lies in it, and the kind of its background: 1 is white, 2 black, 3 none and 4 the colour in the block. Of the files, some have each but black, and one from before there was a setting has none |
 | The mask of a layer that is a shape or a fill | It is in the alpha of the layer already when its flag 8 is set |
 | The flat picture where it is partly clear | Laid on white, with the alpha as one more channel |
@@ -94,9 +102,17 @@ Adobe's help says what a setting is for. How the effects are drawn was read off 
 | How all of it mixes | Where the layer is solid, its colour and then what lies on it mix with the picture below; where it is clear, the shadows, glows and strokes outside do. The alpha says how much there is of each of the two, and the opacity of the layer how much of that shows. The fill opacity weakens the layer alone | 1 |
 | How far a pixel is from the shape | In steps of 1 to the side, √2 aslant and √5 like a knight in chess. A pixel that is half clear counts as half a step away | |
 | Stroke | Covers what is nearer than its size, and fades over the last pixel. In the centre, half the size on each side | 2 |
-| Drop shadow | The shape is made larger by the spread times the size. Each pixel is then the mean of a square as wide as the rest of the size, taken twice. It is moved by whole pixels, and left out under the layer and a stroke around it | 2 |
+| Drop shadow | The shape is made larger by the spread times the size. Each pixel is then the mean of a square as wide as the rest of the size, taken twice. Both widths are whole pixels: the solid part is the size times the spread with a half rounded up, and the rest is the rounded size less that. It is moved by whole pixels, and left out under the layer and a stroke around it | 2 |
 | Outer glow, "Softer" | The same without moving it, divided by the range | 2 |
 | Outer glow, "Precise" | Solid up to the spread times the size, and then fades evenly with the distance | 4 |
+| Inner shadow | The blurred shadow of all that the layer is not, moved away from the light. What is beyond the picture is clear, so an edge there casts one too. The spread makes what the layer is not larger | 2 |
+| Inner glow | The same without moving it, divided by the range. From the middle it is 1 less that, which no file had with another picture to compare | 1 |
+| Satin | How far two blurred shapes differ, each moved by the distance, one along the angle and one against it. "Invert" takes 1 less that | 1 |
+| Bevel, the height | The blurred shape, over as many pixels as the size for an inner and an outer bevel, and over half of it, rounded up, for an emboss and a pillow emboss. One pixel counts as two, and none as one. A chisel gives an even slope by the distance | 2 |
+| Bevel, the light | The mean slopes of three rows and of three columns, times the width and the depth, but at least 1, turn the surface, and the light is the cosine between it and the direction of the light. Less than 0 is 0. "Soften" blurs that light, where one pixel counts as two | 2; 20 for a size of 0 that is softened |
+| Bevel, the colours | Brighter than a flat surface is the highlight, by its share of the way to 1, and darker the shadow, by its share of the way to 0. "Down" turns the slopes round, as the outer side of a pillow emboss does. Beside the layer both end where the height is 0, however soft they are. A bevel lies over all other effects | 2 |
+| A contour | The natural cubic spline through its points, from corner to corner where some are corners. It changes how strong each pixel is after the blur and the range | 1 |
+| The colours of a glow | The gradient at 1 less the strength, after the contour. It ends where no strength is left, also when its last colour is solid | 1 to 9 where the colours change fast, and 24 in single pixels that touch the shape |
 | Gradients | Run over the box of what is solid. A stroke's runs over the box of the stroke | 2; 8 for a diamond over an odd number of pixels |
 | The smoothness of a gradient | Between two stops, t becomes t + s · ((3t² − 2t³) − t) / 2 | 1 |
 | How the colours of a gradient mix | "Classic" mixes sRGB numbers, "Perceptual" Oklab and "Linear" light. "Smooth" is another one, which was not found out | 1 |
@@ -105,6 +121,15 @@ Adobe's help says what a setting is for. How the effects are drawn was read off 
 | How a pattern is turned | Around the start, against the clock, with the middles of the pixels turned. Four are mixed here; Photoshop mixes them in a way that was not found out | 0 by 90, 180 and 270 degrees at full size, else 17, and 127 for one of noise that is scaled too |
 | What the effects of a fill follow | Its outline with its mask, also where a gradient is clear, as those of a layer with "Transparency Shapes Layer" off follow its mask. A fill goes on beside the picture where its mask shows it there, and its shadow falls in from there | 1 |
 | Layers clipped to one with effects | Lie under all its effects. With "Blend Interior Effects as Group" on and "Blend Clipped Layers as Group" off they cover its overlays | 1 |
+
+The bevels were compared on 10 files of a free game, [Dave
+Gnukem](https://github.com/davidjoffe/gnukem), too, which are not kept here. Of 105 layers with a
+bevel 64 have nothing above them, and 61 of these are within 2 of 255 where the layer is solid. Two
+of the others have a contour across the edge (24), and one is dots of a few pixels (16). All outer
+bevels there are pressed in. Of a chisel there was one, 4 pixels wide, and none of the soft kind,
+which is read as the hard one. The contour across the edge and the texture were not found out, and
+`left_out` names them. The colours of these glows were read off one file, `layer_params.psd`, and
+the noise and the "Jitter" of a glow off none: `left_out` names them.
 
 Farther away are four pixels under the corners of a half clear stroke (41), single pixels of a
 gradient where a step falls on its edge (172), and shapes a few pixels wide (11). The effects of a

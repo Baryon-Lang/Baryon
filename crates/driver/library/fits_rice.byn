@@ -20,15 +20,69 @@ at the pixel's width, as the coder's unsigned arithmetic does. `rice_decoded` re
 
 from fits_tiles_header import damaged
 
+_NONE: Final = 64  # what `_leading` gives a byte without a one bit: more bits than `_whole` has
+_WORD: Final = 64  # the bits of a word
 
 def _leading() -> Array[int, 1]:
-    """For each byte, the zero bits before its first one bit; 8 for the byte 0."""
-    zeros = Array.fill((256,), 8)
-    for byte in range(1, 256):
-        zeros[byte] = 0
-        while byte >> (7 - zeros[byte]) == 0:
-            zeros[byte] += 1
+    """For each byte, the zero bits before its first one bit; `_NONE` for the byte 0."""
+    zeros = Array.fill((256,), _NONE)
+    for ahead in range(8):
+        zeros[128 >> ahead : 256 >> ahead] = ahead
     return zeros
+
+
+def _words(coded: Array[u8, 1]) -> Array[u64, 1]:
+    """The bytes of `coded` eight to a word, the first highest, with 8 to 15 zero bytes after them,
+    so that a word can be read from any bit."""
+    whole = Array.zeros((len(coded) // 8 + 2) * 8, u8)
+    whole[:len(coded)] = coded
+    return Array.frombuffer(whole, u64, byteorder=">")
+
+
+def _short(
+    words: Array[u64, 1], values: InOut[Array[i64, 1]], place: tuple[int, int, int], end: int,
+    split: int, sign: int, zeros: Array[int, 1],
+) -> tuple[int, int, int]:
+    """Decodes the pixels of a block as long as each is short, 7 zero bits at most before its one
+    bit. `place` is the next pixel, the next bit of `words` and the pixel before, without its sign;
+    it gives them back as they are where it stops, or where `words` ends.
+
+    As many pixels as most often fit in 64 bits are taken out of one word, without asking after each
+    whether it did: the last says for all of them."""
+    index, bit, last = place
+    assert index >= 0 and end <= len(values) and bit >= 0 and len(zeros) == 256
+    assert 0 <= split <= 24
+    mask = 2 * sign - 1
+    after = len(words) - 1
+    several = _WORD // (split + 4)
+    together = several
+    while index < end and bit >> 6 < after:
+        together = min(together, end - index)
+        used = 0
+        before = last
+        with unsafe:  # `bit >> 6` and the next are below `len(words)`, a byte is below 256 and
+            # `index + together <= end`
+            word = words.unchecked[bit >> 6] << u64(bit & 63)
+            word |= (words.unchecked[(bit >> 6) + 1] >> 1) >> u64(63 - (bit & 63))
+            for k in range(together):
+                high = zeros.unchecked[int(word >> 56)]
+                word <<= u64(high & 63)
+                folded = ((high - 1) << split) + int(word >> u64(63 - split))
+                last = (last + ((folded >> 1) ^ -(folded & 1))) & mask
+                values.unchecked[index + k] = (last ^ sign) - sign
+                used += high
+                word <<= u64(split + 1)
+        used += together * (split + 1)
+        if used <= _WORD:
+            index += together
+            bit += used
+            together = several
+        elif together == 1:
+            return (index, bit, before)
+        else:
+            last = before
+            together = 1
+    return (index, bit, last)
 
 
 def rice_decoded(
@@ -58,14 +112,14 @@ def rice_decoded(
     for index in range(bytepix):
         last = (last << 8) | int(coded[index])
     # The bits not yet read: `held` of them at the bottom of `buffer`, the next one highest;
-    # bytes are taken from `at` one at a time, or 4 with fewer than 31 bits held, so `buffer` never
-    # holds more than 62 bits.
+    # bytes are taken from `at` one at a time.
     at = bytepix
     size = len(coded)
     buffer = 0
     held = 0
     start = 0
     zeros = _leading()
+    words = _words(coded)
     while start < count:
         end = min(start + blocksize, count)
         while held < code_bits:
@@ -77,33 +131,18 @@ def rice_decoded(
         held -= code_bits
         split = ((buffer >> held) & ((1 << code_bits) - 1)) - 1
         buffer &= (1 << held) - 1
-        # Most differences are in the next 8 bits and the `split` after them, which are taken from 4
-        # bytes read at once. From the first that is not, the block goes on below, a byte at a time.
+        # Most blocks are read whole by `_short`. From the first pixel that it leaves, the block
+        # goes on below, a byte at a time.
         index = start
         if 0 <= split <= 24 and split != largest:
-            low = (1 << split) - 1
-            while index < end:
-                if held < 31 and at + 4 <= size:
-                    four = (int(coded[at]) << 24) | (int(coded[at + 1]) << 16)
-                    four |= (int(coded[at + 2]) << 8) | int(coded[at + 3])
-                    buffer = (buffer << 32) | four
-                    at += 4
-                    held += 32
-                if held < 8:
-                    break
-                high = zeros[buffer >> (held - 8)]
-                left = held - high - 1 - split
-                if high == 8 or left < 0:
-                    break
-                held = left
-                folded = ((high << split) | ((buffer >> held) & low)) & mask
-                buffer &= (1 << held) - 1
-                last = (last + ((folded >> 1) ^ -(folded & 1))) & mask
-                values[index] = (last ^ sign) - sign
-                index += 1
-            at -= held // 8  # whole bytes not used go back
-            buffer >>= held // 8 * 8
-            held %= 8
+            index, bit, last = _short(
+                words, values, (start, 8 * at - held, last), end, split, sign, zeros,
+            )
+            at = (bit + 7) // 8
+            if at > size:
+                raise damaged(path, "a RICE_1 tile ends before its pixels do")
+            held = 8 * at - bit
+            buffer = int(coded[at - 1]) & ((1 << held) - 1)
         for place in range(index, end):
             folded = 0
             if split == largest:
