@@ -1,5 +1,5 @@
-"""Internal file of `images.profiles` (roadmap 4.8.278): how a picture looks once it is printed. A
-program cannot import it.
+"""Internal file of `images.profiles` (roadmap 4.8.278): how a picture looks once it is printed, one
+colour at a time or quickly by a grid of colours. A program cannot import it.
 """
 
 from images_ink import Press, Way, to_lab
@@ -9,6 +9,11 @@ from math import sqrt
 # How far, in steps of Lab (CIE 1976), a print may be from its colour before it is marked. Two
 # colours that far apart are told from each other side by side.
 _FAR: Final = 5.0
+# How many colours the grid has along red, green and blue. 255 is 5 times 51, so that each colour of
+# the grid is a sample of 8 bits.
+SIDE: Final = 52
+_ONE: Final = 128  # the grid's cells are whole numbers, that many for a step of a sample
+_CELLS: Final = 4  # in a grid for each of its colours: red, green, blue and how far off it is
 
 
 class Look(Struct):
@@ -83,6 +88,81 @@ class Look(Struct):
                 for k in range(3):
                     made[row, column, k] = self.mark[k] if is_far else u8(v[k] * 255.0 + 0.5)
         return made
+
+    def grid(self, light: Array[f32, 2]) -> Grid:
+        """What turns pictures of 8 bits quickly. `light` is the light of their 256 samples by
+        channel."""
+        cells = Array.zeros((SIDE, SIDE * SIDE * _CELLS), i32)
+        for red in prange(SIDE):
+            v = Array.zeros(2 * MOST_CHANNELS, f64)
+            w = Array.zeros(2 * MOST_CHANNELS, f64)
+            for green in range(SIDE):
+                for blue in range(SIDE):
+                    v[0] = f64(light[0, 5 * red])
+                    v[1] = f64(light[1, 5 * green])
+                    v[2] = f64(light[2, 5 * blue])
+                    far = self.turn(v, w)
+                    at = (green * SIDE + blue) * _CELLS
+                    for k in range(3):
+                        cells[red, at + k] = i32(v[k] * 255.0 * f64(_ONE) + 0.5)
+                    cells[red, at + 3] = i32(min(far, 250.0) * f64(_ONE))
+        flat = cells.reshape(SIDE * SIDE * SIDE * _CELLS).copy()
+        return Grid(flat, self.mark.copy(), self.is_marked)
+
+
+class Grid(Struct):
+    """The printed look of `SIDE` ** 3 colours. Those between them are mixed of the four nearest,
+    which form a tetrahedron, so that greys come of greys."""
+
+    _cells: Array[i32, 1]
+    _mark: Array[u8, 1]
+    _is_marked: bool
+
+    def turn(
+        self, samples: Array[u8, 3], made: InOut[Array[u8, 3]], box: tuple[int, int, int, int]
+    ) -> None:
+        """Puts the part `box` of `samples`, its left, top, right and bottom, into `made`, which is
+        as large, as it looks printed. Both have red, green and blue."""
+        left, top, right, bottom = box
+        place = Array.zeros(256, i32)
+        part = Array.zeros(256, i32)
+        for sample in range(256):
+            low = min(sample // 5, SIDE - 2)
+            place[sample] = i32(low)
+            part[sample] = i32(sample - 5 * low)
+        across, down, deep = i32(SIDE * SIDE * _CELLS), i32(SIDE * _CELLS), i32(_CELLS)
+        farthest = i32(_FAR * f64(5 * _ONE))
+        for row in prange(top, bottom):
+            for column in range(left, right):
+                r, g = int(samples[row, column, 0]), int(samples[row, column, 1])
+                b = int(samples[row, column, 2])
+                x, y, z = part[r], part[g], part[b]
+                corner = place[r] * across + place[g] * down + place[b] * deep
+                if x >= y and x >= z:
+                    first, second = across, across + (down if y >= z else deep)
+                elif y >= z:
+                    first, second = down, down + (across if x >= z else deep)
+                else:
+                    first, second = deep, deep + (across if x >= y else down)
+                most, least = max(max(x, y), z), min(min(x, y), z)
+                middle = x + y + z - most - least
+                one, two = int(corner + first), int(corner + second)
+                last = int(corner + across + down + deep)
+                start = int(corner)
+                for k in range(3):
+                    mixed = self._cells[start + k] * (i32(5) - most)
+                    mixed += self._cells[one + k] * (most - middle)
+                    mixed += self._cells[two + k] * (middle - least)
+                    mixed += self._cells[last + k] * least
+                    made[row, column, k] = u8((mixed + i32(5 * _ONE // 2)) // i32(5 * _ONE))
+                if self._is_marked:
+                    mixed = self._cells[start + 3] * (i32(5) - most)
+                    mixed += self._cells[one + 3] * (most - middle)
+                    mixed += self._cells[two + 3] * (middle - least)
+                    mixed += self._cells[last + 3] * least
+                    if mixed > farthest:
+                        for k in range(3):
+                            made[row, column, k] = self._mark[k]
 
 
 def _far_off(press: Press, way: Way, v: InOut[Array[f64, 1]]) -> f64:

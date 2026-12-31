@@ -34,7 +34,7 @@ from math import sqrt
 from images import Image
 from images_file_start import start_of_file
 from images_ink import Press, press_of
-from images_ink_look import Look
+from images_ink_look import Grid, Look
 from images_profile_curves import Curve, power_curve, srgb_curve
 from images_profile_files import profile_of
 from images_profile_tags import (
@@ -342,6 +342,10 @@ class Proof(Struct):
             return Image.fromarray(look.pixels(words, _light_of(given, 65536)))
         bytes = image.convert("RGBA" if has_alpha else "RGB").to_array(u8)
         return Image.fromarray(look.pixels(bytes, _light_of(given, 256)))
+
+    def _grid(self, profile: Profile) -> Grid:
+        """What shows pictures with `profile` quickly, for a window."""
+        return self._look(profile).grid(_light_of(profile, 256))
 
     def _look(self, profile: Profile) -> Look:
         """What shows the colours of pictures with `profile`."""

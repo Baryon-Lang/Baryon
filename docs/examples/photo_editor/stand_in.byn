@@ -110,6 +110,8 @@ class StandIn(Struct):
                     pass
             layers.append(made)
         stand = Editor.from_layers(layers, size, editor.profile)
+        if editor.proof is not None:
+            stand.assign_proof(editor.proof)
         begins = (0, 0)
         if is_whole:
             for k in changing(editor):

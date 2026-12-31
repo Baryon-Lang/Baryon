@@ -94,6 +94,9 @@ each may carry new features as well as fixes.
   it will look, by any of the four rendering intents, with the paper's own white when asked, and
   marks the colours that ink cannot reach. Baryon brings no profile: use your print shop's (roadmap
   4.8.278).
+- **Working on a picture as it looks in print**: `Editor.assign_proof(proof)` lets `shown` have that
+  look with every stroke, and the example photo editor has it as "Look in print" in its View menu,
+  with the printers' profiles that the computer holds. Samples and files stay (roadmap 4.8.279).
 - **A [`gui.View`](docs/reference/gui.md#turned-and-mirrored) that is turned or mirrored**, while
   the picture stays as it is: `turn(15.0)` and `mirror()` change what the window shows about its
   middle, `at(event.x, event.y)` gives the column and the row under the mouse, `shown_at` the way

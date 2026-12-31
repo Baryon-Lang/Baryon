@@ -17,6 +17,7 @@ takes some back. A program that changes pictures one way, without going back, ne
 | [`Editor.open(path)`, `editor.save(path)`](#files) | From and to a file: `.xcf`, `.psd` and `.psb` with its layers, any other as one picture |
 | [`ink(color)`, `to_screen(image)`, `from_screen(image)`](#colours) | Between the colours of a screen and those of a photograph with a colour profile |
 | [`assign_profile(profile)`](#colours) | Another colour profile for the same samples |
+| [`assign_proof(proof)`](image-profiles.md#as-it-looks-in-print) | `shown` as a printer prints it, or for `None` as it is |
 | [`Editor.from_layers(layers, size)`](#files) | An editor of [layers](image-layers.md) you have |
 | [`begin(keeps_alpha=False)`, `paint(start, end, brush, color)`](#a-first-edit) | A stroke of a [brush](image-brushes.md), a piece at a time, also [with a pen or a brush file](#a-pen-and-brushes-from-files) |
 | [`clone`, `heal`, `dodge`, `smudge`, `blur`, `sharpen`, `warp`](#retouching) | The same strokes, which change what is on the layer in place of laying a colour |
@@ -1734,6 +1735,10 @@ def main() -> Raises[None, ValueError]:
 $ baryon run main.byn
 [ 32 128  64] [  0 129  57]
 ```
+
+`assign_proof(proof)` lets `shown` have the picture
+[as it looks in print](image-profiles.md#as-it-looks-in-print), by the profile of a printer and its
+paper, until `assign_proof(None)`. `proof` is the one in use. It changes nothing else.
 
 Layers are mixed as if the samples were sRGB. A grey picture with a profile for greys is turned into
 sRGB when it is opened, as the layers have colours.

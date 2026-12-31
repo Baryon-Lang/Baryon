@@ -83,7 +83,7 @@ All of these are in [`images`](../reference/images.md).
 | Metadata: View Metadata | [`exif_in("a.jpg")`, `exif.tags()`; `image.save("b.jpg", exif=exif.without_place().data)`](../reference/image-exif.md) keeps the notes without the place. An XCF file is read and written too ≠ |
 | Metadata: Edit Metadata | [`caption_in("a.jpg")`, `image.save("b.jpg", xmp=caption.to_xmp())`](../reference/image-captions.md): the title, author, copyright, keywords and place; an `Editor` [keeps them](../reference/image-captions.md#in-an-editor) ≠ |
 | Color Management: Convert to Color Profile, Assign | [`profile_in("a.jpg")`, `profile.converted(image, other)`, `image.save("b.jpg", icc_profile=profile.data)`](../reference/image-profiles.md) ≠; an `Editor` [keeps the profile](../reference/image-editing.md#colours) and takes another by `assign_profile` |
-| Color Management: Soft-Proof Profile, and View > Color Management: Proof Colors | [`Proof.from_bytes(data).shown(image)`](../reference/image-profiles.md#as-it-looks-in-print), with `intent`, `black_point`, `paper`, and `mark` for Mark Out Of Gamut Colors ≠ |
+| Color Management: Soft-Proof Profile, and View > Color Management: Proof Colors | [`Proof.from_bytes(data).shown(image)`](../reference/image-profiles.md#as-it-looks-in-print), with `intent`, `black_point`, `paper`, and `mark` for Mark Out Of Gamut Colors ≠; an `Editor` shows it while you work, by `assign_proof` |
 | Image > Print Size | [`dpi_in("a.jpg")`, `image.save("b.jpg", dpi=(300.0, 300.0))`](../reference/image-printing.md), or `editor.dpi` of an `Editor`, which keeps it |
 | Image > Guides | [`editor.put_guides(Guides([50], [20]))`](../reference/image-editing.md#guides) of an `Editor` |
 | Move tool, on a layer | `editor.move_layer((right, down))` of an [`Editor`](../reference/image-editing.md#moving-a-layer) |
@@ -342,6 +342,7 @@ photograph.
 | Foreground Select | Select: a rough selection, also round legs and other thin parts, then Change: Fine edges |
 | Paths, Edit > Stroke Path, Select > From Path, To Path | Path: Select inside, Paint along, From selection. Line says whether that paints with the brush or draws a full line, dashes or dots |
 | Color Management: Assign, Convert | Edit: Colour profile says what the numbers of the picture mean. Save as writes a file in the colours of sRGB; the open picture is not converted |
+| View > Color Management: Proof Colors, with its profile and intent | View: Look in print, and Look on the screen to go back |
 | Precision | Edit: 16 bits a colour, 32-bit floats |
 | A brush from the clipboard or a picture, also with layers that take turns | Tip: Brush from selection, Brush of all layers, Save this brush |
 | Palettes, also from the picture or a `.gpl` file | View: Palette of the picture, Open a palette, Save palette. A click on a square paints with it, one with the right button takes it as the second colour |

@@ -123,12 +123,41 @@ the colour profile does not fit a picture of mode L
 damaged: 600 True True
 ";
 
+/// An `Editor` shows its picture in print within a few steps of `Proof.shown`, through strokes,
+/// undo and another profile, and neither its samples nor its files change.
+#[test]
+fn an_editor_shows_the_look_in_print() -> io::Result<()> {
+    let found = printed_beside(
+        "images-editing-proofs",
+        include_str!("../fixtures/images/editing_proofs.byn"),
+        &[],
+        &["printer.icc"],
+    )?;
+    assert_eq!(found, EDITING_PROOFS);
+    Ok(())
+}
+
+/// What `editing_proofs.byn` prints.
+const EDITING_PROOFS: &str = "\
+at first: True 0
+Printer 0
+in print: True True steps: False
+the samples: 0
+blue: [109  39  93] True True
+undone: True True True
+vivid: True True
+file: 0
+marked: [255   0 255]
+fine: True
+on the screen: True 0
+";
+
 /// The reference page's programs print what the page shows.
 #[test]
 fn the_page_of_profiles_holds() -> io::Result<()> {
     page_holds(
         "image-profiles",
         include_str!("../../../../docs/reference/image-profiles.md"),
-        4,
+        5,
     )
 }
