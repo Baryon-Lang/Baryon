@@ -20,7 +20,6 @@ extras: RGBA True
   left out: the sample points
   left out: the attached data "gimp-comment"
   left out: the metadata, such as Exif
-  left out: the text, which is kept as pixels, of layer "Text"
   left out: the colour tag of layer "Below"
   left out: the alpha lock of layer "Below"
   left out: the position lock of layer "Below"

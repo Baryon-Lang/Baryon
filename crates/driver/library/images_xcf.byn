@@ -45,6 +45,7 @@ from xcf_read import (
     text,
     word,
 )
+from xcf_texts import NAME, letters_in
 
 LINEAR: Final = 1  # the spaces two colours are mixed in, by the numbers of the format: light
 PERCEPTUAL: Final = 2  # sRGB numbers; 4 stands for them too
@@ -164,6 +165,8 @@ def _layer(
     if len(given.effects) > 0:
         filters = filters_in(file, given)
         made.filtered = [Filtered(filters, made.image.copy(), (0, 0))]
+    elif not given.is_group:
+        made.text = letters_in(file, given.properties)
     made.name = given.name.copy()
     made.is_older = is_older
     made.in_numbers = _is_in_numbers(file, given)
@@ -456,18 +459,20 @@ def _left_out(file: Xcf) -> Raises[list[str], OSError]:
                 if item.kind == kind and what not in found:
                     found.append(what.copy())
     for layer in file.layers:
-        for what in _left_out_of(file.data, layer):
+        for what in _left_out_of(file, layer):
             found.append(f"{what} of layer \"{layer.name}\"")
     return found
 
 
-def _left_out_of(data: Array[u8, 1], layer: XcfLayer) -> Raises[list[str], OSError]:
+def _left_out_of(file: Xcf, layer: XcfLayer) -> Raises[list[str], OSError]:
     """What a layer has and one of a stack has not, in words."""
     found: list[str] = []
     for item in layer.properties:
         if item.kind == PARASITES:
-            for name in _attached(data, item):
-                if name == "gimp-text-layer":
+            for name in _attached(file.data, item):
+                if name == NAME:
+                    if len(layer.effects) == 0 and letters_in(file, layer.properties) is not None:
+                        continue
                     found.append("the text, which is kept as pixels,")
                 else:
                     found.append(f"the attached data \"{name}\"")
@@ -475,17 +480,17 @@ def _left_out_of(data: Array[u8, 1], layer: XcfLayer) -> Raises[list[str], OSErr
             (9, "the chain"), (10, "the alpha lock"), (28, "the pixel lock"),
             (32, "the position lock"), (42, "the visibility lock"), (34, "the colour tag"),
         ]:
-            if item.kind == kind and setting(data, layer.properties, kind, 0) != 0:
+            if item.kind == kind and setting(file.data, layer.properties, kind, 0) != 0:
                 found.append(what.copy())
         if item.kind == 47:
             found.append("the shape, which is kept as pixels,")
         if item.kind > 47:
             found.append(f"property {item.kind}")
     if layer.mode >= FIRST_MODE and layer.mode < FIRST_MODE + len(modes()):
-        if abs(setting(data, layer.properties, COMPOSITE_SPACE, 0)) == PERCEPTUAL:
+        if abs(setting(file.data, layer.properties, COMPOSITE_SPACE, 0)) == PERCEPTUAL:
             if is_cut(modes()[layer.mode - FIRST_MODE][0]):
                 found.append("the exact mixing, which is Photoshop's here,")
-    if setting(data, layer.properties, APPLY_MASK, 1) == 0 and layer.has_mask:
+    if setting(file.data, layer.properties, APPLY_MASK, 1) == 0 and layer.has_mask:
         found.append("the mask, which is turned off,")
     return found
 

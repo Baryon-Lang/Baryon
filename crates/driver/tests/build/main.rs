@@ -258,6 +258,7 @@ mod generic_methods;
 mod gimp_filters;
 mod gimp_images;
 mod gimp_layers;
+mod gimp_texts;
 mod gimp_xcf;
 mod gpu;
 mod grid;
