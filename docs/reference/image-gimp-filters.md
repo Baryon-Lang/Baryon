@@ -36,8 +36,10 @@ too.
 `open_editor("card.xcf")` gives an [`Editor`](image-editing.md). `editor.filters()` are those of the
 chosen layer. Change the list and hand it to `use_filters(editor, filters)`, which is one step for
 `undo`. `editor.change_filters` with a picture of your own does the same for filters that are not in
-the table. A layer in a file can be smaller than the picture. `use_filters` lets the filters see it
-as it is, with its own edges, as GIMP does.
+the table. A layer in a file can be smaller than the picture, and a layer can reach past it.
+`use_filters` lets the filters see all of it as it is, with its own edges, as GIMP does. So a blur
+also brings in what lies outside of the picture, and the saved file looks the same when it is
+opened.
 
 An `OSError` with the names of the layer and the filter says when the picture would look wrong: a
 filter that is not in the table, one with a blend mode or an

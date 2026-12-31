@@ -27,6 +27,7 @@ from images import Image
 from images.editing import Editor
 from images.layers import Layer, LayeredImage, open_layers
 from images.selections import Selection
+from images_editing_beyond import whole_layer
 from images_gimp_names import settings_of as settings_of
 from images_gimp_use import used
 from images_layer_filters import LayerFilter as LayerFilter
@@ -101,8 +102,8 @@ def use_filters(
     """Puts `filters` on the chosen layer of `editor` in place of those it has, as one step that can
     be undone, and gives the part of the picture that changed. It is `Editor.change_filters` with
     what `filters` make, each by GIMP's name. A layer from a file can be smaller than the picture,
-    or reach past it: the filters see its pixels as GIMP does, with the edges where they were, and
-    what they make outside of the picture stays there on the layer.
+    and any layer can reach past it: the filters see all of its pixels as GIMP does, with the edges
+    where they were, and what they make outside of the picture stays there on the layer.
 
     With `same_step`, a call that follows another on the same layer is part of its step, as while a
     person pulls a slider.
@@ -121,6 +122,10 @@ def use_filters(
     elif len(editor.layers[chosen].filtered) > 0:
         sheet = editor.layers[chosen].filtered[0].before.copy()
         at = editor.layers[chosen].filtered[0].at
+    elif len(editor.layers[chosen].beyond) > 0:
+        layer = whole_layer(editor.layers[chosen].copy())  # as `change_filters` keeps it
+        at = layer.at
+        sheet = layer.image.copy()
     lying = placed_filters(filters, (-at[0], -at[1]), sheet.size, False)
     made, across, down = _after(sheet, lying, MOST_PIXELS)
     if at == (0, 0) and made.size == editor.size:

@@ -33,6 +33,7 @@ image library (roadmap 4.8.18.1, 4.8.18.2, 4.8.18.4 and 4.8.18.6). GIMP is run a
 | `texts-marked.xcf` | Texts whose letters differ in size, colour and font (roadmap 4.8.236), saved by GIMP 3.2.2 |
 | `texts_marked.byn`, `texts-marked-printed.txt`, `written-texts-marked.xcf` | The program that writes them anew, compares the room they take and saves them, what it prints, and the file, in which GIMP finds the looks |
 | `texts_alike.byn` | The program that saves a text under each kind of filter and opens it again: the picture stays the same, and the words stay where they can |
+| `filters_past.byn`, `filters-past-printed.txt` | The program that blurs layers that reach past the picture, saves them and opens them again: the picture stays the same (roadmap 4.8.289) |
 | `record_texts.py`, `inside_gimp_texts.py`, `inside_gimp_2_8_texts.scm` | The scripts that write and check them, the last two run by GIMP |
 | `notes.jpg`, `notes-iptc.jpg` | Photographs made by `record_notes.py`, with the notes that Exif 3.0 describes and a caption, and with a caption in the older form of the IPTC (roadmap 4.8.24.2). The second is made and not kept |
 | `notes-newer.xcf`, `notes-older.xcf`, `notes-iptc.xcf` | What GIMP 3.2.2, GIMP 2.8.22 and, of the second, GIMP 3.2.2 saved of them |
