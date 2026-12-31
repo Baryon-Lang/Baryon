@@ -9,6 +9,7 @@
 //! distributions install side by side, such as `clang-15` on Ubuntu 22.04, whose plain `clang`
 //! is 14.
 
+use crate::older_linux::older_functions;
 use llvm_backend::without_masks;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -329,7 +330,8 @@ impl Lld {
     }
 }
 
-/// Writes each of `modules` into `scratch` and compiles it into the object file at the same
+/// Writes each of `modules`, with the [`older_functions`] it needs to start on an older Linux,
+/// into `scratch` and compiles it into the object file at the same
 /// position in `objects`, one `clang` per module, all running at once, and waits for every one.
 /// A module whose text `kept` holds gets its kept machine code written instead. Returns how
 /// many modules `clang` compiled.
@@ -350,6 +352,7 @@ fn compile_objects(
     let written = |path: &Path, bytes: &[u8]| {
         fs::write(path, bytes).map_err(|error| format!("{}: {error}", path.display()))
     };
+    let older = older_functions();
     let mut running = Vec::new();
     for (index, (module, object)) in modules.iter().zip(objects).enumerate() {
         if let Some(bytes) = kept.and_then(|kept| kept.built.get(module)) {
@@ -357,11 +360,13 @@ fn compile_objects(
             continue;
         }
         let source = scratch.join(format!("module{index}.ll"));
-        if *masks {
-            written(&source, module.as_bytes())?;
+        let mut text = if *masks {
+            module.clone()
         } else {
-            written(&source, without_masks(module).as_bytes())?;
-        }
+            without_masks(module)
+        };
+        text.push_str(&older);
+        written(&source, text.as_bytes())?;
         let mut command = Command::new(clang);
         command
             .args(if optimize { OPTIMIZE } else { DEBUG })

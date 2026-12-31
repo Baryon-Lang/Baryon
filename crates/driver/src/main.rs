@@ -86,6 +86,7 @@ mod arguments;
 mod kept;
 mod link;
 mod lsp;
+mod older_linux;
 mod package;
 mod run;
 mod runner;
