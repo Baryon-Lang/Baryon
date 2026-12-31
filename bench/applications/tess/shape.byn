@@ -1,0 +1,261 @@
+"""Measures a transit that the search has found: how deep and long it is, and how large the planet
+is beside its star, by fitting the rounded dip a planet makes in front of a real star."""
+
+from light_curve import Cleaned
+from math import floor, inf, log, nan, sqrt
+from random import Philox
+from star import Star
+from stats import median
+from transit import Limb, blocked, brightness, limb, whole
+
+LIMB_1: Final = 0.36  # the two numbers of the limb darkening of a star like the Sun in TESS's band
+LIMB_2: Final = 0.22
+IMPACT: Final = 0.4  # where the first guess crosses the star, in star radii from its middle
+FEWEST: Final = 5  # the fewest points a transit needs, both inside and beside the dip, to be used
+INNER: Final = 16  # steps of the table of hidden light while the planet is in front of the star
+OUTER: Final = 32  # and while it crosses the star's edge
+WALKERS: Final = 24
+STEPS: Final = 500  # of each walker
+SETTLING: Final = 200  # the first of those, left out while the walkers find their place
+
+
+class Shape(Struct, Copy):
+    """The transit of one star, measured. The errors are one standard deviation, from the scatter
+    of the points about the fit. Every number is NaN for a star that could not be measured."""
+
+    tic: i64  # the star's number in the TESS Input Catalog
+    period: f64  # days
+    transit_time: f64  # days, the middle of the first transit, as BJD - 2457000
+    duration: f64  # days, from the planet's first touch of the star's edge to its last
+    duration_error: f64
+    ratio: f64  # the planet's radius over the star's
+    ratio_error: f64
+    depth: f64  # the share of the star's light hidden at the middle of the transit
+    depth_error: f64
+    transits: i64  # the transits used
+
+
+class Near(Struct):
+    """The points near the transits, and what the fit starts from."""
+
+    star: Limb
+    t: Array[f64, 1]  # days
+    flux: Array[f64, 1]  # over the star's median
+    weight: Array[f64, 1]  # one over each point's error
+    turn: Array[i64, 1]  # which transit each point belongs to, counted from the first
+    first: Array[i64, 1]  # where each used transit's points start, and the end of the last
+    period: f64  # days
+    middle: f64  # days, of the first transit
+    duration: f64  # days, the box's
+    ratio: f64  # the planet's radius over the star's, from the box's depth
+    last: f64  # the number of the last transit, 1 when there is only one
+
+
+def not_measured(tic: i64) -> Shape:
+    """The row of a star whose transit could not be measured."""
+    return Shape(tic, nan, nan, nan, nan, nan, nan, nan, nan, 0)
+
+
+def _turn(t: f64, found: Star) -> i64:
+    """The number of the transit of `found` nearest to `t`, 0 for the first."""
+    return floor((t - found.transit_time) / found.period + 0.5)
+
+
+def _near(curve: Cleaned, found: Star, star: Limb) -> Near:
+    """The points of `curve` within one and a half lengths and an hour of a transit of `found`,
+    leaving out the transits with too few points to show both the dip and the light beside it.
+    The flux is the one before the running median, which a transit pulls down a little."""
+    t = curve.t[curve.kept]
+    flux = curve.flux[curve.kept]
+    error = curve.error[curve.kept]
+    reach = min(1.5 * found.duration + 1.0 / 24.0, 0.5 * found.period)
+    chosen: list[int] = []
+    turns: list[i64] = []
+    first = [0]
+    at = 0
+    while at < len(t):
+        turn = _turn(t[at], found)
+        middle = found.transit_time + f64(turn) * found.period
+        begin = len(chosen)
+        inside = 0
+        while at < len(t) and _turn(t[at], found) == turn:
+            off = abs(t[at] - middle)
+            if off < reach:
+                chosen.append(at)
+                turns.append(turn)
+                inside += 1 if off < 0.5 * found.duration else 0
+            at += 1
+        beside = len(chosen) - begin - inside
+        if inside < FEWEST or beside < FEWEST:
+            while len(chosen) > begin:
+                chosen.pop()
+                turns.pop()
+        else:
+            first.append(len(chosen))
+    points = Array(chosen)
+    # The errors in the file, scaled to the scatter from one point to the next.
+    scale = median(abs(flux[1:] - flux[:-1])) / 0.954 / median(error)
+    return Near(
+        star=star.copy(),
+        t=t[points],
+        flux=flux[points],
+        weight=1.0 / (scale * error[points]),
+        turn=Array(turns),
+        first=Array(first),
+        period=found.period,
+        middle=found.transit_time,
+        duration=found.duration,
+        ratio=sqrt(max(found.depth, 1e-6) * whole(star) / brightness(star, IMPACT)),
+        last=f64(max(turns[-1], 1)) if len(turns) > 0 else 1.0,
+    )
+
+
+class Dip(Struct):
+    """The light a planet hides at each distance from the star's middle, as a table: `INNER`
+    even steps while it is wholly in front of the star, then `OUTER` while it crosses the edge."""
+
+    hidden: Array[f64, 1]
+    edge: f64  # where the planet's first part leaves the star, `1 - ratio`
+    end: f64  # where it has left, `1 + ratio`
+
+
+def _dip(star: Limb, ratio: f64) -> Dip:
+    """The table for a planet of `ratio` star radii."""
+    edge = 1.0 - ratio
+    end = 1.0 + ratio
+    hidden = Array.zeros(INNER + OUTER + 2)
+    for i in range(INNER):
+        hidden[i] = blocked(star, edge * f64(i) / f64(INNER), ratio)
+    for i in range(OUTER):
+        hidden[INNER + i] = blocked(star, edge + (end - edge) * f64(i) / f64(OUTER), ratio)
+    return Dip(hidden, edge, end)
+
+
+def _misfit(x: Array[f64, 1], near: Near) -> f64:
+    """The sum of the squares of each point's distance from the dip of `x`, over its error. `x`
+    holds the middle's shift and the last transit's further shift, both over the box's length;
+    the length and the planet's size over the box's; and how far from the star's middle it
+    crosses. The light beside each transit is a straight line in time, the best one for this
+    dip, so a star's own slow changes do not count against it."""
+    middle = near.middle + x[0] * near.duration
+    period = near.period + x[1] * near.duration / near.last
+    ratio = near.ratio * x[3]
+    impact2 = x[4] * x[4]
+    dip = _dip(near.star, ratio)
+    pace = 2.0 * sqrt((1.0 + ratio) ** 2 - impact2) / (near.duration * x[2])
+    inner = f64(INNER) / dip.edge
+    outer = f64(OUTER) / (dip.end - dip.edge)
+    total = 0.0
+    for k in range(len(near.first) - 1):
+        low = near.first[k]
+        high = near.first[k + 1]
+        origin = near.t[low]
+        # The sums of the normal equations of the straight line `level + tilt * time`, times the
+        # light the planet leaves.
+        a = 0.0
+        b = 0.0
+        c = 0.0
+        d = 0.0
+        e = 0.0
+        f = 0.0
+        for i in range(low, high):
+            along = pace * (near.t[i] - middle - f64(near.turn[i]) * period)
+            z = sqrt(along * along + impact2)
+            hidden = 0.0
+            if z < dip.end:
+                step = z * inner if z < dip.edge else f64(INNER) + (z - dip.edge) * outer
+                n = int(step)
+                hidden = dip.hidden[n] + (step - f64(n)) * (dip.hidden[n + 1] - dip.hidden[n])
+            one = (1.0 - hidden) * near.weight[i]
+            slope = one * (near.t[i] - origin)
+            y = near.flux[i] * near.weight[i]
+            a += one * one
+            b += one * slope
+            c += slope * slope
+            d += one * y
+            e += slope * y
+            f += y * y
+        total += f - (c * d * d - 2.0 * b * d * e + a * e * e) / (a * c - b * b)
+    return total
+
+
+def _chance(x: Array[f64, 1], near: Near) -> f64:
+    """The logarithm of how likely `x` is, but for a constant: planets of every size equally
+    likely by ratio, and crossing everywhere on the star equally."""
+    fits = (
+        abs(x[0]) < 1.0 and abs(x[1]) < 1.0 and 0.3 < x[2] < 3.0 and 0.1 < x[3] < 4.0
+        and near.ratio * x[3] < 0.5 and 0.0 <= x[4] < 1.0
+    )
+    if not fits:
+        return -inf
+    return -0.5 * _misfit(x, near) - log(x[3])
+
+
+def _drawn(near: Near, seed: i64) -> Array[f64, 2]:
+    """Shapes drawn as often as they are likely, one per row: the walkers of Goodman and Weare
+    (2010, Communications in Applied Mathematics and Computational Science 5, 65), each moving
+    along the line through another."""
+    draws = Philox(seed)
+    now = Array.zeros((WALKERS, 5))
+    chance = Array.zeros(WALKERS)
+    for w in range(WALKERS):
+        now[w, 0] = 0.1 * (draws.uniform() - 0.5)
+        now[w, 1] = 0.1 * (draws.uniform() - 0.5)
+        now[w, 2] = 0.9 + 0.4 * draws.uniform()
+        now[w, 3] = 0.9 + 0.3 * draws.uniform()
+        now[w, 4] = 0.8 * draws.uniform()
+        chance[w] = _chance(now[w, :].copy(), near)
+    kept = Array.zeros((WALKERS * (STEPS - SETTLING), 5))
+    row = 0
+    for step in range(STEPS):
+        for w in range(WALKERS):
+            other = (w + 1 + int(draws.uniform() * f64(WALKERS - 1))) % WALKERS
+            stretch = (1.0 + draws.uniform()) ** 2 / 2.0
+            trial = now[other, :] + stretch * (now[w, :] - now[other, :])
+            next = _chance(trial, near)
+            if log(1.0 - draws.uniform()) < 4.0 * log(stretch) + next - chance[w]:
+                now[w, :] = trial
+                chance[w] = next
+            if step >= SETTLING:
+                kept[row, :] = now[w, :]
+                row += 1
+    return kept
+
+
+def _middle(values: Array[f64, 1]) -> tuple[f64, f64]:
+    """The median of `values` and half the width of their middle 68%."""
+    ordered = sorted(values)
+    n = f64(len(ordered) - 1)
+    return ordered[int(0.5 * n)], 0.5 * (ordered[int(0.8413 * n)] - ordered[int(0.1587 * n)])
+
+
+def measured(curve: Cleaned, found: Star) -> Shape:
+    """The transit of `found` in its star's `curve`. The planet is taken to cross a star with the
+    Sun's limb darkening, at any distance from its middle: a weak transit does not show which,
+    and the errors include that."""
+    near = _near(curve, found, limb(LIMB_1, LIMB_2))
+    transits = len(near.first) - 1
+    if transits == 0:
+        return not_measured(found.tic)
+    shapes = _drawn(near, found.tic)
+    shift, _ = _middle(shapes[:, 0])
+    drift, _ = _middle(shapes[:, 1])
+    length, length_error = _middle(shapes[:, 2])
+    size, size_error = _middle(shapes[:, 3])
+    hidden = Array([
+        blocked(near.star, shapes[i, 4], near.ratio * shapes[i, 3])
+        for i in range(0, len(shapes), 10)
+    ])
+    depth, depth_error = _middle(hidden)
+    return Shape(
+        tic=found.tic,
+        period=near.period + drift * near.duration / near.last,
+        transit_time=near.middle + shift * near.duration,
+        duration=near.duration * length,
+        duration_error=near.duration * length_error,
+        ratio=near.ratio * size,
+        ratio_error=near.ratio * size_error,
+        depth=depth,
+        depth_error=depth_error,
+        transits=transits,
+    )
