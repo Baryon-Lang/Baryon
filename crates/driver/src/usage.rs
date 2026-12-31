@@ -4,6 +4,7 @@
 //! does, and a call that is nearly right gets the form of the command it names rather than
 //! the whole list.
 
+use diagnostics::nearest;
 use std::path::Path;
 
 /// One command: its name, what follows the name, and what it does.
@@ -92,15 +93,19 @@ pub(crate) fn help_of(name: &str, flag: &str) -> Option<String> {
     Some(format!("usage: {}\n\n{}", form(command), command.purpose))
 }
 
-/// What a call with `arguments` that fit no command prints: the form of the command it names,
-/// or that there is no such command, with how to run the program when it names one, or the whole
-/// of [`help`] when it names nothing.
+/// What a call with `arguments` that fit no command prints: which of them is wrong, where one is,
+/// with the form of the command it names, or that there is no such command, with how to run the
+/// program when it names one, or the whole of [`help`] when it names nothing.
 pub(crate) fn wrong(arguments: &[String]) -> String {
     let Some(first) = arguments.first() else {
         return help();
     };
     if let Some(command) = COMMANDS.iter().find(|command| command.name == first) {
-        return format!("usage: {}", form(command));
+        let rest = &arguments[1..];
+        return match wrong_option(command, rest).or_else(|| word_too_many(command, rest)) {
+            Some(what) => format!("{what}\nusage: {}", form(command)),
+            None => format!("usage: {}", form(command)),
+        };
     }
     let what = if first.starts_with('-') {
         "option"
@@ -114,7 +119,131 @@ pub(crate) fn wrong(arguments: &[String]) -> String {
             directory_of(path)
         );
     }
+    // An option before the command: the same words with the command first.
+    let named = |word: &&String| COMMANDS.iter().any(|command| command.name == **word);
+    if let Some(name) = arguments.iter().skip(1).find(named)
+        && first.starts_with('-')
+    {
+        let rest = arguments.iter().filter(|word| *word != name);
+        let words: Vec<&str> = std::iter::once(name)
+            .chain(rest)
+            .map(String::as_str)
+            .collect();
+        return format!(
+            "an option comes after the command: `baryon {}`",
+            words.join(" ")
+        );
+    }
+    let near = nearest(first, COMMANDS.iter().map(|command| command.name));
+    if let Some(name) = near {
+        return format!("there is no {what} `{first}`; did you mean `baryon {name}`?");
+    }
     format!("there is no {what} `{first}`\n{}", help())
+}
+
+/// Whether a word after the command called `name` is an option it does not take, which is never
+/// the name of a folder: the message of [`wrong`], or `None`.
+pub(crate) fn unknown_option(arguments: &[String]) -> Option<String> {
+    let first = arguments.first()?;
+    let command = COMMANDS.iter().find(|command| command.name == first)?;
+    wrong_option(command, &arguments[1..]).map(|_| wrong(arguments))
+}
+
+/// What is wrong with the first of `words` that looks like an option and is no file: `command` does
+/// not take it, it lacks what follows it, or it stands twice. The options that the command does
+/// take were removed from `words` before.
+fn wrong_option(command: &Usage, words: &[String]) -> Option<String> {
+    let (at, word) = words
+        .iter()
+        .enumerate()
+        .find(|(_, word)| word.starts_with('-') && word.len() > 1 && !Path::new(word).exists())?;
+    if words.len() == 1 && (word == "--help" || word == "-h") {
+        return None;
+    }
+    let name = command.name;
+    let options = options(command);
+    if let Some((_, value)) = options.iter().find(|(option, _)| option == word) {
+        return Some(match (value, words.get(at + 1)) {
+            (Some(value), None) => format!("`{word}` needs {value} after it"),
+            (Some("error"), Some(given)) => {
+                format!("`baryon {name}` takes `{word} error` alone, not `{word} {given}`")
+            }
+            _ => format!("`{word}` stands there twice"),
+        });
+    }
+    if name == "build" && word == "-o" {
+        return Some("there is no option `-o`; the program's name comes last".to_owned());
+    }
+    let near = nearest(word, options.iter().map(|(option, _)| *option));
+    Some(match near {
+        Some(option) => {
+            format!("`baryon {name}` has no option `{word}`; did you mean `{option}`?")
+        }
+        None => format!("`baryon {name}` has no option `{word}`"),
+    })
+}
+
+/// The options in `command`'s form, each with what follows it, such as `<filter>`.
+fn options(command: &Usage) -> Vec<(&'static str, Option<&'static str>)> {
+    command
+        .form
+        .split('[')
+        .filter_map(|part| part.split_once(']'))
+        .map(|(part, _)| match part.split_once(' ') {
+            Some((option, value)) => (option, Some(value)),
+            None => (part, None),
+        })
+        .filter(|(option, _)| *option != "--")
+        .collect()
+}
+
+/// What is wrong when `command` is given more `words` than it takes, none of them an option: for
+/// `run`, that the program's own arguments come after `--`.
+fn word_too_many(command: &Usage, words: &[String]) -> Option<String> {
+    // The form names the folder, and for some commands the output, outside of brackets.
+    let taken = command
+        .form
+        .split(' ')
+        .filter(|word| *word == "<directory>" || *word == "<output>")
+        .count();
+    let more = words.get(taken..).filter(|more| !more.is_empty())?;
+    if command.name == "run" {
+        return Some(format!(
+            "`{}` is no part of the command; what the program is to get comes after `--`: \
+             `baryon run {} -- {}`",
+            more[0],
+            words[0],
+            more.join(" ")
+        ));
+    }
+    Some(format!("`{}` is one word too many", more[0]))
+}
+
+/// The error for `path`, given where a command takes a program's directory, which does not exist,
+/// with the folder beside it whose name is close.
+pub(crate) fn no_directory(path: &Path) -> String {
+    let said = format!("there is no folder {}", path.display());
+    let Some(wanted) = path.file_name().map(|name| name.to_string_lossy()) else {
+        return said;
+    };
+    let around = match path.parent() {
+        Some(parent) if !parent.as_os_str().is_empty() => parent,
+        _ => Path::new("."),
+    };
+    let folders: Vec<String> = std::fs::read_dir(around)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|entry| entry.path().is_dir())
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .collect();
+    match nearest(&wanted, folders.iter().map(String::as_str)) {
+        Some(name) => format!(
+            "{said}; did you mean `{}`?",
+            path.with_file_name(name).display()
+        ),
+        None => said,
+    }
 }
 
 /// The error for `path`, a file, given where a command takes a program's directory.

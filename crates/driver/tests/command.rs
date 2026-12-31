@@ -77,6 +77,116 @@ fn wrong_calls_say_what_to_write() {
     assert!(said(&["repl"], "").starts_with("baryon: there is no command `repl`\nusage: "));
 }
 
+/// Each of these names the word that was wrong (roadmap 1.11.11). Before, those with a usage line
+/// had that line alone, `--release` before the command did not exist, and the files gave the
+/// system's words, such as `No such file or directory (os error 2)`.
+#[test]
+fn a_wrong_word_is_named() {
+    let directory = Path::new(env!("CARGO_TARGET_TMPDIR")).join("wrong-words");
+    for folder in ["hello", "deep/first", "latin", "wide"] {
+        fs::create_dir_all(directory.join(folder)).unwrap();
+        fs::write(
+            directory.join(folder).join("main.byn"),
+            "def main():\n    print(1)\n",
+        )
+        .unwrap();
+    }
+    fs::write(directory.join("latin/main.byn"), b"# one\n# caf\xE9\n").unwrap();
+    fs::write(directory.join("wide/main.byn"), b"\xFF\xFEd\0").unwrap();
+    fs::write(directory.join("file"), "").unwrap();
+    let run = "usage: baryon run [--release] [--blas] [--timings] [-W <filter>] <directory> \
+               [-- <argument>...]";
+    let build =
+        "usage: baryon build [--release] [--blas] [--timings] [-W error] <directory> <output>";
+    let test = "usage: baryon test [--release] [--blas] [--timings] [-W <filter>] [-k <text>] \
+                <directory>";
+    let watch = "usage: baryon watch [--release] [--blas] [--run] <directory> <output>";
+    for (words, message) in [
+        (
+            "run hello 1 2",
+            format!(
+                "`1` is no part of the command; what the program is to get comes after `--`: \
+                 `baryon run hello -- 1 2`\n{run}"
+            ),
+        ),
+        (
+            "run --realease hello",
+            format!("`baryon run` has no option `--realease`; did you mean `--release`?\n{run}"),
+        ),
+        (
+            "build hello -o program",
+            format!("there is no option `-o`; the program's name comes last\n{build}"),
+        ),
+        (
+            "build -W all hello program",
+            format!("`baryon build` takes `-W error` alone, not `-W all`\n{build}"),
+        ),
+        (
+            "test hello -k",
+            format!("`-k` needs <text> after it\n{test}"),
+        ),
+        (
+            "test -k a -k b hello",
+            format!("`-k` stands there twice\n{test}"),
+        ),
+        (
+            "watch --timings hello program",
+            format!("`baryon watch` has no option `--timings`\n{watch}"),
+        ),
+        (
+            "check hello file",
+            "`file` is one word too many\nusage: baryon check <directory>".to_owned(),
+        ),
+        (
+            "--release run hello",
+            "an option comes after the command: `baryon run --release hello`".to_owned(),
+        ),
+        (
+            "chekc hello",
+            "there is no command `chekc`; did you mean `baryon check`?".to_owned(),
+        ),
+        (
+            "run helo",
+            "there is no folder helo; did you mean `hello`?".to_owned(),
+        ),
+        (
+            "check deep/other",
+            "there is no folder deep/other".to_owned(),
+        ),
+        (
+            "run deep",
+            "deep holds no `main.byn`, where a program starts, but `deep/first` does; name that \
+             folder"
+                .to_owned(),
+        ),
+        (
+            "check latin",
+            "latin/main.byn: line 2 has the byte 0xE9, which is not UTF-8 text there; save the \
+             file as UTF-8 in your editor"
+                .to_owned(),
+        ),
+        (
+            "check wide",
+            "wide/main.byn: the file is UTF-16 text; save it as UTF-8 in your editor".to_owned(),
+        ),
+        (
+            "doc hello file",
+            "file is a file; name a folder for the pages, which need not exist".to_owned(),
+        ),
+    ] {
+        let ran = Command::new(BARYON)
+            .args(words.split(' '))
+            .current_dir(&directory)
+            .output()
+            .unwrap();
+        assert_eq!(
+            String::from_utf8_lossy(&ran.stderr),
+            format!("baryon: {message}\n")
+        );
+        assert_eq!(ran.status.code(), Some(2));
+    }
+}
+
 /// A folder, a file in a folder that does not exist and a source file cannot take the executable:
 /// `build` and `watch` say so before they compile, and touch nothing. Before, the first two were
 /// "clang could not compile the program, which is a bug in baryon" (#3873), and the executable

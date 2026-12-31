@@ -132,7 +132,8 @@ fn passing_tests_exit_with_success() {
     assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
     assert_eq!(
         report(&output),
-        "running 0 tests\n\ntest result: ok. 0 passed; 0 failed\n"
+        "running 0 tests\nthe package has no function decorated `@test`\n\n\
+         test result: ok. 0 passed; 0 failed\n"
     );
 }
 

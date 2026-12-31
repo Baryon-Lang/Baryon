@@ -42,7 +42,8 @@ pub(crate) fn files(root: &Path) -> io::Result<Vec<PathBuf>> {
 /// would never end.
 pub(crate) fn read(path: &Path) -> io::Result<String> {
     if fs::metadata(path)?.is_file() {
-        fs::read_to_string(path)
+        String::from_utf8(fs::read(path)?)
+            .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, no_utf8(&error)))
     } else {
         Err(io::Error::new(
             io::ErrorKind::InvalidInput,
@@ -51,16 +52,34 @@ pub(crate) fn read(path: &Path) -> io::Result<String> {
     }
 }
 
+/// What to say of a file whose bytes are not UTF-8: where the first wrong one is, and what to do.
+fn no_utf8(error: &std::string::FromUtf8Error) -> String {
+    let bytes = error.as_bytes();
+    if bytes.starts_with(&[0xFF, 0xFE]) || bytes.starts_with(&[0xFE, 0xFF]) {
+        return "the file is UTF-16 text; save it as UTF-8 in your editor".to_owned();
+    }
+    let at = error.utf8_error().valid_up_to();
+    let line = 1 + bytes[..at].iter().filter(|&&byte| byte == b'\n').count();
+    format!(
+        "line {line} has the byte 0x{:02X}, which is not UTF-8 text there; save the file as UTF-8 in \
+         your editor",
+        bytes[at]
+    )
+}
+
 /// [`files`], with the message a command prints when `root` is a file or cannot be listed.
 ///
 /// # Errors
 ///
-/// Fails with that message: for a file it says to name the folder that holds it. Fails too when
+/// Fails with that message: for a file it says to name the folder that holds it, and for a folder
+/// that does not exist which one is close. Fails too when
 /// `root` holds no source file but one like `main.byn.txt`, and says to rename it.
 pub(crate) fn list(root: &Path) -> Result<Vec<PathBuf>, String> {
     let paths = files(root).map_err(|error| {
         if root.is_file() {
             usage::not_a_directory(root)
+        } else if !root.exists() {
+            usage::no_directory(root)
         } else {
             format!("{}: {error}", root.display())
         }
@@ -78,6 +97,34 @@ pub(crate) fn list(root: &Path) -> Result<Vec<PathBuf>, String> {
             root.join("main.byn").display()
         )),
         None => Ok(paths),
+    }
+}
+
+/// Whether the package rooted at `root` may have a program, asked by the commands that build one.
+/// Anything wrong with `root` itself is left to [`list`] to say.
+///
+/// # Errors
+///
+/// Fails with a message for a folder that has no `main.byn` while folders in it do: the command was
+/// given the folder around the program's.
+pub(crate) fn may_start(root: &Path) -> Result<(), String> {
+    if !root.is_dir() || root.join("main.byn").is_file() {
+        return Ok(());
+    }
+    let inner = files(root)
+        .unwrap_or_default()
+        .into_iter()
+        .find_map(|path| {
+            let main = path.file_name().is_some_and(|name| name == "main.byn");
+            main.then(|| path.parent().map(Path::to_path_buf)).flatten()
+        });
+    match inner {
+        Some(folder) => Err(format!(
+            "{} holds no `main.byn`, where a program starts, but `{}` does; name that folder",
+            root.display(),
+            folder.display()
+        )),
+        None => Ok(()),
     }
 }
 

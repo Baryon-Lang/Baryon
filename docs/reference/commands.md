@@ -70,7 +70,9 @@ than show, such as an escape, is printed as a sign for it (`␛`), and one that 
 the text around it as `�`.
 
 A program starts at the function `main` in the file `main.byn` at the package's root; `build` and
-`run` need it, and `check`, `test` and `doc` do not.
+`run` need it, and `check`, `test` and `doc` do not. When the package has none but a folder in it
+does, `build` and `run` name that folder. A file that is not UTF-8 text is an error, which names the
+first line that is not.
 
 The directory is a path, relative to where the command is typed or absolute. Inside the package's
 own directory it is `.`, as in `baryon run .`. A file is not accepted: `baryon run main.byn`
@@ -89,19 +91,21 @@ Every command uses the same exit statuses for its own outcome:
 
 `baryon run` is the exception: once the program starts, it exits with the program's own status, as
 described under [`baryon run`](#baryon-run). `baryon --version` and `baryon --help` print to
-standard output and exit with 0. A command called wrongly prints how to call it to standard error
-and exits with 2:
+standard output and exit with 0. A command called wrongly prints the word that was wrong, if one was,
+and how to call it to standard error, and exits with 2:
 
 ```text
-baryon: usage: baryon run [--release] [--blas] [--timings] [-W <filter>] <directory> [-- <argument>...]
+$ baryon run --realease hello
+baryon: `baryon run` has no option `--realease`; did you mean `--release`?
+usage: baryon run [--release] [--blas] [--timings] [-W <filter>] <directory> [-- <argument>...]
 ```
 
-The usage line says what the command takes, not which word was wrong. After `baryon run hello 1 2`,
-it is the [`--` before the program's arguments](#arguments-for-the-program) that is missing.
+After `baryon run hello 1 2` it says that what the program is to get comes
+[after `--`](#arguments-for-the-program), and shows the whole command.
 
 Called with no arguments, `baryon` prints what `baryon --help` does, there, after `baryon: `. A
-command it does not know gets the same list under a line that names it, such as
-``baryon: there is no command `chekc` ``. The list is:
+command it does not know gets the same list under a line that names it, or, when it is close to one,
+``baryon: there is no command `chekc`; did you mean `baryon check`?``. The list is:
 
 ```text
 usage: baryon check <directory>
@@ -397,8 +401,8 @@ contains it, such as `test_flux_speed`), and `-k heat.` runs the module `heat`'s
 summary then counts the rest: `test result: ok. 1 passed; 0 failed; 3 filtered out`. The whole
 package is still built, so a test elsewhere that does not compile stops the run.
 
-Exit status 0 when every test passed, including when there are none; 1 when a test failed or the
-package does not build.
+Exit status 0 when every test passed, including when there are none, which a line then says; 1 when
+a test failed or the package does not build.
 
 ## `baryon watch`
 

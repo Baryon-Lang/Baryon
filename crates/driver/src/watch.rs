@@ -133,6 +133,7 @@ pub(crate) fn watch(
     options: BuildOptions,
     run: bool,
 ) -> Result<ExitCode, String> {
+    package::may_start(root)?;
     package::may_write(output)?;
     let mut stamps = look(root)?;
     let started = Instant::now();

@@ -28,6 +28,7 @@ pub(crate) fn run(
     (arguments, warnings): (&[String], Option<&str>),
 ) -> Result<ExitCode, String> {
     let started = Instant::now();
+    package::may_start(root)?;
     let files = package::read_all(root)?;
     let start =
         |program: &Path| with_warnings(Command::new(program).args(arguments), warnings).spawn();
