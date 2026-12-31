@@ -86,8 +86,8 @@ each may carry new features as well as fixes.
   axis and of rank 3, with NumPy's bits, and the built-in `sum` of a line of them;
   `Array([row, other])` of lists held in variables; places in a tuple, `Array.hsplit(m, (3, 4))`;
   `math.fsum` of a generator (roadmap 1.14.69).
-- **`simpson`, `romb` and `cumulative_trapezoid` of a matrix**, with `axis=` as `trapezoid` has it and
-  SciPy's bits (roadmap 3.19.13).
+- **`simpson`, `romb` and `cumulative_trapezoid` of a matrix**, with `axis=` as `trapezoid` has it
+  and SciPy's bits (roadmap 3.19.13).
 - **The slips of a first hour are named once**, and the rest of the file is still read: `print "hi"`
   gets the call to write, `if x = 5:` the `==`, tabs mixed with spaces the first line that differs,
   and `Path`, `deprecated`, `datetime.now()` and other names pasted without their import get the

@@ -95,10 +95,11 @@ def main() -> None:
     print(cumulative_trapezoid(signals, times, axis=0)[-1, :])  # [4. 2.]
 ```
 
-The results have SciPy's bits here too: down the columns the rows are added one after the other, as
-NumPy adds them, which also reads the memory in its order. On one core, `simpson` of 2049 × 2049
-samples takes 3.4 ms down the columns and 4.1 ms along the rows, where SciPy takes 9.4 and 15.8 ms;
-`romb` 4.8 and 9.6 ms (SciPy 4.6 and 8.7), and `cumulative_trapezoid` 23 and 17 ms (SciPy 23 and 36).
+The results have SciPy's bits here too: down the columns the rows are added one after the other,
+as NumPy adds them, which also reads the memory in its order. On one core, `simpson` of 2049 ×
+2049 samples takes 3.4 ms down the columns and 4.1 ms along the rows, where SciPy takes 9.4 and
+15.8 ms; `romb` 4.8 and 9.6 ms (SciPy 4.6 and 8.7), and `cumulative_trapezoid` 23 and 17 ms (SciPy
+23 and 36).
 
 ## Samples that do not fit
 

@@ -112,9 +112,9 @@ def main():
         print(cumulative_trapezoid(y, axis=0).shape, cumulative_trapezoid(y, initial=0.0).shape)
 ";
 
-/// Every fixed rule along each axis of a matrix, with `x`, with `dx` and with neither: an odd and an
-/// even number of samples, two of them, lines longer than `NumPy` adds in one run, and a matrix of
-/// one column and of one row. Each number is `SciPy`'s, to the last bit.
+/// Every fixed rule along each axis of a matrix, with `x`, with `dx` and with neither: an odd and
+/// an even number of samples, two of them, lines longer than `NumPy` adds in one run, and a
+/// matrix of one column and of one row. Each number is `SciPy`'s, to the last bit.
 #[test]
 fn fixed_rules_along_an_axis_give_scipys_bits() {
     let expected = "\
