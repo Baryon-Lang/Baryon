@@ -224,6 +224,9 @@ def _left_out_of_layer(file: Psd, layer: PsdLayer) -> Raises[list[str], OSError]
             at = layer.parts[i].start
             if number(file.data, at, 2 if name == "lclr" else 4) != 0:
                 found.append(what.copy())
+    i = find(layer.parts, "brst")
+    if i >= 0 and layer.parts[i].length >= 4:
+        found.append("the channels it leaves alone, which changes how it looks,")
     i = find(layer.parts, "knko")
     if i >= 0 and number(file.data, layer.parts[i].start, 1) != 0 and layer.is_clipped:
         found.append("the knockout of a clipped layer, which changes how it looks,")

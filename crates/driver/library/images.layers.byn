@@ -48,6 +48,7 @@ from images_blend import Blend as Blend
 from images_blend import Composite as Composite
 from images_blend import usual_composite
 from images_box import box_of, part_of, put_back
+from images_contours import Contour as Contour
 from images_effect_sheets import has_effects
 from images_effects import Effect as Effect
 from images_effects import EffectKind as EffectKind
