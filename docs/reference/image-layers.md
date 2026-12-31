@@ -345,7 +345,8 @@ moved [255, 255, 255, 255]
 What an effect is given can be read and changed in its fields of the same names, and four more:
 `color`, as three numbers from 0 to 1, `reach`, for how much of a blurred glow is solid,
 `is_cut`, `True` when a shadow is left out under the layer, which shows when `fill` is low, and
-`visible`. The order in the list does not count: shadows lie lowest, then glows, then strokes, and
+`visible`. `kind`, an `EffectKind`, says which function made it: `DROP_SHADOW`, `STROKE` and so on.
+The order in the list does not count: shadows lie lowest, then glows, then strokes, and
 over the layer patterns, gradients, colours, satins, inner glows, inner shadows, strokes inside and
 bevels, in this order. Of two of a kind the first covers.
 

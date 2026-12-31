@@ -77,6 +77,11 @@ each may carry new features as well as fixes.
   the time, and are the same (roadmap 4.8.243).
 
 ### Added
+- A guide page, [Pictures and windows](docs/guide/pictures-and-windows.md), leads from one photograph
+  to a small picture editor in a window of its own, in six programs. The reference has its chapters
+  on pictures and windows together, in the order they are needed, and [the chapter on
+  controls](docs/reference/gui.md#functions-and-dialogs-of-your-own) says how to write functions and
+  dialogs of your own (roadmap 4.8.285).
 - **Locks and colour tags of layers**: `layer.locks` and `layer.tag` of `images.layers` say which
   layers a person locked and how they marked them. `.psd` and `.xcf` files both keep them, also from
   one to the other; until now a Photoshop file lost them

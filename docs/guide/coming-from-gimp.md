@@ -75,7 +75,7 @@ All of these are in [`images`](../reference/images.md).
 | Open | `Image.open("a.png")`: PNG, JPEG, TIFF, GIF, WebP, BMP, PNM, TGA, QOI, ICO, PCX, DDS and others |
 | Open and export an OpenEXR file | [`to_screen(Image.open("a.exr"))`, `to_light(image).save("b.exr")`](../reference/image-exr.md) of `images.exr` |
 | Export As | `image.save("b.jpg", quality=90)`, or `b.webp`, by the extension; `Image.save_all` for an animated GIF |
-| New | `Image.fromarray(Array.fill((height, width, 3), u8(255)))` |
+| New | `Image.new("RGB", (width, height), "white")` |
 | Cut, Copy, Paste | `image.crop(box)`, `image.paste(other, place)`; with layers `editor.cut()`, `editor.copied()` and `editor.paste(cutout)` of an [`Editor`](../reference/image-editing.md#cut-copy-and-paste) |
 | Open an XCF file whose layers have filters (fx) | [`open_filtered("a.xcf")`](../reference/image-gimp-filters.md) of `images.gimp_filters` |
 | Open and save an XCF file | [`open_layers("a.xcf")`, `save_layers("b.xcf", layers, size)`](../reference/image-layers.md) |
@@ -253,7 +253,7 @@ so the same settings give another picture of the same kind.
 | GIMP | Write |
 | --- | --- |
 | Pencil lines and shapes | `image.line`, `image.rectangle`, `image.ellipse`, `image.arc`, `image.pieslice`, `image.polygon` |
-| Color Picker | `image.to_array(u8)[row, column, :]` |
+| Color Picker | `image.getpixel((column, row))` |
 | Paintbrush, Pencil, Airbrush | [`Brush(12.0).paint(image, path, "red")`](../reference/image-brushes.md), with `hard=True` or a `rate` ≠ |
 | Eraser, Smudge | `brush.erase(image, path)`, `brush.smudge(image, path)` ≠ |
 | Paint Dynamics, brushes from files | `Dynamic`, [`load_brush("a.gbr")`](../reference/image-resources.md), also in [`Editor.paint`](../reference/image-editing.md#a-pen-and-brushes-from-files), and a tablet's [pen](../reference/window.md#a-pen) |
@@ -272,7 +272,7 @@ The MyPaint tool has no counterpart here.
 
 ## An editor with a window
 
-[`photo_editor`](../examples/photo_editor/main.byn) is an example program of about 5,600 lines, a
+[`photo_editor`](../examples/photo_editor/main.byn) is an example program of about 8,000 lines, a
 window around `Editor`. Change it to suit you, or run it with a picture from the
 repository's folder: `baryon run --release docs/examples/photo_editor -- holiday.jpg`.
 
@@ -313,7 +313,7 @@ photograph.
 | Filters > Enhance > Sharpen, High Pass, Noise Reduction, Antialias | Filter: Improve |
 | Filters > Distorts, Light and Shadow | Filter: Distort, Light and shadow, with ten and seven of them; Gradient Flare is Sun with rays |
 | Filters > Noise > RGB Noise, Hurl, Spread; Edge-Detect > Edge, Neon | Filter: Noise, Edges |
-| Filters > Artistic, Decor | Filter: Painting, Decoration, with nine and five of them |
+| Filters > Artistic, Decor | Filter: Painting, Decoration, with nine and six of them |
 | Filters > Map > Tile Seamless | Filter: Decoration, as Seamless tile |
 | Colors > White Balance, Color Temperature, Sepia, Threshold Alpha | Filter: Colours |
 | Colors > Map > Alien Map; Hot | Filter: Colours, as Strange colours; Safe for television, which darkens for NTSC |
