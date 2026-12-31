@@ -350,8 +350,8 @@ What the cells hold decides which of the two is faster. In seconds, on 4 cores a
 
 Smaller files are held in memory until their columns are built, and so is a large one read with
 `nrows=`, `na_values=`, `comment=`, `thousands=` or `decimal=`, one whose named columns are all of
-the second kind, and one with an error. That takes 8 bytes for each cell of a column of numbers
-without `None` and 16 for each cell of any other column beside the file and the columns. The columns
+the second kind, and one with an error. That takes 8 bytes for each cell of a column of the first
+kind and 16 for each cell of one of the second, beside the file and the columns. The columns
 `read_csv` gives are as large as the same columns built any other way.
 
 A file of 128 KiB or more is read on every core, as a [`prange`](parallel-loops.md) loop runs, and

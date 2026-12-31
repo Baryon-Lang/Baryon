@@ -31,8 +31,8 @@ Cost: 8 bytes for each cell of a column of numbers without `None` and of one of 
 are kept too, and 16 for one of any other column, while the columns are built. A file of 4 MiB or
 more whose wanted columns are all of the first two kinds, and one of 32 MiB or more with one such
 column, is read in pieces by `<std>/frame_csv_stream.byn`, which keeps the bytes of the other
-columns' cells (roadmap 3.14.13); any other file is held in memory too. A whole number of digits alone
-and a float written as a plain decimal of up to eighteen digits are read where they lie; any
+columns' cells (roadmap 3.14.13); any other file is held in memory too. A whole number of digits
+alone and a float written as a plain decimal of up to eighteen digits are read where they lie; any
 other cell of a number is copied once to be read (roadmap 3.14.4.3 and 3.14.4.4). A file of
 128 KiB or more is read on every core (roadmap 3.14.4.5): `<std>/frame_csv_parts.byn` finds the
 cells, and the readers here turn each column's cells into numbers. Columns of numbers without `None`
