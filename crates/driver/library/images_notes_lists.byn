@@ -236,11 +236,12 @@ def _in_pairs(values: Array[u8, 1]) -> str:
 
 
 def with_notes(
-    file: Array[u8, 1], exif: Array[u8, 1] | None, xmp: Array[u8, 1] | None
+    file: Array[u8, 1], exif: Array[u8, 1] | None, xmp: Array[u8, 1] | None,
+    more: list[Note] = [],
 ) -> Raises[Array[u8, 1], ValueError]:
     """`file`, a TIFF file of one page that this library wrote, with the notes about the photograph
-    in `exif` and the text `xmp`: a new list for the page goes to the end, and the old one stays
-    unused.
+    in `exif`, the text `xmp` and the notes `more`: a new list for the page goes to the end, and the
+    old one stays unused.
 
     # Errors
 
@@ -257,6 +258,7 @@ def with_notes(
         replaced(lists[0], page)
     if xmp is not None:
         replaced(lists[0], [Note(PACKET, 1, len(xmp), xmp.copy(), 0)])
+    replaced(lists[0], more)
     base = (len(file) + 1) // 2 * 2
     made = Array.concatenate([file, Array.zeros(base - len(file), u8)])
     _put(made, 4, 4, base)

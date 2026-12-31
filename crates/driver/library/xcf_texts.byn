@@ -11,13 +11,14 @@ digits for any other byte.
 
 from images_colors import encoded
 from images_texts import Text
-from xcf_read import PARASITES, Property, Xcf, bad_xcf, last, setting, text, word
+from xcf_read import (
+    PARASITES, RESOLUTION, Property, Xcf, bad_xcf, last, setting, text, word,
+)
 
 NAME: Final = "gimp-text-layer"  # of the attached data
 FLAGS: Final = 26  # the property that says what a person did to a text layer
 NAMED: Final = 1  # its bit for one whose name is not to follow what it says
 _PAINTED: Final = 2  # its bit for one that was painted on since
-_RESOLUTION: Final = 19  # the property of the picture with its pixels per inch
 _ALIGNS: Final = "left right center"
 # What the full name of a font starts with in a file written here. The name that `Font.truetype`
 # reads follows, or nothing for the font that is part of Baryon.
@@ -68,7 +69,7 @@ def letters_in(file: Xcf, properties: list[Property]) -> Raises[Text | None, OSE
 
 def _density(file: Xcf) -> Raises[f64, OSError]:
     """How many pixels of the picture are an inch from top to bottom."""
-    k = last(file.properties, _RESOLUTION)
+    k = last(file.properties, RESOLUTION)
     if k < 0 or file.properties[k].length < 8:
         return 72.0
     at = file.properties[k].start + 4

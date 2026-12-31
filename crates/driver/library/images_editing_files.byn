@@ -18,6 +18,7 @@ from images_groups import copied_in_groups
 from images_guides import Guides
 from images_notes_layers import attached_notes, resources_of
 from images_notes_lists import exif_with
+from images_print_files import PRINT, check_dpi, exif_with_dpi, print_resource, with_dpi
 from pathlib import Path
 from psd_write import photoshop_file
 from xcf_write import written
@@ -47,17 +48,24 @@ def write(
         case None:
             pass
     size = (flat.shape[1], flat.shape[0])
+    dpi = colors.dpi
+    if dpi is not None:
+        check_dpi(dpi)
     exif, xmp = _notes_for(colors, size, place) if notes else (None, None)
     if has_layers(path):
         whole = copied_in_groups(layers)
         if name.endswith(".xcf"):
             written_as(".xcf")
             held = attached_notes(exif, xmp)
-            written(whole, size[0], size[1], channels, paths, data, guides, held).tofile(path)
+            written(
+                whole, size[0], size[1], channels, paths, data, guides, held, dpi
+            ).tofile(path)
         else:
             written_as(".psd .psb")
             is_large = name.endswith(".psb")
             more = resources_of(exif, xmp)
+            if dpi is not None:
+                more.append((PRINT, print_resource(dpi)))
             photoshop_file(
                 whole, size[0], size[1], is_large, channels, paths, data, more
             ).tofile(path)
@@ -71,9 +79,12 @@ def write(
                 exif = None
             if xmp is not None and len(xmp) > LONGEST_TEXT:
                 xmp = None
-        _put(picture, path, quality, data, exif, xmp, lossless)
+        _put(picture, path, quality, data, exif, xmp, lossless, dpi)
     else:
-        _put(colors.to_screen(picture), path, 75, None, None, None, False)
+        is_bitmap = name.endswith(".bmp") or name.endswith(".dib")
+        _put(
+            colors.to_screen(picture), path, 75, None, None, None, False, dpi if is_bitmap else None
+        )
 
 
 def _notes_for(
@@ -87,7 +98,9 @@ def _notes_for(
             kept = held.for_picture(size)
             kept = kept if place else kept.without_place()
             # The author, the copyright and the description, so that a file never names two.
-            exif = exif_with(kept.data, colors.caption._for_camera())
+            data = exif_with(kept.data, colors.caption._for_camera())
+            dpi = colors.dpi
+            exif = data.copy() if dpi is None else exif_with_dpi(data, dpi)
         case None:
             pass
     caption = colors.caption.copy() if place else colors.caption.without_place()
@@ -101,6 +114,7 @@ def _notes_for(
 def _put(
     picture: Image, path: str, quality: int, profile: Array[u8, 1] | None,
     exif: Array[u8, 1] | None, xmp: Array[u8, 1] | None, lossless: bool,
+    dpi: tuple[f64, f64] | None,
 ) -> Raises[None, OSError | ValueError]:
     """What `Image.save` does. A call of that one here, whose name comes from outside, would keep
     the writer of every format in each program (roadmap 2.61); the compiler takes the names from
@@ -108,7 +122,9 @@ def _put(
     extension = Path(path).suffix.lower()
     file = picture._file(extension, 6, quality, profile, None, lossless)
     try:
-        if exif is not None:
+        if dpi is not None:
+            file = with_dpi(file, extension, dpi, exif)
+        elif exif is not None:
             file = with_exif(file, extension, exif)
         if xmp is not None:
             file = with_xmp(file, extension, xmp)
