@@ -1,0 +1,64 @@
+"""Paths of the example photo editor from texts and SVG files, and lines along them."""
+
+from drawings import read_paths, write_path
+from images import Image
+from images.editing import Editor, Text
+from images.paths import Path
+from outlining import Line, draw_line, path_of_text
+
+
+def corners(path: Path) -> Raises[None, ValueError]:
+    """Prints how many curves `path` has, and the box around them in tenths of a pixel."""
+    box = path.bounds()
+    print(len(path.curves), [round(10.0 * side) for side in [box[0], box[1], box[2], box[3]]])
+
+
+def main() -> Raises[None, OSError | RuntimeError | ValueError]:
+    # The outlines of a text lie where its letters do.
+    texts = [
+        Text("Tycho\nMoon", 40.0, "white", at=(20, 10), align="center"),
+        Text("Over the sea and far away", 24.0, "white", at=(10, 10), box=(150, 0)),
+        Text("Moon", 40.0, "white", at=(20, 10), letter_spacing=6.0),
+        Text("Moon", 40.0, "white", at=(20, 10), as_gimp=True),
+    ]
+    for text in texts:
+        editor = Editor.from_image(Image.new("RGB", (240, 160), "black"))
+        editor.add_text(text)
+        path = path_of_text(editor)
+        if path is not None:
+            letters = editor.layers[editor.chosen].image.to_array(f32)[:, :, 3].copy()
+            inside = path.to_selection(editor.size).to_array()
+            away = float(abs(letters - inside).mean() / letters.mean())
+            print("text", len(path.curves), away < 0.002, away < 0.1)
+    # A drawing with groups, a view box, a document type and what does not count.
+    with open("drawing.svg", "w") as file:
+        file.write("""<?xml version="1.0"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "svg11.dtd">
+<svg xmlns="http://www.w3.org/2000/svg" width="1in" height="96" viewBox="0 0 48 48">
+<defs><path d="M 0,0 h 99"/></defs>
+<g transform="translate(10 0) rotate(90)"><rect x="5" y="1" width="10" height="4"/></g>
+<circle cx="30" cy="30" r="5" transform="scale(1,.5)"/>
+<polyline points="1,2 3,4 5,2"/><text>no</text>
+</svg>""")
+    drawn = read_paths("drawing.svg")
+    corners(drawn)
+    corners(Path([drawn.curves[0].copy()]))
+    write_path(drawn, (96, 96), "again.svg")
+    corners(read_paths("again.svg"))
+    for bad in ["<svg/>", "<p/>", "<svg><path d='M 1'/></svg>",
+                 "<svg><path transform='turn(3)' d='M 0,0 h 9'/></svg>"]:
+        with open("bad.svg", "w") as file:
+            file.write(bad)
+        try:
+            corners(read_paths("bad.svg"))
+        except ValueError as error:
+            print(error.message)
+    # Lines of 4 pixels along a straight path: which of its pixels are drawn.
+    page = Editor.from_image(Image.new("RGB", (60, 9), "black"))
+    straight = Path.polygon([(0.0, 4.5), (60.0, 4.5)], closed=False)
+    for line in [Line.FULL, Line.DASHES, Line.DOTS, Line.DASHES_AND_DOTS]:
+        draw_line(page, straight, line, 4.0, "white")
+        shown = page.layers[page.chosen].image.to_array(u8)
+        print("".join(["#" if shown[4, k, 0] > 127 and shown[4, k, 3] > 127 else "."
+                       for k in range(60)]))
+        page.undo()
