@@ -33,7 +33,8 @@ image library (roadmap 4.8.18.1, 4.8.18.2, 4.8.18.4 and 4.8.18.6). GIMP is run a
 | `filters.xcf`, `filters-seen.xcf` | 54 layers of 16 bits, each with a filter that GIMP 3.2.2 keeps (roadmap 4.8.18.5), and what GIMP shows of each |
 | `filters-more.xcf`, `filters-more-seen.xcf` | 26 more of them, with the six filters of roadmap 4.8.10.36 |
 | `filters-stack.xcf`, `filters-stack-seen.xcf` | Filters one after the other, one that is off, one on a masked layer in a group, and what GIMP shows |
-| `filters-group.xcf`, `filters-mask.xcf`, `filters-mode.xcf`, `filters-part.xcf`, `filters-unknown.xcf` | Files whose filters are refused |
+| `filters-parts.xcf`, `filters-parts-seen.xcf`, `filters-parts-deep.xcf`, `filters-parts-deep-seen.xcf` | Filters that change a part of a layer (roadmap 4.8.202), in 8 and 16 bits, and what GIMP shows of the files once it has opened them again |
+| `filters-group.xcf`, `filters-mode.xcf`, `filters-part.xcf`, `filters-unknown.xcf` | Files whose filters are refused |
 | `filters.byn` | The program that opens those for [`gimp_filters.rs`](../../build/gimp_filters.rs) |
 | `filters_written.byn`, `written-filters-stack.xcf` | The program that saves the first three files again (roadmap 4.8.10.32), and one of the files it writes |
 | `check_filters.py` | Has GIMP open what that program writes and compares: each of the 80 layers, and the stack, looks the same within 2e-5 |

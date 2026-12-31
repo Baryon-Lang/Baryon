@@ -16,6 +16,11 @@ each may carry new features as well as fixes.
   of a picture takes about half the time (roadmap 3.10.27).
 
 ### Added
+- **Filters stay when the picture gets another size, and on a selected part**: `Editor.resize`,
+  `transpose`, `rotate` and `transform_layer` take `keep_filters=True`, a `LayerFilter` has a
+  [`mask`](docs/reference/image-editing.md#filters-that-stay), and `.xcf` files with such filters are
+  read and written. The example photo editor uses the filters again after each of these, a blur as
+  much smaller as the picture (roadmap 4.8.202).
 - **Fewer steps in the example photo editor**: the tool Select has boxes of a fixed shape, such as
   3 to 2, Sharpen a threshold that leaves noise alone, Save as begins with the name of the opened
   file, and a dialog that asks for a size takes the number at once, with the new

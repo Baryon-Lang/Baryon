@@ -2,8 +2,10 @@
 Then it opens the files that are refused, uses the filters in an editor, and opens damaged files."""
 
 from images import Image
+from images.editing import Editor
 from images.gimp_filters import LayerFilter, open_editor, open_filtered, use_filters, with_filters
 from images.layers import merge_layers, open_layers
+from images.selections import Selection
 
 
 def farthest(ours: Image, theirs: Image, moved: int) -> Raises[f64, ValueError]:
@@ -50,7 +52,20 @@ def main() -> Raises[None, OSError | ValueError]:
     print("a stack:", far < 0.0045)
     for filter in stack.layers[2].filtered[0].filters:
         print(" ", filter.name, filter.settings, filter.visible)
-    for name in ["part", "mode", "mask", "unknown", "group"]:
+    for name in ["filters-parts", "filters-parts-deep"]:
+        parts = open_filtered(f"{name}.xcf")
+        goal = open_layers(f"{name}-seen.xcf").layers[0].image.copy()
+        # GIMP's picture of 8 bits is one of 8 bits, though its file has more.
+        most = 0.0045 if name == "filters-parts" else 0.0016
+        far = farthest(merge_layers(parts.layers, parts.size), goal, 0)
+        print(name, "as in GIMP" if far < most else str(far))
+        editor = open_editor(f"{name}.xcf")
+        before = editor.flat.copy()
+        for k in range(len(editor.layers)):
+            editor.choose(k)
+            use_filters(editor, editor.filters())
+        print("used again:", (editor.flat == before).all())
+    for name in ["part", "mode", "unknown", "group"]:
         try:
             open_filtered(f"filters-{name}.xcf")
             print(name, "was read")
@@ -62,7 +77,9 @@ def main() -> Raises[None, OSError | ValueError]:
         print(error.strerror)
     edited()
     wrong()
-    damaged()
+    damaged("filters-part.xcf")
+    damaged("filters-parts.xcf")
+    many_masks()
 
 
 def edited() -> Raises[None, OSError | ValueError]:
@@ -97,16 +114,33 @@ def wrong() -> Raises[None, OSError | ValueError]:
             print(error.message)
 
 
-def damaged() -> Raises[None, OSError | ValueError]:
+def many_masks() -> Raises[None, OSError | ValueError]:
+    """The masks of all filters together are held to the pixels that a program allows."""
+    paper = Image.new("RGBA", (20, 10), "orange")
+    part = Selection.rectangle((20, 10), (0, 0, 9, 9))
+    for count in [4, 5]:
+        invert = LayerFilter("gegl:invert-gamma", mask=part.copy())
+        editor = Editor.from_image(paper)
+        editor.remove_layer()
+        editor.change_filters([invert.copy() for _ in range(count)], paper)
+        editor.save("masks.xcf")
+        try:
+            opened = open_filtered("masks.xcf", 200)
+            print("masks:", len(opened.layers[0].filtered[0].filters))
+        except OSError as error:
+            print(error.strerror)
+
+
+def damaged(name: str) -> Raises[None, OSError | ValueError]:
     """Changes bytes of a file one at a time, and cuts it short. What is read must be a picture."""
-    whole = Array.fromfile("filters-part.xcf", u8)
+    whole = Array.fromfile(name, u8)
     refused = 0
-    for at in range(0, len(whole), 7):
+    for at in range(0, len(whole), len(whole) // 500 + 1):
         other = whole.copy()
         other[at] = u8(255 - int(other[at]))
         refused += is_refused(other)
         refused += is_refused(whole[0:at].copy())
-    print("refused:", refused > len(whole) // 7)
+    print("refused:", refused > len(whole) // (len(whole) // 500 + 1))
 
 
 def is_refused(data: Array[u8, 1]) -> Raises[int, OSError]:

@@ -7,10 +7,11 @@ How groups lie in the list is in `images_groups`. What concerns a group concerns
 
 from images.layers import Adjustment, Effect, Layer
 from images.transforms import Transform
+from images_editing_fitted import transformed_kept
 from images_editing_moves import held_back
 from images_editing_stack import Going
 from images_editing_steps import Change, Step, look_of, merged, no_pixels
-from images_editing_turns import moved_layer, transformed_layer, with_adjustment
+from images_editing_turns import moved_layer, with_adjustment
 from images_editing_whole import Whole
 from images_effects import check_effect
 from images_groups import move, pictures_in, start_of
@@ -331,7 +332,7 @@ class Order(Struct):
         return (0, 0, columns, rows)
 
     def _transform_group(
-        self: InOut[Self], transform: Transform, same_step: bool
+        self: InOut[Self], transform: Transform, same_step: bool, keep_filters: bool
     ) -> Raises[tuple[int, int, int, int], ValueError]:
         """What `transform_layer` does to a group, in the same way."""
         goes_on = same_step and self._going == Going.TRANSFORM
@@ -342,8 +343,11 @@ class Order(Struct):
         columns, rows = self.size
         whole = (0, 0, columns, rows)
         selected = self._area.within(whole)
+        size, mode = self.size, self.mode
         self._change_group(
-            goes_on, lambda layer: transformed_layer(layer, transform, selected), "Transform"
+            goes_on,
+            lambda layer: transformed_kept(layer, transform, selected, size, mode, keep_filters),
+            "Transform",
         )
         self._going = Going.TRANSFORM
         return whole
