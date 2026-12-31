@@ -493,7 +493,8 @@ People mark the layers of a large picture with colours, and lock those that are 
 | `visibility` | Whether it shows | Lock visibility | None |
 
 Neither changes a pixel, and **nothing here obeys a lock**: a program that shows the layers to a
-person asks `layer.locks` before it lets them paint or pull.
+person asks `layer.locks` before it lets them paint or pull. For `alpha` a stroke of an `Editor` can
+[leave clear what is clear](image-editing.md#only-what-is-there).
 
 ```python
 from images import Image

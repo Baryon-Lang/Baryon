@@ -1,5 +1,5 @@
 //! Layers that adjust colours and effects of layers in the example photo editor
-//! (`docs/examples/photo_editor`, roadmap 4.8.140, 4.8.167 and 4.8.168): where a person sets them.
+//! (`docs/examples/photo_editor`, roadmap 4.8.140, 4.8.167, 4.8.168 and 4.8.262): where a person sets them.
 
 use super::gui::{BACKGROUND, wait_for};
 use super::photo_editor::EDITOR;
@@ -155,6 +155,70 @@ fn the_example_photo_editor_sets_how_a_layer_mixes() -> io::Result<()> {
         let expected = [expected, night];
         assert_eq!(wait_for(&screen, places, expected)?, expected, "{action}");
     }
+    running.kill()?;
+    running.wait()?;
+    Ok(())
+}
+
+/// The boxes behind More lock a layer: with Alpha a brush colours only what is there, with Pixels it
+/// does nothing, and with Place the layer cannot be pulled. The colour chosen there marks the small
+/// picture.
+#[test]
+fn the_example_photo_editor_locks_a_layer() -> io::Result<()> {
+    let (directory, program) = build_files("gui-photo-locks", EDITOR)?;
+    let Some(screen) = Screen::start(&directory)? else {
+        return Ok(());
+    };
+    let mut running = Command::new(program)
+        .current_dir(&*directory)
+        .env("DISPLAY", &screen.name)
+        .spawn()?;
+    screen.act("search --sync --onlyvisible --name Baryon windowfocus --sync")?;
+    wait_for(&screen, [(2, 2)], [BACKGROUND])?;
+    // Once the window has moved, on the stroke, below it, and where it is pulled to.
+    let places = [(165, 60), (165, 90), (165, 130)];
+    let yellow = [255, 208, 96];
+    screen.act(
+        "search --name Baryon windowmove -- -485 0 sleep 0.3 \
+         mousemove 315 300 mousedown 1 mousemove 575 300 mouseup 1 sleep 0.2 \
+         search --name Baryon windowmove -- -785 -240 sleep 0.5",
+    )?;
+    let [first, below, far] = screen.colors(places)?;
+    assert_eq!(first, yellow);
+    let (black, white) = ([0; 3], [255; 3]);
+    let down = "mousemove 165 30 mousedown 1 mousemove 165 100 mouseup 1 sleep 0.2";
+    let pull = "mousemove 60 60 mousedown 1 mousemove 60 130 mouseup 1 sleep 0.2";
+    let steps = [
+        // More, Alpha, and a line in black across the stroke.
+        (
+            format!("mousemove 552 100 click 1 sleep 0.2 mousemove 514 280 click 1 key d {down}"),
+            [black, below, far],
+        ),
+        // Pixels, and the same in white, then without it.
+        (
+            format!("mousemove 365 280 click 1 sleep 0.2 key x {down}"),
+            [black, below, far],
+        ),
+        (
+            format!("mousemove 365 280 click 1 sleep 0.2 {down}"),
+            [white, below, far],
+        ),
+        // Place.
+        (
+            format!("mousemove 441 280 click 1 sleep 0.2 key m {pull}"),
+            [white, below, far],
+        ),
+    ];
+    for (action, expected) in steps {
+        screen.act(&action)?;
+        assert_eq!(wait_for(&screen, places, expected)?, expected, "{action}");
+    }
+    screen.act(&format!("mousemove 441 280 click 1 sleep 0.2 {pull}"))?;
+    assert_eq!(wait_for(&screen, [places[2]], [white])?, [white]);
+    screen.act("mousemove 427 244 click 1 sleep 0.2 mousemove 427 289 click 1 sleep 0.2")?;
+    screen.act("search --name Baryon windowmove -- -785 0")?;
+    let red = [[224, 60, 50]];
+    assert_eq!(wait_for(&screen, [(347, 65)], red)?, red);
     running.kill()?;
     running.wait()?;
     Ok(())

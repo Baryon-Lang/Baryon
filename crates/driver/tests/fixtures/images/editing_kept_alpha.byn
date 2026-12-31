@@ -1,0 +1,62 @@
+"""Strokes that keep how solid each pixel is (roadmap 4.8.262), and a look that changes no pixel."""
+
+from images import Image
+from images.brushes import Brush
+from images.editing import Editor
+from images.layers import ColorTag, Locks
+
+
+def main() -> Raises[None, RuntimeError | ValueError]:
+    """Each tool on three soft dots, at each depth: whether the alpha stayed, whether a colour
+    changed, a pixel, and whether undo brings back what was."""
+    for mode in ["RGBA", "RGBA;16", "RGBA;F"]:
+        for tool in range(8):
+            editor = Editor.from_image(Image.new("RGB", (60, 40), "#806040"))
+            editor.convert(mode)
+            editor.begin()
+            for k in range(3):
+                x = 10.0 + 15.0 * float(k)
+                color = ["#ff0000", "#00ff0080", "#2040ff"][k].copy()
+                editor.paint((x, 20.0), (x + 5.0, 20.0), Brush(12.0, hardness=0.2), color)
+            before = editor.pixels()
+            editor.begin(keeps_alpha=True)
+            brush = Brush(16.0, hardness=0.5)
+            a, b = (5.0, 18.0), (50.0, 24.0)
+            if tool == 0:
+                editor.paint(a, b, brush, "#ffff00")
+            elif tool == 1:
+                editor.paint(a, b, brush, "#ffff0040")
+            elif tool == 2:
+                editor.paint(a, b, brush, "#00000000")
+            elif tool == 3:
+                editor.clone(a, b, brush, (6.0, 3.0))
+            elif tool == 4:
+                editor.heal(a, b, brush, (6.0, 3.0))
+            elif tool == 5:
+                editor.smudge(a, b, brush, 0.8)
+            elif tool == 6:
+                editor.blur(a, b, brush, 3.0)
+            else:
+                editor.warp(a, b, brush)
+            after = editor.pixels()
+            old, new = before.to_array(f32), after.to_array(f32)
+            same = (old[:, :, 3] == new[:, :, 3]).all()
+            changed = float((old[:, :, :3] - new[:, :, :3]).max())
+            middle = after.convert("RGBA").getpixel((12, 19))
+            editor.undo()
+            back = (editor.pixels().to_array(f32) == old).all()
+            # What a filter makes may differ in the last digit from one computer to another.
+            shown = "" if tool in [4, 5, 6] else f" {middle}"
+            print(f"{mode} {tool} {same} {changed > 0.0} {back}{shown}")
+    marked = Editor.from_image(Image.new("RGB", (6, 4), "#806040"))
+    look = marked.look()
+    look.tag, look.locks = ColorTag.BLUE, Locks(alpha=True)
+    marked.change_look(look)
+    print(marked.steps(), marked.look().tag, marked.flat[0, 0, :])
+    look.opacity = 0.5
+    marked.settle()
+    marked.change_look(look)
+    marked.undo()
+    print(marked.look().opacity, marked.look().locks.alpha)
+    marked.undo()
+    print(marked.look().tag, marked.look().locks.alpha)

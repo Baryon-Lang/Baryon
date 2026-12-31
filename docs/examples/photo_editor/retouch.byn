@@ -12,6 +12,7 @@ longer the button is down.
 import gui
 import math
 import time
+from arranging import locks_on
 from images.brushes import Brush
 from images.editing import Editor
 from images.retouch import Warp
@@ -97,7 +98,7 @@ class Retouch(Struct):
         self.began = place
         self.since = time.perf_counter()
         editor.lift_filters()
-        editor.begin()
+        editor.begin(locks_on(editor, editor.chosen).alpha)
         editor.name_step(named(self.kind.name))
         return ""
 

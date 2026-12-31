@@ -336,6 +336,18 @@ def look_of(layer: Layer) -> Look:
     )
 
 
+def is_shown_as(layer: Layer, look: Look) -> bool:
+    """Whether `look` changes no pixel of what `layer` shows: at most its tag and its locks."""
+    return (
+        layer.opacity == look.opacity and layer.mode == look.mode
+        and layer.visible == look.visible and layer.is_older == look.is_older
+        and layer.in_numbers == look.in_numbers and layer.fill == look.fill
+        and layer.alpha_fills == look.alpha_fills and layer.knockout == look.knockout
+        and layer.gamma == look.gamma and layer.mask_is_off == look.mask_is_off
+        and layer.pass_through == (look.pass_through and layer.is_group)
+    )
+
+
 def show_as(layer: InOut[Layer], look: Look) -> None:
     """Gives `layer` another look."""
     layer.opacity = look.opacity

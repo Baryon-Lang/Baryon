@@ -21,12 +21,15 @@ class Warper(Struct):
     _filtering: Embed[Filtering]
     _field: Array[f32, 3]  # the way right and down to there, no rows until a stroke warps
 
-    def begin(self: InOut[Self]) -> None:
+    def begin(self: InOut[Self], keeps_alpha: bool = False) -> None:
         """Begins a stroke on the chosen layer, a new step, which `paint` goes on with, or one of
         the tools that retouch: `clone`, `heal`, `dodge`, `smudge`, `blur`, `sharpen` and `warp`. A
         stroke is for one of them. A group and an adjustment have no pixels to paint on, so that
-        after this the tools do nothing there."""
-        self._painter.begin()
+        after this the tools do nothing there.
+
+        When it `keeps_alpha`, every pixel of the layer stays as solid as it is, so that the stroke
+        colours only what is there: for a layer whose `locks.alpha` is on. A mask has no alpha."""
+        self._painter.begin(keeps_alpha)
         self._field = Array.zeros((0, 0, 2), f32)
 
     def warp(
