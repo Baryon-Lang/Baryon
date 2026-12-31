@@ -302,6 +302,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "fits_card_warnings",
     "fits_checksum",
     "fits_column_cells",
+    "fits_column_numbers",
     "fits_columns",
     "fits_columns_table",
     "fits_diff",

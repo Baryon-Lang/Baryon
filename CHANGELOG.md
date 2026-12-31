@@ -38,6 +38,9 @@ each may carry new features as well as fixes.
   ([reference](docs/reference/astrobaryon-modeling.md#cost), roadmap 4.2.14.23).
 
 ### Added
+- **Tables with a spectrum in each row**: `hdu.columns["FLUX"].array` of `fits.open` gives the numbers
+  of a column whose cells are arrays, as in Hubble's `x1d` files
+  ([reference](docs/reference/fits-tables.md#a-spectrum-in-each-row), roadmap 4.2.5.21).
 - **Tables for a paper**: `Table.write(stars, "stars.tex", format="ascii.latex")` of
   `astrobaryon.table` writes a frame as a LaTeX table with its units, and `"ascii.aastex"` as the
   `deluxetable` of the AAS journals
