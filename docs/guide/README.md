@@ -7,7 +7,7 @@ programmed, start with the book [Baryon Basics](basics/README.md) instead.
 
 Everything here runs today. Every program in this guide is built and run in CI exactly as written,
 and every output shown is what the command printed, so if a step does not work for you, that is a
-bug: please open an issue. The compiler is a prototype and does not build the whole language yet;
+bug: please open an issue. The compiler does not build the whole language yet;
 [What works and what is coming](../reference/status.md) lists what it does.
 
 Before you start, [Install Baryon](install.md) puts `baryon` on your machine in about five

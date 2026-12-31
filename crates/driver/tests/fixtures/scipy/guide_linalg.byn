@@ -1,7 +1,7 @@
 """The chapter on linear algebra of SciPy's user guide, line by line."""
 
 from linalg import LinAlgError, cholesky, det, eig, eigvals, expm, inv
-from linalg import lstsq, norm, pinv, qr, solve, svd
+from linalg import lstsq, lu, norm, pinv, qr, solve, svd
 from math import exp, inf
 
 
@@ -26,6 +26,8 @@ def main() -> Raises[None, ValueError | LinAlgError]:
     print(cholesky(Array([[4.0, 2.0], [2.0, 3.0]])))
     Q, R1 = qr(A)
     print(abs(R1))
+    p, l, u = lu(A)
+    print(p, l, u)
     i = Array.arange(1.0, 11.0)
     xi = 0.1 * i
     yi = 5.0 * exp(-xi) + 2.0 * xi

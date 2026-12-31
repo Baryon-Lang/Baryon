@@ -96,6 +96,10 @@ each may carry new features as well as fixes.
   without headings, a folder of logs, dates in Parquet, FITS and HDF5. The
   [list of the reference's chapters](docs/reference/README.md) has the pages on astronomy together,
   under headings of their own (roadmap 3.14.14).
+- [Data, files and plots](docs/guide/data-files-and-plots.md) fits a curve to measurements and draws
+  what is left over, and [Sharing a program](docs/guide/sharing-programs.md) says which other Linux
+  systems a built program runs on. The pages that set NumPy's, SciPy's and pandas's guides beside
+  Baryon, and the list of what is coming, no longer call things missing that work (roadmap 0.8.47).
 - **Shadows and glows inside of a layer, satins and contours**: `Effect.inner_shadow`,
   `Effect.inner_glow` and `Effect.satin` of `images.layers`, a `ramp` for the colours of a glow, and
   `Contour`, a curve for how a shadow, a glow or a satin fades. `.psd` files keep all of them, and
