@@ -116,12 +116,13 @@ def _add_bevel(
             dark = effect.copy()
             dark.color, dark.opacity = bevel.shadow, bevel.shadow_opacity
             dark.mode = bevel.shadow_mode
+            shine = bevel_cover(shape, effect, bevel, bevel.is_down)
             for is_outside in [False, True]:
                 if bevel.style == (BevelStyle.INNER if is_outside else BevelStyle.OUTER):
                     continue
-                # The edge of a pillow falls to both sides, as a seam does.
-                is_turned = is_outside and bevel.style == BevelStyle.PILLOW
-                shine = bevel_cover(shape, effect, bevel, bevel.is_down != is_turned)
+                if is_outside and bevel.style == BevelStyle.PILLOW:
+                    # The edge of a pillow falls to both sides, as a seam does.
+                    shine = bevel_cover(shape, effect, bevel, not bevel.is_down)
                 for is_lit in [True, False]:
                     cover = side_of(shine, is_lit)
                     sheet = _sheet(effect if is_lit else dark, cover, is_outside, as_light)

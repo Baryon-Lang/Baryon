@@ -216,6 +216,7 @@ def _is_edge_changed(before: Bevel | None, now: Bevel | None) -> bool:
     return (
         before.style != now.style or before.depth != now.depth or before.altitude != now.altitude
         or before.soften != now.soften or before.is_down != now.is_down
+        or before.shadow_opacity != now.shadow_opacity
     )
 
 
@@ -231,6 +232,8 @@ def _edge(
             now.depth = 0.01 * ui.slider("Depth", 100.0 * now.depth, 1.0, 1000.0)
             now.altitude = ui.slider("Height of the light", now.altitude, 0.0, 90.0)
             now.soften = ui.slider("Soften", now.soften, 0.0, max(16.0, now.soften))
+            dark = ui.slider("Strength of the shadow", 100.0 * now.shadow_opacity, 0.0, 100.0)
+            now.shadow_opacity = 0.01 * dark
             now.is_down = ui.check_box("Pressed in", now.is_down)
             return now
         case None:
