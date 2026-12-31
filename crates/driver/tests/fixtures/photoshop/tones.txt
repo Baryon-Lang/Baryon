@@ -13,13 +13,13 @@ brightnesscontrast_rgb 3 BRIGHTNESS_CURVE [1.0, -0.21]
 1.0 1.0 [0, 32, 95, 180, 233, 249, 253, 255, 255]
 -1.0 -0.5 [0, 18, 35, 51, 66, 81, 97, 119, 255]
 -1.0 1.0 [0, 5, 16, 33, 54, 78, 107, 149, 255]
-GRADIENT_MAP [1.0, 0.0, 1.0, 0.0, 1.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0]
-CLASSIC False [0, 134, 215, 236, 255] True
-CLASSIC True [255, 236, 215, 131, 0] True
-PERCEPTUAL False [0, 131, 219, 244, 255] True
-PERCEPTUAL True [255, 243, 218, 129, 0] True
-LIGHT False [0, 171, 216, 238, 255] True
-LIGHT True [255, 237, 215, 169, 0] True
+GRADIENT_MAP [1.0, 0.0, 1.0, 0.5, 0.0, 1.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0, 1.0]
+CLASSIC False [0, 134, 222, 243, 255] True
+CLASSIC True [255, 242, 222, 132, 0] True
+PERCEPTUAL False [0, 131, 226, 252, 255] True
+PERCEPTUAL True [255, 251, 226, 129, 0] True
+LIGHT False [0, 169, 219, 240, 255] True
+LIGHT True [255, 240, 219, 168, 0] True
 SMOOTH False [0, 130, 228, 243, 255] True
 SMOOTH True [255, 243, 228, 128, 0] True
 red [76, 76, 76, 255]

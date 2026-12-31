@@ -136,14 +136,13 @@ def _colors(
     """Red, green, blue and alpha of a fill in each pixel of a `part` of the picture, as the file
     would hold them, or `None` for one that is not known here or damaged. A gradient runs over
     `box`. In a file of 32 bits the numbers of a colour are light."""
-    lost: list[str] = []
     for name in ["SoCo", "GdFl", "PtFl"]:
         i = find(layer.parts, name)
         if i < 0:
             continue
         nodes = descriptor(file.data, layer.parts[i].start + 4)
         if name == "GdFl":
-            match ramp_of(nodes, 0, lost, False):
+            match ramp_of(nodes, 0):
                 case Ramp() as ramp:
                     try:
                         check_ramp(ramp)

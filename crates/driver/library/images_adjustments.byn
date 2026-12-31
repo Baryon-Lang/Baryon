@@ -11,7 +11,7 @@ and exposures come out a little different.
 from images_adjustment_tables import brightness_table, curves_table, exposure_table, levels_table
 from images_checks import check_finite, check_share, check_signed
 from images_color_tables import rows_of
-from images_effects import Ramp, check_ramp
+from images_effects import Ramp, check_ramp, middles_of
 from images_ramps import map_table
 
 Range = tuple[f64, f64, f64, f64, f64]  # the five numbers of `Adjustment.levels`
@@ -199,19 +199,20 @@ class Adjustment(Struct):
 
     def gradient_map(ramp: Ramp) -> Raises[Adjustment, ValueError]:
         """The colour of `ramp` that lies as far along it as a colour is bright: black becomes its
-        start and white its end. Of a ramp only its colours, `smoothness`, `mix` and `is_reversed`
-        count, as it runs over brightness and not over a layer.
+        start and white its end. Of a ramp only its colours, `middles`, `smoothness`, `mix` and
+        `is_reversed` count, as it runs over brightness and not over a layer.
 
-        The `settings` are the number of `mix`, 1 for a reversed one, the smoothness, and four for
-        each colour: its place, red, green and blue.
+        The `settings` are the number of `mix`, 1 for a reversed one, the smoothness, and five for
+        each colour: the middle before it, 0.5 for the first, its place, red, green and blue.
 
         # Errors
 
         `ValueError` when a place or a setting of `ramp` is out of range."""
         check_ramp(ramp)
         settings = [f64(ramp.mix.value), f64(int(ramp.is_reversed)), ramp.smoothness]
-        for place, color in ramp.colors:
-            settings.extend([place, color[0], color[1], color[2]])
+        middles = [0.5] + middles_of(ramp.middles, len(ramp.colors))
+        for i, (place, color) in enumerate(ramp.colors):
+            settings.extend([middles[i], place, color[0], color[1], color[2]])
         return Adjustment(AdjustmentKind.GRADIENT_MAP, settings, map_table(ramp))
 
     def hue_saturation(

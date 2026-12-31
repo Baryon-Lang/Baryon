@@ -142,7 +142,7 @@ def main() -> Raises[None, OSError | ValueError]:
         print(name, [layer.name.copy() for layer in editor.layers], editor.flat[5, 5, :])
         print(f"  {said_of(editor)}")
         print(f"  {Pictures.first(name).name_to_save(editor)}")
-    for name in ["contours.psd", "adjustment_clipping.psd"]:
+    for name in ["effect-stroke-gradient.psd", "adjustment_clipping.psd"]:
         editor = opened(name)
         print(said_of(editor), editor.is_simplified, len(editor.left_out), editor.left_out[0])
 "#;
@@ -155,8 +155,8 @@ def main() -> Raises[None, OSError | ValueError]:
         )
         .collect();
     let directory = package("photo-animation", &files)?;
-    let contours = include_bytes!("../fixtures/photoshop/contours.psd");
-    std::fs::write(directory.join("contours.psd"), contours)?;
+    let stroke = include_bytes!("../fixtures/photoshop/effect-stroke-gradient.psd");
+    std::fs::write(directory.join("effect-stroke-gradient.psd"), stroke)?;
     std::fs::write(directory.join("adjustment_clipping.psd"), FILLED)?;
     let (built, program) = baryon_build(&directory)?;
     assert!(built.status.success(), "{}", stderr(&built));
@@ -175,8 +175,7 @@ still.gif ['Picture', 'Paint 1'] [  0 255   0]
 broken.gif ['Picture 1', 'Paint 1'] [255   0   0]
   Only its first picture opens.
   picture.png
-Some looks different: see File. True 1 a gradient not aligned with the layer, which changes \
-         how it looks, of layer \"Test caption\"
+Some looks different: see File. True 1 the stroke, which changes how it looks, of layer \"Text 2\"
 Some is not kept: see File. True 2 the fill, which is kept as pixels, of layer \"Gradient \
          Fill 1\"
 "

@@ -41,6 +41,14 @@ class Sheets(Struct):
     sheets: list[Sheet]  # the lowest first
 
 
+class Place(Struct):
+    """Where a layer lies, for what runs or repeats over it."""
+
+    box: Box  # what it covers more than half
+    at: tuple[int, int]  # the column and the row of its upper left corner
+    size: tuple[int, int]  # of the picture
+
+
 def has_effects(effects: list[Effect]) -> bool:
     """Whether one of the `effects` shows."""
     return any(effect.visible for effect in effects)
@@ -53,7 +61,7 @@ def sheets_of(
     """The sheets of the `effects` that show. `shape` says how much the layer covers of each pixel,
     0 to 1, and its upper left corner lies `at` a column and a row of a picture of `size`. The
     colours are sRGB numbers, or `as_light`."""
-    box = _box_of(shape, at)
+    box = _box_of(shape, at, 0.0)
     reach, wide = 0, 0
     for effect in effects:
         if effect.visible:
@@ -67,6 +75,10 @@ def sheets_of(
     if box[2] == box[0] or right <= left or bottom <= top:
         return Sheets((0, 0, 0, 0), [])
     inside = part_of(shape, at, region)
+    if any(effect.visible and effect.ramp is not None for effect in effects):
+        half = _box_of(shape, at, 0.5)
+        box = half if half[2] > half[0] else box
+    place = Place(box, at, size)
     for i in range(len(effects) - 1, -1, -1):
         if effects[i].visible and effects[i].kind == EffectKind.DROP_SHADOW:
             made.sheets.append(_sheet(effects[i], shadow_cover(shape, at, region, effects[i]),
@@ -85,7 +97,7 @@ def sheets_of(
                 shade = shadow_cover(shape, at, region, effects[i])
                 made.sheets.append(_sheet(effects[i], shade, False, as_light))
             else:
-                _add(made, effects[i], order, inside, (box, at), as_light)
+                _add(made, effects[i], order, inside, place, as_light)
     _knock_out(made)
     return made
 
@@ -147,11 +159,11 @@ def _knock_out(made: InOut[Sheets]) -> None:
 
 def _add(
     made: InOut[Sheets], effect: Effect, order: int, shape: Array[f32, 2],
-    place: tuple[Box, tuple[int, int]], as_light: bool,
+    place: Place, as_light: bool,
 ) -> None:
     """Adds the sheets of `effect`, which is no shadow, satin or bevel, that come in this place of
-    the `order`, which starts above the drop shadows at 1. `place` is the box of what the layer
-    covers and its upper left corner, and `shape` what it covers in the region of `made`."""
+    the `order`, which starts above the drop shadows at 1. `shape` is what the layer covers in the
+    region of `made`."""
     kind = effect.kind
     if (kind == EffectKind.OUTER_GLOW and order == 1) or (
         kind == EffectKind.INNER_GLOW and order == 7
@@ -195,21 +207,23 @@ def _sheet(effect: Effect, cover: Owned[Array[f32, 2]], is_outside: bool, as_lig
 
 
 def _paint(
-    made: InOut[Sheets], effect: Effect, place: tuple[Box, tuple[int, int]], more: int,
-    as_light: bool,
+    made: InOut[Sheets], effect: Effect, place: Place, more: int, as_light: bool
 ) -> None:
     """Gives the last sheet the colours of the ramp or the pattern of `effect`, if it has one. A
-    ramp runs over the box in `place` and so many pixels `more` on each side."""
-    box = place[0]
+    ramp runs over the box of the layer and so many pixels `more` on each side, or over the
+    picture."""
+    box = place.box
     match effect.ramp:
         case Ramp() as ramp:
-            wider = (box[0] - more, box[1] - more, box[2] + more, box[3] + more)
-            made.sheets[-1].colors = ramp_colors(ramp, wider, made.region, as_light)
+            over = (box[0] - more, box[1] - more, box[2] + more, box[3] + more)
+            if not ramp.follows_layer:
+                over = (0, 0, place.size[0], place.size[1])
+            made.sheets[-1].colors = ramp_colors(ramp, over, made.region, as_light)
         case None:
             pass
     match effect.pattern:
         case Pattern() as pattern:
-            made.sheets[-1].colors = pattern_colors(pattern, place[1], made.region, as_light)
+            made.sheets[-1].colors = pattern_colors(pattern, place.at, made.region, as_light)
         case None:
             pass
 
@@ -219,13 +233,14 @@ def _all() -> Array[f32, 2]:
     return Array.zeros((0, 0), f32)
 
 
-def _box_of(shape: Array[f32, 2], at: tuple[int, int]) -> Box:
-    """The smallest box in the picture that holds all that `shape` covers, or one without pixels."""
+def _box_of(shape: Array[f32, 2], at: tuple[int, int], least: f64) -> Box:
+    """The smallest box in the picture that holds every pixel of which `shape` covers more than
+    `least`, or one without pixels."""
     rows, columns = shape.shape
     left, top, right, bottom = columns, rows, 0, 0
     for row in range(rows):
         for column in range(columns):
-            if shape[row, column] > 0.0:
+            if f64(shape[row, column]) > least:
                 left, right = min(left, column), max(right, column + 1)
                 top, bottom = min(top, row), row + 1
     if right <= left:

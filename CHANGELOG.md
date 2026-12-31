@@ -68,6 +68,10 @@ each may carry new features as well as fixes.
   the time, and are the same (roadmap 4.8.243).
 
 ### Added
+- **Gradients of three or more colours in layer effects** go along one curve through all of them, as
+  Photoshop draws them, and no longer slow down at each. `Ramp.through` takes `middles`, where the
+  half way between two colours lies, and `follows_layer`, `False` for one that runs over the whole
+  picture, which files of Photoshop keep now (roadmap 4.8.266).
 - **Brightness/Contrast and Gradient Map of Photoshop files** open and are saved as adjustment
   layers, with `Adjustment.brightness_curve` and `Adjustment.gradient_map` for programs. The first
   keeps black and white, and comes within 6 of 255 of Photoshop (roadmap 4.8.265).

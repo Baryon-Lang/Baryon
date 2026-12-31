@@ -62,10 +62,9 @@ def _filling(file: Psd, given: PsdLayer) -> Raises[Shape | None, OSError]:
                 case None:
                     return None
         if child(nodes, 0, "Grad") >= 0:
-            lost: list[str] = []
-            match ramp_of(nodes, 0, lost, False):
+            match ramp_of(nodes, 0):
                 case Ramp() as ramp:
-                    return Shape(ramp=ramp.copy()) if len(lost) == 0 else None
+                    return Shape(ramp=ramp.copy())
                 case None:
                     return None
         match color_of(nodes, child(nodes, 0, "Clr")):
