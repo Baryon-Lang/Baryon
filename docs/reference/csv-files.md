@@ -318,22 +318,32 @@ alone, when the file cannot be made or written.
 
 ## Cost
 
-The whole file is held in memory while its columns are built, with 16 bytes more for each
-cell of a column the schema names and 24 for one of `f64`, and all of that is freed before
-`read_csv` returns. The
-columns it gives are as large as the same columns built any other way. A column of `f32` or
-of a whole number type narrower than `i64` is read as `f64` or `i64` first, 8 bytes for each
-cell, and narrowed.
+While its columns are built, `read_csv` needs 8 bytes for each cell of a column of numbers without
+`None`, `u64` aside, and 16 for each cell of any other column that the schema names, beside the
+columns themselves. A large file is not held in memory but read in pieces: one of 4 MiB or more
+whose named columns are all of the first kind, and one of 32 MiB or more with at least one of them,
+of which the text of the other named columns' cells is kept. Columns that the schema does not name
+cost no memory. On a machine with 4 cores, with pandas 3.0.5 beside it:
+
+| Catalogue | `read_csv` | pandas |
+| --- | --- | --- |
+| 10 million rows of an `i64`, two `f64`, an `f32` and an `i32`, 433 MB | 0.6 s, 0.73 GB | 3.9 s, 0.70 GB |
+| the same with a name in each row, 542 MB | 0.7 s, 1.2 GB | 7.6 s, 1.3 GB |
+| 100 million rows without names, 4.3 GB | 6 s, 7.1 GB | 39 s, 6.2 GB |
+
+Smaller files are held in memory until their columns are built, and so is a large one read with
+`nrows=`, `na_values=` or `comment=`, one whose named columns are all of the second kind, as with
+`thousands=` and `decimal=`, and one with an error. The columns `read_csv` gives are as large as the
+same columns built any other way.
 
 A file of 128 KiB or more is read on every core, as a [`prange`](parallel-loops.md) loop runs, and
 gives the same frame or the same error, naming the same row, as one read in order. Ten million rows
 of an `i64` and two `f64`, 424 MB, take 0.42 s on a machine with 4 cores and 1.3 s on one of them,
-where pandas 3.1.2 takes 0.28 s and 1.1 s. The cells of a column of `f64` or `i64` become numbers
-as they are found, so the file's bytes are passed over once for all such columns. The columns of
-other types, and a file read with `nrows=`, `na_values=`, `thousands=` or `decimal=`, are read after
-the cells are found, one column at a time. A million orders of eight columns, three of them of
-`str`, 60 MB, take 0.12 s and 0.37 s, where pandas takes 0.07 s and 0.19 s. Two things keep part of
-the work on one core:
+where pandas 3.1.2 takes 0.28 s and 1.1 s. The cells of a column of numbers without `None` become
+numbers as they are found, for all such columns at once. The columns of other types, and a file read
+with `nrows=`, `na_values=`, `thousands=` or `decimal=`, are read after the cells are found, one
+column at a time. A million orders of eight columns, three of them of `str`, 60 MB, take 0.12 s and
+0.37 s, where pandas takes 0.07 s and 0.19 s. Two things keep part of the work on one core:
 
 - a file with a double quote written twice inside a quoted field, `"a ""b"" c"`, or with many
   quotes inside unquoted ones, `24" monitor`, has its rows found there, and so has one read with

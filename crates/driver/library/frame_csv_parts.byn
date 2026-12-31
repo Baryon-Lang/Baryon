@@ -13,10 +13,14 @@ row the part holds and its second how many it holds. The rest is shared equally 
 columns, and a column's share holds, for each of the part's rows in turn, where the cell starts in
 the file's bytes and where it ends. A column's reader so passes over its own cells only.
 
-**Numbers read ahead.** For a column of `f64` or `i64` a part writes each cell's number as it finds
-the cell, with `<std>/frame_csv_ahead.byn` (roadmap 3.14.11). The share of a column of `i64` then
-starts with its numbers in place of the bounds, one for each row. Those of `f64` go to a second
-table, `floats`, with a row for each part, shared equally among the wanted columns as well.
+**Numbers read ahead.** For a column of numbers a part writes each cell's number as it finds
+the cell, with `<std>/frame_csv_ahead.byn` (roadmap 3.14.11). The share of a column of whole
+numbers then starts with them in place of the bounds, one for each row. Floats go to a second table,
+`floats`, with a row for each part, shared equally among the wanted columns as well.
+
+**Uneven shares.** `<std>/frame_csv_stream.byn`, which has two parts at least, gives a column no
+more room than it needs. The first number of its first part is then below 0, for 0, and what follows
+the part's two numbers is where each column's share starts, in `bounds` or in `floats`.
 
 **Why the cuts are safe.** A cut may fall inside a quoted field that holds a line end, so where a
 part's first row starts is a guess, from the quotes counted before it. Part 0 starts where the
@@ -32,6 +36,7 @@ from frame_csv_ahead import (
     csv_ahead,
     csv_ahead_with,
     csv_behind,
+    csv_in_range,
 )
 from frame_csv_records import csv_skip_blank
 from math import nan
@@ -42,11 +47,11 @@ _PARTS: Final = 64
 # The fewest bytes a part is given. Below it, waking threads costs more than they save.
 _PART_BYTES: Final = 65536
 
-# What `_part` gives: the part's rows end where the next part starts, a cell read ahead is not a
-# number, or the rows must be read one after another.
-_FITS: Final = 0
-_REFUSED: Final = 1
-_BADLY: Final = 2
+# What `csv_filled` gives: the part's rows end where the next part starts, a cell read ahead is not
+# a number of its column, or the rows must be read one after another.
+CSV_FITS: Final = 0
+CSV_REFUSED: Final = 1
+CSV_BADLY: Final = 2
 
 
 class CsvScan(Struct):
@@ -70,30 +75,41 @@ def csv_scan(data: Array[u8, 1]) -> CsvScan:
     quotes: Array[i64, 1] = Array.fill((parts,), 0)
     wide = 0
     for part in prange(parts):
-        line_ends = 0
-        marks = 0
-        bits = u8(0)
         start = len(data) * part // parts
         stop = len(data) * (part + 1) // parts
-        while start < stop:
-            # A run short enough that no count passes 255: `u8` counts let one instruction
-            # look at sixteen bytes.
-            end = min(start + 255, stop)
-            few_ends = u8(0)
-            few_marks = u8(0)
-            for at in range(start, end):
-                byte = data[at]
-                few_ends += u8(byte == u8(10)) | u8(byte == u8(13))
-                few_marks += u8(byte == u8(34))
-                bits = bits | byte
-            line_ends += int(few_ends)
-            marks += int(few_marks)
-            start = end
-        ends[part] = line_ends
+        feeds, returns, marks, plain = csv_counted(data, start, stop)
+        ends[part] = feeds + returns
         quotes[part] = marks
-        if bits > u8(127):
-            wide += 1
+        wide += int(not plain)
     return CsvScan(ends, quotes, wide == 0)
+
+
+def csv_counted(data: Array[u8, 1], first: int, stop: int) -> tuple[int, int, int, bool]:
+    """How many of the bytes of `data` from `first` to `stop` are `"\\n"`, how many `"\\r"` and how
+    many a double quote, and whether all of them are ASCII."""
+    feeds = 0
+    returns = 0
+    marks = 0
+    bits = u8(0)
+    start = first
+    while start < stop:
+        # A run short enough that no count passes 255: `u8` counts let one instruction look at
+        # sixteen bytes.
+        end = min(start + 255, stop)
+        few_feeds = u8(0)
+        few_returns = u8(0)
+        few_marks = u8(0)
+        for at in range(start, end):
+            byte = data[at]
+            few_feeds += u8(byte == u8(10))
+            few_returns += u8(byte == u8(13))
+            few_marks += u8(byte == u8(34))
+            bits = bits | byte
+        feeds += int(few_feeds)
+        returns += int(few_returns)
+        marks += int(few_marks)
+        start = end
+    return feeds, returns, marks, bits <= u8(127)
 
 
 def csv_rows(bounds: Array[i64, 2]) -> int:
@@ -117,12 +133,14 @@ class CsvColumn(Struct):
 def csv_column(bounds: Array[i64, 2], columns: int, column: int) -> CsvColumn:
     """Where the cells of column `column`, of the `columns` that `bounds` holds, lie in it."""
     parts = bounds.shape[0]
-    room = (bounds.shape[1] - 2) // (2 * columns)
     rows = csv_rows(bounds)
     firsts: Array[i64, 1] = Array.fill((parts + 1,), rows)
     for part in range(parts):
-        firsts[part] = bounds[part, 0]
-    return CsvColumn(float(parts) / float(max(rows, 1)), firsts, 2 + 2 * column * room)
+        firsts[part] = max(bounds[part, 0], 0)
+    start = 2 + column * ((bounds.shape[1] - 2) // (2 * columns)) * 2
+    if bounds[0, 0] < 0:
+        start = bounds[0, 2 + column]
+    return CsvColumn(float(parts) / float(max(rows, 1)), firsts, start)
 
 
 def csv_part(column: CsvColumn, row: int) -> int:
@@ -178,7 +196,7 @@ def csv_spelled(data: Array[u8, 1], start: int, end: int, spellings: list[Array[
     return False
 
 
-def _start(data: Array[u8, 1], cut: int, inside: bool, split: u8) -> int:
+def csv_start(data: Array[u8, 1], cut: int, inside: bool, split: u8) -> int:
     """Where the first row after byte `cut` starts, taking the cut to be in a quoted field when
     `inside`: after the first line end that is in none, and after the blank lines there."""
     count = len(data)
@@ -213,7 +231,8 @@ def _record(
 
     It splits a row as `csv_record` does, but only reads the bytes. So a field whose quotes
     cannot be left out by moving its two ends, one with a doubled quote or with text after its
-    closing quote, gives -1, and so does a quote that is never closed."""
+    closing quote, gives -1, and so does a quote that is never closed. When `fields` has no room,
+    as no field is wanted for its bounds, a doubled quote in one is no matter."""
     count = len(data)
     last = max(split, u8(13))
     at = start
@@ -242,6 +261,11 @@ def _record(
             at += 1
             while at < count and data[at] != u8(34):
                 at += 1
+            # In a field that nobody wants a doubled quote is passed over.
+            while kind == 0 and len(fields) == 0 and at + 1 < count and data[at + 1] == u8(34):
+                at += 2
+                while at < count and data[at] != u8(34):
+                    at += 1
             if at >= count:
                 return -1, seen
             end = at
@@ -281,7 +305,7 @@ def _record(
         return at, seen
 
 
-def _part(
+def csv_filled(
     data: Array[u8, 1],
     span: tuple[int, int, int],
     split: u8,
@@ -296,23 +320,24 @@ def _part(
     many rows it has and their cells to `bounds` and `floats`, its own rows of the two tables.
 
     `span` holds the byte its first row starts at, the byte the next part starts at and the most
-    rows it has room for. Gives `_FITS` when the rows end where the next part starts, `_REFUSED`
-    when a cell to be read ahead is not a number, and otherwise `_BADLY`."""
+    rows it has room for. Gives `CSV_FITS` when the rows end where the next part starts,
+    `CSV_REFUSED` when a cell to be read ahead is not a number of its column, and otherwise
+    `CSV_BADLY`."""
     first, stop, room = span
-    fields: Array[i64, 1] = Array.fill((2 * width,), 0)
     found: list[int] = []
     for column in range(len(positions)):
         if len(ahead.kinds) == 0 or ahead.kinds[positions[column]] == 0:
             found.append(column)
+    fields: Array[i64, 1] = Array.zeros(2 * width if len(found) > 0 else 0, dtype=i64)
     some = len(spellings) > 0
     at = first
     row = 0
     while at < stop:
         if row >= room:
-            return _BADLY
+            return CSV_BADLY
         at, seen = _record(data, at, split, ahead, row, fields, bounds, floats)
         if at < 0 or seen > width:
-            return _REFUSED if at == -2 else _BADLY
+            return CSV_REFUSED if at == -2 else CSV_BADLY
         for column in found:
             position = positions[column]
             if position < seen:
@@ -320,19 +345,21 @@ def _part(
                 end = fields[2 * position + 1]
                 if some and csv_spelled(data, start, end, spellings):
                     end = start
-                bounds[2 + 2 * (column * room + row)] = start
-                bounds[3 + 2 * (column * room + row)] = end
+                bounds[ahead.cells[column] + 2 * row] = start
+                bounds[ahead.cells[column] + 2 * row + 1] = end
         # A row too short for a column of numbers has an empty cell there.
         while seen < len(ahead.kinds):
             if ahead.kinds[seen] == 1:
                 floats[ahead.places[seen] + row] = nan
-            elif ahead.kinds[seen] == 2:
-                return _REFUSED
+            elif ahead.kinds[seen] > 1:
+                return CSV_REFUSED
             seen += 1
         row += 1
         at = csv_skip_blank(data, at, split)
     bounds[1] = row
-    return _FITS if at == stop else _BADLY
+    if not csv_in_range(ahead, bounds, row):
+        return CSV_REFUSED
+    return CSV_FITS if at == stop else CSV_BADLY
 
 
 def csv_parts(
@@ -371,7 +398,7 @@ def csv_parts(
         total += scan.ends[part]
         start = first
         if part > 0:
-            guess = _start(data, count * part // parts, before % 2 == 1, split)
+            guess = csv_start(data, count * part // parts, before % 2 == 1, split)
             start = max(starts[part - 1], guess)
         starts.append(start)
         before += scan.quotes[part]
@@ -385,19 +412,20 @@ def csv_parts(
     # The floats read ahead, in the same shares with one place for each cell.
     floats: Array[f64, 2] = Array.zeros((parts, columns * room if len(kinds) > 0 else 0))
     places: Array[i64, 1] = Array.zeros(len(kinds), dtype=i64)
+    cells = 2 + 2 * room * Array.arange(columns)
     for column in range(columns if len(kinds) > 0 else 0):
         real = kinds[positions[column]] == 1
         places[positions[column]] = column * room if real else 2 + 2 * column * room
     failed = 0
     refused = 0
     for part in prange(parts):
-        ahead = csv_ahead_with(kinds, places)
+        ahead = csv_ahead_with(kinds, places, cells)
         span = (starts[part], starts[part + 1], room)
-        fits = _part(
+        fits = csv_filled(
             data, span, split, width, positions, spellings, ahead, bounds[part], floats[part]
         )
-        failed += int(fits == _BADLY)
-        refused += int(fits == _REFUSED)
+        failed += int(fits == CSV_BADLY)
+        refused += int(fits == CSV_REFUSED)
     if refused > 0:
         # A cell that should be a number is none. The readers of its column find it again, to say
         # which it is.

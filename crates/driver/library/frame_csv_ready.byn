@@ -1,0 +1,168 @@
+"""The columns of a CSV file whose numbers were read while their cells were found, in Baryon for
+`DataFrame.read_csv` (roadmap 3.14.11, decision 0045). The compiler calls these functions; a
+program cannot import this file.
+
+Each takes what `csv_cells` of `<std>/frame_csv.byn` gave and puts the numbers of one column, which
+lie there in parts, in one array of the column's type. Where the numbers were not read ahead, as in
+a file with a cell that is no number, the function of the same type in `<std>/frame_csv.byn` or
+`<std>/frame_csv_types.byn` reads the cells now, and raises the error.
+"""
+
+from frame_csv import csv_floats, csv_integers
+from frame_csv_parts import csv_column, csv_rows
+from frame_csv_types import csv_f32, csv_i8, csv_i16, csv_i32, csv_u8, csv_u16, csv_u32
+
+
+def _floats_at(
+    bounds: Array[i64, 2], floats: Array[f64, 2], column: int, columns: int
+) -> int:
+    """Where the numbers of the column of floats `column`, of `columns`, start in each part's row
+    of `floats`."""
+    if bounds[0, 0] < 0:
+        return bounds[0, 2 + column]
+    return column * (floats.shape[1] // columns)
+
+
+def csv_ready_floats(
+    data: Array[u8, 1], bounds: Array[i64, 2], column: int, columns: int, optional: bool,
+    name: str, floats: Array[f64, 2],
+) -> Raises[Array[f64, 1], OSError | ValueError]:
+    """`csv_floats` for a column read ahead, whose numbers are in `floats`. When `floats` has no
+    columns they were not read ahead, and the cells are read now."""
+    if floats.shape[1] == 0:
+        return csv_floats(data, bounds, column, columns, optional, name)
+    result: Array[f64, 1] = Array.zeros(csv_rows(bounds))
+    start = _floats_at(bounds, floats, column, columns)
+    for part in range(bounds.shape[0]):
+        first = max(bounds[part, 0], 0)
+        for row in range(bounds[part, 1]):
+            result[first + row] = floats[part, start + row]
+    return result
+
+
+def csv_ready_singles(
+    data: Array[u8, 1], bounds: Array[i64, 2], column: int, columns: int, optional: bool,
+    name: str, floats: Array[f64, 2],
+) -> Raises[Array[f32, 1], OSError | ValueError]:
+    """`csv_ready_floats` for a column of `f32`: each number as `f64`, rounded to `f32`."""
+    if floats.shape[1] == 0:
+        return csv_f32(data, bounds, column, columns, optional, name)
+    result: Array[f32, 1] = Array.zeros(csv_rows(bounds), dtype=f32)
+    start = _floats_at(bounds, floats, column, columns)
+    for part in range(bounds.shape[0]):
+        first = max(bounds[part, 0], 0)
+        for row in range(bounds[part, 1]):
+            result[first + row] = f32(floats[part, start + row])
+    return result
+
+
+def csv_ready_integers(
+    data: Array[u8, 1], bounds: Array[i64, 2], column: int, columns: int, optional: bool,
+    name: str, floats: Array[f64, 2],
+) -> Raises[Array[i64, 1], OSError | ValueError]:
+    """`csv_integers` for a column read ahead, whose numbers are in `bounds`."""
+    if floats.shape[1] == 0:
+        return csv_integers(data, bounds, column, columns, optional, name)
+    result: Array[i64, 1] = Array.zeros(csv_rows(bounds), dtype=i64)
+    start = csv_column(bounds, columns, column).start
+    for part in range(bounds.shape[0]):
+        first = max(bounds[part, 0], 0)
+        for row in range(bounds[part, 1]):
+            result[first + row] = bounds[part, start + row]
+    return result
+
+
+def csv_ready_i8(
+    data: Array[u8, 1], bounds: Array[i64, 2], column: int, columns: int, optional: bool,
+    name: str, floats: Array[f64, 2],
+) -> Raises[Array[i8, 1], OSError | ValueError]:
+    """`csv_i8` for a column read ahead, whose numbers are in `bounds` and fit the type."""
+    if floats.shape[1] == 0:
+        return csv_i8(data, bounds, column, columns, optional, name)
+    result: Array[i8, 1] = Array.zeros(csv_rows(bounds), dtype=i8)
+    start = csv_column(bounds, columns, column).start
+    for part in range(bounds.shape[0]):
+        first = max(bounds[part, 0], 0)
+        for row in range(bounds[part, 1]):
+            result[first + row] = i8(bounds[part, start + row])
+    return result
+
+
+def csv_ready_i16(
+    data: Array[u8, 1], bounds: Array[i64, 2], column: int, columns: int, optional: bool,
+    name: str, floats: Array[f64, 2],
+) -> Raises[Array[i16, 1], OSError | ValueError]:
+    """`csv_i16` for a column read ahead, whose numbers are in `bounds` and fit the type."""
+    if floats.shape[1] == 0:
+        return csv_i16(data, bounds, column, columns, optional, name)
+    result: Array[i16, 1] = Array.zeros(csv_rows(bounds), dtype=i16)
+    start = csv_column(bounds, columns, column).start
+    for part in range(bounds.shape[0]):
+        first = max(bounds[part, 0], 0)
+        for row in range(bounds[part, 1]):
+            result[first + row] = i16(bounds[part, start + row])
+    return result
+
+
+def csv_ready_i32(
+    data: Array[u8, 1], bounds: Array[i64, 2], column: int, columns: int, optional: bool,
+    name: str, floats: Array[f64, 2],
+) -> Raises[Array[i32, 1], OSError | ValueError]:
+    """`csv_i32` for a column read ahead, whose numbers are in `bounds` and fit the type."""
+    if floats.shape[1] == 0:
+        return csv_i32(data, bounds, column, columns, optional, name)
+    result: Array[i32, 1] = Array.zeros(csv_rows(bounds), dtype=i32)
+    start = csv_column(bounds, columns, column).start
+    for part in range(bounds.shape[0]):
+        first = max(bounds[part, 0], 0)
+        for row in range(bounds[part, 1]):
+            result[first + row] = i32(bounds[part, start + row])
+    return result
+
+
+def csv_ready_u8(
+    data: Array[u8, 1], bounds: Array[i64, 2], column: int, columns: int, optional: bool,
+    name: str, floats: Array[f64, 2],
+) -> Raises[Array[u8, 1], OSError | ValueError]:
+    """`csv_u8` for a column read ahead, whose numbers are in `bounds` and fit the type."""
+    if floats.shape[1] == 0:
+        return csv_u8(data, bounds, column, columns, optional, name)
+    result: Array[u8, 1] = Array.zeros(csv_rows(bounds), dtype=u8)
+    start = csv_column(bounds, columns, column).start
+    for part in range(bounds.shape[0]):
+        first = max(bounds[part, 0], 0)
+        for row in range(bounds[part, 1]):
+            result[first + row] = u8(bounds[part, start + row])
+    return result
+
+
+def csv_ready_u16(
+    data: Array[u8, 1], bounds: Array[i64, 2], column: int, columns: int, optional: bool,
+    name: str, floats: Array[f64, 2],
+) -> Raises[Array[u16, 1], OSError | ValueError]:
+    """`csv_u16` for a column read ahead, whose numbers are in `bounds` and fit the type."""
+    if floats.shape[1] == 0:
+        return csv_u16(data, bounds, column, columns, optional, name)
+    result: Array[u16, 1] = Array.zeros(csv_rows(bounds), dtype=u16)
+    start = csv_column(bounds, columns, column).start
+    for part in range(bounds.shape[0]):
+        first = max(bounds[part, 0], 0)
+        for row in range(bounds[part, 1]):
+            result[first + row] = u16(bounds[part, start + row])
+    return result
+
+
+def csv_ready_u32(
+    data: Array[u8, 1], bounds: Array[i64, 2], column: int, columns: int, optional: bool,
+    name: str, floats: Array[f64, 2],
+) -> Raises[Array[u32, 1], OSError | ValueError]:
+    """`csv_u32` for a column read ahead, whose numbers are in `bounds` and fit the type."""
+    if floats.shape[1] == 0:
+        return csv_u32(data, bounds, column, columns, optional, name)
+    result: Array[u32, 1] = Array.zeros(csv_rows(bounds), dtype=u32)
+    start = csv_column(bounds, columns, column).start
+    for part in range(bounds.shape[0]):
+        first = max(bounds[part, 0], 0)
+        for row in range(bounds[part, 1]):
+            result[first + row] = u32(bounds[part, start + row])
+    return result

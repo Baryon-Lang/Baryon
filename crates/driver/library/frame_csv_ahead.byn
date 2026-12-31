@@ -23,6 +23,11 @@ from frame_csv_numbers import csv_float_cell, csv_nearest, csv_tens, csv_whole_c
 # How many bytes `csv_ahead` looks at: three times eight.
 CSV_AHEAD_BYTES: Final = 24
 
+# The letters for the columns read ahead: `f` for `f64` and `f32`, `i` for `i64`, `b`, `h` and `j`
+# for `i8`, `i16` and `i32`, and the same in capitals for `u8`, `u16` and `u32`. `-` is any other
+# column, whose cells are only found.
+CSV_LETTERS: Final = "-fibhjBHJ"
+
 # The low seven bits of each of eight bytes.
 _LOW_BITS: Final = 0x7F7F7F7F7F7F7F7F
 
@@ -34,23 +39,71 @@ class CsvAhead(Struct):
     """What `csv_ahead` needs to know, made once for each part of a file."""
 
     kinds: Array[i64, 1]
-    """For each field of a row, 1 when it is a column of `f64` to read ahead, 2 for one of `i64`,
-    and 0 for a field whose cells are only found. Empty when no column is read ahead."""
+    """For each field of a row, what `csv_kinds` says of it: 1 when it is a column of floats to read
+    ahead, more for one of whole numbers, and 0 for a field whose cells are only found. Empty when
+    no column is read ahead."""
     places: Array[i64, 1]
     """For each field read ahead, where the numbers of its column start in a part's row of the table
-    they go to: the floats' for an `f64`, the bounds' for an `i64`."""
+    they go to: the floats' for a float, the bounds' for a whole number."""
+    cells: Array[i64, 1]
+    """For each wanted column that is not read ahead, where the bounds of its cells start in a
+    part's row of the bounds."""
     tens: Array[f64, 1]
     """The powers of ten from 1 to 10 to the 22, as `csv_tens` gives them."""
     wholes: Array[i64, 1]
     """The powers of ten from 1 to 10 to the 8."""
 
 
-def csv_ahead_with(kinds: Array[i64, 1], places: Array[i64, 1]) -> CsvAhead:
-    """What `csv_ahead` needs for fields of these `kinds`, whose numbers go to `places`."""
+def csv_kinds(ahead: str, positions: list[int], width: int, split: u8) -> Array[i64, 1]:
+    """For each of the `width` fields of a row, what `CsvAhead.kinds` says of it, given the letters
+    `ahead` that `csv_cells` got for the wanted columns, whose fields are `positions`: where the
+    letter stands in `CSV_LETTERS`.
+
+    Empty when there is nothing to read ahead, when two columns are read from one field, which
+    has room for one kind, and when `split` may itself be part of a number."""
+    kinds: Array[i64, 1] = Array.zeros(width, dtype=i64)
+    if chr(int(split)) in "-.0123456789":
+        return Array.zeros(0, dtype=i64)
+    some = False
+    for column in range(len(ahead)):
+        if positions.count(positions[column]) > 1:
+            return Array.zeros(0, dtype=i64)
+        kinds[positions[column]] = CSV_LETTERS.find(ahead[column])
+        some = some or ahead[column] != "-"
+    return kinds if some else Array.zeros(0, dtype=i64)
+
+
+def csv_in_range(ahead: CsvAhead, wholes: Array[i64, 1], rows: int) -> bool:
+    """Whether the numbers read ahead into the first `rows` places of each share of `wholes` fit
+    the types of their columns."""
+    for field in range(len(ahead.kinds)):
+        kind = ahead.kinds[field]
+        if kind <= CSV_LETTERS.find("i"):
+            continue
+        # `b`, `h` and `j` have signs; `B`, `H` and `J` are of the same widths without one.
+        bits = 8 << (kind - 3) % 3
+        low = -(1 << (bits - 1)) if kind < 6 else 0
+        high = low + (1 << bits) - 1
+        least = 0
+        most = 0
+        place = ahead.places[field]
+        for at in range(place, place + rows):
+            least = min(least, wholes[at])
+            most = max(most, wholes[at])
+        if least < low or most > high:
+            return False
+    return True
+
+
+def csv_ahead_with(
+    kinds: Array[i64, 1], places: Array[i64, 1], cells: Array[i64, 1]
+) -> CsvAhead:
+    """What `csv_ahead` needs for fields of these `kinds`, whose numbers go to `places`, and where
+    the bounds of the other `cells` go."""
     wholes: Array[i64, 1] = Array.fill((9,), 1)
     for power in range(1, 9):
         wholes[power] = wholes[power - 1] * 10
-    return CsvAhead(kinds.copy(), places.copy(), csv_tens(), wholes)
+    return CsvAhead(kinds.copy(), places.copy(), cells.copy(), csv_tens(), wholes)
 
 
 def _words(data: Array[u8, 1], start: int) -> tuple[u64, u64, u64]:

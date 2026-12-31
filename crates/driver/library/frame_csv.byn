@@ -8,7 +8,7 @@ columns it wants and then asks for each column by the type its field has.
 - `csv_cells` reads the file once and finds every cell of the wanted columns. It gives the
   file's bytes and, for each data row and each wanted column in turn, where the cell starts
   and ends in them. Of the columns the compiler asks for ahead, it gives the numbers instead.
-- `csv_ready_floats` and `csv_ready_integers` give a column asked for ahead (roadmap 3.14.11).
+- The functions of `<std>/frame_csv_ready.byn` give a column asked for ahead (roadmap 3.14.11).
 - `csv_floats`, `csv_integers` and `csv_bools` read one column's cells as numbers or `bool`s.
   An empty cell is NaN in a column of `f64`, as in pandas, and an error in the other two.
 - `csv_text_offsets` and `csv_text_bytes` of `<std>/frame_csv_texts.byn` give the two buffers of a
@@ -27,16 +27,20 @@ names more cells to read as empty ones.
 `comment=` ends a line's cells, and `<std>/frame_csv_marks.byn` reads numbers with `thousands=`
 and `decimal=` (roadmap 1.14.42).
 
-Cost: the whole file is held in memory while its columns are built, with 16 bytes for each
-cell of a wanted column, and 24 for one of floats read ahead. A whole number of digits alone
+Cost: 8 bytes for each cell of a column of numbers without `None`, and 16 for one of any other
+column, while the columns are built. A file of 4 MiB or more whose wanted columns
+are all of the first kind, and one of 32 MiB or more with one such column, is read in pieces by
+`<std>/frame_csv_stream.byn`, which keeps the bytes of the other columns' cells (roadmap 3.14.13);
+any other file is held in memory too. A whole number of digits alone
 and a float written as a plain decimal of up to eighteen digits are read where they lie; any
 other cell of a number is copied once to be read (roadmap 3.14.4.3 and 3.14.4.4). A file of
 128 KiB or more is read on every core (roadmap 3.14.4.5): `<std>/frame_csv_parts.byn` finds the
-cells, and the readers here turn each column's cells into numbers. Columns of `f64` and `i64`
+cells, and the readers here turn each column's cells into numbers. Columns of numbers without `None`
 are turned into numbers as their cells are found, by `<std>/frame_csv_ahead.byn`, which passes
 over the bytes once (roadmap 3.14.11).
 """
 
+from frame_csv_ahead import csv_kinds
 from frame_csv_numbers import csv_cell_text, csv_float_cell, csv_tens, csv_whole_cell
 from frame_csv_parts import (
     csv_cell,
@@ -56,6 +60,7 @@ from frame_csv_records import (
     csv_skip_lines,
     csv_unclosed,
 )
+from frame_csv_stream import csv_stream
 
 
 def _names(data: Array[u8, 1], header: list[int]) -> Raises[list[str], ValueError]:
@@ -92,9 +97,12 @@ def csv_cells(
     `csv_record` does, and the bounds of each cell of `names` in each data row, in the form
     `<std>/frame_csv_parts.byn` describes. A cell its row is too short to hold is empty.
 
-    `ahead` has a letter for each of `names`: `f` for a column of `f64` and `i` for one of `i64`,
-    whose numbers may be read as their cells are found, and `-` for any other. The last table
-    holds the floats read so, and has no columns when nothing was read ahead.
+    `ahead` has a letter for each of `names`, one of `CSV_LETTERS` of `<std>/frame_csv_ahead.byn`:
+    `-` for a column whose cells are only found, any other for one whose numbers may be read then.
+    The last table holds the floats read so, and has no columns when nothing was read ahead.
+
+    A large file with such a column is read in pieces by `csv_stream`. The bytes are then those of
+    the cells of the other columns alone.
 
     The rows are found on every core by `csv_parts`. Where it cannot, and with `nrows=`, whose
     rows must be counted in order, they are found one after another here, which is also where
@@ -113,8 +121,12 @@ def csv_cells(
     """
     if limit < 0:
         raise ValueError(f"{path}: nrows is {limit}, and it cannot be less than 0")
-    data = Array.fromfile(path, u8)
     split = sep.encode()[0]
+    if limit == 9223372036854775807 and len(missing) == 0 and len(comment) == 0:
+        streamed = csv_stream(path, names, split, skip, ahead)
+        if streamed is not None:
+            return streamed
+    data = Array.fromfile(path, u8)
     # A byte-order mark is the three bytes EF BB BF.
     marked = len(data) >= 3 and data[0] == u8(239) and data[1] == u8(187) and data[2] == u8(191)
     first = 3 if marked else 0
@@ -147,7 +159,7 @@ def csv_cells(
     spellings = [text.encode() for text in missing]
     at = csv_skip_blank(data, at, split)
     if limit == 9223372036854775807:
-        kinds = _kinds(ahead if len(spellings) == 0 else "", positions, width, split)
+        kinds = csv_kinds(ahead if len(spellings) == 0 else "", positions, width, split)
         found = csv_parts(data, scan, at, split, width, positions, spellings, kinds)
         if found is not None:
             bounds, floats = found
@@ -180,25 +192,6 @@ def csv_cells(
                 cells.append(0)
         at = csv_skip_blank(data, at, split)
     return (data, csv_one_part(cells, len(names)), Array.zeros((0, 0)))
-
-
-def _kinds(ahead: str, positions: list[int], width: int, split: u8) -> Array[i64, 1]:
-    """For each of the `width` fields of a row, what `CsvAhead.kinds` says of it, given the letters
-    `ahead` that `csv_cells` got for the wanted columns, whose fields are `positions`.
-
-    Empty when there is nothing to read ahead, when two columns are read from one field, which
-    has room for one kind, and when `split` may itself be part of a number."""
-    kinds: Array[i64, 1] = Array.zeros(width, dtype=i64)
-    if chr(int(split)) in "-.0123456789":
-        return Array.zeros(0, dtype=i64)
-    some = False
-    for column in range(len(ahead)):
-        if positions.count(positions[column]) > 1:
-            return Array.zeros(0, dtype=i64)
-        if ahead[column] != "-":
-            kinds[positions[column]] = 1 if ahead[column] == "f" else 2
-            some = True
-    return kinds if some else Array.zeros(0, dtype=i64)
 
 
 def csv_refused(
@@ -263,52 +256,6 @@ def csv_floats(
 ) -> Raises[Array[f64, 1], OSError | ValueError]:
     """`csv_floats_as` for a column of `f64`."""
     return csv_floats_as(data, bounds, column, columns, optional, name, "f64")
-
-
-def csv_ready_floats(
-    data: Array[u8, 1],
-    bounds: Array[i64, 2],
-    column: int,
-    columns: int,
-    optional: bool,
-    name: str,
-    floats: Array[f64, 2],
-) -> Raises[Array[f64, 1], OSError | ValueError]:
-    """`csv_floats` for a column that `csv_cells` was asked to read ahead: its numbers are in
-    `floats` already, in the shares `<std>/frame_csv_parts.byn` describes, and are only put in one
-    array. When `floats` has no columns they were not read ahead, and the cells are read now."""
-    if floats.shape[1] == 0:
-        return csv_floats(data, bounds, column, columns, optional, name)
-    rows = csv_rows(bounds)
-    result: Array[f64, 1] = Array.zeros(rows)
-    start = column * (floats.shape[1] // columns)
-    for part in range(bounds.shape[0]):
-        first = bounds[part, 0]
-        for row in range(bounds[part, 1]):
-            result[first + row] = floats[part, start + row]
-    return result
-
-
-def csv_ready_integers(
-    data: Array[u8, 1],
-    bounds: Array[i64, 2],
-    column: int,
-    columns: int,
-    optional: bool,
-    name: str,
-    floats: Array[f64, 2],
-) -> Raises[Array[i64, 1], OSError | ValueError]:
-    """`csv_ready_floats` for a column of `i64`, whose numbers `csv_parts` puts in `bounds`."""
-    if floats.shape[1] == 0:
-        return csv_integers(data, bounds, column, columns, optional, name)
-    rows = csv_rows(bounds)
-    result: Array[i64, 1] = Array.zeros(rows, dtype=i64)
-    start = csv_column(bounds, columns, column).start
-    for part in range(bounds.shape[0]):
-        first = bounds[part, 0]
-        for row in range(bounds[part, 1]):
-            result[first + row] = bounds[part, start + row]
-    return result
 
 
 def csv_whole(
