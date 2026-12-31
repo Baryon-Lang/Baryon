@@ -11,9 +11,11 @@ each may carry new features as well as fixes.
   the button comes up only what lies around it is filtered. With five filters on a photograph of 24
   million pixels that takes 0.3 s where it took 2.2, on one core 0.7 where it took 7 to 9 (roadmap
   4.8.276).
-- **A stroke on a layer with filters** in the example photo editor begins at once: @@ (roadmap
-  4.8.283). `Editor.lift_filters(refresh=False)` leaves out the time in which the picture is put
-  together without the filters, for a window that shows the stroke in some other way.
+- **A stroke on a layer with filters** in the example photo editor begins sooner: on one of 24
+  million pixels 0.16 s after the button goes down, where it took 0.28, and on one core 0.4 where it
+  took 0.8. `Editor.lift_filters(refresh=False)` leaves out the time in which the picture is put
+  together without the filters, for a window that shows the stroke in some other way, and the stroke
+  before is compared only where it was (roadmap 4.8.283).
 - **`WCS.world_to_pixel` of many positions** in the frame of the image, with the same bits: 3.2
   million take 0.23 s on one core where they took 0.30. `block_reduce` with a function of your own
   makes no new array for each block (roadmap 4.2.4.18).

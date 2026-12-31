@@ -55,6 +55,11 @@ def alike(first: Editor, second: Editor) -> bool:
     return bool((first.flat == second.flat).all()) and bool((first.shown == second.shown).all())
 
 
+def whole_anew(editor: Editor) -> Raises[Editor, ValueError]:
+    """The same layers put together in one go."""
+    return Editor.from_layers([layer.copy() for layer in editor.layers], editor.size)
+
+
 def go_on(editor: InOut[Editor], way: int) -> Raises[None, ValueError]:
     """One of the ways on from a stroke below the filters."""
     match way:
@@ -110,3 +115,18 @@ def main() -> Raises[None, OSError | ValueError]:
     late.lift_filters()
     at_once.select(late.selection())
     print("selected", alike(at_once, late))
+
+    # A step keeps only what lies around its stroke, and that is enough to turn back and forth.
+    editor = filtered("RGBA", 0)
+    looks = [editor.flat.copy()]
+    for k in range(4):
+        editor.lift_filters(refresh=False)
+        stroke(editor)
+        editor.paint((60.0 * float(k), 200.0), (30.0, 280.0), Brush(9.0), "#20c040")
+        back(editor)
+        editor.settle()
+        looks.append(editor.flat.copy())
+    for k in [3, 2, 1, 0, 4, 1, 3]:
+        editor.go_to_step(k + 1)
+        shown = bool((editor.flat == looks[k]).all())
+        print(k, shown, alike(editor, whole_anew(editor)))
