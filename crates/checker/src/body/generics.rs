@@ -153,15 +153,15 @@ impl<'db> Body<'db> {
                     "`{callee}` needs `{parameter}` to be a `{bound_name}`, found `{}`",
                     self.show(ty)
                 );
-                let hint = traits::unmet_bound(self.db, bound, ty)
-                    .or_else(|| self.float_note(bound, arguments, &found));
-                // The body is not checked for this type too: its errors would be the library's.
-                *binding = Some(self.lowerer.error(
-                    node,
-                    &message,
-                    "bound not satisfied",
-                    hint.as_deref(),
-                ));
+                let floats = self.float_note(bound, arguments, &found);
+                let hint = traits::unmet_bound(self.db, bound, ty).or_else(|| floats.clone());
+                let refused =
+                    self.lowerer
+                        .error(node, &message, "bound not satisfied", hint.as_deref());
+                if floats.is_some() {
+                    // Not checked for whole numbers too: those errors would be the library's.
+                    *binding = Some(refused);
+                }
             }
         }
         let returns = self
