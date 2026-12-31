@@ -149,7 +149,8 @@ class Whole(Struct):
         step: 1.5 levels a horizon that falls to the right by so much. With `crop` it keeps the
         largest upright part of the picture's shape that is full to the corners, and the layers have
         nothing outside of that then, as after `crop`. Without it all of the picture stays, with
-        clear corners, and what lies outside turns along. Guides are gone after it. `keep_filters` is as for `resize`.
+        clear corners, and what lies outside turns along. Guides are gone after it.
+        `keep_filters` is as for `resize`.
 
         # Errors
 

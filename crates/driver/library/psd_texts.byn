@@ -153,7 +153,8 @@ def _text_at(
     a, b, c, d = a * said.wider, b * said.taller, c * said.wider, d * said.taller
     area = abs(a * d - b * c)
     # So for numbers that are none, and for letters that are a line.
-    if not _LEAST < area < _LARGEST * _LARGEST or not max(abs(a), abs(b), abs(c), abs(d)) < _LARGEST:
+    is_sound = _LEAST < area < _LARGEST * _LARGEST
+    if not (is_sound and max(abs(a), abs(b), abs(c), abs(d)) < _LARGEST):
         return None
     across = sqrt(area)
     made.matrix = _settled((a / across, b / across, c / across, d / across))

@@ -1458,9 +1458,10 @@ def main() -> Raises[None, ValueError]:
 ```
 
 Every turn reads pixels between pixels, which softens a photograph a little, so undo a turn that was
-not enough and turn once. Whole quarters are what `transpose` makes, exactly. Texts are written anew,
-[turned](#a-text-that-is-turned), and guides are gone after any other angle. A layer of 24 million pixels takes about a second and a
-half on four cores, and a clear one next to nothing. The step keeps all as they were.
+not enough and turn once. Whole quarters are what `transpose` makes, exactly. Texts are written
+anew, [turned](#a-text-that-is-turned), and guides are gone after any other angle. A layer of 24
+million pixels takes about a second and a half on four cores, and a clear one next to nothing. The
+step keeps all as they were.
 
 ### Guides
 

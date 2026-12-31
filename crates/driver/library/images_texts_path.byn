@@ -113,7 +113,7 @@ def add_letters(
                 said.append("".join(letters[first:last]))
                 of.append(looks.at(run[0]))
                 wide = looks.fonts[of[-1]].getlength(said[-1])
-                # A font moves letters such as A and V together, so one begins before the other ends.
+                # A font moves A and V together, so that one begins before the other ends.
                 begins = places[first] if is_spaced else places[last] - wide
                 ends.extend([begins, begins + 0.5 * wide, begins + wide])
     where = way.places(ends)
