@@ -477,6 +477,27 @@ each may carry new features as well as fixes.
 - A FITS file in which a header with `NAXIS = 0` has a `PCOUNT` above 0 can be read: no data follow
   such a header, and `fits.info` and `fits.getdata` looked for the next one too far on
   ([#3491](https://github.com/Baryon-Lang/Baryon/issues/3491), roadmap 1.9.2262).
+- `fits.Column` with a `bzero` of NaN raises the `ValueError` of any other wrong one, where the
+  program stopped, and `fits.tableload` refuses a line of more than 10,000 characters about a column,
+  which took minutes ([#3647](https://github.com/Baryon-Lang/Baryon/issues/3647), roadmap
+  1.9.2265).
+- A compressed FITS image that claims a huge size, after a first header that is not a FITS file's,
+  raises an `OSError` where the program stopped for lack of memory
+  ([#3702](https://github.com/Baryon-Lang/Baryon/issues/3702), roadmap 1.9.2266).
+- `gzip.decompress` and `gzip.open` read a file of many small members in one pass: 420 kB of 20,000
+  members take 5 ms where they took 14 seconds
+  ([#3703](https://github.com/Baryon-Lang/Baryon/issues/3703), roadmap 1.9.2267).
+- A damaged HDF5 or NetCDF-4 file whose chunk index, datatype, dataspace or shuffle filter says
+  what the format does not allow raises an `OSError`, as in h5py, where some gave wrong numbers
+  ([#3707](https://github.com/Baryon-Lang/Baryon/issues/3707), roadmap 1.9.2268).
+- A damaged Parquet file raises a `ValueError` when a column's type or repetition contradicts the
+  rest of its metadata, or its levels are in an encoding that is not read, where some gave wrong
+  numbers ([#3711](https://github.com/Baryon-Lang/Baryon/issues/3711), roadmap 1.9.2269).
+- A NetCDF variable whose `scale_factor` or `add_offset` holds several numbers raises an `OSError`,
+  where its values were scaled by the first of them
+  ([#3713](https://github.com/Baryon-Lang/Baryon/issues/3713), roadmap 1.9.2270).
+- A compressed FITS image whose `ZQUANTIZ` card holds no text raises an `OSError`, where its pixels
+  kept their dither ([#3714](https://github.com/Baryon-Lang/Baryon/issues/3714), roadmap 1.9.2271).
 
 ### Speed
 - **Release builds of programs that use pictures** take less time. One that blurs, resizes and saves
