@@ -39,7 +39,10 @@ def finish(step: InOut[Step], layer: Layer) -> Raises[None, ValueError]:
 
 
 def keep_changed(step: InOut[Step], layer: Layer) -> Raises[None, ValueError]:
-    """The same for a `step` whose patches and parts lie apart from each other."""
+    """The same for a `step` whose parts lie apart from each other. Patches of a move may not: where
+    two lie, only the oldest says what was there, so they become one first."""
+    if _overlap(step.patches):
+        _join_patches(step, layer.image)
     patches: list[Patch] = []
     while len(step.patches) > 0:
         patch = step.patches.pop()
@@ -50,6 +53,18 @@ def keep_changed(step: InOut[Step], layer: Layer) -> Raises[None, ValueError]:
         part = step.parts.pop()
         parts.extend(_kept_shares(part, layer))
     step.parts = parts
+
+
+def _overlap(patches: list[Patch]) -> bool:
+    """Whether two of `patches` hold the same pixel."""
+    boxes = [patch.box() for patch in patches]
+    for k in range(1, len(boxes)):
+        left, top, right, bottom = boxes[k]
+        for i in range(k):
+            other = boxes[i]
+            if left < other[2] and other[0] < right and top < other[3] and other[1] < bottom:
+                return True
+    return False
 
 
 def _keep_changed_below(step: InOut[Step], layer: Layer) -> Raises[None, ValueError]:

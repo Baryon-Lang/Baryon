@@ -1,0 +1,24 @@
+"""A layer of an `Editor` that is moved so that its parts in the picture before and after meet at a
+corner: undo and redo give both again (roadmap 4.8.228)."""
+
+from images import Image
+from images.editing import Editor
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    colors: Array[u8, 3] = Array.zeros((48, 44, 3), u8)
+    for row in range(48):
+        for column in range(44):
+            colors[row, column, 0] = u8(5 * row)
+            colors[row, column, 1] = u8(5 * column)
+    card = Image.fromarray(colors)
+    for start, by in [((-40, -1), (34, 40)), ((-7, -47), (32, 18)), ((26, -13), (-42, -32))]:
+        editor = Editor.from_image(Image.new("RGB", (30, 42), "white"))
+        editor.add_layer("Card", card, start)
+        before = editor.pixels().to_array(u8)
+        editor.move_layer(by)
+        after = editor.pixels().to_array(u8)
+        editor.undo()
+        is_back = bool((editor.pixels().to_array(u8) == before).all())
+        editor.redo()
+        print(is_back, bool((editor.pixels().to_array(u8) == after).all()))
