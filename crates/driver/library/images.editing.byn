@@ -614,7 +614,10 @@ class Editor(Struct):
             made = transformed(self.layers[chosen].image, transform, self._area.within(whole))
             if made is None:
                 return (0, 0, 0, 0)
+            is_on_mask = self.is_on_mask
+            self.is_on_mask = False  # the pixels change too, with their filters and their text
             self._record(Step(Change.PAINT, chosen, look_of(self.layers[chosen])), "Transform")
+            self.is_on_mask = is_on_mask
             if self.layers[chosen].mask is not None and not self._area.is_set:
                 self._done[-1].parts.append(part_of(self.layers[chosen], whole))
             self._swap_image(made, True)

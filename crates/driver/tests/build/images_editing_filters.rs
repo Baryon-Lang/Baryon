@@ -184,3 +184,23 @@ Mo True True True True True
 (0, 0, 0, 0)
 True
 ";
+
+/// A layer whose mask is chosen keeps its filters or its text through a scaling and through undo,
+/// as any other does (issue #3801).
+#[test]
+fn a_masked_layer_keeps_its_filters_when_it_is_turned() -> io::Result<()> {
+    let found = printed(
+        "images-editing-masked-turns",
+        include_str!("../fixtures/images/editing_masked_turns.byn"),
+        &[],
+    )?;
+    let expected = "\
+turned 0 True
+undone 1
+scaled 1
+a turned text is one False
+and before True
+";
+    assert_eq!(found, expected);
+    Ok(())
+}
