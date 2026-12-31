@@ -182,6 +182,9 @@ each may carry new features as well as fixes.
   that later ([reference](docs/reference/image-editing.md#shapes)). The shapes and fill layers of a
   Photoshop file open as such. In the example photo editor Path makes one, and a click of Fill gives
   it another colour (roadmap 4.8.229).
+- **Straight lines in the example photo editor:** a click with Shift draws one from the end of the last
+  stroke, with Paint and with Erase, and shows it before; with Control too it lies at 15 degrees or
+  a multiple (roadmap 4.8.250).
 - **Colours of a PNG file one by one** in the example photo editor: Save as shows the table of a
   file with few colours, a click on one, there or in the picture, puts another in its place, and the
   file can have any number of them up to 256 (roadmap 4.8.230).
