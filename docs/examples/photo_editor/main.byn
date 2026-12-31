@@ -58,6 +58,9 @@ Title and author, in the File menu, asks what to write about the picture: its ti
 whose it is, words to find it by and the place. JPEG, PNG, WebP and TIFF files carry that, and so do
 files with layers.
 
+A click on one of the two colours beside the strip asks for an exact one in its place, such as
+#e0a040 or orange.
+
 Fill lays the colour on all that looks like the place of a click and hangs together with it.
 Gradient lays colours from where the button goes down to where it comes up: from the chosen one to a
 second, which a click with the right button in the colours sets, or to nothing. Path draws curves
