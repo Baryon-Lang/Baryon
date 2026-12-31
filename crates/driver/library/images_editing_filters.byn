@@ -13,7 +13,7 @@ from images_editing_painter import Painter
 from images_editing_stack import Going
 from images_editing_steps import Change, Step, look_of, no_pixels, swap_filtered
 from images_layer_filters import Filtered, LayerFilter, placed_filters
-from images_texts import Letters, Text, copied_text, letters_of, text_name
+from images_texts import Letters, Text, around, copied_text, letters_of, text_name
 
 
 class Filtering(Struct):
@@ -23,8 +23,10 @@ class Filtering(Struct):
 
     def filters(self) -> list[LayerFilter]:
         """A copy of the filters that stay on the chosen layer, the first to be used first, or none.
-        """
+        After `lift_filters` it is still those."""
         chosen = self.chosen
+        if self.is_lifted:
+            return self._done[-1].filtered[0].filters_in(self.size)
         if len(self.layers[chosen].filtered) == 0:
             return []
         return self.layers[chosen].filtered[0].filters_in(self.size)
@@ -43,6 +45,57 @@ class Filtering(Struct):
             return self.layers[chosen].image.copy()
         return self.layers[chosen].filtered[0].pixels(self.size, self.mode)
 
+    @property
+    def is_lifted(self) -> bool:
+        """Whether the filters of the chosen layer are off since `lift_filters`, and
+        `change_filters` with `same_step` puts them back."""
+        return self._is_lifted and self._done[-1].layer == self.chosen
+
+    def lift_filters(
+        self: InOut[Self]
+    ) -> Raises[tuple[int, int, int, int], ValueError]:
+        """Takes the filters of the chosen layer off for a while, so that a stroke, `fill` and
+        `replace` change the pixels below them, and gives the part of the picture that changed. The
+        layer shows without them until `change_filters(filters(), image, same_step=True)` puts them
+        back, with the `image` that they make of `unfiltered()`. All of that is one step, called
+        after the change.
+
+        Any other step, another layer included, leaves the layer without its filters, as
+        `remove_filters` does. Without filters, or when `is_on_mask`, it does nothing."""
+        chosen = self.chosen
+        if self.is_on_mask or self._is_lifted or len(self.layers[chosen].filtered) == 0:
+            return (0, 0, 0, 0)
+        self._take_off()
+        self._is_lifted = True
+        columns, rows = self.size
+        return self._refresh((0, 0, columns, rows))
+
+    def _lifted(self) -> Raises[Filtered, ValueError]:
+        """The filters that `lift_filters` took off, on what the chosen layer shows now. A layer
+        from a file keeps its own edges, which filters see, unless something was painted beyond
+        them."""
+        chosen = self.chosen
+        columns, rows = self.size
+        across, down = self._done[-1].filtered[0].at
+        wide, high = self._done[-1].filtered[0].before.size
+        box = (across, down, across + wide, down + high)
+        inside = (max(across, 0), max(down, 0), min(box[2], columns), min(box[3], rows))
+        painted = self.layers[chosen].image.getbbox()
+        if painted is not None and around(inside, painted) != inside:
+            box = around(box, (0, 0, columns, rows))
+            inside = (0, 0, columns, rows)
+        size = (box[2] - box[0], box[3] - box[1])
+        before = clear_image(size, self.mode)
+        if size != self.size or (across, down) != (0, 0):
+            old = self._done[-1].filtered[0].before.convert(self.mode)
+            before.paste(old, (across - box[0], down - box[1]))
+        if inside[0] < inside[2] and inside[1] < inside[3]:
+            now = self.layers[chosen].image.crop(inside)
+            before.paste(now, (inside[0] - box[0], inside[1] - box[1]))
+        by = (across - box[0], down - box[1])
+        filters = placed_filters(self._done[-1].filtered[0].filters, by, size, False)
+        return Filtered(filters, before, (box[0], box[1]))
+
     def change_filters(
         self: InOut[Self], filters: list[LayerFilter], image: Image, same_step: bool = False
     ) -> Raises[tuple[int, int, int, int], ValueError]:
@@ -60,7 +113,7 @@ class Filtering(Struct):
 
         With `same_step`, a call that follows another on the same layer is part of its step, as
         while a person pulls a slider. It is part of a step with `keep_filters` too, there for each
-        layer that kept some.
+        layer that kept some, and of what was changed since `lift_filters`.
 
         # Errors
 
@@ -83,6 +136,10 @@ class Filtering(Struct):
         made = image.convert(self.mode)
         said = copied_text(self.layers[chosen].text)
         columns, rows = self.size
+        if same_step and self.is_lifted:
+            self.layers[chosen].filtered.append(self._lifted())
+            self._is_lifted = False
+            self._going = Going.FILTER
         if same_step and self._has_fitted():
             self._put_filters(filters)
             self._swap_image(made, False)
@@ -130,15 +187,20 @@ class Filtering(Struct):
         chosen = self.chosen
         if len(self.layers[chosen].filtered) == 0:
             return (0, 0, 0, 0)
-        before = self.unfiltered()
         said = copied_text(self.layers[chosen].text)
-        self._record(Step(Change.PAINT, chosen, look_of(self.layers[chosen])), "Remove filters")
-        if self._done[-1].ends_filters == 0:
-            swap_filtered(self.layers[chosen], self._done[-1])
-        self._swap_image(before, True)
+        self._take_off()
         self.layers[chosen].text = said
         columns, rows = self.size
         return self._refresh((0, 0, columns, rows))
+
+    def _take_off(self: InOut[Self]) -> Raises[None, ValueError]:
+        """Begins a step with the chosen layer as it is without its filters."""
+        chosen = self.chosen
+        before = self.unfiltered()
+        self._record(Step(Change.PAINT, chosen, look_of(self.layers[chosen])), "Remove filters")
+        if self._done[-1].ends_filters == 0:  # the mask was chosen
+            swap_filtered(self.layers[chosen], self._done[-1])
+        self._swap_image(before, True)
 
     def written(self, text: Text) -> Raises[Image, OSError | ValueError]:
         """The letters of `text` alone, in a clear picture as large as this one: what the filters of

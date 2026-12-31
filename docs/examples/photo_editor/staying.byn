@@ -244,6 +244,24 @@ def uses_gimps(
     return True
 
 
+def put_back(
+    editor: InOut[Editor]
+) -> Raises[tuple[int, int, int, int], RuntimeError | ValueError]:
+    """Uses the filters again that `Editor.lift_filters` took off the chosen layer, as a part of the
+    change that was made below them, and gives the part of the picture that changed. Without any it
+    does nothing."""
+    if not editor.is_lifted:
+        return (0, 0, 0, 0)
+    filters = editor.filters()
+    try:
+        if not uses_gimps(editor, filters):
+            made = used(editor.unfiltered(), filters, 0, len(filters), 1.0)
+            editor.change_filters(filters, made, same_step=True)
+    except ValueError:
+        pass  # a filter has no memory for it: the layer stays without them until Undo
+    return (0, 0, editor.size[0], editor.size[1])
+
+
 def merge(editor: InOut[Editor]) -> Raises[None, ValueError]:
     """Makes what the filters of the chosen layer made its own pixels, as a step.
 

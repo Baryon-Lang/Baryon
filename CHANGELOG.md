@@ -38,6 +38,11 @@ each may carry new features as well as fixes.
   ([reference](docs/reference/astrobaryon-modeling.md#cost), roadmap 4.2.14.23).
 
 ### Added
+- **Painting below the filters of a layer**:
+  [`Editor.lift_filters`](docs/reference/image-editing.md#painting-below-filters) takes them off, a
+  stroke or `fill` changes what they work on, and `change_filters` puts them back in the same step.
+  The brushes, Fill, Gradient, Clear and Cut of the example photo editor do so; until now a stroke
+  made what the filters did the layer's own pixels (roadmap 4.8.12.7).
 - **Texts fill a box**: `Text(..., box=(300, 200))` of `images.editing` breaks its lines at spaces,
   `align="justify"` makes them all fill the width, and `Text.lines()` says where each letter stands.
   `.xcf` files carry such texts to GIMP and back, where they were pixels until now, and in the

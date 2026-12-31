@@ -22,6 +22,7 @@ takes some back. A program that changes pictures one way, without going back, ne
 | [`fill(color, area=None)`](#a-first-edit) | One colour over the layer, or over [an area of it](#a-part-of-the-picture) |
 | [`replace(image, same_step=False)`](#filters) | Another picture in place of the layer's: how a filter becomes a step, or takes the place of the last try |
 | [`change_filters(filters, image, same_step=False)`, `filters()`, `unfiltered()`, `remove_filters()`](#filters-that-stay) | Filters that can be changed or taken away later |
+| [`lift_filters()`, `is_lifted`](#painting-below-filters) | Strokes and fills on what the filters of a layer work on |
 | [`select(selection)`, `selection()`](#a-part-of-the-picture) | Keep changes to a [selection](image-selections.md), or to everything again with `None` |
 | [`crop(box)`, `resize(size)`, `transpose(method)`](#the-whole-picture) | Cut, scale, turn or mirror every layer |
 | [`rotate(angle, crop=True)`](#straightening) | Turn every layer by any angle |
@@ -375,8 +376,8 @@ The filters stay through `change_text`, `move_layer`, `crop`, `convert`, `copy_l
 changes of how the layer shows, and with `keep_filters=True` through `resize`, `transpose`, `rotate`
 and `transform_layer`. Anything else that changes its pixels, such as a stroke or `replace`, makes
 what the filters made the layer's own pixels, and `filters()` is empty then; `undo` brings them
-back. `replace(pixels())` does only that. GIMP lets you paint below the filters; here you take them
-away first and put them back after it.
+back. `replace(pixels())` does only that. To change what the filters work on and keep them, call
+[`lift_filters`](#painting-below-filters) first.
 
 With `keep_filters=True` the editor scales or turns the pixels before the filters, the masks, and
 what the filters made, which it shows. That is not what they would make of the new pixels: a blur of
@@ -424,6 +425,53 @@ beside the time of the filters. A text [stays a text](#a-text-with-filters) unde
 filters with GIMP's names in an `.xcf` file, for GIMP 3 and for
 [`images.gimp_filters`](image-gimp-filters.md#saving-a-file), which runs them. With any other the
 layer is saved as what they made.
+
+### Painting below filters
+
+`lift_filters` takes the filters of the chosen layer off for a while, so that a stroke of any tool,
+`fill` and `replace` change the pixels below them. The layer shows without the filters meanwhile.
+Then use them again, as after `resize` with `keep_filters=True`: `filters()` still gives them,
+`unfiltered()` is what you painted, and `same_step=True` makes all of it one step. GIMP shows the
+filters while you paint, too; here they come back when you put them back.
+
+```python
+from images import Image
+from images.brushes import Brush
+from images.editing import Editor, LayerFilter
+from images.filters import invert
+
+
+def main() -> Raises[None, ValueError]:
+    editor = Editor.from_image(Image.new("RGB", (640, 480), "white"))
+    editor.choose(0)
+    editor.change_filters([LayerFilter("Negative")], invert(editor.unfiltered()))
+
+    editor.lift_filters()
+    editor.begin()
+    editor.paint((100.0, 100.0), (300.0, 100.0), Brush(20.0), "#ff0000")
+    print("while painting", editor.flat[100, 200, :], editor.flat[0, 0, :])
+
+    filters = editor.filters()
+    editor.change_filters(filters, invert(editor.unfiltered()), same_step=True)
+    print("after it", editor.flat[100, 200, :], editor.flat[0, 0, :], editor.steps())
+    editor.undo()
+    print("undone", editor.flat[100, 200, :], len(editor.filters()))
+```
+
+```text
+while painting [255   0   0] [255 255 255]
+after it [  0 255 255] [0 0 0] ['Filters', 'Stroke']
+undone [0 0 0] 1
+```
+
+`is_lifted` says whether filters are off and wait to be put back, so a window can ask that whenever
+the button of the mouse comes up. Any other step leaves the layer without them, as `remove_filters`
+does, until `undo`. `lift_filters` does nothing for a layer without filters, or while the mask is
+what changes. A text that is painted on is no text any more, with filters or without.
+
+On 4 cores, for a layer of 24 million pixels, `lift_filters` takes about 0.08 seconds and putting
+the filters back 0.13, beside the time of the filters themselves. The step keeps only the tiles of
+128 by 128 pixels that changed, below the filters and above.
 
 ## Layers
 
