@@ -347,13 +347,11 @@ def ramp_of(
     method = text_of(nodes, at, "gs99")
     if method == "":
         method = text_of(nodes, at, "gradientsInterpolationMethod")
-    mix = RampMix.PERCEPTUAL if method == "Perc" or method == "Smoo" else RampMix.CLASSIC
-    mix = RampMix.LIGHT if method == "Lnr" else mix
+    mix = RampMix.PERCEPTUAL if method == "Perc" else RampMix.CLASSIC
+    mix = RampMix.SMOOTH if method == "Smoo" else RampMix.LIGHT if method == "Lnr" else mix
     if is_shown:
         if is_moved:
             lost.append("the middle between two colours of a gradient, which is read as a stop,")
-        if method == "Smoo":
-            lost.append("the smooth way of a gradient, read as perceptual, which changes it,")
         if value_of(nodes, at, "Algn", 1.0) == 0.0:
             lost.append("a gradient that is not aligned with the layer, which changes it,")
     shift = child(nodes, at, "Ofst")

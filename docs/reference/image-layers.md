@@ -358,7 +358,8 @@ smoothness=1.0, mix=RampMix.CLASSIC, is_reversed=False)` makes the colours that 
 from edge to edge of the layer. Each stop is a place from 0 to 1 and a colour, which may be partly
 clear. At an `angle` of 0 it runs to the right, at 90 up. The shapes are `LINEAR`, `RADIAL`,
 `ANGLE`, once around the middle, `REFLECTED`, the same on both sides of it, and `DIAMOND`. `mix` is
-Photoshop's "Method": `CLASSIC`, `PERCEPTUAL` or `LIGHT`, which Photoshop calls "Linear".
+Photoshop's "Method": `CLASSIC`, `PERCEPTUAL`, `LIGHT`, which Photoshop calls "Linear", or `SMOOTH`,
+which runs through the stops without corners, whatever `smoothness` is.
 
 `Pattern(tile, *, scale=1.0, angle=0.0, offset=(0.0, 0.0), follows_layer=True)` repeats the image
 `tile` without a gap. `scale` is 0.01 to 100, and `angle` turns it in degrees against the clock. Its
@@ -832,9 +833,10 @@ it was saved with the usual [gamma](#the-gamma-of-a-layer), and can be up to 40 
 otherwise, and so can those of an outline that has a soft mask or, in 32 bits, of any shape. An
 adjustment is within 5 of 255 but in a few pixels: those that Threshold or Posterize puts on the
 other side of a step, those at a steep place of a curve, and nearly grey ones whose saturation is
-raised far. A gradient of the method "Smooth" is read as `PERCEPTUAL`, which is near it, and is
-named, and so is a turned pattern, whose pixels Photoshop mixes in a way of its own. CMYK, Lab and
-multichannel pictures raise an `OSError`; change them to RGB in Photoshop first.
+raised far. A gradient of the method "Smooth" is mostly within 3 of 255, and up to 23 away just in
+front of two stops at one place. A turned pattern, whose pixels Photoshop mixes in a way of its own,
+is named. CMYK, Lab and multichannel pictures raise an `OSError`; change them to RGB in Photoshop
+first.
 
 A shape or a fill layer has its pixels and, as `shape` of the layer, what they were drawn from,
 which an [`Editor`](image-editing.md#shapes) can change: one colour, a gradient or a pattern, inside

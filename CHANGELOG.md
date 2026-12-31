@@ -68,6 +68,10 @@ each may carry new features as well as fixes.
   the time, and are the same (roadmap 4.8.243).
 
 ### Added
+- **Smooth gradients of Photoshop files**: a gradient of the method "Smooth" is drawn as Photoshop
+  draws it, mostly within 3 of 255, where it was up to 18 away, and `Ramp.through` makes one with
+  `mix=RampMix.SMOOTH` ([layer effects](docs/reference/image-layers.md#layer-effects), roadmap
+  4.8.263).
 - **A turned text stays a text**: `transpose`, `rotate`, `resize` to another shape and
   `transform_layer` of an `Editor` keep a text one whose words can be changed, with sharp letters,
   and only a perspective makes it pixels. `Text.matrix` says how it is turned, slanted, mirrored or
