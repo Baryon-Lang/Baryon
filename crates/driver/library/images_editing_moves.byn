@@ -18,6 +18,11 @@ class Move(Struct, Copy):
     content: tuple[int, int, int, int]  # the part of the layer that was not clear before the move
     right: int  # how far it went to the right, less than 0 to the left
     down: int  # how far it went down, less than 0 up
+    before: tuple[int, int] = (0, 0)  # how far it had gone when its filters made it anew
+
+    def way(self) -> tuple[int, int]:
+        """How far the mask and the patterns of the layer lie from where they were."""
+        return (self.before[0] + self.right, self.before[1] + self.down)
 
     def of(image: Image) -> Move:
         """A move of what is on `image`, with alpha, that has not begun."""

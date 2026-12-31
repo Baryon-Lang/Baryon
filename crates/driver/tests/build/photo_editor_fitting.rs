@@ -1,5 +1,6 @@
 //! Filters that stay on the layers of the example photo editor (`docs/examples/photo_editor`) while
-//! the picture is scaled and turned, and on a selected part of a layer (roadmap 4.8.202).
+//! the picture is scaled and turned, and on a selected part of a layer (roadmap 4.8.202), and while
+//! the picture is cut and the layer is pulled (roadmap 4.8.281).
 
 use super::photo_editor::EDITOR;
 use super::{baryon_build, package, stderr};
@@ -18,19 +19,25 @@ undone: ['Blur [6.0]', 'Negative []'] (4, 0, 24, 30) True 3 steps
 turned: ['Blur [6.0]', 'Negative []'] (0, 16, 30, 36) True 3 steps
 a panel: ['Blur [6.0]', 'Negative []'] (4, 0, 24, 30) True 3 steps
 too large: ['Blur [6.0]'] False 2 steps
+the part to draw: (0, 0, 40, 30)
+pulled: ['Blur [6.0]'] True 2 steps
+cut: ['Blur [6.0]'] True 3 steps
 ";
 
 /// A filter on a selected part of a layer stays with that part. All filters are used again when the
-/// picture is scaled or turned, and blurs as wide as the new picture asks.
+/// picture is scaled, turned or cut and when a pull is over, and blurs as wide as the new picture
+/// asks.
 #[test]
 fn the_example_photo_editor_fits_filters_to_another_size() -> io::Result<()> {
     let main = r#"
+from arranging import reshape
 from filters import Filter
 from fitting import scaled, use_again
 from images import Image, Transpose
 from images.editing import Editor
 from images.selections import Selection
 from making import made_by
+from pulling import Pulling
 from staying import Staying, used
 from trial import Trial
 
@@ -105,6 +112,19 @@ def main() -> Raises[None, RuntimeError | ValueError]:
     far.resize((41, 31), keep_filters=True)
     use_again(far, 0, 1, 1e12)
     tell("too large", far)
+
+    # Pulled in two movements until the button comes up, and cut to what is selected.
+    pulled = Editor.from_image(layer)
+    pulled.choose(0)
+    keep(pulled, Filter.BLUR, 6.0)
+    pulling = Pulling.first()
+    for way in [(-9, 0), (-14, 4)]:
+        pulling.move(pulled, way)
+    print("the part to draw:", pulling.let_go(pulled, (0, 0, 9, 9)))
+    tell("pulled", pulled)
+    pulled.select(Selection.rectangle(pulled.size, (5, 5, 30, 25)))
+    reshape(pulled, 0)
+    tell("cut", pulled)
 "#;
     let mut files = EDITOR.to_vec();
     files.retain(|(name, _)| *name != "main.byn");

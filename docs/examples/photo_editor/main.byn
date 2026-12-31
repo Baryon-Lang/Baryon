@@ -333,8 +333,7 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
             filling.end()
             everything = everything or editor.is_lifted
             put_back(editor)
-            if pulling.waits():
-                changed = pulling.end(editor)
+            changed = pulling.let_go(editor, changed)
             if not lifted:
                 lining.holds = False  # an undo may take away the guide itself
                 tracing.let_go()  # or the point

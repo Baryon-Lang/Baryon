@@ -535,6 +535,10 @@ class Editor(Struct):
         long as no other change came between, `settle` or not. An empty layer does not move, and
         that is no step.
 
+        What the filters of the layer made moves along as it is. A shadow that lay beyond the edge
+        was never made: use the filters on `unfiltered()` again when the pull is over, and give the
+        image to `change_filters` with `same_step=True`, which is then part of this step.
+
         Of a group all its layers move, and what leaves the picture comes back only within one
         step."""
         chosen = self.chosen
@@ -547,8 +551,11 @@ class Editor(Struct):
             if move.is_empty:
                 return (0, 0, 0, 0)
             self._base = self.layers[chosen].image.copy()
-            self._mask_base = shares_of(self.layers[chosen])
-            self._starts = starts_of(self.layers[chosen].effects)
+            if self._going == Going.MOVED and not self._is_of_group():
+                move.before = self._move.way()  # only the image is new, by its filters
+            else:
+                self._mask_base = shares_of(self.layers[chosen])
+                self._starts = starts_of(self.layers[chosen].effects)
             self._move = move
         is_new = self._is_settled or self._going != Going.MOVE
         if is_new:
@@ -567,7 +574,7 @@ class Editor(Struct):
             shift_filtered(self.layers[chosen], by)
             went = self._done[-1].by
             self._done[-1].by = (went[0] + by[0], went[1] + by[1])
-        went = (self._move.right, self._move.down)
+        went = self._move.way()
         starts = sent(self._starts, lambda x, y: shifted((x, y), went))
         start_at(self.layers[chosen].effects, starts)
         if self._mask_base.size > 0:
@@ -575,7 +582,7 @@ class Editor(Struct):
             if is_new:
                 now = part_of(self.layers[chosen], (0, 0, columns, rows))
                 self._done[-1].parts.append(now)
-            moved = moved_mask(self._mask_base, self._move.right, self._move.down)
+            moved = moved_mask(self._mask_base, went[0], went[1])
             self.layers[chosen].mask = Selection.from_array(moved)
         return box if box[0] >= box[2] else self._refresh(box)
 
