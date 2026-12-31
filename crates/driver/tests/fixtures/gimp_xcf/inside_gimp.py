@@ -168,9 +168,28 @@ def refused():
         save(image, name)
 
 
+def pasted():
+    """A picture with something pasted that still floats above a layer, below another."""
+    image = Gimp.Image.new(12, 10, TYPES["RGB"])
+    for name, kind, box, color in [
+        ("Below", "RGB_IMAGE", (0, 0, 12, 10), "#4080c0"),
+        ("Above", "RGBA_IMAGE", (2, 2, 7, 6), "#e0a040"),
+        ("Over", "RGBA_IMAGE", (5, 0, 4, 10), "#20c040"),
+    ]:
+        kind = getattr(Gimp.ImageType, kind)
+        layer = Gimp.Layer.new(image, name, box[2], box[3], kind, 100.0, MODES.NORMAL)
+        image.insert_layer(layer, None, 0)
+        layer.set_offsets(box[0], box[1])
+        Gimp.context_set_foreground(Gegl.Color.new(color))
+        layer.edit_fill(Gimp.FillType.FOREGROUND)
+    image.select_rectangle(Gimp.ChannelOps.REPLACE, 2, 3, 5, 2)
+    Gimp.Selection.float(image, [image.get_layer_by_name("Above")], 1, 1)
+    save(image, "floating-plain")
+
+
 def recorded():
     """Every file."""
-    for make in [layers, precisions, extras, refused]:
+    for make in [layers, precisions, extras, refused, pasted]:
         make()
 
 

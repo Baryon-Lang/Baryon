@@ -73,6 +73,7 @@ class XcfLayer(Struct):
     mode: int
     is_group: bool
     effects: list[int]  # where each of its layer effects starts, the topmost first
+    place: int  # where in the file it starts
 
 
 class XcfChannel(Struct):
@@ -136,7 +137,9 @@ def signed(data: Array[u8, 1], at: int) -> Raises[int, OSError]:
 
 
 def text(data: Array[u8, 1], at: int) -> Raises[tuple[str, int], OSError]:
-    """The text at `at`, and where what follows it starts. The length counts the zero at the end."""
+    """The text at `at`, and where what follows it starts. The length counts the zero at the end.
+    GIMP before version 2 wrote names in the letters of the person's system. Which ones the file
+    does not say, so those of western Europe, Latin-1, take the place of what is not UTF-8."""
     length = word(data, at)
     start = at + 4
     if length == 0:
@@ -148,7 +151,8 @@ def text(data: Array[u8, 1], at: int) -> Raises[tuple[str, int], OSError]:
     try:
         return (data[start:start + length - 1].copy().decode(), start + length)
     except ValueError:
-        raise bad_xcf("a text is not UTF-8")
+        letters = [chr(int(byte)) for byte in data[start:start + length - 1]]
+        return ("".join(letters), start + length)
 
 
 def last(properties: list[Property], kind: int) -> int:
@@ -423,7 +427,7 @@ def _layer(
     file.left -= at - place  # many layers may claim the same bytes
     is_group = last(properties, GROUP) >= 0
     made = XcfLayer(
-        name, _nothing(), _nothing(), [], properties, 0, 0, 1.0, 0, is_group, []
+        name, _nothing(), _nothing(), [], properties, 0, 0, 1.0, 0, is_group, [], place
     )
     pixels = place_at(data, at, file.pointer)
     mask = place_at(data, at + file.pointer, file.pointer)
