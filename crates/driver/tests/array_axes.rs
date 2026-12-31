@@ -161,6 +161,7 @@ error: expected `list[i64]`, found `tuple[i64, i64]`
  --> main.byn:4:25
   |
 4 |     values: list[int] = (1, 2)
-  |                         ^^^^^^ the annotation says `list[i64]`"#
+  |                         ^^^^^^ the annotation says `list[i64]`
+  = note: write a list: `[1, 2]`"#
     );
 }
