@@ -7,6 +7,9 @@ each may carry new features as well as fixes.
 
 ## Unreleased
 ### Faster programs
+- **`noise_reduction` of `images.filters`** for large pictures, with the same samples: a photograph
+  of 24 million pixels takes 0.41 s on four cores where it took 0.69, 1.3 on one where it took 1.8,
+  and 0.4 GB less memory (roadmap 4.8.208).
 - **`shadows_highlights` of `images.filters`** for 8-bit pictures, with the same samples: a
   photograph of 24 million pixels takes 0.44 s on four cores where it took 0.78, and 1.5 on one
   where it took 2.9 (roadmap 4.8.207).
