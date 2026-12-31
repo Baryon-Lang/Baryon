@@ -394,3 +394,71 @@ fn a_temporary_fuses_into_the_argument_of_a_call_on_each_element() {
         "{text}"
     );
 }
+
+/// `return t.copy() * b`, where `t` is the local `copied` and the copy is a call that ends its
+/// block: `between` comes after the copy, before the product.
+fn product_of_a_copy<'db>(
+    database: &'db Database,
+    copied: usize,
+    between: Vec<Statement<'db>>,
+) -> Builder<'db> {
+    let mut builder = Builder::new(database, Primitive::Float(Float::F64)).block(Vec::new(), true);
+    builder.body.blocks[0].terminator.kind = TerminatorKind::Call {
+        callee: mir::Callee::Builtin(mir::Builtin::Copy),
+        arguments: vec![mir::Argument::Borrow(local(copied).into())],
+        destination: local(6).into(),
+        target: mir::BlockId::new(1),
+        error: None,
+    };
+    let mut statements = vec![store(5, 6)];
+    statements.extend(between);
+    statements.push(compute(0, binary(BinaryOperator::Multiply, 5, 2)));
+    statements.push(drop(5));
+    builder.block(statements, false)
+}
+
+/// A copy that only one expression reads is not made: the expression reads the array it is of,
+/// and the block after the call joins the one before it (roadmap 3.1.34).
+#[test]
+fn a_copy_read_once_is_read_where_it_is() {
+    let database = Database::default();
+    let text = product_of_a_copy(&database, 3, Vec::new()).fused();
+    assert!(
+        text.ends_with(
+            "    bb0: {
+        _0 = elementwise Multiply(fused(copy _3), copy _2);
+        drop(_5);
+        return;
+    }
+
+    bb1: {
+        unreachable;
+    }
+}
+"
+        ),
+        "{text}"
+    );
+}
+
+/// The copy is made as written when a statement between the two names the array, when another
+/// block enters the reader's too, when nothing reads it in an expression, and when the array is a
+/// borrowed parameter, which may be a view.
+#[test]
+fn a_copy_something_may_tell_apart_is_made() {
+    let database = Database::default();
+    let changed = product_of_a_copy(&database, 3, vec![drop(3)]);
+    let mut entered = product_of_a_copy(&database, 3, Vec::new());
+    let again = Terminator {
+        kind: TerminatorKind::Goto(mir::BlockId::new(1)),
+        span: span(),
+    };
+    entered.body.push_block(again);
+    let mut unread = product_of_a_copy(&database, 3, Vec::new());
+    unread.body.blocks[1].statements = vec![store(0, 6)];
+    let borrowed = product_of_a_copy(&database, 1, Vec::new());
+    for builder in [changed, entered, unread, borrowed] {
+        let before = builder.body.display(&database).to_string();
+        assert_eq!(builder.fused(), before);
+    }
+}

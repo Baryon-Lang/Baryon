@@ -7,6 +7,9 @@ each may carry new features as well as fixes.
 
 ## Unreleased
 ### Faster programs
+- **`a.astype(float) / 2.0` and `a.copy() * b`** of arrays of floats of two or more dimensions,
+  where `a` is a variable or a field: the expression reads `a` and makes no copy of it. For 9
+  million numbers `a.copy() / 2.5` takes 25 ms on one core where it took 37 (roadmap 3.1.34).
 - **`WCS.world_to_pixel` of many positions** in the frame of the image, with the same bits: 3.2
   million take 0.23 s on one core where they took 0.30. `block_reduce` with a function of your own
   makes no new array for each block (roadmap 4.2.4.18).
