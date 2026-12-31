@@ -7,6 +7,8 @@
 //! gives an array of rank 2 or more, whose lists must have one length at each depth, as in
 //! `Array([[1.0], [2.0]])`.
 //!
+//! `[1, 2] << u.deg` is the same array, `AstroPy`'s other spelling (roadmap 3.35.19).
+//!
 //! `Quantity([1, 2], u.m)` and `u.h.to(u.s, [1, 2])` take a list the same way, and `Quantity`
 //! takes one of quantities, `[60.0 * u.s, 1.0 * u.min]`, each converted to the first one's unit
 //! (roadmap 3.35.14).
@@ -28,7 +30,10 @@ impl<'db> Body<'db> {
         (left, right): (NodeId, NodeId),
         expected: Option<Type<'db>>,
     ) -> Option<(Type<'db>, Type<'db>)> {
-        if !matches!(operator, Operator::Multiply | Operator::Divide) {
+        if !matches!(
+            operator,
+            Operator::Multiply | Operator::Divide | Operator::LeftShift
+        ) {
             return None;
         }
         let is_list = |node| self.tree.kind(node) == SyntaxKind::List;
@@ -192,7 +197,9 @@ impl<'db> Body<'db> {
         right: Operand<'db>,
     ) -> Option<Type<'db>> {
         let (list, unit) = match (operator, left.1.kind(self.db), right.1.kind(self.db)) {
-            (Operator::Multiply, _, TypeKind::Unit(unit)) => (left, Some(unit.clone())),
+            (Operator::Multiply | Operator::LeftShift, _, TypeKind::Unit(unit)) => {
+                (left, Some(unit.clone()))
+            }
             (Operator::Multiply, TypeKind::Unit(unit), _) => (right, Some(unit.clone())),
             (Operator::Divide, _, TypeKind::Unit(unit)) => (left, Unit::number().divide(unit)),
             _ => return None,

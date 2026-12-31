@@ -100,7 +100,7 @@ columns.
 | --- | --- | --- |
 | `arr1 = a[3:8]` | `arr1 = a[3:].copy()` | A slice you keep is a copy |
 | `np.vstack((a1, a2))`, `np.hstack((a1, a2))` | `Array.vstack((a1, a2))`, `Array.hstack((a1, a2))` | |
-| `np.hsplit(x, 3)` | `x[:, :4]`, `x[:, 4:8]`, `x[:, 8:]` | Write each part as a slice |
+| `np.hsplit(x, 3)` | `Array.hsplit(x, 3)` | A list of new arrays |
 | `b1 = a[0, :]`, then `b1[0] = 99` | `m[0][0] = 99` | Both change the array |
 | `b2 = a.copy()` | `b2 = m.copy()` | |
 
@@ -162,7 +162,7 @@ The frame in the middle column is `df`, with two columns of floats, `A` and `B`,
 | --- | --- | --- |
 | `s = pd.Series([1, 3, 5, np.nan, 6, 8])` | `s = Array([1.0, 3.0, 5.0, nan, 6.0, 8.0])` | A column is an array. `nan` comes from `math` |
 | `pd.DataFrame({"A": 1.0, "D": np.array([3] * 4), "F": "foo"})` | `DataFrame({"A": 1.0, "D": Array([3] * 4), "F": "foo"})` | |
-| `pd.date_range("20130101", periods=6)` | | Coming: dates in frames |
+| `pd.date_range("20130101", periods=6)` | `Array([start + timedelta(days=i) for i in range(6)])` | `start` is `datetime(2013, 1, 1)`. A column holds dates; `date_range` itself is coming |
 | `df.head()`, `df.tail(3)`, `df.columns` | `df.head()`, `df.tail(3)`, `df.columns` | |
 | `df.index` | | A frame has no index; rows are numbered from 0 |
 | `df.to_numpy()` | `Array.stack([df["A"], df["B"]], axis=1)` | You name the columns, which must have one type |
@@ -210,7 +210,7 @@ The frame in the middle column is `df`, with two columns of floats, `A` and `B`,
 | `df.sub(s, axis="index")` | `df["B"] - s[:4]` | One column at a time |
 | `df.agg(lambda x: np.mean(x) * 5.6)` | `df["A"].mean() * 5.6` | One column at a time |
 | `df.transform(lambda x: x * 101.2)` | `df["A"] * 101.2` | One column at a time |
-| `s.value_counts()` | `counted.value_counts("n")` | A method of the frame, given the column's name |
+| `s.value_counts()` | `counted["n"].value_counts()` | It gives a frame, with the values beside their counts |
 | `s.str.lower()` | `words.str.lower()` | |
 
 ### Joining and grouping
@@ -223,7 +223,8 @@ The frame in the middle column is `df`, with two columns of floats, `A` and `B`,
 | `df.groupby(["A", "B"]).sum()` | `df.groupby(["E", "A"]).sum()` | |
 | `df.stack()` | `df.melt(id_vars="E", value_vars=["A", "B"])` | A row for each value, with the column's name in a column |
 | `pd.pivot_table(...)` | `df.groupby(["E", "A"])["B"].mean()` | The same numbers, a row for each pair |
-| `ts.resample("5Min").sum()`, `ts.tz_localize("UTC")` | | Coming. For light curves, [`aggregate_downsample`](../reference/astrobaryon-timeseries.md) gathers samples into bins of time |
+| `ts.resample("D").sum()` | `log.assign(day=log["when"].dt.normalize()).groupby("day")["value"].sum()` | `resample` itself is coming. A day with no rows gets none here, where pandas gives it 0 |
+| `ts.tz_localize("UTC")` | | Coming |
 | `df["grade"].astype("category")` | | Coming. A column of `str` groups and sorts as it is |
 
 ### Files, plots and a common mistake

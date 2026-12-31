@@ -225,8 +225,8 @@ fn ccd_arithmetic_matches_astropy() -> io::Result<()> {
 fn ccd_arithmetic_at_its_edges() -> io::Result<()> {
     let (printed, _) = run_with("arithmetic_edges.byn", &[])?;
     let shown = "\
-Can only apply 'add' function to images in the same unit, not 'adu' and 'electron'
-Can only apply 'add' function to images in the same unit, not 'Jy' and 'mJy'
+Can only apply 'add' function to quantities with compatible dimensions, not 'adu' and 'electron'
+Can only apply 'add' function to quantities with compatible dimensions, not 'Jy' and 'm'
 the uncertainties 'std' and 'var' are of two kinds: give both images the same kind
 operands could not be broadcast together with shapes (2,2) (3,3) 
 Unit adu of uncertainty incompatible with unit adu2 of data

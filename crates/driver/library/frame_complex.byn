@@ -1,0 +1,232 @@
+"""Columns of complex numbers in the files of tables: FITS, ECSV, CSV and VOTable
+(roadmap 4.2.6.33).
+
+The compiler calls these functions for a column of `complex64` or `complex128` as it calls those of
+`<std>/frame_fits_columns.byn`, `<std>/frame_fits_put.byn` and `<std>/frame_csv_types.byn` for the
+other types; a program cannot import this file.
+
+- `fits_table_complex128` and `fits_put_complex128`, and their forms for `complex64` and for a
+  column that may hold `None`, read and write a FITS binary table's `M` and `C`: the real part and
+  then the imaginary one, each a float.
+- `csv_complex128` and `csv_complex64` read cells of text: `(1+2j)`, as Python and NumPy write a
+  complex number, with or without the brackets, and `1 2`, as a VOTable has one.
+
+A value whose real or imaginary part is NaN is missing in a FITS file, as AstroPy reads one.
+"""
+
+from frame_csv import csv_refused
+from frame_csv_numbers import csv_cell_text
+from frame_csv_parts import csv_cell, csv_column, csv_rows
+from frame_fits_columns import FitsRead, fits_at, fits_bitmap, fits_code, fits_refused, fits_scale
+from math import isnan, nan
+
+
+def _pairs(
+    plan: list[int], column: int, path: str, read: InOut[FitsRead], name: str, narrow: bool
+) -> Raises[Array[f64, 1], OSError | ValueError]:
+    """The parts of the column's values, real and imaginary in turn, `TSCAL` and `TZERO` applied:
+    of a `C` column, and of an `M` one when the field is not `narrow`, a `complex64`."""
+    code = fits_code(plan, column)
+    if code != "C" and (code != "M" or narrow):
+        raise fits_refused(plan, column, path, name, "complex64" if narrow else "complex128")
+    raw = read[2].pop()
+    # The bytes of a value were turned around as one, so its imaginary part comes first.
+    turned = (
+        Array.frombuffer(raw, f64) if code == "M" else Array.frombuffer(raw, f32).astype(f64)
+    )
+    parts = Array.zeros(len(turned), f64)
+    for row in range(len(turned) // 2):
+        parts[2 * row] = turned[2 * row + 1]
+        parts[2 * row + 1] = turned[2 * row]
+    if fits_at(plan, column, 6) != 0:
+        scale, zero = fits_scale(plan, column)
+        parts = scale * parts
+        for row in range(len(parts) // 2):
+            parts[2 * row] += zero
+    return parts
+
+
+def _missing(parts: Array[f64, 1]) -> Array[u8, 1]:
+    """The validity bitmap of the values whose parts are `parts`."""
+    missing = Array.fill((len(parts) // 2,), False)
+    for row in range(len(missing)):
+        missing[row] = isnan(parts[2 * row]) or isnan(parts[2 * row + 1])
+    return fits_bitmap(missing)
+
+
+def _doubles(parts: Array[f64, 1]) -> Array[complex128, 1]:
+    """The numbers whose parts are `parts`."""
+    values = Array.zeros(len(parts) // 2, complex128)
+    for row in range(len(values)):
+        values[row] = complex(parts[2 * row], parts[2 * row + 1])
+    return values
+
+
+def _singles(parts: Array[f64, 1]) -> Array[complex64, 1]:
+    """The numbers whose parts are `parts`, each rounded to the nearest `f32`."""
+    values = Array.zeros(len(parts) // 2, complex64)
+    for row in range(len(values)):
+        values[row] = complex64(f32(parts[2 * row]), f32(parts[2 * row + 1]))
+    return values
+
+
+def fits_table_complex128(
+    plan: list[int], column: int, path: str, read: InOut[FitsRead], name: str
+) -> Raises[Array[complex128, 1], OSError | ValueError]:
+    """The column for a field of `complex128`, which reads `M` and `C`."""
+    return _doubles(_pairs(plan, column, path, read, name, False))
+
+
+def fits_table_optional_complex128(
+    plan: list[int], column: int, path: str, read: InOut[FitsRead], name: str
+) -> Raises[tuple[Array[complex128, 1], Array[u8, 1]], OSError | ValueError]:
+    """The column for a field of `complex128 | None`: its values and its validity bitmap."""
+    parts = _pairs(plan, column, path, read, name, False)
+    return (_doubles(parts), _missing(parts))
+
+
+def fits_table_complex64(
+    plan: list[int], column: int, path: str, read: InOut[FitsRead], name: str
+) -> Raises[Array[complex64, 1], OSError | ValueError]:
+    """The column for a field of `complex64`, which reads `C` alone."""
+    return _singles(_pairs(plan, column, path, read, name, True))
+
+
+def fits_table_optional_complex64(
+    plan: list[int], column: int, path: str, read: InOut[FitsRead], name: str
+) -> Raises[tuple[Array[complex64, 1], Array[u8, 1]], OSError | ValueError]:
+    """The column for a field of `complex64 | None`: its values and its validity bitmap."""
+    parts = _pairs(plan, column, path, read, name, True)
+    return (_singles(parts), _missing(parts))
+
+
+def _there(bits: Array[u8, 1], row: int) -> bool:
+    """Whether `row` has a value: `bits` is a validity bitmap, or empty when every row has one."""
+    return len(bits) == 0 or ((bits[row >> 3] >> u8(row & 7)) & u8(1)) == u8(1)
+
+
+def _put_doubles(
+    values: Array[complex128, 1], bits: Array[u8, 1]
+) -> tuple[Array[u8, 1], list[str]]:
+    """An `M` column as `fits_table_write` takes it, a missing value written as two NaNs, as
+    AstroPy writes one."""
+    parts = Array.fill((2 * len(values),), nan)
+    for row in range(len(values)):
+        if _there(bits, row):
+            parts[2 * row] = values[row].real
+            parts[2 * row + 1] = values[row].imag
+    return (parts.tobytes(), ["M", "", "", "16"])
+
+
+def _put_singles(
+    values: Array[complex64, 1], bits: Array[u8, 1]
+) -> tuple[Array[u8, 1], list[str]]:
+    """`_put_doubles` for a `C` column. `fits_table_write` turns the 8 bytes of a value around as
+    one number, so the imaginary part comes first here."""
+    parts = Array.fill((2 * len(values),), f32(nan))
+    for row in range(len(values)):
+        if _there(bits, row):
+            parts[2 * row] = values[row].imag
+            parts[2 * row + 1] = values[row].real
+    return (parts.tobytes(), ["C", "", "", "8"])
+
+
+def fits_put_complex128(
+    values: Array[complex128, 1]
+) -> Raises[tuple[Array[u8, 1], list[str]], ValueError]:
+    """A column of `complex128`, `M`."""
+    return _put_doubles(values, Array.zeros(0, u8))
+
+
+def fits_put_optional_complex128(
+    values: Array[complex128, 1], bits: Array[u8, 1]
+) -> Raises[tuple[Array[u8, 1], list[str]], ValueError]:
+    """A column of `complex128 | None`, `M`."""
+    return _put_doubles(values, bits)
+
+
+def fits_put_complex64(
+    values: Array[complex64, 1]
+) -> Raises[tuple[Array[u8, 1], list[str]], ValueError]:
+    """A column of `complex64`, `C`."""
+    return _put_singles(values, Array.zeros(0, u8))
+
+
+def fits_put_optional_complex64(
+    values: Array[complex64, 1], bits: Array[u8, 1]
+) -> Raises[tuple[Array[u8, 1], list[str]], ValueError]:
+    """A column of `complex64 | None`, `C`."""
+    return _put_singles(values, bits)
+
+
+def _signed(text: str) -> Raises[f64, ValueError]:
+    """The number before a `j`: 1 or -1 for a sign alone, as Python reads `1+j`."""
+    if text == "" or text == "+":
+        return 1.0
+    return -1.0 if text == "-" else float(text)
+
+
+def complex_parts(cell: str) -> Raises[tuple[f64, f64], ValueError]:
+    """The real and the imaginary part of the complex number that `cell` writes: `(1+2j)`, `1+2j`,
+    `2j`, `3`, or two numbers with a space between them. Raises `ValueError`, whose message nobody
+    sees, for any other text."""
+    text = cell.strip()
+    if text.startswith("(") and text.endswith(")"):
+        text = text[1:-1].copy()
+    if text == "" or text != text.strip():
+        raise ValueError("no complex number")
+    if not text.endswith("j") and not text.endswith("J"):
+        parts = text.split()
+        if len(parts) == 2:
+            return (float(parts[0]), float(parts[1]))
+        return (float(text), 0.0)
+    body = text[:-1].copy()
+    # The sign that starts the imaginary part: the last one that is not an exponent's.
+    at = -1
+    before = ""
+    for place in range(len(body)):
+        letter = body[place : place + 1].copy()
+        if (letter == "+" or letter == "-") and before != "e" and before != "E":
+            at = place
+        before = letter
+    if at <= 0:
+        return (0.0, _signed(body))
+    return (float(body[:at]), _signed(body[at:]))
+
+
+def _cells(
+    data: Array[u8, 1], bounds: Array[i64, 2], column: int, columns: int, name: str, kind: str
+) -> Raises[Array[f64, 1], OSError | ValueError]:
+    """The parts of the numbers that column `column` of the `columns` that `bounds` holds writes,
+    real and imaginary in turn. An empty cell is NaN, as one of a column of floats is. Raises
+    `ValueError` with the row and the text of a cell that is no complex number."""
+    rows = csv_rows(bounds)
+    cells = csv_column(bounds, columns, column)
+    parts = Array.fill((2 * rows,), nan)
+    for row in range(rows):
+        start, end = csv_cell(bounds, cells, row)
+        if start == end:
+            continue
+        try:
+            parts[2 * row], parts[2 * row + 1] = complex_parts(csv_cell_text(data, start, end))
+        except ValueError:
+            raise ValueError(csv_refused(data, start, end, name, row, kind))
+    return parts
+
+
+def csv_complex128(
+    data: Array[u8, 1], bounds: Array[i64, 2], column: int, columns: int, optional: bool, name: str
+) -> Raises[Array[complex128, 1], OSError | ValueError]:
+    """Column `column` of the `columns` that `bounds` holds, named `name`, read as `complex128`. An
+    empty cell is NaN, whether the column may hold `None`, `optional`, or not: the bitmap marks
+    it."""
+    _ = optional
+    return _doubles(_cells(data, bounds, column, columns, name, "complex128"))
+
+
+def csv_complex64(
+    data: Array[u8, 1], bounds: Array[i64, 2], column: int, columns: int, optional: bool, name: str
+) -> Raises[Array[complex64, 1], OSError | ValueError]:
+    """`csv_complex128` for a column of `complex64`, each part rounded to the nearest `f32`."""
+    _ = optional
+    return _singles(_cells(data, bounds, column, columns, name, "complex64"))

@@ -1,6 +1,7 @@
 """The order and the mean of many two-part dates, for AstroBaryon's `Time` and `TimeDelta` (roadmap
 4.2.18.33): AstroPy's `argmin`, `argmax`, `argsort` and `mean`, which look past the rounded sum
-`jd1 + jd2`, about 40 microseconds wide for a date of today, to the part it loses.
+`jd1 + jd2`, about 40 microseconds wide for a date of today, to the part it loses. And the numbers
+by which the rows of a table are grouped and joined by their dates.
 
 The compiler reads this file for `<std>/astrobaryon.time.byn`; a program cannot import it.
 
@@ -9,6 +10,9 @@ notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
 from astrobaryon_time_arithmetic import day_frac, day_frac_over
+
+# How far apart in days two dates may be and still be one key of a table: 86 picoseconds.
+SAME: Final = 1e-15
 
 
 def first_of(jd1: Array[f64, 1], jd2: Array[f64, 1]) -> int:
@@ -31,6 +35,29 @@ def in_order(jd1: Array[f64, 1], jd2: Array[f64, 1]) -> Array[i64, 1]:
     near = jd1 + jd2
     order = ((jd1 - near) + jd2).argsort()
     return order[near[order].argsort()]
+
+
+def close_ranks(jd1: Array[f64, 1], jd2: Array[f64, 1]) -> Array[i64, 1]:
+    """A whole number for each date in their order, the same for dates within `SAME` of each other, by which rows
+    are grouped and joined. A date taken to another scale and back moves by up to 20 picoseconds,
+    the rounding of its two parts, so midnight in a column made with `.utc` can be the number after
+    midnight. A date is compared with the first of its own
+    number, so many dates close to each other do not all become one. Costs the two sorts of
+    `in_order`."""
+    order = in_order(jd1, jd2)
+    near = jd1 + jd2
+    lost = (jd1 - near) + jd2
+    rank: Array[i64, 1] = Array.zeros(len(jd1), dtype=i64)
+    if len(order) == 0:
+        return rank
+    number = 0
+    first = order[0]
+    for row in order:
+        if (near[row] - near[first]) + (lost[row] - lost[first]) > SAME:
+            number += 1
+            first = row
+        rank[row] = number
+    return rank
 
 
 def mean_of(jd1: Array[f64, 1], jd2: Array[f64, 1]) -> tuple[f64, f64]:

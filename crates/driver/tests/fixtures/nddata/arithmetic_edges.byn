@@ -35,7 +35,7 @@ def main() -> Raises[None, ValueError]:
     std = CCDData(ones, StdDevUncertainty(ones), ones > 0.5, unit="adu")
     # Different units, kinds of uncertainty and shapes.
     tried(std, CCDData(ones, unit="electron"))
-    tried(CCDData(ones, unit="Jy"), CCDData(ones, unit="mJy"))
+    tried(CCDData(ones, unit="Jy"), CCDData(ones, unit="m"))
     tried(std, CCDData(ones, VarianceUncertainty(ones), unit="adu"))
     tried(std, CCDData(Array.ones((3, 3)), unit="adu"))
     # Keeping an uncertainty whose unit the result's does not go with.

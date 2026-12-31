@@ -1,0 +1,50 @@
+"""Coordinates of a `WCSAxes` by name, and markers at one position (roadmap 4.2.10.11)."""
+
+from astrobaryon import units as u
+from astrobaryon.coordinates import SkyCoord
+from astrobaryon.visualization.wcsaxes import CoordinateHelper, WCSAxes
+from astrobaryon.wcs import WCS
+
+
+def field(first: str, second: str) -> Raises[WCSAxes, ValueError]:
+    """The axes of an image of 40 by 30 pixels, whose system has the two axis types."""
+    wcs = WCS(naxis=2)
+    wcs.wcs.ctype = [first.copy(), second.copy()]
+    wcs.wcs.crval = Array([30.0, 20.0])
+    wcs.wcs.crpix = Array([20.5, 15.5])
+    wcs.wcs.cdelt = Array([-0.1, 0.1])
+    ax = WCSAxes(wcs)
+    ax.imshow(Array.zeros((30, 40)))
+    return ax
+
+
+def main() -> Raises[None, OSError | ValueError | KeyError]:
+    ax = field("RA---TAN", "DEC--TAN")
+    ax.coords["ra"].set_axislabel("Right ascension")
+    ax.coords["DEC"].set_axislabel("Declination")
+    ax.coords["pos.eq.dec"].grid(color="r")
+    print(ax.coords[0].label, ax.coords[1].label, ax.coords[-1].label, ax.coords["ra---tan"].label)
+    print(len(ax.coords), "Ra" in ax.coords, "glon" in ax.coords)
+    for coordinate in ax.coords:
+        print(coordinate.label)
+    try:
+        ax.coords["GLON"].grid()
+    except KeyError as error:
+        print(error)
+
+    # Galactic axes, whose helper may be copied.
+    map = field("GLON-CAR", "GLAT-CAR")
+    print("glat" in map.coords, "ra" in map.coords, map.coords["glon"].label)
+    longitude: CoordinateHelper = map.coords[0].copy()
+    print(longitude.label == map.coords["glon"].label)
+
+    # One position is marked at its pixel, whatever its frame.
+    star = SkyCoord(30.5 * u.deg, 20.4 * u.deg)
+    ax.scatter_coord(star, s=100.0, color="r")
+    ax.scatter_coord(star.galactic, 100.0, edgecolors="r", facecolors="none")
+    ax.plot_coord(star, marker="x", markersize=9.0)
+    x, y = ax.wcs.world_to_pixel(star)
+    for artist in ax.artists:
+        print(len(artist.x), abs(artist.x[0] - x) < 1.0e-9, abs(artist.y[0] - y) < 1.0e-9)
+    ax.coords.grid(color="w")
+    ax.savefig("named.svg")

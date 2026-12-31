@@ -231,8 +231,8 @@ of `precision=`.
 - `compose`, `to_system`, `get_converter`, arithmetic on a `physical_type`, and `<` between two
   units.
 - `represents`, and `repr(q)` in AstroPy's form.
-- `q << u.km`, and comparing or adding a plain zero, `q > 0`, which AstroPy allows for 0, infinity
-  and NaN alone: write `q > 0.0 * u.km`, or `q.value > 0`.
+- Comparing or adding a plain zero, `q > 0`, which AstroPy allows for 0, infinity and NaN alone:
+  write `q > 0.0 * u.km`, or `q.value > 0`.
 - The formats `cds` and `ogip` of `to_string`, its `unit=`, and an array as LaTeX.
 
 The tests run the program above and 150 more lines, whose results AstroPy 8.0.3 gave, and compare

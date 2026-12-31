@@ -116,11 +116,9 @@ its `low` and `high`.
 
 One core of a 2.3 GHz Xeon, `--release`, with the default 9,999 samples.
 
-`bootstrap` works its statistics out on every core, once there are 8,192 values in all, with the
-same result on any number of them: the median of 1,000 samples of 10,000 values, and of the 10,000
-with one value left out that `"BCa"` needs, takes 0.28 s on one core and 0.11 on four. The random
-numbers are drawn on one core, so the gain grows with the cost of the statistic, which runs for
-several samples at a time.
+`bootstrap` calls the statistic for one sample after the other, on one core, so what your function
+prints or reads keeps its order. The median of 1,000 samples of 10,000 values, and of the 10,000 with
+one value left out that `"BCa"` needs, takes 0.27 s.
 
 ## Accuracy
 

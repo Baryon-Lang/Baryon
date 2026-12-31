@@ -24,6 +24,7 @@ from photutils_calc import (
 from photutils_rms import (
     BiweightScaleBackgroundRMS, MADStdBackgroundRMS, RMSEstimator, StdBackgroundRMS,
 )
+from photutils_shown import long_text
 
 KIND_MEAN: Final = 0  # the background is the mean
 KIND_MEDIAN: Final = 1  # the background is the median
@@ -87,6 +88,11 @@ class MeanBackground(Struct, LineEstimator):
         """The estimate of the clipped `values`, summed one after another with `running`."""
         return nan_mean(values, running)
 
+    def __str__(self) -> str:
+        """What `print` writes, Photutils' text."""
+        words = [("sigma_clip", f"{self.sigma_clip!r}")]
+        return long_text("photutils.background.MeanBackground", words)
+
 
 class MedianBackground(Struct, LineEstimator):
     """The background as the median of the values left after sigma clipping."""
@@ -139,6 +145,11 @@ class MedianBackground(Struct, LineEstimator):
     def _line(self, values: Array[f64, 1], running: bool) -> f64:
         """The estimate of the clipped `values`, summed one after another with `running`."""
         return nan_median(values)
+
+    def __str__(self) -> str:
+        """What `print` writes, Photutils' text."""
+        words = [("sigma_clip", f"{self.sigma_clip!r}")]
+        return long_text("photutils.background.MedianBackground", words)
 
 
 class ModeEstimatorBackground(Struct, LineEstimator):
@@ -207,6 +218,15 @@ class ModeEstimatorBackground(Struct, LineEstimator):
             self.mean_factor * nan_mean(values, running)
         )
 
+    def __str__(self) -> str:
+        """What `print` writes, Photutils' text."""
+        words = [
+            ("median_factor", f"{self.median_factor!r}"),
+            ("mean_factor", f"{self.mean_factor!r}"),
+            ("sigma_clip", f"{self.sigma_clip!r}"),
+        ]
+        return long_text("photutils.background.ModeEstimatorBackground", words)
+
 
 class MMMBackground(Struct, LineEstimator):
     """The background as DAOPHOT's MMM estimate, `3 * median - 2 * mean`: the mode estimator
@@ -260,6 +280,11 @@ class MMMBackground(Struct, LineEstimator):
     def _line(self, values: Array[f64, 1], running: bool) -> f64:
         """The estimate of the clipped `values`, summed one after another with `running`."""
         return (3.0 * nan_median(values)) - (2.0 * nan_mean(values, running))
+
+    def __str__(self) -> str:
+        """What `print` writes, Photutils' text."""
+        words = [("sigma_clip", f"{self.sigma_clip!r}")]
+        return long_text("photutils.background.MMMBackground", words)
 
 
 class SExtractorBackground(Struct, LineEstimator):
@@ -317,6 +342,11 @@ class SExtractorBackground(Struct, LineEstimator):
         return sextractor(
             nan_mean(values, running), nan_median(values), nan_std(values, 0, running),
         )
+
+    def __str__(self) -> str:
+        """What `print` writes, Photutils' text."""
+        words = [("sigma_clip", f"{self.sigma_clip!r}")]
+        return long_text("photutils.background.SExtractorBackground", words)
 
 
 class BiweightLocationBackground(Struct, LineEstimator):
@@ -379,6 +409,15 @@ class BiweightLocationBackground(Struct, LineEstimator):
     def _line(self, values: Array[f64, 1], running: bool) -> f64:
         """The estimate of the clipped `values`, summed one after another with `running`."""
         return location(values, self.c, self.M, True, running)
+
+    def __str__(self) -> str:
+        """What `print` writes, Photutils' text."""
+        words = [
+            ("c", f"{self.c!r}"),
+            ("M", f"{self.M!r}"),
+            ("sigma_clip", f"{self.sigma_clip!r}"),
+        ]
+        return long_text("photutils.background.BiweightLocationBackground", words)
 
 
 BackgroundEstimator = (

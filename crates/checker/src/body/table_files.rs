@@ -316,7 +316,7 @@ impl<'db> Body<'db> {
         complete
     }
 
-    /// Whether `function` reads or writes every column of `frame`: a real number, a `bool` or a
+    /// Whether `function` reads or writes every column of `frame`: a number, a `bool` or a
     /// `str`, one of them or `None`, or a float with a unit, or times or positions. Reports the
     /// first other at `node`.
     fn table_columns(&mut self, node: NodeId, frame: Type<'db>, function: &str) -> bool {
@@ -324,7 +324,7 @@ impl<'db> Body<'db> {
             return false;
         };
         for column in columns {
-            if self.is_plain_element(column.element)
+            if self.is_table_element(column.element)
                 || self.quantity_parts(column.element).is_some()
                 || match ColumnClass::of(self.db, column.element) {
                     Some(ColumnClass::Time) => true,
@@ -341,11 +341,11 @@ impl<'db> Body<'db> {
                 self.show(column.element)
             );
             let held = if function == READ_SERIES {
-                "a column holds floats, with a unit or without, whole numbers, `bool` or `str`, \
-                 any of which may hold `None` when it has no unit, or `Time`s"
+                "a column holds floats, with a unit or without, whole numbers, complex numbers, \
+                 `bool` or `str`, any of which may hold `None` when it has no unit, or `Time`s"
             } else {
-                "a column holds floats, with a unit or without, whole numbers, `bool` or `str`, \
-                 any of which may hold `None` when it has no unit, `Time`s or `SkyCoord`s"
+                "a column holds floats, with a unit or without, whole numbers, complex numbers, \
+                 `bool` or `str`, any of which may hold `None` when it has no unit, `Time`s or `SkyCoord`s"
             };
             self.lowerer
                 .error(node, &message, "not built yet", Some(held));

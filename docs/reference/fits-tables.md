@@ -75,6 +75,8 @@ checks the code before it reads a value:
 | `f32` | 32-bit floats (`E`), bytes (`B`) or 16-bit whole numbers (`I`), with `TSCAL` and `TZERO` applied |
 | `i8` to `i64`, `u8` to `u32` | whole numbers (`B`, `I`, `J`, `K`), unscaled or with a whole `TZERO` alone, each value within the field's range |
 | `u64` | whole numbers as above, or a `K` column with `TZERO = 9223372036854775808`, which is how a table stores `u64`s |
+| `complex64` | complex numbers of two 32-bit floats (`C`) (roadmap 4.2.6.33) |
+| `complex128` | complex numbers, `C` or `M` |
 | `bool` | logical values (`L`), or one bit (`X`) |
 | `str` | text (`A`) of any width |
 
@@ -88,17 +90,20 @@ checks the code before it reads a value:
   the spaces at their end. The bytes must be UTF-8; the FITS standard allows ASCII alone.
 - **Floats keep every bit.** An unscaled `D` column is the file's bits, a NaN's payload
   included; an `E` column read as `f64` is each `float32` widened exactly.
+- **`TSCAL` multiplies both parts of a complex number** and `TZERO` is added to the real one. AstroPy
+  8.0.3 loses the imaginary part of a scaled complex column.
 
 ## Missing values
 
 A table marks a missing value four ways: a whole number equal to the column's `TNULL`, a
-logical byte of 0 instead of `T` or `F`, a NaN in a float column, and an empty text. AstroPy's
+logical byte of 0 instead of `T` or `F`, a NaN in a float column or in either part of a complex
+number, and an empty text. AstroPy's
 `Table.read` masks three of them; it reads the logical 0 as `False`, with a warning. A field
 that may be `None` reads each as `None`, as `HIP` and `VMAG` do above. A field that may not:
 
 | Field | A missing value |
 | --- | --- |
-| a float | is NaN, as AstroPy's unmasked data holds it |
+| a float or a complex number | is NaN, as AstroPy's unmasked data holds it |
 | `str` | is the empty text `""` |
 | a whole number or `bool` | is a `ValueError` that names the column and the row |
 
@@ -203,7 +208,6 @@ These columns are a `ValueError` that names the column and says why, never read 
 - **More than one value in a row**, such as `3E`, a vector of three floats, `12X`, a field of
   12 bits, or `6A` with `TDIM = '(3,2)'`, an array of strings: a frame's column holds one value
   in each row.
-- **Complex numbers**, `C` and `M`: a frame's column does not hold complex numbers yet.
 - **Variable-length arrays**, `P` and `Q`: roadmap 4.2.5.
 
 Writing a frame's table with a header of the program, compressed tables and memory-mapping a table
@@ -439,7 +443,7 @@ unsigned numbers, which AstroPy's cannot.
 | `Table.read("stars.fits", hdu=1)` | The same `fits.getdata` call, or [`Table.read`](astrobaryon-table-fits.md) by the same name | Missing values are masked as `Table.read` masks them |
 | `data["RA"]`, `data.field("RA")` | `stars.RA`, `stars["RA"]` | A frame's column, not a NumPy array view |
 | `fits.open(path)[1].data` | `stars: DataFrame[Star] = fits.open(path)[1].data` | The frame's type is written, and each use reads the file ([Opening a file](data-files.md#opening-a-file)) |
-| Variable-length array (`P`, `Q`), complex (`C`, `M`) and vector columns | Not built | A schema naming one is refused ([What a frame does not read yet](#what-a-frame-does-not-read-yet)) |
+| Variable-length array (`P`, `Q`) and vector columns | Not built | A schema naming one is refused ([What a frame does not read yet](#what-a-frame-does-not-read-yet)) |
 | `Table.write("bright.fits")`, `fits.writeto(path, fits_rec)` | `fits.writeto("bright.fits", frame)` | The same bytes, except an `i8` column, a missing `bool` and a missing whole number, below; a `header` goes to `fits.BinTableHDU` |
 | `BinTableHDU(table, header, name="STARS")` | `fits.BinTableHDU(frame, header, name="STARS")` | A `DataFrame` ([Writing a file of several HDUs](data-files.md#writing-a-file-of-several-hdus)) |
 | `fits.Column`, `fits.ColDefs`, `BinTableHDU.from_columns`, `hdu.columns` | The same names | [Tables made of columns](#tables-made-of-columns) |

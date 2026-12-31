@@ -44,10 +44,13 @@ from images.selections import Selection
 from images_adjustments import Adjustment as Adjustment
 from images_adjustments import AdjustmentKind as AdjustmentKind
 from images_adjustments import HueBand as HueBand
+from images_bevels import Bevel as Bevel
+from images_bevels import BevelStyle as BevelStyle
 from images_blend import Blend as Blend
 from images_blend import Composite as Composite
 from images_blend import usual_composite
 from images_box import box_of, part_of, put_back
+from images_contours import Contour as Contour
 from images_effect_sheets import has_effects
 from images_effects import Effect as Effect
 from images_effects import EffectKind as EffectKind
@@ -64,6 +67,8 @@ from images_knockout import Knockout as Knockout
 from images_layered import Layer as Layer
 from images_layered import check, deepest, layered
 from images_limit import MOST_PIXELS
+from images_locks import ColorTag as ColorTag
+from images_locks import Locks as Locks
 from images_mixed import How, mixed
 from images_modes import mode_name
 from images_notes_layers import attached_notes, resources_of
@@ -72,6 +77,7 @@ from images_psd import PhotoshopPicture, photoshop_picture
 from images_texts import Text as Text
 from images_tiles import Pattern as Pattern
 from images_xcf import GimpPicture, gimp_picture, no_filters
+from psd_guides import GUIDES, guides_resource
 from psd_read import is_psd
 from psd_write import photoshop_file
 from xcf_write import written
@@ -233,9 +239,8 @@ def _from_photoshop(found: Owned[PhotoshopPicture]) -> LayeredImage:
     """What `open_layers` gives for a file of Photoshop."""
     size = (found.width, found.height)
     mode, left_out = found.mode.copy(), found.left_out.copy()
-    no_guides = Guides([], [])  # `left_out` names them
     return LayeredImage(
-        found.layers, found.channels, found.paths, no_guides, size, mode, left_out
+        found.layers, found.channels, found.paths, found.guides, size, mode, left_out
     )
 
 
@@ -250,7 +255,7 @@ def save_layers(
     the width and height of the picture. The file has colours when a layer has, and the depth of the
     deepest layer. `channels` are selections kept beside the layers under a name, which GIMP lists
     under Channels, `paths` are lines and shapes it lists under Paths, and `guides` lines to put
-    things in line by, which only an XCF file keeps. `icc_profile` holds the bytes of the colour
+    things in line by. `icc_profile` holds the bytes of the colour
     profile that the samples have, `Profile.data` of `images.profiles`, `exif` the notes of a
     camera, `Exif.data` of `images.exif`, and `xmp` a caption, `Caption.to_xmp()` of
     `images.captions`: they go in as they are, the place too. `dpi` says how many pixels are an
@@ -276,8 +281,8 @@ def save_layers(
     30000. Also for a layer that
     Photoshop has no room for: in the mode `HSV_HUE`, `HSV_SATURATION`, `HSV_VALUE`, `HSL_COLOR`,
     `GRAIN_EXTRACT` or `GRAIN_MERGE`, or composited by `LAYER` or `INTERSECTION`, and for one with
-    an `Adjustment` in an XCF file, which has no place for it. `OSError` when the file cannot be
-    written.
+    an `Adjustment` in an XCF file or a Photoshop file of 32 bits, which have no place for it.
+    `OSError` when the file cannot be written.
     """
     if is_listed(layers):
         whole = copied_in_groups(layers)
@@ -304,6 +309,8 @@ def _write(
         resources = resources_of(notes, xmp)
         if dpi is not None:
             resources.append((PRINT, print_resource(dpi)))
+        if guides is not None:
+            resources.append((GUIDES, guides_resource(guides, size)))
         photoshop_file(
             layers, size[0], size[1], is_large, channels, paths, icc_profile, resources
         ).tofile(path)

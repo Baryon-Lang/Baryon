@@ -259,8 +259,6 @@ def column_refused(code: str, repeat: int, cards: list[str], number: int, path: 
     the count `repeat`, or `""` when it can."""
     if code == "P" or code == "Q":
         return "variable-length arrays, which are not read yet"
-    if code == "C" or code == "M":
-        return "complex numbers, which a frame's column does not hold yet"
     if code == "A":
         shape = card_text(card_value(cards, f"TDIM{number}"))
         one = shape.startswith(f"({repeat})") or shape.startswith(f"({repeat},")
@@ -415,7 +413,7 @@ def fits_table_plan(
 
     Raises what `fits_table_cards` raises, and `ValueError` when the table has no column of one
     of `names`, or that column holds values a frame's column does not: variable-length arrays,
-    complex numbers, or more than one value in a row."""
+    or more than one value in a row."""
     return fits_table_plan_pairs(path, ext, names, [])
 
 

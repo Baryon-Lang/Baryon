@@ -555,7 +555,7 @@ error: `*` does not combine `tuple[i64, i64]` and `Unit[m]`
   |
 8 |     print(u.m / [1, 2], [1, 2] * (3.0 * u.m), (1, 2) * u.m)
   |                                               ^^^^^^^^^^^^ not an operation on units
-  = note: units multiply and divide, and take a power the compiler knows; quantities of one kind add, subtract and compare
+  = note: a list of numbers beside a unit makes an array: write `[1, 2]`
 
 error: `*=` gives `Quantity[Array[f64, 1], m]`, but the target has type `list[f64]`
   --> main.byn:10:5

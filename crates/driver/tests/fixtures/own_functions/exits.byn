@@ -1,0 +1,69 @@
+"""A function of a program's own that ends the program from inside a library call, which has enough
+work to share among the cores. The argument says which call."""
+
+import sys
+
+from astrobaryon.convolution import Model2DKernel
+from astrobaryon.modeling.models import Fittable2DModel, Parameter
+from astrobaryon.stats import jackknife_stats
+from photutils.centroids import centroid_sources
+from photutils.detection import find_peaks
+from stats import bootstrap
+
+
+class Ending(Struct, Fittable2DModel):
+    """A model that is 0 and ends the program."""
+
+    level: f64
+
+    def fit_parameters(self) -> list[Parameter]:
+        return [Parameter("level", self.level)]
+
+    def with_parameters(self, values: Array[f64, 1]) -> Ending:
+        return Ending(values[0])
+
+    def fit_evaluate(
+        self, x: Array[f64, 1], y: Array[f64, 1], values: Array[f64, 1]
+    ) -> Array[f64, 1]:
+        if len(x) == 14641:
+            sys.exit(3)
+        return x * 0.0
+
+    def fit_derivatives(
+        self, x: Array[f64, 1], y: Array[f64, 1], values: Array[f64, 1]
+    ) -> Array[f64, 2] | None:
+        return None
+
+
+def mean(x: Array[f64, 1]) -> f64:
+    print(x[0])
+    if x[0] > 150.0:
+        sys.exit(3)
+    return x.mean()
+
+
+def centre(data: Array[f64, 2], mask: Array[bool, 2] | None) -> Raises[Array[f64, 1], ValueError]:
+    print(data[5, 5])
+    if data[5, 5] > 150.0:
+        sys.exit(3)
+    return Array([5.0, 5.0])
+
+
+def main() -> Raises[None, ValueError | RuntimeError]:
+    data: Array[f64, 2] = Array.zeros((400, 400))
+    for k in range(900):
+        data[10 + 13 * (k // 30), 10 + 13 * (k % 30)] = 100.0 + f64(k)
+    places = Array([f64(10 + 13 * k) for k in range(30)])
+    xs = Array([places[k % 30] for k in range(300)])
+    ys = Array([places[k // 30] for k in range(300)])
+    match sys.argv[1]:
+        case "kernel":
+            print(Model2DKernel(Ending(1.0), 121).array.sum())
+        case "bootstrap":
+            print(bootstrap((Array.arange(200.0),), mean, n_resamples=500, rng=1).standard_error)
+        case "jackknife":
+            print(jackknife_stats(Array.arange(200.0) + 151.0, mean)[2])
+        case "centroids":
+            print(centroid_sources(data, xs, ys, centroid_func=centre)[0].sum())
+        case _:
+            print(find_peaks(data, 50.0, box_size=11, centroid_func=centre) is None)

@@ -10,6 +10,8 @@ from images.paths import Curve, Node, Path
 from images_effects import Effect, EffectKind
 from images_knockout import Knockout
 from psd_effects import effects_in
+from psd_guides import guides_in
+from psd_locks import has_other_locks, has_other_tag
 from psd_parts import Plane, bad_psd, letters, number, signed, wide_text
 from psd_read import (
     INDEXED,
@@ -151,8 +153,6 @@ def left_out_of(file: Psd) -> Raises[list[str], OSError]:
         what = ""
         if item.kind == PROFILE:
             what = "the colour profile: colours are read as sRGB"
-        elif item.kind == 1032 and item.length >= 16 and number(file.data, item.start + 12, 4) > 0:
-            what = "the guides"
         elif item.kind == 1058 or item.kind == 1059 or item.kind == 1060:
             what = "the metadata, such as Exif"
         elif item.kind == 1065:
@@ -161,6 +161,9 @@ def left_out_of(file: Psd) -> Raises[list[str], OSError]:
             what = "the timeline"
         if what != "" and what not in found:
             found.append(what)
+    _, outside = guides_in(file)
+    if outside > 0:
+        found.append("the guides outside of the picture")
     if file.mode == 8:
         found.append("the inks of the duotone: it is read as grey")
     for layer in file.layers:
@@ -199,7 +202,7 @@ def _left_out_of_layer(file: Psd, layer: PsdLayer) -> Raises[list[str], OSError]
         ("SoLd", "the smart object, which is kept as pixels,"),
         ("SoLE", "the smart object, which is kept as pixels,"),
     ]:
-        if find(layer.parts, name) >= 0:
+        if find(layer.parts, name) >= 0 and (name != "TySh" or layer.text is None):
             found.append(what.copy())
     is_shaped = has_outline(layer)
     if is_fill(layer):
@@ -216,12 +219,13 @@ def _left_out_of_layer(file: Psd, layer: PsdLayer) -> Raises[list[str], OSError]
         "idiv", "lbrn", "div ", "lddg", "vLit", "lLit", "diff", "hMix",
     ]:
         found.append("the clear parts, which count as solid and change how it looks,")
-    for name, what in [("lspf", "the locks"), ("lclr", "the colour tag")]:
-        i = find(layer.parts, name)
-        if i >= 0 and layer.parts[i].length >= 4:
-            at = layer.parts[i].start
-            if number(file.data, at, 2 if name == "lclr" else 4) != 0:
-                found.append(what.copy())
+    if has_other_locks(file, layer):
+        found.append("a lock other than those of its clear parts, its pixels and its place,")
+    if has_other_tag(file, layer):
+        found.append("the colour tag, which is none of the seven,")
+    i = find(layer.parts, "brst")
+    if i >= 0 and layer.parts[i].length >= 4:
+        found.append("the channels it leaves alone, which changes how it looks,")
     i = find(layer.parts, "knko")
     if i >= 0 and number(file.data, layer.parts[i].start, 1) != 0 and layer.is_clipped:
         found.append("the knockout of a clipped layer, which changes how it looks,")

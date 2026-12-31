@@ -494,6 +494,7 @@ impl<'db> Builder<'db> {
             "astrobaryon_light_curves",
             "frame_choice",
             "frame_everyday",
+            "frame_complex",
             "frame_csv",
             "frame_csv_marks",
             "frame_csv_texts",

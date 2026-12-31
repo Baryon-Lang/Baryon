@@ -122,6 +122,7 @@ would not read back as the same numbers:
   of its column.
 - **A unit** has all its digits, where AstroPy keeps eight, and one the CDS does not name, such as
   `electron`, is written by its name, where AstroPy stops with an error.
+- **Complex numbers** raise `ValueError`: write the real and the imaginary parts as two columns.
 - **A column named after a magnitude** has no unit unless its field has one. AstroPy writes `mag`.
 - **A table of no rows** is written. AstroPy stops with an error.
 
@@ -139,7 +140,9 @@ Each of these is a `ValueError`, and nothing is written:
 - A column's name that is empty or has a space.
 - A text with a line break or another control character.
 - A row that would be blank, only dashes, or the start of another description.
-- `format="ascii.cds"`, as in AstroPy, and a path that ends in `.gz`.
+- `format="ascii.cds"`, as in AstroPy.
+
+A path that ends in `.gz` gives a gzipped file, where AstroPy writes a plain one under that name.
 
 ## Cost
 

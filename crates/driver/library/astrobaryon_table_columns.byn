@@ -113,11 +113,13 @@ def take_notes(header: InOut[TableColumns], root: YamlNode) -> None:
 
 def _reads(datatype: str, found: str) -> bool:
     """Whether a field of the type `datatype`, in ECSV's names, may read a column of the type
-    `found`: a text from texts, a `bool` from `bool`s, a whole number from whole numbers, and a
-    float from any real number. Any field may read a column of no type, a CSV file's. Each cell is
+    `found`: a text from texts, a `bool` from `bool`s, a whole number from whole numbers, a
+    float from any real number, and a complex number from complex ones. Any field may read a column of no type, a CSV file's. Each cell is
     then checked against the field's own type and range."""
     if found == "":
         return True
+    if datatype.startswith("complex"):
+        return found.startswith("complex")
     whole = found.startswith("int") or found.startswith("uint")
     if found.find(" ") >= 0:
         return False
@@ -248,6 +250,9 @@ def checked_columns(
             )
         elif header.marked[at] and header.units[at] != "":
             message = f"{where} has the unit '{header.units[at]}', which its field would lose"
+            if datatypes[index].startswith("complex"):
+                message += "; a `Quantity` holds real numbers alone, and `fits.getdata` reads a FITS"
+                raise ValueError(message + " table's numbers without their units")
             raise ValueError(message + "; declare the field as a `Quantity`")
         else:
             factors.append(1.0)

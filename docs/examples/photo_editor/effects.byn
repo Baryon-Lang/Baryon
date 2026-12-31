@@ -1,12 +1,12 @@
-"""Effects of a layer in the photo editor: a shadow, a glow, an outline and a colour over it. They
-follow its shape and leave its pixels as they are.
+"""Effects of a layer in the photo editor: shadows, glows, an outline, a colour over it, a
+satin and a bevel. They follow its shape and leave its pixels as they are.
 """
 
 import gui
 from colors import choose_colors, palette
 from images import Image
 from images.editing import Editor
-from images.layers import Effect, EffectKind, StrokeSide
+from images.layers import Bevel, BevelStyle, Effect, EffectKind, StrokeSide
 from stand_in import StandIn
 
 # How wide a shadow, a glow and an outline can be made with the sliders, in pixels.
@@ -16,7 +16,7 @@ _MOST: Final = 100.0
 class Effects(Struct):
     """The effects of a layer while a person changes them: one of each kind that the panel has."""
 
-    ours: list[Effect]  # a shadow, a glow, an outline and a colour, `visible` when in use
+    ours: list[Effect]  # in the order of the names in `panel`, `visible` when in use
     others: list[Effect]  # what the layer has besides, which the panel leaves alone
     colors: Array[u8, 3]  # the picture of all colours
     row: int  # which of `ours` the panel shows
@@ -29,9 +29,16 @@ class Effects(Struct):
         # Errors
 
         `ValueError` for a layer that can have none, as one with an older mode."""
+        # As much of a large photograph as of a small one, or the shadow would hardly show there.
+        grown = max(float(max(editor.size[0], editor.size[1])) / 1000.0, 1.0)
         ours = [
-            Effect.drop_shadow(distance=10.0, size=10.0), Effect.outer_glow(size=15.0),
-            Effect.stroke("white", 3.0), Effect.color_overlay("#ffd060"),
+            Effect.drop_shadow(distance=10.0 * grown, size=10.0 * grown),
+            Effect.outer_glow(size=15.0 * grown), Effect.stroke("white", 3.0 * grown),
+            Effect.color_overlay("#ffd060"),
+            Effect.inner_shadow(distance=10.0 * grown, size=10.0 * grown),
+            Effect.inner_glow(size=15.0 * grown),
+            Effect.satin(distance=11.0 * grown, size=14.0 * grown),
+            Effect.bevel(size=10.0 * grown),
         ]
         for k in range(len(ours)):
             ours[k].visible = False
@@ -106,19 +113,29 @@ class Effects(Struct):
         self: InOut[Self], ui: InOut[gui.Ui], view: gui.View
     ) -> Raises[bool, RuntimeError | ValueError]:
         """Shows the settings for this turn, and gives whether one of them changed."""
-        names = ["Shadow", "Glow", "Outline", "One colour"]
+        names = [
+            "Shadow", "Glow", "Outline", "One colour", "Shadow inside", "Glow inside", "Satin",
+            "Bevel",
+        ]
         self.row = max(ui.drop_down("Effect", names, self.row), 0)
         now = self.ours[self.row].copy()
         now.visible = ui.check_box("Use it", now.visible)
         now.opacity = 0.01 * ui.slider("Strength", 100.0 * now.opacity, 0.0, 100.0)
         if now.kind != EffectKind.COLOR_OVERLAY:
             now.size = ui.slider("Size", now.size, 0.0, max(_MOST, now.size))
-        if now.kind == EffectKind.DROP_SHADOW:
+        if now.kind in [EffectKind.DROP_SHADOW, EffectKind.INNER_SHADOW, EffectKind.SATIN]:
             now.distance = ui.slider("Distance", now.distance, 0.0, max(_MOST, now.distance))
             now.angle = ui.slider("Light", now.angle % 360.0, 0.0, 360.0)
         elif now.kind == EffectKind.STROKE:
             sides = [StrokeSide(k).name.capitalize() for k in range(3)]
             now.side = StrokeSide(max(ui.drop_down("Side", sides, now.side.value), 0))
+        if now.kind == EffectKind.INNER_GLOW:
+            now.is_inverted = ui.check_box("From the middle", now.is_inverted)
+        elif now.kind == EffectKind.SATIN:
+            now.is_inverted = ui.check_box("Inverted", now.is_inverted)
+        elif now.kind == EffectKind.BEVEL:
+            now.angle = ui.slider("Light", now.angle % 360.0, 0.0, 360.0)
+            now.edge = _edge(ui, now.edge)
         before = _hex(now.color)
         second = before.copy()  # a click with the right button does nothing here
         color = choose_colors(ui, self.colors, before, second)
@@ -148,6 +165,13 @@ class Effects(Struct):
         for k in range(len(made)):
             made[k].size /= step
             made[k].distance /= step
+            match made[k].edge:
+                case Bevel() as bevel:
+                    smaller = bevel.copy()
+                    smaller.soften /= step
+                case None:
+                    continue
+            made[k].edge = smaller
         return made
 
 
@@ -162,6 +186,14 @@ def _row_of(kind: EffectKind) -> int:
             return 2
         case EffectKind.COLOR_OVERLAY:
             return 3
+        case EffectKind.INNER_SHADOW:
+            return 4
+        case EffectKind.INNER_GLOW:
+            return 5
+        case EffectKind.SATIN:
+            return 6
+        case EffectKind.BEVEL:
+            return 7
         case _:
             return -1
 
@@ -172,7 +204,40 @@ def _is_changed(before: Effect, now: Effect) -> bool:
         before.visible != now.visible or before.opacity != now.opacity or before.size != now.size
         or before.distance != now.distance or before.angle != now.angle
         or before.side != now.side or before.color != now.color
+        or before.is_inverted != now.is_inverted
+        or _is_edge_changed(before.edge, now.edge)
     )
+
+
+def _is_edge_changed(before: Bevel | None, now: Bevel | None) -> bool:
+    """Whether a setting of a bevel that the panel has differs."""
+    if before is None or now is None:
+        return False
+    return (
+        before.style != now.style or before.depth != now.depth or before.altitude != now.altitude
+        or before.soften != now.soften or before.is_down != now.is_down
+        or before.shadow_opacity != now.shadow_opacity
+    )
+
+
+def _edge(
+    ui: InOut[gui.Ui], given: Bevel | None
+) -> Raises[Bevel | None, RuntimeError | ValueError]:
+    """Shows the settings that a bevel has and no other effect."""
+    match given:
+        case Bevel() as before:
+            now = before.copy()
+            styles = [BevelStyle(k).name.capitalize() for k in range(4)]
+            now.style = BevelStyle(max(ui.drop_down("Edge", styles, now.style.value), 0))
+            now.depth = 0.01 * ui.slider("Depth", 100.0 * now.depth, 1.0, 1000.0)
+            now.altitude = ui.slider("Height of the light", now.altitude, 0.0, 90.0)
+            now.soften = ui.slider("Soften", now.soften, 0.0, max(16.0, now.soften))
+            dark = ui.slider("Strength of the shadow", 100.0 * now.shadow_opacity, 0.0, 100.0)
+            now.shadow_opacity = 0.01 * dark
+            now.is_down = ui.check_box("Pressed in", now.is_down)
+            return now
+        case None:
+            return None
 
 
 def _hex(color: tuple[f64, f64, f64]) -> str:

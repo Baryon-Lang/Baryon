@@ -13,7 +13,9 @@ file that could not hold a column's type or name is refused.
 
 from astrobaryon_table_votable_objects import VotableObjects, VotableSystem
 from astrobaryon_units_votable import votable_unit
+from frame_complex import complex_parts
 from frame_csv_write import MANY_CELLS
+from gzip_named import packed, plain_name
 
 
 def _escaped(text: str, attribute: bool) -> str:
@@ -84,12 +86,25 @@ def _number(cell: str, datatype: str) -> str:
     return cell[:-2].copy() if cell.endswith(".0") else cell.copy()
 
 
+def _complex(cell: str, datatype: str) -> str:
+    """The complex number of the ECSV cell `cell`, `(1+2j)`, as a VOTable has it: `1 2`, its real
+    part and its imaginary one, and empty for a missing one."""
+    try:
+        real, imaginary = complex_parts(cell)
+        kind = "float32" if datatype == "complex64" else "float64"
+        return _number(f"{real}", kind) + " " + _number(f"{imaginary}", kind)
+    except ValueError:
+        return ""
+
+
 def _made(cell: str, datatype: str, stored: str) -> tuple[str, int, int]:
     """The field `cell` of an ECSV file, of the type `stored` there, as a VOTable has it for its
     type `datatype`; and for a text, its length and what `_unfit` says of it."""
     if (datatype == "double" or datatype == "float") and not cell.startswith("\""):
         return (_number(cell, stored), 1, -1)
     text = _text_of(cell)
+    if datatype.endswith("Complex"):
+        return (_complex(text, stored), 1, -1)
     if datatype == "unicodeChar" or datatype == "char":
         return (_escaped(text, False), len(text), _unfit(text))
     if datatype == "bit" and text != "":
@@ -119,6 +134,7 @@ def _datatype(path: str, name: str, datatype: str) -> Raises[str, ValueError]:
     kinds = {
         "bool": "bit", "uint8": "unsignedByte", "int16": "short", "int32": "int", "int64": "long",
         "string": "unicodeChar", "timestamp": "char", "float32": "float", "float64": "double",
+        "complex64": "floatComplex", "complex128": "doubleComplex",
     }
     if datatype in kinds:
         return kinds[datatype].copy()
@@ -144,8 +160,6 @@ def votable_write(
     Raises `OSError` as the operating system does when the file cannot be written, and `ValueError`,
     naming the file and the column, for a type, a unit or a text that a VOTable cannot hold, and for
     two columns of one name; nothing is written then."""
-    if path.lower().endswith(".gz"):
-        raise ValueError(f"{path}: `Table` reads compressed VOTable files and does not write them")
     names = table.names.copy()
     fields: list[str] = []
     used: list[str] = []
@@ -181,7 +195,8 @@ def votable_write(
                 raise ValueError(f"{path}: the column '{name}' cannot be written: {error.message}")
         line += " xtype=\"timestamp\"" if datatype == "char" else ""
         fields.append(line + "/>\n")
-    with open(path, "w") as out:
+    unpacked = plain_name(path)
+    with open(unpacked, "w") as out:
         out.write("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n")
         out.write("<!-- Produced with Baryon's astrobaryon.table -->\n")
         out.write("<VOTABLE version=\"1.4\" xmlns=\"http://www.ivoa.net/xml/VOTable/v1.3\"")
@@ -209,3 +224,4 @@ def votable_write(
         if rows > 0:
             out.write("    </TABLEDATA>\n   </DATA>\n")
         out.write("  </TABLE>\n </RESOURCE>\n</VOTABLE>\n")
+    packed(unpacked, path)

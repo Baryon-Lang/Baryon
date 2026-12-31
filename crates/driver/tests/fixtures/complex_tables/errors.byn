@@ -1,0 +1,74 @@
+"""What a complex column does not read, what no complex column is read from, and the texts of a
+complex number."""
+
+import fits
+from astrobaryon.table import Table
+
+
+class Wide(Struct):
+    z: complex
+
+
+class Narrow(Struct):
+    z: complex64
+
+
+class Real(Struct):
+    z: float
+
+
+class Name(Struct):
+    name: complex
+
+
+def tried[T: Copy](name: str, column: Array[T, 1]) -> None:
+    """Prints how many values were read."""
+    print(name, len(column))
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    with open("cells.csv", "w") as file:
+        file.write("z\n1+2j\n(1+2j)\n3\n2j\n-j\n1e-3-1e+2J\n infj \nnan-infj\n1+j\n")
+    cells: DataFrame[Wide] = Table.read("cells.csv")
+    for z in cells.z:
+        print(z)
+    for text in ["1+2", "( 1+2j)", "1+2j+3j", "j2", "()", "1 2 3"]:
+        with open("bad.csv", "w") as file:
+            file.write(f"z\n{text}\n")
+        try:
+            wrong: DataFrame[Wide] = Table.read("bad.csv")
+            print(wrong)
+        except ValueError as error:
+            print(error)
+    with open("jansky.ecsv", "w") as file:
+        file.write("# %ECSV 1.0\n# ---\n# datatype:\n# - {name: z, unit: Jy, datatype: complex128}\n")
+        file.write("z\n(1+2j)\n")
+    try:
+        plain: DataFrame[Wide] = Table.read("jansky.ecsv")
+        tried("plain", plain.z)
+    except ValueError as error:
+        print(error)
+    try:
+        narrow: DataFrame[Narrow] = Table.read("visibilities.fits")
+        tried("narrow", narrow.z)
+    except ValueError as error:
+        print(error)
+    try:
+        real: DataFrame[Real] = Table.read("visibilities.ecsv")
+        tried("real", real.z)
+    except ValueError as error:
+        print(error)
+    try:
+        real: DataFrame[Real] = fits.getdata("visibilities.fits", 1)
+        tried("real", real.z)
+    except ValueError as error:
+        print(error)
+    try:
+        name: DataFrame[Name] = fits.getdata("visibilities.fits", 1)
+        tried("name", name.name)
+    except ValueError as error:
+        print(error)
+    try:
+        Table.write(cells, "plain.mrt", format="ascii.mrt")
+    except ValueError as error:
+        print(error)

@@ -321,7 +321,7 @@ impl<'db> Builder<'db> {
                 Some(Elementwise::Leaf(self.array_leaf(node)))
             }
             SyntaxKind::BinaryOperation if self.is_array(ty) && !self.is_matrix_product(node) => {
-                let syntax = self.tree.node(node).operator();
+                let syntax = self.run_operator(node);
                 // `**` is one operation on each pair of elements (roadmap 1.9.58).
                 let power = (syntax == Operator::Power).then_some(BinaryOperator::Power);
                 let Some(operator) = arithmetic(syntax).or(power) else {
