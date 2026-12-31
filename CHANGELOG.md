@@ -461,7 +461,7 @@ each may carry new features as well as fixes.
   undo, and the example photo editor has a tool for it (roadmap 4.8.78).
 - **Write on a picture**: the example photo editor puts a text of any size on a layer of its own,
   and `Editor.add_layer(name, image, at)` does so with any picture
-  ([reference](docs/reference/image-editing.md#a-picture-or-a-text-as-a-layer), roadmap 4.8.79).
+  ([reference](docs/reference/image-editing.md#a-picture-as-a-layer), roadmap 4.8.79).
 - **Levels, curves and the other filters tried on the picture**: the example photo editor shows a
   filter's settings beside the picture, which follows them until Keep or Drop, with a chart of the
   dark and the light pixels. `Editor.replace(image, same_step=True)` puts one try in the

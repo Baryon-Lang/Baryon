@@ -55,7 +55,7 @@ undocumented code is unfinished code.
 | The "Bugs fixed" counts of a release's notes, or with `--list` every fix by kind with its labels, from closed bug issues saved as JSON pages (see [the release checklist](docs/releasing.md)) | `cargo xtask bug-notes [--list] <version> <after> <page.json>...` |
 | Crate dependency rules only | `cargo xtask check-architecture` |
 | External dependency licenses, advisories, duplicates and sources only | `cargo xtask check-dependencies` |
-| Documentation links only | `cargo xtask check-links` |
+| Documentation links only, headings included | `cargo xtask check-links` |
 | Every ported file has its row in `THIRD-PARTY-NOTICES.md` only | `cargo xtask check-notices` |
 | Leftover merge-conflict markers only | `cargo xtask check-conflicts` |
 | Example programs parse as Python only | `cargo xtask check-examples` |
