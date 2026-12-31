@@ -149,7 +149,10 @@ def _tiled(
         axis.start -= box.starts[len(axes) - 1 - number]
         inside.append(axis)
     sides = [side for side in reversed(box.lengths)]
-    return _pixels(head, (inside, sides, width), "", 0, swapped(box.pixels, width))
+    # The box is let go before the pixels picked take as much again.
+    pixels = box.pixels
+    pixels = swapped(pixels, width)
+    return _pixels(head, (inside, sides, width), "", 0, pixels)
 
 
 def _lengths(cards: list[str]) -> list[int]:

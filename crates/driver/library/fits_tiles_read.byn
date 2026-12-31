@@ -36,6 +36,15 @@ class Box(Struct):
     lengths: list[int]
 
 
+class _Piece(Struct):
+    """A tile and what the box takes of it, along each axis."""
+
+    shape: list[int]  # how long the tile is
+    skipped: list[int]  # how much of it comes before the box
+    taken: list[int]  # how much of it the box takes
+    strides: list[int]  # from one place of the layer to the next, in pixels
+
+
 class _Plan(Struct):
     """The tiles that a part of an image touches, and how they are shared between the cores: in
     layers, each the tiles at one place along the axis `across`."""
@@ -198,25 +207,17 @@ def _plan(tiled: Tiled, starts: list[int], lengths: list[int]) -> _Plan:
     return _Plan(begins, places, first, touched, strides, across, beside, width)
 
 
-def _places(plan: _Plan, tile: int) -> list[int]:
-    """Where the touched tile of the number `tile` is along each axis, counted from the first
-    touched there: the layers one after another, and in a layer `ZNAXIS1` fastest."""
-    out: list[int] = []
+def _row(plan: _Plan, tile: int) -> int:
+    """The row of the whole table that holds the touched tile of the number `tile`: the layers are
+    one after another, and in a layer `ZNAXIS1` is fastest."""
+    row = 0
     rest = tile % plan.beside
     for axis in range(len(plan.touched)):
-        if axis == plan.across:
-            out.append(tile // plan.beside)
-        else:
-            out.append(rest % plan.touched[axis])
+        place = tile // plan.beside
+        if axis != plan.across:
+            place = rest % plan.touched[axis]
             rest //= plan.touched[axis]
-    return out
-
-
-def _row(plan: _Plan, places: list[int]) -> int:
-    """The row of the whole table that holds the touched tile at `places`."""
-    row = 0
-    for axis in range(len(places)):
-        row += (plan.first[axis] + places[axis]) * plan.strides[axis]
+        row += (plan.first[axis] + place) * plan.strides[axis]
     return row
 
 
@@ -225,28 +226,25 @@ def _span(
 ) -> Raises[tuple[int, int, int], OSError]:
     """The first byte of the heap that the touched tiles from `start` up to `stop` point to, the one
     past the last, and how many bytes they point to."""
-    low = tiled.size
-    high = 0
-    held = 0
+    span = (tiled.size, 0, 0)
     for tile in range(start, stop):
-        row = _row(plan, _places(plan, tile)) - part.first
-        for number in range(3):
-            column = _column(tiled, number)
-            if column.offset < 0:
-                continue
-            offset, length = reach(tiled, part, row, column, path)
-            if length > 0:
-                low = min(low, offset)
-                high = max(high, offset + length)
-                held += length
-    return (min(low, high), high, held)
+        row = _row(plan, tile) - part.first
+        span = _wider(span, tiled, part, row, tiled.compressed, path)
+        span = _wider(span, tiled, part, row, tiled.gzipped, path)
+        span = _wider(span, tiled, part, row, tiled.plain, path)
+    return (min(span[0], span[1]), span[1], span[2])
 
 
-def _column(tiled: Tiled, number: int) -> Column:
-    """The column of the number `number`, 0 to 2, of those that point into the heap."""
-    if number == 0:
-        return tiled.compressed.copy()
-    return tiled.gzipped.copy() if number == 1 else tiled.plain.copy()
+def _wider(
+    span: tuple[int, int, int], tiled: Tiled, part: Rows, row: int, column: Column, path: str
+) -> Raises[tuple[int, int, int], OSError]:
+    """`span` with what the descriptor in `column` of the row `row` of `part` points to."""
+    if column.offset < 0:
+        return span
+    offset, length = reach(tiled, part, row, column, path)
+    if length == 0:
+        return span
+    return (min(span[0], offset), max(span[1], offset + length), span[2] + length)
 
 
 def _heap(tiled: Tiled, low: int, high: int, path: str) -> Raises[Heap, OSError]:
@@ -288,59 +286,61 @@ def _layer(
 ) -> Raises[None, OSError]:
     """Puts in `image` the pixels of the box that the layer `layer` holds."""
     start = layer * plan.beside
+    nothing = [0 for _ in plan.lengths]
+    piece = _Piece(nothing.copy(), nothing.copy(), nothing.copy(), nothing)
     if apart:
         low, high, _ = _span(tiled, plan, part, start, start + plan.beside, path)
         own = _heap(tiled, low, high, path)
         for tile in range(start, start + plan.beside):
-            _put(tiled, plan, part, own, tile, randoms, path, image)
+            _put(tiled, plan, part, own, tile, randoms, path, piece, image)
         return
     for tile in range(start, start + plan.beside):
-        _put(tiled, plan, part, heap, tile, randoms, path, image)
+        _put(tiled, plan, part, heap, tile, randoms, path, piece, image)
 
 
 def _put(
-    tiled: Tiled, plan: _Plan, part: Rows, heap: Heap, tile: int,
-    randoms: Array[f64, 1], path: str, image: InOut[Array[u8, 1]],
+    tiled: Tiled, plan: _Plan, part: Rows, heap: Heap, tile: int, randoms: Array[f64, 1],
+    path: str, piece: InOut[_Piece], image: InOut[Array[u8, 1]],
 ) -> Raises[None, OSError]:
     """Decodes the touched tile of the number `tile` and puts what the box takes of it in `image`,
-    its layer."""
-    places = _places(plan, tile)
-    shape: list[int] = []  # how long the tile is
-    skipped: list[int] = []  # how much of it comes before the box
-    taken: list[int] = []  # how much of it the box takes
-    strides: list[int] = []  # from one place of the layer to the next, in pixels
+    its layer. `piece` is room for the lists, made once for a layer."""
+    row = _row(plan, tile) - part.first
+    rest = part.first + row
     at = 0  # where the first pixel taken goes
     lines = 1
     stride = 1
-    for axis in range(len(places)):
-        corner = (plan.first[axis] + places[axis]) * tiled.tiles[axis]
-        length = min(tiled.tiles[axis], tiled.axes[axis] - corner)
-        # Along `across` the layer starts where its tiles do.
-        begins = corner if axis == plan.across else plan.starts[axis]
-        ends = corner + length if axis == plan.across else begins + plan.lengths[axis]
-        low = max(corner, begins)
-        shape.append(length)
-        skipped.append(low - corner)
-        taken.append(min(corner + length, ends) - low)
-        strides.append(stride)
-        at += (low - begins) * stride
+    for axis in range(len(plan.starts)):
+        tall = tiled.tiles[axis]
+        tiles = (tiled.axes[axis] - 1) // tall + 1
+        corner = rest % tiles * tall
+        rest //= tiles
+        length = min(tall, tiled.axes[axis] - corner)
+        # Along `across` the layer starts where its tiles do, and holds all of them.
+        low = corner
+        taken = length
+        if axis != plan.across:
+            low = max(corner, plan.starts[axis])
+            taken = min(corner + length, plan.starts[axis] + plan.lengths[axis]) - low
+            at += (low - plan.starts[axis]) * stride
+        piece.shape[axis] = length
+        piece.skipped[axis] = low - corner
+        piece.taken[axis] = taken
+        piece.strides[axis] = stride
         stride *= plan.lengths[axis]
         if axis > 0:
-            lines *= taken[axis]
-    pixels = tile_pixels(
-        tiled, part, heap, _row(plan, places) - part.first, shape, randoms, path
-    )
+            lines *= taken
+    pixels = tile_pixels(tiled, part, heap, row, piece.shape, randoms, path)
     width = plan.width
-    run = taken[0] * width
+    run = piece.taken[0] * width
     for line in range(lines):
-        source = skipped[0]
+        source = piece.skipped[0]
         put = at
         left = line
-        long = shape[0]
-        for axis in range(1, len(shape)):
-            place = left % taken[axis]
-            left //= taken[axis]
-            source += (skipped[axis] + place) * long
-            put += place * strides[axis]
-            long *= shape[axis]
+        long = piece.shape[0]
+        for axis in range(1, len(piece.shape)):
+            place = left % piece.taken[axis]
+            left //= piece.taken[axis]
+            source += (piece.skipped[axis] + place) * long
+            put += place * piece.strides[axis]
+            long *= piece.shape[axis]
         image[put * width : put * width + run] = pixels[source * width : source * width + run]

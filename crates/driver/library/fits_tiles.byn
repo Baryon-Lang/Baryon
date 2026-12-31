@@ -70,6 +70,18 @@ def swapped(data: Array[u8, 1], size: int) -> Array[u8, 1]:
     return data.copy()
 
 
+def _width(code: str) -> int:
+    """The bytes of an element of the type `code`, or 0 for a type no compressed image's column
+    holds."""
+    if code == "B":
+        return 1
+    if code == "I":
+        return 2
+    if code == "J" or code == "E":
+        return 4
+    return 8 if code == "K" or code == "D" else 0
+
+
 def reach(
     tiled: Tiled, part: Rows, row: int, column: Column, path: str
 ) -> Raises[tuple[int, int], OSError]:
@@ -79,13 +91,12 @@ def reach(
     size = 4 if column.code == "P" else 8
     count = _big(part.data, at, size)
     offset = _big(part.data, at + size, size)
-    widths = {"B": 1, "I": 2, "J": 4, "K": 8, "E": 4, "D": 8}
-    if column.element not in widths:
+    element = _width(column.element)
+    if element == 0:
         raise damaged(path, f"a compressed image's column holds elements of type {column.element}")
     # Checked before adding or multiplying, so a crafted count or offset cannot overflow an
     # `int` (roadmap 1.9.1218, Neon's issue #1737).
     room = tiled.size - tiled.heap
-    element = widths[column.element]
     if count < 0 or offset < 0 or offset > room or count > (room - offset) // element:
         raise damaged(path, f"the descriptor of tile {part.first + row + 1} points past the heap")
     return (offset, count * element)
