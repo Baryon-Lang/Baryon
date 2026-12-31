@@ -1,9 +1,9 @@
-"""The tools Fill and Gradient of the photo editor: a click lays the colour on all that looks like
-the place under the mouse, and a pull lays colours that run into each other from where the button
-went down to where it comes up.
+"""The tools Fill and Gradient of the photo editor: a click lays the colour, or a pattern of
+`patterns.byn`, on all that looks like the place under the mouse, and a pull lays colours that run
+into each other from where the button went down to where it comes up.
 
 Both keep to what is selected. What a click fills is what the window shows there, all layers
-together, and the colour goes on the chosen layer.
+together, and what it lays goes on the chosen layer.
 """
 
 import gui
@@ -12,6 +12,7 @@ from images import Image
 from images.editing import Editor
 from images.fills import Gradient, Shape, Spread, fill
 from images.selections import Selection
+from patterns import Patterns
 from staying import put_back
 
 
@@ -25,13 +26,15 @@ class Filling(Struct):
     spread: Spread
     second: str  # the colour a gradient ends in
     before: Image | None  # the layer before the gradient
+    patterns: Patterns  # what Fill lays in place of the colour
 
     def first() -> Filling:
         """Straight gradients from the colour to white, and fills of one shade."""
-        return Filling(10.0, False, False, Shape.LINEAR, Spread.PAD, "#ffffff", None)
+        patterns = Patterns.first()
+        return Filling(10.0, False, False, Shape.LINEAR, Spread.PAD, "#ffffff", None, patterns)
 
     def fill_panel(self: InOut[Self], ui: InOut[gui.Ui]) -> None:
-        """Shows the settings of Fill."""
+        """Shows the settings of Fill. The list of patterns has a place of its own."""
         self.threshold = ui.slider("Threshold", self.threshold, 0.0, 100.0)
         self.is_apart = ui.check_box("Wherever it is", self.is_apart)
 
@@ -47,16 +50,28 @@ class Filling(Struct):
     def fill(
         self, editor: InOut[Editor], place: tuple[f64, f64], color: str
     ) -> Raises[tuple[int, int, int, int], RuntimeError | ValueError]:
-        """Lays `color` on what looks like `place`, and gives the part of the picture that
-        changed, none for a `place` beside the picture."""
+        """Lays `color`, or the pattern that is chosen, on what looks like `place`, and gives the
+        part of the picture that changed, none for a `place` beside the picture."""
         columns, rows = editor.size
         at = (math.floor(place[0]), math.floor(place[1]))
         if not (0 <= at[0] < columns and 0 <= at[1] < rows):
             return (0, 0, 0, 0)
         shown = Image.fromarray(editor.flat)
         if self.is_apart:
-            return fill_below(editor, color, Selection.by_color(shown, at, self.threshold))
-        return fill_below(editor, color, Selection.region(shown, at, self.threshold))
+            return self.lay(editor, color, Selection.by_color(shown, at, self.threshold))
+        return self.lay(editor, color, Selection.region(shown, at, self.threshold))
+
+    def lay(
+        self, editor: InOut[Editor], color: str, area: Selection | None = None
+    ) -> Raises[tuple[int, int, int, int], RuntimeError | ValueError]:
+        """Lays `color`, or the pattern that is chosen, on `area`, or on what is selected."""
+        pattern = self.patterns.chosen(editor)
+        match pattern:
+            case Image() as tile:
+                editor.lift_filters()
+                return _with_filters(editor, editor.fill(tile, area))
+            case None:
+                return fill_below(editor, color, area)
 
     def pull(
         self: InOut[Self], editor: InOut[Editor], start: tuple[f64, f64], end: tuple[f64, f64],
@@ -93,6 +108,13 @@ def fill_below(
     """Lays `color` on `area`, or on what is selected, below the filters of the chosen layer, and
     gives the part of the picture that changed."""
     editor.lift_filters()
-    changed = editor.fill(color, area)
+    return _with_filters(editor, editor.fill(color, area))
+
+
+def _with_filters(
+    editor: InOut[Editor], changed: tuple[int, int, int, int]
+) -> Raises[tuple[int, int, int, int], RuntimeError | ValueError]:
+    """Uses the filters again that were lifted for a fill, which `changed` a part of the picture,
+    and gives the part that is another now."""
     whole = put_back(editor)
     return whole if whole[0] < whole[2] else changed

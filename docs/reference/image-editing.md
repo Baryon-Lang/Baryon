@@ -19,7 +19,7 @@ takes some back. A program that changes pictures one way, without going back, ne
 | [`Editor.from_layers(layers, size)`](#files) | An editor of [layers](image-layers.md) you have |
 | [`begin()`, `paint(start, end, brush, color)`](#a-first-edit) | A stroke of a [brush](image-brushes.md), a piece at a time, also [with a pen or a brush file](#a-pen-and-brushes-from-files) |
 | [`clone`, `heal`, `dodge`, `smudge`, `blur`, `sharpen`, `warp`](#retouching) | The same strokes, which change what is on the layer in place of laying a colour |
-| [`fill(color, area=None)`](#a-first-edit) | One colour over the layer, or over [an area of it](#a-part-of-the-picture) |
+| [`fill(color, area=None)`](#a-first-edit), [`fill(pattern, area=None)`](#a-part-of-the-picture) | One colour, or a pattern, over the layer, or over [an area of it](#a-part-of-the-picture) |
 | [`replace(image, same_step=False, at=None)`](#filters) | Another picture in place of the layer's: how a filter becomes a step, or takes the place of the last try |
 | [`change_filters(filters, image, same_step=False, at=None)`, `filters()`, `unfiltered()`, `remove_filters()`](#filters-that-stay) | Filters that can be changed or taken away later |
 | [`whole_pixels(margin=0, unfiltered=False)`, `extent()`](#a-filter-on-all-of-a-layer) | All of a layer that is larger than the picture, and where it lies |
@@ -241,6 +241,32 @@ def main() -> Raises[None, RuntimeError | ValueError]:
 ```text
 [255 208  96] [32 48 64]
 ```
+
+**A pattern.** A small picture in place of the colour is laid side by side from the picture's upper
+left corner on, so that parts filled one after another fit together. What shows through it leaves
+the layer as it is. `tile_seamless` of [`images.filters`](image-tiles.md) takes the edges out of one:
+
+```python
+from images import Image
+from images.editing import Editor
+from images.selections import Selection
+
+
+def main() -> Raises[None, RuntimeError | ValueError]:
+    stripes = Image.new("RGBA", (8, 8))
+    stripes.rectangle((0, 0, 3, 7), fill="#e04020")
+    editor = Editor.from_image(Image.new("RGB", (64, 48), "#f4f0d8"))
+    editor.choose(0)
+    editor.fill(stripes, Selection.rectangle(editor.size, (0, 0, 32, 48)))
+    print(editor.flat[20, 24:40:4, 0])
+```
+
+```text
+[224 244 244 244]
+```
+
+On 12 million pixels that takes a quarter of a second. In a picture with a colour profile give
+`editor.from_screen(pattern)`.
 
 In a large photograph most of the time goes into [finding the area](image-selections.md#cost). A
 [`Gradient`](image-fills.md) becomes a step with `replace`:
