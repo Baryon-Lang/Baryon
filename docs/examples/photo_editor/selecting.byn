@@ -1,6 +1,6 @@
 """The tool Select of the photo editor: boxes, ellipses, free lines, areas of one colour and what a
-brush goes over, joined to what is selected already or taken from it, what can be done to a selection, and those that the
-picture keeps by a name.
+brush goes over, joined to what is selected already or taken from it, what can be done to a
+selection, and those that the picture keeps by a name.
 
 While the mouse pulls, the shape is only lines over the picture. What it selects is worked out once,
 when the button goes up, so that a large picture does not hold the mouse back.
