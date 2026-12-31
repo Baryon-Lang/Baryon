@@ -13,11 +13,13 @@ column of floats, and an empty text in a column of `str`. Two things differ from
 no text changes: spaces inside the quotes of a field are kept, and so is a carriage return.
 
 A plain CSV file (`<std>/astrobaryon_table_csv.byn`) is opened here too: its first line gives the
-names, and a line that starts with `#` is a row like any other.
+names, and a line that starts with `#` is a row like any other. So is a file whose fields spaces and
+tabs separate, `format="ascii"` and its sisters, where `#` starts a line to skip.
 """
 
 from astrobaryon_table_columns import TableColumns, take_notes
-from astrobaryon_table_csv import csv_columns, table_is_csv
+from astrobaryon_table_csv import csv_columns, csv_type, table_is_csv, table_is_spaced
+from astrobaryon_table_csv import tabs_to_spaces
 from frame_csv_parts import csv_scan
 from yaml_nodes import MAPPING, SCALAR, SEQUENCE, YamlNode
 from yaml_reader import read_yaml
@@ -57,8 +59,9 @@ def ecsv_format(path: str, format: str) -> Raises[None, ValueError]:
         return
     if format != "":
         message = f"{path}: `Table` has no format '{format}' yet"
-        message += "; it has 'ascii.ecsv', 'csv', 'fits', 'votable', 'ascii.ipac', 'ascii.cds',"
-        message += " 'ascii.mrt', 'ascii.fixed_width', 'ascii.fixed_width_two_line' and"
+        message += "; it has 'ascii.ecsv', 'ascii', 'csv', 'fits', 'votable', 'ascii.ipac',"
+        message += " 'ascii.cds', 'ascii.mrt', 'ascii.basic', 'ascii.commented_header',"
+        message += " 'ascii.no_header', 'ascii.fixed_width', 'ascii.fixed_width_two_line' and"
         message += " 'ascii.fixed_width_no_header'"
         raise ValueError(message)
     if not path.lower().endswith(".ecsv"):
@@ -265,12 +268,93 @@ def _csv_open(path: str, data: Owned[Array[u8, 1]]) -> Raises[EcsvFile, ValueErr
     return EcsvFile(csv_columns(names), _COMMA, True, data, at, 0)
 
 
+def _line_fields(data: Array[u8, 1], start: int) -> Raises[list[str], ValueError]:
+    """The fields, split by spaces, of the line of `data` that starts at byte `start`. Empty
+    for a line with a quote that is never closed. `data` keeps its quotes. Raises
+    `ValueError` for bytes that are not UTF-8."""
+    line = data[start : _line_end(data, start)].copy()
+    fields: list[int] = []
+    texts: list[str] = []
+    if _row(line, 0, fields, _SPACE) >= 0:
+        for index in range(0, len(fields), 2):
+            texts.append(line[fields[index] : fields[index + 1]].decode())
+    return texts
+
+
+def _are_names(fields: list[str]) -> bool:
+    """Whether the first line's `fields` can be the columns' names: none is empty or a number, as in
+    AstroPy when it guesses a file's form."""
+    for field in fields:
+        if field == "" or csv_type("float64", field) == "float64":
+            return False
+    return len(fields) > 0
+
+
+def _named_above(
+    data: Array[u8, 1], start: int, row: int, width: int
+) -> Raises[list[str], ValueError]:
+    """The names in the first line from byte `start` to the first row, at byte `row`, that starts
+    with `#` and holds `width` fields, any number of them for 0. Empty when there is none. Raises
+    `ValueError` for bytes that are not UTF-8."""
+    at = start
+    while at < row:
+        first = after_blanks(data, at)
+        end = _line_end(data, first)
+        if first < end:
+            names = _line_fields(data, first + 1)
+            if len(names) > 0 and (width == 0 or len(names) == width):
+                return names
+        at = end + 1
+    return []
+
+
+def _spaced_open(
+    path: str, format: str, data: Owned[Array[u8, 1]]
+) -> Raises[EcsvFile, ValueError]:
+    """The file `path`, whose bytes are `data` and whose fields spaces and tabs separate, up to its
+    first row. `format` says where the names are: in the first line, in a line above it that starts
+    with `#`, or nowhere, which names the columns `col1`, `col2` and so on. `"ascii"` takes the
+    first two: a first line with a number in it holds no names. Raises `ValueError` for a file
+    without the names that `format` asks for, and for an ECSV file, whose units would be lost."""
+    lines, _ = _header_lines(data)
+    if len(lines) > 0 and _is_version(lines[0]):
+        message = f"{path}: this is an ECSV file, whose header says more than a plain file's"
+        raise ValueError(message + "; read it with `format=\"ecsv\"`")
+    marked = len(data) > 2 and data[0] == u8(239) and data[1] == u8(187) and data[2] == u8(191)
+    start = 3 if marked else 0
+    row = next_row(data, start, False)
+    tabs_to_spaces(data)
+    fields = _line_fields(data, row)
+    if format == "ascii" and len(fields) > 0 and "," in fields[0]:
+        message = f"{path}: commas separate the fields, not spaces"
+        raise ValueError(message + "; read it with `format=\"csv\"`")
+    width = len(fields)
+    names: list[str] = []
+    if format == "ascii.basic" or (format == "ascii" and _are_names(fields)):
+        names = fields.copy()
+        row = _line_end(data, row) + 1
+    elif format == "ascii.no_header":
+        names = [f"col{at + 1}" for at in range(width)]
+    else:
+        names = _named_above(data, start, row, width)
+    if len(names) == 0:
+        message = f"{path}: the file has no line of names"
+        if width > 0 and format != "ascii.basic":
+            message = f"{path}: no line that starts with '#' has as many names as a row has"
+            message += f" fields, {width}"
+            message += "; `format=\"ascii.no_header\"` calls them col1, col2 and so on"
+        raise ValueError(message)
+    return EcsvFile(csv_columns(names), _SPACE, False, data, row, 0)
+
+
 def ecsv_open(path: str, format: str) -> Raises[EcsvFile, OSError | ValueError]:
-    """Reads the file `path`, ECSV or plain CSV, and its header, up to its first row. Raises
-    `OSError` when the file cannot be read, and `ValueError`, naming the file, when it is not UTF-8
-    or not ECSV, or when the line of names above the rows is not the header's."""
+    """Reads the file `path`, ECSV, plain CSV or plain text split by spaces, and its header, up to
+    its first row. Raises `OSError` when the file cannot be read, and `ValueError`, naming the file,
+    when it is not UTF-8 or not what `format` says, or when the line of names above the rows is not
+    the header's."""
     plain = table_is_csv(path, format)
-    if not plain:
+    spaced = table_is_spaced(format)
+    if not plain and not spaced:
         ecsv_format(path, format)
     data = Array.fromfile(path, u8)
     # The columns of text are built from these bytes, so they must be UTF-8 as a whole, which
@@ -279,6 +363,8 @@ def ecsv_open(path: str, format: str) -> Raises[EcsvFile, OSError | ValueError]:
         data.decode()
     if plain:
         return _csv_open(path, data)
+    if spaced:
+        return _spaced_open(path, format, data)
     lines, start = _header_lines(data)
     file = _read_header(path, lines, data, start)
     fields: list[int] = []
