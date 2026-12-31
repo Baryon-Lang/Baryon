@@ -439,11 +439,35 @@ such a picture under a new name to keep the file as it was.
 [`fits_viewer.byn`](../examples/fits_viewer.byn) shows a FITS image and measures its stars
 ([its page](../guide/astronomy-viewer.md)).
 
+## Letters of other scripts
+
+`gui` brings the letters of Europe's languages in Latin script, common signs and some Greek ones.
+For any other, such as `背景` or `Слой`, it takes a font that is installed on the computer. The
+program does nothing for that, and one that shows no such letter never looks for a font.
+
+These folders are searched, with those inside them, for `.ttf`, `.otf` and `.ttc` files:
+
+| System | Folders |
+| --- | --- |
+| Linux | `~/.local/share/fonts` (or `fonts` in `$XDG_DATA_HOME`), `~/.fonts`, `/usr/local/share/fonts` and `/usr/share/fonts` (or `fonts` in each folder of `$XDG_DATA_DIRS`) |
+| macOS | `~/Library/Fonts`, `/Library/Fonts` and `/System/Library/Fonts` |
+
+The font with most of a text's missing letters draws them; among equals, DejaVu Sans, then the one
+nearest to an upright sans-serif of the usual weight. So the same program can look a little different
+on two computers. A letter that no font has is an empty box. On Linux a package such as
+`fonts-noto-cjk` on Debian and Ubuntu brings Chinese, Japanese and Korean; a font installed while the
+program runs is seen when it starts again. Fonts of coloured pictures, as most for emoji are, are
+passed over.
+
+The first such letter takes about 5 ms with 230 fonts installed, and the font used stays in memory,
+up to 20 megabytes for a Chinese one. Only what a window shows depends on the fonts: text written
+into a picture has [the font the program names](image-text.md).
+
 ## Limits
 
-- Letters are those of the languages of Europe written in Latin script, Greek and common signs. Any
-  other character, such as Cyrillic or Chinese, shows as an empty box, though a text field holds it
-  correctly.
+- Letters that run from the right, join or change places, as in Arabic, Hebrew, Hindi or Thai, show
+  as empty boxes, though a text field holds them correctly. For Cyrillic, Chinese and others see
+  [Letters of other scripts](#letters-of-other-scripts).
 - No menus inside menus, colours of the program's own or controls that scroll apart from lists and
   canvases yet.
 - A screen reader is not told about the controls yet. What it needs, each control's role, label,

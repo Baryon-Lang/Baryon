@@ -113,6 +113,9 @@ each may carry new features as well as fixes.
   and `change_filters` take that back with `at` (roadmap 4.8.234).
   The example photo editor draws a dashed frame round such a layer, has its handles outside of the
   picture, filters all of it, and loses nothing with Canvas size (roadmap 4.8.235).
+- **Letters of other scripts in [`gui`](docs/reference/gui.md#letters-of-other-scripts)**, such as
+  Cyrillic, Chinese, Japanese and Korean, come from a font installed on the computer, where they
+  were empty boxes. A program without such letters looks for none (roadmap 4.8.232).
 - **Texts fill a box**: `Text(..., box=(300, 200))` of `images.editing` breaks its lines at spaces,
   `align="justify"` makes them all fill the width, and `Text.lines()` says where each letter stands.
   `.xcf` files carry such texts to GIMP and back, where they were pixels until now, and in the

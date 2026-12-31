@@ -14,7 +14,7 @@ from pathlib import Path
 HERE = Path(__file__).parent
 TABLE = HERE.parents[2] / "library" / "images_fonts_breakclasses.byn"
 
-# What laying out text calls a script it cannot draw, as `_needs_shaping` has it.
+# What laying out text calls a script it cannot draw, as `needs_shaping` has it.
 LEFT_OUT = [
     (0x590, 0x109F), (0x1100, 0x11FF), (0x1700, 0x18AF), (0x1900, 0x1CFF), (0x202A, 0x202E),
     (0x2066, 0x2069), (0xA800, 0xA82F), (0xA840, 0xA97F), (0xA980, 0xAADF), (0xAAE0, 0xAAFF),
