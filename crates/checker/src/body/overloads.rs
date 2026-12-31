@@ -196,7 +196,9 @@ impl<'db> Body<'db> {
             .map(|&(overload, _)| format!("`{}`", self.header(file, overload)))
             .collect();
         let message = format!("this call of `{callee}` fits more than one overload");
-        let hint = format!("the overloads are {}", shown.join(", "));
+        let hint = self
+            .unit_choice_note(&parameters, &given, arguments)
+            .unwrap_or_else(|| format!("the overloads are {}", shown.join(", ")));
         Err(self
             .lowerer
             .error(node, &message, "ambiguous call", Some(&hint)))

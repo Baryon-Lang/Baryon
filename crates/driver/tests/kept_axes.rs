@@ -111,7 +111,8 @@ error: expected `Array[f64, 1]`, found `Array[f64, 2]`
  --> main.byn:8:24
   |
 8 |     h: Array[f64, 1] = a.max(axis=1, keepdims=True)
-  |                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ the annotation says `Array[f64, 1]`"
+  |                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ the annotation says `Array[f64, 1]`
+  = note: the array has 2 axes, and 1 is needed: `a.max(axis=1, keepdims=True).flatten()` holds all its elements in a row"
     );
 }
 
@@ -209,6 +210,7 @@ error: expected `Array[f64, 2]`, found `Array[f64, 1]`
  --> main.byn:8:24
   |
 8 |     h: Array[f64, 2] = a.sum(axis=(0, 1))
-  |                        ^^^^^^^^^^^^^^^^^^ the annotation says `Array[f64, 2]`"
+  |                        ^^^^^^^^^^^^^^^^^^ the annotation says `Array[f64, 2]`
+  = note: the array has 1 axis, and 2 are needed: `a.sum(axis=(0, 1)).reshape((1, -1))` is one row, and `a.sum(axis=(0, 1)).reshape((-1, 1))` one column"
     );
 }

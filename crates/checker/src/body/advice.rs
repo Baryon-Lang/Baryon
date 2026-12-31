@@ -155,7 +155,40 @@ impl<'db> Body<'db> {
                     self.show(*element)
                 ))
             }
+            (TypeKind::Array { rank, .. }, &TypeKind::Array { rank: given, .. })
+                if *rank != given =>
+            {
+                Some(self.axis_count_note(node, *rank, given))
+            }
             _ => self.library_conversion_note(&value, wanted, found),
+        }
+    }
+
+    /// The note for the value `node`, an array of `given` axes where one of `wanted` is needed:
+    /// how one row or one column is made of an array of one axis, and how one part is taken from
+    /// an array of one axis more. `NumPy`'s functions often take either.
+    fn axis_count_note(&self, node: NodeId, wanted: u32, given: u32) -> String {
+        let axes = |count: u32| match count {
+            1 => "1 axis".to_owned(),
+            _ => format!("{count} axes"),
+        };
+        let counted = format!(
+            "the array has {}, and {} needed",
+            axes(given),
+            match wanted {
+                1 => "1 is".to_owned(),
+                _ => format!("{wanted} are"),
+            }
+        );
+        let value = self.quoted_value(node);
+        match (wanted, given) {
+            (2, 1) => format!(
+                "{counted}: `{value}.reshape((1, -1))` is one row, and `{value}.reshape((-1, 1))` \
+                 one column"
+            ),
+            (1, _) => format!("{counted}: `{value}.flatten()` holds all its elements in a row"),
+            _ if given == wanted + 1 => format!("{counted}: `{value}[0]` is its first part"),
+            _ => counted,
         }
     }
 

@@ -357,8 +357,18 @@ impl<'db> Body<'db> {
         }
         let name = near.first().map_or("", |parameter| &parameter.name);
         // `arange(0, n, 0.5)` is not meant for whole numbers: no advice to drop its fraction.
+        // An image of whole numbers is meant for the overload that takes an image, not for the one
+        // that takes a row of it.
+        let axes = |ty: Type<'db>| match ty.kind(self.db) {
+            TypeKind::Array { rank, .. } => Some(*rank),
+            _ => None,
+        };
+        let same_axes = near
+            .iter()
+            .any(|parameter| axes(parameter.ty) == axes(found));
         let advice = near
             .iter()
+            .filter(|parameter| !same_axes || axes(parameter.ty) == axes(found))
             .filter(|parameter| !self.loses_fraction(parameter.ty, found))
             .find_map(|parameter| self.conversion_note(node, parameter.ty, found))
             .or_else(|| {
