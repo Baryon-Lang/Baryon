@@ -502,6 +502,9 @@ each may carry new features as well as fixes.
   kept their dither ([#3714](https://github.com/Baryon-Lang/Baryon/issues/3714), roadmap 1.9.2271).
 
 ### Speed
+- The first `baryon run` of a program shows its output some milliseconds sooner: the program starts
+  at once, and is kept for the next run meanwhile
+  ([`baryon run`](docs/reference/commands.md), roadmap 2.57).
 - **Programs with loops over arrays build faster**: a table that is grouped and joined in 1.9 s as a
   release build, from 2.2, a fit with `scipy.linalg` in 1.7, from 2.05, and nine image filters in
   7.1, from 7.6. Programs run as fast as before, except that a loop over the samples of pixels in a
