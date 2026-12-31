@@ -783,7 +783,8 @@ each may carry new features as well as fixes.
 - **`LinearLSQFitter` with 1,000 points or more takes two fifths of the time on one core and a sixth
   on four**: a `Polynomial1D(5)` fitted to 200,000 points takes 6.9 ms on one core and 2.7 on four
   where it took 20 and 19 (AstroPy 17), and a `Polynomial2D(3)` to an image of 512 by 512 30 and 10
-  from 75 and 71 (AstroPy 69). The last digits change; the errors are as small as they were
+  from 75 and 71 (AstroPy 69). The last digits change; the errors are as small as they were. A model
+  of your own is still given all of its points in one call, and its fits take the time they took
   ([Cost](docs/reference/astrobaryon-fitting.md#cost), roadmap 4.2.14.22).
 - **Photutils' `SegmentationImage` is made in half the time or less**, and with it each of its edits
   measures its sources sooner: 2048 by 2048 pixels with 1200 sources take 5 ms on four cores where
@@ -812,10 +813,11 @@ each may carry new features as well as fixes.
   `ccdproc.ccdmask` of a 2048 by 2048 frame takes 0.35 s on four cores where it took 8.3, and
   `cosmicray_median` with a box of 11 takes 0.19 s where it took 2.0
   ([Cost](docs/reference/ndimage.md#cost), roadmap 3.22.14).
-- **Kernels are sampled faster, on every core**, with the same bits:
+- **Kernels of the library's models are sampled faster, on every core**, with the same bits:
   `Gaussian2DKernel(20.0, mode="oversample")` takes 10 ms on one core and 2.6 on four where it took
   37, a tilted one 17 and 5 where it took 125, and `discretize_model` and `Model2DKernel` of many
-  samples a third of the time or less on four cores
+  samples a third of the time or less on four cores. A model of your own is still given all of its
+  points in one call
   ([Cost](docs/reference/astrobaryon-convolution.md#cost), roadmap 4.2.9.14).
 - **CCD images are made and divided faster.** `CCDData(image, unit="adu")` takes 2.4 µs more than
   its copies where it took 50, as do other small jobs that read a unit from text, and dividing a
@@ -828,12 +830,13 @@ each may carry new features as well as fixes.
   `make_rgb` 0.03 where it took 0.14, and an `ImageNormalize` from the smallest to the largest value
   0.012 where it took 0.041 ([Cost](docs/reference/astrobaryon-visualization.md#cost), roadmap
   4.2.10.10).
-- **Bootstraps and jackknives work their statistics out on every core**, with the same digits:
-  `jackknife_stats` of `astrobaryon.stats` takes 19 ms for 10,000 values on four cores where it took
-  300, and `bootstrap` of `stats` 0.11 s for a median of as many where it took 0.28
-  ([Speed](docs/reference/statistical-resampling.md#speed), roadmap 4.2.9.13).
+- **`jackknife_stats` of `astrobaryon.stats` no longer writes all of its samples first**: the mean of
+  10,000 values takes 15 ms on one core where it took 300, with the same digits
+  ([What it holds](docs/reference/astrobaryon-stats-tests.md#what-it-holds), roadmap
+  4.2.9.13).
 - **`photutils.centroids.centroid_sources` uses every core**, with the same centroids: a thousand
-  stars fitted by `centroid_2dg` take 0.12 s on four cores where they took 0.37
+  stars fitted by `centroid_2dg` take 0.12 s on four cores where they took 0.37. A `centroid_func`
+  of your own is still called for one source after the other
   ([Cost](docs/reference/photutils-centroids.md#cost), roadmap 4.7.88).
 - **Lomb-Scargle periodograms use every core**, with the same bits: the methods `"slow"`,
   `"cython"`, `"scipy"` and `"chi2"` of `LombScargle`, `"flexible"` of `LombScargleMultiband` and the
@@ -1146,14 +1149,6 @@ each may carry new features as well as fixes.
   took 0.69, and making a `WCS` from a header takes a fifth of the time.
 
 ### What may need a change in your program
-- `Model2DKernel` and `discretize_model` give a model of your own the points of one row of pixels at
-  a time, several rows at once, where it was given all of them together: its value at a point must
-  depend on that point alone, and what it prints comes in any order (roadmap 4.2.9.14).
-- A statistic given to `bootstrap` or `jackknife_stats`, and the `bootfunc` of `astrobaryon.stats`'s
-  `bootstrap`, run for several samples at a time once there are 8,192 values in all, so what the
-  function prints comes in any order (roadmap 4.2.9.13).
-- `centroid_sources` calls a `centroid_func` of your own for several sources at a time, so what the
-  function prints comes in any order (roadmap 4.7.88).
 
 - `eigh` and `eigvalsh` of a matrix of more than 96 rows no longer give eigenvalues that are equal
   bit for bit, only to within rounding, which is what the reference promises: compare the two with a
