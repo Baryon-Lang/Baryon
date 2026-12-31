@@ -124,6 +124,9 @@ impl Body<'_> {
         {
             self.return_borrowed(value, expected);
         } else if let Some(value) = self.tree.child(statement, Role::Value) {
+            if self.undeclared_empty(value) {
+                return self.leave_function(statement);
+            }
             let found = self.expression(value, Some(expected));
             self.consume(value, found);
             if self.tree.child(self.function, Role::Returns).is_none()
@@ -166,6 +169,31 @@ impl Body<'_> {
             }
         }
         self.leave_function(statement);
+    }
+
+    /// Reports `return []` and `return {}` in a function that declares no return type, which is
+    /// what would say the types of the items, and returns whether it did.
+    fn undeclared_empty(&mut self, value: NodeId) -> bool {
+        if self.tree.child(self.function, Role::Returns).is_some()
+            || self.tree.children(value).next().is_some()
+        {
+            return false;
+        }
+        let (what, example) = match self.tree.kind(value) {
+            SyntaxKind::List => ("list", "list[str]"),
+            SyntaxKind::Dictionary => ("dict", "dict[str, int]"),
+            _ => return false,
+        };
+        let message =
+            format!("this function has no return type, so it cannot return an empty {what}");
+        let note = format!("declare what it returns, for example `-> {example}`");
+        self.lowerer.error(
+            value,
+            &message,
+            "the types of its items are unknown",
+            Some(&note),
+        );
+        true
     }
 
     /// Checks that a condition is a `bool`. A missing condition, after a syntax error, is

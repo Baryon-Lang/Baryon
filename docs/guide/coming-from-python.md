@@ -781,7 +781,10 @@ it is here:
 | `doctest`, `unittest` | functions marked `@test`, run by [`baryon test`](../reference/tests.md) |
 | `csv`, `xml` | [`csv`](../reference/csv-files.md#rows-as-text-the-csv-module) row by row, [`DataFrame.read_csv`](../reference/csv-files.md) for a whole table, [XML](../reference/xml.md) |
 | `json` | [JSON](../reference/json.md): `json.loads(text)` gives a value to read as in Python, `float(data["mag"])`, or a struct of your own |
-| `urllib.parse` | [`quote`, `urlencode` and `parse_qs`](../reference/python-modules.md#urllibparse) |
+| `urllib.parse` | [`quote`, `urlencode` and `parse_qs`](../reference/python-modules.md#urllibparse), with a name of its own: `import urllib.parse as parse`, or `from urllib.parse import quote`. `import xml.etree.ElementTree as ET` is the same |
+| `pickle` | [JSON](../reference/json.md): `json.dump` keeps a value in a file, a struct that names `json.Record` too |
+| `decimal` | whole cents in an `int`, written as `f"{cents / 100:.2f}"` |
+| `tkinter` | [`gui`](../reference/gui.md) |
 | `urllib.request`, `smtplib`, `sqlite3`, `logging`, `threading` | not here yet; a loop over many cores is [`prange`](../reference/parallel-loops.md) |
 
 ## 9. The ten errors you will meet first
@@ -932,6 +935,13 @@ checked 1 file(s): 10 error(s)
 | `+=` gives `f64`, but the target has type `i64` | `total = 0` is a whole number and stays one. `i64` and `f64` are the full names of `int` and `float` |
 | list items must share one type | Things that belong together, such as a name and a brightness, make a class |
 | iterations of this parallel loop all write `squares` | Two cores would append at the same moment. Give each pass its own element of an array |
+
+Two more come with the first program that cleans up words or keeps things in a file:
+
+| You write | What to write |
+| --- | --- |
+| `for word in words:` and in it `word = word.strip()` | a name of its own, `clean = word.strip()`: the loop lends `word`, and does not give it away |
+| `return []` or `return {}` in a function that declares nothing | the return type after the parameters, `-> list[str]` or `-> dict[str, int]` |
 
 With each corrected, the program runs. `Star` replaces the mixed list, and `f64(...)` makes the
 whole numbers fit an array of floats:

@@ -92,12 +92,48 @@ pub(crate) fn module_note(path: &str) -> Option<String> {
         "multiprocessing" | "threading" | "concurrent" => {
             "`for i in prange(n):` runs a loop on every core (reference, \"Parallel and vector loops\")"
         }
+        "decimal" => {
+            "count money in whole cents, an `int`, and write it as `f\"{cents / 100:.2f}\"`"
+        }
+        "html" | "bs4" => {
+            "`re.findall` finds the parts of a page: \
+             `re.findall(r'href=\"([^\"]*)\"', page)` gives its links, after `import re`"
+        }
+        "pickle" => {
+            "`json.dump` keeps a value in a file and `json.load` reads it back, a class that names \
+             `json.Record` too (reference, \"JSON\")"
+        }
+        "timeit" => {
+            "`time.perf_counter()` before and after gives the time between, after `import time`"
+        }
+        "tkinter" => "`gui` puts buttons, text fields and pictures in a window: `import gui`",
         "pytest" | "unittest" => {
             "a test is a function marked `@test`, with no import, and `baryon test` runs them all"
         }
         _ => return None,
     };
     Some(note.to_owned())
+}
+
+/// The note for `import written` when `path`, the name it would bind, only holds standard modules
+/// and is none itself, as `urllib` is for `import urllib.parse`: the module needs a name.
+///
+/// Cost: one pass over the standard modules, and only when an import has already failed.
+pub(crate) fn package_note(path: &str, written: &str) -> Option<String> {
+    let inside = |module: &str| {
+        module
+            .strip_prefix(path)
+            .is_some_and(|rest| rest.starts_with('.'))
+    };
+    let module = STANDARD_MODULES
+        .iter()
+        .find(|module| **module == written && inside(module))
+        .or_else(|| STANDARD_MODULES.iter().find(|module| inside(module)))?;
+    let name = module.rsplit('.').next().unwrap_or(module);
+    Some(format!(
+        "`{path}` only holds other modules, so give the module a name of its own: \
+         `import {module} as {name}`"
+    ))
 }
 
 /// The note for a module `AstroPy` has at `astropy.<rest>`.
@@ -198,6 +234,7 @@ pub(crate) fn built_in_note(name: &str) -> Option<String> {
              \"__main__\": main()` is accepted as a file's last lines, in only that shape. Put \
              other code in `main`, which ends with `sys.exit(status)` to give a status"
         }
+        "Value" => "what `json.loads` gives is a `json.Value`, after `import json`",
         "exit" | "quit" => "write `sys.exit()`, after `import sys`",
         _ => return None,
     };
@@ -213,7 +250,7 @@ mod tests {
     #[test]
     fn the_modules_the_notes_name_exist() {
         let named = [
-            "stats", "byplot", "h5by", "time", "fits", "os", "sys", "math",
+            "stats", "byplot", "h5by", "time", "fits", "os", "sys", "math", "re", "json", "gui",
         ];
         for module in SCIENTIFIC.iter().chain(&named) {
             assert!(STANDARD_MODULES.contains(module), "no module `{module}`");

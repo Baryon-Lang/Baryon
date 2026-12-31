@@ -50,6 +50,12 @@ impl<'db> Body<'db> {
         })
     }
 
+    /// Whether a list of `item` may hold texts: `item` is `str`, or a type parameter the call has
+    /// not settled.
+    fn takes_texts(&self, item: Type<'db>) -> bool {
+        matches!(item.kind(self.db), TypeKind::Str) || super::relations::is_open(self.db, item)
+    }
+
     /// How the value `node`, of type `found`, is written as an `expected`, or `None` when no
     /// one conversion does it.
     pub(super) fn conversion_note(
@@ -106,7 +112,7 @@ impl<'db> Body<'db> {
             {
                 Some(self.filling_note(node, *item))
             }
-            (TypeKind::List(item), TypeKind::Str) if *item == found => Some(format!(
+            (TypeKind::List(item), TypeKind::Str) if self.takes_texts(*item) => Some(format!(
                 "`list({value})` is the list of its characters, and `[{value}]` a list of one text"
             )),
             (TypeKind::TextArray, TypeKind::OptionalArray(item))

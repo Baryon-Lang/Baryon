@@ -201,6 +201,14 @@ impl<'db> Body<'db> {
             Some(TypeKind::Primitive(Primitive::Bool)) => "bool",
             Some(TypeKind::Primitive(Primitive::Integer(_))) => "int",
             None | Some(TypeKind::Primitive(Primitive::Float(_))) => "float",
+            Some(TypeKind::List(_) | TypeKind::Dict { .. } | TypeKind::Struct(_)) => {
+                let wanted = wanted.map(|wanted| self.show(wanted)).unwrap_or_default();
+                return Some(format!(
+                    "a `json.Value` holds whatever the text held; `json.loads(text, {wanted})` and \
+                     `json.load(file, {wanted})` read that type, where a class of yours names \
+                     `json.Record`"
+                ));
+            }
             _ => return None,
         };
         Some(format!(

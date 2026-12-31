@@ -384,6 +384,8 @@ impl<'db> Body<'db> {
                 let part = if node == root { "element" } else { "value" };
                 let copy = self.line_with(node, &format!("{moved}.copy()"));
                 format!("to keep the {part}, keep a copy: `{copy}`")
+            } else if node == root && self.tree.node(node).role() == Role::Target {
+                self.renamed_note(node, collection)
             } else if self.place_root(collection).is_none() {
                 format!("work on a copy: `{name}.copy()`")
             } else {
@@ -483,7 +485,7 @@ impl<'db> Body<'db> {
 
     /// Whether the expression `node` was typed as a list or an array, whose elements a loop can
     /// also reach by index; a `dict` has keys instead.
-    fn has_indices(&self, node: NodeId) -> bool {
+    pub(super) fn has_indices(&self, node: NodeId) -> bool {
         matches!(
             self.typed.expression(node).map(|ty| ty.kind(self.db)),
             Some(TypeKind::List(_) | TypeKind::Array { .. } | TypeKind::Fixed { .. })

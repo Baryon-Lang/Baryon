@@ -1,7 +1,7 @@
 //! Resolving imports: finding the module, package or definition an import names.
 
 use crate::items::{Binding, Import, ImportTarget, ModuleItems, module_items};
-use crate::python_names::module_note;
+use crate::python_names::{module_note, package_note};
 use crate::yielding::standard;
 use database::{Db, Definition, File, ModuleName, Modules};
 use diagnostics::{Diagnostic, nearest};
@@ -81,8 +81,8 @@ impl<'a> Importer<'a> {
     fn resolve_target(&self, target: &ImportTarget, depth: usize) -> Result<Definition, Failure> {
         match target {
             ImportTarget::Module { path, written } => {
-                self.module(written, At::Module)?;
-                self.module(path, At::Module)
+                self.module(written, written, At::Module)?;
+                self.module(path, written, At::Module)
             }
             ImportTarget::Member { module, member, .. } => self.member(module, member, depth),
             ImportTarget::Relative => Err(Failure {
@@ -99,7 +99,9 @@ impl<'a> Importer<'a> {
     }
 
     /// The module or package `path` names, a standard library module or one of the program's.
-    fn module(&self, path: &str, at: At) -> Result<Definition, Failure> {
+    /// `written` is the whole path in the program, `urllib.parse` where `path` is the `urllib` that
+    /// `import urllib.parse` binds.
+    fn module(&self, path: &str, written: &str, at: At) -> Result<Definition, Failure> {
         if let Some(module) = self.standard(path).filter(|module| module.contains('.')) {
             return Ok(Definition::Standard {
                 module,
@@ -115,11 +117,12 @@ impl<'a> Importer<'a> {
                     member: None,
                 })
             } else {
-                Err(Failure::new(
-                    format!("the standard library module `{module}` has no submodules"),
-                    "no such module",
+                Err(Failure {
+                    message: format!("the standard library module `{module}` has no submodules"),
+                    label: "no such module",
+                    note: module_note(path),
                     at,
-                ))
+                })
             };
         }
         ModuleName::from_dotted(path)
@@ -128,7 +131,7 @@ impl<'a> Importer<'a> {
             .ok_or_else(|| Failure {
                 message: format!("no module named `{path}`"),
                 label: "no such module",
-                note: module_note(path),
+                note: package_note(path, written).or_else(|| module_note(path)),
                 at,
             })
     }
@@ -170,7 +173,7 @@ impl<'a> Importer<'a> {
                 member: None,
             });
         }
-        let Definition::Module(name) = self.module(module, At::Module)? else {
+        let Definition::Module(name) = self.module(module, module, At::Module)? else {
             return Err(Failure::new(
                 format!("the standard library module `{module}` has no submodules"),
                 "no such module",

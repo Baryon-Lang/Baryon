@@ -809,6 +809,13 @@ each may carry new features as well as fixes.
   ([#3713](https://github.com/Baryon-Lang/Baryon/issues/3713), roadmap 1.9.2270).
 - A compressed FITS image whose `ZQUANTIZ` card holds no text raises an `OSError`, where its pixels
   kept their dither ([#3714](https://github.com/Baryon-Lang/Baryon/issues/3714), roadmap 1.9.2271).
+- A function that declares no return type and ends in `return {}` gets an error that asks for the
+  type, where the build stopped with "values of type `unknown`"
+  ([#3899](https://github.com/Baryon-Lang/Baryon/issues/3899), roadmap 1.7.175).
+- Notes that show what works: for `word = word.strip()` on a loop's variable, `return []`,
+  `super().__init__()`, `import urllib.parse`, a `json.Value` where a list is asked for,
+  `rng.choice("abc")`, and an import of `decimal`, `html.parser`, `pickle`, `timeit` or `tkinter`
+  (roadmap 1.7.175).
 
 ### Speed
 - The first `baryon run` of a program shows its output some milliseconds sooner: the program starts

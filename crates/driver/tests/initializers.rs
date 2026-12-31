@@ -169,7 +169,7 @@ def main():
    |
 12 |     grid.__init__(8)
    |     ^^^^^^^^^^^^^ called here
-   = note: call the class instead: `CubicSpline(x, y)` (decision 0068)
+   = note: call the class instead, which gives a new value: `Grid(...)` (decision 0068)
 
 error: `Grid` takes 2 arguments, found 3
   --> main.byn:13:13

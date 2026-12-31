@@ -42,6 +42,28 @@ impl<'db> Body<'db> {
         }
     }
 
+    /// What to write for `word = word.strip()` where `word`, the target `node`, borrows an element
+    /// of `collection`: the new value takes a name of its own. A copy would be no help, since the
+    /// name itself is the loop's.
+    pub(super) fn renamed_note(&self, node: NodeId, collection: NodeId) -> String {
+        let name = format!("new_{}", self.tree.text(node, self.text));
+        let line = self.line_with(node, &name);
+        let example = if line.starts_with(&format!("{name} = ")) {
+            line
+        } else {
+            format!("{name} = ...")
+        };
+        let advice = format!("give the new value a name of its own: `{example}`");
+        if self.place_root(collection).is_none() || !self.has_indices(collection) {
+            return advice;
+        }
+        let collection = self.tree.text(collection, self.text);
+        format!(
+            "{advice}; to change the element, loop over the indices, \
+             `for i in range(len({collection})):`, and assign to `{collection}[i]`"
+        )
+    }
+
     /// The type of the parameter named at `binding`, as the program wrote it, `list[int]`, or
     /// `...` where the header has none, as `self` has not.
     pub(super) fn declared_type(&self, binding: NodeId) -> &str {

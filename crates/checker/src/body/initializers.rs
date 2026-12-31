@@ -326,11 +326,30 @@ impl<'db> Body<'db> {
         arguments: &Arguments,
     ) -> Type<'db> {
         self.untyped(arguments);
+        let note = self.initializer_note(function);
         self.lowerer.error(
             function,
             "`__init__` runs when the class is called, never by name",
             "called here",
-            Some("call the class instead: `CubicSpline(x, y)` (decision 0068)"),
+            Some(&note),
         )
+    }
+
+    /// What to write for the call of `function`, `grid.__init__`: a call of the class, by its name
+    /// when `grid` is a variable, and for Python's `super().__init__` a field, since a class
+    /// inherits from no other (decision 0015).
+    fn initializer_note(&mut self, function: NodeId) -> String {
+        let value = self.tree.child(function, Role::Value);
+        if value.is_some_and(|value| self.tree.text(value, self.text).starts_with("super(")) {
+            return "set the fields here, or keep a value of the other class in a field, \
+                    `account: Embed[Account]`, which lends its fields and methods"
+                .to_owned();
+        }
+        let class = value
+            .filter(|&value| matches!(self.lowerer.definition(value), Some(Definition::Local(_))))
+            .map(|value| self.expression(value, None))
+            .filter(|ty| matches!(ty.kind(self.db), TypeKind::Struct(_)))
+            .map_or_else(|| "Star".to_owned(), |ty| self.show(ty));
+        format!("call the class instead, which gives a new value: `{class}(...)` (decision 0068)")
     }
 }

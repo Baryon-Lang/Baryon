@@ -487,7 +487,8 @@ fn named_type(name: &str) -> &'static str {
     match name.rsplit('_').next().unwrap_or(name) {
         "path" | "file" | "filename" | "folder" | "directory" | "name" | "text" | "line"
         | "word" | "message" | "title" | "label" | "url" | "pattern" | "prefix" | "suffix"
-        | "command" | "prompt" | "key" | "owner" => "str",
+        | "command" | "prompt" | "key" | "owner" | "tag" | "letter" | "sentence" | "city"
+        | "email" | "password" => "str",
         "n" | "i" | "j" | "k" | "count" | "index" | "size" | "limit" => "int",
         "names" | "words" | "lines" | "paths" | "files" => "list[str]",
         "values" | "numbers" | "data" | "items" => "list[f64]",
