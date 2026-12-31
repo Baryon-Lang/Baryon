@@ -28,6 +28,7 @@ Baryon. Read the first seven in order; after them, take the ones for the work yo
 | [NumPy's and pandas's beginner guides, line by line](beginner-guides.md) | Each line of "the absolute basics for beginners" and "10 minutes to pandas", with what you type here and what differs |
 | [pandas's getting started tutorials, line by line](pandas-tutorials.md) | The ten tutorials with the Titanic and air-quality tables, the same way |
 | [Data, files and plots](data-files-and-plots.md) | `DataFrame`, files and paths, text tables and `.npy`, NetCDF, HDF5 and FITS, compression, and plots with `byplot` |
+| [Tables and files](tables-and-files.md) | A table from a file and back, in six programs: sales by month, an export with other commas, no headings, a folder of logs, dates in Parquet, FITS and HDF5 |
 | [A worked analysis with DataFrame](dataframes.md) | One pandas analysis written again in Baryon, from a CSV file with missing values to a CSV file, and how fast `DataFrame` runs beside pandas and Polars |
 | [SciPy's user guide, line by line](scipy-guide.md) | Each line of SciPy's user guide, from integration to image processing, with what you type here and what differs |
 | [Special functions](special-functions.md) | `scipy.special`'s functions: probability, elliptic integrals, Bessel functions and Gauss quadrature; moving from SciPy; speed against SciPy |
