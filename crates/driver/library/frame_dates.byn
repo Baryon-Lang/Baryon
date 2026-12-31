@@ -18,6 +18,7 @@ from datetime import datetime, timedelta
 from datetime_calendar import SECOND, Fields, clock_seconds
 from datetime_writing import iso_date, offset_text
 from frame_csv import csv_refused
+from frame_csv_dates import csv_moment
 from frame_csv_parts import csv_cell, csv_column, csv_rows
 from frame_csv_write import Cells, csv_part
 from frame_joins import wrapped
@@ -306,12 +307,6 @@ def csv_span_cells(column: Array[timedelta, 1]) -> list[str]:
     return _span_texts(column, list(range(len(column))))
 
 
-def _read(data: Array[u8, 1], start: int, end: int) -> Raises[datetime, ValueError]:
-    """The cell from `start` to `end` as a moment, in any form of ISO 8601 that Python reads. A
-    `ValueError`, whose message nobody sees, when it is not one."""
-    return datetime.fromisoformat(data[start:end].decode().strip())
-
-
 def csv_moments(
     data: Array[u8, 1], bounds: Array[i64, 2], column: int, columns: int, optional: bool, name: str
 ) -> Raises[Array[datetime, 1], OSError | ValueError]:
@@ -326,7 +321,7 @@ def csv_moments(
     for row in prange(rows):
         start, end = csv_cell(bounds, cells, row)
         try:
-            result[row] = _read(data, start, end)
+            result[row] = csv_moment(data, start, end)
         except ValueError:
             failed += 1
     if failed == 0:
@@ -334,7 +329,7 @@ def csv_moments(
     for row in range(rows):
         start, end = csv_cell(bounds, cells, row)
         try:
-            result[row] = _read(data, start, end)
+            result[row] = csv_moment(data, start, end)
         except ValueError:
             raise ValueError(csv_refused(data, start, end, name, row, "datetime"))
     return result

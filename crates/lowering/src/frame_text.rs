@@ -474,8 +474,8 @@ impl<'db> Builder<'db> {
     /// the Parquet reader and writer, `<std>/frame_parquet.byn`, `<std>/frame_parquet_ahead.byn`,
     /// `<std>/frame_parquet_put.byn` and `<std>/frame_parquet_write.byn`,
     /// `<std>/sort_keys.byn`, `<std>/text_columns.byn`,
-    /// `<std>/text_repeats.byn`, `<std>/arrays.byn` and, last, `<std>/frame_dates.byn`. In
-    /// `<std>/arrays.byn` `argmax`, `argmin`, `cumsum`, `cumprod` and
+    /// `<std>/text_repeats.byn`, `<std>/arrays.byn` and, last, `<std>/frame_csv_dates.byn` and
+    /// `<std>/frame_dates.byn`. In `<std>/arrays.byn` `argmax`, `argmin`, `cumsum`, `cumprod` and
     /// `nonzero` are the array methods of those names, and `put_where` and `put_at` write an
     /// array to chosen elements. `None` when no file defines `name`. Costs one pass over the
     /// top-level statements of each file looked in.
@@ -541,6 +541,7 @@ impl<'db> Builder<'db> {
             "frame_whole",
             "frame_windows",
             "arrays",
+            "frame_csv_dates",
             "frame_dates",
         ]
         .into_iter()

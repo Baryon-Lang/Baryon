@@ -319,10 +319,13 @@ alone, when the file cannot be made or written.
 ## Cost
 
 A large file is not held in memory but read in pieces, once, on every core. The cells of a column of
-text, `str` or `str | None`, and of a column of numbers without `None`, `u64` aside, become the
-column's values as they are found, for all such columns at once. The cells of any other column, such
-as dates, `bool` and numbers that may be `None`, are kept as text until the whole file is read, with
-16 bytes more for each cell. A file is read in pieces when it has
+text, `str` or `str | None`, of a column of numbers without `None`, `u64` aside, and of a column of
+dates become the column's values as they are found, for all such columns at once. The dates must be
+written `2026-12-24`, `2026-12-24 05:06:07` or `2026-12-24T05:06:07`, with a part of a second or
+not. A file whose first row has one in another form, such as one with a distance from UTC, has them
+read with the cells of the other columns. Those, such as `bool` and numbers that may be `None`, are
+kept as text until the whole file is read, with 16 bytes more for each cell. A file is read in
+pieces when it has
 
 - 4 MiB or more, and its named columns are all of the first kind;
 - 32 MiB or more, and at least one named column is of the first kind.
@@ -340,13 +343,13 @@ What the cells hold decides which of the two is faster. In seconds, on 4 cores a
 
 | File | `read_csv` | pandas |
 | --- | --- | --- |
-| 10 million rows of an `i64` and two `f64` of up to 17 digits, 424 MB | 0.24, 0.79 | 0.21, 0.76 |
-| 10 million rows of numbers of a few digits | 0.17, 0.59 | 0.24, 0.78 |
+| 10 million rows of an `i64` and two `f64` of up to 17 digits, 424 MB | 0.22, 0.79 | 0.21, 0.76 |
+| 10 million rows of numbers of a few digits | 0.17, 0.53 | 0.24, 0.77 |
 | a million orders of eight columns, three of them of `str`, 50 MB | 0.05, 0.16 | 0.05, 0.16 |
-| 2.5 million rows, two of the four columns of `str` | 0.08, 0.30 | 0.07, 0.20 |
-| 2.5 million rows with quotes around the cells | 0.06, 0.19 | 0.09, 0.29 |
+| 2.5 million rows, two of the four columns of `str` | 0.07, 0.23 | 0.07, 0.20 |
+| 2.5 million rows with quotes around the cells | 0.05, 0.19 | 0.09, 0.29 |
 | 2.5 million rows of numbers with empty cells, read as `nan` | 0.05, 0.15 | 0.06, 0.24 |
-| 2.5 million rows with a column of dates | 0.19, 0.42 | 0.18, 0.19 |
+| 2.5 million rows with a column of dates | 0.08, 0.16 | 0.18, 0.18 |
 
 Smaller files are held in memory until their columns are built, and so is a large one read with
 `nrows=`, `na_values=`, `comment=`, `thousands=` or `decimal=`, one whose named columns are all of

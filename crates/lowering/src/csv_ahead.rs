@@ -13,6 +13,7 @@
 //! program runs, so both are built.
 
 use crate::builder::Builder;
+use crate::dates::Dated;
 use crate::frames::erase;
 use mir::{Local, Operand, Place, Projection, Rvalue};
 use syntax::NodeId;
@@ -61,6 +62,9 @@ impl<'db> Builder<'db> {
                 return Some(('s', ""));
             }
             TypeKind::Primitive(primitive) => primitive,
+            _ if self.dated(column.element) == Some(Dated::Moment) => {
+                return Some(('t', "csv_moment_block"));
+            }
             _ => return None,
         };
         Some(match primitive {
@@ -110,8 +114,17 @@ impl<'db> Builder<'db> {
             _ => self.array_of(column.element),
         };
         let position = at.0.clone();
+        let ready = if fill == "csv_moment_block" {
+            // Dates in a rare form are read later, in a file whose other columns are read ahead.
+            let wholes = Place::from(ahead.cells).project(Projection::Field(WHOLES));
+            let boolean = self.boolean_type();
+            let given = vec![wholes, position.clone()];
+            self.frame_call("csv_was_dated", Vec::new(), given, boolean, node)?
+        } else {
+            ahead.ready
+        };
         self.either(
-            Operand::Copy(Place::from(ahead.ready)),
+            Operand::Copy(Place::from(ready)),
             returns,
             node,
             |builder| {

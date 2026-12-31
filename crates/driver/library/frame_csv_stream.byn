@@ -24,8 +24,9 @@ megabyte: `csv_cells` then reads the file its own way, and raises the error if t
 
 import os
 
-from frame_csv_ahead import CsvAhead, csv_behind, csv_in_range, csv_kinds
-from frame_csv_parts import CSV_BADLY, CSV_FULL, csv_counted, csv_filled, csv_start
+from frame_csv_ahead import CsvAhead, csv_in_range, csv_kinds
+from frame_csv_days import csv_behind
+from frame_csv_parts import CSV_BADLY, CSV_FULL, csv_counted, csv_filled, csv_letters, csv_start
 from frame_csv_pieces import CSV_FOUND, csv_ahead_for, csv_packed, csv_piece, csv_table
 from frame_csv_records import csv_position, csv_record, csv_skip_blank, csv_skip_lines
 
@@ -96,15 +97,20 @@ def csv_stream(
     read the file, for whatever reason."""
     try:
         size = os.path.getsize(path)
-        if size < (_LEAST_KEPT if "-" in ahead else _LEAST):
+        if size < _least(ahead):
             return None
         return _numbers(path, size, names, split, skip, ahead)
     except OSError:
         return None
 
 
+def _least(ahead: str) -> int:
+    """The fewest bytes of a file read in pieces whose wanted columns have the letters `ahead`."""
+    return _LEAST_KEPT if "-" in ahead else _LEAST
+
+
 def _numbers(
-    path: str, size: int, names: list[str], split: u8, skip: int, ahead: str
+    path: str, size: int, names: list[str], split: u8, skip: int, asked: str
 ) -> Raises[
     tuple[
         Array[u8, 1], Array[i64, 2], list[Array[i64, 1]], list[Array[f64, 1]], list[Array[u8, 1]]
@@ -127,8 +133,9 @@ def _numbers(
     if min(positions) < 0 or body >= len(head) or not _is_text(head, body):
         return None
     width = len(header) // 2
+    ahead = csv_letters(head, body, split, width, positions, asked)
     kinds = csv_kinds(ahead, positions, width, split)
-    if len(kinds) == 0:
+    if len(kinds) == 0 or size < _least(ahead):
         return None
     room = _room(path, size, body)
     parts = (size - body - 1) // _PART + 1
@@ -344,7 +351,7 @@ def _in_order(
                 wholes[ahead.cells[column] + 2 * row] = start
                 wholes[ahead.cells[column] + 2 * row + 1] = end
                 continue
-            read, whole, real = csv_behind(data, start, end, kind == 1, ahead)
+            read, whole, real = csv_behind(data, start, end, kind, ahead)
             if not read:
                 return CSV_BADLY
             if kind == 1:

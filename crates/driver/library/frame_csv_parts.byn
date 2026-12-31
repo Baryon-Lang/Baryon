@@ -29,8 +29,9 @@ gives up when one does not fit; the caller then reads the rows one after another
 the same, whatever the number of cores.
 """
 
-from frame_csv_ahead import CSV_AHEAD_BYTES, CsvAhead, csv_ahead, csv_behind, csv_in_range
-from frame_csv_ahead import csv_eight, csv_until
+from frame_csv_ahead import CSV_AHEAD_BYTES, CSV_DAYS, CsvAhead, csv_ahead, csv_eight, csv_in_range
+from frame_csv_ahead import csv_kinds, csv_until
+from frame_csv_days import csv_behind, csv_day
 from frame_csv_pieces import csv_ahead_for, csv_packed, csv_piece, csv_table
 from frame_csv_records import csv_skip_blank
 from math import nan
@@ -240,7 +241,13 @@ def _record(
         end = -1
         kind = ahead.kinds[seen] if seen < len(ahead.kinds) else 0
         if kind != 0 and at + CSV_AHEAD_BYTES <= count:
-            length, whole, real = csv_ahead(data, at, kind == 1, ahead)
+            length = 0
+            whole = 0
+            real = 0.0
+            if kind == CSV_DAYS:
+                length, whole = csv_day(data, at)
+            else:
+                length, whole, real = csv_ahead(data, at, kind == 1, ahead)
             byte = data[at + length]
             if length > 0 and (byte == split or byte == u8(10) or byte == u8(13)):
                 if kind == 1:
@@ -285,7 +292,7 @@ def _record(
         elif end + 1 != at:
             return -1, seen
         if kind != 0:
-            read, whole, real = csv_behind(data, begin, end, kind == 1, ahead)
+            read, whole, real = csv_behind(data, begin, end, kind, ahead)
             if not read:
                 return -2, seen
             if kind == 1:
@@ -361,6 +368,28 @@ def csv_filled(
     if not csv_in_range(ahead, wholes, row):
         return CSV_REFUSED
     return at
+
+
+def csv_letters(
+    data: Array[u8, 1], first: int, split: u8, width: int, positions: list[int], ahead: str
+) -> str:
+    """The letters `ahead` of the wanted columns, with `-` for `t` when the dates in the row that
+    starts at byte `first` are not in a form that `csv_day` reads, or `split` may be part of one.
+
+    The dates of a file are mostly alike, so one row tells whether to read them ahead."""
+    if "t" not in ahead:
+        return ahead.copy()
+    kinds = csv_kinds(ahead, positions, width, split)
+    if len(kinds) == 0 or first >= len(data):
+        return ahead.replace("t", "-")
+    if split != u8(32) and split != u8(58) and split != u8(84):
+        wholes, floats = csv_piece(kinds, positions, 1)
+        reader = csv_ahead_for(kinds, positions, wholes)
+        nothing: list[Array[u8, 1]] = []
+        span = (first, first + 1, 1)
+        if csv_filled(data, span, split, width, positions, nothing, reader, wholes, floats) >= 0:
+            return ahead.copy()
+    return ahead.replace("t", "-")
 
 
 def _part(
