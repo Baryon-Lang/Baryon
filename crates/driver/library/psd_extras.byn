@@ -167,14 +167,15 @@ def left_out_of(file: Psd) -> Raises[list[str], OSError]:
         found.append("the guides outside of the picture")
     if file.mode == 8:
         found.append("the inks of the duotone: it is read as grey")
-    for layer in file.layers:
+    for i, layer in enumerate(file.layers):
         if layer.divider != 3:
             # Floats are light. `images_blend` mixes light in these modes and numbers in the others.
             if file.depth == 32 and layer.mode not in [
                 "pass", "norm", "diss", "dark", "mul ", "lddg", "lite", "fsub", "fdiv",
             ]:
                 found.append(f"the exact mixing, which is GIMP's here, of layer \"{layer.name}\"")
-            for what in _left_out_of_layer(file, layer):
+            has_clipped = i + 1 < len(file.layers) and file.layers[i + 1].is_clipped
+            for what in _left_out_of_layer(file, layer, has_clipped):
                 found.append(f"{what} of layer \"{layer.name}\"")
     return found
 
@@ -186,8 +187,11 @@ def keeps_off(given: PsdLayer) -> bool:
     return given.has_mask and given.mask.is_off and not is_shaped
 
 
-def _left_out_of_layer(file: Psd, layer: PsdLayer) -> Raises[list[str], OSError]:
-    """What a layer has and one of a stack has not, in words."""
+def _left_out_of_layer(
+    file: Psd, layer: PsdLayer, has_clipped: bool
+) -> Raises[list[str], OSError]:
+    """What a layer has and one of a stack has not, in words. `has_clipped` says whether others are
+    clipped to it."""
     effects, found = effects_in(file, layer)
     found.extend(_left_out_of_effects(file, layer, effects))
     if layer.is_ranged:
@@ -216,7 +220,10 @@ def _left_out_of_layer(file: Psd, layer: PsdLayer) -> Raises[list[str], OSError]
     is_off = layer.mask.is_off or (layer.has_painted and layer.painted.is_off)
     if layer.has_mask and is_off and (layer.is_apart or not keeps_off(layer)):
         found.append("the mask, which is turned off,")
-    if layer.is_whole and not layer.is_apart and not layer.mode in [
+    # Clear parts that count as solid change what lies around them, so not a layer by itself.
+    is_alone = layer.divider == 0 and len(effects) == 0 and not has_clipped
+    is_alone = is_alone and knockout_of(file, layer, True) == Knockout.NONE
+    if layer.is_whole and not layer.is_apart and not is_alone and not layer.mode in [
         "idiv", "lbrn", "div ", "lddg", "vLit", "lLit", "diff", "hMix",
     ]:
         found.append("the clear parts, which count as solid and change how it looks,")

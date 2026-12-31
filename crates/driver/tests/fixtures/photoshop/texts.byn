@@ -6,7 +6,7 @@ from time import perf_counter
 
 from images import Image
 from images.editing import Editor
-from images.layers import Effect, Layer, merge_layers, open_layers, save_layers
+from images.layers import Blend, Composite, Effect, Layer, merge_layers, open_layers, save_layers
 from images.selections import Selection
 
 SIZE: Final = 8  # how wide and high the pictures are
@@ -140,6 +140,24 @@ def solid_shapes() -> Raises[None, OSError | ValueError]:
         print((merge_layers(again.layers, again.size).to_array(u8) == shown).all())
 
 
+def named_shapes() -> Raises[None, OSError | ValueError]:
+    """Clear parts that count as solid are named only where that shows: with an effect or with a
+    layer clipped to them, and not for a layer by itself."""
+    plain = Layer(Image.new("RGB", (SIZE, SIZE), "gray"), mode=Blend.MULTIPLY)
+    plain.alpha_fills = True
+    lit = plain.copy()
+    lit.effects = [Effect.stroke("#ff0000", 1.0)]
+    above = Layer(Image.new("RGB", (SIZE, SIZE), "red"), composite=Composite.BACKDROP)
+    under = Layer(plain.image.copy())
+    mask = Layer.group([under, above], mode=Blend.MULTIPLY)
+    mask.alpha_fills = True
+    for name, layers in [("by itself", [plain.copy()]), ("with an effect", [lit]),
+                         ("with one clipped to it", [mask])]:
+        save_layers("shape.psd", layers, (SIZE, SIZE))
+        lost = open_layers("shape.psd").left_out
+        print(name, any("clear parts" in what for what in lost))
+
+
 def far_shadows() -> Raises[None, OSError | ValueError]:
     """The shadow of a fill that goes on beside the picture: as in the file, from 900 pixels away,
     where it still falls in, and from 30,000, the most that Photoshop has. That far it is left out
@@ -168,4 +186,5 @@ def main() -> Raises[None, OSError | ValueError]:
     at_a_gamma()
     artboards()
     solid_shapes()
+    named_shapes()
     far_shadows()
