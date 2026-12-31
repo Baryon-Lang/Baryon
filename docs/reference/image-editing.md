@@ -634,6 +634,8 @@ def main() -> Raises[None, ValueError]:
 [255 255 255] 0
 ```
 
+`save` keeps effects in a `.psd` file, and in an `.xcf` file as
+[GIMP's Drop Shadow](image-layers.md#effects-in-an-xcf-file) where that can draw them.
 `merge_down()` draws them into the layer below for good. `ValueError` for an effect with a setting
 out of range, for an adjustment, which has no shape, and for a layer with an older mode of GIMP or
 one composited by `LAYER` or `INTERSECTION`. While a layer has an effect, a change
