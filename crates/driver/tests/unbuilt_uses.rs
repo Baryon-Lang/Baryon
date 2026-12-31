@@ -46,7 +46,7 @@ def main():
     words = Array(["a", "b"])
     print((1, words.copy()) == (1, words))
     print(len(double), len(2.0 * u.m), len(Array([1.0]) * u.m))
-    print(sum(Array([1.0 + 2.0j])))
+    print(sum(Array([1.0 + 2.0j]), 1j))
     v = Fixed([1.0, 2.0])
     held = {"k": Plain(1)}
     held.update({"m": Plain(2)})
@@ -88,12 +88,12 @@ error: a value of type `Quantity[f64, m]` has no length
    |                            ^^^^^^^^^ not a sequence
    = note: `len` takes a `str`, a `list`, a `dict`, an array or a frame
 
-error: `sum` of an array of complex numbers is not built yet
+error: `sum` of these complex numbers is not built yet
   --> main.byn:25:15
    |
-25 |     print(sum(Array([1.0 + 2.0j])))
+25 |     print(sum(Array([1.0 + 2.0j]), 1j))
    |               ^^^^^^^^^^^^^^^^^^^ complex numbers
-   = note: add them in a loop: `total += z`
+   = note: add the start to the sum of the array: `start + z.sum()`
 
 error: `Fixed(...)` has no element type and shape
   --> main.byn:26:9

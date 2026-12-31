@@ -170,8 +170,8 @@ impl Checker<'_> {
                     span,
                     "",
                     &[
-                        "`sum`, `any`, `all`, `next`, `list`, `sorted`, `set`, `dict`, `min`, `max` \
-                         and `join` take one, as their first argument",
+                        "`sum`, `any`, `all`, `next`, `list`, `sorted`, `set`, `dict`, `min`, `max`, \
+                         `fsum` and `join` take one, as their first argument",
                         &suggestion,
                     ],
                 );

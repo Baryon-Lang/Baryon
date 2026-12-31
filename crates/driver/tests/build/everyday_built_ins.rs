@@ -311,12 +311,15 @@ def main():
     .unwrap();
 }
 
-/// `list`, `sorted`, `min`, `max` and `join` take a generator, whose values they list first
-/// (roadmap 1.7.121.1). A generator inside a generator, and one inside a `sum`'s, keep their
+/// `list`, `sorted`, `min`, `max`, `fsum` and `join` take a generator, whose values they list first
+/// (roadmap 1.7.121.1, 1.14.69). A generator inside a generator, and one inside a `sum`'s, keep their
 /// own loops.
 #[test]
 fn generators_given_to_calls_that_list_their_values() {
-    let program = r#"
+    let program = r#"import math
+from math import fsum
+
+
 def main():
     ns = [3, 1, 2]
     words = ["bb", "a", "ccc"]
@@ -326,6 +329,7 @@ def main():
     print(max(n * n for n in ns), min(abs(n - 2) for n in ns), max((len(w) for w in words)))
     print(sorted(w.upper() for w in words), sum(max(x for x in row) for row in [[1, 2], [3, 4]]))
     print("-".join(sorted(str(n) for n in ns)), any(max(m + n for m in ns) > 5 for n in ns))
+    print(math.fsum(0.1 for i in range(10)), fsum(1.0 / n for n in ns if n > 1))
     try:
         print(max(int(w) for w in ["1", "x"]))
     except ValueError:
@@ -340,6 +344,7 @@ def main():
          9 0 3\n\
          ['A', 'BB', 'CCC'] 6\n\
          1-2-3 True\n\
+         1.0 0.8333333333333333\n\
          not a number\n",
     )
     .unwrap();

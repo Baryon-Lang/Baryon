@@ -411,8 +411,8 @@ impl Lowerer<'_> {
 }
 
 /// The generator expression that `call` reads to its end before it does anything with a value:
-/// the first argument of `list`, `sorted`, `set`, `min`, `max`, `dict` or `Counter`, and the text that
-/// `join` joins (roadmap 1.7.133). The `extend` of a list is not one: it adds each value as it is
+/// the first argument of `list`, `sorted`, `set`, `min`, `max`, `dict`, `Counter` or `math.fsum`,
+/// and the text that `join` joins (roadmap 1.7.133, 1.14.69). The `extend` of a list is not one: it adds each value as it is
 /// made, which `seen.extend(x for x in xs if x not in seen)` can tell.
 ///
 /// `CPython` builds a list of the generator's values first for `list`, `sorted` and `join`, and
@@ -425,10 +425,10 @@ fn whole_generator(call: &ast::ExprCall) -> Option<&ast::ExprGenerator> {
         ast::Expr::Name(name) => {
             matches!(
                 name.id.as_str(),
-                "list" | "sorted" | "set" | "min" | "max" | "dict" | "Counter"
+                "list" | "sorted" | "set" | "min" | "max" | "dict" | "Counter" | "fsum"
             )
         }
-        ast::Expr::Attribute(method) => method.attr.as_str() == "join",
+        ast::Expr::Attribute(method) => matches!(method.attr.as_str(), "join" | "fsum"),
         _ => false,
     };
     call.arguments

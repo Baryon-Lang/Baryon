@@ -1,4 +1,5 @@
-//! Sums of complex numbers in `prange` loops (roadmap 1.9.2252).
+//! Sums of complex numbers in `prange` loops (roadmap 1.9.2252), and in the arrays of `accumulate=`
+//! (roadmap 1.14.69).
 
 use super::prints;
 use std::io;
@@ -63,5 +64,41 @@ def main():
     print(z)
 ",
         "0 0 0 0\n(-0+2.5j)\n(6+0.5j)\n",
+    )
+}
+
+/// Arrays of `complex128`, of `complex64` and of `Fixed` arrays in `accumulate=`, whose elements,
+/// lanes and whole rows the iterations add to: the same bits as two arrays, one of the real parts
+/// and one of the imaginary parts (issue #3889).
+#[test]
+fn accumulated_complex_arrays_are_the_sums_of_their_parts() -> io::Result<()> {
+    prints(
+        "parallel-complex-accumulate",
+        r"def main() -> None:
+    n = 100000
+    z = Array.zeros((3, 4), dtype=complex128)
+    s = Array.zeros((3, 4), dtype=complex64)
+    f: Array[Fixed[complex128, (2,)], 1] = Array.zeros(3)
+    re = Array.zeros((3, 4))
+    im = Array.zeros((3, 4))
+    for i in prange(n, accumulate=(z, s, f, re, im)):
+        v = complex(1.0 / f64(i + 1), 0.1 * f64(i))
+        z[i % 3, i % 4] += v
+        z[i % 3, 0] -= 1j
+        s[i % 3, i % 4] += complex64(1.5, 2.5)
+        f[i % 3][1] += v
+        f[i % 3][0] -= 2.0 * v
+        f[i % 3] += 1j
+        re[i % 3, i % 4] += v.real
+        im[i % 3, i % 4] += v.imag
+        im[i % 3, 0] -= 1.0
+    print(abs(z.real - re).max(), abs(z.imag - im).max())
+    print(s[0, 0], s[2, 3])
+    print(f[0], z[1, 2])
+",
+        "0.0 0.0\n\
+         (12501+20835j) (12499.5+20832.5j)\n\
+         [-9.03090797-3.33303333e+08j  4.51545399+1.66701667e+08j] \
+         (0.8126125620231225+41666666.599999994j)\n",
     )
 }

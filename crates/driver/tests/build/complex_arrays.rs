@@ -165,3 +165,129 @@ def main():
 ";
     prints("complex-array-sums", program, &expected[1..]).unwrap();
 }
+
+/// The program of [`complex_sums_along_an_axis_have_the_bits_of_numpy`].
+const ALONG_AN_AXIS: &str = "\
+def make(rows: int, columns: int) -> Array[complex128, 2]:
+    a = (Array.arange(rows * columns) + 1.0).reshape((rows, columns))
+    return 1.0 / a + 1j * (1e3 / (a * a + 0.7))
+
+
+def cube(planes: int, rows: int, columns: int) -> Array[complex128, 3]:
+    a = (Array.arange(planes * rows * columns) + 1.0).reshape((planes, rows, columns))
+    return 1.0 / a + 1j * (1e3 / (a * a + 0.7))
+
+
+def doubles():
+    z = make(3, 133).copy()
+    w = make(200, 2).copy()
+    q = cube(3, 5, 2).copy()
+    d = cube(4, 9, 33).copy()
+    for v in z.sum(axis=1):
+        print(v)
+    for v in w.sum(axis=0):
+        print(v)
+    for v in w.mean(axis=0):
+        print(v)
+    print(w.mean(axis=1)[199])
+    for v in w.T.copy().sum(axis=-1):
+        print(v)
+    print(q.sum(axis=0)[4, 1])
+    print(q.sum(axis=1)[2, 0])
+    print(q.mean(axis=2)[1, 3])
+    print(d.sum(axis=2)[3, 8])
+    print(d.sum())
+    print(d.mean())
+
+
+def singles():
+    zs = make(3, 133).astype(complex64)
+    ws = make(200, 2).astype(complex64)
+    qs = cube(3, 5, 2).astype(complex64)
+    ds = cube(4, 9, 33).astype(complex64)
+    for v in zs.sum(axis=1):
+        print(v)
+    for v in ws.sum(axis=0):
+        print(v)
+    for v in ws.mean(axis=0):
+        print(v)
+    print(ws.mean(axis=1)[199])
+    for v in ws.T.copy().sum(axis=-1):
+        print(v)
+    print(qs.sum(axis=0)[4, 1])
+    print(qs.sum(axis=1)[2, 0])
+    print(qs.mean(axis=2)[1, 3])
+    print(ds.sum(axis=2)[3, 8])
+    print(ds.sum())
+    print(ds.mean())
+
+
+
+
+def main():
+    doubles()
+    singles()
+    print(sum(make(1, 70)[0, :]))
+";
+
+/// Sums and means along each axis of arrays of rank 2 and 3, of an array of rank 3 as a whole, and
+/// the built-in `sum` of a line have the bits of `NumPy` 2.5.5's, in `complex128` and `complex64`:
+/// lines longer than a block of its pairwise tree, a transpose, and blocks that cross the end of a
+/// line.
+#[test]
+fn complex_sums_along_an_axis_have_the_bits_of_numpy() {
+    let expected = r"
+(5.471319480620474+1175.355733188033j)
+(0.691271014556121+3.738175130474164j)
+(0.4048391959999114+1.2492045407272225j)
+(3.6309142171157838+811.070865224331j)
+(2.939015474060723+369.27849760756015j)
+(0.01815457108557892+4.055354326121655j)
+(0.014695077370303615+1.8463924880378009j)
+(0.0025031328320802007+0.006265656308467688j)
+(3.630914217115785+811.0708652243304j)
+(2.939015474060722+369.2784976075601j)
+(0.18333333333333335+13.536366821929567j)
+(0.20261710414633954+8.30854909727969j)
+(0.05718954248366013+3.2658063378967803j)
+(0.028158855376892448+0.024029487234751082j)
+(7.657662981199629+1182.004840273954j)
+(0.006445844260269048+0.99495356925417j)
+(5.4713197+1175.356j)
+(0.691271+3.738175j)
+(0.4048392+1.2492045j)
+(3.6309152+811.071j)
+(2.939016+369.2784j)
+(0.018154576+4.055355j)
+(0.014695081+1.846392j)
+(0.002503133+0.006265656j)
+(3.6309142+811.07086j)
+(2.9390156+369.27853j)
+(0.18333334+13.536366j)
+(0.20261712+8.308549j)
+(0.057189543+3.2658064j)
+(0.028158855+0.024029488j)
+(7.657663+1182.0048j)
+(0.006445844+0.9949535j)
+(4.832836757638072+1168.6627432230882j)
+";
+    prints("complex-axis-sums", ALONG_AN_AXIS, &expected[1..]).unwrap();
+}
+
+/// An array without elements sums to zero along any axis, and to no number where none is left.
+#[test]
+fn complex_sums_of_nothing_are_zero() {
+    let program = "\
+def main():
+    z = Array.zeros((0, 3), dtype=complex128)
+    c = Array.zeros((2, 0, 3), dtype=complex64)
+    print(z.sum(axis=0), z.sum(axis=1), z.sum())
+    print(c.sum(axis=2).shape, c.sum(axis=1)[1, 2], c.sum(), sum(z[:, 0]))
+";
+    prints(
+        "complex-empty-sums",
+        program,
+        "[0.+0.j 0.+0.j 0.+0.j] [] 0j\n(2, 0) 0j 0j 0j\n",
+    )
+    .unwrap();
+}

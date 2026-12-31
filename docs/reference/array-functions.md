@@ -330,9 +330,14 @@ def main():
   [the order `sum` adds in](array-methods.md#the-order-sum-adds-in), with blocks of 64 numbers and 4
   running totals, as NumPy counts a complex number as two floats. `z.mean()` is that sum times
   `1 / n`, as NumPy computes it, and NaN in both parts for an empty array. Four million
-  `complex128`s sum in 13 ms on one core, where NumPy takes 8 ms.
-- **For now** `sum` and `mean` take an `Array` of rank 1 or 2, with no arguments. Along an axis, take
-  each part: `z.real.sum(axis=0)`. A real array has no `real` or `imag`.
+  `complex128`s sum in 13 ms on one core, where NumPy takes 8 ms. The built-in `sum(z)` of a line
+  gives what `z.sum()` does.
+- **Along one axis**, `z.sum(axis=0)` and `z.mean(axis=-1)` of an array of rank 2 or 3 have NumPy's
+  bits too, except along the last axis of a transpose, whose numbers NumPy adds in the order of the
+  memory. Nine million `complex128`s in a square sum in 13 ms along axis 0 and 20 ms along axis 1, on
+  one core, where NumPy takes 12 and 17 ms.
+- **For now** `sum` and `mean` take an `Array` of rank 1 to 3, and one `axis` that is a constant. For
+  several axes at once take each part: `z.real.sum(axis=(0, 1))`. A real array has no `real` or `imag`.
 
 `fma` does not take arrays yet: that is a compile error that says so.
 
@@ -521,6 +526,8 @@ which is accurate enough for most data but can still lose digits when large term
 exactly as two floats, with no memory. Numbers too far apart for that are added a second time
 as partial sums, about six float operations per element for each partial it keeps, a few for
 typical data, in one small list. The result is the same bits either way.
+
+It takes a generator too, `fsum(1.0 / n for n in counts)`, whose values it lists first.
 
 A list display such as `fsum([1, 2.5])` reads its numbers as `f64`s, as Python converts them.
 Other element types are an error that asks for a conversion: `f64(n)` of each `int`. A table,

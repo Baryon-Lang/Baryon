@@ -57,6 +57,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "arrays_axes",
     "arrays_close",
     "arrays_complex",
+    "arrays_complex_axes",
     "arrays_differences",
     "arrays_edits",
     "arrays_extremes",

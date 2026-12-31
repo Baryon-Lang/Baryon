@@ -82,6 +82,10 @@ each may carry new features as well as fixes.
   command; a program's arguments without `--`; a folder or a command that is misspelled; a folder
   whose program is in one below it; a source file that is not UTF-8. `baryon test` says
   why no test ran (roadmap 1.11.11).
+- **More of what NumPy does with arrays**: `sum` and `mean` of an array of complex numbers along an
+  axis and of rank 3, with NumPy's bits, and the built-in `sum` of a line of them;
+  `Array([row, other])` of lists held in variables; places in a tuple, `Array.hsplit(m, (3, 4))`;
+  `math.fsum` of a generator (roadmap 1.14.69).
 - **The slips of a first hour are named once**, and the rest of the file is still read: `print "hi"`
   gets the call to write, `if x = 5:` the `==`, tabs mixed with spaces the first line that differs,
   and `Path`, `deprecated`, `datetime.now()` and other names pasted without their import get the
@@ -696,6 +700,8 @@ each may carry new features as well as fixes.
   and inner parts of AstroPy, and [the list](docs/reference/astropy-coverage.md) says for each what
   to use instead (roadmap 4.2.11.2).
 ### Fixed
+- **`accumulate=` of an array of complex numbers** builds and runs, as the reference said; the
+  compiler refused every such loop ([#3889](https://github.com/Baryon-Lang/Baryon/issues/3889)).
 - **A program built on a new Linux starts on an older one**: one that took the remainder of two
   floats, `x % y`, or started another program, built on Ubuntu 24.04, stopped on Ubuntu 22.04 with
   ``version `GLIBC_2.38' not found``. Every program now runs on any Linux with glibc 2.34 or newer,

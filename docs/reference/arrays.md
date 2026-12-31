@@ -220,13 +220,14 @@ error: the lists that make an array must all have the same length at each depth:
   |                            ^^^^^^^^^^^^^^^ expected 2 items
 ```
 
-Lists held in variables work too: the whole list of rows, or a row beside one that is written out:
+Lists held in variables work too: the whole list of rows, or its rows, beside ones that are written out or not:
 
 ```python
 rows = [[1.0, 2.0], [3.0, 4.0]]
 grid = Array(rows)  # Array[f64, 2], shape (2, 2)
 row = [1.0, 2.0]
-below = Array([[5.0, 6.0], row])  # shape (2, 2)
+other = [5.0, 6.0]
+both = Array([row, other])  # shape (2, 2)
 ```
 
 Their lengths are known only when the program runs, so the shape is read from the first list

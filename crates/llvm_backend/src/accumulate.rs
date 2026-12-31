@@ -16,7 +16,7 @@
 //! In the body, an [`Accumulate`](mir::StatementKind::Accumulate) finds the element's row-major
 //! position from the indices and the lengths, then the address of each of its scalars in the
 //! chunk's copy, and adds there with the arithmetic of `+=`. A `Fixed` element is added lane by
-//! lane. The copy holds changes: an integer's change is the signed integer one width wider, so an
+//! lane, and a complex number is two lanes, its parts. The copy holds changes: an integer's change is the signed integer one width wider, so an
 //! unsigned change can be negative and a running change can pass the element's range; the value is
 //! extended before the add. An integer add checks for overflow of the change, or wraps in a release
 //! build (decision 0030); the runtime checks the result against the array's type when it adds the
@@ -33,7 +33,7 @@ use crate::panic::Failure;
 use crate::ty::Number;
 use mir::{AccumulateOperator, BinaryOperator, Check, Operand, Place, Projection};
 use std::fmt::Write as _;
-use types::{Type, TypeKind};
+use types::{Primitive, Type, TypeKind};
 
 /// The runtime functions an accumulated array calls, as the runtime exports them.
 const NEW: &str = "declare ptr @baryon_rt_accumulator_new(i64, i64, i32, ptr)";
@@ -85,8 +85,11 @@ struct Scalars {
     change: String,
     /// The size in bytes of a change in a chunk's copy.
     bytes: u64,
-    /// The lengths of a `Fixed` element, outermost first; empty for a number.
+    /// The lengths of a `Fixed` element, outermost first, and 2 for the parts of a complex
+    /// number; empty for a number.
     shape: Vec<u64>,
+    /// The LLVM type of the numbers when they are complex, whose parts are the scalars.
+    complex: Option<String>,
 }
 
 impl Scalars {
@@ -101,9 +104,19 @@ impl<'db> Function<'_, '_, 'db> {
     /// them.
     fn scalars(&self, ty: Type<'db>) -> Result<Scalars, Unsupported> {
         let (element, _) = self.array(ty)?;
-        let (scalar, shape) = match element.kind(self.types.db) {
+        let (scalar, mut shape) = match element.kind(self.types.db) {
             TypeKind::Fixed { element, shape } => (*element, shape.lengths().to_vec()),
             _ => (element, Vec::new()),
+        };
+        // `+=` of complex numbers adds their two parts apart, as if they were two lanes.
+        let mut complex = None;
+        let scalar = match self.complex_part(scalar) {
+            Some(part) => {
+                complex = Some(self.types.value(scalar)?);
+                shape.push(2);
+                Type::new(self.types.db, TypeKind::Primitive(Primitive::Float(part)))
+            }
+            None => scalar,
         };
         let (number, llvm) = self.scalar(scalar)?;
         let (change, bytes) = match number {
@@ -133,6 +146,7 @@ impl<'db> Function<'_, '_, 'db> {
             change,
             bytes,
             shape,
+            complex,
         })
     }
 
@@ -243,7 +257,16 @@ impl<'db> Function<'_, '_, 'db> {
                 let scaled = self.emit(&format!("mul i64 {lane}, {length}"));
                 lane = self.emit(&format!("add i64 {scaled}, {index}"));
             }
-            lane_values.push((lane, value));
+            if let Some(complex) = &scalars.complex {
+                let real = self.emit(&format!("mul i64 {lane}, 2"));
+                let imaginary = self.emit(&format!("add i64 {real}, 1"));
+                for (part, lane) in [real, imaginary].into_iter().enumerate() {
+                    let number = self.emit(&format!("extractvalue {complex} {value}, {part}"));
+                    lane_values.push((lane, number));
+                }
+            } else {
+                lane_values.push((lane, value));
+            }
         } else {
             let element = self.types.value(self.array(ty)?.0)?;
             for (lane, path) in lane_paths(&scalars.shape).into_iter().enumerate() {

@@ -197,7 +197,7 @@ def main() -> None:
     a = z.real()
     b = z.conjugate(1)
     m = Array.zeros((2, 2), dtype=complex128)
-    c = m.sum(axis=0)
+    c = m.sum(axis=(0, 1))
     d = Fixed[complex64, (2,)].zeros().mean()
 ";
     let expected = "\
@@ -256,18 +256,18 @@ error: `conjugate` takes no arguments
 14 |     b = z.conjugate(1)
    |         ^^^^^^^^^^^^^^ arguments given
 
-error: `sum` with arguments is not built yet for `Array[complex128, 2]`
+error: `sum` with these arguments is not built yet for `Array[complex128, 2]`
   --> main.byn:16:9
    |
-16 |     c = m.sum(axis=0)
-   |         ^^^^^^^^^^^^^ complex numbers
-   = note: take it of each part: `z.real.sum(axis=0)` and `z.imag.sum(axis=0)`
+16 |     c = m.sum(axis=(0, 1))
+   |         ^^^^^^^^^^^^^^^^^^ complex numbers
+   = note: one axis of an `Array` of rank 2 or 3 is, `z.sum(axis=0)`; for anything else take it of each part, `z.real.sum(...)` and `z.imag.sum(...)`
 
 error: `mean` of `Fixed[complex64, (2,)]` is not built yet
   --> main.byn:17:9
    |
 17 |     d = Fixed[complex64, (2,)].zeros().mean()
    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ complex numbers
-   = note: it is built for an `Array` of rank 1 or 2";
+   = note: it is built for an `Array` of rank 1, 2 or 3";
     assert_eq!(check_one(program), expected);
 }

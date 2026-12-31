@@ -1,0 +1,208 @@
+"""Internal file of the arrays: what the compiler calls for `z.sum(axis=k)` and `z.mean(axis=k)` of
+an array of complex numbers of rank 2 or 3, and for `z.sum()` and `z.mean()` of one of rank 3
+(roadmap 1.14.69). A program cannot import this file.
+
+The additions are in NumPy's order, so the results have its bits. Along the last axis each line is
+added as `z.sum()` adds it. Along another one the lines are added element by element from the first,
+in one pass over the array in the order of its memory; NumPy adds them that way too, except where
+every axis after it has length 1, whose lines then lie in one piece. Each function takes
+`complex128`, and its partner, whose name ends in `64`, takes `complex64`.
+"""
+
+from arrays_complex import BLOCK, LANES, share, share64, total, total64
+
+
+def line_totals(z: Array[complex128, 2], axis: int) -> Array[complex128, 1]:
+    """`z.sum(axis=axis)` of a matrix."""
+    rows, columns = z.shape
+    if axis == 1 or axis == -1:
+        sums = Array.zeros(rows, dtype=complex128)
+        for i in range(rows):
+            sums[i] = total(z[i, :])
+        return sums
+    sums = Array.zeros(columns, dtype=complex128)
+    if columns == 1:
+        sums[0] = total(z[:, 0])
+        return sums
+    for i in range(rows):
+        for j in range(columns):
+            sums[j] += z[i, j]
+    return sums
+
+
+def cube_line_totals(z: Array[complex128, 3], axis: int) -> Array[complex128, 2]:
+    """`z.sum(axis=axis)` of an array of rank 3."""
+    depth, rows, columns = z.shape
+    if axis == 2 or axis == -1:
+        sums = Array.zeros((depth, rows), dtype=complex128)
+        for i in range(depth):
+            for j in range(rows):
+                sums[i, j] = total(z[i, j, :])
+        return sums
+    if axis == 1 or axis == -2:
+        sums = Array.zeros((depth, columns), dtype=complex128)
+        for i in range(depth):
+            if columns == 1:
+                sums[i, 0] = total(z[i, :, 0])
+                continue
+            for j in range(rows):
+                for k in range(columns):
+                    sums[i, k] += z[i, j, k]
+        return sums
+    sums = Array.zeros((rows, columns), dtype=complex128)
+    if rows == 1 and columns == 1:
+        sums[0, 0] = total(z[:, 0, 0])
+        return sums
+    for i in range(depth):
+        for j in range(rows):
+            for k in range(columns):
+                sums[j, k] += z[i, j, k]
+    return sums
+
+
+def cube_total(z: Array[complex128, 3]) -> complex128:
+    """`z.sum()` of an array of rank 3: its numbers in the order of its indices, added as those
+    of a line are."""
+    return _cube_tree(z, 0, z.size)
+
+
+def _cube_tree(z: Array[complex128, 3], start: int, count: int) -> complex128:
+    """The sum of the `count` numbers of `z` from number `start`, in the order of its indices, as
+    `z.sum()` of a line adds them: only a block that crosses the end of a line is copied."""
+    if count <= BLOCK:
+        columns = z.shape[2]
+        if count > 0 and start % columns + count <= columns:
+            line = start // columns
+            first = start % columns
+            return total(z[line // z.shape[1], line % z.shape[1], first : first + count])
+        run = Array.zeros(count, dtype=complex128)
+        for i in range(count):
+            place = start + i
+            line = place // z.shape[2]
+            run[i] = z[line // z.shape[1], line % z.shape[1], place % z.shape[2]]
+        return total(run)
+    half = count // 2
+    split = half - half % LANES
+    return _cube_tree(z, start, split) + _cube_tree(z, start + split, count - split)
+
+
+def cube_average(z: Array[complex128, 3]) -> complex128:
+    """`z.mean()` of an array of rank 3."""
+    return share(cube_total(z), z.size)
+
+
+def line_averages(z: Array[complex128, 2], axis: int) -> Array[complex128, 1]:
+    """`z.mean(axis=axis)` of a matrix."""
+    means = line_totals(z, axis)
+    count = z.shape[1] if axis == 1 or axis == -1 else z.shape[0]
+    for i in range(len(means)):
+        means[i] = share(means[i], count)
+    return means
+
+
+def cube_line_averages(z: Array[complex128, 3], axis: int) -> Array[complex128, 2]:
+    """`z.mean(axis=axis)` of an array of rank 3."""
+    means = cube_line_totals(z, axis)
+    lengths = [z.shape[0], z.shape[1], z.shape[2]]
+    count = lengths[axis % 3]
+    for i in range(means.shape[0]):
+        for j in range(means.shape[1]):
+            means[i, j] = share(means[i, j], count)
+    return means
+
+
+def line_totals64(z: Array[complex64, 2], axis: int) -> Array[complex64, 1]:
+    """`z.sum(axis=axis)` of a matrix of `complex64`s."""
+    rows, columns = z.shape
+    if axis == 1 or axis == -1:
+        sums = Array.zeros(rows, dtype=complex64)
+        for i in range(rows):
+            sums[i] = total64(z[i, :])
+        return sums
+    sums = Array.zeros(columns, dtype=complex64)
+    if columns == 1:
+        sums[0] = total64(z[:, 0])
+        return sums
+    for i in range(rows):
+        for j in range(columns):
+            sums[j] += z[i, j]
+    return sums
+
+
+def cube_line_totals64(z: Array[complex64, 3], axis: int) -> Array[complex64, 2]:
+    """`z.sum(axis=axis)` of an array of rank 3 of `complex64`s."""
+    depth, rows, columns = z.shape
+    if axis == 2 or axis == -1:
+        sums = Array.zeros((depth, rows), dtype=complex64)
+        for i in range(depth):
+            for j in range(rows):
+                sums[i, j] = total64(z[i, j, :])
+        return sums
+    if axis == 1 or axis == -2:
+        sums = Array.zeros((depth, columns), dtype=complex64)
+        for i in range(depth):
+            if columns == 1:
+                sums[i, 0] = total64(z[i, :, 0])
+                continue
+            for j in range(rows):
+                for k in range(columns):
+                    sums[i, k] += z[i, j, k]
+        return sums
+    sums = Array.zeros((rows, columns), dtype=complex64)
+    if rows == 1 and columns == 1:
+        sums[0, 0] = total64(z[:, 0, 0])
+        return sums
+    for i in range(depth):
+        for j in range(rows):
+            for k in range(columns):
+                sums[j, k] += z[i, j, k]
+    return sums
+
+
+def cube_total64(z: Array[complex64, 3]) -> complex64:
+    """`z.sum()` of an array of rank 3 of `complex64`s: see `cube_total`."""
+    return _cube_tree64(z, 0, z.size)
+
+
+def _cube_tree64(z: Array[complex64, 3], start: int, count: int) -> complex64:
+    """`_cube_tree` of `complex64`s."""
+    if count <= BLOCK:
+        columns = z.shape[2]
+        if count > 0 and start % columns + count <= columns:
+            line = start // columns
+            first = start % columns
+            return total64(z[line // z.shape[1], line % z.shape[1], first : first + count])
+        run = Array.zeros(count, dtype=complex64)
+        for i in range(count):
+            place = start + i
+            line = place // z.shape[2]
+            run[i] = z[line // z.shape[1], line % z.shape[1], place % z.shape[2]]
+        return total64(run)
+    half = count // 2
+    split = half - half % LANES
+    return _cube_tree64(z, start, split) + _cube_tree64(z, start + split, count - split)
+
+
+def cube_average64(z: Array[complex64, 3]) -> complex64:
+    """`z.mean()` of an array of rank 3 of `complex64`s."""
+    return share64(cube_total64(z), z.size)
+
+
+def line_averages64(z: Array[complex64, 2], axis: int) -> Array[complex64, 1]:
+    """`z.mean(axis=axis)` of a matrix of `complex64`s."""
+    means = line_totals64(z, axis)
+    count = z.shape[1] if axis == 1 or axis == -1 else z.shape[0]
+    for i in range(len(means)):
+        means[i] = share64(means[i], count)
+    return means
+
+
+def cube_line_averages64(z: Array[complex64, 3], axis: int) -> Array[complex64, 2]:
+    """`z.mean(axis=axis)` of an array of rank 3 of `complex64`s."""
+    means = cube_line_totals64(z, axis)
+    lengths = [z.shape[0], z.shape[1], z.shape[2]]
+    count = lengths[axis % 3]
+    for i in range(means.shape[0]):
+        for j in range(means.shape[1]):
+            means[i, j] = share64(means[i, j], count)
+    return means
