@@ -148,3 +148,34 @@ error: list items must share one type, found `i64` and `f64`
   = note: write each number as the same type: `1.0` for `1`, and `f64(n)` for an integer `n`"
     );
 }
+
+/// A list with a complex number and a float held in a variable, in either order, says to make the
+/// float complex: `f64` would not do (roadmap 1.14.69).
+#[test]
+fn a_float_beside_a_complex_number_is_to_be_made_complex() {
+    let program = r"
+def main() -> None:
+    r = 2.0
+    a = Array([[1.0 + 0j, r]])
+    b = Array([r, 1.0 + 0j])
+    c = Array([1.0 + 0j, complex(r), complex(3)])
+    print(a, b, c)
+";
+    assert_eq!(
+        check_one(program),
+        "\
+error: list items must share one type, found `complex128` and `f64`
+ --> main.byn:3:27
+  |
+3 |     a = Array([[1.0 + 0j, r]])
+  |                           ^ a different type
+  = note: make every number complex: `complex(x)` for a float or an integer `x`
+
+error: list items must share one type, found `f64` and `complex128`
+ --> main.byn:4:19
+  |
+4 |     b = Array([r, 1.0 + 0j])
+  |                   ^^^^^^^^ a different type
+  = note: make every number complex: `complex(x)` for a float or an integer `x`"
+    );
+}
