@@ -1,0 +1,70 @@
+"""The coordinates of an AstroBaryon `WCSAxes`, by number and by name: AstroPy's `CoordinatesMap`
+(roadmap 4.2.10.11). Internal to `astrobaryon.visualization.wcsaxes`, which re-exports the class.
+"""
+
+from astrobaryon_axes_helper import CoordinateHelper
+
+
+class CoordinatesMap(Struct):
+    """The coordinates of a `WCSAxes`, `ax.coords`: `ax.coords[0]` is the system's first axis and
+    `ax.coords["ra"]` its right ascension, in any case of letters. `len`, a `for` loop and `in`
+    work as in AstroPy.
+
+    A name is the axis type without its projection, `"dec"` or `"glon"`, the whole of it,
+    `"ra---tan"`, or what the axis measures in the IVOA's words, `"pos.eq.ra"`, and for a spectrum
+    `"wave"`, `"freq"` or `"vrad"`."""
+
+    _helpers: list[CoordinateHelper]  # the coordinates, in the system's order
+    _names: list[list[str]]  # what each may be called, in small letters
+
+    def __init__(self, helpers: Owned[list[CoordinateHelper]], types: list[str]) -> None:
+        """The coordinates `helpers` of the axes whose types are `types`, such as `"RA---TAN"`."""
+        self._names = [
+            _names_of(helper.label, axis) for helper, axis in zip(helpers, types)
+        ]
+        self._helpers = helpers
+
+    def __len__(self) -> int:
+        """How many coordinates the system has: two on the sky, one for a spectrum."""
+        return len(self._helpers)
+
+    def __getitem__(self, index: int) -> Borrow[CoordinateHelper]:
+        """The coordinate of an axis, counted from the end below 0. One past the ends panics, as
+        in a list."""
+        return self._helpers[index if index >= 0 else len(self._helpers) + index]
+
+    def __getitem__(self, name: str) -> Raises[Borrow[CoordinateHelper], KeyError]:
+        """The coordinate of a name. Raises `KeyError` with the name, as AstroPy does, when the
+        system has none such."""
+        return self._helpers[self._index_of(name)]
+
+    def __contains__(self, name: str) -> bool:
+        """Whether a coordinate has the name."""
+        return any([name.lower() in names for names in self._names])
+
+    def grid(
+        self: InOut[Self], draw_grid: bool = True, *, color: str = "#b0b0b0",
+        linestyle: str = "-", linewidth: f64 = 0.8,
+    ) -> None:
+        """Draws the grid of every coordinate, as `ax.grid` does."""
+        for k in range(len(self._helpers)):
+            self._helpers[k].grid(
+                draw_grid, color=color, linestyle=linestyle, linewidth=linewidth
+            )
+
+    def _index_of(self, name: str) -> Raises[int, KeyError]:
+        """The place of the coordinate called `name`."""
+        for at in range(len(self._names)):
+            if name.lower() in self._names[at]:
+                return at
+        raise KeyError(f"'{name.lower()}'")
+
+
+def _names_of(measured: str, axis: str) -> list[str]:
+    """What the coordinate of the axis type `axis`, which measures `measured`, may be called."""
+    whole = axis.lower()
+    short = whole.split("-")[0].copy()
+    # AstroPy reads the old types of a velocity as the optical one, `VOPT`.
+    if measured == "spect.dopplerveloc.opt":
+        return [measured.copy(), "vopt"]
+    return [measured.copy(), whole, short]

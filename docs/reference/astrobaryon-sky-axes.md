@@ -49,8 +49,8 @@ its own:
 | --- | --- |
 | `WCSAxes(wcs, frame_class)` | An empty plot marked in `wcs`, which it takes over. `frame_class=EllipticalFrame` puts it in an oval, for [a map of the whole sky](#maps-of-the-whole-sky). A system of one axis makes [a spectrum's plot](#a-spectrum). `ValueError` for a system of more axes without a longitude and a latitude |
 | `ax.imshow(X, cmap, vmin, vmax, aspect, alpha, origin="lower", norm="linear")` | Draws `X` with row 0 at the bottom, so `X[i, j]` lies on the pixel `(j, i)` that `wcs` measures from |
-| `ax.scatter_coord(coordinates, s, color, marker, label)` | Marks the positions of a `SkyCoord` holding many, in whatever frame they are; `edgecolors="r", facecolors="none"` draws a ring round each, as a finder chart has |
-| `ax.plot_coord(coordinates, color, linewidth, linestyle, ...)` | Joins them with lines, straight on the page |
+| `ax.scatter_coord(coordinates, s, color, marker, label)` | Marks the positions of a `SkyCoord` holding one or many, in whatever frame they are; `edgecolors="r", facecolors="none"` draws a ring round each, as a finder chart has |
+| `ax.plot_coord(coordinates, color, linewidth, linestyle, ...)` | Joins them with lines, straight on the page. One position shows with a `marker="x"` alone |
 | `ax.grid(draw_grid, *, color, linestyle, linewidth)` | Draws the grid of both coordinates, over images and markers and under lines |
 | `ax.savefig(fname, dpi=100.0)` | Writes the plot, as `Axes.savefig`. `ValueError` when no pixel shown is on the sky |
 | `ax.finished()` | The plot as plain `Axes`, for a figure of several |
@@ -58,7 +58,11 @@ its own:
 ## The two coordinates
 
 `ax.coords[0]` is the system's first axis, usually the right ascension, and `ax.coords[1]` the
-second. Each decides how it is ticked, labelled and gridded:
+second. A name does as well, in any case of letters: `ax.coords["ra"]`, the axis type without its
+projection, `"dec"` or `"glon"`, or what the axis measures, `"pos.eq.ra"`. A name the system does
+not have raises `KeyError`, so the function that asks by name says `Raises[..., KeyError]`;
+`"glon" in ax.coords` asks first. `ax.coords.grid()` draws the grid of both. Each decides how it is
+ticked, labelled and gridded:
 
 | Method | What it does |
 | --- | --- |
@@ -217,7 +221,7 @@ def main() -> Raises[None, OSError | ValueError]:
 ```
 
 The figure is the hydrogen line Hα on a flat spectrum, with 6450, 6500, 6550, 6600 and 6650 written
-below it. `ax.coords` holds the one coordinate:
+below it. `ax.coords` holds the one coordinate, `ax.coords[0]` or `ax.coords["wave"]`:
 
 | Method | What it does |
 | --- | --- |
@@ -263,14 +267,12 @@ part of a grid line that the plot shows goes into the file, about 10 kB a line i
 | AstroPy | AstroBaryon | Differences |
 | --- | --- | --- |
 | `plt.subplot(projection=wcs)`, `fig.add_subplot(projection=wcs)` | `WCSAxes(wcs)`, then `finished()` for a figure of several | The plot is made from the class ([decision 0046](../decisions/0046-plotting.md)) |
-| `ax.coords.grid(...)` or `ax.grid(...)` | `ax.grid(...)` | `coords` is a list of the two coordinates |
-| `ax.coords["ra"]`, `lon, lat = ax.coords` | `ax.coords[0]` | By number only |
+| `lon, lat = ax.coords` | `ax.coords["ra"]`, `ax.coords[0]` | One coordinate at a time |
 | `ax.imshow(X, origin="lower")` | The same, or `ax.imshow(X)` | Row 0 is always at the bottom; `"upper"` stops the program, where AstroPy raises `ValueError` |
 | Ticks and labels on any side, by `set_ticks_position` | Below and at the left | byplot's axes have no others |
 | Ticks that slant with the grid | Upright ticks | The labels stand where the grid meets the edge in both |
 | Minor ticks, `set_ticks(values)` | Not built | |
 | `ax.plot(..., transform=ax.get_transform("fk5"))` | `ax.plot_coord(coordinates)` | A position is a `SkyCoord` in its own frame |
-| `scatter_coord` of one position | A `SkyCoord` of an array of one | |
 | `Quadrangle((266.0, -28.9) * u.deg, ...)` | `Quadrangle((266.0 * u.deg, -28.9 * u.deg), ...)` | A pair of quantities, each with its unit; `SphericalCircle` too |
 | `SphericalCircle(...)` without `transform`, `vertex_unit=` | `transform` is needed | The shape is made in pixels; angles are in degrees |
 | `ax.get_transform(other_wcs)`, `ax.get_transform("pixel")` | Not built | Draw in pixels with `Circle`, `Rectangle` and the rest of byplot |

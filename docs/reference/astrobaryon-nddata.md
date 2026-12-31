@@ -254,7 +254,7 @@ std electron
 
 | Part of the result | Is |
 | --- | --- |
-| `unit` | For `add` and `subtract` the unit both images have; for `multiply` and `divide` their product or quotient, `"electron / s"`. An array or a number has no unit, so it can be added only to an image with `unit=""` |
+| `unit` | For `add` and `subtract` the unit of this image, to which the other image is converted, `mJy` to `Jy`; for `multiply` and `divide` their product or quotient, `"electron / s"`. An array or a number has no unit, so it can be added only to an image with `unit=""` |
 | `uncertainty` | Both images' uncertainties carried to first order, below, of the kind they have |
 | `mask` | True where either image's is |
 | `wcs` | This image's, or the operand's when this one has none |
@@ -279,9 +279,10 @@ images made from the same frame have errors that are not independent, and the fo
 know it: `ccd.subtract(ccd)` is 0 with the uncertainty of a difference of two separate exposures
 unless `uncertainty_correlation=1.0` says otherwise.
 
-`propagate_uncertainties=False` keeps the first uncertainty found as it is, and `None` leaves it
-out. Two images in different units, with different kinds of uncertainty or of shapes that do not
-broadcast raise `ValueError`.
+`propagate_uncertainties=False` keeps the first uncertainty found as it is, in the unit of the
+result, and `None` leaves it out. A sum or a difference of images whose units are of two kinds, such
+as `adu` and `electron`, two kinds of uncertainty, and shapes that do not broadcast raise
+`ValueError`.
 
 ### Images without a unit
 
@@ -628,7 +629,7 @@ is not symmetric gives an `AstropyUserWarning` and its upper triangle counts, un
 | `CCDData.read` of an image with a `wcs` takes its auxiliary cards out of `meta` | They stay in `meta` | Every auxiliary card of the system, among them `WCSNAME`, `CNAMEi`, `CRDERi`, `CSYERi`, `RESTFRQ`, `RESTWAV`, `SPECSYS`, `VELOSYS`, `ZSOURCE`, `TIMESYS`, `DATEREF`, `MJDREFI`, `MJDREFF`, `DATE-BEG`, `DATE-AVG`, `DATE-END`, `MJD-BEG`, `MJD-AVG`, `MJD-END`, `TSTART`, `TSTOP`, `XPOSURE`, `TELAPSE`, `BEPOCH`, `JEPOCH` and `OBSGEO-X`, `-Y` and `-Z`; positions are the same |
 | `CCDData.read` takes a whole `MJDREF` out of `meta`, and `write` writes the reference time its `wcs` holds | An `MJDREF` other than 0, or a 0 beside `MJDREFI`, `MJDREFF` or `DATEREF`, stays in `meta`, and `write` writes `meta`'s cards | A `WCS` does not hold the reference time; `write` adds AstroPy's `MJDREF` of 0 only when `meta` has no `MJDREF`, `MJDREFI`, `MJDREFF` or `DATEREF` |
 | `CCDData.read` takes `BSCALE`, `BZERO` and `BLANK` out of `meta` when the image is scaled, holds signed bytes, or holds unsigned integers with a `BLANK`; it keeps them for other unsigned integers, and `BLANK` for an integer image without `BSCALE` and `BZERO` | They stay in `meta` whenever the file has them | They say how the file stored the pixels, which are scaled already, with NaN for a missing one; `write` leaves them out, so the values are the same after another read. AstroPy's `write` puts a `BLANK` it kept in an image of floats, where the FITS standard forbids it |
-| `ccd.add(other)` of `Jy` and `mJy` | `ValueError` | Units are compared as text, so AstroPy's conversion is not made: give both images one unit first |
+| `ccd.add(other, propagate_uncertainties=False)` where `other` alone has an uncertainty, in another unit | Its numbers are converted | AstroPy keeps the numbers of the other unit and calls them the unit of the result: 100 mJy becomes 100 Jy |
 | `IncompatibleUncertaintiesException` | `ValueError` | For two kinds of uncertainty, whose message AstroPy leaves empty, and for an unknown one |
 | `uncertainty.represent_as(StdDevUncertainty)` | The same | `ValueError` for an `UnknownUncertainty`, where AstroPy raises `TypeError` |
 | `NDDataRef(NDData(...))`, `NDDataRef.add(a, b)` | `NDDataRef(data, ...)`, `a.add(b)` | An array goes in, and the operations are methods of an image |

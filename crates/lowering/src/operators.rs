@@ -20,7 +20,7 @@ impl<'db> Builder<'db> {
             return;
         };
         let ty = self.ty(node);
-        let syntax = self.tree.node(node).operator();
+        let syntax = self.run_operator(node);
         if matches!(ty.kind(self.db), TypeKind::Str) && syntax == Operator::Add {
             return self.joined(place, &[left, right], node);
         }

@@ -1,0 +1,17 @@
+"""What `<<` beside a unit does not take, and the note for a tuple (roadmap 3.35.19)."""
+
+from astrobaryon import units as u
+
+
+def main() -> None:
+    q = 3.0 * u.m
+    q <<= u.m
+    print(q << u.s)
+    print((1.0, 2.0) * u.m, u.m * (1, 2))
+    print(u.km << u.m)
+    t = (1.0, 2.0)
+    print(t * u.m)
+    print(q << 2)
+    print(Array([1, 2]) << u.m)
+    print("a" << u.m)
+    print(u.m / (1, 2), (1.0, abs(2.0)) / u.s, (1.0,) * u.m, (1, 2) + u.m)

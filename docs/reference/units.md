@@ -73,6 +73,7 @@ quantity moves as its array does.
 | `a ** n` | The power is a number the compiler knows, a literal or a `Final`: a whole number or a simple fraction such as `0.5` |
 | `a + b`, `a - b`, comparisons | Both sides are the same kind of unit. The right side is converted to the left side's unit: `1.0 * u.km + 1.0 * u.m` is `1.001 km` |
 | `a += b`, `a -= b`, `xs[i] = b` | The value is converted to the target's unit |
+| `q << u.km` | `q.to(u.km)`, for a unit of the same kind. A number, a list or an array beside `<<` gets the unit: `3 << u.m` is `3.0 m`, `[1, 2] << u.deg` is `[1. 2.] deg`. `+` and `*` are done before `<<`, so put brackets round it inside a longer expression. `q <<= u.km` is a compile error, since a variable keeps its unit |
 | `-a`, `+a`, `abs(a)` | Keep the unit |
 | A number and a quantity | `*` and `/` only. `d + 1.0` is a compile error: one side has no unit |
 | A number and a quantity whose unit reduces to a plain number | Also `+`, `-` and the comparisons, the quantity first made a plain number: `5.0 * u.km / u.m + 3` is `5003.0` |
