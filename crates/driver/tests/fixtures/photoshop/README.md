@@ -27,6 +27,8 @@ GIMP is run as a finished program, as [`../gimp/README.md`](../gimp/README.md) s
 | `written-*.psd`, `written-stack.psb` | Those files |
 | `psd_tools.npy` | What psd-tools shows for all of them but `written-float.psd`, in steps of 1/65535 |
 | `damaged.byn`, `damaged.txt` | The program that cuts files short and changes their bytes, and what it prints |
+| `drawn/*.psd` | Small files that say how a layer is drawn and do not hold its pixels: with settings that cannot be, with more to draw than so small a file can hold, and, named `sound-*`, two that are in order. No program saved them: `record_drawn.py` puts them together |
+| `drawn.byn`, `drawn.txt` | The program that opens those, and what it prints |
 | `adjust.byn`, `adjusted.txt` | The program that compares `adjustments.psd`, writes and edits adjustment layers, and what it prints |
 | `fill.byn`, `filled.txt` | The program that mixes and edits layers with a fill opacity in each mode, and what it prints |
 | `knockout.byn`, `knocked.txt` | The program that compares each knockout with plain layers, writes and edits them, and what it prints |
@@ -35,6 +37,7 @@ GIMP is run as a finished program, as [`../gimp/README.md`](../gimp/README.md) s
 | `tell.byn` | Prints a stack and compares pictures, for the programs |
 | `record.py`, `inside_gimp.py` | The scripts that write the files of GIMP and psd-tools, the second run by GIMP |
 | `record_outlines.py` | The script that writes `outline-*.psd` |
+| `record_drawn.py` | The script that writes `drawn/*.psd` |
 | `record_adjustments.py`, `before.byn` | The script that writes `adjustments.psd`, and the program that it asks for the colours below each adjustment |
 
 ## Read off files that Photoshop saved
