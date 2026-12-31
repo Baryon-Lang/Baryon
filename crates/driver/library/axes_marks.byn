@@ -4,28 +4,26 @@ straight segments, and write text, as matplotlib's `axes/_axes.py` has them (dec
 It is internal to the standard library: `byplot` and the files under it import it, and a program
 cannot, so a program's own `axes_marks.byn` is never hidden by it.
 
-`AxesMarks` embeds the `AxesBase` of lines, titles, ranges and ticks, and `axes_fields`'s
+`AxesMarks` embeds the `AxesTicks` of lines, titles, ranges and ticks, and `axes_fields`'s
 `AxesFields` embeds it.
 """
 
 from annotation import Annotation, FancyArrowPatch, FancyBboxPatch, check_annotation
 from artist import (
-    Artist, Kind, Text, check_alpha, count_of, dashes, drawn_size, histogram_bars, uneven,
+    Artist, Kind, Text, check_alpha, count_of, dashes, drawn_size, histogram_bars,
 )
-from axes_base import AxesBase, axes_base
-from axis import make_slant
-from axes_extras import Steps, StyledTicks
+from axes_extras import Steps
+from axes_ticks import AxesTicks, axes_ticks
 from colors import to_hex
 from math import inf, isfinite, nan
 from stats_histogram import counted, histogram
-from tick_marks import TickStyle, restyled, tick_style
 
 
 class AxesMarks(Struct):
-    """An `AxesBase` with the methods that draw steps, bands and segments. Make an empty one with
+    """An `AxesTicks` with the methods that draw steps, bands and segments. Make an empty one with
     `axes_marks()`."""
 
-    base: Embed[AxesBase]  # the lines, titles, ranges, scales and ticks
+    base: Embed[AxesTicks]  # the lines, titles, ranges, scales and ticks
 
     def text(
         self: InOut[Self], x: f64, y: f64, s: str, fontsize: f64 = 10.0, ha: str = "left",
@@ -300,81 +298,10 @@ class AxesMarks(Struct):
             self.artists.append(outline)
         return (heights, edges.copy())
 
-    def tick_params(
-        self: InOut[Self], axis: str = "both", *, which: str = "major", direction: str = "",
-        bottom: bool | None = None, top: bool | None = None, left: bool | None = None,
-        right: bool | None = None, labelbottom: bool | None = None, labelleft: bool | None = None,
-    ) -> None:
-        """Changes how the ticks are drawn, as matplotlib's `tick_params`: `direction` points them
-        `"in"`, `"out"` or `"inout"`; `bottom`, `top`, `left` and `right` say which edges have them,
-        and `labelbottom=False` and `labelleft=False` leave out the numbers. `which` is `"major"`,
-        `"minor"` or `"both"`, and `axis` `"x"`, `"y"` or `"both"`. What is left out stays as it is.
-        Panics on any other text."""
-        assert axis in ["both", "x", "y"], "tick_params's axis must be 'x', 'y' or 'both'"
-        known = which in ["both", "major", "minor"]
-        assert known, "tick_params's which must be 'major', 'minor' or 'both'"
-        x, y = self._tick_styles()
-        if which != "minor":
-            if axis != "y":
-                x.major = restyled(x.major, direction, bottom, top)
-            if axis != "x":
-                y.major = restyled(y.major, direction, left, right)
-        if which != "major":
-            if axis != "y":
-                x.minor = restyled(x.minor, direction, bottom, top)
-            if axis != "x":
-                y.minor = restyled(y.minor, direction, left, right)
-        self._style_ticks(x, y)
-        if labelbottom is not None and axis != "y":
-            self._bare_x = not labelbottom
-        if labelleft is not None and axis != "x":
-            self._bare_y = not labelleft
-
-    def tick_params(self: InOut[Self], axis: str = "both", *, rotation: f64) -> None:
-        """Turns the numbers or names at the ticks by `rotation` degrees anticlockwise, as
-        matplotlib's `tick_params(axis="x", rotation=45)`: names too long to stand side by side fit
-        so. Each stays centred on its tick; `set_xticks(..., rotation=45, ha="right")` puts its end
-        there instead. Panics on an `axis` that is not `"x"`, `"y"` or `"both"`."""
-        assert axis in ["both", "x", "y"], "tick_params's axis must be 'x', 'y' or 'both'"
-        if axis != "y":
-            self._slant_x = make_slant(rotation, self._slant_x.side)
-        if axis != "x":
-            self._slant_y = make_slant(rotation, self._slant_y.side)
-
-    def minorticks_on(self: InOut[Self]) -> None:
-        """Draws minor ticks on even axes too, four or three between two numbers, as matplotlib's
-        `minorticks_on`. A logarithmic axis always has them."""
-        x, y = self._tick_styles()
-        x.divided = True
-        y.divided = True
-        self._style_ticks(x, y)
-
-    def _tick_styles(self: Self) -> tuple[TickStyle, TickStyle]:
-        """How the ticks of the x and the y axis are drawn so far."""
-        for extra in self._extras:
-            match extra:
-                case StyledTicks() as ticks:
-                    return (ticks.x, ticks.y)
-                case _:
-                    pass
-        return (tick_style(), tick_style())
-
-    def _style_ticks(self: InOut[Self], x: TickStyle, y: TickStyle) -> None:
-        """Draws the ticks of the x and the y axis as `x` and `y` say from now on."""
-        self._outward = (x.outward(), y.outward())
-        for i in range(len(self._extras)):
-            match self._extras[i]:
-                case StyledTicks():
-                    self._extras[i] = StyledTicks(x, y)
-                    return
-                case _:
-                    pass
-        self._extras.append(StyledTicks(x, y))
-
 
 def axes_marks() -> AxesMarks:
     """An axes with nothing drawn on it."""
-    return AxesMarks(axes_base())
+    return AxesMarks(axes_ticks())
 
 
 def checked_text(
