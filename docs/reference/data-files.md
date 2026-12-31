@@ -10,9 +10,10 @@ and writes arrays with NumPy's names and NumPy's bytes, as `Array` functions bes
 `numpy.` to `Array.` and gets the same numbers. FITS files keep AstroPy's names, in a `fits`
 module ([decision 0044](../decisions/0044-fits-images-and-headers.md)), NetCDF files keep
 Unidata's `netCDF4` names ([decision 0047](../decisions/0047-netcdf-classic-files.md)), and
-HDF5 files keep h5py's names ([decision 0052](../decisions/0052-hdf5-files.md)). Roadmap
-row 3.14 adds the
-formats one at a time, those that need no outside library first.
+HDF5 files keep h5py's names ([decision 0052](../decisions/0052-hdf5-files.md)).
+
+[Tables and files](../guide/tables-and-files.md) in the guide reads a table from each kind of file,
+one short program each.
 
 | Format | Read | Write |
 | --- | --- | --- |
@@ -20,8 +21,9 @@ formats one at a time, those that need no outside library first.
 | [CSV files](csv-files.md) with a header row and columns of mixed types | `DataFrame.read_csv(path)` | `df.to_csv(path)` |
 | [Parquet files](parquet-files.md), the compressed column format of data warehouses | `DataFrame.read_parquet(path)` | `df.to_parquet(path)` |
 | [`.npy` files](#npy-files), NumPy's own format | `Array.load(file)` | `Array.save(file, arr)` |
+| [`.npz` archives](#npz-archives), several arrays with a name each | `Array.load(file)[name]` | `Array.savez(file, name=arr)` |
 | [FITS images and headers](#fits-files), astronomy's format | `fits.getdata(filename)`, `fits.getheader(filename)` | `fits.writeto(filename, data, header)` |
-| [FITS binary tables](fits-tables.md), astronomy's catalogues | `fits.getdata(filename, ext)` into a `DataFrame` | not yet |
+| [FITS binary tables](fits-tables.md), astronomy's catalogues | `fits.getdata(filename, ext)` into a `DataFrame` | `fits.writeto(filename, df)` |
 | [NetCDF files](#netcdf-files), classic and NetCDF-4, the format of climate and weather data | `Dataset(filename).variables[name][:]` | `ds.variables[name][:] = values`, classic formats only |
 | [HDF5 files](hdf5-files.md), the format of simulations, instruments and machine learning | `h5by.File(name)[path][...]` | `f.create_dataset(name, data=values)` |
 | Raw binary arrays | [`Array.fromfile(path, dtype)`](files-and-processes.md#array-files) | [`a.tofile(path)`](files-and-processes.md#array-files) |

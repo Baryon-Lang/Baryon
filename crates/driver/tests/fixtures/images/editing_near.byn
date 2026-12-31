@@ -52,6 +52,48 @@ def swapped(editor: InOut[Editor], tried: list[list[Effect]]) -> Raises[int, Val
     return wrong
 
 
+def stroked(
+    editor: InOut[Editor], tool: int, start: tuple[f64, f64], end: tuple[f64, f64]
+) -> Raises[tuple[int, int, int, int], ValueError]:
+    """Goes on with a stroke of one of eight tools, and gives what it says to have changed."""
+    brush, offset = Brush(15.0), (20.0, 8.0)
+    match tool:
+        case 0:
+            return editor.paint(start, end, brush, "#40a0e0")
+        case 1:
+            return editor.clone(start, end, brush, offset)
+        case 2:
+            return editor.heal(start, end, brush, offset)
+        case 3:
+            return editor.dodge(start, end, brush, 0.7)
+        case 4:
+            return editor.smudge(start, end, brush, 0.8)
+        case 5:
+            return editor.blur(start, end, brush, 3.0)
+        case 6:
+            return editor.sharpen(start, end, brush)
+        case _:
+            return editor.warp(start, end, brush)
+
+
+def missed(tool: int) -> Raises[int, ValueError]:
+    """How many samples a window shows wrongly that draws only what the strokes of `tool` say to
+    have changed, on a layer whose shadow and glow lie far around it."""
+    editor = Editor.from_image(Image.new("RGB", (120, 90), "#607080"))
+    disc = Image.new("RGBA", (50, 40), "#c08020")
+    disc.putpixel((25, 20), (0, 0, 255, 255))
+    editor.add_layer("Disc", disc, (30, 20))
+    shadow = Effect.drop_shadow(distance=18.0, size=6.0)
+    editor.change_effects([shadow, Effect.outer_glow(size=9.0)])
+    seen = editor.shown.copy()
+    editor.begin()
+    places = [(34.0, 40.0), (26.0, 44.0), (30.0, 57.0), (52.0, 60.0)]
+    for k in range(len(places) - 1):
+        left, top, right, bottom = stroked(editor, tool, places[k], places[k + 1])
+        seen[top:bottom, left:right] = editor.shown[top:bottom, left:right].copy()
+    return int((seen != editor.shown).sum())
+
+
 def main() -> Raises[None, ValueError]:
     rng = random.Random(4)
     dots = Image.new("RGB", (7, 5), "white")
@@ -98,3 +140,4 @@ def main() -> Raises[None, ValueError]:
     editor.change_effects([Effect.drop_shadow(distance=15.0, size=6.0)])
     editor.choose(2)
     print("in a group", swapped(editor, tried))
+    print("not said to have changed", [missed(tool) for tool in range(8)])
