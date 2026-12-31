@@ -26,6 +26,10 @@ each may carry new features as well as fixes.
   nearest eight where it took 134; on four cores 13 and 27 where it took 29 and 42.
   `ShepardIDWInterpolator` takes 87 ms where it took 163, and 24 on four where it took 54
   ([reference](docs/reference/spatial.md#cost), roadmap 3.22.18).
+- **Powers with a whole exponent**, with the same bits: `x ** 3.0`, `r ** -6.0` and every other from
+  2 to 16 and from -16 to -2 take 1.2 to 1.6 nanoseconds in a loop where they took about 5, and 40
+  for `x` below zero, and 9 outside a loop where they took 32
+  ([reference](docs/reference/array-functions.md#in-loops), roadmap 1.13.47).
 
 ### Added
 - **Black, grey and white picked in the picture** in the example photo editor, for Levels and White
