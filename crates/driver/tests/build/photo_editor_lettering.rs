@@ -229,7 +229,7 @@ fn the_example_photo_editor_puts_lines_under_letters() -> io::Result<()> {
     wait_for(&screen, [(2, 2)], [BACKGROUND])?;
     hide_rulers(&screen)?;
     // Between the two letters l, below the first and the second, and where the second goes later.
-    let places = [(480, 266), (463, 291), (489, 291), (499, 250)];
+    let places = [(480, 266), (463, 291), (494, 291), (499, 250)];
     let sky = screen.colors(places)?;
     let yellow = [255, 208, 96];
     screen.act("mousemove 100 341 click 1 mousemove 100 94 click 1")?;
