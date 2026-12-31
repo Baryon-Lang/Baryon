@@ -27,6 +27,15 @@ def bad_psd(message: str) -> OSError:
     return OSError(ErrorKind.INVALID_DATA, i32(0), "Photoshop file: " + message, "")
 
 
+def take_room(room: InOut[int], bytes: int) -> Raises[None, OSError]:
+    """Takes `bytes` of the memory that a file has for what it says only how to draw, such as a
+    layer of one colour. Such a file can be tiny, and yet ask for a hundred layers as large as the
+    largest picture. `images_psd` says how much there is."""
+    room -= bytes
+    if room < 0:
+        raise bad_psd("it has more to draw than a file of its size: raise `max_pixels` to open it")
+
+
 def number(data: Array[u8, 1], at: int, size: int) -> Raises[int, OSError]:
     """The `size` bytes at `at` as a number, the highest first. One of eight bytes that no file is
     long enough for is refused, as every such number here is a length."""
@@ -61,7 +70,11 @@ def wide_text(data: Array[u8, 1], at: int) -> Raises[tuple[str, int], OSError]:
     """The text at `at`, how many UTF-16 numbers it has and then these, and where what follows it
     starts. The zeros that some programs end it with are left out."""
     count = number(data, at, 4)
-    start = at + 4
+    return (wide_letters(data, at + 4, count), at + 4 + 2 * count)
+
+
+def wide_letters(data: Array[u8, 1], start: int, count: int) -> Raises[str, OSError]:
+    """The text of `count` UTF-16 numbers from `start` on, without any zeros."""
     if count > (len(data) - start) // 2:
         raise bad_psd("the file ends too soon")
     kept: Array[u8, 1] = Array.zeros(3 * count, u8)
@@ -79,7 +92,7 @@ def wide_text(data: Array[u8, 1], at: int) -> Raises[tuple[str, int], OSError]:
             code = 0xFFFD  # half a pair alone stands for nothing
         if code != 0:
             length = _put_letter(kept, length, code)
-    return (_decoded(kept[0:length].copy()), start + 2 * count)
+    return _decoded(kept[0:length].copy())
 
 
 def _put_letter(kept: InOut[Array[u8, 1]], at: int, code: int) -> int:

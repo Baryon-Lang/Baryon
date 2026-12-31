@@ -1,8 +1,8 @@
 # `images` against Pillow
 
-This benchmark times `images` against Pillow 13.0.0 on a 24-megapixel photograph, 6000 by 4000
-pixels of 8-bit RGB (roadmap 4.6.3.4). `main.byn` draws the picture, saves it, opens it, turns it
-into floats and makes it grey, each the fastest of three. `run.py` builds and runs it, then times
+This benchmark times `images` against Pillow 13.0.0 on a drawn picture of 24 megapixels, 6000 by
+4000 pixels of 8-bit RGB (roadmap 4.6.3.4). `main.byn` draws the picture, saves it, opens it, turns
+it into floats and makes it grey, each the fastest of three. `run.py` builds and runs it, then times
 Pillow at the same steps on the file it wrote, with both at the default compression level, 6.
 
 Run it from this directory with Pillow and NumPy installed; it takes about a minute:

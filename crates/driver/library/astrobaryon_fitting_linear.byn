@@ -7,6 +7,8 @@ of least norm, with singular values below `rcond` times the largest taken as 0.
 
 A fit to 1,000 points or more is solved by `astrobaryon_fitting_tall`, which has the model's
 columns a piece of the points at a time, on every core, and keeps them in the cores' caches.
+A program's own model may look at all of its points, so it is asked for every column in one call, as
+in `AstroPy`, and solved as fewer points are.
 
 `AstroPy` solves through LAPACK's `gelsd`. Fewer points, and points that do not settle every
 parameter, are left to `astrobaryon_fitting_solve`, which solves through `linalg.svd`, one-sided
@@ -18,6 +20,7 @@ Internal to the standard library: `astrobaryon.modeling.fitting` re-exports the 
 the full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
+import sys
 import warnings
 
 from linalg import LinAlgError, inv, svd
@@ -239,7 +242,7 @@ def linear_1d[M: Linear1DModel](
     limits = limits_of(domained.fit_parameters(), False)
     unbounded(limits)
     count = len(x)
-    if _tall(count, limits):
+    if _tall(count, limits) and sys._from_library(domained):
         given = weights.copy() if weights is not None else Array.zeros(0)
         pieces: Array[f64, 3] = Array.zeros((pieces_of(count), len(limits.free) + 1, PIECE))
         if worth_sharing(pieces):
@@ -270,7 +273,7 @@ def linear_2d[M: Linear2DModel](
     limits = limits_of(domained.fit_parameters(), False)
     unbounded(limits)
     count = len(x)
-    if _tall(count, limits):
+    if _tall(count, limits) and sys._from_library(domained):
         given = weights.copy() if weights is not None else Array.zeros(0)
         pieces: Array[f64, 3] = Array.zeros((pieces_of(count), len(limits.free) + 1, PIECE))
         if worth_sharing(pieces):

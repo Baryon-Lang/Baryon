@@ -1,0 +1,179 @@
+"""Internal file of the image library (roadmap 4.8.7.11): the value at a place in the order of the
+samples around each pixel, for samples of any depth. A program cannot import this file.
+
+The samples of a band of rows are sorted once, which gives each value a rank. The ranks around a
+pixel are then counted, one counter for each rank, and from one pixel to the next only those that
+leave the area and those that enter it are counted again. Two rows of sums, of `_GROUP` counters and
+of as many of those sums, lead to the wanted rank without a look at each counter.
+
+Source: Huang, Yang and Tang, "A fast two-dimensional median filtering algorithm" (IEEE Transactions
+on Acoustics, Speech, and Signal Processing 27, 1979). They count the values themselves; to count
+ranks in their place, and the second row of sums, are our own additions.
+"""
+
+from math import ceil, isnan
+
+_GROUP: Final = 32  # how many counters go into a sum
+_HIGHER: Final = _GROUP * _GROUP  # how many of them go into a sum of sums
+_LEAST_BAND: Final = 128  # the fewest rows of the picture that are sorted together
+_ROWS: Final = 8  # how many rows one core takes at a time
+
+
+class _Counts(Struct):
+    """How much each rank weighs in the area around a pixel. The ranks go in and out by hand."""
+
+    counts: Array[int, 1]  # the weight of each rank
+    sums: Array[int, 1]  # of `_GROUP` counts each
+    higher: Array[int, 1]  # of `_GROUP` sums each
+    total: int  # all weights
+    place: int  # the index in `higher` where the last search ended
+    before: int  # the weights in `higher` before that index
+
+    def add(self: InOut[Self], rank: int, weight: int) -> None:
+        """Counts a sample of `rank` that weighs `weight`, or takes it out with one below 0."""
+        self.counts[rank] += weight
+        self.sums[rank // _GROUP] += weight
+        self.higher[rank // _HIGHER] += weight
+        self.before += weight if rank // _HIGHER < self.place else 0
+        self.total += weight
+
+    def rank_at(self: InOut[Self], least: int) -> int:
+        """The first rank at which the weights so far come to `least`, from 1 to their total. It is
+        looked for from where the last one was, since neighbours have much the same."""
+        while self.before >= least:
+            self.place -= 1
+            self.before -= self.higher[self.place]
+        while self.before + self.higher[self.place] < least:
+            self.before += self.higher[self.place]
+            self.place += 1
+        group, so_far = self.place * _GROUP, self.before
+        while so_far + self.sums[group] < least:
+            so_far += self.sums[group]
+            group += 1
+        rank = group * _GROUP
+        while so_far + self.counts[rank] < least:
+            so_far += self.counts[rank]
+            rank += 1
+        return rank
+
+
+def placed_around(
+    picture: Array[f64, 3], reaches: Array[int, 1], share: f64, alpha_share: f64, steps: f64
+) -> Array[f64, 3]:
+    """For each sample of `picture`, rows by columns by red, green, blue and alpha, the first of its
+    channel in the area around it, in order, at which the weights so far come to `share` of them
+    all, or to `alpha_share` for the alpha. The edge pixels repeat outwards.
+
+    `reaches`, of an odd length, says for each row of the area, from the top, how many columns it
+    reaches to each side, at least 0. A pixel weighs for colour as its alpha counted in `steps`, and
+    for alpha 1. Where all weights are 0 the result is 0.
+
+    The time grows with the height of the area, and the memory with that and the columns."""
+    rows, columns = picture.shape[0], picture.shape[1]
+    result = Array.zeros((rows, columns, 4), f64)
+    if rows == 0 or columns == 0:
+        return result
+    radius = len(reaches) // 2
+    band = max(_LEAST_BAND, 2 * len(reaches))
+    for first in range(0, rows, band):
+        last = min(rows, first + band)
+        top, bottom = max(0, first - radius), min(rows, last + radius)
+        ranks, levels = _ranked(picture[top:bottom, :, :])
+        weights = _weights(picture[top:bottom, :, 3], steps)
+        parts = (last - first + _ROWS - 1) // _ROWS
+        found = Array.zeros((parts, _ROWS, columns, 4), f64)
+        for part in prange(parts):
+            begin = first + part * _ROWS
+            for channel in range(4):
+                counts = _no_counts(levels.shape[1])
+                wanted = share if channel < 3 else alpha_share
+                for row in range(begin, min(last, begin + _ROWS)):
+                    # The rows of the band that the area covers.
+                    lines = Array.zeros(len(reaches), int)
+                    for i in range(len(lines)):
+                        lines[i] = max(0, min(row + i - radius, rows - 1)) - top
+                    places = _along(
+                        ranks[channel, :, :], weights[channel // 3, :, :], lines, reaches, counts,
+                        wanted,
+                    )
+                    for column in range(columns):
+                        if places[column] >= 0:
+                            value = levels[channel, places[column]]
+                            found[part, row - begin, column, channel] = value
+        for row in prange(first, last):
+            part, line = (row - first) // _ROWS, (row - first) % _ROWS
+            result[row, :, :] = found[part, line, :, :]
+    return result
+
+
+def _along(
+    ranks: Array[i32, 2], weights: Array[i32, 2], lines: Array[int, 1], reaches: Array[int, 1],
+    counts: InOut[_Counts], share: f64,
+) -> Array[int, 1]:
+    """The wanted rank around each pixel of a row, or -1 where all weights are 0. `ranks` and
+    `weights` are columns by rows, `lines` the rows of them that the area covers. `counts` is empty
+    before and after."""
+    columns = ranks.shape[0]
+    places = Array.fill(columns, -1)
+    # The area begins one column before the first pixel.
+    for i in range(len(lines)):
+        for x in range(-1 - reaches[i], reaches[i]):
+            column = max(0, min(x, columns - 1))
+            counts.add(int(ranks[column, lines[i]]), int(weights[column, lines[i]]))
+    for column in range(columns):
+        for i in range(len(lines)):
+            left = max(0, column - 1 - reaches[i])
+            right = min(column + reaches[i], columns - 1)
+            counts.add(int(ranks[left, lines[i]]), -int(weights[left, lines[i]]))
+            counts.add(int(ranks[right, lines[i]]), int(weights[right, lines[i]]))
+        if counts.total > 0:
+            # A share that should be a whole number can come out a rounding error above it.
+            whole = f64(counts.total)
+            places[column] = counts.rank_at(max(1, ceil(share * whole - 1e-9 * whole)))
+    for i in range(len(lines)):
+        for x in range(columns - 1 - reaches[i], columns + reaches[i]):
+            column = max(0, min(x, columns - 1))
+            counts.add(int(ranks[column, lines[i]]), -int(weights[column, lines[i]]))
+    return places
+
+
+def _no_counts(ranks: int) -> _Counts:
+    """No samples yet, of `ranks` ranks."""
+    higher = ranks // _HIGHER + 1
+    sums = Array.zeros(higher * _GROUP, int)
+    return _Counts(Array.zeros(higher * _HIGHER, int), sums, Array.zeros(higher, int), 0, 0, 0)
+
+
+def _ranked(band: Array[f64, 3]) -> tuple[Array[i32, 3], Array[f64, 2]]:
+    """The place of each sample of `band` among the different values of its channel, from the
+    smallest, as channels by columns by rows, and those values, as channels by places. NaN is above
+    all numbers."""
+    rows, columns = band.shape[0], band.shape[1]
+    ranks = Array.zeros((4, columns, rows), i32)
+    levels = Array.zeros((4, rows * columns), f64)
+    for channel in prange(4):
+        values = band[:, :, channel].flatten()
+        order = values.argsort()
+        rank, last = 0, values[order[0]]
+        levels[channel, 0] = last
+        for index in order:
+            value = values[index]
+            if value > last or (isnan(value) and not isnan(last)):
+                rank += 1
+                levels[channel, rank] = value
+                last = value
+            ranks[channel, index % columns, index // columns] = i32(rank)
+    return (ranks, levels)
+
+
+def _weights(alphas: Array[f64, 2], steps: f64) -> Array[i32, 3]:
+    """What the pixels weigh for colour, at 0, and for alpha, at 1, each as columns by rows: the
+    `alphas` counted in `steps`, and 1. An alpha below 0, or NaN, is 0, and one above 1 is 1."""
+    rows, columns = alphas.shape
+    weights = Array.ones((2, columns, rows), i32)
+    for column in prange(columns):
+        for row in range(rows):
+            alpha = alphas[row, column]
+            share = min(alpha, 1.0) if alpha > 0.0 else 0.0
+            weights[0, column, row] = i32(share * steps + 0.5)
+    return weights

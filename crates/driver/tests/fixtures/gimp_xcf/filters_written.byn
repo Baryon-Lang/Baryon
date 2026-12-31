@@ -1,11 +1,12 @@
-"""Saves the layers of `filters.xcf` and `filters-stack.xcf`, whose filters GIMP kept, and opens the
-new files: they must hold the same filters and show the same. `check_filters.py` has GIMP open them.
+"""Saves the layers of the files of `record_filters.py`, whose filters GIMP kept, and opens the new
+files: they must hold the same filters and show the same. `check_filters.py` has GIMP open them.
 """
 
 from images import Image
 from images.gimp_filters import LayerFilter, open_editor, open_filtered, use_filters
 from images.layers import Layer, LayeredImage, merge_layers, save_layers
 from images.paths import Path
+from images.selections import Selection
 
 
 def filters_in(layers: list[Layer]) -> list[LayerFilter]:
@@ -18,13 +19,23 @@ def filters_in(layers: list[Layer]) -> list[LayerFilter]:
     return found
 
 
+def is_used(filter: LayerFilter) -> bool:
+    """Whether `filter` changes anything. One whose mask is empty is saved as turned off, because
+    GIMP takes such a mask for none."""
+    match filter.mask:
+        case Selection() as mask:
+            return filter.visible and bool((mask.to_array() > f32(0.0)).any())
+        case None:
+            return filter.visible
+
+
 def alike(one: LayeredImage, other: LayeredImage) -> Raises[bool, ValueError]:
     """Whether two files have the same filters, whose colours are 32-bit floats, and look alike."""
     mine, others = filters_in(one.layers), filters_in(other.layers)
     if len(mine) != len(others):
         return False
     for k in range(len(mine)):
-        if mine[k].name != others[k].name or mine[k].visible != others[k].visible:
+        if mine[k].name != others[k].name or is_used(mine[k]) != is_used(others[k]):
             return False
         if len(mine[k].settings) != len(others[k].settings):
             return False
@@ -44,7 +55,9 @@ def version(path: str) -> Raises[str, OSError]:
 
 
 def main() -> Raises[None, OSError | ValueError]:
-    for name in ["filters", "filters-stack"]:
+    for name in [
+        "filters", "filters-more", "filters-stack", "filters-parts", "filters-parts-deep",
+    ]:
         given = open_filtered(f"{name}.xcf")
         made = f"written-{name}.xcf"
         save_layers(made, given.layers, given.size, paths={"Round": Path.ellipse((9, 9, 40, 30))})

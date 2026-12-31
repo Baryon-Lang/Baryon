@@ -21,6 +21,8 @@ from gui_typing import Line, first_letters, in_a_line, no_line
 from gui_view import View
 from window import Event, EventKind, Window, WindowError
 
+_BESIDE: Final = "beside "  # in the name of a slider's number, before the name of the slider
+
 
 class Role(Enum):
     """What kind of thing a control is, in the words a screen reader uses."""
@@ -305,8 +307,9 @@ class Ui(Struct):
         self: InOut[Self], label: str, value: f64, low: f64, high: f64, key: str = ""
     ) -> f64:
         """A number from `low` to `high`, set by dragging, or by the arrow keys, a hundredth of the
-        way each. Gives the number it has now, so the program writes
-        `radius = ui.slider("Radius", radius, 0.0, 50.0)`. `key` is as in `button`."""
+        way each, or typed after a click on the number beside it. Gives the number it has now, so
+        the program writes `radius = ui.slider("Radius", radius, 0.0, 50.0)`. `key` is as in
+        `button`."""
         scale = self.view.scale
         name = self._name(Role.SLIDER, label, key)
         named = self._width(label) + 12.0 * scale
@@ -329,24 +332,63 @@ class Ui(Struct):
                 now = low
             elif self._input.key == "end":
                 now = high
+        self._write(label, box.x, box, _INK)
+        beside = Box(bar.x + track + 4.0 * scale, box.y, 66.0 * scale, box.height)
+        now, is_typed = self._typed_beside(name, beside, now, low, high)
         if self._fresh and now != value:
             self._again = True
         part = (now - low) / (high - low) if high > low else 0.0
         middle = bar.x + knob + part * (track - 2.0 * knob)
         line = Box(bar.x, bar.y + 12.0 * scale, track, 4.0 * scale)
-        self._write(label, box.x, box, _INK)
         self._canvas.rectangle(line, 2.0 * scale, _EDGE)
         done = Box(line.x, line.y, middle - line.x, line.height)
         self._canvas.rectangle(done, 2.0 * scale, _ACCENT)
         round = Box(middle - knob, bar.y + 6.0 * scale, 2.0 * knob, 2.0 * knob)
         self._outline(name, round)
         self._canvas.rectangle(round, knob, _ACCENT)
-        words = f"{now:.4g}"
-        self._write(words, bar.x + track + 12.0 * scale, box, _INK)
-        self.controls.append(
-            Control(label.copy(), words, box, Role.SLIDER, self._input.focus == name)
-        )
+        focused = is_typed or self._input.focus == name
+        self.controls.append(Control(label.copy(), f"{now:.4g}", box, Role.SLIDER, focused))
         return now
+
+    def _typed_beside(
+        self: InOut[Self], slider: str, field: Box, now: f64, low: f64, high: f64
+    ) -> tuple[f64, bool]:
+        """Writes the number `now` of the control `slider` in `field`, which a click there, or Enter
+        on the slider, makes a field to type another in. Gives the number after what was typed, and
+        whether the field has the keyboard."""
+        name = f"{Role.SPIN_BOX} {_BESIDE}{slider}"
+        shown = f"{now:.4g}"
+        over = field.holds(self._input.x, self._input.y)
+        pressed = over and self._input.pressed
+        was_typed = self._typed_in == name
+        if pressed and was_typed:
+            self._input.focus = name.copy()  # the click puts the cursor
+        elif pressed or self._input.focus == slider and self._input.key == "enter":
+            self._input.focus = name.copy()
+            self._line.other = 0
+            self._line.cursor = 1000000000  # all of it, so that typing takes its place
+            self._typed_in = name.copy()
+            self._typed = shown.copy()
+            self._typed_value = now
+            self._again = True
+        elif was_typed and self._input.key in ["enter", "escape"]:
+            self._input.focus = slider.copy()
+        is_typed = self._input.focus == name
+        if not is_typed or not was_typed:
+            if was_typed:
+                self._typed_in = ""
+                self._again = True  # to show the number in place of what was typed
+            if over:
+                self._canvas.rectangle(field, 4.0 * self.view.scale, _HOVER)
+            self._write(shown, field.x + 8.0 * self.view.scale, field, _INK)
+            return now, is_typed
+        # A number half typed stays as it is. One that the program changed is shown anew.
+        text = self._typed.copy() if self._typed_value == now else shown
+        typed = self._edited(name, field, text)
+        number = now if typed == text else number_in(typed, now, low, high)
+        self._typed = typed.copy()
+        self._typed_value = number
+        return number, True
 
     def text_field(self: InOut[Self], label: str, value: str, key: str = "") -> str:
         """A line of text to edit. Gives the text it holds now, so the program writes
@@ -490,7 +532,7 @@ class Ui(Struct):
 
     def picture_list(
         self: InOut[Self], label: str, rows: list[Row], chosen: int, width: f64 = 0.0,
-        height: f64 = 0.0, key: str = ""
+        height: f64 = 0.0, key: str = "", row_height: f64 = ROW_HEIGHT
     ) -> ListUse:
         """A list as `list_box`, whose rows have small pictures and a box to switch each on or off,
         and can be pulled to another place with the mouse. Gives what the person did in this turn;
@@ -499,11 +541,12 @@ class Ui(Struct):
         `use.chosen` is the chosen row now. `use.switched` is the row whose box was clicked, or that
         Space was pressed on, `use.picture` which picture of the chosen row was clicked, and
         `use.moved` the row that was pulled and let go above the row `use.to`, each -1 for none.
+        The rows from `use.first` on, `use.shown` of them, are in sight.
 
-        It is `width` by `height` pixels, 240 by 200 units of the desktop when they are 0. `key` is
-        as in `button`."""
+        It is `width` by `height` pixels, 240 by 200 units of the desktop when they are 0, and each
+        row `row_height` units, 8 more than its pictures. `key` is as in `button`."""
         scale = self.view.scale
-        step = ROW_HEIGHT * scale
+        step = max(row_height, 24.0) * scale
         wide = width if width > 0.0 else 240.0 * scale
         box = self._place(wide, height if height > 0.0 else 200.0 * scale)
         name = self._name(Role.LIST, label, key)
@@ -518,7 +561,8 @@ class Ui(Struct):
         is_held = self._input.held == name
         pulled = self._pull if is_held else no_pull()
         use = use_rows(
-            rows, chosen, inside, scroll, self._input, self._input.focus == name, pulled, scale
+            rows, chosen, inside, scroll, self._input, self._input.focus == name, pulled, scale,
+            step / scale,
         )
         if is_held:
             self._pull = pulled
@@ -528,10 +572,14 @@ class Ui(Struct):
         if self._fresh and (now != chosen or use.switched >= 0 or use.moved >= 0):
             self._again = True
         self._scrolls[name.copy()] = scroll
+        use.first = math.floor(scroll / step)
+        use.shown = min(math.ceil((scroll + inside.height) / step), len(rows)) - use.first
         self._outline(name, box)
         self._canvas.rectangle(box, 0.0, _EDGE)
         self._canvas.rectangle(inside, 0.0, _FIELD)
-        draw_rows(self._canvas, rows, now, inside, scroll, self._input.y, pulled, scale)
+        draw_rows(
+            self._canvas, rows, now, inside, scroll, self._input.y, pulled, scale, step / scale
+        )
         value = rows[now].text.copy() if now >= 0 else ""
         self.controls.append(
             Control(label.copy(), value, box, Role.LIST, self._input.focus == name)
@@ -602,14 +650,39 @@ class Ui(Struct):
         )
         return now
 
-    def focus_field(self: InOut[Self], label: str) -> None:
-        """Gives the keyboard to the first text field named `label`, for a dialog that opens."""
+    def focus_field(
+        self: InOut[Self], label: str, start: int = 1000000000, end: int = 1000000000
+    ) -> None:
+        """Gives the keyboard to the first text field named `label`, for a dialog that opens, with
+        the cursor after its text. Or the characters from `start` to `end`, counted from 0, are
+        selected, and the cursor is at `end`; a place after the text is its end."""
         self._input.focus = f"{Role.TEXT_FIELD} {label} 0"  # as `_name` builds it
-        self._line.go(1000000000)  # after its text
+        self._line.other = max(start, 0)
+        self._line.cursor = max(end, 0)
+
+    def leave_field(self: InOut[Self]) -> None:
+        """Takes the keyboard from the control that has it, so that keys are the program's."""
+        self._input.focus = ""
+
+    def selected_in(self, label: str) -> tuple[int, int] | None:
+        """Where the person is in the first text field named `label`, as `focus_field` takes it:
+        where the selection began, and the cursor, which are the same when nothing is selected.
+        `None` when the field has not the keyboard."""
+        if not self.typing_in(label):
+            return None
+        return self._line.other, self._line.cursor
+
+    def focus_number(self: InOut[Self], label: str) -> None:
+        """Gives the keyboard to the first spin box named `label`, with its number selected, for a
+        dialog that asks for one: what the person types takes its place."""
+        self._input.focus = f"{Role.SPIN_BOX} {label} 0"  # as `_name` builds it
+        self._line.other = 0
+        self._line.cursor = 1000000000  # after its text
 
     def is_typing(self) -> bool:
-        """Whether a text field or a spin box has the keyboard. Then Control and A, C, X and V are
-        for its text, and a program with shortcuts of its own on these keys leaves them alone."""
+        """Whether a text field, a spin box or the number beside a slider has the keyboard. Then
+        Control and A, C, X and V are for its text, and a program with shortcuts of its own on these
+        keys leaves them alone."""
         roles = [Role.TEXT_FIELD, Role.SPIN_BOX]
         return any(self._input.focus.startswith(f"{role} ") for role in roles)
 
@@ -625,10 +698,13 @@ class Ui(Struct):
             return
         place = -1 if step > 0 else 0
         for k in range(count):
-            if self._names[k] == self._input.focus:
+            typed = f"{Role.SPIN_BOX} {_BESIDE}{self._names[k]}"  # the number beside a slider
+            if self._names[k] == self._input.focus or typed == self._input.focus:
                 place = k
         self._input.focus = self._names[(place + step + count) % count].copy()
         self._line.go(1000000000)  # the end of a text field, whatever it holds
+        if self.is_typing():
+            self._line.other = 0  # so that typing takes the place of the text or number there
 
     def _finish(self: InOut[Self]) -> Raises[None, ValueError]:
         """Ends a turn: lets go of the control the mouse was held on, and shows the rows of the
@@ -700,7 +776,14 @@ class Ui(Struct):
             self._line.enter(name)
             pasted = self._exchange(value)
             now = self._line.edit(value, self._input, pasted)
-            if self._input.held == name:
+            if self._input.pressed and self._input.held == name and self._input.clicks > 1:
+                # Twice for a word, or for all of a number, and three times for all.
+                self._line.select_word(now)
+                if self._input.clicks > 2 or name.startswith(f"{Role.SPIN_BOX} "):
+                    self._line.other = 0
+                    self._line.cursor = 1000000000
+                self._input.held = ""  # so that the mouse does not move the cursor
+            elif self._input.held == name:
                 # The mouse went down here: it puts the cursor, and selects while it is pulled.
                 along = self._input.x - inside.x - self._line.shift
                 self._line.cursor = self._canvas.letters_before(now, _TEXT * scale, along)

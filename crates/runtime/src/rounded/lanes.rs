@@ -43,6 +43,7 @@ mod point_steps;
 mod steps;
 #[cfg(test)]
 mod tests;
+mod whole_steps;
 
 use super::inverse_tables::{ARCSINES as ROWS, ARCTANGENTS as FEWER};
 use super::pair::Pair;

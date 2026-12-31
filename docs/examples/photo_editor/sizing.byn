@@ -1,8 +1,11 @@
 """The sizes of a picture in the photo editor: a new one, all of one scaled, and room added at its
-edges or taken away. Each asks for a width and a height in place of the window's picture.
+edges, clear or in a colour, or taken away. Each asks for a width and a height in place of the
+window's picture.
 """
 
 import gui
+import math
+from fitting import use_again
 from images import Image
 from images.editing import Editor
 
@@ -26,11 +29,13 @@ class Sizing(Struct):
     height: int
     keeps_shape: bool  # whether a change of one side changes the other
     choice: int  # the paper of a new picture, or where the old one lies on its new canvas
+    room: int  # what the room added around the old one is: clear, white, black or `paint`
+    paint: str  # the colour that the person paints with, `#rrggbb`
 
     def new(ui: InOut[gui.Ui]) -> Raises[Editor | None, OSError | ValueError]:
         """Asks for a new picture and makes it, or gives `None` when the person changes their mind.
         """
-        asked = Sizing(Ask.NEW, 1920, 1080, False, 0)
+        asked = Sizing(Ask.NEW, 1920, 1080, False, 0, 0, "#000000")
         if not asked._answered(ui, (1920, 1080), None):
             return None
         papers = ["#ffffff", "#000000", "#00000000"]
@@ -38,13 +43,14 @@ class Sizing(Struct):
         return Editor.from_image(Image.new("RGBA", size, papers[asked.choice]))
 
     def change(
-        ui: InOut[gui.Ui], editor: InOut[Editor], ask: Ask
-    ) -> Raises[bool, OSError | ValueError]:
+        ui: InOut[gui.Ui], editor: InOut[Editor], ask: Ask, paint: str
+    ) -> Raises[bool, OSError | RuntimeError | ValueError]:
         """Asks for another size of the picture and gives it that, as one step. Gives whether it
-        has another size now."""
+        has another size now. `paint` is the colour that the person paints with, `#rrggbb`, which
+        the room added by a larger canvas can get."""
         before = editor.size
         middle = 4
-        asked = Sizing(ask, before[0], before[1], True, middle)
+        asked = Sizing(ask, before[0], before[1], True, middle, 0, paint.copy())
         small: Array[u8, 3] | None = None
         if ask == Ask.CANVAS:
             small = _small(editor)
@@ -52,9 +58,14 @@ class Sizing(Struct):
         if not agrees or (asked.width, asked.height) == before:
             return False
         if ask == Ask.SCALE:
-            editor.resize((asked.width, asked.height))
+            editor.resize((asked.width, asked.height), keep_filters=True)
+            grown = float(asked.width) * float(asked.height) / float(before[0] * before[1])
+            last = len(editor.layers) - 1
+            use_again(editor, 0, last, math.sqrt(grown))
         else:
-            editor.crop(canvas_box(before, (asked.width, asked.height), asked.choice))
+            editor.crop(
+                canvas_box(before, (asked.width, asked.height), asked.choice), rim=asked.rim()
+            )
             editor.name_step("Canvas size")
         return True
 
@@ -67,6 +78,7 @@ class Sizing(Struct):
         deeds = ["Make it", "Scale", "Change it"]
         agrees = False
         ui.skip_turn()
+        ui.focus_number("Width")
         while ui.frame():
             leaves = False
             agrees = False
@@ -91,6 +103,9 @@ class Sizing(Struct):
                     "At the bottom right",
                 ]
                 self.choice = max(ui.drop_down("The picture lies", places, self.choice), 0)
+                ui.beside()
+                rooms = ["Clear", "White", "Black", "The colour you paint with"]
+                self.room = max(ui.drop_down("New room", rooms, self.room), 0)
             fits = self.width * self.height <= max(MOST_PIXELS, before[0] * before[1])
             ui.text(self._said(before) if fits else "That is more than 100 million pixels.")
             agrees = ui.button(deeds[self.ask.value]) or agrees
@@ -99,7 +114,7 @@ class Sizing(Struct):
             leaves = ui.button("Cancel") or leaves
             if small is not None:
                 box = canvas_box(before, (self.width, self.height), self.choice)
-                ui.picture("The picture on its new canvas", _laid(small, before, box))
+                ui.picture("The picture on its new canvas", _laid(small, before, box, self.rim()))
             if agrees or leaves:
                 break
         ui.skip_turn()
@@ -115,6 +130,10 @@ class Sizing(Struct):
                 width = _in_step(height, before[1], before[0])
         self.width = width
         self.height = height
+
+    def rim(self) -> str:
+        """The colour of the room added around the picture."""
+        return ["#00000000", "#ffffff", "#000000", self.paint.copy()][self.room].copy()
 
     def _said(self, before: tuple[int, int]) -> str:
         """How large the answer is, beside the size `before`."""
@@ -154,15 +173,16 @@ def _small(editor: Editor) -> Array[u8, 3]:
 
 
 def _laid(
-    small: Array[u8, 3], before: tuple[int, int], box: tuple[int, int, int, int]
-) -> Array[u8, 3]:
+    small: Array[u8, 3], before: tuple[int, int], box: tuple[int, int, int, int], rim: str
+) -> Raises[Array[u8, 3], ValueError]:
     """The `small` form of a picture of the size `before`, within the `box` of its new canvas: at
-    most 240 pixels on a side, grey where the canvas is clear."""
+    most 240 pixels on a side, with the colour `rim` around it, grey when that is clear."""
     left, top, right, bottom = box
     wide, high = right - left, bottom - top
     scale = 240.0 / float(max(wide, high))
     columns, rows = max(round(scale * float(wide)), 1), max(round(scale * float(high)), 1)
-    laid: Array[u8, 3] = Array.fill((rows, columns, 3), u8(110))
+    around = "#6e6e6e" if rim == "#00000000" else rim.copy()
+    laid = Image.new("RGB", (columns, rows), around).to_array(u8)
     for row in range(rows):
         y = top + row * high // rows
         if y < 0 or y >= before[1]:

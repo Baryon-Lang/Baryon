@@ -24,6 +24,7 @@ class Staying(Struct):
     trial: Trial | OfGimp  # that one, on what those before it make
     worked: list[LayerFilter]  # the filters as the picture shows them, to go back to
     said: str  # why it went back to those, or nothing
+    turns: int = 0  # how often the panel turned to another filter, or to another place of it
 
     def begin(editor: InOut[Editor]) -> Raises[Staying, RuntimeError | ValueError]:
         """The filters of the chosen layer of `editor`, the last one shown, and a step in which to
@@ -50,6 +51,20 @@ class Staying(Struct):
         """Whether the picture changes when the settings are kept: never, since a filter that it
         does not show stays hidden."""
         return False
+
+    def show(self: InOut[Self], shows: bool) -> bool:
+        """Lets the picture show what the filter in the panel does, or not. Gives whether it did
+        before."""
+        if len(self.filters) == 0:
+            return True
+        self.filters[self.row].visible = shows
+        return self.trial.show(shows)
+
+    def use(self: InOut[Self], settings: list[f64]) -> Raises[None, ValueError]:
+        """Gives the filter in the panel `settings`, as `Trial.use` does."""
+        if len(self.filters) > 0:
+            self.trial.use(settings)
+            self.filters[self.row] = self.trial.kept()
 
     def waits(self) -> bool:
         """Whether a large picture is to wait for Keep, because a filter takes seconds for it."""
@@ -94,17 +109,10 @@ class Staying(Struct):
         changed."""
         count = len(self.filters)
         if count > 0:
-            first = 0
-            while first < count and is_gimps(self.filters[first]):
-                first += 1
-            if first > 0:
-                # GIMP's see the layer with its own edges, which `below` has no more when a file's
-                # layer is smaller than the picture.
-                use_filters(editor, [self.filters[k].copy() for k in range(first)], same_step=True)
-                made = used(editor.pixels(), self.filters, first, count, 1.0)
-            else:
+            if not uses_gimps(editor, self.filters):
                 made = used(self.trial.made(), self.filters, self.row + 1, count, 1.0)
-            changed = editor.change_filters(self.filters, made, same_step=True)
+                editor.change_filters(self.filters, made, same_step=True)
+            changed = (0, 0, editor.size[0], editor.size[1])
             editor.name_step("Filters")
             return changed
         if len(editor.filters()) == 0:
@@ -129,7 +137,7 @@ class Staying(Struct):
         When one refuses them it stays as it is, and `change` tells why."""
         step, count = float(stand_in.step), len(self.filters)
         try:
-            small = used(stand_in.before, self.filters, 0, count, step)
+            small = used(stand_in.before, stand_in.reduced(self.filters), 0, count, step)
             # A selection does not hold them back, as it would `replace`.
             stand_in.editor.change_filters([LayerFilter("All")], small, same_step=True)
         except ValueError:
@@ -190,6 +198,7 @@ class Staying(Struct):
     def _turn_to(self: InOut[Self], row: int) -> Raises[None, RuntimeError | ValueError]:
         """Shows the settings of another filter, which works on what those before it make."""
         self.row = row
+        self.turns += 1
         before = used(self.below, self.filters, 0, row, 1.0)
         self.trial = opened_again(self.filters[row], before)
 
@@ -205,15 +214,52 @@ def used(
     layer: Image, filters: list[LayerFilter], first: int, end: int, step: f64
 ) -> Raises[Image, RuntimeError | ValueError]:
     """`layer`, a pixel of which is `step` pixels of the picture wide, after those of `filters` that
-    are visible, from the one `first` to the one before `end`."""
+    are visible, from the one `first` to the one before `end`. Their masks are as large as it."""
     made = layer.copy()
     for k in range(first, end):
         if filters[k].visible and is_gimps(filters[k]):
             made = made_as_gimp(filters[k], made, step)
         elif filters[k].visible:
             values, points = settings_in(filters[k])
-            made = made_by(filter_in(filters[k]), made, values, points, step)
+            after = made_by(filter_in(filters[k]), made, values, points, step)
+            made = filters[k].masked(made, after)
     return made
+
+
+def uses_gimps(
+    editor: InOut[Editor], filters: list[LayerFilter]
+) -> Raises[bool, RuntimeError | ValueError]:
+    """When the first of `filters` are GIMP's, uses all on the chosen layer of `editor`, as part of
+    the newest step, and gives whether it did. GIMP's see the layer with its own edges, which
+    `Editor.unfiltered` has no more when a file's layer is smaller than the picture."""
+    first = 0
+    while first < len(filters) and is_gimps(filters[first]):
+        first += 1
+    if first == 0:
+        return False
+    use_filters(editor, [filters[k].copy() for k in range(first)], same_step=True)
+    if first < len(filters):
+        made = used(editor.pixels(), filters, first, len(filters), 1.0)
+        editor.change_filters(filters, made, same_step=True)
+    return True
+
+
+def put_back(
+    editor: InOut[Editor]
+) -> Raises[tuple[int, int, int, int], RuntimeError | ValueError]:
+    """Uses the filters again that `Editor.lift_filters` took off the chosen layer, as a part of the
+    change that was made below them, and gives the part of the picture that changed. Without any it
+    does nothing."""
+    if not editor.is_lifted:
+        return (0, 0, 0, 0)
+    filters = editor.filters()
+    try:
+        if not uses_gimps(editor, filters):
+            made = used(editor.unfiltered(), filters, 0, len(filters), 1.0)
+            editor.change_filters(filters, made, same_step=True)
+    except ValueError:
+        pass  # a filter has no memory for it: the layer stays without them until Undo
+    return (0, 0, editor.size[0], editor.size[1])
 
 
 def merge(editor: InOut[Editor]) -> Raises[None, ValueError]:

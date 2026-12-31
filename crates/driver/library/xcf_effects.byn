@@ -1,0 +1,185 @@
+"""Internal file of the image library (roadmap 4.8.18.10): turns the shadow, the glow and the
+outline of a layer into GIMP's Drop Shadow, for an XCF file. A program cannot import this file.
+
+GIMP has no layer effects. Its filter `gegl:dropshadow` stays on a layer and lays a grown, blurred
+and moved copy of the layer's shape under it, in one colour, which is what these three effects are
+too. `images_gimp_shapes` says what its settings do. How ours become them is arithmetic: a blur is
+replaced by one that is as wide, measured by its standard deviation.
+
+A filter follows the shape that the filters before it made. So the outline comes first, and a shadow
+or a glow after it grows by the width of the outline less. There is no room for both a shadow and a
+glow, because the second would follow the first.
+"""
+
+from math import sqrt
+
+from images_blend import Blend
+from images_effect_sheets import moved_by
+from images_effects import Effect, EffectKind, StrokeSide, is_colored
+from images_layer_filters import Filtered, LayerFilter
+from images_layered import Layer, is_masked
+from images_modes import channels_in, depth_in, mode_name
+from images_solid import solid_mode
+from xcf_filters_write import can_keep
+
+# How far a part of a colour may be from white in Screen, or from black in Multiply, to be written
+# as Normal: the picture is no further off than that.
+_NEAR: Final = 0.125
+_MOST_GROWTH: Final = 100.0  # how far GIMP lets a shape grow
+_CIRCLE: Final = 1.0  # the shape it grows by, `grow-shape` of the filter
+
+
+def have_effects(layers: list[Layer]) -> bool:
+    """Whether one of `layers`, or of those in them, has an effect."""
+    for layer in layers:
+        if len(layer.effects) > 0 or have_effects(layer.layers):
+            return True
+    return False
+
+
+def without_effects(layers: list[Layer]) -> Raises[list[Layer], ValueError]:
+    """A copy of `layers` with filters in the place of their effects.
+
+    # Errors
+
+    `ValueError` for effects that no Drop Shadow draws."""
+    made: list[Layer] = []
+    for layer in layers:
+        further = layer.copy()
+        further.layers = without_effects(layer.layers)
+        if len(layer.effects) > 0:
+            _refuse(layer)
+            filters = _shadows(layer)
+            further.effects = []
+            # Room for what is clear around the shadow, and for its colour.
+            mode = solid_mode(layer.image)
+            is_grey = channels_in(mode) < 3 and not any(is_colored(e) for e in layer.effects)
+            further.image = layer.image.convert(mode_name(depth_in(mode), 2 if is_grey else 4))
+            if can_keep(layer):
+                further.filtered[0].filters.extend(filters.copy())
+            else:
+                further.filtered = [Filtered(filters, further.image.copy(), (0, 0))]
+        made.append(further)
+    return made
+
+
+def _refuse(layer: Layer) -> Raises[None, ValueError]:
+    """Refuses a `layer` on which GIMP would show a filter in another way than ours an effect."""
+    why = ""
+    if layer.is_group:
+        why = "it is a group"
+    elif is_masked(layer):
+        why = "it has a mask"
+    elif layer.mode != Blend.NORMAL:
+        why = "its mode is not Normal"
+    elif layer.fill < 1.0:
+        why = "its fill is below 1"
+    if why != "":
+        raise ValueError(f"an XCF file has no room for the effects of \"{layer.name}\": {why}")
+
+
+def _shadows(layer: Layer) -> Raises[list[LayerFilter], ValueError]:
+    """The filters for the effects of `layer`, the first to be used first."""
+    made: list[LayerFilter] = []
+    width = 0.0
+    for effect in layer.effects:
+        if effect.kind == EffectKind.STROKE:
+            _check(effect, layer)
+            if len(made) > 0:
+                raise ValueError(f"an XCF file has no room for two outlines of \"{layer.name}\"")
+            made.append(_filter(effect, (0, 0), effect.size, 0.0))
+            width = float(round(effect.size)) if effect.visible else 0.0
+            if effect.visible and effect.opacity < 1.0 and len(layer.effects) > 1:
+                raise ValueError(
+                    f"an XCF file has no room for a shadow of \"{layer.name}\" and an outline that "
+                    "is not solid"
+                )
+    has_soft = False
+    for effect in layer.effects:
+        if effect.kind == EffectKind.STROKE:
+            continue
+        _check(effect, layer)
+        if has_soft:
+            raise ValueError(
+                f"an XCF file has no room for more than one shadow or glow of \"{layer.name}\""
+            )
+        has_soft = True
+        growth, blur = _fall_of(effect)
+        made.append(_filter(effect, moved_by(effect), growth - width, blur))
+    return made
+
+
+def _check(effect: Effect, layer: Layer) -> Raises[None, ValueError]:
+    """Refuses an `effect` of `layer` that is no copy of its shape in one colour under it."""
+    if effect.kind.value > EffectKind.STROKE.value:
+        what = effect.kind.name.replace("_", " ").lower()
+        raise ValueError(f"an XCF file has no room for the {what} of \"{layer.name}\"")
+    if effect.kind == EffectKind.STROKE and effect.side != StrokeSide.OUTSIDE:
+        raise ValueError(
+            f"an XCF file has no room for the outline of \"{layer.name}\": it is not outside"
+        )
+    if effect.ramp is not None or effect.pattern is not None:
+        raise ValueError(
+            f"an XCF file has no room for the outline of \"{layer.name}\": it has many colours"
+        )
+    least = min(effect.color[0], effect.color[1], effect.color[2])
+    most = max(effect.color[0], effect.color[1], effect.color[2])
+    is_plain = effect.mode == Blend.NORMAL
+    is_dark = effect.mode == Blend.MULTIPLY and most <= _NEAR
+    is_light = effect.mode == Blend.SCREEN and least >= 1.0 - _NEAR
+    if not (is_plain or is_dark or is_light):
+        what = effect.kind.name.replace("_", " ").lower()
+        raise ValueError(
+            f"an XCF file has no room for the {what} of \"{layer.name}\": its mode is not Normal"
+        )
+
+
+def _filter(
+    effect: Effect, by: tuple[int, int], growth: f64, blur: f64
+) -> Raises[LayerFilter, ValueError]:
+    """Drop Shadow in the colour of `effect`, moved `by` so many pixels to the right and down."""
+    if abs(growth) > _MOST_GROWTH:
+        raise ValueError("an XCF file has no room for an effect that grows by more than 100 pixels")
+    red, green, blue = effect.color
+    settings = [
+        float(by[0]), float(by[1]), blur, _CIRCLE, float(round(growth)), red, green, blue, 1.0,
+        effect.opacity,
+    ]
+    return LayerFilter("gegl:dropshadow", settings, effect.visible)
+
+
+def _fall_of(effect: Effect) -> tuple[f64, f64]:
+    """How far beyond the shape a shadow or a glow is half as strong as at the shape, and the
+    standard deviation of the blur that falls off as it does."""
+    solid = effect.size * effect.spread
+    if effect.kind == EffectKind.OUTER_GLOW and effect.is_even:
+        return (0.5 * (solid + effect.size), (effect.size + 1.0 - solid) / sqrt(12.0))
+    width = float(int(effect.size - solid + 0.5))
+    if width < 2.0:
+        return (solid, 0.0)
+    if effect.kind == EffectKind.DROP_SHADOW:
+        # Two means over so many pixels, each with a variance of (width² - 1) / 12.
+        return (solid, sqrt((width * width - 1.0) / 6.0))
+    # A glow is the same blur made stronger and cut off at 1. Where it falls is a spread of places,
+    # with a mean and a variance.
+    steps = 4096
+    weight, place, square = 0.0, 0.0, 0.0
+    above = min(1.0, _edge(-width, width) / effect.reach)
+    for k in range(steps):
+        at = width * (2.0 * float(k + 1) / float(steps) - 1.0)
+        here = min(1.0, _edge(at, width) / effect.reach)
+        middle = at - width / float(steps)
+        weight += above - here
+        place += middle * (above - here)
+        square += middle * middle * (above - here)
+        above = here
+    place /= weight
+    return (solid + place, sqrt(square / weight - place * place))
+
+
+def _edge(at: f64, width: f64) -> f64:
+    """How much is left `at` so far outside of a straight edge after two means over `width`."""
+    share = at / width
+    if share < 0.0:
+        return 1.0 - 0.5 * (1.0 + share) * (1.0 + share)
+    return 0.5 * (1.0 - share) * (1.0 - share)

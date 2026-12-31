@@ -1,0 +1,133 @@
+"""The grey squares that the photo editor shows where a picture is clear, as other editors do. They
+are in the window alone: neither the picture nor a file has them.
+"""
+
+import math
+from images.editing import Editor
+
+_LIGHT: Final = 153.0  # of the two greys
+_DARK: Final = 102.0
+
+
+class Squares(Struct):
+    """The picture as the window shows it, while a part of it is clear."""
+
+    seen: Array[u8, 3]  # `shown` of the editor with squares, or nothing when all is solid
+    alpha: Array[u8, 2]  # how solid each pixel is, as large as `seen`
+    wide: int  # how many pixels of the picture a square is wide
+
+    def first() -> Squares:
+        """None, as in a photograph."""
+        return Squares(Array.zeros((0, 0, 3), dtype=u8), Array.zeros((0, 0), dtype=u8), 0)
+
+    def are_there(self) -> bool:
+        """Whether `seen` is to show, and not the editor's own picture."""
+        return self.seen.shape[0] > 0
+
+    def follow(
+        self: InOut[Self], editor: Editor, changed: tuple[int, int, int, int], everything: bool,
+        wide: int, corner: tuple[int, int] = (0, 0), step: int = 1
+    ) -> Raises[bool, ValueError]:
+        """Takes what `changed` in the picture of `editor`, or `everything`, and squares of so many
+        pixels. Gives whether all of the window's picture is another. A stand-in begins at `corner`
+        of the picture, and each of its pixels stands for `step` by `step`.
+
+        A solid picture is not copied, and of one with clear parts only what changed is put together
+        again, so that a brush stays quick."""
+        columns, rows = editor.size
+        whole = (0, 0, columns, rows)
+        had = self.are_there()
+        is_other = self.seen.shape[0] != rows or self.seen.shape[1] != columns
+        box = whole if everything or had and is_other else changed
+        if box[0] < box[2]:
+            found = editor.alpha(box)
+            if found is None and (not had or box == whole):
+                self.seen = Array.zeros((0, 0, 3), dtype=u8)
+                self.alpha = Array.zeros((0, 0), dtype=u8)
+                return had
+            if is_other:
+                self.seen = Array.zeros((rows, columns, 3), dtype=u8)
+                self.alpha = Array.fill((rows, columns), u8(255))
+                everything = True
+            _put(self.alpha, found, box)
+        elif not had:
+            return False
+        if wide != self.wide:
+            self.wide = wide
+            everything = True
+        self._lay(editor, whole if everything else box, corner, step)
+        return everything
+
+    def _lay(
+        self: InOut[Self], editor: Editor, box: tuple[int, int, int, int],
+        corner: tuple[int, int], step: int
+    ) -> None:
+        """Puts the part `box` of the picture together with the squares under it. The line around
+        what is selected stays as it is."""
+        left, top, right, bottom = box
+        wide = self.wide
+        is_plain = editor.profile is None  # and what differs from `flat` is that line
+        for row in prange(top, bottom):
+            for column in range(left, right):
+                clear = 255 - int(self.alpha[row, column])
+                if is_plain and editor.shown[row, column, 0] != editor.flat[row, column, 0]:
+                    clear = 0
+                if clear == 0:
+                    for channel in range(3):
+                        self.seen[row, column, channel] = editor.shown[row, column, channel]
+                    continue
+                grey = _grey_at(corner[0] + column * step, corner[1] + row * step, wide)
+                for channel in range(3):
+                    sample = editor.shown[row, column, channel]
+                    self.seen[row, column, channel] = _over(sample, clear, grey)
+
+
+def squares_for(zoom: f64, scale: f64) -> int:
+    """How many pixels of a picture a square is wide so that it is 8 to 16 units of the desktop in a
+    window that shows the picture at `zoom`. It is a power of two, so that the squares only change
+    when the zoom has doubled or halved."""
+    if zoom <= 0.0:
+        return 8
+    return 1 << max(math.ceil(math.log2(8.0 * scale / zoom)), 0)
+
+
+def lay_squares(shown: InOut[Array[u8, 3]], alpha: Array[u8, 2] | None, wide: int) -> None:
+    """Puts squares of `wide` pixels under a picture `shown` on black, where its `alpha` lets them
+    through."""
+    match alpha:
+        case None:
+            pass
+        case found:
+            rows, columns = found.shape
+            for row in prange(rows):
+                for column in range(columns):
+                    clear = 255 - int(found[row, column])
+                    if clear > 0:
+                        grey = _grey_at(column, row, wide)
+                        for channel in range(3):
+                            sample = shown[row, column, channel]
+                            shown[row, column, channel] = _over(sample, clear, grey)
+
+
+def _grey_at(column: int, row: int, wide: int) -> f64:
+    """The grey of the square of `wide` pixels that this one lies in."""
+    return _LIGHT if (column // wide + row // wide) % 2 == 0 else _DARK
+
+
+def _over(sample: u8, clear: int, grey: f64) -> u8:
+    """A `sample` that was mixed with black, on `grey`, which shows through `clear` of 255 parts.
+    Light is mixed as if a sample were its root, which is close and quick."""
+    seen = float(int(sample))
+    return u8(int(min(math.sqrt(seen * seen + grey * grey * float(clear) / 255.0) + 0.5, 255.0)))
+
+
+def _put(
+    alpha: InOut[Array[u8, 2]], part: Array[u8, 2] | None, box: tuple[int, int, int, int]
+) -> None:
+    """Writes `part` into `box` of `alpha`, or 255 for `None`."""
+    left, top, right, bottom = box
+    match part:
+        case None:
+            alpha[top:bottom, left:right] = 255
+        case found:
+            alpha[top:bottom, left:right] = found

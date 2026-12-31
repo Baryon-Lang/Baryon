@@ -33,6 +33,47 @@ pub(crate) fn printed_beside(
     Ok(String::from_utf8_lossy(&ran.stdout).into_owned())
 }
 
+/// The place in the order of the samples around a pixel is found by counting ranks, and is that of
+/// sorting them: in three shapes, with every alpha, few values, NaN and a radius past the edges.
+#[test]
+fn counting_ranks_finds_what_sorting_finds() -> io::Result<()> {
+    let found = printed_beside(
+        "images-middle-ranks",
+        include_str!("../fixtures/images/middle_ranks.byn"),
+        &[
+            (
+                "images_colors.byn",
+                include_str!("../../library/images_colors.byn"),
+            ),
+            (
+                "images_middle_ranks.byn",
+                include_str!("../../library/images_middle_ranks.byn"),
+            ),
+            (
+                "images_smooth.byn",
+                include_str!("../../library/images_smooth.byn"),
+            ),
+            (
+                "images_tables.byn",
+                include_str!("../../library/images_tables.byn"),
+            ),
+        ],
+        &[],
+    )?;
+    assert_eq!(found, RANKED);
+    Ok(())
+}
+
+/// What `middle_ranks.byn` prints.
+const RANKED: &str = "\
+1 by 1: 1200 samples, 0 differ
+9 by 1: 10800 samples, 0 differ
+1 by 11: 13200 samples, 0 differ
+23 by 17: 469200 samples, 0 differ
+7 by 300: 1512000 samples, 0 differ
+no rows: (0, 3, 4)
+";
+
 /// Zoom and Circular Motion Blur give nearly what `motion.py` adds up from thousands of samples,
 /// and no blur changes a picture of one colour or takes notice of an alpha of 1.
 #[test]
@@ -154,18 +195,20 @@ fn noise_is_measured_by_the_exact_median() -> io::Result<()> {
 
 /// What `middles.byn` prints.
 const MIDDLES: &str = "\
-small True
-small True
-noise True
-noise True
-few sizes True
-few sizes True
-mostly none True
-mostly none True
-misleading True
-misleading True
-not finite True
-not finite nan
+small True True
+small True True
+noise True True
+noise True True
+few sizes True True
+few sizes True True
+mostly none True True
+mostly none True True
+misleading True True
+misleading True True
+not finite True True
+not finite nan nan
+close True True
+close True True
 ";
 
 /// What `clean.byn` prints.
@@ -180,6 +223,7 @@ seven planes: equal
 neighbours: equal
 no neighbours: equal
 one pixel: equal
+a row at a time: 0
 even rows kept: [ 0.  2.  4. 10. 16.]
 odd rows kept: [1. 1. 5. 9. 9.]
 one row: [16.]

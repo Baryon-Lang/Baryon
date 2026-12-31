@@ -348,3 +348,15 @@ fn compounds_give_back_own_models() -> io::Result<()> {
     );
     Ok(())
 }
+
+/// A compound of a line long enough for every core gives each point the bits it gives in a short
+/// line, with every operator and through `|`, and so do black bodies at wavelengths, energies and
+/// frequencies.
+#[test]
+fn long_lines_match_short_ones() -> io::Result<()> {
+    prints(
+        "astrobaryon-long-lines",
+        include_str!("../fixtures/astrobaryon_compound/long_lines.byn"),
+        "done\n",
+    )
+}

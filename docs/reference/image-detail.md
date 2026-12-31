@@ -219,7 +219,7 @@ published source or the measurement behind each.
 
 ## Cost
 
-Seconds on 4 cores for a photograph of 24 million 8-bit RGB pixels, at the usual settings:
+Seconds on 4 cores for a drawn picture of 24 million 8-bit RGB pixels, at the usual settings:
 
 | Function | Seconds |
 | --- | --- |
@@ -231,7 +231,7 @@ Seconds on 4 cores for a photograph of 24 million 8-bit RGB pixels, at the usual
 | `difference_of_gaussians` | 0.5 |
 | `distance_map` | 1.3 |
 | `normal_map` | 0.2 |
-| `noise_reduction` | 0.9 |
+| `noise_reduction` | 0.4 |
 | `deinterlace` | 0.1 |
 | `wavelet_decompose` into 3 sizes | 0.6 |
 | `hsv_noise`, `neon` | 0.6, 1.1 |
@@ -247,6 +247,7 @@ for the result, and 0.3 GB more for each further size.
 Four others need less, as they take the light of a sample from a table and hold no copy of the blur.
 For pictures of 8 bits that is 0.3 GB beside the picture for `edge`, up to 1 GB for `unsharp_mask`
 and `high_pass`, and 1.5 GB for `difference_of_gaussians`. `edge` counts in whole numbers, for an
-`amount` up to 1000. With 16 bits `edge` takes 0.3 seconds, `high_pass` 0.7 and
+`amount` up to 1000. `noise_reduction` works through a large picture a few rows at a time and takes
+0.7 GB beside it. With 16 bits `edge` takes 0.3 seconds, `high_pass` 0.7 and
 `difference_of_gaussians` 0.6. With floats `edge`, `laplace` and `image_gradient` take 0.5 to 0.7
 seconds, `difference_of_gaussians` 1.1 and `high_pass` 2.4.

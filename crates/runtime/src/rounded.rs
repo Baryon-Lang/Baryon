@@ -39,6 +39,10 @@
 //! The [`lanes`] module gives `exp`, `sin`, `cos`, the last two together and `pow` of eight
 //! numbers, for loops: the same first steps over vector registers, and so the same bits.
 //!
+//! # Whole powers
+//!
+//! `x**3` and its like need no logarithm: the [`whole_power`] module multiplies.
+//!
 //! # Provenance
 //!
 //! The algorithms and tables are ported from LLVM libc (see `THIRD-PARTY-NOTICES.md`). It also
@@ -79,6 +83,7 @@ mod tangent;
 #[cfg(test)]
 mod tests;
 mod trigonometry;
+mod whole_power;
 mod wide;
 
 use arithmetic::Fused;

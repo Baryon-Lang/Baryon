@@ -22,7 +22,8 @@ fn fixtures() -> PathBuf {
 fn run(name: &str, main: &str, has_written: bool, expected: &str) -> io::Result<Scratch> {
     let tell = include_str!("../fixtures/photoshop/tell.byn");
     let directory = package(name, &[("main.byn", main), ("tell.byn", tell)])?;
-    for entry in fs::read_dir(fixtures())? {
+    let files = fs::read_dir(fixtures())?.chain(fs::read_dir(fixtures().join("drawn"))?);
+    for entry in files {
         let path = entry?.path();
         let file = path.file_name().unwrap_or_default().to_string_lossy();
         let is_data = [".psd", ".psb", ".npy"]
@@ -121,11 +122,32 @@ fn texts_and_artboards_look_as_in_photoshop() -> io::Result<()> {
     Ok(())
 }
 
+/// A text of one look stays a text, with its words, size, colour, font and place, in an editor and
+/// in a file for GIMP too. One with more to it, or that is damaged, stays pixels (roadmap 4.8.227).
+#[test]
+fn texts_of_photoshop_files_say_what_they_say() -> io::Result<()> {
+    let main = include_str!("../fixtures/photoshop/say.byn");
+    let expected = include_str!("../fixtures/photoshop/said.txt");
+    run("photoshop-say", main, false, expected)?;
+    Ok(())
+}
+
 /// A file cut short or changed anywhere is refused, or read as a stack that makes a picture.
 #[test]
 fn damaged_photoshop_files_are_refused() -> io::Result<()> {
     let main = include_str!("../fixtures/photoshop/damaged.byn");
     let expected = include_str!("../fixtures/photoshop/damaged.txt");
     run("photoshop-damaged", main, true, expected)?;
+    Ok(())
+}
+
+/// What only says how it is drawn cannot stop a program or take more memory than the picture may
+/// have: a layer with wrong settings is named as left out, and a small file that asks for much is
+/// refused (roadmap 4.8.10.37).
+#[test]
+fn photoshop_files_that_ask_for_too_much_are_refused() -> io::Result<()> {
+    let main = include_str!("../fixtures/photoshop/drawn.byn");
+    let expected = include_str!("../fixtures/photoshop/drawn.txt");
+    run("photoshop-drawn", main, true, expected)?;
     Ok(())
 }
