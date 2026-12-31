@@ -39,6 +39,17 @@ def tell(editor: Editor) -> None:
                         print([round(length, 3) for length in line.dashes], line.dash_offset)
 
 
+def in_own_font(editor: InOut[Editor]) -> Raises[None, OSError | ValueError]:
+    """Gives the texts Baryon's own font, which every computer has: a text is only written anew in
+    another size when its font is there."""
+    for k in range(len(editor.layers)):
+        editor.choose(k)
+        text = editor.text()
+        if text is not None:
+            text.font = ""
+            editor.change_text(text)
+
+
 def main() -> Raises[None, OSError | ValueError]:
     editor = Editor.from_image(Image.new("RGB", (560, 240), "white"))
     for name, at, stroke in [
@@ -78,6 +89,7 @@ def main() -> Raises[None, OSError | ValueError]:
         drawn.change_text(given)
         print(drawn.layers[k].name, away(before, drawn.layers[k].image) < 6.0)
         drawn.undo()
+    in_own_font(drawn)
     drawn.resize((1120, 480))
     print("twice as large:")
     tell(drawn)
