@@ -555,7 +555,7 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
             everything = True
         elif filter >= 0:
             tried = Trial.of(filters[filter], whole_of(editor))
-            if sum(tried.counts) == 0:
+            if tried.before.getbbox() is None:
                 said = "The chosen layer is empty."
             else:
                 # A step that changes nothing yet: Drop takes it back.

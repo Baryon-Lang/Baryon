@@ -15,8 +15,9 @@ from images_adjustment_tables import looked_up
 from images_adjustments import Adjustment, AdjustmentKind
 from images_blend import Blend, Composite, laid_over
 from images_color_tables import color_in
-from images_colors import encoded, hsl_to_rgb, linear, rgb_to_hsl
+from images_colors import hsl_to_rgb, linear, rgb_to_hsl
 from images_numbers import blended_numbers, laid_over_numbers
+from images_tables import Tables, fine_light, fine_number
 
 _Color = tuple[f64, f64, f64]
 
@@ -34,17 +35,21 @@ class Way(Struct, Copy):
 
 
 def lay_adjustment(
-    row: InOut[Array[f32, 2]], adjustment: Adjustment, shares: Array[f32, 1], way: Way
+    row: InOut[Array[f32, 2]], adjustment: Adjustment, shares: Array[f32, 1], way: Way,
+    tables: Tables,
 ) -> None:
     """Changes the pixels of `row`, light or numbers with alpha, by `adjustment`, each as far as
-    `shares` and the opacity let it. The alpha stays."""
+    `shares` and the opacity let it. The alpha stays. `tables` are those of `both_ways_tables`, or
+    `no_tables` for few pixels, where the powers take less time."""
     for column in range(row.shape[0]):
         share = way.opacity * f64(shares[column])
         alpha = f64(row[column, 3])
         if share == 0.0 or alpha == 0.0:
             continue
         old = (f64(row[column, 0]), f64(row[column, 1]), f64(row[column, 2]))
-        numbers = old if way.is_plain else (encoded(old[0]), encoded(old[1]), encoded(old[2]))
+        numbers = old if way.is_plain else (
+            fine_number(old[0], tables), fine_number(old[1], tables), fine_number(old[2], tables)
+        )
         made = _cut(adjusted(adjustment, _cut(numbers)))
         if way.is_plain or way.in_numbers:
             mixed = laid_over_numbers(
@@ -53,17 +58,33 @@ def lay_adjustment(
             )
             made = (mixed[0], mixed[1], mixed[2])
             if not way.is_plain:
-                made = (linear(made[0]), linear(made[1]), linear(made[2]))
+                made = _lit(made, tables)
         else:
+            light = _lit(made, tables)
             mixed = laid_over(
-                (old[0], old[1], old[2], alpha),
-                (linear(made[0]), linear(made[1]), linear(made[2]), 1.0),
-                way.mode, share, Composite.BACKDROP,
+                (old[0], old[1], old[2], alpha), (light[0], light[1], light[2], 1.0), way.mode,
+                share, Composite.BACKDROP,
             )
             made = (mixed[0], mixed[1], mixed[2])
         row[column, 0] = f32(made[0])
         row[column, 1] = f32(made[1])
         row[column, 2] = f32(made[2])
+
+
+def _lit(rgb: _Color, tables: Tables) -> _Color:
+    """The light of the sRGB numbers `rgb`. A grey needs one of three."""
+    red = _light_of(rgb[0], tables)
+    if rgb[1] == rgb[0] and rgb[2] == rgb[0]:
+        return (red, red, red)
+    return (red, _light_of(rgb[1], tables), _light_of(rgb[2], tables))
+
+
+def _light_of(number: f64, tables: Tables) -> f64:
+    """The light of an sRGB `number`, by the `tables` where there are any."""
+    # NaN fails the comparisons.
+    if tables.curve.size > 0 and number > 0.04045 and number <= 1.0:
+        return fine_light(number, tables)
+    return linear(number)
 
 
 def adjusted(adjustment: Adjustment, rgb: _Color) -> _Color:

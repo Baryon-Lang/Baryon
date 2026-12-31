@@ -17,7 +17,7 @@ from images_groups import Deed, Task, tasks_of
 from images_layered import Layer, composite_of, fills_color, opacity_of
 from images_numbers import laid_over_numbers
 from images_tables import (
-    Tables, byte_tables, from_byte, from_float, from_word, load_byte, load_float, load_word,
+    Tables, both_ways_tables, byte_tables, from_byte, from_float, from_word, load_byte, load_float, load_word,
     no_tables, store_float, store_word, to_float, to_word, word_tables,
 )
 
@@ -39,6 +39,7 @@ class Lights(Struct):
 
     bytes: Tables  # for 8 bits, empty where no layer has them
     words: Tables  # for 16 bits, empty where there are too few pixels to be worth it
+    ways: Tables  # there and back for an adjustment, empty where there are too few pixels or none
     in_numbers: bool  # whether the numbers stay as they are, and no light is made of them
 
 
@@ -49,7 +50,9 @@ def lights_for(layers: list[Layer], pixels: int, in_numbers: bool) -> Lights:
     words = word_tables() if deep * pixels >= _MANY else no_tables()
     # Making this one takes 20 microseconds, longer than all else in a picture of 4 by 4 floats.
     has_bytes = not in_numbers and any([layer.image._depth == 8 for layer in layers])
-    return Lights(byte_tables() if has_bytes else no_tables(), words, in_numbers)
+    adjusts = not in_numbers and any([layer.adjustment is not None for layer in layers])
+    ways = both_ways_tables(3 * pixels if adjusts else 0)
+    return Lights(byte_tables() if has_bytes else no_tables(), words, ways, in_numbers)
 
 
 def deep_picture(
@@ -110,7 +113,7 @@ def light_row(
         if fills_color(layers[k]) and not task.is_lowest:
             filling = Filling(layers[k].fill, layers[k].alpha_fills, 0.0)
         if layers[k].adjustment is not None:
-            _adjust(light, layers[k], (left, row), lights.in_numbers)
+            _adjust(light, layers[k], (left, row), lights)
             continue
         if task.deed == Deed.LAY:
             x, y = left - layers[k].at[0], row - layers[k].at[1]
@@ -129,15 +132,15 @@ def light_row(
 
 
 def _adjust(
-    light: InOut[Array[f32, 2]], layer: Layer, place: tuple[int, int], in_numbers: bool
+    light: InOut[Array[f32, 2]], layer: Layer, place: tuple[int, int], lights: Lights
 ) -> None:
     """Lays the adjustment of `layer` on the row `light`, whose first pixel is at `place` in the
     picture."""
     match layer.adjustment:
         case Adjustment() as adjustment:
             shares = shares_of_row(layer, place[0], place[1], light.shape[0])
-            way = Way(layer.opacity * layer.fill, layer.mode, in_numbers, in_numbers)
-            lay_adjustment(light, adjustment, shares, way)
+            way = Way(layer.opacity * layer.fill, layer.mode, lights.in_numbers, lights.in_numbers)
+            lay_adjustment(light, adjustment, shares, way, lights.ways)
         case None:
             pass
 

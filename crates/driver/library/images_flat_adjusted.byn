@@ -15,7 +15,7 @@ from images_blend import is_by_channel
 from images_flat_light import shares_of_row
 from images_groups import Task
 from images_layered import Layer, is_masked
-from images_tables import Tables
+from images_tables import Tables, no_tables
 
 
 class Run(Struct):
@@ -72,7 +72,7 @@ def _lay(light: InOut[Array[f32, 2]], layer: Layer, shares: Array[f32, 1]) -> No
     match layer.adjustment:
         case Adjustment() as adjustment:
             way = Way(layer.opacity * layer.fill, layer.mode, False, False)
-            lay_adjustment(light, adjustment, shares, way)
+            lay_adjustment(light, adjustment, shares, way, no_tables())
         case None:
             pass
 

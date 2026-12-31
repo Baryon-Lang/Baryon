@@ -1,0 +1,42 @@
+"""Adjustments that mix the channels of a picture (roadmap 4.8.249). A picture of 160 by 120 takes
+its light and its numbers from tables, and each of its tiles of 40 by 40 is too small for them and
+works the powers out. Both must give the same."""
+
+from images import Image
+from images.layers import Adjustment, Blend, Layer, merge_layers
+from random import default_rng
+
+
+def main() -> Raises[None, ValueError]:
+    kinds = [
+        Adjustment.black_and_white(), Adjustment.black_and_white(tint=(0.6, 0.5, 0.25)),
+        Adjustment.hue_saturation(20.0, 0.2, 0.1), Adjustment.colorize(200.0, 0.4, -0.1),
+        Adjustment.channel_mixer((0.53, 0.38, 0.12, 0.01), (0.2, 0.7, 0.13, -0.02)),
+        Adjustment.threshold(0.37), Adjustment.exposure(0.8),
+    ]
+    rng = default_rng(5)
+    samples: Array[u16, 3] = Array.zeros((120, 160, 4), u16)
+    for row in range(120):
+        for column in range(160):
+            for channel in range(4):
+                samples[row, column, channel] = u16(rng.integers(0, 65536))
+            if row % 3 > 0:
+                samples[row, column, 3] = u16(65535)
+            # Black, white and the place where the curve of sRGB begins.
+            if row == 7:
+                samples[row, column, 0:3] = u16([0, 65535, 2650, 2651][column % 4])
+    deep = Image.fromarray(samples)
+    for picture in [deep.convert("RGBA"), deep.copy(), deep.convert("RGBA;F")]:
+        for number, kind in enumerate(kinds):
+            for mode, opacity in [(Blend.NORMAL, 1.0), (Blend.NORMAL, 0.6), (Blend.SCREEN, 1.0)]:
+                layer = Layer.adjust(kind.copy(), mode, opacity)
+                whole = merge_layers([Layer(picture.copy()), layer.copy()], (160, 120))
+                for top in range(0, 120, 40):
+                    for left in range(0, 160, 40):
+                        box = (left, top, left + 40, top + 40)
+                        tile = merge_layers(
+                            [Layer(picture.crop(box)), layer.copy()], (40, 40)
+                        ).to_array(f32)
+                        if float(abs(tile - whole.crop(box).to_array(f32)).max()) > 2e-7:
+                            print("differs", picture.mode, number, mode, opacity, box)
+    print("compared")

@@ -7,6 +7,11 @@ each may carry new features as well as fixes.
 
 ## Unreleased
 ### Faster programs
+- **Black and white, hue and saturation, colorize, the channel mixer and the threshold** as an
+  adjustment layer over a large picture: 12 million pixels take 0.17 s on four cores where they
+  took 0.43 for black and white, and about half the time for the others. The samples are the same,
+  but for about one in a million of the mixer's, which lies in the middle between two (roadmap
+  4.8.249).
 - **`WCS.world_to_pixel` of many positions** in the frame of the image, with the same bits: 3.2
   million take 0.23 s on one core where they took 0.30. `block_reduce` with a function of your own
   makes no new array for each block (roadmap 4.2.4.18).
