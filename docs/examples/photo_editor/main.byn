@@ -91,6 +91,10 @@ the right; the mouse pulls the line. The menu Settings, beside the panel's title
 of a filter under a name, uses them again on any picture, and goes back to the first ones. These are
 in `split.byn` and `presets.byn`, and `panels.byn` says which panels show a filter.
 
+Animation, the last row of the Filter menu, plays the layers one after another and sets how long
+each shows, which `playing.byn` writes into its name. A name that ends in `.gif` or `.webp` saves
+them all.
+
 The tools Select and Retouch are in `selecting.byn` and `retouch.byn`, the brushes in `brushes.byn`,
 Fill and Gradient in `filling.byn`, Path in `tracing.byn`, Write in `writing.byn`, rulers, guides
 and the grid in `lining.byn`, the histogram in `counting.byn`, the clipboard in `exchange.byn`, what
@@ -128,6 +132,7 @@ from pictures import (
     UNSAVED, Pictures, name_in, night, open_as_layer, open_file, opened, said_of,
     show_left_out,
 )
+from playing import Playing
 from presets import Presets
 from printing import Printing
 from pulling import Pulling, layer_under, outline
@@ -165,7 +170,8 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
     pulling = Pulling.first()  # how far it has pulled the layer since
     writing = Writing.first()
     filters = groups()
-    grouped = [group.label.copy() for group in filters]
+    grouped = [group.label.copy() for group in filters] + ["Animation"]
+    playing = Playing.first()
     adjusted = [named(filter.name) for filter in adjustments()] + ["Table from a file"]
     # What a person tries.
     trial: Trial | Handles | Cage | Adjusting | Effects | Staying | None = None
@@ -407,6 +413,10 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
         change = ui.menu("Layer", layer_names(editor.layers[editor.chosen]))
         ui.beside()
         filter = ui.menu("Filter", grouped)
+        if filter == len(filters):
+            said = playing.ask(ui, editor)
+            filter = -1
+            everything = True
         fresh: Editor | None = None
         name = "New picture"
         if asked == 0 or shortcut == "n":
@@ -426,10 +436,10 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
             said = said_of(editor)
             everything = True
         if asked == 2 or shortcut == "s":
-            path = gui.save_file(ui, "Save the picture as", pictures.name_to_save())
+            path = gui.save_file(ui, "Save the picture as", pictures.name_to_save(editor))
             if path is not None:
                 try:
-                    said = export.save(ui, editor, path)
+                    said = export.save(ui, editor, path, playing)
                     if said != "":  # and not when the person left the questions
                         pictures.names[pictures.shown] = name_in(path)
                         pictures.is_saved[pictures.shown] = True

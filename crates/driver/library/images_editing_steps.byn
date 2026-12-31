@@ -113,6 +113,7 @@ class Step(Struct):
     by: tuple[int, int] = (0, 0)  # for `MERGE` while a group is pulled, how far it went, and for
     #                               `PAINT` how far a move took the layer
     name: str = ""  # for `NAME`, what the layer was called before, and for `CHANNEL` its name
+    names: list[str] = []  # for `NAME` of all layers, what they were called before
     effects: list[Effect] = []  # for `EFFECTS`, those before
     starts: list[Start] = []  # for `PAINT` and `MASK`, where the patterns of the layer started
     title: str = ""  # what a person reads of it in a list of the steps
@@ -152,6 +153,11 @@ def turn_back(
     look = step.look
     if change in [Change.GUIDES, Change.PATHS, Change.CHANNEL]:
         return (Step(change, layer, look), (0, 0, 0, 0))
+    if change == Change.NAME and len(step.names) > 0:
+        names = [each.name.copy() for each in layers]
+        for k in range(len(layers)):
+            layers[k].name = step.names[k].copy()
+        return (Step(change, layer, look, names=names), (0, 0, 0, 0))
     if change == Change.NAME:
         name = layers[layer].name.copy()
         layers[layer].name = step.name.copy()

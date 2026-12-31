@@ -2,7 +2,7 @@
 
 `images.animation` makes the pictures of an animation from one or a few, as GIMP's Filters >
 Animation menu does. Each function gives a list for
-[`Image.save_all`](images.md#animations), which writes a GIF file. The module is a **preview**:
+[`Image.save_all`](images.md#animations), which writes a GIF or WebP file. The module is a **preview**:
 [1.0.0 does not promise](README.md#what-100-promises) to keep it as it is.
 
 | Name | What it does |
@@ -12,6 +12,7 @@ Animation menu does. Each function gives a list for
 | [`globe_frames(image, count=12, to_right=True, tilt=0.0, background=None)`](#a-globe-that-turns) | A globe that turns |
 | [`ripple_frames(image, strength=3.0, count=8, scale=24.0, border=Border.CLAMP, seed=0)`](#water) | A picture that sways in water |
 | [`wave_frames(image, amplitude=5.0, period=40.0, count=8, inward=False, center=(0.5, 0.5), border=Border.CLAMP)`](#water) | Rings on water |
+| [`timing(fp)`](#the-times-of-a-file) | How long each picture of a GIF or WebP file shows, and how often all run |
 
 ## A map on a globe
 
@@ -69,6 +70,36 @@ file with a smooth edge name the colour of the page.
 `ripple_frames` moves each part of about `scale` pixels on its own, by up to `strength` pixels.
 `wave_frames` sends rings out from `center`, with the `amplitude`, `period` and `border` of
 [`waves`](image-distorts.md). Both end one step before their start, so they run without end.
+
+## The times of a file
+
+`timing("moving.gif")` gives a `Timing`. Its `durations` are the thousandths of a second that each
+picture of [`Image.open_all`](images.md#animations) shows, and its `loop` is how many times the
+animation runs again: 0 for without end, `None` for not at all. Both are what `Image.save_all`
+takes, so an animation can be changed and keep its pace:
+
+```python
+from images import Image
+from images.animation import timing
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    frames = [Image.new("RGB", (40, 30), color) for color in ["red", "white", "red"]]
+    Image.save_all("blink.gif", frames, [600, 80, 80], loop=0)
+    times = timing("blink.gif")
+    small = [frame.resize((20, 15)) for frame in Image.open_all("blink.gif")]
+    Image.save_all("small.gif", small, times.durations, times.loop)
+    print(timing("small.gif").durations)
+```
+
+It prints:
+
+```text
+[600, 80, 80]
+```
+
+A file with one picture, or of another kind, has no durations. Browsers show a picture that asks for
+0 or 10 for 100.
 
 ## Errors
 

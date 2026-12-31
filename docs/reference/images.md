@@ -882,8 +882,9 @@ alpha and the finer steps, and `image.convert("RGB;16")` turns floats into 16 bi
 
 `Image.save_all(fp, frames, duration=100, loop=None)` writes a list of pictures as an animated GIF
 file. Each shows for `duration` thousandths of a second, cut down to whole hundredths, the unit of
-the format; browsers slow down anything under 20. `loop` is how many times it runs again, 0 for
-without end. Without it, the animation runs once.
+the format; browsers slow down anything under 20. A list, `duration=[80, 80, 600]`, gives each
+picture its own time. `loop` is how many times it runs again, 0 for without end. Without it, the
+animation runs once.
 
 A GIF picture has at most 256 colours. A frame with no more, such as a plot or a map drawn with a
 colormap, keeps them exactly. For a photograph the 256 colours that leave the least error are
@@ -894,6 +895,10 @@ Of each frame but the first the file holds only the box around what changes, and
 the same inside it is left out. A ball that moves over a photograph of 600 by 400 pixels in 20
 frames takes 0.2 MB, where whole frames would take 3.3. Where everything moves nothing is saved.
 Frames with transparent pixels are stored whole.
+
+A name that ends in `.webp` gives an animated WebP file, which keeps all colours and soft edges.
+`quality` and `lossless` are as in [`image.save`](#saving). Every frame is stored whole, so a
+picture of which little moves can take more room than as a GIF file.
 
 ```python
 from images import Image
@@ -923,7 +928,8 @@ It prints:
 `save_all` too, store only what changes from one picture to the next. `page` gives the whole of what
 is seen, as a web browser shows it: the earlier pictures under it, and nothing where there is none.
 Such a picture comes in mode `"RGBA"`, and one that fills the frame by itself in mode `"P"`. How
-long it is shown is not kept.
+long each shows, and how often all of them run, says
+[`timing`](image-animation.md#the-times-of-a-file) of `images.animation`.
 
 `Image.open_all("moving.gif")` gives them all in a list, so `for frame in Image.open_all(path):`
 goes over them and `len` counts them. The pages of a TIFF file and the pictures of an animated WebP
