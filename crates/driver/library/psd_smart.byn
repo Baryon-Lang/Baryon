@@ -1,5 +1,5 @@
-"""Internal file of the image library (roadmap 4.8.231): the smart objects of a `.psd` or `.psb` file,
-given back as they came. A program cannot import this file.
+"""Internal file of the image library (roadmap 4.8.231): the smart objects of a `.psd` or `.psb`
+file, given back as they came. A program cannot import this file.
 
 A layer that shows a placed picture has one or two blocks that say so: `PlLd`, and `SoLd` or, for a
 picture that stays in a file of its own, `SoLE`. Each has the id of the picture, and the places of

@@ -71,9 +71,9 @@ def scaling_of(transform: Transform) -> Scaling:
 def written_anew(
     source: Source, letters: Image, scaling: Scaling, size: tuple[int, int], mode: str
 ) -> Raises[Written | None, ValueError]:
-    """`source`, whose `letters` are on a layer, after `scaling`, in a picture of `size` whose layers
-    have `mode`. `None` when there is none, or it has to be scaled as pixels: when it cannot be
-    written in the new size, its lines would break elsewhere, or its letters were laid out in
+    """`source`, whose `letters` are on a layer, after `scaling`, in a picture of `size` whose
+    layers have `mode`. `None` when there is none, or it has to be scaled as pixels: when it cannot
+    be written in the new size, its lines would break elsewhere, or its letters were laid out in
     another way than here."""
     if not source.is_any() or scaling.size == 0.0:
         return None

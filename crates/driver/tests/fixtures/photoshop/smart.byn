@@ -55,13 +55,22 @@ def told(layer: Layer) -> str:
     return f"{where} {'alike' if is_same else 'differ'}"
 
 
+def linked_of(opened: LayeredImage) -> Array[u8, 1]:
+    """The placed pictures of `opened`, or nothing for a file without any."""
+    match opened.linked:
+        case None:
+            return Array.zeros(0, u8)
+        case linked:
+            return linked.copy()
+
+
 def alike(path: str, opened: LayeredImage) -> Raises[None, OSError | ValueError]:
     """Prints whether the file at `path` holds the smart objects of `opened` byte for byte."""
     again = open_layers(path)
     first, second = smart_layers(opened.layers), smart_layers(again.layers)
     same = [bool((smart_of(a).blocks == smart_of(b).blocks).all()) for a, b in zip(first, second)]
-    pictures = opened.linked.shape == again.linked.shape
-    pictures = pictures and bool((opened.linked == again.linked).all())
+    before, after = linked_of(opened), linked_of(again)
+    pictures = before.shape == after.shape and bool((before == after).all())
     print(f"  {path}: {len(second)} layers {all(same)}, pictures {pictures}")
 
 
@@ -71,7 +80,7 @@ def saved(editor: InOut[Editor], what: str) -> Raises[None, OSError | ValueError
     opened = open_layers("edited.psd")
     found = smart_layers(opened.layers)
     lines = [told(layer) for layer in found if layer.name == "embedded-png"]
-    print(f"{what}:", lines[0] if len(lines) > 0 else "pixels", len(opened.linked))
+    print(f"{what}:", lines[0] if len(lines) > 0 else "pixels", len(linked_of(opened)))
 
 
 def edited() -> Raises[None, OSError | ValueError]:
@@ -125,7 +134,7 @@ def damaged(opened: LayeredImage) -> Raises[None, OSError]:
     layers = [layer.copy() for layer in layers if layer.name == "embedded-png"]
     smart = smart_of(layers[0])
     for k in range(120):
-        linked = opened.linked.copy()
+        linked = linked_of(opened)
         blocks = smart.blocks.copy()
         if k < 40:
             linked = linked[: k * 401].copy()
@@ -144,7 +153,7 @@ def damaged(opened: LayeredImage) -> Raises[None, OSError]:
 def main() -> Raises[None, OSError | ValueError]:
     for name in ["artboard-duplicate.psd", "placedLayer.psb"]:
         opened = open_layers(name)
-        print(name, len(opened.linked))
+        print(name, len(linked_of(opened)))
         for layer in smart_layers(opened.layers):
             smart = smart_of(layer)
             print(f"  {layer.name}: {smart.name} {len(smart.blocks)}")

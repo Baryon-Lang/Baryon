@@ -151,7 +151,8 @@ def read_psd(data: Owned[Array[u8, 1]], most_pixels: int = MOST_PIXELS) -> Raise
     if flat > len(data):
         raise bad_psd("the file ends too soon")
     made = Psd(
-        data, width, height, channels, depth, mode, colors, resources, [], [], [], flat, is_large, False
+        data, width, height, channels, depth, mode, colors, resources, [], [], [], flat, is_large,
+        False,
     )
     if size > 0:
         _read_layers(made, at + wide)

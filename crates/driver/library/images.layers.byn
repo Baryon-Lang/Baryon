@@ -197,16 +197,15 @@ class LayeredImage(Struct):
     size: tuple[int, int]  # the width and the height
     mode: str  # that of an image which holds the picture without loss, `"LA"` for a grey one
     left_out: list[str]  # what the file also holds and the layers do not, in words
-    linked: Array[u8, 1]  # the pictures that smart objects of a Photoshop file show, for
-    # `save_layers`
+    linked: Array[u8, 1] | None = None  # the pictures that smart objects of a Photoshop file
+    # show, for `save_layers`
 
     def _of_gimp(found: Owned[GimpPicture]) -> LayeredImage:
         """What was read of an XCF file."""
         size = (found.width, found.height)
         mode, left_out = found.mode.copy(), found.left_out.copy()
         return LayeredImage(
-            found.layers, found.channels, found.paths, found.guides, size, mode, left_out,
-            Array.zeros(0, u8),
+            found.layers, found.channels, found.paths, found.guides, size, mode, left_out
         )
 
 

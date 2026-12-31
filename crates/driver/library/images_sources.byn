@@ -35,7 +35,8 @@ class Source(Struct):
 
     def moved(self, by: tuple[int, int]) -> Source:
         """The same so many pixels to the right and down."""
-        return Source(moved_text(self.text, by), moved_shape(self.shape, by), smart_moved(self.smart, by))
+        text, shape = moved_text(self.text, by), moved_shape(self.shape, by)
+        return Source(text, shape, smart_moved(self.smart, by))
 
     def scaled(
         self, scale: f64, across: f64, down: f64, by: tuple[f64, f64]
@@ -100,7 +101,8 @@ class Source(Struct):
 
 def source_of(layer: Layer) -> Source:
     """A copy of what `layer` was made from."""
-    return Source(copied_text(layer.text), copied_shape(layer.shape), smart_moved(layer.smart, (0, 0)))
+    smart = smart_moved(layer.smart, (0, 0))
+    return Source(copied_text(layer.text), copied_shape(layer.shape), smart)
 
 
 def give_source(layer: InOut[Layer], source: Source) -> None:

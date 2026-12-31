@@ -1,6 +1,6 @@
-"""Internal file of the image library (roadmap 4.8.231): what says that a layer was made from a placed
-picture, a smart object of Photoshop's, for `images_layered`. A program cannot import this file;
-`images.layers` re-exports `SmartObject`.
+"""Internal file of the image library (roadmap 4.8.231): what says that a layer was made from a
+placed picture, a smart object of Photoshop's, for `images_layered`. A program cannot import this
+file; `images.layers` re-exports `SmartObject`.
 """
 
 _FAR: Final = 1024.0  # how far apart the places lie that say how a layer went

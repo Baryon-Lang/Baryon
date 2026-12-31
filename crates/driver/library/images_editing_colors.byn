@@ -1,6 +1,7 @@
 """Internal file of `images.editing` (roadmap 4.8.90): what the file of a picture says beside its
-samples, which is what they mean as colours, the notes of a camera, the caption, the size in print
-the data of plug-ins and the pictures of smart objects, and what a screen shows of them. A program cannot import it.
+samples, which is what they mean as colours, the notes of a camera, the caption, the size in print,
+the data of plug-ins and the pictures of smart objects, and what a screen shows of them. A program
+cannot import it.
 """
 
 from images import Image
