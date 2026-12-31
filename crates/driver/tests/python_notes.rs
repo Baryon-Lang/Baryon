@@ -262,13 +262,6 @@ error: `@dataclass` is not needed
   |
 1 | @dataclass
   | ^^^^^^^^^^
-  = note: a class with the base `Struct` is one already: `class Star(Struct):`
-
-error: undefined name `dataclass`
- --> main.byn:1:2
-  |
-1 | @dataclass
-  |  ^^^^^^^^^ not defined in this scope
-  = note: a class with the base `Struct` is a dataclass, with no decorator";
+  = note: a class with the base `Struct` is one already: `class Star(Struct):`";
     assert_eq!(check_one(program), expected.trim_start());
 }
