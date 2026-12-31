@@ -11,6 +11,7 @@ from math import sqrt
 from images import Image
 from images.layers import Layer
 from images.transforms import Transform
+from images_editing_beyond import letter_outside
 from images_editing_starts import transformed_start
 from images_texts import Text, copied_text, letters_of
 from images_editing_depth import clear_image
@@ -37,6 +38,7 @@ class Written(Struct):
 
     text: Text
     image: Image
+    seen: tuple[int, int, int, int]  # where its letters lie in that, or four zeros
 
 
 def scaling_between(size: tuple[int, int], new: tuple[int, int]) -> Scaling:
@@ -85,7 +87,11 @@ def written_anew(
             return None
         if given.box[0] > 0 and not _fits(given, made, scaling):
             return None
-        return Written(made.copy(), _lettered(made, size, mode))
+        letters_now = letters_of(made, size)
+        sheet = clear_image(size, mode)
+        if letters_now.box[0] < letters_now.box[2]:
+            sheet.paste(letters_now.image, letters_now.box)
+        return Written(made.copy(), sheet, letters_now.box)
     except (OSError, ValueError):
         return None
 
@@ -98,6 +104,10 @@ def rewrite(
     match written_anew(text, letters, scaling, layer.image.size, layer.image.mode):
         case Written() as written:
             layer.text = copied_text(written.text)
+            try:
+                letter_outside(layer, written.text, written.seen)
+            except OSError:
+                pass  # the font has just been read
             if len(layer.filtered) > 0:
                 layer.filtered[0].before = written.image.copy()
             else:
@@ -117,15 +127,6 @@ def rewrite_as(
     else:
         letters = before.filtered[0].pixels(before.image.size, before.image.mode)
         rewrite(layer, before.text, letters, scaling)
-
-
-def _lettered(text: Text, size: tuple[int, int], mode: str) -> Raises[Image, OSError | ValueError]:
-    """`text` in a clear picture of `size`."""
-    made = clear_image(size, mode)
-    letters = letters_of(text, size)
-    if letters.box[0] < letters.box[2]:
-        made.paste(letters.image, letters.box)
-    return made
 
 
 def _is_as_written(text: Text, letters: Image) -> Raises[bool, OSError | ValueError]:

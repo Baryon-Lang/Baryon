@@ -1,0 +1,167 @@
+"""Internal file of the image library (roadmap 4.8.234): scaling, turning and cutting layers of an
+`Editor` of `images.editing` that reach past the picture, or do so afterwards. A program cannot
+import this file.
+
+All of such a layer is laid out in one image, changed as if that were the picture, and cut into its
+sheet and what lies outside again. So both come from one image, and no seam shows at the edge.
+"""
+
+from images import Image
+from images.selections import Selection
+from images.transforms import Transform
+from images_beyond import Beyond
+from images_editing_beyond import (
+    beyond_of, mask_from, reaches_out, room_of, whole_image, whole_shares,
+)
+from images_editing_depth import clear_image
+from images_editing_masks import changed_selection
+from images_editing_starts import sent, start_at, starts_of, transformed_start
+from images_editing_turns import (
+    is_nothing, open_goal, transformed, transformed_mask, turned_whole,
+)
+from images_layered import Layer, shares_of
+from images_layer_filters import Filtered, LayerFilter, placed
+from images_limit import MOST_PIXELS
+from images_texts import around
+from math import ceil, floor
+
+Box = tuple[int, int, int, int]  # left, top, right and bottom, the last two left out
+
+
+class Placed(Struct):
+    """An image, and where its upper left corner lies in a picture."""
+
+    image: Image
+    at: tuple[int, int]
+
+
+class Laid(Struct):
+    """What a change made of a layer."""
+
+    image: Image  # its sheet, as large as the picture
+    beyond: list[Beyond]  # what it keeps outside of that, one entry or none
+    shares: Array[f32, 2]  # its mask, no rows without one
+
+
+def laid(
+    image: Image, shares: Array[f32, 2], at: tuple[int, int], size: tuple[int, int]
+) -> Raises[Laid, ValueError]:
+    """All that is on a layer, an `image` with a mask as large, or no rows, whose corner lies `at` a
+    place of a picture of `size`, as its sheet and what lies outside."""
+    sheet = clear_image(size, image.mode)
+    sheet.paste(image, at)
+    beyond = beyond_of(image, at, size, image.mode)
+    if shares.shape[0] == 0:
+        return Laid(sheet, beyond, shares.copy())
+    whole = Beyond(Image.new("RGBA", (1, 1)), at, shares.copy(), at)
+    if len(beyond) > 0:
+        beyond[0].mask = shares.copy()
+        beyond[0].mask_at = at
+    return Laid(sheet, beyond, mask_from(whole, (0, 0, size[0], size[1])))
+
+
+def sent_layer(
+    image: Image, beyond: list[Beyond], shares: Array[f32, 2], transform: Transform,
+    selected: Selection | None,
+) -> Raises[list[Laid], ValueError]:
+    """What `transform` makes of a layer with this `image`, `beyond` and mask, or nothing when it is
+    empty. Of what is `selected`, as large as the picture, only that goes, over what stays, and
+    neither does the mask. A layer that would take more pixels than a picture may, or that a
+    perspective takes past its horizon, is cut off at the picture's edge."""
+    size = image.size
+    drawn = image.getbbox()
+    room = _room_for(size, drawn, beyond, transform, selected)
+    if room == (0, 0, size[0], size[1]):
+        made = transformed(image, transform, selected, drawn)
+        if made is None:
+            return []
+        if selected is not None:
+            return [Laid(made, beyond.copy(), shares.copy())]
+        now = transformed_mask(shares, transform) if shares.shape[0] > 0 else shares.copy()
+        return [Laid(made, [], now)]
+    way = _inside(transform, room)
+    chosen: Selection | None = None
+    if selected is not None:
+        wide = (room[2] - room[0], room[3] - room[1])
+        chosen = placed(selected, (-room[0], -room[1]), wide, True)
+    made = transformed(whole_image(image, beyond, room), way, chosen)
+    if made is None:
+        return []
+    if shares.shape[0] == 0:
+        return [laid(made, shares, (room[0], room[1]), size)]
+    all_shares = whole_shares(shares, beyond, room)
+    if selected is None:
+        all_shares = transformed_mask(all_shares, way)
+    return [laid(made, all_shares, (room[0], room[1]), size)]
+
+
+def _room_for(
+    size: tuple[int, int], drawn: Box | None, beyond: list[Beyond], transform: Transform,
+    selected: Selection | None,
+) -> Raises[Box, ValueError]:
+    """The part that holds a picture of `size`, and a layer before and after `transform`, of which
+    the part `drawn` of the picture is not clear, and which has this `beyond`. It is the picture
+    alone when that holds all, or when there is no room for more."""
+    picture = (0, 0, size[0], size[1])
+    filled = (0, 0, 0, 0) if drawn is None else drawn
+    for each in beyond:
+        filled = around(filled, each.box())
+    if filled[0] >= filled[2]:
+        return picture
+    goes = filled
+    if selected is not None:
+        goes = selected.bounds()
+    if around(picture, filled) == picture and _ends_inside(goes, transform, picture):
+        return picture
+    goal = open_goal(goes, transform)
+    if goal is None:
+        return picture
+    room = around(around(picture, filled), goal)
+    if room[2] - room[0] > MOST_PIXELS // (room[3] - room[1]):
+        return picture
+    return room
+
+
+def _ends_inside(box: Box, transform: Transform, picture: Box) -> bool:
+    """Whether the corners of `box` end in the `picture` after `transform`, and so all of it."""
+    if open_goal(box, transform) is None:
+        return False
+    for across in [f64(box[0]) - 0.5, f64(box[2]) - 0.5]:
+        for down in [f64(box[1]) - 0.5, f64(box[3]) - 0.5]:
+            x, y = transform.apply(across, down)
+            if not (-0.501 <= x <= f64(picture[2]) - 0.499):
+                return False
+            if not (-0.501 <= y <= f64(picture[3]) - 0.499):
+                return False
+    return True
+
+
+def _inside(transform: Transform, room: Box) -> Raises[Transform, ValueError]:
+    """`transform` for places that are counted from the corner of `room`."""
+    way = Transform.shift(f64(room[0]), f64(room[1])).then(transform)
+    return way.then(Transform.shift(-f64(room[0]), -f64(room[1])))
+
+
+def transformed_layer(
+    layer: Layer, transform: Transform, selected: Selection | None
+) -> Raises[Layer, ValueError]:
+    """`layer` after `transform`, its mask too, or only what is `selected` of its pixels."""
+    made = layer.copy()
+    if not layer.has_pixels():
+        if selected is None and layer.mask is not None:
+            made.mask = Selection.from_array(transformed_mask(shares_of(layer), transform))
+    elif not is_nothing(transform):
+        found = sent_layer(layer.image, layer.beyond, shares_of(layer), transform, selected)
+        for now in found:
+            made.image = now.image.copy()
+            made.beyond = now.beyond.copy()
+            made.text = None
+            made.filtered = []
+            if layer.mask is not None and selected is None:
+                made.mask = Selection.from_array(now.shares)
+    if selected is None:
+        starts = sent(
+            starts_of(layer.effects), lambda x, y: transformed_start((x, y), transform)
+        )
+        start_at(made.effects, starts)
+    return made

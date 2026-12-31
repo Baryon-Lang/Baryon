@@ -20,11 +20,12 @@ takes some back. A program that changes pictures one way, without going back, ne
 | [`begin()`, `paint(start, end, brush, color)`](#a-first-edit) | A stroke of a [brush](image-brushes.md), a piece at a time, also [with a pen or a brush file](#a-pen-and-brushes-from-files) |
 | [`clone`, `heal`, `dodge`, `smudge`, `blur`, `sharpen`, `warp`](#retouching) | The same strokes, which change what is on the layer in place of laying a colour |
 | [`fill(color, area=None)`](#a-first-edit) | One colour over the layer, or over [an area of it](#a-part-of-the-picture) |
-| [`replace(image, same_step=False)`](#filters) | Another picture in place of the layer's: how a filter becomes a step, or takes the place of the last try |
-| [`change_filters(filters, image, same_step=False)`, `filters()`, `unfiltered()`, `remove_filters()`](#filters-that-stay) | Filters that can be changed or taken away later |
+| [`replace(image, same_step=False, at=None)`](#filters) | Another picture in place of the layer's: how a filter becomes a step, or takes the place of the last try |
+| [`change_filters(filters, image, same_step=False, at=None)`, `filters()`, `unfiltered()`, `remove_filters()`](#filters-that-stay) | Filters that can be changed or taken away later |
+| [`whole_pixels(margin=0, unfiltered=False)`, `extent()`](#a-filter-on-all-of-a-layer) | All of a layer that is larger than the picture, and where it lies |
 | [`lift_filters()`, `is_lifted`](#painting-below-filters) | Strokes and fills on what the filters of a layer work on |
 | [`select(selection)`, `selection()`](#a-part-of-the-picture) | Keep changes to a [selection](image-selections.md), or to everything again with `None` |
-| [`crop(box, rim="#00000000")`, `resize(size)`, `transpose(method)`](#the-whole-picture) | Cut, scale, turn or mirror every layer |
+| [`crop(box, rim="#00000000", keep_outside=False)`, `resize(size)`, `transpose(method)`](#the-whole-picture) | Cut, scale, turn or mirror every layer |
 | [`rotate(angle, crop=True)`](#straightening) | Turn every layer by any angle |
 | [`convert(mode)`](#more-than-8-bits-for-a-colour) | More bits for a colour in every layer, or fewer |
 | [`undo()`, `redo()`, `can_undo`, `can_redo`](#steps) | Take the last step back, and make it again |
@@ -900,15 +901,67 @@ without this.
 | `copied`, `cut` and `fill` when nothing is selected | Take it, clear it and fill it too |
 | `undo`, `redo` | Bring it back as it was |
 | `remove_mask(apply=True)` | Clears there what the mask hid |
-| Strokes of every tool, `replace`, and all that a selection holds back | **Leave it as it is.** They work on what is in the picture |
+| `resize`, `transpose`, `rotate` with `crop=False`, `transform_layer` | Scale it, turn it and mirror it along. What a transform takes out of the picture stays on the layer |
+| `replace`, `change_filters` with `at` | [Change it with the rest](#a-filter-on-all-of-a-layer) |
+| `remove_filters`, and `fill` after `lift_filters` | Work there as in the picture |
+| Strokes of every tool, `replace` without `at`, and all that a selection holds back but `transform_layer` | **Leave it as it is.** They work on what is in the picture |
 | `add_mask`, and a mask that is filled all over | The mask goes on outside as it is at the nearest edge |
-| `change_filters`, `remove_filters` | **Leave it without what the filters make**: they are used on what is in the picture |
+| `change_filters` without `at` | **Leaves it without what the filters make**: they are used on what is in the picture |
 | `change_effects` | A shadow, a glow or a line is worked out from what is in the picture |
-| `flatten`, `crop`, `resize`, `transpose`, `rotate`, `transform_layer` of a whole layer | **Cut it off.** `undo` brings it back |
+| `flatten`, `crop`, `rotate` | **Cut it off.** `undo` brings it back. `crop(box, keep_outside=True)` and `rotate(angle, crop=False)` keep it |
 
-So when a filter or a stroke changed the visible part of such a layer and the layer is moved
-afterwards, the part that comes in looks as it did before the filter or the stroke. To filter all of
-a layer, move it into the picture first, or filter the image before it becomes a layer.
+So when a stroke, or a filter without `at`, changed the visible part of such a layer and the layer
+is moved afterwards, the part that comes in looks as it did before that.
+
+With `keep_outside=True`, `crop` moves the edges of the picture and no pixel is lost, as when GIMP
+crops without "Delete cropped pixels". A larger box shows again what was outside.
+
+A perspective that takes a part of a layer past its horizon still cuts it off at the edge of the
+picture, and so does a scale that would make more than 178,956,970 pixels of it.
+
+### A filter on all of a layer
+
+`pixels()` is what a layer holds in the picture. `whole_pixels()` is all of it, as a `Cutout`: its
+`image`, which covers the picture and the layer, and the place `at` of its upper left corner. Give
+`replace` or `change_filters` both, and the part outside is filtered with the rest:
+
+```python
+from images import Image
+from images.editing import Editor, LayerFilter
+from images.filters import gaussian_blur, invert
+
+
+def main() -> Raises[None, ValueError]:
+    editor = Editor.from_image(Image.new("RGB", (640, 480), "white"))
+    editor.add_layer("Wide", Image.new("RGB", (1000, 480), "#203040"), (-360, 0))
+    print(editor.extent())
+    whole = editor.whole_pixels()
+    print(whole.at, whole.image.size)
+    editor.replace(invert(whole.image), at=whole.at)
+    editor.move_layer((360, 0))
+    print(editor.flat[240, 0, :])
+    whole = editor.whole_pixels(margin=30, unfiltered=True)
+    blurred = gaussian_blur(whole.image, 8.0)
+    editor.change_filters([LayerFilter("Blur", [8.0])], blurred, at=whole.at)
+    print(whole.at, editor.layers[editor.chosen].beyond[0].image.size)
+```
+
+```text
+(-360, 0, 640, 480)
+(-360, 0) (1000, 480)
+[223 207 191]
+(-30, -30) (1060, 540)
+```
+
+`margin` adds so many clear pixels on each side of a layer that reaches out, room for what a blur
+spreads. A layer that lies all in the picture gets none, and its image is as large as the picture.
+A filter that counts from the middle or the edges of the picture, such as a vignette, sees those of
+the larger image. The mask of a kept filter goes on outside as it is at the nearest edge:
+`filter.masked(before, made, at)` takes the same place. When something is selected, only that
+changes, and a mask is as large as the picture.
+
+`extent()` is the box of what is on the chosen layer or on those of a group, or `None` when they are
+empty: where a program draws a frame around it.
 
 A layer that lies so far away that it and the picture together would be more than 178,956,970
 pixels cannot be saved or merged, which is a `ValueError` that says so.
@@ -952,10 +1005,10 @@ pixel at a whole number, so the corner of the box above is at 99.5.
 
 A mask goes along with its layer. When a part of the picture is selected, only that part of the
 layer goes, over what stays, and the mask and the selection stay where they are. Edges come out
-soft. What leaves the picture is cut off, and so is what [lay
-outside](#what-lies-outside-of-the-picture) unless something is selected. It gives the part that changed, and an empty layer is no
-step. On 4 cores a layer of a million pixels takes less than a tenth of a second, and one of 24
-million about 2 seconds: the example editor shows a small stand-in while the mouse pulls.
+soft. What leaves the picture stays on the layer, and [what lay
+outside](#what-lies-outside-of-the-picture) goes along. It gives the part that changed, and an empty
+layer is no step. On 4 cores a layer of a million pixels takes less than a tenth of a second, and
+one of 24 million about 2 seconds: the example editor shows a small stand-in while the mouse pulls.
 
 ## Texts
 
@@ -1161,14 +1214,16 @@ def main() -> Raises[None, ValueError]:
 
 A side of `crop`'s box beyond the picture adds clear space, here 20 columns on the left. With
 `rim="white"` that space is white, in a new layer called "Rim" below the others: a frame around a
-photograph, in one step. All three end the selection, and so does taking them back. Such a step
+photograph, in one step. What `crop` leaves out is gone from each layer; with `keep_outside=True` it
+[stays there, outside of the picture](#what-lies-outside-of-the-picture). All three end the selection, and so does taking them back. Such a step
 keeps every layer as it was: 96 MB for each layer of 24 million pixels.
 
 ### Straightening
 
 `rotate(angle)` turns the picture against the clock by any number of degrees, as one step. The
 result is the largest upright part of the picture's shape that is full to its corners. With
-`crop=False` it is all of the picture, and larger, with clear corners. A horizon that falls 9 pixels
+`crop=False` it is all of the picture, and larger, with clear corners, and nothing of a layer that
+is larger than the picture is lost. A horizon that falls 9 pixels
 over 300 to the right needs `degrees(atan2(9.0, 300.0))`:
 
 ```python

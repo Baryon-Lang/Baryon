@@ -1,0 +1,341 @@
+"""Layers of an `Editor` that reach past the picture when they or the picture are scaled, turned or
+cut, and when a filter is used on all of them: single cases, and the same random changes in a small
+picture and in one so large that nothing leaves it."""
+
+from random import Random
+
+from images import Image, Transpose
+from images.editing import Cutout, Editor, LayerFilter
+from images.layers import Layer
+from images.selections import Selection
+from images.transforms import Transform
+
+WIDE: Final = 40
+HIGH: Final = 30
+# How large the large picture is. The small one lies in its middle.
+LARGE_WIDE: Final = 440
+LARGE_HIGH: Final = 390
+
+
+def speckled(wide: int, high: int, seed: int) -> Raises[Image, ValueError]:
+    """A picture that looks nowhere as beside it, with half clear pixels."""
+    pixels: Array[u8, 3] = Array.zeros((high, wide, 4), u8)
+    for row in range(high):
+        for column in range(wide):
+            pixels[row, column, 0] = u8((row * 7 + seed * 31) % 256)
+            pixels[row, column, 1] = u8((column * 5 + seed * 17) % 256)
+            pixels[row, column, 2] = u8((row * column + seed) % 256)
+            pixels[row, column, 3] = u8(255 if (row + column + seed) % 5 > 0 else 128)
+    return Image.fromarray(pixels)
+
+
+def blurred(image: Image) -> Raises[Image, ValueError]:
+    """The mean of each pixel and its eight neighbours."""
+    given = image.to_array(f32)
+    rows, columns, channels = given.shape
+    made: Array[f32, 3] = Array.zeros((rows, columns, channels), f32)
+    for row in range(rows):
+        for column in range(columns):
+            total = f32(0.0)
+            sums = [f32(0.0), f32(0.0), f32(0.0)]
+            for y in range(max(row - 1, 0), min(row + 2, rows)):
+                for x in range(max(column - 1, 0), min(column + 2, columns)):
+                    total += given[y, x, 3]
+                    for channel in range(3):
+                        sums[channel] += given[y, x, channel] * given[y, x, 3]
+            if total > 0.0:
+                made[row, column, 3] = total / 9.0
+                for channel in range(3):
+                    made[row, column, channel] = sums[channel] / total
+    return Image.fromarray(made).convert("RGBA")
+
+
+def roomy(part: Cutout) -> Raises[Cutout, ValueError]:
+    """`part` with three clear pixels more on each side, also when all of it is in the picture."""
+    made = Image.new("RGBA", (part.image.width + 6, part.image.height + 6))
+    made.paste(part.image, (3, 3))
+    return Cutout(made, (part.at[0] - 3, part.at[1] - 3))
+
+
+def view_of(small: Editor, large: Editor) -> tuple[int, int, int, int]:
+    """Where the small picture lies in the large one."""
+    left, top = (large.size[0] - small.size[0]) // 2, (large.size[1] - small.size[1]) // 2
+    return (left, top, left + small.size[0], top + small.size[1])
+
+
+class Closeness(Struct):
+    """How close two pictures have to be."""
+
+    near: int = 0  # how many of 255 steps a sample may be off, for each time it was worked out
+    skip: int = 0  # how many pixels at the edge of `view` do not count: what ends at the edge of
+    # the picture ends sharply when it is scaled, and in the large picture softly
+    view: tuple[int, int, int, int] = (0, 0, 0, 0)
+
+    def is_met(self, one: Array[u8, 3], other: Array[u8, 3]) -> bool:
+        """Whether both show the same, but for that."""
+        if one.shape != other.shape:
+            return False
+        rows, columns, channels = one.shape
+        left, top, right, bottom = self.view
+        for row in range(rows):
+            for column in range(columns):
+                aside = min(abs(column - left), abs(column - right))
+                if self.skip > 0 and min(aside, abs(row - top), abs(row - bottom)) <= self.skip:
+                    continue
+                alpha = 255
+                if channels == 4:
+                    alpha = int(max(one[row, column, 3], other[row, column, 3]))
+                for channel in range(channels):
+                    far = abs(int(one[row, column, channel]) - int(other[row, column, channel]))
+                    if (far if channel == 3 else far * alpha // 255) > self.near:
+                        return False
+        return True
+
+
+def is_alike(
+    small: Editor, large: Editor, closeness: InOut[Closeness]
+) -> Raises[bool, ValueError]:
+    """Whether both show the same where the small one is, and hold the same on every layer."""
+    view = view_of(small, large)
+    closeness.view = (0, 0, small.size[0], small.size[1])
+    seen = Image.fromarray(large.flat).crop(view).to_array(u8)
+    if len(small.layers) != len(large.layers) or not closeness.is_met(seen, small.flat):
+        return False
+    closeness.view = view
+    for k in range(len(small.layers)):
+        whole = Image.new("RGBA", large.size)
+        for each in small.layers[k].beyond:
+            whole.paste(each.image, (each.at[0] + view[0], each.at[1] + view[1]))
+        whole.paste(small.layers[k].image, (view[0], view[1]))
+        if not closeness.is_met(whole.to_array(u8), large.layers[k].image.to_array(u8)):
+            return False
+    return True
+
+
+def change(
+    rng: InOut[Random], small: InOut[Editor], large: InOut[Editor], closeness: InOut[Closeness]
+) -> Raises[None, OSError | RuntimeError | ValueError]:
+    """One random change of both."""
+    deed = rng.randint(0, 13)
+    k = rng.randint(0, len(small.layers) - 1)
+    small.choose(k)
+    large.choose(k)
+    view = view_of(small, large)
+    wide, high = small.size
+    if deed <= 1:
+        left, top = rng.randint(-25, 35), rng.randint(-20, 25)
+        image = speckled(rng.randint(3, 45), rng.randint(3, 35), deed + k)
+        small.add_layer("Added", image, (left, top))
+        large.add_layer("Added", image, (left + view[0], top + view[1]))
+    elif deed <= 4:
+        turn = Transform.rotation(
+            float(rng.randint(0, 3)) * 0.7, (float(wide) / 2.0, float(high) / 3.0)
+        )
+        shift = Transform.shift(float(rng.randint(-20, 20)), float(rng.randint(-15, 15)) + 0.25)
+        way = turn.then(shift)
+        if rng.randint(0, 1) == 0:
+            way = Transform.scaling(0.5 + 0.25 * float(rng.randint(1, 4))).then(way)
+        corner = Transform.shift(float(view[0]), float(view[1]))
+        there = corner.inverse().then(way).then(corner)
+        closeness.near += 2
+        if deed == 4 and len(small.filters()) > 0:
+            small.transform_layer(way, keep_filters=True)
+            large.transform_layer(there, keep_filters=True)
+            part = roomy(small.whole_pixels(unfiltered=True))
+            filters = small.filters()
+            small.change_filters(filters, blurred(part.image), same_step=True, at=part.at)
+            large.change_filters(filters, blurred(large.unfiltered()), same_step=True)
+            return
+        small.transform_layer(way)
+        large.transform_layer(there)
+        if deed == 3:
+            more = Transform.shift(7.0, -9.0)
+            small.transform_layer(way.then(more), same_step=True)
+            large.transform_layer(there.then(more), same_step=True)
+    elif deed == 5:
+        methods = [Transpose.FLIP_LEFT_RIGHT, Transpose.ROTATE_90, Transpose.TRANSPOSE]
+        method = methods[rng.randint(0, 2)]
+        small.transpose(method, keep_filters=True)
+        large.transpose(method, keep_filters=True)
+    elif deed == 6:
+        box: tuple[int, int, int, int] = (
+            rng.randint(-9, wide // 3), rng.randint(-9, high // 3),
+            rng.randint(wide // 2 + 1, wide + 9), rng.randint(high // 2 + 1, high + 9),
+        )
+        small.crop(box, keep_outside=True)
+        right, bottom = box[2] + 2 * view[0], box[3] + 2 * view[1]
+        large.crop((box[0], box[1], right, bottom), keep_outside=True)
+    elif deed == 7:
+        part = roomy(small.whole_pixels())
+        small.replace(blurred(part.image), at=part.at)
+        large.replace(blurred(large.pixels()))
+        closeness.near += 1
+    elif deed <= 9:
+        part = roomy(small.whole_pixels(unfiltered=True))
+        small.change_filters([LayerFilter("Blur")], blurred(part.image), at=part.at)
+        large.change_filters([LayerFilter("Blur")], blurred(large.unfiltered()))
+        closeness.near += 1
+    elif deed == 10:
+        small.remove_filters()
+        large.remove_filters()
+    elif deed == 11:
+        # A mask goes on outside as it is at the edge.
+        row = rng.randint(1, high - 1)
+        lower: tuple[int, int, int, int] = (0, row, wide, high)
+        wider: tuple[int, int, int, int] = (0, row + view[1], large.size[0], large.size[1])
+        small.add_mask(Selection.rectangle(small.size, lower))
+        large.add_mask(Selection.rectangle(large.size, wider))
+        small.edit_mask(False)
+        large.edit_mask(False)
+    elif deed == 12:
+        small.undo()
+        large.undo()
+    else:
+        by = (rng.randint(-20, 20), rng.randint(-15, 15))
+        small.move_layer(by)
+        large.move_layer(by)
+
+
+def is_right(seed: int) -> Raises[bool, OSError | RuntimeError | ValueError]:
+    """Whether ten random changes, now and then a scaled picture, and all steps back and forth give
+    the same in both."""
+    rng = Random(seed)
+    ground = speckled(WIDE, HIGH, seed).convert("RGB")
+    small = Editor.from_image(ground)
+    wide = Image.new("RGBA", (LARGE_WIDE, LARGE_HIGH))
+    wide.paste(ground, ((LARGE_WIDE - WIDE) // 2, (LARGE_HIGH - HIGH) // 2))
+    clear = Image.new("RGBA", (LARGE_WIDE, LARGE_HIGH))
+    large = Editor.from_layers([Layer(wide), Layer(clear)], (LARGE_WIDE, LARGE_HIGH))
+    closeness = Closeness()
+    for _ in range(10):
+        change(rng, small, large, closeness)
+        if not is_alike(small, large, closeness):
+            return False
+    sides = [small.size[0], small.size[1], large.size[0], large.size[1]]
+    if all([side % 2 == 0 for side in sides]):
+        closeness.skip = 8
+        closeness.near += 2
+        times = [1, 3, 4][seed % 3]
+        small.resize((small.size[0] * times // 2, small.size[1] * times // 2))
+        large.resize((large.size[0] * times // 2, large.size[1] * times // 2))
+        if not is_alike(small, large, closeness):
+            return False
+    while small.can_undo:
+        small.undo()
+        large.undo()
+        if not is_alike(small, large, closeness):
+            return False
+    while small.can_redo:
+        small.redo()
+        large.redo()
+        if not is_alike(small, large, closeness):
+            return False
+    return True
+
+
+def tell(words: str, editor: Editor) -> Raises[None, ValueError]:
+    """How large the picture is, where the chosen layer lies, and what shows at the left."""
+    print(words, editor.size, editor.extent(), editor.flat[editor.size[1] // 2, 0].copy())
+
+
+def refusal(editor: InOut[Editor], image: Image, at: tuple[int, int]) -> str:
+    """What `replace` says to an `image` at a place that it cannot take."""
+    try:
+        editor.replace(image, at=at)
+        return "taken"
+    except ValueError as error:
+        return str(error)
+
+
+def main() -> Raises[None, OSError | RuntimeError | ValueError]:
+    # Twenty red columns, then ten green ones, then twenty blue ones, 8 rows high.
+    banner = Image.new("RGB", (50, 8), "red")
+    banner.paste("lime", (20, 0, 30, 8))
+    banner.paste("blue", (30, 0, 50, 8))
+    editor = Editor.from_image(Image.new("RGB", (10, 8), "white"))
+    editor.add_layer("Banner", banner, (-20, 0))
+    tell("added:", editor)
+
+    # Halves and doubles of the layer, and back.
+    editor.transform_layer(Transform.shift(-50.0, 0.0))
+    tell("moved:", editor)
+    editor.transform_layer(Transform.shift(50.0, 0.0))
+    tell("back:", editor)
+    editor.transform_layer(Transform.shift(-60.0, 0.0))
+    editor.transform_layer(Transform.shift(-10.0, 0.0), same_step=True)
+    tell("the same step:", editor)
+    editor.undo()
+    tell("undone:", editor)
+
+    # The whole picture.
+    editor.transpose(Transpose.FLIP_LEFT_RIGHT)
+    tell("mirrored:", editor)
+    editor.transpose(Transpose.ROTATE_90)
+    tell("turned:", editor)
+    editor.undo()
+    editor.undo()
+    editor.resize((20, 16))
+    tell("doubled:", editor)
+    editor.undo()
+    editor.rotate(5.0)
+    tell("levelled:", editor)
+    editor.undo()
+
+    # Cropping cuts, unless it is told not to, and a larger picture shows what was outside.
+    editor.crop((0, 0, 5, 8))
+    tell("cut:", editor)
+    editor.undo()
+    editor.crop((4, 0, 8, 8), keep_outside=True)
+    tell("kept:", editor)
+    editor.crop((-24, 0, 26, 8), keep_outside=True)
+    tell("larger:", editor)
+    editor.undo()
+    editor.undo()
+    tell("as before:", editor)
+
+    # A filter on all of the layer, on the part in the picture, and on what is selected.
+    part = editor.whole_pixels()
+    print("whole:", part.at, part.image.size, editor.whole_pixels(margin=2).at)
+    editor.replace(part.image.convert("L").convert("RGBA"), at=part.at)
+    editor.move_layer((20, 0))
+    tell("grey:", editor)
+    editor.undo()
+    editor.undo()
+    editor.replace(editor.pixels().convert("L").convert("RGBA"))
+    editor.move_layer((20, 0))
+    tell("grey inside:", editor)
+    editor.undo()
+    editor.undo()
+    editor.select(Selection.rectangle(editor.size, (0, 0, 10, 8)))
+    editor.replace(part.image.convert("L").convert("RGBA"), at=part.at)
+    editor.select(None)
+    editor.move_layer((20, 0))
+    tell("grey selected:", editor)
+    editor.undo()
+    editor.undo()
+
+    # A stroke below a filter that stays on all of the layer.
+    grey = part.image.convert("L").convert("RGBA")
+    editor.change_filters([LayerFilter("Grey")], grey, at=part.at)
+    editor.lift_filters()
+    editor.fill("yellow")
+    below = editor.whole_pixels(unfiltered=True)
+    now = below.image.convert("L").convert("RGBA")
+    editor.change_filters(editor.filters(), now, same_step=True, at=below.at)
+    editor.move_layer((20, 0))
+    tell("grey yellow:", editor)
+    editor.remove_filters()
+    tell("yellow:", editor)
+    for _ in range(4):
+        editor.undo()
+    tell("all undone:", editor)
+
+    print(refusal(editor, part.image, (1, 0)))
+    print(refusal(editor, part.image, (-45, 0)))
+    editor.add_mask()
+    print(refusal(editor, part.image, (-20, 0)))
+    editor.edit_mask(False)
+    editor.fill("#00000000")
+    print("empty:", editor.extent())
+
+    print("random:", [seed for seed in range(16) if not is_right(seed)])

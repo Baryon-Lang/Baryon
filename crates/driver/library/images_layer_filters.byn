@@ -20,12 +20,19 @@ class LayerFilter(Struct):
     mask: Selection | None = None  # how much of each pixel it changes, or None for all of it. From
     # and for an `Editor` it is as large as the picture, and in `Layer.filtered` as `before` there
 
-    def masked(self, before: Image, made: Image) -> Raises[Image, ValueError]:
+    def masked(
+        self, before: Image, made: Image, at: tuple[int, int] = (0, 0)
+    ) -> Raises[Image, ValueError]:
         """`made`, which the filter made of `before`, where its `mask` says, and `before` elsewhere.
-        All three are of one size. Without a mask it is a copy of `made`."""
+        Both images are of one size, and their upper left corner lies `at` a column and a row of the
+        mask. Beyond the mask it is as at its nearest edge. Without one it is a copy of `made`.
+
+        # Errors
+
+        `ValueError` when the images are not of one size."""
         match self.mask:
             case Selection() as mask:
-                return mask.apply(before, made)
+                return placed(mask, (-at[0], -at[1]), before.size, False).apply(before, made)
             case None:
                 return made.copy()
 
