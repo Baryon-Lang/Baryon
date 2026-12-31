@@ -224,7 +224,7 @@ interval takes 0.10 s and 0.03.
 | `from astropy.visualization import SqrtStretch` and the rest | `from astrobaryon.visualization import SqrtStretch` | None |
 | `stretch(values, clip, out=...)` | `stretch(values, clip)` | No `out=`; a new array always. A single number works too, where AstroPy raises |
 | `SqrtStretch().inverse` | `SquaredStretch()` | AstroPy gives `PowerStretch(2)`; the values are the same |
-| `SinhStretch(0.001).inverse` | Panics | AstroPy raises `ValueError` with the same message; a property that raises is not built yet |
+| `SinhStretch(0.001).inverse` | Panics | AstroPy raises `ValueError` with the same message, which a program can catch |
 | `HistEqStretch(constant).inverse(values)` | NaN | AstroPy raises NumPy's `ValueError`; the stretch itself is NaN in both |
 | `PercentileInterval(p, n_samples)` drawing | The same, with `seed=` | The draw comes from Baryon's `Philox` generator, not NumPy's global one, so the sample differs |
 | `interval + stretch` | Not built | It stretches first, then scales, which AstroPy allows but rarely means; `stretch + interval` is built |

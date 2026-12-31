@@ -6,11 +6,14 @@
 //! adds the column's cells of those rows to a table by the column's type, and once for the group's
 //! lines, which `csv_lines` writes from the table. So only one group's cells take memory at a time.
 //! `csv_close` ends the file. These three can fail, and an error on the way closes the file.
+//! `<std>/gzip_named.byn` says where to write a file whose name ends in `.gz`, and compresses it
+//! at the end (roadmap 4.2.19.48).
 
 use crate::builder::Builder;
 use crate::optional_arrays::{VALIDITY, VALUES};
 use mir::{
-    Argument, Constant, ConstantValue, Local, Operand, Place, Projection, Rvalue, TerminatorKind,
+    Argument, Callee, Constant, ConstantValue, Local, Operand, Place, Projection, Rvalue,
+    TerminatorKind,
 };
 use syntax::NodeId;
 use types::{Column, Float, Primitive, StandardType, Type, TypeKind};
@@ -113,9 +116,39 @@ impl<'db> Builder<'db> {
         let rows = stored.project(Projection::Field(0));
         let rows = self.column_length(rows, first, node);
         let rows = Place::from(self.held(int, rows, node));
+        let headings = Place::from(headings);
+        self.csv_file((place, path), &calls, headings, (&rows, &sep), node);
+    }
+
+    /// Writes the CSV file `path` with the line of `headings` and the lines that `calls` and `lines`
+    /// give [`Builder::csv_lines`], and the `None` of `to_csv`, the call `node`, into `place`. A
+    /// file whose name ends in `.gz` is written plain beside it first, and then compressed.
+    fn csv_file(
+        &mut self,
+        (place, path): (Place, NodeId),
+        calls: &[PartCall<'db>],
+        headings: Place,
+        lines: (&Place, &Place),
+        node: NodeId,
+    ) {
+        let (Some(naming), Some(packing)) = (
+            self.library_item("gzip_named", "plain_name"),
+            self.library_item("gzip_named", "packed"),
+        ) else {
+            return self.unsupported(node, "a CSV file without the standard library");
+        };
+        let callee = |item| Callee::Function {
+            item,
+            type_arguments: Vec::new(),
+        };
         let path = self.borrow(path);
         let header = self.csv_header(node);
-        let given = [path, Place::from(headings), sep.clone(), header];
+        let plain = self.temporary(Type::new(self.db, TypeKind::Str), node);
+        let given = vec![Argument::Borrow(path.clone())];
+        self.raising_callee(callee(naming), given, Place::from(plain), node);
+        self.drop_later(plain);
+        let plain = Place::from(plain);
+        let given = [plain.clone(), headings, lines.1.clone(), header];
         let given = given.into_iter().map(Argument::Borrow).collect();
         let file = Type::new(self.db, TypeKind::Standard(StandardType::File));
         let file = self.temporary(file, node);
@@ -123,9 +156,13 @@ impl<'db> Builder<'db> {
             return;
         }
         self.drop_later(file);
-        if self.csv_lines(&calls, file, (&rows, &sep), node) {
+        if self.csv_lines(calls, file, lines, node) {
             let file = vec![Argument::Owned(Operand::Move(Place::from(file)))];
-            self.csv_call("csv_close", file, place, node);
+            let nothing = Type::new(self.db, TypeKind::None);
+            let closed = Place::from(self.temporary(nothing, node));
+            self.csv_call("csv_close", file, closed, node);
+            let both = vec![Argument::Borrow(plain), Argument::Borrow(path)];
+            self.raising_callee(callee(packing), both, place, node);
         }
     }
 

@@ -1,14 +1,16 @@
 """Writes the files with text layers of `crates/driver/tests/build/gimp_texts.rs`: has GIMP 3.2 save
-`texts-newer.xcf` and GIMP 2.8 `texts-older.xcf`. Run it as root, after `../gimp/prepare_gimp.sh`:
+`texts-newer.xcf`, `texts-boxes.xcf`, `texts-filtered.xcf` and `texts-marked.xcf`, and GIMP 2.8
+`texts-older.xcf`. Run it as root, after `../gimp/prepare_gimp.sh`:
 
     python3 record_texts.py /opt/gimp /opt/gimp28
 
-With a folder that holds the file that `texts.byn` wrote, it has GIMP open that, say what each text
-is, and write it anew, which must leave it in its place:
+With a folder that holds the file that one of the programs `texts*.byn` wrote, it has GIMP open
+that, say what each text is, and write it anew, which must leave it in its place:
 
     python3 record_texts.py /opt/gimp folder
 """
 
+import glob
 import os
 import shutil
 import subprocess
@@ -37,18 +39,23 @@ def main():
     work = os.path.join(root, "work", "texts")
     os.makedirs(work, exist_ok=True)
     shutil.copy(os.path.join(record.HERE, "inside_gimp_texts.py"), work)
-    ours = f"{sys.argv[2]}/written-texts.xcf"
-    if os.path.exists(ours):
-        shutil.copy(ours, f"{work}/written.xcf")
+    ours = glob.glob(f"{sys.argv[2]}/written-texts*.xcf")
+    for path in ours:
+        shutil.copy(path, f"{work}/written.xcf")
         record.run(root, f"ACTION='change'; {SCRIPT}")
+    if ours:
         return
     record.run(root, f"ACTION='save'; {SCRIPT}")
+    record.run(root, f"ACTION='box'; {SCRIPT}")
+    record.run(root, f"ACTION='filter'; {SCRIPT}")
+    record.run(root, f"ACTION='mark'; {SCRIPT}")
     older = older_gimp(os.path.join(sys.argv[2], "root"))
-    for name, path in [("newer", f"{work}/newer.xcf"), ("older", older)]:
+    for name in ["newer", "boxes", "filtered", "marked", "older"]:
+        path = older if name == "older" else f"{work}/{name}.xcf"
         with open(path, "rb") as file:
             data = file.read()
         with open(f"{record.HERE}/texts-{name}.xcf", "wb") as file:
-            file.write(record.repacked(data, 2) if name == "newer" else data)
+            file.write(record.repacked(data, 2) if name != "older" else data)
 
 
 if __name__ == "__main__":

@@ -71,7 +71,8 @@ from images_groups import is_whole, listed, pictures_in, start_of
 from images_layered import check, shares_of
 from images_layer_filters import Filtered
 from images_layer_filters import LayerFilter as LayerFilter
-from images_texts import Text as Text
+from images_texts import Text as Text, TextLine as TextLine
+from images_texts_parts import TextPart as TextPart
 from images_texts import around, copied_text, letters_of, moved_text, text_name
 from xcf_kept import kept_in_file
 
@@ -90,6 +91,7 @@ class Editor(Struct):
     _move: Move  # how far the layer lies from its place in `_base`, while it moves
     _starts: list[Start]  # where the patterns of its layer started before those moves
     is_simplified: bool  # whether the file held more than the editor keeps
+    left_out: list[str]  # what that was, in words, each with the layer that had it
 
     def __init__(
         self, layers: Owned[list[Layer]], size: tuple[int, int], is_simplified: bool,
@@ -102,6 +104,7 @@ class Editor(Struct):
         self._move = Move((0, 0, 0, 0), 0, 0)
         self._starts = []
         self.is_simplified = is_simplified
+        self.left_out = []
 
     def from_image(picture: Image, profile: Profile | None = None) -> Raises[Editor, ValueError]:
         """An editor of `picture`, with one clear layer above it to paint on, which is chosen. Its
@@ -164,7 +167,8 @@ class Editor(Struct):
 
         `is_simplified` says whether the file holds more than the editor keeps: guides
         outside of its picture, or a colour profile that is not read. Saving over such a file
-        would lose them.
+        would lose them. `left_out` names each, such as `the smart object, which is kept as pixels,
+        of layer "Logo"`.
 
         # Errors
 
@@ -177,6 +181,8 @@ class Editor(Struct):
         profile, is_known = profile_of(path)
         editor = Editor.from_image(Image.open(path), profile)
         editor.is_simplified = not is_known
+        if not is_known:
+            editor.left_out.append("the colour profile: colours are read as sRGB")
         editor._take_notes(path)
         return editor
 
@@ -198,11 +204,11 @@ class Editor(Struct):
         if profile is not None and profile.is_grey:
             profile = None  # the layers here have colours
             is_known = False
-        extras = 0
+        left_out: list[str] = []
         for what in opened.left_out:
             is_kept = what.startswith("the metadata") or what.startswith("the attached data")
             if not (is_kept or (is_known and what.startswith("the colour profile"))):
-                extras += 1
+                left_out.append(what.copy())
         guides = opened.guides.copy()
         paths = copied_paths(opened.paths)
         channels = copied_channels(opened.channels)
@@ -210,7 +216,8 @@ class Editor(Struct):
         editor._warper._painter._order._whole._stack.guides = guides
         editor._warper._painter._order._whole._stack.paths = paths
         editor._warper._painter._order._whole._stack.channels = channels
-        editor.is_simplified = extras > 0
+        editor.is_simplified = len(left_out) > 0
+        editor.left_out = left_out
         editor._take_notes(path)
         editor._warper._painter._order._whole._stack._colors.attached = kept_in_file(path)
         return editor
@@ -347,13 +354,13 @@ class Editor(Struct):
             same_step and self._going == Going.REPLACE and self._done[-1].layer == chosen
         )
         if is_first:
-            self._record(Step(Change.PAINT, chosen, look_of(self.layers[chosen])), "Replace")
+            self._begin_change("Replace")
         match self._area.within(box):
             case Selection() as selected:
                 if is_first:
                     now = self.layers[chosen].image.crop(box)
                     self._done[-1].patches.append(Patch(left, top, now))
-                made = selected.apply(self._done[-1].patches[0].before, made)
+                made = selected.apply(self._done[-1].patches[-1].before, made)
                 self.layers[chosen].image.paste(made, (left, top))
             case None:
                 self._swap_image(made, is_first)
@@ -434,8 +441,9 @@ class Editor(Struct):
     def add_text(self: InOut[Self], text: Text) -> Raises[None, OSError | ValueError]:
         """Puts `text` on a layer of its own above the chosen one, and chooses that layer, named
         after its first line. It stays a text, which `change_text` can write anew, for as long as
-        only that, `move_layer`, `crop`, a mask or the layer's look changes it: any other change of
-        its pixels makes it a layer as others are, and `undo` makes it a text again.
+        only that, `move_layer`, `crop`, a mask, the layer's look, or `resize` and
+        `transform_layer` that keep its shape change it: any other change of its pixels makes it a
+        layer as others are, and `undo` makes it a text again.
 
         An `.xcf` file keeps that, for GIMP too. In any other the letters are pixels.
 
@@ -458,7 +466,7 @@ class Editor(Struct):
         return copied_text(self.layers[self.chosen].text)
 
     def change_text(
-        self: InOut[Self], text: Text
+        self: InOut[Self], text: Text, image: Image | None = None
     ) -> Raises[tuple[int, int, int, int], OSError | ValueError]:
         """Writes `text` in place of what the chosen layer says, and gives the part of the picture
         that changed. Take `text()`, change what should be different, and give it back. A selection
@@ -467,16 +475,30 @@ class Editor(Struct):
         Calls that follow each other are one step, as while a person types, until `settle` or
         another step.
 
+        A text with `filters()` also needs the `image` that they make of `written(text)`, and keeps
+        them. For one without, leave it out.
+
         # Errors
 
-        `ValueError` when the chosen layer is no text, and as for `add_text`. Nothing changes then.
+        `ValueError` when the chosen layer is no text, when there are filters and no `image` as
+        large as the picture, or an `image` and no filters, and as for `add_text`. Nothing changes
+        then.
         """
         chosen = self.chosen
         before = copied_text(self.layers[chosen].text)
         if before is None:
             raise ValueError("the chosen layer is no text")
+        if (image is None) != (len(self.layers[chosen].filtered) == 0):
+            kind = "has no filters" if image is not None else "has filters: give what they make"
+            raise ValueError(f"the text {kind}")
         letters = letters_of(text, self.size)
         is_first = self._is_settled or self._going != Going.TEXT
+        match image:
+            case Image() as shown:
+                own = self._lettered(letters)
+                return self._refresh(self._change_filtered(text, shown, own, is_first))
+            case None:
+                pass
         # The part that the step keeps: where letters were or are. Before it, the rest was clear.
         box = letters.box
         if is_first:
@@ -498,11 +520,7 @@ class Editor(Struct):
             self.layers[chosen].image.paste("#00000000", box)
             if letters.box[0] < letters.box[2]:
                 self.layers[chosen].image.paste(letters.image, letters.box)
-        self._going = Going.TEXT
-        self._is_settled = False
-        if self.layers[chosen].name == text_name(before):
-            self.layers[chosen].name = text_name(text)
-        self.layers[chosen].text = copied_text(text)
+        self._say(text, before)
         return box if box[0] >= box[2] else self._refresh(box)
 
     def move_layer(
@@ -517,6 +535,10 @@ class Editor(Struct):
         long as no other change came between, `settle` or not. An empty layer does not move, and
         that is no step.
 
+        What the filters of the layer made moves along as it is. A shadow that lay beyond the edge
+        was never made: use the filters on `unfiltered()` again when the pull is over, and give the
+        image to `change_filters` with `same_step=True`, which is then part of this step.
+
         Of a group all its layers move, and what leaves the picture comes back only within one
         step."""
         chosen = self.chosen
@@ -529,8 +551,11 @@ class Editor(Struct):
             if move.is_empty:
                 return (0, 0, 0, 0)
             self._base = self.layers[chosen].image.copy()
-            self._mask_base = shares_of(self.layers[chosen])
-            self._starts = starts_of(self.layers[chosen].effects)
+            if self._going == Going.MOVED and not self._is_of_group():
+                move.before = self._move.way()  # only the image is new, by its filters
+            else:
+                self._mask_base = shares_of(self.layers[chosen])
+                self._starts = starts_of(self.layers[chosen].effects)
             self._move = move
         is_new = self._is_settled or self._going != Going.MOVE
         if is_new:
@@ -549,7 +574,7 @@ class Editor(Struct):
             shift_filtered(self.layers[chosen], by)
             went = self._done[-1].by
             self._done[-1].by = (went[0] + by[0], went[1] + by[1])
-        went = (self._move.right, self._move.down)
+        went = self._move.way()
         starts = sent(self._starts, lambda x, y: shifted((x, y), went))
         start_at(self.layers[chosen].effects, starts)
         if self._mask_base.size > 0:
@@ -557,7 +582,7 @@ class Editor(Struct):
             if is_new:
                 now = part_of(self.layers[chosen], (0, 0, columns, rows))
                 self._done[-1].parts.append(now)
-            moved = moved_mask(self._mask_base, self._move.right, self._move.down)
+            moved = moved_mask(self._mask_base, went[0], went[1])
             self.layers[chosen].mask = Selection.from_array(moved)
         return box if box[0] >= box[2] else self._refresh(box)
 
@@ -578,6 +603,9 @@ class Editor(Struct):
         blurred twice and what left the picture comes back. An empty layer stays, and that is no
         step. Of a group each layer goes.
 
+        A text that is only moved, or scaled alike in both ways, is written anew in its new size.
+        Any other transform makes it pixels.
+
         What the filters of the layer made becomes its own pixels, unless `keep_filters` is true and
         nothing is selected: then they stay, as `resize` says."""
         if not self.layers[self.chosen].has_pixels():
@@ -593,7 +621,10 @@ class Editor(Struct):
             made = transformed(self.layers[chosen].image, transform, self._area.within(whole))
             if made is None:
                 return (0, 0, 0, 0)
+            is_on_mask = self.is_on_mask
+            self.is_on_mask = False  # the pixels change too, with their filters and their text
             self._record(Step(Change.PAINT, chosen, look_of(self.layers[chosen])), "Transform")
+            self.is_on_mask = is_on_mask
             if self.layers[chosen].mask is not None and not self._area.is_set:
                 self._done[-1].parts.append(part_of(self.layers[chosen], whole))
             self._swap_image(made, True)
@@ -609,6 +640,8 @@ class Editor(Struct):
             size, mode = self.size, self.mode
             kept = transformed_filtered(self._done[-1].filtered, size, mode, transform)
         self.layers[chosen].filtered = kept
+        if not self._area.is_set:
+            self._rewrite_scaled(transform)
         if len(self._done[-1].parts) > 0:
             shares = transformed_mask(self._done[-1].parts[0].before, transform)
             self.layers[chosen].mask = Selection.from_array(shares)

@@ -8,6 +8,7 @@ it does not matter.
 """
 
 from artist import Artist, Kind, dashes
+from astrobaryon_axes_coordinates import CoordinatesMap
 from astrobaryon_axes_helper import CoordinateHelper, sky_helper, spectrum_helper
 from astrobaryon_axes_locator import shortened, tick_labels, tick_places
 from astrobaryon_axes_oval import (
@@ -56,7 +57,7 @@ class WCSAxes(Struct):
 
     axes: Embed[Axes]  # the plot itself, in pixels
     wcs: WCS  # the system its axes are marked in
-    coords: list[CoordinateHelper]  # the system's coordinates, in its order
+    coords: CoordinatesMap  # the system's coordinates, in its order
     longitude: int  # which of the two is the longitude, -1 for a spectrum
     _oval: bool  # whether the frame is an ellipse
 
@@ -75,7 +76,7 @@ class WCSAxes(Struct):
                 raise ValueError("EllipticalFrame needs a longitude and a latitude")
             _ = wcs.pixel_to_world_values(0.0)  # raises for a system that is not built
             self.axes = axes()
-            self.coords = [spectrum_helper(plain_axis(wcs))]
+            self.coords = CoordinatesMap([spectrum_helper(plain_axis(wcs))], wcs.wcs.ctype)
             self.longitude = -1
             self.wcs = wcs
             self._oval = False
@@ -86,7 +87,8 @@ class WCSAxes(Struct):
         if not ready.celestial:
             raise ValueError("WCSAxes needs a system with a longitude and a latitude")
         self.axes = axes()
-        self.coords = [sky_helper(wcs.wcs.ctype[0]), sky_helper(wcs.wcs.ctype[1])]
+        helpers = [sky_helper(wcs.wcs.ctype[0]), sky_helper(wcs.wcs.ctype[1])]
+        self.coords = CoordinatesMap(helpers, wcs.wcs.ctype)
         self.longitude = ready.lng
         self.wcs = wcs
         self._oval = frame == FrameKind.ELLIPSE
@@ -112,8 +114,7 @@ class WCSAxes(Struct):
     ) -> None:
         """Draws the grid of every coordinate, over images and markers and under lines, as
         AstroPy's `ax.grid()` and `ax.coords.grid()`."""
-        for k in range(len(self.coords)):
-            self.coords[k].grid(draw_grid, color=color, linestyle=linestyle, linewidth=linewidth)
+        self.coords.grid(draw_grid, color=color, linestyle=linestyle, linewidth=linewidth)
 
     def get_transform(self, frame: str) -> Raises[WCSWorld2PixelTransform, ValueError]:
         """The way from positions in `frame`, degrees, to the plot's pixels, as AstroPy's: any
@@ -146,6 +147,36 @@ class WCSAxes(Struct):
         self.axes.scatter(
             x, y, s, color, marker, label, edgecolors=edgecolors, linewidths=linewidths,
             facecolors=facecolors,
+        )
+
+    def scatter_coord(
+        self: InOut[Self], coordinates: SkyCoord, s: f64 = 36.0, color: str = "",
+        marker: str = "o", label: str = "",
+    ) -> Raises[None, ValueError]:
+        """`scatter_coord` of one position."""
+        x, y = self.wcs.world_to_pixel(coordinates)
+        self.axes.scatter(Array([x]), Array([y]), s, color, marker, label)
+
+    def scatter_coord(
+        self: InOut[Self], coordinates: SkyCoord, s: f64 = 36.0, color: str = "",
+        marker: str = "o", label: str = "", *, edgecolors: str, facecolors: str = "",
+        linewidths: f64 | None = None,
+    ) -> Raises[None, ValueError]:
+        """`scatter_coord` of one position with an edge in a color."""
+        x, y = self.wcs.world_to_pixel(coordinates)
+        self.axes.scatter(
+            Array([x]), Array([y]), s, color, marker, label, edgecolors=edgecolors,
+            linewidths=linewidths, facecolors=facecolors,
+        )
+
+    def plot_coord(
+        self: InOut[Self], coordinates: SkyCoord, color: str = "", linewidth: f64 = 1.5,
+        linestyle: str = "-", marker: str = "", markersize: f64 = 6.0, label: str = "",
+    ) -> Raises[None, ValueError]:
+        """`plot_coord` of one position, which shows with a `marker` alone."""
+        x, y = self.wcs.world_to_pixel(coordinates)
+        self.axes.plot(
+            Array([x]), Array([y]), "", color, linewidth, linestyle, marker, markersize, label
         )
 
     def plot_coord(

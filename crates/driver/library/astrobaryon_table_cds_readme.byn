@@ -14,7 +14,7 @@ character, and `[ab]` for one of those.
 
 from astrobaryon_table_cds import cds_header, is_ruler
 from astrobaryon_table_text_header import TextTable
-from astrobaryon_table_votable_file import table_bytes
+from gzip_bytes import table_bytes
 
 _START: Final = "byte-by-byte description of file: "
 

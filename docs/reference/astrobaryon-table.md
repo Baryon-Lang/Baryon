@@ -151,11 +151,12 @@ tdb 2460690.9166666665
 - **`print` shows each time in the column's format**, as AstroPy does.
 
 - **`groupby("night").agg(first=("seen", "min"), last=("seen", "max"))`** gives the earliest and the
-  latest time of each group, as columns of times; `first`, `last`, `count` and `size` work too.
+  latest time of each group, as columns of times; `first`, `last`, `count`, `size` and `nunique`
+  work too.
+- **A column of times is a key** of `groupby`, `merge` and `drop_duplicates`, as below.
 
-These are compile errors that say what to do instead: `groupby` or `merge` by a column of times, the
-other reductions of `agg`, and `drop_duplicates` and `describe` of one (make a column of numbers first,
-`shots.assign(day=shots.seen.mjd)`); a join that would leave gaps in one, and a field `Time | None`;
+These are compile errors that say what to do instead: the other reductions of
+`agg`, and `describe` of one (make a column of numbers first, `shots.assign(day=shots.seen.mjd)`); a join that would leave gaps in one, and a field `Time | None`;
 and the plain files, `to_csv`, `read_csv`, Parquet and `fits`, which would lose the scale.
 
 A [FITS table](astrobaryon-table-fits.md#times-in-fits-files) keeps every bit of a time. In an ECSV file, a column of times is
@@ -169,6 +170,63 @@ bits AstroPy gives it. Two things to know:
 - **A time that says more than a `Time` holds is a `ValueError`** and is never read without it: a
   missing time, times taken at a place on Earth, times with their own UT1 offsets or stored in two
   columns (`serialize_method` `"jd1_jd2"`), and the formats `Time` does not have, such as `datetime64`.
+
+### Grouping and joining by times
+
+Exposures through several filters start at the same moment, and a log says what the sky was like
+then:
+
+```python
+from astrobaryon import units as u
+from astrobaryon.table import Table
+from astrobaryon.time import Time
+
+
+class Exposure(Struct):
+    start: Time
+    band: str
+    flux: Quantity[u.Jy]
+
+
+class Sky(Struct):
+    start: Time
+    seeing: Quantity[u.arcsec]
+
+
+def main() -> Raises[None, ValueError]:
+    exposures: DataFrame[Exposure] = DataFrame({
+        "start": Time(["2025-01-15 08:00", "2025-01-15 08:00", "2025-01-15 09:30"]),
+        "band": ["g", "r", "g"],
+        "flux": [1.5, 2.5, 0.5] * u.Jy,
+    })
+    print(exposures.groupby("start")["flux"].sum())
+    log: DataFrame[Sky] = DataFrame({
+        "start": Time(["2025-01-15 08:00", "2025-01-15 09:30"]).tai,
+        "seeing": [0.8, 1.1] * u.arcsec,
+    })
+    print(exposures.merge(log, on="start"))
+```
+
+```text
+                    start  flux
+                             Jy
+0 2025-01-15 08:00:00.000   4.0
+1 2025-01-15 09:30:00.000   0.5
+                    start band  flux  seeing
+                                  Jy  arcsec
+0 2025-01-15 08:00:00.000    g   1.5     0.8
+1 2025-01-15 08:00:00.000    r   2.5     0.8
+2 2025-01-15 09:30:00.000    g   0.5     1.1
+```
+
+- **Groups are in the order of the times**, and so are the rows of `how="outer"`, as in AstroPy.
+- **`merge` compares instants, whatever their scales**: the log above is in TAI, and the result has
+  the scale of the left frame. AstroPy's `join` finds none of these rows, because it compares the
+  Julian dates of each column in its own scale.
+- **Times within 86 picoseconds (`1e-15` of a day) of each other are one key.** A change of scale and
+  back moves a time by up to 20. AstroPy groups times of one column by their exact numbers.
+- To group by night or by hour, make that column first:
+  `exposures.assign(night=exposures.start.mjd.astype(int))`.
 
 ## Columns of positions
 
@@ -362,11 +420,12 @@ the file cannot be read, and `ValueError` when it does not fit the struct.
 | `Quantity[unit]` | Any real numbers, with a unit of the same kind |
 | `f64`, `f32` | Any real numbers, with no unit |
 | `i8` to `i64`, `u8` to `u64` | Whole numbers, each within the field's range, with no unit |
+| `complex128`, `complex64` | Complex numbers, with no unit: [below](#complex-numbers) |
 | `bool` | `bool` |
 | `str` | `string` |
 | `Time` | Times AstroPy or Baryon wrote, in the scale, format and precision the header gives |
 | `SkyCoord` | Positions AstroPy or Baryon wrote, in the frame the header gives: [the columns of one name](#columns-of-positions), `place.ra`, `place.dec` and the rest |
-| any of the four rows before `Time` with `\| None` | The same, where an empty cell, `""`, is `None` |
+| any of the five rows before `Time` with `\| None` | The same, where an empty cell, `""`, is `None` |
 
 A column of plain numbers with the unit `''`, which AstroPy holds as a `Quantity` in
 `u.dimensionless_unscaled`, is read into a `Quantity` of that unit or one that converts to it, such as
@@ -458,6 +517,12 @@ AstroPy does not read back as they were:
 A file already there is an `OSError` of the kind `FILE_EXISTS`, with AstroPy's message, unless
 `overwrite=True`. Two columns of one name are a `ValueError`, and nothing is written.
 
+A path that ends in `.gz` gives a [gzipped file](data-files.md#gzipped-files) in every format:
+`Table.write(stars, "stars.ecsv.gz", format="ecsv")`. FITS files and VOTables are known by their name
+with `.gz` after it, `stars.fits.gz` and `stars.vot.gz`; the others need `format=`, as in AstroPy.
+`Table.read` reads them all. AstroPy gzips FITS files and VOTables only, and writes a plain file under
+the name `stars.ecsv.gz`.
+
 ## FITS files
 
 `Table.read("stars.fits")` and `Table.write(stars, "stars.fits")` read and write FITS binary tables, the
@@ -469,6 +534,57 @@ format of telescopes and archives, with units and columns of times (roadmap 4.2.
 `Table.read("stars.vot")` and `Table.write(stars, "stars.vot")` read and write the format of the Gaia
 archive and VizieR, units included (roadmap 4.2.6.6), and columns of times and positions, which AstroPy
 does not write there (roadmap 4.2.6.18). [VOTable files](votable-files.md) says what is read and written.
+
+## Complex numbers
+
+A field of `complex128` or `complex64` is a column of complex numbers, such as the visibilities of an
+interferometer, in every format but the machine-readable table, which has no place for one (roadmap
+4.2.6.33):
+
+```python
+from astrobaryon.table import Table
+
+
+class Visibility(Struct):
+    baseline: float
+    visibility: complex
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    seen: DataFrame[Visibility] = DataFrame(
+        {"baseline": [35.0, 120.0], "visibility": [1.0 + 2.0j, 0.5 - 0.25j]}
+    )
+    Table.write(seen, "seen.ecsv", overwrite=True)
+    with open("seen.ecsv") as file:
+        print(file.read())
+    again: DataFrame[Visibility] = Table.read("seen.ecsv")
+    print(again.visibility.real)
+```
+
+```text
+# %ECSV 1.0
+# ---
+# datatype:
+# - {name: baseline, datatype: float64}
+# - {name: visibility, datatype: complex128}
+# schema: astropy-2.0
+baseline visibility
+35.0 (1+2j)
+120.0 (0.5-0.25j)
+
+[1.  0.5]
+```
+
+- **The files are AstroPy's**, FITS (`C` and `M`), ECSV and IPAC ones byte for byte. In a VOTable the
+  numbers are the shortest that read back the same, `0.1`, where AstroPy writes
+  `0.10000000149011612`.
+- **A missing number**, in a field with `| None`, is an empty cell; in FITS and VOTable files one with
+  NaN in either part, as AstroPy reads it. A field without `None` reads it as NaN.
+- **IPAC and fixed-width files hold text**, `(1+2j)`. A fixed-width file reads back; an IPAC file says
+  that its column is one of texts, which only a `str` reads, as in AstroPy.
+- **A unit** cannot be kept, because a [`Quantity`](units.md) holds real numbers: a column with one
+  raises `ValueError`. [`fits.getdata`](fits-tables.md) reads the numbers of a FITS table without
+  their units.
 
 ## IPAC and fixed-width tables
 
@@ -569,7 +685,7 @@ and 0.10 on four, where 1.0.0 took 0.45 and 0.39 and AstroPy takes 2.07.
 - Stacking or joining positions in a frame that is itself at many times, such as an `AltAz` with a time
   for each row, which stops the program.
 - Grouping and joining by a time, the mean time of each group in `agg`, and times that may be missing.
-- Columns with several values in a row, and complex columns.
+- Columns with several values in a row, and complex numbers with a unit.
 - `Table.meta` and the columns' descriptions: a frame does not keep them. `Table.read` skips the
   file's, and `Table.info` gives them.
 

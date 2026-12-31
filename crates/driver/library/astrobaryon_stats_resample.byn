@@ -12,7 +12,6 @@ where AstroPy draws from NumPy's global generator: the samples are as random, no
 from math import floor, sqrt
 from random import Philox
 from special_ndtri import erfinv
-from stats_resampling import drawn_statistics, left_out, together
 from time import time
 
 
@@ -73,14 +72,15 @@ def bootstrap(
     drawn = _checked(n, samples, bootnum)
     draws = _generator(seed)
     boot = Array.zeros(bootnum)
-    most = min(together(drawn), bootnum)
-    places: Array[int, 2] = Array.zeros((most, drawn), int)
-    for start in range(0, bootnum, most):
-        rows = min(most, bootnum - start)
-        for i in range(rows):
-            for j in range(drawn):
-                places[i, j] = int(floor(f64(n) * draws.uniform()))
-        boot[start : start + rows] = drawn_statistics(data, places, rows, bootfunc)
+    places: Array[int, 1] = Array.zeros(drawn, int)
+    sample = Array.zeros(drawn)
+    for i in range(bootnum):
+        # Drawn first and read after, which takes three quarters of the time of both at once.
+        for j in range(drawn):
+            places[j] = int(floor(f64(n) * draws.uniform()))
+        for j in range(drawn):
+            sample[j] = data[places[j]]
+        boot[i] = bootfunc(sample)
     return boot
 
 
@@ -133,7 +133,12 @@ def jackknife_stats(
     if n <= 0:
         raise ValueError("data must contain at least one measurement.")
     stat_data = statistic(data)
-    jack_stat = left_out(data, statistic)
+    jack_stat = Array.zeros(n)
+    resample = data[1:].copy()
+    for i in range(n):
+        jack_stat[i] = statistic(resample)
+        if i < n - 1:
+            resample[i] = data[i]  # the next resample has this value and lacks the one after it
     mean_jack_stat = jack_stat.mean()
     bias = f64(n - 1) * (mean_jack_stat - stat_data)
     squares = Array.zeros(n)

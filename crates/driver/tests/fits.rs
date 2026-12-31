@@ -247,14 +247,14 @@ error: reading a header value can fail with `KeyError`, which is not handled her
 fn tables_read_into_frames_are_checked() {
     let program = r#"
 import fits
-
+from datetime import datetime
 class Star(Struct):
     NAME: str | None
     RA: f64
     HIP: i32 | None
 
 class Pair(Struct):
-    Z: complex
+    Z: datetime
 
 def main() -> Raises[None, OSError | ValueError]:
     stars: DataFrame[Star] = fits.getdata("hip.fits", ext=1)
@@ -270,12 +270,12 @@ def careless() -> Raises[None, OSError]:
 "#;
     assert_eq!(
         check_one(program),
-        r#"error: `fits.getdata` cannot read the column `Z` of type `complex128` from a table
+        r#"error: `fits.getdata` cannot read the column `Z` of type `datetime` from a table
   --> main.byn:16:30
    |
 16 |     table: DataFrame[Pair] = fits.getdata("pairs.fits")
    |                              ^^^^^^^^^^^^^^^^^^^^^^^^^^ not built yet
-   = note: a column of floats, of whole numbers, of `bool` or of `str` is read, and one of those that may be `None`
+   = note: a column of `datetime`s is written by `to_csv` and read by `read_csv` today; here make it text first, `df.assign(when=[str(t) for t in df.when])`
 
 error: `fits.getdata` can fail with `ValueError`, which is not handled here
   --> main.byn:20:30
@@ -293,13 +293,13 @@ error: `fits.getdata` can fail with `ValueError`, which is not handled here
 fn tables_written_from_frames_are_checked() {
     let program = r#"
 import fits
-
+from datetime import datetime
 class Star(Struct):
     NAME: str | None
     RA: f64
 
 class Pair(Struct):
-    Z: complex
+    Z: datetime
 
 def main() -> Raises[None, OSError | ValueError]:
     stars: DataFrame[Star] = fits.getdata("hip.fits", ext=1)
@@ -317,12 +317,12 @@ def careless(stars: DataFrame[Star]) -> Raises[None, OSError]:
 "#;
     assert_eq!(
         check_one(program),
-        r#"error: `fits.writeto` cannot write the column `Z` of type `complex128` to a table
+        r#"error: `fits.writeto` cannot write the column `Z` of type `datetime` to a table
   --> main.byn:15:5
    |
 15 |     fits.writeto("pairs.fits", table)
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ not built yet
-   = note: a column of floats, of whole numbers, of `bool` or of `str` is written, and one of those that may be `None`
+   = note: a column of `datetime`s is written by `to_csv` and read by `read_csv` today; here make it text first, `df.assign(when=[str(t) for t in df.when])`
 
 error: `fits.writeto` of a table does not take a `header` yet
   --> main.byn:19:37

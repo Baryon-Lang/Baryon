@@ -1,5 +1,5 @@
 //! What a window needs of `images.editing`: its lists of layers and of steps (roadmap 4.8.93), and
-//! a picture that follows a change near effects at once (roadmap 4.8.141).
+//! a picture that follows a change near effects (roadmap 4.8.141) and a new layer at once.
 
 use super::images::printed;
 use std::io;
@@ -91,7 +91,8 @@ less: Picture, Paint 1, Picture
 ";
 
 /// After a small change to layers with effects, the picture is what the same layers make when they
-/// are put together whole, pixel by pixel, in a group with a shadow of its own too.
+/// are put together whole, pixel by pixel, in a group with a shadow of its own too. A stroke says
+/// all that it changed.
 #[test]
 fn an_editor_refreshes_as_far_as_effects_reach() -> io::Result<()> {
     let found = printed(
@@ -103,7 +104,8 @@ fn an_editor_refreshes_as_far_as_effects_reach() -> io::Result<()> {
     Ok(())
 }
 
-/// What `editing_near.byn` prints: how often the picture was not whole.
+/// What `editing_near.byn` prints: how often the picture was not whole, and for each of eight tools
+/// how much its strokes changed and did not say so.
 const NEAR: &str = "\
 ['DROP_SHADOW', 'STROKE'] 0
 in a group 0
@@ -123,4 +125,44 @@ in a group 0
 in a group 0
 ['PATTERN_OVERLAY'] 0
 in a group 0
+effects of a clear layer 0
+of a small one 0
+in a group 0
+not said to have changed [0, 0, 0, 0, 0, 0, 0, 0]
 ";
+
+/// A clear layer above an adjustment with nothing below it changes the picture, and `undo` and
+/// `redo` take that back and make it again.
+#[test]
+fn a_clear_layer_above_an_adjustment_redraws_the_picture() -> io::Result<()> {
+    let found = printed(
+        "images-editing-above-adjustment",
+        include_str!("../fixtures/images/editing_above_adjustment.byn"),
+        &[],
+    )?;
+    let expected = "True [128  64  32]\nTrue [0 0 0]\nTrue [128  64  32]\nTrue [0 0 0]\n";
+    assert_eq!(found, expected);
+    Ok(())
+}
+
+/// The room that `Editor.crop` adds gets a colour as a layer below the others, in one step that an
+/// undo takes back and a redo makes again, with 8 bits, 16 bits and floats.
+#[test]
+fn an_editor_gives_new_room_a_colour() -> io::Result<()> {
+    let found = printed(
+        "images-editing-rim",
+        include_str!("../fixtures/images/editing_rim.byn"),
+        &[],
+    )?;
+    let of_a_mode = "\
+(12, 12) [Rim Picture Paint 1 Dot] on Dot: [255, 255, 255] [64, 96, 128] True ['Add layer', 'Fill', 'Crop']
+(8, 6) [Picture Paint 1 Dot] on Dot: [64, 96, 128] [64, 96, 128]
+(12, 12) [Rim Picture Paint 1 Dot] on Dot: [255, 255, 255] [64, 96, 128]
+(13, 12) [Rim Picture Paint 1 Dot] on Dot: [0, 0, 0] [64, 96, 128] False
+(8, 7) [Rim Picture Paint 1 Dot] on Dot: [255, 255, 255] [64, 96, 128]
+(8, 7) [Rim Picture Paint 1 Dot] on Dot: [255, 255, 255] [64, 96, 128]
+";
+    let expected = [of_a_mode; 3].concat() + "unknown color specifier: 'no colour'\n";
+    assert_eq!(found, expected);
+    Ok(())
+}

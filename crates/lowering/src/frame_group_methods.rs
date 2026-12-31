@@ -381,7 +381,7 @@ impl<'db> Builder<'db> {
 
     /// The values at `values`, `element`s, as a column of `i64` in their order and equal exactly
     /// where they are: numbers of a shorter type and `bool`s converted, a text as the number
-    /// `text_numbers` gives it, and floats and `u64`s as `float_codes` and `unsigned_codes` do. A
+    /// `text_numbers` gives it, a time or a date as its rank, and floats and `u64`s as `float_codes` and `unsigned_codes` do. A
     /// new array is dropped when the statement ends. `None` after a report.
     pub(crate) fn key_numbers(
         &mut self,
@@ -396,9 +396,7 @@ impl<'db> Builder<'db> {
             TypeKind::Primitive(Primitive::Bool | Primitive::Integer(_)) => {
                 return Some(self.converted(values, element, self.int_type(), node));
             }
-            _ if let Some(dated) = self.dated(element) => {
-                return self.dated_ranks(values, dated, node);
-            }
+            _ if let Some(ranks) = self.object_ranks(&values, element, node) => return Some(ranks),
             _ => {
                 self.unsupported(node, "a key of this type");
                 return None;

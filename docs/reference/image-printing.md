@@ -27,7 +27,7 @@ It prints:
 | --- | --- |
 | `dpi_in(path)` | The pixels an inch across and down, two `f64`, or `None` for a file that does not say |
 | `image.save(path, dpi=(300.0, 300.0))` | Saves a picture with them |
-| `save_layers(path, layers, size, dpi=(300.0, 300.0))` | The same for a file [with layers](image-layers.md#saving-a-file) |
+| `save_layers(path, layers, size, dpi=(300.0, 300.0))` | The same for a file [with layers](image-layers.md#saving-an-xcf-file) |
 | `editor.dpi` | What an [`Editor`](image-editing.md) found in the file it opened, and writes again. It can be set, also to `None` |
 
 The names follow Pillow, where `image.info["dpi"]` holds what `dpi_in` gives. An `Image` holds

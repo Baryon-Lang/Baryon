@@ -69,6 +69,7 @@ impl<'db> Body<'db> {
             );
         };
         self.list_tuples(*values);
+        let expected = expected.filter(|&ty| !self.has_fewer_axes(*values, ty));
         if self.displays_arrays(*values) {
             return self.array_joined(node, "stack", arguments);
         }
@@ -275,6 +276,28 @@ impl<'db> Body<'db> {
                 .children_with(values, Role::Item)
                 .any(|item| self.is_list_display(item));
         wanted_rank || nested_display
+    }
+
+    /// Whether `values`, written out, makes an array of fewer axes than `expected`, an array of two
+    /// or more: `[1.0, 2.0]` for an `Array[f64, 2]`. The array then keeps its own type, and the
+    /// place that needs the other one says that the axes differ, where the lists would each be
+    /// told that their items are no lists. By the first item of each depth, as the shape is.
+    fn has_fewer_axes(&mut self, values: NodeId, expected: Type<'db>) -> bool {
+        let TypeKind::Array { rank: wanted, .. } = *expected.kind(self.db) else {
+            return false;
+        };
+        let (mut depth, mut item) = (0, values);
+        while depth < wanted && self.is_list_display(item) {
+            let Some(first) = self.tree.children_with(item, Role::Item).next() else {
+                return false;
+            };
+            (depth, item) = (depth + 1, first);
+        }
+        depth > 0
+            && depth < wanted
+            && self
+                .trial_type(item)
+                .is_some_and(|ty| self.is_arithmetic_number(ty))
     }
 
     /// `Array(values)` with `values` nested list displays: an `Array` whose rank is the depth

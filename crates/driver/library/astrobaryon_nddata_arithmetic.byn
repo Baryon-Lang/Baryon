@@ -17,7 +17,7 @@ uncertainty is worked out on every core.
 """
 
 from astrobaryon_nddata_data import Uncertainty
-from astrobaryon_units_text import unit_product
+from astrobaryon_units_text import unit_product, unit_ratio
 from math import inf, sqrt
 import fits
 
@@ -31,17 +31,34 @@ _SPLIT: Final = 134217729.0  # 2**27 + 1, which cuts a float into two of half it
 
 def result_unit(operation: str, first: str, second: str) -> Raises[str, ValueError]:
     """The unit of `operation` on images in the units `first` and `second`: their product or
-    quotient, or for a sum or difference the unit both must have. Raises `ValueError` when
-    those differ: units are text (card 204), so `Jy` and `mJy`, which AstroPy converts, differ
-    as `adu` and `s` do."""
+    quotient, or for a sum or difference that of the first, to which the second is converted.
+    Raises `ValueError` when a text is not a unit, or as `second_scale` does."""
     if operation == "multiply":
         return unit_product(first, second, 1)
     if operation == "divide":
         return unit_product(first, second, -1)
-    if first != second:
-        message = f"Can only apply '{operation}' function to images in the same unit, not "
-        raise ValueError(message + f"'{first}' and '{second}'")
     return first.copy()
+
+
+class SecondScale(Struct):
+    """The numbers that take the second image of a sum or a difference to the unit of the first."""
+
+    pixels: float  # what its pixels are multiplied by: 0.001 to add `mJy` to `Jy`
+    variances: float  # what its variances are multiplied by, as AstroPy works out their unit
+
+
+def second_scale(operation: str, first: str, second: str) -> Raises[SecondScale, ValueError]:
+    """How the second image of `operation`, in the unit `second`, goes with a first in `first`:
+    as it is for a product or a quotient. Raises `ValueError` when a sum or difference has units of two
+    kinds, such as `adu` and `s`."""
+    if first == second or operation == "multiply" or operation == "divide":
+        return SecondScale(1.0, 1.0)
+    pixels = unit_ratio(second, first)
+    if pixels is None:
+        message = f"Can only apply '{operation}' function to quantities with compatible dimensions"
+        raise ValueError(message + f", not '{first}' and '{second}'")
+    variances = unit_ratio(unit_product("", second, 2), unit_product("", first, 2))
+    return SecondScale(pixels, pixels * pixels if variances is None else variances)
 
 
 def checked_shapes(first: tuple[int, int], second: tuple[int, int]) -> Raises[None, ValueError]:
@@ -55,13 +72,14 @@ def checked_shapes(first: tuple[int, int], second: tuple[int, int]) -> Raises[No
 
 
 def result_data(
-    operation: str, first: Array[f64, 2], second: Array[f64, 2]
+    operation: str, first: Array[f64, 2], second: Array[f64, 2], scale: float
 ) -> Array[f64, 2]:
-    """The pixels of `operation`, `"add"`, `"subtract"`, `"multiply"` or `"divide"`."""
+    """The pixels of `operation`, `"add"`, `"subtract"`, `"multiply"` or `"divide"`. `scale` takes
+    the second image of a sum or a difference to the unit of the first."""
     if operation == "add":
-        return first + second
+        return first + second * scale
     if operation == "subtract":
-        return first - second
+        return first - second * scale
     if operation == "multiply":
         return first * second
     return first / second
@@ -186,11 +204,12 @@ def _step(length: int) -> int:
 
 def result_uncertainty(
     operation: str, data: Array[f64, 2], first: Uncertainty | None, other: Array[f64, 2],
-    second: Uncertainty | None, correlation: float, shape: tuple[int, int],
+    second: Uncertainty | None, correlation: float, shape: tuple[int, int], scale: float,
 ) -> Raises[Uncertainty | None, ValueError]:
     """The uncertainty of `operation` on the image `data` with the uncertainty `first` and the
-    image `other` with `second`, whose errors have the correlation `correlation`: `shape`
-    pixels, of the kind they have and without a unit yet, and None when neither has one. Raises
+    image `other` with `second`, whose variances `scale` takes to the unit of the first and whose
+    errors have the correlation `correlation`: `shape` pixels, of the kind they have and without a
+    unit yet, and None when neither has one. Raises
     `ValueError` for uncertainties of two kinds."""
     kind = _kind(first, second)
     if first is None:
@@ -198,17 +217,17 @@ def result_uncertainty(
             return None
         array = _carried(
             operation, data, _exact(kind), other, second.array, correlation, kind, shape,
-            (True, False),
+            (True, False), scale,
         )
     elif second is None:
         array = _carried(
             operation, data, first.array, other, _exact(kind), correlation, kind, shape,
-            (False, True),
+            (False, True), scale,
         )
     else:
         array = _carried(
             operation, data, first.array, other, second.array, correlation, kind, shape,
-            (False, False),
+            (False, False), scale,
         )
     return Uncertainty(array, None, kind)
 
@@ -216,7 +235,7 @@ def result_uncertainty(
 def _carried(
     operation: str, data: Array[f64, 2], first: Array[f64, 2], other: Array[f64, 2],
     second: Array[f64, 2], correlation: float, name: str, shape: tuple[int, int],
-    exact: tuple[bool, bool],
+    exact: tuple[bool, bool], scale: float,
 ) -> Array[f64, 2]:
     """`result_uncertainty`'s array, from the uncertainties `first` and `second` of the kind
     `name`, of which `exact` says which stand for none. Runs on every core."""
@@ -237,7 +256,7 @@ def _carried(
     for i in prange(rows):
         for j in range(columns):
             one = _to_variance(first[i * first_row, j * first_column], kind)
-            two = _to_variance(second[i * second_row, j * second_column], kind)
+            two = _to_variance(second[i * second_row, j * second_column], kind) * scale
             if summed:
                 variance = _summed(one, two, signed)
             else:
@@ -277,17 +296,34 @@ def result_mask(
 def kept_uncertainty(
     operation: str, data: Array[f64, 2], first: Uncertainty | None, other: Array[f64, 2],
     second: Uncertainty | None, propagate: bool | None, correlation: float, shape: tuple[int, int],
+    scale: SecondScale,
 ) -> Raises[Uncertainty | None, ValueError]:
     """The uncertainty of `operation` that `propagate_uncertainties` asks for: carried when
-    `propagate` is true, the first one found when false, and none for None. The rest is
-    `result_uncertainty`'s."""
+    `propagate` is true, the first one found when false, and none for None. `scale` takes the
+    second image to the unit of the first. The rest is `result_uncertainty`'s."""
     if propagate is None:
         return None
     if propagate:
-        return result_uncertainty(operation, data, first, other, second, correlation, shape)
+        return result_uncertainty(
+            operation, data, first, other, second, correlation, shape, scale.variances
+        )
     if first is not None:
         return uncertainty_copy(first)
+    if scale.pixels != 1.0:
+        return _scaled(second, scale)
     return uncertainty_copy(second)
+
+
+def _scaled(uncertainty: Uncertainty | None, scale: SecondScale) -> Uncertainty | None:
+    """The uncertainty of an image that `scale` takes to another unit, without a unit yet."""
+    if uncertainty is None:
+        return None
+    kind = uncertainty.uncertainty_type.copy()
+    if kind == "var":
+        return Uncertainty(uncertainty.array * scale.variances, None, kind)
+    if kind == "ivar":
+        return Uncertainty(uncertainty.array / scale.variances, None, kind)
+    return Uncertainty(uncertainty.array * scale.pixels, None, kind)
 
 
 def kept_meta(

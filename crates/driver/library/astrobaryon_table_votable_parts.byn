@@ -237,7 +237,7 @@ def _bounds(
             if int(data[at]) == _RETURN:
                 return (-1 - first, last)
         return (start, end)
-    if datatype == "bool":
+    if datatype == "bool" or datatype.startswith("complex"):
         return (-1 - first, last)
     if int(data[start]) == _ZERO and end - start > 2 and int(data[start + 1]) | 32 == _X:
         return (-1 - first, last)  # hexadecimal

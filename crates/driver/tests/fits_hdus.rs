@@ -134,16 +134,16 @@ warning: `hdul[1].data` reads the file on every pass of the loop
 fn made_hdus_are_checked() {
     let program = r#"
 import fits
-
+from datetime import timedelta
 class Star(Struct):
     ra: f64
-    phase: complex
+    phase: timedelta
 
 def main():
     header = fits.Header()
     good = fits.HDUList([fits.PrimaryHDU(None, header), fits.ImageHDU(name="SCI", ver=2)])
     good.append(fits.PrimaryHDU(data=Array.zeros((2, 2)), header=None))
-    stars = DataFrame([Star(1.0, 1j)])
+    stars = DataFrame([Star(1.0, timedelta(hours=1))])
     fits.ImageHDU(Array.zeros((2, 2)) > 1.0)
     fits.PrimaryHDU(stars)
     fits.BinTableHDU(Array.zeros((2, 2)))
@@ -190,12 +190,12 @@ error: `fits.BinTableHDU` needs a frame: a table without columns is not built ye
    |     ^^^^^^^^^^^^^^^^^^^^^^ no `data`
    = note: for example `fits.BinTableHDU(stars, name="STARS")`
 
-error: `fits.BinTableHDU` cannot write the column `phase` of type `complex128` to a table
+error: `fits.BinTableHDU` cannot write the column `phase` of type `timedelta` to a table
   --> main.byn:17:5
    |
 17 |     fits.BinTableHDU(stars)
    |     ^^^^^^^^^^^^^^^^^^^^^^^ not built yet
-   = note: a column of floats, of whole numbers, of `bool` or of `str` is written, and one of those that may be `None`
+   = note: a column here holds no spans of time: make it one of numbers, `df.assign(hours=df.gap / timedelta(hours=1))`
 
 error: `fits.ImageHDU` takes `data`, `header`, `name`, `ver`
   --> main.byn:18:5

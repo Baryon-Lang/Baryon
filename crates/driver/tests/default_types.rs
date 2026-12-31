@@ -226,6 +226,14 @@ fn the_type_arguments_a_call_fixes_keep_their_bounds() {
         "\n   = note: a type has a trait only by naming it among its bases: \
          `class Particle(Struct, Shape)`",
     );
+    refused(
+        "Drawn([[Square()]])",
+        "Drawn",
+        "Shape",
+        "list[Square]",
+        "\n   = note: this takes one `Shape`, and a list holds several: call it for each, as in \
+         `[f(x) for x in items]`",
+    );
     let allowed = "\
 def main():
     print(len(Two([1, 2]).a), Two.of([True], 1), Number2(2).a, len(Drawn([Square()]).shapes))

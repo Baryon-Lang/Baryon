@@ -38,6 +38,12 @@ const EXAMPLE: &str = "for example `trades: DataFrame[Trade] = DataFrame.read_cs
 /// What a plain file is read into, for the hint of an error about a column of another type.
 pub(super) const PLAIN_READ: &str = "a column of floats, of whole numbers, of `bool` or of `str` \
     is read, and one of those that may be `None`";
+/// What a FITS table is read into, for the hint of an error about a column of another type.
+pub(super) const TABLE_READ: &str = "a column of floats, of whole numbers, of complex numbers, of \
+    `bool` or of `str` is read, and one of those that may be `None`";
+/// What a FITS table is written from, for the hint of an error about a column of another type.
+pub(super) const TABLE_WRITTEN: &str = "a column of floats, of whole numbers, of complex numbers, \
+    of `bool` or of `str` is written, and one of those that may be `None`";
 /// What a plain file is written from, for the hint of an error about a column of another type.
 pub(super) const PLAIN_WRITTEN: &str = "a column of floats, of whole numbers, of `bool` or of \
     `str` is written, and one of those that may be `None`";
@@ -340,6 +346,20 @@ impl<'db> Body<'db> {
                     Primitive::Bool | Primitive::Float(_) | Primitive::Integer(_)
                 )
         )
+    }
+
+    /// Whether a column of `element`s goes into a FITS table and the files of `Table`: what
+    /// [`Self::is_plain_element`] takes, and complex numbers, each one or `None`.
+    pub(super) fn is_table_element(&self, element: Type<'db>) -> bool {
+        let value = match element.kind(self.db) {
+            TypeKind::Optional(value) => *value,
+            _ => element,
+        };
+        self.is_plain_element(element)
+            || matches!(
+                value.kind(self.db),
+                TypeKind::Primitive(Primitive::Complex(_))
+            )
     }
 
     /// The call `node` of `to_csv` on a frame of type `base`: nothing, after checking the

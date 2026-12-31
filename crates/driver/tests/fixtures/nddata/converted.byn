@@ -1,0 +1,49 @@
+"""Sums and differences of images whose units AstroPy converts (roadmap 4.2.15.15)."""
+
+from astrobaryon.nddata import CCDData, InverseVariance, NDDataRef, StdDevUncertainty, VarianceUncertainty
+
+
+def listed(a: Array[f64, 2]) -> str:
+    """The elements of `a`, 2 by 2, with every digit."""
+    return "[" + ", ".join([f"[{a[i, 0]}, {a[i, 1]}]" for i in range(2)]) + "]"
+
+
+def show(r: CCDData) -> None:
+    """Prints the pixels and the uncertainty of `r`."""
+    print(r.unit, listed(r.data))
+    match r.uncertainty:
+        case None:
+            pass
+        case uncertainty:
+            print(uncertainty.unit, listed(uncertainty.array))
+
+
+def main() -> Raises[None, ValueError]:
+    a = Array([[1.1, 2.2], [3.3, 4.4]])
+    b = Array([[100.1, 2.7], [33.3, 1000.0]])
+    x = CCDData(a, StdDevUncertainty(a * 0.1), unit="Jy")
+    y = CCDData(b, StdDevUncertainty(b * 0.1), unit="mJy")
+    show(x.add(y))
+    show(y.add(x))
+    show(x.subtract(y))
+    show(y.subtract(x))
+    x = CCDData(a, VarianceUncertainty(a * 0.1), unit="Jy")
+    y = CCDData(b, VarianceUncertainty(b * 0.1), unit="mJy")
+    show(x.add(y))
+    show(y.add(x))
+    x = CCDData(a, InverseVariance(a * 0.1), unit="Jy")
+    y = CCDData(b, InverseVariance(b * 0.1), unit="mJy")
+    show(x.add(y))
+    show(y.add(x))
+    show(x.add(CCDData(b, unit="erg/(s cm2 Hz)")))
+    # Images that may have no unit, one of which is a ratio.
+    ratio = NDDataRef(a).add(NDDataRef(b, unit="m/km"))
+    print(ratio.unit is None, listed(ratio.data))
+    # A kept uncertainty of the second image goes to the unit of the sum.
+    x = CCDData(a, unit="Jy")
+    for kept in [StdDevUncertainty(b * 0.1), VarianceUncertainty(b * 0.1), InverseVariance(b * 0.1)]:
+        show(x.add(CCDData(b, kept.copy(), unit="mJy"), propagate_uncertainties=False))
+    try:
+        show(x.add(CCDData(b, unit="m")))
+    except ValueError as error:
+        print(error)

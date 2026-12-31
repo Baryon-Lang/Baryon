@@ -491,7 +491,7 @@ outside `"exact"`, a pass over the off-image pixels of each box the image's edge
 | `AperturePhotometry(data, aperture, error=error, mask=mask)` | The same | None: the same fluxes, errors, areas and flags, to the bit |
 | `phot.flux` for an aperture of one position | `phot.flux[0]` | Always an array; Photutils gives a number for a single position |
 | `phot.area` | The same | A number of square pixels, not a `Quantity` |
-| `phot.to_table()` | The same, for one aperture | A `DataFrame`, without `sky_center`, which no table column holds yet; with several apertures read the properties |
+| `phot.to_table()` | The same, for one aperture | A `DataFrame`, without `sky_center`: add it as a [column of positions](astrobaryon-table.md#columns-of-positions), with `sky = phot.sky_center` and, under `if sky is not None:`, `table.assign(sky_center=sky.copy())`; with several apertures read the properties |
 | `AperturePhotometry(..., segmentation_image=segm, labels=labels, mask_method="mask")` | The same, with `labels` a `list[int]` | `labels` is always a list, even for one position; `.segmentation_image` and `.labels` are not kept on the result |
 | `AperturePhotometry(data, [a1, a2])` | The same; a list of different shapes is declared `list[AnyPixelAperture]` | None: the same shape of result, to the bit |
 | `AperturePhotometry(..., n_threads=4)` | Nothing to pass | Every core is used, with the same bits |

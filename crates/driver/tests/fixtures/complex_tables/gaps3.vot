@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Produced with astropy.io.votable version 8.0.3
+     http://www.astropy.org/ -->
+<VOTABLE version="1.4" xmlns="http://www.ivoa.net/xml/VOTable/v1.3" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.ivoa.net/xml/VOTable/v1.3 http://www.ivoa.net/xml/VOTable/VOTable-1.4.xsd">
+ <RESOURCE type="results">
+  <TABLE>
+   <FIELD ID="z" datatype="doubleComplex" name="z"/>
+   <FIELD ID="w" datatype="floatComplex" name="w"/>
+   <DATA>
+    <BINARY2>
+     <STREAM encoding="base64">
+AD/wAAAAAAAAQAAAAAAAAAA/gAAAQAAAAIB/+AAAAAAAAAAAAAAAAAAAPczMzQAAAAAAf/gAAAAAAAB+N+Q8iAB1nH+AAAD/gAAAQIAAAAAAAAAAQAAAAAAAAAB/wAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAWg4bygAAAAAAPnrX8pq8r0gAAAAAAAAAAAAAAABLGJaA     </STREAM>
+    </BINARY2>
+   </DATA>
+  </TABLE>
+ </RESOURCE>
+</VOTABLE>

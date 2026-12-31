@@ -416,10 +416,9 @@ Each of these is a compile error, and roadmap idea I.60 unless it says otherwise
 - **Changing an element in place**, `names[0] += "!"`, or passing one as `InOut`. Give it its whole
   text, `names[0] = names[0] + "!"` ([Setting elements](#setting-elements)).
 - **Arithmetic operators**: `names + other`.
-- **Methods and attributes** other than `copy`, `unique`, `nunique`, `isin`, `replace`, `argsort`,
-  `min`, `max` and those of [`names.str`](#work-on-every-element): `shape`, `size` and the rest.
-- **Built-in functions** other than `len`, `enumerate`, `zip` and `reversed`: `sorted`, `min`,
-  `max`, `list`.
+- **Some methods**: `argmin`, `argmax`, `count`, `reshape`, `sort` and `value_counts`. Write
+  `sorted(names)` or `names[names.argsort()]` for `sort`.
+- **The built-ins `min(names)` and `max(names)`.** Write `names.min()` and `names.max()`.
 - **Showing a list or tuple that holds a text array.** `print(names)`, `str(names)` and
   `f"{names}"` work.
 - **A struct field** of type `Array[str, 1]` (roadmap idea I.49). Hold a `list[str]` in the

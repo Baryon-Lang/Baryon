@@ -1,0 +1,21 @@
+(1+2j)
+(1+2j)
+(3+0j)
+2j
+-1j
+(0.001-100j)
+infj
+(nan-infj)
+(1+1j)
+column 'z', row 1: could not read '1+2' as complex128
+column 'z', row 1: could not read '( 1+2j)' as complex128
+column 'z', row 1: could not read '1+2j+3j' as complex128
+column 'z', row 1: could not read 'j2' as complex128
+column 'z', row 1: could not read '()' as complex128
+column 'z', row 1: could not read '1 2 3' as complex128
+jansky.ecsv: the column 'z' has the unit 'Jy', which its field would lose; a `Quantity` holds real numbers alone, and `fits.getdata` reads a FITS table's numbers without their units
+visibilities.fits: the column 'z' holds complex numbers of two 64-bit floats (type code M), which a column of complex64 does not read
+visibilities.ecsv: the column 'z' holds complex128, which a field of float64 does not read
+visibilities.fits: the column 'z' holds complex numbers of two 64-bit floats (type code M), which a column of f64 does not read
+visibilities.fits: the column 'name' holds text (type code A), which a column of complex128 does not read
+plain.mrt: a machine-readable table cannot hold the complex numbers of the column 'z'; write its real and imaginary parts as two

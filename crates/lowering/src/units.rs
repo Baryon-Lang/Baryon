@@ -16,7 +16,7 @@ use mir::{
     BinaryOperator, Constant, ConstantValue, Elementwise, MathFunction, Operand, Piece, Place,
     Projection, Rvalue,
 };
-use syntax::{NodeId, Role, SyntaxKind};
+use syntax::{NodeId, Operator, Role, SyntaxKind};
 use types::{Callee, Conversion, Curve, FormatSpec, Type, TypeKind, UnitStep};
 
 /// The most numbers of a list beside a unit that are stored one by one, `[1, 2] * u.deg`.
@@ -102,6 +102,20 @@ impl<'db> Builder<'db> {
             .collect();
         let evaluated = self.evaluate_in_order(&parts);
         self.forget_evaluated(&evaluated);
+    }
+
+    /// The operator that the operation `node` runs: the one written, but for a number beside a
+    /// unit, `2.5 << u.m`, which is `2.5 * u.m`, a multiplication by the number one (roadmap
+    /// 3.35.19).
+    pub(crate) fn run_operator(&self, node: NodeId) -> Operator {
+        let written = self.tree.node(node).operator();
+        let beside = (self.tree.child(node, Role::Right))
+            .and_then(|right| self.typed.expression(right))
+            .is_some_and(|ty| matches!(ty.kind(self.db), TypeKind::Unit(_)));
+        if beside && written == Operator::LeftShift {
+            return Operator::Multiply;
+        }
+        written
     }
 
     /// Whether the unit `node` is a call of a function or of a method of a list or a dict, which

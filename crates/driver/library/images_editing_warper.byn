@@ -64,9 +64,9 @@ class Warper(Struct):
         if self._area.is_set:
             chosen = Selection.from_array(self._shares(box))
             made = chosen.apply(self._before(box), made)
-        self._put(box, made)
+        changed = self._put(box, made)
         self._drop_twice()
-        return box
+        return changed
 
     def _drop_twice(self: InOut[Self]) -> None:
         """Lets go of what the newest piece covered, when an earlier one of its stroke covered all

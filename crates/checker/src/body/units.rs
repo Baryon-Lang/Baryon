@@ -28,7 +28,7 @@ use super::quantities::equivalencies::measures_light;
 use super::quantities::magnitudes::references_apart;
 use super::{Body, numbers};
 use crate::units::{conversion_unasked, holds_floats};
-use syntax::{NodeId, Operator};
+use syntax::{NodeId, Operator, SyntaxKind};
 use types::{Exponent, Float, Key, Primitive, Type, TypeKind, Unit, UnitStep, Value};
 
 /// What an operand is to the unit rules.
@@ -90,8 +90,37 @@ impl<'db> Body<'db> {
         right: Operand<'db>,
     ) -> Option<Type<'db>> {
         let own = self.listed_quantity(node, operator, left, right);
-        own.or_else(|| self.magnitude_binary(node, operator, left, right))
+        own.or_else(|| self.shifted_into(node, operator, left, right))
+            .or_else(|| self.magnitude_binary(node, operator, left, right))
             .or_else(|| self.units_combined(node, operator, left, right))
+    }
+
+    /// The type of `left << right` at `node` where `right` is a unit, `AstroPy`'s other spelling of
+    /// two things: `q << u.km` is `q.to(u.km)`, and `2.5 << u.m` or an array beside a unit is the
+    /// quantity `2.5 * u.m` (roadmap 3.35.19). `None` for any other operator or operands.
+    fn shifted_into(
+        &mut self,
+        node: NodeId,
+        operator: Operator,
+        left: Operand<'db>,
+        right: Operand<'db>,
+    ) -> Option<Type<'db>> {
+        let (Operator::LeftShift, Side::Unit(unit)) = (operator, self.side(right.1)) else {
+            return None;
+        };
+        // `q <<= u.km` would give the variable another type.
+        if self.tree.kind(node) != SyntaxKind::BinaryOperation {
+            return None;
+        }
+        match self.side(left.1) {
+            Side::Quantity(..) => self.quantity_conversion(node, left, "to", Some(right)),
+            Side::Number => {
+                let number = self.unit_number();
+                let value = self.combine(node, Operator::Multiply, left.1, number);
+                Some(self.quantity_type(node, value, Some(unit)))
+            }
+            _ => None,
+        }
     }
 
     /// The type of `left operator right` at `node` by the rules of every unit, as
@@ -183,24 +212,60 @@ impl<'db> Body<'db> {
                     self.plain_number_added(node, operator, &unit)
                 }
             }
-            _ => {
-                let message = format!(
-                    "`{}` does not combine `{}` and `{}`",
-                    operator.symbol(),
-                    self.show(left.1),
-                    self.show(right.1)
-                );
-                self.lowerer.error(
-                    node,
-                    &message,
-                    "not an operation on units",
-                    Some(
-                        "units multiply and divide, and take a power the compiler knows; \
-                         quantities of one kind add, subtract and compare",
-                    ),
-                )
-            }
+            _ => self.units_not_combined(node, operator, left, right),
         })
+    }
+
+    /// Reports an operator that no unit has for these operands. A tuple of numbers where a list
+    /// would make an array is told so.
+    fn units_not_combined(
+        &mut self,
+        node: NodeId,
+        operator: Operator,
+        left: Operand<'db>,
+        right: Operand<'db>,
+    ) -> Type<'db> {
+        let sides = (self.side(left.1), self.side(right.1));
+        let message = format!(
+            "`{}` does not combine `{}` and `{}`",
+            operator.symbol(),
+            self.show(left.1),
+            self.show(right.1)
+        );
+        let advice = match (operator, sides) {
+            (Operator::Multiply | Operator::Divide | Operator::LeftShift, (_, Side::Unit(_))) => {
+                self.numbers_as_list(left)
+            }
+            (Operator::Multiply, (Side::Unit(_), _)) => self.numbers_as_list(right),
+            _ => None,
+        };
+        let hint = advice.as_deref().unwrap_or(
+            "units multiply and divide, and take a power the compiler knows; \
+             quantities of one kind add, subtract and compare",
+        );
+        self.lowerer
+            .error(node, &message, "not an operation on units", Some(hint))
+    }
+
+    /// The note for a tuple of numbers beside a unit, which `AstroPy` makes an array and decision
+    /// 0112 leaves an error: the list to write in its place. `None` for any other operand.
+    fn numbers_as_list(&self, (node, ty): Operand<'db>) -> Option<String> {
+        let TypeKind::Tuple(items) = ty.kind(self.db) else {
+            return None;
+        };
+        let numbers = items
+            .iter()
+            .all(|&item| matches!(self.side(item), Side::Number));
+        if !numbers || items.is_empty() || self.tree.kind(node) != SyntaxKind::Tuple {
+            return None;
+        }
+        let quoted = self.quoted(node);
+        let inside = quoted.strip_prefix('(').unwrap_or(&quoted);
+        let inside = inside.strip_suffix(')').unwrap_or(inside);
+        let inside = inside.trim_end().trim_end_matches(',');
+        Some(format!(
+            "a list of numbers beside a unit makes an array: write `[{inside}]`"
+        ))
     }
 
     /// The type of the unit `unit` read as a value, or an unknown type after reporting that

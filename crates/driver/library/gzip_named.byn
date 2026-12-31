@@ -1,0 +1,151 @@
+"""Files whose name says that they are compressed (roadmap 4.2.19.48): `m31.fits.gz` is written as a
+gzip file, as AstroPy writes it, and a name that ends as another compressed file's does is refused.
+A plain file under such a name would mislead whoever gets it. A program cannot import this file.
+
+A writer that has its file in memory asks `gzip_members` for the compressed one. One that writes a
+piece at a time asks `plain_name(path)` where to write: that is `path` itself for a plain file, and
+for a gzip file a new file beside it, which `packed` then compresses to `path` and takes away. A
+file that was at `path` stays until the new one is whole.
+
+The file is compressed in pieces of 4 MiB, each a gzip member of its own, on every core. RFC 1952
+joins the members of a file, and `gunzip`, Python's `gzip` and AstroPy read them as one. The level
+is 6, the `gzip` command's own; Python's 9 takes 18 times as long for an image of whole numbers and
+saves a twentieth of its size.
+
+Cost: the time to compress the file, and memory for the compressed file and for one piece on each
+core.
+"""
+
+import os
+from os import ErrorKind
+from pathlib import Path
+
+from gzip_reader import concatenated
+import zlib
+
+_PIECE: Final = 4194304  # the bytes of the file that one member holds
+_LEVEL: Final = 6
+
+
+def is_gzip_name(path: str) -> bool:
+    """Whether a file called `path` is to be a gzip file."""
+    return path.lower().endswith(".gz")
+
+
+def other_compression(path: str) -> str:
+    """The end of the name `path` when it promises a compression that is not written, such as
+    `.bz2`, and `""` for any other name."""
+    name = path.lower()
+    for end in [".bz2", ".xz", ".zst", ".zip", ".z"]:
+        if name.endswith(end):
+            return path[len(path) - len(end) :]
+    return ""
+
+
+def refusal(end: str) -> str:
+    """What the error for a name that ends in `end` says."""
+    return f"a {end} file is not written; end the name in .gz, or leave {end} out"
+
+
+def checked_name(path: str) -> Raises[None, OSError]:
+    """Raises `OSError` when the name `path` promises a compression that is not written."""
+    end = other_compression(path)
+    if end != "":
+        raise OSError(ErrorKind.OTHER, i32(0), refusal(end), path.copy())
+
+
+def image_name(path: str, overwrite: bool) -> Raises[str, OSError]:
+    """`plain_name(path)` for `fits.writeto`. Raises `OSError` with AstroPy's message for a gzip
+    file that is there when it may not be written over; for a plain one the runtime does."""
+    if not overwrite and is_gzip_name(path) and Path(path).exists():
+        message = f"File {path} already exists. If you mean to replace it then use the "
+        message = message + 'argument "overwrite=True".'
+        raise OSError(ErrorKind.FILE_EXISTS, i32(0), message, "")
+    return plain_name(path)
+
+
+def plain_name(path: str) -> Raises[str, OSError]:
+    """Where the plain file is to be written that `packed` makes the file `path` of. Raises
+    `OSError` for a name that promises another compression, and for a gzip file as the operating
+    system does when it cannot be made."""
+    checked_name(path)
+    if not is_gzip_name(path):
+        return path.copy()
+    number = 0
+    while Path(f"{path}.{number}.plain").exists():
+        number += 1
+    plain = f"{path}.{number}.plain"
+    # A folder that is not there, or may not be written to, is told by the name the program gave.
+    try:
+        nothing: Array[u8, 1] = Array.zeros(0, u8)
+        nothing.tofile(plain)
+        os.remove(plain)
+    except OSError as error:
+        raise OSError(error.kind, error.errno, error.strerror.copy(), path.copy())
+    return plain
+
+
+def packed(plain: str, path: str) -> Raises[None, OSError]:
+    """Compresses the file `plain`, where `plain_name` said to write, to the file `path`, and takes
+    `plain` away, also when that fails. Nothing when they are one file."""
+    if plain == path:
+        return
+    try:
+        _whole(_file_members(plain), path)
+    except OSError as error:
+        os.remove(plain)
+        raise error
+    os.remove(plain)
+
+
+def _whole(held: Array[u8, 1], path: str) -> Raises[None, OSError]:
+    """Makes `held` the file `path` in one step, as `whole` of `<std>/fits_plan.byn` does."""
+    held.tofile(f"\0whole\0{path}")
+
+
+def gzip_members(held: Array[u8, 1]) -> Raises[Array[u8, 1], OSError]:
+    """The bytes `held` as a gzip file."""
+    count = _pieces(len(held))
+    members = [Array.zeros(0, u8) for _ in range(count)]
+    for number in prange(count):
+        start = number * _PIECE
+        try:
+            members[number] = _member(held[start : min(start + _PIECE, len(held))])
+        except OSError:
+            pass  # only a wrong level is refused
+    return concatenated(members, -1)
+
+
+def _file_members(path: str) -> Raises[Array[u8, 1], OSError]:
+    """The plain file `path` as a gzip file."""
+    size = os.path.getsize(path)
+    count = _pieces(size)
+    members = [Array.zeros(0, u8) for _ in range(count)]
+    for number in prange(count):
+        try:
+            members[number] = _member(_piece(path, number, size))
+        except OSError:
+            pass  # an error cannot leave a parallel loop: the piece is asked for again below
+    for number in range(count):
+        if len(members[number]) == 0:
+            members[number] = _member(_piece(path, number, size))
+    return concatenated(members, -1)
+
+
+def _pieces(size: int) -> int:
+    """How many members hold `size` bytes: one for none, as an empty gzip file has."""
+    return max(1, (size + _PIECE - 1) // _PIECE)
+
+
+def _piece(path: str, number: int, size: int) -> Raises[Array[u8, 1], OSError]:
+    """The bytes of the piece `number` of the file `path`, which has `size` bytes."""
+    start = number * _PIECE
+    return Array.fromfile(path, u8, count=min(_PIECE, size - start), offset=start)
+
+
+def _member(piece: Array[u8, 1]) -> Raises[Array[u8, 1], OSError]:
+    """The gzip member of `piece`. Its header says what `gzip.compress` writes: no name, no time,
+    and a system that is not known."""
+    member = zlib.compress(piece, _LEVEL, 31)
+    member[9] = u8(255)
+    return member

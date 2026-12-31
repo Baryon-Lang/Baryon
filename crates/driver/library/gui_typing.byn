@@ -41,6 +41,19 @@ class Line(Struct):
             k += 1
         return part
 
+    def select_word(self: InOut[Self], text: str) -> None:
+        """Selects the word of `text` that the cursor is in or at the end of, or the character after
+        the cursor where there is none."""
+        letters = [letter.copy() for letter in text]
+        first = min(self.cursor, len(letters))
+        last = first
+        while last < len(letters) and _is_of_word(letters[last]):
+            last += 1
+        while first > 0 and _is_of_word(letters[first - 1]):
+            first -= 1
+        self.other = first
+        self.cursor = last if last > first else min(first + 1, len(letters))
+
     def edit(self: InOut[Self], text: str, input: Input, pasted: str) -> str:
         """`text` after what was pressed and typed in this turn, and `pasted`, put in place of what
         is selected."""
@@ -88,6 +101,11 @@ class Line(Struct):
         `whole` in all, in a field with `room` for that many."""
         self.shift = max(self.shift, min(room - whole, 0.0))
         self.shift = min(max(self.shift, -before), room - before, 0.0)
+
+
+def _is_of_word(letter: str) -> bool:
+    """Whether `letter` belongs to a word: a letter, a digit or `_`."""
+    return letter.isalnum() or letter == "_"
 
 
 def no_line() -> Line:

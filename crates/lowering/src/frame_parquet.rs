@@ -31,7 +31,7 @@ use crate::optional_arrays::{VALIDITY, VALUES};
 use crate::text_arrays::{BYTES, OFFSETS};
 use mir::{Argument, Constant, ConstantValue, Operand, Place, Projection, Rvalue};
 use syntax::NodeId;
-use types::{Float, Integer, Primitive, Type, TypeDb, TypeKind};
+use types::{Complex, Float, Integer, Primitive, Type, TypeDb, TypeKind};
 
 /// The name the library's Parquet functions use for a column whose elements are `element`s,
 /// `f64` in `parquet_f64`. `None` for a type the reader does not have, which the checker has
@@ -42,6 +42,8 @@ pub(crate) fn suffix<'db>(db: &'db dyn TypeDb, element: Type<'db>) -> Option<&'s
         TypeKind::Primitive(Primitive::Bool) => "bool",
         TypeKind::Primitive(Primitive::Float(Float::F64)) => "f64",
         TypeKind::Primitive(Primitive::Float(Float::F32)) => "f32",
+        TypeKind::Primitive(Primitive::Complex(Complex::C128)) => "complex128",
+        TypeKind::Primitive(Primitive::Complex(Complex::C64)) => "complex64",
         TypeKind::Primitive(Primitive::Integer(integer)) => match integer {
             Integer::I8 => "i8",
             Integer::I16 => "i16",

@@ -175,6 +175,12 @@ impl ColumnClass {
         matches!(self, Self::Moment | Self::Span)
     }
 
+    /// Whether the values of the class have an order, so a column of them can be a key of
+    /// `groupby` and `merge` and its rows can be compared: any but positions on the sky.
+    pub(crate) fn is_ordered(self) -> bool {
+        self != Self::SkyCoord
+    }
+
     /// What a column of the class holds, for the label of an error.
     pub(crate) fn values(self) -> &'static str {
         match self {

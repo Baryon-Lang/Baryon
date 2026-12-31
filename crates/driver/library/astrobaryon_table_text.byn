@@ -25,8 +25,8 @@ from astrobaryon_table_text_header import (
     BAR, HASH, IPAC, MACHINE, SLASH, TextTable, text_form, text_header,
 )
 from astrobaryon_table_votable import no_objects, settled_units
-from astrobaryon_table_votable_file import table_bytes
 from frame_csv_parts import csv_one_part
+from gzip_bytes import table_bytes
 
 _TAB: Final = 9
 _LINE: Final = 10
