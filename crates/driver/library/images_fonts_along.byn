@@ -35,10 +35,10 @@ def track_of(curve: Curve) -> Raises[Track, ValueError]:
     for node in curve.nodes:
         for place in [node.point, node.before, node.after]:
             if not isfinite(place[0]) or not isfinite(place[1]):
-                raise ValueError("the path for text must be finite")
+                raise ValueError("the path must be finite")
     line = flattened(curve, _AWAY)
     if len(line.x) < 2:
-        raise ValueError("the path for text has no length")
+        raise ValueError("the path has no length")
     x, y = line.x.copy(), line.y.copy()
     if curve.closed:
         x.append(line.x[0])
@@ -47,7 +47,7 @@ def track_of(curve: Curve) -> Raises[Track, ValueError]:
     for k in range(1, len(x)):
         far.append(far[k - 1] + hypot(x[k] - x[k - 1], y[k] - y[k - 1]))
     if not isfinite(far[-1]):
-        raise ValueError("the path for text must be finite")
+        raise ValueError("the path must be finite")
     return Track(x, y, far, line.out[0], line.into[-1], curve.closed)
 
 

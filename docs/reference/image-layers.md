@@ -10,7 +10,7 @@ on another once and be done, use [`with_layer`](image-filters.md#laying-one-pict
 | [`Layer(image, mode=Blend.NORMAL, opacity=1.0, *, at=(0, 0), mask=None, name="", visible=True, composite=None)`](#a-layer) | One layer |
 | [`Layer.group(layers, mode=Blend.NORMAL, opacity=1.0, *, mask=None, name="", visible=True, composite=None, pass_through=False)`](#a-group) | Several layers treated as one |
 | [`Layer.adjust(adjustment, mode=Blend.NORMAL, opacity=1.0, *, mask=None, name="", visible=True)`](#adjustment-layers) | A layer that changes the colours of those below it |
-| [`Effect.drop_shadow(color="black", *, ...)`, `outer_glow`, `stroke`, `color_overlay`, `gradient_overlay`, `pattern_overlay`](#layer-effects) | Something drawn along the shape of a layer, for `layer.effects` |
+| [`Effect.drop_shadow(color="black", *, ...)`, `inner_shadow`, `outer_glow`, `inner_glow`, `satin`, `bevel`, `stroke`, `color_overlay`, `gradient_overlay`, `pattern_overlay`](#layer-effects) | Something drawn along the shape of a layer, for `layer.effects` |
 | [`merge_layers(layers, size)`](#putting-layers-together) | The picture they make |
 | [`open_layers(path, max_pixels=178956970)`](#opening-an-xcf-file) | The layers, saved channels, paths, size and mode of an XCF, PSD or PSB file, and what was not read |
 | [`save_layers(path, layers, size, *, channels=None, paths=None, icc_profile=None, guides=None, exif=None, xmp=None, dpi=None)`](#saving-an-xcf-file) | An XCF file, or for a name in `.psd` or `.psb` one of Photoshop |
@@ -93,7 +93,8 @@ not how much it covers. `alpha_fills` says that what is half clear in the layer 
 too in these modes, and that the [effects](#layer-effects) of a layer in any mode follow its mask
 alone. That is Photoshop's "Transparency Shapes Layer" when it is off. A group that passes through
 has no mode, so its `fill` is plain opacity. Two more are [`gamma`](#the-gamma-of-a-layer) and
-[`knockout`](#knockout).
+[`knockout`](#knockout). Two that change no pixel are [`locks` and
+`tag`](#locks-and-colour-tags).
 
 Eight more fields are set for you: `layers` and `is_group` by `Layer.group`, `adjustment` by
 [`Layer.adjust`](#adjustment-layers), `is_older` by `open_layers`, for a layer whose mode mixes as
@@ -330,8 +331,12 @@ moved [255, 255, 255, 255]
 
 | Function of `Effect` | What it draws |
 | --- | --- |
-| `drop_shadow(color="black", *, opacity=0.75, angle=120.0, distance=5.0, spread=0.0, size=5.0, mode=Blend.MULTIPLY)` | The shape once more behind the layer, `distance` pixels away from the light, which comes from `angle`, and blurred over `size` pixels, of which the share `spread` stays solid |
-| `outer_glow(color="lightyellow", *, opacity=0.75, spread=0.0, size=5.0, is_even=False, mode=Blend.SCREEN)` | A light around the layer. `is_even` fades it by the distance from the shape, in place of a blur |
+| `drop_shadow(color="black", *, opacity=0.75, angle=120.0, distance=5.0, spread=0.0, size=5.0, mode=Blend.MULTIPLY, contour=None)` | The shape once more behind the layer, `distance` pixels away from the light, which comes from `angle`, and blurred over `size` pixels, of which the share `spread` stays solid |
+| `inner_shadow(...)`, with the same arguments | The shadow of the edge of the layer on the layer, as if it were cut out of the picture |
+| `outer_glow(color="lightyellow", *, opacity=0.75, spread=0.0, size=5.0, is_even=False, mode=Blend.SCREEN, ramp=None, contour=None)` | A light around the layer. `is_even` fades it by the distance from the shape, in place of a blur. A `ramp` gives it many colours, the first of them at the layer |
+| `inner_glow(...)`, with the same arguments and `is_inverted=False` | A light on the layer, which comes from its edge, or from its middle when `is_inverted` |
+| `satin(color="black", *, opacity=0.5, angle=19.0, distance=11.0, size=14.0, is_inverted=True, mode=Blend.MULTIPLY, contour=None)` | A sheen as on cloth, from two copies of the shape, blurred over `size` pixels and moved by `distance` to both sides along `angle`. It shows where they are alike, or where they differ when not `is_inverted` |
+| `bevel(style=BevelStyle.INNER, *, size=5.0, depth=1.0, angle=120.0, altitude=30.0, soften=0.0, is_down=False, is_chiselled=False, light="white", shadow="black", opacity=0.75, shadow_opacity=0.75, mode=Blend.SCREEN, shadow_mode=Blend.MULTIPLY, contour=None)` | A slanted edge with [light on it](#a-bevel) |
 | `stroke(color="black", size=3.0, side=StrokeSide.OUTSIDE, *, opacity=1.0, mode=Blend.NORMAL, ramp=None, pattern=None)` | A line `size` pixels wide along the edge: `OUTSIDE`, `INSIDE` or half of it on each side with `CENTER`. A `ramp` gives it many colours, and a `pattern` those of a picture |
 | `color_overlay(color, *, opacity=1.0, mode=Blend.NORMAL)` | One colour over the layer |
 | `gradient_overlay(ramp, *, opacity=1.0, mode=Blend.NORMAL)` | The colours of a `Ramp` over the layer |
@@ -341,7 +346,8 @@ What an effect is given can be read and changed in its fields of the same names,
 `color`, as three numbers from 0 to 1, `reach`, for how much of a blurred glow is solid,
 `is_cut`, `True` when a shadow is left out under the layer, which shows when `fill` is low, and
 `visible`. The order in the list does not count: shadows lie lowest, then glows, then strokes, and
-over the layer patterns, then gradients, then colours, then strokes inside. Of two of a kind the first covers.
+over the layer patterns, gradients, colours, satins, inner glows, inner shadows, strokes inside and
+bevels, in this order. Of two of a kind the first covers.
 
 The opacity of the layer counts for its effects too, its `fill` only for the layer: with
 `layer.fill = 0.0` the effects are all that shows.
@@ -378,6 +384,70 @@ def main() -> Raises[None, ValueError]:
 [0, 255, 197, 139, 197, 255, 197, 0]
 ```
 
+#### The contour of an effect
+
+A shadow, a glow and a satin fade from strong to nothing. A `contour` is a curve that says how
+strong they are on that way: from 0, where nothing is left, to 1, where they are solid.
+`Contour.through(points, *, is_round=True)` makes one from pairs of how strong the effect was and
+becomes, joined by a smooth curve or by straight lines. This one makes a ring of a glow:
+
+```python
+from images import Image
+from images.layers import Blend, Contour, Effect, Layer, merge_layers
+
+
+def main() -> Raises[None, ValueError]:
+    even = Contour.through([(0.0, 0.0), (1.0, 1.0)])  # as without one
+    ring = Contour.through([(0.0, 0.0), (0.5, 1.0), (1.0, 0.0)], is_round=False)
+    moon = Layer(Image.new("RGB", (4, 4), "white"), at=(8, 0))
+    moon.in_numbers = True
+    for contour in [even, ring]:
+        moon.effects = [
+            Effect.outer_glow("white", size=8.0, is_even=True, opacity=1.0, mode=Blend.NORMAL,
+                              contour=contour.copy())
+        ]
+        made = merge_layers([moon.copy()], (12, 4))
+        print([made.getpixel((column, 2))[3] for column in range(8)])
+```
+
+```text
+[28, 57, 85, 113, 142, 170, 198, 227]
+[57, 113, 170, 227, 227, 170, 113, 57]
+```
+
+#### A bevel
+
+`Effect.bevel` makes a layer look raised, or pressed into the picture with `is_down`. Its edge is
+slanted over `size` pixels: on the layer with `BevelStyle.INNER`, around it with `OUTER`, half on
+each side with `EMBOSS`, and with `PILLOW` too, where the edge is pressed down like a seam. `depth`
+is how steep it is, 1 being Photoshop's 100 %. The light comes from `angle`, and stands `altitude`
+degrees above the horizon. The side towards it gets the colour `light` in `mode`, the other one
+`shadow` in `shadow_mode`. `soften` blurs both over so many pixels. An edge is round, or an even
+slope when `is_chiselled`, and a `contour` changes how it shines, as on metal.
+
+```python
+from images import Image
+from images.layers import BevelStyle, Effect, Layer, merge_layers
+
+
+def main() -> Raises[None, ValueError]:
+    button = Layer(Image.new("RGB", (8, 8), "#808080"), at=(2, 2))
+    button.in_numbers = True
+    for style in [BevelStyle.INNER, BevelStyle.OUTER]:
+        button.effects = [Effect.bevel(style, size=3.0, angle=90.0)]
+        made = merge_layers([Layer(Image.new("RGB", (12, 12), "#808080")), button.copy()], (12, 12))
+        print([made.getpixel((6, row))[0] for row in range(12)])
+```
+
+```text
+[128, 128, 212, 192, 154, 128, 128, 99, 44, 32, 128, 128]
+[192, 212, 128, 128, 128, 128, 128, 128, 128, 128, 32, 44]
+```
+
+What is on the settings of a bevel alone is in the field `edge` of the effect, a `Bevel`: `depth`,
+`altitude`, `soften`, `shadow`, as three numbers, `shadow_opacity`, `shadow_mode`, `style`,
+`is_down` and `is_chiselled`. The others, with `color` for the light, are fields of the effect.
+
 An adjustment layer, a layer whose `composite` is `LAYER` or `INTERSECTION` and one with an older
 mode of GIMP cannot have effects, which `merge_layers` says with a `ValueError`. A `.psd` file keeps
 effects. GIMP has none, but its filter Drop Shadow draws a shadow, a glow and an outline too, so an
@@ -392,17 +462,65 @@ outside the layer as GIMP's Drop Shadow, `gegl:dropshadow`, a filter that stays 
 
 A shadow looks the same to about one step of 255. A stroke does too, but at its corners, which are
 rounded a little otherwise, and where the layer is half clear, where it is weaker. A glow falls off
-in a slightly other way: by 2 to 13 steps in the mean where it shows. A shadow in Multiply or a
-glow in Screen is written as Normal, which is the same for black and for white; with a part of its
-colour more than an eighth from that it is refused.
+in another way: by 2 to 13 steps in the mean where it shows, and by up to 65 in some pixels, around
+a layer with sharp edges. **Around a layer with wide soft edges, such as a feathered one, it is
+another glow**: 50 steps off in the mean and up to 200, most of all with `is_even`. So is one around
+lines a few pixels thin, up to 110. Turn such a glow into pixels first, as the end of this section
+says, when it has to look the same. A shadow in Multiply or a glow in Screen is written as Normal,
+which is the same for black and for white; with a part of its colour more than an eighth from that
+it is refused.
 
 Where GIMP could not draw it, `save_layers` raises a `ValueError` that names the effect or the
-layer: for an overlay, a stroke that lies inside or in the middle or has a ramp or a pattern, a
-shadow and a glow on the same layer or two of a kind, one that grows by more than 100 pixels, and
-for any effect of a group, of a layer with a mask that is on, with another mode than `NORMAL` or
-with `fill` below 1. A `.psd` file holds all of these. Or turn the effect into pixels first: put
-the layer in a group of its own, and call `merge_group()` of an
-[`Editor`](image-editing.md#groups).
+layer: for an overlay, a satin, a bevel and what lies inside the layer, a stroke in the middle of
+the edge, one of many colours, a contour, a shadow and a glow on the same layer or two of a kind,
+one that grows by more than 100 pixels, and for any effect of a group, of a layer with a mask that
+is on, with another mode than `NORMAL` or with `fill` below 1. A `.psd` file holds all of
+these. Or turn the effect into pixels first: put the layer in a group of its own, and call
+`merge_group()` of an [`Editor`](image-editing.md#groups).
+
+## Locks and colour tags
+
+People mark the layers of a large picture with colours, and lock those that are finished.
+`layer.tag` is that colour, a `ColorTag`: `NONE`, `RED`, `ORANGE`, `YELLOW`, `GREEN`, `BLUE`,
+`VIOLET`, `GRAY` or `BROWN`. `layer.locks` is a `Locks` of four, each `False` at first:
+
+| Field of `Locks` | What should stay as it is | In GIMP | In Photoshop |
+| --- | --- | --- | --- |
+| `pixels` | The colours: no painting | Lock pixels | Lock image pixels |
+| `place` | Where the layer lies: no moving | Lock position and size | Lock position |
+| `alpha` | How solid each pixel is: a brush colours only what is there | Lock alpha | Lock transparent pixels |
+| `visibility` | Whether it shows | Lock visibility | None |
+
+Neither changes a pixel, and **nothing here obeys a lock**: a program that shows the layers to a
+person asks `layer.locks` before it lets them paint or pull.
+
+```python
+from images import Image
+from images.layers import ColorTag, Layer, Locks, open_layers, save_layers
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    layers = [Layer(Image.new("RGB", (60, 40), "navy"), name="Sky")]
+    layers.append(Layer(Image.new("RGBA", (20, 20), "gold"), name="Moon"))
+    layers[0].locks = Locks(pixels=True, place=True)
+    layers[1].tag = ColorTag.YELLOW
+    save_layers("night.psd", layers, (60, 40))
+    for layer in open_layers("night.psd").layers:
+        print(layer.name, layer.locks.pixels, layer.locks.place, layer.tag)
+```
+
+```text
+Sky True True ColorTag.NONE
+Moon False False ColorTag.YELLOW
+```
+
+The files of GIMP and Photoshop keep both. Photoshop has no brown, so that becomes orange in a
+`.psd` file, and no lock of the visibility, so that is lost there. A layer that others are clipped
+to is read as a group of them all, and both the layer and the group have its locks and its tag. The
+Background of a Photoshop file, the lowest layer without an alpha, is always locked in its place and
+its alpha there; that is not read as locks, so a lowest layer that is as solid as the whole picture
+and has just these two loses them. An [`Editor`](image-editing.md#layers) keeps both through every
+step, but layers that are merged lose them.
 
 ## Putting layers together
 
@@ -442,15 +560,14 @@ hidden, faded, masked, filtered, in another mode or locked against a change of i
 the two first. Names from before GIMP 2, which had one byte a letter, are read as Latin-1.
 Layers with filters, which GIMP 3 marks with fx, are read by [`open_filtered`](image-gimp-filters.md) of `images.gimp_filters`.
 
-### Locks, colour tags and data of plug-ins
+### Data of plug-ins
 
-A layer of GIMP can be locked, against painting, moving, hiding or a change of its alpha, have a
-colour in the list of layers, belong to a chain of them as in GIMP 2, and carry data that a plug-in
-attached to it. None of that changes a pixel, and nothing here obeys a lock. `layer.kept` holds it
-as the bytes that the file had, `save_layers` and `Editor.save` write it into the next XCF file, and
-GIMP finds it there. `other.kept = layer.kept.copy()` gives it to another layer. A chain is not
-written with [filters](image-gimp-filters.md), since files that new have none. Layers that are
-merged lose it, and so does a Photoshop file.
+A layer of GIMP can carry data that a plug-in attached to it, and belong to a chain of layers as in
+GIMP 2. Neither changes a pixel. `layer.kept` holds both as the bytes that the file had,
+`save_layers` and `Editor.save` write them into the next XCF file, and GIMP finds them there.
+`other.kept = layer.kept.copy()` gives them to another layer. A chain is not written with
+[filters](image-gimp-filters.md), since files that new have none. Layers that are merged lose both,
+and so does a Photoshop file.
 
 What is attached to the picture itself an [`Editor`](image-editing.md#files) keeps too, while
 `open_layers` names it in `left_out`. A piece whose name says that it holds a camera's notes or a
@@ -470,10 +587,12 @@ The `font` is the name by which the file of the font is most often called, such 
 the computer picks, and no file has.
 
 A text in a box of a fixed size has that as its [`box`](image-editing.md#a-text-in-a-box), and its
-lines break where they do in GIMP. The space between its letters is its `letter_spacing`. Some texts
-have more to them than a `Text` can say: several fonts or colours, an indent, an outline or a turn.
-Those stay pixels, `text` is `None`, and `left_out` names the layer. So do texts that a person
-painted on. One with [filters](image-gimp-filters.md) is a text that [keeps
+lines break where they do in GIMP. The space between its letters is its `letter_spacing`. Letters
+with a size, a colour or a font of their own, bold and italic ones too, are its
+[`parts`](image-editing.md#letters-that-look-different). Some texts have more to them than a `Text`
+can say: letters that are underlined, raised or further apart than the others, an indent, an outline
+or a turn. Those stay pixels, `text` is `None`, and `left_out` names the layer. So do texts that a
+person painted on. One with [filters](image-gimp-filters.md) is a text that [keeps
 them](image-editing.md#a-text-with-filters).
 
 `save_layers` and `Editor.save` write the letters back with the pixels, so that GIMP 3 opens the
@@ -481,6 +600,8 @@ layer as a text. When its words change there, GIMP draws it anew in the font of 
 it picks when there is none; for the font that is part of Baryon it takes DejaVu Sans. Lines of a
 text that is not `as_gimp` can then lie a little closer or wider. A layer is as large as the box of
 its text, so a box of more than 178,956,970 pixels, the most that `open` takes, raises `ValueError`.
+GIMP counts the size of a part in points, so a file with one says how many pixels are an inch: the
+`dpi` that is given, or 72.
 
 ## Saving an XCF file
 
@@ -686,28 +807,31 @@ them. In a file of 32-bit floats Photoshop mixes light, and so does this.
 | The same on a group that passes through, or with "Blend Clipped Layers as Group" off | A group with `pass_through`, which lets the clipped layers mix with what lies below too. Its mask, or that of a group named `clipped` in it, says where they show |
 | The [adjustment layers](#adjustment-layers) of the thirteen kinds above | `adjustment` |
 | Knockout, shallow or deep, but of a clipped layer | [`knockout`](#knockout) |
+| Locks of a layer or a group, and its colour | [`locks` and `tag`](#locks-and-colour-tags) |
 | An artboard | A group with a `mask` where a layer goes on beyond its edges, and its background as the lowest layer in it, called `Artboard Background` |
-| Drop shadows, outer glows, strokes, colour, gradient and pattern overlays | [`effects`](#layer-effects) |
+| Shadows and glows outside and inside, satins, bevels, strokes, colour, gradient and pattern overlays | [`effects`](#layer-effects) |
+| A text with one font, size and colour, at a point or in a box | [`text`](#the-texts-of-a-photoshop-file), beside its pixels |
 | Alpha channels and paths | `channels` and `paths` |
 | 8, 16 and 32 bits; RGB, grey, a palette, bitmap, duotone | Images of 8 or 16 bits or floats, in colour or grey |
 
-Kept as pixels, and named in `left_out`: texts, shapes, fills, smart objects. Shapes and fills are
-drawn where the file has no pixels of them, as in 32 bits. Left out, and named there too: the other
-layer effects, which are Inner Shadow, Inner Glow, Bevel & Emboss, Satin and gradients of noise, and
-the noise and the contour of those that are kept; a range of colours to blend in, the other
-adjustment layers, which are Vibrance, Color Balance, Photo Filter, Gradient Map, a Color Lookup
-whose table is not of RGB, Brightness/Contrast without "Use Legacy", curves drawn by hand and any in
-a file of 32 bits, locks and colour tags. The fill opacity is named for a group that passes through,
-the effects of a group that goes on beside the picture, or of a fill whose shadow falls in from
-further away than the picture is large, and the line of a shape that others are clipped to, which
-Photoshop draws over them. Whatever changes how the picture looks says so in `left_out`. The edges
-of a text agree when it was saved with the usual [gamma](#the-gamma-of-a-layer), and can be up to 40
-of 255 away otherwise, and so can those of an outline that has a soft mask or, in 32 bits, of any
-shape. An adjustment is within 5 of 255 but in a few pixels: those that Threshold or Posterize puts
-on the other side of a step, those at a steep place of a curve, and nearly grey ones whose
-saturation is raised far. A gradient of the method "Smooth" is read as `PERCEPTUAL`, which is near
-it, and is named, and so is a turned pattern, whose pixels Photoshop mixes in a way of its own.
-CMYK, Lab and multichannel pictures raise an `OSError`; change them to RGB in Photoshop first.
+Kept as pixels, and named in `left_out`: other texts, shapes, fills, smart objects. Shapes and fills
+are drawn where the file has no pixels of them, as in 32 bits. Left out, and named there too:
+gradients of noise in an effect, the noise of a shadow or a glow, the texture of a bevel and its
+contour across the edge, and a bevel of a stroke; the channels that a layer leaves alone; a range of
+colours to blend in, the other adjustment layers, which are Vibrance, Color Balance, Photo Filter,
+Gradient Map, a Color Lookup whose table is not of RGB, Brightness/Contrast without "Use Legacy",
+curves drawn by hand and any in a file of 32 bits. The fill opacity is named
+for a group that passes through, the effects of a group that goes on beside the picture, or of a
+fill whose shadow falls in from further away than the picture is large, and the line of a shape that
+others are clipped to, which Photoshop draws over them. Whatever changes how the picture looks says
+so in `left_out`. The edges of a text agree when it was saved with the usual
+[gamma](#the-gamma-of-a-layer), and can be up to 40 of 255 away otherwise, and so can those of an
+outline that has a soft mask or, in 32 bits, of any shape. An adjustment is within 5 of 255 but in a
+few pixels: those that Threshold or Posterize puts on the other side of a step, those at a steep
+place of a curve, and nearly grey ones whose saturation is raised far. A gradient of the method
+"Smooth" is read as `PERCEPTUAL`, which is near it, and is named, and so is a turned pattern, whose
+pixels Photoshop mixes in a way of its own. CMYK, Lab and multichannel pictures raise an `OSError`;
+change them to RGB in Photoshop first.
 
 A Photoshop file often says how a layer is drawn and does not hold its pixels: a fill of one colour,
 an outline, a soft mask, an artboard. A file of a few hundred bytes can ask for hundreds of those,
@@ -724,8 +848,50 @@ empty list, and a `.psd` file saved from that shows white.
 
 Every file also gets the flat picture that programs without layers show. `ValueError` says which
 layer Photoshop has no room for: one of the modes `HSV_HUE`, `HSV_SATURATION`, `HSV_VALUE`,
-`HSL_COLOR`, `GRAIN_EXTRACT` and `GRAIN_MERGE`, of an effect too, two outer glows on one layer, or the ways to composite `LAYER`, `INTERSECTION` and,
-outside a clipping mask, `BACKDROP`.
+`HSL_COLOR`, `GRAIN_EXTRACT` and `GRAIN_MERGE`, of an effect too, two outer glows, inner glows or
+satins or bevels on one layer, a glow whose ramp does not mix as `CLASSIC`, or the ways to
+composite `LAYER`, `INTERSECTION` and, outside a clipping mask, `BACKDROP`.
+
+### The texts of a Photoshop file
+
+A text layer keeps the pixels that Photoshop made of its letters, so a file looks the same with or
+without its fonts. `layer.text` is the [`Text`](image-editing.md#texts) that it says, and an
+[`Editor`](image-editing.md#texts) writes the letters anew when something about it is changed:
+
+```python
+import sys
+
+from images.editing import Editor
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    for path in sys.argv[1:]:  # such as poster.psd
+        editor = Editor.open(path)
+        for i in range(len(editor.layers)):
+            editor.choose(i)
+            text = editor.text()
+            if text is not None:
+                text.text = text.text.replace("2026", "2027")
+                text.font = "DejaVuSans-Bold"
+                editor.change_text(text)
+        editor.save(path.replace(".psd", ".xcf"))
+```
+
+The first line begins where Photoshop's does, lines keep their distance, and the space between
+letters is `letter_spacing`. With a font of the same measures the letters lie within 2 pixels of
+Photoshop's. `text.font` is the name that the file has, such as `ArialMT`, which is not always that
+of the font's file: set another when `change_text` raises an `OSError`. Letters under "All Caps"
+become capitals, and those with a font, a size or a colour of their own are
+[`parts`](image-editing.md#letters-that-look-different) of the text.
+
+Of 306 texts in files that came with free programs 279 are read. The others stay pixels, `text` is
+`None`, and `left_out` names the layer: those that are turned, stretched, bent, underlined,
+indented, downwards or along a path, and those with other spaces between some letters or lines than
+between the rest. So do the texts of a file of 32 bits. Where lines end can differ from Photoshop's
+once a text in a box is changed, since words are not hyphenated here.
+
+`save_layers` writes a text into an [XCF file](#the-letters-of-a-text) as one that GIMP can change,
+and into a `.psd` file as pixels.
 
 ## Errors
 
