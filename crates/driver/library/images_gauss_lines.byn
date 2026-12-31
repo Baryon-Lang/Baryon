@@ -12,6 +12,10 @@ Sources: Young and van Vliet, "Recursive implementation of the Gaussian filter" 
 
 from math import ceil, exp, sqrt
 
+# A share of light that no picture shows, and still far above the numbers that a processor takes
+# long for, which begin at 2.2e-308.
+_NOTHING: Final = 1e-280
+
 
 class Kernel(Struct):
     """How one pass blurs a line. `weights` are those of a pixel itself and of its neighbours on
@@ -80,20 +84,36 @@ def blur_lines(line: InOut[Array[f64, 2]], kernel: Kernel) -> None:
 
 def _recur(line: InOut[Array[f64, 2]], kernel: Kernel) -> None:
     """The filter of Young and van Vliet along `line`, forwards and then backwards. Each output is a
-    share of the input and of the three outputs before it."""
+    share of the input and of the three outputs before it.
+
+    It leaves out what is 0 everywhere, as most of a layer with little on it, and ends where what
+    comes out has faded to nothing: numbers that small slow a processor down a hundred times."""
     fresh, first = kernel.shares[0], kernel.shares[1]
     second, third = kernel.shares[2], kernel.shares[3]
     end = line.shape[0] - 3
+    start, last = 3, end - 1
+    while start < end and _has_faded(line, start, 0.0):
+        start += 1
+    if start == end:
+        return  # there is nothing, and nothing in the free places either
+    while _has_faded(line, last, 0.0):
+        last -= 1
     edges = line[end, :].copy()
+    stop = last + 1  # what lies from here on stays 0
     with unsafe:  # three places are free at either end
-        for i in range(3, end):
+        for i in range(start, stop):
             for j in range(line.shape[1]):
                 near = fresh * line.unchecked[i, j] + first * line.unchecked[i - 1, j]
                 near = near + second * line.unchecked[i - 2, j]
                 line.unchecked[i, j] = near + third * line.unchecked[i - 3, j]
+        while stop < end and not _have_faded(line, stop - 3):
+            for j in range(line.shape[1]):
+                near = first * line.unchecked[stop - 1, j] + second * line.unchecked[stop - 2, j]
+                line.unchecked[stop, j] = near + third * line.unchecked[stop - 3, j]
+            stop += 1
         # The forward pass would go on past the edge and settle at the edge's value. What the
         # backward pass has made of that when it comes in depends on how far it still was from it.
-        for j in range(line.shape[1]):
+        for j in range(line.shape[1] if stop == end else 0):
             edge = edges.unchecked[j]
             a, b = line.unchecked[end - 1, j] - edge, line.unchecked[end - 2, j] - edge
             c = line.unchecked[end - 3, j] - edge
@@ -101,11 +121,34 @@ def _recur(line: InOut[Array[f64, 2]], kernel: Kernel) -> None:
                 share = kernel.carried.unchecked[i, 0] * a + kernel.carried.unchecked[i, 1] * b
                 share = share + kernel.carried.unchecked[i, 2] * c
                 line.unchecked[end + i, j] = edge + share
-        for i in range(end - 1, 2, -1):
+        for i in range(stop - 1, start - 1, -1):
             for j in range(line.shape[1]):
                 near = fresh * line.unchecked[i, j] + first * line.unchecked[i + 1, j]
                 near = near + second * line.unchecked[i + 2, j]
                 line.unchecked[i, j] = near + third * line.unchecked[i + 3, j]
+        place = start - 1
+        while place > 2 and not _have_faded(line, place + 1):
+            for j in range(line.shape[1]):
+                near = first * line.unchecked[place + 1, j] + second * line.unchecked[place + 2, j]
+                line.unchecked[place, j] = near + third * line.unchecked[place + 3, j]
+            place -= 1
+
+
+def _have_faded(line: Array[f64, 2], place: int) -> bool:
+    """Whether the numbers at `place` and the two places after it have all faded to nothing."""
+    for i in range(place, place + 3):
+        if not _has_faded(line, i, _NOTHING):
+            return False
+    return True
+
+
+def _has_faded(line: Array[f64, 2], place: int, least: f64) -> bool:
+    """Whether no number at `place` is farther from 0 than `least`."""
+    with unsafe:  # the callers stay in `line`
+        for j in range(line.shape[1]):
+            if not abs(line.unchecked[place, j]) <= least:
+                return False
+    return True
 
 
 def _carried(first: f64, second: f64, third: f64, fresh: f64, steps: int) -> Array[f64, 2]:

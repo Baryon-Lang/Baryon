@@ -1,0 +1,59 @@
+"""The recursive blur of `images_gauss_lines` where a line holds little, against the same filter
+written out plainly, which leaves nothing out."""
+
+import math
+from images_gauss_lines import Kernel, blur_lines, kernel_for
+
+
+def plain(line: Array[f64, 2], kernel: Kernel) -> Array[f64, 2]:
+    """`line`, with 3 places more at either end, blurred along its places by the published filter
+    alone: the edges repeat outwards for 2,000 places, which takes the place of `carried`."""
+    more = 2000
+    length = line.shape[0] - 6
+    out: Array[f64, 2] = Array.zeros(line.shape, f64)
+    fresh, first = kernel.shares[0], kernel.shares[1]
+    second, third = kernel.shares[2], kernel.shares[3]
+    for j in range(line.shape[1]):
+        near, far, last = line[3, j], line[3, j], line[3, j]
+        passed: list[f64] = []
+        for i in range(length + more):
+            value = line[3 + min(i, length - 1), j]
+            made = fresh * value + first * near + second * far + third * last
+            last, far, near = far, near, made
+            passed.append(made)
+        near = line[2 + length, j]
+        far, last = near, near
+        for i in range(length + more - 1, -1, -1):
+            made = fresh * passed[i] + first * near + second * far + third * last
+            last, far, near = far, near, made
+            if i < length:
+                out[3 + i, j] = made
+    return out
+
+
+def main() -> None:
+    length = 900
+    for deviation in [1.0, 2.5, 6.0]:
+        kernel = kernel_for(deviation, 0.0)
+        for name in ["nothing", "one", "start", "end", "two", "below 0", "all"]:
+            line: Array[f64, 2] = Array.zeros((length + 6, 4), f64)
+            for i in range(length):
+                for j in range(4):
+                    is_there = name == "all" or name == "one" and i == 450 and j == 2
+                    is_there = is_there or name == "start" and i < 2 or name == "end" and i == 899
+                    is_there = is_there or name == "two" and (i == 40 + j or i > 600 and i < 620)
+                    is_there = is_there or name == "below 0" and i == 300
+                    if is_there:
+                        line[3 + i, j] = 0.5 + 0.5 * math.sin(float(i * (j + 2)))
+                        if name == "below 0":
+                            line[3 + i, j] = -0.25
+            expected = plain(line, kernel)
+            blur_lines(line, kernel)
+            farthest, least = 0.0, 1.0
+            for i in range(3, length + 3):
+                for j in range(4):
+                    if abs(expected[i, j]) > 1e-12:
+                        farthest = max(farthest, abs(line[i, j] / expected[i, j] - 1.0))
+                    if line[i, j] != 0.0:
+                        least = min(least, abs(line[i, j]))
+            print(deviation, name, farthest < 1e-9, least > 1e-300)
