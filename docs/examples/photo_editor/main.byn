@@ -61,6 +61,9 @@ files with layers.
 A click on one of the two colours beside the strip asks for an exact one in its place, such as
 #e0a040 or orange.
 
+Print, in the File menu, takes the picture to the printer of the system, as large as
+Size in print says or as the paper; `paper.byn` does it.
+
 Not kept, the last row of the File menu, lists what a file held that is not in its layers here.
 
 Fill lays the colour on all that looks like the place of a click and hangs together with it, or a
@@ -134,6 +137,7 @@ from images.transforms import Transform
 from live import Live
 from lining import Lining, show_small, show_whole
 from listing import WIDTH, Listing, list_steps, named
+from paper import print_picture
 from pictures import (
     UNSAVED, Pictures, name_in, night, open_as_layer, open_file, opened, said_of,
     show_left_out,
@@ -194,7 +198,8 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
     split = Split.first()
     presets = Presets.first()
     rows_of_file = [
-        "New", "Open", "Save as", "Title and author", "Close", "Open as layer", "Not kept",
+        "New", "Open", "Save as", "Title and author", "Close", "Open as layer", "Print",
+        "Not kept",
     ]
     exchange = Exchange.first()  # what was cut or copied last, here or in another program
     brushes = [Tool.PAINT, Tool.ERASE, Tool.RETOUCH, Tool.FILL, Tool.GRADIENT]  # change pixels
@@ -340,7 +345,7 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
             everything = True
         if ui.is_typing() and shortcut in ["a", "c", "v", "x"]:
             shortcut = ""  # it is for the text
-        if lifted or shortcut in ["a", "c", "i", "n", "o", "s", "v", "x", "y", "z"]:
+        if lifted or shortcut in ["a", "c", "i", "n", "o", "p", "s", "v", "x", "y", "z"]:
             selecting.trail = []
             filling.end()
             everything = everything or editor.is_lifted
@@ -461,8 +466,14 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
         if asked == 5:
             said = open_as_layer(ui, editor)
             everything = True
-        if asked == 6:
+        if asked == 7:
             show_left_out(ui, editor)
+            everything = True
+        if asked == 6 or shortcut == "p":
+            try:
+                said = print_picture(ui, editor)
+            except (OSError, ValueError) as error:
+                said = "It was not printed."
             everything = True
         closes = False
         if asked == 4:

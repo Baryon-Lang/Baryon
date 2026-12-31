@@ -83,6 +83,7 @@ All of these are in [`images`](../reference/images.md).
 | Metadata: View Metadata | [`exif_in("a.jpg")`, `exif.tags()`; `image.save("b.jpg", exif=exif.without_place().data)`](../reference/image-exif.md) keeps the notes without the place. An XCF file is read and written too ≠ |
 | Metadata: Edit Metadata | [`caption_in("a.jpg")`, `image.save("b.jpg", xmp=caption.to_xmp())`](../reference/image-captions.md): the title, author, copyright, keywords and place; an `Editor` [keeps them](../reference/image-captions.md#in-an-editor) ≠ |
 | Color Management: Convert to Color Profile, Assign | [`profile_in("a.jpg")`, `profile.converted(image, other)`, `image.save("b.jpg", icc_profile=profile.data)`](../reference/image-profiles.md) ≠; an `Editor` [keeps the profile](../reference/image-editing.md#colours) |
+| File > Print | File: Print, or Control and P: as large as Size in print says, or as the paper |
 | Image > Print Size | [`dpi_in("a.jpg")`, `image.save("b.jpg", dpi=(300.0, 300.0))`](../reference/image-printing.md), or `editor.dpi` of an `Editor`, which keeps it |
 | Image > Guides | [`editor.put_guides(Guides([50], [20]))`](../reference/image-editing.md#guides) of an `Editor` |
 | Move tool, on a layer | `editor.move_layer((right, down))` of an [`Editor`](../reference/image-editing.md#moving-a-layer) |
@@ -339,7 +340,9 @@ photograph.
 | Move, Scale, Rotate, Shear, Perspective | Move the layer, which takes what shows under the mouse, as in GIMP, but a photograph that fills the picture only once it is chosen; with Shift the chosen one. Layer: Scale and turn, where a pull with Control takes one corner anywhere, as Perspective does |
 
 Not in its window, though a program can do most of them: the other filters. The window works in
-colours throughout, and only a file is grey or has a palette. Printing is nowhere.
+colours throughout, and only a file is grey or has a palette. Print goes to
+the printer that the system uses by itself; the choice of another, of paper and of copies is not
+there.
 
 ## Where to go next
 

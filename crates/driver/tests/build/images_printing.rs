@@ -29,12 +29,12 @@ fn sizes_in_print_are_read_written_and_kept() -> io::Result<()> {
     Ok(())
 }
 
-/// The program of the reference page prints what the page shows.
+/// The programs of the reference page build, and print what the page shows.
 #[test]
 fn the_page_of_sizes_in_print_holds() -> io::Result<()> {
     page_holds(
         "image-printing",
         include_str!("../../../../docs/reference/image-printing.md"),
-        1,
+        2,
     )
 }

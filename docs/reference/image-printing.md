@@ -57,4 +57,22 @@ Turning or cutting a picture in an `Editor` keeps `dpi`, so its size on paper fo
 Files that Pillow 13 and GIMP 3.2.2 wrote give the numbers put into them. Pillow and GIMP read those
 that are written here, each within what the format has room for.
 
-Printing itself is not here.
+## On paper
+
+There is no call that prints. On Linux and macOS the program `lp` does, and
+[`subprocess.run`](subprocess.md) starts it. It needs a printer that the system uses by itself:
+
+```python
+import subprocess
+import sys
+
+
+def main() -> Raises[None, OSError]:
+    for path in sys.argv[1:]:  # such as photo.jpg
+        done = subprocess.run(["lp", "-o", "fit-to-page", path.copy()], capture_output=True)
+        print("printed" if done.returncode == 0 else done.stderr.strip())
+```
+
+How large a picture file gets without `fit-to-page` is up to the print system. A PDF page has a size
+of its own: the example photo editor puts the picture on one as large as its size in print, in
+[`paper.byn`](../examples/photo_editor/paper.byn).
