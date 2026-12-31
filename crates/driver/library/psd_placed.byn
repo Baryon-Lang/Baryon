@@ -19,7 +19,8 @@ from psd_out import Out, put, put_bytes, put_letters, put_name, put_wide_text
 from psd_parts import bad_psd, letters, number, wide_text
 from psd_smart import BENT, CORNERS, NAME, blocks_of, double_at, items_of, place_of
 
-Corners = Fixed[f64, (8,)]  # x and y of the upper left, upper right, lower right and lower left corner
+# The x and the y of the upper left, the upper right, the lower right and the lower left corner.
+Corners = Fixed[f64, (8,)]
 
 _EVEN: Final = 0.01  # how far, in pixels, a point of a mesh may lie from its place in an even one
 
@@ -84,8 +85,8 @@ def kind_of(data: Array[u8, 1]) -> str:
 
 
 def id_for(data: Array[u8, 1]) -> str:
-    """The id of a picture whose file is `data`, a UUID of version 8, which RFC 9562 leaves to whoever
-    makes it: the same for the same bytes, and in practice for no others."""
+    """The id of a picture whose file is `data`, a UUID of version 8, which RFC 9562 leaves to
+    whoever makes it: the same for the same bytes, and in practice for no others."""
     digits = sha1(data).hexdigest()
     return (
         f"{digits[0:8]}-{digits[8:12]}-8{digits[12:15]}-a{digits[15:18]}-{digits[18:30]}"

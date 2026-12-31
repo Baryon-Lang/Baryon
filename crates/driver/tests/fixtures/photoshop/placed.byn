@@ -7,10 +7,7 @@ from images import Image
 from images.brushes import Brush
 from images.editing import Editor, LayerFilter
 from images.filters import gaussian_blur
-from images.layers import (
-    Layer, LayeredImage, PlacedFile, SmartObject, open_layers, placed_file, replace_placed,
-    save_layers,
-)
+from images.layers import Layer, LayeredImage, PlacedFile, SmartObject, open_layers, save_layers
 from images.profiles import Profile
 from images.selections import Selection
 from images.transforms import Transform
@@ -70,6 +67,14 @@ def told(layer: Layer) -> str:
     return f"{size} {where} pixels {layer.image.size} at {layer.at}"
 
 
+def file_of(opened: LayeredImage, layer: Layer) -> Raises[PlacedFile, ValueError]:
+    """The file that `layer` shows."""
+    file = opened.placed_file(layer)
+    if file is None:
+        raise ValueError("no smart object")
+    return file.copy()
+
+
 def card(size: tuple[int, int]) -> Raises[PlacedFile, OSError | ValueError]:
     """A picture whose four quarters are red, green, blue and half clear yellow."""
     made = Image.new("RGBA", size, "#ff0000")
@@ -94,32 +99,37 @@ def quarters(image: Image, box: tuple[int, int, int, int]) -> Raises[str, ValueE
     ])
 
 
+def all_of(image: Image) -> Raises[str, ValueError]:
+    """The same for all of `image`."""
+    return quarters(image, (0, 0, image.width, image.height))
+
+
 def in_layers() -> Raises[None, OSError | ValueError]:
     """Puts pictures into layers read from both files, and saves and reads them again."""
     for name in ["artboard-duplicate.psd", "placedLayer.psb"]:
         opened = open_layers(name)
         shown = smart_layers(opened.layers)[-1].copy()
         print(name, told(shown))
-        file = placed_file(smart_of(shown), linked_of(opened))
+        file = file_of(opened, shown)
         picture = file.image()
         print(" ", file.name, len(file.data), picture.size, picture.mode)
-        same = replace_placed(opened.layers, linked_of(opened), smart_of(shown), file)
+        opened.replace_placed(file, file)
         again = smart_layers(opened.layers)[-1].copy()
         pixels = shown.image.to_array(u8) == again.image.to_array(u8)
         print("  the same drawn here:", bool(pixels.all()), smart_of(again).name)
         for size in [picture.size, (picture.size[0] * 2, picture.size[1] // 2)]:
             opened = open_layers(name)
-            linked = replace_placed(opened.layers, linked_of(opened), smart_of(shown), card(size))
-            save_layers("replaced.psd", opened.layers, opened.size, linked=linked)
+            opened.replace_placed(file, card(size))
+            save_layers("replaced.psd", opened.layers, opened.size, linked=opened.linked)
             read = open_layers("replaced.psd")
             for layer in smart_layers(read.layers):
                 if smart_of(layer).name != smart_of(shown).name:
                     print("  layer:", told(layer))
-                    print("   ", quarters(layer.image, (0, 0, layer.image.width, layer.image.height)))
+                    print("   ", all_of(layer.image))
             last = smart_layers(read.layers)[-1].copy()
-            inside = placed_file(smart_of(last), linked_of(read))
+            inside = file_of(read, last)
             print("  in the file:", inside.name, inside.image().size, inside.data.shape[0] > 0)
-            print("  the old one:", len(linked_of(read)) < len(linked))
+            print("  the old one:", len(linked_of(read)) < len(linked_of(opened)))
 
 
 def in_an_editor() -> Raises[None, OSError | ValueError]:
@@ -152,7 +162,8 @@ def in_an_editor() -> Raises[None, OSError | ValueError]:
     editor.transform_layer(Transform.rotation(30.0, (127.5, 127.5)))
     editor.replace_placed(card((32, 32)))
     alpha = editor.layers[3].image.getchannel("A").to_array(u8)
-    print("on a slant:", editor.layers[3].image.getbbox(), int(alpha[127, 118, 0]), int(alpha.max()))
+    box = editor.layers[3].image.getbbox()
+    print("on a slant:", box, int(alpha[127, 118, 0]), int(alpha.max()))
     both = Editor.open("artboard-duplicate.psd")
     places = [k for k in range(len(both.layers)) if both.layers[k].smart is not None]
     both.choose(places[0])
@@ -168,9 +179,10 @@ def with_more() -> Raises[None, OSError | ValueError]:
     opened = open_layers("placedLayer.psb")
     layer = smart_layers(opened.layers)[-1].copy()
     layer.mask = Selection.rectangle(layer.image.size, (0, 0, 32, 64))
-    layers = [layer.copy()]
-    linked = replace_placed(layers, linked_of(opened), smart_of(layer), card((128, 64)))
-    match layers[0].mask:
+    old = file_of(opened, layer)
+    opened.layers = [layer.copy()]
+    opened.replace_placed(old, card((128, 64)))
+    match opened.layers[0].mask:
         case Selection() as mask:
             shares = mask.to_array()
             print("mask:", mask.size, [round(f64(shares[9, k]), 2) for k in [0, 63, 64, 127]])
@@ -185,28 +197,33 @@ def with_more() -> Raises[None, OSError | ValueError]:
     narrow = layer.copy()
     narrow.mask = None
     narrow.smart = smart.copy()
-    layers = [narrow.copy()]
-    linked = replace_placed(layers, linked_of(opened), smart, card((32, 32)))
-    print("in perspective:", told(layers[0]))
-    print("  ", quarters(layers[0].image, (0, 0, layers[0].image.width, layers[0].image.height)))
+    opened.layers = [narrow.copy()]
+    opened.replace_placed(old, card((32, 32)))
+    print("in perspective:", told(opened.layers[0]))
+    print("  ", all_of(opened.layers[0].image))
     wide = Image.new("RGB", (64, 64), "#00c800")
     wide.save("wide.png", icc_profile=Profile.adobe_rgb().data)
     file = PlacedFile("wide.png", Array.fromfile("wide.png", u8))
     for profile in [Profile.srgb(), Profile.adobe_rgb()]:
-        layers = [layer.copy()]
-        linked = replace_placed(layers, linked_of(opened), smart_of(layer), file, profile)
-        print("profile:", quarters(layers[0].image, (0, 0, 64, 64))[0:8], len(linked) > 0)
+        opened.layers = [layer.copy()]
+        opened.replace_placed(old, file, profile)
+        print("profile:", all_of(opened.layers[0].image)[0:8])
 
 
 def refused(what: str, layer: Layer, linked: Array[u8, 1], file: PlacedFile) -> None:
     """Prints why `file` cannot take the place of the picture on `layer`."""
-    layers = [layer.copy()]
     try:
-        replace_placed(layers, linked, smart_of(layer), file)
-        print(what, "is not refused")
-    except ValueError as error:
-        same = bool((layers[0].image.to_array(u8) == layer.image.to_array(u8)).all())
-        print(f"{what}: {error.message} {same}")
+        opened = open_layers("placedLayer.psb")
+        opened.layers = [layer.copy()]
+        opened.linked = linked.copy()
+        try:
+            opened.replace_placed(file_of(opened, layer), file)
+            print(what, "is not refused")
+        except ValueError as error:
+            now = opened.layers[0].image.to_array(u8)
+            print(f"{what}: {error.message} {bool((now == layer.image.to_array(u8)).all())}")
+    except OSError as error:
+        print(error.strerror)
 
 
 def refusals() -> Raises[None, OSError | RuntimeError | ValueError]:
@@ -219,6 +236,10 @@ def refusals() -> Raises[None, OSError | RuntimeError | ValueError]:
     refused("cut short", layer, linked, PlacedFile("half.png", card((9, 9)).data[0:60].copy()))
     refused("outside", found[0], linked, card((9, 9)))
     refused("unknown", layer, linked[0:0].copy(), card((9, 9)))
+    try:
+        opened.replace_placed(card((9, 9)), card((8, 8)))
+    except ValueError as error:
+        print("of another file:", error.message)
     bent = layer.copy()
     smart = smart_of(layer)
     smart.blocks[after(smart.blocks, "HrznUnFl#Pxl\x00\x00\x00\x10") + 8] = u8(0x41)
@@ -246,10 +267,11 @@ def damaged() -> Raises[None, OSError | ValueError]:
     """Blocks with a byte changed or missing give a layer or an error."""
     opened = open_layers("placedLayer.psb")
     layer = smart_layers(opened.layers)[-1].copy()
-    file = card((8, 8))
+    old, file = file_of(opened, layer), card((8, 8))
+    whole = linked_of(opened)
     count = 0
     for k in range(400):
-        linked = linked_of(opened)
+        linked = whole.copy()
         smart = smart_of(layer)
         if k < 60:
             linked = linked[: k * 320].copy()
@@ -259,10 +281,11 @@ def damaged() -> Raises[None, OSError | ValueError]:
             smart.blocks[(k - 200) * 14] = u8(255)
         else:
             smart.blocks = smart.blocks[: (k - 380) * 128].copy()
-        layers = [layer.copy()]
-        layers[0].smart = smart.copy()
+        opened.layers = [layer.copy()]
+        opened.layers[0].smart = smart.copy()
+        opened.linked = linked.copy()
         try:
-            replace_placed(layers, linked, smart, file)
+            opened.replace_placed(old, file)
         except ValueError as error:
             count += 1
     print("damaged:", count > 60)

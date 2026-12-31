@@ -546,7 +546,7 @@ a palette. It gives a `LayeredImage`:
 | `guides` | [Lines](#guides) to put things in line by |
 | `size` | The width and the height |
 | `mode` | The mode of an image that holds the picture without loss, such as `"LA"` for a grey one. `merge_layers` gives colours in any case; `convert(opened.mode)` changes that |
-| `linked` | The pictures that [smart objects](#smart-objects) of a Photoshop file show, as bytes for `save_layers` and `placed_file` |
+| `linked` | The pictures that [smart objects](#smart-objects) of a Photoshop file show, as bytes for `save_layers` |
 | `left_out` | What else the file holds, in words, such as `the sample points`. Saving the layers again loses it |
 
 A picture of more than `max_pixels`, 178,956,970 unless you say otherwise, raises `OSError` before
@@ -903,27 +903,26 @@ by hand needs `layer.smart = None` for the same reason.
   it was too.
 - An `.xcf` file gets the pixels alone: GIMP has nothing like it in the files written here.
 
-`placed_file(layer.smart, opened.linked)` gives the file inside, a `PlacedFile` with a `name`, its
-bytes in `data` and `image()`, the picture in it. `replace_placed` puts another in its place, in all
-layers that show the same one, and draws them anew:
+`opened.placed_file(layer)` gives the file inside, a `PlacedFile` with a `name`, its bytes in `data`
+and `image()`, the picture in it, or `None` for a layer that shows none. `replace_placed(old, new)`
+puts another in its place, in all layers that show the same one, and draws them anew:
 
 ```python
 import sys
 
 from images.filters import gaussian_blur
-from images.layers import PlacedFile, open_layers, placed_file, replace_placed, save_layers
+from images.layers import PlacedFile, open_layers, save_layers
 
 
 def main() -> Raises[None, OSError | RuntimeError | ValueError]:
     for path in sys.argv[1:]:  # such as poster.psd
         opened = open_layers(path)
-        linked, smart = opened.linked, opened.layers[-1].smart
-        if linked is not None and smart is not None:
-            logo = placed_file(smart, linked)
+        logo = opened.placed_file(opened.layers[-1])
+        if logo is not None:
             print(logo.name, logo.image().size)
             soft = PlacedFile.of("soft.png", gaussian_blur(logo.image(), 3.0))
-            linked = replace_placed(opened.layers, linked, smart, soft)
-            save_layers("changed.psd", opened.layers, opened.size, linked=linked)
+            opened.replace_placed(logo, soft)
+            save_layers("changed.psd", opened.layers, opened.size, linked=opened.linked)
 ```
 
 In an `Editor`, `placed_file()` gives the file of the chosen layer, or `None`, and
@@ -935,7 +934,7 @@ In an `Editor`, `placed_file()` gives the file of the chosen layer, or `None`, a
 | A picture of the same size | It goes to the four corners where the old one was, turned or in perspective too |
 | A picture of another size | It keeps the scale, the turn and the middle, so it covers more or less of the picture |
 | The mask, the effects and the look of a layer | They stay. The mask goes on outside of the old picture as it is at its edge |
-| Colours | Turned from the profile of the file put in, or sRGB, into the `profile` you give `replace_placed`, or sRGB. An `Editor` takes its own |
+| Colours | Turned from the profile of the file put in, or sRGB, into the `profile` given to `replace_placed`, or sRGB. An `Editor` takes its own |
 
 The pixels are made from all of the placed picture, with the rule of
 [`resample`](image-transforms.md). Where a picture lies at its full size they are the same as

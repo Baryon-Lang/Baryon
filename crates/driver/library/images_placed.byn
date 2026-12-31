@@ -1,6 +1,7 @@
 """Internal file of the image library (roadmap 4.8.247): the picture inside a smart object opened,
 and another put in its place, in every layer that shows it. A program cannot import this file;
-`images.layers` re-exports `PlacedFile`, `placed_file` and `replace_placed`.
+`images.layers` re-exports `PlacedFile` and has the rest in `LayeredImage`, and `Editor` does the
+same as one step.
 
 A layer that gets another picture is drawn anew from all of its pixels, over the four corners where
 the old one lay. Photoshop does the same with a rule of its own for the pixels between, so its edges
@@ -45,6 +46,7 @@ class PlacedFile(Struct):
 
     name: str  # that of the file, for people
     data: Array[u8, 1]  # all its bytes
+    _id: str = ""  # by which the Photoshop file finds it, for one that came out of such a file
 
     def of(name: str, image: Image) -> Raises[PlacedFile, OSError | ValueError]:
         """`image` as a PNG file called `name`.
@@ -87,61 +89,54 @@ class Drawn(Struct):
     smart: SmartObject  # what says so
 
 
-def placed_file(smart: SmartObject, linked: Array[u8, 1]) -> Raises[PlacedFile, ValueError]:
-    """The file that a layer with `smart` shows, out of `linked` of what `open_layers` gave: to look
-    at, to save as a file of its own, or to change and give to `replace_placed`.
+def placed_file(layer: Layer, linked: Array[u8, 1]) -> Raises[PlacedFile | None, ValueError]:
+    """The file in `linked` that `layer` shows, or `None` when it is no smart object.
 
     # Errors
 
-    `ValueError` when the picture is not in `linked`, or stays in a file outside, whose name the
-    message then says."""
-    try:
-        inside = inside_of(linked, smart.name)
-        data = linked[inside.start : inside.start + inside.length].copy()
-        return PlacedFile(inside.name.copy(), data)
-    except OSError as error:
-        raise ValueError(error.strerror)
+    `ValueError` when `linked` does not hold it."""
+    match layer.smart:
+        case SmartObject() as smart:
+            try:
+                inside = inside_of(linked, smart.name)
+                data = linked[inside.start : inside.start + inside.length].copy()
+                return PlacedFile(inside.name.copy(), data, smart.name.copy())
+            except OSError as error:
+                raise ValueError(error.strerror)
+        case None:
+            return None
 
 
 def replace_placed(
-    layers: InOut[list[Layer]], linked: Array[u8, 1], smart: SmartObject, file: PlacedFile,
-    profile: Profile | None = None,
+    layers: InOut[list[Layer]], linked: Array[u8, 1], old: PlacedFile, new: PlacedFile,
+    profile: Profile | None,
 ) -> Raises[Array[u8, 1], ValueError]:
-    """Puts `file` in place of the picture that a layer with `smart` shows, in all of `layers`, and
-    those in groups, that show the same. Gives `linked` with the new picture, which `save_layers`
-    then needs.
-
-    Each layer is drawn anew from the new picture. One as large as the old goes to the same four
-    corners. Another keeps the scale, the turn and the middle of the old one, so it covers more or
-    less. A mask stays where it is, and goes on outside as at its nearest edge. Colours are those of
-    `file`, turned into those of `profile`, the one of the picture; without one they are sRGB.
+    """What `LayeredImage.replace_placed` does to its `layers`. Gives `linked` with `new`.
 
     # Errors
 
-    `ValueError` when `file` is no PNG, JPEG, PSD or PSB file or is damaged; for a picture that
-    `placed_file` cannot give; and for one that a layer shows bent, or so large that it does not fit.
-    Nothing changes then."""
-    new = contents(linked, smart, file, profile)
-    drawn = _all_drawn(layers, new)
-    _put_all(layers, new, drawn)
-    return new.linked.copy()
+    `ValueError` as there."""
+    made = contents(linked, old, new, profile)
+    drawn = _all_drawn(layers, made)
+    _put_all(layers, made, drawn)
+    return made.linked.copy()
 
 
 def contents(
-    linked: Array[u8, 1], smart: SmartObject, file: PlacedFile, profile: Profile | None
+    linked: Array[u8, 1], old: PlacedFile, new: PlacedFile, profile: Profile | None
 ) -> Raises[Contents, ValueError]:
-    """`file` for the layers that show what `smart` does.
+    """`new` for the layers that show `old`, one that `placed_file` gave.
 
     # Errors
 
-    `ValueError` as for `replace_placed`."""
-    if kind_of(file.data) == "":
-        raise ValueError(f"\"{file.name}\" is no PNG, JPEG, PSD or PSB file")
+    `ValueError` as for `LayeredImage.replace_placed`."""
+    if kind_of(new.data) == "":
+        raise ValueError(f"\"{new.name}\" is no PNG, JPEG, PSD or PSB file")
     try:
-        id = id_for(file.data)
-        more = with_picture(linked, smart.name, id, file.name, file.data)
-        image = _in_colors_of(profile, file.image(), profile_of(file.data))
-        return Contents(smart.name.copy(), id, image, more)
+        id = id_for(new.data)
+        more = with_picture(linked, old._id, id, new.name, new.data)
+        image = _in_colors_of(profile, new.image(), profile_of(new.data))
+        return Contents(old._id.copy(), id, image, more)
     except OSError as error:
         raise ValueError(error.strerror)
 
@@ -151,7 +146,7 @@ def drawn_with(layer: Layer, new: Contents) -> Raises[Drawn | None, ValueError]:
 
     # Errors
 
-    `ValueError` as for `replace_placed`."""
+    `ValueError` as for `LayeredImage.replace_placed`."""
     match layer.smart:
         case SmartObject() as smart:
             if smart.name != new.old:
@@ -233,8 +228,8 @@ def _in_colors_of(
 def _over_corners(
     image: Image, smart: SmartObject
 ) -> Raises[tuple[Image, tuple[int, int]], OSError | ValueError]:
-    """`image` drawn over the corners that `smart` says it has on its layer, and where the upper left
-    corner of that lies."""
+    """`image` drawn over the corners that `smart` says it has on its layer, and where the upper
+    left corner of that lies."""
     lay = corners_of(smart)
     a, b, c, d, e, f = smart.placed
     x = [a * lay[2 * k] + c * lay[2 * k + 1] + e for k in range(4)]

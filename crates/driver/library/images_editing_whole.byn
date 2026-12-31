@@ -24,7 +24,6 @@ from images_guides import Guides, cut, scaled, turned
 from images_layer_filters import cut_filtered, moved_filtered
 from images_placed import PlacedFile, contents, drawn_with, placed_file
 from images_sources import give_source, source_of
-from images_smart import smart_moved
 from math import isfinite
 
 
@@ -208,23 +207,22 @@ class Whole(Struct):
         # Errors
 
         `ValueError` when the picture stays in a file outside, whose name the message says."""
-        smart = smart_moved(self.layers[self.chosen].smart, (0, 0))
-        return None if smart is None else placed_file(smart, self._colors.linked)
+        return placed_file(self.layers[self.chosen], self._colors.linked)
 
     def replace_placed(self: InOut[Self], file: PlacedFile) -> Raises[None, ValueError]:
         """Puts `file` in place of the picture that the chosen layer shows, a smart object, as one
         step. Every layer that shows the same picture is drawn anew, as `replace_placed` of
-        `images.layers` says, and stays a smart object. `flat` has the colours of `file` turned into
+        `LayeredImage` says, and stays a smart object. `flat` has the colours of `file` turned into
         those of `profile`.
 
         # Errors
 
         `ValueError` when the chosen layer shows no such picture, when one that shows it has
         filters, and as for `replace_placed`. Nothing changes then."""
-        smart = smart_moved(self.layers[self.chosen].smart, (0, 0))
-        if smart is None:
+        old = self.placed_file()
+        if old is None:
             raise ValueError("the chosen layer is no smart object")
-        new = contents(self._colors.linked, smart, file, self._colors.profile)
+        new = contents(self._colors.linked, old, file, self._colors.profile)
         if new.id == new.old:
             return
         places: list[int] = []
