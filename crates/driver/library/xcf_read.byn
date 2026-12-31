@@ -31,6 +31,7 @@ VISIBLE: Final = 8
 APPLY_MASK: Final = 11
 OFFSETS: Final = 15
 COMPRESSION: Final = 17
+RESOLUTION: Final = 19
 PARASITES: Final = 21
 USER_UNIT: Final = 24
 GROUP: Final = 29
@@ -262,6 +263,20 @@ def attached_in(data: Array[u8, 1], wanted: str) -> Raises[Array[u8, 1], OSError
                 return data[after + 8 : after + 8 + size].copy()
             at = after + 8 + size
     return Array.zeros(0, u8)
+
+
+def property_in(data: Array[u8, 1], kind: int) -> Raises[Array[u8, 1], OSError]:
+    """The bytes of the last property `kind` of the picture in the file `data`, in the same way.
+
+    # Errors
+
+    `OSError` when the start of the file is damaged."""
+    version = _version(data)
+    properties, _ = properties_at(data, 30 if version >= 4 else 26, version)
+    k = last(properties, kind)
+    if k < 0 or properties[k].start + properties[k].length > len(data):
+        return Array.zeros(0, u8)
+    return data[properties[k].start : properties[k].start + properties[k].length].copy()
 
 
 def _short() -> OSError:

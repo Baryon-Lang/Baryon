@@ -13,7 +13,7 @@ on another once and be done, use [`with_layer`](image-filters.md#laying-one-pict
 | [`Effect.drop_shadow(color="black", *, ...)`, `outer_glow`, `stroke`, `color_overlay`, `gradient_overlay`, `pattern_overlay`](#layer-effects) | Something drawn along the shape of a layer, for `layer.effects` |
 | [`merge_layers(layers, size)`](#putting-layers-together) | The picture they make |
 | [`open_layers(path, max_pixels=178956970)`](#opening-an-xcf-file) | The layers, saved channels, paths, size and mode of an XCF, PSD or PSB file, and what was not read |
-| [`save_layers(path, layers, size, *, channels=None, paths=None, icc_profile=None, guides=None, exif=None, xmp=None)`](#saving-an-xcf-file) | An XCF file, or for a name in `.psd` or `.psb` one of Photoshop |
+| [`save_layers(path, layers, size, *, channels=None, paths=None, icc_profile=None, guides=None, exif=None, xmp=None, dpi=None)`](#saving-an-xcf-file) | An XCF file, or for a name in `.psd` or `.psb` one of Photoshop |
 
 A stack of layers is an ordinary list, the lowest layer first. `append`, `pop`, slices and
 loops work on it as on any list.
@@ -580,12 +580,14 @@ fog.xcf Morning fog ['Ada Example']
 fog.psd Morning fog ['Ada Example']
 ```
 
-They go in as you hand them over, the place where a photograph was taken too: `without_place` takes
-it out. `open_layers` reads neither, and names them in `left_out`. GIMP keeps the notes by their
-names in a text of its own. The form was read off files that GIMP 3.2.2 saved, and GIMP finds every
-note and field in a file that is written here. Of a note without a name in the Exif standard only
-GIMP reads what is written, by its number. GIMP 3.2.2 itself loses three when it opens a photograph:
-`UserComment`, `GPSProcessingMethod` and `GPSAreaInformation`.
+`dpi=(300.0, 300.0)` says how many pixels are an [inch in print](image-printing.md).
+
+The notes go in as you hand them over, the place where a photograph was taken too: `without_place`
+takes it out. `open_layers` reads neither, and names them in `left_out`. GIMP keeps the notes by
+their names in a text of its own. The form was read off files that GIMP 3.2.2 saved, and GIMP finds
+every note and field in a file that is written here. Of a note without a name in the Exif standard
+only GIMP reads what is written, by its number. GIMP 3.2.2 itself loses three when it opens a
+photograph: `UserComment`, `GPSProcessingMethod` and `GPSAreaInformation`.
 
 ## Photoshop files
 
