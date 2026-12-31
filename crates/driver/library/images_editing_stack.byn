@@ -519,7 +519,10 @@ class Stack(Struct):
         self: InOut[Self], box: tuple[int, int, int, int]
     ) -> Raises[tuple[int, int, int, int], ValueError]:
         """Puts the layers together again in the part `box` of the picture, and as far around it as
-        the effects of layers reach, and gives the part that this is."""
+        the effects of layers reach, and gives the part that this is. A `box` without pixels changes
+        nothing."""
+        if box[0] >= box[2]:
+            return box
         reach = reach_in(self.layers)
         if reach is None:
             columns, rows = self.size

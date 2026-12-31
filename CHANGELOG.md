@@ -55,6 +55,9 @@ each may carry new features as well as fixes.
   layer of its own, where it showed the first and did not say so. Its Open dialog lists every kind of
   file that `Image.open` reads ([An editor with a window](docs/guide/coming-from-gimp.md#an-editor-with-a-window),
   roadmap 4.8.221).
+- **A brush shows the filters above it while it paints** in the example photo editor: a shadow, a
+  blur or Curves follow the stroke, as in GIMP 3, where the layer was shown without them until the
+  button came up. Filters that need all of the picture still wait (roadmap 4.8.220).
 - **XCF files saved while something pasted still floated** above a plain layer open, with
   [that part as a layer of its own](docs/reference/image-layers.md) (roadmap 4.8.218).
 - **A wall photographed from below or from the side is straightened** in the example photo editor:
@@ -95,7 +98,8 @@ each may carry new features as well as fixes.
 - **Texts keep their filters, and filters their texts**: a title with a shadow from GIMP opens as a
   text whose words can be changed, in the example photo editor too, and `.xcf` files keep both.
   `Editor.change_text` takes what the filters make of the new letters, `Editor.written`. A text no
-  longer turns into pixels when a filter that stays is put on it.
+  longer turns into pixels when a filter that stays is put on it. Shadows and blurs work only around
+  the letters, so typing stays quick in a large picture.
 - **Pictures of the files in the Open dialog**: [`gui.open_file(ui, preview=small)`](docs/reference/gui.md#pictures-of-the-files)
   shows a small picture before each name and a large one of the chosen file, as the example photo
   editor does. The rows of `ui.picture_list` may be higher (`row_height=`) and have no box
@@ -1224,6 +1228,7 @@ each may carry new features as well as fixes.
   (roadmap 4.8.116).
 - `Image.open` turns a PNG file upright when a camera's note in it says how it lies, as it does a
   JPEG file. `upright=False` gives it as stored (roadmap 4.8.91).
+
 
 
 ## 1.0.0: programs that keep building

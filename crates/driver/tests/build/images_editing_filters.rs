@@ -1,6 +1,7 @@
 //! Filters that stay on a layer of an `Editor` (roadmap 4.8.12.6): through steps, moves, cuts,
 //! masks and groups, through scaling and turning (roadmap 4.8.202), and with strokes below them
-//! (roadmap 4.8.12.7).
+//! (roadmap 4.8.12.7); and filters that work only on the part of a layer that is not clear
+//! (roadmap 4.8.217).
 
 use super::images::printed;
 use std::io;
@@ -140,4 +141,46 @@ without (0, 0, 0, 0) False
 (10, 15) (20, 10) [  0   0 128 255] True
 (0, 0) (60, 40) [  0   0 128 104] True
 (10, 15) (20, 10)
+";
+
+/// A blur or a shadow of a few pixels on a large clear layer works on the part around them and
+/// shows what it does on all of the layer, and typing in a text with one redraws only that part.
+#[test]
+fn a_filter_works_on_the_part_that_is_not_clear() -> io::Result<()> {
+    let found = printed(
+        "images-filters-of-a-part",
+        include_str!("../fixtures/images/filters_of_a_part.byn"),
+        &[],
+    )?;
+    assert_eq!(found, PARTS);
+    Ok(())
+}
+
+/// What `filters_of_a_part.byn` prints: whether each filter shows the same on a part, what an
+/// empty layer and one with pixels at an edge give, a wrong setting, and for each text whether the
+/// part that changed ends close to the letters and the picture is right.
+const PARTS: &str = "\
+RGBA gegl:gaussian-blur True
+RGBA gegl:gaussian-blur True
+RGBA gegl:box-blur True
+RGBA gegl:motion-blur-linear True
+RGBA gegl:dropshadow True
+RGBA;16 gegl:gaussian-blur True
+RGBA;16 gegl:gaussian-blur True
+RGBA;16 gegl:box-blur True
+RGBA;16 gegl:motion-blur-linear True
+RGBA;16 gegl:dropshadow True
+LA gegl:gaussian-blur True
+LA gegl:gaussian-blur True
+LA gegl:box-blur True
+LA gegl:motion-blur-linear True
+LA gegl:dropshadow True
+True
+(0, 321, 29, 340)
+a setting is 0 to 10000, not -1.0
+Moon True True True True True
+Mo True True True True True
+ True True True True True
+(0, 0, 0, 0)
+True
 ";
