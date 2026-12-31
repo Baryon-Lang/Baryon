@@ -70,6 +70,7 @@ from images_layered import check, shares_of
 from images_layer_filters import LayerFilter as LayerFilter
 from images_texts import Text as Text
 from images_texts import around, copied_text, letters_of, moved_text, text_name
+from xcf_kept import kept_in_file
 
 
 class Editor(Struct):
@@ -196,7 +197,7 @@ class Editor(Struct):
             is_known = False
         extras = 0
         for what in opened.left_out:
-            is_kept = what.startswith("the metadata")
+            is_kept = what.startswith("the metadata") or what.startswith("the attached data")
             if not (is_kept or (is_known and what.startswith("the colour profile"))):
                 extras += 1
         guides = opened.guides.copy()
@@ -208,6 +209,7 @@ class Editor(Struct):
         editor._warper._painter._order._whole._stack.channels = channels
         editor.is_simplified = extras > 0
         editor._take_notes(path)
+        editor._warper._painter._order._whole._stack._colors.attached = kept_in_file(path)
         return editor
 
     def picture(self) -> Raises[Image, ValueError]:

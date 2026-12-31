@@ -1215,6 +1215,10 @@ JPEG file.
 - what other programs wrote into the text called XMP beside the fields of a `Caption`: what was done
   to the picture and when, numbers of the camera and of the file, small copies of it, and places
   under other names;
+- data that a plug-in of GIMP attached to an `.xcf` file under a name with `exif`, `iptc`, `xmp` or
+  `metadata` in it. Other such data [stays as it
+  is](image-layers.md#locks-colour-tags-and-data-of-plug-ins) in an `.xcf` file, unless you save
+  with `notes=False`: Baryon does not know what is in it;
 - the serial numbers of the camera and the lens, by which all pictures of one camera can be found.
   Baryon 1.0.0 kept them;
 - what the camera's maker writes in a form of its own;

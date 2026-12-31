@@ -244,15 +244,24 @@ def profile_in_xcf(data: Array[u8, 1]) -> Raises[Array[u8, 1], OSError]:
     return attached_in(data, "icc-profile")
 
 
-def attached_in(data: Array[u8, 1], wanted: str) -> Raises[Array[u8, 1], OSError]:
-    """The data attached to the picture under the name `wanted` in the file `data`, in the same way.
+def picture_properties(data: Array[u8, 1]) -> Raises[list[Property], OSError]:
+    """The properties of the picture in the file `data`, without reading any pixels.
 
     # Errors
 
     `OSError` when the start of the file is damaged."""
     version = _version(data)
     properties, _ = properties_at(data, 30 if version >= 4 else 26, version)
-    for item in properties:
+    return properties
+
+
+def attached_in(data: Array[u8, 1], wanted: str) -> Raises[Array[u8, 1], OSError]:
+    """The data attached to the picture under the name `wanted` in the file `data`, in the same way.
+
+    # Errors
+
+    `OSError` when the start of the file is damaged."""
+    for item in picture_properties(data):
         at = item.start
         while item.kind == PARASITES and at < item.start + item.length:
             name, after = text(data, at)
@@ -271,8 +280,7 @@ def property_in(data: Array[u8, 1], kind: int) -> Raises[Array[u8, 1], OSError]:
     # Errors
 
     `OSError` when the start of the file is damaged."""
-    version = _version(data)
-    properties, _ = properties_at(data, 30 if version >= 4 else 26, version)
+    properties = picture_properties(data)
     k = last(properties, kind)
     if k < 0 or properties[k].start + properties[k].length > len(data):
         return Array.zeros(0, u8)
