@@ -587,9 +587,8 @@ It prints:
 - **A column with a unit keeps it** through filters, sorts and sums, and in the file, where AstroPy's
   `QTable.read` finds it. [Tables with units](astrobaryon-table.md) has the rules.
 - **Some of the default columns** need no more than `catalog.to_table()[["label", "kron_flux"]]`.
-- **The right ascension and the declination are two columns** here. One
-  [column of positions](astrobaryon-table.md#columns-of-positions) works too:
-  `"place": places.copy()`.
+- **The right ascension and the declination are two columns.** `stars.assign(place=...)` adds
+  `catalog.sky_centroid` as [one column of positions](astrobaryon-table.md#columns-of-positions).
 - The same goes for every class with one value per source: `ApertureStats`, `AperturePhotometry` and
   `IsophoteList`.
 

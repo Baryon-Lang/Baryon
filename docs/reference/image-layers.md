@@ -417,6 +417,9 @@ def main() -> Raises[None, ValueError]:
 [57, 113, 170, 227, 227, 170, 113, 57]
 ```
 
+A contour that starts above 0 makes something of nothing. A shadow or a glow then shows over a whole
+box around the layer, as far out as the widest of its effects reaches.
+
 #### A bevel
 
 `Effect.bevel` makes a layer look raised, or pressed into the picture with `is_down`. Its edge is

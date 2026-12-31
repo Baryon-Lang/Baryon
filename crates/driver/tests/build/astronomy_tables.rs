@@ -317,7 +317,8 @@ def main() -> Raises[None, OSError | ValueError]:
     attempt("delimiter:", good.replace("# schema", "# delimiter: ';'\n# schema") + "1 2\n")
     attempt("no file:", "", "absent.ecsv")
     attempt("ending:", "", "stars.txt")
-    attempt("format:", "", "bad.ecsv", "ascii.latex")
+    attempt("format:", "", "bad.ecsv", "ascii.html")
+    attempt("written only:", "", "bad.ecsv", "ascii.latex")
     stars = DataFrame([Star(1, 2.0 * u.pc)])
     try:
         Table.write(stars, "bad.ecsv")
@@ -354,7 +355,8 @@ quote: bad.ecsv: a quote opened in row 1 is never closed
 delimiter: bad.ecsv: only a space or a comma may separate the fields of ECSV
 no file: No such file or directory absent.ecsv
 ending: stars.txt: the file's name does not say its format; end it in .ecsv, .csv, .fits or .vot, or give `format=`
-format: bad.ecsv: `Table` has no format 'ascii.latex' yet; it has 'ascii.ecsv', 'csv', 'fits', 'votable', 'ascii.ipac', 'ascii.cds', 'ascii.mrt', 'ascii.fixed_width', 'ascii.fixed_width_two_line' and 'ascii.fixed_width_no_header'
+format: bad.ecsv: `Table` has no format 'ascii.html' yet; it has 'ascii.ecsv', 'ascii', 'csv', 'fits', 'votable', 'ascii.ipac', 'ascii.cds', 'ascii.mrt', 'ascii.basic', 'ascii.commented_header', 'ascii.no_header', 'ascii.latex', 'ascii.aastex', 'ascii.fixed_width', 'ascii.fixed_width_two_line' and 'ascii.fixed_width_no_header'
+written only: bad.ecsv: `Table` writes 'ascii.latex' files and does not read them
 True File bad.ecsv already exists. If you mean to replace it then use the argument "overwrite=True".
 new.ecsv: two columns would be named 'd'
 new.txt: the file's name does not say its format; end it in .ecsv, .csv, .fits or .vot, or give `format=`

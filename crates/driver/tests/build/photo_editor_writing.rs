@@ -1,7 +1,7 @@
 //! The tool Write in the window of the example photo editor (`docs/examples/photo_editor`, roadmap
 //! 4.8.88): a text that is changed after it was written.
 
-use super::gui::{BACKGROUND, wait_for};
+use super::gui::{BACKGROUND, first_colors, wait_for};
 use super::photo_editor::EDITOR;
 use super::photo_editor_guides::hide_rulers;
 use super::window::{Screen, build_files};
@@ -36,7 +36,7 @@ fn the_example_photo_editor_changes_a_text() -> io::Result<()> {
     // In the stem of a T, in that of an l, in the right half of the bar of the T, and where only
     // the test's font has its l.
     let places = [(507, 340), (483, 340), (555, 245), (466, 340)];
-    let sky = screen.colors(places)?;
+    let sky = first_colors(&screen, places)?;
     let (yellow, black) = ([255, 208, 96], [0; 3]);
     screen.act("mousemove 100 341 click 1 mousemove 100 94 click 1")?;
     screen.act("key ctrl+a type 300")?;

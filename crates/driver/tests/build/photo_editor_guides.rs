@@ -1,7 +1,7 @@
 //! Rulers, guides and the grid of the example photo editor (roadmap 4.8.94), on a screen of the
 //! test's own.
 
-use super::gui::{BACKGROUND, wait_for};
+use super::gui::{BACKGROUND, first_colors, wait_for};
 use super::photo_editor::EDITOR;
 use super::window::{Screen, build_files};
 use std::io;
@@ -47,7 +47,7 @@ fn the_example_photo_editor_pulls_guides_and_snaps_to_them() -> io::Result<()> {
     screen.act("search --sync --onlyvisible --name Baryon windowfocus --sync")?;
     wait_for(&screen, [(305, 440)], [BACKGROUND])?;
     let places = [(500, 300), (500, 296), (500, 279)];
-    let [on, near, far] = screen.colors(places)?;
+    let [on, near, far] = first_colors(&screen, places)?;
     let (blue, yellow) = ([0x2E, 0x9B, 0xFF], [255, 208, 96]);
     let hidden = [[15, 24, 65], [15, 23, 64], [14, 22, 62]];
     let steps = [

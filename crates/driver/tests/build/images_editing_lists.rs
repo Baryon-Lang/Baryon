@@ -125,6 +125,12 @@ in a group 0
 in a group 0
 ['PATTERN_OVERLAY'] 0
 in a group 0
+['DROP_SHADOW'] 0
+in a group 0
+['OUTER_GLOW'] 0
+in a group 0
+['INNER_SHADOW', 'INNER_GLOW', 'SATIN', 'BEVEL'] 0
+in a group 0
 effects of a clear layer 0
 of a small one 0
 in a group 0
