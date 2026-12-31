@@ -50,6 +50,9 @@ def cut_to_artboard(
         return
     if _is_wider(made.layers, box, (file.width, file.height)):
         take_room(room, 4 * file.width * file.height)
+        if made.mask_is_off:
+            made.mask = None
+            made.mask_is_off = False
         made.mask = _edged(made.mask, box, file)
     kind = value_of(nodes, 0, "artboardBackgroundType", 3.0)
     color: Rgb | None = None  # as when the kind is 3
