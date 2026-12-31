@@ -12,8 +12,9 @@ Sources: Young and van Vliet, "Recursive implementation of the Gaussian filter" 
 `crates/driver/tests/fixtures/gimp/sources.md` says so in full.
 """
 
-from math import ceil, exp, sqrt
+from math import ceil
 
+from images_gauss_lines import Kernel, blur_lines, kernel_for
 from images_tables import (
     Tables, byte_for_share, byte_share, byte_tables, float_tables_back, from_byte, from_float,
     from_word, in_singles, load_byte, load_float, load_word, no_tables, same, same_float,
@@ -24,16 +25,6 @@ from images_tables import (
 
 # How many pixels wide a strip is. Wider ones no longer fit into the second level of memory.
 _WIDTH: Final = 8
-
-
-class _Kernel(Struct):
-    """How one pass blurs a line. `weights` are those of a pixel itself and of its neighbours on
-    either side, the nearest first, and are empty for the recursive filter."""
-
-    weights: Array[f64, 1]
-    shares: Array[f64, 1]  # the recursive filter's, of what comes in and of its last three outputs
-    carried: Array[f64, 2]  # what `_carried` found for it
-    reach: int  # how many places a line needs free at each end
 
 
 def blurred_bytes(samples: Array[u8, 3], across: f64, down: f64, cut: f64) -> Array[u8, 3]:
@@ -50,7 +41,7 @@ def blurred_bytes(samples: Array[u8, 3], across: f64, down: f64, cut: f64) -> Ar
     Gaussian: it spreads a dot wider, by a quarter at a deviation of 1 and a tenth at 4. Below 1 it
     would be further off, so there the Gaussian is used, up to 3.25 deviations."""
     tables = byte_tables()
-    kernels = (_kernel(across, cut), _kernel(down, cut))
+    kernels = (kernel_for(across, cut), kernel_for(down, cut))
     return _blurred(
         samples, kernels, tables, 255.0, from_byte, load_byte, store_byte, to_byte, to_float,
         from_float,
@@ -60,7 +51,7 @@ def blurred_bytes(samples: Array[u8, 3], across: f64, down: f64, cut: f64) -> Ar
 def blurred_words(samples: Array[u16, 3], across: f64, down: f64, cut: f64) -> Array[u16, 3]:
     """The same for 16-bit `samples`."""
     tables = word_tables_for(samples)
-    kernels = (_kernel(across, cut), _kernel(down, cut))
+    kernels = (kernel_for(across, cut), kernel_for(down, cut))
     return _blurred(
         samples, kernels, tables, 65535.0, from_word, load_word, store_word, to_word, to_float,
         from_float,
@@ -69,7 +60,7 @@ def blurred_words(samples: Array[u16, 3], across: f64, down: f64, cut: f64) -> A
 
 def blurred_floats(samples: Array[f32, 3], across: f64, down: f64, cut: f64) -> Array[f32, 3]:
     """The same for float `samples`, which are neither rounded nor clipped."""
-    kernels = (_kernel(across, cut), _kernel(down, cut))
+    kernels = (kernel_for(across, cut), kernel_for(down, cut))
     return _blurred(
         samples, kernels, float_tables_back(samples.size), 1.0, from_float, load_float, store_float,
         to_float, to_float, from_float,
@@ -78,7 +69,7 @@ def blurred_floats(samples: Array[f32, 3], across: f64, down: f64, cut: f64) -> 
 
 def blurred_light(samples: Array[f32, 3], across: f64, down: f64, cut: f64) -> Array[f32, 3]:
     """The same for `samples` that are light already."""
-    kernels = (_kernel(across, cut), _kernel(down, cut))
+    kernels = (kernel_for(across, cut), kernel_for(down, cut))
     return _blurred(
         samples, kernels, no_tables(), 1.0, from_float, same_float, to_float_light, to_float,
         to_float, from_float,
@@ -87,7 +78,7 @@ def blurred_light(samples: Array[f32, 3], across: f64, down: f64, cut: f64) -> A
 
 def blurred_fine_light(samples: Array[f64, 3], across: f64, down: f64, cut: f64) -> Array[f64, 3]:
     """The same for light in 64-bit floats, which needs twice the memory."""
-    kernels = (_kernel(across, cut), _kernel(down, cut))
+    kernels = (kernel_for(across, cut), kernel_for(down, cut))
     return _blurred(
         samples, kernels, no_tables(), 1.0, unchanged, same, same, unchanged, unchanged, unchanged
     )
@@ -139,10 +130,26 @@ def joined_with_blur[T: Number, U: Number, B: Number, R: Number, S](
     if rows == 0 or columns == 0:
         return Array.zeros((rows, columns, channels), R)
     colors = channels - 1 if channels % 2 == 0 else channels
-    kernel = _kernel(deviation, 0.0)
-    reach = kernel.reach
+    kernel = kernel_for(deviation, 0.0)
     evens = _evens((rows, columns), kernel, as_opaque and colors == channels)
-    bands = _across(samples, kernel, tables, 1.0, number, load, pack)
+    strips = _joined_strips(
+        _across(samples, kernel, tables, 1.0, number, load, pack), owns, kernel, settings, unpack,
+        share, join, cover, evens,
+    )
+    return _laid_out(strips, columns, channels)
+
+
+def _joined_strips[U: Number, B: Number, R: Number, S](
+    bands: Array[B, 3], owns: Array[U, 3], kernel: Kernel, settings: S,
+    unpack: Callable[[B], f64], share: Callable[[U], f64],
+    join: Callable[[f64, f64, U, f64, S], R], cover: Callable[[f64, f64, S], R],
+    evens: Array[f64, 1],
+) -> Array[R, 3]:
+    """The second half of `joined_with_blur`, in strips of some columns. It is a function of its own
+    so that the `bands` are gone when the strips are laid side by side."""
+    rows, columns, channels = owns.shape
+    colors = channels - 1 if channels % 2 == 0 else channels
+    reach = kernel.reach
     strips = Array.zeros(((columns + _WIDTH - 1) // _WIDTH, rows, _WIDTH * channels), R)
     for strip in prange(strips.shape[0]):
         first = strip * _WIDTH
@@ -173,7 +180,7 @@ def joined_with_blur[T: Number, U: Number, B: Number, R: Number, S](
                             light, alpha, own, own_alpha, settings
                         )
                     strips.unchecked[strip, row, place + colors] = cover(alpha, own_alpha, settings)
-    return _laid_out(strips, columns, channels)
+    return strips
 
 
 def difference_of_bytes(samples: Array[u8, 3], narrow: f64, wide: f64) -> Array[u8, 3]:
@@ -211,7 +218,7 @@ def _difference[T: Number](
     if rows == 0 or columns == 0:
         return samples.copy()
     colors = channels - 1 if channels % 2 == 0 else channels
-    first, second = _kernel(narrow, 0.0), _kernel(wide, 0.0)
+    first, second = kernel_for(narrow, 0.0), kernel_for(wide, 0.0)
     evens = _evens((rows, columns), first, colors == channels)
     others = _evens((rows, columns), second, colors == channels)
     kept = Array.zeros(((rows + _WIDTH - 1) // _WIDTH, columns, _WIDTH * channels), f64)
@@ -225,8 +232,8 @@ def _difference[T: Number](
                 for place in range(line.shape[1]):
                     light = line.unchecked[first.reach + column, place]
                     wider.unchecked[second.reach + column, place] = light
-        _pass(line, first)
-        _pass(wider, second)
+        blur_lines(line, first)
+        blur_lines(wider, second)
         with unsafe:  # as above
             for column in range(columns):
                 for place in range(line.shape[1]):
@@ -263,7 +270,7 @@ def _difference[T: Number](
 
 
 def _blurred[T: Number, B: Number](
-    samples: Array[T, 3], kernels: tuple[_Kernel, _Kernel], tables: Tables,
+    samples: Array[T, 3], kernels: tuple[Kernel, Kernel], tables: Tables,
     white: f64, number: Callable[[T], f64], load: Callable[[T, Tables], f64],
     store: Callable[[f64, Tables], T], nearest: Callable[[f64], T],
     pack: Callable[[f64], B], unpack: Callable[[B], f64],
@@ -274,14 +281,27 @@ def _blurred[T: Number, B: Number](
     rows, columns, channels = samples.shape
     if rows == 0 or columns == 0:
         return samples.copy()
+    strips = _blurred_strips(
+        _across(samples, kernels[0], tables, white, number, load, pack), (rows, columns, channels),
+        kernels[1], tables, white, store, nearest, unpack,
+    )
+    return _laid_out(strips, columns, channels)
+
+
+def _blurred_strips[T: Number, B: Number](
+    bands: Array[B, 3], shape: tuple[int, int, int], kernel: Kernel, tables: Tables, white: f64,
+    store: Callable[[f64, Tables], T], nearest: Callable[[f64], T], unpack: Callable[[B], f64],
+) -> Array[T, 3]:
+    """The second half of `_blurred` for a picture of `shape`, in strips of some columns. It is a
+    function of its own so that the `bands` are gone when the strips are laid side by side."""
+    rows, columns, channels = shape
     colors = channels - 1 if channels % 2 == 0 else channels
-    bands = _across(samples, kernels[0], tables, white, number, load, pack)
     strips = Array.zeros(((columns + _WIDTH - 1) // _WIDTH, rows, _WIDTH * channels), T)
-    reach, none = kernels[1].reach, Array.zeros(0, f64)
+    reach, none = kernel.reach, Array.zeros(0, f64)
     for strip in prange(strips.shape[0]):
         first = strip * _WIDTH
         count = min(_WIDTH, columns - first)
-        line = _down(bands, kernels[1], first, (rows, columns, channels), unpack, none)
+        line = _down(bands, kernel, first, shape, unpack, none)
         # Without an alpha all numbers of a row are treated alike, in one loop, which is faster.
         with unsafe:  # `line` has `rows` and `reach` more at either end
             for row in range(rows if colors == channels else 0):
@@ -298,7 +318,7 @@ def _blurred[T: Number, B: Number](
                         value = value / alpha if alpha > 0.0 else 0.0
                         strips.unchecked[strip, row, place + channel] = store(value, tables)
                     strips.unchecked[strip, row, place + colors] = nearest(alpha * white)
-    return _laid_out(strips, columns, channels)
+    return strips
 
 
 def _seamless[T: Number](
@@ -325,7 +345,7 @@ def _seamless[T: Number](
                         sample = samples.unchecked[source, first + column, channel]
                         wide.unchecked[row, start + column, channel] = sample
             start += count
-    kernels = (_kernel(deviation, 0.0), _kernel(deviation, 0.0))
+    kernels = (kernel_for(deviation, 0.0), kernel_for(deviation, 0.0))
     blurred = _blurred(
         wide, kernels, tables, 1.0, number, load, store, nearest, to_float, from_float
     )
@@ -333,7 +353,7 @@ def _seamless[T: Number](
 
 
 def _across[T: Number, B: Number](
-    samples: Array[T, 3], kernel: _Kernel, tables: Tables, white: f64,
+    samples: Array[T, 3], kernel: Kernel, tables: Tables, white: f64,
     number: Callable[[T], f64], load: Callable[[T, Tables], f64], pack: Callable[[f64], B],
 ) -> Array[B, 3]:
     """The light of `samples`, times its alpha, blurred along the rows: in bands of some rows each,
@@ -342,7 +362,7 @@ def _across[T: Number, B: Number](
     bands = Array.zeros(((rows + _WIDTH - 1) // _WIDTH, columns, _WIDTH * channels), B)
     for band in prange(bands.shape[0]):
         line = _lit(samples, band, kernel.reach, tables, white, number, load)
-        _pass(line, kernel)
+        blur_lines(line, kernel)
         with unsafe:  # `line` has `columns` and the reach at either end
             for column in range(columns):
                 for place in range(line.shape[1]):
@@ -356,8 +376,8 @@ def _lit[T: Number](
     samples: Array[T, 3], band: int, reach: int, tables: Tables, white: f64,
     number: Callable[[T], f64], load: Callable[[T, Tables], f64],
 ) -> Array[f64, 2]:
-    """The light of the rows of a band, times the alpha, as `_pass` takes it: columns, with `reach`
-    more at either end, by all numbers of a column."""
+    """The light of the rows of a band, times the alpha, as `blur_lines` takes it: columns, with
+    `reach` more at either end, by all numbers of a column."""
     rows, columns, channels = samples.shape
     colors, first = channels - 1 if channels % 2 == 0 else channels, band * _WIDTH
     count = min(_WIDTH, rows - first)
@@ -377,7 +397,7 @@ def _lit[T: Number](
 
 
 def _down[B: Number](
-    bands: Array[B, 3], kernel: _Kernel, first: int, shape: tuple[int, int, int],
+    bands: Array[B, 3], kernel: Kernel, first: int, shape: tuple[int, int, int],
     unpack: Callable[[B], f64], evens: Array[f64, 1],
 ) -> Array[f64, 2]:
     """The strip of `bands` whose first column is `first`, blurred down the columns: rows, with
@@ -400,19 +420,19 @@ def _down[B: Number](
                     for channel in range(channels):
                         light = bands.unchecked[band, first + column, row * channels + channel]
                         line.unchecked[place, column * channels + channel] = unpack(light)
-    _pass(line, kernel)
+    blur_lines(line, kernel)
     return line
 
 
-def _evens(shape: tuple[int, int], kernel: _Kernel, is_wanted: bool) -> Array[f64, 1]:
+def _evens(shape: tuple[int, int], kernel: Kernel, is_wanted: bool) -> Array[f64, 1]:
     """What an alpha of 1 everywhere is in each column of a picture of `shape`, rows and columns,
     once it is blurred along the rows by `kernel`. That need not be 1, as each step rounds. It is
     empty if it is not wanted, or if this and the blur down the columns leave 1 everywhere."""
     down = Array.fill((shape[0] + 2 * kernel.reach, 1), 1.0)
     along = Array.fill((shape[1] + 2 * kernel.reach, 1), 1.0)
     if is_wanted:
-        _pass(down, kernel)
-        _pass(along, kernel)
+        blur_lines(down, kernel)
+        blur_lines(along, kernel)
     if down.min() == 1.0 == down.max() and along.min() == 1.0 == along.max():
         return Array.zeros(0, f64)
     return along[kernel.reach : kernel.reach + shape[1], 0].copy()
@@ -420,6 +440,11 @@ def _evens(shape: tuple[int, int], kernel: _Kernel, is_wanted: bool) -> Array[f6
 
 def _laid_out[T: Number](strips: Array[T, 3], columns: int, channels: int) -> Array[T, 3]:
     """`strips` side by side, as rows by `columns` by `channels`."""
+    return _side_by_side(strips, columns, channels).reshape((strips.shape[1], columns, channels))
+
+
+def _side_by_side[T: Number](strips: Array[T, 3], columns: int, channels: int) -> Array[T, 2]:
+    """The same with the channels of a row in one line."""
     rows = strips.shape[1]
     out = Array.zeros((rows, columns * channels), T)
     for row in prange(rows):
@@ -428,111 +453,4 @@ def _laid_out[T: Number](strips: Array[T, 3], columns: int, channels: int) -> Ar
                 first = strip * _WIDTH * channels
                 for place in range(min(_WIDTH * channels, columns * channels - first)):
                     out.unchecked[row, first + place] = strips.unchecked[strip, row, place]
-    return out.reshape((rows, columns, channels)).copy()
-
-
-def _pass(line: InOut[Array[f64, 2]], kernel: _Kernel) -> None:
-    """Blurs `line`, places by numbers at each place, along its places. The outer `kernel.reach` at
-    either end are room to work in."""
-    reach = kernel.reach
-    length = line.shape[0] - 2 * reach
-    if reach == 0:
-        return
-    with unsafe:  # `line` has `length` places, 1 or more, between `reach` at either end
-        for i in range(reach):
-            for j in range(line.shape[1]):
-                line.unchecked[i, j] = line.unchecked[reach, j]
-                line.unchecked[reach + length + i, j] = line.unchecked[reach + length - 1, j]
-    if len(kernel.weights) == 0:
-        _recur(line, kernel)
-        return
-    out = Array.zeros((length, line.shape[1]), f64)
-    with unsafe:  # as above, with `reach` weights beside the first
-        for i in range(length):
-            for j in range(line.shape[1]):
-                out.unchecked[i, j] = kernel.weights.unchecked[0] * line.unchecked[i + reach, j]
-            for k in range(1, reach + 1):
-                weight = kernel.weights.unchecked[k]
-                for j in range(line.shape[1]):
-                    out.unchecked[i, j] += weight * (
-                        line.unchecked[i + reach - k, j] + line.unchecked[i + reach + k, j]
-                    )
-        for i in range(length):
-            for j in range(line.shape[1]):
-                line.unchecked[reach + i, j] = out.unchecked[i, j]
-
-
-def _recur(line: InOut[Array[f64, 2]], kernel: _Kernel) -> None:
-    """The filter of Young and van Vliet along `line`, forwards and then backwards. Each output is a
-    share of the input and of the three outputs before it."""
-    fresh, first = kernel.shares[0], kernel.shares[1]
-    second, third = kernel.shares[2], kernel.shares[3]
-    end = line.shape[0] - 3
-    edges = line[end, :].copy()
-    with unsafe:  # three places are free at either end
-        for i in range(3, end):
-            for j in range(line.shape[1]):
-                near = fresh * line.unchecked[i, j] + first * line.unchecked[i - 1, j]
-                near = near + second * line.unchecked[i - 2, j]
-                line.unchecked[i, j] = near + third * line.unchecked[i - 3, j]
-        # The forward pass would go on past the edge and settle at the edge's value. What the
-        # backward pass has made of that when it comes in depends on how far it still was from it.
-        for j in range(line.shape[1]):
-            edge = edges.unchecked[j]
-            a, b = line.unchecked[end - 1, j] - edge, line.unchecked[end - 2, j] - edge
-            c = line.unchecked[end - 3, j] - edge
-            for i in range(3):
-                share = kernel.carried.unchecked[i, 0] * a + kernel.carried.unchecked[i, 1] * b
-                share = share + kernel.carried.unchecked[i, 2] * c
-                line.unchecked[end + i, j] = edge + share
-        for i in range(end - 1, 2, -1):
-            for j in range(line.shape[1]):
-                near = fresh * line.unchecked[i, j] + first * line.unchecked[i + 1, j]
-                near = near + second * line.unchecked[i + 2, j]
-                line.unchecked[i, j] = near + third * line.unchecked[i + 3, j]
-
-
-def _kernel(deviation: f64, cut: f64) -> _Kernel:
-    """The kernel for a standard deviation of `deviation` pixels, cut as `blurred_bytes` says."""
-    if deviation < 1.0 or cut > 0.0:
-        reach = max(0, int(ceil((cut if cut > 0.0 else 3.25) * deviation - 0.5)))
-        weights = Array.fill(reach + 1, 1.0)
-        total = 1.0
-        for i in range(1, reach + 1):
-            weights[i] = exp(-0.5 * (i / deviation) ** 2)
-            total += 2.0 * weights[i]
-        return _Kernel(weights / total, Array.zeros(4, f64), Array.zeros((3, 3), f64), reach)
-    # The shares for a standard deviation, as the paper gives them.
-    if deviation >= 2.5:
-        q = 0.98711 * deviation - 0.96330
-    else:
-        q = 3.97156 - 4.14554 * sqrt(1.0 - 0.26891 * deviation)
-    whole = 1.57825 + 2.44413 * q + 1.4281 * q**2 + 0.422205 * q**3
-    first = (2.44413 * q + 2.85619 * q**2 + 1.26661 * q**3) / whole
-    second = -(1.4281 * q**2 + 1.26661 * q**3) / whole
-    third = 0.422205 * q**3 / whole
-    fresh = 1.0 - (first + second + third)
-    carried = _carried(first, second, third, fresh, int(ceil(40.0 * deviation)))
-    return _Kernel(Array.zeros(0, f64), Array([fresh, first, second, third]), carried, 3)
-
-
-def _carried(first: f64, second: f64, third: f64, fresh: f64, steps: int) -> Array[f64, 2]:
-    """How much of each of the last three outputs of a forward pass reaches each of the first three
-    places past the end, by way of the backward pass, when nothing more comes in. Found by running
-    both passes for `steps`, after which nothing is left."""
-    result = Array.zeros((3, 3), f64)
-    passing = Array.zeros(steps + 3, f64)
-    for start in range(3):
-        a = 1.0 if start == 0 else 0.0
-        b = 1.0 if start == 1 else 0.0
-        c = 1.0 if start == 2 else 0.0
-        for step in range(steps + 3):
-            new = first * a + second * b + third * c
-            c, b, a = b, a, new
-            passing[step] = new
-        a, b, c = 0.0, 0.0, 0.0
-        for step in range(steps + 2, -1, -1):
-            new = fresh * passing[step] + first * a + second * b + third * c
-            c, b, a = b, a, new
-        result[0, start], result[1, start], result[2, start] = a, b, c
-    return result
+    return out

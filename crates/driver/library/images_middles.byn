@@ -86,17 +86,23 @@ def _bounded_middles[T: Number](
     return middles
 
 
-def middle_light_changes(now: Array[f32, 2], smooth: Array[f32, 2], channels: int) -> list[f64]:
-    """`middle_changes` in 32 bits, in less time and with the same result. The bounds are rounded as
-    the sizes are, which leaves the order of a size and a bound as it was or makes them equal. So
-    those from one bound to the other are written down in 64 bits, with both bounds, and nothing
-    else needs them. Many equal sizes, as in a drawing, are left to `middle_changes`."""
-    rows, width = now.shape
+def middle_light_changes[T: Number](
+    samples: Array[T, 3], smooth: Array[f32, 2], channels: int, load: Callable[[T], f32]
+) -> list[f64]:
+    """`middle_changes` in 32 bits, in less time and with the same result, for a picture whose first
+    `channels` samples of a pixel `load` makes numbers. `smooth` may have more rows. These are made
+    a row at a time, since all of them together take four times the memory of a picture of 8 bits.
+    The bounds are rounded as the sizes are, which leaves the order of a size and a bound as it was
+    or makes them equal. So those from one bound to the other are written down in 64 bits, with both
+    bounds, and nothing else needs them. Many equal sizes, as in a drawing, are left to
+    `middle_changes`."""
+    rows, width = samples.shape[0], smooth.shape[1]
     columns = width // channels
     if rows * columns < 8 * _ASKED:
-        return middle_changes(now, smooth, channels, _widened)
-    lows, highs = _bounds(now, smooth, channels, _widened)
+        return middle_changes(_loaded(samples, channels, load), smooth, channels, _widened)
+    lows, highs = _light_bounds(samples, smooth, channels, load)
     if min(lows) == 0.0:
+        now = _loaded(samples, channels, load)
         return _bounded_middles(now, smooth, channels, lows, highs, _widened)
     low, high = Array.zeros(width, f32), Array.zeros(width, f32)
     for place in range(width):
@@ -106,10 +112,11 @@ def middle_light_changes(now: Array[f32, 2], smooth: Array[f32, 2], channels: in
     room = int(4.0 * _SPREAD * f64(rows * columns // _PARTS)) + columns
     near = Array.zeros((_PARTS, channels, room), f64)
     for part in prange(_PARTS):
-        sizes = Array.zeros(width, f32)
+        sizes, numbers = Array.zeros(width, f32), Array.zeros(width, f32)
         finite, below = Array.zeros(width, i32), Array.zeros(width, i32)
         for row in range(rows * part // _PARTS, rows * (part + 1) // _PARTS):
-            _count_row(sizes, finite, below, now[row, :], smooth[row, :], low)
+            load_row(numbers, samples, row, channels, load)
+            _count_row(sizes, finite, below, numbers, smooth[row, :], low)
             for channel in range(channels):
                 at = counts[part, channel, 2]
                 if at + columns > room:
@@ -117,7 +124,7 @@ def middle_light_changes(now: Array[f32, 2], smooth: Array[f32, 2], channels: in
                     continue
                 for place in range(channel, width, channels):
                     if sizes[place] >= low[place] and sizes[place] <= high[place]:
-                        size = abs(f64(now[row, place]) - f64(smooth[row, place]))
+                        size = abs(f64(numbers[place]) - f64(smooth[row, place]))
                         near[part, channel, at] = size
                         at += 1
                 counts[part, channel, 2] = at
@@ -127,6 +134,7 @@ def middle_light_changes(now: Array[f32, 2], smooth: Array[f32, 2], channels: in
     middles: list[f64] = []
     for channel in range(channels):
         if counts[:, channel, 0].sum() < rows * columns or counts[:, channel, 2].max() > room:
+            now = _loaded(samples, channels, load)
             return _bounded_middles(now, smooth, channels, lows, highs, _widened)
         between = Array.zeros(counts[:, channel, 2].sum(), f64)
         at = 0
@@ -137,10 +145,55 @@ def middle_light_changes(now: Array[f32, 2], smooth: Array[f32, 2], channels: in
         fewer, total = counts[:, channel, 1].sum(), 0.0
         for rank in [(rows * columns - 1) // 2, rows * columns // 2]:
             if rank < fewer or rank >= fewer + len(between):
+                now = _loaded(samples, channels, load)
                 return _bounded_middles(now, smooth, channels, lows, highs, _widened)
             total += selected(between, rank - fewer)
         middles.append(0.5 * total)
     return middles
+
+
+def load_row[T: Number](
+    now: InOut[Array[f32, 1]], samples: Array[T, 3], row: int, channels: int,
+    load: Callable[[T], f32],
+) -> None:
+    """Fills `now` with the numbers of the first `channels` samples of each pixel in a row."""
+    columns = samples.shape[1]
+    if channels == 3 and samples.shape[2] == 4:
+        for column in range(columns):  # without a loop of its own for each pixel, which is slow
+            place = 3 * column
+            now[place] = load(samples[row, column, 0])
+            now[place + 1] = load(samples[row, column, 1])
+            now[place + 2] = load(samples[row, column, 2])
+        return
+    for column in range(columns):
+        for channel in range(channels):
+            now[column * channels + channel] = load(samples[row, column, channel])
+
+
+def _loaded[T: Number](
+    samples: Array[T, 3], channels: int, load: Callable[[T], f32]
+) -> Array[f32, 2]:
+    """The numbers of all rows, as `load_row` gives them."""
+    now = Array.zeros((samples.shape[0], samples.shape[1] * channels), f32)
+    for row in prange(samples.shape[0]):
+        load_row(now[row, :], samples, row, channels, load)
+    return now
+
+
+def _light_bounds[T: Number](
+    samples: Array[T, 3], smooth: Array[f32, 2], channels: int, load: Callable[[T], f32]
+) -> tuple[list[f64], list[f64]]:
+    """`_bounds` for samples that `load` makes numbers."""
+    rows, columns = samples.shape[0], samples.shape[1]
+    apart = rows * columns // _ASKED
+    some = Array.zeros((channels, _ASKED), f64)
+    for channel in range(channels):
+        for i in range(_ASKED):
+            row, column = i * apart // columns, i * apart % columns
+            now = f64(load(samples[row, column, channel]))
+            size = abs(now - f64(smooth[row, column * channels + channel]))
+            some[channel, i] = size if size < inf else 0.0
+    return _spread(some)
 
 
 def _count_row(
@@ -169,16 +222,23 @@ def _bounds[T: Number](
     over the picture."""
     rows, columns = now.shape[0], now.shape[1] // channels
     apart = rows * columns // _ASKED
-    lows: list[f64] = []
-    highs: list[f64] = []
+    some = Array.zeros((channels, _ASKED), f64)
     for channel in range(channels):
-        some = Array.zeros(_ASKED, f64)
         for i in range(_ASKED):
             row, place = i * apart // columns, i * apart % columns * channels + channel
             size = abs(wide(now[row, place]) - wide(smooth[row, place]))
-            some[i] = size if size < inf else 0.0
-        lows.append(selected(some, int((0.5 - _SPREAD) * f64(_ASKED))))
-        highs.append(selected(some, int((0.5 + _SPREAD) * f64(_ASKED))))
+            some[channel, i] = size if size < inf else 0.0
+    return _spread(some)
+
+
+def _spread(some: InOut[Array[f64, 2]]) -> tuple[list[f64], list[f64]]:
+    """For each row of sizes, those of one channel, the two that `_bounds` asks for. The search
+    changes the order within a row."""
+    lows: list[f64] = []
+    highs: list[f64] = []
+    for channel in range(some.shape[0]):
+        lows.append(selected(some[channel, :], int((0.5 - _SPREAD) * f64(_ASKED))))
+        highs.append(selected(some[channel, :], int((0.5 + _SPREAD) * f64(_ASKED))))
     return lows, highs
 
 

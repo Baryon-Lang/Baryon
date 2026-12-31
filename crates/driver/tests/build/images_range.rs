@@ -28,6 +28,10 @@ fn tones_and_dots_follow_their_papers() -> io::Result<()> {
                 include_str!("../../library/images_gauss.byn"),
             ),
             (
+                "images_gauss_lines.byn",
+                include_str!("../../library/images_gauss_lines.byn"),
+            ),
+            (
                 "images_tables.byn",
                 include_str!("../../library/images_tables.byn"),
             ),

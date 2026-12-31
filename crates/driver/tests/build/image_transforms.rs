@@ -230,3 +230,15 @@ fn the_reference_programs_print_what_the_page_says() -> io::Result<()> {
     assert_eq!(programs, 7);
     Ok(())
 }
+
+/// A picture with an alpha in 8 or 16 bits, whose colours are multiplied by it where they are read,
+/// moves as the same one in floats, which is multiplied beforehand: within a step of rounding.
+#[test]
+fn a_layer_moves_as_the_same_one_in_floats() -> io::Result<()> {
+    let found = printed(
+        "image-transforms-alpha",
+        include_str!("../fixtures/image_transforms/alpha.byn"),
+    )?;
+    assert_eq!(found, "RGBA 24 True\nRGBA;16 24 True\n");
+    Ok(())
+}

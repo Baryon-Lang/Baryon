@@ -14,7 +14,7 @@ like names give other results.
 `crates/driver/tests/fixtures/gimp/sources.md` says for each function where it comes from.
 """
 
-from images_middles import middle_changes, middle_light_changes
+from images_middles import load_row, middle_changes, middle_light_changes
 from images_tables import Tables
 from math import sqrt
 from os import cpu_count
@@ -112,32 +112,28 @@ def quieten_samples[T: Number](
 
     The picture is worked through in `parts`, one or more, each a row at a time. Of each coarser
     picture only the rows are kept that the next one still needs, which stay close to the processor.
-    The parts work out the rows between them twice. Beside the picture and its copy it takes 8 bytes
-    a sample."""
+    The parts work out the rows between them twice. Beside the picture and its copy it takes 4 bytes
+    a sample, for the picture smoothed once, by which the noise is measured first."""
     rows, columns = samples.shape[0], samples.shape[1]
     room = _room(levels)
     width = columns * colors
-    now = Array.zeros((rows, width), f32)
-    for row in prange(rows):
-        for column in range(columns):
-            for channel in range(colors):
-                now[row, column * colors + channel] = load(samples[row, column, channel])
-    smooth = Array.zeros((rows, width), f32)
-    _smooth(now, smooth, colors, 1, _light_spline)
+    size = (rows + parts - 1) // parts
+    # With some rows more than the picture where `parts` does not divide it.
+    smooth = _smoothed_samples(samples, parts, size, colors, load).reshape((parts * size, width))
     shares = _noise_shares(levels)
     most = Array.zeros((levels, width), f32)
-    for channel, middle in enumerate(middle_light_changes(now, smooth, colors)):
+    for channel, middle in enumerate(middle_light_changes(samples, smooth, colors, load)):
         noise = _TO_DEVIATION * middle / shares[0]
         for level in range(levels):
             for column in range(columns):
                 most[level, column * colors + channel] = f32(strength * noise * shares[level])
-    size = (rows + parts - 1) // parts
     made = Array.zeros((parts, size, columns, colors), T)
     for part in prange(parts):
         top, bottom = part * size, min(rows, (part + 1) * size)
         # The picture smoothed twice, three times and so on, from the third place on.
         coarser = Array.zeros((levels + 1, room, width), f32)
         fresh, sums = Array.zeros(width, f32), Array.zeros(width, f32)
+        now = Array.zeros(width, f32)
         for row in range(top - 2 * room, bottom):
             for level in range(2, levels + 1):
                 # The coarsest is made for this row, and those before it far enough ahead.
@@ -157,7 +153,8 @@ def quieten_samples[T: Number](
             here = row % room
             for place in range(width):
                 sums[place] = f32(0.0)
-            _add_softened(sums, now[row, :], smooth[row, :], most[0, :], _light_softened)
+            load_row(now, samples, row, colors, load)
+            _add_softened(sums, now, smooth[row, :], most[0, :], _light_softened)
             if levels > 1:
                 _add_softened(
                     sums, smooth[row, :], coarser[2, here, :], most[1, :], _light_softened
@@ -181,6 +178,25 @@ def quieten_samples[T: Number](
         for column in range(columns):
             for channel in range(colors):
                 samples[row, column, channel] = made[part, inside, column, channel]
+
+
+def _smoothed_samples[T: Number](
+    samples: Array[T, 3], parts: int, size: int, colors: int, load: Callable[[T], f32]
+) -> Array[f32, 3]:
+    """The first `colors` samples of each pixel smoothed once, in `parts` of `size` rows. Each part
+    keeps the numbers of the five rows about the one it makes."""
+    rows, width = samples.shape[0], samples.shape[1] * colors
+    smooth = Array.zeros((parts, size, width), f32)
+    for part in prange(parts):
+        near = Array.zeros((5, width), f32)
+        top = part * size
+        for row in range(max(0, top - 2), min(rows, (part + 1) * size + 2)):
+            load_row(near[row % 5, :], samples, row, colors, load)
+            # A row is made as soon as the second below it is there, and the last two at once.
+            for at in range(row - 2, row - 1 if row + 1 < rows else rows):
+                if at >= top and at < top + size:
+                    _smooth_row(near, smooth[part, at - top, :], at, rows, colors, 1, _light_spline)
+    return smooth
 
 
 def _room(levels: int) -> int:

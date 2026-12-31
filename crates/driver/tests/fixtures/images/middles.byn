@@ -41,7 +41,9 @@ def compare(name: str, rows: int, columns: int, kind: int) -> None:
                 smooth[row, place] = f32(state % 1000) * f32(1e-9)
     if kind == 4:
         now[rows // 2, 3] = f32(nan)
-    found, light = middle_changes(now, smooth, 2, wide), middle_light_changes(now, smooth, 2)
+    found = middle_changes(now, smooth, 2, wide)
+    samples = now.reshape((rows, columns, 2)).copy()
+    light = middle_light_changes(samples, smooth, 2, lambda number: number)
     for channel in range(2):
         sizes = Array.zeros(rows * columns, f64)
         for i in range(rows * columns):

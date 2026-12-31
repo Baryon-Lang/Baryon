@@ -26,7 +26,9 @@ The curves are in `images_kernels`, and the loop over the pixels in `images_warp
 from math import cos, isfinite, nan, radians, sin
 
 from images import Image
-from images_depth import float_to_byte, float_to_word, from_float, to_float
+from images_depth import (
+    float_to_byte, float_to_word, from_byte, from_float, from_word, to_float,
+)
 from images_kernels import Kernel as Kernel
 from images_match import CHANCE, best_match
 from images_modes import depth_in
@@ -36,6 +38,7 @@ from images_points import fitted
 from images_solid import solid_mode
 from images_warp import Clamp as Clamp
 from images_warp import Matrix, Rules, determinant, inverted, multiplied, warped
+from images_warp_alpha import sample_numbers
 from spatial import KDTree
 
 
@@ -370,18 +373,34 @@ def resample(
     """
     width, height = image.size if size is None else size
     _check_sizes(height, width, image.height, image.width)
+    back, none = inverted(transform._forward), Array.zeros(0, f32)
+    if clamp != Clamp.NONE and (image.mode == "RGBA" or image.mode == "RGBA;16"):
+        # Without a copy of the whole picture in floats, multiplied by its alpha.
+        rules = Rules(0.0, kernel, clamp, False, True)
+        if image._depth == 8:
+            return Image._of(warped(
+                image._bytes, back, height, width, rules, from_byte, float_to_byte,
+                sample_numbers(255),
+            ))
+        return Image._of(warped(
+            image._words, back, height, width, rules, from_word, float_to_word,
+            sample_numbers(65535),
+        ))
     pixels = image.to_array(f32)
     has_alpha = pixels.shape[2] % 2 == 0
     if has_alpha:
         _multiply(pixels)
     rules = Rules(0.0, kernel, clamp, False, has_alpha)
-    back = inverted(transform._forward)
     depth = depth_in(solid_mode(image))
     if depth == 8:
-        return Image._of(warped(pixels, back, height, width, rules, from_float, float_to_byte))
+        return Image._of(
+            warped(pixels, back, height, width, rules, from_float, float_to_byte, none)
+        )
     if depth == 16:
-        return Image._of(warped(pixels, back, height, width, rules, from_float, float_to_word))
-    return Image._of(warped(pixels, back, height, width, rules, from_float, to_float))
+        return Image._of(
+            warped(pixels, back, height, width, rules, from_float, float_to_word, none)
+        )
+    return Image._of(warped(pixels, back, height, width, rules, from_float, to_float, none))
 
 
 def _multiply(pixels: InOut[Array[f32, 3]]) -> None:
@@ -437,7 +456,8 @@ def _moved[T: Number](
     _check_sizes(height, width, rows, columns)
     samples: Array[T, 3] = Array.zeros((rows, columns, 1), T)
     samples[:, :, 0] = pixels
-    moved = warped(samples, inverted(transform._forward), height, width, rules, load, store)
+    back, none = inverted(transform._forward), Array.zeros(0, f32)
+    moved = warped(samples, back, height, width, rules, load, store, none)
     return moved[:, :, 0].copy()
 
 

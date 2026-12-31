@@ -149,6 +149,8 @@ def _sent(
         sent = cleaned(resample(part, way, room, clamp=Clamp.BOTH))
         if sent._depth == 32:
             _keep_colors(sent._floats, part._floats, way.inverse())
+        if goal == (0, 0, size[0], size[1]):
+            return sent
         made.paste(sent, (goal[0], goal[1]))
     return made
 

@@ -1,0 +1,46 @@
+"""Moves of a picture with clear, half clear and solid pixels, with four kernels and both clamps, in
+8 and 16 bits against floats (roadmap 4.8.271)."""
+
+from images import Image
+from images.transforms import Clamp, Kernel, Motion, Transform, resample
+
+
+def main() -> Raises[None, ValueError]:
+    samples = Array.zeros((41, 53, 4), u8)
+    state = 7
+    for row in range(41):
+        for column in range(53):
+            for channel in range(4):
+                state = (state * 1103515245 + 12345) % 2147483648
+                samples[row, column, channel] = u8((state >> 12) % 256)
+            if (row // 8 + column // 8) % 3 != 0:
+                samples[row, column, 3] = u8(0 if (row // 8) % 2 == 0 else 255)
+    old = Array([[0.0, 0.0], [52.0, 0.0], [52.0, 40.0], [0.0, 40.0]])
+    new = Array([[-3.0, 2.0], [55.0, -4.0], [50.0, 41.0], [2.0, 38.0]])
+    ways = [
+        Transform.rotation(33.0), Transform.from_points(old, new, Motion.PERSPECTIVE),
+        Transform.scaling(0.4),
+    ]
+    image = Image.fromarray(samples)
+    for mode in ["RGBA", "RGBA;16"]:
+        compare(image.convert(mode), ways)
+
+
+def compare(image: Image, ways: list[Transform]) -> Raises[None, ValueError]:
+    """Prints how many moves were tried, and whether all are as those in floats."""
+    step = 1.001 / (255.0 if image.mode == "RGBA" else 65535.0)
+    deep = image.convert("RGBA;F")
+    count, are_same = 0, True
+    for way in ways:
+        for kernel in [Kernel.LINEAR, Kernel.CUBIC, Kernel.MITCHELL, Kernel.LANCZOS]:
+            for clamp in [Clamp.BELOW, Clamp.BOTH]:
+                made = resample(image, way, kernel=kernel, clamp=clamp).to_array(f32)
+                other = resample(deep, way, kernel=kernel, clamp=clamp).to_array(f32)
+                count += 1
+                for row in range(made.shape[0]):
+                    for column in range(made.shape[1]):
+                        for channel in range(4):
+                            held = min(max(f64(other[row, column, channel]), 0.0), 1.0)
+                            away = abs(f64(made[row, column, channel]) - held)
+                            are_same = are_same and away <= step
+    print(image.mode, count, are_same)

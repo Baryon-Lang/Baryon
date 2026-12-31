@@ -171,7 +171,17 @@ def _laid_on(
     picture = whole_picture(layers, flat)
     if "A" not in picture.mode:
         return Image.fromarray(flat)
-    return merge_layers([Layer(under), Layer(picture)], under.size).convert("RGB")
+    size = under.size
+    # The layers are gone before the change to three channels takes its memory.
+    made = merge_layers([_layer_of(under), _layer_of(picture)], size)
+    return made.convert("RGB")
+
+
+def _layer_of(image: Owned[Image]) -> Raises[Layer, ValueError]:
+    """A layer with `image` itself, of which `Layer(image)` would make a copy."""
+    layer = Layer(Image.new("RGB", (1, 1)))
+    layer.image = image
+    return layer
 
 
 def _held(picture: Owned[Image], name: str) -> Raises[Image, ValueError]:
