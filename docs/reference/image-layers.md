@@ -743,7 +743,8 @@ outside a clipping mask, `BACKDROP`.
 On 4 cores, three layers of 24 million 8-bit pixels, one of them in a group, are put together in
 0.4 seconds, saved in 1.9 and opened in 1.4. The layers are copied for it. When one of them is
 grey or has an older mode it takes 0.7 seconds, and 16 bytes a pixel and as much again for each
-group inside another.
+group inside another. An `.xcf` file of GIMP 2.8 with 11 layers of a million pixels opens in an
+`Editor` in 0.3 seconds, and takes 0.5 on one core.
 
 Colour layers without a group or an older mode are not copied. Two of that size with 8 bits for a
 colour take 0.1 seconds, 0.2 when the upper one is half clear, and 0.2 in the mode `SCREEN`. Half

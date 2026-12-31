@@ -504,10 +504,22 @@ def _pixels(
     file.left -= width * height * pixel
     if file.left < 0:
         raise bad_xcf("it claims more pixels than its bytes can hold")
+    # The rows of tiles lie one after another, and only the last can have rows too many.
+    whole = _bands(data, tiles, width, height, pixel, file.compression).reshape(-1)
+    if height % SIDE != 0:
+        whole = whole[0:height * width * pixel].copy()
+    return Pixels(whole, width, height, channels)
+
+
+def _bands(
+    data: Array[u8, 1], tiles: list[int], width: int, height: int, pixel: int, compression: int
+) -> Raises[Array[u8, 2], OSError]:
+    """The bytes of the `tiles` of a level, one row for each row of tiles, as if all of them were
+    `SIDE` rows high. In it a row of pixels follows another."""
+    across, down = (width + SIDE - 1) // SIDE, (height + SIDE - 1) // SIDE
     line = width * pixel
     bands: Array[u8, 2] = Array.zeros((down, SIDE * line), u8)
     failed: Array[bool, 1] = Array.zeros(down, bool)
-    compression = file.compression
     for band in prange(down):
         high = min(SIDE, height - SIDE * band)
         for column in range(across):
@@ -517,16 +529,11 @@ def _pixels(
                 failed[band] = True
                 break
             for row in range(high):
-                start = row * line + column * SIDE * pixel
-                for i in range(wide * pixel):
-                    bands[band, start + i] = tile[row * wide * pixel + i]
-    whole: Array[u8, 1] = Array.zeros(height * line, u8)
-    for band in range(down):
-        if failed[band]:
-            raise bad_xcf("the pixels of a tile are damaged")
-        first, size = band * SIDE * line, min(SIDE, height - SIDE * band) * line
-        whole[first:first + size] = bands[band, 0:size]
-    return Pixels(whole, width, height, channels)
+                start, length = row * line + column * SIDE * pixel, wide * pixel
+                bands[band, start:start + length] = tile[row * length:(row + 1) * length]
+    if failed.any():
+        raise bad_xcf("the pixels of a tile are damaged")
+    return bands
 
 
 def _tile(

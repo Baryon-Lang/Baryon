@@ -1236,6 +1236,9 @@ each may carry new features as well as fixes.
   small selection what is selected (roadmap 4.8.89).
 - FITS headers with many cards: writing 2,000 cards and reading them back takes 0.12 s where 1.0.0
   took 0.69, and making a `WCS` from a header takes a fifth of the time.
+- **Files of GIMP 2.8 and drawings with clear parts**, with the same samples: an `.xcf` file with 11
+  layers of a million pixels opens in an `Editor` in 0.3 s where it took 0.6, and a change to a
+  clear layer of 2000 × 2000 is shown in two thirds of the time (roadmap 4.8.238).
 
 ### What may need a change in your program
 
