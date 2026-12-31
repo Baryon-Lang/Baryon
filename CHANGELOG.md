@@ -52,6 +52,8 @@ each may carry new features as well as fixes.
   `Editor.picture`: when the lowest layer is solid all over, the layers are not put together again.
   `picture` takes 12 ms where it took 95 for 12 million pixels and an adjustment, and in the example
   photo editor saving a black and white JPEG takes 0.5 s where it took 1.8 (roadmap 4.8.213).
+- **Long lines without a space**, as Chinese has them: the places of 2,000 letters take a tenth of
+  the time, and are the same (roadmap 4.8.243).
 
 ### Added
 - **Shadows and glows inside of a layer, satins and contours**: `Effect.inner_shadow`,
@@ -536,6 +538,11 @@ each may carry new features as well as fixes.
 - `Covariance` holds how the errors of a smoothed or rebinned spectrum or image hang together, made
   from a matrix, from draws, or from the weights of the smoothing
   ([Covariance](docs/reference/astrobaryon-nddata.md#covariance), roadmap 4.2.15.11).
+- `make_gaussian_noise` of `photutils.simulation` takes a generator that several calls share,
+  `rng=rng`, as well as a seed
+  ([Random numbers](docs/reference/photutils-simulation.md#random-numbers)); the user guide of
+  Photutils 3.2.0 was run in both languages, with the results on
+  [its page](docs/reference/photutils-user-guide.md) (roadmap 4.7.101).
 - **Scaling and turning one layer**: `editor.transform_layer(transform)` of `images.editing` scales,
   turns, slants or mirrors a layer, or what is selected of it, with soft edges
   ([reference](docs/reference/image-editing.md#scaling-and-turning-a-layer), roadmap 4.8.84). The
@@ -630,8 +637,6 @@ each may carry new features as well as fixes.
   69%; counted as before, 78% are there. The names left out are mostly error classes, base classes
   and inner parts of AstroPy, and [the list](docs/reference/astropy-coverage.md) says for each what
   to use instead (roadmap 4.2.11.2).
-### Fixed
-
 ### Fixed
 - XCF files that GIMP saved before version 2 open when a name in them has a letter such as "é", where
   "a text is not UTF-8" was raised ([#3762](https://github.com/Baryon-Lang/Baryon/issues/3762),
@@ -1251,6 +1256,10 @@ each may carry new features as well as fixes.
   bit for bit, only to within rounding, which is what the reference promises: compare the two with a
   tolerance. The last digits of `svd`, `svdvals` and `eigh` of large matrices, and of `eigvalsh` past
   800 rows, differ from 1.0.0's, and a vector can come out with the other sign (roadmap 3.10.22).
+- Photutils' classes print the text of Photutils 3.2.0, where they printed 3.1.1's:
+  `<photutils.aperture.CircularAperture>` for `Aperture: CircularAperture`, for one. Only a program
+  that reads or compares printed text notices
+  ([how the classes print](docs/reference/photutils-printing.md), roadmap 4.7.103).
 
 
 - `Editor.save` of `images.editing` gives a picture that is clear in part an alpha in PNG, TIFF,
