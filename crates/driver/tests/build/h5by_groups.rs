@@ -54,6 +54,30 @@ def main() -> Raises[None, OSError | KeyError]:
     );
 }
 
+/// The names of an object's attributes are walked where they are listed: in a `for` loop, a
+/// comprehension and a call that takes any iterable. Before, `attrs` there was reported as no field
+/// of the object.
+#[test]
+fn h5by_walks_the_names_of_attributes() {
+    let program = "\
+import h5by
+
+
+def main() -> Raises[None, OSError | KeyError]:
+    f = h5by.File(\"shared.h5\")
+    bottom: h5by.Group = f[\"g3/b/a/b\"]
+    for name in bottom.attrs.keys():
+        value: int = bottom.attrs[name]
+        print(name, value)
+    print(sorted(bottom.attrs.keys()), [len(name) for name in f[\"g0/d\"].attrs.keys()])
+    for name in f.attrs.keys():
+        print(name)
+";
+    let (output, _) = run("h5by_attribute_names", program).unwrap();
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(String::from_utf8_lossy(&output.stdout), "x 1\n['x'] []\n");
+}
+
 /// The least `i64` as a slice's stop picks nothing and as a step is refused, where each was read
 /// as a part left out (roadmap 1.9.1355, issue #1966). The message of the step is one off.
 #[test]

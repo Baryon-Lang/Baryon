@@ -459,6 +459,10 @@ impl<'db> Body<'db> {
         if !matches!(method, "keys" | "values" | "items") {
             return None;
         }
+        // The attributes of an HDF5 object are no value of their own (`h5by_attrs_method`).
+        if self.attrs_owner(value).is_some() {
+            return None;
+        }
         let dict = self.expression(value, None);
         let dict = self.dict_within(dict)?;
         let &TypeKind::Dict { key, value: held } = dict.kind(self.db) else {
