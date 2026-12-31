@@ -30,9 +30,9 @@ def main() -> Raises[None, gui.WindowError | ValueError]:
 
 /// What it prints with the fonts, at 14 pixels to the em. The signs are 1 em each and the Cyrillic
 /// letter 0.6, from the font that has no signs, even after the one with signs was opened; the
-/// Japanese letter is the second of its file; beside a sign the Cyrillic letter is that font's, 1.5.
-/// A character of no width takes no room. Hebrew runs from the right, which is not built, and no
-/// font here has the last sign, so both are `DejaVu` Sans's empty box, 0.6 em.
+/// Japanese letter is the second of its file; beside a sign the Cyrillic letter is that font's,
+/// 1.5. A character of no width takes no room. Hebrew runs from the right, which is not built, and
+/// no font here has the last sign, so both are `DejaVu` Sans's empty box, 0.6 em.
 const FOUND: &str = "\
 背景 28.00
 б 8.40

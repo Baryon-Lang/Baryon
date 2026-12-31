@@ -173,12 +173,13 @@ each may carry new features as well as fixes.
   animated WebP files too, and [`timing`](docs/reference/image-animation.md#the-times-of-a-file) of
   `images.animation` reads the times of a file. The example photo editor plays layers, sets how long
   each shows, and saves them all (roadmap 4.8.239).
-- **Patterns in the example photo editor:** the tool Fill lays one side by side, opened from a file or
-  kept from what is selected. [`Editor.fill`](docs/reference/image-editing.md#a-part-of-the-picture)
-  takes a pattern in place of the colour (roadmap 4.8.240).
-- **Shapes that stay shapes**: `Editor.add_shape` fills a path with a colour, a ramp or a pattern, or
-  all of the picture, with a line along the edge or without, and `change_shape` changes any of that
-  later ([reference](docs/reference/image-editing.md#shapes)). The shapes and fill layers of a
+- **Patterns in the example photo editor:** the tool Fill lays one side by side, opened from a file
+  or kept from what is selected.
+  [`Editor.fill`](docs/reference/image-editing.md#a-part-of-the-picture) takes a pattern in place of
+  the colour (roadmap 4.8.240).
+- **Shapes that stay shapes**: `Editor.add_shape` fills a path with a colour, a ramp or a pattern,
+  or all of the picture, with a line along the edge or without, and `change_shape` changes any of
+  that later ([reference](docs/reference/image-editing.md#shapes)). The shapes and fill layers of a
   Photoshop file open as such. In the example photo editor Path makes one, and a click of Fill gives
   it another colour (roadmap 4.8.229).
 - **Colours of a PNG file one by one** in the example photo editor: Save as shows the table of a

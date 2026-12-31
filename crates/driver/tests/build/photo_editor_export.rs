@@ -160,7 +160,8 @@ def main() -> Raises[None, OSError | ValueError]:
     print(save_whole(small, "fog.xcf"), Editor.open("fog.xcf").caption.title)
     small.caption.city = "Bergen"
     print(save_whole(small, "fog.psd"), Editor.open("fog.psd").caption.city)
-    print([Pictures.first(name).name_to_save(small) for name in ["DSC_1.JPG", "a.psb", "Night sky"]])
+    names = ["DSC_1.JPG", "a.psb", "Night sky"]
+    print([Pictures.first(name).name_to_save(small) for name in names])
     small.add_layer("Upper")
     small.choose(0)
     small.save("fog.psb")

@@ -99,8 +99,8 @@ as before: (1800, 1200) (-1800, 200, 3600, 1000)
 no frame: 0
 ";
 
-/// A stroke that is pulled half out of the picture gets a dashed frame, and loses it when undo takes
-/// it back.
+/// A stroke that is pulled half out of the picture gets a dashed frame, and loses it when undo
+/// takes it back.
 #[test]
 fn the_example_photo_editor_frames_a_layer_that_reaches_out() -> io::Result<()> {
     let (directory, program) = build_files("gui-photo-frame", EDITOR)?;

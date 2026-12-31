@@ -17,8 +17,8 @@ from images_groups import Deed, Task, tasks_of
 from images_layered import Layer, composite_of, fills_color, opacity_of
 from images_numbers import laid_over_numbers
 from images_tables import (
-    Tables, both_ways_tables, byte_tables, from_byte, from_float, from_word, load_byte, load_float, load_word,
-    no_tables, store_float, store_word, to_float, to_word, word_tables,
+    Tables, both_ways_tables, byte_tables, from_byte, from_float, from_word, load_byte, load_float,
+    load_word, no_tables, store_float, store_word, to_float, to_word, word_tables,
 )
 
 # From how many pixels on, those of all layers together, the 65,536 samples of 16 bits get a table
