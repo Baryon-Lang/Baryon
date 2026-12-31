@@ -4,13 +4,13 @@ Left at (4, 6): ['Hxp\njfg\nHx'] 24.00 #000000 ['DejaVuSans'] (0, 0) left 0.0 Tr
 Center at (12, -3): ['jf\nHxpq'] 18.00 #000000 ['DejaVuSans'] (0, 0) center 0.0 True (0, 0)
 Right at (40, 20): ['jf\nHxpq'] 30.50 #000000 ['DejaVuSans'] (0, 0) right 7.0 True (0, 0)
 Points at (90, 60): ['Hp'] 24.00 #000000 ['DejaVuSans'] (0, 0) left 0.0 True (0, 0)
-Apart at (90, 60): no text
+Apart at (90, 60): ['Hp'] 12.00 #000000 ['DejaVuSans'] (0, 0) left 0.0 True (0, 0) 3.0 apart
 Indent at (90, 60): no text
 Box at (90, 60): ['words that go on'] 12.00 #000000 ['DejaVuSans'] (0, 0) left 0.0 True (40, 50)
 Marks at (90, 60): no text
 Outline at (90, 60): no text
 Painted at (90, 60): no text
-['the metadata, such as Exif', 'the text, which is kept as pixels, of layer "Painted"', 'the text, which is kept as pixels, of layer "Outline"', 'the text, which is kept as pixels, of layer "Marks"', 'the text, which is kept as pixels, of layer "Indent"', 'the text, which is kept as pixels, of layer "Apart"']
+['the metadata, such as Exif', 'the text, which is kept as pixels, of layer "Painted"', 'the text, which is kept as pixels, of layer "Outline"', 'the text, which is kept as pixels, of layer "Marks"', 'the text, which is kept as pixels, of layer "Indent"']
 saved again: True []
 texts-older.xcf
 Hxp ... at (7, 9): ['Hxp\n"jf" é'] 24.00 #ff8000 ['DejaVuSans-Bold'] (0, 0) right 2.5 True (0, 0)
@@ -28,7 +28,7 @@ Left at (4, 6): ['Hxp\njfg\nHx'] 24.00 #000000 ['DejaVuSans'] (0, 0) left 0.0 Tr
 Center at (12, -3): ['jf\nHxpq'] 18.00 #000000 ['DejaVuSans'] (0, 0) center 0.0 True (0, 0)
 Right at (40, 20): ['jf\nHxpq'] 30.50 #000000 ['DejaVuSans'] (0, 0) right 7.0 True (0, 0)
 Points at (90, 60): ['Hp'] 24.00 #000000 ['DejaVuSans'] (0, 0) left 0.0 True (0, 0)
-Apart at (0, 0): no text
+Apart at (90, 60): ['Hp'] 12.00 #000000 ['DejaVuSans'] (0, 0) left 0.0 True (0, 0) 3.0 apart
 Indent at (0, 0): no text
 Box at (90, 60): ['words that go on'] 12.00 #000000 ['DejaVuSans'] (0, 0) left 0.0 True (40, 50)
 Marks at (0, 0): no text

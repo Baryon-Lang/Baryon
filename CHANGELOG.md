@@ -54,6 +54,10 @@ each may carry new features as well as fixes.
   photo editor saving a black and white JPEG takes 0.5 s where it took 1.8 (roadmap 4.8.213).
 
 ### Added
+- **Space between the letters of a text**: `Text.letter_spacing` of the image
+  [editor](docs/reference/image-editing.md#texts), and in the example photo editor Letters apart and
+  Lines apart. Texts of `.xcf` files with such space stay texts, and GIMP finds it in the files that
+  are saved (roadmap 4.8.222).
 - **Move the layer in the example photo editor takes what is under the mouse**, and chooses it, so
   that a person need not look for it in the list; with Shift it pulls the chosen layer. A photograph
   that fills the picture is pulled only once it is chosen

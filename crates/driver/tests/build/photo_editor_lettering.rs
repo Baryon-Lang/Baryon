@@ -100,7 +100,8 @@ def main() -> Raises[None, OSError | ValueError]:
 
 /// After a click in the picture, what is typed takes the place of the new text's words; Enter
 /// begins a line, the arrow up goes back to the one before, a click puts the cursor between two
-/// letters, and after Escape the keys take up tools again.
+/// letters, Letters apart moves them away from each other, and after Escape the keys take up tools
+/// again.
 #[test]
 fn the_example_photo_editor_types_on_the_picture() -> io::Result<()> {
     let (directory, program) = build_files("gui-photo-typing", EDITOR)?;
@@ -132,6 +133,12 @@ fn the_example_photo_editor_types_on_the_picture() -> io::Result<()> {
             "mousemove 475 373 click 1 type l",
             [true, true, true, true, false],
         ),
+        // Letters apart, below the list of fonts, and back.
+        (
+            "mousemove 170 166 click 1 key ctrl+a type 90",
+            [true, false, true, false, false],
+        ),
+        ("key ctrl+a type 0", [true, true, true, true, false]),
         (
             "mousemove 445 270 click 1 key Delete",
             [true, false, true, true, false],

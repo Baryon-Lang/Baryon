@@ -133,6 +133,7 @@ def _words_of(given: Text) -> Raises[str, ValueError]:
     mark = f"{MARK} {given.font}".strip()
     # Pillow has `spacing` below the baseline, and GIMP below what hangs under it.
     spacing = given.spacing if given.as_gimp else given.spacing - _LOW * given.size
+    apart = "" if given.letter_spacing == 0.0 else f"(letter-spacing {given.letter_spacing:.6f})\n"
     align, box = given.align.copy(), "(box-mode dynamic)"
     if given.box[0] > 0:
         align = "fill" if align == "justify" else align
@@ -145,7 +146,7 @@ def _words_of(given: Text) -> Raises[str, ValueError]:
         f"    (psname {_in_quotes(_OWN if name == "" else name)}))\n"
         f"(font-size {given.size:.6f})\n(font-size-unit pixels)\n"
         f"(color\n    (color \"R'G'B'A float\" 16 \"{held}\" 0))\n"
-        f"(justify {align})\n(line-spacing {spacing:.6f})\n{box}\n"
+        f"(justify {align})\n(line-spacing {spacing:.6f})\n{apart}{box}\n"
     )
 
 
