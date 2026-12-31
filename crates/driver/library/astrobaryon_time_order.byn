@@ -11,8 +11,9 @@ notice is in `THIRD-PARTY-NOTICES.md`.
 
 from astrobaryon_time_arithmetic import day_frac, day_frac_over
 
-# How far apart in days two dates may be and still be one key of a table: 86 picoseconds.
-SAME: Final = 1e-15
+# How far apart in days two dates may be and still be one key of a table: 43 picoseconds, twice what a
+# change of scale and back moves a date by, so that dates 0.1 nanoseconds apart stay two keys.
+SAME: Final = 5e-16
 
 
 def first_of(jd1: Array[f64, 1], jd2: Array[f64, 1]) -> int:

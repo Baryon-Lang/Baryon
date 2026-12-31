@@ -171,3 +171,48 @@ fn rows_are_grouped_and_joined_by_times() -> io::Result<()> {
     assert_eq!(printed, KEYS_PRINTED);
     Ok(())
 }
+
+/// Joins 200 times that lie 0.1 nanoseconds apart, around the end of a leap second and around a
+/// noon, with themselves in another scale.
+const CLOSE: &str = r#"
+from astrobaryon import units as u
+from astrobaryon.time import Time
+
+
+class Left(Struct):
+    when: Time
+    row: int
+
+
+class Right(Struct):
+    when: Time
+    other: int
+
+
+def joined(times: Time[Array[f64, 1]], others: Time[Array[f64, 1]]):
+    rows = Array([row for row in range(len(times))])
+    left: DataFrame[Left] = DataFrame({"when": times.copy(), "row": rows.copy()})
+    right: DataFrame[Right] = DataFrame({"when": others.copy(), "other": rows.copy()})
+    one = left.merge(right, on="when")
+    two = right.merge(left, on="when")
+    print(len(one), (one.row != one.other).sum(), len(two), (two.row != two.other).sum())
+    print(len(left.groupby("when").size()))
+
+
+def main() -> Raises[None, ValueError]:
+    apart = Array([1e-10 * f64(row - 100) for row in range(200)]) * u.s
+    for start in ["2016-12-31T23:59:60.99999999", "2025-06-15T12:00:00"]:
+        times = (Time(start, scale="utc") + apart).utc
+        joined(times, times.tai)
+        joined(times, times.tcb)
+        joined(times, times.tdb.utc)
+"#;
+
+/// Rounding never pairs two moments: of times 0.1 nanoseconds apart each finds itself in the other
+/// scale and no neighbour, and each is a group of its own.
+#[test]
+fn close_times_are_never_taken_for_each_other() -> io::Result<()> {
+    let (printed, _) = run("close_time_keys", CLOSE, &[], &[])?;
+    assert_eq!(printed, "200 0 200 0\n200\n".repeat(6));
+    Ok(())
+}
