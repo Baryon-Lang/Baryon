@@ -110,6 +110,31 @@ fn adjustments_make_the_same_picture_faster() -> io::Result<()> {
     Ok(())
 }
 
+/// Layers that mix as in GIMP 2.8 make the same picture with tables as with powers, and come back
+/// from a file as they were.
+#[test]
+fn older_layers_make_the_same_picture_faster() -> io::Result<()> {
+    let found = printed(
+        "images-older-layers",
+        include_str!("../fixtures/images/older_layers.byn"),
+        &[],
+    )?;
+    assert_eq!(found, OLDER);
+    Ok(())
+}
+
+/// What `older_layers.byn` prints.
+const OLDER: &str = "\
+128 RGBA True
+False True
+True True
+True True
+130 RGBA True
+False True
+True True
+True True
+";
+
 /// Each program of the page on layers prints what the page says.
 #[test]
 fn the_page_on_layers_prints_what_it_says() -> io::Result<()> {

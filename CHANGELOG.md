@@ -7,6 +7,18 @@ each may carry new features as well as fixes.
 
 ## Unreleased
 ### Faster programs
+- **`WCS.world_to_pixel` of many positions** in the frame of the image, with the same bits: 3.2
+  million take 0.23 s on one core where they took 0.30. `block_reduce` with a function of your own
+  makes no new array for each block (roadmap 4.2.4.18).
+- **Tile-compressed FITS images**, with the same pixels: one of 39 million pixels coded `RICE_1`, as
+  sky surveys publish them, opens in 0.38 s on one core where it took 0.66 (roadmap 4.2.5.22).
+- **`Background2D` and `LocalBackground` of `photutils.background`**, with the same results: an
+  image of 2048 × 2048 in boxes of 50 takes 0.21 s on one core where it took 0.35 (roadmap 4.7.105).
+- **`ccdproc.cosmicray_lacosmic`**, with the same results: a frame of 2048 × 2048 takes 0.36 s on
+  one core where it took 1.1, and 0.28 on four where it took 0.7 (roadmap 4.2.15.14).
+- **Loops that make masks**, arrays of `bool`, in release builds: `p & q` of a million elements
+  takes 0.10 ms on one core where it took 0.36, `~p` 0.06 where it took 0.31, and comparing bytes
+  with a number a fourteenth of the time (roadmap 2.75).
 - **`rotate` and `transform` of `Image` with `BICUBIC`** for 8-bit pictures in colour, with the same
   samples: a tenth less time (roadmap 4.8.209).
 - **`noise_reduction` of `images.filters`** for large pictures, with the same samples: a photograph
@@ -1292,6 +1304,9 @@ each may carry new features as well as fixes.
   small selection what is selected (roadmap 4.8.89).
 - FITS headers with many cards: writing 2,000 cards and reading them back takes 0.12 s where 1.0.0
   took 0.69, and making a `WCS` from a header takes a fifth of the time.
+- **Files of GIMP 2.8 and drawings with clear parts**, with the same samples: an `.xcf` file with 11
+  layers of a million pixels opens in an `Editor` in 0.3 s where it took 0.6, and a change to a
+  clear layer of 2000 × 2000 is shown in two thirds of the time (roadmap 4.8.238).
 
 ### What may need a change in your program
 

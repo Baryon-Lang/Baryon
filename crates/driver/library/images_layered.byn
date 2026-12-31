@@ -57,6 +57,7 @@ from images_shapes import check_place
 from images_smart import SmartObject
 from images_layer_filters import Filtered
 from images_locks import ColorTag, Locks
+from images_tables import both_ways_tables
 from images_texts import Text
 from images_vectors import Shape
 
@@ -465,6 +466,7 @@ def _lay(
     clears = composite == Composite.LAYER or composite == Composite.INTERSECTION
     shares = shown_shares(layer)
     is_masked = shares.shape[0] > 0
+    tables = both_ways_tables(light.size if is_older and mode == Blend.NORMAL else 0)
     for row in prange(rows):
         for column in range(columns):
             y, x = row - top, column - left
@@ -494,7 +496,7 @@ def _lay(
                     below, above, mode, share, composite, fill, alpha_fills, layer.gamma
                 )
             elif is_older:
-                made = laid_over_older(below, above, mode, share)
+                made = laid_over_older(below, above, mode, share, tables)
             else:
                 made = laid_over(below, above, mode, share, composite)
             picture[row, column, 0] = f32(made[0])
