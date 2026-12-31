@@ -13,6 +13,11 @@
 use super::image::on_every_core;
 use super::numbers::reversed;
 use super::{BUFFER, ErrorKind, Hdu, OsFailure, Pixel, converted, describe, fitting, value};
+use crate::large_blocks;
+
+/// How many pieces of [`BUFFER`] bytes are converted between two gifts of memory to the system,
+/// which each wait for every core: 16 MiB. An image of no more keeps its decoded numbers.
+const BAND: usize = 256;
 
 impl Hdu {
     /// The image a tile-compressed HDU holds, when this HDU is a binary table with
@@ -84,6 +89,9 @@ pub(crate) fn check_decoded(path: &str, image: &Hdu, decoded: &[u8]) -> Result<(
 /// conversions of [`read_image`](super::read_image). `image` is what [`Hdu::tiled`] gave for
 /// the HDU, in the file at `path`.
 ///
+/// The memory of a large `decoded` goes back to the system as its numbers are converted, so the
+/// image is never in memory twice. What `decoded` holds afterwards is not said.
+///
 /// # Errors
 ///
 /// Fails with `INVALID_DATA` when the image does not read as `pixel`, or when `decoded` is
@@ -93,7 +101,7 @@ pub(crate) fn read_decoded(
     image: &Hdu,
     pixel: Pixel,
     memory: &mut [u8],
-    decoded: &[u8],
+    decoded: &mut [u8],
 ) -> Result<(), OsFailure> {
     let invalid = |message: String| OsFailure::new(ErrorKind::InvalidData, message, path);
     let width = fitting(image, pixel).map_err(invalid)?;
@@ -101,9 +109,7 @@ pub(crate) fn read_decoded(
     // A piece at a time, on every core, each number turned big-endian as a file stores it, then
     // converted as a plain read converts it. A piece fits the processor's cache.
     let numbers = BUFFER / width;
-    let turn = |index: usize, elements: &mut [u8]| {
-        let from = index * numbers * width;
-        let decoded = &decoded[from..from + elements.len() / pixel.size() * width];
+    let turn = |decoded: &[u8], elements: &mut [u8]| {
         if cfg!(target_endian = "little") {
             let mut stored = vec![0_u8; decoded.len()];
             reversed(decoded, width, &mut stored);
@@ -111,10 +117,24 @@ pub(crate) fn read_decoded(
         } else {
             converted(decoded, width, image, pixel, elements);
         }
-        Ok(())
     };
-    on_every_core(memory, numbers * pixel.size(), &turn)
-        .map_err(|error| OsFailure::from_io(&error, path))
+    let (stored, made) = (numbers * width, numbers * pixel.size());
+    let large = decoded.len() > BAND * stored;
+    let bands = memory.chunks_mut(BAND * made);
+    for (memory, decoded) in bands.zip(decoded.chunks_mut(BAND * stored)) {
+        let given: &[u8] = decoded;
+        on_every_core(memory, made, &|index, elements| {
+            let from = index * stored;
+            let to = from + elements.len() / pixel.size() * width;
+            turn(&given[from..to], elements);
+            Ok(())
+        })
+        .map_err(|error| OsFailure::from_io(&error, path))?;
+        if large {
+            large_blocks::let_go(decoded);
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]

@@ -179,7 +179,8 @@ impl<'db> Builder<'db> {
     /// is given, the runtime first checks the file's checksums (roadmap 4.2.5.5); then
     /// `<std>/fits.byn`'s `_tiles(path, ext)` decodes the image when the HDU is a
     /// tile-compressed one (roadmap 4.2.5.3), and gives an empty `Array[u8, 1]` for any other
-    /// HDU; then the runtime reads the image, taking the decoded pixels when there are any. An
+    /// HDU; then the runtime reads the image, taking the decoded pixels when there are any: it uses
+    /// up what the temporary holds, which nothing but its drop touches afterwards. An
     /// `ext` left out is what `_first_image(path)` gives, `AstroPy`'s choice: the primary HDU, or
     /// HDU 1 when the primary HDU has no axes, where a compressed image always is. Each call goes
     /// to the `getdata` call's error edge. Gives the places that hold the path and the HDU, or

@@ -235,6 +235,31 @@ pub(super) unsafe fn bytes<'a>(array: *const i64) -> Cow<'a, [u8]> {
     Cow::Borrowed(unsafe { std::slice::from_raw_parts(data, length) })
 }
 
+/// [`bytes`] of an array that its owner gives up, to be written to: the array's own memory, or for
+/// a view with a stride `copy`, which then holds its bytes.
+///
+/// # Safety
+///
+/// `array` points to a readable rank-1 array header whose elements are bytes that may be read and
+/// written, and that nothing else uses while the result is used.
+#[allow(unsafe_code, reason = "reads an array compiled code owns")]
+pub(super) unsafe fn bytes_given(array: *const i64, copy: &mut Vec<u8>) -> &mut [u8] {
+    // SAFETY: the caller's promise, passed on.
+    let length = match unsafe { bytes(array) } {
+        Cow::Owned(gathered) => {
+            *copy = gathered;
+            return copy;
+        }
+        Cow::Borrowed([]) => return &mut [],
+        Cow::Borrowed(own) => own.len(),
+    };
+    // SAFETY: the header's first word is the pointer.
+    let data = unsafe { array.cast::<*mut u8>().read() };
+    // SAFETY: the caller guarantees `length` bytes that this alone may use, which the borrow above
+    // no longer does.
+    unsafe { std::slice::from_raw_parts_mut(data, length) }
+}
+
 /// The rest of a load of the `.npy` file whose header is `header`, or the failure to read it:
 /// checks it against the type the program asks for, reads the elements from `source` and writes
 /// the new array's header to `out`. Errors name the file at `path`, and their messages start with
