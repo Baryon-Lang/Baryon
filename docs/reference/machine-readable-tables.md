@@ -122,6 +122,7 @@ would not read back as the same numbers:
   of its column.
 - **A unit** has all its digits, where AstroPy keeps eight, and one the CDS does not name, such as
   `electron`, is written by its name, where AstroPy stops with an error.
+- **Complex numbers** raise `ValueError`: write the real and the imaginary parts as two columns.
 - **A column named after a magnitude** has no unit unless its field has one. AstroPy writes `mag`.
 - **A table of no rows** is written. AstroPy stops with an error.
 

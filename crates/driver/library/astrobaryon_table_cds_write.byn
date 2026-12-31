@@ -290,6 +290,9 @@ def cds_write(
             marks.append(cds_unit(units[at]))
         except ValueError as error:
             raise ValueError(f"{path}: the column '{name}': {error.message}")
+        if datatypes[at].startswith("complex"):
+            message = f"{path}: a machine-readable table cannot hold the complex numbers of the column"
+            raise ValueError(f"{message} '{name}'; write its real and imaginary parts as two")
         texts: list[str] = []
         missing = False
         longest = 0

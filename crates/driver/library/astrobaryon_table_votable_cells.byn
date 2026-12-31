@@ -123,6 +123,8 @@ def missing_or_plain(
             return _written(data, "False", end)
         # `?` is a missing value; the reader takes `true` and `FALSE`, and refuses anything else.
         return (start, start) if letter == 63 else (start, end)
+    if datatype.startswith("complex") and "nan" in data[start:end].decode().lower():
+        return (start, start)  # a NaN in either part, as AstroPy reads one
     if int(data[start]) == 78 or int(data[start]) == 110:
         # `NaN`, or `null`, which some services write for a missing number.
         text = data[start:end].decode().lower()

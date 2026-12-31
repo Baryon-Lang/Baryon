@@ -1,0 +1,58 @@
+"""Complex columns read from each file AstroPy wrote, and written again."""
+
+import fits
+from astrobaryon.table import Table
+from fits import VerifyError
+
+
+class Visibility(Struct):
+    name: str
+    z: complex
+    w: complex64
+
+
+class Gap(Struct):
+    z: complex | None
+    w: complex64 | None
+
+
+class Scaled(Struct):
+    z: complex64
+
+
+def main() -> Raises[None, OSError | ValueError | VerifyError]:
+    ends = [".fits", ".ecsv", "1.vot", "2.vot", "3.vot"]
+    for end in ends:
+        whole: DataFrame[Visibility] = Table.read(f"visibilities{end}")
+        print(end)
+        print(whole)
+        if end == ".fits":
+            Table.write(whole, "written.fits")
+            Table.write(whole, "written.ecsv")
+            Table.write(whole, "written.vot")
+            Table.write(whole, "written.ipac", format="ascii.ipac")
+            Table.write(whole, "written.csv")
+    print("written")
+    for end in ["ecsv", "vot", "csv"]:
+        back: DataFrame[Visibility] = Table.read(f"written.{end}")
+        print(back.name[5], back.z[1], back.w[3], back.w[2])
+    for end in ends:
+        holes: DataFrame[Gap] = Table.read(f"gaps{end}")
+        print(end)
+        print(holes)
+        if end == ".ecsv":
+            Table.write(holes, "holes.fits")
+            Table.write(holes, "holes.ecsv")
+            Table.write(holes, "holes.vot")
+    filled: DataFrame[Gap] = Table.read("holes.vot")
+    print(filled)
+    # The `fits` module's own way.
+    raw: DataFrame[Gap] = fits.getdata("gaps.fits", 1)
+    fits.writeto("raw.fits", raw)
+    fits.HDUList([fits.PrimaryHDU(), fits.BinTableHDU(raw)]).writeto("hdus.fits")
+    opened: DataFrame[Gap] = fits.open("hdus.fits")[1].data
+    print(opened.z[0], opened.z[1], opened.w[5])
+    scaled: DataFrame[Scaled] = fits.getdata("scaled.fits", 1)
+    print(scaled.z)
+    print(Table.info("gaps.fits"))
+    print(Table.info("gaps1.vot"))

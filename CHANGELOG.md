@@ -81,6 +81,10 @@ each may carry new features as well as fixes.
   `Table.write` in every format, `df.to_csv("stars.csv.gz")` and `Array.savetxt` compress on every
   core, and `read_csv` and `Array.loadtxt` read such a file
   ([reference](docs/reference/data-files.md#gzipped-files), roadmap 4.2.19.48).
+- **Complex columns in the files of tables**: `Table.read`, `Table.write`, `fits.getdata` and
+  `fits.writeto` take fields of `complex128` and `complex64`, in FITS, ECSV, VOTable, CSV and
+  fixed-width files, with AstroPy's bytes in FITS and ECSV files
+  ([reference](docs/reference/astrobaryon-table.md#complex-numbers), roadmap 4.2.6.33).
 - **`q << u.km`**, AstroPy's short way to convert a quantity, and `3 << u.m`, `[1, 2] << u.deg` and
   `flux << u.Jy`, which give a number, a list or an array a unit
   ([reference](docs/reference/units.md#what-units-allow), roadmap 3.35.19).

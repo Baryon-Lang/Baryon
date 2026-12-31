@@ -362,11 +362,12 @@ the file cannot be read, and `ValueError` when it does not fit the struct.
 | `Quantity[unit]` | Any real numbers, with a unit of the same kind |
 | `f64`, `f32` | Any real numbers, with no unit |
 | `i8` to `i64`, `u8` to `u64` | Whole numbers, each within the field's range, with no unit |
+| `complex128`, `complex64` | Complex numbers, with no unit: [below](#complex-numbers) |
 | `bool` | `bool` |
 | `str` | `string` |
 | `Time` | Times AstroPy or Baryon wrote, in the scale, format and precision the header gives |
 | `SkyCoord` | Positions AstroPy or Baryon wrote, in the frame the header gives: [the columns of one name](#columns-of-positions), `place.ra`, `place.dec` and the rest |
-| any of the four rows before `Time` with `\| None` | The same, where an empty cell, `""`, is `None` |
+| any of the five rows before `Time` with `\| None` | The same, where an empty cell, `""`, is `None` |
 
 A column of plain numbers with the unit `''`, which AstroPy holds as a `Quantity` in
 `u.dimensionless_unscaled`, is read into a `Quantity` of that unit or one that converts to it, such as
@@ -476,6 +477,57 @@ format of telescopes and archives, with units and columns of times (roadmap 4.2.
 archive and VizieR, units included (roadmap 4.2.6.6), and columns of times and positions, which AstroPy
 does not write there (roadmap 4.2.6.18). [VOTable files](votable-files.md) says what is read and written.
 
+## Complex numbers
+
+A field of `complex128` or `complex64` is a column of complex numbers, such as the visibilities of an
+interferometer, in every format but the machine-readable table, which has no place for one (roadmap
+4.2.6.33):
+
+```python
+from astrobaryon.table import Table
+
+
+class Visibility(Struct):
+    baseline: float
+    visibility: complex
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    seen: DataFrame[Visibility] = DataFrame(
+        {"baseline": [35.0, 120.0], "visibility": [1.0 + 2.0j, 0.5 - 0.25j]}
+    )
+    Table.write(seen, "seen.ecsv", overwrite=True)
+    with open("seen.ecsv") as file:
+        print(file.read())
+    again: DataFrame[Visibility] = Table.read("seen.ecsv")
+    print(again.visibility.real)
+```
+
+```text
+# %ECSV 1.0
+# ---
+# datatype:
+# - {name: baseline, datatype: float64}
+# - {name: visibility, datatype: complex128}
+# schema: astropy-2.0
+baseline visibility
+35.0 (1+2j)
+120.0 (0.5-0.25j)
+
+[1.  0.5]
+```
+
+- **The files are AstroPy's**, FITS (`C` and `M`), ECSV and IPAC ones byte for byte. In a VOTable the
+  numbers are the shortest that read back the same, `0.1`, where AstroPy writes
+  `0.10000000149011612`.
+- **A missing number**, in a field with `| None`, is an empty cell; in FITS and VOTable files one with
+  NaN in either part, as AstroPy reads it. A field without `None` reads it as NaN.
+- **IPAC and fixed-width files hold text**, `(1+2j)`. A fixed-width file reads back; an IPAC file says
+  that its column is one of texts, which only a `str` reads, as in AstroPy.
+- **A unit** cannot be kept, because a [`Quantity`](units.md) holds real numbers: a column with one
+  raises `ValueError`. [`fits.getdata`](fits-tables.md) reads the numbers of a FITS table without
+  their units.
+
 ## IPAC and fixed-width tables
 
 `format="ascii.ipac"` reads and writes the text tables of NASA's infrared and exoplanet archives, units
@@ -575,8 +627,7 @@ and 0.10 on four, where 1.0.0 took 0.45 and 0.39 and AstroPy takes 2.07.
 - Stacking or joining positions in a frame that is itself at many times, such as an `AltAz` with a time
   for each row, which stops the program.
 - Grouping and joining by a time, the mean time of each group in `agg`, and times that may be missing.
-- Columns with several values in a row, and complex columns in files: a frame holds complex numbers,
-  and neither `Table.read` nor `Table.write` takes them.
+- Columns with several values in a row, and complex numbers with a unit.
 - `Table.meta` and the columns' descriptions: a frame does not keep them. `Table.read` skips the
   file's, and `Table.info` gives them.
 

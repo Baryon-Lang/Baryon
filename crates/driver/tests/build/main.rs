@@ -674,6 +674,7 @@ mod subprocess;
 mod swaps;
 mod system_names;
 mod tabbed_names;
+mod table_complex;
 mod table_csv;
 mod table_csv_rows;
 mod table_dimensionless;

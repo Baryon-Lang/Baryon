@@ -1,0 +1,13 @@
+# %ECSV 1.0
+# ---
+# datatype:
+# - {name: z, datatype: complex128}
+# - {name: w, datatype: complex64}
+# schema: astropy-2.0
+z w
+(1+2j) (1+2j)
+"" (0.1+0j)
+(nan+1e+300j) (inf-infj)
+(-0+2j) ""
+2j (1e+16+0j)
+(1e-07+0j) 1e+07j

@@ -348,6 +348,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "fnmatch",
     "font",
     "frame_choice",
+    "frame_complex",
     "frame_csv",
     "frame_csv_ahead",
     "frame_csv_marks",

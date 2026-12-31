@@ -13,6 +13,7 @@ file that could not hold a column's type or name is refused.
 
 from astrobaryon_table_votable_objects import VotableObjects, VotableSystem
 from astrobaryon_units_votable import votable_unit
+from frame_complex import complex_parts
 from frame_csv_write import MANY_CELLS
 from gzip_named import packed, plain_name
 
@@ -85,12 +86,25 @@ def _number(cell: str, datatype: str) -> str:
     return cell[:-2].copy() if cell.endswith(".0") else cell.copy()
 
 
+def _complex(cell: str, datatype: str) -> str:
+    """The complex number of the ECSV cell `cell`, `(1+2j)`, as a VOTable has it: `1 2`, its real
+    part and its imaginary one, and empty for a missing one."""
+    try:
+        real, imaginary = complex_parts(cell)
+        kind = "float32" if datatype == "complex64" else "float64"
+        return _number(f"{real}", kind) + " " + _number(f"{imaginary}", kind)
+    except ValueError:
+        return ""
+
+
 def _made(cell: str, datatype: str, stored: str) -> tuple[str, int, int]:
     """The field `cell` of an ECSV file, of the type `stored` there, as a VOTable has it for its
     type `datatype`; and for a text, its length and what `_unfit` says of it."""
     if (datatype == "double" or datatype == "float") and not cell.startswith("\""):
         return (_number(cell, stored), 1, -1)
     text = _text_of(cell)
+    if datatype.endswith("Complex"):
+        return (_complex(text, stored), 1, -1)
     if datatype == "unicodeChar" or datatype == "char":
         return (_escaped(text, False), len(text), _unfit(text))
     if datatype == "bit" and text != "":
@@ -120,6 +134,7 @@ def _datatype(path: str, name: str, datatype: str) -> Raises[str, ValueError]:
     kinds = {
         "bool": "bit", "uint8": "unsignedByte", "int16": "short", "int32": "int", "int64": "long",
         "string": "unicodeChar", "timestamp": "char", "float32": "float", "float64": "double",
+        "complex64": "floatComplex", "complex128": "doubleComplex",
     }
     if datatype in kinds:
         return kinds[datatype].copy()

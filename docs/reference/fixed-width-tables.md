@@ -125,6 +125,8 @@ they were:
 
 - An empty text reads back as a missing value, and the spaces at both ends of a text are gone.
 - A `bool` is written `True` or `False` in a column of texts. A field of `bool` reads it.
+- A complex number is written `(1+2j)`. An IPAC table calls its column one of texts, as AstroPy does,
+  and a field of `str` reads it.
 - An IPAC table keeps `f32` as `float` and every whole number as `int` or `long`, which are read as
   `float64` and `int64`. A field of the narrower type still reads them.
 

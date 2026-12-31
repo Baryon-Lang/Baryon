@@ -150,7 +150,7 @@ error: `TimeSeries.read` does not take the column `place` of type `SkyCoord[f64]
    |
 36 |     curve: DataFrame[Star] = TimeSeries.read("a.fits", format="tess.fits")
    |                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ not built yet
-   = note: a column holds floats, with a unit or without, whole numbers, `bool` or `str`, any of which may hold `None` when it has no unit, or `Time`s"#;
+   = note: a column holds floats, with a unit or without, whole numbers, complex numbers, `bool` or `str`, any of which may hold `None` when it has no unit, or `Time`s"#;
 
 /// A plain array never stands for positions, a file that would lose their frame is refused, and
 /// sorting, grouping and joining by a position say what to use instead.

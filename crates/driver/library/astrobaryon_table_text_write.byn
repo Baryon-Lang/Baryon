@@ -31,7 +31,8 @@ def _ipac_type(datatype: str) -> str:
         return "float"
     if datatype in ["int8", "uint8", "int16", "uint16"]:
         return "int"
-    return "char" if datatype == "string" or datatype == "bool" else "long"
+    whole = datatype.startswith("int") or datatype.startswith("uint")
+    return "long" if whole else "char"
 
 
 def _check_name(path: str, name: str, form: int) -> Raises[None, ValueError]:

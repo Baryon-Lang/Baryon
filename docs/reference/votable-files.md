@@ -58,7 +58,8 @@ and `BINARY` and `BINARY2`, which are bytes in base64. A file compressed with gz
 | `unsignedByte`, `short`, `int`, `long` | `uint8`, `int16`, `int32`, `int64`: a field of whole numbers, `i32`, or of floats |
 | `float`, `double` | `float32`, `float64`: a `Quantity`, `f32` or `f64` |
 | `char`, `unicodeChar`, with any `arraysize` of one dimension | `string`: a `str` |
-| `floatComplex`, `doubleComplex`, and any with several values in a row | Listed by `Table.info`, and not read yet |
+| `floatComplex`, `doubleComplex` | `complex64`, `complex128`: a field of either ([Complex numbers](astrobaryon-table.md#complex-numbers)) |
+| Any with several values in a row | Listed by `Table.info`, and not read yet |
 
 - **A missing value** is an empty cell, a NaN, the number that the column's `VALUES` element gives as
   `null=`, or `?` in a `boolean`. It is `None` in a field that may be, and NaN in a column of floats.

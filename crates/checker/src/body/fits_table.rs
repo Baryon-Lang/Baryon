@@ -15,7 +15,7 @@
 //! is not ASCII, as the FITS standard requires.
 
 use super::Body;
-use super::frame_csv::{PLAIN_READ, PLAIN_WRITTEN};
+use super::frame_csv::{TABLE_READ, TABLE_WRITTEN};
 use syntax::NodeId;
 use types::{Call, Callee, Key, Type, TypeKind};
 
@@ -23,7 +23,7 @@ impl<'db> Body<'db> {
     /// The call `node` of `fits.getdata` whose context needs the frame type `frame`, its path
     /// and HDU number `given` already typed: the frame, in a `Raises` of `OSError` and
     /// `ValueError`, after checking that every column of `frame` is one the reader has, a
-    /// number that is not complex, a `bool` or a `str`, or one of them or `None`.
+    /// number, a `bool` or a `str`, or one of them or `None`.
     pub(super) fn fits_table(
         &mut self,
         node: NodeId,
@@ -34,7 +34,7 @@ impl<'db> Body<'db> {
             return self.lowerer.unknown();
         };
         for column in columns {
-            if !self.is_plain_element(column.element) {
+            if !self.is_table_element(column.element) {
                 let message = format!(
                     "`fits.getdata` cannot read the column `{}` of type `{}` from a table",
                     column.name,
@@ -44,7 +44,7 @@ impl<'db> Body<'db> {
                     node,
                     &message,
                     "not built yet",
-                    Some(self.plain_columns_hint(column.element, PLAIN_READ)),
+                    Some(self.plain_columns_hint(column.element, TABLE_READ)),
                 );
             }
         }
@@ -100,7 +100,7 @@ impl<'db> Body<'db> {
             return false;
         };
         for column in columns {
-            if !self.is_plain_element(column.element) {
+            if !self.is_table_element(column.element) {
                 let message = format!(
                     "`{callee}` cannot write the column `{}` of type `{}` to a table",
                     column.name,
@@ -110,7 +110,7 @@ impl<'db> Body<'db> {
                     node,
                     &message,
                     "not built yet",
-                    Some(self.plain_columns_hint(column.element, PLAIN_WRITTEN)),
+                    Some(self.plain_columns_hint(column.element, TABLE_WRITTEN)),
                 );
                 return false;
             }

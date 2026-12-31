@@ -1,0 +1,101 @@
+.fits
+  name              z                w
+0    a         (1+2j)           (1+2j)
+1    b       (3-4.5j)         (0.1+0j)
+2    c  (nan+1e+300j)       (inf-infj)
+3    d        (-0+2j)  (0.33333334+0j)
+4    e             2j       (1e+16+0j)
+5    f     (1e-07+0j)           1e+07j
+.ecsv
+  name              z                w
+0    a         (1+2j)           (1+2j)
+1    b       (3-4.5j)         (0.1+0j)
+2    c  (nan+1e+300j)       (inf-infj)
+3    d        (-0+2j)  (0.33333334+0j)
+4    e             2j       (1e+16+0j)
+5    f     (1e-07+0j)           1e+07j
+1.vot
+  name           z                w
+0    a      (1+2j)           (1+2j)
+1    b    (3-4.5j)         (0.1+0j)
+2    c  (nan+nanj)       (inf-infj)
+3    d     (-0+2j)  (0.33333334+0j)
+4    e          2j       (1e+16+0j)
+5    f  (1e-07+0j)           1e+07j
+2.vot
+  name           z                w
+0    a      (1+2j)           (1+2j)
+1    b    (3-4.5j)         (0.1+0j)
+2    c  (nan+nanj)       (inf-infj)
+3    d     (-0+2j)  (0.33333334+0j)
+4    e          2j       (1e+16+0j)
+5    f  (1e-07+0j)           1e+07j
+3.vot
+  name           z                w
+0    a      (1+2j)           (1+2j)
+1    b    (3-4.5j)         (0.1+0j)
+2    c  (nan+nanj)       (inf-infj)
+3    d     (-0+2j)  (0.33333334+0j)
+4    e          2j       (1e+16+0j)
+5    f  (1e-07+0j)           1e+07j
+written
+f (3-4.5j) (0.33333334+0j) (inf-infj)
+f (3-4.5j) (0.33333334+0j) (inf-infj)
+f (3-4.5j) (0.33333334+0j) (inf-infj)
+.fits
+            z           w
+0      (1+2j)      (1+2j)
+1        <NA>    (0.1+0j)
+2        <NA>  (inf-infj)
+3     (-0+2j)        <NA>
+4          2j  (1e+16+0j)
+5  (1e-07+0j)      1e+07j
+.ecsv
+               z           w
+0         (1+2j)      (1+2j)
+1           <NA>    (0.1+0j)
+2  (nan+1e+300j)  (inf-infj)
+3        (-0+2j)        <NA>
+4             2j  (1e+16+0j)
+5     (1e-07+0j)      1e+07j
+1.vot
+            z           w
+0      (1+2j)      (1+2j)
+1        <NA>    (0.1+0j)
+2        <NA>  (inf-infj)
+3     (-0+2j)        <NA>
+4          2j  (1e+16+0j)
+5  (1e-07+0j)      1e+07j
+2.vot
+            z           w
+0      (1+2j)      (1+2j)
+1        <NA>    (0.1+0j)
+2        <NA>  (inf-infj)
+3     (-0+2j)        <NA>
+4          2j  (1e+16+0j)
+5  (1e-07+0j)      1e+07j
+3.vot
+            z           w
+0      (1+2j)      (1+2j)
+1        <NA>    (0.1+0j)
+2        <NA>  (inf-infj)
+3     (-0+2j)        <NA>
+4          2j  (1e+16+0j)
+5  (1e-07+0j)      1e+07j
+            z           w
+0      (1+2j)      (1+2j)
+1        <NA>    (0.1+0j)
+2        <NA>  (inf-infj)
+3     (-0+2j)        <NA>
+4          2j  (1e+16+0j)
+5  (1e-07+0j)      1e+07j
+(1+2j) None 1e+07j
+[12.+4.j 16.-8.j]
+gaps.fits: 6 rows, 2 columns
+name  type        missing
+z     complex128  2
+w     complex64   1
+gaps1.vot: 6 rows, 2 columns
+name  type        missing
+z     complex128  2
+w     complex64   1

@@ -24,6 +24,7 @@ A field's type says what the table's column may hold, by its `TFORM` type code:
   `I` with `TZERO = 32768` for a `u16`, and a signed byte, `B` with `TZERO = -128`. A `K`
   column with `TZERO = 2**63` holds `u64`s, and only a `u64` field reads it;
 - a `bool` reads `L`, whose bytes are `T`, `F`, or 0 for a missing value, and `X` of one bit;
+- a `complex128` reads `C` and `M`, and a `complex64` reads `C`, in `<std>/frame_complex.byn`;
 - a `str` reads `A`: the bytes up to the first 0 byte, without the spaces at their end, as
   AstroPy reads them, which must be UTF-8 text.
 
@@ -128,7 +129,7 @@ def fits_table_held(
                 # The column's bytes in this chunk, copied out of the chunk seen as rows: read
                 # backwards within each value to turn a number from big-endian.
                 cells = Array.zeros(count * width, u8)
-                if code == "I" or code == "J" or code == "K":
+                if code in ["I", "J", "K", "C", "M"]:
                     cells.reshape(count, width)[:, ::-1] = chunk.reshape(count, plan[1])[
                         :, place : place + width
                     ]
@@ -183,6 +184,8 @@ def fits_refused(plan: list[int], column: int, path: str, name: str, kind: str) 
         "text",
         "32-bit floats",
         "64-bit floats",
+        "complex numbers of two 32-bit floats",
+        "complex numbers of two 64-bit floats",
     ]
     held = f"{words[fits_at(plan, column, 0)]} (type code {code})"
     if code == "K" and fits_at(plan, column, 6) == 2:
@@ -238,7 +241,7 @@ def fits_nulls(plan: list[int], column: int, stored: Array[i64, 1]) -> Array[boo
     return missing
 
 
-def _scale(plan: list[int], column: int) -> tuple[float, float]:
+def fits_scale(plan: list[int], column: int) -> tuple[float, float]:
     """The `TSCAL` and `TZERO` of the column `column`, from their bits in `plan`."""
     bits = Array.fill((2,), 0)
     bits[0] = fits_at(plan, column, 8)
@@ -281,7 +284,7 @@ def _floats(
     else:
         raise fits_refused(plan, column, path, name, kind)
     if fits_at(plan, column, 6) != 0 and not (code == "K" and fits_at(plan, column, 6) == 2):
-        scaling = _scale(plan, column)
+        scaling = fits_scale(plan, column)
         values = scaling[0] * values
         if scaling[1] != 0.0:  # adding 0 would turn a -0 into 0, so AstroPy does not
             values = scaling[1] + values
