@@ -72,7 +72,8 @@ fn a_text_has_space_between_its_letters() -> io::Result<()> {
 }
 
 /// What `editing_spaced_texts.byn` prints: for each word and space the columns where its letters
-/// begin and end and the place of each; the lines in a box; a text after scaling; and words of many letters.
+/// begin and end and the place of each; the lines in a box; a text after scaling; and words of many
+/// letters.
 const SPACED_TEXTS: &str = "\
 Hello 10.0 [6, 40, 58, 89, 107, 113, 134, 140, 158, 189] [0.0, 55.1, 102.0, 128.7, 155.4, 192.1]
 Hello -3.0 [6, 40, 45, 76, 81, 87, 95, 101, 106, 137] [0.0, 42.1, 76.0, 89.7, 103.4, 140.1]
