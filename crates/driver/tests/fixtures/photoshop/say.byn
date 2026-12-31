@@ -1,6 +1,8 @@
 """What the text layers of a Photoshop file say (roadmap 4.8.227): the settings of each `Text`,
 those that stay pixels, a change of the words in an editor, a file for GIMP, and damaged ones."""
 
+from time import perf_counter
+
 from images.editing import Editor, Text
 from images.layers import Layer, merge_layers, open_layers, save_layers
 
@@ -58,10 +60,7 @@ def damaged() -> Raises[None, OSError | ValueError]:
     """Any byte of the first text can be wrong: the file opens or is refused, and the pixels of the
     layer are there."""
     data = Array.fromfile("texts.psd", u8)
-    start = 0
-    wanted = "8BIMTySh".encode()
-    while not (data[start:start + 8] == wanted).all():
-        start += 1
+    start = place_of(data, "8BIMTySh") - 8
     size = 256 * int(data[start + 10]) + int(data[start + 11])
     opened, kept = 0, 0
     for at in range(start + 12, start + 12 + size, 7):
@@ -76,6 +75,59 @@ def damaged() -> Raises[None, OSError | ValueError]:
     print("damaged:", opened == kept, opened > 500)
 
 
+def place_of(data: Array[u8, 1], name: str, start: int = 0) -> int:
+    """Where the first `name` from `start` on ends in `data`."""
+    wanted = name.encode()
+    at = start
+    while not (data[at:at + len(wanted)] == wanted).all():
+        at += 1
+    return at + len(wanted)
+
+
+def grown(count: int) -> Raises[Array[u8, 1], OSError | ValueError]:
+    """The file with `count` letters more in its first text, each a run of its own."""
+    data = Array.fromfile("texts.psd", u8)
+    text = place_of(data, "/Text (") + 2  # behind the two bytes that say UTF-16
+    looks = place_of(data, "/RunArray [ ", place_of(data, "/StyleRun ", text))
+    ends = place_of(data, "/RunLengthArray [ ", looks)
+    run = "<< /StyleSheet << /StyleSheetData << /Font 0\n/FontSize 20.0\n>>\n>>\n>> "
+    made = Array.concatenate([
+        data[:text], ("\0x" * count).encode(), data[text:looks], (run * count).encode(),
+        data[looks:ends], ("1 " * count).encode(), data[ends:],
+    ])
+    more = len(made) - len(data)  # even, as each of the three is
+    # How long the layers are, their list, the settings of the first layer, its text, and in that
+    # the raw data.
+    block = place_of(data, "8BIMTySh")
+    raw = place_of(data, "EngineDatatdta")
+    for at in [34, 38, place_of(data, "8BIMnorm") + 4, block, raw]:
+        size = more
+        for i in range(4):
+            size += int(data[at + i]) << (24 - 8 * i)
+        for i in range(4):
+            made[at + i] = u8((size >> (24 - 8 * i)) & 255)
+    return made
+
+
+def many_runs() -> Raises[None, OSError | ValueError]:
+    """Four times the runs take about four times as long, and not sixteen."""
+    times: list[f64] = []
+    for count in [3000, 12000]:
+        grown(count).tofile("grown.psd")
+        least = 1e9
+        for _ in range(3):
+            start = perf_counter()
+            picture = open_layers("grown.psd")
+            least = min(least, perf_counter() - start)
+            match picture.layers[0].text:
+                case Text() as said:
+                    print(len(said.text))
+                case None:
+                    print("no text")
+        times.append(least)
+    print("many runs:", times[1] < 9.0 * times[0])
+
+
 def main() -> Raises[None, OSError | ValueError]:
     for name in ["texts.psd", "artboard-duplicate.psd"]:
         picture = open_layers(name)
@@ -85,3 +137,4 @@ def main() -> Raises[None, OSError | ValueError]:
     in_an_editor()
     in_a_file_for_gimp()
     damaged()
+    many_runs()
