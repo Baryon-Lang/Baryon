@@ -68,6 +68,10 @@ each may carry new features as well as fixes.
   the time, and are the same (roadmap 4.8.243).
 
 ### Added
+- **More texts of Photoshop files** can be changed: those with blank lines that are set to another
+  side, with larger blanks at the end of a line, and with letters that are all raised alike. Of 306
+  texts in real files 289 are texts now, 10 more than before
+  ([opening Photoshop files](docs/reference/image-layers.md), roadmap 4.8.260).
 - **Print from the example photo editor**: Print in its File menu, or Control and P, takes the
   picture to the system's printer, as large as its size in print or as the paper, and says why when
   that did not work ([what replaces what in GIMP](docs/guide/coming-from-gimp.md), roadmap 4.8.253).

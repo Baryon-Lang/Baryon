@@ -52,17 +52,21 @@ def written(value: object) -> bytes:
     )
 
 
-def engine(text: str, runs: list[tuple[int, dict]], lines: dict, shape: dict) -> bytes:
-    """The settings of `text`, whose `runs` say for how many letters each look goes."""
+def engine(
+    text: str, runs: list[tuple[int, dict]], lines: dict | list[dict], shape: dict
+) -> bytes:
+    """The settings of `text`, whose `runs` say for how many letters each look goes. `lines` is for
+    all paragraphs, or has one for each."""
     length = len(text.encode("utf-16-be")) // 2 + 1
     ends = [0] + [i + 1 for i, sign in enumerate(text) if sign == "\r"] + [length]
     paragraphs = [after - before for before, after in zip(ends, ends[1:])]
+    each = lines if isinstance(lines, list) else [lines] * len(paragraphs)
     return b"\n\n" + written(
         {
             "EngineDict": {
                 "Editor": {"Text": text + "\r"},
                 "ParagraphRun": {
-                    "RunArray": [{"ParagraphSheet": {"Properties": lines}} for _ in paragraphs],
+                    "RunArray": [{"ParagraphSheet": {"Properties": line}} for line in each],
                     "RunLengthArray": paragraphs,
                 },
                 "StyleRun": {
@@ -195,6 +199,39 @@ def main() -> None:
         text_layer("a colour of no number", plain.replace(b"[ 1.0 0.0", b"[ 1.0 nan")),
         text_layer("lines far apart", lined.replace(b"/Leading 30.0", b"/Leading 1e300")),
         text_layer("letters far apart", lined.replace(b"/Tracking 50", b"/Tracking 1e300")),
+        text_layer("raised", engine("Moon", [(5, look | {"BaselineShift": 4.0})], {}, point)),
+        text_layer(
+            "raised in part",
+            engine("Moon", [(2, look), (3, look | {"BaselineShift": 4.0})], {}, point),
+        ),
+        text_layer(
+            "raised without end",
+            engine("Moon", [(5, look | {"BaselineShift": 4.0})], {}, point).replace(
+                b"/BaselineShift 4.0", b"/BaselineShift 1e300"
+            ),
+        ),
+        text_layer(
+            "blank lines",
+            engine(
+                "\rMoon\r",
+                [(7, look)],
+                [{"Justification": 1}, {"Justification": 2}, {"Justification": 6}],
+                box,
+            ),
+        ),
+        text_layer(
+            "large blanks at the end",
+            engine(
+                "Moon  \rsea",
+                [(4, wide_look), (2, wide_look | {"FontSize": 40.0}), (5, wide_look)],
+                {},
+                box,
+            ),
+        ),
+        text_layer(
+            "lines on two sides",
+            engine("Moon\rsea", [(9, look)], [{"Justification": 1}, {}], box),
+        ),
         text_layer("size without end", plain.replace(b"/FontSize 20.0", b"/FontSize 1e999")),
     ]
     record_drawn.FOLDER = Path(__file__).parent

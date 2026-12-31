@@ -977,10 +977,10 @@ of the font's file: set another when `change_text` raises an `OSError`. Letters 
 become capitals, and those with a font, a size or a colour of their own are
 [`parts`](image-editing.md#letters-that-look-different) of the text.
 
-Of 306 texts in files that came with free programs 279 are read. The others stay pixels, `text` is
+Of 306 texts in files that came with free programs 289 are read. The others stay pixels, `text` is
 `None`, and `left_out` names the layer: those that are turned, stretched, bent, underlined,
-indented, downwards or along a path, and those with other spaces between some letters or lines than
-between the rest. So do the texts of a file of 32 bits. Where lines end can differ from Photoshop's
+indented, downwards or along a path, and those where some letters stand higher than the others, or
+letters or lines lie further apart. So do the texts of a file of 32 bits. Where lines end can differ from Photoshop's
 once a text in a box is changed, since words are not hyphenated here.
 
 `save_layers` writes a text into an [XCF file](#the-letters-of-a-text) as one that GIMP can change,
