@@ -76,11 +76,13 @@ class Text(Struct):
     def restyle(
         self: InOut[Self], start: int, end: int, *, size: f64 | None = None,
         color: Owned[str | None] = None, font: Owned[str | None] = None,
-        underline: bool | None = None, strike: bool | None = None,
+        underline: bool | None = None, strike: bool | None = None, rise: f64 | None = None,
+        letter_spacing: f64 | None = None,
     ) -> None:
         """Gives the letters from `start` up to `end`, counted from 0, a size, a colour or a font, a
-        line under them or one through them, and leaves what is `None` as it is. What all letters
-        get becomes the text's own, and `parts` has as few parts as the rest takes.
+        line under them or one through them, a `rise` above their line or more space between them,
+        and leaves what is `None` as it is. What all letters get becomes the text's own, but for a
+        `rise`, and `parts` has as few parts as the rest takes.
 
         ```python
         def main() -> None:
@@ -91,7 +93,9 @@ class Text(Struct):
         ```
         """
         parts = copied_parts(self.parts)
-        parts.append(TextPart(start, end, size, color, font, underline, strike))
+        parts.append(TextPart(
+            start, end, size, color, font, underline, strike, rise, letter_spacing,
+        ))
         if start <= 0 and end >= len(self.text):
             self._take(parts)
         all, of = numbered(self._look(), parts, len(self.text))
@@ -112,6 +116,8 @@ class Text(Struct):
                 parts[k].underline = None
             if last.strike is not None:
                 parts[k].strike = None
+            if last.letter_spacing is not None:
+                parts[k].letter_spacing = None
         match last.size:
             case None:
                 pass
@@ -137,11 +143,24 @@ class Text(Struct):
                 pass
             case strike:
                 self.strike = strike
+        match last.letter_spacing:
+            case None:
+                pass
+            case letter_spacing:
+                self.letter_spacing = letter_spacing
+        match last.rise:
+            case None:
+                pass
+            case rise:  # which a text has only in its parts
+                for k in range(len(parts)):
+                    parts[k].rise = None
+                parts.append(TextPart(last.start, last.end, rise=rise))
 
     def _look(self) -> Look:
         """That of the letters outside of `parts`."""
         return Look(
-            self.size, self.color.copy(), self.font.copy(), self.underline, self.strike
+            self.size, self.color.copy(), self.font.copy(), self.underline, self.strike, 0.0,
+            self.letter_spacing,
         )
 
     def lines(self) -> Raises[list[TextLine], OSError | ValueError]:
@@ -185,14 +204,13 @@ class Text(Struct):
             parts = [(0, len(letters))]
             if self.box[0] > 0:
                 parts = broken(
-                    places_in(looks, begin, letters), letters, room, self.letter_spacing,
-                    self.as_gimp,
+                    places_in(looks, begin, letters), looks, begin, letters, room, self.as_gimp,
                 )
             for k, part in enumerate(parts):
                 line = letters[part[0]:part[1]]
                 first = begin + part[0]
                 places = places_in(looks, first, line)
-                places = spaced(places, looks, first, line, self.letter_spacing)
+                places = spaced(places, looks, first, line)
                 width = places[-1]
                 gaps = line.count(" ")
                 if self.align == "justify" and k + 1 < len(parts) and gaps > 0:
@@ -470,7 +488,7 @@ def _shapes_of(text: Text, looks: Looks) -> Raises[list[Path], OSError | ValueEr
     shapes = [Path([]) for _ in looks.all]
     for line in text.lines():
         letters = [letter.copy() for letter in line.text]
-        is_spaced = text.letter_spacing != 0.0
+        is_spaced = looks.is_spaced()
         add_letters(
             shapes, way, looks, line.start, letters, line.places, line.top, is_spaced,
             text.path is None,
@@ -498,7 +516,7 @@ def _draw(
     base = line.top + rows_above(above)
     top = base - rows_above(looks.above[look]) - float(corner[1])
     pieces = [part]
-    if text.letter_spacing != 0.0:
+    if looks.is_spaced():
         pieces = signs_in(letters)
     elif text.align == "justify":
         pieces = words_in(letters)  # since the spaces between them are wider

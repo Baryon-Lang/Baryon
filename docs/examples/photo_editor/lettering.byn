@@ -142,11 +142,11 @@ def _away(line: tuple[f64, f64, f64, f64], at: tuple[f64, f64]) -> f64:
     return hypot(line[0] + share * right - at[0], line[1] + share * down - at[1])
 
 
-def look_at(text: Text, picked: tuple[int, int]) -> tuple[f64, str, bool, bool]:
-    """The size and the font of the first of the `picked` letters of `text`, and whether a line is
-    under it and one through it, or, when none are, what the text says of all of them."""
+def look_at(text: Text, picked: tuple[int, int]) -> tuple[f64, str, bool, bool, f64]:
+    """The size and the font of the first of the `picked` letters of `text`, whether a line is under
+    it and one through it, and the space beside it, or, when none are, what the text says of all."""
     size, font = text.size, text.font.copy()
-    is_under, is_struck = text.underline, text.strike
+    is_under, is_struck, apart = text.underline, text.strike, text.letter_spacing
     if picked[0] < picked[1]:
         for part in text.parts:
             if part.start <= picked[0] < part.end:
@@ -170,7 +170,12 @@ def look_at(text: Text, picked: tuple[int, int]) -> tuple[f64, str, bool, bool]:
                         pass
                     case said:
                         is_struck = said
-    return size, font, is_under, is_struck
+                match part.letter_spacing:
+                    case None:
+                        pass
+                    case wide:
+                        apart = wide
+    return size, font, is_under, is_struck, apart
 
 
 def is_bold(font: str) -> bool:

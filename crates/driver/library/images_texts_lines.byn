@@ -47,12 +47,14 @@ def signs_in(letters: list[str]) -> list[tuple[int, int]]:
 
 
 def spaced(
-    places: Owned[list[f64]], looks: Looks, begin: int, letters: list[str], more: f64
+    places: Owned[list[f64]], looks: Looks, begin: int, letters: list[str]
 ) -> Raises[list[f64], OSError | ValueError]:
     """The `places` of the `letters` of a line, the first of which is letter `begin` of the text,
-    with `more` between two signs. After the last one there is none, as in GIMP."""
-    if more == 0.0:
+    with the space of their looks between two signs: half of that of each. Before the first and
+    after the last one there is none, as in GIMP."""
+    if not looks.is_spaced():
         return places
+    more = 0.0
     signs = signs_in(letters)
     after = places.copy()
     for k in range(len(signs)):
@@ -61,11 +63,12 @@ def spaced(
         # not where the one before ends when the font moves the two together, as A and V.
         begins = 0.0
         if k > 0:
+            more += looks.beside(begin + first - 1) + looks.beside(begin + first)
             look = looks.at(begin + first)
             begins = after[last] - looks.fonts[look].getlength("".join(letters[first:last]))
         for along in range(first, last):
-            places[along] = begins + more * float(k)
-    places[-1] += more * float(max(len(signs) - 1, 0))
+            places[along] = begins + more
+    places[-1] += more
     return places
 
 
@@ -139,17 +142,17 @@ def colored(color: str, cover: Image) -> Raises[Image, ValueError]:
 
 
 def broken(
-    places: list[f64], letters: list[str], width: f64, letter_spacing: f64, as_gimp: bool
+    places: list[f64], looks: Looks, begin: int, letters: list[str], width: f64, as_gimp: bool
 ) -> list[tuple[int, int]]:
     """The first letter of each line, and the one after its last, when the `letters` of a paragraph,
-    whose places in one long line are `places`, fill a box so many pixels wide, `as_gimp` does it
-    or not."""
+    the first of which is letter `begin` of the text and whose places in one long line are `places`,
+    fill a box so many pixels wide, `as_gimp` does it or not."""
     ends = [0.0]
     for k in range(len(letters)):
         step = places[k + 1] - places[k]
         # GIMP's pen moves by whole pixels, as the lines of its text layers show, so a word can fit
         # there that is part of a pixel too long.
-        more = 0.0 if is_accent(letters[k]) else letter_spacing
+        more = 0.0 if is_accent(letters[k]) else 2.0 * looks.beside(begin + k)
         ends.append(ends[k] + (float(floor(step + 0.5)) if as_gimp else step) + more)
     parts: list[tuple[int, int]] = []
     start = 0
@@ -161,13 +164,16 @@ def broken(
                 stop += 1
             while stop < len(letters) and letters[stop] != " ":
                 stop += 1
-            if ends[stop] - ends[start] - letter_spacing > width:
+            # None of the space around the first letter and the last is in the line.
+            out = looks.beside(begin + start) + looks.beside(begin + stop - 1)
+            if ends[stop] - ends[start] - out > width:
                 break
             end = stop
         if end == start:  # a word that no line holds: as many letters as fit, but one at least
             end += 1
             while end < len(letters) and letters[end] != " ":
-                if ends[end + 1] - ends[start] - letter_spacing > width:
+                out = looks.beside(begin + start) + looks.beside(begin + end)
+                if ends[end + 1] - ends[start] - out > width:
                     break
                 end += 1
         parts.append((start, end))

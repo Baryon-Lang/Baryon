@@ -11,6 +11,8 @@ from math import isfinite
 
 from images.fonts import Font
 
+_HIGHEST: Final = 100_000.0  # pixels: more than any picture is high
+
 
 class TextPart(Struct):
     """Letters of a `Text` that look different from the others: `TextPart(0, 4, color="red")` for
@@ -23,6 +25,8 @@ class TextPart(Struct):
     font: str | None = None  # what `Font.truetype` reads; "" is the font that is part of Baryon
     underline: bool | None = None  # whether a line is under them
     strike: bool | None = None  # whether one goes through them
+    rise: f64 | None = None  # how many pixels they stand above their line, or below it under 0
+    letter_spacing: f64 | None = None  # pixels between them, more than the font has
 
 
 class Look(Struct):
@@ -33,6 +37,8 @@ class Look(Struct):
     font: str
     underline: bool = False
     strike: bool = False
+    rise: f64 = 0.0
+    letter_spacing: f64 = 0.0
 
 
 class Looks(Struct):
@@ -40,7 +46,7 @@ class Looks(Struct):
 
     all: list[Look]  # the first is that of the text itself
     fonts: list[Font]  # that of each, in its size
-    above: list[f64]  # how far each reaches above the baseline
+    above: list[f64]  # how far each reaches above the baseline of the line, with its rise
     below: list[f64]  # and below it
     of: list[int]  # which look each letter has, or nothing when all have the first
 
@@ -49,6 +55,17 @@ class Looks(Struct):
         if len(self.of) == 0:
             return 0
         return self.of[min(max(letter, 0), len(self.of) - 1)]
+
+    def is_spaced(self) -> bool:
+        """Whether some letters have more space between them than their font gives."""
+        for look in self.all:
+            if look.letter_spacing != 0.0:
+                return True
+        return False
+
+    def beside(self, letter: int) -> f64:
+        """How much of the space around `letter` is on each side of it."""
+        return 0.5 * self.all[self.at(letter)].letter_spacing
 
     def runs(self, first: int, last: int) -> list[tuple[int, int]]:
         """The letters from `first` up to `last` in groups of one look: where each starts and ends.
@@ -78,6 +95,7 @@ def copied_parts(parts: list[TextPart]) -> list[TextPart]:
     for part in parts:
         made.append(TextPart(part.start, part.end, part.size))
         made[-1].underline, made[-1].strike = part.underline, part.strike
+        made[-1].rise, made[-1].letter_spacing = part.rise, part.letter_spacing
         match part.color:
             case None:
                 pass
@@ -110,11 +128,15 @@ def looks_of(
     for look in all:
         if not isfinite(look.size):
             raise ValueError("the size of a part of a text is no number")
+        if not isfinite(look.letter_spacing):
+            raise ValueError("the space between letters is no number")
+        if not abs(look.rise) <= _HIGHEST:
+            raise ValueError("letters of a text stand too far above their line or below it")
         font = Font.default(look.size) if look.font == "" else Font.truetype(look.font, look.size)
         high, low = font.getmetrics()
         fonts.append(font)
-        above.append(high)
-        below.append(low)
+        above.append(high + look.rise)
+        below.append(low - look.rise)
     return Looks(all, fonts, above, below, of)
 
 
@@ -158,6 +180,10 @@ def parts_of(all: list[Look], of: list[int]) -> list[TextPart]:
             look.underline = all[of[k]].underline
         if all[of[k]].strike != all[0].strike:
             look.strike = all[of[k]].strike
+        if all[of[k]].rise != all[0].rise:
+            look.rise = all[of[k]].rise
+        if all[of[k]].letter_spacing != all[0].letter_spacing:
+            look.letter_spacing = all[of[k]].letter_spacing
         parts.append(look)
     return parts
 
@@ -213,6 +239,16 @@ def _changed(look: Owned[Look], part: TextPart) -> Look:
             pass
         case strike:
             look.strike = strike
+    match part.rise:
+        case None:
+            pass
+        case rise:
+            look.rise = rise
+    match part.letter_spacing:
+        case None:
+            pass
+        case letter_spacing:
+            look.letter_spacing = letter_spacing
     return look
 
 
@@ -220,6 +256,8 @@ def _place_in(all: InOut[list[Look]], look: Owned[Look]) -> int:
     """Which of `all` is `look`, which is added when none is."""
     for k in range(len(all)):
         is_alike = all[k].underline == look.underline and all[k].strike == look.strike
+        is_alike = is_alike and all[k].rise == look.rise
+        is_alike = is_alike and all[k].letter_spacing == look.letter_spacing
         is_alike = is_alike and all[k].size == look.size and all[k].color == look.color
         if is_alike and all[k].font == look.font:
             return k

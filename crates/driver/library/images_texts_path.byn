@@ -128,14 +128,15 @@ def add_letters(
             right, lower, far = middle[2], middle[3], 1.0
         right, lower = right / far, lower / far
         half = 0.5 * (ends[3 * k + 2] - ends[3 * k])
+        low = down - looks.all[of[k]].rise
         found[of[k]].append(looks.fonts[of[k]].path(said[k]).transform((
-            right, -lower, middle[0] - half * right - down * lower,
-            lower, right, middle[1] - half * lower + down * right,
+            right, -lower, middle[0] - half * right - low * lower,
+            lower, right, middle[1] - half * lower + low * right,
         )))
-    low = float(floor(down + 0.5)) if is_on_rows else down
+    stands = float(floor(down + 0.5)) if is_on_rows else down
     for bar in bars_of(looks, start, letters, places):
         size = looks.all[bar.look].size
-        found[bar.look].append(shape_of(bar, way, low, size, found[bar.look]))
+        found[bar.look].append(shape_of(bar, way, stands, size, found[bar.look]))
 
 
 def box_of(

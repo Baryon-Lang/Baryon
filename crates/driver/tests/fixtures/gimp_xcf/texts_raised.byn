@@ -1,0 +1,114 @@
+"""Opens `texts-raised.xcf`, texts of GIMP with letters that stand higher or lower than their line,
+or that have more or less space between them (roadmap 4.8.272), writes each anew and compares where
+the letters lie, saves them with another as `written-texts-raised.xcf`, which `record_texts.py` has
+GIMP change, and draws such letters under a matrix, on a path and in a box."""
+
+from images import Image
+from images.editing import Editor, Text, TextPart
+from images.paths import Path
+
+
+def boxes_in(picture: Image) -> Raises[list[tuple[int, int, int, int]], ValueError]:
+    """The first column of each piece of the picture with clear columns on both sides, the one after
+    its last, its first row and the one after its last."""
+    shares = picture.convert("RGBA").to_array(u8)
+    found: list[tuple[int, int, int, int]] = []
+    start, top, bottom = -1, 0, 0
+    for column in range(picture.width + 1):
+        is_inked = False
+        for row in range(picture.height):
+            if column < picture.width and shares[row, column, 3] > u8(127):
+                if start < 0:
+                    start, top, bottom = column, row, row + 1
+                top, bottom = min(top, row), max(bottom, row + 1)
+                is_inked = True
+        if not is_inked and start >= 0:
+            found.append((start, column, top, bottom))
+            start = -1
+    return found
+
+
+def farthest(one: list[tuple[int, int, int, int]], other: list[tuple[int, int, int, int]]) -> int:
+    """By how many pixels the sides of the boxes differ at most, or -1 for another number of them."""
+    if len(one) != len(other):
+        return -1
+    most = 0
+    for k in range(len(one)):
+        a, b = one[k], other[k]
+        most = max(most, abs(a[0] - b[0]), abs(a[1] - b[1]), abs(a[2] - b[2]), abs(a[3] - b[3]))
+    return most
+
+
+def tell(editor: Editor) -> None:
+    """What each layer says, and which letters are raised or apart."""
+    for layer in editor.layers:
+        match layer.text:
+            case None:
+                print(layer.name, "is no text")
+            case text:
+                print(f"{layer.name}: {text.text!r}", text.letter_spacing)
+                for part in text.parts:
+                    print("   ", part.start, part.end, part.rise, part.letter_spacing, end=" ")
+                    print(part.underline, part.strike)
+
+
+def drawn() -> Raises[None, OSError | ValueError]:
+    """Raised letters lie so where their line goes, and space makes a line break sooner."""
+    editor = Editor.from_image(Image.new("RGB", (400, 300), "white"))
+    text = Text("lll", 60.0, "black", "", (100, 100), as_gimp=True)
+    text.restyle(1, 2, rise=20.0)
+    editor.add_text(text)
+    print("level:", boxes_in(editor.layers[-1].image))
+    text.matrix = (0.0, -1.0, 1.0, 0.0)
+    editor.change_text(text)
+    print("turned:", editor.layers[-1].image.getbbox())
+    text.matrix = (1.0, 0.0, 0.0, 1.0)
+    text.path = Path.polygon([(0.0, 100.0), (200.0, 100.0)], closed=False)
+    editor.change_text(text)
+    print("on a path:", boxes_in(editor.layers[-1].image))
+    for apart in [0.0, 12.0]:
+        boxed = Text("ll ll ll", 30.0, box=(60, 200))
+        boxed.restyle(0, 5, letter_spacing=apart)
+        print("in a box:", [line.text.copy() for line in boxed.lines()])
+    text = Text("Moon", 20.0, parts=[TextPart(0, 2, rise=5.0, letter_spacing=1.0)])
+    text.restyle(0, 4, rise=2.0, letter_spacing=3.0)
+    print(text.letter_spacing, [(part.start, part.end, part.rise) for part in text.parts])
+    text.restyle(0, 4, rise=0.0)
+    print(len(text.parts))
+    for rise in [1.0e9, 0.0 / 0.0]:
+        text.parts = [TextPart(0, 1, rise=rise)]
+        try:
+            text.lines()
+        except ValueError as error:
+            print(error)
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    editor = Editor.open("texts-raised.xcf")
+    print(editor.left_out)
+    tell(editor)
+    for k in range(len(editor.layers)):
+        editor.choose(k)
+        text = editor.text()
+        if text is None:
+            continue
+        before = boxes_in(editor.layers[k].image)
+        text.font = ""  # letters that every computer has: those of Baryon's own font
+        editor.change_text(text)
+        print(editor.layers[k].name, farthest(before, boxes_in(editor.layers[k].image)))
+        editor.undo()
+
+    text = Text("H2O and more", 40.0, "navy", "", (150, 350), as_gimp=True, letter_spacing=1.0)
+    text.restyle(1, 2, size=24.0, rise=-8.0)
+    text.restyle(8, 12, letter_spacing=6.0)
+    editor.add_text(text)
+    editor.save("written-texts-raised.xcf")
+    again = Editor.open("written-texts-raised.xcf")
+    print(again.left_out)
+    tell(again)
+    same = again.picture().to_array(u8) == editor.picture().to_array(u8)
+    print("same picture:", bool(same.all()))
+    again.resize((1000, 840))
+    print("twice as large:")
+    tell(again)
+    drawn()
