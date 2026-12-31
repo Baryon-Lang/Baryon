@@ -177,12 +177,13 @@ fn a_text_field_copies_and_pastes() -> io::Result<()> {
         .spawn()?;
     screen.act("search --sync --onlyvisible --name Fields windowfocus --sync")?;
     wait_for(&screen, [(2, 2)], [BACKGROUND])?;
-    // All of the first line into the second; its last word cut there and put at the start.
-    screen.act("key Tab key ctrl+a key ctrl+c key Tab key ctrl+v")?;
+    // All of the first line, which Tab selects, into the second; its last word cut there and put
+    // at the start.
+    screen.act("key Tab key ctrl+c key Tab key ctrl+v")?;
     screen.act("key shift+Left key shift+Left key shift+Left key shift+Left key shift+Left")?;
     screen.act("key ctrl+x key Home key ctrl+v")?;
-    // A number typed over the selected one.
-    screen.act("key Tab key ctrl+a key 4 key 2")?;
+    // A number typed over the old one, which Tab selected.
+    screen.act("key Tab key 4 key 2")?;
     // Pull across the first line, from its start to before its last word, and delete that.
     screen.act("mousemove 60 25 mousedown 1 mousemove 100 25 mousemove 138 25 mouseup 1")?;
     assert_eq!(wait_for(&screen, [(62, 30)], [SELECTED])?, [SELECTED]);

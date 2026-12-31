@@ -243,10 +243,10 @@ impl<'db> Body<'db> {
     }
 
     /// Whether a value of type `ty` has no fields or methods in version 0, so any name after a
-    /// dot but an enum member's `name` and `value` is an error: a `str` (other than `copy`, which the caller
-    /// handles), a real number, `bool`, an enum value, a tuple or `None`. A complex number's
-    /// `real`, `imag` and `conjugate()` are checked before this (the `complex` module). `Array`,
-    /// `Fixed`, `list`, structs and the standard library's types have their own.
+    /// dot but an enum member's `name` and `value` is an error: a `str` (other than `copy`, which
+    /// the caller handles), a real number, `bool`, an enum value, a tuple, a function or `None`. A
+    /// complex number's `real`, `imag` and `conjugate()` are checked before this (the `complex`
+    /// module). `Array`, `Fixed`, `list`, structs and the standard library's types have their own.
     pub(super) fn has_no_members(&self, ty: Type<'db>) -> bool {
         matches!(
             ty.kind(self.db),
@@ -257,20 +257,18 @@ impl<'db> Body<'db> {
                 | TypeKind::None
                 | TypeKind::Unit(_)
                 | TypeKind::Quantity { .. }
+                | TypeKind::Function { .. }
+                | TypeKind::Callable { .. }
         )
     }
 
     /// Whether a value of type `ty` has no attributes, so that `value.name` without a call is an
-    /// error: one without [members](Self::has_no_members), a list, a dict, a function or a `File`.
+    /// error: one without [members](Self::has_no_members), a list, a dict or a `File`.
     fn has_no_attributes(&self, ty: Type<'db>) -> bool {
         self.has_no_members(ty)
             || matches!(
                 ty.kind(self.db),
-                TypeKind::List(_)
-                    | TypeKind::Dict { .. }
-                    | TypeKind::Function { .. }
-                    | TypeKind::Callable { .. }
-                    | TypeKind::Standard(StandardType::File)
+                TypeKind::List(_) | TypeKind::Dict { .. } | TypeKind::Standard(StandardType::File)
             )
     }
 
@@ -298,7 +296,9 @@ impl<'db> Body<'db> {
     ) -> Type<'db> {
         let what = if call { "method" } else { "attribute" };
         let message = format!("`{}` has no {what} `{name}`", self.show(base));
+        let made = self.made_value_note(node, base, name);
         let advice = match base.kind(self.db) {
+            _ if made.is_some() => made.as_deref().unwrap_or_default(),
             TypeKind::Str => "a `str` has no attributes, only methods such as `split` and `strip`",
             TypeKind::Quantity { .. } => {
                 "a quantity has `value`, `unit`, `to(...)` and `to_value(...)`; an array's \
@@ -324,6 +324,23 @@ impl<'db> Body<'db> {
         };
         self.lowerer
             .error(node, &message, "not defined on this type", Some(advice))
+    }
+
+    /// The note for `name` after a value of type `base` in the expression `node`, where that value
+    /// is a function that a call with no arguments runs: `cosmo.age` after `cosmo = Planck18`,
+    /// which `AstroPy`'s users write for a cosmology. `None` for anything else.
+    fn made_value_note(&self, node: NodeId, base: Type<'db>, name: &str) -> Option<String> {
+        let callable = match base.kind(self.db) {
+            TypeKind::Function { callable, .. } => *callable,
+            _ => base,
+        };
+        let TypeKind::Callable { parameters, .. } = callable.kind(self.db) else {
+            return None;
+        };
+        let value = self.quoted(self.tree.child(node, Role::Value)?);
+        parameters.is_empty().then(|| {
+            format!("it is a function: call it for the value it makes, as in `{value}().{name}`")
+        })
     }
 
     /// `Class.name`: an enum member, checked to exist. Anything else on a class, such as

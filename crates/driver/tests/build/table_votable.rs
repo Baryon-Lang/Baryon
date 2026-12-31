@@ -447,7 +447,9 @@ def main() -> Raises[None, OSError | ValueError]:
     except ValueError as error:
         print(error.message)
     try:
-        Table.write(DataFrame([Text("a")]), "wide.vot.gz")
+        Table.write(DataFrame([Text("a")]), "wide.vot.bz2", format="votable")
+    except OSError as error:
+        print(error.strerror)
     except ValueError as error:
         print(error.message)
     try:
@@ -502,7 +504,7 @@ x.vot: the column 'x' holds string, which a field of float64 does not read
 x.vot: the column 'x' has no scale of time: it names no `TIMESYS` of the file; read it as a number or a text and make a `Time` of it
 wide.vot: the column 'x' holds uint16, which a VOTable cannot hold; convert it, or write an ECSV file
 wide.vot: the column 'x' has a text with the character 0, which a VOTable cannot hold; an ECSV file can
-wide.vot.gz: `Table` reads compressed VOTable files and does not write them
+a .bz2 file is not written; end the name in .gz, or leave .bz2 out
 File x.vot already exists. If you mean to replace it then use the argument "overwrite=True".
 False
 "#;

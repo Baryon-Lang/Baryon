@@ -1,0 +1,40 @@
+left
+   ['A word'] 0 10.0 65.4 7 5.0
+   ['and'] 8 10.0 40.1 4 24.0
+   [''] 12 10.0 10.0 1 43.0
+   [' incompre'] 13 10.0 90.1 10 62.0
+   ['hensibilitie'] 22 10.0 97.0 13 81.0
+   ['s'] 34 10.0 18.3 2 100.0
+center
+   ['A word'] 0 27.3 82.7 7 5.0
+   ['and'] 8 39.9 70.1 4 24.0
+   [''] 12 55.0 55.0 1 43.0
+   [' incompre'] 13 15.0 95.0 10 62.0
+   ['hensibilitie'] 22 11.5 98.5 13 81.0
+   ['s'] 34 50.8 59.2 2 100.0
+justify
+   ['A word'] 0 10.0 100.0 7 5.0
+   ['and'] 8 10.0 40.1 4 24.0
+   [''] 12 10.0 10.0 1 43.0
+   [' incompre'] 13 10.0 100.0 10 62.0
+   ['hensibilitie'] 22 10.0 97.0 13 81.0
+   ['s'] 34 10.0 18.3 2 100.0
+narrower than a letter
+   ['a'] 0 0.0 9.8 2 0.0
+   ['b'] 1 0.0 10.2 2 19.0
+   ['c'] 3 0.0 8.8 2 38.0
+without a box
+   ['ab c'] 0 3.0 36.8 5 4.0
+   ['d'] 5 26.7 36.8 2 23.0
+no letters
+   [''] 0 0.0 0.0 1 0.0
+(70, 0) (20, 10) (20, 17, 86, 120)
+(70, 30) (20, 10) (21, 17, 76, 40)
+(70, 200) (-30, 60) (0, 67, 29, 120)
+undo True
+redo True
+the box of a text has a size of less than 0
+the box of a text has a size of less than 0
+only a text in a box can be justified
+unknown align 'middle'
+3

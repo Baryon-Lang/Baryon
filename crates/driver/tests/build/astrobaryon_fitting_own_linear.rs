@@ -5,7 +5,7 @@ use super::examples::prints;
 use std::io;
 
 /// A struct that names `Linear1DModel` and has its six methods is fitted by `LinearLSQFitter`,
-/// with a parameter held too, and with 3,000 points, which it gets a piece at a time. The outlier
+/// with a parameter held too, and with 3,000 points, all in one call. The outlier
 /// clipper of a robust fit can be read back, and the two colour mappings give what each intensity
 /// is multiplied by, below 0 and NaN included.
 #[test]

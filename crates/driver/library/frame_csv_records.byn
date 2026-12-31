@@ -11,6 +11,8 @@ decision 0045), which reads the file's columns from them. A program cannot impor
 Each scans the file's bytes once from where it is asked to start, as pandas' tokenizer does.
 """
 
+from gzip_bytes import table_bytes
+
 
 def csv_record(
     data: InOut[Array[u8, 1]], start: int, fields: InOut[list[int]], split: u8
@@ -180,7 +182,7 @@ def csv_unclosed(
     `bounds` holds where the file's text starts, where its header may start after `skiprows=`,
     and where the record starts, once the comments that `comment` marks are taken out."""
     first, after, start = bounds
-    data = Array.fromfile(path, u8)
+    data = table_bytes(path)
     if len(comment) > 0:
         csv_drop_comments(data, after, comment.encode()[0], split)
     row = 0

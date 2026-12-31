@@ -141,7 +141,8 @@ What a file would lose without a trace is a `ValueError`, and nothing is written
 | A column's name the header cannot hold: in an IPAC table, anything but 1 to 40 letters, digits and underscores | give it another with `columns=` |
 | No rows, in a file without a header | such a file cannot hold it |
 
-A path that ends in `.gz` is an error too: compressed files are read and not written.
+A path that ends in `.gz` gives a gzipped file, where AstroPy writes a plain one under that name.
+Other compressed names, such as `.bz2`, are an `OSError`.
 
 ## Cost
 

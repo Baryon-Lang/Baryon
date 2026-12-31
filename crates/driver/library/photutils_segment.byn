@@ -15,7 +15,7 @@ full notice is in `THIRD-PARTY-NOTICES.md`.
 from ndimage_measure import ObjectSlice
 from photutils_masks import BoundingBox
 from photutils_outline import Outline, outline
-from photutils_shown import long_text
+from photutils_shown import long_text, summary_text
 
 
 class Segment(Struct):
@@ -84,11 +84,12 @@ class Segment(Struct):
 
     def __str__(self) -> str:
         """What `print` writes, Photutils' text."""
-        return long_text("photutils.segmentation.core.Segment", self._words())
+        return long_text("photutils.segmentation.Segment", self._words())
 
     def __repr__(self) -> str:
         """What a list of them or `f"{x!r}"` writes, Photutils' text."""
-        return f"{self}"
+        words = [("label", f"{self.label}"), ("area", f"{self.area}")]
+        return summary_text("Segment", words)
 
 
 def make_segment(data: Array[int, 2], label: int, box: ObjectSlice) -> Raises[Segment, ValueError]:

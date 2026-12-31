@@ -86,6 +86,7 @@ error: `a` has type `Array[f64, 3]` here, found `Array[f64, 4]`
    |
 12 |     print(Array.diff(g))
    |                      ^ type `Array[f64, 4]`
+   = note: the array has 4 axes, and 3 are needed: `g[0]` is its first part
 
 error: `n` has type `i64` here, found `f64`
   --> main.byn:13:25

@@ -1,0 +1,30 @@
+['the metadata, such as Exif']
+Shadow: Shadow 28.0 (9, 10) ['gegl:dropshadow']
+Two: Two 28.0 (3, 3) ['gegl:invert-gamma', 'gegl:gaussian-blur off', 'gegl:dropshadow']
+written anew, differs by at most 0
+undone: 0 True True
+one step: True Shade
+again: 0 True
+before them: 0
+other filters: True
+none: True 0
+moved to (12, 13) 0
+written anew, differs by at most 1
+undone: 0 True True
+one step: True Shade
+again: 0 True
+before them: 0
+other filters: True
+none: True 0
+moved to (62, 61) 0
+painted over: True 0
+undone: True 1
+written-texts-filtered.xcf
+Shade: Shade 28.0 (9, 10) ['gegl:dropshadow']
+Shade: Shade 28.0 (3, 3) ['gegl:invert-gamma', 'gegl:gaussian-blur off', 'gegl:dropshadow']
+own.xcf
+Shade: Shade 28.0 (9, 10) ['gegl:dropshadow']
+Shade: no text []
+the text has filters: give what they make
+images do not match
+the text has no filters

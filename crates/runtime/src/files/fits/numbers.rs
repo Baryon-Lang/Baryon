@@ -56,6 +56,23 @@ pub(super) fn load(elements: &mut [u8], pixel: Pixel) {
     }
 }
 
+/// Writes into `target` the numbers of `width` bytes in `source` with their bytes the other way
+/// round: from the machine's order to a file's where the machine is little-endian.
+pub(super) fn reversed(source: &[u8], width: usize, target: &mut [u8]) {
+    match width {
+        1 => target.copy_from_slice(source),
+        2 => each(source, target, |bytes| {
+            u16::from_ne_bytes(bytes).swap_bytes().to_ne_bytes()
+        }),
+        4 => each(source, target, |bytes| {
+            u32::from_ne_bytes(bytes).swap_bytes().to_ne_bytes()
+        }),
+        _ => each(source, target, |bytes| {
+            u64::from_ne_bytes(bytes).swap_bytes().to_ne_bytes()
+        }),
+    }
+}
+
 /// Writes into `elements` the numbers of `hdu`'s image in `stored`, as elements of `pixel`, a
 /// float type, with `BSCALE` and `BZERO` applied as `AstroPy` applies them: in the precision of
 /// the result, `number * bscale + bzero`.

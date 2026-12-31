@@ -9,6 +9,7 @@ fails with NumPy's `ValueError`s, word for word.
 """
 
 from arrays_text import Table, read_table, write_comment
+from gzip_named import packed, plain_name
 
 # The elements `argmax` and `argmin` ask one question of at a time: enough that the question is
 # rare, few enough that searching them costs little.
@@ -150,7 +151,8 @@ def savetxt(
     """`Array.savetxt(fname, X)` of a table: one line per row, each number written as
     `numpy.savetxt` writes it with its default format, `%.18e`, separated by `delimiter`.
     """
-    with open(fname, "w") as out:
+    plain = plain_name(fname)
+    with open(plain, "w") as out:
         write_comment(out, header, comments, newline)
         rows, columns = X.shape
         for i in range(rows):
@@ -160,6 +162,7 @@ def savetxt(
                 out.write(f"{X[i, j]:.18e}")
             out.write(newline)
         write_comment(out, footer, comments, newline)
+    packed(plain, fname)
 
 
 def savetxt_vector(
@@ -176,12 +179,14 @@ def savetxt_vector(
 
     For the compiler's own calls: it may change in any release.
     """
-    with open(fname, "w") as out:
+    plain = plain_name(fname)
+    with open(plain, "w") as out:
         write_comment(out, header, comments, newline)
         for i in range(len(X)):
             out.write(f"{X[i]:.18e}")
             out.write(newline)
         write_comment(out, footer, comments, newline)
+    packed(plain, fname)
 
 
 def arange(stop: int) -> Array[int, 1]:

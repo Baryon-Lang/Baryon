@@ -56,6 +56,7 @@ from frame_csv_records import (
     csv_skip_lines,
     csv_unclosed,
 )
+from gzip_bytes import table_bytes
 
 
 def _names(data: Array[u8, 1], header: list[int]) -> Raises[list[str], ValueError]:
@@ -113,7 +114,7 @@ def csv_cells(
     """
     if limit < 0:
         raise ValueError(f"{path}: nrows is {limit}, and it cannot be less than 0")
-    data = Array.fromfile(path, u8)
+    data = table_bytes(path)
     split = sep.encode()[0]
     # A byte-order mark is the three bytes EF BB BF.
     marked = len(data) >= 3 and data[0] == u8(239) and data[1] == u8(187) and data[2] == u8(191)

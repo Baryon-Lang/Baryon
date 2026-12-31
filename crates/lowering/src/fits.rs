@@ -49,47 +49,47 @@ impl<'db> Builder<'db> {
         let int = self.int_type();
         match (name, arguments) {
             ("fits.section", [Some(section), items @ ..]) => {
-                return self.fits_section(place, *section, items, node);
+                self.fits_section(place, *section, items, node);
             }
             ("fits.table", &[Some(path), ext]) => {
-                return self.frame_read_fits(place, path, ext, node);
+                self.frame_read_fits(place, path, ext, node);
             }
             ("fits.write_table", &[Some(path), Some(frame), overwrite]) => {
-                return self.frame_write_fits(place, path, frame, overwrite, node);
+                self.frame_write_fits(place, path, frame, overwrite, node);
             }
             ("fits.getdata", &[Some(path), ext, checksum]) => {
                 self.fits_getdata(place, path, (ext, checksum), node);
-                return;
             }
             ("fits.getdata_header", &[Some(path), ext, checksum]) => {
-                return self.fits_getdata_header(place, path, (ext, checksum), node);
+                self.fits_getdata_header(place, path, (ext, checksum), node);
             }
             ("fits.PrimaryHDU" | "fits.ImageHDU", &[data, header, name_given, version]) => {
                 let primary = name == "fits.PrimaryHDU";
                 let named = (header, name_given, version);
-                return self.fits_image_hdu(place, (data, primary), named, node);
+                self.fits_image_hdu(place, (data, primary), named, node);
             }
             ("fits.BinTableHDU", &[Some(frame), header, name, version]) => {
-                return self.fits_table_hdu(place, frame, (header, name, version), node);
+                self.fits_table_hdu(place, frame, (header, name, version), node);
             }
             ("fits.GroupData", &[Some(images), bitpix, pardata, parnames]) => {
-                return self.fits_group_data(place, images, (bitpix, pardata, parnames), node);
+                self.fits_group_data(place, images, (bitpix, pardata, parnames), node);
             }
             ("fits.append", &[Some(path), Some(data), header, checksum]) => {
-                return self.fits_append(place, path, (data, header), checksum, node);
+                self.fits_append(place, path, (data, header), checksum, node);
             }
             ("fits.update", &[Some(path), Some(data), header, Some(ext), version]) => {
-                return self.fits_update(place, path, (data, header), (ext, version), node);
+                self.fits_update(place, path, (data, header), (ext, version), node);
             }
             ("fits.set_data", &[Some(hdu), Some(data)]) => {
-                return self.fits_set_data(place, hdu, data, node);
+                self.fits_set_data(place, hdu, data, node);
             }
             ("fits.stream", &[Some(hdu), Some(data)]) => {
-                return self.fits_stream(place, hdu, data, node);
+                self.fits_stream(place, hdu, data, node);
             }
-            _ => {}
-        }
-        let given = match (name, arguments) {
+            ("fits.writeto", &[Some(path), Some(data), overwrite, header, checksum]) => {
+                let flags = (overwrite, checksum);
+                self.fits_writeto(place, (path, data), header, flags, node);
+            }
             ("fits.getheader", &[Some(path), ext]) => {
                 let path = self.borrow(path);
                 let ext = ext.map_or_else(
@@ -98,23 +98,62 @@ impl<'db> Builder<'db> {
                 );
                 let ext = Place::from(self.held(int, ext, node));
                 let ty = self.ty(node);
-                return self.fits_getheader(place, (path, ext), ty, node);
+                self.fits_getheader(place, (path, ext), ty, node);
             }
-            ("fits.writeto", &[Some(path), Some(data), overwrite, header, checksum]) => {
-                let path = self.text_argument(path);
-                let data = Argument::Borrow(self.borrow(data));
-                let overwrite = Argument::Owned(self.fits_flag(overwrite));
-                let checksum = Argument::Owned(self.fits_flag(checksum));
-                let mut given = vec![path, data, overwrite, checksum];
-                if let Some(header) = header {
-                    let cards = self.borrow(header).project(Projection::Field(0));
-                    given.push(Argument::Borrow(cards));
-                }
-                given
-            }
-            _ => return self.unsupported(node, "these arguments of a `fits` function"),
+            _ => self.unsupported(node, "these arguments of a `fits` function"),
+        }
+    }
+
+    /// `fits.writeto(path, data, header, overwrite, checksum=checksum)` of an image, the call
+    /// `node`, whose result `None` goes into `place`. `<std>/gzip_named.byn` first says where the
+    /// runtime writes the plain file: at `path`, or beside it when that name ends in `.gz`; and
+    /// then makes the gzip file of it (roadmap 4.2.19.48). Each call goes to the error edge of
+    /// `node`.
+    fn fits_writeto(
+        &mut self,
+        place: Place,
+        (path, data): (NodeId, NodeId),
+        header: Option<NodeId>,
+        (overwrite, checksum): (Option<NodeId>, Option<NodeId>),
+        node: NodeId,
+    ) {
+        let (Some(naming), Some(packing)) = (
+            self.library_item("gzip_named", "image_name"),
+            self.library_item("gzip_named", "packed"),
+        ) else {
+            return self.unsupported(node, "`fits.writeto` without the standard library");
         };
-        self.raising_call(Builtin::ArrayFile(ArrayFile::FitsWrite), given, place, node);
+        let path = self.borrow(path);
+        let data = self.borrow(data);
+        let overwrite = self.fits_flag(overwrite);
+        let overwrite = Place::from(self.held(self.boolean_type(), overwrite, node));
+        let checksum = self.fits_flag(checksum);
+        let cards = header.map(|header| self.borrow(header).project(Projection::Field(0)));
+        let callee = |item| Callee::Function {
+            item,
+            type_arguments: Vec::new(),
+        };
+        let plain = self.temporary(Type::new(self.db, TypeKind::Str), node);
+        self.drop_later(plain);
+        let plain = Place::from(plain);
+        let named = vec![
+            Argument::Borrow(path.clone()),
+            Argument::Borrow(overwrite.clone()),
+        ];
+        self.raising_callee(callee(naming), named, plain.clone(), node);
+        let mut given = vec![
+            Argument::Borrow(plain.clone()),
+            Argument::Borrow(data),
+            Argument::Owned(Operand::Copy(overwrite)),
+            Argument::Owned(checksum),
+        ];
+        given.extend(cards.map(Argument::Borrow));
+        let nothing = Type::new(self.db, TypeKind::None);
+        let written = Place::from(self.temporary(nothing, node));
+        let write = Builtin::ArrayFile(ArrayFile::FitsWrite);
+        self.raising_call(write, given, written, node);
+        let both = vec![Argument::Borrow(plain), Argument::Borrow(path)];
+        self.raising_callee(callee(packing), both, place, node);
     }
 
     /// `fits.getheader(path, ext)` into `place`, of the type `ty`: the runtime reads the cards, and

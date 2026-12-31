@@ -15,6 +15,7 @@ from images.editing import Editor
 from images.paths import Curve, Node, Path
 from images.selections import Selection
 from selecting import Selecting
+from staying import put_back
 
 # How near the mouse has to be to a point to take it, and half the side of the box that shows one,
 # in units of the desktop.
@@ -337,11 +338,12 @@ def _along_edges(
 
 def _painted(
     editor: InOut[Editor], path: Path, tips: InOut[Brushes], ink: str
-) -> Raises[tuple[int, int, int, int], ValueError]:
+) -> Raises[tuple[int, int, int, int], RuntimeError | ValueError]:
     """Paints along `path` with the brush, as one stroke, and gives the part that changed."""
     left, top = editor.size
     right, bottom = 0, 0
     editor.settle()
+    editor.lift_filters()
     editor.begin()
     tips.begin_alone()
     for curve in path.curves:
@@ -355,7 +357,10 @@ def _painted(
                     right, bottom = max(right, box[2]), max(bottom, box[3])
                 last = place
     editor.name_step("Stroke")
+    whole = put_back(editor)
     editor.settle()
+    if whole[0] < whole[2]:
+        return whole
     return (left, top, right, bottom) if left < right else (0, 0, 0, 0)
 
 

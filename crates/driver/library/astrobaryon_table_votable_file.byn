@@ -18,7 +18,6 @@ The rows of text are read straight from the file's bytes, with the scanner of
 memory, twice for a compressed file or one with rows in base64.
 """
 
-import gzip
 from base64 import b64decode
 
 from astrobaryon_table_columns import TableColumns
@@ -28,6 +27,7 @@ from astrobaryon_table_votable_choice import VotableChoice, table_not_found, tab
 from astrobaryon_table_votable_objects import VotableSystem
 from astrobaryon_table_votable_stream import stream_bytes
 from astrobaryon_units_votable import is_unit, votable_unit_read
+from gzip_bytes import table_bytes
 from xml_reader import DONE, END, START, XmlEvent, XmlReader, xml_reader
 from xml_scan import WHOLE, is_space, scan_markup, scan_section, scan_text, scan_reference
 from yaml_nodes import MAPPING, YamlNode, scalar
@@ -200,18 +200,6 @@ def _add_system(file: InOut[VotableFile], element: str, event: XmlEvent) -> None
 def _next(file: InOut[VotableFile]) -> Raises[XmlEvent, ValueError]:
     """The next part of the document. The reader has every byte, so it never asks for more."""
     return file.reader.read()
-
-
-def table_bytes(path: str) -> Raises[Array[u8, 1], OSError]:
-    """The bytes of the file `path`, decompressed when they are gzip's."""
-    data = Array.fromfile(path, u8)
-    if len(data) > 1 and int(data[0]) == 31 and int(data[1]) == 139:
-        try:
-            return gzip.decompress(data)
-        except OSError as error:
-            # It says what is wrong with the bytes, and not whose they are.
-            raise OSError(error.kind, error.errno, error.strerror, path.copy())
-    return data
 
 
 def votable_open(

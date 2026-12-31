@@ -405,10 +405,12 @@ def main() -> Raises[None, OSError | ValueError]:
     except ValueError as error:
         print(error.message)
     try:
-        Table.write(DataFrame([Text("a")]), "u.txt.gz", format=mrt)
+        Table.write(DataFrame([Text("a")]), "u.txt.bz2", format=mrt)
+    except OSError as error:
+        print(error.strerror)
     except ValueError as error:
         print(error.message)
-    print(Path("u.txt").exists(), Path("u.txt.gz").exists())
+    print(Path("u.txt").exists(), Path("u.txt.bz2").exists())
 "#;
 
 /// What [`REFUSED`] prints.
@@ -442,7 +444,7 @@ y.txt: row 1 would be the start of another description in this format, and be lo
 y.txt: the column 'x' has a text with the character 10, which a line of a table of text cannot hold
 u.txt: the column 'x': the format cannot write the unit 'm(1/2)', with a power not whole
 u.txt: the column 'x' holds times, which `Table` reads and writes in ECSV, FITS and VOTable files, not in ascii.mrt files
-u.txt.gz: `Table` reads compressed tables of text and does not write them
+a .bz2 file is not written; end the name in .gz, or leave .bz2 out
 False False
 "#;
 

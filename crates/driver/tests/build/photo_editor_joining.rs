@@ -1,10 +1,12 @@
 //! Two pictures in one, in the example photo editor (`docs/examples/photo_editor`, roadmap
 //! 4.8.198): a file opened as a layer, and what is pasted into its mask or taken from its
-//! brightness.
+//! brightness. And the many pictures of one file (roadmap 4.8.221), and what of a file is not
+//! kept (roadmap 4.8.226).
 
 use super::gui::{BACKGROUND, wait_for};
 use super::photo_editor::EDITOR;
 use super::window::{Screen, build_files};
+use super::{baryon_build, package, stderr};
 use std::io;
 use std::process::Command;
 
@@ -79,5 +81,102 @@ fn the_example_photo_editor_joins_two_pictures() -> io::Result<()> {
     }
     running.kill()?;
     running.wait()?;
+    Ok(())
+}
+
+/// A file of Photoshop that says something the editor does not keep.
+const DISSOLVED: &[u8] = include_bytes!("../fixtures/photoshop/blendmodes.psd");
+
+/// Not kept, the last row of the File menu, shows a list of what the file held in place of the
+/// picture, and Escape goes back.
+#[test]
+fn the_example_photo_editor_lists_what_is_not_kept() -> io::Result<()> {
+    let (directory, program) = build_files("gui-photo-not-kept", EDITOR)?;
+    let Some(screen) = Screen::start(&directory)? else {
+        return Ok(());
+    };
+    std::fs::write(directory.join("blendmodes.psd"), DISSOLVED)?;
+    let mut running = Command::new(program)
+        .arg("blendmodes.psd")
+        .current_dir(&*directory)
+        .env("DISPLAY", &screen.name)
+        .spawn()?;
+    screen.act("search --sync --onlyvisible --name Baryon windowfocus --sync")?;
+    wait_for(&screen, [(2, 2)], [BACKGROUND])?;
+    // The menu can be on the screen before the picture is.
+    let place = [(420, 300)];
+    let picture = [[102; 3]];
+    assert_eq!(wait_for(&screen, place, picture)?, picture);
+    // The first row, once it is chosen, is blue before its words.
+    screen.act("mousemove 33 22 click 1 key End key Return")?;
+    let list = wait_for(&screen, place, [[255; 3]])?;
+    screen.act("mousemove 600 58 click 1")?;
+    let blue = [[38, 102, 204]];
+    let row = wait_for(&screen, [(12, 58)], blue)?;
+    screen.act("key Escape")?;
+    let back = wait_for(&screen, place, picture)?;
+    running.kill()?;
+    running.wait()?;
+    assert_eq!((list, row, back), ([[255; 3]], blue, picture));
+    Ok(())
+}
+
+/// Every picture of an animation is on a layer of its own, one that breaks off says that only its
+/// first picture opens, and a file of one picture opens as before. The name of an animation is not
+/// proposed for saving, which would write one picture over it.
+#[test]
+fn the_example_photo_editor_opens_an_animation() -> io::Result<()> {
+    let main = r#"
+from images import Image
+from pictures import Pictures, opened, said_of
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    frames = [Image.new("RGB", (40, 30), color) for color in ["red", "lime", "blue"]]
+    Image.save_all("moving.gif", frames)
+    frames[1].save("still.gif")
+    whole = Array.fromfile("moving.gif", u8)
+    whole[0 : len(whole) - 20].copy().tofile("broken.gif")
+    for name in ["moving.gif", "still.gif", "broken.gif"]:
+        editor = opened(name)
+        print(name, [layer.name.copy() for layer in editor.layers], editor.flat[5, 5, :])
+        print(f"  {said_of(editor)}")
+    print(Pictures.first("moving.gif").name_to_save())
+    for name in ["blendmodes.psd", "adjustment_clipping.psd"]:
+        editor = opened(name)
+        print(said_of(editor), editor.is_simplified, len(editor.left_out), editor.left_out[0])
+"#;
+    let files: Vec<_> = std::iter::once(("main.byn", main))
+        .chain(
+            EDITOR
+                .iter()
+                .copied()
+                .filter(|(name, _)| ["pictures.byn", "squares.byn"].contains(name)),
+        )
+        .collect();
+    let directory = package("photo-animation", &files)?;
+    std::fs::write(directory.join("blendmodes.psd"), DISSOLVED)?;
+    let clipped = include_bytes!("../fixtures/photoshop/adjustment_clipping.psd");
+    std::fs::write(directory.join("adjustment_clipping.psd"), clipped)?;
+    let (built, program) = baryon_build(&directory)?;
+    assert!(built.status.success(), "{}", stderr(&built));
+    let output = Command::new(program).current_dir(&*directory).output()?;
+    assert_eq!(String::from_utf8_lossy(&output.stderr), "");
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "\
+moving.gif ['Picture 1', 'Picture 2', 'Picture 3'] [  0   0 255]
+  3 pictures, a layer each.
+still.gif ['Picture', 'Paint 1'] [  0 255   0]
+  
+broken.gif ['Picture 1', 'Paint 1'] [255   0   0]
+  Only its first picture opens.
+picture.png
+Some looks different: see File. True 1 the blend mode Dissolve, read as Normal, which changes how it \
+         looks, of layer \"dissolve\"
+Some is not kept: see File. True 2 the fill, which is kept as pixels, of layer \"Gradient \
+         Fill 1\"
+"
+    );
     Ok(())
 }

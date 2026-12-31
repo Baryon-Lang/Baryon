@@ -234,12 +234,13 @@ def main() -> Raises[None, OSError | ValueError]:
 - **Two columns whose names would make one `ID`**, such as `B V` and `B_V`, get different ones: the
   second is `B_V_2`, since the format allows an `ID` only once in a file.
 
-Each of these is a `ValueError`, and nothing is written:
+Each of these is a `ValueError` but the last, and nothing is written:
 
 - Times or positions the format has [no place for](#times-and-positions).
 - A column of `i8`, `u16`, `u32` or `u64`, which the format does not have. Convert it to a wider type.
 - A text with a character XML does not allow, such as the one numbered 0.
-- A path that ends in `.gz`.
+- A path that ends in `.bz2`, `.xz` or another compressed name, an `OSError`. One that ends in `.gz`
+  gives a gzipped file, as in AstroPy.
 
 ## Cost
 

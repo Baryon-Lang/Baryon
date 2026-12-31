@@ -58,10 +58,11 @@ reads HDU 1, as AstroPy does.
   Baryon code of the standard library, before the pixels are converted as a plain image's are.
   Tiles are decoded on every core, and a gzipped tile is unpacked no further than 8 bytes for each
   of its pixels: one that holds more raises `OSError`. A 2048 by 2048 image of `f32`s, dithered and
-  `RICE_1`-coded, reads in 0.06 s on four cores and 0.09 s on one, where AstroPy takes 0.07 s; one
-  of `i16`s coded `GZIP_2` in 0.10 s and 0.17 s, AstroPy's 0.15 s. A 4096 by 4096 one of
-  `i16`s coded `HCOMPRESS_1` reads in 0.13 s on four cores, AstroPy's 0.50 s; stored as one tile,
-  which one core decodes, in 0.62 s, AstroPy's 0.87 s.
+  `RICE_1`-coded, reads in 0.06 s on four cores and 0.09 s on one, where AstroPy takes 0.07 s; a
+  survey's image of 39 million `i16`s, scaled and `RICE_1`-coded, in 0.38 s on one core, AstroPy's
+  0.55 s; one of 2048 by 2048 `i16`s coded `GZIP_2` in 0.10 s and 0.17 s, AstroPy's 0.15 s.
+  A 4096 by 4096 one of `i16`s coded `HCOMPRESS_1` reads in 0.13 s on four cores, AstroPy's 0.50 s;
+  stored as one tile, which one core decodes, in 0.62 s, AstroPy's 0.87 s.
 - **`SMOOTH = 1` is not read yet.** A header may ask the reader to smooth an `HCOMPRESS_1` image
   that lost detail, to hide its blocks. The rule for it is not in the convention, so such a tile
   raises `OSError`. A tile that lost nothing reads whatever its header says, as in AstroPy.
