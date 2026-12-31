@@ -531,8 +531,10 @@ It prints:
   evenly spaced as a cutout's do, are read straight into the array on every core; other parts, such
   as every tenth pixel of a row, go through a buffer of up to 4 MB on one core. Of an 8,000 by 8,000
   image of `f32`s in the system's file cache, a 100 by 100 cutout takes 0.2 ms and 2,000 whole rows
-  12 ms on 4 cores, where `hdu.data` reads 256 MB. A tile-compressed image is
-  decoded whole first; AstroPy decodes only the tiles it needs.
+  12 ms on 4 cores, where `hdu.data` reads 256 MB. Of a tile-compressed image, only the tiles are
+  read and decoded that the smallest box around the pixels touches: a 2,000 by 2,000 cutout of one
+  of 20,000 by 20,000 `f32`s takes 0.13 s and 54 MB, AstroPy 0.9 s and 250 MB. A damaged tile
+  outside the box is not noticed, as in AstroPy.
 - **`section.shape`** is a `list[int]`, where AstroPy gives a tuple. `fits.Section` names the type.
 - **Every kind of HDU has a section.** One without an image raises `OSError` when read, where
   AstroPy's has no `section`; one the program made can be read too, where AstroPy 8.0.3 raises

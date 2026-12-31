@@ -13,8 +13,8 @@ from fits_ascii import ascii_held, ascii_start, binary_cards, is_ascii, starts_a
 from fits_gzip import alone
 from fits_make import bitpix_of, image_header, stored, table_header, zero_of
 from fits_open import HDU, hdu_made
-from fits_tiles import tiles
 from fits_tiles_header import data_bytes, header_in, text, value
+from fits_tiles_read import tiles
 from frame_fits import fits_table_cards, fits_table_columns
 from frame_fits_columns import FitsRead, fits_table_held, fits_table_read
 from frame_fits_write import fits_card

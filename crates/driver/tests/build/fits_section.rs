@@ -211,6 +211,90 @@ fn large_sections_are_read_on_every_core() -> io::Result<()> {
     Ok(())
 }
 
+/// Parts of compressed images, picked at random but the same on every run, of tiles of several
+/// shapes: beside the whole image, also where the tiles touched lie megabytes apart in the file, and
+/// with a tile damaged that no part touches.
+const TILED: &str = r#"
+import fits
+import random
+
+
+def pick(rng: InOut[random.Random], size: int) -> tuple[int, int, int]:
+    first = rng.randint(0, size - 1)
+    if rng.random() < 0.3:
+        return (first, first + 1, 1)
+    return (first, rng.randint(first, size), rng.randint(1, 3))
+
+
+def right(name: str, cube: Array[i16, 3]) -> Raises[int, OSError | IndexError]:
+    rng = random.Random(7)
+    good = 0
+    with fits.open(name) as hdul:
+        section = hdul[1].section
+        for _ in range(12):
+            a, b, s = pick(rng, cube.shape[0])
+            c, d, t = pick(rng, cube.shape[1])
+            e, f, u = pick(rng, cube.shape[2])
+            box: Array[i16, 3] = section[a:b:s, c:d:t, e:f:u]
+            wanted = cube[a:b:s, c:d:t, e:f:u].copy()
+            good += 1 if box.shape == wanted.shape and (box == wanted).all() else 0
+            line: Array[i16, 1] = section[a:b:s, c, e]
+            good += 1 if (line == cube[a:b:s, c, e]).all() else 0
+            back: Array[i16, 2] = section[a, ::-t, e:f:u]
+            good += 1 if (back == cube[a, ::-t, e:f:u]).all() else 0
+    return good
+
+
+def main() -> Raises[None, OSError | IndexError | ValueError]:
+    cube = (Array.arange(1890) * 37 % 1009).astype(i16).reshape((7, 15, 18)).copy()
+    for tiles in [(1, 1, 18), (3, 8, 8), (7, 4, 5), (2, 15, 1), (7, 15, 18)]:
+        fits.CompImageHDU(cube, tile_shape=tiles).writeto("tiled.fits", overwrite=True)
+        print(right("tiled.fits", cube))
+    for thin in [cube[:1, :, :].copy(), cube[:, :1, :].copy(), cube[:, :, :1].copy()]:
+        tiles = (min(3, thin.shape[0]), min(5, thin.shape[1]), min(7, thin.shape[2]))
+        fits.CompImageHDU(thin, tile_shape=tiles).writeto("tiled.fits", overwrite=True)
+        print(right("tiled.fits", thin))
+
+    large = (Array.arange(6000000) % 32003).astype(i16).reshape((2000, 3000)).copy()
+    hdu = fits.CompImageHDU(large, compression_type="NOCOMPRESS", tile_shape=(200, 250))
+    hdu.writeto("large.fits")
+    with fits.open("large.fits") as hdul:
+        part: Array[i16, 2] = hdul[1].section[150:1850, 700:760]
+        print((part == large[150:1850, 700:760]).all())
+
+    fits.CompImageHDU(cube).writeto("tiled.fits", overwrite=True)
+    raw = Array.fromfile("tiled.fits", u8)
+    # The descriptor of the first tile: it points past the heap.
+    start = 0
+    while raw[start : start + 8].tobytes().decode() != "XTENSION":
+        start += 2880
+    while raw[start : start + 8].tobytes().decode() != "END     ":
+        start += 80
+    raw[start // 2880 * 2880 + 2880 + 4] = 127
+    raw.tofile("tiled.fits")
+    with fits.open("tiled.fits") as hdul:
+        plane: Array[i16, 2] = hdul[1].section[1]
+        print((plane == cube[1, :, :]).all())
+        try:
+            corner: Array[i16, 1] = hdul[1].section[0, 0]
+            print(corner)
+        except OSError as error:
+            print(error.strerror)
+"#;
+
+/// A part of a compressed image is what the whole image holds there, and only the tiles that it
+/// touches are read.
+#[test]
+fn sections_of_compressed_images_read_the_tiles_they_touch() -> io::Result<()> {
+    let (shown, _) = run("fits-section-tiled", TILED, &[], &[])?;
+    let wanted = format!(
+        "{}True\nTrue\ntiled.fits: the descriptor of tile 1 points past the heap\n",
+        "36\n".repeat(8)
+    );
+    assert_eq!(shown, wanted);
+    Ok(())
+}
+
 /// `fits.getdata(path, header=True)` gives an image and the header of the HDU it is in, chosen as
 /// `AstroPy` chooses it, of a plain, a second and a compressed HDU, and raises `getdata`'s errors.
 /// Taken apart, kept whole, returned and thrown away, nothing leaks.

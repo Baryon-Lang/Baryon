@@ -1559,8 +1559,9 @@ so it is not claimed to be fully independent.
 
 | File | Holds |
 | --- | --- |
-| [`crates/driver/library/fits_tiles.byn`](crates/driver/library/fits_tiles.byn) | The tiles decoded and put together into the image, the fallbacks and missing pixels |
+| [`crates/driver/library/fits_tiles.byn`](crates/driver/library/fits_tiles.byn) | A tile decoded, the fallbacks and missing pixels |
 | [`crates/driver/library/fits_tiles_header.byn`](crates/driver/library/fits_tiles_header.byn) | The `Z` keywords and the codec's settings, with AstroPy's defaults |
+| [`crates/driver/library/fits_tiles_read.byn`](crates/driver/library/fits_tiles_read.byn) | The tiles of an image or of a part of it read and put together |
 | [`crates/driver/library/fits_tiles_write.byn`](crates/driver/library/fits_tiles_write.byn) | The tiles cut, compressed and written with AstroPy's header |
 | [`crates/driver/library/fits_compimage.byn`](crates/driver/library/fits_compimage.byn) | `CompImageHDU`, its defaults and its type conversions |
 

@@ -1,0 +1,346 @@
+"""Tile-compressed FITS images, whole or in part, from their file (roadmap 4.2.5.24).
+
+`<std>/fits_tiles.byn` decodes one tile. This finds the tiles that a part of the image touches,
+reads their bytes, decodes them on every core and puts what they hold of the part together: `tiles`
+for a whole image, `tile_rows` for some of its rows, and `tile_box` for `hdu.section`, which needs
+memory for the part and not for the image.
+
+`fits.getdata(path, ext)` of an image calls `tiles(path, ext)` (through `<std>/fits.byn`'s
+`_tiles`) before the runtime reads the image. It gives the pixels as the numbers of the image's
+`ZBITPIX` type in the machine's byte order, `ZNAXIS1` fastest, and the runtime converts them into
+the program's array as it converts a plain image. For an HDU that is no compressed image it gives no
+bytes, and the runtime reads the file itself.
+
+Cost: a whole image's table and heap are read in one piece, each tile is decoded once, on every
+core, and its pixels are copied into the image a row at a time. A program cannot import this file.
+"""
+
+import os
+from fits_gzip import gzip_image, gzipped
+from fits_quantize import random_values
+from fits_tiles import Heap, Rows, reach, tile_pixels
+from fits_tiles_header import Column, Tiled, damaged, packed_twice, tiled_header
+
+# Bytes of the heap that nobody asked for and that are read all the same, in one go with the others,
+# rather than opening the file once more for each layer of tiles.
+SPARE: Final = 4194304
+
+
+class Box(Struct):
+    """A part of an image, decoded: `lengths` places from `starts` on along each axis, `ZNAXIS1`
+    first. Along one axis it may start before the part asked for and end after it, at the edges of
+    the tiles there."""
+
+    pixels: Array[u8, 1]  # the numbers of its `ZBITPIX` type in this machine's byte order
+    starts: list[int]
+    lengths: list[int]
+
+
+class _Piece(Struct):
+    """A tile and what the box takes of it, along each axis."""
+
+    shape: list[int]  # how long the tile is
+    skipped: list[int]  # how much of it comes before the box
+    taken: list[int]  # how much of it the box takes
+    strides: list[int]  # from one place of the layer to the next, in pixels
+
+
+class _Plan(Struct):
+    """The tiles that a part of an image touches, and how they are shared between the cores: in
+    layers, each the tiles at one place along the axis `across`."""
+
+    starts: list[int]  # the box's first place along each axis, `ZNAXIS1` first
+    lengths: list[int]  # the box's places along each axis
+    first: list[int]  # the first tile touched along each axis
+    touched: list[int]  # how many tiles are touched along each axis
+    strides: list[int]  # from a tile to the next along each axis, in rows of the table
+    across: int  # the axis that parts the layers: the box has one place along those after it
+    beside: int  # how many tiles a layer touches
+    width: int  # the bytes of a pixel
+
+
+def tiles(path: str, ext: int) -> Raises[Array[u8, 1], OSError]:
+    """The image of the HDU `ext` of the FITS file `path`, decoded, when that HDU is a
+    tile-compressed image: the numbers of its `ZBITPIX` type in this machine's byte order,
+    `ZNAXIS1` fastest. No bytes for any other HDU. An `ext` below 0 counts from the end.
+
+    Raises `OSError` with the kind `INVALID_DATA` when the table, a descriptor or a tile's
+    bytes are damaged, and as the operating system does when the file cannot be read.
+
+    For an HDU of a gzipped file it gives a FITS file of that HDU, unzipped, which the runtime reads
+    in the file's place; `path` is empty for an HDU that is in memory.
+    """
+    if path == "":
+        raise packed_twice()
+    tiled, is_tiled = tiled_header(path, ext)
+    if not is_tiled:
+        # Data that starts at 0 is that of no HDU, so a plain FITS file is not looked into again.
+        if tiled.start == 0 and gzipped(path):
+            return gzip_image(path, ext)
+        return Array.fill((0,), u8(0))
+    if len(tile_counts(tiled, path)) == 0:
+        return Array.fill((0,), u8(0))
+    rows = Array.fromfile(path, u8, count=tiled.rows * tiled.width, offset=tiled.start)
+    size = tiled.size - tiled.heap
+    heap = Array.fromfile(path, u8, count=size, offset=tiled.start + tiled.heap)
+    if len(rows) < tiled.rows * tiled.width or len(heap) < size:
+        raise damaged(path, "the file ends inside the compressed image's table")
+    plan = _plan(tiled, [0 for _ in tiled.axes], tiled.axes)
+    image = _layers(tiled, plan, Rows(rows, 0), Heap(heap, 0), False, path).reshape(-1)
+    whole = plan.width
+    for length in tiled.axes:
+        whole *= length
+    if len(image) == whole:
+        return image
+    # The last tiles go past the image's end.
+    return image[:whole].copy()
+
+
+def tile_rows(
+    tiled: Tiled, path: str, top: int, count: int
+) -> Raises[Array[u8, 1], OSError]:
+    """The `count` rows, above 0, from row `top` on of the image `tiled` of two axes, as `tiles`
+    gives the whole image. It reads and decodes only the tiles that hold them, so rows of the tiles
+    already read are decoded again. An image of no pixels gives no bytes."""
+    if len(tile_counts(tiled, path)) == 0:
+        return Array.fill((0,), u8(0))
+    box = tile_box(tiled, path, [0, top], [tiled.axes[0], count])
+    # One row alone goes on to the end of its last tile; more rows start and end where tiles do.
+    line = tiled.axes[0] * (abs(tiled.bitpix) // 8)
+    first = (top - box.starts[1]) * line
+    if len(box.pixels) == count * line:
+        return box.pixels
+    return box.pixels[first : first + count * line].copy()
+
+
+def tile_box(
+    tiled: Tiled, path: str, starts: list[int], lengths: list[int]
+) -> Raises[Box, OSError]:
+    """The part of the image `tiled` that has `lengths` places, 1 or more, from `starts` on along
+    each axis, `ZNAXIS1` first; both lie within the image, whose table `tile_counts` has found.
+
+    Cost: it reads the rows of the table from the first tile touched to the last, and what those
+    touched hold, and decodes no other tile. The memory is that of the part, and of a layer of tiles
+    more at most at either end."""
+    plan = _plan(tiled, starts, lengths)
+    low = 0
+    high = 0
+    for axis in range(len(starts)):
+        low += plan.first[axis] * plan.strides[axis]
+        high += (plan.first[axis] + plan.touched[axis] - 1) * plan.strides[axis]
+    size = (high + 1 - low) * tiled.width
+    rows = Rows(
+        Array.fromfile(path, u8, count=size, offset=tiled.start + low * tiled.width), low
+    )
+    if len(rows.data) < size:
+        raise damaged(path, "the file ends inside the compressed image's table")
+    layers = plan.touched[plan.across]
+    first, last, held = _span(tiled, plan, rows, 0, layers * plan.beside, path)
+    # Tiles close together in the file are read at once; others a layer at a time.
+    apart = last - first > 2 * held + SPARE
+    heap = Heap(Array.zeros(0, u8), 0) if apart else _heap(tiled, first, last, path)
+    pixels = _layers(tiled, plan, rows, heap, apart, path).reshape(-1)
+    return Box(pixels, plan.starts.copy(), plan.lengths.copy())
+
+
+def tile_counts(tiled: Tiled, path: str) -> Raises[list[int], OSError]:
+    """How many tiles there are along each axis, `ZNAXIS1` first, or none for an image with no
+    pixels, once the table is found in the file and large enough for them."""
+    rank = len(tiled.axes)
+    empty = rank == 0
+    for length in tiled.axes:
+        empty = empty or length == 0
+    counts: list[int] = []
+    if empty:
+        return counts
+    if os.path.getsize(path) - tiled.start < tiled.size:
+        raise damaged(path, "the file ends inside the compressed image's table")
+    # No codec read here packs more than 2,048 pixels into a byte (`PLIO_1`'s 12-bit runs, 4,095
+    # to a 2-byte word, the most), so an image larger than that is damaged; it is refused before
+    # its memory is asked for (roadmap 1.9.1215, Neon's issue #1734).
+    # A tile of `HCOMPRESS_1` whose pixels are all the same takes 25 bytes whatever its size, so
+    # there any 8192 by 8192 pixels may be in the file, and more at 16,384 to a byte: AstroPy's
+    # tiles of 16 rows stay below that in a blank image up to 34,000 pixels wide.
+    most = 2048 * tiled.size
+    if tiled.codec == "HCOMPRESS_1":
+        most = max(16384 * tiled.size, 67108864)
+    pixels = 1
+    for axis in range(rank):
+        if pixels > most // tiled.axes[axis]:
+            raise damaged(path, f"the compressed image is larger than its {tiled.size} bytes hold")
+        pixels *= tiled.axes[axis]
+        counts.append((tiled.axes[axis] - 1) // tiled.tiles[axis] + 1)
+    tile_count = 1
+    for count in counts:
+        tile_count *= count
+    if tiled.rows != tile_count:
+        raise damaged(path, f"the compressed image has {tiled.rows} tiles, not {tile_count}")
+    return counts
+
+
+def _plan(tiled: Tiled, starts: list[int], lengths: list[int]) -> _Plan:
+    """How the part of `lengths` places from `starts` on is read. A layer is written by one core
+    and has to be one run of the box, so along `across` the box takes whole tiles."""
+    across = len(starts) - 1
+    while across > 0 and lengths[across] == 1:
+        across -= 1
+    first: list[int] = []
+    touched: list[int] = []
+    strides: list[int] = []
+    stride = 1
+    beside = 1
+    for axis in range(len(starts)):
+        tile = tiled.tiles[axis]
+        first.append(starts[axis] // tile)
+        touched.append((starts[axis] + lengths[axis] - 1) // tile + 1 - first[axis])
+        strides.append(stride)
+        stride *= (tiled.axes[axis] - 1) // tile + 1
+        if axis != across:
+            beside *= touched[axis]
+    begins = starts.copy()
+    places = lengths.copy()
+    # A tile may be longer than the image.
+    tall = min(tiled.tiles[across], tiled.axes[across])
+    begins[across] = first[across] * tall
+    places[across] = touched[across] * tall
+    width = abs(tiled.bitpix) // 8
+    return _Plan(begins, places, first, touched, strides, across, beside, width)
+
+
+def _row(plan: _Plan, tile: int) -> int:
+    """The row of the whole table that holds the touched tile of the number `tile`: the layers are
+    one after another, and in a layer `ZNAXIS1` is fastest."""
+    row = 0
+    rest = tile % plan.beside
+    for axis in range(len(plan.touched)):
+        place = tile // plan.beside
+        if axis != plan.across:
+            place = rest % plan.touched[axis]
+            rest //= plan.touched[axis]
+        row += (plan.first[axis] + place) * plan.strides[axis]
+    return row
+
+
+def _span(
+    tiled: Tiled, plan: _Plan, part: Rows, start: int, stop: int, path: str
+) -> Raises[tuple[int, int, int], OSError]:
+    """The first byte of the heap that the touched tiles from `start` up to `stop` point to, the one
+    past the last, and how many bytes they point to."""
+    span = (tiled.size, 0, 0)
+    for tile in range(start, stop):
+        row = _row(plan, tile) - part.first
+        span = _wider(span, tiled, part, row, tiled.compressed, path)
+        span = _wider(span, tiled, part, row, tiled.gzipped, path)
+        span = _wider(span, tiled, part, row, tiled.plain, path)
+    return (min(span[0], span[1]), span[1], span[2])
+
+
+def _wider(
+    span: tuple[int, int, int], tiled: Tiled, part: Rows, row: int, column: Column, path: str
+) -> Raises[tuple[int, int, int], OSError]:
+    """`span` with what the descriptor in `column` of the row `row` of `part` points to."""
+    if column.offset < 0:
+        return span
+    offset, length = reach(tiled, part, row, column, path)
+    if length == 0:
+        return span
+    return (min(span[0], offset), max(span[1], offset + length), span[2] + length)
+
+
+def _heap(tiled: Tiled, low: int, high: int, path: str) -> Raises[Heap, OSError]:
+    """The bytes of the heap from `low` up to `high`."""
+    data = Array.fromfile(path, u8, count=high - low, offset=tiled.start + tiled.heap + low)
+    if len(data) < high - low:
+        raise damaged(path, "the file ends inside the compressed image's table")
+    return Heap(data, low)
+
+
+def _layers(
+    tiled: Tiled, plan: _Plan, part: Rows, heap: Heap, apart: bool, path: str
+) -> Raises[Array[u8, 2], OSError]:
+    """The pixels of the box, a row for each layer. Every core takes layers, whose coded bytes are
+    in `heap`, or in the file when `apart`."""
+    layers = plan.touched[plan.across]
+    size = plan.width
+    for length in plan.lengths:
+        size *= length
+    image: Array[u8, 2] = Array.zeros((layers, size // layers), u8)
+    randoms = random_values() if tiled.scales.offset >= 0 and tiled.dither > 0 else Array.zeros(0)
+    again: Array[bool, 1] = Array.fill(layers, False)
+    for layer in prange(layers):
+        try:
+            _layer(tiled, plan, part, heap, apart, layer, randoms, path, image[layer, :])
+        except OSError:
+            again[layer] = True
+    # A parallel loop cannot raise, so the first layer that failed is decoded once more, for its
+    # error.
+    for layer in range(layers):
+        if again[layer]:
+            _layer(tiled, plan, part, heap, apart, layer, randoms, path, image[layer, :])
+    return image
+
+
+def _layer(
+    tiled: Tiled, plan: _Plan, part: Rows, heap: Heap, apart: bool, layer: int,
+    randoms: Array[f64, 1], path: str, image: InOut[Array[u8, 1]],
+) -> Raises[None, OSError]:
+    """Puts in `image` the pixels of the box that the layer `layer` holds."""
+    start = layer * plan.beside
+    nothing = [0 for _ in plan.lengths]
+    piece = _Piece(nothing.copy(), nothing.copy(), nothing.copy(), nothing)
+    if apart:
+        low, high, _ = _span(tiled, plan, part, start, start + plan.beside, path)
+        own = _heap(tiled, low, high, path)
+        for tile in range(start, start + plan.beside):
+            _put(tiled, plan, part, own, tile, randoms, path, piece, image)
+        return
+    for tile in range(start, start + plan.beside):
+        _put(tiled, plan, part, heap, tile, randoms, path, piece, image)
+
+
+def _put(
+    tiled: Tiled, plan: _Plan, part: Rows, heap: Heap, tile: int, randoms: Array[f64, 1],
+    path: str, piece: InOut[_Piece], image: InOut[Array[u8, 1]],
+) -> Raises[None, OSError]:
+    """Decodes the touched tile of the number `tile` and puts what the box takes of it in `image`,
+    its layer. `piece` is room for the lists, made once for a layer."""
+    row = _row(plan, tile) - part.first
+    rest = part.first + row
+    at = 0  # where the first pixel taken goes
+    lines = 1
+    stride = 1
+    for axis in range(len(plan.starts)):
+        tall = tiled.tiles[axis]
+        tiles = (tiled.axes[axis] - 1) // tall + 1
+        corner = rest % tiles * tall
+        rest //= tiles
+        length = min(tall, tiled.axes[axis] - corner)
+        # Along `across` the layer starts where its tiles do, and holds all of them.
+        low = corner
+        taken = length
+        if axis != plan.across:
+            low = max(corner, plan.starts[axis])
+            taken = min(corner + length, plan.starts[axis] + plan.lengths[axis]) - low
+            at += (low - plan.starts[axis]) * stride
+        piece.shape[axis] = length
+        piece.skipped[axis] = low - corner
+        piece.taken[axis] = taken
+        piece.strides[axis] = stride
+        stride *= plan.lengths[axis]
+        if axis > 0:
+            lines *= taken
+    pixels = tile_pixels(tiled, part, heap, row, piece.shape, randoms, path)
+    width = plan.width
+    run = piece.taken[0] * width
+    for line in range(lines):
+        source = piece.skipped[0]
+        put = at
+        left = line
+        long = piece.shape[0]
+        for axis in range(1, len(piece.shape)):
+            place = left % piece.taken[axis]
+            left //= piece.taken[axis]
+            source += (piece.skipped[axis] + place) * long
+            put += place * piece.strides[axis]
+            long *= piece.shape[axis]
+        image[put * width : put * width + run] = pixels[source * width : source * width + run]

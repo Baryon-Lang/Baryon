@@ -10,10 +10,10 @@ tile-compressed one is read and decoded some tiles at a time. The values are tho
 import os
 from math import nan
 
-from fits_tiles import tile_counts, tile_rows
 from fits_tiles_header import (
     Tiled, damaged, first_image, image_hdu, plain, text, tiled_header, value, whole,
 )
+from fits_tiles_read import tile_counts, tile_rows
 
 
 class FrameFile(Struct):

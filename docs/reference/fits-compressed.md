@@ -63,6 +63,8 @@ reads HDU 1, as AstroPy does.
   0.55 s; one of 2048 by 2048 `i16`s coded `GZIP_2` in 0.10 s and 0.17 s, AstroPy's 0.15 s.
   A 4096 by 4096 one of `i16`s coded `HCOMPRESS_1` reads in 0.13 s on four cores, AstroPy's 0.50 s;
   stored as one tile, which one core decodes, in 0.62 s, AstroPy's 0.87 s.
+  [`hdu.section`](data-files.md#reading-a-part-of-an-image) decodes only the tiles that a part of
+  the image touches.
 - **`SMOOTH = 1` is not read yet.** A header may ask the reader to smooth an `HCOMPRESS_1` image
   that lost detail, to hide its blocks. The rule for it is not in the convention, so such a tile
   raises `OSError`. A tile that lost nothing reads whatever its header says, as in AstroPy.
