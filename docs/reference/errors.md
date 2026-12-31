@@ -422,6 +422,7 @@ backtrace, most recent call last:
   it, and the other threads of a `prange` loop have 4 MB each.
 - **Rarely, the message comes alone**, after ten seconds and without a function's name: when the
   stack ran out inside a function of the system that the report needs too, which may happen on macOS.
+  There the last line, the place where the stack ran out, may also be missing.
 - **It cannot be caught**, as no panic can. A function that may go deep on real data, such as one that
   walks a tree of any depth, is better written as a loop with a list of what is left to do.
 - **Calls cost nothing for it.** The processor notices the end of the stack.
