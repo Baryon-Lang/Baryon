@@ -17,7 +17,7 @@ from images_layer_filters import LayerFilter
 from images_layered import Layer, check, composite_of, is_masked, shares_of
 from images_modes import mode_name
 from images_solid import solid_mode
-from images_texts import Text, text_name
+from images_texts import Text, moved_text, text_name
 from images_xcf import FIRST_MODE, PASSES, PERCEPTUAL, modes, older_modes
 from xcf_filters_write import can_keep, filter_bytes, filter_channel
 from xcf_guides import GUIDES, guides_property
@@ -56,7 +56,7 @@ from xcf_read import (
     VISIBLE,
 )
 from xcf_texts import FLAGS, NAMED
-from xcf_texts_write import attached, cornered, says
+from xcf_texts_write import attached, cornered, says, shows_alike
 
 COLOR: Final = 16  # the property that holds the colour a channel shows in
 SHORTEST: Final = 3  # how many equal bytes make a run worth its two bytes
@@ -244,7 +244,10 @@ def _write_all(
         here = path.copy()
         here.append(i)
         if can_keep(layers[len(layers) - 1 - i]):
-            _write(out, _unfiltered(layers[len(layers) - 1 - i]), here, width, height)
+            before = _unfiltered(layers[len(layers) - 1 - i])
+            if says(before) and not shows_alike(layers[len(layers) - 1 - i], before):
+                before.text = None  # the picture goes before the words
+            _write(out, cornered(before) if says(before) else before, here, width, height)
         elif says(layers[len(layers) - 1 - i]):
             _write(out, cornered(layers[len(layers) - 1 - i]), here, width, height)
         else:
@@ -321,6 +324,7 @@ def _unfiltered(layer: Layer) -> Raises[Layer, ValueError]:
     across, down = layer.filtered[0].at
     made.image = layer.filtered[0].before.copy()
     made.at = (layer.at[0] + across, layer.at[1] + down)
+    made.text = moved_text(layer.text, (-across, -down))
     made.filtered[0].at = (0, 0)
     if layer.mask is not None and ((across, down) != (0, 0) or made.image.size != layer.image.size):
         shares = Image.fromarray(shares_of(layer))

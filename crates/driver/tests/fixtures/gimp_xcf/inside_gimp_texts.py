@@ -1,4 +1,4 @@
-"""The part of `record_texts.py` that runs inside GIMP's own Python: saves a file with text layers,
+"""The part of `record_texts.py` that runs inside GIMP's own Python: saves files with text layers,
 or changes the texts of one that Baryon wrote. It uses only what GIMP's public API reference
 describes.
 """
@@ -53,8 +53,34 @@ def save():
     Gimp.file_save(Gimp.RunMode.NONINTERACTIVE, image, file_of("newer.xcf"), None)
 
 
+def save_filtered():
+    """Saves a picture of 160 by 120 pixels with texts that have filters."""
+    image = Gimp.Image.new(160, 120, Gimp.ImageBaseType.RGB)
+    font = Gimp.Font.get_by_name("DejaVu Sans Book")
+    for name, at, filters in [
+        ("Shadow", (10, 12), [("gegl:dropshadow", {"x": 3.0, "y": 4.0, "radius": 2.0}, True)]),
+        ("Two", (60, 60), [
+            ("gegl:invert-gamma", {}, True),
+            ("gegl:gaussian-blur", {"std-dev-x": 2.0, "std-dev-y": 2.0}, False),
+            ("gegl:dropshadow", {"x": 0.0, "y": 0.0, "radius": 0.0, "grow-radius": 3.0}, True),
+        ]),
+    ]:
+        layer = Gimp.TextLayer.new(image, name, font, 28.0, Gimp.Unit.pixel())
+        image.insert_layer(layer, None, 0)
+        layer.set_offsets(*at)
+        for operation, settings, is_visible in filters:
+            each = Gimp.DrawableFilter.new(layer, operation, operation)
+            for setting, value in settings.items():
+                each.get_config().set_property(setting, value)
+            each.update()
+            layer.append_filter(each)
+            each.set_visible(is_visible)
+    Gimp.file_save(Gimp.RunMode.NONINTERACTIVE, image, file_of("filtered.xcf"), None)
+
+
 def change():
-    """Opens the file that `texts.byn` wrote, says what each text is, and writes each anew."""
+    """Opens the file that `texts.byn` or `texts_filtered.byn` wrote, says what each text is and
+    which filters it has, and writes each anew."""
     image = Gimp.file_load(Gimp.RunMode.NONINTERACTIVE, file_of("written.xcf"))
     for layer in image.get_layers():
         if not layer.is_text_layer():
@@ -68,7 +94,11 @@ def change():
         layer.set_text(words + " ")
         layer.set_text(words)
         kept = "stays" if layer.get_offsets()[1:] == before else "moved"
-        print("CHECK", layer.get_name(), said, kept, "at", before, flush=True)
+        filters = [
+            each.get_operation_name() + ("" if each.get_visible() else " off")
+            for each in layer.get_filters()
+        ]
+        print("CHECK", layer.get_name(), said, kept, "at", before, filters, flush=True)
 
 
-save() if ACTION == "save" else change()  # noqa: F821
+{"save": save, "filter": save_filtered, "change": change}[ACTION]()  # noqa: F821
