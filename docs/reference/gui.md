@@ -228,10 +228,15 @@ middle button moves the picture. At first the whole picture is shown, not above 
 | `x`, `y` | The picture's column and row at the top-left corner of the place. Setting them scrolls |
 | `fit()` | Shows the whole picture again |
 | `holds(event)` | Whether the mouse was over the picture |
-| `column(event.x)`, `row(event.y)` | Where in the picture the mouse was; `math.floor` gives the pixel |
+| `at(event.x, event.y)` | The column and the row of the picture where the mouse was; `math.floor` gives the pixel |
+| `column(event.x)`, `row(event.y)` | The same, one at a time, for a view that is not [turned](#turned-and-mirrored) |
+| `shown_at(column, row)` | Where in the window a point of the picture is |
+| `seen()` | The columns and rows that show, as a `Box`: `x` and `y` are the first ones |
 | `place` | The `Box` of the window it was last shown in |
 | `lines` | Lines over the picture, such as a frame with handles, each `(column, row, column, row)` from where it starts to where it ends. They stay one pixel of the window wide at any zoom, and the picture is not changed |
 | `marks` | The same under `lines`, without their dark rim and each with a colour of its own as the last number: a grid, or guides |
+
+| `angle`, `mirrored` | How the picture lies in the window: see [below](#turned-and-mirrored) |
 
 The canvas takes the rest of the window, or `width=` by `height=` pixels.
 
@@ -241,6 +246,45 @@ picture's columns and rows, and only that part is drawn again. A `Box` with a wi
 nothing changed, and without `changed` all that shows is drawn again. On 4 cores, in a place of 1600
 by 1000 pixels, a touch of a brush of 40 by 40 pixels then takes about 3 ms to show, and drawing all
 of it 7 to 20 ms.
+
+### Turned and mirrored
+
+An artist turns the paper to draw a line the easy way, and looks at a face in a mirror to see what
+is wrong with it. A `View` does both to what the window shows, and the picture stays as it is:
+
+```python
+if ui.button("Turn"):
+    view.turn(15.0)  # degrees clockwise
+if ui.button("Mirror"):
+    view.mirror()
+for event in ui.events:
+    if event.kind == gui.EventKind.PRESS and view.holds(event):
+        column, row = view.at(event.x, event.y)
+```
+
+| `View` | Meaning |
+| --- | --- |
+| `turn(degrees)` | Turns what shows clockwise, about the middle of its place |
+| `mirror()` | Changes left and right in the window, about its middle. With `turn(180.0)` it is top and bottom that change |
+| `angle` | How far the picture is turned, from 0 to 360. After whole turns it is exactly 0 |
+| `mirrored` | Whether left and right of the picture change places, before it is turned |
+| `is_straight()` | Whether it is neither turned nor mirrored |
+| `is_sideways()` | Whether its rows run up and down, or nearer to that than to level |
+
+- **Only the program turns a view.** Nothing that a person does with the mouse does it, so a program
+  that never turns one can go on with `column` and `row`.
+- **On a turned view a column depends on both `event.x` and `event.y`.** So `view.at` takes both, and
+  `view.column(event.x)` stops the program with a message that says so, but after a half turn.
+- `lines`, `marks` and `changed` stay in the columns and rows of the picture and turn with it.
+  `x` and `y` stay the column and the row at the top-left corner of the place.
+- The rulers of `ui.ruled_canvas` count what meets them. Above a picture that lies sideways that is
+  its rows.
+- A slanted picture can be scrolled until its edge is in the middle, so that every corner can be.
+
+Drawing all of a turned view again takes two to four times as long: for a photograph of 12 million
+pixels in a place of 1427 by 745, on 4 cores, 37 ms in place of 11 where all of it fits, and 12 in
+place of 3 at life size. A touch of a brush takes less than half a millisecond either way. Slanted
+edges are smooth: each pixel is the mean of 2 by 2 samples at least.
 
 ## Asking for a file
 
@@ -351,6 +395,9 @@ for event in ui.events:
     if event.kind == gui.EventKind.PRESS and rulers.top.holds(event.x, event.y):
         print("a guide begins at row", view.row(event.y))
 ```
+
+On a view that is [turned](#turned-and-mirrored) the ruler above counts rows when
+`view.is_sideways()`, and a guide out of it runs along a column.
 
 While a program shows a part of a large picture drawn small, `corner=(1200.0, 800.0), pixel=4.0`
 keeps the numbers of the large one: the small picture begins at its column 1200 and row 800, and

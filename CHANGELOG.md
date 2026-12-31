@@ -89,6 +89,12 @@ each may carry new features as well as fixes.
   the time, and are the same (roadmap 4.8.243).
 
 ### Added
+- **A [`gui.View`](docs/reference/gui.md#turned-and-mirrored) that is turned or mirrored**, while
+  the picture stays as it is: `turn(15.0)` and `mirror()` change what the window shows about its
+  middle, `at(event.x, event.y)` gives the column and the row under the mouse, `shown_at` the way
+  back and `seen()` what shows. The rulers of `ui.ruled_canvas` and all lines follow. Only the
+  program turns a view, so one that never does goes on as before; `print(view)` shows the two new
+  fields, `angle` and `mirrored` (roadmap 4.8.259).
 - **Smart objects of Photoshop files**: a layer with a placed picture comes back out of
   `save_layers` and an `Editor` as such, with the picture whole, and lies where it was moved, scaled
   or turned to. `layer.smart` says which picture it is, and `linked` of the opened file holds the

@@ -274,6 +274,7 @@ mod gui_previews;
 mod gui_quick;
 mod gui_rows;
 mod gui_spin_box;
+mod gui_turned;
 mod guide;
 mod gzip_open;
 mod h5by;
