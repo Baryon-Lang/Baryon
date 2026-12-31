@@ -7,7 +7,63 @@ picture itself once the person lets go.
 
 import gui
 from images.editing import Editor, Look
+from images.layers import Layer
+from images.selections import Selection
 from stand_in import StandIn, is_large
+
+_SEEN: Final = 0.25  # how solid a layer is at least where a click finds it
+
+
+def layer_under(editor: Editor, place: tuple[f64, f64]) -> Raises[int, ValueError]:
+    """Which layer a pull that begins at `place` takes: the highest that shows there. The chosen one
+    stays where none does and where the highest lies in it, a group. So does it above a lowest
+    layer that fills the picture, such as a photograph: that is rarely meant, and is still pulled
+    once it is chosen in the list."""
+    column, row = int(place[0]), int(place[1])
+    if min(place[0], place[1]) < 0.0 or column >= editor.size[0] or row >= editor.size[1]:
+        return editor.chosen
+    hidden = -1  # how deep the group lies whose layers do not show, or -1 outside of any
+    within = -1  # the same of the chosen group
+    k = len(editor.layers)
+    for layer in reversed(editor.layers):
+        k -= 1
+        if within >= layer.depth:
+            within = -1
+        if hidden >= layer.depth:
+            hidden = -1
+        if hidden >= 0:
+            continue
+        if not layer.visible or layer.opacity == 0.0 or _is_masked(layer, column, row):
+            hidden = layer.depth if layer.is_group else -1
+        elif layer.is_group:
+            within = layer.depth if k == editor.chosen else within
+        elif layer.has_pixels() and _alpha_at(layer, column, row) >= _SEEN:
+            return editor.chosen if within >= 0 or k == 0 and _fills(layer) else k
+    return editor.chosen
+
+
+def _is_masked(layer: Layer, column: int, row: int) -> bool:
+    """Whether the mask of `layer` hides it there."""
+    if layer.mask_is_off:
+        return False
+    match layer.mask:
+        case Selection() as mask:
+            return f64(mask.to_array()[row, column]) < _SEEN
+        case None:
+            return False
+
+
+def _alpha_at(layer: Layer, column: int, row: int) -> Raises[f64, ValueError]:
+    """How solid the picture of `layer` is there, from 0 to 1."""
+    pixel = layer.image.crop((column, row, column + 1, row + 1)).to_array(f32)
+    return f64(pixel[0, 0, 3]) if pixel.shape[2] == 4 else 1.0
+
+
+def _fills(layer: Layer) -> Raises[bool, ValueError]:
+    """Whether `layer` is solid in the corners of the picture."""
+    right, low = layer.image.width - 1, layer.image.height - 1
+    corners = [(0, 0), (right, 0), (0, low), (right, low)]
+    return all(_alpha_at(layer, column, row) >= _SEEN for column, row in corners)
 
 
 class Pulling(Struct):
