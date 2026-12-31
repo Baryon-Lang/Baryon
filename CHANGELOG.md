@@ -21,6 +21,11 @@ each may carry new features as well as fixes.
   roadmap 2.70). `Array.sort(a)` and `a.sort()` of `f64`s do the same on x86-64: a million numbers
   take 8.7 ms where they took 19, on four cores 4 where they took 9.7, and with NaN among them 8.6
   where they took 36 ([reference](docs/reference/array-order.md#sorting), roadmap 2.72).
+- **Nearest neighbours of many points**, with the same results: `KDTree.query` of 100,000 points
+  among 10,000 in the plane takes 37 ms on one core for the nearest where it took 76, and 90 for the
+  nearest eight where it took 134; on four cores 13 and 27 where it took 29 and 42.
+  `ShepardIDWInterpolator` takes 87 ms where it took 163, and 24 on four where it took 54
+  ([reference](docs/reference/spatial.md#cost), roadmap 3.22.18).
 
 ### Added
 - **Black, grey and white picked in the picture** in the example photo editor, for Levels and White
