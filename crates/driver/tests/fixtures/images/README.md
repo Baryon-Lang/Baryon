@@ -102,6 +102,9 @@ The list [`../../build/images.rs`](../../build/images.rs) checks `images` agains
 | `profiles.byn` | The program that compares `images.profiles` with the `profiles*.npy` files, and checks files, damaged bytes and what is refused |
 | `profiles.npy`, `profiles_in.npy`, `profiles_to.npy`, `profiles_from.npy` | 36 colour profiles made for the test, a small picture, and what Little CMS 2.19 makes of it, into sRGB and out of it |
 | `record_profiles.py` | The script that makes those profiles and writes the four files with Pillow's Little CMS |
+| `proofs.byn` | The program that compares `Proof` with the `proofs*.npy` files, and checks the mark, damaged bytes and what is refused |
+| `proofs.npy`, `proofs_in.npy`, `proofs_to.npy`, `printer.icc` | Five profiles of made-up printers, one for each kind of table, a small picture, how it looks printed by Little CMS 2.19, and the first of the profiles for the reference page |
+| `record_proofs.py` | The script that makes those profiles and writes the files with Pillow's Little CMS |
 | `editing_profiles.byn`, `editing_clear.byn`, `editing_merges.byn` | Programs that print what an `Editor` does with a colour profile, clear parts of a picture and merged layers |
 | `focus.byn` | The program that compares the blurs of `images_focus.byn` with the `focus_*.npy` files, and checks the shapes of Focus Blur and what must hold for any picture |
 | `focus_in.npy`, `focus_shares.npy`, `focus_varied.npy`, `focus_tiled.npy` | A picture of random numbers with alpha, how much to blur each pixel, and the picture after Variable Blur and after Tileable Blur |
@@ -194,6 +197,7 @@ python3 font_postscript.py
 python3 transfer.py
 python3 focus.py
 python3 record_profiles.py
+python3 record_proofs.py
 python3 record_exif.py
 python3 record_webp.py
 python3 record_exr.py

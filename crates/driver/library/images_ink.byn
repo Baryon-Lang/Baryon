@@ -1,0 +1,265 @@
+"""Internal file of `images.profiles` (roadmap 4.8.278): how a colour comes out of a printer, by the
+printer's colour profile. A program cannot import it.
+
+Sources: ICC.1:2022 (International Color Consortium) for the tables and the four intents; ISO 18619
+for black point compensation. Colours between two profiles are XYZ under D50 here, with 1 for the
+light of white.
+"""
+
+from images_ink_tables import MOST_CHANNELS, Table, table_in
+from images_profile_tags import fixed, tag, word
+from math import cbrt, sqrt
+
+# The white of profiles, D50.
+WHITE_X: Final = 0.9642
+WHITE_Z: Final = 0.8249
+# Above this light, for a white of 1, Lab goes by the cube root.
+_BEND: Final = 216.0 / 24389.0
+_SLOPE: Final = 24389.0 / 27.0
+
+
+class Way(Struct):
+    """How colours change on their way from one profile to the next: each of X, Y and Z by `scale`
+    and then by `shift`."""
+
+    scale: tuple[f64, f64, f64]
+    shift: tuple[f64, f64, f64]
+
+    def turn(self, v: InOut[Array[f64, 1]]) -> None:
+        """Changes the first three numbers of `v`."""
+        v[0] = v[0] * self.scale[0] + self.shift[0]
+        v[1] = v[1] * self.scale[1] + self.shift[1]
+        v[2] = v[2] * self.scale[2] + self.shift[2]
+
+
+class Press(Struct):
+    """A printer: what ink it makes a colour of, and what colour comes of that ink."""
+
+    _into: Table  # from colours to ink, by the intent that was asked for
+    _back: Table  # from ink to colours, as they are measured on the paper
+    _is_light: bool  # whether both have colours as XYZ, and not as Lab
+    _paper: tuple[f64, f64, f64]  # the XYZ of the bare paper
+    black_into: f64  # how light a colour black becomes, by the intent, 0 to 1
+    black_back: f64  # how light the darkest ink is
+
+    def print(self, v: InOut[Array[f64, 1]]) -> None:
+        """Puts the colour that comes out for the colour `v`, its X, Y and Z, in its place. `v` has
+        two times `MOST_CHANNELS` numbers."""
+        if self._is_light:
+            for k in range(3):
+                v[k] *= 32768.0 / 65535.0
+        else:
+            to_lab(v)
+            _to_numbers(v, self._into.is_old)
+        self._into.turn(v)
+        self._leave(v)
+
+    def _leave(self, v: InOut[Array[f64, 1]]) -> None:
+        """Puts the colour, its X, Y and Z, that the ink in `v` leaves on the paper in its place."""
+        self._back.turn(v)
+        if self._is_light:
+            for k in range(3):
+                v[k] *= 65535.0 / 32768.0
+        else:
+            _from_numbers(v, self._back.is_old)
+            _from_lab(v)
+
+    def way_in(self, is_absolute: bool, keeps_black: bool, black: f64) -> Way:
+        """What to do to colours before `print`: nothing, or show them as they are and not as they
+        look beside the white of the paper, or make black, whose light is `black`, the black that
+        the ink has."""
+        if is_absolute:
+            x, y, z = self._paper
+            return Way((WHITE_X / x, 1.0 / y, WHITE_Z / z), (0.0, 0.0, 0.0))
+        return _between(black, self.black_into) if keeps_black else _between(0.0, 0.0)
+
+    def way_out(self, shows_paper: bool) -> Way:
+        """What to do to the colours that `print` gives: show the paper with its own white and its
+        own black, or as white and as black as the screen."""
+        if shows_paper:
+            x, y, z = self._paper
+            return Way((x / WHITE_X, y, z / WHITE_Z), (0.0, 0.0, 0.0))
+        return _between(self.black_back, 0.0)
+
+
+def press_of(data: Array[u8, 1], intent: int) -> Raises[Press, ValueError]:
+    """The printer whose profile is `data`, for the `intent` 0 to 3 of ICC.1:2022, 7.2.15.
+
+    # Errors
+
+    `ValueError` for bytes that are no profile, a damaged one, and one that is not a printer's.
+    """
+    if len(data) < 132 or word(data, 36) != 0x61637370:  # "acsp"
+        raise ValueError("this is no colour profile")
+    if word(data, 12) != 0x70727472:  # "prtr"
+        raise ValueError("the colour profile is not that of a printer")
+    between = word(data, 20)
+    is_light = between == 0x58595A20  # "XYZ "
+    if not is_light and between != 0x4C616220:  # "Lab "
+        raise ValueError("the colour profile has colours that are neither Lab nor XYZ")
+    relative = _present(data, 0x42324131, 0x42324130)  # "B2A1", or "B2A0" for all
+    chosen = [_present(data, 0x42324130, relative), relative, _present(data, 0x42324132, relative)]
+    back = _present(data, 0x41324231, 0x41324230)  # "A2B1", or "A2B0" for all
+    if tag(data, relative)[1] == 0 or tag(data, back)[1] == 0:
+        raise ValueError("the colour profile has no tables of ink")
+    into = table_in(data, chosen[intent] if intent < 3 else relative, is_light)
+    from_ink = table_in(data, back, is_light)
+    if into.inputs != 3 or from_ink.outputs != 3 or into.outputs != from_ink.inputs:
+        raise ValueError("the tables of the colour profile do not fit each other")
+    paper = _paper_in(data)
+    darkest = Press(table_in(data, chosen[0], is_light), from_ink, is_light, paper, 0.0, 0.0)
+    if darkest._into.inputs != 3 or darkest._into.outputs != darkest._back.inputs:
+        raise ValueError("the tables of the colour profile do not fit each other")
+    # The darkest there is: for red, green and blue none of any, and for ink what the printer makes
+    # when asked for black by the perceptual intent. Four inks at once would be too wet.
+    v = Array.zeros(2 * MOST_CHANNELS, f64)
+    if word(data, 16) == 0x52474220:  # "RGB "
+        darkest._leave(v)
+        to_lab(v)
+    else:
+        v[0] = _lightness_of(darkest, 0.0)
+    black = min(max(v[0], 0.0), 50.0)
+    made = Press(into, darkest._back, is_light, paper, 0.0, _light_of(black))
+    if intent < 3:
+        made.black_into = _light_of(_black_of(made, black, intent == 1))
+    return made
+
+
+def _present(data: Array[u8, 1], name: int, other: int) -> int:
+    """`name` when the profile `data` has that tag, or `other`."""
+    return name if tag(data, name)[1] > 0 else other
+
+
+def _paper_in(data: Array[u8, 1]) -> Raises[tuple[f64, f64, f64], ValueError]:
+    """The XYZ of the bare paper, from the tag `wtpt`."""
+    at, size = tag(data, 0x77747074)
+    if size < 20:
+        raise ValueError("the colour profile does not say how white the paper is")
+    white = (fixed(data, at + 8), fixed(data, at + 12), fixed(data, at + 16))
+    least, most = min(min(white[0], white[1]), white[2]), max(max(white[0], white[1]), white[2])
+    if least < 0.05 or most > 2.0:
+        raise ValueError("the paper of the colour profile has no colour that paper can have")
+    return white
+
+
+def _black_of(press: Press, first: f64, is_relative: bool) -> f64:
+    """How light, as the L of Lab, the darkest colour is that `press` tells from black: ISO 18619,
+    the black point of a profile with tables that is printed to. `first` is the darkest of the
+    perceptual intent, which the relative one starts from.
+
+    A ramp of greys is printed. Where its dark end is level, the ink can do no darker; a parabola
+    through the greys just above that end says where it would have reached black."""
+    start = first if is_relative else 0.0
+    asked = Array.zeros(256, f64)
+    found = Array.zeros(256, f64)
+    for k in range(256):
+        asked[k] = 100.0 * f64(k) / 255.0
+        found[k] = _lightness_of(press, asked[k])
+    for k in range(254, -1, -1):
+        found[k] = min(found[k], found[k + 1])
+    low, high = found[0], found[255]
+    if not low < high:
+        return 0.0
+    if is_relative:
+        is_straight = True
+        for k in range(256):
+            if asked[k] > low + 0.2 * (high - low) and abs(asked[k] - found[k]) >= 4.0:
+                is_straight = False
+        if is_straight:
+            return start
+    least, most = (0.1, 0.5) if is_relative else (0.03, 0.25)
+    # The least squares fit of a * x * x + b * x + c, with x from the middle of the points.
+    count, middle = 0, 0.0
+    for k in range(256):
+        if least <= (found[k] - low) / (high - low) < most:
+            count += 1
+            middle += asked[k]
+    if count < 3:
+        return 0.0
+    middle /= f64(count)
+    s2, s3, s4, y0, y1, y2 = 0.0, 0.0, 0.0, 0.0, 0.0, 0.0
+    for k in range(256):
+        y = (found[k] - low) / (high - low)
+        if least <= y < most:
+            x = asked[k] - middle
+            s2, s3, s4 = s2 + x * x, s3 + x * x * x, s4 + x * x * x * x
+            y0, y1, y2 = y0 + y, y1 + x * y, y2 + x * x * y
+    n = f64(count)
+    below = s2 * (s4 - s2 * s2 / n) - s3 * s3
+    a = (s2 * (y2 - s2 * y0 / n) - s3 * y1) / below
+    b = (y1 - a * s3) / s2
+    c = (y0 - a * s2) / n
+    root = 0.0
+    if abs(a) < 1e-10:
+        root = middle - c / b
+    else:
+        rest = b * b - 4.0 * a * c
+        root = middle + (sqrt(rest) - b) / (2.0 * a) if rest > 0.0 else 0.0
+    return min(max(root, 0.0), 50.0)
+
+
+def _lightness_of(press: Press, lightness: f64) -> f64:
+    """How light the grey of `lightness` comes out of `press`, both as the L of Lab."""
+    v = Array.zeros(2 * MOST_CHANNELS, f64)
+    v[0] = lightness
+    _from_lab(v)
+    press.print(v)
+    to_lab(v)
+    return v[0]
+
+
+def _light_of(lightness: f64) -> f64:
+    """The light, 0 to 1, of the L of Lab."""
+    if lightness > 8.0:
+        return ((lightness + 16.0) / 116.0) ** 3.0
+    return lightness / _SLOPE
+
+
+def _between(black: f64, wanted: f64) -> Way:
+    """What makes a black with the light `black` one with the light `wanted`, and leaves white as
+    it is: ISO 18619, the scaling of XYZ."""
+    scale = (1.0 - wanted) / (1.0 - min(black, 0.5))
+    rest = 1.0 - scale
+    return Way((scale, scale, scale), (rest * WHITE_X, rest, rest * WHITE_Z))
+
+
+def to_lab(v: InOut[Array[f64, 1]]) -> None:
+    """Turns XYZ into Lab: CIE 15, with the white of profiles."""
+    x, y, z = _root(v[0] / WHITE_X), _root(v[1]), _root(v[2] / WHITE_Z)
+    v[0] = 116.0 * y - 16.0
+    v[1] = 500.0 * (x - y)
+    v[2] = 200.0 * (y - z)
+
+
+def _root(light: f64) -> f64:
+    """What Lab has of a light: its cube root, or a line for the darkest."""
+    return cbrt(light) if light > _BEND else (_SLOPE * light + 16.0) / 116.0
+
+
+def _from_lab(v: InOut[Array[f64, 1]]) -> None:
+    """Turns Lab into XYZ."""
+    y = (v[0] + 16.0) / 116.0
+    v[0], v[1], v[2] = (
+        _power(y + v[1] / 500.0) * WHITE_X, _power(y), _power(y - v[2] / 200.0) * WHITE_Z
+    )
+
+
+def _power(root: f64) -> f64:
+    """The light that `_root` gives `root` for."""
+    return root * root * root if root > 6.0 / 29.0 else (116.0 * root - 16.0) / _SLOPE
+
+
+def _to_numbers(v: InOut[Array[f64, 1]], is_old: bool) -> None:
+    """Turns Lab into the numbers 0 to 1 of a table."""
+    most = 65280.0 / 65535.0 if is_old else 1.0
+    v[0] = v[0] / 100.0 * most
+    v[1] = (v[1] + 128.0) / 255.0 * most
+    v[2] = (v[2] + 128.0) / 255.0 * most
+
+
+def _from_numbers(v: InOut[Array[f64, 1]], is_old: bool) -> None:
+    """Turns the numbers 0 to 1 of a table into Lab."""
+    most = 65280.0 / 65535.0 if is_old else 1.0
+    v[0] = v[0] / most * 100.0
+    v[1] = v[1] / most * 255.0 - 128.0
+    v[2] = v[2] / most * 255.0 - 128.0

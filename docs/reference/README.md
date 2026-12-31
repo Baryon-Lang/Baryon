@@ -259,7 +259,7 @@ The promise and its limits are [decision 0105](../decisions/0105-what-1-0-0-prom
 | [Captions and copyright](image-captions.md) | The `images.captions` module: the title, author, copyright, keywords and place of a photograph, read, changed and written |
 | [Size in print](image-printing.md) | The `images.printing` module: how many pixels are an inch on paper, read from files, written and kept |
 | [OpenEXR files](image-exr.md) | The `images.exr` module: the light, the depth and other channels that renderers and film studios keep, read, written and turned into what a screen shows |
-| [Colour profiles](image-profiles.md) | The `images.profiles` module: what the numbers of a photograph mean as colours, turned into those of a screen and kept in files |
+| [Colour profiles](image-profiles.md) | The `images.profiles` module: what the numbers of a photograph mean as colours, turned into those of a screen and kept in files, and how they look in print |
 | [Image editing](image-editing.md) | The `images.editing` module: a picture in layers with strokes, fills, filters, selections, undo and redo, for an image editor of your own |
 | [Image selections](image-selections.md) | The `images.selections` module: a part of a picture by shape or by colour, soft edges, and filters and layers limited to it |
 | [Image paths](image-paths.md) | The `images.paths` and `images.vectors` modules: curves through nodes, what they fill, pens with caps, joins and dashes, and the outline of a selection as a path, paths as SVG text, and layers of a path with colours |

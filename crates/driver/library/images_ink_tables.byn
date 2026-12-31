@@ -1,0 +1,335 @@
+"""Internal file of `images.profiles` (roadmap 4.8.278): the tables of a printer's colour profile,
+which say what ink makes a colour and what colour comes of ink. A program cannot import it.
+
+Source: ICC.1:2022 (International Color Consortium), 10.10 to 10.13 for the four kinds of table,
+10.6 and 10.18 for their curves. A table is taken through these steps, of which each may be missing:
+curves, a matrix, curves, the grid of colours, curves, a matrix, curves.
+"""
+
+from images_profile_tags import fixed, tag, word, word16
+from math import isfinite
+
+MOST_CHANNELS: Final = 8  # of ink: what `v` in `Table.turn` has room for, two times
+_STEPS: Final = 4096  # as many places as a curve that is a formula is worked out at
+_LONGEST: Final = 65536  # of the curves that are a list of numbers, one for each of 16 bits
+
+
+class Curves(Struct):
+    """A curve for each channel, from 0 to 1 to 0 to 1, as numbers at steps as wide as each other.
+    What lies between two is on the line through them."""
+
+    numbers: Array[f32, 2]  # by channel; no channels for no curves
+    counts: Array[i32, 1]  # how many numbers the curve of each has, at least 2
+
+    def turn(self, v: InOut[Array[f64, 1]]) -> None:
+        """Puts what the curves make of the first numbers of `v` in their place."""
+        for channel in range(len(self.counts)):
+            last = int(self.counts[channel]) - 1
+            place = min(max(v[channel], 0.0), 1.0) * f64(last)
+            low = min(int(place), last - 1)
+            start = f64(self.numbers[channel, low])
+            v[channel] = start + (f64(self.numbers[channel, low + 1]) - start) * (place - f64(low))
+
+
+class Table(Struct):
+    """One table of a profile. Its numbers go from 0 to 1."""
+
+    inputs: int
+    outputs: int
+    is_old: bool  # whether its Lab is in 16 bits as version 2 counts them: 65280 for the lightest
+    _is_lab: bool  # whether the inputs are Lab
+    _first: Curves
+    _mixing: list[f64]  # a matrix of 3 by 3 by rows, and what is added, or empty
+    _before: Curves
+    _sides: list[int]  # how many colours the grid has along each input
+    _steps: list[int]  # how many cells further the next colour along each lies
+    _cells: Array[f32, 1]  # the colours of the grid, the last input changing first
+    _after: Curves
+    _last_mixing: list[f64]
+    _last: Curves
+
+    def turn(self, v: InOut[Array[f64, 1]]) -> None:
+        """Puts what the table makes of the first numbers of `v`, one for each input, in their
+        place. `v` has two times `MOST_CHANNELS` numbers; the second half is room to work."""
+        self._first.turn(v)
+        _mix(self._mixing, v)
+        self._before.turn(v)
+        self._look_up(v)
+        self._after.turn(v)
+        _mix(self._last_mixing, v)
+        self._last.turn(v)
+
+    def _look_up(self, v: InOut[Array[f64, 1]]) -> None:
+        """What the grid has at the place `v`.
+
+        For Lab it is mixed of all eight corners of the box around the place, since greys lie along
+        an edge of it. For inks and XYZ greys lie along its diagonal: the box of the last three is
+        cut into six tetrahedra from the darkest to the lightest corner, so that greys stay clean,
+        and along those before it goes on a line from one box to the next."""
+        corner = 0
+        for axis in range(self.inputs):
+            last = self._sides[axis] - 1
+            place = min(max(v[axis], 0.0), 1.0) * f64(last)
+            low = min(int(place), last - 1)
+            corner += low * self._steps[axis]
+            v[axis] = place - f64(low)
+        for channel in range(self.outputs):
+            v[MOST_CHANNELS + channel] = 0.0
+        lined = self.inputs if self._is_lab else self.inputs - 3
+        for box in range(1 << lined):
+            share, at = 1.0, corner
+            for axis in range(lined):
+                if box >> axis & 1 == 1:
+                    share *= v[axis]
+                    at += self._steps[axis]
+                else:
+                    share *= 1.0 - v[axis]
+            if share == 0.0:
+                continue
+            if self._is_lab:
+                for channel in range(self.outputs):
+                    v[MOST_CHANNELS + channel] += share * f64(self._cells[at + channel])
+            else:
+                self._add_box(v, at, share)
+        for channel in range(self.outputs):
+            v[channel] = v[MOST_CHANNELS + channel]
+
+    def _add_box(self, v: InOut[Array[f64, 1]], at: int, share: f64) -> None:
+        """Adds `share` of what the box of the last three inputs, its darkest corner the cell `at`,
+        has at the place in `v`."""
+        axis = self.inputs - 3
+        x, y, z = v[axis], v[axis + 1], v[axis + 2]
+        across, down, deep = self._steps[axis], self._steps[axis + 1], self._steps[axis + 2]
+        # The way from the darkest corner to the lightest, the longest part first.
+        if x >= y and x >= z:
+            first, second = across, across + (down if y >= z else deep)
+        elif y >= z:
+            first, second = down, down + (across if x >= z else deep)
+        else:
+            first, second = deep, deep + (across if x >= y else down)
+        most, least = max(max(x, y), z), min(min(x, y), z)
+        middle = x + y + z - most - least
+        for channel in range(self.outputs):
+            found = f64(self._cells[at + channel]) * (1.0 - most)
+            found += f64(self._cells[at + first + channel]) * (most - middle)
+            found += f64(self._cells[at + second + channel]) * (middle - least)
+            found += f64(self._cells[at + across + down + deep + channel]) * least
+            v[MOST_CHANNELS + channel] += share * found
+
+
+def table_in(data: Array[u8, 1], name: int, is_light: bool) -> Raises[Table, ValueError]:
+    """The table that the tag `name` of the profile `data` stands for. `is_light` says whether the
+    colours between two profiles are XYZ in this one, and not Lab.
+
+    # Errors
+
+    `ValueError` when it is damaged, or has fewer than 3 channels or more than 8 on one side.
+    """
+    at, size = tag(data, name)
+    if size < 32:
+        raise _damaged()
+    kind = word(data, at)
+    inputs, outputs = int(data[at + 8]), int(data[at + 9])
+    if min(inputs, outputs) < 3 or max(inputs, outputs) > MOST_CHANNELS:
+        raise ValueError("the colour profile is for fewer than 3 inks or more than 8")
+    if kind == 0x6D667431 or kind == 0x6D667432:  # "mft1" and "mft2"
+        return _old_table(data, at, size, is_light, not is_light and name >> 24 == 0x42)  # "B"
+    if kind != 0x6D414220 and kind != 0x6D424120:  # "mAB " and "mBA "
+        raise ValueError("the colour profile has a table of an unknown kind")
+    places = [word(data, at + 12 + 4 * k) for k in range(5)]
+    for place in places:
+        if place > size:
+            raise _damaged()
+    beside, matrix, middle, grid, far = places[0], places[1], places[2], places[3], places[4]
+    if grid == 0 or grid + 20 > size:
+        raise ValueError("a table of the colour profile has no grid of colours")
+    end = at + size
+    is_from = kind == 0x6D414220  # from ink to colours: the curves beside those come last
+    near = _curves_at(data, at + beside, end, outputs if is_from else inputs, beside > 0)
+    inner = _curves_at(data, at + middle, end, outputs if is_from else inputs, middle > 0)
+    outer = _curves_at(data, at + far, end, inputs if is_from else outputs, far > 0)
+    mixing: list[f64] = []
+    if matrix > 0:
+        if matrix + 48 > size or (outputs if is_from else inputs) != 3:
+            raise _damaged()
+        mixing = [fixed(data, at + matrix + 4 * k) for k in range(12)]
+    sides = [int(data[at + grid + k]) for k in range(inputs)]
+    width = int(data[at + grid + 16])
+    steps = _steps_of(sides, outputs)
+    if width != 1 and width != 2:
+        raise _damaged()
+    cells = _numbers(data, at + grid + 20, end, sides[0] * steps[0], width)
+    if is_from:
+        return Table(
+            inputs, outputs, False, False, _none(), [], outer, sides, steps, cells, inner, mixing,
+            near,
+        )
+    return Table(
+        inputs, outputs, False, not is_light, near, mixing, inner, sides, steps, cells, outer, [],
+        _none(),
+    )
+
+
+def _old_table(
+    data: Array[u8, 1], at: int, size: int, is_light: bool, is_lab: bool
+) -> Raises[Table, ValueError]:
+    """The table of version 2, `mft1` or `mft2`, of `size` bytes at `at`.
+    `is_lab` says whether its inputs are Lab."""
+    inputs, outputs, side = int(data[at + 8]), int(data[at + 9]), int(data[at + 10])
+    width = 1 if word(data, at) == 0x6D667431 else 2
+    start = at + (48 if width == 1 else 52)
+    end = at + size
+    if start > end:
+        raise _damaged()
+    count = 256 if width == 1 else word16(data, at + 48)
+    last_count = 256 if width == 1 else word16(data, at + 50)
+    sides = [side for _ in range(inputs)]
+    steps = _steps_of(sides, outputs)
+    cells = side * steps[0]
+    # The matrix is there for colours in XYZ alone.
+    mixing = [fixed(data, at + 12 + 4 * k) for k in range(9)] if is_light and inputs == 3 else []
+    if len(mixing) > 0:
+        mixing = mixing + [0.0, 0.0, 0.0]
+    before = _even_curves(data, start, end, inputs, count, width)
+    start += inputs * count * width
+    grid = _numbers(data, start, end, cells, width)
+    start += cells * width
+    after = _even_curves(data, start, end, outputs, last_count, width)
+    is_old = width == 2 and not is_light
+    return Table(
+        inputs, outputs, is_old, is_lab, _none(), mixing, before, sides, steps, grid, after, [],
+        _none(),
+    )
+
+
+def _damaged() -> ValueError:
+    """What is said about a table that is cut short or makes no sense."""
+    return ValueError("a table of the colour profile is damaged")
+
+
+def _none() -> Curves:
+    """No curves: every number stays."""
+    return Curves(Array.zeros((0, 0), f32), Array.zeros(0, i32))
+
+
+def _steps_of(sides: list[int], outputs: int) -> Raises[list[int], ValueError]:
+    """How many cells further the next colour along each side of the grid is.
+
+    # Errors
+
+    `ValueError` for a side of fewer than 2 colours, or for more cells than any profile has."""
+    steps = [outputs for _ in sides]
+    for k in range(len(sides) - 1, -1, -1):
+        if sides[k] < 2 or steps[k] > 1 << 32:
+            raise _damaged()
+        if k > 0:
+            steps[k - 1] = steps[k] * sides[k]
+    return steps
+
+
+def _numbers(
+    data: Array[u8, 1], at: int, end: int, count: int, width: int
+) -> Raises[Array[f32, 1], ValueError]:
+    """The `count` numbers of `width` bytes at `at`, which end before `end`, from 0 to 1."""
+    if at + count * width > end:
+        raise _damaged()  # before any memory is taken for them
+    made = Array.zeros(count, f32)
+    for k in range(count):
+        if width == 1:
+            made[k] = f32(data[at + k]) / f32(255.0)
+        else:
+            made[k] = f32(word16(data, at + 2 * k)) / f32(65535.0)
+    return made
+
+
+def _even_curves(
+    data: Array[u8, 1], at: int, end: int, channels: int, count: int, width: int
+) -> Raises[Curves, ValueError]:
+    """The curves of a table of version 2, each of `count` numbers."""
+    if count < 2:
+        raise _damaged()
+    numbers = _numbers(data, at, end, channels * count, width)
+    counts = Array.zeros(channels, i32)
+    counts[:] = i32(count)
+    return Curves(numbers.reshape((channels, count)).copy(), counts)
+
+
+def _curves_at(
+    data: Array[u8, 1], at: int, end: int, channels: int, is_there: bool
+) -> Raises[Curves, ValueError]:
+    """The curves of a table of version 4, `channels` of them one after the other from `at` on, each
+    a `curv` or a `para`; or none when none `is_there`."""
+    if not is_there:
+        return _none()
+    kept: list[Array[f32, 1]] = []
+    longest = 2
+    for _ in range(channels):
+        if at + 12 > end:
+            raise _damaged()
+        kind = word(data, at)
+        if kind == 0x63757276:  # "curv"
+            count = word(data, at + 8)
+            if count > _LONGEST:
+                raise _damaged()
+            if count > 1:
+                kept.append(_numbers(data, at + 12, end, count, 2))
+            else:
+                if at + 12 + 2 * count > end:
+                    raise _damaged()
+                power = 1.0 if count == 0 else f64(word16(data, at + 12)) / 256.0
+                kept.append(_formula(0, [power]))
+            at += 12 + (2 * count + 3) // 4 * 4
+        elif kind == 0x70617261 and word16(data, at + 8) < 5:  # "para"
+            formula = word16(data, at + 8)
+            count = [1, 3, 4, 5, 7][formula]
+            if at + 12 + 4 * count > end:
+                raise _damaged()
+            kept.append(_formula(formula, [fixed(data, at + 12 + 4 * k) for k in range(count)]))
+            at += 12 + 4 * count
+        else:
+            raise ValueError("a curve of the colour profile is of an unknown kind")
+        longest = max(longest, len(kept[len(kept) - 1]))
+    numbers = Array.zeros((channels, longest), f32)
+    counts = Array.zeros(channels, i32)
+    for channel in range(channels):
+        count = len(kept[channel])
+        numbers[channel, :count] = kept[channel]
+        counts[channel] = i32(count)
+    return Curves(numbers, counts)
+
+
+def _formula(kind: int, given: list[f64]) -> Raises[Array[f32, 1], ValueError]:
+    """The curve of the formula `kind`, 0 to 4, of ICC.1:2022, table 68, with the numbers `given`,
+    at `_STEPS` places. Unlike those of a screen it may be level or fall."""
+    if kind == 0 and given[0] == 1.0:
+        return Array([f32(0.0), f32(1.0)])
+    numbers = [given[k] if k < len(given) else 0.0 for k in range(7)]
+    g, a, b = numbers[0], numbers[1], numbers[2]
+    slope, start, lift, base = numbers[3], numbers[4], numbers[5], numbers[6]
+    if kind == 0:
+        a, slope, start = 1.0, 0.0, 0.0
+    elif kind < 3:
+        start = -b / a if a != 0.0 else 0.0
+        lift = slope if kind == 2 else 0.0
+        base = lift
+        slope = 0.0
+    made = Array.zeros(_STEPS, f32)
+    for k in range(_STEPS):
+        x = f64(k) / f64(_STEPS - 1)
+        y = max(a * x + b, 0.0) ** g + lift if x >= start else slope * x + base
+        if not isfinite(y):
+            raise _damaged()
+        made[k] = f32(min(max(y, 0.0), 1.0))
+    return made
+
+
+def _mix(matrix: list[f64], v: InOut[Array[f64, 1]]) -> None:
+    """Puts the first three numbers of `v` through `matrix`, if there is one."""
+    if len(matrix) == 0:
+        return
+    x, y, z = v[0], v[1], v[2]
+    for row in range(3):
+        v[row] = (
+            matrix[3 * row] * x + matrix[3 * row + 1] * y + matrix[3 * row + 2] * z
+            + matrix[9 + row]
+        )

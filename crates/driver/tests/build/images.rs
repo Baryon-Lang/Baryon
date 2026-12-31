@@ -458,7 +458,7 @@ fn the_reference_programs_print_what_the_page_says() -> io::Result<()> {
 
 /// Checks that each of the `count` programs of a reference page, called `title`, prints what the
 /// page says, without the command a guide shows above it. The font of the tests lies beside each,
-/// for those that draw text.
+/// for those that draw text, and `printer.icc`, the profile of a made-up printer.
 ///
 /// # Errors
 ///
@@ -477,7 +477,7 @@ pub(super) fn page_holds(title: &str, page: &str, count: usize) -> io::Result<()
         };
         programs += 1;
         let name = format!("{title}-page-{programs}");
-        let found = printed_beside(&name, program, &[], &["baryon-test.ttf"])?;
+        let found = printed_beside(&name, program, &[], &["baryon-test.ttf", "printer.icc"])?;
         assert_eq!(found, expected);
     }
     assert_eq!(programs, count);

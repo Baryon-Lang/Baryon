@@ -18,6 +18,7 @@ blue are. A program that passes it over shows such a photograph paler than it is
 | [`Profile.srgb()`, `Profile.display_p3()`, `Profile.adobe_rgb()`](#profiles-by-name) | The ones that photographs have most often |
 | [`Profile.from_bytes(data)`](#profiles-by-name) | The one whose bytes you have |
 | [`profile.converter(target)`](#many-pictures) | What converts arrays, worked out once |
+| [`Proof.from_bytes(data)`, `proof.shown(image)`](#as-it-looks-in-print) | A picture as it looks in print, by the profile of a printer |
 
 | Field | What it holds |
 | --- | --- |
@@ -122,6 +123,74 @@ $ baryon run main.byn
 [151 177 201 226 250]
 ```
 
+## As it looks in print
+
+A printer cannot make every colour that a screen shows: vivid blues and greens come out duller, and
+black on paper is a dark grey. The colour profile of a printer and its paper says how. A `Proof`
+reads it, and `shown` gives the picture as it will look, in sRGB for a screen. The picture itself
+stays as it is.
+
+Baryon brings no such profile, as each belongs to its maker. Ask your print shop for theirs, or use
+one that is installed with Photoshop or a printer. The [European Color Initiative](https://eci.org)
+and the [registry of the ICC](https://registry.color.org) have those of common ways to print.
+
+```python
+from images import Image
+from images.profiles import Intent, Proof
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    data = Array.fromfile("printer.icc", u8)
+    colors = {"white": "#ffffff", "black": "#000000", "blue": "#0000ff", "sand": "#a09080"}
+    looks = {
+        "in print": Proof.from_bytes(data),
+        "on its paper": Proof.from_bytes(data, paper=True),
+        "marked": Proof.from_bytes(data, intent=Intent.PERCEPTUAL, mark="#ff00ff"),
+    }
+    for look, proof in looks.items():
+        print(look)
+        for name, color in colors.items():
+            made = proof.shown(Image.new("RGB", (1, 1), color))
+            print("   ", name, made.to_array(u8)[0, 0, :])
+```
+
+```text
+$ baryon run main.byn
+in print
+    white [254 254 254]
+    black [19  0  0]
+    blue [111  22  99]
+    sand [161 146 132]
+on its paper
+    white [241 241 229]
+    black [37 29 27]
+    blue [109  39  93]
+    sand [154 141 120]
+marked
+    white [254 254 254]
+    black [12  0  0]
+    blue [255   0 255]
+    sand [168 155 141]
+```
+
+| Argument of `from_bytes` | What it does |
+| --- | --- |
+| `intent=Intent.RELATIVE` | What becomes of colours that the ink cannot reach, in the next table |
+| `black_point=True` | The picture's black becomes the darkest that the ink has, so that dark greys stay apart: black point compensation, ISO 18619. `Intent.ABSOLUTE` never does it |
+| `paper=False` | `True` shows the paper as it is, greyish or yellowish, and the ink's own black. Otherwise they are as white and as black as the screen |
+| `mark=None` | A colour, such as `"#ff00ff"`, for all that the ink cannot come near: more than 5 steps of Lab off (CIE 1976) |
+
+| Intent | What it is for |
+| --- | --- |
+| `Intent.RELATIVE` | Colours within reach stay, beside the white of the paper; the rest take the nearest one. The usual choice |
+| `Intent.PERCEPTUAL` | All colours move closer together, so that vivid ones stay apart: photographs with many colours out of reach |
+| `Intent.SATURATION` | Vivid stays vivid, whatever the colour: charts |
+| `Intent.ABSOLUTE` | As `RELATIVE`, but the paper's own tint is made up for: one printer's look shown on another's paper |
+
+`shown(image, profile)` takes the picture's own profile when its samples are not sRGB. Alpha stays,
+and so do 8 or 16 bits. It works each pixel out by itself, which takes 1 to 2 seconds for 12 million
+on four cores, by the size of the profile's tables.
+
 ## What is read
 
 Profiles of versions 2 and 4 (ICC.1:2022) that say three primaries and a curve for each, or a grey
@@ -129,12 +198,22 @@ curve: those of cameras, phones, screens and colour spaces. When a profile has t
 too, the primaries are taken. The results differ from those of Little CMS 2.19, the library that
 Pillow and GIMP use, by at most 1 of 255 on the 36 profiles of the tests.
 
-Not here yet (roadmap 4.8.4): profiles with tables alone, as printers and scanners have, those for
-ink, the other rendering intents, black point compensation, and the profile of the screen itself.
+A `Proof` reads printers' profiles of both versions, for 3 to 8 inks or for a printer that takes
+red, green and blue: the tables `mft1`, `mft2`, `mAB` and `mBA` of ICC.1:2022. Held against Little
+CMS 2.19 on 59 that Linux distributions carry, 99 of 100 random colours differ by 2 of 255 at most, and
+single ones by up to 11, much of which is that it was asked for whole numbers of ink. For profiles of
+version 4 this goes for the relative and the absolute intent. For the other two Little CMS takes one
+fixed black for every such profile, and with or without being asked to, while a `Proof` finds the
+profile's own as ISO 18619 says for all of them: dark colours then differ, by up to 98 for one
+profile.
+
+Not here yet (roadmap 4.8.4): the profiles of scanners, tables of floats (`mpet`), pictures saved in
+ink, and the profile of the screen itself.
 The older PNG chunks `gAMA` and `cHRM` and the newer `cICP` are passed over too.
 
 ## Errors
 
-`ValueError` for a profile that is damaged or of a kind that is not read, for a grey profile with a
+`ValueError` for a profile that is damaged or of a kind that is not read, such as one that is not a
+printer's for a `Proof`, for a `mark` that is no colour, for a grey profile with a
 picture in colours or the other way round, and for a picture of floats; `OSError` for a file that
 cannot be read.
