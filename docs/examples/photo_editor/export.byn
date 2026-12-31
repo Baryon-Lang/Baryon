@@ -1,15 +1,18 @@
 """What the photo editor asks before it saves a JPEG, WebP or PNG file: how good the picture is to
 be or how many colours it keeps, how large the file then is, and what of a camera's notes goes
-along. Of layers that are the pictures of an animation it asks whether the file is to have them all.
+along. A click on one of the colours that a PNG file has a table of puts another in its place. Of
+layers that are the pictures of an animation it asks whether the file is to have them all.
 """
 
 import gui
+from colors import exact_color
 from io import BytesIO
 from images import Image
 from images.editing import Editor
 from images.exif import Exif
 from images.exr import to_light
 from images.layers import Layer, merge_layers
+from indexed import color_of, lines_of, number_at, table, with_color
 from playing import Playing, is_timed, shown_layers, times_of
 from squares import lay_squares, squares_for
 
@@ -22,6 +25,7 @@ class Colours(Enum):
     MANY = 2  # 256
     SOME = 3  # 64
     FEW = 4  # 16
+    OTHER = 5  # as many as the person says
 
 
 class Answer(Enum):
@@ -40,6 +44,7 @@ class Export(Struct):
     keeps_place: bool  # and with them where the photograph was taken
     keeps_all: bool  # whether a WebP file has every pixel as it is, whatever the quality
     colours: Colours  # of a PNG file
+    count: int = 32  # of its colours, for `OTHER`
 
     def first() -> Export:
         """A good quality, and the notes without the place, which a person may not think of."""
@@ -127,7 +132,8 @@ class Export(Struct):
     ) -> Raises[bool, OSError | ValueError]:
         """Shows the questions, and gives whether the person pressed Save. The middle of the picture
         shows as the file will have it, each pixel as one of the window. `file` gets what is to be
-        saved, unless a PNG file keeps all colours, which needs no trial."""
+        saved, unless a PNG file keeps all colours, which needs no trial. Another number of colours
+        chooses them anew, without those that the person has changed."""
         # As `Editor.save` does it: WebP and PNG keep what is clear, and JPEG cannot.
         picture = editor.picture()
         picture = picture.convert("RGBA" if "A" in picture.mode else "RGB")
@@ -140,6 +146,8 @@ class Export(Struct):
         lay_squares(whole, editor.alpha(), wide_squares)
         shown = whole.copy()
         size = 0  # of the file, in bytes, or 0 while it is not known
+        small = Image.new("L", (1, 1))  # the picture with the colours of a PNG file
+        is_small = False  # whether it is that already
         is_held = False  # whether the left button is down
         saves = False
         ui.skip_turn()
@@ -155,19 +163,31 @@ class Export(Struct):
                     saves = saves or event.key == "enter"
             scale = ui.view.scale
             wide = min(ui.view.width - int(16.0 * scale), columns)
-            high = min(ui.view.height - int(240.0 * scale), rows)
+            has_table = format == "PNG" and self.colours.value > Colours.GREYS.value
+            high = ui.view.height - int(240.0 * scale)
+            if has_table:
+                high -= int((36.0 + 12.0 * float(lines_of(small) if is_small else 8)) * scale)
+            high = min(high, rows)
             ui.text(f"Save as {path.split("/")[-1]}")
             if format == "PNG":
-                names = ["All", "Greys", "256", "64", "16"]
+                names = ["All", "Greys", "256", "64", "16", "Other"]
                 colours = Colours(max(ui.drop_down("Colours", names, self.colours.value), 0))
-                if colours != self.colours:
+                count = self.count
+                if colours == Colours.OTHER:
+                    ui.beside()
+                    count = ui.spin_box("Number", count, 2, 256)
+                if colours != self.colours or count != self.count:
                     self.colours = colours
+                    self.count = count
                     size = 0
+                    is_small = False
                 if colours == Colours.ALL:
                     shown = whole.copy()
                 elif size == 0:
                     file = BytesIO()
-                    small = _with_colours(editor.to_screen(picture), colours)
+                    if not is_small:
+                        small = _with_colours(editor.to_screen(picture), colours, count)
+                        is_small = True
                     small.save(file, "PNG")
                     size = len(file.getvalue())
                     shown = _seen(small, wide_squares)
@@ -209,12 +229,33 @@ class Export(Struct):
             saves = ui.button("Save") or saves
             ui.beside()
             leaves = ui.button("Cancel") or leaves
+            number: int | None = None  # of the colour that is clicked
+            has_table = is_small and small.mode == "P" and self.colours != Colours.ALL
+            if has_table:
+                ui.text("A click on a colour, here or in the picture, changes it.")
+                place = ui.picture("The colours", table(small, scale))
+                for event in ui.events:
+                    if event.kind == gui.EventKind.PRESS and event.button == 1:
+                        number = number_at(small, place, event, scale)
             if wide > 0 and high > 0:
                 left, top = (columns - wide) // 2, (rows - high) // 2
                 part = shown[top : top + high, left : left + wide, :].copy()
-                ui.picture("The middle of the picture", part)
+                place = ui.picture("The middle of the picture", part)
+                if has_table:
+                    for event in ui.events:
+                        is_click = event.kind == gui.EventKind.PRESS and event.button == 1
+                        if is_click and place.holds(event.x, event.y):
+                            row, column = int(event.y - place.y), int(event.x - place.x)
+                            number = int(small.indexes()[top + row, left + column])
             if saves or leaves:
                 break
+            if number is not None:
+                before = color_of(small, number)
+                color = exact_color(ui, before)
+                if color != before:
+                    small = with_color(small, number, color)
+                    size = 0
+                    ui.again()
         ui.skip_turn()
         return saves
 
@@ -240,11 +281,11 @@ def light_of(editor: Editor) -> Raises[Image, ValueError]:
     return to_light(editor.to_screen(picture))
 
 
-def _with_colours(picture: Image, colours: Colours) -> Raises[Image, ValueError]:
-    """`picture` with 8 bits a sample and only so many `colours`."""
+def _with_colours(picture: Image, colours: Colours, count: int) -> Raises[Image, ValueError]:
+    """`picture` with 8 bits a sample and only so many `colours`, `count` for `OTHER`."""
     if colours == Colours.GREYS:
         return picture.convert("LA" if "A" in picture.mode else "L")
-    return picture.quantize([256, 64, 16][colours.value - 2])
+    return picture.quantize([256, 64, 16, count][colours.value - 2])
 
 
 def _on(image: Image, color: str) -> Raises[Image, ValueError]:

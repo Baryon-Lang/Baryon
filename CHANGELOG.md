@@ -128,6 +128,9 @@ each may carry new features as well as fixes.
   later ([reference](docs/reference/image-editing.md#shapes)). The shapes and fill layers of a
   Photoshop file open as such. In the example photo editor Path makes one, and a click of Fill gives
   it another colour (roadmap 4.8.229).
+- **Colours of a PNG file one by one** in the example photo editor: Save as shows the table of a
+  file with few colours, a click on one, there or in the picture, puts another in its place, and the
+  file can have any number of them up to 256 (roadmap 4.8.230).
 - **`Editor.rename_layers(names)`** names all layers in one step (roadmap 4.8.239).
 - **Texts fill a box**: `Text(..., box=(300, 200))` of `images.editing` breaks its lines at spaces,
   `align="justify"` makes them all fill the width, and `Text.lines()` says where each letter stands.

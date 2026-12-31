@@ -1,0 +1,57 @@
+"""The colours of a picture that a file keeps a table of, for the questions of `export.byn`: a small
+picture of all of them, which one the mouse is on, and another colour in place of one. Every pixel
+that had it has the new one then.
+"""
+
+import gui
+from images import Image
+
+# How many colours a line of the small picture holds, and the side of each in units of the desktop.
+_ACROSS: Final = 32
+_SIDE: Final = 12
+
+
+def table(picture: Image, scale: f64) -> Raises[Array[u8, 3], ValueError]:
+    """The colours of `picture`, one in mode `"P"`, as squares on white, line by line. One that is
+    half clear is as pale as it looks on white."""
+    colors = picture.palette()
+    count, channels = colors.shape
+    side = int(_SIDE * scale)
+    shown = Array.fill((lines_of(picture) * side, _ACROSS * side, 3), u8(255))
+    for k in range(count):
+        top, left = k // _ACROSS * side, k % _ACROSS * side
+        solid = int(colors[k, 3]) if channels == 4 else 255
+        for channel in range(3):
+            level = (int(colors[k, channel]) * solid + 255 * (255 - solid)) // 255
+            # A line stays free between two squares.
+            shown[top:top + side - 1, left:left + side - 1, channel] = u8(level)
+    return shown
+
+
+def lines_of(picture: Image) -> Raises[int, ValueError]:
+    """How many lines `table` has for the colours of `picture`."""
+    return (len(picture.palette()) + _ACROSS - 1) // _ACROSS
+
+
+def number_at(
+    picture: Image, place: gui.Box, event: gui.Event, scale: f64
+) -> Raises[int | None, ValueError]:
+    """The number of the colour that `event` is on when `table` shows in `place`, or `None`."""
+    if not place.holds(event.x, event.y):
+        return None
+    side = int(_SIDE * scale)
+    number = int(event.y - place.y) // side * _ACROSS + int(event.x - place.x) // side
+    return number if number < len(picture.palette()) else None
+
+
+def color_of(picture: Image, number: int) -> Raises[str, ValueError]:
+    """The colour of that `number`, as `#rrggbb`."""
+    color = picture.palette()[number, :].copy()
+    return f"#{int(color[0]):02x}{int(color[1]):02x}{int(color[2]):02x}"
+
+
+def with_color(picture: Image, number: int, color: str) -> Raises[Image, ValueError]:
+    """`picture` with `color` for that `number`, as clear as the one before."""
+    colors = picture.palette()
+    colors[number, 0:3] = Image.new("RGB", (1, 1), color).to_array(u8)[0, 0, :]
+    return Image.from_indexes(picture.indexes(), colors)
