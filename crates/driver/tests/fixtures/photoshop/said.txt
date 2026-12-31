@@ -1,0 +1,87 @@
+at a point: 'Moon' in 'No-Such-Font', #000000, left
+    (20.0, 0.0, 0.0) at (10, 11) of (10, 10) box (0, 0)
+in the middle: 'Moon\nand sea' in 'No-Such-Font', #ff8000, center
+    (20.0, 1.0, 6.0) at (0, 11) of (10, 10) box (0, 0)
+in a box: 'A \\ (b)\nc' in 'Another(Font)', #000000, justify
+    (20.0, 0.0, 0.0) at (10, 27) of (10, 10) box (101, 44)
+twice as large: 'Moon\nsea' in 'No-Such-Font', #ff8000, left
+    (40.0, 2.0, 12.0) at (-15, 23) of (10, 10) box (201, 87)
+in capitals: 'STRASSE' in 'No-Such-Font', #000000, left
+    (20.0, 0.0, 0.0) at (10, 11) of (10, 10) box (0, 0)
+a sign of two numbers: '𝄞 a' in 'No-Such-Font', #000000, left
+    (20.0, 0.0, 0.0) at (10, 11) of (10, 10) box (0, 0)
+usual settings: 'Moon' in 'No-Such-Font', #000000, left
+    (12.0, 0.0, -0.6) at (10, 19) of (10, 10) box (0, 0)
+two sizes: 'Moon' in 'No-Such-Font', #000000, left
+    (20.0, 0.0, 0.0) at (10, 11) of (10, 10) box (0, 0)
+    letters 2 to 4 12.0 None None
+of many looks: 'One red\nBig STRAWS' in 'No-Such-Font', #000000, left
+    (20.0, 0.0, 0.0) at (10, 11) of (10, 10) box (0, 0)
+    letters 4 to 7 None #ff8000 None
+    letters 7 to 8 12.0 None None
+    letters 8 to 11 40.0 None Another(Font)
+    letters 12 to 18 None #ff8000 None
+blanks of another size: 'Moon ' in 'No-Such-Font', #000000, left
+    (20.0, 0.0, 0.0) at (10, 11) of (10, 10) box (0, 0)
+    letters 4 to 5 12.0 None None
+size without end: 'Moon' in 'No-Such-Font', #000000, left
+    (12.0, 0.0, -0.6) at (10, 19) of (10, 10) box (0, 0)
+  left out: the text, which is kept as pixels, of layer "letters less apart"
+  left out: the text, which is kept as pixels, of layer "one of small capitals"
+  left out: the text, which is kept as pixels, of layer "small capitals"
+  left out: the text, which is kept as pixels, of layer "underlined"
+  left out: the text, which is kept as pixels, of layer "an indent"
+  left out: the text, which is kept as pixels, of layer "justified to the end"
+  left out: the text, which is kept as pixels, of layer "along a path"
+  left out: the text, which is kept as pixels, of layer "no such font"
+  left out: the text, which is kept as pixels, of layer "ink"
+  left out: the text, which is kept as pixels, of layer "nothing"
+  left out: the text, which is kept as pixels, of layer "turned"
+  left out: the text, which is kept as pixels, of layer "stretched"
+  left out: the text, which is kept as pixels, of layer "far away"
+  left out: the text, which is kept as pixels, of layer "downwards"
+  left out: the text, which is kept as pixels, of layer "bent"
+  left out: the text, which is kept as pixels, of layer "cut off"
+  left out: the text, which is kept as pixels, of layer "too deep"
+  left out: the text, which is kept as pixels, of layer "not a number"
+  left out: the text, which is kept as pixels, of layer "size of nothing"
+  left out: the text, which is kept as pixels, of layer "a box without end"
+  left out: the text, which is kept as pixels, of layer "a box of no number"
+  left out: the text, which is kept as pixels, of layer "a box too far away"
+  left out: the text, which is kept as pixels, of layer "a colour of no number"
+  left out: the text, which is kept as pixels, of layer "lines far apart"
+  left out: the text, which is kept as pixels, of layer "letters far apart"
+text: 'Hello' in 'MyriadPro-Regular', #000000, left
+    (24.0, 0.0, -0.2) at (-1, -5) of (201, 213) box (0, 0)
+text copy: 'Hello' in 'MyriadPro-Regular', #000000, left
+    (24.0, 0.0, -0.2) at (-1, -5) of (701, 413) box (0, 0)
+  left out: the metadata, such as Exif
+  left out: the colour profile: colours are read as sRGB
+  left out: the shape, which is kept as pixels, of layer "shape"
+  left out: the shape, which is kept as pixels, of layer "rect"
+  left out: the smart object, which is kept as pixels, of layer "smart"
+  left out: the shape, which is kept as pixels, of layer "shape copy"
+  left out: the shape, which is kept as pixels, of layer "rect copy"
+  left out: the smart object, which is kept as pixels, of layer "smart copy"
+before: (10, 10, 18, 18)
+after: (21, 25, 60, 41)
+undone: (10, 10, 18, 18)
+resized: True
+same pixels: True
+same words: [True, True, True, True, True, True, True]
+damaged: True True
+3004
+3004
+3004
+12004
+12004
+12004
+many runs: True
+no text
+no text
+no text
+no text
+no text
+no text
+many runs: True
+crowded: True

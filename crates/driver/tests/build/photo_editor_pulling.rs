@@ -62,6 +62,89 @@ fn the_example_photo_editor_pulls_a_layer_of_a_large_picture() -> io::Result<()>
     Ok(())
 }
 
+/// A pull takes the stroke under the mouse though the layer of another is chosen, and with Shift
+/// the chosen one.
+#[test]
+fn the_example_photo_editor_pulls_what_is_under_the_mouse() -> io::Result<()> {
+    let (directory, program) = build_files("gui-photo-under", EDITOR)?;
+    let Some(screen) = Screen::start(&directory)? else {
+        return Ok(());
+    };
+    let mut running = Command::new(program)
+        .current_dir(&*directory)
+        .env("DISPLAY", &screen.name)
+        .spawn()?;
+    screen.act("search --sync --onlyvisible --name Baryon windowfocus --sync")?;
+    wait_for(&screen, [(2, 2)], [BACKGROUND])?;
+    let yellow = [255, 208, 96];
+    // Where the stroke of the first layer is and goes, and the same of the second.
+    let places = [(400, 200), (400, 260), (400, 340), (400, 400)];
+    let night = screen.colors(places)?;
+    screen.act("mousemove 380 200 mousedown 1 mousemove 420 200 mouseup 1")?;
+    // Layer, New.
+    screen.act("mousemove 204 22 click 1 key Home key Return")?;
+    screen.act("mousemove 380 340 mousedown 1 mousemove 420 340 mouseup 1")?;
+    let painted = [yellow, night[1], yellow, night[3]];
+    assert_eq!(wait_for(&screen, places, painted)?, painted);
+    screen.act("mousemove 100 317 click 1 mousemove 400 200 mousedown 1 mousemove 400 260")?;
+    screen.act("sleep 0.2 mouseup 1")?;
+    let first = [night[0], yellow, yellow, night[3]];
+    assert_eq!(wait_for(&screen, places, first)?, first);
+    // The first layer is chosen now: Shift pulls it back from a place on the second.
+    screen.act("keydown shift mousemove 400 340 mousedown 1 mousemove 400 280")?;
+    screen.act("sleep 0.2 mouseup 1 keyup shift")?;
+    let second = [yellow, night[1], yellow, night[3]];
+    assert_eq!(wait_for(&screen, places, second)?, second);
+    running.kill()?;
+    running.wait()?;
+    Ok(())
+}
+
+/// The highest layer that shows at a place is found: not a hidden one, nor one behind its own mask
+/// or that of its group, the chosen group for a layer in it, and a lowest layer that fills the
+/// picture only when it is chosen.
+#[test]
+fn a_pull_finds_the_layer_under_the_mouse() -> io::Result<()> {
+    let main = r#"from images import Image
+from images.editing import Editor
+from images.layers import Layer
+from images.selections import Selection
+from pulling import layer_under
+
+
+def main() -> Raises[None, ValueError]:
+    size = (40, 30)
+    box = Image.new("RGBA", (10, 10), "red")
+    a = Layer(box.copy(), at=(0, 0), name="a")
+    b = Layer(box.copy(), at=(20, 0), name="b")
+    group = Layer.group([a, b], name="group")
+    photo = Layer(Image.new("RGB", size, "white"), name="photo")
+    low = Layer(box.copy(), at=(5, 5), name="low")
+    layers = [photo, low, group, Layer(box.copy(), at=(25, 5), name="hidden", visible=False)]
+    editor = Editor.from_layers(layers, size)
+    names = [layer.name.copy() for layer in editor.layers]
+    # On a, low, a over low, b, the hidden layer, the photograph alone, and beside the picture.
+    places = [(2.0, 2.0), (12.0, 12.0), (7.0, 7.0), (27.0, 7.0), (33.0, 13.0), (38.0, 28.0)]
+    places += [(-3.0, 5.0), (40.0, 5.0)]
+    for chosen in ["photo", "group", "b"]:
+        editor.choose(names.index(chosen))
+        print(chosen, " ".join(names[layer_under(editor, place)].copy() for place in places))
+    editor.choose(names.index("a"))
+    editor.add_mask(Selection.rectangle(size, (0, 0, 5, 5)))
+    editor.choose(names.index("group"))
+    editor.add_mask(Selection.rectangle(size, (0, 0, 10, 30)))
+    editor.choose(0)
+    print("masks", " ".join(names[layer_under(editor, place)].copy() for place in places))
+"#;
+    let output = run_beside_pulling("photo-under", main)?;
+    assert_eq!(
+        output,
+        "photo a low a b photo photo photo photo\ngroup group low group group group group group \
+         group\nb a low a b b b b b\nmasks a low low photo photo photo photo photo\n"
+    );
+    Ok(())
+}
+
 /// The stand-in shows a pull and an opacity as the whole picture does afterwards, and until `end`
 /// the picture stays as it is.
 #[test]
@@ -108,6 +191,16 @@ def main() -> Raises[None, ValueError]:
     small.fill("#e0a040")
     print(Pulling.first().move(small, (10, 20)))
 "##;
+    assert_eq!(
+        run_beside_pulling("photo-pulling", main)?,
+        "(0, 0, 0, 0)\n(0, 0, 0, 0)\nTrue 0 False 4 True\nTrue 0 False 4 True\nFalse 0 False 4 \
+         True\n(0, 0, 300, 200)\n"
+    );
+    Ok(())
+}
+
+/// What the program `main` prints, built beside the files of the editor that pull a layer.
+fn run_beside_pulling(name: &str, main: &str) -> io::Result<String> {
     let needed = ["pulling.byn", "stand_in.byn"];
     let files: Vec<_> = std::iter::once(("main.byn", main))
         .chain(
@@ -117,15 +210,10 @@ def main() -> Raises[None, ValueError]:
                 .filter(|(name, _)| needed.contains(name)),
         )
         .collect();
-    let directory = package("photo-pulling", &files)?;
+    let directory = package(name, &files)?;
     let (built, program) = baryon_build(&directory)?;
     assert!(built.status.success(), "{}", stderr(&built));
     let output = Command::new(program).output()?;
     assert_eq!(String::from_utf8_lossy(&output.stderr), "");
-    assert_eq!(
-        String::from_utf8_lossy(&output.stdout),
-        "(0, 0, 0, 0)\n(0, 0, 0, 0)\nTrue 0 False 4 True\nTrue 0 False 4 True\nFalse 0 False 4 \
-         True\n(0, 0, 300, 200)\n"
-    );
-    Ok(())
+    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
 }

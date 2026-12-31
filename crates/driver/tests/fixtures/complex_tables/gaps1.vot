@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Produced with astropy.io.votable version 8.0.3
+     http://www.astropy.org/ -->
+<VOTABLE version="1.4" xmlns="http://www.ivoa.net/xml/VOTable/v1.3" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.ivoa.net/xml/VOTable/v1.3 http://www.ivoa.net/xml/VOTable/VOTable-1.4.xsd">
+ <RESOURCE type="results">
+  <TABLE>
+   <FIELD ID="z" datatype="doubleComplex" name="z"/>
+   <FIELD ID="w" datatype="floatComplex" name="w"/>
+   <DATA>
+    <TABLEDATA>
+     <TR>
+      <TD>1 2</TD>
+      <TD>1 2</TD>
+     </TR>
+     <TR>
+      <TD/>
+      <TD>0.10000000149011612 0</TD>
+     </TR>
+     <TR>
+      <TD>nan 1e+300</TD>
+      <TD>inf -inf</TD>
+     </TR>
+     <TR>
+      <TD>-0 2</TD>
+      <TD/>
+     </TR>
+     <TR>
+      <TD>0 2</TD>
+      <TD>1.0000000272564224e+16 0</TD>
+     </TR>
+     <TR>
+      <TD>1e-07 0</TD>
+      <TD>0 10000000</TD>
+     </TR>
+    </TABLEDATA>
+   </DATA>
+  </TABLE>
+ </RESOURCE>
+</VOTABLE>

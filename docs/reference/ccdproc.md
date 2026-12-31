@@ -269,7 +269,7 @@ of 2048 by 2048 pixels:
 | Average of 50 files | 0.5 s | 1.5 s | 4.6 s |
 | Average of 50 files, clipped about the median by `mad_std` | 0.8 s | 2.6 s | 16.3 s |
 | Median of 50 files | 0.7 s | 2.5 s | 49 s |
-| `cosmicray_lacosmic` | 0.7 s | 1.8 s | 2.8 s; 7.6 s on one core |
+| `cosmicray_lacosmic` | 0.28 s | 0.36 s | 2.8 s; 7.6 s on one core |
 | `cosmicray_median`, a box of 11 | 0.19 s | 0.42 s | 8.7 s; 7.3 s on one core |
 | `ccdmask` | 0.35 s | 1.1 s | 29 s |
 

@@ -11,6 +11,7 @@ the format cannot give back is refused before anything is written: a unit in a f
 name an IPAC table cannot have, a text with a line end, and a row that would read as no row. """
 
 from astrobaryon_table_text_header import BARS, DASHES, IPAC, NO_HEADER, text_form
+from gzip_named import packed, plain_name
 
 _LONGEST_NAME: Final = 40  # an IPAC table's
 
@@ -30,7 +31,8 @@ def _ipac_type(datatype: str) -> str:
         return "float"
     if datatype in ["int8", "uint8", "int16", "uint16"]:
         return "int"
-    return "char" if datatype == "string" or datatype == "bool" else "long"
+    whole = datatype.startswith("int") or datatype.startswith("uint")
+    return "long" if whole else "char"
 
 
 def _check_name(path: str, name: str, form: int) -> Raises[None, ValueError]:
@@ -115,8 +117,6 @@ def text_write(
     written, and `ValueError`, naming the file and the column, for what the format cannot hold;
     nothing is written then."""
     form = text_form(format)
-    if path.lower().endswith(".gz"):
-        raise ValueError(f"{path}: `Table` reads compressed tables of text and does not write them")
     if form == NO_HEADER and rows == 0:
         raise ValueError(f"{path}: a file without a header cannot hold a table of no rows")
     header: list[list[str]] = [[]] if form != IPAC else [[], [], [], []]
@@ -173,6 +173,8 @@ def text_write(
         line = _joined([cells[row].copy() for cells in texts], widths, blanks, form)
         _check_line(path, line, row + 1, form)
         lines.append(line)
-    with open(path, "w") as out:
+    unpacked = plain_name(path)
+    with open(unpacked, "w") as out:
         for line in lines:
             out.write(line)
+    packed(unpacked, path)

@@ -11,10 +11,11 @@ pixels, uncertainty and mask, then the second's, `None` for none. The last four 
 `unit|kind|unit of the uncertainty`, or `error` when AstroPy raises, then its pixels,
 uncertainty and mask.
 
-Left out, since `docs/reference/astrobaryon-nddata.md` lists them as differences: sums of units
-that AstroPy converts, a correlation when only one image of a product has an uncertainty, where
-AstroPy stops with `UnboundLocalError`, and a smaller image's mask or uncertainty in a sum with
-a larger one, which AstroPy leaves in the smaller shape or refuses.
+Left out, since `docs/reference/astrobaryon-nddata.md` lists them as differences: a correlation
+when only one image of a product has an uncertainty, where AstroPy stops with
+`UnboundLocalError`, and a smaller image's mask or uncertainty in a sum with a larger one, which
+AstroPy leaves in the smaller shape or refuses. `converted.py` has the sums of images in two
+units.
 
 Since 2026-12-23 it is recorded with Baryon's correctly rounded functions in place of the C
 library's: `../rounded/README.md` gives the variables to set (roadmap 3.31.3).

@@ -125,6 +125,8 @@ they were:
 
 - An empty text reads back as a missing value, and the spaces at both ends of a text are gone.
 - A `bool` is written `True` or `False` in a column of texts. A field of `bool` reads it.
+- A complex number is written `(1+2j)`. An IPAC table calls its column one of texts, as AstroPy does,
+  and a field of `str` reads it.
 - An IPAC table keeps `f32` as `float` and every whole number as `int` or `long`, which are read as
   `float64` and `int64`. A field of the narrower type still reads them.
 
@@ -141,7 +143,8 @@ What a file would lose without a trace is a `ValueError`, and nothing is written
 | A column's name the header cannot hold: in an IPAC table, anything but 1 to 40 letters, digits and underscores | give it another with `columns=` |
 | No rows, in a file without a header | such a file cannot hold it |
 
-A path that ends in `.gz` is an error too: compressed files are read and not written.
+A path that ends in `.gz` gives a gzipped file, where AstroPy writes a plain one under that name.
+Other compressed names, such as `.bz2`, are an `OSError`.
 
 ## Cost
 

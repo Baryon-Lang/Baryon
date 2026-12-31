@@ -59,7 +59,9 @@ def main() -> Raises[None, OSError | ValueError]:
   above, is skipped. When a name is in the header twice, the first column is read.
 - **A field's type says how its cells are read.** The reader has the floats `f64` and `f32`,
   every whole number type from `i8` to `u64`, `bool` and `str`, and each of them with
-  `| None`. It also has [`datetime`](dataframes.md#columns-of-dates), without `| None` yet.
+  `| None`. It also has [`datetime`](dataframes.md#columns-of-dates), without `| None` yet: where a
+  date may be missing, read `str | None` and
+  [convert it](../guide/tables-and-files.md#no-headings-and-dates-that-are-missing).
 
   | Field | A cell holds |
   | --- | --- |
@@ -69,7 +71,7 @@ def main() -> Raises[None, OSError | ValueError]:
   | `i8`, `i16`, `i32`, `u8`, `u16`, `u32`, `u64` | the same, within the type's range: `-128` to `127` for an `i8`, `0` to `18446744073709551615` for a `u64` |
   | `bool` | `True` or `False`, in that case, all lower case or all upper case |
   | `str` | any text, kept as it is |
-  | `datetime` | a date as `datetime.fromisoformat` reads it, `2026-01-15`, `2026-01-15 14:00:30.25` or `2026-01-15T14:00Z`, with spaces around it allowed |
+  | `datetime` | a date as `datetime.fromisoformat` reads it, `2026-01-15`, `2026-01-15 14:00:30.25` or `2026-01-15T14:00Z`, with spaces around it allowed; for one written another way, such as `15.01.2026`, read `str` and [convert it](../guide/tables-and-files.md#an-export-with-other-commas) |
 
 - **An empty cell is `None`** in a column whose field is a `T | None`, a
   [missing value](missing-values-in-frames.md). In a column of `f64` it is NaN, as pandas
@@ -144,6 +146,36 @@ Two values do not come back as they were when the file is read again. An empty t
 column of `str | None` is written as an empty cell, which reads back as `None`. NaN in a
 column of `f64 | None` is written as an empty cell too, which reads back as `None`.
 
+### Gzipped files
+
+A path that ends in `.gz` gives a gzipped file, and `read_csv` reads one, whatever its name:
+
+```python
+class Trade(Struct):
+    symbol: str
+    price: f64
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    trades: DataFrame[Trade] = DataFrame({"symbol": ["AAPL", "MSFT"], "price": [189.5, 402.0]})
+    trades.to_csv("trades.csv.gz")
+    back: DataFrame[Trade] = DataFrame.read_csv("trades.csv.gz")
+    print(back)
+```
+
+It prints:
+
+```text
+  symbol  price
+0   AAPL  189.5
+1   MSFT  402.0
+```
+
+`to_csv` compresses on every core, in parts of 4 MiB: a table of 36 MB as text takes 0.35 s on four
+cores, and 0.17 s without `.gz`. It writes the plain file first, beside the other, so the disk needs
+room for both. pandas also writes and reads `.bz2`, `.xz`, `.zst` and `.zip`; here `to_csv` raises
+`OSError` for such a name, and [Compression](compression.md) has the functions to do it by hand.
+
 ## Keywords
 
 Both functions take the path first. These keywords are built so far:
@@ -196,7 +228,6 @@ def main() -> Raises[None, OSError | ValueError]:
   column of floats, as in pandas. It is quoted as any text is, when it holds the separator,
   a quote or a line end. An empty text in a column of `str | None` is not missing and stays
   an empty cell.
-
 - **`skiprows` counts lines from the top of the file.** The header is the first line that
   is not blank after them. Every line counts, a blank one too, and a quoted cell that
   holds a line end does not end its line, as in pandas. A quote inside a cell, as in
@@ -207,7 +238,6 @@ def main() -> Raises[None, OSError | ValueError]:
   gives a frame of no rows, a count past the end reads what there is, and a negative one
   raises `ValueError`. Reading the first rows of a large file still loads the whole file
   into memory first.
-
 - **`columns` of `read_csv` names a column whose name cannot be a field's.** A field is a
   Baryon name, so a column headed `date.utc`, `B-V` or `Total (kg)` needs one of its own:
   `columns={"date": "date.utc"}` reads the column `date.utc` into the field `date`. Each key
@@ -230,7 +260,9 @@ def main() -> Raises[None, OSError | ValueError]:
 
 - **`header=False` writes the rows alone.** `header` is any `bool`. pandas also takes a list
   of other names to write as the header, which is a compile error here; `rename` the
-  columns first. `header=` of `read_csv`, for a file with no header row, is not built.
+  columns first. `header=` of `read_csv`, for a file with no header row, is not built: read such a
+  file by [`csv.reader`](../guide/tables-and-files.md#no-headings-and-dates-that-are-missing), or
+  one of numbers alone by [`Array.loadtxt`](data-files.md#text-tables).
 - **`columns` names the columns to write, in order.** It is a list of string literals, each
   a column of the frame and none twice, since the file's columns are settled when the
   program is compiled. A list the program works out, one name with no list and an empty

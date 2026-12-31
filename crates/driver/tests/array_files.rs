@@ -82,6 +82,7 @@ error: expected `Array[f64, 2]`, found `Array[f64, 1]`
    |
 19 |     matrix: Array[f64, 2] = Array.fromfile("m.bin")
    |                             ^^^^^^^^^^^^^^^^^^^^^^^ the annotation says `Array[f64, 2]`
+   = note: the array has 1 axis, and 2 are needed: `Array.fromfile("m.bin").reshape((1, -1))` is one row, and `Array.fromfile("m.bin").reshape((-1, 1))` one column
 
 error: expected `Array[f32, 1]`, found `Array[f64, 1]`
   --> main.byn:20:28

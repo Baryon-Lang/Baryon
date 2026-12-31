@@ -9,6 +9,7 @@ specification for the number, so writing a table reads no format again.
 from math import isinf, isnan
 
 from arrays_text import write_comment
+from gzip_named import packed, plain_name
 
 
 class _Part(Struct):
@@ -195,7 +196,8 @@ def _write_table(
     rows, columns = X.shape
     # With no row to write, NumPy never reads the format.
     row = _read(format, columns) if rows > 0 else _Row([], "")
-    with open(fname, "w") as out:
+    plain = plain_name(fname)
+    with open(plain, "w") as out:
         write_comment(out, header, comments, newline)
         for i in range(rows):
             for j in range(columns):
@@ -203,6 +205,7 @@ def _write_table(
             out.write(row.after)
             out.write(newline)
         write_comment(out, footer, comments, newline)
+    packed(plain, fname)
 
 
 def savetxt_format(

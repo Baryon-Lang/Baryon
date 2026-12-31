@@ -13,7 +13,10 @@ from images_editing_stack import Going, Stack
 from images_editing_starts import (
     Start, sent, shifted, start_at, starts_of, transformed_start, turned_start,
 )
-from images_editing_steps import Change, Step, changed_layer, exchange, with_image
+from images_editing_steps import (
+    Change, Step, changed_layer, clear_layer, exchange, with_image,
+)
+from images_editing_texts import Scaling, rewrite_as, scaling_between
 from images_editing_turns import turned_size, turned_way, turned_whole
 from images_guides import Guides, cut, scaled, turned
 from images_layer_filters import cut_filtered, moved_filtered
@@ -26,18 +29,35 @@ class Whole(Struct):
 
     _stack: Embed[Stack]  # `layers`, `flat`, `shown`, `chosen` and `is_on_mask`, and the steps
 
-    def crop(self: InOut[Self], box: tuple[int, int, int, int]) -> Raises[None, ValueError]:
+    def crop(
+        self: InOut[Self], box: tuple[int, int, int, int], rim: str = "#00000000"
+    ) -> Raises[None, ValueError]:
         """Cuts the picture to `box`, its left, top, right and bottom, as one step. A side beyond
         the picture adds clear space there instead. This ends a selection, as `resize` and
         `transpose` do. `selection.bounds()` is the box of what is selected.
 
+        With a `rim`, a colour such as `"white"` or `"#a0522d"`, the space added has it: a new layer
+        called "Rim" below all others, clear where the picture was. So a photograph gets a frame,
+        which can be painted on, get an effect or go again without touching the photograph.
+
+        What the filters of a layer made is cut too, and what they would make in added space is not
+        there. Use them on `unfiltered()` again, and give the image to `change_filters` with
+        `same_step=True`: that is part of this step.
+
         # Errors
 
-        `ValueError` when no pixel is left.
+        `ValueError` when no pixel is left, or for a `rim` that is no colour.
         """
         left, top, right, bottom = box
         if right <= left or bottom <= top:
             raise ValueError("a picture has at least one pixel")
+        columns, rows = self.size
+        has_rim = Image.new("RGBA", (1, 1), rim).getpixel((0, 0))[3] > 0  # which checks the name
+        under: Image | None = None
+        if has_rim and (left < 0 or top < 0 or right > columns or bottom > rows):
+            colored = Image.new(self.mode, (right - left, bottom - top), rim)
+            colored.paste(Image.new(self.mode, (columns, rows)), (-left, -top))
+            under = colored
         texts = [moved_text(layer.text, (-left, -top)) for layer in self.layers]
         filtered = [cut_filtered(layer.filtered, box) for layer in self.layers]
         self._change_all(
@@ -47,12 +67,29 @@ class Whole(Struct):
         for k in range(len(texts)):
             self.layers[k].text = copied_text(texts[k])
         for k in range(len(filtered)):
+            if len(filtered[0]) > 0:
+                self._going = Going.FIT
             self.layers[k].filtered = filtered.pop(0)
+        match under:
+            case Image() as around:
+                self._put_under(around)
+            case None:
+                pass
+
+    def _put_under(self: InOut[Self], image: Image) -> Raises[None, ValueError]:
+        """Puts `image`, the rim that `crop` adds, below all layers, as a part of its step."""
+        layer = clear_layer(self.size, self.mode, "Rim")
+        layer.image = image.copy()
+        self.layers.insert(0, layer)
+        self.chosen += 1
+        self._refresh_all()
 
     def resize(
         self: InOut[Self], size: tuple[int, int], keep_filters: bool = False
     ) -> Raises[None, ValueError]:
         """Scales the picture to `size`, a width and a height, as `Image.resize` does, as one step.
+        A text is written anew in its new size when the picture keeps its shape, and otherwise it is
+        pixels.
 
         What the filters of a layer made becomes its own pixels. With `keep_filters` they stay: the
         layer shows what they made, scaled, and `unfiltered()` is what they work on, scaled too. Use
@@ -67,7 +104,7 @@ class Whole(Struct):
         across, down = f64(size[0]) / f64(columns), f64(size[1]) / f64(rows)
         self._change_all(
             lambda image: image.resize(size), lambda x, y: (x * across, y * down), "Resize",
-            scaled(self.guides, self.size, size), keep_filters,
+            scaled(self.guides, self.size, size), keep_filters, scaling_between(self.size, size),
         )
 
     def transpose(
@@ -176,12 +213,12 @@ class Whole(Struct):
     def _change_all(
         self: InOut[Self], change: Callable[[Image], Raises[Image, ValueError]],
         way: Callable[[f64, f64], Start], title: str, guides: Owned[Guides],
-        keep_filters: bool = False,
+        keep_filters: bool = False, scaling: Scaling | None = None,
     ) -> Raises[None, ValueError]:
         """Does `change` to each layer and its mask, all to one size, as a step called `title`,
         after which the picture has these `guides`. `way` says where a place of the picture goes,
         for the paths and for the start of a pattern that follows its layer. The filters of the
-        layers go along when asked to `keep_filters`."""
+        layers go along when asked to `keep_filters`, and texts are written anew after `scaling`."""
         self._finish()
         has_kept = False
         layers: list[Layer] = []
@@ -190,6 +227,8 @@ class Whole(Struct):
             if keep_filters:
                 layers[-1].filtered = fitted(layer.filtered, self.size, self.mode, change)
                 has_kept = has_kept or len(layer.filtered) > 0
+            if scaling is not None:
+                rewrite_as(layers[-1], layer, scaling)
             start_at(layers[-1].effects, sent(starts_of(layer.effects), way))
         step = Step(Change.SIZE, self.chosen, self.look())
         exchange(self.layers, layers)

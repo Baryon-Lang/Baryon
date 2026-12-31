@@ -3,6 +3,9 @@
 `write_comment`. A program cannot import this file.
 """
 
+from gzip_bytes import is_gzip, table_bytes
+from text_lines import empty_lines
+
 
 class Table(Struct):
     """The numbers of a text table, read row by row, before they become an array."""
@@ -69,7 +72,8 @@ def read_table(
     the row's own end; the others are never read, so they may hold any text, and the rows may
     differ in length. Without it, every row must have as many numbers as the first.
 
-    Reads one line at a time, so the cost is the numbers kept plus the longest line.
+    Reads one line at a time, so the cost is the numbers kept plus the longest line. A gzip file is
+    decompressed in memory first.
     """
     if skiprows < 0 or (max_rows is not None and max_rows < 0):
         raise ValueError("argument must be nonnegative")
@@ -79,6 +83,17 @@ def read_table(
         raise _line_break("comment")
     table = Table([], 0, 0 if usecols is None else len(usecols))
     skipped = 0
+    if is_gzip(fname):
+        lines = empty_lines()
+        lines.feed(table_bytes(fname), True)
+        line = lines.line()
+        while line != "" and (max_rows is None or table.rows < max_rows):
+            if skipped < skiprows:
+                skipped += 1
+            else:
+                _add_line(table, line, comments, delimiter, usecols)
+            line = lines.line()
+        return table
     with open(fname) as source:
         for line in source:
             if skipped < skiprows:
@@ -86,38 +101,45 @@ def read_table(
                 continue
             if max_rows is not None and table.rows >= max_rows:
                 break
-            text = line.rstrip("\n")
-            if comments != "":
-                found = text.find(comments)
-                if found >= 0:
-                    text = text[:found].copy()
-            if delimiter == "":
-                text = text.strip()
-            if text == "":
-                continue
-            fields = text.split() if delimiter == "" else text.split(delimiter)
-            if usecols is not None:
-                for index in usecols:
-                    column = index + len(fields) if index < 0 else index
-                    if column < 0 or column >= len(fields):
-                        raise _outside(index, table.rows, len(fields))
-                    table.values.append(_number(fields[column], table.rows, column + 1))
-                table.rows += 1
-                continue
-            if table.rows == 0:
-                table.columns = len(fields)
-            elif len(fields) != table.columns:
-                raise ValueError(
-                    f"the number of columns changed from {table.columns} to {len(fields)} "
-                    f"at row {table.rows + 1}; use `usecols` to select a subset and avoid this "
-                    "error"
-                )
-            column = 0
-            for field in fields:
-                column += 1
-                table.values.append(_number(field, table.rows, column))
-            table.rows += 1
+            _add_line(table, line, comments, delimiter, usecols)
     return table
+
+
+def _add_line(
+    table: InOut[Table], line: str, comments: str, delimiter: str, usecols: list[int] | None
+) -> Raises[None, ValueError]:
+    """Adds the numbers of `line` to `table` as a row, as `read_table` says; nothing for a line
+    without any."""
+    text = line.rstrip("\n")
+    if comments != "":
+        found = text.find(comments)
+        if found >= 0:
+            text = text[:found].copy()
+    if delimiter == "":
+        text = text.strip()
+    if text == "":
+        return
+    fields = text.split() if delimiter == "" else text.split(delimiter)
+    if usecols is not None:
+        for index in usecols:
+            column = index + len(fields) if index < 0 else index
+            if column < 0 or column >= len(fields):
+                raise _outside(index, table.rows, len(fields))
+            table.values.append(_number(fields[column], table.rows, column + 1))
+        table.rows += 1
+        return
+    if table.rows == 0:
+        table.columns = len(fields)
+    elif len(fields) != table.columns:
+        raise ValueError(
+            f"the number of columns changed from {table.columns} to {len(fields)} at row "
+            f"{table.rows + 1}; use `usecols` to select a subset and avoid this error"
+        )
+    column = 0
+    for field in fields:
+        column += 1
+        table.values.append(_number(field, table.rows, column))
+    table.rows += 1
 
 
 def write_comment(

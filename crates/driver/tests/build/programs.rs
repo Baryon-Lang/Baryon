@@ -105,6 +105,31 @@ fn programs_start_at_main_byn() {
     );
 }
 
+/// A `main` with a parameter, or that returns a value, gets one error, which says so. Before, a
+/// second one said that the package has no `main` (#3876).
+#[test]
+fn a_main_of_another_shape_gets_one_error() {
+    for (name, text) in [
+        ("main-parameter", "def main(a: int):\n    print(a)\n"),
+        ("main-result", "def main() -> int:\n    return 1\n"),
+    ] {
+        let directory = package(name, &[("main.byn", text)]).unwrap();
+        let (output, _) = baryon_build(&directory).unwrap();
+        assert_eq!(output.status.code(), Some(1));
+        let line = text.lines().next().unwrap();
+        assert_eq!(
+            stderr(&output),
+            format!(
+                "error: `main` must take no parameters and return `None`\n \
+                 --> main.byn:1:5\n  \
+                 |\n\
+                 1 | {line}\n  \
+                 |     ^^^^ `main` must take no parameters and return `None`\n\n"
+            )
+        );
+    }
+}
+
 /// Arrays end to end: allocated with run-time lengths, filled, combined with whole-array
 /// arithmetic, summed, and freed; a `Fixed` array built and indexed from both ends; and an index
 /// one past the end stopped by the bounds check, which names the index, dimension and length.

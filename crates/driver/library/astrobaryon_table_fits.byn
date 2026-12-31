@@ -20,6 +20,7 @@ from astrobaryon_table_fits_positions import BEGIN, END
 from astrobaryon_table_fits_times import fits_counted_kind, fits_time_kind, fits_time_values
 from astrobaryon_units_fits import fits_unit
 from astrobaryon_units_text import unit_text
+from frame_complex import fits_table_optional_complex128
 from frame_fits import (
     card_columns,
     card_plain,
@@ -235,10 +236,7 @@ def fits_table_units(
     """What each column's `TUNITn` card holds, as AstroPy writes it, for the columns `names`, of
     which `quantities` says which have a unit and `units` which one, written as `str(unit)` is;
     empty for a column without one. Raises `ValueError`, naming the file and the column, for a unit
-    that FITS has no way to write, which the file would lose, for two columns of one name, and for a
-    path that ends in `.gz`, which AstroPy would compress."""
-    if path.lower().endswith(".gz"):
-        raise ValueError(f"{path}: `Table` does not write compressed files yet")
+    that FITS has no way to write, which the file would lose, and for two columns of one name."""
     cards: list[str] = []
     for at in range(len(names)):
         if names[at] in names[:at]:
@@ -335,7 +333,7 @@ def fits_table_info(
         if header.names[at] == "":
             continue
         times = header.times[at] != ""
-        if times or header.types[at].find(" ") < 0 and not header.types[at].startswith("complex"):
+        if times or header.types[at].find(" ") < 0:
             names.append(header.names[at].copy())
             pairs.append(times)
             places.append(at)
@@ -356,6 +354,9 @@ def fits_table_info(
         elif kind == "bool":
             truths = fits_table_optional_bool(plan, index, path, read, names[index])
             there = _there(truths[1], rows)
+        elif kind.startswith("complex"):
+            planes = fits_table_optional_complex128(plan, index, path, read, names[index])
+            there = _there(planes[1], rows)
         else:
             numbers = fits_table_optional_f64(plan, index, path, read, names[index])
             there = _there(numbers[1], rows)

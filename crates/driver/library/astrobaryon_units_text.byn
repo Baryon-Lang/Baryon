@@ -496,6 +496,18 @@ def unit_root(text: str) -> Raises[str, ValueError]:
     return parts_text(gathered(parts, text))
 
 
+def unit_ratio(text: str, other: str) -> Raises[float | None, ValueError]:
+    """The number that converts a value in the unit written `text` to the unit written `other`:
+    `mJy` and `Jy` give 0.001. `None` when the two measure different kinds of thing. Raises
+    `ValueError` with AstroPy's message when one of them is not a unit."""
+    wanted = irreducible(gathered(_parsed(other.strip()), other))
+    if wanted is None:
+        return None
+    scale = 1.0 if is_one(wanted.scale) else wanted.scale
+    bases = UnitParts(1.0, wanted.names.copy(), wanted.tops.copy(), wanted.bottoms.copy())
+    return unit_factor(text, scale, parts_text(gathered(bases, other)))
+
+
 def unit_factor(text: str, scale: float, bases: str) -> Raises[float | None, ValueError]:
     """The number that converts a value in the unit written `text` to the unit that is `scale` times
     the irreducible units `bases`, such as `1000.0` and `m / s` for a kilometre a second: a value

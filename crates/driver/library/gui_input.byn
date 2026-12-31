@@ -10,6 +10,8 @@ from math import isnan
 from gui_canvas import Box
 from window import Event, EventKind
 
+QUICK: Final = 0.4  # seconds at most between the clicks of a double click
+
 
 class Input(Struct):
     """The mouse and the keyboard in one turn of the loop. A control is known by its name, which
@@ -25,6 +27,9 @@ class Input(Struct):
     shift: bool  # whether Shift was down with the last key or button
     pressed: bool  # whether the left button went down in this turn
     released: bool  # whether it came up
+    clicks: int  # how often the left button went down there quickly: 2 is a double click
+    since: f64  # when it went down last, in seconds
+    place: tuple[f64, f64]  # where
 
     def start_turn(self: InOut[Self]) -> None:
         """Forgets what happened in the last turn, but not what is held or has the keyboard."""
@@ -54,6 +59,10 @@ class Input(Struct):
         if event.kind == EventKind.PRESS and event.button == 1:
             self.pressed = True
             self.focus = ""
+            near = abs(event.x - self.place[0]) + abs(event.y - self.place[1]) <= 6.0
+            self.clicks = self.clicks + 1 if near and event.time - self.since <= QUICK else 1
+            self.since = event.time
+            self.place = (event.x, event.y)
             return True
         if event.kind == EventKind.RELEASE and event.button == 1:
             self.released = True
@@ -86,7 +95,7 @@ def no_input() -> Input:
     """Nothing pressed, and the mouse outside the window."""
     return Input(
         x=-1.0, y=-1.0, key="", shortcut="", shift=False, typed="", held="", focus="",
-        pressed=False, released=False
+        pressed=False, released=False, clicks=0, since=-1.0, place=(-9.0, -9.0)
     )
 
 

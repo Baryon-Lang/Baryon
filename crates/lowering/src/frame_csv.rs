@@ -33,7 +33,7 @@ use crate::dates::Dated;
 use crate::frames::erase;
 use mir::{Argument, Callee, Constant, ConstantValue, Local, Operand, Place, Projection, Rvalue};
 use syntax::NodeId;
-use types::{Column, Float, Integer, Primitive, Type, TypeDb, TypeKind};
+use types::{Column, Complex, Float, Integer, Primitive, Type, TypeDb, TypeKind};
 
 /// The function of the library that reads a column of numbers or `bool`s whose elements are
 /// `element`s from a CSV file: one for each type, since each checks its own range. `None`
@@ -54,7 +54,8 @@ fn reader<'db>(db: &'db dyn TypeDb, element: Type<'db>) -> Option<&'static str> 
         Primitive::Integer(Integer::U16) => "csv_u16",
         Primitive::Integer(Integer::U32) => "csv_u32",
         Primitive::Integer(Integer::U64) => "csv_u64",
-        Primitive::Complex(_) => return None,
+        Primitive::Complex(Complex::C128) => "csv_complex128",
+        Primitive::Complex(Complex::C64) => "csv_complex64",
     })
 }
 

@@ -102,6 +102,26 @@ fn layer_effects_show_in_every_way_layers_are_mixed() -> io::Result<()> {
     Ok(())
 }
 
+/// Shadows and glows inside of a layer, satins and contours look as in two files that Photoshop
+/// saved, give the same shape in light and in numbers, and stay in a file (roadmap 4.8.241).
+#[test]
+fn inner_effects_and_contours_look_as_in_photoshop() -> io::Result<()> {
+    let main = include_str!("../fixtures/photoshop/inner.byn");
+    let expected = include_str!("../fixtures/photoshop/inner.txt");
+    run("photoshop-inner", main, false, expected)?;
+    Ok(())
+}
+
+/// The locks and colour tags of layers are those that the names of a file from Photoshop say, and
+/// there again after both kinds of file and the steps of an editor (roadmap 4.8.245).
+#[test]
+fn locks_and_colour_tags_come_back() -> io::Result<()> {
+    let main = include_str!("../fixtures/photoshop/locks.byn");
+    let expected = include_str!("../fixtures/photoshop/locks.txt");
+    run("photoshop-locks", main, false, expected)?;
+    Ok(())
+}
+
 /// A layer that knocks out shows its group, the lowest layer or nothing below it, in every kind of
 /// group, through files and in an editor (roadmap 4.8.23.10).
 #[test]
@@ -119,6 +139,16 @@ fn texts_and_artboards_look_as_in_photoshop() -> io::Result<()> {
     let main = include_str!("../fixtures/photoshop/texts.byn");
     let expected = include_str!("../fixtures/photoshop/texts.txt");
     run("photoshop-texts", main, false, expected)?;
+    Ok(())
+}
+
+/// A text of one look stays a text, with its words, size, colour, font and place, in an editor and
+/// in a file for GIMP too. One with more to it, or that is damaged, stays pixels (roadmap 4.8.227).
+#[test]
+fn texts_of_photoshop_files_say_what_they_say() -> io::Result<()> {
+    let main = include_str!("../fixtures/photoshop/say.byn");
+    let expected = include_str!("../fixtures/photoshop/said.txt");
+    run("photoshop-say", main, false, expected)?;
     Ok(())
 }
 

@@ -177,7 +177,7 @@ def votable_info(
     wanted = [0 for _ in file.columns.names]
     for at in range(len(wanted)):
         kind = file.columns.types[at].copy()
-        wanted[at] = 1 if kind.find(" ") < 0 and not kind.startswith("complex") else 0
+        wanted[at] = 1 if kind.find(" ") < 0 else 0
     fields = [0 for _ in range(2 * len(wanted))]
     missing = [0 for _ in wanted]
     rows = 0

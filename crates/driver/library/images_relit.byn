@@ -1,0 +1,91 @@
+"""Internal file of `images.filters` (roadmap 4.8.207): the last step of `shadows_highlights` for
+8-bit pictures, which raises each sample to a power that its surroundings give. A program cannot
+import this file.
+
+A power costs some 20 times as much as a multiplication, and a photograph needs one for each of its
+36 million samples. The logarithm of the result is that of the sample, one of 255, times the power.
+So it is compared with the logarithms at which one 8-bit sample ends and the next begins. Where it
+lies so near one of them that the last digits decide, the power itself is worked out, so that the
+picture is the same to the last sample.
+"""
+
+from math import log2
+
+from images_tables import Tables, byte_for_number, load_byte
+
+_BINS: Final = 256  # of the logarithm in each doubling, over 16 of them
+_STEPS: Final = 128  # in each doubling of the powers in the table
+_PER_STEP: Final = 0.0054152123481245727  # the natural logarithm of 2, over `_STEPS`
+
+# Nearer than this to the end of a sample the power itself decides. The table's powers are right to
+# 4e-11 of their size, and the largest logarithm is 16.
+_NEAR: Final = 1.0e-8
+
+
+class _Logarithms(Struct):
+    """What `relit_bytes` looks up."""
+
+    samples: Array[f64, 1]  # the binary logarithm of each sample's number, 0 to 1
+    ends: Array[f64, 1]  # where each sample begins: the one before is the nearest up to there
+    firsts: Array[i32, 1]  # the sample that is the nearest where each bin begins
+    powers: Array[f64, 1]  # 2 to the power of -1 to 1 in steps
+
+
+def relit_bytes(
+    samples: InOut[Array[u8, 3]], around: Array[f32, 3], colors: int, strengths: tuple[f64, f64],
+    numbers: Tables,
+) -> None:
+    """Raises the number, 0 to 1, of each of the first `colors` samples of a pixel to the power
+    `2 ** (away * strength)`. `away` goes from -1 where it is dark `around` the pixel to 1 where it
+    is bright, and the first of the `strengths` is for below 0. `numbers` are `byte_numbers()`."""
+    rows, columns = samples.shape[0], samples.shape[1]
+    table = _logarithms()
+    for row in prange(rows):
+        for column in range(columns):
+            away = 2.0 * f64(around[row, column, 0]) - 1.0
+            wanted = away * (strengths[0] if away < 0.0 else strengths[1])
+            # Written so that NaN is outside.
+            is_known = wanted >= -1.0 and wanted <= 1.0
+            power = _power(wanted, table) if is_known else 1.0
+            for channel in range(colors):
+                sample = samples[row, column, channel]
+                if sample == u8(0):
+                    continue
+                at = max(table.samples[int(sample)] * power, -16.0)
+                near = int(table.firsts[int((at + 16.0) * f64(_BINS))])
+                near += int(at >= table.ends[near + 1])
+                if is_known and at - table.ends[near] > _NEAR and table.ends[near + 1] - at > _NEAR:
+                    samples[row, column, channel] = u8(near)
+                else:
+                    number = load_byte(sample, numbers) ** (2.0**wanted)
+                    samples[row, column, channel] = byte_for_number(number, numbers)
+
+
+def _power(wanted: f64, table: _Logarithms) -> f64:
+    """2 to the power of `wanted`, from -1 to 1: that of the step below, times the first terms of
+    the series for the rest."""
+    place = (wanted + 1.0) * f64(_STEPS)
+    step = int(place)
+    rest = (place - f64(step)) * _PER_STEP
+    return table.powers[step] * (1.0 + rest * (1.0 + rest * (0.5 + rest / 6.0)))
+
+
+def _logarithms() -> _Logarithms:
+    """The tables. A bin is narrower than a sample at any place, so at most one sample begins in
+    it."""
+    # Black stays black and has no logarithm. The first and last ends are never reached.
+    samples, ends = Array.fill(256, -1.0e300), Array.fill(257, -1.0e300)
+    ends[256] = 1.0e300
+    for sample in range(1, 256):
+        samples[sample] = log2(f64(sample) / 255.0)
+        ends[sample] = log2((f64(sample) - 0.5) / 255.0)
+    firsts = Array.zeros(16 * _BINS + 1, i32)
+    now = 0
+    for bin in range(len(firsts)):
+        while ends[now + 1] <= f64(bin) / f64(_BINS) - 16.0:
+            now += 1
+        firsts[bin] = i32(now)
+    powers = Array.zeros(2 * _STEPS + 1, f64)
+    for step in range(len(powers)):
+        powers[step] = 2.0 ** (f64(step) / f64(_STEPS) - 1.0)
+    return _Logarithms(samples, ends, firsts, powers)

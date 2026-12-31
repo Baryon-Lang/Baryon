@@ -14,7 +14,8 @@ def tell(layers: list[Layer]) -> None:
             case Text() as given:
                 print(f"{layer.name} at {layer.at}:", [given.text.copy()], end=" ")
                 print(f"{given.size:.2f}", given.color, [given.font.copy()], given.at, end=" ")
-                print(given.align, given.spacing, given.as_gimp)
+                apart = f" {given.letter_spacing} apart" if given.letter_spacing != 0.0 else ""
+                print(given.align, given.spacing, given.as_gimp, f"{given.box}{apart}")
             case None:
                 print(f"{layer.name} at {layer.at}: no text")
 
@@ -64,7 +65,7 @@ def saved() -> Raises[None, OSError | ValueError]:
     editor.save("written-texts.xcf")
     opened = open_layers("written-texts.xcf")
     tell(opened.layers)
-    # A layer that was painted on is no text, and one that filters work on is not saved as one.
+    # A layer that was painted on is no text, as its pixels say something else.
     editor.fill("navy")
     print("painted on:", editor.text() is None)
     editor.undo()
@@ -120,6 +121,23 @@ def endless() -> Raises[None, OSError]:
     told("good:", good)
     told("a long name:", "(" + "a" * 100000 + " 1" * 100000 + ") " + good)
     told("many values:", "(font" + " 1" * 100000 + ") " + good)
+    rest = "(font \"Sans\") (font-size 12) (font-size-unit pixels) "
+    for name, marks in [
+        ("looks:", "<markup>H<b>p</b> &lt;<i>x</i></markup>"),
+        ("signs in each other:", "<b>" * 100000 + "x" + "</b>" * 100000),
+        ("many signs:", "<i>x</i>" * 100000),
+        ("many letters:", "<b>" * 40 + "x" * 1000000 + "</b>" * 40),
+        ("a sign without an end:", "<b>x"),
+        ("an end without a sign:", "x</b>"),
+        ("a sign that is cut off:", "x<b"),
+        ("another sign:", "<u>x</u>"),
+        ("a letter by a name:", "&hearts;"),
+        ("a size of nothing:", "<span size='0'>x</span>"),
+        ("a size that is none:", "<span size='nan'>x</span>"),
+        ("a color by its name:", "<span foreground='green'>x</span>"),
+        ("a setting without a value:", "<span size=>x</span>"),
+    ]:
+        told(name, f"(text \"\") (markup \"{marks}\") " + rest)
 
 
 def main() -> Raises[None, OSError | ValueError]:

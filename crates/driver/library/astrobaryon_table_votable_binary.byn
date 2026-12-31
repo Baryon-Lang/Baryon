@@ -116,6 +116,12 @@ def _text(
     elif datatype == "float":
         single = Array.frombuffer(data, f32, count=1, offset=at, byteorder=">")[0]
         text = "" if isnan(single) else f"{single}"
+    elif datatype == "doubleComplex":
+        pair = Array.frombuffer(data, f64, count=2, offset=at, byteorder=">")
+        text = "" if isnan(pair[0]) or isnan(pair[1]) else f"{pair[0]} {pair[1]}"
+    elif datatype == "floatComplex":
+        halves = Array.frombuffer(data, f32, count=2, offset=at, byteorder=">")
+        text = "" if isnan(halves[0]) or isnan(halves[1]) else f"{halves[0]} {halves[1]}"
     else:
         text = f"{_whole(data, at, _width(datatype))}"
     if null != "" and text != "" and same_number(text, null):

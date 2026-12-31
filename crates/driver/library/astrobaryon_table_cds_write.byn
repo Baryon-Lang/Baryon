@@ -20,6 +20,7 @@ AstroPy's would not give the numbers back:
 from astrobaryon_table_cds import is_ruler
 from astrobaryon_table_text_write import blanks_of, check_text, text_of
 from astrobaryon_units_cds import cds_unit
+from gzip_named import packed, plain_name
 from math import ceil, floor
 
 _WIDEST: Final = 80  # a line of the description; a row may be longer
@@ -274,8 +275,6 @@ def cds_write(
     column, for what the format cannot hold; nothing is written then."""
     if format.endswith("cds"):
         raise ValueError(f"{path}: `Table` writes tables of this kind with `format=\"ascii.mrt\"`")
-    if path.lower().endswith(".gz"):
-        raise ValueError(f"{path}: `Table` reads compressed tables of text and does not write them")
     held: list[_Column] = []
     marks: list[str] = []
     total = len(names) - 1
@@ -291,6 +290,9 @@ def cds_write(
             marks.append(cds_unit(units[at]))
         except ValueError as error:
             raise ValueError(f"{path}: the column '{name}': {error.message}")
+        if datatypes[at].startswith("complex"):
+            message = f"{path}: a machine-readable table cannot hold the complex numbers of the column"
+            raise ValueError(f"{message} '{name}'; write its real and imaginary parts as two")
         texts: list[str] = []
         missing = False
         longest = 0
@@ -326,7 +328,8 @@ def cds_write(
             )
         lines.append(" ".join(cells))
         _check_row(path, lines[row], row + 1)
-    with open(path, "w") as out:
+    unpacked = plain_name(path)
+    with open(unpacked, "w") as out:
         out.write("Title:\nAuthors:\nTable:\n" + _RULER.replace("-", "="))
         out.write("Byte-by-byte Description of file: table.dat\n" + _RULER)
         out.write(" Bytes Format Units  Label     Explanations\n" + _RULER)
@@ -334,3 +337,4 @@ def cds_write(
         out.write(_RULER + "Notes:\n" + _RULER)
         for line in lines:
             out.write(line + "\n")
+    packed(unpacked, path)

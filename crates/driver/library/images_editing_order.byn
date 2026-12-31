@@ -10,7 +10,7 @@ from images.transforms import Transform
 from images_editing_fitted import transformed_kept
 from images_editing_moves import held_back
 from images_editing_stack import Going
-from images_editing_steps import Change, Step, look_of, merged, no_pixels
+from images_editing_steps import Change, Step, look_of, merged, no_pixels, reach_in, widened
 from images_editing_turns import moved_layer, with_adjustment
 from images_editing_whole import Whole
 from images_effects import check_effect
@@ -147,7 +147,8 @@ class Order(Struct):
         other are one step, as while a slider is pulled, until `settle` or another step.
 
         While a layer has effects, a change of the picture puts together the part that changed and
-        as much around it as they reach, or the whole picture when one has a ramp.
+        as much around it as they reach, or the whole picture when one has a ramp. So a shadow of a
+        title in a large photograph takes the time of the title's own size.
 
         # Errors
 
@@ -162,8 +163,16 @@ class Order(Struct):
             before = self.layers[chosen].effects.copy()
             self._record(Step(Change.EFFECTS, chosen, self.look(), effects=before), "Effects")
             self._is_settled = False
+        columns, rows = self.size
+        part = (0, 0, columns, rows)
+        far = reach_in(self.layers)
         self.layers[chosen].effects = effects.copy()
-        self._refresh_all()
+        if far is not None and self.layers[chosen].has_pixels():
+            box = self.layers[chosen].image.getbbox()
+            if box is None:
+                return  # a clear layer has no shape for effects to follow
+            part = widened(box, far, self.size)  # what showed before goes too
+        self._refresh(part)
 
     def add_group(self: InOut[Self], name: str) -> Raises[None, ValueError]:
         """Puts a group around the chosen layer, as one step, and chooses the group. It shows as if

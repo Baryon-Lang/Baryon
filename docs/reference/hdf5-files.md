@@ -6,8 +6,8 @@ builds into programs yet.
 HDF5 is how much of physics, astronomy, materials science and machine learning stores large
 arrays: simulation snapshots, instrument recordings, training data. An HDF5 file is a tree.
 Its *groups* are like directories, its *datasets* are arrays of numbers, and both carry
-*attributes*, small named values such as `units = "K"`. The `h5by` module reads them with the
-names of the `h5py` package ([decision 0052](../decisions/0052-hdf5-files.md)), in Baryon and
+*attributes*, small named values such as `units = "K"`. The `h5by` module reads and
+[writes](#writing-an-hdf5-file) them with the names of the `h5py` package ([decision 0052](../decisions/0052-hdf5-files.md)), in Baryon and
 Rust, with no C library: a program moved from Python changes `import h5py` to `import h5by`
 and keeps its calls.
 

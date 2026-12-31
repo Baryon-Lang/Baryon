@@ -153,7 +153,7 @@ fn a_unit_is_never_lost() {
 const TABLES: &str = r#"
 from astrobaryon import units as u
 from astrobaryon.table import Table
-
+from datetime import timedelta
 
 class Star(Struct):
     color: Quantity[u.mag]
@@ -161,7 +161,7 @@ class Star(Struct):
 
 
 class Wave(Struct):
-    z: complex
+    z: timedelta
 
 
 def reads(names: dict[str, str]) -> Raises[None, OSError | ValueError]:
@@ -229,12 +229,12 @@ error: `columns` names the field `d` twice
 20 |     f: DataFrame[Star] = Table.read("a.ecsv", columns={"d": "x", "d": "y"})
    |                                                                  ^^^ a second time
 
-error: `Table.read` does not take the column `z` of type `complex128` yet
+error: `Table.read` does not take the column `z` of type `timedelta` yet
   --> main.byn:21:26
    |
 21 |     g: DataFrame[Wave] = Table.read("a.ecsv")
    |                          ^^^^^^^^^^^^^^^^^^^^ not built yet
-   = note: a column holds floats, with a unit or without, whole numbers, `bool` or `str`, any of which may hold `None` when it has no unit, `Time`s or `SkyCoord`s
+   = note: a column holds floats, with a unit or without, whole numbers, complex numbers, `bool` or `str`, any of which may hold `None` when it has no unit, `Time`s or `SkyCoord`s
 
 error: expected `str`, found `i64`
   --> main.byn:22:37

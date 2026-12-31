@@ -19,6 +19,7 @@ names, and a line that starts with `#` is a row like any other.
 from astrobaryon_table_columns import TableColumns, take_notes
 from astrobaryon_table_csv import csv_columns, table_is_csv
 from frame_csv_parts import csv_scan
+from gzip_bytes import table_bytes
 from yaml_nodes import MAPPING, SCALAR, SEQUENCE, YamlNode
 from yaml_reader import read_yaml
 
@@ -272,7 +273,7 @@ def ecsv_open(path: str, format: str) -> Raises[EcsvFile, OSError | ValueError]:
     plain = table_is_csv(path, format)
     if not plain:
         ecsv_format(path, format)
-    data = Array.fromfile(path, u8)
+    data = table_bytes(path)
     # The columns of text are built from these bytes, so they must be UTF-8 as a whole, which
     # bytes that are all ASCII are.
     if not csv_scan(data).ascii:

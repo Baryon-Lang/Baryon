@@ -58,7 +58,8 @@ and `BINARY` and `BINARY2`, which are bytes in base64. A file compressed with gz
 | `unsignedByte`, `short`, `int`, `long` | `uint8`, `int16`, `int32`, `int64`: a field of whole numbers, `i32`, or of floats |
 | `float`, `double` | `float32`, `float64`: a `Quantity`, `f32` or `f64` |
 | `char`, `unicodeChar`, with any `arraysize` of one dimension | `string`: a `str` |
-| `floatComplex`, `doubleComplex`, and any with several values in a row | Listed by `Table.info`, and not read yet |
+| `floatComplex`, `doubleComplex` | `complex64`, `complex128`: a field of either ([Complex numbers](astrobaryon-table.md#complex-numbers)) |
+| Any with several values in a row | Listed by `Table.info`, and not read yet |
 
 - **A missing value** is an empty cell, a NaN, the number that the column's `VALUES` element gives as
   `null=`, or `?` in a `boolean`. It is `None` in a field that may be, and NaN in a column of floats.
@@ -234,12 +235,13 @@ def main() -> Raises[None, OSError | ValueError]:
 - **Two columns whose names would make one `ID`**, such as `B V` and `B_V`, get different ones: the
   second is `B_V_2`, since the format allows an `ID` only once in a file.
 
-Each of these is a `ValueError`, and nothing is written:
+Each of these is a `ValueError` but the last, and nothing is written:
 
 - Times or positions the format has [no place for](#times-and-positions).
 - A column of `i8`, `u16`, `u32` or `u64`, which the format does not have. Convert it to a wider type.
 - A text with a character XML does not allow, such as the one numbered 0.
-- A path that ends in `.gz`.
+- A path that ends in `.bz2`, `.xz` or another compressed name, an `OSError`. One that ends in `.gz`
+  gives a gzipped file, as in AstroPy.
 
 ## Cost
 

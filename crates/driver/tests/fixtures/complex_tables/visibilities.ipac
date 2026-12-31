@@ -1,0 +1,10 @@
+|name|            z|              w|
+|char|         char|           char|
+|    |             |               |
+|null|         null|           null|
+    a        (1+2j)          (1+2j) 
+    b      (3-4.5j)        (0.1+0j) 
+    c (nan+1e+300j)      (inf-infj) 
+    d       (-0+2j) (0.33333334+0j) 
+    e            2j      (1e+16+0j) 
+    f    (1e-07+0j)          1e+07j 
