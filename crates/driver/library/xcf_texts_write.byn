@@ -4,11 +4,14 @@ back, and says where the form comes from.
 """
 
 from images import Image
+from images.paths import Join
 from images.selections import Selection
+from images_effects import StrokeSide
 from images_layer_filters import Filtered, placed_filters
 from images_layered import Layer, shares_of
 from images_limit import MOST_PIXELS, past_limit
 from images_texts import Text, copied_text
+from images_texts_strokes import TextStroke, reach_of_stroke
 from xcf_filters_write import can_keep
 from xcf_texts import MARK, NAME
 from xcf_texts_markup import MARKED, OWN, font_name, fonts_in, markup_of
@@ -100,13 +103,16 @@ def _letters(layer: Layer) -> tuple[int, int, int, int] | None:
         case Text() as given:
             if box is None:
                 return None
-            left, top = min(given.at[0], box[0]), min(given.at[1], box[1])
-            right, low = max(given.at[0] + 1, box[2]), max(given.at[1] + 1, box[3])
+            # GIMP has room for a line along the letters on each side of them, in whole pixels.
+            room = int(reach_of_stroke(given.stroke))
+            at = (given.at[0] - room, given.at[1] - room)
+            left, top = min(at[0], box[0]), min(at[1], box[1])
+            right, low = max(at[0] + 1, box[2]), max(at[1] + 1, box[3])
             if given.box[0] > 0:
                 # Another program's letters can lie a little outside of their box. None is cut off.
-                right = max(given.at[0] + given.box[0], box[2])
-                low = max(given.at[1] + max(given.box[1], 1), box[3])
-            if given.at == (0, 0) and (left, top) == (0, 0) and layer.at != (0, 0):
+                right = max(at[0] + given.box[0], box[2])
+                low = max(at[1] + max(given.box[1], 1), box[3])
+            if at == (0, 0) and (left, top) == (0, 0) and layer.at != (0, 0):
                 return None
             return (left, top, right, low)
         case None:
@@ -132,10 +138,6 @@ def attached(given: Text, density: f64) -> Raises[list[int], ValueError]:
 
 def _words_of(given: Text, density: f64) -> Raises[str, ValueError]:
     """The names in brackets, each with its values, that describe `given`."""
-    held = ""
-    for part in Image.new("RGBA", (1, 1), given.color).getpixel((0, 0)):
-        for byte in Array.fill((1,), f32(part) / f32(255)).tobytes():
-            held += f"\\{int(byte):03o}"
     words = f"(text {_in_quotes(given.text)})\n"
     if len(given.parts) > 0 or given.underline or given.strike:
         words = f"(text \"\")\n(markup {_in_quotes(markup_of(given, density))}"
@@ -156,9 +158,44 @@ def _words_of(given: Text, density: f64) -> Raises[str, ValueError]:
     return (
         f"{words}{_font_words(given.font, " \"GimpFont\"")}\n"
         f"(font-size {given.size:.6f})\n(font-size-unit pixels)\n"
-        f"(color\n    (color \"R'G'B'A float\" 16 \"{held}\" 0))\n"
+        f"(color\n    {_color_words(given.color)})\n"
         f"(justify {align})\n(line-spacing {spacing:.6f})\n{apart}{box}\n"
+        f"{_outline_words(given.stroke)}"
     )
+
+
+def _outline_words(stroke: TextStroke | None) -> Raises[str, ValueError]:
+    """What describes the line along the letters; nothing for none."""
+    match stroke:
+        case None:
+            return ""
+        case given:
+            kind = "stroke-only" if given.hollow else "stroke-fill"
+            side = "centered"
+            if given.side != StrokeSide.CENTER:
+                side = "inner" if given.side == StrokeSide.INSIDE else "outer"
+            join = "miter"
+            if given.join != Join.MITER:
+                join = "round" if given.join == Join.ROUND else "bevel"
+            # In the middle GIMP counts the width on each side.
+            width = given.width * (0.5 if given.side == StrokeSide.CENTER else 1.0)
+            return (
+                f"(outline {kind})\n(outline-direction {side})\n"
+                "(outline-custom-style solid-color)\n"
+                f"(outline-foreground\n    {_color_words(given.color)})\n"
+                f"(outline-width {width:.6f})\n(outline-unit pixels)\n"
+                f"(outline-join-style {join})\n(outline-miter-limit {given.miter_limit:.6f})\n"
+                "(outline-antialias yes)\n"
+            )
+
+
+def _color_words(color: str) -> Raises[str, ValueError]:
+    """`color` as the value of a setting."""
+    held = ""
+    for part in Image.new("RGBA", (1, 1), color).getpixel((0, 0)):
+        for byte in Array.fill((1,), f32(part) / f32(255)).tobytes():
+            held += f"\\{int(byte):03o}"
+    return f"(color \"R'G'B'A float\" 16 \"{held}\" 0)"
 
 
 def _font_words(font: str, kind: str) -> str:

@@ -595,13 +595,14 @@ The `font` is the name by which the file of the font is most often called, such 
 the computer picks, and no file has.
 
 A text in a box of a fixed size has that as its [`box`](image-editing.md#a-text-in-a-box), and its
-lines break where they do in GIMP. The space between its letters is its `letter_spacing`. Letters
-with a size, a colour, a font or a line of their own, bold and italic ones too, are its
+lines break where they do in GIMP. The space between its letters is its `letter_spacing`. An outline
+is its [`stroke`](image-editing.md#a-line-along-the-edges-of-letters). Letters with a size, a
+colour, a font or a line of their own, bold and italic ones too, are its
 [`parts`](image-editing.md#letters-that-look-different). Some texts have more to them than a `Text`
-can say: letters that are raised or further apart than the others, an indent, an outline
-or a turn. Those stay pixels, `text` is `None`, and `left_out` names the layer. So do texts that a
-person painted on. One with [filters](image-gimp-filters.md) is a text that [keeps
-them](image-editing.md#a-text-with-filters).
+can say: letters that are raised or further apart than the others, an indent, lines that go down, or
+an outline with dashes or a pattern. Those stay pixels, `text` is `None`, and `left_out` names the
+layer. So do texts that a person painted on. One with [filters](image-gimp-filters.md) is a text
+that [keeps them](image-editing.md#a-text-with-filters).
 
 `save_layers` and `Editor.save` write the letters back with the pixels, so that GIMP 3 opens the
 layer as a text. When its words change there, GIMP draws it anew in the font of that name, or in one

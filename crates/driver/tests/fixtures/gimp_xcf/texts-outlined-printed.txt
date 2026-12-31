@@ -1,0 +1,54 @@
+[]
+Outside: 'AMx' (15, 10) (0, 0) (0, 0)
+    #ff0000 5.5 StrokeSide.OUTSIDE False Join.MITER 2.0
+Inside: 'AMx' (200, 5) (0, 0) (0, 0)
+    #ff0000 1.5 StrokeSide.INSIDE False Join.BEVEL 2.0
+Middle: 'AMx\nil' (11, 101) (0, 0) (0, 0)
+    #ff0000 3.0 StrokeSide.CENTER True Join.ROUND 2.0
+Hollow: 'gyo' (203, 103) (0, 0) (0, 0)
+    #ff0000 3.0 StrokeSide.OUTSIDE True Join.MITER 10.0
+Box: 'l l' (202, 202) (0, 0) (120, 90)
+    #ff0000 2.0 StrokeSide.OUTSIDE False Join.ROUND 2.0
+Outside True
+Inside True
+Middle True
+Hollow True
+Box True
+[]
+Outside: 'AMx' (15, 10) (0, 0) (0, 0)
+    #ff0000 5.5 StrokeSide.OUTSIDE False Join.MITER 2.0
+Inside: 'AMx' (200, 5) (0, 0) (0, 0)
+    #ff0000 1.5 StrokeSide.INSIDE False Join.BEVEL 2.0
+Middle: 'AMx\nil' (11, 101) (0, 0) (0, 0)
+    #ff0000 3.0 StrokeSide.CENTER True Join.ROUND 2.0
+Hollow: 'gyo' (203, 103) (0, 0) (0, 0)
+    #ff0000 3.0 StrokeSide.OUTSIDE True Join.MITER 10.0
+Box: 'l l' (202, 202) (0, 0) (120, 90)
+    #ff0000 2.0 StrokeSide.OUTSIDE False Join.ROUND 2.0
+Own words: 'Own words' (20, 220) (0, 0) (0, 0)
+    #ff8000 3.0 StrokeSide.CENTER False Join.MITER 2.0
+same picture: True
+twice as large:
+Outside: 'AMx' (30, 20) (0, 0) (0, 0)
+    #ff0000 11.0 StrokeSide.OUTSIDE False Join.MITER 2.0
+Inside: 'AMx' (400, 10) (0, 0) (0, 0)
+    #ff0000 3.0 StrokeSide.INSIDE False Join.BEVEL 2.0
+Middle: 'AMx\nil' (22, 202) (0, 0) (0, 0)
+    #ff0000 6.0 StrokeSide.CENTER True Join.ROUND 2.0
+Hollow: 'gyo' (406, 206) (0, 0) (0, 0)
+    #ff0000 6.0 StrokeSide.OUTSIDE True Join.MITER 10.0
+Box: 'l l' (404, 404) (0, 0) (240, 180)
+    #ff0000 4.0 StrokeSide.OUTSIDE False Join.ROUND 2.0
+Own words: 'Own words' (40, 440) (0, 0) (0, 0)
+    #ff8000 6.0 StrokeSide.CENTER False Join.MITER 2.0
+no line: (0, 759)
+StrokeSide.OUTSIDE False (737, 705)
+StrokeSide.OUTSIDE True (783, 0)
+StrokeSide.INSIDE False (567, 219)
+StrokeSide.INSIDE True (634, 0)
+StrokeSide.CENTER False (668, 416)
+StrokeSide.CENTER True (709, 0)
+turned: (737, 705)
+underlined: (877, 855)
+of no width: (0, 909)
+the line along the letters of a text has a width or a limit out of range

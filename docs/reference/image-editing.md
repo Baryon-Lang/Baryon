@@ -1086,6 +1086,7 @@ Vega
 | `path`, `path_start` | [A path](#a-text-on-a-path) that the text stands on, and how many pixels farther along it; none if left out |
 | `box` | The width and height of [a box](#a-text-in-a-box) that the text fills, `(0, 0)` for none |
 | `matrix` | How the text is [turned, slanted or stretched](#a-text-that-is-turned) around `at`, `(1, 0, 0, 1)` if left out |
+| `stroke` | A [line along the edges](#a-line-along-the-edges-of-letters) of the letters, a `TextStroke`, or `None` |
 
 A layer with the default name of its text changes that name along with the words. Calls of
 `change_text` that follow each other are one step, as while a person types, until `settle` or
@@ -1173,6 +1174,49 @@ several sizes and one colour have a single straight line through them, at the me
 follow a text that is turned or on a path, an `.xcf` file keeps them, and they are read from a
 Photoshop file too. Two lines under each other and wavy ones, which GIMP's text tool does not offer,
 are not here: such a text of an `.xcf` file stays pixels.
+
+### A line along the edges of letters
+
+White words on a photograph are lost where it is white too. A dark line round each letter keeps them
+apart from it:
+
+```python
+from images import Image
+from images.editing import Editor, Text, TextStroke
+from images.layers import StrokeSide
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    editor = Editor.from_image(Image.new("RGB", (640, 480), "#c0d0e0"))
+    text = Text("Moon", size=96.0, at=(40, 60))
+    text.stroke = TextStroke("#102030", 5.0)
+    editor.add_text(text)
+    print(editor.layers[-1].image.getbbox())
+
+    text.stroke = TextStroke("#102030", 5.0, StrokeSide.CENTER, hollow=True)
+    editor.change_text(text)
+    print(editor.layers[-1].image.getbbox())
+```
+
+```text
+(44, 75, 298, 157)
+(46, 77, 296, 154)
+```
+
+`TextStroke` has a `color` and a `width` in pixels, black and 4 if left out. Its `side` is
+`StrokeSide.OUTSIDE` if left out, `INSIDE`, or `CENTER` with half of the width on each side of the
+edge. A `hollow` one shows alone, without the letters. `join` says how it goes around a corner, as
+in [`Path.stroke`](image-paths.md), and `miter_limit` how many widths a point may be long.
+
+The width is that of the line in the picture, also on letters that a `matrix` makes larger, and it
+grows with a picture that is resized. In a box the line shows as far outside as it is wide. It is
+the outline of GIMP's Text tool: such texts of an `.xcf` file open with it and are saved with it,
+but for one with a pattern, dashes or rough edges, which stays pixels. When it is centred, GIMP
+gives the width of each half, so the number there is half of ours. GIMP draws all letters in one
+colour when a text has an outline; here each keeps its own.
+
+[`Effect.stroke`](image-layers.md#effects) draws a line too, around whatever a layer shows, and is
+the one that a Photoshop file has. GIMP does not see it in a text's own settings.
 
 ### A text that is scaled
 

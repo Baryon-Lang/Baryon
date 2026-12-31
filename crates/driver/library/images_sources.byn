@@ -12,6 +12,7 @@ from images_layered import Layer
 from images_smart import SmartObject, smart_moved
 from images_texts import Letters, Text, copied_text, letters_of, moved_text, text_name
 from images_texts_path import turned_matrix
+from images_texts_strokes import copied_stroke
 from images_vectors import Shape, copied_shape, drawn, moved_shape, scaled_shape
 
 
@@ -52,6 +53,7 @@ class Source(Struct):
             made.size *= scale
             made.spacing *= scale
             made.letter_spacing *= scale
+            made.stroke = copied_stroke(made.stroke, scale)
             for i in range(len(made.parts)):
                 own = made.parts[i].size
                 if own is not None:

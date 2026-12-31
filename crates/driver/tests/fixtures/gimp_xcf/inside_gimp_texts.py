@@ -148,6 +148,35 @@ def save_lined():
     Gimp.file_save(Gimp.RunMode.NONINTERACTIVE, image, file_of("lined.xcf"), None)
 
 
+def save_outlined():
+    """Saves a picture of 420 by 320 pixels with texts that have a line along their letters."""
+    image = Gimp.Image.new(420, 320, Gimp.ImageBaseType.RGB)
+    font = Gimp.Font.get_by_name("DejaVu Sans Book")
+    fill, only = Gimp.TextOutline.STROKE_FILL, Gimp.TextOutline.STROKE_ONLY
+    side, join = Gimp.TextOutlineDirection, Gimp.JoinStyle
+    for name, at, said, kind, where, width, corner, limit in [
+        ("Outside", (10, 5), "AMx", fill, side.OUTER, 5.5, join.MITER, 2.0),
+        ("Inside", (200, 5), "AMx", fill, side.INNER, 1.5, join.BEVEL, 2.0),
+        ("Middle", (10, 100), "AMx\nil", only, side.CENTERED, 1.5, join.ROUND, 2.0),
+        ("Hollow", (200, 100), "gyo", only, side.OUTER, 3.0, join.MITER, 10.0),
+        ("Box", (200, 200), "l l", fill, side.OUTER, 2.0, join.ROUND, 2.0),
+    ]:
+        layer = Gimp.TextLayer.new(image, said, font, 60.0, Gimp.Unit.pixel())
+        image.insert_layer(layer, None, 0)
+        layer.set_offsets(*at)
+        layer.set_name(name)
+        layer.set_hint_style(Gimp.TextHintStyle.NONE)
+        if name == "Box":
+            layer.resize(120, 90)
+        layer.set_outline(kind)
+        layer.set_outline_direction(where)
+        layer.set_outline_width(width, Gimp.Unit.pixel())
+        layer.set_outline_join_style(corner)
+        layer.set_outline_miter_limit(limit)
+        layer.set_outline_color(Gegl.Color.new("red"))
+    Gimp.file_save(Gimp.RunMode.NONINTERACTIVE, image, file_of("outlined.xcf"), None)
+
+
 def change():
     """Opens the file that one of the programs `texts*.byn` wrote, says what each text is and
     which filters it has, and writes each anew."""
@@ -171,6 +200,12 @@ def change():
         else:
             layer.set_text(words + " ")
             layer.set_text(words)
+        if layer.get_outline() != Gimp.TextOutline.NONE:
+            width = layer.get_outline_width()
+            said += [layer.get_outline().value_nick, layer.get_outline_direction().value_nick]
+            said += [round(width[0], 3), layer.get_outline_join_style().value_nick]
+            said += [round(layer.get_outline_miter_limit(), 3)]
+            said += [[round(part, 4) for part in layer.get_outline_color().get_rgba()]]
         kept = "stays" if layer.get_offsets()[1:] == before else "moved"
         filters = [
             each.get_operation_name() + ("" if each.get_visible() else " off")
@@ -186,6 +221,7 @@ ACTIONS = {
     "filter": save_filtered,
     "mark": save_marked,
     "line": save_lined,
+    "outline": save_outlined,
     "change": change,
 }
 ACTIONS[ACTION]()  # noqa: F821

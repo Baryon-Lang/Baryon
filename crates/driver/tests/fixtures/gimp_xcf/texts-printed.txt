@@ -8,9 +8,9 @@ Apart at (90, 60): ['Hp'] 12.00 #000000 ['DejaVuSans'] (0, 0) left 0.0 True (0, 
 Indent at (90, 60): no text
 Box at (90, 60): ['words that go on'] 12.00 #000000 ['DejaVuSans'] (0, 0) left 0.0 True (40, 50)
 Marks at (90, 60): ['bold not'] 12.00 #000000 ['DejaVuSans'] (0, 0) left 0.0 True (0, 0)
-Outline at (90, 60): no text
+Outline at (90, 60): ['Hp'] 12.00 #000000 ['DejaVuSans'] (4, 4) left 0.0 True (0, 0)
 Painted at (90, 60): no text
-['the metadata, such as Exif', 'the text, which is kept as pixels, of layer "Painted"', 'the text, which is kept as pixels, of layer "Outline"', 'the text, which is kept as pixels, of layer "Indent"']
+['the metadata, such as Exif', 'the text, which is kept as pixels, of layer "Painted"', 'the text, which is kept as pixels, of layer "Indent"']
 saved again: True []
 texts-older.xcf
 Hxp ... at (7, 9): ['Hxp\n"jf" é'] 24.00 #ff8000 ['DejaVuSans-Bold'] (0, 0) right 2.5 True (0, 0)
@@ -32,7 +32,7 @@ Apart at (90, 60): ['Hp'] 12.00 #000000 ['DejaVuSans'] (0, 0) left 0.0 True (0, 
 Indent at (0, 0): no text
 Box at (90, 60): ['words that go on'] 12.00 #000000 ['DejaVuSans'] (0, 0) left 0.0 True (40, 50)
 Marks at (90, 60): ['bold not'] 12.00 #000000 ['DejaVuSans'] (0, 0) left 0.0 True (0, 0)
-Outline at (0, 0): no text
+Outline at (90, 60): ['Hp'] 12.00 #000000 ['DejaVuSans'] (4, 4) left 0.0 True (0, 0)
 Painted at (0, 0): no text
 Own "q" at (30, 44): ['Own "q"\nfjörd \\'] 20.00 #ff8000 [''] (0, 0) center 3.0 True (0, 0)
 Two at (86, 12): ['Two\nlines'] 20.00 #ff800080 [''] (0, 0) left -0.72 True (0, 0)

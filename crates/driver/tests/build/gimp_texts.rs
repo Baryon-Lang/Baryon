@@ -76,6 +76,23 @@ fn letters_have_lines_as_in_gimp() -> io::Result<()> {
     Ok(())
 }
 
+/// A line along the edges of GIMP's letters lies where it does there, on each side and with each
+/// corner, and GIMP finds it in the file that is saved. It grows with the picture.
+#[test]
+fn letters_have_an_outline_as_in_gimp() -> io::Result<()> {
+    let found = printed(
+        "gimp-texts-outlined",
+        include_str!("../fixtures/gimp_xcf/texts_outlined.byn"),
+        &["texts-outlined.xcf"],
+        "written-texts-outlined.xcf",
+    )?;
+    assert_eq!(
+        found,
+        include_str!("../fixtures/gimp_xcf/texts-outlined-printed.txt")
+    );
+    Ok(())
+}
+
 /// Texts under filters of GIMP stay texts: their words change and the filters work on the new
 /// letters, back and forth through the steps, and in the file that is saved GIMP finds both.
 #[test]

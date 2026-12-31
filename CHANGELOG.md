@@ -68,6 +68,10 @@ each may carry new features as well as fixes.
   the time, and are the same (roadmap 4.8.243).
 
 ### Added
+- **A line along the edges of letters**: `text.stroke = TextStroke("black", 5.0)`, outside of them,
+  inside or in the middle, with the letters or alone. It is the outline of GIMP's Text tool: such
+  texts of an XCF file stay texts where they were pixels, and are saved with it
+  ([reference](docs/reference/image-editing.md#a-line-along-the-edges-of-letters), roadmap 4.8.270).
 - **Lines under and through letters**: `Text(..., underline=True, strike=True)`, or
   `text.restyle(0, 4, underline=True)` for some. Such texts of GIMP and of Photoshop stay texts
   where they were pixels, GIMP finds the lines in the file that is saved, and the example photo
