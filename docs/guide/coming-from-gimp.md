@@ -294,6 +294,7 @@ photograph.
 | Edit > Undo History | The list of steps at the lower right |
 | Select > All, None, Invert, Feather, Grow, Shrink, Border, Distort | The tool Select, and its menu Change |
 | View > Zoom, Fit Image in Window | Control and the wheel; Whole picture |
+| View > Flip & Rotate, `!`, and Shift, Control and the middle button | The menu beside View, whose name is the angle, with the same key and the same buttons |
 | Windows > Dockable Dialogs > Histogram | View: Histogram |
 | View > Show Guides, Show Grid, Snap to Guides | View. A pull out of a ruler makes a guide |
 | Image > Guides > New Guide, by Percent, from Selection | View: Guide at, Guides around selection |

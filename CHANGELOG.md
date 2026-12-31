@@ -95,6 +95,10 @@ each may carry new features as well as fixes.
   back and `seen()` what shows. The rulers of `ui.ruled_canvas` and all lines follow. Only the
   program turns a view, so one that never does goes on as before; `print(view)` shows the two new
   fields, `angle` and `mirrored` (roadmap 4.8.259).
+- **The example photo editor turns and mirrors the view**: a menu beside View, whose name is the
+  angle, turns the picture in the window by 15, 90 or 180 degrees or to any angle and mirrors it, `!`
+  makes it straight, and Shift, Control and the middle button turn it with the mouse. The picture and
+  its files stay as they are (roadmap 4.8.274).
 - **Smart objects of Photoshop files**: a layer with a placed picture comes back out of
   `save_layers` and an `Editor` as such, with the picture whole, and lies where it was moved, scaled
   or turned to. `layer.smart` says which picture it is, and `linked` of the opened file holds the

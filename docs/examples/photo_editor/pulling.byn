@@ -92,10 +92,11 @@ def outline(
         return found
     x0, y0, x1, y1 = float(frame[0]), float(frame[1]), float(frame[2]), float(frame[3])
     step = _DASH * scale / view.zoom
-    for start, end in _dashes(x0, x1, view.x, view.place.width / view.zoom, step):
+    seen = view.seen()
+    for start, end in _dashes(x0, x1, seen.x, seen.width, step):
         found.append((start, y0, end, y0, _YELLOW))
         found.append((start, y1, end, y1, _YELLOW))
-    for start, end in _dashes(y0, y1, view.y, view.place.height / view.zoom, step):
+    for start, end in _dashes(y0, y1, seen.y, seen.height, step):
         found.append((x0, start, x0, end, _YELLOW))
         found.append((x1, start, x1, end, _YELLOW))
     return found

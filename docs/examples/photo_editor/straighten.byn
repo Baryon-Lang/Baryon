@@ -65,7 +65,7 @@ class Straighten(Struct):
 
     def follow(self: InOut[Self], event: gui.Event, view: gui.View) -> None:
         """Lets the left button draw the line in `view`."""
-        place = (view.column(event.x), view.row(event.y))
+        place = view.at(event.x, event.y)
         if event.kind == gui.EventKind.PRESS and event.button == 1 and view.holds(event):
             self.is_drawing = True
             self.line = (place[0], place[1], place[0], place[1])

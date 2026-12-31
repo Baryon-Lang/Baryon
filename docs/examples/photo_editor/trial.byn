@@ -317,7 +317,7 @@ class Trial(Struct):
             wanted = self.picks
             is_press = event.kind == gui.EventKind.PRESS and event.button == 1
             if wanted is not None and is_press and view.holds(event):
-                self.take(wanted, (view.column(event.x), view.row(event.y)))
+                self.take(wanted, view.at(event.x, event.y))
                 changed = self.said == ""
         is_levels = self.filter == Filter.LEVELS
         if is_levels:

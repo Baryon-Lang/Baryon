@@ -253,7 +253,7 @@ class Handles(Struct):
         """Lets the mouse take hold of the frame and pull it. Gives whether the pose changed."""
         changed = False
         for event in events:
-            place = (view.column(event.x), view.row(event.y))
+            place = view.at(event.x, event.y)
             if event.kind == gui.EventKind.PRESS and event.button == 1 and view.holds(event):
                 self._take(place, event.control or event.command)
             elif event.kind == gui.EventKind.MOVE and self.grip != Grip.NOTHING:

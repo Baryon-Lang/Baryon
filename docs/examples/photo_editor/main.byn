@@ -112,7 +112,8 @@ lines along a path in `outlining.byn`, palettes in `palettes.byn`, colour profil
 `exchange.byn`, what happens to the layers themselves in `arranging.byn`, questions about sizes,
 prints, turns and what is written about a picture in `sizing.byn`, `printing.byn`, `straighten.byn`
 and `captions.byn`, the lists at the right in `listing.byn`, a pulled layer in `pulling.byn`, the
-squares where the picture is clear in `squares.byn`, and the other open pictures in `pictures.byn`.
+squares where the picture is clear in `squares.byn`, how the picture lies in the window in
+`turning.byn`, and the other open pictures in `pictures.byn`.
 
 What it does to a picture is `Editor` of `images.editing`; this program is the window around it.
 Painting stays quick on a photograph of 24 million pixels, because each touch of the brush puts
@@ -162,6 +163,7 @@ from straighten import Straighten
 from tools import Tool, taken_up, tool_names
 from tracing import Tracing
 from trial import Trial
+from turning import Turning, is_straight_key, lie_as, straighten_view
 from writing import Writing
 
 
@@ -197,6 +199,7 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
     export = Export.first()
     lining = Lining.first()
     tracing = Tracing.first()
+    turning = Turning.first()
     histogram = Histogram.first()
     palettes = Palettes.first()
     squares = Squares.first()
@@ -220,6 +223,7 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
         is_new = False
         shortcut = ""
         lifted = False
+        turning.follow(ui, view)
         held = tool
         goes_on = False  # whether the person did something beside the controls at the left
         tip: tuple[f64, f64] | None = None  # where the brush went in this turn
@@ -236,7 +240,7 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
                 is_held = False
             is_taken = trial is None and lining.follow(event, editor, view, tool, scale)
             if trial is None and tool == Tool.PATH and not is_taken:
-                place = (view.column(event.x), view.row(event.y))
+                place = view.at(event.x, event.y)
                 place = lining.snapped(editor, view, place, scale)
                 unit = scale / max(view.zoom, 1e-6)
                 is_taken = tracing.follow(event, editor, view, place, unit, is_key)
@@ -260,10 +264,12 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
                     editor.choose(min(editor.chosen + 1, len(editor.layers) - 1))
                 elif event.key == "pagedown":
                     editor.choose(max(editor.chosen - 1, 0))
+                elif is_straight_key(event):
+                    straighten_view(view)
             elif is_taken:
                 last = None
             elif event.kind == gui.EventKind.PRESS and event.button == 1 and view.holds(event):
-                began = (view.column(event.x), view.row(event.y))
+                began = view.at(event.x, event.y)
                 if tool in snapping:
                     began = lining.snapped(editor, view, began, scale)
                 last = began
@@ -302,7 +308,7 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
                     everything = True
                 everything = everything or editor.is_lifted
                 if tool == Tool.MOVE and not event.shift:
-                    editor.choose(layer_under(editor, (view.column(event.x), view.row(event.y))))
+                    editor.choose(layer_under(editor, view.at(event.x, event.y)))
                 is_pulled = tool == Tool.MOVE or tool == Tool.WRITE and not writing.stretches
                 if is_pulled and last is not None and refusal_to_move(editor) != "":
                     said = refusal_to_move(editor)
@@ -311,14 +317,14 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
                     lining.lift(editor)
             elif event.kind == gui.EventKind.MOVE:
                 tips.hear(event)
-                tip = (view.column(event.x), view.row(event.y))
+                tip = view.at(event.x, event.y)
                 if tool in snapping:
                     tip = lining.snapped(editor, view, tip, scale)
                 if tool == Tool.SELECT and last is not None:
                     selecting.trail.append(tip)
             elif event.kind == gui.EventKind.RELEASE and event.button == 1:
                 tips.hear(event)
-                tip = (view.column(event.x), view.row(event.y))
+                tip = view.at(event.x, event.y)
                 if tool in snapping:
                     tip = lining.snapped(editor, view, tip, scale)
                 if tool == Tool.SELECT and last is not None:
@@ -657,6 +663,8 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
         start = ui.room().x
         lining.menu(ui, editor, view, histogram, palettes)
         ui.beside()
+        turning.menu(ui, view)
+        ui.beside()
         ui.text(f"{100.0 * view.zoom:.0f}%  {said}")
         if view.zoom == 0.0:
             ui.again()  # with the number, once the picture has shown
@@ -706,7 +714,9 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
         if is_edited or editor.steps_made != made:
             pictures.is_saved[pictures.shown] = False
         if editor.size != size:
+            old_view = view
             view = gui.view()  # the old one may show a place that is gone
+            lie_as(view, old_view)
             retouch.source = None
             tips.ended = None
         view.lines = []

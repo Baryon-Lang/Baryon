@@ -52,12 +52,13 @@ class StandIn(Struct):
         columns, rows = editor.size
         step = max(math.floor(1.0 / view.zoom), 1)
         margin = _MARGIN / view.zoom
+        seen = view.seen()
         # The corner lies on a multiple of `step`, so that a pixel stands for the same ones wherever
         # the picture was scrolled to.
-        left = max(math.floor(view.x - margin), 0) // step * step
-        top = max(math.floor(view.y - margin), 0) // step * step
-        right = min(math.ceil(view.x + view.place.width / view.zoom + margin), columns)
-        bottom = min(math.ceil(view.y + view.place.height / view.zoom + margin), rows)
+        left = max(math.floor(seen.x - margin), 0) // step * step
+        top = max(math.floor(seen.y - margin), 0) // step * step
+        right = min(math.ceil(seen.x + seen.width + margin), columns)
+        bottom = min(math.ceil(seen.y + seen.height + margin), rows)
         if is_whole:
             left, top, right, bottom = 0, 0, columns, rows
             pixels = max(columns * rows, before.width * before.height)
@@ -133,6 +134,8 @@ class StandIn(Struct):
             case None:
                 pass
         shown = gui.view()
+        shown.angle = view.angle
+        shown.mirrored = view.mirrored
         shown.zoom = view.zoom * float(step)
         shown.x = (view.x - float(left)) / float(step)
         shown.y = (view.y - float(top)) / float(step)
@@ -174,7 +177,8 @@ class StandIn(Struct):
     def fits(self, view: gui.View) -> bool:
         """Whether `view` still shows the part of the picture that this was made for."""
         zoom, x, y, place = self.seen
-        same = zoom == view.zoom and x == view.x and y == view.y
+        same = zoom == view.zoom and x == view.x and y == view.y and self.view.angle == view.angle
+        same = same and self.view.mirrored == view.mirrored
         return same and place.width == view.place.width and place.height == view.place.height
 
     def mark(self: InOut[Self], marks: list[tuple[f64, f64, f64, f64, int]]) -> None:

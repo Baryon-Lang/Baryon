@@ -92,16 +92,19 @@ class Split(Struct):
         if is_on != self.is_on:
             self.end()
             self.is_on = is_on
-            middle = view.x + 0.5 * view.place.width / view.zoom
+            middle = view.at(
+                view.place.x + 0.5 * view.place.width, view.place.y + 0.5 * view.place.height
+            )[0]
             self.line = float(round(min(max(middle, 0.0), float(columns))))
             ui.again()
             return True
         for event in ui.events:
             if event.kind == gui.EventKind.PRESS and event.button == 1 and view.holds(event):
-                away = abs(view.column(event.x) - self.line) * view.zoom
+                away = abs(view.at(event.x, event.y)[0] - self.line) * view.zoom
                 self.is_held = self.is_on and away <= _NEAR * ui.view.scale
             elif event.kind == gui.EventKind.MOVE and self.is_held:
-                self.line = float(round(min(max(view.column(event.x), 0.0), float(columns))))
+                column, _ = view.at(event.x, event.y)
+                self.line = float(round(min(max(column, 0.0), float(columns))))
             elif event.kind == gui.EventKind.RELEASE or event.kind == gui.EventKind.BLUR:
                 self.is_held = False
         return False
