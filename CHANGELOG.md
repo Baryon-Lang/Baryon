@@ -7,6 +7,9 @@ each may carry new features as well as fixes.
 
 ## Unreleased
 ### Faster programs
+- **`hdu.section` of a tile-compressed FITS image** decodes only the tiles that the part touches,
+  where it decoded the whole image: a cutout of 2,000 × 2,000 of an image of 400 million pixels
+  takes 0.13 s and 54 MB where it took 2.2 s and 4.6 GB (roadmap 4.2.5.24).
 - **Expressions on arrays with short rows**, such as positions of shape `(n, 3)`, run as one loop
   over all the elements where the arrays lie in one piece. With rows of three numbers, arithmetic
   takes 0.4 of the time it did and `exp` 0.3 (roadmap 2.76).

@@ -1,11 +1,8 @@
-"""Tile-compressed FITS images decoded in Baryon (roadmap 4.2.5.3).
+"""One tile of a tile-compressed FITS image, decoded in Baryon (roadmap 4.2.5.3).
 
-`fits.getdata(path, ext)` of an image calls `tiles(path, ext)` (through `<std>/fits.byn`'s
-`_tiles`) before the runtime reads the image. When the HDU is a tile-compressed image, a binary
-table with `ZIMAGE = T` that `<std>/fits_tiles_header.byn` describes, this decodes every tile
-and gives the whole image as the numbers of its `ZBITPIX` type in the machine's byte order,
-`ZNAXIS1` fastest; the runtime then converts them into the program's array as it converts a
-plain image. For any other HDU it gives no bytes, and the runtime reads the file itself.
+A tile-compressed image is a binary table with `ZIMAGE = T`, which `<std>/fits_tiles_header.byn`
+describes; `<std>/fits_tiles_read.byn` reads its rows and its heap from the file, and puts the tiles
+decoded here together into the image.
 
 A tile is the row of the same number in the table, the tiles counted with `ZNAXIS1` fastest; a
 tile at the far edge of an axis is cut short there. Its bytes are decoded by the codec
@@ -23,28 +20,30 @@ that did not quantize keeps its floats gzipped in `GZIP_COMPRESSED_DATA` or plai
 `UNCOMPRESSED_DATA`, as AstroPy reads them. A whole-number pixel equal to `ZBLANK` (the
 tile's, else the header's) reads as the header's `ZBLANK` or `BLANK`, and a float one as NaN.
 
-Cost: the table and its heap are read in one piece, each tile is decoded once, on
-every core, and its pixels are copied into the image a row at a time. A program cannot import
-this file.
+A program cannot import this file.
 """
 
-import os
 from fits_hcompress import hcompress_decoded
 from fits_plio import plio_decoded
-from fits_quantize import dequantized, random_values
+from fits_quantize import dequantized
 from fits_rice import rice_decoded
-from fits_gzip import gzip_image, gzipped
-from fits_tiles_header import Column, Tiled, damaged, packed_twice, tiled_header
+from fits_tiles_header import Column, Tiled, damaged
 from math import nan
 from zlib_streams import first_bytes, message
 
 
-class _Part(Struct):
-    """Some rows of the table, one a tile, and the part of the heap that they point to."""
+class Rows(Struct):
+    """Some rows of the table, one a tile."""
 
-    data: Array[u8, 1]  # the rows, then that part of the heap
+    data: Array[u8, 1]  # the rows
     first: int  # the tile the first row holds
-    heap: int  # where byte 0 of the whole heap would be in `data`, below 0 when it is before it
+
+
+class Heap(Struct):
+    """The part of the heap that some tiles point to."""
+
+    data: Array[u8, 1]  # its bytes
+    start: int  # where they start in the whole heap
 
 
 def _big(data: Array[u8, 1], at: int, size: int) -> int:
@@ -71,8 +70,8 @@ def swapped(data: Array[u8, 1], size: int) -> Array[u8, 1]:
     return data.copy()
 
 
-def _reach(
-    tiled: Tiled, part: _Part, row: int, column: Column, path: str
+def reach(
+    tiled: Tiled, part: Rows, row: int, column: Column, path: str
 ) -> Raises[tuple[int, int], OSError]:
     """Where in the heap the descriptor in `column` of the row `row` of `part` points, and to how
     many bytes."""
@@ -92,15 +91,15 @@ def _reach(
     return (offset, count * element)
 
 
-def _heap(
-    tiled: Tiled, part: _Part, row: int, column: Column, path: str
+def _coded(
+    tiled: Tiled, part: Rows, heap: Heap, row: int, column: Column, path: str
 ) -> Raises[Array[u8, 1], OSError]:
     """The bytes the descriptor in `column` of the row `row` of `part` points to in the heap."""
-    offset, size = _reach(tiled, part, row, column, path)
+    offset, size = reach(tiled, part, row, column, path)
     if size == 0:
-        return Array.fill((0,), u8(0))  # its offset may be outside the part
-    start = part.heap + offset
-    return part.data[start : start + size].copy()
+        return Array.fill((0,), u8(0))  # its offset may be outside `heap`
+    start = offset - heap.start
+    return heap.data[start : start + size].copy()
 
 
 def _wholes(raw: Array[u8, 1], count: int, path: str) -> Raises[Array[i64, 1], OSError]:
@@ -218,7 +217,7 @@ def _decoded(
     return (_wholes(raw, count, path), nothing, False)
 
 
-def _column_number(tiled: Tiled, part: _Part, row: int, column: Column) -> float:
+def _column_number(tiled: Tiled, part: Rows, row: int, column: Column) -> float:
     """The `f64` the plain column `column` holds in row `row` of `part`: a `D`, `E`, `J` or `I`."""
     at = row * tiled.width + column.offset
     if column.code == "D":
@@ -229,9 +228,10 @@ def _column_number(tiled: Tiled, part: _Part, row: int, column: Column) -> float
     return float(_big(part.data, at, size))
 
 
-def _tile(
+def tile_pixels(
     tiled: Tiled,
-    part: _Part,
+    part: Rows,
+    heap: Heap,
     row: int,
     shape: list[int],
     randoms: Array[f64, 1],
@@ -242,13 +242,13 @@ def _tile(
     count = 1
     for length in shape:
         count *= length
-    coded = _heap(tiled, part, row, tiled.compressed, path)
+    coded = _coded(tiled, part, heap, row, tiled.compressed, path)
     if len(coded) == 0:
         if tiled.gzipped.offset >= 0:
-            raw = _gunzipped(_heap(tiled, part, row, tiled.gzipped, path), count, path)
+            raw = _gunzipped(_coded(tiled, part, heap, row, tiled.gzipped, path), count, path)
             return _floats(raw, count, tiled.bitpix, path)
         if tiled.plain.offset >= 0:
-            stored = _heap(tiled, part, row, tiled.plain, path)
+            stored = _coded(tiled, part, heap, row, tiled.plain, path)
             return _floats(stored, count, tiled.bitpix, path)
         raise damaged(path, f"tile {part.first + row + 1} of the compressed image holds no data")
     values, pixels, plain = _decoded(tiled, coded, count, shape, path)
@@ -283,192 +283,3 @@ def _tile(
             if values[index] == blank:
                 values[index] = tiled.blank
     return _image_bytes(values, tiled.bitpix)
-
-
-def tiles(path: str, ext: int) -> Raises[Array[u8, 1], OSError]:
-    """The image of the HDU `ext` of the FITS file `path`, decoded, when that HDU is a
-    tile-compressed image: the numbers of its `ZBITPIX` type in this machine's byte order,
-    `ZNAXIS1` fastest. No bytes for any other HDU. An `ext` below 0 counts from the end.
-
-    Raises `OSError` with the kind `INVALID_DATA` when the table, a descriptor or a tile's
-    bytes are damaged, and as the operating system does when the file cannot be read.
-
-    For an HDU of a gzipped file it gives a FITS file of that HDU, unzipped, which the runtime reads
-    in the file's place; `path` is empty for an HDU that is in memory.
-    """
-    if path == "":
-        raise packed_twice()
-    tiled, is_tiled = tiled_header(path, ext)
-    if not is_tiled:
-        # Data that starts at 0 is that of no HDU, so a plain FITS file is not looked into again.
-        if tiled.start == 0 and gzipped(path):
-            return gzip_image(path, ext)
-        return Array.fill((0,), u8(0))
-    counts = tile_counts(tiled, path)
-    if len(counts) == 0:
-        return Array.fill((0,), u8(0))
-    data = Array.fromfile(path, u8, count=tiled.size, offset=tiled.start)
-    if len(data) < tiled.size:
-        raise damaged(path, "the file ends inside the compressed image's table")
-    count = 1
-    for along in counts:
-        count *= along
-    return _pixels(tiled, counts, _Part(data, 0, tiled.heap), count, tiled.axes[-1], path)
-
-
-def tile_rows(
-    tiled: Tiled, path: str, top: int, count: int
-) -> Raises[Array[u8, 1], OSError]:
-    """The `count` rows, above 0, from row `top` on of the image `tiled` of two axes, as `tiles`
-    gives the whole image. It reads and decodes only the tiles that hold them, so rows of the tiles
-    already read are decoded again. An image of no pixels gives no bytes."""
-    tall = tiled.tiles[1]
-    counts = tile_counts(tiled, path)
-    if len(counts) == 0:
-        return Array.fill((0,), u8(0))
-    first = top // tall * counts[0]
-    rows = ((top + count - 1) // tall + 1) * counts[0] - first
-    size = rows * tiled.width
-    table = Array.fromfile(path, u8, count=size, offset=tiled.start + first * tiled.width)
-    part = _Part(table, first, 0)
-    span = _span(tiled, part, rows, tiled.compressed, (tiled.size, 0), path)
-    span = _span(tiled, part, rows, tiled.gzipped, span, path)
-    low, high = _span(tiled, part, rows, tiled.plain, span, path)
-    if high > low:
-        heap = Array.fromfile(
-            path, u8, count=high - low, offset=tiled.start + tiled.heap + low
-        )
-        both = Array.fill((size + high - low,), u8(0))
-        both[:size] = part.data
-        both[size:] = heap
-        part = _Part(both, first, size - low)
-    above = top // tall * tall
-    height = min((top + count - 1) // tall * tall + tall, tiled.axes[1]) - above
-    image = _pixels(tiled, counts, part, rows, height, path)
-    line = len(image) // height
-    return image[(top - above) * line : (top - above + count) * line].copy()
-
-
-def _span(
-    tiled: Tiled, part: _Part, rows: int, column: Column, span: tuple[int, int], path: str
-) -> Raises[tuple[int, int], OSError]:
-    """The first byte of the heap and the one past the last that `span` and the descriptors in
-    `column` of the `rows` rows of `part` cover."""
-    low, high = span
-    if column.offset >= 0:
-        for row in range(rows):
-            offset, length = _reach(tiled, part, row, column, path)
-            if length > 0:
-                low = min(low, offset)
-                high = max(high, offset + length)
-    return (low, high)
-
-
-def tile_counts(tiled: Tiled, path: str) -> Raises[list[int], OSError]:
-    """How many tiles there are along each axis, `ZNAXIS1` first, or none for an image with no
-    pixels, once the table is found in the file and large enough for them."""
-    rank = len(tiled.axes)
-    empty = rank == 0
-    for length in tiled.axes:
-        empty = empty or length == 0
-    counts: list[int] = []
-    if empty:
-        return counts
-    if os.path.getsize(path) - tiled.start < tiled.size:
-        raise damaged(path, "the file ends inside the compressed image's table")
-    # No codec read here packs more than 2,048 pixels into a byte (`PLIO_1`'s 12-bit runs, 4,095
-    # to a 2-byte word, the most), so an image larger than that is damaged; it is refused before
-    # its memory is asked for (roadmap 1.9.1215, Neon's issue #1734).
-    # A tile of `HCOMPRESS_1` whose pixels are all the same takes 25 bytes whatever its size, so
-    # there any 8192 by 8192 pixels may be in the file, and more at 16,384 to a byte: AstroPy's
-    # tiles of 16 rows stay below that in a blank image up to 34,000 pixels wide.
-    most = 2048 * tiled.size
-    if tiled.codec == "HCOMPRESS_1":
-        most = max(16384 * tiled.size, 67108864)
-    pixels = 1
-    for axis in range(rank):
-        if pixels > most // tiled.axes[axis]:
-            raise damaged(path, f"the compressed image is larger than its {tiled.size} bytes hold")
-        pixels *= tiled.axes[axis]
-        counts.append((tiled.axes[axis] - 1) // tiled.tiles[axis] + 1)
-    tile_count = 1
-    for count in counts:
-        tile_count *= count
-    if tiled.rows != tile_count:
-        raise damaged(path, f"the compressed image has {tiled.rows} tiles, not {tile_count}")
-    return counts
-
-
-def _pixels(
-    tiled: Tiled, counts: list[int], part: _Part, tile_count: int, length: int, path: str
-) -> Raises[Array[u8, 1], OSError]:
-    """The pixels of the `tile_count` tiles of `part`, which cover `length` places along the image's
-    last axis and all of the others. Cost: that of `_layers`, and a copy where the last layer goes
-    past `length`."""
-    beside = 1
-    for axis in range(len(tiled.axes) - 1):
-        beside *= counts[axis]
-    tall = min(tiled.tiles[-1], length)
-    layers = tile_count // beside
-    if layers * tall == length:
-        return _layers(tiled, counts, part, layers, beside, tall, path).reshape(-1)
-    image = _layers(tiled, counts, part, layers, beside, tall, path)
-    return image.reshape(-1)[: image.size // (layers * tall) * length].copy()
-
-
-def _layers(
-    tiled: Tiled, counts: list[int], part: _Part, layers: int, beside: int, tall: int, path: str
-) -> Raises[Array[u8, 2], OSError]:
-    """The pixels of the tiles of `part`, `layers` of `beside` tiles each: a row holds those of a
-    layer, the tiles that share a place on the image's last axis, `tall` places long there. Every
-    core takes layers."""
-    line = tiled.bitpix // 8 if tiled.bitpix > 0 else -tiled.bitpix // 8
-    for axis in range(len(tiled.axes) - 1):
-        line *= tiled.axes[axis]
-    image: Array[u8, 2] = Array.zeros((layers, tall * line), u8)
-    randoms = random_values() if tiled.scales.offset >= 0 and tiled.dither > 0 else Array.zeros(0)
-    again: Array[bool, 1] = Array.fill(layers, False)
-    for layer in prange(layers):
-        try:
-            _layer(tiled, counts, part, layer * beside, beside, randoms, path, image[layer, :])
-        except OSError:
-            again[layer] = True
-    # A parallel loop cannot raise, so the first layer that failed is decoded once more, for its
-    # error.
-    for layer in range(layers):
-        if again[layer]:
-            _layer(tiled, counts, part, layer * beside, beside, randoms, path, image[layer, :])
-    return image
-
-
-def _layer(
-    tiled: Tiled, counts: list[int], part: _Part, start: int, count: int,
-    randoms: Array[f64, 1], path: str, image: InOut[Array[u8, 1]],
-) -> Raises[None, OSError]:
-    """Puts in `image` the pixels of the `count` tiles of `part` from its row `start` on, which are
-    a whole layer."""
-    rank = len(tiled.axes)
-    width = tiled.bitpix // 8 if tiled.bitpix > 0 else -tiled.bitpix // 8
-    for row in range(start, start + count):
-        # Which tile along each axis, `ZNAXIS1` fastest, and how long it is there. The corner on the
-        # last axis is the layer's own, 0.
-        corner: list[int] = []
-        shape: list[int] = []
-        rest = part.first + row
-        for axis in range(rank):
-            place = rest % counts[axis]
-            rest //= counts[axis]
-            corner.append(place * tiled.tiles[axis] if axis < rank - 1 else 0)
-            shape.append(min(tiled.tiles[axis], tiled.axes[axis] - place * tiled.tiles[axis]))
-        pieces = _tile(tiled, part, row, shape, randoms, path)
-        run = shape[0] * width
-        runs = len(pieces) // run
-        for line in range(runs):
-            at = corner[0]
-            stride = tiled.axes[0]
-            left = line
-            for axis in range(1, rank):
-                at += (corner[axis] + left % shape[axis]) * stride
-                left //= shape[axis]
-                stride *= tiled.axes[axis]
-            image[at * width : at * width + run] = pieces[line * run : line * run + run]

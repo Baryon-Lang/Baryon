@@ -17,8 +17,11 @@ import os
 
 from fits_make import int_of
 from fits_open import HDU
-from fits_tiles import swapped, tiles
-from fits_tiles_header import damaged, hdu_at, plain, text, value
+from fits_tiles import swapped
+from fits_tiles_header import (
+    damaged, hdu_at, packed_twice, plain, text, tiled_header, value
+)
+from fits_tiles_read import tile_box, tile_counts
 from frame_fits_write import fits_card, fits_header
 
 # The most bytes read from the file at once, and the most read only to be passed over: opening a
@@ -74,8 +77,8 @@ def section_held(
     `INVALID_DATA` for an HDU without an image, one that the file cuts short, or a part of
     another rank.
 
-    Cost: the headers up to the HDU, then the rows picked, a few megabytes at a time; a compressed
-    image is decoded whole."""
+    Cost: the headers up to the HDU, then the rows picked, a few megabytes at a time; or the tiles
+    of a compressed image that the smallest box around the pixels touches."""
     return _cut(section._hdu, rank, words)
 
 
@@ -112,12 +115,41 @@ def _cut(
     width = abs(int_of(plain(value(cards, "BITPIX")))) // 8
     head = _header(cards, shape)
     if packed:
-        whole = swapped(tiles(hdu._place.path, hdu._place.ext), width)
-        return _pixels(head, (axes, lengths, width), "", 0, whole)
+        return _tiled(hdu._place.path, hdu._place.ext, head, axes, width)
     if hdu._place.path == "":
         return _pixels(head, (axes, lengths, width), "", 0, hdu._place.held)
     nothing: Array[u8, 1] = Array.zeros(0, u8)
     return _pixels(head, (axes, lengths, width), hdu._place.path, start, nothing)
+
+
+def _tiled(
+    path: str, ext: int, head: Array[u8, 1], axes: list[_Axis], width: int
+) -> Raises[Cut, OSError]:
+    """The header `head` and the pixels of `width` bytes that `axes` pick of the tile-compressed
+    image in the HDU `ext` of the file `path`: the box around them is decoded, then they are picked
+    from it."""
+    if path == "":
+        raise packed_twice()
+    tiled, found = tiled_header(path, ext)
+    if not found:
+        raise damaged(path, f"HDU {ext} of the FITS file is not an image")
+    counts = tile_counts(tiled, path)
+    starts: list[int] = []
+    lengths: list[int] = []
+    # `ZNAXIS1`, the fastest axis, is the last of `axes`.
+    for number in range(len(axes) - 1, -1, -1):
+        starts.append(axes[number].start)
+        lengths.append((axes[number].count - 1) * axes[number].step + 1)
+    if len(counts) == 0 or min(lengths) < 1:
+        return Cut(head.copy(), 0)
+    box = tile_box(tiled, path, starts, lengths)
+    inside: list[_Axis] = []
+    for number in range(len(axes)):
+        axis = axes[number].copy()
+        axis.start -= box.starts[len(axes) - 1 - number]
+        inside.append(axis)
+    sides = [side for side in reversed(box.lengths)]
+    return _pixels(head, (inside, sides, width), "", 0, swapped(box.pixels, width))
 
 
 def _lengths(cards: list[str]) -> list[int]:

@@ -51,8 +51,8 @@ from fits_opening import fitsopen as fitsopen
 from fits_opening import open as open
 from fits_section import Section as Section
 from fits_stream import StreamingHDU as StreamingHDU
-from fits_tiles import tiles as _decoded
 from fits_tiles_header import first_image
+from fits_tiles_read import tiles as _decoded
 
 
 class Header(Struct):
@@ -473,7 +473,7 @@ class Header(Struct):
 def _tiles(path: str, ext: int) -> Raises[Array[u8, 1], OSError]:
     """The compiler's call before `fits.getdata(path, ext)` reads an image: the decoded pixels
     when the HDU is a tile-compressed image, a FITS file of it when the file is gzipped, else no
-    bytes (`<std>/fits_tiles.byn`)."""
+    bytes (`<std>/fits_tiles_read.byn`)."""
     return _decoded(path, ext)
 
 

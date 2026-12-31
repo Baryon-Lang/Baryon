@@ -12,8 +12,8 @@ from fits_diff_text import indented, shown_pair
 from fits_diff_values import Found, Limits, Values, compare, floats_of, how_many, largest
 from fits_diff_values import number, place_in, shown, wholes_of
 from fits_open import HDU
-from fits_tiles import tiles
 from fits_tiles_header import damaged, plain, text, value, whole
+from fits_tiles_read import tiles
 from frame_fits_write import fits_card
 
 _PART: Final = 1048576  # how many pixels are held as numbers at a time
