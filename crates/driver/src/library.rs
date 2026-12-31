@@ -668,6 +668,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "images_maps",
     "images_masks",
     "images_matting",
+    "images_middle_ranks",
     "images_middles",
     "images_mixed",
     "images_match",
