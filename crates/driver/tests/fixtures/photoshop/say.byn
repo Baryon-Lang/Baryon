@@ -84,20 +84,23 @@ def place_of(data: Array[u8, 1], name: str, start: int = 0) -> int:
     return at + len(wanted)
 
 
-def grown(count: int) -> Raises[Array[u8, 1], OSError | ValueError]:
-    """The file with `count` letters more in its first text, each a run of its own."""
+def grown(count: int, run: str) -> Raises[Array[u8, 1], OSError | ValueError]:
+    """The file with `count` letters more in its first text, each a `run` of its own."""
     data = Array.fromfile("texts.psd", u8)
     text = place_of(data, "/Text (") + 2  # behind the two bytes that say UTF-16
     looks = place_of(data, "/RunArray [ ", place_of(data, "/StyleRun ", text))
     ends = place_of(data, "/RunLengthArray [ ", looks)
-    run = "<< /StyleSheet << /StyleSheetData << /Font 0\n/FontSize 20.0\n>>\n>>\n>> "
     made = Array.concatenate([
         data[:text], ("\0x" * count).encode(), data[text:looks], (run * count).encode(),
         data[looks:ends], ("1 " * count).encode(), data[ends:],
     ])
-    more = len(made) - len(data)  # even, as each of the three is
-    # How long the layers are, their list, the settings of the first layer, its text, and in that
-    # the raw data.
+    return resized(made, data)
+
+
+def resized(made: Owned[Array[u8, 1]], data: Array[u8, 1]) -> Array[u8, 1]:
+    """`made`, which is `data` with more in its first text, with the sizes that fit: how long the
+    layers are, their list, the settings of the first layer, its text, and in that the raw data."""
+    more = len(made) - len(data)  # even, as each of its parts is
     block = place_of(data, "8BIMTySh")
     raw = place_of(data, "EngineDatatdta")
     for at in [34, 38, place_of(data, "8BIMnorm") + 4, block, raw]:
@@ -109,11 +112,11 @@ def grown(count: int) -> Raises[Array[u8, 1], OSError | ValueError]:
     return made
 
 
-def many_runs() -> Raises[None, OSError | ValueError]:
+def many_runs(run: str) -> Raises[None, OSError | ValueError]:
     """Four times the runs take about four times as long, and not sixteen."""
     times: list[f64] = []
     for count in [3000, 12000]:
-        grown(count).tofile("grown.psd")
+        grown(count, run).tofile("grown.psd")
         least = 1e9
         for _ in range(3):
             start = perf_counter()
@@ -128,6 +131,17 @@ def many_runs() -> Raises[None, OSError | ValueError]:
     print("many runs:", times[1] < 9.0 * times[0])
 
 
+def crowded() -> Raises[None, OSError | ValueError]:
+    """A normal sheet with far more settings than there are, which each run would look through:
+    the text stays pixels."""
+    data = Array.fromfile("texts.psd", u8)
+    text = place_of(data, "8BIMTySh")
+    sheet = place_of(data, "/StyleSheetData << ", place_of(data, "/StyleSheetSet ", text))
+    made = Array.concatenate([data[:sheet], ("/K 0 " * 600).encode(), data[sheet:]])
+    resized(made, data).tofile("crowded.psd")
+    print("crowded:", open_layers("crowded.psd").layers[0].text is None)
+
+
 def main() -> Raises[None, OSError | ValueError]:
     for name in ["texts.psd", "artboard-duplicate.psd"]:
         picture = open_layers(name)
@@ -137,4 +151,6 @@ def main() -> Raises[None, OSError | ValueError]:
     in_an_editor()
     in_a_file_for_gimp()
     damaged()
-    many_runs()
+    many_runs("<< /StyleSheet << /StyleSheetData << /Font 0\n/FontSize 20.0\n>>\n>>\n>> ")
+    many_runs("<< >> ")  # in the normal sheet, unlike the last run
+    crowded()

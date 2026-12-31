@@ -24,13 +24,14 @@ from math import ceil, isfinite
 from images_texts import Text, reach_of
 from psd_descriptors import Node, child, text_of, value_of, walked
 from psd_engine import engine_data, held
-from psd_parts import letters, number
+from psd_parts import bad_psd, letters, number
 from psd_read import Psd, PsdLayer, find
 
 _EVEN: Final = 1e-4  # how much a matrix may turn or stretch a text that counts as straight
 _FINE: Final = 1000.0  # the size at which a font is measured
 _LARGEST: Final = 100_000.0  # pixels: more than any size, space or place of a text here
 _ALIGNS: Final = "left right center justify"  # by the numbers that a paragraph has for them
+_MOST_SETTINGS: Final = 500  # in the normal sheet of a file; Photoshop writes fewer than 100
 _CAPITALS: Final = 2.0  # what `FontCaps` is when small letters show as large ones
 # What a run has when its letters are as the font has them, each with the value it has then.
 _PLAIN_LETTERS: Final = (
@@ -139,7 +140,7 @@ def _text_at(
     return made
 
 
-def _said(nodes: list[Node]) -> Text | None:
+def _said(nodes: list[Node]) -> Raises[Text | None, OSError]:
     """The words with their look, before the matrix. `spacing` is from line to line yet."""
     words = _under(nodes, 0, "EngineDict Editor Text")
     if words < 0:
@@ -267,12 +268,23 @@ def _runs(
     return found
 
 
-def _normal(nodes: list[Node], kind: str, which: str, inside: str) -> int:
-    """The normal sheet of a `kind`, or -1."""
+def _normal(nodes: list[Node], kind: str, which: str, inside: str) -> Raises[int, OSError]:
+    """The normal sheet of a `kind`, or -1.
+
+    # Errors
+
+    `OSError` when it has more settings than there are. Each run looks through all of them, so a
+    small file could take minutes."""
     holder = child(nodes, 0, "ResourceDict")
     sheets = held(nodes, child(nodes, holder, kind))
     place = value_of(nodes, holder, which)
-    return child(nodes, sheets[int(place)], inside) if 0.0 <= place < float(len(sheets)) else -1
+    if not 0.0 <= place < float(len(sheets)):
+        return -1
+    sheet = child(nodes, sheets[int(place)], inside)
+    last = sheet + _MOST_SETTINGS
+    if sheet >= 0 and last < len(nodes) and nodes[last].holder >= sheet:
+        raise bad_psd("a sheet of a text has too much in it")
+    return sheet
 
 
 def _shape_of(nodes: list[Node]) -> int:

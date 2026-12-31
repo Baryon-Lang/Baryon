@@ -12,6 +12,8 @@ from images.fonts import Font
 _LEAN: Final = 0.5
 # How many letters of a text name its layer.
 _NAMED: Final = 40
+# How many letters of a word are measured together.
+_LONG_WORD: Final = 64
 
 
 class TextLine(Struct):
@@ -321,13 +323,19 @@ def _spaced(
 
 def _places_in(font: Font, letters: list[str]) -> Raises[list[f64], OSError | ValueError]:
     """How far the pen has moved before each of the `letters` of a line and after the last. Each
-    word is measured by itself, so that a long line takes no more time than its letters do."""
+    word is measured by itself, and one longer than `_LONG_WORD`, as a line of Chinese is, a part at
+    a time, so that a long line takes no more time than its letters do."""
     places = [0.0]
     start, begin = 0, 0.0
     for k in range(1, len(letters) + 1):
         places.append(begin + font.getlength("".join(letters[start:k])))
         if letters[k - 1] == " ":
             start, begin = k, places[-1]
+        elif k - start == _LONG_WORD:
+            # The next part begins with the last letters of this one, for a font that moves letters
+            # together.
+            start = k - _LONG_WORD // 4
+            begin = places[-1] - font.getlength("".join(letters[start:k]))
     return places
 
 
