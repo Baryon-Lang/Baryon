@@ -46,6 +46,10 @@ each may carry new features as well as fixes.
   photo editor saving a black and white JPEG takes 0.5 s where it took 1.8 (roadmap 4.8.213).
 
 ### Added
+- **The example photo editor opens animations and TIFF files of several pages**, every picture on a
+  layer of its own, where it showed the first and did not say so. Its Open dialog lists every kind of
+  file that `Image.open` reads ([An editor with a window](docs/guide/coming-from-gimp.md#an-editor-with-a-window),
+  roadmap 4.8.221).
 - **XCF files saved while something pasted still floated** above a plain layer open, with
   [that part as a layer of its own](docs/reference/image-layers.md) (roadmap 4.8.218).
 - **A wall photographed from below or from the side is straightened** in the example photo editor:
