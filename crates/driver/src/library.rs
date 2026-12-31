@@ -1243,6 +1243,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "xcf_effects",
     "xcf_filters",
     "xcf_filters_write",
+    "xcf_floating",
     "xcf_guides",
     "xcf_kept",
     "xcf_out",
