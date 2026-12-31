@@ -56,7 +56,7 @@ class Exchange(Struct):
                     into_mask(editor, picture, place)
                 else:
                     editor.add_layer(name, editor.from_screen(picture), place)
-                return "Its edges are cut off." if width > columns or height > rows else ""
+                return "It reaches past the picture." if width > columns or height > rows else ""
         except gui.WindowError as error:
             return "The other program does not answer."
         except (OSError, ValueError) as error:

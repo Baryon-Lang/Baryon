@@ -262,7 +262,7 @@ def open_as_layer(
                 return "Its colours do not fit into this picture."  # floats and a profile
             editor.add_layer(name, picture, ((columns - width) // 2, (rows - height) // 2))
             editor.name_step("Open as layer")
-            return "Its edges are cut off." if width > columns or height > rows else ""
+            return "It reaches past the picture." if width > columns or height > rows else ""
         case None:
             return name
 

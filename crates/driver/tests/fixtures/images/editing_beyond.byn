@@ -1,0 +1,304 @@
+"""Layers of an `Editor` that reach past the picture: what each change does to them, and the same
+random changes in a small picture and in one so large that nothing leaves it."""
+
+from random import Random
+
+from images import Image
+from images.brushes import Brush
+from images.editing import Editor, LayerFilter, Text
+from images.layers import Layer, merge_layers, open_layers, save_layers
+from images.selections import Selection
+
+WIDE: Final = 40
+HIGH: Final = 30
+# How far the small picture lies from the corner of the large one, and how large that is.
+RIGHT: Final = 300
+DOWN: Final = 250
+LARGE_WIDE: Final = 640
+LARGE_HIGH: Final = 530
+
+
+def speckled(wide: int, high: int, seed: int) -> Raises[Image, ValueError]:
+    """A picture that looks nowhere as beside it, with half clear pixels."""
+    pixels: Array[u8, 3] = Array.zeros((high, wide, 4), u8)
+    for row in range(high):
+        for column in range(wide):
+            pixels[row, column, 0] = u8((row * 7 + seed * 31) % 256)
+            pixels[row, column, 1] = u8((column * 5 + seed * 17) % 256)
+            pixels[row, column, 2] = u8((row * column + seed) % 256)
+            pixels[row, column, 3] = u8(255 if (row + column + seed) % 5 > 0 else 128)
+    return Image.fromarray(pixels)
+
+
+def differs(one: Array[u8, 3], other: Array[u8, 3]) -> bool:
+    """Whether two pictures show something else."""
+    if one.shape != other.shape:
+        return True
+    rows, columns, channels = one.shape
+    for row in range(rows):
+        for column in range(columns):
+            if channels == 4 and one[row, column, 3] == 0 and other[row, column, 3] == 0:
+                continue
+            for channel in range(channels):
+                if one[row, column, channel] != other[row, column, channel]:
+                    return True
+    return False
+
+
+def whole_of(layer: Layer) -> Raises[Image, ValueError]:
+    """All that is on a layer of the small picture, as a layer of the large one."""
+    made = Image.new("RGBA", (LARGE_WIDE, LARGE_HIGH))
+    if len(layer.beyond) > 0:
+        left, top = layer.beyond[0].at
+        made.paste(layer.beyond[0].image, (left + RIGHT, top + DOWN))
+    made.paste(layer.image, (RIGHT, DOWN))
+    return made
+
+
+def is_alike(small: Editor, large: Editor) -> Raises[bool, ValueError]:
+    """Whether both show the same where the small one is, and hold the same on every layer."""
+    view = (RIGHT, DOWN, RIGHT + WIDE, DOWN + HIGH)
+    seen = Image.fromarray(large.flat).crop(view).to_array(u8)
+    if len(small.layers) != len(large.layers) or differs(seen, small.flat):
+        return False
+    for k in range(len(small.layers)):
+        if small.layers[k].has_pixels():
+            whole = whole_of(small.layers[k]).to_array(u8)
+            if differs(whole, large.layers[k].image.to_array(u8)):
+                return False
+    return True
+
+
+def change(rng: InOut[Random], small: InOut[Editor], large: InOut[Editor]) -> Raises[
+    None, OSError | RuntimeError | ValueError
+]:
+    """One random change of both."""
+    deed = rng.randint(0, 13)
+    k = rng.randint(0, len(small.layers) - 1)
+    small.choose(k)
+    large.choose(k)
+    can_paint = small.layers[k].has_pixels()
+    if deed <= 3:
+        for _ in range(rng.randint(1, 3)):
+            by = (rng.randint(-30, 30), rng.randint(-25, 25))
+            small.move_layer(by)
+            large.move_layer(by)
+            if rng.randint(0, 2) == 0:
+                small.settle()
+                large.settle()
+    elif deed == 4:
+        left, top = rng.randint(-25, 35), rng.randint(-20, 25)
+        image = speckled(rng.randint(3, 45), rng.randint(3, 35), deed + k)
+        small.add_layer("Added", image, (left, top))
+        large.add_layer("Added", image, (left + RIGHT, top + DOWN))
+    elif deed <= 6 and can_paint:
+        # A brush reaches what is in the picture, so in the large one only that is selected.
+        view: tuple[int, int, int, int] = (RIGHT, DOWN, RIGHT + WIDE, DOWN + HIGH)
+        x, y = float(rng.randint(0, WIDE)), float(rng.randint(0, HIGH))
+        far, low = float(rng.randint(0, WIDE)), float(rng.randint(0, HIGH))
+        small.begin()
+        small.paint((x, y), (far, low), Brush(7.0), "#c08040")
+        large.select(Selection.rectangle(large.size, view))
+        large.begin()
+        large.paint(
+            (x + float(RIGHT), y + float(DOWN)), (far + float(RIGHT), low + float(DOWN)),
+            Brush(7.0), "#c08040",
+        )
+        large.select(None)
+    elif deed <= 8:
+        small.undo()
+        large.undo()
+    elif deed == 9:
+        small.redo()
+        large.redo()
+    elif deed == 10 and k > 0 and small.layers[k].depth == small.layers[k - 1].depth:
+        small.merge_down()
+        large.merge_down()
+    elif deed == 11 and k > 0:
+        small.add_group("Group")
+        large.add_group("Group")
+    elif deed == 12 and can_paint:
+        small.fill("#00000000")
+        large.fill("#00000000")
+    elif deed == 13 and can_paint:
+        # A mask goes on outside as it is at the edge.
+        row = rng.randint(1, HIGH - 1)
+        lower: tuple[int, int, int, int] = (0, row, WIDE, HIGH)
+        wider: tuple[int, int, int, int] = (0, row + DOWN, LARGE_WIDE, LARGE_HIGH)
+        small.add_mask(Selection.rectangle(small.size, lower))
+        large.add_mask(Selection.rectangle(large.size, wider))
+        small.edit_mask(False)
+        large.edit_mask(False)
+
+
+def is_right(seed: int) -> Raises[bool, OSError | RuntimeError | ValueError]:
+    """Whether 14 random changes, all steps back and forth, and a file give the same in both."""
+    rng = Random(seed)
+    ground = speckled(WIDE, HIGH, seed).convert("RGB")
+    small = Editor.from_image(ground)
+    wide = Image.new("RGBA", (LARGE_WIDE, LARGE_HIGH))
+    wide.paste(ground, (RIGHT, DOWN))
+    clear = Image.new("RGBA", (LARGE_WIDE, LARGE_HIGH))
+    large = Editor.from_layers([Layer(wide), Layer(clear)], (LARGE_WIDE, LARGE_HIGH))
+    for _ in range(14):
+        change(rng, small, large)
+        if not is_alike(small, large):
+            return False
+    for _ in range(2):
+        while small.can_undo:
+            small.undo()
+            large.undo()
+            if not is_alike(small, large):
+                return False
+        while small.can_redo:
+            small.redo()
+            large.redo()
+            if not is_alike(small, large):
+                return False
+    small.save("random.xcf")
+    return is_alike(Editor.open("random.xcf"), large)
+
+
+def tell(words: str, editor: Editor) -> None:
+    """Where the chosen layer lies, and what the picture shows at its left and in its middle."""
+    left, middle = editor.flat[4, 0].copy(), editor.flat[4, 5].copy()
+    if len(editor.layers[editor.chosen].beyond) == 0:
+        print(words, "inside", left, middle)
+    else:
+        print(words, editor.layers[editor.chosen].beyond[0].box(), left, middle)
+
+
+def main() -> Raises[None, OSError | RuntimeError | ValueError]:
+    # Twenty red columns, then ten green ones, then twenty blue ones, 8 rows high.
+    banner = Image.new("RGB", (50, 8), "red")
+    banner.paste("lime", (20, 0, 30, 8))
+    banner.paste("blue", (30, 0, 50, 8))
+    editor = Editor.from_image(Image.new("RGB", (10, 8), "white"))
+    editor.add_layer("Banner", banner, (-20, 0))
+    tell("added:", editor)
+    editor.move_layer((15, 0))
+    editor.name_step("To the red")
+    tell("moved:", editor)
+    editor.rename_layer("Red")
+    editor.move_layer((-40, 0))
+    tell("later:", editor)
+    editor.move_layer((-100, 0))
+    tell("all outside:", editor)
+    editor.settle()
+    editor.move_layer((125, 0))
+    tell("in again:", editor)
+    for _ in range(4):
+        editor.undo()
+    tell("undone:", editor)
+    for _ in range(4):
+        editor.redo()
+    tell("redone:", editor)
+
+    # What is painted moves out with the layer, and comes back.
+    editor.begin()
+    editor.paint((5.0, 4.0), (5.0, 4.0), Brush(4.0), "black")
+    editor.move_layer((-8, 0))
+    tell("painted, gone:", editor)
+    editor.rename_layer("Painted")
+    editor.move_layer((8, 0))
+    tell("painted, back:", editor)
+
+    # Files keep all of it, and so do the layers of an editor.
+    for path in ["whole.xcf", "whole.psd"]:
+        editor.save(path)
+        opened = open_layers(path)
+        print(path, opened.layers[2].at, opened.layers[2].image.size)
+        again = Editor.open(path)
+        again.move_layer((-20, 0))
+        tell("  opened, moved:", again)
+    save_layers("layers.xcf", editor.layers, editor.size)
+    copy = Editor.from_layers(open_layers("layers.xcf").layers, editor.size)
+    tell("from layers:", copy)
+    copy = Editor.from_layers(editor.layers.copy(), editor.size)
+    tell("from an editor:", copy)
+    print("merged alike:", not differs(
+        merge_layers(open_layers("whole.xcf").layers, editor.size).convert("RGB").to_array(u8),
+        editor.flat,
+    ))
+
+    # Copying takes the whole layer, and what is selected only that.
+    cutout = editor.copied()
+    print("copied:", cutout.at, cutout.image.size)
+    editor.paste(cutout)
+    tell("pasted:", editor)
+    editor.undo()
+    cutout = editor.cut()
+    tell("cut:", editor)
+    editor.undo()
+    tell("uncut:", editor)
+    middle: tuple[int, int, int, int] = (2, 0, 6, 8)
+    editor.select(Selection.rectangle(editor.size, middle))
+    print("selected:", editor.copied().at, editor.copied().image.size)
+    editor.fill("#00000000")
+    tell("a part cleared:", editor)
+    editor.undo()
+    editor.select(None)
+    editor.fill("yellow")
+    editor.move_layer((-20, 0))
+    tell("filled, moved:", editor)
+    editor.undo()
+    editor.undo()
+
+    # A mask goes on outside as at the edge, and then belongs to the pixels there.
+    left: tuple[int, int, int, int] = (0, 0, 5, 8)
+    editor.add_mask(Selection.rectangle(editor.size, left))
+    editor.edit_mask(False)
+    editor.move_layer((3, 0))
+    tell("masked, moved:", editor)
+    editor.remove_mask(apply=True)
+    editor.move_layer((-9, 0))
+    tell("applied, moved:", editor)
+    for _ in range(4):
+        editor.undo()
+    tell("without it:", editor)
+
+    # Filters that stay are used on what is in the picture, and what is outside waits below them.
+    grey = editor.pixels().convert("LA").convert("RGBA")
+    editor.change_filters([LayerFilter("Grey")], grey)
+    editor.move_layer((-20, 0))
+    tell("filtered, moved:", editor)
+    editor.remove_filters()
+    tell("unfiltered:", editor)
+    editor.undo()
+    editor.undo()
+    editor.undo()
+
+    # A text is whole outside too, whatever is typed.
+    editor.add_text(Text("MMMM", 8.0, "red", at=(2, 0)))
+    print("text:", editor.layers[editor.chosen].beyond[0].box()[2] > 20)
+    text = editor.text()
+    if text is not None:
+        text.text = "MMMMMMMM"
+        editor.change_text(text)
+        print("longer:", editor.layers[editor.chosen].beyond[0].box()[2] > 40)
+        text.text = "I"
+        text.at = (4, 0)
+        editor.change_text(text)
+        print("short:", len(editor.layers[editor.chosen].beyond))
+    editor.undo()
+    print("undone:", editor.layers[editor.chosen].beyond[0].box()[2] > 20)
+
+    # Merging keeps what lies outside of both. Cropping and flattening cut it off.
+    editor.remove_layer()
+    editor.merge_down()
+    tell("merged:", editor)
+    editor.convert("RGBA;16")
+    tell("deeper:", editor)
+    editor.crop((0, 0, 8, 8))
+    tell("cropped:", editor)
+    editor.undo()
+    tell("uncropped:", editor)
+    editor.flatten()
+    tell("flattened:", editor)
+    editor.undo()
+    editor.rename_layer("Counted")
+    memory = editor.steps_memory
+    editor.fill("#00000000")
+    print("counted:", editor.steps_memory - memory >= 50 * 8 * 8)
+
+    print("random:", [seed for seed in range(24) if not is_right(seed)])

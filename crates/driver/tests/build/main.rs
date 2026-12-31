@@ -294,6 +294,7 @@ mod images_damaged;
 mod images_decor;
 mod images_editing;
 mod images_editing_alpha;
+mod images_editing_beyond;
 mod images_editing_brushes;
 mod images_editing_channels;
 mod images_editing_depth;

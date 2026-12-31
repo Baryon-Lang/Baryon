@@ -29,6 +29,7 @@ from images import Image
 from images.selections import Selection
 from images_adjusted import Way, lay_adjustment
 from images_adjustments import Adjustment
+from images_beyond import Beyond
 from images_blend import (
     Blend,
     Composite,
@@ -88,6 +89,8 @@ class Layer(Struct):
     text: Text | None  # what `image` says, for a layer that `Editor` can still write anew
     filtered: list[Filtered]  # the filters that made `image`, for a layer of an `Editor` that has
     # some: one entry with all of them, or none
+    beyond: list[Beyond]  # all of a layer of an `Editor` that reaches past the picture, which
+    # `image` and `mask` end with: one entry, or none
     kept: Array[u8, 1]  # what an XCF file says of it that changes no pixel, such as a lock, as
     # `xcf_kept` has it, for the next file
     depth: int  # how many groups it lies in, in the list of an `Editor`, and 0 anywhere else
@@ -129,6 +132,7 @@ class Layer(Struct):
         self.is_older = False
         self.text = None
         self.filtered = []
+        self.beyond = []
         self.kept = Array.zeros(0, u8)
         self.depth = 0
         self.in_numbers = False

@@ -50,7 +50,7 @@ These fields are there to read. Change them only through the methods, or the cha
 | Field | What it holds |
 | --- | --- |
 | `size` | The picture's width and height |
-| `layers`, `chosen` | The [`Layer`](image-layers.md) values, the lowest first, each as large as the picture, a [group](#groups) after what it holds, and which one the methods change |
+| `layers`, `chosen` | The [`Layer`](image-layers.md) values, the lowest first, each as large as the picture, with [what lies outside](#what-lies-outside-of-the-picture) in `beyond`, a [group](#groups) after what it holds, and which one the methods change |
 | `mode` | How [many bits](#more-than-8-bits-for-a-colour) the layers have for a colour: `"RGBA"`, `"RGBA;16"` or `"RGBA;F"` |
 | `is_on_mask` | Whether the methods that change pixels change that layer's [mask](#masks) |
 | `flat` | The picture that the layers make, on black where they are clear: `u8`, rows by columns by red, green and blue |
@@ -728,13 +728,14 @@ Label 2
 2
 ```
 
-What lies beyond the edited picture is cut off. For words, [`add_text`](#texts) is shorter, and they
-can be changed later.
+What lies beyond the edited picture does not show, but [stays on the
+layer](#what-lies-outside-of-the-picture). For words, [`add_text`](#texts) is shorter, and they can
+be changed later.
 
 ### Cut, copy and paste
 
-`copied()` gives what is selected of the chosen layer, or all of the layer when nothing is, as a
-`Cutout`. `cut()` gives the same and clears it on the layer, as one step. `paste(cutout)` puts it on
+`copied()` gives what is selected of the chosen layer, or all of the layer when nothing is, [what
+lies outside](#what-lies-outside-of-the-picture) too, as a `Cutout`. `cut()` gives the same and clears it on the layer, as one step. `paste(cutout)` puts it on
 a layer of its own, called "Pasted" or what you say, which is chosen then:
 
 ```python
@@ -762,10 +763,10 @@ def main() -> Raises[None, ValueError]:
 3 Pasted [32 48 64]
 ```
 
-A cutout holds its pixels as an `image` with alpha, and `at`, where they were. A soft edge of the
-selection stays soft. `paste` puts it where it was when all of it fits there, and otherwise in the
-middle; what is larger than the picture is cut off. `add_layer(name, cutout.image, at)` puts it
-anywhere else. No editor owns a cutout, so it goes from one picture to another.
+A cutout holds its pixels as an `image` with alpha, `at`, where they were, and `size`, that of the
+picture they come from. A soft edge of the selection stays soft. `paste` puts it where it was when
+all of it fits there or the picture has that `size`, and otherwise in the middle, where what is too
+large reaches past the picture. `add_layer(name, cutout.image, at)` puts it anywhere else. No editor owns a cutout, so it goes from one picture to another.
 
 ### Masks
 
@@ -847,13 +848,70 @@ def main() -> Raises[None, ValueError]:
 ```
 
 Like `change_look`, calls that follow each other are one step until `settle`. What leaves the
-picture is cut off, as the whole stroke was here, but a later move brings it back as long as nothing
-else changed the picture in between, not even another layer being chosen. A selection stays where it
-is and does not hold back what moves. A layer without anything on it does not move.
+picture, as the whole stroke did here, [stays on the layer](#what-lies-outside-of-the-picture), and
+a later move brings it back. A selection stays where it is and does not hold back what moves. A
+layer without anything on it does not move.
 
 The time goes with what is on the layer: about 5 thousandths of a second for a stroke of 600 by 160
 pixels in a picture of 24 million, and about 0.15 seconds for that whole picture, in a `--release`
 build.
+
+### What lies outside of the picture
+
+A layer may be larger than the picture, or lie partly or wholly outside of it, as in GIMP and
+Photoshop. The picture is then a window through which a part of the layer shows:
+
+```python
+from images import Image
+from images.editing import Editor
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    wide = Image.new("RGB", (1000, 480), "#203040")
+    wide.paste("#ffd060", (900, 200, 1000, 280))
+    editor = Editor.from_image(Image.new("RGB", (640, 480), "white"))
+    editor.add_layer("Wide", wide)
+    print(editor.flat[240, 600, :])
+    editor.move_layer((-360, 0))
+    print(editor.flat[240, 600, :])
+    editor.save("wide.xcf")
+    again = Editor.open("wide.xcf")
+    print(again.layers[2].image.size, again.layers[2].beyond[0].box())
+```
+
+```text
+[32 48 64]
+[255 208  96]
+(640, 480) (-360, 0, 640, 480)
+```
+
+The `image` of a layer is as large as the picture all the same, and its `mask` too, so that a
+program that reads them needs no place. A layer that reaches past the picture also has an entry in
+`beyond`: all of it as one `image`, `at` its place, and the `mask` for that. It is there to read.
+Inside of the picture the layer's own `image` counts, and `beyond` may hold what was there before
+the newest stroke. A layer that lies all in the picture has none, and costs no more than it would
+without this.
+
+| What | What it does to the part outside |
+| --- | --- |
+| `Editor.open`, `Editor.from_layers`, `add_layer`, `paste`, `add_text`, `change_text` | Keep it. Of a text what is further out than 2,000 pixels, or the picture's own width or height when that is more, is left out |
+| `move_layer`, `copy_layer`, `convert`, `merge_down`, `merge_group` | Take it along |
+| `save` and `save_layers` to `.xcf`, `.psd` and `.psb` files | Write the whole layer |
+| `copied`, `cut` and `fill` when nothing is selected | Take it, clear it and fill it too |
+| `undo`, `redo` | Bring it back as it was |
+| `remove_mask(apply=True)` | Clears there what the mask hid |
+| Strokes of every tool, `replace`, and all that a selection holds back | **Leave it as it is.** They work on what is in the picture |
+| `add_mask`, and a mask that is filled all over | The mask goes on outside as it is at the nearest edge |
+| `change_filters`, `remove_filters` | **Leave it without what the filters make**: they are used on what is in the picture |
+| `change_effects` | A shadow, a glow or a line is worked out from what is in the picture |
+| `flatten`, `crop`, `resize`, `transpose`, `rotate`, `transform_layer` of a whole layer | **Cut it off.** `undo` brings it back |
+
+So when a filter or a stroke changed the visible part of such a layer and the layer is moved
+afterwards, the part that comes in looks as it did before the filter or the stroke. To filter all of
+a layer, move it into the picture first, or filter the image before it becomes a layer.
+
+A layer that lies so far away that it and the picture together would be more than 178,956,970
+pixels cannot be saved or merged, which is a `ValueError` that says so.
 
 ### Scaling and turning a layer
 
@@ -894,7 +952,8 @@ pixel at a whole number, so the corner of the box above is at 99.5.
 
 A mask goes along with its layer. When a part of the picture is selected, only that part of the
 layer goes, over what stays, and the mask and the selection stay where they are. Edges come out
-soft. What leaves the picture is cut off. It gives the part that changed, and an empty layer is no
+soft. What leaves the picture is cut off, and so is what [lay
+outside](#what-lies-outside-of-the-picture) unless something is selected. It gives the part that changed, and an empty layer is no
 step. On 4 cores a layer of a million pixels takes less than a tenth of a second, and one of 24
 million about 2 seconds: the example editor shows a small stand-in while the mouse pulls.
 

@@ -14,6 +14,10 @@ from images.selections import Selection
 from images_editing_starts import Start, start_at, starts_of
 from images_effect_sheets import reach_of
 from images_effects import Effect, moved
+from images_beyond import Beyond
+from images_editing_beyond import (
+    beyond_of, box_around, enlarged, gather, reaches_out, shift, whole_layer,
+)
 from images_editing_depth import clear_image, fill_box, mode_of
 from images_editing_masks import (
     MaskPart, changed_mask, copied_adjustment, copied_mask, mask_in, part_of, put_shares,
@@ -95,6 +99,9 @@ class Step(Struct):
     filtered: list[Filtered] = []  # the layer's filters before, when `ends_filters`
     ends_filters: int = 0  # 1 when `filtered` is what the layer had instead, one or none, and 0
     #                        when the step left that alone; a `bool` would take as much room
+    beyond: list[Beyond] = []  # what the layer kept outside of the picture before, when
+    ends_beyond: int = 0  # this is 1, as `ends_filters` says of the filters
+    reached: int = 0  # for a move, 1 when the layer had something outside of the picture before
     filters: list[LayerFilter] = []  # those before, when the layer has as many pixels below them
     below: list[Patch] = []  # with them, the parts of what they work on that were otherwise
     held: list[Layer] = []  # for `REMOVE`, the layer itself, for `SIZE` and `DEPTH` all, and for
@@ -104,7 +111,7 @@ class Step(Struct):
     #              `ADD` and `REMOVE` which layer is chosen while the added or removed one is away
     deeper: int = 0  # for `RAISE`, in how many groups more they lie now
     by: tuple[int, int] = (0, 0)  # for `MERGE` while a group is pulled, how far it went, and for
-    #                               `PAINT` the same of what the layer's filters work on
+    #                               `PAINT` how far a move took the layer
     name: str = ""  # for `NAME`, what the layer was called before, and for `CHANNEL` its name
     effects: list[Effect] = []  # for `EFFECTS`, those before
     starts: list[Start] = []  # for `PAINT` and `MASK`, where the patterns of the layer started
@@ -133,6 +140,7 @@ def turn_back(
                     layers[layer].mask = mask.copy()
                 case None:
                     layers[layer].mask = None
+        _turn_back_beyond(layers[layer], step, back)
         _turn_back_filters(layers[layer], step, back)
         back.text = copied_text(layers[layer].text)
         _say(layers[layer], step.text)
@@ -229,6 +237,32 @@ def shift_filtered(layer: InOut[Layer], by: tuple[int, int]) -> None:
     for k in range(len(layer.filtered)):
         right, down = layer.filtered[k].at
         layer.filtered[k].at = (right + by[0], down + by[1])
+
+
+def swap_beyond(layer: InOut[Layer], step: InOut[Step]) -> None:
+    """The same as `swap_filtered` for what `layer` keeps outside of the picture."""
+    layer.beyond, step.beyond = step.beyond, layer.beyond
+    step.ends_beyond = 1 - step.ends_beyond
+
+
+def _turn_back_beyond(
+    layer: InOut[Layer], step: InOut[Step], back: InOut[Step]
+) -> Raises[None, ValueError]:
+    """What `turn_back` does to what a `layer` keeps outside of the picture, while its pixels are as
+    the step left them. A move only goes the other way, and no pixel is kept for that."""
+    if step.ends_beyond == 1:
+        swap_beyond(layer, step)
+        while len(step.beyond) > 0:
+            back.beyond.append(step.beyond.pop())
+        back.ends_beyond = 1
+    if step.by == (0, 0):
+        return
+    back.reached = int(reaches_out(layer))
+    if step.reached == 1:
+        gather(layer)
+        shift(layer, (-step.by[0], -step.by[1]))
+    else:
+        layer.beyond = []  # all of it was in the picture
 
 
 def _turn_back_filters(
@@ -345,9 +379,12 @@ def plain_layer(
     layer: Owned[Layer], size: tuple[int, int], mode: str
 ) -> Raises[Layer, ValueError]:
     """`layer` as one picture of `size`, a width and a height, and `mode`, with a mask as large when
-    it had one. It shows as `layer` did. A layer without pixels is plain already."""
+    it had one. It shows as `layer` did, and keeps what lies outside. A layer without pixels is
+    plain already."""
     if not layer.has_pixels():
         return layer
+    if len(layer.beyond) > 0:
+        layer = whole_layer(layer)  # one of another editor
     look = look_of(layer)
     name = layer.name.copy()
     text = moved_text(layer.text, layer.at)
@@ -359,6 +396,10 @@ def plain_layer(
     mask = mask_in(layer, size)
     made = clear_layer(size, mode, name)
     made.image.paste(layer.image, layer.at)
+    made.beyond = beyond_of(layer.image, layer.at, size, mode)
+    if len(made.beyond) > 0 and mask is not None:
+        made.beyond[0].mask = shares_of(layer)
+        made.beyond[0].mask_at = layer.at
     made.mask = mask
     made.composite = composite
     made.effects = effects
@@ -370,9 +411,12 @@ def plain_layer(
     return made
 
 
-def merged(layers: list[Layer], first: int, last: int, named: int) -> Raises[Layer, ValueError]:
+def merged(
+    layers: list[Layer], first: int, last: int, named: int, keeps_outside: bool = True
+) -> Raises[Layer, ValueError]:
     """The layers from `first` to `last` as one that is called as the one `named`, lies in as many
-    groups, mixes with what lies below as that did, and shows in full. Hidden ones are left out."""
+    groups, mixes with what lies below as that did, and shows in full. Hidden ones are left out. It
+    keeps what lies outside of the picture when it `keeps_outside`."""
     mode = Blend.NORMAL if layers[named].pass_through else layers[named].mode
     made = Layer(Image.new("RGBA", (1, 1)), mode, name=layers[named].name)
     made.is_older = layers[named].is_older
@@ -380,6 +424,14 @@ def merged(layers: list[Layer], first: int, last: int, named: int) -> Raises[Lay
     made.composite = layers[named].composite
     made.depth = layers[named].depth
     made.image = picture_of(layers, first, last)
+    if not keeps_outside:
+        return made
+    columns, rows = made.image.size
+    box = box_around(layers, first, last, made.image.size)
+    if box != (0, 0, columns, rows):
+        larger = [enlarged(layers[k], box) for k in range(first, last + 1)]
+        whole = picture_of(larger, 0, last - first)
+        made.beyond = beyond_of(whole, (box[0], box[1]), made.image.size, whole.mode)
     return made
 
 
