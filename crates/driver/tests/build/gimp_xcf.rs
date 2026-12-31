@@ -53,6 +53,7 @@ const PARTS: [&str; 45] = [
     "xcf_paths",
     "xcf_read",
     "xcf_texts",
+    "xcf_texts_markup",
     "xcf_texts_write",
     "xcf_write",
     "zlib_inflate",

@@ -48,8 +48,8 @@ def spaced(
         # not where the one before ends when the font moves the two together, as A and V.
         begins = 0.0
         if k > 0:
-            font = ref looks.fonts[looks.at(begin + first)]
-            begins = after[last] - font.getlength("".join(letters[first:last]))
+            look = looks.at(begin + first)
+            begins = after[last] - looks.fonts[look].getlength("".join(letters[first:last]))
         for along in range(first, last):
             places[along] = begins + more * float(k)
     places[-1] += more * float(max(len(signs) - 1, 0))

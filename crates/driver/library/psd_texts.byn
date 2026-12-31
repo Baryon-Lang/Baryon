@@ -14,14 +14,15 @@ them with the pixels that Photoshop had made of them:
   says of its boxes;
 - what the settings of a run leave out is in the sheet that the file calls its normal one.
 
-A `Text` has one font, one size and one colour. A text with several of them, or one that is turned,
-bent, stretched, underlined or set along a path stays pixels, and so does one that is damaged.
+Letters of other fonts, sizes and colours become the `parts` of a `Text`. One that is turned, bent,
+stretched, underlined or set along a path stays pixels, and so does one that is damaged.
 The pixels of the layer are those of the file in any case, until somebody changes the words.
 """
 
 from math import ceil, isfinite
 
 from images_texts import Text, reach_of
+from images_texts_parts import TextPart
 from psd_descriptors import Node, child, text_of, value_of, walked
 from psd_engine import engine_data, held
 from psd_parts import letters, number
@@ -29,6 +30,7 @@ from psd_read import Psd, PsdLayer, find
 
 _EVEN: Final = 1e-4  # how much a matrix may turn or stretch a text that counts as straight
 _FINE: Final = 1000.0  # the size at which a font is measured
+_MOST_PARTS: Final = 1000  # more than any text has whose looks a person chose
 _LARGEST: Final = 100_000.0  # pixels: more than any size, space or place of a text here
 _ALIGNS: Final = "left right center justify"  # by the numbers that a paragraph has for them
 _CAPITALS: Final = 2.0  # what `FontCaps` is when small letters show as large ones
@@ -63,6 +65,24 @@ class _Sheet(Struct, Copy):
             if self.value(nodes, name, value) != value:
                 return False
         return True
+
+
+class _Run(Struct, Copy):
+    """The settings of some letters, and where these end, counted in UTF-16 numbers."""
+
+    sheet: _Sheet
+    end: int
+
+
+class _Look(Struct):
+    """What the settings of a run say, before the matrix."""
+
+    font: str  # empty when it is not known, as the colour
+    color: str
+    size: f64
+    pitch: f64  # from line to line
+    tracking: f64  # the space between letters, in thousandths of the size
+    capitals: f64
 
 
 class _Reach(Struct, Copy):
@@ -117,6 +137,12 @@ def _text_at(
     made.size *= across
     made.spacing *= across
     made.letter_spacing *= across
+    for i in range(len(made.parts)):
+        size = made.parts[i].size
+        if size is not None:
+            made.parts[i].size = size * across
+            if not (0.0 < size * across < _LARGEST):
+                return None
     shape = _shape_of(nodes)
     if shape < 0 or not (0.0 < made.size < _LARGEST):
         return None
@@ -135,7 +161,7 @@ def _text_at(
         place = (place[0] + sides[0], place[1] + sides[1])
     elif kind != 0.0:
         return None  # along a path, or of a kind that is not known
-    _settle(made, _reach_of(made.font, fonts), place, (layer.left, layer.top))
+    _settle(made, fonts, place, (layer.left, layer.top))
     return made
 
 
@@ -152,40 +178,73 @@ def _said(nodes: list[Node]) -> Text | None:
     normal = _normal(nodes, "ParagraphSheetSet", "TheNormalParagraphSheet", "Properties")
     lines = _runs(nodes, "ParagraphRun", "ParagraphSheet Properties", normal, count)
     normal = _normal(nodes, "StyleSheetSet", "TheNormalStyleSheet", "StyleSheetData")
-    looks = _runs(nodes, "StyleRun", "StyleSheet StyleSheetData", normal, count - 1)
-    if said.strip() == "" or len(lines) == 0 or len(looks) == 0:
+    runs = _runs(nodes, "StyleRun", "StyleSheet StyleSheetData", normal, count - 1)
+    if said.strip() == "" or len(lines) == 0 or len(runs) == 0:
         return None
-    align = lines[0].value(nodes, "Justification")
-    leading = lines[0].value(nodes, "AutoLeading", 1.2)
+    align = lines[0].sheet.value(nodes, "Justification")
+    leading = lines[0].sheet.value(nodes, "AutoLeading", 1.2)
     for line in lines:
-        is_alike = line.value(nodes, "Justification") == align
-        is_alike = is_alike and line.value(nodes, "AutoLeading", 1.2) == leading
-        if not is_alike or not line.is_plain(nodes, _PLAIN_LINES):
+        is_alike = line.sheet.value(nodes, "Justification") == align
+        is_alike = is_alike and line.sheet.value(nodes, "AutoLeading", 1.2) == leading
+        if not is_alike or not line.sheet.is_plain(nodes, _PLAIN_LINES):
             return None
-    fonts = held(nodes, _under(nodes, 0, "ResourceDict FontSet"))
-    look = _look(nodes, looks[0], leading, fonts)
-    for other in looks:
-        if not other.is_plain(nodes, _PLAIN_LETTERS) or _look(nodes, other, leading, fonts) != look:
-            return None
-    font, color, size, spacing, tracking, capitals = look
-    if font == "" or color == "" or align not in [0.0, 1.0, 2.0, 3.0]:
+    if align not in [0.0, 1.0, 2.0, 3.0]:
         return None
-    if capitals == _CAPITALS:
-        said = said.upper()
-    elif capitals != 0.0:
+    return _with_looks(nodes, said, runs, leading, _ALIGNS.split()[int(align)].copy())
+
+
+def _with_looks(
+    nodes: list[Node], said: str, runs: list[_Run], leading: f64, align: str
+) -> Text | None:
+    """`said` in the looks of its `runs`. That of the first is the text's own."""
+    fonts = held(nodes, _under(nodes, 0, "ResourceDict FontSet"))
+    first = _look(nodes, runs[0].sheet, leading, fonts)
+    letters = [letter.copy() for letter in said]
+    words: list[str] = []
+    parts: list[TextPart] = []
+    is_fixed, sizes = runs[0].sheet.value(nodes, "AutoLeading", 1.0) == 0.0, 1
+    pitch, now, at = first.pitch, 0, 0
+    for run in runs:
+        look = _look(nodes, run.sheet, leading, fonts)
+        is_known = look.font != "" and look.color != "" and look.capitals in [0.0, _CAPITALS]
+        # A `Text` has one space between all of its letters, here to half a pixel.
+        is_alike = abs(look.tracking * look.size - first.tracking * first.size) <= 500.0
+        is_alike = is_alike and (run.sheet.value(nodes, "AutoLeading", 1.0) == 0.0) == is_fixed
+        is_alike = is_alike and (look.pitch == first.pitch or not is_fixed)
+        if not (is_known and is_alike and run.sheet.is_plain(nodes, _PLAIN_LETTERS)):
+            return None
+        begin = len(words)
+        while now < len(letters) and at < run.end:
+            at += 2 if ord(letters[now]) > 0xFFFF else 1
+            if look.capitals == _CAPITALS:
+                words.extend([large.copy() for large in letters[now].upper()])
+            else:
+                words.append(letters[now].copy())
+            now += 1
+        pitch = max(pitch, look.pitch)
+        sizes += int(look.size != first.size)
+        part = TextPart(begin, len(words))
+        if look.size != first.size:
+            part.size = look.size
+        if look.color != first.color:
+            part.color = look.color.copy()
+        if look.font != first.font:
+            part.font = look.font.copy()
+        if part.size is not None or part.color is not None or part.font is not None:
+            parts.append(part)
+    # Lines a set way apart whatever their size is are not what a `Text` of several sizes has.
+    if len(parts) > _MOST_PARTS or (is_fixed and sizes > 1 and "\n" in said):
         return None
     return Text(
-        said, size, color, font, align=_ALIGNS.split()[int(align)].copy(),
-        spacing=spacing, as_gimp=True, letter_spacing=tracking * size / 1000.0,
+        "".join(words), first.size, first.color.copy(), first.font.copy(), align=align.copy(),
+        spacing=pitch, as_gimp=True, letter_spacing=first.tracking * first.size / 1000.0,
+        parts=parts,
     )
 
 
-def _look(
-    nodes: list[Node], sheet: _Sheet, leading: f64, fonts: list[int]
-) -> tuple[str, str, f64, f64, f64, f64]:
-    """The font, the colour, the size, the distance of lines, the space between letters and the
-    kind of capitals of a run. The font and the colour are empty when they are not known. `fonts`
-    are the nodes of those that the file names: to look for them takes as long as the text is."""
+def _look(nodes: list[Node], sheet: _Sheet, leading: f64, fonts: list[int]) -> _Look:
+    """The look of a run. `fonts` are the nodes of those that the file names: to look for them
+    takes as long as the text is."""
     font, color = "", ""
     which = sheet.value(nodes, "Font", -1.0)
     if 0.0 <= which < float(len(fonts)):
@@ -198,11 +257,11 @@ def _look(
         for i in parts[1:]:
             color += f"{round(min(max(nodes[i].value, 0.0), 1.0) * 255.0):02x}"
     size = sheet.value(nodes, "FontSize")
-    between = sheet.value(nodes, "Leading")
+    pitch = sheet.value(nodes, "Leading")
     if sheet.value(nodes, "AutoLeading", 1.0) != 0.0:
-        between = leading * size
-    return (font, color, size, between, sheet.value(nodes, "Tracking"),
-            sheet.value(nodes, "FontCaps"))
+        pitch = leading * size
+    return _Look(font, color, size, pitch, sheet.value(nodes, "Tracking"),
+                 sheet.value(nodes, "FontCaps"))
 
 
 def _reach_of(
@@ -223,46 +282,69 @@ def _reach_of(
 
 
 def _settle(
-    text: InOut[Text], reach: _Reach, place: tuple[f64, f64], corner: tuple[int, int]
-) -> None:
+    text: InOut[Text], fonts: InOut[dict[str, _Reach]], place: tuple[f64, f64],
+    corner: tuple[int, int],
+) -> Raises[None, OSError | ValueError]:
     """Puts `text` where the file has it: at `place` in the picture, counted from `corner`, that of
     the layer. Its `spacing`, which is from line to line, becomes what `Text` has there. Without
-    the letters of its font, lines that do not begin at `place` begin where the layer does."""
+    the letters of its fonts, lines that do not begin at `place` begin where the layer does."""
     left, top = place[0] - float(corner[0]), place[1] - float(corner[1])
     pitch = text.spacing
-    above, gap = reach.above * text.size, reach.gap * text.size
+    reach = _reach_of(text.font, fonts)
+    # How far the letters reach, those of the first line and all, and the letter d there.
+    above, below = reach.above * text.size, reach.below * text.size
+    high, highest, is_here = above - reach.gap * text.size, above, reach.is_here
+    end = text.text.find("\n")
+    for part in text.parts:
+        own, size = reach, text.size
+        match part.font:
+            case None:
+                pass
+            case font:
+                own = _reach_of(font, fonts)
+        match part.size:
+            case None:
+                pass
+            case given:
+                size = given
+        is_here = is_here and own.is_here
+        highest, below = max(highest, own.above * size), max(below, own.below * size)
+        if end < 0 or part.start < end:
+            above = max(above, own.above * size)
+            high = max(high, (own.above - own.gap) * size)
     text.spacing = 0.0
     if text.box[0] > 0:
-        top -= gap
-        text.box = (text.box[0], text.box[1] + ceil(gap))
+        top -= above - high
+        text.box = (text.box[0], text.box[1] + ceil(above - high))
     else:
         top -= above
         try:
-            if not reach.is_here:
-                raise ValueError("the font is not here")
+            if not is_here:
+                raise ValueError("a font is not here")
             line = text.lines()[0].copy()
             share = {"center": 0.5, "right": 1.0}.get(text.align, 0.0)
             left -= line.places[0] + share * (line.places[-1] - line.places[0])
             top -= line.top  # a line begins lower when one of its letters is higher than it
         except (OSError, ValueError) as error:
             left = left if text.align == "left" else 0.0
-    text.spacing = pitch - float(ceil(above)) - float(ceil(reach.below * text.size))
+    text.spacing = pitch - float(ceil(highest)) - float(ceil(below))
     text.at = (round(left), round(top))
 
 
 def _runs(
     nodes: list[Node], kind: str, sheet: str, usual: int, count: int
-) -> list[_Sheet]:
+) -> list[_Run]:
     """The settings of each run of a `kind` that has some of the first `count` letters. The return
     at the end of a text often has a look of its own, which nobody sees."""
     run = _under(nodes, 0, "EngineDict " + kind)
     sheets = held(nodes, child(nodes, run, "RunArray"))
     lengths = held(nodes, child(nodes, run, "RunLengthArray"))
-    found: list[_Sheet] = []
+    found: list[_Run] = []
     at = 0.0
     for i in range(min(len(sheets), len(lengths))):
         if nodes[lengths[i]].value > 0.0 and at < float(max(count, 1)):
-            found.append(_Sheet(_under(nodes, sheets[i], sheet), usual))
+            end = at + min(nodes[lengths[i]].value, float(count) + 1.0)
+            found.append(_Run(_Sheet(_under(nodes, sheets[i], sheet), usual), int(end)))
         at += nodes[lengths[i]].value
     return found
 

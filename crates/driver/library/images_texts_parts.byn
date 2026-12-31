@@ -70,10 +70,20 @@ class Looks(Struct):
 
 def copied_parts(parts: list[TextPart]) -> list[TextPart]:
     """Copies of `parts`."""
-    return [
-        TextPart(part.start, part.end, part.size, part.color.copy(), part.font.copy())
-        for part in parts
-    ]
+    made: list[TextPart] = []
+    for part in parts:
+        made.append(TextPart(part.start, part.end, part.size))
+        match part.color:
+            case None:
+                pass
+            case color:
+                made[-1].color = color.copy()
+        match part.font:
+            case None:
+                pass
+            case font:
+                made[-1].font = font.copy()
+    return made
 
 
 def looks_of(
@@ -155,7 +165,7 @@ def retyped(of: list[int], before: list[str], after: list[str]) -> list[int]:
     while front < least and before[front] == after[front]:
         front += 1
     back = 0
-    while back < least - front and before[-1 - back] == after[-1 - back]:
+    while back < least - front and before[len(before) - 1 - back] == after[len(after) - 1 - back]:
         back += 1
     new = of[max(front - 1, 0)]
     return (
@@ -170,13 +180,21 @@ def is_accent(letter: str) -> bool:
 
 def _changed(look: Owned[Look], part: TextPart) -> Look:
     """`look` with what `part` says."""
-    size, color, font = part.size, part.color.copy(), part.font.copy()
-    if size is not None:
-        look.size = size
-    if color is not None:
-        look.color = color.copy()
-    if font is not None:
-        look.font = font.copy()
+    match part.size:
+        case None:
+            pass
+        case size:
+            look.size = size
+    match part.color:
+        case None:
+            pass
+        case color:
+            look.color = color.copy()
+    match part.font:
+        case None:
+            pass
+        case font:
+            look.font = font.copy()
     return look
 
 

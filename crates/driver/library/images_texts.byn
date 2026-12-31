@@ -66,7 +66,7 @@ class Text(Struct):
 
     def restyle(
         self: InOut[Self], start: int, end: int, *, size: f64 | None = None,
-        color: str | None = None, font: str | None = None,
+        color: Owned[str | None] = None, font: Owned[str | None] = None,
     ) -> None:
         """Gives the letters from `start` up to `end`, counted from 0, a size, a colour or a font,
         and leaves what is `None` as it is. `parts` has as few parts as that takes.
@@ -80,7 +80,7 @@ class Text(Struct):
         ```
         """
         parts = copied_parts(self.parts)
-        parts.append(TextPart(start, end, size, color.copy(), font.copy()))
+        parts.append(TextPart(start, end, size, color, font))
         all, of = numbered(self._look(), parts, len(self.text))
         self.parts = parts_of(all, of)
 
@@ -106,9 +106,9 @@ class Text(Struct):
         looks = looks_of(self._look(), self.parts, [letter.copy() for letter in self.text])
         row, left = float(self.at[1]), float(self.at[0])
         if self.as_gimp and self.box[0] == 0:
-            lean = _lean_of(self, looks)
-            left -= lean[0]
-            row -= lean[1]
+            inked = _lean_of(self, looks)
+            left -= inked[0]
+            row -= inked[1]
         found: list[TextLine] = []
         widths: list[f64] = []
         begin = 0
