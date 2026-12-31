@@ -1,12 +1,12 @@
-"""Effects of a layer in the photo editor: shadows, glows, an outline, a colour over it and a
-satin. They follow its shape and leave its pixels as they are.
+"""Effects of a layer in the photo editor: shadows, glows, an outline, a colour over it, a
+satin and a bevel. They follow its shape and leave its pixels as they are.
 """
 
 import gui
 from colors import choose_colors, palette
 from images import Image
 from images.editing import Editor
-from images.layers import Effect, EffectKind, StrokeSide
+from images.layers import Bevel, BevelStyle, Effect, EffectKind, StrokeSide
 from stand_in import StandIn
 
 # How wide a shadow, a glow and an outline can be made with the sliders, in pixels.
@@ -38,6 +38,7 @@ class Effects(Struct):
             Effect.inner_shadow(distance=10.0 * grown, size=10.0 * grown),
             Effect.inner_glow(size=15.0 * grown),
             Effect.satin(distance=11.0 * grown, size=14.0 * grown),
+            Effect.bevel(size=10.0 * grown),
         ]
         for k in range(len(ours)):
             ours[k].visible = False
@@ -114,6 +115,7 @@ class Effects(Struct):
         """Shows the settings for this turn, and gives whether one of them changed."""
         names = [
             "Shadow", "Glow", "Outline", "One colour", "Shadow inside", "Glow inside", "Satin",
+            "Bevel",
         ]
         self.row = max(ui.drop_down("Effect", names, self.row), 0)
         now = self.ours[self.row].copy()
@@ -131,6 +133,9 @@ class Effects(Struct):
             now.is_inverted = ui.check_box("From the middle", now.is_inverted)
         elif now.kind == EffectKind.SATIN:
             now.is_inverted = ui.check_box("Inverted", now.is_inverted)
+        elif now.kind == EffectKind.BEVEL:
+            now.angle = ui.slider("Light", now.angle % 360.0, 0.0, 360.0)
+            now.edge = _edge(ui, now.edge)
         before = _hex(now.color)
         second = before.copy()  # a click with the right button does nothing here
         color = choose_colors(ui, self.colors, before, second)
@@ -160,6 +165,13 @@ class Effects(Struct):
         for k in range(len(made)):
             made[k].size /= step
             made[k].distance /= step
+            match made[k].edge:
+                case Bevel() as bevel:
+                    smaller = bevel.copy()
+                    smaller.soften /= step
+                case None:
+                    continue
+            made[k].edge = smaller
         return made
 
 
@@ -180,6 +192,8 @@ def _row_of(kind: EffectKind) -> int:
             return 5
         case EffectKind.SATIN:
             return 6
+        case EffectKind.BEVEL:
+            return 7
         case _:
             return -1
 
@@ -191,7 +205,36 @@ def _is_changed(before: Effect, now: Effect) -> bool:
         or before.distance != now.distance or before.angle != now.angle
         or before.side != now.side or before.color != now.color
         or before.is_inverted != now.is_inverted
+        or _is_edge_changed(before.edge, now.edge)
     )
+
+
+def _is_edge_changed(before: Bevel | None, now: Bevel | None) -> bool:
+    """Whether a setting of a bevel that the panel has differs."""
+    if before is None or now is None:
+        return False
+    return (
+        before.style != now.style or before.depth != now.depth or before.altitude != now.altitude
+        or before.soften != now.soften or before.is_down != now.is_down
+    )
+
+
+def _edge(
+    ui: InOut[gui.Ui], given: Bevel | None
+) -> Raises[Bevel | None, RuntimeError | ValueError]:
+    """Shows the settings that a bevel has and no other effect."""
+    match given:
+        case Bevel() as before:
+            now = before.copy()
+            styles = [BevelStyle(k).name.capitalize() for k in range(4)]
+            now.style = BevelStyle(max(ui.drop_down("Edge", styles, now.style.value), 0))
+            now.depth = 0.01 * ui.slider("Depth", 100.0 * now.depth, 1.0, 1000.0)
+            now.altitude = ui.slider("Height of the light", now.altitude, 0.0, 90.0)
+            now.soften = ui.slider("Soften", now.soften, 0.0, max(16.0, now.soften))
+            now.is_down = ui.check_box("Pressed in", now.is_down)
+            return now
+        case None:
+            return None
 
 
 def _hex(color: tuple[f64, f64, f64]) -> str:

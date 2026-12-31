@@ -10,7 +10,7 @@ on another once and be done, use [`with_layer`](image-filters.md#laying-one-pict
 | [`Layer(image, mode=Blend.NORMAL, opacity=1.0, *, at=(0, 0), mask=None, name="", visible=True, composite=None)`](#a-layer) | One layer |
 | [`Layer.group(layers, mode=Blend.NORMAL, opacity=1.0, *, mask=None, name="", visible=True, composite=None, pass_through=False)`](#a-group) | Several layers treated as one |
 | [`Layer.adjust(adjustment, mode=Blend.NORMAL, opacity=1.0, *, mask=None, name="", visible=True)`](#adjustment-layers) | A layer that changes the colours of those below it |
-| [`Effect.drop_shadow(color="black", *, ...)`, `inner_shadow`, `outer_glow`, `inner_glow`, `satin`, `stroke`, `color_overlay`, `gradient_overlay`, `pattern_overlay`](#layer-effects) | Something drawn along the shape of a layer, for `layer.effects` |
+| [`Effect.drop_shadow(color="black", *, ...)`, `inner_shadow`, `outer_glow`, `inner_glow`, `satin`, `bevel`, `stroke`, `color_overlay`, `gradient_overlay`, `pattern_overlay`](#layer-effects) | Something drawn along the shape of a layer, for `layer.effects` |
 | [`merge_layers(layers, size)`](#putting-layers-together) | The picture they make |
 | [`open_layers(path, max_pixels=178956970)`](#opening-an-xcf-file) | The layers, saved channels, paths, size and mode of an XCF, PSD or PSB file, and what was not read |
 | [`save_layers(path, layers, size, *, channels=None, paths=None, icc_profile=None, guides=None, exif=None, xmp=None, dpi=None)`](#saving-an-xcf-file) | An XCF file, or for a name in `.psd` or `.psb` one of Photoshop |
@@ -335,6 +335,7 @@ moved [255, 255, 255, 255]
 | `outer_glow(color="lightyellow", *, opacity=0.75, spread=0.0, size=5.0, is_even=False, mode=Blend.SCREEN, ramp=None, contour=None)` | A light around the layer. `is_even` fades it by the distance from the shape, in place of a blur. A `ramp` gives it many colours, the first of them at the layer |
 | `inner_glow(...)`, with the same arguments and `is_inverted=False` | A light on the layer, which comes from its edge, or from its middle when `is_inverted` |
 | `satin(color="black", *, opacity=0.5, angle=19.0, distance=11.0, size=14.0, is_inverted=True, mode=Blend.MULTIPLY, contour=None)` | A sheen as on cloth, from two copies of the shape, blurred over `size` pixels and moved by `distance` to both sides along `angle`. It shows where they are alike, or where they differ when not `is_inverted` |
+| `bevel(style=BevelStyle.INNER, *, size=5.0, depth=1.0, angle=120.0, altitude=30.0, soften=0.0, is_down=False, is_chiselled=False, light="white", shadow="black", opacity=0.75, shadow_opacity=0.75, mode=Blend.SCREEN, shadow_mode=Blend.MULTIPLY, contour=None)` | A slanted edge with [light on it](#a-bevel) |
 | `stroke(color="black", size=3.0, side=StrokeSide.OUTSIDE, *, opacity=1.0, mode=Blend.NORMAL, ramp=None, pattern=None)` | A line `size` pixels wide along the edge: `OUTSIDE`, `INSIDE` or half of it on each side with `CENTER`. A `ramp` gives it many colours, and a `pattern` those of a picture |
 | `color_overlay(color, *, opacity=1.0, mode=Blend.NORMAL)` | One colour over the layer |
 | `gradient_overlay(ramp, *, opacity=1.0, mode=Blend.NORMAL)` | The colours of a `Ramp` over the layer |
@@ -344,8 +345,8 @@ What an effect is given can be read and changed in its fields of the same names,
 `color`, as three numbers from 0 to 1, `reach`, for how much of a blurred glow is solid,
 `is_cut`, `True` when a shadow is left out under the layer, which shows when `fill` is low, and
 `visible`. The order in the list does not count: shadows lie lowest, then glows, then strokes, and
-over the layer patterns, gradients, colours, satins, inner glows, inner shadows and strokes inside,
-in this order. Of two of a kind the first covers.
+over the layer patterns, gradients, colours, satins, inner glows, inner shadows, strokes inside and
+bevels, in this order. Of two of a kind the first covers.
 
 The opacity of the layer counts for its effects too, its `fill` only for the layer: with
 `layer.fill = 0.0` the effects are all that shows.
@@ -413,6 +414,39 @@ def main() -> Raises[None, ValueError]:
 [57, 113, 170, 227, 227, 170, 113, 57]
 ```
 
+#### A bevel
+
+`Effect.bevel` makes a layer look raised, or pressed into the picture with `is_down`. Its edge is
+slanted over `size` pixels: on the layer with `BevelStyle.INNER`, around it with `OUTER`, half on
+each side with `EMBOSS`, and with `PILLOW` too, where the edge is pressed down like a seam. `depth`
+is how steep it is, 1 being Photoshop's 100 %. The light comes from `angle`, and stands `altitude`
+degrees above the horizon. The side towards it gets the colour `light` in `mode`, the other one
+`shadow` in `shadow_mode`. `soften` blurs both over so many pixels. An edge is round, or an even
+slope when `is_chiselled`, and a `contour` changes how it shines, as on metal.
+
+```python
+from images import Image
+from images.layers import BevelStyle, Effect, Layer, merge_layers
+
+
+def main() -> Raises[None, ValueError]:
+    button = Layer(Image.new("RGB", (8, 8), "#808080"), at=(2, 2))
+    button.in_numbers = True
+    for style in [BevelStyle.INNER, BevelStyle.OUTER]:
+        button.effects = [Effect.bevel(style, size=3.0, angle=90.0)]
+        made = merge_layers([Layer(Image.new("RGB", (12, 12), "#808080")), button.copy()], (12, 12))
+        print([made.getpixel((6, row))[0] for row in range(12)])
+```
+
+```text
+[128, 128, 212, 192, 154, 128, 128, 99, 44, 32, 128, 128]
+[192, 212, 128, 128, 128, 128, 128, 128, 128, 128, 32, 44]
+```
+
+What is on the settings of a bevel alone is in the field `edge` of the effect, a `Bevel`: `depth`,
+`altitude`, `soften`, `shadow`, as three numbers, `shadow_opacity`, `shadow_mode`, `style`,
+`is_down` and `is_chiselled`. The others, with `color` for the light, are fields of the effect.
+
 An adjustment layer, a layer whose `composite` is `LAYER` or `INTERSECTION` and one with an older
 mode of GIMP cannot have effects, which `merge_layers` says with a `ValueError`. A `.psd` file keeps
 effects. GIMP has none, but its filter Drop Shadow draws a shadow, a glow and an outline too, so an
@@ -432,10 +466,10 @@ glow in Screen is written as Normal, which is the same for black and for white; 
 colour more than an eighth from that it is refused.
 
 Where GIMP could not draw it, `save_layers` raises a `ValueError` that names the effect or the
-layer: for an overlay, a satin and what lies inside the layer, a stroke in the middle of the edge,
-one of many colours, a contour, a shadow and a glow on the same layer or two of a kind, one that
-grows by more than 100 pixels, and for any effect of a group, of a layer with a mask that is on,
-with another mode than `NORMAL` or with `fill` below 1. A `.psd` file holds all of these. Or turn
+layer: for an overlay, a satin, a bevel and what lies inside the layer, a stroke in the middle of
+the edge, one of many colours, a contour, a shadow and a glow on the same layer or two of a kind,
+one that grows by more than 100 pixels, and for any effect of a group, of a layer with a mask that
+is on, with another mode than `NORMAL` or with `fill` below 1. A `.psd` file holds all of these. Or turn
 the effect into pixels first: put the layer in a group of its own, and call `merge_group()` of an
 [`Editor`](image-editing.md#groups).
 
@@ -726,28 +760,29 @@ them. In a file of 32-bit floats Photoshop mixes light, and so does this.
 | The [adjustment layers](#adjustment-layers) of the thirteen kinds above | `adjustment` |
 | Knockout, shallow or deep, but of a clipped layer | [`knockout`](#knockout) |
 | An artboard | A group with a `mask` where a layer goes on beyond its edges, and its background as the lowest layer in it, called `Artboard Background` |
-| Shadows and glows outside and inside, satins, strokes, colour, gradient and pattern overlays | [`effects`](#layer-effects) |
+| Shadows and glows outside and inside, satins, bevels, strokes, colour, gradient and pattern overlays | [`effects`](#layer-effects) |
 | A text with one font, size and colour, at a point or in a box | [`text`](#the-texts-of-a-photoshop-file), beside its pixels |
 | Alpha channels and paths | `channels` and `paths` |
 | 8, 16 and 32 bits; RGB, grey, a palette, bitmap, duotone | Images of 8 or 16 bits or floats, in colour or grey |
 
 Kept as pixels, and named in `left_out`: other texts, shapes, fills, smart objects. Shapes and fills
-are drawn where the file has no pixels of them, as in 32 bits. Left out, and named there too: the
-other layer effects, which are Bevel & Emboss and gradients of noise, and the noise of those that
-are kept; the channels that a layer leaves alone; a range of colours to blend in, the other
-adjustment layers, which are Vibrance, Color Balance, Photo Filter, Gradient Map, a Color Lookup
-whose table is not of RGB, Brightness/Contrast without "Use Legacy", curves drawn by hand and any in
-a file of 32 bits, locks and colour tags. The fill opacity is named for a group that passes through,
-the effects of a group that goes on beside the picture, or of a fill whose shadow falls in from
-further away than the picture is large, and the line of a shape that others are clipped to, which
-Photoshop draws over them. Whatever changes how the picture looks says so in `left_out`. The edges
-of a text agree when it was saved with the usual [gamma](#the-gamma-of-a-layer), and can be up to 40
-of 255 away otherwise, and so can those of an outline that has a soft mask or, in 32 bits, of any
-shape. An adjustment is within 5 of 255 but in a few pixels: those that Threshold or Posterize puts
-on the other side of a step, those at a steep place of a curve, and nearly grey ones whose
-saturation is raised far. A gradient of the method "Smooth" is read as `PERCEPTUAL`, which is near
-it, and is named, and so is a turned pattern, whose pixels Photoshop mixes in a way of its own.
-CMYK, Lab and multichannel pictures raise an `OSError`; change them to RGB in Photoshop first.
+are drawn where the file has no pixels of them, as in 32 bits. Left out, and named there too:
+gradients of noise in an effect, the noise of a shadow or a glow, the texture of a bevel and its
+contour across the edge, and a bevel of a stroke; the channels that a layer leaves alone; a range of
+colours to blend in, the other adjustment layers, which are Vibrance, Color Balance, Photo Filter,
+Gradient Map, a Color Lookup whose table is not of RGB, Brightness/Contrast without "Use Legacy",
+curves drawn by hand and any in a file of 32 bits, locks and colour tags. The fill opacity is named
+for a group that passes through, the effects of a group that goes on beside the picture, or of a
+fill whose shadow falls in from further away than the picture is large, and the line of a shape that
+others are clipped to, which Photoshop draws over them. Whatever changes how the picture looks says
+so in `left_out`. The edges of a text agree when it was saved with the usual
+[gamma](#the-gamma-of-a-layer), and can be up to 40 of 255 away otherwise, and so can those of an
+outline that has a soft mask or, in 32 bits, of any shape. An adjustment is within 5 of 255 but in a
+few pixels: those that Threshold or Posterize puts on the other side of a step, those at a steep
+place of a curve, and nearly grey ones whose saturation is raised far. A gradient of the method
+"Smooth" is read as `PERCEPTUAL`, which is near it, and is named, and so is a turned pattern, whose
+pixels Photoshop mixes in a way of its own. CMYK, Lab and multichannel pictures raise an `OSError`;
+change them to RGB in Photoshop first.
 
 A Photoshop file often says how a layer is drawn and does not hold its pixels: a fill of one colour,
 an outline, a soft mask, an artboard. A file of a few hundred bytes can ask for hundreds of those,
@@ -765,8 +800,8 @@ empty list, and a `.psd` file saved from that shows white.
 Every file also gets the flat picture that programs without layers show. `ValueError` says which
 layer Photoshop has no room for: one of the modes `HSV_HUE`, `HSV_SATURATION`, `HSV_VALUE`,
 `HSL_COLOR`, `GRAIN_EXTRACT` and `GRAIN_MERGE`, of an effect too, two outer glows, inner glows or
-satins on one layer, a glow whose ramp does not mix as `CLASSIC`, or the ways to composite `LAYER`,
-`INTERSECTION` and, outside a clipping mask, `BACKDROP`.
+satins or bevels on one layer, a glow whose ramp does not mix as `CLASSIC`, or the ways to
+composite `LAYER`, `INTERSECTION` and, outside a clipping mask, `BACKDROP`.
 
 ### The texts of a Photoshop file
 

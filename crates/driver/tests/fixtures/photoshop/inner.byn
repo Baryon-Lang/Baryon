@@ -1,9 +1,9 @@
-"""Shadows and glows inside of a layer, satins and contours (roadmap 4.8.241): beside pictures that
+"""Shadows and glows inside of a layer, satins, bevels and contours (roadmap 4.8.241 and 4.8.242): beside pictures that
 Photoshop saved, over a solid and a clear picture, through a file, and what is refused."""
 
 from images import Image
 from images.layers import (
-    Blend, Contour, Effect, Layer, Ramp, RampMix, merge_layers, open_layers,
+    Bevel, BevelStyle, Blend, Contour, Effect, Layer, Ramp, RampMix, merge_layers, open_layers,
     save_layers,
 )
 from tell import farthest, flat_alone, shown
@@ -64,6 +64,11 @@ def every_kind() -> Raises[list[Effect], ValueError]:
         Effect.outer_glow(size=6.0, contour=soft.copy()),
         Effect.outer_glow(size=6.0, ramp=fire.copy()),
         Effect.outer_glow(size=6.0, ramp=back.copy(), is_even=True),
+        Effect.bevel(size=4.0), Effect.bevel(BevelStyle.OUTER, size=4.0, soften=2.0),
+        Effect.bevel(BevelStyle.EMBOSS, size=6.0, depth=2.0, is_down=True, light="yellow"),
+        Effect.bevel(BevelStyle.PILLOW, size=6.0, altitude=60.0, shadow_mode=Blend.NORMAL),
+        Effect.bevel(size=5.0, is_chiselled=True, contour=ring.copy(), shadow="navy"),
+        Effect.bevel(BevelStyle.OUTER, size=0.0, altitude=0.0, opacity=0.5, shadow_opacity=0.25),
     ]
 
 
@@ -131,6 +136,24 @@ def refused() -> Raises[None, OSError | ValueError]:
     say(lambda: Contour.through([(0.5, 0.0), (0.5, 1.0)]))
     say(lambda: Contour.through([(0.0, 0.0), (1.0, 1.5)]))
     say(lambda: Contour.through([(float("nan"), 0.0)]))
+    for change in range(5):
+        raised = Effect.bevel()
+        match raised.edge:
+            case Bevel() as edge:
+                wrong = edge.copy()
+            case None:
+                continue
+        wrong.depth = 11.0 if change == 0 else 1.0
+        wrong.altitude = 91.0 if change == 1 else 30.0
+        wrong.soften = -1.0 if change == 2 else 0.0
+        wrong.shadow_opacity = float("nan") if change == 3 else 1.0
+        raised.edge = wrong if change < 4 else None
+        square = Layer(Image.new("RGB", (4, 4)))
+        square.effects = [raised]
+        try:
+            merge_layers([square], (4, 4))
+        except ValueError as error:
+            print(error.message)
     broken = Effect.satin()
     try:
         broken.contour = Contour([(0.0, 0.0)], [])
@@ -142,6 +165,7 @@ def refused() -> Raises[None, OSError | ValueError]:
     fire = Ramp.through([(0.0, "yellow"), (1.0, "red")], mix=RampMix.LIGHT)
     for effects in [
         [Effect.inner_glow(), Effect.inner_glow()], [Effect.satin(), Effect.satin()],
+        [Effect.bevel(), Effect.bevel()], [Effect.bevel(shadow_mode=Blend.GRAIN_MERGE)],
         [Effect.inner_glow(ramp=fire)],
     ]:
         layer = Layer(Image.new("RGB", (4, 4)), name="Square")
