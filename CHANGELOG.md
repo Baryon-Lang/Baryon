@@ -437,6 +437,8 @@ each may carry new features as well as fixes.
   to use instead (roadmap 4.2.11.2).
 
 ### Fixed
+- `median_blur` of a picture with an alpha channel ended the program at a radius from 817 to 1000
+  ([#3705](https://github.com/Baryon-Lang/Baryon/issues/3705), found by Claude).
 - `LinearLSQFitter(calc_uncertainties=True)` stopped the program for a model whose parameters are
   all fixed; the model now comes back unchanged with an empty covariance, as in AstroPy (#3511,
   roadmap 4.2.14.22).
