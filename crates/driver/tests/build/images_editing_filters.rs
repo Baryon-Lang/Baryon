@@ -161,6 +161,7 @@ const BELOW: &str = "\
 5 Replace 1 (0, 0, 90, 60) True True True True True True True True
 0 False
 memory True [  0 255 255]
+after three more True 5
 left False 0 4
 back 1 True
 twice (0, 0, 0, 0) 3
