@@ -10,7 +10,7 @@ on another once and be done, use [`with_layer`](image-filters.md#laying-one-pict
 | [`Layer(image, mode=Blend.NORMAL, opacity=1.0, *, at=(0, 0), mask=None, name="", visible=True, composite=None)`](#a-layer) | One layer |
 | [`Layer.group(layers, mode=Blend.NORMAL, opacity=1.0, *, mask=None, name="", visible=True, composite=None, pass_through=False)`](#a-group) | Several layers treated as one |
 | [`Layer.adjust(adjustment, mode=Blend.NORMAL, opacity=1.0, *, mask=None, name="", visible=True)`](#adjustment-layers) | A layer that changes the colours of those below it |
-| [`Effect.drop_shadow(color="black", *, ...)`, `outer_glow`, `stroke`, `color_overlay`, `gradient_overlay`, `pattern_overlay`](#layer-effects) | Something drawn along the shape of a layer, for `layer.effects` |
+| [`Effect.drop_shadow(color="black", *, ...)`, `inner_shadow`, `outer_glow`, `inner_glow`, `satin`, `stroke`, `color_overlay`, `gradient_overlay`, `pattern_overlay`](#layer-effects) | Something drawn along the shape of a layer, for `layer.effects` |
 | [`merge_layers(layers, size)`](#putting-layers-together) | The picture they make |
 | [`open_layers(path, max_pixels=178956970)`](#opening-an-xcf-file) | The layers, saved channels, paths, size and mode of an XCF, PSD or PSB file, and what was not read |
 | [`save_layers(path, layers, size, *, channels=None, paths=None, icc_profile=None, guides=None, exif=None, xmp=None, dpi=None)`](#saving-an-xcf-file) | An XCF file, or for a name in `.psd` or `.psb` one of Photoshop |
@@ -330,8 +330,11 @@ moved [255, 255, 255, 255]
 
 | Function of `Effect` | What it draws |
 | --- | --- |
-| `drop_shadow(color="black", *, opacity=0.75, angle=120.0, distance=5.0, spread=0.0, size=5.0, mode=Blend.MULTIPLY)` | The shape once more behind the layer, `distance` pixels away from the light, which comes from `angle`, and blurred over `size` pixels, of which the share `spread` stays solid |
-| `outer_glow(color="lightyellow", *, opacity=0.75, spread=0.0, size=5.0, is_even=False, mode=Blend.SCREEN)` | A light around the layer. `is_even` fades it by the distance from the shape, in place of a blur |
+| `drop_shadow(color="black", *, opacity=0.75, angle=120.0, distance=5.0, spread=0.0, size=5.0, mode=Blend.MULTIPLY, contour=None)` | The shape once more behind the layer, `distance` pixels away from the light, which comes from `angle`, and blurred over `size` pixels, of which the share `spread` stays solid |
+| `inner_shadow(...)`, with the same arguments | The shadow of the edge of the layer on the layer, as if it were cut out of the picture |
+| `outer_glow(color="lightyellow", *, opacity=0.75, spread=0.0, size=5.0, is_even=False, mode=Blend.SCREEN, ramp=None, contour=None)` | A light around the layer. `is_even` fades it by the distance from the shape, in place of a blur. A `ramp` gives it many colours, the first of them at the layer |
+| `inner_glow(...)`, with the same arguments and `is_inverted=False` | A light on the layer, which comes from its edge, or from its middle when `is_inverted` |
+| `satin(color="black", *, opacity=0.5, angle=19.0, distance=11.0, size=14.0, is_inverted=True, mode=Blend.MULTIPLY, contour=None)` | A sheen as on cloth, from two copies of the shape, blurred over `size` pixels and moved by `distance` to both sides along `angle`. It shows where they are alike, or where they differ when not `is_inverted` |
 | `stroke(color="black", size=3.0, side=StrokeSide.OUTSIDE, *, opacity=1.0, mode=Blend.NORMAL, ramp=None, pattern=None)` | A line `size` pixels wide along the edge: `OUTSIDE`, `INSIDE` or half of it on each side with `CENTER`. A `ramp` gives it many colours, and a `pattern` those of a picture |
 | `color_overlay(color, *, opacity=1.0, mode=Blend.NORMAL)` | One colour over the layer |
 | `gradient_overlay(ramp, *, opacity=1.0, mode=Blend.NORMAL)` | The colours of a `Ramp` over the layer |
@@ -341,7 +344,8 @@ What an effect is given can be read and changed in its fields of the same names,
 `color`, as three numbers from 0 to 1, `reach`, for how much of a blurred glow is solid,
 `is_cut`, `True` when a shadow is left out under the layer, which shows when `fill` is low, and
 `visible`. The order in the list does not count: shadows lie lowest, then glows, then strokes, and
-over the layer patterns, then gradients, then colours, then strokes inside. Of two of a kind the first covers.
+over the layer patterns, gradients, colours, satins, inner glows, inner shadows and strokes inside,
+in this order. Of two of a kind the first covers.
 
 The opacity of the layer counts for its effects too, its `fill` only for the layer: with
 `layer.fill = 0.0` the effects are all that shows.
@@ -378,6 +382,37 @@ def main() -> Raises[None, ValueError]:
 [0, 255, 197, 139, 197, 255, 197, 0]
 ```
 
+#### The contour of an effect
+
+A shadow, a glow and a satin fade from strong to nothing. A `contour` is a curve that says how
+strong they are on that way: from 0, where nothing is left, to 1, where they are solid.
+`Contour.through(points, *, is_round=True)` makes one from pairs of how strong the effect was and
+becomes, joined by a smooth curve or by straight lines. This one makes a ring of a glow:
+
+```python
+from images import Image
+from images.layers import Blend, Contour, Effect, Layer, merge_layers
+
+
+def main() -> Raises[None, ValueError]:
+    even = Contour.through([(0.0, 0.0), (1.0, 1.0)])  # as without one
+    ring = Contour.through([(0.0, 0.0), (0.5, 1.0), (1.0, 0.0)], is_round=False)
+    moon = Layer(Image.new("RGB", (4, 4), "white"), at=(8, 0))
+    moon.in_numbers = True
+    for contour in [even, ring]:
+        moon.effects = [
+            Effect.outer_glow("white", size=8.0, is_even=True, opacity=1.0, mode=Blend.NORMAL,
+                              contour=contour.copy())
+        ]
+        made = merge_layers([moon.copy()], (12, 4))
+        print([made.getpixel((column, 2))[3] for column in range(8)])
+```
+
+```text
+[28, 57, 85, 113, 142, 170, 198, 227]
+[57, 113, 170, 227, 227, 170, 113, 57]
+```
+
 An adjustment layer, a layer whose `composite` is `LAYER` or `INTERSECTION` and one with an older
 mode of GIMP cannot have effects, which `merge_layers` says with a `ValueError`. A `.psd` file keeps
 effects. GIMP has none, but its filter Drop Shadow draws a shadow, a glow and an outline too, so an
@@ -397,11 +432,11 @@ glow in Screen is written as Normal, which is the same for black and for white; 
 colour more than an eighth from that it is refused.
 
 Where GIMP could not draw it, `save_layers` raises a `ValueError` that names the effect or the
-layer: for an overlay, a stroke that lies inside or in the middle or has a ramp or a pattern, a
-shadow and a glow on the same layer or two of a kind, one that grows by more than 100 pixels, and
-for any effect of a group, of a layer with a mask that is on, with another mode than `NORMAL` or
-with `fill` below 1. A `.psd` file holds all of these. Or turn the effect into pixels first: put
-the layer in a group of its own, and call `merge_group()` of an
+layer: for an overlay, a satin and what lies inside the layer, a stroke in the middle of the edge,
+one of many colours, a contour, a shadow and a glow on the same layer or two of a kind, one that
+grows by more than 100 pixels, and for any effect of a group, of a layer with a mask that is on,
+with another mode than `NORMAL` or with `fill` below 1. A `.psd` file holds all of these. Or turn
+the effect into pixels first: put the layer in a group of its own, and call `merge_group()` of an
 [`Editor`](image-editing.md#groups).
 
 ## Putting layers together
@@ -691,25 +726,25 @@ them. In a file of 32-bit floats Photoshop mixes light, and so does this.
 | The [adjustment layers](#adjustment-layers) of the thirteen kinds above | `adjustment` |
 | Knockout, shallow or deep, but of a clipped layer | [`knockout`](#knockout) |
 | An artboard | A group with a `mask` where a layer goes on beyond its edges, and its background as the lowest layer in it, called `Artboard Background` |
-| Drop shadows, outer glows, strokes, colour, gradient and pattern overlays | [`effects`](#layer-effects) |
+| Shadows and glows outside and inside, satins, strokes, colour, gradient and pattern overlays | [`effects`](#layer-effects) |
 | A text with one font, size and colour, at a point or in a box | [`text`](#the-texts-of-a-photoshop-file), beside its pixels |
 | Alpha channels and paths | `channels` and `paths` |
 | 8, 16 and 32 bits; RGB, grey, a palette, bitmap, duotone | Images of 8 or 16 bits or floats, in colour or grey |
 
 Kept as pixels, and named in `left_out`: other texts, shapes, fills, smart objects. Shapes and fills
 are drawn where the file has no pixels of them, as in 32 bits. Left out, and named there too: the
-other layer effects, which are Inner Shadow, Inner Glow, Bevel & Emboss, Satin and gradients of
-noise, and the noise and the contour of those that are kept; a range of colours to blend in, the
-other adjustment layers, which are Vibrance, Color Balance, Photo Filter, Gradient Map, a Color
-Lookup whose table is not of RGB, Brightness/Contrast without "Use Legacy", curves drawn by hand and
-any in a file of 32 bits, locks and colour tags. The fill opacity is named for a group that passes
-through, the effects of a group that goes on beside the picture, or of a fill whose shadow falls in
-from further away than the picture is large, and the line of a shape that others are clipped to,
-which Photoshop draws over them. Whatever changes how the picture looks says so in `left_out`. The
-edges of a text agree when it was saved with the usual [gamma](#the-gamma-of-a-layer), and can be up
-to 40 of 255 away otherwise, and so can those of an outline that has a soft mask or, in 32 bits, of
-any shape. An adjustment is within 5 of 255 but in a few pixels: those that Threshold or Posterize
-puts on the other side of a step, those at a steep place of a curve, and nearly grey ones whose
+other layer effects, which are Bevel & Emboss and gradients of noise, and the noise of those that
+are kept; the channels that a layer leaves alone; a range of colours to blend in, the other
+adjustment layers, which are Vibrance, Color Balance, Photo Filter, Gradient Map, a Color Lookup
+whose table is not of RGB, Brightness/Contrast without "Use Legacy", curves drawn by hand and any in
+a file of 32 bits, locks and colour tags. The fill opacity is named for a group that passes through,
+the effects of a group that goes on beside the picture, or of a fill whose shadow falls in from
+further away than the picture is large, and the line of a shape that others are clipped to, which
+Photoshop draws over them. Whatever changes how the picture looks says so in `left_out`. The edges
+of a text agree when it was saved with the usual [gamma](#the-gamma-of-a-layer), and can be up to 40
+of 255 away otherwise, and so can those of an outline that has a soft mask or, in 32 bits, of any
+shape. An adjustment is within 5 of 255 but in a few pixels: those that Threshold or Posterize puts
+on the other side of a step, those at a steep place of a curve, and nearly grey ones whose
 saturation is raised far. A gradient of the method "Smooth" is read as `PERCEPTUAL`, which is near
 it, and is named, and so is a turned pattern, whose pixels Photoshop mixes in a way of its own.
 CMYK, Lab and multichannel pictures raise an `OSError`; change them to RGB in Photoshop first.
@@ -729,8 +764,9 @@ empty list, and a `.psd` file saved from that shows white.
 
 Every file also gets the flat picture that programs without layers show. `ValueError` says which
 layer Photoshop has no room for: one of the modes `HSV_HUE`, `HSV_SATURATION`, `HSV_VALUE`,
-`HSL_COLOR`, `GRAIN_EXTRACT` and `GRAIN_MERGE`, of an effect too, two outer glows on one layer, or the ways to composite `LAYER`, `INTERSECTION` and,
-outside a clipping mask, `BACKDROP`.
+`HSL_COLOR`, `GRAIN_EXTRACT` and `GRAIN_MERGE`, of an effect too, two outer glows, inner glows or
+satins on one layer, a glow whose ramp does not mix as `CLASSIC`, or the ways to composite `LAYER`,
+`INTERSECTION` and, outside a clipping mask, `BACKDROP`.
 
 ### The texts of a Photoshop file
 

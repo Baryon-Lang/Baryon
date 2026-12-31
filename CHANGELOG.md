@@ -56,6 +56,11 @@ each may carry new features as well as fixes.
   the time, and are the same (roadmap 4.8.243).
 
 ### Added
+- **Shadows and glows inside of a layer, satins and contours**: `Effect.inner_shadow`,
+  `Effect.inner_glow` and `Effect.satin` of `images.layers`, a `ramp` for the colours of a glow, and
+  `Contour`, a curve for how a shadow, a glow or a satin fades. `.psd` files keep all of them, and
+  those that Photoshop saved look as it shows them. In the example photo editor Effects has the
+  three ([reference](docs/reference/image-layers.md#layer-effects), roadmap 4.8.241).
 - **Text on a path**: `Text(..., path=curve)` of `images.editing` stands on any curve and stays a
   text whose words, looks and size can be changed. `Text.cursors` says where a cursor stands between
   its letters, and `Path.places` gives the places and directions along any curve. In the example
