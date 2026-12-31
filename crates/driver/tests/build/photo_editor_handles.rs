@@ -2,7 +2,7 @@
 //! (`docs/examples/photo_editor`, roadmap 4.8.84 and 4.8.210): in its window, and with the small
 //! stand-in for a large picture.
 
-use super::gui::{BACKGROUND, wait_for};
+use super::gui::{BACKGROUND, first_colors, wait_for};
 use super::photo_editor::EDITOR;
 use super::photo_editor_guides::hide_rulers;
 use super::window::{Screen, build_files};
@@ -29,7 +29,7 @@ fn the_example_photo_editor_scales_and_turns_a_layer() -> io::Result<()> {
     // In the box, in it once it is twice as large, and in it once that is turned. The sky has one
     // colour in each row, so it is the same wherever the picture lies.
     let places = [(410, 330), (570, 400), (480, 270)];
-    let night = screen.colors(places)?;
+    let night = first_colors(&screen, places)?;
     let yellow = [255, 208, 96];
     let blue = [38, 102, 204];
     screen.act("mousemove 60 269 click 1")?;

@@ -3,6 +3,30 @@
 
 use std::ffi::c_void;
 
+unsafe extern "C" {
+    /// `pthread_getcpuclockid(3)`: the clock of the processor time that `thread` uses.
+    fn pthread_getcpuclockid(thread: usize, clock: *mut i32) -> i32;
+    /// `clock_gettime(2)`, which writes a `timespec`: seconds, then nanoseconds.
+    fn clock_gettime(clock: i32, time: *mut [i64; 2]) -> i32;
+}
+
+/// The processor time that `thread`, what `pthread_self` gives in it, has used, in microseconds, or
+/// `None` when the system does not say. `thread` has not ended.
+pub(super) fn processor_time(thread: usize) -> Option<u64> {
+    let mut clock = 0;
+    // SAFETY: the caller names a thread that is there, and the clock is written to a local.
+    if unsafe { pthread_getcpuclockid(thread, &raw mut clock) } != 0 {
+        return None;
+    }
+    let mut time = [0; 2];
+    // SAFETY: a `timespec` is two 64-bit numbers on both processors.
+    if unsafe { clock_gettime(clock, &raw mut time) } != 0 {
+        return None;
+    }
+    let [seconds, nanoseconds] = time.map(i64::unsigned_abs);
+    Some(seconds * 1_000_000 + nanoseconds / 1_000)
+}
+
 /// `SIGSEGV`, for memory a thread may not touch, and `SIGBUS`.
 pub(super) const SIGNALS: [i32; 2] = [11, 7];
 /// `SA_SIGINFO | SA_ONSTACK`: the handler is given the fault, and runs on the spare stack.

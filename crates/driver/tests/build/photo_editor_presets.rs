@@ -1,7 +1,7 @@
 //! The settings of a filter that a person keeps by a name in the example photo editor
 //! (`docs/examples/photo_editor`, roadmap 4.8.200).
 
-use super::gui::{BACKGROUND, wait_for};
+use super::gui::{BACKGROUND, first_colors, wait_for};
 use super::photo_editor::EDITOR;
 use super::window::{Screen, build_files};
 use super::{baryon_build, package, stderr};
@@ -138,7 +138,7 @@ fn the_example_photo_editor_keeps_settings_in_the_window() -> io::Result<()> {
     wait_for(&screen, [(2, 2)], [BACKGROUND])?;
     // The paper of the panel's chart, which the question for a name takes away, and a stroke.
     let places = [(60, 126), (500, 300)];
-    let before = screen.colors([places[0]])?[0];
+    let before = first_colors(&screen, [places[0]])?[0];
     let (chart, yellow, red) = ([250; 3], [255, 208, 96], [255, 0, 0]);
     screen.act("mousemove 400 300 mousedown 1 mousemove 600 300 mouseup 1")?;
     assert_eq!(wait_for(&screen, [places[1]], [yellow])?, [yellow]);
