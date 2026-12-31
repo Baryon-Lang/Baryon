@@ -301,6 +301,7 @@ photograph.
 | Image > Transform > Arbitrary Rotation, the Measure tool's Straighten | Edit: Straighten |
 | Image > Encoding | Edit: 16 bits a colour |
 | Image > Mode > Grayscale, Indexed | Save as, for a PNG file: its colours |
+| Colormap: change a colour of the table | Save as, for a PNG file with few colours: click a colour, among the squares or in the picture |
 | Image > Flatten Image, Layer > Merge Down | Layer: Flatten, Merge down |
 | Layer > New Layer, New Layer Group, Duplicate, Delete, Stack | Layer, or a pull in the list of layers |
 | Layer > Mask | Layer: Add mask, Mask by brightness (GIMP's Grayscale copy of layer), Apply mask, Delete mask, Select by mask, Turn mask off; Mask above the list |
