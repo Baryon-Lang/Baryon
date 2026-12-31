@@ -620,6 +620,9 @@ each may carry new features as well as fixes.
 ### Fixed
 
 ### Fixed
+- A damaged `.xcf` file of 3 MB whose layers share one long name or one piece of attached data is an
+  `OSError`, where it took more than 3.5 GB of memory
+  ([#3790](https://github.com/Baryon-Lang/Baryon/issues/3790), found by Claude, roadmap 4.8.244).
 - XCF files that GIMP saved before version 2 open when a name in them has a letter such as "é", where
   "a text is not UTF-8" was raised ([#3762](https://github.com/Baryon-Lang/Baryon/issues/3762),
   roadmap 4.8.218).
