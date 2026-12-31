@@ -36,6 +36,9 @@ each may carry new features as well as fixes.
   ([reference](docs/reference/astrobaryon-modeling.md#cost), roadmap 4.2.14.23).
 
 ### Added
+- **Split view and settings kept by a name** in the example photo editor: a line in the picture has
+  it without the filter at the left and with it at the right, and the menu Settings keeps what a
+  filter is set to for other pictures (roadmap 4.8.200).
 - **Black, grey and white picked in the picture** in the example photo editor, for Levels and White
   balance: a click on a grey card takes the colour of the lamp out of a photograph, and the settings
   can be changed further (roadmap 4.8.201).

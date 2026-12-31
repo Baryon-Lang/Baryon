@@ -17,6 +17,10 @@ from picking import Pick, color_near, label_of, set_balance, set_levels
 from stand_in import StandIn
 
 
+_MOST_POINTS: Final = 19  # of a curve
+_MISFIT: Final = "the settings do not fit the filter"
+
+
 def _start_of(filter: Filter) -> tuple[list[f64], list[list[tuple[f64, f64]]]]:
     """The settings of `filter` to begin with, those of its first part first, and a straight curve
     for each part."""
@@ -40,20 +44,30 @@ def filter_in(kept: LayerFilter) -> Raises[Filter, ValueError]:
 def settings_in(
     kept: LayerFilter
 ) -> Raises[tuple[list[f64], list[list[tuple[f64, f64]]]], ValueError]:
-    """The settings and the curves that `Trial.kept` wrote down."""
+    """The settings and the curves that `Trial.kept` wrote down.
+
+    # Errors
+
+    `ValueError` when the filter is not known, or they are not as many as it has."""
     filter = filter_in(kept)
     values, points = _start_of(filter)
-    count = len(values)
-    if filter == Filter.CURVES:
-        points = []
-        at = count
-        while at < len(kept.settings):
-            part: list[tuple[f64, f64]] = []
-            for k in range(int(kept.settings[at])):
-                part.append((kept.settings[at + 2 * k + 1], kept.settings[at + 2 * k + 2]))
-            at += 2 * len(part) + 1
-            points.append(part)
-    return kept.settings[:count].copy(), points
+    if filter != Filter.CURVES:
+        if len(kept.settings) != len(values):
+            raise ValueError(_MISFIT)
+        return kept.settings.copy(), points
+    at = 0
+    for part in range(len(points)):
+        told = kept.settings[at] if at < len(kept.settings) else 0.0
+        count = int(min(max(told, 0.0), float(_MOST_POINTS)))
+        if float(count) != told or count < 2 or at + 2 * count >= len(kept.settings):
+            raise ValueError(_MISFIT)
+        points[part] = []
+        for k in range(count):
+            points[part].append((kept.settings[at + 2 * k + 1], kept.settings[at + 2 * k + 2]))
+            if k > 0 and points[part][k][0] <= points[part][k - 1][0]:
+                raise ValueError(_MISFIT)
+        at += 2 * count + 1
+    return values, points
 
 
 class Trial(Struct):
@@ -158,6 +172,36 @@ class Trial(Struct):
         was_shown = self.is_shown
         self.is_shown = True
         return not was_shown
+
+    def called(self) -> str:
+        """The name of the filter, or nothing when it has no settings."""
+        has_some = len(self.values) > 0 or self.filter == Filter.CURVES
+        return named(self.filter.name) if has_some else ""
+
+    def show(self: InOut[Self], shows: bool) -> bool:
+        """Lets the picture show what the filter does, or not. Gives whether it did before."""
+        did = self.is_shown
+        self.is_shown = shows
+        return did
+
+    def use(self: InOut[Self], settings: list[f64]) -> Raises[None, ValueError]:
+        """Takes the `settings` that `kept` wrote down, or for none those the filter begins with. A
+        number beyond the end of its slider becomes that end.
+
+        # Errors
+
+        `ValueError` when they are not as many as the filter has."""
+        self.pulled = -1
+        if len(settings) == 0:
+            self.values, self.points = _start_of(self.filter)
+            return
+        self.values, self.points = settings_in(
+            LayerFilter(named(self.filter.name), settings.copy())
+        )
+        rows = settings_of(self.filter)
+        for k in range(len(self.values)):
+            at = k % len(rows)
+            self.values[k] = min(max(self.values[k], rows[at].low), rows[at].high)
 
     def waits(self) -> bool:
         """Whether a large picture is to wait for Keep, because the filter takes seconds for it."""
@@ -393,8 +437,8 @@ class Trial(Struct):
                     if math.hypot(x - along, y - up) < near:
                         near = math.hypot(x - along, y - up)
                         self.pulled = k
-                # A curve goes from dark to light, and has up to 19 points.
-                is_free = len(self.points[part]) < 19
+                # A curve goes from dark to light.
+                is_free = len(self.points[part]) < _MOST_POINTS
                 for point in self.points[part]:
                     is_free = is_free and abs(point[0] - along) > 0.003
                 if self.pulled < 0 and is_free:

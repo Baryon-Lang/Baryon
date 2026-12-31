@@ -102,6 +102,14 @@ class Adjusting(Struct):
         the picture changes by that."""
         return self.trial.keep()
 
+    def show(self: InOut[Self], shows: bool) -> bool:
+        """Lets the picture show what the settings do, or not. Gives whether it did before."""
+        return self.trial.show(shows)
+
+    def use(self: InOut[Self], settings: list[f64]) -> Raises[None, ValueError]:
+        """Takes `settings` as `Trial.use` does."""
+        self.trial.use(settings)
+
     def waits(self) -> bool:
         """Whether a large picture is to wait for Keep. This is quick enough to show before."""
         return False

@@ -8,6 +8,7 @@ import gui
 from counting import Histogram
 from images.editing import Editor
 from listing import WIDTH
+from split import Split
 from squares import Squares, squares_for
 from stand_in import StandIn
 from tools import Tool
@@ -239,12 +240,22 @@ def show(
 
 def show_whole(
     ui: InOut[gui.Ui], editor: Editor, view: InOut[gui.View], changed: tuple[int, int, int, int],
-    everything: bool, start: f64, lining: InOut[Lining], squares: InOut[Squares]
+    everything: bool, start: f64, lining: InOut[Lining], squares: InOut[Squares],
+    split: InOut[Split]
 ) -> Raises[None, ValueError]:
-    """Shows the picture of `editor`, as `show` does, with `squares` where it is clear."""
+    """Shows the picture of `editor`, as `show` does, with `squares` where it is clear, and with
+    what `split` has at the left of its line."""
     wide = squares_for(view.zoom, ui.view.scale)
     everything = squares.follow(editor, changed, everything, wide) or everything
-    if squares.are_there():
+    if split.is_on and split.turn >= 0:
+        part = (0, 0, editor.size[0], editor.size[1]) if everything else changed
+        line = int(split.line)
+        if squares.are_there():
+            part = split.whole.lay(squares.seen, part, line)
+        else:
+            part = split.whole.lay(editor.shown, part, line)
+        show(ui, split.whole.seen, view, part, everything, start, lining)
+    elif squares.are_there():
         show(ui, squares.seen, view, changed, everything, start, lining)
     else:
         show(ui, editor.shown, view, changed, everything, start, lining)
@@ -252,10 +263,10 @@ def show_whole(
 
 def show_small(
     ui: InOut[gui.Ui], stand_in: InOut[StandIn], editor: Editor, view: gui.View, start: f64,
-    lining: InOut[Lining], squares: InOut[Squares]
+    lining: InOut[Lining], squares: InOut[Squares], split: InOut[Split]
 ) -> Raises[None, ValueError]:
-    """Shows `stand_in` where `view` shows the picture of `editor`, with its guides, and `squares`
-    where that is clear."""
+    """Shows `stand_in` where `view` shows the picture of `editor`, with its guides, `squares`
+    where that is clear, and what `split` has at the left of its line."""
     stand_in.mark(lining.marks(editor, view))
     wide = squares_for(view.zoom, ui.view.scale)
     nothing = (0, 0, 0, 0)
@@ -263,7 +274,19 @@ def show_small(
     step = stand_in.step
     begins = (int(corner[0]), int(corner[1]))
     squares.follow(stand_in.editor, nothing, True, wide, begins, step)
-    if squares.are_there():
+    if split.is_on and split.small_turn >= 0:
+        rows, columns, _ = stand_in.editor.shown.shape
+        line = round((split.line - corner[0]) / float(step))
+        whole = (0, 0, columns, rows)
+        if squares.are_there():
+            split.small.lay(squares.seen, whole, line)
+        else:
+            split.small.lay(stand_in.editor.shown, whole, line)
+        stand_in.view.lines = [(float(line), 0.0, float(line), float(rows))]
+        show(
+            ui, split.small.seen, stand_in.view, nothing, True, start, lining, corner, float(step)
+        )
+    elif squares.are_there():
         show(
             ui, squares.seen, stand_in.view, nothing, True, start, lining, corner, float(step)
         )
