@@ -7,6 +7,10 @@ each may carry new features as well as fixes.
 
 ## Unreleased
 ### Faster programs
+- **Blurs of a layer with little on it** (`gaussian_blur`, `unsharp_mask`, `high_pass` and the other
+  filters of `images.filters` that blur), with the same samples wherever something is to be seen: on
+  24 million pixels with only a strip at two edges a blur takes 0.31 s where it took 2.4, and
+  `high_pass` 0.47 where it took 4.9 (roadmap 4.8.277).
 - **Filters and moves of large pictures** take less memory, with the same samples. Of a picture with
   an alpha and 100 million pixels `noise_reduction` holds 1.2 GB less than before, `unsharp_mask` and
   `gaussian_blur` 0.8, and `shadows_highlights` 1.5. `resample` with a `clamp`, and with it turning,

@@ -277,6 +277,29 @@ fn blurs_that_vary_mix_the_nearest_two() -> io::Result<()> {
     Ok(())
 }
 
+/// The recursive blur leaves out what is 0, wherever something lies on a line, and never works with
+/// numbers so small that a processor takes long for them. Elsewhere it makes the same as the plain
+/// filter.
+#[test]
+fn blurs_leave_out_what_is_clear() -> io::Result<()> {
+    let found = printed_beside(
+        "images-gauss-lines",
+        include_str!("../fixtures/images/gauss_lines.byn"),
+        &[(
+            "images_gauss_lines.byn",
+            include_str!("../../library/images_gauss_lines.byn"),
+        )],
+        &[],
+    )?;
+    let names = ["nothing", "one", "start", "end", "two", "below 0", "all"];
+    let expected: String = ["1.0", "2.5", "6.0"]
+        .iter()
+        .flat_map(|deviation| names.map(|name| format!("{deviation} {name} True True\n")))
+        .collect();
+    assert_eq!(found, expected);
+    Ok(())
+}
+
 /// What `focus.byn` prints.
 const FOCUS: &str = "\
 varied: equal
