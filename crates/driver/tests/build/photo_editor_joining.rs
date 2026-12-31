@@ -173,7 +173,8 @@ broken.gif ['Picture 1', 'Paint 1'] [255   0   0]
 picture.png
 Some looks different: see File. True 1 the blend mode Dissolve, read as Normal, which changes how it \
          looks, of layer \"dissolve\"
-Some is not kept: see File. True 3 the guides
+Some is not kept: see File. True 2 the fill, which is kept as pixels, of layer \"Gradient \
+         Fill 1\"
 "
     );
     Ok(())

@@ -20,6 +20,7 @@ from images.paths import Path
 from images.selections import Selection
 from images_blend import Blend, Composite
 from images_effects import Effect, moved
+from images_guides import Guides
 from images_knockout import Knockout
 from images_layered import Layer, layered
 from images_limit import MOST_PIXELS
@@ -42,6 +43,7 @@ from psd_extras import (
     left_out_of,
     paths_in,
 )
+from psd_guides import guides_in
 from psd_masks import follow_outline, is_too_far, mask_of, off_mask
 from psd_parts import DENSEST, Plane, bad_psd, take_room
 from psd_patterns import take_tile
@@ -73,6 +75,7 @@ class PhotoshopPicture(Struct):
     layers: list[Layer]  # the lowest first
     channels: dict[str, Selection]  # the saved channels by name
     paths: dict[str, Path]  # the paths by name
+    guides: Guides  # those in the picture
     left_out: list[str]  # what the file also holds and the layers do not
     width: int
     height: int
@@ -120,8 +123,9 @@ def photoshop_picture(
             shares = shares_in(planes[i], box, 0, 255, file.depth, box)
             channels[own_name(taken, names[i])] = selection_of(shares)
     mode = mode_name(max(file.depth, 8), 2 if colors == 1 and file.mode != INDEXED else 4)
+    guides, _ = guides_in(file)
     return PhotoshopPicture(
-        layers, channels, paths_in(file), left_out, file.width, file.height, mode
+        layers, channels, paths_in(file), guides, left_out, file.width, file.height, mode
     )
 
 
