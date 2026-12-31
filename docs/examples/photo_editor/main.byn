@@ -32,8 +32,10 @@ selected, the brush, Fill, Clear and the filters change that part alone; a click
 that. With Shift Select adds to it, with Control it takes from it, and a pull inside moves it.
 Control and A select everything, Control and I all that was not selected. Move the layer pulls the
 chosen layer about. Write puts a text on a layer of its own where the button goes down, and dragging
-then pulls it into place. A click on a text chooses it again: its words, size, font and colour can
-still be changed.
+then pulls it into place. What is typed then goes into the text, on the picture; Enter begins a new
+line and Escape ends the typing. A click on a text chooses it again: its words, size, font and
+colour can still be changed. Left, Centre and Right lay its lines, and B and I take the bold and the
+italic font of the family; `lettering.byn` finds both, and the place of the cursor.
 
 Add mask, in the Layer menu, hides what is not selected of a layer without losing it. While Mask is
 ticked, or after a click on its small picture, the brush, Fill, Clear and the filters change the
@@ -505,6 +507,10 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
         if tool == Tool.WRITE:
             try:
                 part = writing.panel(ui, editor, color)
+                if writing.typed is not None:
+                    ui.again()  # a click after this turn's controls gives the keyboard to the text
+                if writing.said != "":
+                    said = writing.said.copy()
                 if part[0] < part[2]:
                     said = ""
                     everything = everything or changed[0] < changed[2]
@@ -609,6 +615,8 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
             view.lines = selecting.lines()
         elif tool == Tool.PATH and view.zoom > 0.0:
             view.lines = tracing.lines(editor, scale / view.zoom)
+        elif tool == Tool.WRITE:
+            view.lines = writing.cursor.copy()
         elif tool == Tool.GRADIENT and last is not None:
             view.lines = [(began[0], began[1], last[0], last[1])]
         view.marks = lining.marks(editor, view)

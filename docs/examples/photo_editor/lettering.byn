@@ -1,0 +1,132 @@
+"""Where the letters of a text stand in the picture, so that the photo editor can show a cursor
+between them and find the one under the mouse; and the bold and italic ones of a family of fonts.
+"""
+
+import math
+from images.editing import Text
+from images.fonts import Font
+
+# The letter that a field of one line shows for the end of a line of the text.
+END: Final = "¶"
+_SLANTED: Final = "italic oblique"  # how the names of slanted fonts end
+_BOLD: Final = "bold demi"  # the same of bold ones, before that
+_PLAIN: Final = "regular book roman medium"
+
+
+class Lettering(Struct):
+    """A text as it stands in the picture."""
+
+    lines: list[list[str]]  # the letters of each line
+    lefts: list[f64]  # the column where each line begins
+    top: f64  # the row where the first line begins
+    step: f64  # how far below it the next one does
+    high: f64  # how high the cursor is
+    font: Font
+
+    def of(text: Text) -> Raises[Lettering, OSError | ValueError]:
+        """The lines of `text` where `Editor.add_text` puts them.
+
+        # Errors
+
+        As for `Editor.add_text`."""
+        font = Font.default(text.size) if text.font == "" else Font.truetype(text.font, text.size)
+        above, below = font.getmetrics()
+        spacing = text.spacing + (float(math.ceil(below)) if text.as_gimp else 0.0)
+        left, high, _, _ = font.getbbox(text.text, spacing=spacing, align=text.align)
+        begins, top = float(text.at[0]), float(text.at[1])
+        if text.as_gimp:
+            begins -= float(min(left, 0))
+            top -= float(min(high, 0))
+        lines: list[list[str]] = []
+        widths: list[f64] = []
+        for line in text.text.split("\n"):
+            lines.append([letter.copy() for letter in line])
+            widths.append(font.getlength(line))
+        share = {"left": 0.0, "center": 0.5, "right": 1.0}[text.align]
+        lefts = [begins + share * (max(widths) - width) for width in widths]
+        return Lettering(
+            lines, lefts, top, float(math.ceil(above)) + spacing, above + below, font
+        )
+
+    def covers(self, at: tuple[f64, f64]) -> Raises[bool, OSError | ValueError]:
+        """Whether `at`, a column and a row of the picture, is in a line or a little beside one,
+        where a click before the first letter or after the last one lands."""
+        row = math.floor((at[1] - self.top) / self.step) if self.step > 0.0 else 0
+        if row == len(self.lines) and at[1] < self.top + float(row - 1) * self.step + self.high:
+            row -= 1
+        if row < 0 or row >= len(self.lines):
+            return False
+        end = self.lefts[row] + self.font.getlength("".join(self.lines[row]))
+        beside = 0.25 * self.high
+        return self.lefts[row] - beside <= at[0] <= end + beside
+
+    def cursor(
+        self, place: int
+    ) -> Raises[tuple[f64, f64, f64, f64], OSError | ValueError]:
+        """The line that stands before the letter `place`, counted from 0 with the ends of lines, as
+        `gui.View.lines` takes it."""
+        row = 0
+        while row + 1 < len(self.lines) and place > len(self.lines[row]):
+            place -= len(self.lines[row]) + 1
+            row += 1
+        along = min(max(place, 0), len(self.lines[row]))
+        x = self.lefts[row] + self.font.getlength("".join(self.lines[row][:along]))
+        y = self.top + float(row) * self.step
+        return x, y, x, y + self.high
+
+    def nearest(self, at: tuple[f64, f64]) -> Raises[int, OSError | ValueError]:
+        """The place in the text that is nearest to `at`, a column and a row of the picture."""
+        row = math.floor((at[1] - self.top) / self.step) if self.step > 0.0 else 0
+        row = min(max(row, 0), len(self.lines) - 1)
+        before = 0
+        for k in range(row):
+            before += len(self.lines[k]) + 1
+        best, away = 0, math.inf
+        for along in range(len(self.lines[row]) + 1):
+            x = self.lefts[row] + self.font.getlength("".join(self.lines[row][:along]))
+            if abs(x - at[0]) < away:
+                best, away = along, abs(x - at[0])
+        return before + best
+
+
+def is_bold(font: str) -> bool:
+    """Whether `font`, a name in `images.fonts.installed_fonts`, is one of bold letters."""
+    return any(word in _style_of(font) for word in _BOLD.split())
+
+
+def is_slanted(font: str) -> bool:
+    """The same of italic ones."""
+    return any(word in _style_of(font) for word in _SLANTED.split())
+
+
+def styled(fonts: list[str], font: str, bold: bool, slanted: bool) -> str | None:
+    """The one of `fonts` that is of the family of `font` and `bold` or not, and `slanted` or not;
+    `None` when there is none. A family is what stands before the last `-` of a name, and an empty
+    `font` is Baryon's own, which has the letters of DejaVu Sans."""
+    if font == "" and not bold and not slanted:
+        return ""
+    family = _family_of("DejaVuSans" if font == "" else font)
+    found: str | None = None
+    for name in fonts:
+        if _family_of(name) != family or is_bold(name) != bold or is_slanted(name) != slanted:
+            continue
+        style = _style_of(name)
+        # Of several, such as Bold and Semi-Bold, the one whose name says nothing more.
+        words = f"{_BOLD} {_SLANTED} {_PLAIN}".split()
+        for word in words:
+            style = style.replace(word, "")
+        if style == "":
+            return name.copy()
+        if found is None:
+            found = name.copy()
+    return found
+
+
+def _family_of(font: str) -> str:
+    """`DejaVuSans` for `DejaVuSans-Bold`."""
+    return "-".join(font.split("-")[:-1]) if "-" in font else font.copy()
+
+
+def _style_of(font: str) -> str:
+    """`bold` for `DejaVuSans-Bold`, and nothing for a name without a style."""
+    return font.split("-")[-1].lower() if "-" in font else ""
