@@ -151,7 +151,7 @@ fn the_pages_programs_build_and_the_photo_editor_saves() -> io::Result<()> {
             }
         }
     }
-    assert_eq!(built.len(), 3);
+    assert_eq!(built.len(), 4);
     let Some((directory, editor)) = built.pop() else {
         return Ok(());
     };
