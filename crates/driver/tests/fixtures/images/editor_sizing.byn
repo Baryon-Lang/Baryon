@@ -9,7 +9,7 @@ from straighten import levelling
 
 def main() -> Raises[None, ValueError]:
     # The other side follows the one that changes, always from the size the picture has.
-    asked = Sizing(Ask.SCALE, 1200, 800, True, 4)
+    asked = Sizing(Ask.SCALE, 1200, 800, True, 4, 0, "#000000")
     for width, height in [(600, 800), (600, 200), (1, 200), (1, 1), (65535, 1), (65535, 43690)]:
         asked.take(width, height, (1200, 800))
         print(width, height, "gives", asked.width, asked.height)
