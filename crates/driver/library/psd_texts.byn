@@ -12,7 +12,8 @@ them with the pixels that Photoshop had made of them:
 - the text at a point has the baseline of its first line there, and that in a box the top of the
   letter d, were there one in its first line, at the top of the box, as Adobe's help for InDesign
   says of its boxes;
-- what the settings of a run leave out is in the sheet that the file calls its normal one.
+- what the settings of a run leave out is in the sheet that the file calls its normal one;
+- `BaselineShift` counts upwards, as sizes do. Letters raised alike are a text that lies higher.
 
 Letters of other fonts, sizes and colours become the `parts` of a `Text`. One that is turned, bent,
 stretched, underlined or set along a path stays pixels, and so does one that is damaged.
@@ -37,7 +38,7 @@ _MOST_SETTINGS: Final = 500  # in the normal sheet of a file; Photoshop writes f
 _CAPITALS: Final = 2.0  # what `FontCaps` is when small letters show as large ones
 # What a run has when its letters are as the font has them, each with the value it has then.
 _PLAIN_LETTERS: Final = (
-    "HorizontalScale=1 VerticalScale=1 BaselineShift=0 FontBaseline=0 FauxBold=0 FauxItalic=0 "
+    "HorizontalScale=1 VerticalScale=1 FontBaseline=0 FauxBold=0 FauxItalic=0 "
     "Underline=0 Strikethrough=0 StrokeFlag=0 FillFlag=1 Tsume=0"
 )
 # The same for a paragraph.
@@ -84,6 +85,14 @@ class _Look(Struct):
     pitch: f64  # from line to line
     tracking: f64  # the space between letters, in thousandths of the size
     capitals: f64
+    raised: f64  # how far the letters stand above their line
+
+
+class _Said(Struct):
+    """A text before its matrix, and how far all of its letters stand above their lines."""
+
+    text: Text
+    raised: f64
 
 
 class _Reach(Struct, Copy):
@@ -132,9 +141,10 @@ def _text_at(
     if raw < 0 or not is_level or text_of(bend.nodes, 0, "warpStyle") != "warpNone":
         return None
     nodes = engine_data(file.data, int(walk.nodes[raw].value), walk.nodes[raw].size)
-    made = _said(nodes)
-    if made is None:
+    said = _said(nodes)
+    if said is None:
         return None
+    made = said.text.copy()
     made.size *= across
     made.spacing *= across
     made.letter_spacing *= across
@@ -148,6 +158,9 @@ def _text_at(
     if shape < 0 or not (0.0 < made.size < _LARGEST):
         return None
     if not (abs(made.spacing) < _LARGEST and abs(made.letter_spacing) < _LARGEST):
+        return None
+    place = (place[0], place[1] - said.raised * across)
+    if not abs(place[1]) < _LARGEST:
         return None
     kind = value_of(nodes, shape, "ShapeType", -1.0)
     bounds = held(nodes, _under(nodes, shape, "Cookie Photoshop BoxBounds"))
@@ -166,7 +179,7 @@ def _text_at(
     return made
 
 
-def _said(nodes: list[Node]) -> Raises[Text | None, OSError]:
+def _said(nodes: list[Node]) -> Raises[_Said | None, OSError]:
     """The words with their look, before the matrix. `spacing` is from line to line yet."""
     words = _under(nodes, 0, "EngineDict Editor Text")
     if words < 0:
@@ -182,10 +195,13 @@ def _said(nodes: list[Node]) -> Raises[Text | None, OSError]:
     runs = _runs(nodes, "StyleRun", "StyleSheet StyleSheetData", normal, count - 1)
     if said.strip() == "" or len(lines) == 0 or len(runs) == 0:
         return None
-    align = lines[0].sheet.value(nodes, "Justification")
+    # A line without a letter lies the same whatever its paragraph says of its sides.
+    has_letters = _have_letters(said, [line.end for line in lines])
+    first = has_letters.index(True) if True in has_letters else 0
+    align = lines[first].sheet.value(nodes, "Justification")
     leading = lines[0].sheet.value(nodes, "AutoLeading", 1.2)
-    for line in lines:
-        is_alike = line.sheet.value(nodes, "Justification") == align
+    for line, has_letter in zip(lines, has_letters):
+        is_alike = line.sheet.value(nodes, "Justification") == align or not has_letter
         is_alike = is_alike and line.sheet.value(nodes, "AutoLeading", 1.2) == leading
         if not is_alike or not line.sheet.is_plain(nodes, _PLAIN_LINES):
             return None
@@ -194,9 +210,22 @@ def _said(nodes: list[Node]) -> Raises[Text | None, OSError]:
     return _with_looks(nodes, said, runs, leading, _ALIGNS.split()[int(align)].copy())
 
 
+def _have_letters(said: str, ends: list[int]) -> list[bool]:
+    """Whether each part of `said` has a letter to see. They end at `ends`, in UTF-16 numbers."""
+    found = [False for _ in ends]
+    at, part = 0, 0
+    for letter in said:
+        while part < len(ends) and at >= ends[part]:
+            part += 1
+        if part < len(ends) and letter.strip() != "":
+            found[part] = True
+        at += 2 if ord(letter) > 0xFFFF else 1
+    return found
+
+
 def _with_looks(
     nodes: list[Node], said: str, runs: list[_Run], leading: f64, align: str
-) -> Text | None:
+) -> _Said | None:
     """`said` in the looks of its `runs`. That of the first is the text's own."""
     fonts = held(nodes, _under(nodes, 0, "ResourceDict FontSet"))
     first = _look(nodes, runs[0].sheet, leading, fonts)
@@ -207,13 +236,6 @@ def _with_looks(
     pitch, now, at = first.pitch, 0, 0
     for run in runs:
         look = _look(nodes, run.sheet, leading, fonts)
-        is_known = look.font != "" and look.color != "" and look.capitals in [0.0, _CAPITALS]
-        # A `Text` has one space between all of its letters, here to half a pixel.
-        is_alike = abs(look.tracking * look.size - first.tracking * first.size) <= 500.0
-        is_alike = is_alike and (run.sheet.value(nodes, "AutoLeading", 1.0) == 0.0) == is_fixed
-        is_alike = is_alike and (look.pitch == first.pitch or not is_fixed)
-        if not (is_known and is_alike and run.sheet.is_plain(nodes, _PLAIN_LETTERS)):
-            return None
         begin = len(words)
         while now < len(letters) and at < run.end:
             at += 2 if ord(letters[now]) > 0xFFFF else 1
@@ -222,6 +244,18 @@ def _with_looks(
             else:
                 words.append(letters[now].copy())
             now += 1
+        # Blanks at the end of a line do not show, and lines a set way apart lie the same with them.
+        if is_fixed and "".join(words[begin:]).strip() == "" and begin > 0:
+            if now == len(letters) or words[-1] == "\n" or letters[now] == "\n":
+                continue
+        is_known = look.font != "" and look.color != "" and look.capitals in [0.0, _CAPITALS]
+        # A `Text` has one space between all of its letters, here to half a pixel.
+        is_alike = abs(look.tracking * look.size - first.tracking * first.size) <= 500.0
+        is_alike = is_alike and (run.sheet.value(nodes, "AutoLeading", 1.0) == 0.0) == is_fixed
+        is_alike = is_alike and (look.pitch == first.pitch or not is_fixed)
+        is_alike = is_alike and look.raised == first.raised
+        if not (is_known and is_alike and run.sheet.is_plain(nodes, _PLAIN_LETTERS)):
+            return None
         pitch = max(pitch, look.pitch)
         sizes += int(look.size != first.size)
         part = TextPart(begin, len(words))
@@ -236,11 +270,12 @@ def _with_looks(
     # Lines a set way apart whatever their size is are not what a `Text` of several sizes has.
     if len(parts) > _MOST_PARTS or (is_fixed and sizes > 1 and "\n" in said):
         return None
-    return Text(
+    made = Text(
         "".join(words), first.size, first.color.copy(), first.font.copy(), align=align.copy(),
         spacing=pitch, as_gimp=True, letter_spacing=first.tracking * first.size / 1000.0,
         parts=parts,
     )
+    return _Said(made, first.raised)
 
 
 def _look(nodes: list[Node], sheet: _Sheet, leading: f64, fonts: list[int]) -> _Look:
@@ -262,7 +297,7 @@ def _look(nodes: list[Node], sheet: _Sheet, leading: f64, fonts: list[int]) -> _
     if sheet.value(nodes, "AutoLeading", 1.0) != 0.0:
         pitch = leading * size
     return _Look(font, color, size, pitch, sheet.value(nodes, "Tracking"),
-                 sheet.value(nodes, "FontCaps"))
+                 sheet.value(nodes, "FontCaps"), sheet.value(nodes, "BaselineShift"))
 
 
 def _reach_of(
