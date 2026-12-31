@@ -89,3 +89,19 @@ H -3.0 [6, 40] [0.0, 45.1]
 20.0 2.0 2.0
 the space between letters is no number
 ";
+
+/// Letters of a text have a size, a colour or a font of their own: they stand on one baseline, keep
+/// their look while words are typed, and are scaled with the picture.
+#[test]
+fn letters_of_a_text_have_their_own_look() -> io::Result<()> {
+    let found = printed(
+        "images-editing-parted-texts",
+        include_str!("../fixtures/images/editing_parted_texts.byn"),
+        &[],
+    )?;
+    assert_eq!(
+        found,
+        include_str!("../fixtures/images/editing_parted_texts.txt")
+    );
+    Ok(())
+}

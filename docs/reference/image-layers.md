@@ -470,9 +470,11 @@ The `font` is the name by which the file of the font is most often called, such 
 the computer picks, and no file has.
 
 A text in a box of a fixed size has that as its [`box`](image-editing.md#a-text-in-a-box), and its
-lines break where they do in GIMP. The space between its letters is its `letter_spacing`. Some texts
-have more to them than a `Text` can say: several fonts or colours, an indent, an outline or a turn.
-Those stay pixels, `text` is `None`, and `left_out` names the layer. So do texts that a person
+lines break where they do in GIMP. The space between its letters is its `letter_spacing`. Letters
+with a size, a colour or a font of their own, bold and italic ones too, are its
+[`parts`](image-editing.md#letters-that-look-different). Some texts have more to them than a `Text`
+can say: letters that are underlined, raised or further apart than the others, an indent, an outline
+or a turn. Those stay pixels, `text` is `None`, and `left_out` names the layer. So do texts that a person
 painted on. One with [filters](image-gimp-filters.md) is a text that [keeps
 them](image-editing.md#a-text-with-filters).
 
@@ -481,6 +483,8 @@ layer as a text. When its words change there, GIMP draws it anew in the font of 
 it picks when there is none; for the font that is part of Baryon it takes DejaVu Sans. Lines of a
 text that is not `as_gimp` can then lie a little closer or wider. A layer is as large as the box of
 its text, so a box of more than 178,956,970 pixels, the most that `open` takes, raises `ValueError`.
+GIMP counts the size of a part in points, so a file with one says how many pixels are an inch: the
+`dpi` that is given, or 72.
 
 ## Saving an XCF file
 
@@ -757,12 +761,13 @@ The first line begins where Photoshop's does, lines keep their distance, and the
 letters is `letter_spacing`. With a font of the same measures the letters lie within 2 pixels of
 Photoshop's. `text.font` is the name that the file has, such as `ArialMT`, which is not always that
 of the font's file: set another when `change_text` raises an `OSError`. Letters under "All Caps"
-become capitals.
+become capitals, and those with a font, a size or a colour of their own are
+[`parts`](image-editing.md#letters-that-look-different) of the text.
 
-Of 306 texts in files that came with free programs 247 are read. The others stay pixels, `text` is
-`None`, and `left_out` names the layer: those with several fonts, sizes or colours, and those that
-are turned, stretched, bent, underlined, indented, downwards or along a path. So do the texts of a
-file of 32 bits. Where lines end can differ from Photoshop's once a text in a box is changed, since
+Of 306 texts in files that came with free programs 279 are read. The others stay pixels, `text` is
+`None`, and `left_out` names the layer: those that are turned, stretched, bent, underlined,
+indented, downwards or along a path, and those with other spaces between some letters or lines than
+between the rest. So do the texts of a file of 32 bits. Where lines end can differ from Photoshop's once a text in a box is changed, since
 words are not hyphenated here.
 
 `save_layers` writes a text into an [XCF file](#the-letters-of-a-text) as one that GIMP can change,

@@ -150,7 +150,7 @@ class Writing(Struct):
             return (0, 0, 0, 0)
         part = (0, 0, 0, 0)
         if was != self._chosen() or is_recolored:
-            said.text = self.text.copy()
+            said.retype(self.text)  # letters that a file gave a look of their own keep it
             said.size = self.size
             said.font = self.font.copy()
             said.align = self.align.copy()

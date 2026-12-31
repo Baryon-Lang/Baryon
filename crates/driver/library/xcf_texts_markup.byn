@@ -8,6 +8,7 @@ an inch in print. How GIMP names a font there was read off files that GIMP 3.2.2
 having it open some written here.
 """
 
+from images import Image
 from images_fonts_folders import font_folders, names_in
 from images_texts import Text
 from images_texts_parts import Look, TextPart, numbered
@@ -87,8 +88,9 @@ def read_markup(
     made.parts = parts
 
 
-def markup_of(given: Text, density: f64) -> str:
-    """The words of `given` with its looks, for a picture with `density` pixels in an inch."""
+def markup_of(given: Text, density: f64) -> Raises[str, ValueError]:
+    """The words of `given` with its looks, for a picture with `density` pixels in an inch.
+    `ValueError` for a colour that is none."""
     letters = [letter.copy() for letter in given.text]
     usual = Look(given.size, given.color.copy(), given.font.copy())
     all, of = numbered(usual, given.parts, len(letters))
@@ -128,7 +130,7 @@ def font_name(font: str, usual: str) -> str:
     return usual.copy() if name == "" else name
 
 
-def _span_of(look: Look, usual: Look, density: f64, fonts: list[str]) -> str:
+def _span_of(look: Look, usual: Look, density: f64, fonts: list[str]) -> Raises[str, ValueError]:
     """The sign before letters with `look`, in a text whose own is `usual` and whose parts name
     `fonts`."""
     made = "<span"
@@ -137,8 +139,16 @@ def _span_of(look: Look, usual: Look, density: f64, fonts: list[str]) -> str:
     if look.size != usual.size:
         made += f" size=\"{round(look.size * _POINTS / density * _STEPS)}\""
     if look.color != usual.color:
-        made += f" foreground=\"{_safe(look.color)}\""
+        made += f" foreground=\"{_in_steps(look.color)}\""
     return made + ">"
+
+
+def _in_steps(color: str) -> Raises[str, ValueError]:
+    """`color` as `#rrggbb`, or as `#rrggbbaa` when one sees through it."""
+    made = "#"
+    for part in Image.new("RGBA", (1, 1), color).getpixel((0, 0)):
+        made += f"{part:02x}"
+    return made.removesuffix("ff") if len(made) == 9 else made
 
 
 def _safe(words: str) -> str:

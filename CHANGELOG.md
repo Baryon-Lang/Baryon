@@ -54,10 +54,14 @@ each may carry new features as well as fixes.
   photo editor saving a black and white JPEG takes 0.5 s where it took 1.8 (roadmap 4.8.213).
 
 ### Added
+- **Letters of one text in several fonts, sizes and colours**: `Text.parts` and `TextPart` of
+  `images.editing`, `Text.restyle` for some of the letters, and `Text.retype`, which changes the
+  words and lets the parts follow. Such texts of GIMP's and Photoshop's files stay texts, and GIMP
+  finds them in the `.xcf` files that are saved
+  ([reference](docs/reference/image-editing.md#letters-that-look-different), roadmap 4.8.236).
 - **Texts of Photoshop files** that can still be changed: `open_layers` and `Editor.open` read the
   words, font, size, colour, alignment and box of a text layer in a `.psd` or `.psb` file, which
-  keeps Photoshop's pixels until then, and an `.xcf` file saved from it has them for GIMP. Texts
-  with several fonts, sizes or colours stay pixels
+  keeps Photoshop's pixels until then, and an `.xcf` file saved from it has them for GIMP
   ([reference](docs/reference/image-layers.md#the-texts-of-a-photoshop-file), roadmap 4.8.227).
 - **Guides of Photoshop files** are read and written, by `open_layers`, `save_layers` and an
   `Editor` ([reference](docs/reference/image-layers.md#guides), roadmap 4.8.219).

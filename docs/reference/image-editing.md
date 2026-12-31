@@ -939,6 +939,7 @@ Vega
 | `align`, `spacing` | How [several lines](image-text.md#several-lines) lie, `"left"`, `"center"` or `"right"`, in [a box](#a-text-in-a-box) also `"justify"`, and the pixels between them |
 | `as_gimp` | `False`: lines lie as in Pillow, `spacing` below the baseline. `True`: as in GIMP, each with room for what hangs below it, and no letter leans out to the left of `at` |
 | `letter_spacing` | Pixels between two letters of a line, more than the font has, or fewer below 0. After the last one there is none, as in GIMP |
+| `parts` | [Letters that look different](#letters-that-look-different) from the others, as `TextPart`s; none if left out |
 | `box` | The width and height of [a box](#a-text-in-a-box) that the text fills, `(0, 0)` for none |
 
 A layer with the default name of its text changes that name along with the words. Calls of
@@ -953,6 +954,46 @@ which `text()` is `None`; `undo` makes it a text again. An [`.xcf`
 file](image-layers.md#the-letters-of-a-text) keeps the words, for GIMP too. In one of another format
 the letters are pixels. Most texts of a [Photoshop
 file](image-layers.md#the-texts-of-a-photoshop-file) are texts here too.
+
+### Letters that look different
+
+The `size`, `color` and `font` of a `Text` hold for all of it but the letters in its `parts`. Each
+`TextPart(start, end)` has a `size`, a `color` and a `font` for the letters from `start` up to
+`end`, counted from 0 with the line breaks, and `None` for what is as in the rest. `restyle` puts
+parts there, as few as it takes, and `retype` changes the words and lets the parts follow:
+
+```python
+from images import Image
+from images.editing import Editor, Text
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    editor = Editor.from_image(Image.new("RGB", (640, 480), "#203040"))
+    text = Text("The red moon", size=32.0, at=(40, 60))
+    text.restyle(4, 7, color="#ff4040")
+    text.restyle(8, 12, size=64.0)
+    text.retype("The dark red moon")
+    for part in text.parts:
+        print(part.start, part.end, part.size, part.color, part.font)
+    editor.add_text(text)
+    print([line.text.copy() for line in text.lines()])
+```
+
+```text
+9 12 None #ff4040 None
+13 17 64.0 None None
+['The dark red moon']
+```
+
+Letters typed between two looks take that of the letter before them, and at the very front that of
+the first letter. When two parts share a letter, the later one counts. A `start` or an `end` outside
+of the words is taken as their edge. Setting `text.text` changes the words alone, and the parts stay
+at their numbers.
+
+All letters of a line stand on one baseline, and a line is as high as its highest letters, so one
+large letter moves the lines below. The font moves no two letters of different looks together, as it
+does A and V. Bold and italic letters are fonts of their own, such as `"DejaVuSans-Bold"`; there is
+no underlining.
 
 ### A text that is scaled
 
