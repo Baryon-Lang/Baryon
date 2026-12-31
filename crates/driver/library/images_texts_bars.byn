@@ -43,9 +43,15 @@ def bars_of(
     of = [looks.at(run[0]) for run in runs]
     for k in range(len(runs)):
         which, first, last = of[k], runs[k][0] - begin, runs[k][1] - begin
-        starts, stops = float(floor(places[first] + 0.5)), float(floor(places[last] + 0.5))
+        # The space between two letters of different looks belongs to both.
+        starts, stops = places[first], places[last]
+        if k > 0:
+            starts -= looks.beside(begin + first)
+        if k + 1 < len(runs):
+            stops -= looks.beside(begin + last)
+        starts, stops = float(floor(starts + 0.5)), float(floor(stops + 0.5))
         if looks.all[which].underline:
-            under = _whole(looks.fonts[which]._bars()[0])
+            under = _whole(looks.fonts[which]._bars()[0], looks.all[which].rise)
             found.append(Bar(which, first, starts, stops, under[0], under[0] + under[1]))
         if not looks.all[which].strike:
             continue
@@ -60,6 +66,8 @@ def bars_of(
             if not goes_on:
                 # The last letter is not where the font has it when there is more space between.
                 end = places[last] - looks.fonts[which].getlength(said) + ink[2]
+                if k + 1 < len(runs):
+                    end -= looks.beside(begin + last - 1) + looks.beside(begin + last)
                 stops = float(ceil(end - _NEAR))
         elif not (goes_before and goes_on):
             continue
@@ -106,7 +114,7 @@ def _through(
         last += 1
     top, thick, count = 0.0, 0.0, 0.0
     for i in range(first, last + 1):
-        own = _whole(looks.fonts[of[i]]._bars()[1])
+        own = _whole(looks.fonts[of[i]]._bars()[1], looks.all[of[i]].rise)
         many = float(runs[i][1] - runs[i][0])
         top, thick, count = top + many * own[0], thick + many * own[1], count + many
     return (float(floor(top / count + 0.5)), max(float(floor(thick / count + 0.5)), 1.0))
@@ -117,9 +125,11 @@ def _joins(look: Look, color: str) -> bool:
     return look.strike and look.color == color
 
 
-def _whole(said: tuple[f64, f64]) -> tuple[f64, f64]:
-    """Where a line begins and how thick it is in whole rows, for what the font has `said`."""
-    return (float(floor(said[0] + _NEAR)), max(float(ceil(said[1] - _NEAR)), 1.0))
+def _whole(said: tuple[f64, f64], rise: f64) -> tuple[f64, f64]:
+    """Where a line begins and how thick it is in whole rows, for what the font has `said` and
+    letters that stand `rise` above theirs."""
+    top = float(floor(said[0] + _NEAR))
+    return (float(floor(top - rise + 0.5)), max(float(ceil(said[1] - _NEAR)), 1.0))
 
 
 def _is_clockwise(path: Path) -> bool:

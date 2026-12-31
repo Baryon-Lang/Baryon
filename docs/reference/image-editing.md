@@ -1104,11 +1104,12 @@ file](image-layers.md#the-texts-of-a-photoshop-file) are texts here too.
 
 ### Letters that look different
 
-The `size`, `color`, `font`, `underline` and `strike` of a `Text` hold for all of it but the letters
-in its `parts`. Each `TextPart(start, end)` has the same five for the letters from `start` up to
-`end`, counted from 0 with the line breaks, and `None` for what is as in the rest. `restyle` puts
-parts there, as few as it takes, or changes the text's own look when all letters get it. `retype`
-changes the words and lets the parts follow:
+The `size`, `color`, `font`, `underline`, `strike` and `letter_spacing` of a `Text` hold for all of
+it but the letters in its `parts`. Each `TextPart(start, end)` has the same six, and a
+[`rise`](#raised-letters-and-space-between-some), for the letters from `start` up to `end`, counted
+from 0 with the line breaks, and `None` for what is as in the rest. `restyle` puts parts there, as
+few as it takes, or changes the text's own look when all letters get it. `retype` changes the words
+and lets the parts follow:
 
 ```python
 from images import Image
@@ -1174,6 +1175,36 @@ several sizes and one colour have a single straight line through them, at the me
 follow a text that is turned or on a path, an `.xcf` file keeps them, and they are read from a
 Photoshop file too. Two lines under each other and wavy ones, which GIMP's text tool does not offer,
 are not here: such a text of an `.xcf` file stays pixels.
+
+### Raised letters and space between some
+
+A `rise` puts letters so many pixels above their line, and below it when it is less than 0. With a
+smaller size they are an index or an exponent. `letter_spacing` in a part is the space between its
+letters alone:
+
+```python
+from images.editing import Text
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    text = Text("H2O at 3 bar", size=40.0)
+    text.restyle(1, 2, size=24.0, rise=-8.0)
+    print([round(place) for place in text.lines()[0].places[:4]])
+    text.restyle(0, 3, letter_spacing=6.0)
+    print([round(place) for place in text.lines()[0].places[:4]])
+```
+
+```text
+[0, 30, 45, 77]
+[0, 36, 57, 92]
+```
+
+A line with raised letters has as much more room above it, and one with lowered letters below. Lines
+under and through letters go up with them. Of the space around a letter half is on each side, as in
+GIMP, so where two looks meet there is the mean of both, and none before the first letter of a line
+or after the last. An `.xcf` file keeps both; a turned text and one on a path have them too. GIMP's
+signs for small raised letters, `<sup>` and `<sub>`, leave the size to the font, so a text with one
+stays pixels.
 
 ### A line along the edges of letters
 

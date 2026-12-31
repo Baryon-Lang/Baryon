@@ -68,6 +68,12 @@ each may carry new features as well as fixes.
   the time, and are the same (roadmap 4.8.243).
 
 ### Added
+- **Raised letters, and space between some letters**: `text.restyle(1, 2, size=24.0, rise=-8.0)`
+  makes an index, and `letter_spacing=` moves only those letters apart. Texts of GIMP that have
+  either stay texts where they were pixels, and are saved with it. In the example photo editor
+  Letters apart is for the selected letters
+  ([reference](docs/reference/image-editing.md#raised-letters-and-space-between-some), roadmap
+  4.8.272).
 - **A line along the edges of letters**: `text.stroke = TextStroke("black", 5.0)`, outside of them,
   inside or in the middle, with the letters or alone. It is the outline of GIMP's Text tool: such
   texts of an XCF file stay texts where they were pixels, and are saved with it

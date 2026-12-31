@@ -93,6 +93,23 @@ fn letters_have_an_outline_as_in_gimp() -> io::Result<()> {
     Ok(())
 }
 
+/// Letters that GIMP has above or below their line, or with space of their own, lie where it draws
+/// them, and GIMP finds them in the file that is saved. They follow a path and a matrix.
+#[test]
+fn letters_are_raised_and_apart_as_in_gimp() -> io::Result<()> {
+    let found = printed(
+        "gimp-texts-raised",
+        include_str!("../fixtures/gimp_xcf/texts_raised.byn"),
+        &["texts-raised.xcf"],
+        "written-texts-raised.xcf",
+    )?;
+    assert_eq!(
+        found,
+        include_str!("../fixtures/gimp_xcf/texts-raised-printed.txt")
+    );
+    Ok(())
+}
+
 /// Texts under filters of GIMP stay texts: their words change and the filters work on the new
 /// letters, back and forth through the steps, and in the file that is saved GIMP finds both.
 #[test]

@@ -18,7 +18,7 @@ MARKED: Final = "font"  # what GIMP calls a font in markup, with a number after 
 _DEEPEST: Final = 50  # how many signs may lie in each other
 _MOST_PARTS: Final = 1000  # more than any text has whose looks a person chose
 _POINTS: Final = 72.0  # in an inch
-_STEPS: Final = 1024.0  # of a size in a point
+_STEPS: Final = 1024.0  # of a size in a point, and of a rise or a space in a pixel
 
 
 class _Sign(Struct):
@@ -31,6 +31,8 @@ class _Sign(Struct):
     font: str | None = None
     underline: bool | None = None
     strike: bool | None = None
+    rise: f64 | None = None
+    letter_spacing: f64 | None = None
 
 
 def read_markup(
@@ -80,7 +82,7 @@ def read_markup(
             open.append(sign.name.copy())
             outer.append(TextPart(
                 sign.start, sign.start, sign.size, sign.color, sign.font, sign.underline,
-                sign.strike,
+                sign.strike, sign.rise, sign.letter_spacing,
             ))
     if len(open) > 0:
         raise ValueError("a sign in the text has no end")
@@ -104,6 +106,7 @@ def read_markup(
             part.strike = None
         is_plain = part.size is None and part.color is None and part.font is None
         is_plain = is_plain and part.underline is None and part.strike is None
+        is_plain = is_plain and part.rise is None and part.letter_spacing is None
         if part.end > part.start and not is_plain:
             parts.append(part.copy())
     made.parts = parts
@@ -114,7 +117,8 @@ def markup_of(given: Text, density: f64) -> Raises[str, ValueError]:
     `ValueError` for a colour that is none."""
     letters = [letter.copy() for letter in given.text]
     usual = Look(
-        given.size, given.color.copy(), given.font.copy(), given.underline, given.strike
+        given.size, given.color.copy(), given.font.copy(), given.underline, given.strike,
+        0.0, given.letter_spacing,
     )
     all, of = numbered(usual, given.parts, len(letters))
     fonts = fonts_in(given)
@@ -169,6 +173,10 @@ def _span_of(look: Look, usual: Look, density: f64, fonts: list[str]) -> Raises[
         made += " underline=\"single\""
     if look.strike:
         made += " strikethrough=\"true\""
+    if look.rise != 0.0:
+        made += f" rise=\"{round(look.rise * _STEPS)}\""
+    if look.letter_spacing != usual.letter_spacing:
+        made += f" letter_spacing=\"{round(look.letter_spacing * _STEPS)}\""
     return made + ">"
 
 
@@ -247,6 +255,15 @@ def _sign_of(
                         made.underline = value == "single"
                     case "strikethrough":
                         made.strike = value in ["true", "yes", "1"]
+                    case "rise" | "letter_spacing":
+                        # In pixels, whatever the resolution of the picture is.
+                        many = float(value) / _STEPS
+                        if not abs(many) <= 1.0e5:
+                            raise ValueError("letters too far away")
+                        if key == "rise":
+                            made.rise = many
+                        else:
+                            made.letter_spacing = many
                     case _:
                         raise ValueError(f"a text with {key}")
             return made

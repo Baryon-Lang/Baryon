@@ -4,10 +4,10 @@ a cursor in the picture shows it.
 
 While a layer with a text is chosen, the words, the size, the font, the lines under and through the
 letters and the colour beside the picture are those of that text, and changing them writes it anew.
-While some of its letters are selected, all but the words are for these alone. Typing is one step
-for `undo`, until the next press of the mouse. Filters that stay on the layer work on the new
-letters again. Once something else changes its pixels, such as the brush, it is a picture like any
-other, until that is taken back.
+While some of its letters are selected, the size, the font, the colour, the lines and the space
+between letters are for these alone. Typing is one step for `undo`, until the next press of the
+mouse. Filters that stay on the layer work on the new letters again. Once something else changes its
+pixels, such as the brush, it is a picture like any other, until that is taken back.
 """
 
 import gui
@@ -123,7 +123,7 @@ class Writing(Struct):
         if said is not None:
             self.text = said.text.copy()
             self.align = said.align.copy()
-            self.apart, self.lines_apart = said.letter_spacing, said.spacing
+            self.lines_apart = said.spacing
             self.is_sized = True
         words = self.text.copy()
         self._type(ui, editor)
@@ -131,7 +131,7 @@ class Writing(Struct):
         self.text = ui.text_field("Text", self.text.replace("\n", END)).replace(END, "\n")
         self._pick(ui, editor)
         if said is not None:
-            size, font, self.underline, self.strike = look_at(said, self.picked)
+            size, font, self.underline, self.strike, self.apart = look_at(said, self.picked)
             self.size = size
             # A file may name a font that this computer has not.
             self.font = font.copy() if font in self.fonts else ""
@@ -171,7 +171,7 @@ class Writing(Struct):
         if is_moved or words != self.text or was != self._chosen() or is_recolored:
             said.retype(self.text)
             said.align = self.align.copy()
-            said.letter_spacing, said.spacing = self.apart, self.lines_apart
+            said.spacing = self.lines_apart
             self._dress(said, was)
             if is_recolored and self.picked[0] < self.picked[1]:
                 said.restyle(self.picked[0], self.picked[1], color=editor.ink(color))
@@ -203,8 +203,8 @@ class Writing(Struct):
     def _dress(
         self, said: InOut[Text], was: tuple[f64, str, bool, bool, str, f64, f64]
     ) -> None:
-        """Gives the size, the font and the lines to the selected letters of `said` when a person
-        changed what `was` there, or without any to all that have none of their own."""
+        """Gives the size, the font, the lines and the space to the selected letters of `said` when
+        a person changed what `was` there, or without any to all that have none of their own."""
         for k in range(len(said.parts)):
             own = ""
             match said.parts[k].font:
@@ -221,6 +221,7 @@ class Writing(Struct):
             said.size = self.size
             said.font = self.font.copy()
             said.underline, said.strike = self.underline, self.strike
+            said.letter_spacing = self.apart
             return
         if self.size != was[0]:
             said.restyle(one, two, size=self.size)
@@ -230,6 +231,8 @@ class Writing(Struct):
             said.restyle(one, two, underline=self.underline)
         if self.strike != was[3]:
             said.restyle(one, two, strike=self.strike)
+        if self.apart != was[5]:
+            said.restyle(one, two, letter_spacing=self.apart)
 
     def _type(self: InOut[Self], ui: InOut[gui.Ui], editor: Editor) -> None:
         """Gives the keyboard to the field after a click in the picture, and does what a field of

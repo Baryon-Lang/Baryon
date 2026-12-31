@@ -58,6 +58,11 @@ class Source(Struct):
                 own = made.parts[i].size
                 if own is not None:
                     made.parts[i].size = own * scale
+                rise, apart = made.parts[i].rise, made.parts[i].letter_spacing
+                if rise is not None:
+                    made.parts[i].rise = rise * scale
+                if apart is not None:
+                    made.parts[i].letter_spacing = apart * scale
             made.path_start *= scale
             longer: Path | None = None
             match made.path:

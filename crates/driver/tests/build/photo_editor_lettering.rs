@@ -213,7 +213,7 @@ fn the_example_photo_editor_writes_in_a_box() -> io::Result<()> {
 }
 
 /// The boxes U and S put a line under the letters and one through them, and for a selected letter
-/// alone they take one away.
+/// alone they take one away. Letters apart is for that letter then too.
 #[test]
 fn the_example_photo_editor_puts_lines_under_letters() -> io::Result<()> {
     let (directory, program) = build_files("gui-photo-lines", EDITOR)?;
@@ -228,19 +228,23 @@ fn the_example_photo_editor_puts_lines_under_letters() -> io::Result<()> {
     screen.act("search --sync --onlyvisible --name Baryon windowfocus --sync")?;
     wait_for(&screen, [(2, 2)], [BACKGROUND])?;
     hide_rulers(&screen)?;
-    // Between the two letters l, and below the first and the second.
-    let places = [(480, 266), (463, 291), (489, 291)];
+    // Between the two letters l, below the first and the second, and where the second goes later.
+    let places = [(480, 266), (463, 291), (494, 291), (499, 250)];
     let sky = screen.colors(places)?;
     let yellow = [255, 208, 96];
     screen.act("mousemove 100 341 click 1 mousemove 100 94 click 1")?;
     screen.act("key ctrl+a type 150")?;
     for (action, shows) in [
-        ("mousemove 450 200 click 1 type ll", [false, false, false]),
-        ("mousemove 238 130 click 1", [false, true, true]),
-        ("mousemove 284 130 click 1", [true, true, true]),
+        ("mousemove 450 200 click 1 type ll", [false; 4]),
+        ("mousemove 238 130 click 1", [false, true, true, false]),
+        ("mousemove 284 130 click 1", [true, true, true, false]),
         (
             "mousemove 495 250 click 1 key shift+Left mousemove 238 130 click 1",
-            [true, true, false],
+            [true, true, false, false],
+        ),
+        (
+            "mousemove 170 166 click 1 key ctrl+a type 40",
+            [true, true, false, true],
         ),
     ] {
         screen.act(action)?;

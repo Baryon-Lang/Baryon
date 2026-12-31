@@ -1,4 +1,4 @@
-['the text, which is kept as pixels, of layer "Raised"']
+[]
 Colors: 'The red & blue <moon>' 24.0 #000000 'DejaVuSans'
     'red' None #ff4040 None
     'blue' None #4080ff80 None
@@ -14,7 +14,8 @@ Inside: 'out in' 24.0 #000000 'DejaVuSans'
     'in' 60.0 None None
 Lines: 'an underlined word' 24.0 #000000 'DejaVuSans'
     'underlined' None None None
-Raised is no text
+Raised: 'x2' 24.0 #000000 'DejaVuSans'
+    '2' None None None
 Colors near True
 Sizes near True
 Inside near True
@@ -37,7 +38,8 @@ Own <signs> & "q": 'Own <signs> & "q"\nof two' 20.0 #000080 ''
     'of two' None #ff000080 None
 Lines: 'an underlined word' 24.0 #000000 'DejaVuSans'
     'underlined' None None None
-Raised is no text
+Raised: 'x2' 24.0 #000000 'DejaVuSans'
+    '2' None None None
 same picture: True
 Picture is no text
 Paint 1 is no text

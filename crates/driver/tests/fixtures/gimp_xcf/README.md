@@ -37,6 +37,8 @@ image library (roadmap 4.8.18.1, 4.8.18.2, 4.8.18.4 and 4.8.18.6). GIMP is run a
 | `texts_lined.byn`, `texts-lined-printed.txt`, `written-texts-lined.xcf` | The program that writes them anew, compares the rows of the lines and saves them, what it prints, and the file, in which GIMP finds the lines |
 | `texts-outlined.xcf` | Texts with a line along the edges of their letters (roadmap 4.8.270), saved by GIMP 3.2.2 |
 | `texts_outlined.byn`, `texts-outlined-printed.txt`, `written-texts-outlined.xcf` | The program that writes them anew, says how far that is from GIMP's, and saves them, what it prints, and the file, in which GIMP finds the outlines |
+| `texts-raised.xcf` | Texts with letters above or below their line, or with space of their own between them (roadmap 4.8.272), saved by GIMP 3.2.2 |
+| `texts_raised.byn`, `texts-raised-printed.txt`, `written-texts-raised.xcf` | The program that writes them anew, compares where the letters lie and saves them, what it prints, and the file, in which GIMP finds the same |
 | `texts_alike.byn` | The program that saves a text under each kind of filter and opens it again: the picture stays the same, and the words stay where they can |
 | `record_texts.py`, `inside_gimp_texts.py`, `inside_gimp_2_8_texts.scm` | The scripts that write and check them, the last two run by GIMP |
 | `notes.jpg`, `notes-iptc.jpg` | Photographs made by `record_notes.py`, with the notes that Exif 3.0 describes and a caption, and with a caption in the older form of the IPTC (roadmap 4.8.24.2). The second is made and not kept |

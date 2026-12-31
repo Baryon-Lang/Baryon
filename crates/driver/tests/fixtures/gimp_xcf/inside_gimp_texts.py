@@ -177,6 +177,34 @@ def save_outlined():
     Gimp.file_save(Gimp.RunMode.NONINTERACTIVE, image, file_of("outlined.xcf"), None)
 
 
+def save_raised():
+    """Saves a picture of 500 by 420 pixels with texts of which some letters stand higher or lower
+    than their line, or have more or less space between them."""
+    image = Gimp.Image.new(500, 420, Gimp.ImageBaseType.RGB)
+    font = Gimp.Font.get_by_name("DejaVu Sans Book")
+    for name, at, apart, marks in [
+        ("Above", (10, 5), 0.0, 'l<span rise="10240">l</span>l'),
+        ("Below", (120, 5), 0.0, 'l<span rise="-10240">l</span>l\nl'),
+        (
+            "Lines", (230, 5), 0.0,
+            '<u>l<span rise="20480">l</span></u><s><span rise="10240">l</span>l</s>',
+        ),
+        ("Space", (10, 150), 0.0, 'l<span letter_spacing="10240">ll</span>l'),
+        ("Less", (180, 150), 10.0, 'l<span letter_spacing="0">ll</span>l'),
+        ("Ends", (330, 150), 0.0, '<span letter_spacing="20480"><u>l</u></span>ll'),
+        ("All", (10, 260), 0.0, '<span rise="5120" letter_spacing="5120">lll</span>'),
+        ("Small", (330, 260), 0.0, "l<sup>l</sup>"),
+    ]:
+        layer = Gimp.TextLayer.new(image, "x", font, 60.0, Gimp.Unit.pixel())
+        image.insert_layer(layer, None, 0)
+        layer.set_offsets(*at)
+        layer.set_name(name)
+        layer.set_hint_style(Gimp.TextHintStyle.NONE)
+        layer.set_letter_spacing(apart)
+        layer.set_markup(marks)
+    Gimp.file_save(Gimp.RunMode.NONINTERACTIVE, image, file_of("raised.xcf"), None)
+
+
 def change():
     """Opens the file that one of the programs `texts*.byn` wrote, says what each text is and
     which filters it has, and writes each anew."""
@@ -222,6 +250,7 @@ ACTIONS = {
     "mark": save_marked,
     "line": save_lined,
     "outline": save_outlined,
+    "raise": save_raised,
     "change": change,
 }
 ACTIONS[ACTION]()  # noqa: F821
