@@ -6,24 +6,30 @@ release may change its names and forms and will say so in the [change log](../..
 names are those of [Pillow](https://pillow.readthedocs.io), the image library of Python, so a Pillow
 program needs a changed import and the few changes [listed below](#differences-from-pillow), and
 [Coming from Pillow](../guide/coming-from-pillow.md) has its tutorial's programs ([decision
-0102](../decisions/0102-image-library-named-images.md)). It reads and writes PNG, JPEG, TIFF and GIF
-files and a dozen older formats. [Pillow's filters and tools](image-pillow.md) has `ImageFilter`,
-`ImageOps`, `ImageEnhance`, `ImageChops` and `ImageStat`, [Image filters and
-layers](image-filters.md) has the adjustments, blurs and blend modes, [Image layers and GIMP
-files](image-layers.md) keeps pictures apart and opens GIMP's XCF files, [those in which layers have
-filters](image-gimp-filters.md) are for a module of their own, and [Image
-selections](image-selections.md) limits them to a part of a picture. [Image
-editing](image-editing.md) joins these for an image editor, with undo and redo. [Image
-paths](image-paths.md) has curves to fill and to draw along, [Image text](image-text.md) letters, [Image
-brushes](image-brushes.md) a pencil, a paintbrush and an eraser, and [Image fills](image-fills.md)
-gradients and patterns, which [Image resources](image-resources.md) also reads from files. [Image
-retouching](image-retouch.md) repairs a picture with its own parts, and [Image
-symmetry](image-symmetry.md) makes patterns of a path. [Image render](image-render.md) makes clouds,
-cells and fractals of nothing but numbers.
+0102](../decisions/0102-image-library-named-images.md)). It reads and writes PNG, JPEG, TIFF, GIF
+and WebP files and a dozen older formats.
+
+If you are new to pictures in Baryon, begin with
+[Pictures and windows](../guide/pictures-and-windows.md). This page has `Image` itself. The other
+modules work on an `Image`, and have pages of their own:
+
+| To | Read |
+| --- | --- |
+| Change colours, blur, sharpen or bend, and lay one picture on another | [Image filters and layers](image-filters.md), and [Pillow's filters and tools](image-pillow.md) for Pillow's own results |
+| Change only a part of a picture | [Image selections](image-selections.md) |
+| Write, draw curves, paint, fill | [Image text](image-text.md), [paths](image-paths.md), [brushes](image-brushes.md) with [symmetry](image-symmetry.md), [fills](image-fills.md) with [gradients and patterns from files](image-resources.md) |
+| Repair a photograph by hand | [Image retouching](image-retouch.md) |
+| Keep pictures apart in layers, and open the files of GIMP and Photoshop | [Image layers, GIMP and Photoshop files](image-layers.md), and [filters in GIMP's files](image-gimp-filters.md) |
+| Write an editor, with undo and redo | [Image editing](image-editing.md), in a window of [`gui`](gui.md) |
+| Find, count and measure things | [Finding and measuring things in pictures](image-analysis.md) |
+| Turn, line up and stack frames | [Moving pictures](image-transforms.md), [stacking](image-stacking.md), [drizzle](image-drizzle.md) |
+| Make pictures of numbers alone, or animations | [Image render](image-render.md), [animations from pictures](image-animation.md) |
+| Read and write what else a file holds | [Camera notes](image-exif.md), [captions](image-captions.md), [colour profiles](image-profiles.md), [size in print](image-printing.md) |
+| Work with light in floats | [OpenEXR files](image-exr.md) |
 
 | Name | What it is |
 | --- | --- |
-| [`Image.open(fp, upright=True, max_pixels=178956970, page=0)`](#opening-a-file) | The picture in the file at `fp`: PNG, JPEG, TIFF or an older format |
+| [`Image.open(fp, upright=True, max_pixels=178956970, page=0)`](#opening-a-file) | The picture in the file at `fp`, of [any kind that is read](#opening-a-file) |
 | [`Image.open_all(fp, upright=True, max_pixels=178956970)`](#animations) | Every page of a TIFF file or picture of an animation, in a list |
 | [`Image.new(mode, size, color=None)`](#a-new-picture) | A picture of one colour, black without one |
 | [`Image.fromarray(obj)`](#from-an-array) | A picture from an array of `u8`, `u16` or `f32` |
@@ -54,10 +60,14 @@ cells and fractals of nothing but numbers.
 | [`image.reduce(factor)`](#resizing) | The picture shrunk by a whole number |
 | [`image.rotate(angle, resample=Resampling.NEAREST, expand=False, center=None, translate=None, fillcolor=None)`](#turning) | The picture turned by any angle |
 | [`image.transpose(method)`](#turning) | The picture turned by quarters or mirrored |
+| [`image.transform(size, method, data, resample, fillcolor)`](#turning) | The picture tilted, slanted or pulled by its corners |
+| [`image.offset(xoffset, yoffset)`](#drawing) | The picture moved round: what leaves on one side comes in on the other |
 | [`image.crop(box)`](#cropping-and-pasting) | A rectangle of it |
 | [`image.paste(im, box=(0, 0), mask=None)`](#cropping-and-pasting) | Puts another picture, or a colour, into this one |
+| [`image.line`, `rectangle`, `rounded_rectangle`, `ellipse`, `arc`, `pieslice`, `chord`, `polygon`, `regular_polygon`](#drawing) | Draws a shape on the picture |
 | [`image.text(xy, text, fill, font, anchor="la", ...)`](image-text.md#writing-on-a-picture) | Writes text on the picture |
 | [`image.save(fp, format=None, compress_level=6, quality=75)`](#saving) | Writes a file of the kind the name or `format` says: `.png`, `.jpg`, `.tif`, `.bmp` and more |
+| [`Image.save_all(fp, frames, duration=100, loop=None)`](#animations) | Writes a list of pictures as an animated GIF file |
 
 ## A first picture
 
@@ -133,7 +143,8 @@ type and change the array: `image.to_array(u16).astype(f32)`.
 
 **Light is not linear in these numbers.** Most files hold sRGB, in which twice the number is far
 more than twice the light. `images` never changes that, so an average of sRGB samples is not the
-average of the light. An operation that gives linear light is roadmap 4.8.2.
+average of the light. [`to_light`](image-exr.md) of `images.exr` gives a picture of
+the light itself, and `to_screen` turns it back.
 
 ## Opening a file
 
@@ -319,6 +330,8 @@ suffixes on them.
 - An added alpha channel is opaque. Dropping one leaves the colours as they are, with no background
   put behind them.
 - Samples change type as [`to_array`](#pixels-as-numbers) changes them.
+- `"P"`, a picture with a [palette](#palettes) of at most 256 colours, chooses the colours that fit
+  it.
 
 Any other mode raises `ValueError` with Pillow's `image has wrong mode`.
 
@@ -331,7 +344,8 @@ had none gets it, and its mode goes from `"RGB"` to `"RGBA"` or from `"L"` to `"
 
 Together they lock the alpha of a picture, as the "Lock alpha channel" button of GIMP does for a
 layer: keep the alpha, make any change, and put it back. Here a star with soft edges is painted
-blue. The paint covers the whole square, yet only the star is seen:
+blue, with [`with_layer`](image-filters.md#laying-one-picture-on-another), which lays one picture on
+another. The paint covers the whole square, yet only the star is seen:
 
 ```python
 from images import Image
@@ -958,7 +972,7 @@ mostly empty cost about as much as what they let through.
 
 - **An animation is saved by `Image.save_all(fp, frames, ...)`**, where Pillow has
   `frames[0].save(fp, save_all=True, append_images=frames[1:], ...)`. Each frame keeps its own table
-  of colours and covers the whole picture.
+  of colours.
 - **JPEG, PNG and WebP photographs are turned upright**, as TIFF files are, where Pillow needs
   `ImageOps.exif_transpose`. The width and the height can then be swapped against
   Pillow's; `upright=False` leaves them.
