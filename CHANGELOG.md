@@ -38,6 +38,11 @@ each may carry new features as well as fixes.
   ([reference](docs/reference/astrobaryon-modeling.md#cost), roadmap 4.2.14.23).
 
 ### Added
+- **Texts are typed on the picture** in the example photo editor, with a cursor where the click was
+  and Enter for a new line. They can be bold, italic, centred or to the right, and a click beside a
+  letter finds the text too. For this `ui.focus_field` can select a part of a text field,
+  `ui.selected_in` says where the person is in it, and `ui.leave_field` takes the keyboard away
+  ([the controls](docs/reference/gui.md#the-controls), roadmap 4.8.204).
 - **Shadows, glows and outlines of layers go into `.xcf` files**: `save_layers` and `Editor.save`
   write them as [GIMP's Drop Shadow](docs/reference/image-layers.md#effects-in-an-xcf-file),
   where that draws nearly the same, so that GIMP 3 shows and changes them (roadmap 4.8.18.10).
