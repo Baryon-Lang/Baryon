@@ -57,6 +57,7 @@ These fields are there to read. Change them only through the methods, or the cha
 | `guides`, `paths`, `channels` | Its [guides](#guides), and its [paths](#paths) and [kept selections](#kept-selections) by their names |
 | `profile` | What the samples [mean as colours](#colours), or `None` for sRGB |
 | `exif` | The [notes of its camera](image-exif.md), or `None` |
+| `dpi` | [How many pixels are an inch in print](image-printing.md), across and down, or `None`. It can be set |
 | `caption` | [What is written about it](image-captions.md): title, author, copyright and more, whose fields can be changed |
 | `is_simplified` | Whether what was opened held [more than the editor keeps](#files) |
 

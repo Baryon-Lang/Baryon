@@ -317,6 +317,7 @@ mod images_nearby;
 mod images_paths;
 mod images_photos;
 mod images_pillow;
+mod images_printing;
 mod images_profiles;
 mod images_range;
 mod images_render;

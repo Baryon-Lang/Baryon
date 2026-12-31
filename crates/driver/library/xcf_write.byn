@@ -36,6 +36,7 @@ from xcf_read import (
     OFFSETS,
     OPACITY,
     PARASITES,
+    RESOLUTION,
     SIDE,
     VISIBLE,
 )
@@ -69,12 +70,13 @@ def written(
     layers: list[Layer], width: int, height: int, channels: dict[str, Selection] | None = None,
     paths: dict[str, Path] | None = None, profile: Array[u8, 1] | None = None,
     guides: Guides | None = None, attached_too: list[tuple[str, Array[u8, 1]]] = [],
+    dpi: tuple[f64, f64] | None = None,
 ) -> Raises[Array[u8, 1], ValueError]:
     """The bytes of an XCF file with `layers`, the lowest first, in a picture `width` by `height`,
     the saved `channels` and the `paths` by their names, and the `guides`. It has colours if a layer
     has, and the depth of the deepest layer, to which a mask and a channel are rounded. The colour
     `profile` is kept as it is, as the attached data `icc-profile`, and so is what `attached_too`
-    holds under other names.
+    holds under other names. `dpi` says how many pixels are an inch in print, across and down.
 
     # Errors
 
@@ -111,6 +113,10 @@ def written(
             if len(places) > 0:
                 _put_property(out, GUIDES, len(places))
                 _put_bytes(out, places, len(places))
+    if dpi is not None:
+        _put_property(out, RESOLUTION, 8)
+        for value in [dpi[0], dpi[1]]:
+            _put_reversed(out, Array.fill((1,), f32(value)).tobytes())
     match profile:
         case None:
             pass
