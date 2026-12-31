@@ -18,7 +18,9 @@ each may carry new features as well as fixes.
   thousand numbers in no order take 3.6 microseconds where they took 7.1, of a million 8 ms where
   they took 14, and on four cores 4. It uses the processor's vector instructions, AVX2 or AVX-512,
   and every core from 300,000 numbers on ([reference](docs/reference/collection-types.md#lists),
-  roadmap 2.70).
+  roadmap 2.70). `Array.sort(a)` and `a.sort()` of `f64`s do the same on x86-64: a million numbers
+  take 8.7 ms where they took 19, on four cores 4 where they took 9.7, and with NaN among them 8.6
+  where they took 36 ([reference](docs/reference/array-order.md#sorting), roadmap 2.72).
 
 ### Added
 - **Black, grey and white picked in the picture** in the example photo editor, for Levels and White
