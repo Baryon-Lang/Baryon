@@ -56,6 +56,10 @@ each may carry new features as well as fixes.
   the time, and are the same (roadmap 4.8.243).
 
 ### Added
+- **Locks and colour tags of layers**: `layer.locks` and `layer.tag` of `images.layers` say which
+  layers a person locked and how they marked them. `.psd` and `.xcf` files both keep them, also from
+  one to the other; until now a Photoshop file lost them
+  ([reference](docs/reference/image-layers.md#locks-and-colour-tags), roadmap 4.8.245).
 - **Bevel and emboss of a layer**: `Effect.bevel` of `images.layers` slants the edge of a layer
   inwards, outwards or to both sides, with light on one side and shadow on the other, and follows
   the layer. `.psd` files keep it, and those that Photoshop saved look as it shows them. In the
@@ -189,10 +193,10 @@ each may carry new features as well as fixes.
   `look()`, show all of the layer and keep the mask, and the files of GIMP and Photoshop hold both
   (roadmap 4.8.10.40). Until now a mask that was turned off in such a file was lost. The example
   photo editor has it in its Layer menu.
-- **GIMP's locks, colour tags and data of plug-ins stay in `.xcf` files**: a layer keeps them as
-  [`layer.kept`](docs/reference/image-layers.md#locks-colour-tags-and-data-of-plug-ins), an `Editor`
-  also what is attached to the picture, and both are written back (roadmap 4.8.18.8). Until now they
-  were lost, and `is_simplified` was `True` for such a file.
+- **The data of GIMP's plug-ins stays in `.xcf` files**: a layer keeps it as
+  [`layer.kept`](docs/reference/image-layers.md#data-of-plug-ins), an `Editor` also what is attached
+  to the picture, and both are written back (roadmap 4.8.18.8). Until now they were lost, and
+  `is_simplified` was `True` for such a file.
 - **Size in print in the example photo editor**: its Edit menu asks how many pixels are an inch, or
   how wide the picture is on paper, and the saved file says so (roadmap 4.8.10.39).
 - **The size in print stays**: an `Editor` keeps how many pixels of a picture are an inch on paper,

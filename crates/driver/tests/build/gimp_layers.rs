@@ -22,7 +22,7 @@ nothing: 0
 const CASES: usize = 67;
 
 /// The files of the library that the program needs beside `images`.
-const PARTS: [&str; 34] = [
+const PARTS: [&str; 35] = [
     "css_colors",
     "images_adjusted",
     "images_adjustment_tables",
@@ -44,6 +44,7 @@ const PARTS: [&str; 34] = [
     "images_layer_filters",
     "images_layered",
     "images_light",
+    "images_locks",
     "images_modes",
     "images_named",
     "images_numbers",
