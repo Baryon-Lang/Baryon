@@ -55,9 +55,10 @@ each may carry new features as well as fixes.
 
 ### Added
 - **Text on a path**: `Text(..., path=curve)` of `images.editing` stands on any curve and stays a
-  text whose words, looks and size can be changed. `Text.cursors` says where a cursor stands
-  between its letters, and `Path.places` gives the places and directions along any curve. In the example photo editor Write has On, which puts a text on a path of the
-  picture ([reference](docs/reference/image-editing.md#a-text-on-a-path), roadmap 4.8.237).
+  text whose words, looks and size can be changed. `Text.cursors` says where a cursor stands between
+  its letters, and `Path.places` gives the places and directions along any curve. In the example
+  photo editor Write has On, which puts a text on a path of the picture
+  ([reference](docs/reference/image-editing.md#a-text-on-a-path), roadmap 4.8.237).
 - **Letters of one text in several fonts, sizes and colours**: `Text.parts` and `TextPart` of
   `images.editing`, `Text.restyle` for some of the letters, and `Text.retype`, which changes the
   words and lets the parts follow. Such texts of GIMP's and Photoshop's files stay texts, and GIMP

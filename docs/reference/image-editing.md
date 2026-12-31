@@ -1074,8 +1074,9 @@ one there. `lines()` works without a box too. A page of 1,100 letters takes it 0
 
 ### A text on a path
 
-With a `path`, one curve of [`images.paths`](image-paths.md), the letters stand on it, each turned as
-the path turns below it. The path is counted from `at`, so that a text and its path move together:
+With a `path`, one curve of [`images.paths`](image-paths.md), the letters stand on it, each turned
+as the path turns below it. The path is counted from `at`, so that a text and its path move
+together:
 
 ```python
 from images import Image
