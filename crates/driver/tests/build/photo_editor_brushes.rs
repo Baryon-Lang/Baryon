@@ -156,3 +156,41 @@ fn the_example_photo_editor_has_a_nib_and_tips_for_retouch() -> io::Result<()> {
     assert_eq!(found, corner);
     Ok(())
 }
+
+/// With Shift a click with Paint draws a straight line from the end of the last stroke, with Control
+/// too a level one, and one step of Undo takes each back. The first click has nothing to go from.
+#[test]
+fn the_example_photo_editor_draws_straight_lines() -> io::Result<()> {
+    let (directory, program) = build_files("gui-photo-straight", EDITOR)?;
+    let Some(screen) = Screen::start(&directory)? else {
+        return Ok(());
+    };
+    let mut running = Command::new(program)
+        .current_dir(&*directory)
+        .env("DISPLAY", &screen.name)
+        .spawn()?;
+    screen.act("search --sync --onlyvisible --name Baryon windowfocus --sync")?;
+    wait_for(&screen, [(2, 2)], [BACKGROUND])?;
+    // The first click, the middle of the slanted line, beside it, the middle of the level line,
+    // and a place below its end.
+    let places = [(400, 260), (460, 300), (460, 262), (460, 340), (420, 354)];
+    let sky = screen.colors(places)?;
+    let stroke = [255, 208, 96];
+    screen.act("keydown shift mousemove 400 260 click 1 keyup shift")?;
+    let begun = [stroke, sky[1], sky[2], sky[3], sky[4]];
+    wait_for(&screen, places, begun)?;
+    // The line shows before the click, and is gone once Shift is up and the mouse moves.
+    screen.act("keydown shift mousemove 520 340 click 1 keyup shift mousemove 500 420")?;
+    let slanted = [stroke, stroke, sky[2], sky[3], sky[4]];
+    wait_for(&screen, places, slanted)?;
+    screen.act("keydown ctrl keydown shift mousemove 420 348 click 1 keyup shift keyup ctrl")?;
+    screen.act("mousemove 500 420")?;
+    let level = [stroke, stroke, sky[2], stroke, sky[4]];
+    let drawn = wait_for(&screen, places, level)?;
+    screen.act("key ctrl+z")?;
+    let ended = wait_for(&screen, places, slanted)?;
+    running.kill()?;
+    running.wait()?;
+    assert_eq!((drawn, ended), (level, slanted));
+    Ok(())
+}

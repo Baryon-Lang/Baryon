@@ -9,7 +9,9 @@ layers, for this program and for GIMP, and one in `.psd` for Photoshop; any othe
 window shows.
 
 Paint and Erase take a round, a square or a diamond tip, the nib of an ink pen, which is thinner the
-faster it goes, or a brush from a file of GIMP's. Retouch takes the first four.
+faster it goes, or a brush from a file of GIMP's. Retouch takes the first four. With Shift a click
+draws a straight line from the end of the last stroke, which shows before; with Control too, one at
+15 degrees or a multiple.
 
 Retouch clones, heals, smudges, lightens, darkens, blurs or sharpens under the brush, or pushes,
 grows, shrinks and swirls the picture there. Clone and Heal copy from where a click with Control
@@ -270,6 +272,8 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
                     editor.lift_filters()
                     editor.begin()
                     tips.begin(event)
+                    if event.shift:
+                        last = tips.join(began, event.control or event.command)
                     editor.name_step("Stroke" if tool == Tool.PAINT else "Eraser")
                 elif tool == Tool.RETOUCH:
                     said = retouch.begin(editor, began, event.control or event.command)
@@ -315,6 +319,8 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
         if is_held and tool == Tool.RETOUCH and last is not None and retouch.goes_on():
             tip = last if tip is None else tip
             ui.again()
+        if last is not None and (tool == Tool.PAINT or tool == Tool.ERASE):
+            tip = tips.goes_to(last, tip)
         # All the movements of a turn make one line of the brush.
         if last is not None and tip is not None:
             if tool == Tool.RETOUCH:
@@ -433,6 +439,7 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
             said = name.copy() if fresh is None and name != "" else said
         if fresh is not None:
             exchange.turn_to(fresh, editor)
+            tips.ended = None
             listing.waiting = None  # a slider that is held is not for this picture
             pictures.rest(editor, view)
             pictures.add(name)
@@ -628,6 +635,7 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
         if closes or picture != pictures.shown:
             turn, seen = pictures.taken(picture, closes)
             exchange.turn_to(turn, editor)
+            tips.ended = None
             listing.waiting = None
             if not closes:
                 pictures.rest(editor, view)
@@ -669,11 +677,12 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
         if editor.size != size:
             view = gui.view()  # the old one may show a place that is gone
             retouch.source = None
+            tips.ended = None
         view.lines = []
         if tool == Tool.RETOUCH and view.zoom > 0.0:
             view.lines = retouch.lines(scale / view.zoom) + tips.lines(view, retouch.is_round())
         elif tool == Tool.PAINT or tool == Tool.ERASE:
-            view.lines = tips.lines(view, False)
+            view.lines = tips.lines(view, False) + tips.aim(view)
         elif tool == Tool.SELECT:
             view.lines = selecting.lines()
         elif tool == Tool.PATH and view.zoom > 0.0:
