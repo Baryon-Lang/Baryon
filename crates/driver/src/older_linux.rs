@@ -7,16 +7,11 @@
 //! `tgammaf`, for `f32`, since 2.43. A program that took a remainder on Ubuntu 24.04 stopped on
 //! Ubuntu 22.04 before its first line, with ``version `GLIBC_2.38' not found``.
 //!
-//! The version before is still in every glibc and returns the same numbers, compared bit for bit
-//! for 40 million pairs and for every `f32`. The two differ in who sets C's `errno`, which Baryon
-//! never reads, and `tgammaf` in the sign of a NaN, where the older one gives what every glibc
-//! before 2.43 does. So every module of a program carries [`older_functions`]: functions of the
-//! same names, private to the program, that jump to that version. The runtime's calls reach them
-//! too, since the linker takes a name from the program before it looks in a library.
-//!
-//! The jump takes the place of the one the linker makes for a function of a shared library, so it
-//! costs nothing. The older `fmod` looks at its arguments first, which costs 0.8 ns: 100 million
-//! remainders took 0.65 s, not 0.57 s.
+//! Every glibc since 2.34 still has an older name with the same results, which [`YOUNGER`] lists.
+//! So every module of a program carries [`older_functions`]: functions of the usual names, private
+//! to the program, that jump to the older one. The runtime's calls reach them too, since the linker
+//! takes a name from the program before it looks in a library. The jump takes the place of the one
+//! the linker makes for a function of a shared library, so it costs nothing.
 //!
 //! Two more names, `pidfd_getpid` and `pidfd_spawnp`, came in glibc 2.39. Rust's standard library,
 //! inside the runtime, uses them where the system has them, but naming them is enough to make a
@@ -29,10 +24,25 @@
 use std::fmt::Write as _;
 
 /// The functions a program or the runtime may call whose newest version in glibc is younger than
-/// 2.34. The list is complete up to glibc 2.44; `objdump -T` of a program shows the versions it
-/// asks for.
-const YOUNGER: [&str; 7] = [
-    "acoshf", "atanhf", "fmod", "fmodf", "hypot", "hypotf", "tgammaf",
+/// 2.34, each with the older name that takes its place and, for x86-64, the glibc that brought
+/// that name. The list is complete up to glibc 2.44; `objdump -T` of a program shows what it asks
+/// for.
+///
+/// The first version of a function checks its arguments to set C's `errno`, which Baryon never
+/// reads, before it calls the arithmetic. `fmod` is the operator `%`, so it takes the arithmetic
+/// alone, which glibc names `__fmod_finite`: the same code as the newest `fmod`, where the first
+/// version took 0.7 ns longer. In spite of the name it takes infinities and NaN too. Both were
+/// compared bit for bit with the newest one, for 40 million pairs and for every `f32`: only
+/// `tgammaf` differs, in the sign of a NaN, where the first version gives what every glibc before
+/// 2.43 does.
+const YOUNGER: [(&str, &str, &str); 7] = [
+    ("acoshf", "acoshf", "2.2.5"),
+    ("atanhf", "atanhf", "2.2.5"),
+    ("fmod", "__fmod_finite", "2.15"),
+    ("fmodf", "__fmodf_finite", "2.15"),
+    ("hypot", "hypot", "2.2.5"),
+    ("hypotf", "hypotf", "2.2.5"),
+    ("tgammaf", "tgammaf", "2.2.5"),
 ];
 
 /// The functions that no glibc before 2.35 has and that the runtime can do without.
@@ -57,11 +67,11 @@ pub(crate) fn older_functions() -> String {
 /// a program that does not call it is linked without it.
 fn jumps(processor: &str) -> String {
     let mut module = String::new();
-    for name in YOUNGER {
-        // The version is the one of the first glibc for the processor. `x16` is the register
+    for (name, older, version) in YOUNGER {
+        // On Arm every name came with its first glibc, 2.17. `x16` is the register
         // that the calling convention of Arm leaves to such jumps.
         let (version, jump): (_, &[String]) = match processor {
-            "x86_64" => ("2.2.5", &[format!("jmp *baryon_{name}@GOTPCREL(%rip)")]),
+            "x86_64" => (version, &[format!("jmp *baryon_{name}@GOTPCREL(%rip)")]),
             "aarch64" => (
                 "2.17",
                 &[
@@ -73,7 +83,7 @@ fn jumps(processor: &str) -> String {
             _ => return module,
         };
         let directives = [
-            format!(".symver baryon_{name},{name}@GLIBC_{version}"),
+            format!(".symver baryon_{name},{older}@GLIBC_{version}"),
             format!(".section .text.{name},\\22ax\\22,@progbits"),
             ".p2align 4".to_owned(),
             format!(".weak {name}"),
@@ -100,13 +110,19 @@ fn jumps(processor: &str) -> String {
 mod tests {
     use super::{YOUNGER, jumps};
 
-    /// Each processor asks for the version of its first glibc, and an unknown one for none.
+    /// Each processor asks for the older names at the versions it has, and an unknown one for none.
     #[test]
-    fn each_processor_asks_for_its_first_version() {
-        for (processor, version) in [("x86_64", "2.2.5"), ("aarch64", "2.17")] {
+    fn each_processor_asks_for_the_older_names() {
+        for processor in ["x86_64", "aarch64"] {
             let module = jumps(processor);
-            for name in YOUNGER {
-                let line = format!("module asm \".symver baryon_{name},{name}@GLIBC_{version}\"\n");
+            for (name, older, version) in YOUNGER {
+                let version = if processor == "aarch64" {
+                    "2.17"
+                } else {
+                    version
+                };
+                let line =
+                    format!("module asm \".symver baryon_{name},{older}@GLIBC_{version}\"\n");
                 assert!(module.contains(&line), "{module}");
             }
         }
