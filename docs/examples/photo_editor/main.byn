@@ -118,7 +118,9 @@ from images.transforms import Transform
 from live import Live
 from lining import Lining, show_small, show_whole
 from listing import WIDTH, Listing, list_steps, named
-from pictures import UNSAVED, Pictures, name_in, night, open_as_layer, open_file, opened
+from pictures import (
+    UNSAVED, Pictures, name_in, night, open_as_layer, open_file, opened, said_of,
+)
 from presets import Presets
 from printing import Printing
 from pulling import Pulling
@@ -138,7 +140,7 @@ from writing import Writing
 
 def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError]:
     editor = opened(sys.argv[1]) if len(sys.argv) > 1 else Editor.from_image(night())
-    said = "Opened as plain layers." if editor.is_simplified else ""
+    said = said_of(editor)
     ui = gui.open("Baryon photo editor", 1425, 720)
     view = gui.view()
     tips = Brushes.first()
@@ -409,7 +411,7 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
             view = gui.view()
             size = editor.size
             made = editor.steps_made
-            said = "Opened as plain layers." if editor.is_simplified else ""
+            said = said_of(editor)
             everything = True
         if asked == 2 or shortcut == "s":
             path = gui.save_file(ui, "Save the picture as", pictures.name_to_save())
