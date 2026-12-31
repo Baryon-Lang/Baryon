@@ -267,9 +267,9 @@ def save_layers(
     camera, `Exif.data` of `images.exif`, and `xmp` a caption, `Caption.to_xmp()` of
     `images.captions`: they go in as they are, the place too. `dpi` says how many pixels are an
     inch in print, across and down, and `linked`, for a Photoshop file, holds the pictures that
-    smart objects show, `linked` of what was opened. A file at `path` is replaced. The `layers` of
-    an `Editor` do as well, and are copied when some lie in groups or reach past the picture, which
-    they do in the file too.
+    smart objects show, `linked` of what was opened. A file at `path` is replaced: it
+    keeps its owner and permissions, and a link stays one. The `layers` of an `Editor` do as well,
+    and are copied when some lie in groups or reach past the picture, which they do in the file too.
 
     Filters that stay on a layer of an `Editor` go along when GIMP 3 knows them, as
     `images.gimp_filters` says, which makes it a file for GIMP 3 alone. Of others the file holds

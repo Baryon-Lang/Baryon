@@ -2,6 +2,7 @@
 //! file again to change a part of it, `NetCDF` (decision 0047) and FITS (roadmap 4.2.19.16), and
 //! for files written in parts (roadmap 4.8.258).
 
+use super::attributes;
 use std::ffi::OsString;
 use std::fs;
 use std::io::{self, BufWriter, Write};
@@ -97,24 +98,27 @@ impl Replacement {
     }
 
     /// Makes the empty file `temporary` for [`Replacement::resumed`] to put at `path`, in the same
-    /// directory, with the owner and permissions of the file there.
+    /// directory, like the file there in all that writing into that one would keep: owner, group,
+    /// permissions and [`attributes`].
     ///
     /// # Errors
     ///
     /// Fails as the operating system does, with `AlreadyExists` when `temporary` is there. Also
-    /// with `Unsupported` when `path` is a link, a device or a file with a second hard link, and
-    /// when the file there may not be written, which a rename would not ask.
+    /// with `Unsupported` when `path` is a link, a device or a file with a second hard link, when
+    /// the new file cannot be like the old one, and when the old one may not be written, which a
+    /// rename would not ask. No new file is left then.
     pub(super) fn begin(temporary: &Path, path: &Path) -> io::Result<()> {
         let old = match fs::symlink_metadata(path) {
-            Ok(old) if old.is_file() && old.nlink() == 1 => Some(old),
+            Ok(old) if old.is_file() && old.nlink() == 1 => {
+                Some((fs::File::options().write(true).open(path)?, old))
+            }
             Ok(_) => return Err(io::ErrorKind::Unsupported.into()),
             Err(error) if error.kind() == io::ErrorKind::NotFound => None,
             Err(error) => return Err(error),
         };
         let mut options = fs::File::options();
         options.write(true).create_new(true);
-        if let Some(old) = &old {
-            fs::File::options().write(true).open(path)?;
+        if let Some((_, old)) = &old {
             options.mode(old.mode() & 0o700);
         }
         let mut new = Self {
@@ -122,8 +126,14 @@ impl Replacement {
             places: Some((temporary.to_owned(), path.to_owned())),
             may_copy: false,
         };
-        if let Some(old) = old {
+        if let Some((file, old)) = old {
             like(&new.file, &old)?;
+            let made = new.file.metadata()?;
+            let is_like = (made.uid(), made.gid()) == (old.uid(), old.gid())
+                && attributes::are_same(&new.file, &file)?;
+            if !is_like {
+                return Err(io::ErrorKind::Unsupported.into());
+            }
         }
         new.places = None;
         Ok(())

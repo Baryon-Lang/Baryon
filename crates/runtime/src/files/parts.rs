@@ -12,14 +12,14 @@ use std::path::Path;
 /// How many bytes are gathered before they are written.
 const BUFFER: usize = 64 * 1024;
 
-/// Makes the empty file `temporary`, beside `path`, for [`finish`] to put there. It has the owner
-/// and the permissions of the file at `path` when there is one.
+/// Makes the empty file `temporary`, beside `path`, for [`finish`] to put there. It has the owner,
+/// the permissions and the attributes of the file at `path` when there is one.
 ///
 /// # Errors
 ///
 /// Fails as the operating system does, with `AlreadyExists` when `temporary` is there, and with
-/// `Unsupported` when what is at `path` is not a plain file of one name, which cannot be replaced
-/// in one step.
+/// `Unsupported` when what is at `path` is not a plain file of one name, or when the new file cannot
+/// be like it. Writing into the old one is then the way that keeps what it has.
 pub(crate) fn begin(temporary: &str, path: &str) -> Result<(), OsFailure> {
     Replacement::begin(Path::new(temporary), Path::new(path))
         .map_err(|error| OsFailure::from_io(&error, temporary))
@@ -65,8 +65,9 @@ mod tests {
     use super::{begin, finish, write_at};
     use crate::files::fits::write_after;
     use std::fs;
-    use std::os::unix::fs::{PermissionsExt, symlink};
+    use std::os::unix::fs::{MetadataExt, PermissionsExt, chown, symlink};
     use std::path::PathBuf;
+    use std::process::Command;
 
     /// A new empty directory for one test, named after it and this process.
     fn directory(test: &str) -> PathBuf {
@@ -115,6 +116,61 @@ mod tests {
         fs::hard_link(place("file"), place("second")).unwrap();
         assert!(begin(&place("new"), &place("file")).is_err());
         assert_eq!(fs::read_dir(&directory).unwrap().count(), 3);
+        fs::remove_dir_all(&directory).unwrap();
+    }
+
+    /// Tags, and lists of who may use a file, would not be on a new one, so the old one is refused.
+    #[test]
+    fn a_file_with_attributes_is_refused() {
+        let directory = directory("attributes");
+        let place = |name: &str| directory.join(name).to_str().unwrap().to_owned();
+        fs::write(place("file"), b"old").unwrap();
+        begin(&place("new"), &place("file")).unwrap();
+        fs::remove_file(place("new")).unwrap();
+        let (command, arguments) = if cfg!(target_os = "macos") {
+            ("chmod", ["+a", "everyone deny delete"].as_slice())
+        } else {
+            (
+                "python3",
+                [
+                    "-c",
+                    "import os, sys; os.setxattr(sys.argv[1], 'user.tag', b'red')",
+                ]
+                .as_slice(),
+            )
+        };
+        // Not every system has the program, nor every file system attributes.
+        let set = Command::new(command)
+            .args(arguments)
+            .arg(place("file"))
+            .output();
+        if set.is_ok_and(|output| output.status.success()) {
+            assert!(begin(&place("new"), &place("file")).is_err());
+        }
+        assert_eq!(fs::read_dir(&directory).unwrap().count(), 1);
+        fs::remove_dir_all(&directory).unwrap();
+    }
+
+    /// A folder that lets no file be made refuses, though the file in it may be written, and another
+    /// user's file stays theirs. Root may do both, and then the owner is the same.
+    #[test]
+    fn a_closed_folder_and_another_owner_lose_nothing() {
+        let directory = directory("closed");
+        let place = |name: &str| directory.join(name).to_str().unwrap().to_owned();
+        fs::write(place("file"), b"old").unwrap();
+        let _ = chown(place("file"), Some(12345), Some(12346));
+        let owner = |name: &str| {
+            let about = fs::metadata(place(name)).unwrap();
+            (about.uid(), about.gid())
+        };
+        let before = owner("file");
+        fs::set_permissions(&directory, fs::Permissions::from_mode(0o555)).unwrap();
+        if begin(&place("new"), &place("file")).is_ok() {
+            finish(&place("new"), &place("file")).unwrap();
+        }
+        fs::set_permissions(&directory, fs::Permissions::from_mode(0o755)).unwrap();
+        assert_eq!(owner("file"), before);
+        assert_eq!(fs::read_dir(&directory).unwrap().count(), 1);
         fs::remove_dir_all(&directory).unwrap();
     }
 

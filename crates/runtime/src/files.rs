@@ -19,6 +19,7 @@ use std::fs;
 use std::io::{self, BufRead, BufReader, BufWriter, Write};
 
 pub(crate) mod arrays;
+mod attributes;
 pub(crate) mod fields;
 pub(crate) mod fits;
 pub(crate) mod hdf5;

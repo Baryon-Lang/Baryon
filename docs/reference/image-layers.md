@@ -615,8 +615,12 @@ layer. GIMP shows saved files as `merge_layers` puts them together, apart from t
 
 A file already at `path` is replaced. One of more than 64 MB is written beside it first, as
 `.name.baryon-0`, and takes its place when all of it is there, so a full disk or a program that is
-stopped leaves the old file. The disk needs room for both. Where a file cannot be replaced like that,
-as one behind a link or in a folder that lets no file be made, it is written over.
+stopped leaves the old file. The disk needs room for both. It has the owner, the group and the permissions of the old file. Where
+more than that would be lost, the bytes are written into the old file instead: behind a link, which
+stays one, for a file with a second hard link, with tags or a list of who may use it, for another
+user's file, and in a folder that lets no file be made. Saving then takes the memory of the whole file
+more, and a full disk leaves a part of the new one. After an error nothing else is left behind; only a
+program that is killed leaves the file beside it.
 
 GIMP mixes `LCH_HUE`, `LCH_CHROMA`, `LCH_COLOR`, `LCH_LIGHTNESS`, `LUMA_LIGHTEN` and `LUMA_DARKEN`
 in one way alone, and never as sRGB numbers. A layer in one of these modes that is `in_numbers`, as

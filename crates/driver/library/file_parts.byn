@@ -13,9 +13,11 @@ from os.path import basename, dirname, join
 
 def begin_parts(path: str) -> str:
     """The name of a new empty file in the folder of `path`, which only `finish_parts` or
-    `discard_parts` takes away, or nothing where a file cannot be replaced in one step: a device, a
-    link, a file with a second hard link, one that may not be written, or a folder that lets no file
-    be made. It has the owner and the permissions of the file at `path` when there is one."""
+    `discard_parts` takes away, or nothing where a file has to be written in place to keep what it
+    is: a device, a link, a file with a second hard link, with attributes such as tags or a list of
+    who may use it, or of an owner that the new one cannot have. Also where the file may not be
+    written, or its folder lets none be made. The new file has the owner and the permissions of the
+    one at `path`."""
     nothing: Array[u8, 1] = Array.zeros(0, u8)
     for number in range(100):
         name = join(dirname(path), f".{basename(path)}.baryon-{number}")
