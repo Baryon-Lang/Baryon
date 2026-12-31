@@ -1,0 +1,46 @@
+"""Saves three layers with more bytes than wait in memory: as `large.xcf`, which is written to the
+disk in parts, and through the link `linked.xcf`, which is not. The test compares the two files. The
+first is opened again, without its tiles in memory, and has the same samples."""
+
+from images import Image
+from images.layers import Layer, open_layers, save_layers
+from images.selections import Selection
+
+
+def speckled(size: tuple[int, int], seed: int) -> Raises[Image, ValueError]:
+    """A picture whose samples no run is found in."""
+    pixels: Array[u8, 3] = Array.zeros((size[1], size[0], 4), u8)
+    for row in prange(size[1]):
+        value = row * 7919 + seed
+        for column in range(size[0]):
+            for channel in range(4):
+                value = (value * 1103515245 + 12345) % 2147483648
+                pixels[row, column, channel] = u8(value >> 16 & 255)
+    return Image.fromarray(pixels)
+
+
+def is_same(one: Layer, other: Layer) -> bool:
+    """Whether two layers have the same pixels, place and mask."""
+    ours, theirs = one.image.to_array(u8), other.image.to_array(u8)
+    alike = one.at == other.at and (one.mask is None) == (other.mask is None)
+    return alike and ours.shape == theirs.shape and (ours == theirs).all()
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    size = (3010, 3001)
+    upper = Layer(speckled((2900, 2950), 2), at=(-20, 90), name="Upper")
+    upper.mask = Selection.rectangle((2900, 2950), (100, 100, 2000, 2000))
+    group = Layer.group([Layer(speckled(size, 1), name="Lower"), upper])
+    layers = [Layer(speckled(size, 0), name="Ground"), group]
+    save_layers("large.xcf", layers, size)
+    save_layers("linked.xcf", layers, size)
+    print(len(Array.fromfile("large.xcf", u8)) > 100000000)
+    opened = open_layers("large.xcf")
+    print(opened.size, len(opened.layers), len(opened.layers[1].layers))
+    print(is_same(opened.layers[0], layers[0]))
+    for k in range(2):
+        print(is_same(opened.layers[1].layers[k], layers[1].layers[k]))
+    try:
+        save_layers("/dev/full", layers, size)
+    except OSError as error:
+        print(error.filename)

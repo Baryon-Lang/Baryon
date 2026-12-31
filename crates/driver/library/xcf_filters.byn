@@ -100,7 +100,7 @@ def _mask_at(
             for column in range(columns):
                 shares[row, column] = f32(linear(f64(shares[row, column])))
     mask = Selection.from_array(shares)
-    size = (layer.pixels.width, layer.pixels.height)
+    size = layer.size
     return placed(mask, (-layer.left, -layer.top), size, True)
 
 

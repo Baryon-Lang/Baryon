@@ -253,6 +253,11 @@ def whole_layer(layer: Owned[Layer]) -> Raises[Layer, ValueError]:
     if not reaches_out(layer):
         layer.beyond = []
         return layer
+    return laid_out(layer)
+
+
+def laid_out(layer: Layer) -> Raises[Layer, ValueError]:
+    """What `whole_layer` gives for a `layer` that reaches past the picture."""
     box = room_of(layer)
     check_room(box)
     made = enlarged(layer, box)

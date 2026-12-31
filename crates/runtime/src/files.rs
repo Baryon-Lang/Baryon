@@ -24,6 +24,7 @@ pub(crate) mod fits;
 pub(crate) mod hdf5;
 pub(crate) mod netcdf;
 pub(crate) mod npy;
+pub(crate) mod parts;
 mod replacing;
 mod writers;
 

@@ -18,6 +18,7 @@ them. They change no pixel. The [reference
 page](../../../docs/reference/image-printing.md) says what each format has room for.
 """
 
+from images_file_start import start_of_file
 from images_print_files import dpi_of
 
 
@@ -31,4 +32,4 @@ def dpi_in(path: str) -> Raises[tuple[f64, f64] | None, OSError]:
 
     `OSError` when the file cannot be read, or the start of an XCF or PSD file is damaged.
     """
-    return dpi_of(Array.fromfile(path, u8))
+    return dpi_of(start_of_file(path))

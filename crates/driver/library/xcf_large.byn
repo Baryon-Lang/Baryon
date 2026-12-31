@@ -1,0 +1,150 @@
+"""Internal file of the image library (roadmap 4.8.258): opens a large XCF file without all of its
+tiles. A program cannot import this file.
+
+The packed pixels of a picture with many layers take gigabytes beside the layers they become. So the
+file is an array as long as it is, in which the tiles of large layers are left out: memory that
+nothing was written to takes no room. `xcf_read` then reads the tiles of a few rows at a time from
+the disk. What is found here only says where tiles lie. A file that looks odd is read whole, for
+`xcf_read` to judge.
+"""
+
+from os.path import getsize
+from images_file_start import start_of_file
+from xcf_read import Holes, bad_xcf, is_xcf, picture_properties, place_at, places_at
+from xcf_read import properties_at, text, version_of, word
+
+_LARGE: Final = 67108864  # a file of fewer bytes is read whole
+_LEAST: Final = 1048576  # and so are the tiles of a layer when they take fewer
+_WINDOW: Final = 65536  # how many bytes are read at first where something starts
+
+
+class _Parts(Struct):
+    """What is known of the file so far."""
+
+    path: str
+    data: Array[u8, 1]  # as long as the file, and 0 where nothing was read
+    marks: list[int]  # where something else than a tile starts
+    places: list[tuple[int, int]]  # the parts that hold only tiles
+
+
+def file_with_holes(path: str) -> Raises[tuple[Array[u8, 1], Holes], OSError]:
+    """The bytes of the file at `path`, and the parts of it that are left out, for `read_xcf`: none
+    unless it is a large XCF file.
+
+    # Errors
+
+    `OSError` when the file cannot be read."""
+    size = getsize(path)
+    if size >= _LARGE and is_xcf(Array.fromfile(path, u8, count=14)):
+        parts = _Parts(path.copy(), Array.zeros(size, u8), [], [])
+        try:
+            _find(parts)
+            _fill(parts)
+            holes = Holes(path.copy(), parts.places.copy())
+            return (parts.data, holes)
+        except OSError as error:
+            pass  # reading all of it tells what is wrong
+    return (Array.fromfile(path, u8), Holes("", []))
+
+
+def _find(parts: InOut[_Parts]) -> Raises[None, OSError]:
+    """Finds the tiles of each large layer in the file.
+
+    # Errors
+
+    `OSError` when the file is damaged or looks odd."""
+    start = start_of_file(parts.path)
+    parts.data[0:len(start)] = start
+    version = version_of(parts.data)
+    pointer = 8 if version >= 11 else 4
+    layers = _after_pictures(parts, len(start), version)
+    for place in layers:
+        # A layer: its size, its name, its properties, and where its pixels and its mask are.
+        size = _WINDOW
+        after = 0
+        while True:
+            stop = _load(parts, place, size)
+            try:
+                after = properties_at(parts.data, text(parts.data, place + 12)[1], version)[1]
+                if after + 2 * pointer <= stop:
+                    break
+            except OSError as error:
+                pass  # it ends further on
+            if stop == len(parts.data):
+                raise _odd()
+            size *= 8
+        parts.marks.append(place)
+        for k in range(2):
+            inside = place_at(parts.data, after + k * pointer, pointer)
+            if inside == 0:
+                continue
+            parts.marks.append(inside)
+            if k == 0:
+                _find_tiles(parts, inside, pointer)
+
+
+def _after_pictures(
+    parts: InOut[_Parts], known: int, version: int
+) -> Raises[list[int], OSError]:
+    """Where each layer starts. The first `known` bytes of the file are there."""
+    listed = picture_properties(parts.data)
+    at = (30 if version >= 4 else 26) + 8
+    if len(listed) > 0:
+        at = listed[-1].start + listed[-1].length + 8
+    pointer = 8 if version >= 11 else 4
+    layers: list[int] = []
+    # The layers, the channels, and in a newer file the paths.
+    for k in range(3 if version >= 18 else 2):
+        found, after = places_at(parts.data, at, pointer)
+        if after > known:
+            raise _odd()
+        parts.marks.extend(found.copy())
+        if k == 0:
+            layers = found
+        at = after
+    return layers
+
+
+def _find_tiles(parts: InOut[_Parts], place: int, pointer: int) -> Raises[None, OSError]:
+    """Finds the tiles of the pixels at `place`, when they lie one after another."""
+    _load(parts, place, 12 + pointer)
+    level = place_at(parts.data, place + 12, pointer)
+    _load(parts, level, 8)
+    width, height = word(parts.data, level), word(parts.data, level + 4)
+    count = ((width + 63) // 64) * ((height + 63) // 64)
+    after = level + 8 + (count + 1) * pointer
+    if count == 0 or _load(parts, level, after - level) < after:
+        raise _odd()
+    tiles, end = places_at(parts.data, level + 8, pointer)
+    parts.marks.append(level)
+    if end != after or any(tiles[k] <= tiles[k - 1] for k in range(1, len(tiles))):
+        raise _odd()
+    # Where the last tile ends the file does not say.
+    if tiles[-1] - tiles[0] >= _LEAST:
+        parts.places.append((tiles[0], tiles[-1]))
+
+
+def _fill(parts: InOut[_Parts]) -> Raises[None, OSError]:
+    """Reads all that is not in the parts with tiles, unless something else lies in one of them."""
+    parts.places.sort()
+    at = 0
+    for start, stop in parts.places.copy():
+        if start < at or any(start <= mark < stop for mark in parts.marks):
+            raise _odd()
+        _load(parts, at, start - at)
+        at = stop
+    _load(parts, at, len(parts.data) - at)
+
+
+def _load(parts: InOut[_Parts], at: int, size: int) -> Raises[int, OSError]:
+    """Reads `size` bytes at `at` into their place, or as many as there are. Gives where they
+    end."""
+    stop = min(at + size, len(parts.data))
+    if stop > at:
+        parts.data[at:stop] = Array.fromfile(parts.path, u8, count=stop - at, offset=at)
+    return stop
+
+
+def _odd() -> OSError:
+    """The error for a file that is not as every program writes one, which nobody sees."""
+    return bad_xcf("it has to be read whole")

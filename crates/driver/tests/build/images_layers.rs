@@ -3,7 +3,9 @@
 //! `gimp_xcf.rs`; these check the public functions, every mode of picture and the errors.
 
 use super::images::{page_holds, printed};
-use std::io;
+use super::{baryon_build, package, program_command, stderr};
+use std::os::unix::fs::{PermissionsExt, symlink};
+use std::{fs, io};
 
 /// Layers in every mode come back from a file as they were, the result has the depth of the
 /// deepest, and wrong settings are refused.
@@ -43,6 +45,43 @@ mask: a mask is 9 by 9 and its layer 40 by 30
 No such file or directory
 [0 0 0 0]
 ";
+
+/// A large file, which goes to the disk in parts and is opened without all of it in memory, is the
+/// one that is put together in memory, and takes the place of an old one with its permissions.
+#[test]
+fn large_layers_go_into_a_file_in_parts() -> io::Result<()> {
+    let program = include_str!("../fixtures/images/large_layers.byn");
+    let directory = package("images-large-layers", &[("main.byn", program)])?;
+    let (large, target) = (directory.join("large.xcf"), directory.join("target.xcf"));
+    fs::write(&large, "old")?;
+    fs::set_permissions(&large, fs::Permissions::from_mode(0o640))?;
+    symlink("target.xcf", directory.join("linked.xcf"))?;
+    let (output, program) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = program_command(&program).current_dir(&directory).output()?;
+    assert_eq!(stderr(&ran), "");
+    let device = if cfg!(target_os = "linux") {
+        "/dev/full\n"
+    } else {
+        ""
+    };
+    let expected = format!("True\n(3010, 3001) 2 2\nTrue\nTrue\nTrue\n{device}");
+    let found = String::from_utf8_lossy(&ran.stdout).into_owned();
+    assert!(found.starts_with(&expected), "{found}");
+    let is_same = fs::read(&large)? == fs::read(&target)?;
+    assert!(is_same, "the two files differ");
+    assert_eq!(fs::metadata(&large)?.permissions().mode() & 0o777, 0o640);
+    assert!(directory.join("linked.xcf").is_symlink());
+    for entry in fs::read_dir(&directory)? {
+        let name = entry?.file_name();
+        assert!(
+            !name.to_string_lossy().contains(".baryon-"),
+            "{}",
+            name.display()
+        );
+    }
+    Ok(())
+}
 
 /// The shorter ways that layers, pasting, brushes, `threshold` and `resample` take for the commonest
 /// pictures give what the general ones give.

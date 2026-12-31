@@ -12,7 +12,7 @@
 use super::files::{RaisedError, finish};
 use super::strings::text;
 use crate::files::arrays::{self, Element};
-use crate::files::{ErrorKind, OsFailure, fits};
+use crate::files::{ErrorKind, OsFailure, fits, parts};
 use crate::memory;
 use crate::panic::panic;
 use std::io::{self, Write};
@@ -127,6 +127,11 @@ pub unsafe extern "C" fn baryon_rt_array_from_file(
 /// save as the plan in the array says; after a NUL, `whole` and a NUL, one whose bytes the array
 /// holds; after a NUL, `after` and a NUL, one that the bytes are added to.
 ///
+/// `<std>/file_parts.byn` (`files/parts.rs`, roadmap 4.8.258) uses the last too, and three more,
+/// each with a NUL before it and after each piece but the last: `begin`, a new file and the one it
+/// will replace; `at`, an offset and the file that the bytes go into there; and `finish`, that new
+/// file and the one it replaces now. The first and the last take no bytes from the array.
+///
 /// Cost: one pass over the bytes. An array that is not a view is one write; a view is written
 /// one run of neighbouring elements at a time, through a 64 KiB buffer.
 ///
@@ -191,11 +196,22 @@ pub unsafe extern "C" fn baryon_rt_array_to_file(
         emit(&mut plan)
             .map_err(|error| OsFailure::from_io(&error, planned))
             .and_then(|()| fits::save(planned, &plan))
+    } else if let Some((new, old)) = two_after(path, "\0begin\0") {
+        parts::begin(new, old)
+    } else if let Some((offset, new)) = two_after(path, "\0at\0") {
+        parts::write_at(new, offset, emit)
+    } else if let Some((new, old)) = two_after(path, "\0finish\0") {
+        parts::finish(new, old)
     } else {
         arrays::write(path, emit)
     };
     // SAFETY: the caller guarantees `error` is writable.
     unsafe { finish(result, |()| {}, error) }
+}
+
+/// The two pieces that follow `form` in `path`, which a NUL parts, or `None` for another path.
+fn two_after<'a>(path: &'a str, form: &str) -> Option<(&'a str, &'a str)> {
+    path.strip_prefix(form)?.split_once('\0')
 }
 
 /// Where [`read_elements`] reads an array's elements.

@@ -30,6 +30,7 @@ do, is refused; that is row 4.8.4 of the roadmap.
 from math import sqrt
 
 from images import Image
+from images_file_start import start_of_file
 from images_profile_curves import Curve, power_curve, srgb_curve
 from images_profile_files import profile_of
 from images_profile_tags import (
@@ -270,7 +271,7 @@ def profile_in(path: str) -> Raises[Profile | None, OSError | ValueError]:
     `OSError` when the file cannot be read, and `ValueError` as `Profile.from_bytes` for a profile
     that is damaged or of a kind that is not read.
     """
-    data = profile_of(Array.fromfile(path, u8))
+    data = profile_of(start_of_file(path))
     if len(data) == 0:
         return None
     return Profile.from_bytes(data)

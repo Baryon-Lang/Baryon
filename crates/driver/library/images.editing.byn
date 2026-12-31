@@ -72,6 +72,7 @@ from images_editing_stack import Going
 from images_editing_steps import Look as Look
 from images_editing_warper import Warper
 from images_endings import opened_as
+from images_file_start import start_of_file
 from images_groups import is_whole, listed, pictures_in, start_of
 from images_layered import check, shares_of
 from images_layer_filters import Filtered
@@ -82,7 +83,7 @@ from images_sources import Source, give_source, source_of
 from images_texts import around, copied_text, text_name
 from images_vectors import Shape as Shape, ShapeLine as ShapeLine
 from images_vectors import copied_shape
-from xcf_kept import kept_in_file
+from xcf_kept import kept_of_picture
 
 
 class Editor(Struct):
@@ -233,7 +234,9 @@ class Editor(Struct):
         editor.is_simplified = len(left_out) > 0
         editor.left_out = left_out
         editor._take_notes(path)
-        editor._warper._painter._order._whole._stack._colors.attached = kept_in_file(path)
+        if path.lower().endswith(".xcf"):
+            attached = kept_of_picture(start_of_file(path))
+            editor._warper._painter._order._whole._stack._colors.attached = attached
         editor._warper._painter._order._whole._stack._colors.linked = linked
         return editor
 

@@ -1,21 +1,39 @@
 """Internal file of the image library (roadmap 4.8.18.3): the bytes of an XCF file while it is
 written, and the numbers, texts and properties that go into it. A program cannot import this file.
+
+A file of up to `PART` bytes is put together in memory. Of a larger one what is done goes to the
+disk (roadmap 4.8.258), so that a picture with many layers takes little more memory than it has
+already. `file_parts` writes it beside the file that it will replace.
 """
 
+from file_parts import add_part, begin_parts, discard_parts, finish_parts, put_part
 from xcf_kept import records
 from xcf_read import PARASITES
 
+PART: Final = 67108864  # how many bytes wait in memory at least before they go to the disk
+
 
 class Out(Struct):
-    """The file so far: the first `length` bytes of `data`, whose length doubles when it fills."""
+    """The file so far. The first `done` bytes are on the disk, the others up to `length` lie at the
+    start of `data`, whose length doubles when it fills."""
 
+    path: str
     data: Array[u8, 1]
     length: int
     depth: int  # bits a sample: 8, 16 or 32 for float
     colors: int  # 1 for a grey picture, else 3
     has_filters: bool  # whether a layer has filters that the file keeps, which makes it newer
     attaches: bool  # whether what plug-ins attached goes along
+    stays: bool = False  # whether all of it stays in memory, as no file can be made for it
     density: f64 = 72.0  # how many pixels are an inch in print, from top to bottom
+    done: int = 0
+    name: str = ""  # the file on the disk that will be the one at `path`, once there is one
+    late: list[tuple[int, int]] = []  # places on the disk of pointers, and what goes there
+
+
+def new_out(path: str, attaches: bool) -> Out:
+    """An empty file that will be at `path`, in grey and 8 bits so far."""
+    return Out(path.copy(), Array.zeros(65536, u8), 0, 8, 1, False, attaches)
 
 
 def put_property(out: InOut[Out], kind: int, length: int) -> None:
@@ -27,15 +45,17 @@ def put_property(out: InOut[Out], kind: int, length: int) -> None:
 def put(out: InOut[Out], value: int, size: int) -> None:
     """Adds `value` in `size` bytes, the highest first. Any size does for 0."""
     reserve(out, size)
-    for i in range(min(size, 8)):
-        out.data[out.length + size - 1 - i] = u8((value >> (8 * i)) & 255)
+    last = out.length - out.done + size - 1
+    for i in range(size):
+        out.data[last - i] = u8((value >> (8 * i)) & 255) if i < 8 else u8(0)
     out.length += size
 
 
 def put_bytes(out: InOut[Out], given: Array[u8, 1], size: int) -> None:
     """Adds the first `size` bytes of `given`."""
     reserve(out, size)
-    out.data[out.length:out.length + size] = given[0:size]
+    start = out.length - out.done
+    out.data[start:start + size] = given[0:size]
     out.length += size
 
 
@@ -55,8 +75,11 @@ def put_text(out: InOut[Out], given: str) -> None:
 
 def point_here(out: InOut[Out], at: int) -> None:
     """Fills the pointer at `at`, for which eight bytes were left, with where the next byte goes."""
+    if at < out.done:
+        out.late.append((at, out.length))
+        return
     for i in range(8):
-        out.data[at + 7 - i] = u8((out.length >> (8 * i)) & 255)
+        out.data[at - out.done + 7 - i] = u8((out.length >> (8 * i)) & 255)
 
 
 def begin_attached(out: InOut[Out]) -> int:
@@ -91,13 +114,70 @@ def end_attached(out: InOut[Out], start: int) -> None:
     if size == 0:
         out.length = start
     for k in range(4 if size > 0 else 0):
-        out.data[start + 4 + k] = u8((size >> (24 - 8 * k)) & 255)
+        out.data[start - out.done + 4 + k] = u8((size >> (24 - 8 * k)) & 255)
 
 
 def reserve(out: InOut[Out], size: int) -> None:
     """Makes room for `size` more bytes."""
-    if out.length + size <= len(out.data):
+    held = out.length - out.done
+    if held + size <= len(out.data):
         return
-    larger: Array[u8, 1] = Array.zeros(max(2 * len(out.data), out.length + size), u8)
-    larger[0:out.length] = out.data[0:out.length]
+    larger: Array[u8, 1] = Array.zeros(max(2 * len(out.data), held + size), u8)
+    larger[0:held] = out.data[0:held]
     out.data = larger
+
+
+def flush(out: InOut[Out]) -> Raises[None, OSError]:
+    """Sends the file so far to the disk when it is large. No property may be half written."""
+    if out.length - out.done < PART or out.stays:
+        return
+    if out.name == "":
+        out.name = begin_parts(out.path)
+        out.stays = out.name == ""
+    if not out.stays:
+        _send(out)
+
+
+def finish(out: InOut[Out]) -> Raises[None, OSError]:
+    """Makes the file at `out.path` the one that `out` holds."""
+    if out.name == "":
+        out.data[0:out.length].tofile(out.path)
+        return
+    _send(out)
+    try:
+        at = 0
+        while at < len(out.late):
+            # Those of the tiles of a layer lie side by side.
+            count = 1
+            first = out.late[at][0]
+            while at + count < len(out.late) and out.late[at + count][0] == first + 8 * count:
+                count += 1
+            places: Array[u8, 1] = Array.zeros(8 * count, u8)
+            for k in range(count):
+                for i in range(8):
+                    places[8 * k + 7 - i] = u8((out.late[at + k][1] >> (8 * i)) & 255)
+            put_part(out.name, places, first)
+            at += count
+        finish_parts(out.name, out.path)
+    except OSError as error:
+        raise _at_path(error, out.path)
+
+
+def discard(out: Out) -> None:
+    """Takes away what is on the disk of a file that will not be finished."""
+    if out.name != "":
+        discard_parts(out.name)
+
+
+def _send(out: InOut[Out]) -> Raises[None, OSError]:
+    """Adds what waits in memory to the file on the disk."""
+    try:
+        add_part(out.name, out.data[0:out.length - out.done])
+    except OSError as error:
+        raise _at_path(error, out.path)
+    out.done = out.length
+
+
+def _at_path(error: OSError, path: str) -> OSError:
+    """`error` as one of the file at `path`, the only one that a program knows of."""
+    return OSError(error.kind, error.errno, error.strerror.copy(), path.copy())

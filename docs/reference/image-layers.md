@@ -611,8 +611,12 @@ GIMP counts the size of a part in points, so a file with one says how many pixel
 `save_layers(path, layers, size)` writes a file for GIMP 2.10 and later, with everything a `Layer`
 holds. The file has colours when a layer has and is grey otherwise, in the depth of the deepest
 layer. GIMP shows saved files as `merge_layers` puts them together, apart from the case of a
-[group](#a-group) named above and of some layers of a [Photoshop file](#photoshop-files). A file
-already at `path` is replaced.
+[group](#a-group) named above and of some layers of a [Photoshop file](#photoshop-files).
+
+A file already at `path` is replaced. One of more than 64 MB is written beside it first, as
+`.name.baryon-0`, and takes its place when all of it is there, so a full disk or a program that is
+stopped leaves the old file. The disk needs room for both. Where a file cannot be replaced like that,
+as one behind a link or in a folder that lets no file be made, it is written over.
 
 GIMP mixes `LCH_HUE`, `LCH_CHROMA`, `LCH_COLOR`, `LCH_LIGHTNESS`, `LUMA_LIGHTEN` and `LUMA_DARKEN`
 in one way alone, and never as sRGB numbers. A layer in one of these modes that is `in_numbers`, as
@@ -964,6 +968,9 @@ On 4 cores, three layers of 24 million 8-bit pixels, one of them in a group, are
 grey or has an older mode it takes 0.7 seconds, and 16 bytes a pixel and as much again for each
 group inside another. An `.xcf` file of GIMP 2.8 with 11 layers of a million pixels opens in an
 `Editor` in 0.3 seconds, and takes 0.5 on one core.
+
+Ten layers of 100 million pixels, which are 4 GB, take 4.8 GB of memory while `open_layers` reads
+them from an XCF file, and 4.9 while `save_layers` writes one.
 
 Colour layers without a group or an older mode are not copied. Two of that size with 8 bits for a
 colour take 0.1 seconds, 0.2 when the upper one is half clear, and 0.2 in the mode `SCREEN`. Half

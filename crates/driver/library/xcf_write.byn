@@ -2,6 +2,9 @@
 layers as an XCF file, the format GIMP saves its work in, from GIMP's published specification
 (https://developer.gimp.org/core/standards/xcf/). A program cannot import this file.
 
+A layer is copied only when it goes into the file as another than it is, such as one that reaches
+past the picture, and then one at a time. Its pixels are packed a strip at a time.
+
 The file is of version 13, which GIMP 2.10 and every later GIMP opens, and with filters on a layer
 of version 22, for GIMP 3. Its tiles are runs, as GIMP
 writes them. `images_xcf` reads the same stack back, and `images_layered` says what a stack is.
@@ -11,6 +14,7 @@ from images import Image
 from images.paths import Path
 from images.selections import Selection
 from images_blend import Blend, Composite, is_by_channel, is_hsv, usual_composite
+from images_editing_beyond import laid_out, reaches_out, room_of
 from images_guides import Guides, check_guides
 from images_knockout import Knockout
 from images_layer_filters import LayerFilter
@@ -19,7 +23,7 @@ from images_modes import mode_name
 from images_solid import solid_mode
 from images_texts import Text, moved_text, text_name
 from images_xcf import FIRST_MODE, PASSES, PERCEPTUAL, modes, older_modes
-from xcf_effects import have_effects, without_effects
+from xcf_effects import check_effects, is_grey, without_effects
 from xcf_filters_write import can_keep, filter_bytes, filter_channel
 from xcf_guides import GUIDES, guides_property
 from xcf_kept import CHAIN, marks_of, records
@@ -28,7 +32,11 @@ from xcf_out import (
     attach,
     attach_kept,
     begin_attached,
+    discard,
     end_attached,
+    finish,
+    flush,
+    new_out,
     point_here,
     put,
     put_bytes,
@@ -53,11 +61,11 @@ from xcf_read import (
     OPACITY,
     PARASITES,
     RESOLUTION,
-    SIDE,
     VISIBLE,
 )
 from xcf_texts import FLAGS, NAMED
 from xcf_texts_write import attached, cornered, says, shows_alike
+from xcf_tiles import SIDE, rows_at_once
 
 COLOR: Final = 16  # the property that holds the colour a channel shows in
 SHORTEST: Final = 3  # how many equal bytes make a run worth its two bytes
@@ -72,15 +80,17 @@ class Extent(Struct):
     low: int
 
 
-def written(
-    layers: list[Layer], width: int, height: int, channels: dict[str, Selection] | None = None,
-    paths: dict[str, Path] | None = None, profile: Array[u8, 1] | None = None,
-    guides: Guides | None = None, attached_too: list[tuple[str, Array[u8, 1]]] = [],
-    dpi: tuple[f64, f64] | None = None, kept: Array[u8, 1] = Array.zeros(0, u8),
-    attaches: bool = True,
-) -> Raises[Array[u8, 1], ValueError]:
-    """The bytes of an XCF file with `layers`, the lowest first, in a picture `width` by `height`,
-    the saved `channels` and the `paths` by their names, and the `guides`. It has colours if a layer
+def save_xcf(
+    path: str, layers: list[Layer], width: int, height: int,
+    channels: dict[str, Selection] | None = None, paths: dict[str, Path] | None = None,
+    profile: Array[u8, 1] | None = None, guides: Guides | None = None,
+    attached_too: list[tuple[str, Array[u8, 1]]] = [], dpi: tuple[f64, f64] | None = None,
+    kept: Array[u8, 1] = Array.zeros(0, u8), attaches: bool = True,
+) -> Raises[None, OSError | ValueError]:
+    """Makes the file at `path` an XCF file with `layers`, the lowest first, in a picture `width` by
+    `height`, the saved `channels` and the `paths` by their names, and the `guides`. The layers are
+    those of a stack, where a group holds its own, or the list of an `Editor`, where they lie below
+    it, with what they have outside of the picture. The file has colours if a layer
     has, and the depth of the deepest layer, to which a mask and a channel are rounded. The colour
     `profile` is kept as it is, as the attached data `icc-profile`, and so is what `attached_too`
     holds under other names. `dpi` says how many pixels are an inch in print, across and down.
@@ -91,18 +101,36 @@ def written(
 
     `ValueError` as for `layered`, for a layer with an adjustment, a knockout or effects that GIMP's
     Drop Shadow does not draw, when a channel is not as large as the picture, when a place of a path
-    is not finite or past 1e9 pixels, for a guide outside of the picture, or when a side is longer
-    than XCF files are read."""
+    is not finite or past 1e9 pixels, for a guide outside of the picture, for a layer that reaches
+    too far past it, or when a side is longer than XCF files are read. `OSError` when the file
+    cannot be written. An old file at `path` is then as it was, but for a small one, or one that
+    cannot be replaced in one step, when the disk is full."""
     if width < 1 or height < 1:
         raise ValueError("a picture is at least 1 by 1")
     check(layers, width, height)
-    if have_effects(layers):
-        return written(
-            without_effects(layers), width, height, channels, paths, profile, guides, attached_too,
-            dpi, kept, attaches,
+    out = new_out(path, attaches)
+    try:
+        _write_file(
+            out, layers, width, height, channels, paths, profile, guides, attached_too, dpi, kept
         )
+        finish(out)
+    except ValueError as error:
+        discard(out)
+        raise ValueError(error.message.copy())
+    except OSError as error:
+        discard(out)
+        raise OSError(error.kind, error.errno, error.strerror.copy(), error.filename.copy())
+
+
+def _write_file(
+    out: InOut[Out], layers: list[Layer], width: int, height: int,
+    channels: dict[str, Selection] | None, paths: dict[str, Path] | None,
+    profile: Array[u8, 1] | None, guides: Guides | None,
+    attached_too: list[tuple[str, Array[u8, 1]]], dpi: tuple[f64, f64] | None,
+    kept: Array[u8, 1],
+) -> Raises[None, OSError | ValueError]:
+    """Writes all of the file that `save_xcf` makes."""
     count = _check_channels(channels, width, height)
-    out = Out(Array.zeros(65536, u8), 0, 8, 1, False, attaches)
     _find_kind(layers, out)
     start = ("gimp xcf v022" if out.has_filters else "gimp xcf v013").encode()
     put_bytes(out, start, len(start))
@@ -151,7 +179,7 @@ def written(
     # those of the paths follow in the same way.
     more = len(paths) if paths is not None else 0
     put(out, 0, 8 * (_count(layers) + count + (3 + more if out.has_filters else 2)))
-    at = _write_all(out, layers, [], at, width, height) + 8
+    at = _write_all(out, layers, 0, len(layers), [], at, width, height) + 8
     if channels is not None:
         for name in channels:
             point_here(out, at)
@@ -164,7 +192,6 @@ def written(
             at += 8
             part = path_part(name, paths[name])
             put_bytes(out, part, len(part))
-    return out.data[0:out.length].copy()
 
 
 def _check_channels(
@@ -184,7 +211,7 @@ def _check_channels(
 
 def _write_channel(
     out: InOut[Out], name: str, channel: Selection
-) -> Raises[None, ValueError]:
+) -> Raises[None, OSError | ValueError]:
     """Writes a saved channel. It is hidden, as GIMP saves one, because it tints the picture where
     it shows, half black as a new one is."""
     put(out, channel.size[0], 4)
@@ -227,6 +254,7 @@ def _find_kind(layers: list[Layer], out: InOut[Out]) -> Raises[None, ValueError]
                 "or merge the layers first"
             )
         if layer.is_group:
+            check_effects(layer)
             _find_kind(layer.layers, out)
             continue
         if layer.adjustment is not None:
@@ -234,43 +262,98 @@ def _find_kind(layers: list[Layer], out: InOut[Out]) -> Raises[None, ValueError]
                 f"an XCF file has no room for the adjustment \"{layer.name}\": merge it down, or "
                 "save a .psd file"
             )
-        out.has_filters = out.has_filters or can_keep(layer)
+        check_effects(layer)
+        out.has_filters = out.has_filters or can_keep(layer) or len(layer.effects) > 0
         mode = solid_mode(layer.image)
         out.depth = max(out.depth, 32 if mode.endswith(";F") else 16 if ";" in mode else 8)
-        if mode.startswith("RGB"):
+        if mode.startswith("RGB") or not is_grey(layer):
             out.colors = 3
 
 
 def _write_all(
-    out: InOut[Out], layers: list[Layer], path: list[int], start: int, width: int, height: int
-) -> Raises[int, ValueError]:
-    """Writes `layers` of the group at `path`, and those in them, the topmost first. Their places go
-    from `start` on. Gives where the next one goes."""
+    out: InOut[Out], layers: list[Layer], first: int, stop: int, path: list[int], start: int,
+    width: int, height: int,
+) -> Raises[int, OSError | ValueError]:
+    """Writes those of `layers` from `first` up to `stop`, which lie in the group at `path`, and
+    those in them, the topmost first. Their places go from `start` on. Gives where the next one
+    goes."""
     at = start
-    for i in range(len(layers)):
+    i = stop - 1
+    place = 0
+    while i >= first:
         point_here(out, at)
         at += 8
         here = path.copy()
-        here.append(i)
-        if can_keep(layers[len(layers) - 1 - i]):
-            before = _unfiltered(layers[len(layers) - 1 - i])
-            if says(before) and not shows_alike(layers[len(layers) - 1 - i], before):
-                before.text = None  # the picture goes before the words
-            _write(out, cornered(before) if says(before) else before, here, width, height)
-        elif says(layers[len(layers) - 1 - i]):
-            _write(out, cornered(layers[len(layers) - 1 - i]), here, width, height)
+        here.append(place)
+        _write_whole(out, layers[i], here, _extent(layers, i), width, height)
+        lowest = _lowest_in(layers, i)
+        if lowest < i:
+            at = _write_all(out, layers, lowest, i, here, at, width, height)
         else:
-            _write(out, layers[len(layers) - 1 - i], here, width, height)
-        at = _write_all(out, layers[len(layers) - 1 - i].layers, here, at, width, height)
+            inside = len(layers[i].layers)
+            at = _write_all(out, layers[i].layers, 0, inside, here, at, width, height)
+        place += 1
+        i = lowest - 1
     return at
 
 
+def _lowest_in(layers: list[Layer], group: int) -> int:
+    """Which of `layers`, the list of an `Editor`, is the lowest one in the one numbered `group`, or
+    that one itself when it is no group, is empty, or holds its layers as a stack has them."""
+    lowest = group
+    if layers[group].is_group and len(layers[group].layers) == 0:
+        while lowest > 0 and layers[lowest - 1].depth > layers[group].depth:
+            lowest -= 1
+    return lowest
+
+
+def _write_whole(
+    out: InOut[Out], layer: Layer, path: list[int], extent: Extent, width: int, height: int
+) -> Raises[None, OSError | ValueError]:
+    """Writes `layer`, which covers `extent`, with all that lies outside of the picture, and with
+    filters in the place of its effects."""
+    if reaches_out(layer):
+        _write_plain(out, laid_out(layer), path, extent, width, height)
+    else:
+        _write_plain(out, layer, path, extent, width, height)
+
+
+def _write_plain(
+    out: InOut[Out], layer: Layer, path: list[int], extent: Extent, width: int, height: int
+) -> Raises[None, OSError | ValueError]:
+    """`_write_whole` for a layer whose image is all of it."""
+    if len(layer.effects) > 0:
+        _write_kept(out, without_effects(layer), path, extent, width, height)
+    else:
+        _write_kept(out, layer, path, extent, width, height)
+
+
+def _write_kept(
+    out: InOut[Out], layer: Layer, path: list[int], extent: Extent, width: int, height: int
+) -> Raises[None, OSError | ValueError]:
+    """`_write_plain` for a layer without effects: one with filters goes as it is before them, and a
+    text cut to its letters."""
+    if can_keep(layer):
+        before = _unfiltered(layer)
+        if says(before) and not shows_alike(layer, before):
+            before.text = None  # the picture goes before the words
+        if says(before):
+            cut = cornered(before)
+            _write(out, cut, path, _covered(cut), width, height)
+        else:
+            _write(out, before, path, _covered(before), width, height)
+    elif says(layer):
+        cut = cornered(layer)
+        _write(out, cut, path, _covered(cut), width, height)
+    else:
+        _write(out, layer, path, extent, width, height)
+
+
 def _write(
-    out: InOut[Out], layer: Layer, path: list[int], width: int, height: int
-) -> Raises[None, ValueError]:
+    out: InOut[Out], layer: Layer, path: list[int], extent: Extent, width: int, height: int
+) -> Raises[None, OSError | ValueError]:
     """Writes one layer with its pixels and its mask. A group's pixels are left clear, because GIMP
     works them out from its layers."""
-    extent = _extent(layer)
     wide, high = extent.right - extent.left, extent.low - extent.top
     if layer.is_group and wide == 0:
         wide, high = 1, 1
@@ -292,8 +375,7 @@ def _write(
     point_here(out, pointers)
     channels = out.colors + (1 if has_alpha else 0)
     if layer.is_group:
-        clear: Array[u8, 1] = Array.zeros(high * wide * channels * (out.depth // 8), u8)
-        _put_pixels(out, clear, wide, high, channels)
+        _put_pixels(out, None, wide, high, channels)
     else:
         _put_image(out, layer.image, channels)
     if has_mask:
@@ -342,26 +424,43 @@ def _unfiltered(layer: Layer) -> Raises[Layer, ValueError]:
     return made
 
 
-def _extent(layer: Layer) -> Extent:
-    """The part that `layer` covers: its picture, or all that a group's layers cover, hidden ones
-    too, as GIMP has it."""
+def _covered(layer: Layer) -> Extent:
+    """The part that the pixels of `layer`, which is no group, go into the file for."""
     if can_keep(layer):
         left, top = layer.at[0] + layer.filtered[0].at[0], layer.at[1] + layer.filtered[0].at[1]
         before = layer.filtered[0].before.size
         return Extent(left, top, left + before[0], top + before[1])
-    if not layer.is_group:
-        right, low = layer.at[0] + layer.image.width, layer.at[1] + layer.image.height
-        return Extent(layer.at[0], layer.at[1], right, low)
+    right, low = layer.at[0] + layer.image.width, layer.at[1] + layer.image.height
+    return Extent(layer.at[0], layer.at[1], right, low)
+
+
+def _extent(layers: list[Layer], i: int) -> Extent:
+    """The part that the one numbered `i` of `layers` covers: its picture, or all that a group's
+    layers cover, hidden ones too, as GIMP has it."""
+    if reaches_out(layers[i]) and not can_keep(layers[i]):
+        box = room_of(layers[i])
+        return Extent(box[0], box[1], box[2], box[3])
+    if not layers[i].is_group:
+        return _covered(layers[i])
+    lowest = _lowest_in(layers, i)
+    if lowest < i:
+        return _around(layers, lowest, i)
+    return _around(layers[i].layers, 0, len(layers[i].layers))
+
+
+def _around(layers: list[Layer], first: int, stop: int) -> Extent:
+    """The part that those of `layers` from `first` up to `stop` cover together."""
     whole = Extent(0, 0, 0, 0)
-    for i in range(len(layer.layers)):
-        one = _extent(layer.layers[i])
-        if i == 0:
-            whole = one
-            continue
+    i = stop - 1
+    while i >= first:
+        one = _extent(layers, i)
+        if i == stop - 1:
+            whole = one.copy()
         whole.left = min(whole.left, one.left)
         whole.top = min(whole.top, one.top)
         whole.right = max(whole.right, one.right)
         whole.low = max(whole.low, one.low)
+        i = _lowest_in(layers, i) - 1
     return whole
 
 
@@ -472,24 +571,18 @@ def _mask(layer: Layer, extent: Extent, width: int, height: int) -> Image:
     return Image.fromarray(cut)
 
 
-def _put_image(out: InOut[Out], image: Image, channels: int) -> Raises[None, ValueError]:
+def _put_image(
+    out: InOut[Out], image: Image, channels: int
+) -> Raises[None, OSError | ValueError]:
     """Writes the samples of `image`, in the depth of the file and with this many channels."""
-    given = image.convert(mode_name(out.depth, channels))
-    if out.depth == 8:
-        _put_pixels(out, given.to_array(u8).tobytes(), image.width, image.height, channels)
-    elif out.depth == 16:
-        _put_pixels(out, given.to_array(u16).tobytes(), image.width, image.height, channels)
-    else:
-        _put_pixels(out, given.to_array(f32).tobytes(), image.width, image.height, channels)
+    _put_pixels(out, image, image.width, image.height, channels)
 
 
 def _put_pixels(
-    out: InOut[Out], samples: Array[u8, 1], width: int, height: int, channels: int
-) -> None:
-    """Writes a hierarchy of one level with `samples`, row after row, the lowest byte of each first.
-    The file wants the highest byte of every pixel first, so the bytes are picked in that order."""
-    depth = out.depth // 8
-    pixel = channels * depth
+    out: InOut[Out], image: Image | None, width: int, height: int, channels: int
+) -> Raises[None, OSError | ValueError]:
+    """Writes a hierarchy of one level with the samples of `image`, or clear ones without it."""
+    pixel = channels * (out.depth // 8)
     across, down = (width + SIDE - 1) // SIDE, (height + SIDE - 1) // SIDE
     put(out, width, 4)
     put(out, height, 4)
@@ -502,6 +595,47 @@ def _put_pixels(
     put(out, height, 4)
     places = out.length
     put(out, 0, 8 * (across * down + 1))
+    rows = rows_at_once(width * pixel) * SIDE
+    top = 0
+    while top < height:
+        low = min(top + rows, height)
+        match image:
+            case Image() as whole:
+                samples = _samples(whole, (top, low), out.depth, channels)
+                _put_strip(out, samples, width, low - top, channels, places)
+            case None:
+                clear: Array[u8, 1] = Array.zeros((low - top) * width * pixel, u8)
+                _put_strip(out, clear, width, low - top, channels, places)
+        places += 8 * across * (rows // SIDE)
+        top = low
+        flush(out)
+
+
+def _samples(
+    image: Image, rows: tuple[int, int], depth: int, channels: int
+) -> Raises[Array[u8, 1], ValueError]:
+    """The bytes of `rows` of `image`, from one up to another, with this many `channels` and `depth`
+    bits for each, row after row, the lowest byte of each sample first."""
+    mode = mode_name(depth, channels)
+    if rows[0] > 0 or rows[1] < image.height:
+        part = image.crop((0, rows[0], image.width, rows[1]))
+        return _samples(part, (0, part.height), depth, channels)
+    given = image.convert(mode)
+    if depth == 8:
+        return given.to_array(u8).tobytes()
+    if depth == 16:
+        return given.to_array(u16).tobytes()
+    return given.to_array(f32).tobytes()
+
+
+def _put_strip(
+    out: InOut[Out], samples: Array[u8, 1], width: int, height: int, channels: int, places: int
+) -> None:
+    """Writes the tiles of `samples`, `height` rows of a layer, and their places from `places` on.
+    The file wants the highest byte of every pixel first, so the bytes are picked in that order."""
+    depth = out.depth // 8
+    pixel = channels * depth
+    across, down = (width + SIDE - 1) // SIDE, (height + SIDE - 1) // SIDE
     # No packed tile is longer than this: two bytes more for each run that ends 130 plain ones.
     room = SIDE * SIDE * pixel + SIDE * SIDE * pixel // 64 + 4 * pixel
     bands: Array[u8, 2] = Array.zeros((down, across * room), u8)
@@ -521,7 +655,8 @@ def _put_pixels(
             start = column * room
             size = lengths[band, column]
             reserve(out, size)
-            out.data[out.length:out.length + size] = bands[band, start:start + size]
+            to = out.length - out.done
+            out.data[to:to + size] = bands[band, start:start + size]
             out.length += size
 
 
