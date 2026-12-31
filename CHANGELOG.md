@@ -16,6 +16,9 @@ each may carry new features as well as fixes.
   of a picture takes about half the time (roadmap 3.10.27).
 
 ### Added
+- **Black, grey and white picked in the picture** in the example photo editor, for Levels and White
+  balance: a click on a grey card takes the colour of the lamp out of a photograph, and the settings
+  can be changed further (roadmap 4.8.201).
 - **Filters stay when the picture gets another size, and on a selected part**: `Editor.resize`,
   `transpose`, `rotate` and `transform_layer` take `keep_filters=True`, a `LayerFilter` has a
   [`mask`](docs/reference/image-editing.md#filters-that-stay), and `.xcf` files with such filters are
