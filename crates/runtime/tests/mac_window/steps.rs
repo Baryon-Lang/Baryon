@@ -12,9 +12,10 @@
 
 use crate::system::{self, Found, all, find};
 use runtime::{
-    WindowNumbers, WindowPicture, WindowTitle, baryon_rt_window_close, baryon_rt_window_next,
-    baryon_rt_window_open, baryon_rt_window_scale, baryon_rt_window_set_title,
-    baryon_rt_window_show,
+    WindowBytes, WindowCopied, WindowNumbers, WindowPicture, WindowTitle, baryon_rt_window_close,
+    baryon_rt_window_copy, baryon_rt_window_next, baryon_rt_window_open, baryon_rt_window_paste,
+    baryon_rt_window_scale, baryon_rt_window_set_title, baryon_rt_window_show,
+    baryon_rt_window_take,
 };
 use std::time::Instant;
 
@@ -50,8 +51,11 @@ mod kind {
 /// The code of the left arrow key, as `crates/runtime/src/window/keys.rs` counts them.
 const LEFT: f64 = 1_114_119.0;
 
-/// An event: its kind, and x, y, across, down, detail and modifiers.
-type Told = (i64, [f64; 6]);
+/// The numbers of an event: x, y, across, down, detail, modifiers, time, and pen, pressure and lean.
+type Values = [f64; 10];
+
+/// An event: its kind and its numbers.
+type Told = (i64, Values);
 
 /// What was wrong so far.
 struct Report(Vec<String>);
@@ -107,13 +111,13 @@ fn events(window: i64, seconds: f64) -> Vec<Told> {
     let begun = Instant::now();
     let mut told = Vec::new();
     while begun.elapsed().as_secs() < 5 {
-        let mut values = [0.0; 6];
+        let mut values: Values = [0.0; 10];
         let mut numbers = WindowNumbers {
             data: values.as_mut_ptr(),
-            length: 6,
+            length: 10,
             stride: 1,
         };
-        // SAFETY: the header describes six numbers that may be written.
+        // SAFETY: the header describes ten numbers that may be written.
         let kind = unsafe { baryon_rt_window_next(window, seconds, &raw mut numbers) };
         if kind == 0 {
             break;
@@ -124,13 +128,13 @@ fn events(window: i64, seconds: f64) -> Vec<Told> {
 }
 
 /// Whether `told` has an event of `kind` that `fits`.
-fn has(told: &[Told], kind: i64, fits: impl Fn(&[f64; 6]) -> bool) -> bool {
+fn has(told: &[Told], kind: i64, fits: impl Fn(&Values) -> bool) -> bool {
     told.iter()
         .any(|(found, values)| *found == kind && fits(values))
 }
 
 /// Whether `values` are at (`x`, `y`), within a pixel.
-fn at(values: &[f64; 6], x: f64, y: f64) -> bool {
+fn at(values: &Values, x: f64, y: f64) -> bool {
     (values[0] - x).abs() <= 1.0 && (values[1] - y).abs() <= 1.0
 }
 
@@ -157,6 +161,7 @@ pub(crate) fn run() {
         input(&mut report, window, found, scale);
         real_input(&mut report, window, found, scale);
         second_window(&mut report, window, scale);
+        clipboard(&mut report, window);
         size_and_close(&mut report, window, found, scale);
     } else {
         report.step("find the window by its title", false, "no such window");
@@ -228,7 +233,7 @@ fn input(report: &mut Report, window: i64, found: Found, scale: f64) {
         found.mouse(down, x, y, height);
         found.mouse(up, x, y, height);
         let told = events(window, 0.3);
-        let fits = |values: &[f64; 6]| at(values, 50.0, 60.0) && values[4] == button;
+        let fits = |values: &Values| at(values, 50.0, 60.0) && values[4] == button;
         let right = has(&told, kind::PRESS, fits) && has(&told, kind::RELEASE, fits);
         report.step(&format!("{name} button"), right, &format!("{told:?}"));
     }
@@ -244,7 +249,7 @@ fn input(report: &mut Report, window: i64, found: Found, scale: f64) {
     ] {
         found.key(key, flags, text, plain);
         let told = events(window, 0.3);
-        let fits = |values: &[f64; 6]| values[4] == code;
+        let fits = |values: &Values| values[4] == code;
         let text = text
             .chars()
             .next()
@@ -273,7 +278,7 @@ fn real_input(report: &mut Report, window: i64, found: Found, scale: f64) {
         system::real_mouse(down, place, number);
         system::real_mouse(up, place, number);
         let told = events(window, 0.5);
-        let fits = |values: &[f64; 6]| at(values, 70.0, 80.0) && values[4] == button;
+        let fits = |values: &Values| at(values, 70.0, 80.0) && values[4] == button;
         let right = has(&told, kind::PRESS, fits) && has(&told, kind::RELEASE, fits);
         let found = format!("{place:?} {told:?}");
         report.step(&format!("real {name} click"), right, &found);
@@ -308,11 +313,48 @@ fn second_window(report: &mut Report, first: i64, scale: f64) {
     found.mouse(1, 10.0 / scale, 20.0 / scale, 100.0 / scale);
     found.mouse(2, 10.0 / scale, 20.0 / scale, 100.0 / scale);
     let (of_first, of_second) = (events(first, 0.3), events(second, 0.3));
-    let fits = |values: &[f64; 6]| at(values, 10.0, 20.0);
+    let fits = |values: &Values| at(values, 10.0, 20.0);
     let right = !has(&of_first, kind::PRESS, |_| true) && has(&of_second, kind::PRESS, fits);
     let told = format!("{of_first:?} and {of_second:?}");
     report.step("two windows", right, &told);
     baryon_rt_window_close(second);
+}
+
+/// What the clipboard holds as `kind`, 0 for text and 1 for a PNG file, or the number that says
+/// why there is none.
+fn pasted(window: i64, kind: i64) -> Result<Vec<u8>, i64> {
+    let length = baryon_rt_window_paste(window, kind);
+    let mut bytes = vec![0; usize::try_from(length).map_err(|_| length)?];
+    let mut header = WindowBytes {
+        data: bytes.as_mut_ptr(),
+        length,
+        stride: 1,
+    };
+    // SAFETY: the header describes the bytes above, and nothing else uses them.
+    unsafe { baryon_rt_window_take(window, &raw mut header) };
+    Ok(bytes)
+}
+
+/// The clipboard: a text, then a picture in its place, come back whole.
+fn clipboard(report: &mut Report, window: i64) {
+    let picture: Vec<u8> = (0..=250).cycle().take(3_000_001).collect();
+    for (name, kind, bytes) in [
+        ("text", 0, "Größe 😀".as_bytes()),
+        ("picture", 1, &picture[..]),
+    ] {
+        let header = WindowCopied {
+            data: bytes.as_ptr(),
+            length: i64::try_from(bytes.len()).unwrap_or(0),
+            stride: 1,
+        };
+        // SAFETY: the header describes the bytes above, which the call only reads.
+        let copied = unsafe { baryon_rt_window_copy(window, kind, &raw const header) };
+        let (found, other) = (pasted(window, kind), pasted(window, 1 - kind));
+        let right = copied == 1 && found.as_deref() == Ok(bytes) && other == Err(-1);
+        let found = found.map(|found| found.len());
+        let told = format!("{copied} {found:?} {other:?}");
+        report.step(&format!("clipboard, a {name}"), right, &told);
+    }
 }
 
 /// A new size and the close button.

@@ -1,0 +1,158 @@
+"""The cells of an ECSV file, or of a plain CSV file read as a `Table`, found on every core (roadmap
+4.2.6.29, decision 0100). `<std>/astrobaryon_table_ecsv.byn` calls it; a program cannot import this
+file.
+
+The file is cut into parts as `<std>/frame_csv_parts.byn` cuts one for `DataFrame.read_csv`, and for
+the same reason the cuts are safe: where a part's first row starts is a guess, and it is right when
+the rows read from a start that is right end exactly there. The bounds of the cells have the form
+that page describes.
+
+The rows are split as `ecsv_row` of `<std>/astrobaryon_table_ecsv_file.byn` splits them, but the
+bytes are only read. So a file with a field whose quotes cannot be left out by moving its two ends,
+one with a doubled quote or with text after its closing quote, is left to `ecsv_row`, and so is a
+file with an error to report, which that then finds in its place.
+"""
+
+from astrobaryon_table_ecsv_file import EcsvFile, after_blanks, next_row
+from frame_csv_parts import csv_scan
+
+# The bytes that shape a row.
+_TAB: Final = 9
+_LINE: Final = 10
+_RETURN: Final = 13
+_SPACE: Final = 32
+_QUOTE: Final = 34
+
+
+def _start(data: Array[u8, 1], cut: int, inside: bool, plain: bool) -> int:
+    """Where the first row after byte `cut` starts, taking the cut to be in a quoted field when
+    `inside`: after the first line end that is in none, and after the lines to skip there."""
+    quoted = inside
+    for at in range(cut, len(data)):
+        byte = int(data[at])
+        if byte == _QUOTE:
+            quoted = not quoted
+        elif not quoted and (byte == _LINE or byte == _RETURN):
+            return next_row(data, at + 1, plain)
+    return len(data)
+
+
+def _row(
+    data: Array[u8, 1], start: int, split: int, fields: InOut[Array[i64, 1]]
+) -> tuple[int, int]:
+    """Where the line after the row that starts at byte `start` starts, and how many fields the row
+    has. The bounds of its fields, without their quotes, go to `fields`, as far as it has room.
+    Gives -1 for a row that only `ecsv_row` can read."""
+    count = len(data)
+    last = max(split, _RETURN)
+    at = start
+    seen = 0
+    while True:
+        at = after_blanks(data, at)
+        if split == _SPACE and (at >= count or int(data[at]) == _LINE or int(data[at]) == _RETURN):
+            break
+        begin = at
+        end = -1
+        if at < count and int(data[at]) == _QUOTE:
+            begin += 1
+            at += 1
+            while at < count and int(data[at]) != _QUOTE:
+                at += 1
+            if at >= count:
+                return -1, seen
+            end = at
+            at += 1
+        # Digits and letters are above every byte that ends a field, so most bytes take one look.
+        stop = count
+        for spot in range(at, count):
+            byte = int(data[spot])
+            if byte <= last and (byte == split or byte == _LINE or byte == _RETURN):
+                stop = spot
+                break
+        if end < 0:
+            end = stop
+            while end > begin and (int(data[end - 1]) == _SPACE or int(data[end - 1]) == _TAB):
+                end -= 1
+        elif after_blanks(data, at) < stop:
+            return -1, seen
+        at = stop
+        if 2 * seen + 1 < len(fields):
+            fields[2 * seen] = begin
+            fields[2 * seen + 1] = end
+        seen += 1
+        if at >= count or int(data[at]) != split:
+            break
+        at += 1
+    if at + 1 < count and int(data[at]) == _RETURN and int(data[at + 1]) == _LINE:
+        at += 1
+    return at + 1, seen
+
+
+def _part(
+    file: EcsvFile, first: int, stop: int, room: int, positions: list[int],
+    bounds: InOut[Array[i64, 1]],
+) -> bool:
+    """Finds the cells of the fields `positions` in the rows from byte `first` up to byte `stop`,
+    where the next part starts, and writes how many rows there are and the bounds of their cells to
+    `bounds`, which has room for `room` rows. False when `ecsv_row` must read the file instead."""
+    width = len(file.columns.names)
+    fields: Array[i64, 1] = Array.fill((2 * width,), 0)
+    at = first
+    row = 0
+    while at < stop:
+        if row >= room:
+            return False
+        at, seen = _row(file.data, at, file.split, fields)
+        if at < 0 or seen != width:
+            return False
+        for column in range(len(positions)):
+            place = 2 + 2 * (column * room + row)
+            bounds[place] = fields[2 * positions[column]]
+            bounds[place + 1] = fields[2 * positions[column] + 1]
+        row += 1
+        at = next_row(file.data, at, file.plain)
+    bounds[1] = row
+    return at == stop
+
+
+def ecsv_parts(file: EcsvFile, positions: list[int]) -> Array[i64, 2] | None:
+    """The bounds of the cells of the fields `positions` in every row of `file` that is not read
+    yet, in the form of `<std>/frame_csv_parts.byn`. `None` when `ecsv_row` must read the rows one
+    after another instead. A small file is one part, read on the calling thread."""
+    if len(positions) == 0:
+        return None
+    scan = csv_scan(file.data)
+    parts = len(scan.ends)
+    count = len(file.data)
+    first = next_row(file.data, file.at, file.plain)
+    most = 0
+    total = 0
+    before = 0
+    starts: list[int] = []
+    for part in range(parts):
+        most = max(most, scan.ends[part])
+        total += scan.ends[part]
+        start = first
+        if part > 0:
+            guess = _start(file.data, count * part // parts, before % 2 == 1, file.plain)
+            start = max(starts[part - 1], guess)
+        starts.append(start)
+        before += scan.quotes[part]
+    starts.append(count)
+    # A part's rows are at most its line ends and one more. A file whose lines are crowded into
+    # a few parts would take much more memory than its cells need.
+    room = most + 1
+    if room * parts > 4 * (total + parts):
+        return None
+    bounds: Array[i64, 2] = Array.zeros((parts, 2 + 2 * len(positions) * room), dtype=i64)
+    failed = 0
+    for part in prange(parts):
+        fits = _part(file, starts[part], starts[part + 1], room, positions, bounds[part])
+        failed += int(not fits)
+    if failed > 0:
+        return None
+    rows = 0
+    for part in range(parts):
+        bounds[part, 0] = rows
+        rows += bounds[part, 1]
+    return bounds

@@ -13,8 +13,8 @@ import math
 
 from optimize_trf_bounds import cl_scaling_vector, find_active_constraints, make_strictly_feasible
 from optimize_trf_factor import step_factor
-from optimize_trf_subproblem import check_termination, evaluate_quadratic, loss_cost, mat_t_vec
-from optimize_trf_subproblem import norm2, norm_inf, scale_for_robust_loss, select_step
+from optimize_trf_subproblem import MANY_ROWS, check_termination, evaluate_quadratic, loss_cost
+from optimize_trf_subproblem import mat_t_vec, norm2, norm_inf, scale_for_robust_loss, select_step
 from optimize_trf_subproblem import solve_lsq_trust_region, update_tr_radius
 
 
@@ -209,12 +209,24 @@ def trf_round(state: InOut[TrfState]) -> Raises[TrfRound | None, ValueError]:
         for i in range(n):
             d[i] = state.scale[i]
             g_h[i] = d[i] * state.g[i]
-    j_h = Array.zeros((m, n))
-    for i in range(m):
-        for j in range(n):
-            j_h[i, j] = state.jac[i, j] * d[j]
+    j_h = _scaled(state.jac, d)
     uf, s, vt = step_factor(j_h, diagonal, state.f)
     return TrfRound(d, diag_h, g_h, j_h, uf, s, vt, m + len(diagonal), theta, False)
+
+
+def _scaled(jac: Array[f64, 2], d: Array[f64, 1]) -> Array[f64, 2]:
+    """`jac` with each column times its parameter's scale in `d`."""
+    m, n = jac.shape
+    out = Array.zeros((m, n))
+    if m < MANY_ROWS:
+        for i in range(m):
+            for j in range(n):
+                out[i, j] = jac[i, j] * d[j]
+        return out
+    for i in prange(m):
+        for j in range(n):
+            out[i, j] = jac[i, j] * d[j]
+    return out
 
 
 def trf_trial(state: InOut[TrfState], round: TrfRound) -> Raises[TrfTrial | None, ValueError]:

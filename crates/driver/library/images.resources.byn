@@ -1,5 +1,6 @@
 """Palettes, gradients, patterns and brushes from files, in the formats that GIMP publishes on
-its developer site, https://developer.gimp.org/core/standards/ (roadmap 4.8.16.5 and 4.8.16.6).
+its developer site, https://developer.gimp.org/core/standards/ (roadmap 4.8.16.5 and 4.8.16.6), and
+tables of colours in `.cube` files (roadmap 4.8.168).
 
 ```python
 from images import Image
@@ -24,6 +25,8 @@ from os import ErrorKind
 
 from images import Image
 from images.brushes import Dynamic, Input, Setting, Stamp
+from images_adjustments import Adjustment
+from images_cube import cube_table
 from images_named import color_of
 
 # The parts of a piece whose alpha changes. `Gradient` mixes colours with alpha multiplied in, and
@@ -84,6 +87,26 @@ def load_palette(path: str) -> Raises[list[tuple[str, str]], OSError]:
         shown = _hex(channels[0]) + _hex(channels[1]) + _hex(channels[2])
         colors.append(("#" + shown, " ".join(words[used:]).strip()))
     return colors
+
+
+def load_color_lookup(path: str) -> Raises[Adjustment, OSError | ValueError]:
+    """The table of colours, or LUT, in the CUBE file at `path`, as an adjustment for `Layer.adjust`
+    and `Editor.add_adjustment`. A table with 65 colours along each side takes an eighth of a
+    second.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        photo = Image.open("moon.png")
+        layers = [Layer(photo), Layer.adjust(load_color_lookup("Teal and orange.cube"))]
+        merge_layers(layers, photo.size).save("graded.png")
+    ```
+
+    # Errors
+
+    `OSError` when the file cannot be read, is no such file or is damaged, and `ValueError` when it
+    has curves in place of a table, or one for colours beyond 0 to 1.
+    """
+    return Adjustment.color_lookup(cube_table(path))
 
 
 def load_gradient(

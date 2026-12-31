@@ -1,0 +1,41 @@
+"""Photutils' estimates of the background of an image of 300 by 1,000 pixels, with and without
+gaps: `estimates.py` prints the same with Photutils itself."""
+
+from math import nan
+
+from photutils.background import (
+    BiweightLocationBackground, BiweightScaleBackgroundRMS, MADStdBackgroundRMS, MeanBackground,
+    MedianBackground, MMMBackground, ModeEstimatorBackground, SExtractorBackground,
+    StdBackgroundRMS,
+)
+
+
+def show(image: Array[f64, 2]) -> Raises[None, ValueError]:
+    """Prints each estimate of the background of `image` and of its noise."""
+    print(MeanBackground()(image))
+    print(MedianBackground()(image))
+    print(ModeEstimatorBackground()(image))
+    print(MMMBackground()(image))
+    print(SExtractorBackground()(image))
+    print(BiweightLocationBackground()(image))
+    print(StdBackgroundRMS()(image))
+    print(MADStdBackgroundRMS()(image))
+    print(BiweightScaleBackgroundRMS()(image))
+
+
+def main() -> Raises[None, ValueError]:
+    image: Array[f64, 2] = Array.zeros((300, 1000))
+    for i in range(300):
+        for j in range(1000):
+            place = i * 1000 + j
+            image[i, j] = 50.0 + f64(place * 7919 % 10007) / 999.0
+            image[i, j] += f64(place * 104729 % 1299709) / 1e6
+            if place % 211 == 0:
+                image[i, j] += 400.0
+    show(image)
+    print(StdBackgroundRMS(sigma_clip=None)(image))
+    for i in range(300):
+        for j in range(1000):
+            if (i * 1000 + j) % 1009 == 5:
+                image[i, j] = nan
+    show(image)

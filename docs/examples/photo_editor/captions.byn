@@ -1,0 +1,95 @@
+"""What the photo editor lets a person write about a picture: its title, who made it, whose it is,
+the words to find it by and the place. JPEG, PNG, WebP and TIFF files carry it.
+"""
+
+import gui
+from images.captions import Caption
+from images.editing import Editor
+
+
+class Captioning(Struct):
+    """The texts as they stand in the window."""
+
+    title: str
+    description: str
+    alt_text: str
+    creators: str  # one after another, with a `;` between them, since a name may have a comma
+    copyright: str
+    keywords: str  # with a comma between them
+    sublocation: str
+    city: str
+    country: str
+
+    def of(caption: Caption) -> Captioning:
+        """What `caption` says, as a person types it."""
+        return Captioning(
+            caption.title.copy(), caption.description.copy(), caption.alt_text.copy(),
+            "; ".join(caption.creators), caption.copyright.copy(), ", ".join(caption.keywords),
+            caption.sublocation.copy(), caption.city.copy(), caption.country.copy(),
+        )
+
+    def _all(self) -> list[str]:
+        """The texts in one list, to compare."""
+        return [
+            self.title.copy(), self.description.copy(), self.alt_text.copy(), self.creators.copy(),
+            self.copyright.copy(), self.keywords.copy(), self.sublocation.copy(), self.city.copy(),
+            self.country.copy(),
+        ]
+
+    def put_into(self, caption: InOut[Caption]) -> bool:
+        """Writes the texts into `caption`, and leaves its other fields as they are. Gives whether
+        one of them changed. A list that a person did not touch stays as it was, though a word in it
+        holds a comma."""
+        before = Captioning.of(caption)
+        caption.title = self.title.strip()
+        caption.description = self.description.strip()
+        caption.alt_text = self.alt_text.strip()
+        if self.creators != before.creators:
+            caption.creators = _parts(self.creators, ";")
+        caption.copyright = self.copyright.strip()
+        if self.keywords != before.keywords:
+            caption.keywords = _parts(self.keywords, ",")
+        if self.country.strip() != before.country:
+            caption.country_code = ""  # it named the country before
+        caption.sublocation = self.sublocation.strip()
+        caption.city = self.city.strip()
+        caption.country = self.country.strip()
+        return Captioning.of(caption)._all() != before._all()
+
+    def ask(ui: InOut[gui.Ui], editor: InOut[Editor]) -> Raises[bool, OSError | ValueError]:
+        """Shows what is written about the picture of `editor` in place of it, and gives whether the
+        person changed it. It is no step of undo."""
+        asked = Captioning.of(editor.caption)
+        agrees = False
+        ui.skip_turn()
+        while ui.frame():
+            leaves = False
+            agrees = False
+            for event in ui.events:
+                if event.kind == gui.EventKind.KEY_PRESS:
+                    agrees = agrees or event.key == "enter"
+                    leaves = leaves or event.key == "escape"
+            ui.text("About the picture")
+            asked.title = ui.text_field("Title", asked.title)
+            asked.description = ui.text_field("What it shows", asked.description)
+            asked.alt_text = ui.text_field("For those who cannot see it", asked.alt_text)
+            asked.creators = ui.text_field("Made by, with ; between names", asked.creators)
+            asked.copyright = ui.text_field("Copyright", asked.copyright)
+            asked.keywords = ui.text_field("Keywords, with commas", asked.keywords)
+            ui.text("The place, which a file gets only when you say so as you save it")
+            asked.sublocation = ui.text_field("Street or park", asked.sublocation)
+            asked.city = ui.text_field("City", asked.city)
+            asked.country = ui.text_field("Country", asked.country)
+            ui.text("JPEG, PNG, WebP and TIFF files carry this, and those with layers do not.")
+            agrees = ui.button("Keep") or agrees
+            ui.beside()
+            leaves = ui.button("Cancel") or leaves
+            if agrees or leaves:
+                break
+        ui.skip_turn()
+        return agrees and asked.put_into(editor.caption)
+
+
+def _parts(text: str, mark: str) -> list[str]:
+    """The parts of `text` between each `mark`, without those that say nothing."""
+    return [part.strip() for part in text.split(mark) if part.strip() != ""]

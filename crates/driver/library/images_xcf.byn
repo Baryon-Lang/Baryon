@@ -5,7 +5,7 @@ import this file.
 `xcf_read` reads the file, and `images_layered` holds the stack and mixes it. What a file has and a
 stack has not is never dropped in silence. If the picture would look wrong without it, such as a
 layer effect or a blend mode that is not built, the file is refused with the layer's name. If it
-would not, such as a guide, `GimpPicture.left_out` names it. Only what GIMP's window alone
+would not, such as a sample point, `GimpPicture.left_out` names it. Only what GIMP's window alone
 uses is passed over: which layer is chosen, numbers of its own, the grid and the unit of lengths.
 
 The spaces that GIMP mixes each mode in were read off files that GIMP 3.2.2 wrote.
@@ -18,8 +18,10 @@ from images.paths import Path
 from images.selections import Selection
 from images_blend import Blend, Composite, usual_composite
 from images_colors import encoded
+from images_guides import Guides
+from images_layer_filters import Filtered, LayerFilter
 from images_layered import Layer
-from images_limit import MOST_PIXELS
+from xcf_guides import guides_of, has_outside
 from xcf_paths import own_name, paths_of
 from xcf_read import (
     APPLY_MASK,
@@ -58,6 +60,7 @@ class GimpPicture(Struct):
     layers: list[Layer]  # the lowest first
     channels: dict[str, Selection]  # the saved channels by name, the topmost first
     paths: dict[str, Path]  # the paths by name, the topmost first
+    guides: Guides  # those in the picture
     left_out: list[str]  # what the file also holds and the layers do not
     width: int
     height: int
@@ -65,9 +68,12 @@ class GimpPicture(Struct):
 
 
 def gimp_picture(
-    data: Owned[Array[u8, 1]], most_pixels: int = MOST_PIXELS
+    data: Owned[Array[u8, 1]], most_pixels: int,
+    filters_in: Callable[[Xcf, XcfLayer], Raises[list[LayerFilter], OSError]],
 ) -> Raises[GimpPicture, OSError]:
-    """The picture in `data`, all bytes of an XCF file, as `layered` takes it.
+    """The picture in `data`, all bytes of an XCF file, as `layered` takes it. `filters_in` reads
+    the filters of a layer that has some, or refuses them as `no_filters` does. Its `image` is still
+    what it is without them.
 
     # Errors
 
@@ -88,7 +94,7 @@ def gimp_picture(
             inside = waiting.pop()
         while len(waiting) < depth:
             waiting.append([])
-        waiting[depth - 1].append(_layer(file, file.layers[i], inside))
+        waiting[depth - 1].append(_layer(file, file.layers[i], inside, filters_in))
     depth = 8 if file.precision == 150 else 32
     if file.precision == 250:
         depth = 16
@@ -100,8 +106,11 @@ def gimp_picture(
     for channel in file.channels:
         channels[own_name(taken, channel.name)] = _selection(_shares(file, channel.pixels))
     paths = paths_of(file)
+    guides = guides_of(file)
+    if has_outside(file, guides):
+        left_out.append("the guides outside of the picture")
     return GimpPicture(
-        waiting.pop(), channels, paths, left_out, file.width, file.height, mode
+        waiting.pop(), channels, paths, guides, left_out, file.width, file.height, mode
     )
 
 
@@ -124,12 +133,21 @@ def _check_order(layers: list[XcfLayer]) -> Raises[None, OSError]:
         is_group = layer.is_group
 
 
-def _layer(file: Xcf, given: XcfLayer, inside: Owned[list[Layer]]) -> Raises[Layer, OSError]:
+def no_filters(file: Xcf, given: XcfLayer) -> Raises[list[LayerFilter], OSError]:
+    """Refuses the filters of the layer `given`: its pixels are those before them, so the picture
+    would look wrong. A program that does not use them has no use for the code of every filter."""
+    raise bad_xcf(
+        f"layer \"{given.name}\" has filters, which `images.gimp_filters` reads"
+    )
+
+
+def _layer(
+    file: Xcf, given: XcfLayer, inside: Owned[list[Layer]],
+    filters_in: Callable[[Xcf, XcfLayer], Raises[list[LayerFilter], OSError]],
+) -> Raises[Layer, OSError]:
     """The layer `given`, or the group of the layers `inside`."""
     if last(given.properties, FLOATING) >= 0:
         raise bad_xcf("it has a floating selection: anchor it in GIMP and save again")
-    if given.effects > 0:
-        raise bad_xcf(f"layer \"{given.name}\" has effects, which are not read: merge them in GIMP")
     mode = Blend.NORMAL
     is_older = given.mode >= 0 and given.mode < FIRST_MODE
     if not (given.is_group and given.mode == PASSES):
@@ -143,8 +161,12 @@ def _layer(file: Xcf, given: XcfLayer, inside: Owned[list[Layer]]) -> Raises[Lay
         made = Layer(_image(file, given.pixels), mode, at=(given.left, given.top))
         if len(given.mask.data) > 0:
             made.mask = _selection(_shares(file, given.mask))
+    if len(given.effects) > 0:
+        filters = filters_in(file, given)
+        made.filtered = [Filtered(filters, made.image.copy(), (0, 0))]
     made.name = given.name.copy()
     made.is_older = is_older
+    made.in_numbers = _is_in_numbers(file, given)
     made.opacity = given.opacity
     made.visible = setting(file.data, given.properties, VISIBLE, 1) != 0
     # A negative number is what GIMP would choose itself, written down all the same.
@@ -168,11 +190,32 @@ def _mode(file: Xcf, given: XcfLayer) -> Raises[Blend, OSError]:
     space = abs(setting(file.data, given.properties, BLEND_SPACE, 0))
     space = PERCEPTUAL if space == 4 else space
     # Where the colours only cover each other or are compared, `usual` is 0: any space does.
+    if _is_in_numbers(file, given):
+        if space == PERCEPTUAL or (space == 0 and usual == PERCEPTUAL) or usual == 0:
+            return mode
     if space != 0 and usual != 0 and space != usual:
         raise bad_xcf(f"layer \"{given.name}\" is blended in another space than usual")
     if abs(setting(file.data, given.properties, COMPOSITE_SPACE, 0)) > LINEAR:
         raise bad_xcf(f"layer \"{given.name}\" is not composited in linear light")
     return mode
+
+
+def _is_in_numbers(file: Xcf, given: XcfLayer) -> Raises[bool, OSError]:
+    """Whether `given`, with a mode of today, is composited as sRGB numbers and not as light."""
+    space = abs(setting(file.data, given.properties, COMPOSITE_SPACE, 0))
+    return given.mode >= FIRST_MODE and (space == PERCEPTUAL or space == 4)
+
+
+def is_cut(mode: Blend) -> bool:
+    """Whether a layer of `mode` that mixes sRGB numbers looks a little different here than in GIMP
+    where it is partly clear: GIMP goes on past black and white, and has its own Soft Light."""
+    for one in [
+        Blend.SOFT_LIGHT, Blend.ADDITION, Blend.SUBTRACT, Blend.DIVIDE, Blend.DODGE, Blend.BURN,
+        Blend.LINEAR_BURN, Blend.LINEAR_LIGHT, Blend.GRAIN_EXTRACT, Blend.GRAIN_MERGE,
+    ]:
+        if one == mode:
+            return True
+    return False
 
 
 def _missing(mode: int) -> str:
@@ -407,7 +450,7 @@ def _left_out(file: Xcf) -> Raises[list[str], OSError]:
                     found.append(f"the attached data \"{name}\"")
         elif item.length > 0:
             for kind, what in [
-                (18, "the guides"), (39, "the sample points"),
+                (39, "the sample points"),
                 (40, "a saved set of layers, channels or paths"),
             ]:
                 if item.kind == kind and what not in found:
@@ -438,6 +481,10 @@ def _left_out_of(data: Array[u8, 1], layer: XcfLayer) -> Raises[list[str], OSErr
             found.append("the shape, which is kept as pixels,")
         if item.kind > 47:
             found.append(f"property {item.kind}")
+    if layer.mode >= FIRST_MODE and layer.mode < FIRST_MODE + len(modes()):
+        if abs(setting(data, layer.properties, COMPOSITE_SPACE, 0)) == PERCEPTUAL:
+            if is_cut(modes()[layer.mode - FIRST_MODE][0]):
+                found.append("the exact mixing, which is Photoshop's here,")
     if setting(data, layer.properties, APPLY_MASK, 1) == 0 and layer.has_mask:
         found.append("the mask, which is turned off,")
     return found

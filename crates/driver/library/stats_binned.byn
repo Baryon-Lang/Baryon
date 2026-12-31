@@ -147,7 +147,7 @@ def _ends(
 ) -> Array[f64, 1]:
     """The lowest value of each bin, or the highest, which a NaN counts as."""
     found = Array.fill(places, nan)
-    seen = Array.zeros(places) != 0.0
+    seen = Array.zeros(places, bool)
     for i in range(len(values)):
         value = values[i]
         k = numbers[i]

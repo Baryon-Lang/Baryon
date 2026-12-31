@@ -54,7 +54,7 @@ class Ellipse(Struct):
             if mask.shape[0] != image.shape[0] or mask.shape[1] != image.shape[1]:
                 raise ValueError("mask must have the same shape as the image")
         self.image = image.copy()
-        self.mask = Array.zeros((image.shape[0], image.shape[1])) != 0.0
+        self.mask = Array.zeros((image.shape[0], image.shape[1]), bool)
         self.masked = False
         if mask is not None:
             self.mask = mask.copy()

@@ -1,0 +1,21 @@
+"""Changes a card of files whose data end just before, at and after the pieces in which the cores
+add them up (roadmap 4.2.5.20): the sum must be the one that `fits.writeto` wrote."""
+
+import fits
+
+
+def main() -> Raises[None, OSError | KeyError | ValueError]:
+    """Prints the sizes whose sum changed, then `done`."""
+    for size in [1, 2879, 2880, 719999, 720000, 720001, 1440000, 2160003, 5000001]:
+        image: Array[u8, 2] = Array.zeros((1, size), u8)
+        for i in range(size):
+            image[0, i] = u8((i * i + i // 7) % 251 + 5)
+        fits.writeto("pieces.fits", image, overwrite=True, checksum=True)
+        before: str = fits.getheader("pieces.fits")["DATASUM"]
+        fits.setval("pieces.fits", "OBJECT", value="Vega")
+        after: str = fits.getheader("pieces.fits")["DATASUM"]
+        # `checksum=True` raises unless the sums hold.
+        again: Array[u8, 2] = fits.getdata("pieces.fits", checksum=True)
+        if before != after or again[0, size - 1] != image[0, size - 1]:
+            print(size, before, after)
+    print("done")

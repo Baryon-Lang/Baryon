@@ -1,0 +1,76 @@
+"""What `cage` of `images.retouch` makes of pictures whose numbers can be worked out by hand."""
+
+from math import inf, nan
+
+from images import Image
+from images.retouch import cage
+
+
+def refused(corners: list[tuple[f64, f64]], moved: list[tuple[f64, f64]], fill: str) -> str:
+    """What `cage` says about corners or a colour that make no sense."""
+    try:
+        cage(Image.new("RGB", (8, 8)), corners, moved, fill)
+    except ValueError as error:
+        return error.message.copy()
+    return "taken"
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    # Each pixel has its own number, in light, so that a colour tells where it came from.
+    places: Array[f32, 3] = Array.zeros((40, 60, 3), f32)
+    for row in range(40):
+        for column in range(60):
+            places[row, column, 0] = f32(0.01 * (float(column) + 0.5))
+            places[row, column, 1] = f32(0.01 * (float(row) + 0.5))
+    sheet = Image.fromarray(places)
+    box = [(10.0, 10.0), (30.0, 10.0), (30.0, 30.0), (10.0, 30.0)]
+
+    # Twice as wide: a place in the new box is half as far from its left.
+    wide = [(10.0, 10.0), (50.0, 10.0), (50.0, 30.0), (10.0, 30.0)]
+    made = cage(sheet, box, wide).to_array(f32)
+    farthest = 0.0
+    for row in range(12, 28):
+        for column in range(14, 46):
+            across = 0.01 * (10.0 + (float(column) + 0.5 - 10.0) / 2.0)
+            farthest = max(farthest, abs(float(made[row, column, 0]) - across))
+            down = 0.01 * (float(row) + 0.5)
+            farthest = max(farthest, abs(float(made[row, column, 1]) - down))
+    print("stretched", farthest < 1e-6)
+    print("outside", (made[:10, :, :] == places[:10, :, :]).all())
+
+    # Moved by whole pixels it is the same picture, and the old place stays or gets the colour.
+    aside = [(x + 25.0, y + 5.0) for x, y in box]
+    kept, filled = cage(sheet, box, aside).to_array(f32), cage(sheet, box, aside, "blue")
+    print("moved", abs(kept[16:34, 36:54, :] - places[11:29, 11:29, :]).max() < f32(1e-6))
+    print("old place", (kept[:, :35, :] == places[:, :35, :]).all())
+    print("filled", filled.to_array(f32)[20, 20, :], filled.to_array(f32)[20, 5, 2])
+
+    # A dent in the upper line, of five corners: in the middle of the old line and of the new.
+    five = [(10.0, 10.0), (20.0, 10.0), (30.0, 10.0), (30.0, 30.0), (10.0, 30.0)]
+    dent = [(10.0, 10.0), (20.0, 20.0), (30.0, 10.0), (30.0, 30.0), (10.0, 30.0)]
+    bent = cage(sheet, five, dent, "black").to_array(f32)
+    print("dent", bent[12, 20, :], f"{bent[21, 20, 1]:.3f}", f"{bent[29, 20, 1]:.3f}")
+    # Both sides alike: what comes from the left and from the right is as far from the middle.
+    print("even", abs(bent[25, 15, 0] + bent[25, 24, 0] - f32(0.4)) < f32(1e-6))
+
+    # Lines that stay, a cage that stays, one of no size, one outside, and lines that cross.
+    print("same", (cage(sheet, box, box, "red").to_array(f32) == places).all())
+    point = [(20.0, 20.0), (20.0, 20.0), (20.0, 20.0), (20.0, 20.0)]
+    print("to a point", (cage(sheet, box, point).to_array(f32) == places).all())
+    print("from a point", cage(sheet, point, box).to_array(f32)[15, 25, :])
+    far = [(x - 500.0, y) for x, y in box]
+    print("away", (cage(sheet, box, far).to_array(f32) == places).all())
+    print("from away", cage(sheet, far, box).to_array(f32)[20, 20, 0])
+    crossed = [(10.0, 10.0), (30.0, 30.0), (30.0, 10.0), (10.0, 30.0)]
+    print("crossed", abs(cage(sheet, box, crossed).to_array(f32)).max() < f32(1.0))
+
+    clear = cage(sheet.convert("RGBA"), box, aside, "#00000000")
+    print("clear", clear.getpixel((20, 20)), clear.mode)
+    for mode in ["L", "I;16", "RGB", "RGB;16", "L;F", "LA"]:
+        print(mode, cage(sheet.convert(mode), box, wide, "white").mode)
+
+    print(refused(box[:2], box[:2], "red"))
+    print(refused(box, box[:3], "red"))
+    print(refused([(nan, 0.0), (1.0, 0.0), (1.0, 1.0)], box[:3], "red"))
+    print(refused(box, [(inf, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)], "red"))
+    print(refused(box, aside, "no colour"))

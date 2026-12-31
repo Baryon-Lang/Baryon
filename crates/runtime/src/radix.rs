@@ -20,6 +20,10 @@ const PILES: usize = 1 << DIGIT_BITS;
 /// than the comparisons do.
 const FEWEST: usize = 4096;
 
+/// So many sorted pieces that a merge sort, which finds and joins them, takes longer than a sort that
+/// need not be stable: measured on a thousand to a hundred thousand integers and floats.
+pub(crate) const MANY_PIECES: usize = 8;
+
 /// A float with a key that orders as the floats do.
 pub(crate) trait Keyed: Copy + PartialOrd {
     /// The number of digits in a key.
@@ -29,6 +33,10 @@ pub(crate) trait Keyed: Copy + PartialOrd {
     /// `reverse`; the same for `-0.0` and `0.0`; and the largest of all for every NaN, whichever
     /// way the sort goes.
     fn key(self, reverse: bool) -> u64;
+
+    /// Whether no float with other bits compares as equal to this one, or not at all: true for all
+    /// but `-0.0`, which equals `0.0`, and the NaNs.
+    fn told_by_value(self) -> bool;
 }
 
 /// Implements [`Keyed`] for the float `$float`, whose bits are a `$bits`.
@@ -49,6 +57,10 @@ macro_rules! keyed {
                 let key = if bits & SIGN == 0 { bits | SIGN } else { !bits };
                 (if reverse { !key } else { key }).into()
             }
+
+            fn told_by_value(self) -> bool {
+                !self.is_nan() && (self != 0.0 || self.is_sign_positive())
+            }
         }
     };
 }
@@ -64,6 +76,28 @@ pub(crate) fn pays<T: Keyed>(values: &[T]) -> bool {
     }
     let falls = values.windows(2).filter(|pair| pair[1] < pair[0]).count();
     falls > values.len() / 8 && falls < values.len() / 8 * 7
+}
+
+/// The number of sorted pieces `values` consist of, up to [`MANY_PIECES`]: each rises, or falls
+/// without equal values, as far as it can. A sorted list has 1, one with a value added at its end 2,
+/// and so have two sorted lists joined.
+///
+/// Cost: one comparison for each value, but values in no order have many pieces after some twenty.
+pub(crate) fn pieces<T: PartialOrd>(values: &[T]) -> usize {
+    let mut rest = values;
+    let mut found = 0;
+    while found < MANY_PIECES && !rest.is_empty() {
+        let falls = rest.len() > 1 && rest[1] < rest[0];
+        let steps = rest.windows(2);
+        let more = if falls {
+            steps.take_while(|pair| pair[1] < pair[0]).count()
+        } else {
+            steps.take_while(|pair| pair[1] >= pair[0]).count()
+        };
+        rest = &rest[more + 1..];
+        found += 1;
+    }
+    found
 }
 
 /// Sorts `values` stably from the smallest, or from the largest when `reverse`, with every NaN

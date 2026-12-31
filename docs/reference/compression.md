@@ -72,9 +72,11 @@ A `level` outside -1 to 9, or a `wbits` outside the forms above, raises `OSError
 `INVALID_DATA` and Python's message, `Bad compression level`.
 
 **Cost.** One pass over `data`, with a search at each position that grows with the level: at
-most 4 earlier positions at level 1, 128 at level 6 and 4096 at level 9. Level 6 takes about 2.2
-times as long as C zlib; making it faster is a later roadmap step. Memory is the output plus
-256 KiB of tables.
+most 4 earlier positions at level 1, 128 at level 6 and 4096 at level 9. It takes about as long as
+C zlib: 4 MB of times and numbers as text compress in 16, 38 and 226 ms at levels 1, 6 and 9 on
+one core, where Python's `zlib.compress` (C zlib 1.3.2) takes 15, 32 and 213 ms, and noise of 16
+bits with its bytes shuffled in less time than C zlib. Memory is the output plus 192 KiB of
+tables, kept on the stack, and up to 64 KiB for a block's symbols.
 
 ### `zlib.decompress`
 
@@ -99,9 +101,11 @@ starts at that length when it is larger, and does not grow.
 
 **Cost.** One pass over `data` and one over the output, plus the copies of the output each
 time its buffer doubles, about as many bytes again in all; a gzip member alone in `data`
-needs none. Decompressing a 24.7 MB gzip member of 43.8 MB of numbers and text took 0.24 s,
-CRC-32 included, where Python's `zlib.decompress` (C zlib 1.3.2) took 0.18 s, built with
-`--release` on a Linux x86_64 server (roadmap 3.27.13; it took 0.42 s before).
+needs none. The checksum is worked out on every core, the rest on one. On four cores of a Linux
+x86_64 server, built with `--release`, a gzip member of 17.6 MB that holds 43.8 MB of numbers and
+text takes 0.16 s, and 0.19 s on one core; Python's `zlib.decompress` (C zlib) takes 0.17 s. The
+rows of a PNG file of photographs, 35 MB that hold 72 MB, take 0.27 s, and 0.32 on one core, where
+Python takes 0.38 (roadmap 3.27.17).
 
 ### Errors
 
@@ -130,8 +134,8 @@ data file it cannot read, so one `except OSError:` covers reading a file and dec
 value=1)` the Adler-32 that ends a zlib stream. Each gives a number from 0 to 2 ** 32 - 1, as
 Python's do, and each continues from `value`, the checksum of the bytes before `data`, so a
 checksum of data that arrives in pieces is `crc32(second, crc32(first))`. Each costs one pass
-over `data`; `crc32` takes 8 bytes a step, and took 0.036 s for 43.8 MB where Python's took
-0.021 s.
+over `data`, on every core from 512 KiB on: 17.6 MB take `crc32` 4 ms on four cores and 14 on
+one.
 
 ### `zlib.decompressobj`
 
@@ -212,10 +216,9 @@ the kind `INVALID_DATA` and Python's message:
 Python raises `gzip.BadGzipFile`, `EOFError` or `zlib.error` for these. Baryon raises
 `OSError` for all of them ([decision 0049](../decisions/0049-compression.md)).
 
-**Cost.** One pass over `data` and one over the output, plus a copy of the bytes after each
-member, as Python's makes, and one of the output to join the members. A file of thousands of
-small members, such as a BGZF file, copies its tail once per member and is better read with
-`gzip.open`.
+**Cost.** One pass over `data` and one over the output, plus two copies of the output to join the
+members. That holds for any number of members: a file of thousands of small ones, such as a BGZF
+file, is as quick to read as one large member of the same size.
 
 ### `gzip.open`
 

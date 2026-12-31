@@ -1,0 +1,191 @@
+"""Internal file of the image library (roadmap 4.8.175): the median blur of pictures of 32-bit
+floats. A program cannot import this file.
+
+Floats have too many values to count them, as `images_ranks` does for samples of 8 and 16 bits. So
+the picture is cut into tiles, and each number of a tile, with the pixels around it that its circles
+reach, is replaced by its place in their order, a whole number below 16,384 in all but the largest
+circles. The median of the places is the place of the median. Small circles find it bit by bit, as
+`images_bitwise` says. Larger ones, and pictures with clear pixels, keep a table of the places in
+the circle, and from one pixel to the next only those that leave it and those that enter change.
+"""
+
+from math import floor
+
+from images_bitwise import count_smaller, keep_bit, neighbors, try_bit
+from images_ranks import is_opaque, reaches_of
+
+_STEPS: Final = 1024.0  # the steps in which an alpha counts
+_MOST_BY_BITS: Final = 6  # the largest radius at which going by bits is faster than a table
+_LEAST_WIDE: Final = 16  # and the least columns of a tile
+_SIDE: Final = 128  # the rows and columns of a tile and what is around it, for a small radius
+_LEAST: Final = 112  # and those of the tile alone, at least, for a large one
+_LOW: Final = 16  # the fewest rows of a tile
+_AT_ONCE: Final = 8  # places that go through a processor together
+
+
+def median_floats(samples: Array[f32, 3], radius: int) -> Array[f32, 3]:
+    """`median_bytes` of `images_ranks` for floats: `samples`, at least one, each replaced by the
+    middle one, in order, of its channel in the circle of `radius` pixels around it. The edge pixels
+    repeat outwards. A pixel counts for colour by its alpha, in steps of a 1024th. NaN comes after
+    every number.
+
+    The time grows with the radius. Each core needs the memory of some copies of its tile, of which
+    the sides are 4 times a large radius."""
+    rows, columns, channels = samples.shape
+    colors = channels - 1 if channels % 2 == 0 else channels
+    reaches, is_solid = reaches_of(radius), is_opaque(samples, f32(1.0))
+    most = max(_SIDE - 2 * radius, _LEAST, 2 * radius)
+    # More and lower tiles in a low picture, for the cores to share evenly.
+    wide, tall = min(columns, most), min(most, max(_LOW, (rows + 7) // 8))
+    across, down = (columns + wide - 1) // wide, (rows + tall - 1) // tall
+    tiles = Array.zeros((down * across, tall, wide, channels), f32)
+    for tile in prange(len(tiles)):
+        top, left = tile // across * tall, tile % across * wide
+        high, size = min(tall, rows - top), min(wide, columns - left)
+        alphas = Array.zeros(0, f64)
+        if colors < channels and not is_solid:
+            alphas = _around(samples, top, left, high, size, radius, colors)
+        for channel in range(channels):
+            if is_solid and channel == colors:
+                for row in range(high):
+                    for column in range(size):
+                        tiles[tile, row, column, channel] = f32(1.0)
+                continue
+            numbers = _around(samples, top, left, high, size, radius, channel)
+            order = numbers.argsort()
+            is_even = is_solid or channel == colors  # every pixel counts as much
+            if is_even and radius <= _MOST_BY_BITS and size >= _LEAST_WIDE:
+                middles = _by_bits(order, reaches, high, size)
+            else:
+                weights = _weights(alphas if channel < colors else alphas[:0], order)
+                middles = _by_table(order, weights, reaches, high, size)
+            for row in range(high):
+                for column in range(size):
+                    place = middles[row, column]
+                    if place >= 0:
+                        tiles[tile, row, column, channel] = f32(numbers[order[place]])
+    result = Array.zeros((rows, columns, channels), f32)
+    for row in prange(rows):
+        for part in range(across):
+            left, right = part * wide, min(columns, (part + 1) * wide)
+            tile = row // tall * across + part
+            result[row, left:right, :] = tiles[tile, row % tall, : right - left, :]
+    return result
+
+
+def _around(
+    samples: Array[f32, 3], top: int, left: int, high: int, size: int, radius: int, channel: int
+) -> Array[f64, 1]:
+    """The numbers of one `channel` of the tile at `top` and `left`, of `high` rows of `size`
+    pixels, and those up to `radius` pixels around it, row after row."""
+    rows, columns = samples.shape[0], samples.shape[1]
+    wide = size + 2 * radius
+    numbers = Array.zeros((high + 2 * radius) * wide, f64)
+    for i in range(high + 2 * radius):
+        y = max(0, min(top + i - radius, rows - 1))
+        for j in range(wide):
+            x = max(0, min(left + j - radius, columns - 1))
+            numbers[i * wide + j] = f64(samples[y, x, channel])
+    return numbers
+
+
+def _weights(alphas: Array[f64, 1], order: Array[int, 1]) -> Array[i32, 1]:
+    """How much the pixel at each place in `order` counts, by its alpha; 1 where there is none."""
+    weights = Array.ones(len(order), i32)
+    if len(alphas) == 0:
+        return weights
+    for place in range(len(order)):
+        alpha = alphas[order[place]]
+        share = min(alpha, 1.0) if alpha > 0.0 else 0.0  # NaN is 0
+        weights[place] = i32(floor(share * _STEPS + 0.5))
+    return weights
+
+
+def _by_bits(
+    order: Array[int, 1], reaches: Array[int, 1], high: int, size: int
+) -> Array[i32, 2]:
+    """The place of the median for each pixel of a tile. `order` has at most 32,768 numbers."""
+    wide = size + len(reaches) - 1
+    lines, places = neighbors(reaches, 1)
+    # What is over at the end of a row would go one by one: that takes longer than some more zeros.
+    filled = (size + _AT_ONCE - 1) // _AT_ONCE * _AT_ONCE
+    near = Array.zeros((high + len(reaches) - 1, filled + len(reaches) - 1), i16)
+    for place in range(len(order)):
+        near[order[place] // wide, order[place] % wide] = i16(place)
+    middles = Array.zeros((high, size), i32)
+    bits: list[i16] = []
+    for shift in range(14, -1, -1):
+        if 1 << shift < len(order):
+            bits.append(i16(1 << shift))
+    rank = i16(len(lines) // 2)
+    tried, smaller = Array.zeros(filled, i16), Array.zeros(filled, i16)
+    for row in range(high):
+        found = Array.zeros(filled, i16)
+        for bit in bits:
+            try_bit(found, bit, tried, smaller)
+            count_smaller(near[row : row + len(reaches), :], lines, places, 0, tried, smaller)
+            keep_bit(smaller, rank, bit, found)
+        for column in range(size):
+            middles[row, column] = i32(found[column])
+    return middles
+
+
+def _by_table(
+    order: Array[int, 1], weights: Array[i32, 1], reaches: Array[int, 1], high: int, size: int
+) -> Array[i32, 2]:
+    """The same for any number of places, each of which counts by its weight. It is -1 where all in
+    the circle count 0."""
+    radius = len(reaches) // 2
+    wide = size + 2 * radius
+    near = Array.zeros((wide, high + 2 * radius), i32)
+    for place in range(len(order)):
+        near[order[place] % wide, order[place] // wide] = i32(place)
+    # What counts at each place, and the sums of groups of them.
+    half = 1
+    while 4**half < len(order):
+        half += 1
+    middles = Array.zeros((high, size), i32)
+    for row in range(high):
+        counts, sums = Array.zeros(4**half, i32), Array.zeros(2**half, int)
+        total = 0
+        with unsafe:  # `near` holds each place of `order`, which has its weight and count
+            for i in range(len(reaches)):
+                for x in range(radius - reaches.unchecked[i], radius + reaches.unchecked[i] + 1):
+                    place = int(near.unchecked[x, row + i])
+                    counts.unchecked[place] = weights.unchecked[place]
+                    sums.unchecked[place >> half] += int(weights.unchecked[place])
+                    total += int(weights.unchecked[place])
+        # The group with the median, and what counts in those before it.
+        group, before = 0, 0
+        for column in range(size):
+            if column > 0:
+                with unsafe:  # the same
+                    for i in range(len(reaches)):
+                        reach = reaches.unchecked[i]
+                        old = int(near.unchecked[column + radius - reach - 1, row + i])
+                        new = int(near.unchecked[column + radius + reach, row + i])
+                        less, more = int(weights.unchecked[old]), int(weights.unchecked[new])
+                        counts.unchecked[old] = i32(0)
+                        counts.unchecked[new] = i32(more)
+                        sums.unchecked[old >> half] -= less
+                        sums.unchecked[new >> half] += more
+                        before -= less if old >> half < group else 0
+                        before += more if new >> half < group else 0
+                        total += more - less
+            if total == 0:
+                middles[row, column] = i32(-1)
+                continue
+            wanted = (total + 1) // 2
+            while before >= wanted:
+                group -= 1
+                before -= sums[group]
+            while before + sums[group] < wanted:
+                before += sums[group]
+                group += 1
+            place = group << half
+            so_far = before + int(counts[place])
+            while so_far < wanted:
+                place += 1
+                so_far += int(counts[place])
+            middles[row, column] = i32(place)
+    return middles

@@ -18,6 +18,7 @@ release may change its names and forms. [Roadmap](../../ROADMAP.md) 4.8.13 lists
 | [`a \| b`, `a & b`, `a - b`, `~a`](#joining) | Add, intersect, subtract, invert |
 | [`feather(radius)`, `sharpen()`](#changing) | A soft or a hard edge |
 | [`grow(radius)`, `shrink(radius)`, `border(radius)`, `remove_holes()`](#changing) | Larger, smaller, just the edge, no gaps |
+| [`distort(distance=8.0, size=16.0, seed=0)`](#changing) | An uneven outline, as if torn |
 | [`bounds()`](#using-a-selection) | The smallest box around it, for `image.crop` |
 | [`apply(image, changed)`](#using-a-selection) | A picture with another in its place where selected |
 
@@ -211,10 +212,11 @@ does not get harder when a selection is joined with itself. Both must be for pic
 | `sharpen()` | Hard again, where half was selected |
 | `grow(radius)`, `shrink(radius)` | By a disc, so corners become round. Soft edges stay soft |
 | `border(radius)` | A band that reaches `radius` to each side of the edge |
+| `distort(distance, size)` | Each part of the outline moves up to `distance` in each direction, in bends about `size` wide. With `distance` above half of `size` parts come off |
 | `remove_holes()` | A gap that reaches the edge of the picture is not a hole |
 
-`feather`, `shrink` and `border` ask what lies past the edges of the picture. Usually nothing there
-is selected, so a selection of the whole picture fades or shrinks at its edges. With
+`feather`, `shrink`, `border` and `distort` ask what lies past the edges of the picture. Usually
+nothing there is selected, so a selection of the whole picture fades or shrinks at its edges. With
 `continues=True` it counts as going on, as with GIMP's "Selected areas continue outside the image".
 
 ## Using a selection
@@ -334,14 +336,14 @@ from GIMP's:
 - Selecting by colour gives hard edges, where GIMP can smooth them.
 - The shape of round corners differs a little in `grow`, `shrink` and `border`.
 
-Not built yet: Distort, and choosing by one channel or by hue.
+Not built yet: choosing by one channel or by hue.
 
 ## Errors
 
 | What went wrong | Error |
 | --- | --- |
 | A box that is upside down, a place or point that is not finite, a pixel outside the picture | `ValueError` |
-| A `radius` outside 0 to 10000, or a `threshold` below 0 | `ValueError`, which names the setting |
+| A `radius` or `distance` outside 0 to 10000, a `size` outside 1 to 10000, or a `threshold` below 0 | `ValueError`, which names the setting |
 | A colour that cannot be read | `ValueError`, in Pillow's words |
 | A number outside 0 to 1 in `from_array` or `from_image` | `ValueError` |
 | Fewer than 3 points for `scissors`, or a `scale` outside 0 to 100 | `ValueError` |
@@ -352,9 +354,16 @@ Not built yet: Distort, and choosing by one channel or by hue.
 
 ## Cost
 
-On 4 cores, for a photograph of 24 million 8-bit pixels: `by_color` 1.8 seconds, `region` 2.5,
-`feather(5)` 0.8, `grow(10)` 0.2, `remove_holes` 0.7 and `apply` 0.5. The time of `feather`, `grow`,
-`shrink` and `border` grows with the radius. A selection takes 4 bytes a pixel.
+On 4 cores, for a photograph of 24 million 8-bit pixels: `by_color` 0.1 seconds, `region` 0.2,
+`feather(10)` 0.05, `grow(10)` 0.1, `remove_holes` 0.4 and `apply` 0.1, or 0.6 for one of floats.
+The time of `feather`, `grow`, `shrink` and `border` grows with the radius. `feather` is that fast
+because it works only near the edges: a selection that is soft everywhere takes 0.2 seconds. A
+selection takes 4 bytes a pixel.
+
+`by_color` and `region` measure each colour of an 8-bit picture of a million pixels or more once. A
+picture that hardly repeats a colour, such as one of pure noise, and pictures of 16 bits or floats
+are measured pixel by pixel, which takes about 0.5 seconds for 24 million pixels, and longer the
+higher the `threshold` is.
 
 `scissors` takes 0.6 seconds between two points 800 pixels apart. That grows with the square of the
 distance, so an outline round a whole large photograph is faster with more points.

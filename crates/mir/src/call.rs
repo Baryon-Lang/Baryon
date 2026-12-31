@@ -4,8 +4,8 @@
 //! call computes live in the `math` module.
 
 use crate::{
-    ArrayFile, DeviceMethod, FileMethod, MathFunction, Operand, PathMethod, Place, TextArrayStep,
-    TextMethod, WarningsFunction,
+    ArrayFile, DeviceMethod, FileMethod, LineReduction, MathFunction, Operand, PathMethod, Place,
+    TextArrayStep, TextMethod, WarningsFunction,
 };
 use types::{Item, Type};
 
@@ -111,6 +111,19 @@ pub enum Builtin {
         /// multiplies, and each entry has the bits of adding its products one at a time from
         /// the first, as the loop nest does that lowering writes for a small product.
         blas: bool,
+    },
+    /// One number for each line of floats along an axis of a large array, on every core (roadmap
+    /// 3.10.31): three arguments, the array, an `Array` of rank 2 or more of `f32` or `f64`, passed
+    /// `Borrow`; a divisor of the element type for the sums, passed `Owned`; and the result passed
+    /// `InOut`, a new `Array` of the same element type with the array's lengths less the axis,
+    /// every element of which the call overwrites. The destination has type `None`. Lowering has
+    /// checked that a [`Min`](LineReduction::Min) or a
+    /// [`Max`](LineReduction::Max) has an element along the axis. The call cannot fail.
+    ReduceLines {
+        /// What becomes of each line.
+        reduction: LineReduction,
+        /// The dimension the lines lie along, from 0 and below the array's rank.
+        axis: u32,
     },
     /// How many leaves the pairwise tree of [`Sum`](Self::Sum) has for `count` values (decision
     /// 0041): one argument, `count`, an `i64` passed `Owned`; the destination is an `i64`, 1 for
@@ -452,6 +465,7 @@ impl Builtin {
             Self::Dot => "dot",
             Self::MatrixProduct { blas: true } => "@ through BLAS",
             Self::MatrixProduct { blas: false } => "@",
+            Self::ReduceLines { reduction, .. } => reduction.name(),
             Self::PairwiseLeaves => "pairwise leaves",
             Self::PairwiseLeafEnd => "pairwise leaf end",
             Self::PairwiseCombine => "pairwise combine",

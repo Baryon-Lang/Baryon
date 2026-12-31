@@ -1,0 +1,170 @@
+"""Edges made smooth, sharp and glowing, and noise in hue, against what can be worked out by hand
+(roadmap 4.8.10.22)."""
+
+from images import Image
+from images.filters import Smoother, antialias, hsv_noise, lch_noise, neon, nl_filter
+from math import inf, nan
+
+
+def same(first: Image, second: Image) -> bool:
+    """Whether two pictures have the same samples."""
+    return (first.to_array(u8) == second.to_array(u8)).all()
+
+
+def stairs() -> Raises[Image, ValueError]:
+    """White below a diagonal of steps one pixel high, on black."""
+    image = Image.new("RGB", (12, 12), "black")
+    for y in range(12):
+        image.rectangle((0, y, y, y), "white")
+    return image
+
+
+def edges() -> Raises[None, ValueError]:
+    """Steps get smooth, and straight edges, lines and dots stay."""
+    smooth = antialias(stairs())
+    # On the diagonal one corner of the nine turns black, and right of it one white: eight ninths
+    # and one ninth of the light are the sRGB numbers 242 and 94.
+    print("stairs", smooth.getpixel((5, 5)), smooth.getpixel((6, 5)), end=" ")
+    print(smooth.getpixel((4, 5)), smooth.getpixel((7, 5)))
+    box = Image.new("RGB", (12, 12), "black")
+    box.rectangle((3, 3, 8, 8), "red")
+    # At a corner of the box three of the nine turn black, and nothing else changes.
+    made = antialias(box)
+    print("box", made.getpixel((3, 5)), made.getpixel((2, 5)), made.getpixel((3, 3)))
+    dot = Image.new("RGB", (5, 5), "black")
+    dot.putpixel((2, 2), (255, 255, 255))
+    print("dot", same(antialias(dot), dot))
+    clear = Image.new("RGBA", (12, 12))
+    for y in range(12):
+        clear.rectangle((0, y, y, y), "red")
+    print("clear", antialias(clear).getpixel((6, 5)))
+
+
+def dot_of(number: f64) -> Raises[Image, ValueError]:
+    """9 x 9 grey pixels in floats, black but for one in the middle."""
+    samples = Array.zeros((9, 9), f32)
+    samples[4, 4] = f32(number)
+    return Image.fromarray(samples)
+
+
+def hexagons() -> Raises[None, ValueError]:
+    """What each way of smoothing does with a dot, an edge and an even area."""
+    even = Image.new("RGB", (9, 9), "#6496c8")
+    kept = True
+    for smoother in [Smoother.TRIMMED_MEAN, Smoother.OPTIMAL, Smoother.SHARPEN]:
+        for radius in [0.33, 0.7, 1.0]:
+            kept = kept and same(nl_filter(even, smoother, 0.7, radius), even)
+    print("even", kept)
+    dot = dot_of(1.0)
+    # The hexagons are as large as nine pixels, so the mean of the seven has a ninth of the dot,
+    # or a little less, as the outer ones reach out of the nine.
+    mean = nl_filter(dot, Smoother.TRIMMED_MEAN, 0.0, 1.0).to_array(f32)
+    print("mean", abs(f64(mean[4, 4, 0]) - 0.1111) < 0.03, abs(f64(mean.sum()) - 1.0) < 0.01)
+    median = nl_filter(dot, Smoother.TRIMMED_MEAN, 1.0, 1.0).to_array(f32)
+    print("median", f64(median[4, 4, 0]) < 0.01, f64(median.max()) < 0.03)
+    # The whole dot is far more than noise.
+    print("optimal", f64(nl_filter(dot, Smoother.OPTIMAL, 0.5, 1.0).to_array(f32)[4, 4, 0]) > 0.9)
+    faint = dot_of(0.02)
+    print("faint", f64(nl_filter(faint, Smoother.OPTIMAL, 0.5, 1.0).to_array(f32)[4, 4, 0]) < 0.005)
+    sharp = nl_filter(dot, Smoother.SHARPEN, 0.5, 1.0).to_array(f32)
+    # 1 + 4 * 0.5 * (1 - 1/9) = 2.78 in the middle, and below 0 beside it.
+    print("sharpen", abs(f64(sharp[4, 4, 0]) - 2.78) < 0.06, sharp[4, 3, 0] < f32(0.0))
+    # Six of the hexagons reach a little out of the pixel.
+    print("small", abs(f64(nl_filter(dot, radius=0.33).to_array(f32)[4, 4, 0]) - 0.89) < 0.02)
+
+
+def tubes() -> Raises[None, ValueError]:
+    """An edge glows as strongly as said and in its own colour, and what is even is black."""
+    half = Image.new("RGB", (64, 32), "black")
+    half.rectangle((32, 0, 63, 31), "red")
+    glow = neon(half, 4.0, 1.0)
+    edge = glow.getpixel((32, 16))
+    print("neon", edge[0] > 210, edge[1:], glow.getpixel((2, 16)), glow.mode)
+    print("strength", neon(half, 4.0, 0.5).getpixel((32, 16))[0] * 2 - int(edge[0]) < 3)
+    print("wide", glow.getpixel((36, 16))[0] > 100, neon(half, 1.0, 1.0).getpixel((36, 16))[0] < 20)
+
+
+def grain() -> Raises[None, ValueError]:
+    """Noise moves what it should, no farther than it should, and is the same again."""
+    green = Image.new("RGB", (60, 40), "#408040")
+    for dulling in [1, 8]:
+        noisy = hsv_noise(green, 30.0, 0.0, 0.0, dulling).to_array(u8)
+        reds, most = 0, 0
+        for row in range(40):
+            for column in range(60):
+                # The hue 120 turned by up to 30 degrees leaves green the most and raises red or
+                # blue by up to half of the 64 between.
+                more = max(int(noisy[row, column, 0]), int(noisy[row, column, 2])) - 64
+                reds += more
+                most = max(most, more)
+        print("hue", dulling, noisy[:, :, 1].min(), noisy[:, :, 1].max(), most <= 32, end=" ")
+        print(reds > 30000 if dulling == 1 else reds < 3000)
+    grey = Image.new("RGB", (20, 20), "#808080")
+    turned = hsv_noise(grey, 180.0, 1.0, 0.0)
+    print("grey", same(turned, grey), same(lch_noise(grey, 0.0, 50.0, 180.0), grey), end=" ")
+    lighter = lch_noise(grey, 10.0, 0.0, 0.0).to_array(u8)
+    # A lightness of 53.6 moved by up to 10 gives sRGB numbers from 103 to 154.
+    print(int(lighter.min()) >= 102, int(lighter.max()) <= 155, not same(turned, hsv_noise(grey)))
+    print("seed", same(lch_noise(green), lch_noise(green)), end=" ")
+    print(same(lch_noise(green), lch_noise(green, seed=1)))
+
+
+def modes() -> Raises[None, ValueError]:
+    """Each filter keeps the mode, the size and the alpha."""
+    for mode in ["L", "LA", "RGB", "RGBA", "I;16", "RGBA;16", "RGB;F"]:
+        image = Image.new(mode, (12, 8), "#a06040")
+        kept = True
+        for one in [
+            antialias(image), nl_filter(image), neon(image), hsv_noise(image), lch_noise(image)
+        ]:
+            kept = kept and one.mode == mode and one.size == image.size
+        print(mode, kept, end=" ")
+    empty = Image.new("RGB", (0, 5))
+    print(antialias(empty).size, nl_filter(empty).size, neon(empty).size, hsv_noise(empty).size)
+    samples = Array.zeros((5, 5, 3), f32)
+    samples[2, 2, 0], samples[1, 1, 1] = f32(inf), f32(nan)
+    odd = Image.fromarray(samples)
+    print("odd", nl_filter(odd).size, neon(odd).size, hsv_noise(odd).size, lch_noise(odd).size)
+
+
+def refused(which: int) -> Raises[Image, ValueError]:
+    """One call that cannot be."""
+    image = Image.new("RGB", (8, 8))
+    match which:
+        case 0:
+            return nl_filter(image, alpha=1.5)
+        case 1:
+            return nl_filter(image, radius=0.2)
+        case 2:
+            return nl_filter(image, radius=nan)
+        case 3:
+            return neon(image, 0.1)
+        case 4:
+            return neon(image, strength=-1.0)
+        case 5:
+            return hsv_noise(image, 181.0)
+        case 6:
+            return hsv_noise(image, saturation=2.0)
+        case 7:
+            return hsv_noise(image, value=-0.1)
+        case 8:
+            return hsv_noise(image, dulling=0)
+        case 9:
+            return lch_noise(image, 101.0)
+        case 10:
+            return lch_noise(image, chroma=nan)
+        case _:
+            return lch_noise(image, seed=-1)
+
+
+def main() -> Raises[None, ValueError]:
+    edges()
+    hexagons()
+    tubes()
+    grain()
+    modes()
+    for which in range(12):
+        try:
+            refused(which)
+        except ValueError as error:
+            print(error)
