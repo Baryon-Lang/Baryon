@@ -642,6 +642,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "images_gauss",
     "images_gif_parts",
     "images_gimp_names",
+    "images_gimp_shapes",
     "images_gimp_tones",
     "images_gimp_use",
     "images_grain",

@@ -132,13 +132,19 @@ from 0 to 1: red, green and blue in sRGB, and alpha.
 | `gegl:stretch-contrast-hsv` | Stretch Contrast HSV | None |
 | `gegl:color-enhance` | Color Enhance | None |
 | `gegl:rgb-clip` | RGB Clip | Cut the low end, its limit, cut the high end, its limit |
+| `gegl:alien-map` | Alien Map | Colour model: 0 RGB, 1 HSL; for its three channels how often each goes up and down, then where it starts in degrees, then which stay as they are |
+| `gegl:dropshadow` | Drop Shadow | Across, down, blur radius; shape: 0 square, 1 circle, 2 diamond; grow radius, -100 to 100; colour; opacity |
+| `gegl:convolution-matrix` | Convolution Matrix | The 25 weights a1 to e5, the letter being the column; divisor, offset; whether red, green, blue and alpha change; choose the divisor itself; colours count by their alpha; past the edges: as for Edge |
+| `gegl:distance-transform` | Distance Map | Measured: 0 in a straight line, 1 across and down, 2 by the longer of the two; past the edges: 0 light, 1 dark; low and high threshold; how many maps to take the mean of; normalize |
+| `gegl:image-gradient` | Image Gradient | What to show: 0 how steep, 1 which way, 2 both, which GIMP shows as 0 |
+| `gegl:normal-map` | Normal Map | Scale; the channel for across and that for down: 0 red, 1 green, 2 blue; flip each; Z over its whole range; tileable |
 | `gegl:invert-gamma`, `gegl:invert-linear`, `gegl:value-invert` | Invert, Linear Invert, Value Invert | None |
 
 Each was compared with the picture that GIMP 3.2.2 shows for a file of its own, in 16 bits: they
 agree within 0.0016 on a scale of 1, less than half a step of 8 bits. These are known to differ:
 
 - The fast Gaussian, of a size of 1 and more, strays in GIMP near the edges of the layer. So do
-  Unsharp Mask, High Pass and Local Threshold with such a size.
+  Unsharp Mask, High Pass, Local Threshold and Drop Shadow with such a size.
 - Median Blur without high precision rounds the samples in GIMP, and here it does not. In a picture
   of 16 bits a few pixels took their neighbour's value, 0.08 away.
 - Sobel is shown by GIMP 3.2.2 one pixel too far to the right and down. Here it lies where the layer
@@ -147,4 +153,5 @@ agree within 0.0016 on a scale of 1, less than half a step of 8 bits. These are 
 
 Brightness-Contrast and Color Balance are refused although [`images.filters`](image-colors.md) has
 both, because ours work by a rule of their own and would show another picture. So are the noises,
-which GIMP makes with its own dice.
+which GIMP makes with its own dice, and Long Shadow, Antialias and Simple Linear Iterative
+Clustering, whose pictures from [`images.filters`](image-filters.md) differ from GIMP's.

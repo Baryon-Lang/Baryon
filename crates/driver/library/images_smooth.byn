@@ -54,7 +54,7 @@ def median_blurred(
             count = 0
             for i in range(-radius, radius + 1):
                 for j in range(-radius, radius + 1):
-                    if not _is_near(shape, i, j, radius):
+                    if not is_near(shape, i, j, radius):
                         continue
                     y = max(0, min(rows - 1, row + i))
                     x = max(0, min(columns - 1, column + j))
@@ -234,7 +234,7 @@ def _move_row(
             moved.unchecked[i] = middle + 0.25 * (curving if steep != 0.0 else 0.0)
 
 
-def _is_near(shape: Neighborhood, i: int, j: int, radius: int) -> bool:
+def is_near(shape: Neighborhood, i: int, j: int, radius: int) -> bool:
     """Whether the pixel `i` rows and `j` columns away, both within `radius`, is in the area. The
     circle reaches half a pixel further, which makes it rounder."""
     if shape == Neighborhood.DIAMOND:
