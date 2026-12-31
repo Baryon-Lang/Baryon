@@ -248,9 +248,9 @@ building the table:
 | `read`: `read_csv` of that file | 0.35 | 0.21 | not measured |
 
 Baryon is ahead of pandas in all but `read`, also when both are held to one core. Baryon and Polars
-use every core, though Baryon not for `assign`; pandas uses one, except in `read`. Times under 0.05 s
-are good to a few hundredths of a second at best, so they do not say which of two is ahead. The benchmark's own page says how each number is measured and how to
-run it on your machine.
+use every core, though Baryon not for `assign`; pandas uses one, except in `read`. Times under 0.05
+s are good to a few hundredths of a second at best, so they do not say which of two is ahead. The
+benchmark's own page says how each number is measured and how to run it on your machine.
 
 ## Where to go next
 
