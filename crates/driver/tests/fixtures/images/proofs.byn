@@ -1,0 +1,123 @@
+"""Compares `Proof` with Little CMS, by the files that `record_proofs.py` writes, and checks the
+mark, what is refused, and bytes that are damaged (roadmap 4.8.278)."""
+
+from random import default_rng
+
+from images import Image
+from images.profiles import Intent, Profile, Proof
+
+
+def compared() -> Raises[None, OSError | ValueError]:
+    """Every kind of table, with each intent, on the picture."""
+    held: Array[u8, 2] = Array.load("proofs.npy")
+    samples: Array[u8, 3] = Array.load("proofs_in.npy")
+    wanted: Array[u8, 5] = Array.load("proofs_to.npy")
+    picture = Image.fromarray(samples)
+    intents = [
+        Intent.RELATIVE, Intent.RELATIVE, Intent.ABSOLUTE, Intent.PERCEPTUAL, Intent.SATURATION,
+    ]
+    for kind in range(held.shape[0]):
+        line = ""
+        for k in range(len(intents)):
+            keeps_black, shows_paper = k == 0 or k > 2, k == 1 or k == 2 or k == 4
+            line = f"Printer {kind}:" if k == 0 else line
+            if kind >= 2 and (not shows_paper or (kind == 2 and k > 2)):
+                continue  # `is_compared` in `record_proofs.py` says why
+            proof = Proof.from_bytes(
+                held[kind, :].copy(), intents[k], black_point=keeps_black, paper=shows_paper
+            )
+            shown = proof.shown(picture).to_array(u8).astype(i32)
+            far = abs(shown - wanted[kind, k, :, :, :].copy().astype(i32))
+            line += f" {far.max()} {far.astype(f64).mean():.2f},"
+        print(line[:-1])
+
+
+def shown() -> Raises[None, OSError | ValueError]:
+    """Modes, alpha, 16 bits, a picture with a profile, and the mark."""
+    held: Array[u8, 2] = Array.load("proofs.npy")
+    data = held[0, :].copy()
+    proof = Proof.from_bytes(data, paper=True)
+    white = Image.new("RGB", (1, 1), "white")
+    print(proof.name, "paper", proof.shown(white).to_array(u8)[0, 0, :])
+    print("without", Proof.from_bytes(data).shown(white).to_array(u8)[0, 0, :])
+    clear = proof.shown(Image.new("RGBA", (2, 1), "#20c04080"))
+    deep = proof.shown(Image.new("RGB;16", (2, 1), "#20c040"))
+    grey = proof.shown(Image.new("L", (2, 1), 90))
+    print(clear.mode, clear.to_array(u8)[0, 0, :], deep.mode, deep.to_array(u16)[0, 0, :] // 257)
+    print(grey.mode, grey.to_array(u8)[0, 0, :])
+    wide = Profile.display_p3()
+    vivid = Image.new("RGB", (1, 1), "#208040")
+    same = wide.from_srgb(vivid)
+    plain, turned = proof.shown(vivid).to_array(u8), proof.shown(same, wide).to_array(u8)
+    far = plain.astype(i32) - turned.astype(i32)
+    print("by a profile:", abs(far).max() <= 1)
+    for intent in [Intent.PERCEPTUAL, Intent.RELATIVE, Intent.SATURATION, Intent.ABSOLUTE]:
+        marking = Proof.from_bytes(data, intent, mark="#ff00ff")
+        colors = ["#0000ff", "#00ff00", "#808080", "#a07050"]
+        marked = ""
+        for color in colors:
+            pixel = marking.shown(Image.new("RGB", (1, 1), color)).to_array(u8)
+            is_marked = pixel[0, 0, 0] == 255 and pixel[0, 0, 1] == 0 and pixel[0, 0, 2] == 255
+            marked += " marked" if is_marked else " fine"
+        print(marked[1:])
+
+
+def refused() -> Raises[None, OSError | ValueError]:
+    """What is no printer's profile, and pictures that do not fit."""
+    held: Array[u8, 2] = Array.load("proofs.npy")
+    data = held[0, :].copy()
+    colors = Array.zeros(200, u8)
+    for bytes in [colors, Profile.srgb().data.copy()]:
+        try:
+            Proof.from_bytes(bytes)
+        except ValueError as error:
+            print(error)
+    try:
+        Proof.from_bytes(data, mark="no colour")
+    except ValueError as error:
+        print("mark:", error)
+    proof = Proof.from_bytes(data)
+    try:
+        proof.shown(Image.new("RGB;F", (2, 2)))
+    except ValueError as error:
+        print(error)
+    try:
+        proof.shown(Image.new("L", (2, 2)), Profile.display_p3())
+    except ValueError as error:
+        print(error)
+
+
+def damaged() -> Raises[None, OSError | ValueError]:
+    """Numbers that a file of a hostile writer could have never end the program."""
+    held: Array[u8, 2] = Array.load("proofs.npy")
+    rng = default_rng(278)
+    dark = Image.new("RGB", (2, 2), "#406080")
+    odd = [0, 1, 2, 255, 65535, 1 << 31, (1 << 31) - 1, (1 << 32) - 1, held.shape[1]]
+    fine, refused = 0, 0
+    for k in range(600):
+        data = held[k % held.shape[0], :].copy()
+        # The header, the list of tags, and the start of a table.
+        at = int(rng.integers(0, 240)) if k % 2 == 0 else 0
+        if k % 2 == 1:
+            entry = 132 + 12 * int(rng.integers(0, 6)) + 4
+            start = int(data[entry + 2]) * 256 + int(data[entry + 3])
+            at = min(start + int(rng.integers(0, 60)), len(data) - 4)
+        word = odd[int(rng.integers(0, len(odd)))]
+        for place in range(1 + k % 4):
+            data[at + place] = u8(word >> (24 - 8 * place) & 255)
+        if k % 10 == 0:
+            data = data[: int(rng.integers(0, len(data)))].copy()
+        try:
+            proof = Proof.from_bytes(data, mark="red")
+            fine += proof.shown(dark).size[0] // 2
+        except ValueError as error:
+            refused += 1
+    print("damaged:", fine + refused, fine > 100, refused > 100)
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    """All of them."""
+    compared()
+    shown()
+    refused()
+    damaged()

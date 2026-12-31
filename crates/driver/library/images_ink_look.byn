@@ -1,0 +1,105 @@
+"""Internal file of `images.profiles` (roadmap 4.8.278): how a picture looks once it is printed. A
+program cannot import it.
+"""
+
+from images_ink import Press, Way, to_lab
+from images_ink_tables import MOST_CHANNELS
+from math import sqrt
+
+# How far, in steps of Lab (CIE 1976), a print may be from its colour before it is marked. Two
+# colours that far apart are told from each other side by side.
+_FAR: Final = 5.0
+
+
+class Look(Struct):
+    """What a printed colour looks like on a screen, for pictures of one profile."""
+
+    press: Press
+    checked: Press | None  # what says which colours ink cannot reach; `None` for `press`
+    mark: Array[u8, 1]  # the red, green and blue of what shows such colours
+    is_marked: bool  # whether it does
+    way_in: Way
+    way_checked: Way  # the way in for `checked`
+    way_out: Way
+    mixing: Array[f64, 2]  # from the light of the picture's red, green and blue to XYZ
+    showing: Array[f64, 2]  # from XYZ to the light of the screen's
+    roots: Array[f32, 1]  # the sample from 0 to 1 by the root of the light
+
+    def turn(self, v: InOut[Array[f64, 1]], w: InOut[Array[f64, 1]]) -> f64:
+        """Puts the samples of a screen, 0 to 1, for the light of red, green and blue in `v` in
+        their place, and gives how far the print is from the colour when it `is_marked`, or 0.
+        `v` and `w`, room to work, have two times `MOST_CHANNELS` numbers each."""
+        _through(self.mixing, v)
+        far = 0.0
+        if self.is_marked:
+            for k in range(3):
+                w[k] = v[k]
+            match self.checked:
+                case Press() as checked:
+                    far = _far_off(checked, self.way_checked, w)
+                case None:
+                    far = _far_off(self.press, self.way_in, w)
+        self.way_in.turn(v)
+        self.press.print(v)
+        self.way_out.turn(v)
+        _through(self.showing, v)
+        last = len(self.roots) - 1
+        for k in range(3):
+            place = sqrt(min(max(v[k], 0.0), 1.0)) * f64(last)
+            low = min(int(place), last - 1)
+            start = f64(self.roots[low])
+            v[k] = start + (f64(self.roots[low + 1]) - start) * (place - f64(low))
+        return far
+
+    def pixels(self, samples: Array[u16, 3], light: Array[f32, 2]) -> Array[u16, 3]:
+        """`samples`, rows by columns by red, green and blue, and alpha or not, as they look
+        printed, each worked out by itself. `light` is the light of each sample by channel. Alpha
+        stays."""
+        rows, columns, _ = samples.shape
+        made = samples.copy()
+        for row in prange(rows):
+            v = Array.zeros(2 * MOST_CHANNELS, f64)
+            w = Array.zeros(2 * MOST_CHANNELS, f64)
+            for column in range(columns):
+                for k in range(3):
+                    v[k] = f64(light[k, int(samples[row, column, k])])
+                is_far = self.turn(v, w) > _FAR
+                for k in range(3):
+                    marked = u16(self.mark[k]) * u16(257)
+                    made[row, column, k] = marked if is_far else u16(v[k] * 65535.0 + 0.5)
+        return made
+
+    def pixels(self, samples: Array[u8, 3], light: Array[f32, 2]) -> Array[u8, 3]:
+        """The same for samples of 8 bits, with no more memory than the new picture."""
+        rows, columns, _ = samples.shape
+        made = samples.copy()
+        for row in prange(rows):
+            v = Array.zeros(2 * MOST_CHANNELS, f64)
+            w = Array.zeros(2 * MOST_CHANNELS, f64)
+            for column in range(columns):
+                for k in range(3):
+                    v[k] = f64(light[k, int(samples[row, column, k])])
+                is_far = self.turn(v, w) > _FAR
+                for k in range(3):
+                    made[row, column, k] = self.mark[k] if is_far else u8(v[k] * 255.0 + 0.5)
+        return made
+
+
+def _far_off(press: Press, way: Way, v: InOut[Array[f64, 1]]) -> f64:
+    """How far the colour that `press` makes of the XYZ in `v`, changed by `way`, is from what it
+    was asked for, in steps of Lab."""
+    way.turn(v)
+    x, y, z = v[0], v[1], v[2]
+    press.print(v)
+    to_lab(v)
+    light, red, yellow = v[0], v[1], v[2]
+    v[0], v[1], v[2] = x, y, z
+    to_lab(v)
+    return sqrt((light - v[0]) ** 2.0 + (red - v[1]) ** 2.0 + (yellow - v[2]) ** 2.0)
+
+
+def _through(m: Array[f64, 2], v: InOut[Array[f64, 1]]) -> None:
+    """Puts the first three numbers of `v` through the matrix `m`."""
+    x, y, z = v[0], v[1], v[2]
+    for row in range(3):
+        v[row] = m[row, 0] * x + m[row, 1] * y + m[row, 2] * z

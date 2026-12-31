@@ -83,6 +83,7 @@ All of these are in [`images`](../reference/images.md).
 | Metadata: View Metadata | [`exif_in("a.jpg")`, `exif.tags()`; `image.save("b.jpg", exif=exif.without_place().data)`](../reference/image-exif.md) keeps the notes without the place. An XCF file is read and written too ≠ |
 | Metadata: Edit Metadata | [`caption_in("a.jpg")`, `image.save("b.jpg", xmp=caption.to_xmp())`](../reference/image-captions.md): the title, author, copyright, keywords and place; an `Editor` [keeps them](../reference/image-captions.md#in-an-editor) ≠ |
 | Color Management: Convert to Color Profile, Assign | [`profile_in("a.jpg")`, `profile.converted(image, other)`, `image.save("b.jpg", icc_profile=profile.data)`](../reference/image-profiles.md) ≠; an `Editor` [keeps the profile](../reference/image-editing.md#colours) and takes another by `assign_profile` |
+| Color Management: Soft-Proof Profile, and View > Color Management: Proof Colors | [`Proof.from_bytes(data).shown(image)`](../reference/image-profiles.md#as-it-looks-in-print), with `intent`, `black_point`, `paper`, and `mark` for Mark Out Of Gamut Colors ≠ |
 | Image > Print Size | [`dpi_in("a.jpg")`, `image.save("b.jpg", dpi=(300.0, 300.0))`](../reference/image-printing.md), or `editor.dpi` of an `Editor`, which keeps it |
 | Image > Guides | [`editor.put_guides(Guides([50], [20]))`](../reference/image-editing.md#guides) of an `Editor` |
 | Move tool, on a layer | `editor.move_layer((right, down))` of an [`Editor`](../reference/image-editing.md#moving-a-layer) |

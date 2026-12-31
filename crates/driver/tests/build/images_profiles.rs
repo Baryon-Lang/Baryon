@@ -85,12 +85,50 @@ xcf True True (60, 40)
 jpg True True (60, 40)
 ";
 
+/// Pictures in print are those of Little CMS for each kind of table and each intent, colours beyond
+/// ink are marked, and damaged profiles are refused.
+#[test]
+fn a_proof_gives_the_print_of_little_cms() -> io::Result<()> {
+    let found = printed_beside(
+        "images-proofs",
+        include_str!("../fixtures/images/proofs.byn"),
+        &[],
+        &["proofs.npy", "proofs_in.npy", "proofs_to.npy"],
+    )?;
+    assert_eq!(found, PROOFS);
+    Ok(())
+}
+
+/// What `proofs.byn` prints. For each printer: the largest difference of a sample and the mean.
+const PROOFS: &str = "\
+Printer 0: 3 0.24, 2 0.19, 1 0.19, 1 0.19, 1 0.19
+Printer 1: 2 0.27, 6 0.18, 1 0.20, 1 0.20, 2 0.21
+Printer 2: 3 0.20, 7 0.22
+Printer 3: 2 0.18, 1 0.18, 2 0.19
+Printer 4: 1 0.17, 1 0.18, 1 0.17
+Printer 0 paper [241 241 229]
+without [254 254 254]
+RGBA [ 68 127  51 128] RGB;16 [ 68 126  51]
+RGB [89 90 85]
+by a profile: True
+marked marked fine fine
+marked marked fine fine
+marked marked fine fine
+marked marked fine fine
+this is no colour profile
+the colour profile is not that of a printer
+mark: unknown color specifier: 'no colour'
+floats have no profile: change the picture first, `convert(\"RGB\")`
+the colour profile does not fit a picture of mode L
+damaged: 600 True True
+";
+
 /// The reference page's programs print what the page shows.
 #[test]
 fn the_page_of_profiles_holds() -> io::Result<()> {
     page_holds(
         "image-profiles",
         include_str!("../../../../docs/reference/image-profiles.md"),
-        3,
+        4,
     )
 }

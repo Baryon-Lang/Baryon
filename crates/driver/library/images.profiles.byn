@@ -22,15 +22,19 @@ too pale.
 A `Profile` holds one, and turns pictures into sRGB and back. `profile_in` finds the one of a PNG,
 JPEG, TIFF or XCF file, and `Image.save` writes one with `icc_profile`.
 
-Profiles of three primaries and their curves, or of a grey curve, are read: those of cameras,
-phones, screens and colour spaces. One that has only tables of colours, as printers and scanners
-do, is refused; that is row 4.8.4 of the roadmap.
+A `Profile` is of three primaries and their curves, or of a grey curve: one of a camera, a phone,
+a screen or a colour space. A printer's has tables of colours, and a `Proof` reads it: it shows how
+a picture looks once it is printed (roadmap 4.8.278). The profiles of scanners, which have tables
+too, are refused; that is row 4.8.4 of the roadmap.
 """
 
+from enum import Enum
 from math import sqrt
 
 from images import Image
 from images_file_start import start_of_file
+from images_ink import Press, press_of
+from images_ink_look import Look
 from images_profile_curves import Curve, power_curve, srgb_curve
 from images_profile_files import profile_of
 from images_profile_tags import (
@@ -260,6 +264,116 @@ class Profile(Struct):
         `ValueError` as for `converted`.
         """
         return Profile.srgb().converted(image, self)
+
+
+class Intent(Enum):
+    """What becomes of colours that ink cannot reach: the four rendering intents of ICC.1:2022."""
+
+    PERCEPTUAL = 0  # all colours move closer together, so that they stay apart: for photographs
+    RELATIVE = 1  # those within reach stay, beside the white of the paper; others take the nearest
+    SATURATION = 2  # vivid stays vivid, whatever the colour: for charts
+    ABSOLUTE = 3  # as `RELATIVE`, but on white paper that is made to look as white as the picture's
+
+
+class Proof(Struct):
+    """How pictures look once they are printed, by the colour profile of a printer and its paper.
+    `Proof.from_bytes` makes one from the bytes of the profile.
+
+    Only profiles with tables are printers': those for ink, and those that take red, green and blue
+    and leave the ink to the printer."""
+
+    name: str  # what the profile calls itself, such as "ISO Coated v2"
+    _press: Press
+    _relative: Press | None  # the relative intent of the same printer, for `_mark`
+    _mark: Array[u8, 1]  # the red, green and blue of what shows colours that ink cannot reach
+    _intent: Intent
+    _keeps_black: bool
+    _shows_paper: bool
+    _is_marked: bool
+
+    def from_bytes(
+        data: Array[u8, 1], intent: Intent = Intent.RELATIVE, black_point: bool = True,
+        paper: bool = False, mark: str | None = None,
+    ) -> Raises[Proof, ValueError]:
+        """The look in print by the profile whose bytes are `data`.
+
+        Colours go to ink by `intent`. With `black_point`, the picture's black becomes the darkest
+        that the ink has, and dark greys stay apart (ISO 18619); `Intent.ABSOLUTE` never does that.
+        `paper` shows the paper as it is, often greyish or yellowish, and the ink's own black.
+        Without it they are as white and as black as the screen. `mark` is a colour, such as
+        `"#ff00ff"`, for everything that the ink cannot come near: more than 5 steps of Lab off.
+
+        # Errors
+
+        `ValueError` for bytes that are no profile, a damaged one, one that is not a printer's, and
+        a `mark` that is no colour.
+        """
+        press = press_of(data, intent.value)
+        relative: Press | None = None
+        shown = Array.zeros(3, u8)
+        if mark is not None:
+            shown = Image.new("RGB", (1, 1), mark).to_array(u8)[0, 0, :].copy()
+            if intent == Intent.PERCEPTUAL or intent == Intent.SATURATION:
+                relative = press_of(data, Intent.RELATIVE.value)
+        return Proof(
+            name_in(data), press, relative, shown, intent, black_point, paper, mark is not None
+        )
+
+    def shown(self, image: Image, profile: Profile | None = None) -> Raises[Image, ValueError]:
+        """`image` as it looks printed, in the colours of a screen, sRGB. `profile` says what its
+        samples mean, or they are sRGB. Its alpha stays, and it keeps 8 or 16 bits; a grey picture
+        becomes one of red, green and blue. Each pixel is worked out by itself, which takes 1 to
+        2 seconds for 12 million on four cores.
+
+        # Errors
+
+        `ValueError` for a picture of floats, and for a `profile` that does not fit its mode.
+        """
+        mode = image.mode
+        if mode.endswith(";F"):
+            raise ValueError('floats have no profile: change the picture first, `convert("RGB")`')
+        given = Profile.srgb() if profile is None else profile.copy()
+        if profile is not None and given.is_grey != mode.startswith("L"):
+            raise ValueError(f"the colour profile does not fit a picture of mode {mode}")
+        has_alpha = mode.startswith("RGBA") or mode.startswith("LA")
+        look = self._look(given)
+        if mode.endswith(";16"):
+            words = image.convert("RGBA;16" if has_alpha else "RGB;16").to_array(u16)
+            return Image.fromarray(look.pixels(words, _light_of(given, 65536)))
+        bytes = image.convert("RGBA" if has_alpha else "RGB").to_array(u8)
+        return Image.fromarray(look.pixels(bytes, _light_of(given, 256)))
+
+    def _look(self, profile: Profile) -> Look:
+        """What shows the colours of pictures with `profile`."""
+        screen = Profile.srgb()
+        root = Array.arange(_ROOTS + 1).astype(f64) / f64(_ROOTS)
+        black = 0.0  # the light of the picture's black, by its Y
+        for k in range(3):
+            black += profile._primaries[1, k] * profile._curves[k].light(Array([0.0]))[0]
+        is_absolute = self._intent == Intent.ABSOLUTE
+        way_in = self._press.way_in(is_absolute, self._keeps_black, black)
+        way_checked = way_in.copy()
+        relative: Press | None = None
+        match self._relative:
+            case Press() as press:
+                way_checked = press.way_in(False, self._keeps_black, black)
+                relative = press.copy()
+            case None:
+                pass
+        return Look(
+            self._press.copy(), relative, self._mark.copy(), self._is_marked, way_in, way_checked,
+            self._press.way_out(self._shows_paper), profile._primaries.copy(),
+            inverse(screen._primaries), screen._curves[0].samples(root * root).astype(f32),
+        )
+
+
+def _light_of(profile: Profile, count: int) -> Array[f32, 2]:
+    """By red, green and blue, the light of `count` samples from darkest to lightest."""
+    every = Array.arange(count).astype(f64) / f64(count - 1)
+    light = Array.zeros((3, count), f32)
+    for k in range(3):
+        light[k, :] = profile._curves[k].light(every).astype(f32)
+    return light
 
 
 def profile_in(path: str) -> Raises[Profile | None, OSError | ValueError]:
