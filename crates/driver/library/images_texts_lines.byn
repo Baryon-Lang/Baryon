@@ -1,0 +1,124 @@
+"""Internal file of the image library (roadmap 4.8.236): how the letters of one line of a `Text`
+lie, and how those of several looks are laid on a picture. A program cannot import this file;
+`images_texts` puts the lines below each other.
+"""
+
+from math import inf
+
+from images import Image
+from images_texts_parts import Looks, is_accent
+
+
+def words_in(letters: list[str]) -> list[tuple[int, int]]:
+    """The first letter of each word in a line, and the one after its last."""
+    words: list[tuple[int, int]] = []
+    start = 0
+    for k in range(len(letters) + 1):
+        if k == len(letters) or letters[k] == " ":
+            if k > start:
+                words.append((start, k))
+            start = k + 1
+    return words
+
+
+def signs_in(letters: list[str]) -> list[tuple[int, int]]:
+    """The first letter of each sign in a line, and the one after its last. An accent that is a
+    letter of its own belongs to the one before it."""
+    signs: list[tuple[int, int]] = []
+    for k in range(len(letters)):
+        if is_accent(letters[k]) and len(signs) > 0:
+            signs[-1] = (signs[-1][0], k + 1)
+        else:
+            signs.append((k, k + 1))
+    return signs
+
+
+def spaced(
+    places: Owned[list[f64]], looks: Looks, begin: int, letters: list[str], more: f64
+) -> Raises[list[f64], OSError | ValueError]:
+    """The `places` of the `letters` of a line, the first of which is letter `begin` of the text,
+    with `more` between two signs. After the last one there is none, as in GIMP."""
+    if more == 0.0:
+        return places
+    signs = signs_in(letters)
+    after = places.copy()
+    for k in range(len(signs)):
+        first, last = signs[k]
+        # A sign ends where the line up to it does. It begins its own width before that, which is
+        # not where the one before ends when the font moves the two together, as A and V.
+        begins = 0.0
+        if k > 0:
+            font = ref looks.fonts[looks.at(begin + first)]
+            begins = after[last] - font.getlength("".join(letters[first:last]))
+        for along in range(first, last):
+            places[along] = begins + more * float(k)
+    places[-1] += more * float(max(len(signs) - 1, 0))
+    return places
+
+
+def places_in(
+    looks: Looks, begin: int, letters: list[str]
+) -> Raises[list[f64], OSError | ValueError]:
+    """How far the pen has moved before each of the `letters` of a line and after the last. The
+    first is letter `begin` of the text. Each word is measured by itself, so that a long line takes
+    no more time than its letters do."""
+    places = [0.0]
+    for run in looks.runs(begin, begin + len(letters)):
+        look = looks.at(run[0])
+        start, before = run[0] - begin, places[-1]
+        for k in range(run[0] - begin + 1, run[1] - begin + 1):
+            places.append(before + looks.fonts[look].getlength("".join(letters[start:k])))
+            if letters[k - 1] == " ":
+                start, before = k, places[-1]
+    return places
+
+
+def leans(
+    looks: Looks, begin: int, letters: list[str], places: list[f64]
+) -> Raises[tuple[f64, f64], OSError | ValueError]:
+    """How far to the right of its start and below its top the ink of a line begins, less than 0
+    for one that leans out. `places` are those of its `letters`, the first at 0."""
+    left, top = inf, inf
+    above = looks.reach(begin, begin + len(letters))[0]
+    for run in looks.runs(begin, begin + len(letters)):
+        look, first = looks.at(run[0]), run[0] - begin
+        said = "".join(letters[first:run[1] - begin])
+        bounds = looks.fonts[look].getbbox(said)
+        left = min(left, places[first] + float(bounds[0]))
+        top = min(top, above - looks.above[look] + float(bounds[1]))
+    return (left, top)
+
+
+def lay(made: InOut[Array[u8, 3]], letters: Array[u8, 3], at: tuple[int, int]) -> None:
+    """Lays `letters` on `made`, both with alpha, `at` so many columns and rows from its corner."""
+    for down in range(letters.shape[0]):
+        for along in range(letters.shape[1]):
+            over = int(letters[down, along, 3])
+            if over == 0:
+                continue
+            row, column = at[1] + down, at[0] + along
+            under = int(made[row, column, 3]) * (255 - over)  # in steps of 1 / 255 of a step
+            total = 255 * over + under
+            for channel in range(3):
+                mixed = 255 * over * int(letters[down, along, channel])
+                mixed += under * int(made[row, column, channel])
+                made[row, column, channel] = u8((mixed + total // 2) // total)
+            made[row, column, 3] = u8((total + 127) // 255)
+
+
+def colored(color: str, cover: Image) -> Raises[Image, ValueError]:
+    """`color` where `cover`, a grey picture, is white, clear where it is black."""
+    shares = cover.to_array(u8)
+    room = cover.size
+    # The colour everywhere, so that the soft edges of the letters are not dark.
+    made = Image.new("RGBA", room, color).to_array(u8)
+    for down in prange(room[1]):
+        for along in range(room[0]):
+            alpha = int(made[down, along, 3]) * int(shares[down, along, 0])
+            made[down, along, 3] = u8((alpha + 127) // 255)
+    return Image.fromarray(made)
+
+
+def whole(place: f64) -> int:
+    """A column or a row as a whole number, or one that no picture reaches."""
+    return int(min(max(place, -1.0e9), 1.0e9))

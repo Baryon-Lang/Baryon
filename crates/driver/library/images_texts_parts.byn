@@ -1,0 +1,189 @@
+"""Internal file of the image library (roadmap 4.8.236): the parts of a `Text` that have a size, a
+colour or a font of their own, and how the letters of a line with several of them lie. A program
+cannot import this file; `images.editing` re-exports `TextPart`.
+
+Letters of one look that follow each other are laid out together, as a font asks. Between two looks
+there is no kerning, since no font says how its letters go with those of another one. All letters
+of a line stand on one baseline.
+"""
+
+from math import isfinite
+
+from images.fonts import Font
+
+
+class TextPart(Struct):
+    """Letters of a `Text` that look different from the others: `TextPart(0, 4, color="red")` for
+    the first four. What is `None` is as in the rest of the text."""
+
+    start: int  # the first letter, counted from 0 in the words, line breaks too
+    end: int  # the one after the last
+    size: f64 | None = None  # the height of the font's em in pixels
+    color: str | None = None
+    font: str | None = None  # what `Font.truetype` reads; "" is the font that is part of Baryon
+
+
+class Look(Struct):
+    """How some letters look, with nothing left open."""
+
+    size: f64
+    color: str
+    font: str
+
+
+class Looks(Struct):
+    """The looks of the letters of a text."""
+
+    all: list[Look]  # the first is that of the text itself
+    fonts: list[Font]  # that of each, in its size
+    above: list[f64]  # how far each reaches above the baseline
+    below: list[f64]  # and below it
+    of: list[int]  # which look each letter has, or nothing when all have the first
+
+    def at(self, letter: int) -> int:
+        """Which look `letter` has. One behind the last has that of the last."""
+        if len(self.of) == 0:
+            return 0
+        return self.of[min(max(letter, 0), len(self.of) - 1)]
+
+    def runs(self, first: int, last: int) -> list[tuple[int, int]]:
+        """The letters from `first` up to `last` in groups of one look: where each starts and ends.
+        One empty group for no letters."""
+        found: list[tuple[int, int]] = []
+        start = first
+        for k in range(first + 1, last):
+            if self.at(k) != self.at(start):
+                found.append((start, k))
+                start = k
+        found.append((start, last))
+        return found
+
+    def reach(self, first: int, last: int) -> tuple[f64, f64]:
+        """How far the letters from `first` up to `last` reach above and below their baseline, as
+        their fonts say. No letters reach as far as the one at `first` would."""
+        above, below = 0.0, 0.0
+        for run in self.runs(first, last):
+            which = self.at(run[0])
+            above, below = max(above, self.above[which]), max(below, self.below[which])
+        return (above, below)
+
+
+def copied_parts(parts: list[TextPart]) -> list[TextPart]:
+    """Copies of `parts`."""
+    return [
+        TextPart(part.start, part.end, part.size, part.color.copy(), part.font.copy())
+        for part in parts
+    ]
+
+
+def looks_of(
+    usual: Look, parts: list[TextPart], letters: list[str]
+) -> Raises[Looks, OSError | ValueError]:
+    """The looks of `letters`, those of a whole text, whose own is `usual`. An accent looks as the
+    letter that it stands on.
+
+    # Errors
+
+    `OSError` for a font that cannot be read, `ValueError` for a size that is not above 0."""
+    all, of = numbered(usual, parts, len(letters))
+    for k in range(1, len(of)):
+        if is_accent(letters[k]):
+            of[k] = of[k - 1]
+    fonts: list[Font] = []
+    above: list[f64] = []
+    below: list[f64] = []
+    for look in all:
+        if not isfinite(look.size):
+            raise ValueError("the size of a part of a text is no number")
+        font = Font.default(look.size) if look.font == "" else Font.truetype(look.font, look.size)
+        high, low = font.getmetrics()
+        fonts.append(font)
+        above.append(high)
+        below.append(low)
+    return Looks(all, fonts, above, below, of)
+
+
+def numbered(
+    usual: Look, parts: list[TextPart], count: int
+) -> tuple[list[Look], list[int]]:
+    """The looks that `count` letters have, `usual` the first, and which of them each has: nothing
+    when all have the first. Of parts that share a letter the later ones count."""
+    all = [Look(usual.size, usual.color.copy(), usual.font.copy())]
+    if len(parts) == 0 or count == 0:
+        return (all, [])
+    of = [0] * count
+    for part in parts:
+        # What one part leaves open an earlier one may say, so each look below it gives another.
+        made: dict[int, int] = {}
+        for k in range(max(part.start, 0), min(part.end, count)):
+            if of[k] not in made:
+                old = Look(all[of[k]].size, all[of[k]].color.copy(), all[of[k]].font.copy())
+                look = _changed(old, part)
+                made[of[k]] = _place_in(all, look)
+            of[k] = made.get(of[k], 0)
+    return (all, of if max(of) > 0 else [])
+
+
+def parts_of(all: list[Look], of: list[int]) -> list[TextPart]:
+    """The fewest parts that give the letters the looks that `numbered` says."""
+    parts: list[TextPart] = []
+    for k in range(len(of)):
+        if of[k] == 0:
+            continue
+        if k > 0 and of[k] == of[k - 1]:
+            parts[-1].end = k + 1
+            continue
+        look = TextPart(k, k + 1)
+        if all[of[k]].size != all[0].size:
+            look.size = all[of[k]].size
+        if all[of[k]].color != all[0].color:
+            look.color = all[of[k]].color.copy()
+        if all[of[k]].font != all[0].font:
+            look.font = all[of[k]].font.copy()
+        parts.append(look)
+    return parts
+
+
+def retyped(of: list[int], before: list[str], after: list[str]) -> list[int]:
+    """Which look each letter has when the words `before` become `after`. What the two share at the
+    front and at the end keeps its look, and what is new between has that of the letter before it,
+    or at the front that of the first letter."""
+    if len(of) == 0:
+        return []
+    least = min(len(before), len(after))
+    front = 0
+    while front < least and before[front] == after[front]:
+        front += 1
+    back = 0
+    while back < least - front and before[-1 - back] == after[-1 - back]:
+        back += 1
+    new = of[max(front - 1, 0)]
+    return (
+        of[:front].copy() + [new] * (len(after) - front - back) + of[len(before) - back:].copy()
+    )
+
+
+def is_accent(letter: str) -> bool:
+    """Whether `letter` stands on the one before it: Unicode's block of combining marks."""
+    return 0x300 <= ord(letter) <= 0x36F
+
+
+def _changed(look: Owned[Look], part: TextPart) -> Look:
+    """`look` with what `part` says."""
+    size, color, font = part.size, part.color.copy(), part.font.copy()
+    if size is not None:
+        look.size = size
+    if color is not None:
+        look.color = color.copy()
+    if font is not None:
+        look.font = font.copy()
+    return look
+
+
+def _place_in(all: InOut[list[Look]], look: Owned[Look]) -> int:
+    """Which of `all` is `look`, which is added when none is."""
+    for k in range(len(all)):
+        if all[k].size == look.size and all[k].color == look.color and all[k].font == look.font:
+            return k
+    all.append(look)
+    return len(all) - 1

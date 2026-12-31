@@ -739,6 +739,8 @@ const GENERAL: &[(&str, &str)] = library! {
     "images_tables",
     "images_taps",
     "images_texts",
+    "images_texts_lines",
+    "images_texts_parts",
     "images_thin",
     "images_tiles",
     "images_tones",

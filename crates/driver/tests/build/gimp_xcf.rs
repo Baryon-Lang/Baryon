@@ -38,6 +38,8 @@ const PARTS: [&str; 45] = [
     "images_solid",
     "images_tables",
     "images_texts",
+    "images_texts_lines",
+    "images_texts_parts",
     "images_tiles",
     "images_tones",
     "images_xcf",
