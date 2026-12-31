@@ -220,7 +220,8 @@ error: the lists that make an array must all have the same length at each depth:
   |                            ^^^^^^^^^^^^^^^ expected 2 items
 ```
 
-Lists held in variables work too: the whole list of rows, or its rows, beside ones that are written out or not:
+Lists held in variables work too: the whole list of rows, or its rows, beside ones that are
+written out or not:
 
 ```python
 rows = [[1.0, 2.0], [3.0, 4.0]]

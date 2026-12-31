@@ -336,8 +336,9 @@ def main():
   bits too, except along the last axis of a transpose, whose numbers NumPy adds in the order of the
   memory. Nine million `complex128`s in a square sum in 13 ms along axis 0 and 20 ms along axis 1, on
   one core, where NumPy takes 12 and 17 ms.
-- **For now** `sum` and `mean` take an `Array` of rank 1 to 3, and one `axis` that is a constant. For
-  several axes at once take each part: `z.real.sum(axis=(0, 1))`. A real array has no `real` or `imag`.
+- **For now** `sum` and `mean` take an `Array` of rank 1 to 3, and one `axis` that is a constant.
+  For several axes at once take each part: `z.real.sum(axis=(0, 1))`. A real array has no `real`
+  or `imag`.
 
 `fma` does not take arrays yet: that is a compile error that says so.
 

@@ -105,9 +105,9 @@ def main():
 - **Anywhere else** a generator is a compile error, so it cannot be stored in a variable or given to
   another function. Write a list comprehension there.
 
-`list`, `sorted`, `set`, `dict`, `min`, `max`, `Counter`, `math.fsum` and the `join` of a `str` take a
-generator too. They need every value at hand, so the list of them is built first, and the call costs what it
-costs with the square brackets written:
+`list`, `sorted`, `set`, `dict`, `min`, `max`, `Counter`, `math.fsum` and the `join` of a `str`
+take a generator too. They need every value at hand, so the list of them is built first, and the
+call costs what it costs with the square brackets written:
 
 ```python
 def main():
