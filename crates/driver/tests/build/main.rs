@@ -206,6 +206,7 @@ mod frame_csv_groups;
 mod frame_csv_keywords;
 mod frame_csv_marks;
 mod frame_csv_parts;
+mod frame_csv_stream;
 mod frame_distinct;
 mod frame_everyday;
 mod frame_float_keys;

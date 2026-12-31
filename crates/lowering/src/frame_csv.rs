@@ -11,8 +11,8 @@
 //!
 //! 1. `csv_cells(path, names, sep, missing, skip, limit, comment, ahead)` reads the file and finds
 //!    the cells of the columns `names`, after `skiprows=` lines and for `nrows=` rows at most.
-//!    `ahead` names the columns of `f64` and `i64` whose numbers it reads as it finds them
-//!    (roadmap 3.14.11), which `csv_ready_floats` and `csv_ready_integers` then give.
+//!    `ahead` names the columns of numbers without `None` that it reads as it finds them
+//!    (roadmap 3.14.11), which the functions of `<std>/frame_csv_ready.byn` then give.
 //! 2. For any other column of numbers or `bool`s, `csv_floats`, `csv_integers` or `csv_bools` reads
 //!    its cells, or the function of a narrower number type in `<std>/frame_csv_types.byn`.
 //!    With `thousands=` or `decimal=`, `csv_plain_numbers` first writes the cells of a column
