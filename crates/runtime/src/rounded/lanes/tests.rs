@@ -337,6 +337,30 @@ fn random_powers_give_the_bits_of_one_number() {
     check_powers(&shifted);
 }
 
+/// Lanes with one whole exponent, which take the way of `whole_power`, and lanes where one exponent
+/// differs from the others.
+#[test]
+fn whole_powers_give_the_bits_of_one_number() {
+    let mut state = 11;
+    let mut pairs = Vec::new();
+    for count in (-17..=17).chain([2, 3, -6]) {
+        for turn in 0..200 {
+            let odd_one = usize::try_from(turn).expect("a small number") % (LANES + 1);
+            for lane in 0..LANES {
+                let x = match below(&mut state, 8) {
+                    0 => f64::from_bits(next(&mut state)),
+                    1 => f64::from(below(&mut state, 200_000_000)),
+                    2 => between(&mut state, 1.0) * 2.0_f64.powi(-below(&mut state, 600)),
+                    _ => between(&mut state, 50.0),
+                };
+                let other = f64::from(count + i32::from(lane == odd_one));
+                pairs.push((x, other));
+            }
+        }
+    }
+    check_powers(&pairs);
+}
+
 /// `finish_two` computes exactly the lanes that are not marked.
 #[test]
 fn unsettled_powers_are_computed_one_by_one() {
