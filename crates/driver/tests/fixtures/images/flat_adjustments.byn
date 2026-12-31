@@ -1,0 +1,53 @@
+"""Adjustments that treat each channel alone, over layers of 8 bits (roadmap 4.8.23.9): the short
+way with a table of bytes beside the long way for any stack. Both must give the same."""
+
+from images import Image
+from images.layers import Adjustment, Blend, Layer, merge_layers
+from images.selections import Selection
+from random import default_rng
+
+
+def noise(width: int, height: int, seed: int) -> Raises[Image, ValueError]:
+    """A picture of random samples: a quarter of it clear, a quarter opaque."""
+    rng = default_rng(seed)
+    a: Array[u8, 3] = Array.zeros((height, width, 4), u8)
+    for r in range(height):
+        for c in range(width):
+            for k in range(4):
+                a[r, c, k] = u8(rng.integers(0, 256))
+            p = rng.integers(0, 4)
+            if p == 1:
+                a[r, c, 3] = u8(255)
+            elif p == 0:
+                a[r, c, 3] = u8(0)
+    return Image.fromarray(a)
+
+
+def main() -> Raises[None, ValueError]:
+    for size in [31, 300]:
+        base, over = noise(size, size, 1), noise(size, size, 2)
+        for mode in [Blend.NORMAL, Blend.SOFT_LIGHT, Blend.MULTIPLY, Blend.HSV_HUE, Blend.DIVIDE]:
+            for run in range(12):
+                layers = [Layer(base.copy())]
+                if run % 2 == 1:
+                    layers.append(Layer(over.copy(), Blend.SCREEN, 0.6, at=(4, 3)))
+                opacity = 0.7 if run % 3 == 0 else 1.0
+                layers.append(Layer.adjust(Adjustment.levels(0.1, 0.9, 1.4), mode, opacity))
+                if run % 4 > 0:
+                    layers.append(Layer.adjust(Adjustment.invert()))
+                if run % 4 > 1:
+                    layers.append(Layer.adjust(Adjustment.posterize(5), mode))
+                if run % 4 > 2:
+                    layers.append(Layer.adjust(Adjustment.threshold(0.4), mode, 0.5))
+                if run > 5:
+                    ellipse = Selection.ellipse((size, size), (2, 3, size - 5, size - 2))
+                    layers[-1].mask = ellipse.feather(3.0)
+                    layers.append(Layer(over.copy(), Blend.NORMAL, 0.9, at=(-5, 3)))
+                    layers.append(Layer.adjust(Adjustment.brightness_contrast(0.1, 0.2)))
+                short = merge_layers(layers, (size, size)).to_array(u8)
+                # A hidden grey layer changes nothing, but such a stack takes the long way.
+                layers.append(Layer(Image.new("L", (1, 1)), visible=False))
+                long = merge_layers(layers, (size, size)).to_array(u8)
+                if not bool((short == long).all()):
+                    print("differs", size, mode, run)
+    print("compared")

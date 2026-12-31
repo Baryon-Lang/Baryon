@@ -135,7 +135,7 @@ def files() -> Raises[None, OSError | ValueError]:
     group = Layer.group([Layer(Image.new("RGB", (8, 6), "red"))])
     group.mask = Selection.rectangle((8, 6), (0, 0, 4, 6))
     grouped = Editor.from_layers([Layer(Image.new("RGB", (8, 6), "black")), group], (8, 6))
-    print("a group:", grouped.is_simplified, grouped.layers[1].mask is not None, shows(grouped))
+    print("a group:", grouped.is_simplified, grouped.layers[2].mask is not None, shows(grouped))
 
 
 def main() -> Raises[None, OSError | ValueError]:

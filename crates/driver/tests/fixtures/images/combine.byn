@@ -1,0 +1,140 @@
+"""Pictures put together by their depth and on film, and an image map, against what can be
+worked out by hand (roadmap 4.8.10.19)."""
+
+from images import Image
+from images.filters import depth_merge, filmstrip
+from images.web import Area, image_map
+from math import inf, nan
+
+
+def ramp(size: tuple[int, int], back: bool = False) -> Raises[Image, ValueError]:
+    """A map from black on the left to white on the right, or from white to black."""
+    samples = Array.zeros((size[1], size[0]), f32)
+    for row in range(size[1]):
+        for column in range(size[0]):
+            share = f64(column) / f64(size[0] - 1)
+            samples[row, column] = f32(1.0 - share if back else share)
+    return Image.fromarray(samples)
+
+
+def depths() -> Raises[None, ValueError]:
+    """The nearer picture shows, and the settings move where one ends."""
+    size = (11, 3)
+    red, blue = Image.new("RGB", size, "red"), Image.new("RGB", size, "blue")
+    left, right = ramp(size), ramp(size, True)
+    for made in [
+        depth_merge(red, blue, left, right),
+        depth_merge(red, blue, left, right, offset=0.5),
+        depth_merge(red, blue, left, right, scales=(1.0, 0.0)),
+        depth_merge(red, blue, left, right, scales=(0.25, 1.0)),
+    ]:
+        reds = 0
+        for x in range(11):
+            reds += 1 if made.getpixel((x, 1)) == [255, 0, 0] else 0
+        # 0.5 of the way with equal ramps; 0.75 when the second lies 0.5 back; only the first
+        # pixel when the second is all black; 0.8 when the first map counts a quarter.
+        print(reds, made.getpixel((10, 1)), end=" ")
+    print()
+    # The middle has half of each light, sRGB 188; a tenth beside it the depths differ by 0.2, so
+    # with an overlap of 0.8 the first has three quarters, sRGB 225.
+    soft = depth_merge(red, blue, left, right, 0.8)
+    print("soft", soft.getpixel((5, 0)), soft.getpixel((4, 0)), soft.getpixel((0, 0)))
+    # What does not show has no part, and a clear picture lets nothing through but itself.
+    glass = Image.new("RGBA", size, (0, 255, 0, 0))
+    mixed = depth_merge(red, glass, left, right, 0.8)
+    print("glass", mixed.mode, mixed.getpixel((5, 0)), mixed.getpixel((10, 0)))
+    samples = Array.zeros((3, 11, 3), f32)
+    samples[:, :, 0] = f32(inf)
+    endless = depth_merge(Image.fromarray(samples), blue.convert("RGB;F"), left, right)
+    print("endless", endless.to_array(f32)[0, 10, :])
+
+
+def strips() -> Raises[None, ValueError]:
+    """Film of 24 pixels to a picture has one a millimetre: 35 high, with 2 between pictures."""
+    red, tall = Image.new("RGB", (36, 24), "red"), Image.new("RGB", (24, 48), "blue")
+    plain = filmstrip([red.copy(), tall.copy()], 24, None, background="lime")
+    print("strip", plain.size, plain.mode, end=" ")
+    print(plain.getpixel((0, 15)), plain.getpixel((1, 15)), end=" ")
+    print(plain.getpixel((36, 15)), plain.getpixel((37, 15)), plain.getpixel((39, 15)), end=" ")
+    print(plain.getpixel((50, 15)), plain.getpixel((51, 15)))
+    # Holes are 1.98 wide, 4.75 apart and begin 2 from the edge, the first one at 1.385.
+    print("holes", plain.getpixel((2, 3)), plain.getpixel((4, 3)), plain.getpixel((6, 31)), end=" ")
+    print(plain.getpixel((2, 1)), plain.getpixel((2, 5)))
+    # As high as the highest, each in its own shape.
+    print("fitted", filmstrip([red.copy(), tall.copy()], number=None).size)
+    big = Image.new("L", (144, 96), "white")
+    counted = filmstrip([big.copy(), big.copy()], number=9)
+    bare = filmstrip([big.copy(), big.copy()], number=None)
+    changed = [0, 0]
+    for y in range(counted.height):
+        for x in range(counted.width):
+            if counted.getpixel((x, y)) != bare.getpixel((x, y)):
+                changed[2 * x // counted.width] += 1
+    # A 1 and a 0 have more ink than a 9.
+    print("numbers", counted.mode, counted.size, changed[0] > 10, changed[1] > changed[0])
+    for mode in ["LA", "RGBA", "I;16", "RGB;F"]:
+        print(filmstrip([Image.new(mode, (30, 20)), red.copy()]).mode, end=" ")
+    print(filmstrip([Image.new("RGB", (1, 1), "red")]).size)
+
+
+def pages() -> Raises[None, ValueError]:
+    """The HTML of an image map, with every text made safe."""
+    none: list[Area] = []
+    areas = [
+        Area.rectangle((10, 20, 110, 80), "a.html?x=1&y=2", "Kitchen & bath"),
+        Area.circle((160, 50), 24, "b.html", "The \"tower\""),
+        Area.polygon([(0, 0), (9, 0), (0, 9)], "c.html", "<corner>"),
+    ]
+    print(image_map("plan.png", (240, 120), areas, "plan", "A house", "index.html"), end="")
+    print(image_map("a'b.png", (0, 0), none), end="")
+
+
+def refused(which: int) -> Raises[str, ValueError]:
+    """One call that cannot be."""
+    image, other = Image.new("RGB", (8, 8)), Image.new("RGB", (8, 9))
+    nothing: list[Image] = []
+    none: list[Area] = []
+    match which:
+        case 0:
+            return depth_merge(image, other, image, image).mode
+        case 1:
+            return depth_merge(image, image, image, other).mode
+        case 2:
+            return depth_merge(image, image, image, image, -1.0).mode
+        case 3:
+            return depth_merge(image, image, image, image, scales=(nan, 1.0)).mode
+        case 4:
+            return filmstrip(nothing).mode
+        case 5:
+            return filmstrip([image, Image.new("RGB", (0, 4))]).mode
+        case 6:
+            return filmstrip([image], 0).mode
+        case 7:
+            return filmstrip([image], number=-1).mode
+        case 8:
+            return filmstrip([image], color="no colour").mode
+        case 9:
+            return Area.rectangle((5, 5, 5, 9), "a", "b").shape
+        case 10:
+            return Area.circle((5, 5), 0, "a", "b").shape
+        case 11:
+            return Area.polygon([(1, 1), (2, 2)], "a", "b").shape
+        case 12:
+            return Area.circle((-5, 5), 3, "a", "b").shape
+        case 13:
+            return image_map("a.png", (1, 1), none, "two words")
+        case 14:
+            return image_map("a.png", (1, 1), none, "")
+        case _:
+            return image_map("a.png", (1, -1), none)
+
+
+def main() -> Raises[None, ValueError]:
+    depths()
+    strips()
+    pages()
+    for which in range(16):
+        try:
+            refused(which)
+        except ValueError as error:
+            print(error)

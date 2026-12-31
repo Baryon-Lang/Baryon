@@ -1,0 +1,183 @@
+"""Internal file of the image library (roadmap 4.8.10.32): writes the filters of a layer into an XCF
+file, as GIMP 3 keeps them, from GIMP's published specification
+(https://developer.gimp.org/core/standards/xcf/). A program cannot import this file.
+
+Only filters with GIMP's names can be written, those of `images.gimp_filters`. How a setting is
+kept, as a whole number, a float, a truth, a choice, a colour or a text, was read off files that
+GIMP 3.2.2 wrote. `xcf_filters` reads the same back.
+"""
+
+from images_gimp_names import CHANNELS, HUES, LEVELS, settings_of
+from images_layer_filters import LayerFilter
+from images_layered import Layer
+from images_tones import Curve, curve_through
+from xcf_filters import ARGUMENT, REPLACE
+from xcf_read import FLOAT_OPACITY, MODE, VISIBLE
+
+_WHOLE: Final = "size-x size-y offset-x offset-y iterations levels aa-factor"
+_TRUTHS: Final = (
+    "clip-extent high-precision horizontal vertical keep-sign srgb preserve-luminosity keep-colors "
+    "perceptual clip-low clip-high"
+)
+_CHOICES: Final = (
+    "filter abyss-policy algorithm border-behavior channel mode norm neighborhood colorspace trc"
+)
+
+
+def can_keep(layer: Layer) -> bool:
+    """Whether an XCF file can hold the filters of `layer`: it has some, and GIMP knows each by its
+    name, with as many settings as here."""
+    if layer.is_group or len(layer.filtered) == 0:
+        return False
+    for filter in layer.filtered[0].filters:
+        for setting in filter.settings:
+            if not (abs(setting) <= 1.0e9):  # not a number is refused too
+                return False
+        try:
+            count = 0
+            for _, usual in settings_of(filter.name):
+                count += len(usual)
+            if filter.name != "gimp:curves" and count != len(filter.settings):
+                return False
+            if filter.name == "gimp:curves" and not _has_curves(filter.settings):
+                return False
+        except ValueError:
+            return False
+    return True
+
+
+def filter_bytes(filter: LayerFilter) -> Raises[list[int], ValueError]:
+    """The bytes of one filter up to the place of its mask: its names, the version of the filter,
+    and its properties."""
+    made: list[int] = []
+    for name in [filter.name.copy(), "gimp-image", filter.name.copy(), _version_of(filter.name)]:
+        _add_text(made, name)
+    _add_property(made, VISIBLE, _number(int(filter.visible)))
+    _add_property(made, FLOAT_OPACITY, _float(1.0))
+    _add_property(made, MODE, _number(REPLACE))
+    at = 0
+    for name, usual in settings_of(filter.name):
+        value: list[int] = []
+        _add_text(value, name)
+        if name == "config":
+            value.extend(_number(6))
+            _add_text(value, _config(filter))
+        elif name == "clamp":
+            at += len(usual)  # which `config` holds
+            continue
+        elif len(usual) == 4:
+            value.extend(_number(8))
+            _add_text(value, "R'G'B'A float")
+            value.extend(_number(16))
+            for k in range(4):
+                held = Array.fill((1,), f32(filter.settings[at + k])).tobytes()
+                value.extend([int(byte) for byte in held])  # the lowest byte first
+            value.extend(_number(0))  # no profile
+        else:
+            value.extend(_kept(filter.name, name, filter.settings[at]))
+        _add_property(made, ARGUMENT, value)
+        at += len(usual)
+    _add_property(made, 0, [])
+    return made
+
+
+def _version_of(operation: str) -> str:
+    """The version that GIMP 3.2.2 writes with a filter. It drops one that has another."""
+    return "1:0" if operation == "gegl:exposure" else "0:0"
+
+
+def _kept(operation: str, name: str, setting: f64) -> list[int]:
+    """The kind and the bytes of one number."""
+    is_whole = name == "radius" and operation != "gegl:local-threshold"
+    if is_whole or name in _WHOLE.split():
+        return _number(1) + _number(int(setting))
+    if name in _TRUTHS.split():
+        return _number(2) + _number(int(setting != 0.0))
+    if name in _CHOICES.split():
+        return _number(5) + _number(int(setting))
+    return _number(3) + _float(setting)
+
+
+def _has_curves(settings: list[f64]) -> bool:
+    """Whether `settings` are those of Curves: how it reads the samples, and then for each channel
+    how many points there are and two numbers for each, those of a point farther right last."""
+    at = 1
+    for _ in range(5):
+        if at >= len(settings) or not (settings[at] >= 0.0 and settings[at] <= 1000.0):
+            return False
+        count = int(settings[at])
+        if at + 2 * count >= len(settings):
+            return False
+        for k in range(1, count):
+            if settings[at + 1 + 2 * k] <= settings[at - 1 + 2 * k]:
+                return False
+        at += 1 + 2 * count
+    return at == len(settings)
+
+
+def _config(filter: LayerFilter) -> Raises[str, ValueError]:
+    """The text in which GIMP keeps Levels, Curves and Hue-Saturation: names in brackets, each with
+    its value."""
+    s = filter.settings.copy()
+    if filter.name == "gimp:hue-saturation":
+        made = ""
+        for k, hue in enumerate(HUES.split()):
+            made += f"(range {hue}) (hue {s[3 * k]}) (saturation {s[3 * k + 1]}) "
+            made += f"(lightness {s[3 * k + 2]}) "
+        return f"{made}(overlap {s[21]})"
+    light = "linear" if s[0] == 0.0 else "non-linear" if s[0] == 1.0 else "perceptual"
+    made = f"(trc {light})"
+    if filter.name == "gimp:levels":
+        low, high = "yes" if s[1] != 0.0 else "no", "yes" if s[2] != 0.0 else "no"
+        made += f" (clamp-input {low}) (clamp-output {high})"
+        for k, channel in enumerate(CHANNELS.split()):
+            made += f" (channel {channel})"
+            for i, name in enumerate(LEVELS.split()):
+                made += f" ({name} {s[3 + 5 * k + i]})"
+        return made
+    at = 1
+    for channel in CHANNELS.split():
+        count = int(s[at])
+        points = [f"{number}" for number in s[at + 1:at + 1 + 2 * count]]
+        kinds = " smooth" * count
+        made += f" (channel {channel}) (curve (curve-type smooth)"
+        made += f" (points {2 * count} {" ".join(points)}) (point-types {count}{kinds})"
+        # GIMP draws the curve from these numbers, and works them out only when a point is moved.
+        bend: list[Curve] = []
+        if count > 0:
+            places = [(s[k], s[k + 1]) for k in range(at + 1, at + 1 + 2 * count, 2)]
+            bend.append(curve_through(places))
+        made += " (n-samples 256) (samples 256"
+        for k in range(256):
+            share = float(k) / 255.0
+            made += f" {(share if count == 0 else bend[0].at(share)):.7f}"
+        made += "))"
+        at += 1 + 2 * count
+    return made
+
+
+def _number(value: int) -> list[int]:
+    """The four bytes of a whole number, the highest first."""
+    return [(value >> shift) & 255 for shift in [24, 16, 8, 0]]
+
+
+def _float(value: f64) -> list[int]:
+    """The four bytes of a float, the highest first."""
+    held = Array.fill((1,), f32(value)).tobytes()
+    return [int(held[3 - k]) for k in range(4)]
+
+
+def _add_text(made: InOut[list[int]], given: str) -> None:
+    """Adds a text: its length with the 0 at its end, its bytes, and the 0."""
+    letters = given.encode()
+    made.extend(_number(len(letters) + 1))
+    for k in range(len(letters)):
+        made.append(int(letters[k]))
+    made.append(0)
+
+
+def _add_property(made: InOut[list[int]], kind: int, value: list[int]) -> None:
+    """Adds a property."""
+    made.extend(_number(kind))
+    made.extend(_number(len(value)))
+    made.extend(value)

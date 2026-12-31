@@ -1,8 +1,10 @@
 """The blurs and area filters of `images.filters` (roadmap 4.8.10.3): what each makes of a bright
 speck on grey, that one colour stays one colour up to the edges, that all depths and a grey picture
-agree, and that wrong settings raise. The maths behind them is compared with GIMP or SciPy in other
-files.
+agree, that many steps at once are the same steps, and that wrong settings raise. The maths behind
+them is compared with GIMP or SciPy in other files.
 """
+
+from math import cos, sin
 
 from images import Image
 from images.filters import (
@@ -26,6 +28,9 @@ from images.filters import (
 
 def main() -> Raises[None, ValueError]:
     alike()
+    stepped()
+    tiled()
+    lowered()
     placed()
     refused()
 
@@ -107,6 +112,100 @@ def alike() -> Raises[None, ValueError]:
             print(name, "changes a flat picture")
 
 
+def stepped() -> Raises[None, ValueError]:
+    """`mean_curvature_blur` takes a picture in tiles and many steps at once. This compares it with
+    its rule, one step after the other: for a picture wider than a tile, and with more steps than
+    go together."""
+    rows, columns, steps = 41, 290, 27
+    waves: Array[f32, 3] = Array.zeros((rows, columns, 3), f32)
+    for row in range(rows):
+        for column in range(columns):
+            for channel in range(3):
+                height = sin(0.31 * row + channel) + cos(0.23 * column + 0.05 * row)
+                waves[row, column, channel] = f32(0.5 + 0.2 * height)
+    now = Array.zeros((rows + 2 * steps, columns + 2 * steps, 3), f64)
+    for row in range(now.shape[0]):
+        y = max(0, min(rows - 1, row - steps))
+        for column in range(now.shape[1]):
+            x = max(0, min(columns - 1, column - steps))
+            for channel in range(3):
+                now[row, column, channel] = f64(waves[y, x, channel])
+    for step in range(1, steps + 1):
+        before = now.copy()
+        for row in range(step, now.shape[0] - step):
+            for column in range(step, now.shape[1] - step):
+                for channel in range(3):
+                    now[row, column, channel] += 0.25 * bent(before, row, column, channel)
+    wanted = now[steps:rows + steps, steps:columns + steps, :].copy()
+    blurred = mean_curvature_blur(Image.fromarray(waves), steps).to_array(f32).astype(f64)
+    moved = abs(wanted - waves.astype(f64)).max()
+    print("27 steps", abs(blurred - wanted).max() < 0.000001, moved > 0.1)
+    print("no width", changed(4, Image.new("RGB", (0, 5))).size)
+
+
+def bent(now: Array[f64, 3], row: int, column: int, channel: int) -> f64:
+    """How much the line of equal value through a pixel bends, times how steep it is there."""
+    middle = now[row, column, channel]
+    left, right = now[row, column - 1, channel], now[row, column + 1, channel]
+    up, down = now[row - 1, column, channel], now[row + 1, column, channel]
+    across, along = (right - left) / 2.0, (down - up) / 2.0
+    steep = across * across + along * along
+    if steep == 0.0:
+        return 0.0
+    falling = now[row + 1, column + 1, channel] + now[row - 1, column - 1, channel]
+    rising = now[row + 1, column - 1, channel] + now[row - 1, column + 1, channel]
+    wide = (left + right - 2.0 * middle) * along * along
+    high = (up + down - 2.0 * middle) * across * across
+    return (wide + high - across * along * (falling - rising) / 2.0) / steep
+
+
+def tiled() -> Raises[None, ValueError]:
+    """`convolve` takes a picture in parts, row by row. With `Border.LOOP` a picture narrower than
+    the weights gives what the middle one of three by five such pictures side by side gives, whose
+    parts begin at other rows."""
+    rows, columns, differ = 70, 3, 0
+    weights = Array.zeros((5, 9), f64)
+    for row in range(5):
+        for column in range(9):
+            weights[row, column] = (row * 7 + column * 3) % 5 - 1.0
+    small, large = Array.zeros((rows, columns, 4), u16), Array.zeros((210, 15, 4), u16)
+    for row in range(210):
+        for column in range(15):
+            for channel in range(4):
+                place = (row % rows * 31 + column % columns) * 4 + channel
+                large[row, column, channel] = u16(place * 7919 % 65536)
+                small[row % rows, column % columns, channel] = large[row, column, channel]
+    for mode in ["RGB", "LA;16", "RGBA;F"]:
+        one = convolve(Image.fromarray(small).convert(mode), weights, border=Border.LOOP)
+        many = convolve(Image.fromarray(large).convert(mode), weights)
+        middle = many.to_array(f32)[70:140, 6:9, :].copy()
+        differ += int((one.to_array(f32) != middle).any())
+    print("tiled pictures that differ:", differ)
+
+
+def lowered() -> Raises[None, ValueError]:
+    """`circular_blur` and `zoom_blur` of a low, wide picture, where most of the arcs and lines is
+    outside, and of a square one with clear rows above and below it. The colours are the same but
+    for rounding, and those of a line but for where the lines lie, which depends on the size."""
+    low, high = Array.zeros((20, 300, 4), f32), Array.zeros((300, 300, 4), f32)
+    for row in range(20):
+        for column in range(300):
+            low[row, column, 0] = f32(0.5 + 0.4 * sin(column * 0.05 + row * 0.1))
+            low[row, column, 1] = f32(row / 20.0)
+            low[row, column, 2], low[row, column, 3] = f32(column / 300.0), f32(1.0)
+    high[140:160, :, :] = low
+    for case in range(3):
+        pictures = [Image.fromarray(low), Image.fromarray(high)]
+        if case < 2:
+            pictures = [circular_blur(image, [6.0, 90.0][case]) for image in pictures]
+        else:
+            pictures = [zoom_blur(image, 0.4) for image in pictures]
+        one = pictures[0].to_array(f32)
+        other = pictures[1].to_array(f32)[140:160, :, :].copy()
+        most = abs(one[:, :, :3] - other[:, :, :3]).max()
+        print("low as high:", most < (1e-6 if case < 2 else 0.01))
+
+
 def placed() -> Raises[None, ValueError]:
     """Settings that say where: a mask that blurs one half, a focus on one side, blocks on a
     background, and what is past the edges."""
@@ -121,6 +220,10 @@ def placed() -> Raises[None, ValueError]:
     print("focus", focus[4, 9, 0], focus[4, 10, 0], focus[4, 30, 0], focus[4, 31, 0])
     dots = pixelize(flat(), (6, 6), (0, 0), (0.5, 0.5), Block.SQUARE, "black").to_array(u8)
     print("blocks", dots[0, 0, :], dots[3, 3, :])
+    # Round blocks in tiles that start outside, and a grey picture, which weighs the red into grey.
+    grey = flat().convert("LA")
+    dots = pixelize(grey, (6, 5), (-2, 3), (0.5, 0.5), Block.ROUND, "red").to_array(u8)
+    print("round blocks", dots[0, 0, :], dots[5, 6, :], (dots[:, :, 0] == u8(76)).astype(int).sum())
     right = Array([[0.0, 0.0, 1.0]])
     for border in [Border.CLAMP, Border.LOOP, Border.WHITE]:
         print("past the edge", convolve(image, right, border=border).to_array(u8)[4, 39, 0])

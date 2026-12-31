@@ -1,0 +1,183 @@
+"""Internal file of the image library (roadmap 4.8.190): the inverse cosine transform of a JPEG file
+for 16 blocks at a time. A program cannot import this file.
+
+`jpeg_pixels` works out one block in floats of 64 bits. That gives the samples of a file by
+definition, but its steps cannot run on several numbers at once. Here the blocks of a `Group` lie
+side by side, so that every step does the same to 128 numbers, in floats of 32 bits. Those are a
+little off, so each sample comes with a bound of its error. A block with a sample so near to a half
+that it could round the other way is in doubt, and `jpeg_pixels` works it out again. In a photograph
+that is one block in 50 to 100.
+
+The bound: a transform along one side takes at most six roundings for each number, on sums whose
+factors are at most 0.4904, and there are two of them after the product with the quantization table.
+So the error is at most 13 * 0.4904 ** 2 * 2 ** -24 of the sum of the block's coefficients without
+their signs, or 1 / 327 of that sum in steps of 2 ** -14. `_measure` allows 1 / 256 and two steps
+more, for the last sum and its rounding. The first coefficient has no part in it: it moves the whole
+block by a multiple of 1/8, which `levels` holds exactly.
+"""
+
+BLOCKS: Final = 16  # how many blocks a group has room for
+
+_C1: Final = 0.4903926402016152  # as in `jpeg_pixels`: half the cosine of 1/16 of a half turn
+_C2: Final = 0.46193976625564337
+_C3: Final = 0.4157348061512726
+_C4: Final = 0.3535533905932738
+_C5: Final = 0.27778511650980114
+_C6: Final = 0.19134171618254492
+_C7: Final = 0.09754516100806417
+_STEPS: Final = 16384  # how many parts of a level a sample is rounded in
+
+
+class Group(Struct):
+    """Up to 16 blocks side by side: block `k` has the columns from `8 * k` on."""
+
+    lines: Fixed[f32, (8, 128)]  # the coefficients, each block turned over its diagonal
+    turned: Fixed[f32, (8, 128)]  # the blocks upright again, when one side is transformed
+    levels: Fixed[f32, (128,)]  # the mean of each column's block, and a half to round by
+    margins: Fixed[i32, (128,)]  # how far each column's samples may be off, in steps
+    parts: Fixed[i32, (128,)]  # a line of samples in steps
+    doubts: Fixed[i32, (128,)]  # negative where a column has a sample that is too near to a half
+    samples: Fixed[u8, (8, 128)]  # the result
+
+
+def new_group() -> Group:
+    """A group without blocks."""
+    return Group(
+        lines=Fixed[f32, (8, 128)].zeros(),
+        turned=Fixed[f32, (8, 128)].zeros(),
+        levels=Fixed[f32, (128,)].zeros(),
+        margins=Fixed[i32, (128,)].zeros(),
+        parts=Fixed[i32, (128,)].zeros(),
+        doubts=Fixed[i32, (128,)].zeros(),
+        samples=Fixed[u8, (8, 128)].zeros(),
+    )
+
+
+def put(group: InOut[Group], at: int, numbers: Array[i16, 1], factors: Array[f32, 1]) -> None:
+    """Makes the block with the coefficients `numbers` number `at` of the group, times `factors`
+    from the quantization table."""
+    if len(numbers) < 64 or len(factors) < 64 or at < 0 or at >= BLOCKS:
+        return
+    level = f32(numbers[0]) * factors[0] * f32(0.125) + f32(128.5)
+    waves = Fixed[f32, (64,)].zeros()
+    with unsafe:
+        for k in range(64):
+            waves.unchecked[k] = f32(numbers.unchecked[k]) * factors.unchecked[k]
+        waves.unchecked[0] = f32(0)
+        for i in range(8):
+            place, k = 8 * at + i, 8 * i
+            group.levels.unchecked[place] = level
+            group.lines.unchecked[0, place] = waves.unchecked[k]
+            group.lines.unchecked[1, place] = waves.unchecked[k + 1]
+            group.lines.unchecked[2, place] = waves.unchecked[k + 2]
+            group.lines.unchecked[3, place] = waves.unchecked[k + 3]
+            group.lines.unchecked[4, place] = waves.unchecked[k + 4]
+            group.lines.unchecked[5, place] = waves.unchecked[k + 5]
+            group.lines.unchecked[6, place] = waves.unchecked[k + 6]
+            group.lines.unchecked[7, place] = waves.unchecked[k + 7]
+
+
+def transform(group: InOut[Group], count: int) -> None:
+    """Fills in `samples` and `doubts` for the first `count` blocks, whose coefficients are used
+    up."""
+    wide = 8 * min(count, BLOCKS)
+    _measure(group, wide)
+    _wave(group.lines, wide)
+    _turn(group, wide)
+    _wave(group.turned, wide)
+    for column in range(wide):
+        group.doubts[column] = i32(0)
+    for row in range(8):
+        _store(group, row, wide)
+
+
+def is_doubtful(group: Group, at: int) -> bool:
+    """Whether a sample of block `at` could round to another number than the one in `samples`."""
+    found = i32(0)
+    for column in range(8 * at, 8 * at + 8):
+        found = found | group.doubts[column]
+    return found < i32(0)
+
+
+def _measure(group: InOut[Group], wide: int) -> None:
+    """Works out `margins`, as the text at the top says."""
+    sums = Fixed[f32, (128,)].zeros()
+    with unsafe:
+        for k in range(wide):
+            a = abs(group.lines.unchecked[0, k]) + abs(group.lines.unchecked[1, k])
+            b = abs(group.lines.unchecked[2, k]) + abs(group.lines.unchecked[3, k])
+            c = abs(group.lines.unchecked[4, k]) + abs(group.lines.unchecked[5, k])
+            d = abs(group.lines.unchecked[6, k]) + abs(group.lines.unchecked[7, k])
+            sums.unchecked[k] = (a + b) + (c + d)
+        for k in range(0, wide, 8):
+            total = sums.unchecked[k] + sums.unchecked[k + 1] + sums.unchecked[k + 2]
+            total += sums.unchecked[k + 3] + sums.unchecked[k + 4] + sums.unchecked[k + 5]
+            total += sums.unchecked[k + 6] + sums.unchecked[k + 7]
+            margin = i32(min(f32(4194304), total) * f32(0.00390625)) + i32(2)
+            for i in range(8):
+                group.margins.unchecked[k + i] = margin
+
+
+def _wave(x: InOut[Fixed[f32, (8, 128)]], wide: int) -> None:
+    """Transforms each of the first `wide` columns: the sum of eight cosine waves at eight places,
+    as `_waves` of `jpeg_pixels` works it out."""
+    c1, c2, c3, c4 = f32(_C1), f32(_C2), f32(_C3), f32(_C4)
+    c5, c6, c7 = f32(_C5), f32(_C6), f32(_C7)
+    with unsafe:
+        for k in range(wide):
+            a, b, c, d = x.unchecked[0, k], x.unchecked[1, k], x.unchecked[2, k], x.unchecked[3, k]
+            e, f, g, h = x.unchecked[4, k], x.unchecked[5, k], x.unchecked[6, k], x.unchecked[7, k]
+            mean, step = c4 * (a + e), c4 * (a - e)
+            broad, narrow = c2 * c + c6 * g, c6 * c - c2 * g
+            even0, even1, even2, even3 = mean + broad, step + narrow, step - narrow, mean - broad
+            odd0 = c1 * b + c3 * d + c5 * f + c7 * h
+            odd1 = c3 * b - c7 * d - c1 * f - c5 * h
+            odd2 = c5 * b - c1 * d + c7 * f + c3 * h
+            odd3 = c7 * b - c5 * d + c3 * f - c1 * h
+            x.unchecked[0, k] = even0 + odd0
+            x.unchecked[1, k] = even1 + odd1
+            x.unchecked[2, k] = even2 + odd2
+            x.unchecked[3, k] = even3 + odd3
+            x.unchecked[4, k] = even3 - odd3
+            x.unchecked[5, k] = even2 - odd2
+            x.unchecked[6, k] = even1 - odd1
+            x.unchecked[7, k] = even0 - odd0
+
+
+def _turn(group: InOut[Group], wide: int) -> None:
+    """Turns each block over its diagonal, from `lines` to `turned`."""
+    with unsafe:
+        for v in range(8):
+            for b in range(0, wide, 8):
+                group.turned.unchecked[v, b] = group.lines.unchecked[0, b + v]
+                group.turned.unchecked[v, b + 1] = group.lines.unchecked[1, b + v]
+                group.turned.unchecked[v, b + 2] = group.lines.unchecked[2, b + v]
+                group.turned.unchecked[v, b + 3] = group.lines.unchecked[3, b + v]
+                group.turned.unchecked[v, b + 4] = group.lines.unchecked[4, b + v]
+                group.turned.unchecked[v, b + 5] = group.lines.unchecked[5, b + v]
+                group.turned.unchecked[v, b + 6] = group.lines.unchecked[6, b + v]
+                group.turned.unchecked[v, b + 7] = group.lines.unchecked[7, b + v]
+
+
+def _parts(
+    lines: Fixed[f32, (8, 128)], levels: Fixed[f32, (128,)], row: int, wide: int,
+    parts: InOut[Fixed[i32, (128,)]],
+) -> None:
+    """Line `row` of the samples, each with a half more, in steps. This is a function of its own
+    because the compiler makes vector code of it only so."""
+    with unsafe:
+        for k in range(wide):
+            value = max(f32(0.5), min(f32(255.5), lines.unchecked[row, k] + levels.unchecked[k]))
+            parts.unchecked[k] = i32(value * f32(_STEPS))
+
+
+def _store(group: InOut[Group], row: int, wide: int) -> None:
+    """Rounds line `row` of the samples and marks the ones in doubt."""
+    _parts(group.turned, group.levels, row, wide, group.parts)
+    with unsafe:
+        for k in range(wide):
+            group.samples.unchecked[row, k] = u8((group.parts.unchecked[k] >> i32(14)) & i32(255))
+        for k in range(wide):
+            low, margin = group.parts.unchecked[k] & i32(_STEPS - 1), group.margins.unchecked[k]
+            near = (low - margin) | (i32(_STEPS - 1) - margin - low)
+            group.doubts.unchecked[k] = group.doubts.unchecked[k] | near

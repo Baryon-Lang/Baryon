@@ -1,8 +1,9 @@
 """Internal file of the image library (roadmap 4.8.7.2): the blurs of GIMP's Filters menu that keep
 edges sharp: Median and Mean Curvature. A program cannot import this file.
 
-Each function takes a picture as rows by columns by red, green, blue and alpha, from 0 to 1 and in
-linear light, with the colours not multiplied by the alpha, and gives a new one of the same size.
+`median_blurred` takes a picture as rows by columns by red, green, blue and alpha, from 0 to 1 and
+in linear light, with the colours not multiplied by the alpha, and `curvature_blurred` its samples
+and how to read them. Each gives a new one of the same size.
 The edge pixels repeat outwards. The channels are treated apart, so new colours can appear.
 
 Sources: GIMP 3.2's manual, <https://docs.gimp.org/3.2/en/>, for what each filter does; Osher and
@@ -14,9 +15,15 @@ each function where it comes from.
 
 from math import floor
 
-from images_colors import encoded, linear
+from images_tables import Tables
 
 _STEPS: Final = 1024.0  # the steps in which Median counts alpha, from clear to opaque
+# How Mean Curvature goes through a picture. More steps at once reread more around each tile.
+_AT_ONCE: Final = 24  # steps
+_BANDS: Final = 16  # for a picture of middling height
+_BAND_LEAST: Final = 4  # rows
+_BAND_MOST: Final = 256
+_TILE: Final = 256  # columns
 
 
 class Neighborhood(Enum):
@@ -36,7 +43,8 @@ def median_blurred(
     clear the result is black.
 
     The value is exact, as with GIMP's High Precision. Each pixel sorts the whole area for each
-    channel, so the cost grows a little faster than the square of the radius."""
+    channel, so the cost grows a little faster than the square of the radius. `median_blur` goes the
+    faster ways of `images_ranks` and `images_order`; this one is what they are checked against."""
     rows, columns = picture.shape[0], picture.shape[1]
     result = Array.zeros((rows, columns, 4), f64)
     side = 2 * radius + 1
@@ -69,50 +77,161 @@ def _share(alpha: f64) -> f64:
     return min(alpha, 1.0) if alpha > 0.0 else 0.0
 
 
-def curvature_blurred(picture: Array[f64, 3], times: int) -> Array[f64, 3]:
+def curvature_blurred[T: Number](
+    samples: Array[T, 3], times: int, tables: Tables, load: Callable[[T, Tables], f64],
+    there: Callable[[f64], f64], back: Callable[[f64], f64], store: Callable[[f64, Tables], T],
+) -> Array[T, 3]:
     """Mean Curvature Blur: `times` steps in which each line of equal value moves inwards by a
     quarter of its curvature, so that small shapes shrink away and edges become smooth but stay
-    sharp. It works on sRGB numbers and takes no notice of the alpha, which stays. The cost grows
-    with the steps.
+    sharp. It works on sRGB numbers and copies the alpha, the last of 2 or 4 channels. `load` and
+    then `there` make a sample a number, and `back` and then `store` a number a sample. The cost
+    grows with the steps.
 
     The edge pixels are repeated once, before the first step, by as many pixels as there are steps,
-    and what is outside then moves too."""
-    rows, columns = picture.shape[0], picture.shape[1]
-    result = picture.copy()
-    if picture.size == 0:
+    and what is outside then moves too. Up to `_AT_ONCE` steps go through the memory together. It
+    takes that of two pictures of 64-bit floats."""
+    rows, columns, channels = samples.shape
+    colors = 3 if channels >= 3 else 1
+    result = samples.copy()
+    if samples.size == 0:
         return result
-    numbers = _encoded(picture)
-    high, wide = rows + 2 * times, columns + 2 * times
-    now, new = Array.zeros((high, wide, 3), f64), Array.zeros((high, wide, 3), f64)
-    for row in prange(high):
-        y = max(0, min(rows - 1, row - times))
-        for column in range(wide):
-            x = max(0, min(columns - 1, column - times))
-            for channel in range(3):
-                now[row, column, channel] = numbers[y, x, channel]
-    for step in range(1, times + 1):
-        # Each step makes sense of one pixel less at each edge, and leaves the picture at the end.
-        for row in prange(step, high - step):
-            for column in range(step, wide - step):
-                for channel in range(3):
-                    change = 0.25 * _curving(now, row, column, channel)
-                    new[row, column, channel] = now[row, column, channel] + change
+    high, size = rows + 2 * times, (columns + 2 * times) * colors
+    # The rows lie in bands, as a loop on several cores writes only to its own place.
+    tall = max(_BAND_LEAST, 2 * min(times, _AT_ONCE), min(_BAND_MOST, high // _BANDS + 1))
+    now = Array.zeros(((high + tall - 1) // tall, tall, size), f64)
+    top = _line(samples, 0, times, tables, load, there)
+    bottom = _line(samples, rows - 1, times, tables, load, there) if rows > 1 else top.copy()
+    for band in prange(now.shape[0]):
+        for inside in range(min(tall, high - band * tall)):
+            y = band * tall + inside - times
+            if 0 < y < rows - 1:
+                line = _line(samples, y, times, tables, load, there)
+                for place in range(size):
+                    now[band, inside, place] = line[place]
+            else:
+                for place in range(size):
+                    now[band, inside, place] = top[place] if y <= 0 else bottom[place]
+    new = Array.zeros(now.shape if times > 0 else (0, 0, 0), f64)
+    done = 0
+    while done < times:
+        steps = min(_AT_ONCE, times - done)
+        _move(now, new, high, colors, done, steps)
         now, new = new, now
+        done += steps
     for row in prange(rows):
+        band, inside = (row + times) // tall, (row + times) % tall
+        line = Array.zeros(columns * colors, f64)
+        for place in range(columns * colors):
+            line[place] = back(now[band, inside, times * colors + place])
         for column in range(columns):
-            for channel in range(3):
-                result[row, column, channel] = linear(now[row + times, column + times, channel])
+            for channel in range(colors):
+                result[row, column, channel] = store(line[column * colors + channel], tables)
     return result
 
 
-def _encoded(picture: Array[f64, 3]) -> Array[f64, 3]:
-    """`picture` with sRGB numbers in place of its linear light."""
-    result = picture.copy()
-    for row in prange(picture.shape[0]):
-        for column in range(picture.shape[1]):
-            for channel in range(3):
-                result[row, column, channel] = encoded(picture[row, column, channel])
+def _line[T: Number](
+    samples: Array[T, 3], row: int, times: int, tables: Tables, load: Callable[[T, Tables], f64],
+    there: Callable[[f64], f64],
+) -> Array[f64, 1]:
+    """The numbers of the colours of a row, with the first and the last pixel `times` times more
+    beside them. `there` has a loop of its own: a processor works out several powers at a time, but
+    not two of which one needs the other."""
+    columns, channels = samples.shape[1], samples.shape[2]
+    colors = 3 if channels >= 3 else 1
+    inner, size = times * colors, columns * colors
+    line = Array.zeros(size + 2 * inner, f64)
+    for column in range(columns):
+        for channel in range(colors):
+            number = load(samples[row, column, channel], tables)
+            line[inner + column * colors + channel] = number
+    for place in range(inner, inner + size):
+        line[place] = there(line[place])
+    for place in range(inner):
+        line[place] = line[inner + place % colors]
+        line[inner + size + place] = line[inner + size - colors + place % colors]
+    return line
+
+
+def _move(
+    now: Array[f64, 3], new: InOut[Array[f64, 3]], high: int, colors: int, done: int, steps: int
+) -> None:
+    """Takes the picture `now`, `high` rows in bands, through `steps` steps into `new`. `done` came
+    before, and each makes sense of one pixel less at each edge."""
+    tall, size = now.shape[1], now.shape[2]
+    edge = done + steps
+    for band in prange(new.shape[0]):
+        first, last = max(band * tall, edge), min((band + 1) * tall, high - edge)
+        if first >= last:
+            continue
+        for start in range(edge * colors, size - edge * colors, _TILE * colors):
+            width = min(_TILE * colors, size - edge * colors - start)
+            tile = _tile(now, first, last - first, start, width, colors, steps)
+            for row in range(last - first):
+                for place in range(width):
+                    new[band, first - band * tall + row, start + place] = tile[row, place]
+
+
+def _tile(
+    now: Array[f64, 3], first: int, count: int, start: int, width: int, colors: int, steps: int
+) -> Array[f64, 2]:
+    """The `count` rows from `first` on and the `width` numbers from `start` on of `now` after
+    `steps` steps. All steps go down the tile together, each a row behind the one before it, of
+    which only the last three rows are kept. So the numbers stay in the nearest memory."""
+    tall = now.shape[1]
+    size = width + 2 * steps * colors
+    kept = Array.zeros(steps * 3 * size, f64)
+    moved = Array.zeros(size, f64)
+    result = Array.zeros((count, width), f64)
+    for ahead in range(count + 2 * steps):
+        row = first - steps + ahead
+        band, inside, fresh = row // tall, row % tall, ahead % 3 * size
+        for place in range(size):
+            kept[fresh + place] = now[band, inside, start - steps * colors + place]
+        for step in range(1, min(steps, ahead // 2) + 1):
+            here = ahead - step
+            before = (step - 1) * 3 * size
+            _move_row(
+                kept, moved, before + (here - 1) % 3 * size, before + here % 3 * size,
+                before + (here + 1) % 3 * size, step * colors, size - step * colors, colors,
+            )
+            if step == steps:
+                for place in range(width):
+                    result[here - steps, place] = moved[steps * colors + place]
+            else:
+                after = (step * 3 + here % 3) * size
+                for place in range(step * colors, size - step * colors):
+                    kept[after + place] = moved[place]
     return result
+
+
+def _move_row(
+    kept: Array[f64, 1], moved: InOut[Array[f64, 1]], up: int, here: int, down: int, first: int,
+    last: int, colors: int,
+) -> None:
+    """One step of the numbers from `first` to before `last` of the row that starts at `here` in
+    `kept`, between those that start at `up` and `down`, into the same places of `moved`.
+
+    A line of equal value moves by a quarter of its curvature times how steep the picture is there:
+    the second difference along that line. Where the picture is flat nothing moves."""
+    assert colors <= first and last + colors <= moved.size
+    assert 0 <= min(up, here, down) and max(up, here, down) + moved.size <= kept.size
+    # The two lines above keep each place inside. Both ends of a choice are worked out, so that the
+    # compiler takes two numbers at a time.
+    with unsafe:
+        for i in range(first, last):
+            middle = kept.unchecked[here + i]
+            left, right = kept.unchecked[here + i - colors], kept.unchecked[here + i + colors]
+            above, below = kept.unchecked[up + i], kept.unchecked[down + i]
+            across, along = (right - left) / 2.0, (below - above) / 2.0
+            steep = across * across + along * along
+            falling = kept.unchecked[down + i + colors] + kept.unchecked[up + i - colors]
+            rising = kept.unchecked[down + i - colors] + kept.unchecked[up + i + colors]
+            twisted = (falling - rising) / 4.0
+            wide = (left + right - 2.0 * middle) * along * along
+            high = (above + below - 2.0 * middle) * across * across
+            curving = wide + high - 2.0 * across * along * twisted
+            curving = curving / (steep if steep != 0.0 else 1.0)
+            moved.unchecked[i] = middle + 0.25 * (curving if steep != 0.0 else 0.0)
 
 
 def _is_near(shape: Neighborhood, i: int, j: int, radius: int) -> bool:
@@ -138,21 +257,3 @@ def _placed(values: Array[f64, 1], weights: Array[f64, 1], share: f64) -> f64:
         if so_far > 0.0 and so_far >= wanted:
             return values[index]
     return 0.0
-
-
-def _curving(now: Array[f64, 3], row: int, column: int, channel: int) -> f64:
-    """The curvature of the line of equal value through a pixel, times how steep the picture is
-    there: the second difference along that line. It is 0 where the picture is flat."""
-    middle = now[row, column, channel]
-    left, right = now[row, column - 1, channel], now[row, column + 1, channel]
-    up, down = now[row - 1, column, channel], now[row + 1, column, channel]
-    across, along = (right - left) / 2.0, (down - up) / 2.0
-    steep = across * across + along * along
-    if steep == 0.0:
-        return 0.0
-    falling = now[row + 1, column + 1, channel] + now[row - 1, column - 1, channel]
-    rising = now[row + 1, column - 1, channel] + now[row - 1, column + 1, channel]
-    twisted = (falling - rising) / 4.0
-    wide = (left + right - 2.0 * middle) * along * along
-    high = (up + down - 2.0 * middle) * across * across
-    return (wide + high - 2.0 * across * along * twisted) / steep

@@ -181,7 +181,7 @@ pub(crate) fn write(
             show(shape)
         )));
     }
-    let scale = scaling(variable);
+    let scale = scaling(variable).map_err(&invalid)?;
     let kind = variable.kind;
     let stored: Vec<u8> = values
         .chunks_exact(pixel.size())

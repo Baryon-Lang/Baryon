@@ -8,6 +8,7 @@ compared there with what GIMP gives.
 
 from images import Image
 from images_checks import check_finite, check_share, check_signed, check_three
+from images_cleared import Taken, colors_cleared
 from images_colors import rgb_to_hsl
 from images_each import light_changed, numbers_changed
 from images_hues import (
@@ -18,11 +19,17 @@ from images_hues import (
     hue_weight,
     temperature_gains,
 )
-from images_hues import color_to_alpha as _cleared
 from images_modes import channels_in, depth_in, mode_name
 from images_named import color_of
-from images_parts import Model, parts_of
-from images_parts import color_of as _color_of
+from images_parts import Model
+from images_parts_samples import (
+    bytes_of_parts,
+    floats_of_parts,
+    parts_in_bytes,
+    parts_in_floats,
+    parts_in_words,
+    words_of_parts,
+)
 from images_recolor import (
     Greys,
     HueRange,
@@ -68,9 +75,9 @@ def hue_saturation(
     check_share("overlap", overlap)
     change = (hue / 180.0, saturation, lightness)
     if around is None:
-        return numbers_changed(image, change, _turn)
+        return numbers_changed(image, change, _turn, least=3000000)
     check_finite(around)
-    return numbers_changed(image, (change, around, overlap), _turn_some)
+    return numbers_changed(image, (change, around, overlap), _turn_some, least=3000000)
 
 
 def hue_chroma(
@@ -91,7 +98,7 @@ def hue_chroma(
     `ValueError` when a setting is not finite.
     """
     check_three((hue, chroma, lightness))
-    return light_changed(image, (hue, chroma, lightness), _move)
+    return light_changed(image, (hue, chroma, lightness), _move, least=1000000)
 
 
 def color_balance(
@@ -123,7 +130,8 @@ def color_balance(
         check_signed(name, amount[0])
         check_signed(name, amount[1])
         check_signed(name, amount[2])
-    return numbers_changed(image, (shadows, midtones, highlights, preserve_luminosity), _balance)
+    settings = (shadows, midtones, highlights, preserve_luminosity)
+    return numbers_changed(image, settings, _balance, least=3000000)
 
 
 def color_temperature(
@@ -196,22 +204,14 @@ def color_to_alpha(
     check_share("opaque", opaque)
     if clear > opaque:
         raise ValueError("clear must be <= opaque")
-    taken = _listed([color.copy()])
-    paper = (taken[0, 0], taken[0, 1], taken[0, 2])
-    pixels = image.convert("RGBA;F").to_array(f32)
-    for row in prange(image.height):
-        for column in range(image.width):
-            old = (
-                f64(pixels[row, column, 0]), f64(pixels[row, column, 1]),
-                f64(pixels[row, column, 2]),
-            )
-            red, green, blue, alpha = _cleared(old, paper, clear, opaque)
-            pixels[row, column, 0] = f32(red)
-            pixels[row, column, 1] = f32(green)
-            pixels[row, column, 2] = f32(blue)
-            pixels[row, column, 3] *= f32(alpha)
-    channels = 2 if channels_in(solid_mode(image)) < 3 else 4
-    return Image.fromarray(pixels).convert(mode_name(depth_in(solid_mode(image)), channels))
+    paper = _listed([color.copy()])
+    taken = Taken((paper[0, 0], paper[0, 1], paper[0, 2]), clear, opaque)
+    depth = depth_in(solid_mode(image))
+    if depth == 8:
+        return Image._of(colors_cleared(image.to_array(u8), taken))
+    if depth == 16:
+        return Image._of(colors_cleared(image.to_array(u16), taken))
+    return Image._of(colors_cleared(image.to_array(f32), taken))
 
 
 def gradient_map(image: Image, colors: list[str]) -> Raises[Image, ValueError]:
@@ -229,7 +229,7 @@ def gradient_map(image: Image, colors: list[str]) -> Raises[Image, ValueError]:
 
     `ValueError` when there is no colour, or one is not a colour that `Image.rectangle` takes.
     """
-    return numbers_changed(image, _listed(colors), _on_gradient)
+    return numbers_changed(image, _listed(colors), _on_gradient, least=3000000)
 
 
 def palette_map(image: Image, colors: list[str]) -> Raises[Image, ValueError]:
@@ -245,7 +245,7 @@ def palette_map(image: Image, colors: list[str]) -> Raises[Image, ValueError]:
 
     `ValueError` when there is no colour, or one is not a colour that `Image.rectangle` takes.
     """
-    return numbers_changed(image, _listed(colors), _on_palette)
+    return numbers_changed(image, _listed(colors), _on_palette, least=3000000)
 
 
 def rotate_colors(
@@ -278,7 +278,7 @@ def rotate_colors(
     check_finite(kept.hue)
     check_share("below", kept.below)
     check_share("saturation", kept.saturation)
-    return numbers_changed(image, (source, destination, kept), _rotate)
+    return numbers_changed(image, (source, destination, kept), _rotate, least=3000000)
 
 
 def decompose(image: Image, model: Model) -> Raises[list[Image], ValueError]:
@@ -297,21 +297,15 @@ def decompose(image: Image, model: Model) -> Raises[list[Image], ValueError]:
         compose(parts, Model.LAB).save("clean.png")
     ```
     """
-    pixels = image.convert("RGB;F").to_array(f32)
-    rows, columns, _ = pixels.shape
-    count = 4 if model == Model.CMYK else 3
-    parts = Array.zeros((rows, columns, 4), f32)
-    for row in prange(rows):
-        for column in range(columns):
-            red, green = f64(pixels[row, column, 0]), f64(pixels[row, column, 1])
-            blue = f64(pixels[row, column, 2])
-            first, second, third, fourth = parts_of((red, green, blue), model)
-            parts[row, column, 0] = f32(first)
-            parts[row, column, 1] = f32(second)
-            parts[row, column, 2] = f32(third)
-            parts[row, column, 3] = f32(fourth)
-    mode = mode_name(depth_in(solid_mode(image)), 1)
-    return [Image.fromarray(parts[:, :, i].copy()).convert(mode) for i in range(count)]
+    count, depth = 4 if model == Model.CMYK else 3, depth_in(solid_mode(image))
+    if depth == 8:
+        bytes = parts_in_bytes(image.to_array(u8), model)
+        return [Image._of(bytes.pop(0)) for _ in range(count)]
+    if depth == 16:
+        words = parts_in_words(image.to_array(u16), model)
+        return [Image._of(words.pop(0)) for _ in range(count)]
+    floats = parts_in_floats(image.to_array(f32), model)
+    return [Image._of(floats.pop(0)) for _ in range(count)]
 
 
 def compose(parts: list[Image], model: Model) -> Raises[Image, ValueError]:
@@ -333,24 +327,22 @@ def compose(parts: list[Image], model: Model) -> Raises[Image, ValueError]:
     count = 4 if model == Model.CMYK else 3
     if len(parts) != count:
         raise ValueError(f"the model has {count} parts, not {len(parts)}")
-    rows, columns = parts[0].height, parts[0].width
-    numbers = Array.zeros((rows, columns, 4), f32)
-    for i in range(count):
-        if parts[i].height != rows or parts[i].width != columns:
+    for part in parts:
+        if part.height != parts[0].height or part.width != parts[0].width:
             raise ValueError("images do not match")
-        numbers[:, :, i] = parts[i].convert("L;F").to_array(f32)[:, :, 0]
-    result = Array.zeros((rows, columns, 3), f32)
-    for row in prange(rows):
-        for column in range(columns):
-            some = (
-                f64(numbers[row, column, 0]), f64(numbers[row, column, 1]),
-                f64(numbers[row, column, 2]), f64(numbers[row, column, 3]),
-            )
-            red, green, blue = _color_of(some, model)
-            result[row, column, 0] = f32(red)
-            result[row, column, 1] = f32(green)
-            result[row, column, 2] = f32(blue)
-    return Image.fromarray(result).convert(mode_name(depth_in(solid_mode(parts[0])), 3))
+    depth = depth_in(solid_mode(parts[0]))
+    grey = all(
+        [depth_in(part.mode) == depth and channels_in(part.mode) < 3 for part in parts]
+    )
+    if grey and depth == 8:
+        return Image._of(bytes_of_parts([part.to_array(u8) for part in parts], model))
+    if grey and depth == 16:
+        return Image._of(words_of_parts([part.to_array(u16) for part in parts], model))
+    floats: list[Array[f32, 3]] = []
+    for part in parts:
+        floats.append(part.to_array(f32) if grey else part.convert("L;F").to_array(f32))
+    whole = Image._of(floats_of_parts(floats, model))
+    return whole if grey else whole.convert(mode_name(depth, 3))
 
 
 def _listed(colors: list[str]) -> Raises[Array[f64, 2], ValueError]:

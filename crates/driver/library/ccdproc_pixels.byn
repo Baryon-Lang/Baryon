@@ -3,13 +3,16 @@ at one pixel, and the loops over the pixels. A program cannot import this file.
 
 Ported from `ccdproc` 2.5.1's `combiner.py`, which is copyright (c) 2011-2025, Astropy-ccdproc
 Developers, under the BSD 3-clause license; the full notice is in `THIRD-PARTY-NOTICES.md`. There
-each step makes arrays as large as all the frames together. Here every step is done for one pixel
-before the next, so that a core needs memory for a few pixels only.
+each step makes arrays as large as all the frames together. Here every step is done for `BLOCK`
+pixels before the next, so that a core needs memory for a few pixels only.
 """
 
-from math import inf, isfinite, isnan, nan, sqrt
+from math import inf, isnan, nan, sqrt
 
+from astrobaryon.nddata import CCDData
 from astrobaryon_stats_bounds import MAD_TO_STD, Clipping, buffer_bounds
+from ccdproc_ranks import middle_distance, middle_of
+from ndimage_columns import LANES, sort_columns, sorting_pairs
 from stats_select import median_of
 
 
@@ -51,115 +54,325 @@ class Recipe(Struct):
     weighted: bool
 
 
-# The columns gathered at once. Reading some of a frame before the next one's takes the memory in
-# order, which is twice as fast with 100 frames as going through all of them for each pixel.
-BLOCK: Final = 64
+# The pixels of a row done at once: the values one frame has there, then those of the next, so that
+# the memory is read in order and each step is taken for several pixels at a time. The comparisons
+# are joined by `&` and `|`, which look at both sides: `and` and `or` branch at each value.
+BLOCK: Final = 2 * LANES
+# The same where a clip takes one pixel after the other: more would crowd the nearest cache.
+_FEW: Final = 8
+_MOST_SORTED: Final = 512  # frames; with more of them each pixel's values are searched instead
 
 
 def reject(
-    values: Array[f64, 1], out: InOut[Array[bool, 1]], buffer: InOut[Array[f64, 1]],
-    rejection: Rejection,
+    block: Array[f64, 2], out: InOut[Array[bool, 2]], pairs: Array[int, 2], rejection: Rejection
 ) -> None:
-    """Marks in `out` those of `values`, the frames' values at one pixel, that `rejection` throws
-    out. `out` says on entry which are masked already. Overwrites `buffer`, which is as long.
+    """Marks in `out` those of `block`, the values of each frame at some pixels, that `rejection`
+    throws out. `out` says on entry which are masked already, and `pairs` sort the values of a pixel
+    or are none.
 
     As in ccdproc the lowest and the highest are told among all the values, masked ones included.
     The centre and the spread of a sigma clip are those of the values not thrown out so far, as
     ccdproc's documentation says; its code takes the masked ones too.
     """
-    count = len(values)
-    if rejection.nlow > 0 or rejection.nhigh > 0:
-        _reject_extremes(values, out, buffer, rejection)
-    for k in range(count):
-        if values[k] < rejection.least or values[k] > rejection.most:
-            out[k] = True
+    count, wide = block.shape
+    if rejection.nlow > 0:
+        _reject_extremes(block, out, rejection.nlow, 1.0)
+    if rejection.nhigh > 0:
+        _reject_extremes(block, out, rejection.nhigh, -1.0)
+    least = rejection.least
+    most = rejection.most
+    if least > -inf or most < inf:
+        for k in range(count):
+            for c in range(wide):
+                value = block[k, c]
+                out[k, c] = out[k, c] | (value < least) | (value > most)
     if not rejection.sigma:
         return
-    there = 0
+    clipping = rejection.clipping
+    # Bounds that are NaN, where no value is left, keep nothing.
+    lower: Array[f64, 1] = Array.fill(wide, nan)
+    upper: Array[f64, 1] = Array.fill(wide, nan)
+    if _alone(clipping, pairs):
+        _bounds_by_pixel(block, out, clipping, lower, upper)
+    elif clipping.use_median:
+        _bounds_by_ranks(block, out, pairs, clipping, lower, upper)
+    else:
+        _bounds_by_sums(block, out, clipping, lower, upper)
     for k in range(count):
-        if not out[k] and isfinite(values[k]):
-            buffer[there] = values[k]
-            there += 1
-    if there == 0:
-        for k in range(count):
-            out[k] = True  # what is left is infinite or NaN, which a sigma clip never keeps
-        return
-    lower, upper = buffer_bounds(buffer, there, rejection.clipping)
-    for k in range(count):
-        if not (values[k] >= lower and values[k] <= upper):
-            out[k] = True
+        for c in range(wide):
+            value = block[k, c]
+            out[k, c] = out[k, c] | (not ((value >= lower[c]) & (value <= upper[c])))
+
+
+def _alone(clipping: Clipping, pairs: Array[int, 2]) -> bool:
+    """Whether the bounds of a sigma clip are found one pixel after the other: those about the
+    median by `mad_std` are not when `pairs` sort the values, nor those of one pass about the mean
+    by the standard deviation."""
+    if clipping.use_median and clipping.use_mad_std:
+        return len(pairs) == 0
+    return clipping.use_median or clipping.use_mad_std or clipping.maxiters != 1
+
+
+def _together(rejection: Rejection, median: bool, pairs: Array[int, 2]) -> int:
+    """How many pixels of a row are best done at once: few for a clip of one pixel after the other,
+    unless the `median` of what is left follows, which sorts `LANES` pixels side by side."""
+    if not rejection.sigma or not _alone(rejection.clipping, pairs):
+        return BLOCK
+    return LANES if median and len(pairs) > 0 else _FEW
 
 
 def _reject_extremes(
-    values: Array[f64, 1], out: InOut[Array[bool, 1]], taken: InOut[Array[f64, 1]],
-    rejection: Rejection,
+    block: Array[f64, 2], out: InOut[Array[bool, 2]], many: int, sign: f64
 ) -> None:
-    """Marks the `nlow` lowest and the `nhigh` highest of `values` in `out`; a NaN counts as the
-    highest, as NumPy sorts it. Of equal values the first is the lowest and the last the highest.
-    `taken` is room to say which were found already."""
-    count = len(values)
-    for low in [True, False]:
-        for k in range(count):
-            taken[k] = 0.0
-        for _ in range(min(rejection.nlow if low else rejection.nhigh, count)):
-            best = -1
-            for step in range(count):
-                k = step if low else count - 1 - step
-                if taken[k] == 0.0 and (best < 0 or _further(values[k], values[best], low)):
-                    best = k
-            taken[best] = 1.0
-            out[best] = True
+    """Marks in `out` the `many` lowest values of each pixel, when `sign` is 1, or the highest, when
+    it is -1; a NaN counts as the highest, as NumPy sorts it. Of equal values the first is the
+    lowest and the last the highest."""
+    count, wide = block.shape
+    taken: Array[bool, 2] = Array.fill((count, wide), False)
+    for _ in range(min(many, count)):
+        # The best so far of each pixel: what it is by `sign`, and the frame it is of. A NaN is
+        # `sign * inf`, which only an infinite value is too, so `last` tells the two apart.
+        best: Array[f64, 1] = Array.fill(wide, inf)
+        last: Array[f64, 1] = Array.fill(wide, 2.0)
+        at: Array[f64, 1] = Array.zeros(wide)
+        for step in range(count):
+            k = step if sign > 0.0 else count - 1 - step
+            for c in range(wide):
+                value = block[k, c]
+                missing = value != value
+                key = sign * inf if missing else sign * value
+                order = sign if missing else 0.0
+                nearer = (key < best[c]) | ((key == best[c]) & (order < last[c]))
+                chosen = nearer & (not taken[k, c])
+                best[c] = key if chosen else best[c]
+                last[c] = order if chosen else last[c]
+                at[c] = f64(k) if chosen else at[c]
+        for c in range(wide):
+            taken[int(at[c]), c] = True
+            out[int(at[c]), c] = True
 
 
-def _further(value: f64, than: f64, low: bool) -> bool:
-    """Whether `value` comes before `than` from the low end of a sorted list, or from the high end,
-    where NaN is above all numbers."""
-    if low:
-        return value < than or (isnan(than) and not isnan(value))
-    return value > than or (isnan(value) and not isnan(than))
+def _bounds_by_ranks(
+    block: Array[f64, 2], out: Array[bool, 2], pairs: Array[int, 2], clipping: Clipping,
+    lower: InOut[Array[f64, 1]], upper: InOut[Array[f64, 1]],
+) -> None:
+    """The bounds of a sigma clip about the median by `mad_std`, as `buffer_bounds` finds them, for
+    each pixel with a finite value that `out` does not mark."""
+    wide = block.shape[1]
+    room: Array[f64, 2] = Array.zeros((block.shape[0], LANES))
+    for left in range(0, wide, LANES):
+        used = min(LANES, wide - left)
+        kept: Array[f64, 1] = Array.zeros(LANES)
+        for k in range(block.shape[0]):
+            for c in range(used):
+                value = block[k, left + c]
+                there = (abs(value) < inf) & (not out[k, left + c])
+                room[k, c] = value if there else inf
+                kept[c] += 1.0 if there else 0.0
+        sort_columns(room, pairs, used)
+        for c in range(used):
+            start = 0
+            stop = int(kept[c])
+            passes = 0
+            while stop > start:
+                middle = middle_of(room, c, start, stop)
+                spread = middle_distance(room, c, start, stop, middle) * MAD_TO_STD
+                least = middle - clipping.sigma_lower * spread
+                most = middle + clipping.sigma_upper * spread
+                lower[left + c] = least
+                upper[left + c] = most
+                passes += 1
+                before = stop - start
+                while start < stop and room[start, c] < least:
+                    start += 1
+                while stop > start and room[stop - 1, c] > most:
+                    stop -= 1
+                if stop - start == before or passes >= clipping.maxiters:
+                    break
+
+
+def _bounds_by_sums(
+    block: Array[f64, 2], out: Array[bool, 2], clipping: Clipping,
+    lower: InOut[Array[f64, 1]], upper: InOut[Array[f64, 1]],
+) -> None:
+    """The bounds of one pass of a sigma clip about the mean by the standard deviation, the sums
+    running over the frames in their order, for each pixel with a finite value that `out` does not
+    mark."""
+    wide = block.shape[1]
+    kept: Array[f64, 1] = Array.zeros(wide)
+    mean: Array[f64, 1] = Array.zeros(wide)
+    spread: Array[f64, 1] = Array.zeros(wide)
+    for k in range(block.shape[0]):
+        for c in range(wide):
+            value = block[k, c]
+            there = (abs(value) < inf) & (not out[k, c])
+            mean[c] += value if there else 0.0
+            kept[c] += 1.0 if there else 0.0
+    for c in range(wide):
+        mean[c] /= kept[c]  # NaN where nothing is left
+    for k in range(block.shape[0]):
+        for c in range(wide):
+            apart = block[k, c] - mean[c]
+            there = (abs(block[k, c]) < inf) & (not out[k, c])
+            spread[c] += apart * apart if there else 0.0
+    for c in range(wide):
+        deviation = sqrt(spread[c] / kept[c])
+        lower[c] = mean[c] - clipping.sigma_lower * deviation
+        upper[c] = mean[c] + clipping.sigma_upper * deviation
+
+
+def _bounds_by_pixel(
+    block: Array[f64, 2], out: Array[bool, 2], clipping: Clipping,
+    lower: InOut[Array[f64, 1]], upper: InOut[Array[f64, 1]],
+) -> None:
+    """The bounds of any sigma clip, one pixel after the other, for each with a finite value that
+    `out` does not mark."""
+    wide = block.shape[1]
+    values: Array[f64, 2] = Array.zeros((wide, block.shape[0]))
+    there: Array[int, 1] = Array.zeros(wide, int)
+    for k in range(block.shape[0]):
+        for c in range(wide):
+            value = block[k, c]
+            values[c, there[c]] = value  # overwritten by the next one, when it is thrown out
+            there[c] += 1 if (abs(value) < inf) & (not out[k, c]) else 0
+    for c in range(wide):
+        if there[c] > 0:
+            lower[c], upper[c] = buffer_bounds(values[c, :], there[c], clipping)
+
+
+class Combined(Struct):
+    """What the pixels of a block come to."""
+
+    values: Array[f64, 1]
+    errors: Array[f64, 1]  # the standard deviation of each, told from the scatter
+    used: Array[f64, 1]  # how many frames' values each was made from
 
 
 def combined(
-    values: Array[f64, 1], out: Array[bool, 1], buffer: InOut[Array[f64, 1]], recipe: Recipe
-) -> tuple[f64, f64, int]:
-    """The combined value of one pixel, its standard deviation, and how many of `values` it was
-    made from: those that `out` does not mark and are not NaN. Overwrites `buffer`."""
-    there = 0
-    total = 0.0
-    weighted = 0.0
-    weight = 0.0
-    for k in range(len(values)):
-        if not out[k] and not isnan(values[k]):
-            value = values[k] * recipe.scales[k]
-            buffer[there] = value
-            there += 1
-            total += value
-            if recipe.weighted:
-                weighted += value * recipe.weights[k]
-                weight += recipe.weights[k]
-    if there == 0:
-        return (0.0 if recipe.method == Method.SUM else nan), nan, 0
-    used = f64(there)
+    block: Array[f64, 2], out: Array[bool, 2], pairs: Array[int, 2], recipe: Recipe
+) -> Combined:
+    """The values of `block`, those of each frame at some pixels, combined without the NaNs and
+    those that `out` marks. `pairs` sort the values of a pixel or are none."""
+    wide = block.shape[1]
     if recipe.method == Method.MEDIAN:
-        middle = median_of(buffer, there)
-        apart = 0
-        for i in range(there):
-            distance = abs(buffer[i] - middle)
-            if not isnan(distance):  # as that of an infinite value from an infinite median is
-                buffer[apart] = distance
-                apart += 1
-        spread = median_of(buffer, apart) * MAD_TO_STD if apart > 0 else nan
-        return middle, spread / sqrt(used), there
-    mean = total / used
-    spread = 0.0
+        return _medians(block, out, pairs, recipe.scales)
+    used: Array[f64, 1] = Array.zeros(wide)
+    mean: Array[f64, 1] = Array.zeros(wide)
+    weighted: Array[f64, 1] = Array.zeros(wide)
+    weight: Array[f64, 1] = Array.zeros(wide)
+    spread: Array[f64, 1] = Array.zeros(wide)
+    for k in range(block.shape[0]):
+        scale = recipe.scales[k]
+        for c in range(wide):
+            value = block[k, c]
+            there = (value == value) & (not out[k, c])
+            mean[c] += value * scale if there else 0.0
+            used[c] += 1.0 if there else 0.0
+        if recipe.weighted:
+            part = recipe.weights[k]
+            for c in range(wide):
+                value = block[k, c]
+                there = (value == value) & (not out[k, c])
+                weighted[c] += value * scale * part if there else 0.0
+                weight[c] += part if there else 0.0
+    values: Array[f64, 1] = Array.zeros(wide)
+    for c in range(wide):
+        values[c] = mean[c]
+        mean[c] /= used[c]  # NaN where nothing is left
+    for k in range(block.shape[0]):
+        scale = recipe.scales[k]
+        for c in range(wide):
+            value = block[k, c]
+            apart = value * scale - mean[c]
+            there = (value == value) & (not out[k, c])
+            spread[c] += apart * apart if there else 0.0
+    errors: Array[f64, 1] = Array.zeros(wide)
+    for c in range(wide):
+        errors[c] = sqrt(spread[c] / used[c]) / sqrt(used[c])
+        if recipe.method == Method.SUM:
+            values[c] = weighted[c] if recipe.weighted else values[c]
+            errors[c] *= used[c]
+        elif recipe.weighted:
+            values[c] = weighted[c] / weight[c] if weight[c] != 0.0 else nan
+        else:
+            values[c] = mean[c]
+    return Combined(values, errors, used)
+
+
+def _medians(
+    block: Array[f64, 2], out: Array[bool, 2], pairs: Array[int, 2], scales: Array[f64, 1]
+) -> Combined:
+    """`combined` for `Method.MEDIAN`, whose deviation is `mad_std`."""
+    count, wide = block.shape
+    values: Array[f64, 1] = Array.fill(wide, nan)
+    errors: Array[f64, 1] = Array.fill(wide, nan)
+    used: Array[f64, 1] = Array.zeros(wide)
+    room: Array[f64, 2] = Array.zeros((count, LANES))
+    for left in range(0, wide, LANES):
+        together = min(LANES, wide - left)
+        endless: Array[f64, 1] = Array.zeros(LANES)  # how many of the values are infinite
+        for k in range(count):
+            scale = scales[k]
+            for c in range(together):
+                value = block[k, left + c]
+                there = (value == value) & (not out[k, left + c])
+                value *= scale
+                room[k, c] = value if there else inf
+                used[left + c] += 1.0 if there else 0.0
+                endless[c] += 1.0 if there & (not (abs(value) < inf)) else 0.0
+        if len(pairs) > 0:
+            sort_columns(room, pairs, together)
+        for c in range(together):
+            many = int(used[left + c])
+            if many == 0:
+                continue
+            middle = 0.0
+            spread = 0.0
+            if len(pairs) > 0 and endless[c] == 0.0:
+                middle = middle_of(room, c, 0, many)
+                spread = middle_distance(room, c, 0, many, middle)
+            else:
+                middle, spread = _by_selection(block, out, scales, left + c)
+            values[left + c] = middle
+            errors[left + c] = spread * MAD_TO_STD / sqrt(f64(many))
+    return Combined(values, errors, used)
+
+
+def _by_selection(
+    block: Array[f64, 2], out: Array[bool, 2], scales: Array[f64, 1], c: int
+) -> tuple[f64, f64]:
+    """The median of the values at pixel `c`, at least one, that are not NaN and that `out` does not
+    mark, and the median of their distances from it, NaN when no distance is a number."""
+    values: Array[f64, 1] = Array.zeros(block.shape[0])
+    there = 0
+    for k in range(block.shape[0]):
+        if not out[k, c] and not isnan(block[k, c]):
+            values[there] = block[k, c] * scales[k]
+            there += 1
+    middle = median_of(values, there)
+    apart = 0
     for i in range(there):
-        spread += (buffer[i] - mean) * (buffer[i] - mean)
-    error = sqrt(spread / used) / sqrt(used)
-    if recipe.method == Method.SUM:
-        return (weighted if recipe.weighted else total), error * used, there
-    if recipe.weighted:
-        return (weighted / weight if weight != 0.0 else nan), error, there
-    return mean, error, there
+        distance = abs(values[i] - middle)
+        if not isnan(distance):  # as that of an infinite value from an infinite median is
+            values[apart] = distance
+            apart += 1
+    return middle, median_of(values, apart) if apart > 0 else nan
+
+
+def _pairs(count: int) -> Array[int, 2]:
+    """The pairs that sort the values of `count` frames, or none where selection is sooner."""
+    return sorting_pairs(count, 0, count - 1 if count <= _MOST_SORTED else -1)
+
+
+def _put(
+    done: Combined, columns: int, data: InOut[Array[f64, 1]], error: InOut[Array[f64, 1]],
+    mask: InOut[Array[bool, 1]],
+) -> None:
+    """Puts the first `columns` pixels of `done` in a row's data, uncertainty and mask."""
+    for c in range(columns):
+        data[c] = done.values[c]
+        error[c] = done.errors[c]
+        mask[c] = done.used[c] == 0.0
 
 
 def combine_strips(
@@ -174,30 +387,62 @@ def combine_strips(
     count = len(strips)
     width = strips[0].shape[1]
     rejects = rejection.any()
+    pairs = _pairs(count)
+    step = _together(rejection, recipe.method == Method.MEDIAN, pairs)
     for row in prange(top, top + rows):
-        block: Array[f64, 2] = Array.zeros((BLOCK, count))
-        flags: Array[bool, 2] = Array.fill((BLOCK, count), False)
-        values: Array[f64, 1] = Array.zeros(count)
-        out: Array[bool, 1] = Array.fill(count, False)
-        buffer: Array[f64, 1] = Array.zeros(count)
-        for left in range(0, width, BLOCK):
-            columns = min(BLOCK, width - left)
+        block: Array[f64, 2] = Array.zeros((count, min(step, width)))
+        out: Array[bool, 2] = Array.fill(block.shape, False)
+        for left in range(0, width, step):
+            columns = min(step, width - left)
             for k in range(count):
-                for c in range(columns):
-                    block[c, k] = strips[k][row - top, left + c]
+                block[k, :columns] = strips[k][row - top, left : left + columns]
+                out[k, :] = False
                 if masks[k].shape[0] > 0:
-                    for c in range(columns):
-                        flags[c, k] = masks[k][row - top, left + c]
-            for c in range(columns):
-                for k in range(count):
-                    values[k] = block[c, k]
-                    out[k] = flags[c, k]
-                if rejects:
-                    reject(values, out, buffer, rejection)
-                value, error, used = combined(values, out, buffer, recipe)
-                data[row, left + c] = value
-                uncertainty[row, left + c] = error
-                mask[row, left + c] = used == 0
+                    out[k, :columns] = masks[k][row - top, left : left + columns]
+            if rejects:
+                reject(block, out, pairs, rejection)
+            done = combined(block, out, pairs, recipe)
+            end = left + columns
+            _put(
+                done, columns, data[row, left:end], uncertainty[row, left:end], mask[row, left:end]
+            )
+
+
+def combine_frames(
+    frames: list[CCDData], rejection: Rejection, recipe: Recipe, data: InOut[Array[f64, 2]],
+    mask: InOut[Array[bool, 2]], uncertainty: InOut[Array[f64, 2]],
+) -> None:
+    """Combines `frames`, at least one and all of the shape of `data`, as `combine_strips` does the
+    rows of files, read where they lie."""
+    count = len(frames)
+    width = data.shape[1]
+    rejects = rejection.any()
+    pairs = _pairs(count)
+    step = _together(rejection, recipe.method == Method.MEDIAN, pairs)
+    for row in prange(data.shape[0]):
+        block: Array[f64, 2] = Array.zeros((count, min(step, width)))
+        out: Array[bool, 2] = Array.fill(block.shape, False)
+        for left in range(0, width, step):
+            end = min(left + step, width)
+            for k in range(count):
+                block[k, : end - left] = frames[k].data[row, left:end]
+                out[k, :] = False
+                _put_mask(frames[k].mask, row, left, end, out[k, :])
+            if rejects:
+                reject(block, out, pairs, rejection)
+            done = combined(block, out, pairs, recipe)
+            _put(
+                done, end - left, data[row, left:end], uncertainty[row, left:end],
+                mask[row, left:end],
+            )
+
+
+def _put_mask(
+    mask: Array[bool, 2] | None, row: int, left: int, end: int, out: InOut[Array[bool, 1]]
+) -> None:
+    """Puts the columns from `left` to `end` of a row of `mask`, when there is one, in `out`."""
+    if mask is not None:
+        out[: end - left] = mask[row, left:end]
 
 
 def reject_cube(
@@ -206,24 +451,19 @@ def reject_cube(
     """Marks in `mask` what `rejection` throws out of `data`, whose first axis counts the frames.
     Every core takes frames' rows."""
     count, rows, columns = data.shape
-    wide = rows * columns
-    marks: Array[bool, 2] = Array.fill((rows, columns * count), False)
+    marks: Array[bool, 3] = Array.fill((rows, count, columns), False)
+    pairs = _pairs(count)
+    step = _together(rejection, False, pairs)
     for row in prange(rows):
-        values: Array[f64, 1] = Array.zeros(count)
-        out: Array[bool, 1] = Array.fill(count, False)
-        buffer: Array[f64, 1] = Array.zeros(count)
-        for column in range(columns):
+        for left in range(0, columns, step):
+            block, out = _gathered(data[:, row, left:], mask[:, row, left:], step)
+            reject(block, out, pairs, rejection)
             for k in range(count):
-                values[k] = data[k, row, column]
-                out[k] = mask[k, row, column]
-            reject(values, out, buffer, rejection)
-            for k in range(count):
-                marks[row, column * count + k] = out[k]
-    if wide > 0:
-        for k in prange(count):
-            for row in range(rows):
-                for column in range(columns):
-                    mask[k, row, column] = marks[row, column * count + k]
+                for c in range(min(step, columns - left)):
+                    marks[row, k, left + c] = out[k, c]
+    for k in prange(count):
+        for row in range(rows):
+            mask[k, row, :] = marks[row, k, :]
 
 
 def combine_cube(
@@ -235,16 +475,28 @@ def combine_cube(
     made: Array[f64, 2] = Array.zeros((rows, columns))
     masked: Array[bool, 2] = Array.fill((rows, columns), False)
     uncertainty: Array[f64, 2] = Array.zeros((rows, columns))
+    pairs = _pairs(count)
     for row in prange(rows):
-        values: Array[f64, 1] = Array.zeros(count)
-        out: Array[bool, 1] = Array.fill(count, False)
-        buffer: Array[f64, 1] = Array.zeros(count)
-        for column in range(columns):
-            for k in range(count):
-                values[k] = data[k, row, column]
-                out[k] = mask[k, row, column]
-            value, error, used = combined(values, out, buffer, recipe)
-            made[row, column] = value
-            uncertainty[row, column] = error
-            masked[row, column] = used == 0
+        for left in range(0, columns, BLOCK):
+            block, out = _gathered(data[:, row, left:], mask[:, row, left:], BLOCK)
+            done = combined(block, out, pairs, recipe)
+            _put(
+                done, min(BLOCK, columns - left), made[row, left:], uncertainty[row, left:],
+                masked[row, left:],
+            )
     return made, masked, uncertainty
+
+
+def _gathered(
+    data: Array[f64, 2], mask: Array[bool, 2], step: int
+) -> tuple[Array[f64, 2], Array[bool, 2]]:
+    """The first `step` columns of `data` and `mask`, or all when they are fewer."""
+    count = data.shape[0]
+    columns = min(step, data.shape[1])
+    block: Array[f64, 2] = Array.zeros((count, columns))
+    out: Array[bool, 2] = Array.fill((count, columns), False)
+    for k in range(count):
+        for c in range(columns):
+            block[k, c] = data[k, c]
+            out[k, c] = mask[k, c]
+    return block, out

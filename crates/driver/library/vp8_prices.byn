@@ -1,0 +1,108 @@
+"""Internal file of the image library (roadmap 4.8.112): how many bits each thing takes that a lossy
+WebP picture says, which the encoder weighs against how well the picture is kept. A program cannot
+import this file.
+"""
+
+from math import log2
+
+from vp8_codes import SMALL, bands_of_places, order_of_places
+from vp8_flags import small_path
+from vp8_tables import mode_odds
+
+LISTED: Final = 68  # coefficients from 67 on have one price, and more for each bit
+
+
+class Prices(Struct):
+    """Bits, and what the encoder looks up beside them. A context is a kind of block, a band of
+    places and a neighbourhood: 96 of them, 11 probabilities each."""
+
+    levels: Array[f32, 2]  # by context and size of a coefficient, with its sign
+    more: Array[f32, 1]  # by context, that the block goes on
+    stop: Array[f32, 1]  # and that it ends
+    small: Array[f32, 2]  # by the modes above and to the left (10 times the first), and mode
+    order: Array[u8, 1]  # `vp8_codes.order_of_places`
+    bands: Array[u8, 1]  # `vp8_codes.bands_of_places`
+
+
+def bits_of(odds: int, flag: int) -> float:
+    """The bits of a flag where a 0 has the probability `odds`, in parts of 256."""
+    return 8.0 - log2(float(256 - odds if flag == 1 else max(odds, 1)))
+
+
+def _range_bits(odds: list[int], value: int) -> float:
+    """Those of a number whose bits, the highest first, have these probabilities of being 0."""
+    bits = 0.0
+    for k, each in enumerate(odds):
+        bits += bits_of(each, (value >> (len(odds) - 1 - k)) & 1)
+    return bits
+
+
+def _level_bits(odds: Array[u8, 1], at: int, level: int) -> float:
+    """Those of a coefficient, but for whether the block ends there (13.2)."""
+    near = [float(bits_of(int(odds[at + k]), 0)) for k in range(11)]
+    far = [float(bits_of(int(odds[at + k]), 1)) for k in range(11)]
+    if level == 0:
+        return near[1]
+    bits = 1.0 + far[1]
+    if level == 1:
+        return bits + near[2]
+    bits += far[2]
+    if level < 5:
+        bits += near[3]
+        if level == 2:
+            return bits + near[4]
+        return bits + far[4] + (near[5] if level == 3 else far[5])
+    bits += far[3]
+    if level < 7:
+        return bits + near[6] + near[7] + _range_bits([159], level - 5)
+    if level < 11:
+        return bits + near[6] + far[7] + _range_bits([165, 145], level - 7)
+    bits += far[6]
+    if level < 19:
+        return bits + near[8] + near[9] + _range_bits([173, 148, 140], level - 11)
+    if level < 35:
+        return bits + near[8] + far[9] + _range_bits([176, 155, 140, 135], level - 19)
+    bits += far[8]
+    if level < 67:
+        return bits + near[10] + _range_bits([180, 157, 141, 134, 130], level - 35)
+    return bits + far[10] + 4.0
+
+
+def prices_of(odds: Array[u8, 1]) -> Prices:
+    """The prices with these 1,056 probabilities of the coefficients."""
+    levels: Array[f32, 2] = Array.zeros((96, LISTED), f32)
+    more: Array[f32, 1] = Array.zeros(96, f32)
+    stop: Array[f32, 1] = Array.zeros(96, f32)
+    for context in prange(96):
+        for level in range(LISTED):
+            levels[context, level] = f32(_level_bits(odds, 11 * context, level))
+        more[context] = f32(bits_of(int(odds[11 * context]), 1))
+        stop[context] = f32(bits_of(int(odds[11 * context]), 0))
+    modes = mode_odds()
+    small: Array[f32, 2] = Array.zeros((100, 10), f32)
+    for place in range(100):
+        for mode in range(10):
+            places, flags, count = small_path(mode)
+            for k in range(count):
+                each = int(modes[9 * place + ((places >> (4 * k)) & 15)])
+                small[place, mode] += f32(bits_of(each, (flags >> k) & 1))
+    return Prices(levels, more, stop, small, order_of_places(), bands_of_places())
+
+
+def light_bits(mode: int) -> float:
+    """Those of how the lightness of a square is predicted (11.2)."""
+    if mode == SMALL:
+        return bits_of(145, 0)
+    bits = bits_of(145, 1)
+    if mode == 0 or mode == 2:
+        return bits + bits_of(156, 0) + bits_of(163, 1 if mode == 2 else 0)
+    return bits + bits_of(156, 1) + 1.0
+
+
+def color_bits(mode: int) -> float:
+    """And how its colours are (11.4)."""
+    if mode == 0:
+        return bits_of(142, 0)
+    if mode == 2:
+        return bits_of(142, 1) + bits_of(114, 0)
+    return bits_of(142, 1) + bits_of(114, 1) + bits_of(183, 1 if mode == 1 else 0)

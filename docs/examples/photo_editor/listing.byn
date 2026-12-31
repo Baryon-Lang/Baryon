@@ -1,0 +1,184 @@
+"""The right side of the photo editor: the layers with small pictures, how the chosen one shows, and
+the steps so far.
+
+A small picture is made anew only when its layer may have changed: that of the chosen layer while a
+brush is on it, and all of them after anything larger.
+"""
+
+import gui
+from images.editing import Editor, Look
+from images.layers import Blend, Knockout
+from stand_in import is_large
+
+WIDTH: Final = 317.0  # of the lists, in units of the desktop
+_SIDE: Final = 32.0  # how wide and high a small picture is at most
+
+
+def grounds() -> list[str]:
+    """What a layer can lie on, one for each `Knockout`."""
+    return ["All below it", "What is below its group", "The lowest layer", "Nothing"]
+
+
+def named(name: str) -> str:
+    """The `name` of a member of an enum as people write it: `HARD_LIGHT` as "Hard light"."""
+    return name.replace("_", " ").capitalize()
+
+
+class Listing(Struct):
+    """What the lists show."""
+
+    rows: list[gui.Row]  # one for each layer, the highest first
+    blends: list[str]  # the ways in which a layer mixes with what is below it
+    has_more: bool = False  # whether the settings show that few layers need
+    waiting: Look | None = None  # what a slider says while it is pulled on a large picture
+    waits_for: int = 0  # the layer it is for
+
+    def first() -> Raises[Listing, ValueError]:
+        """No layers yet."""
+        return Listing([], [named(Blend(k).name) for k in range(33)])
+
+    def follow(
+        self: InOut[Self], editor: Editor, is_changed: bool, everything: bool, scale: f64
+    ) -> Raises[None, ValueError]:
+        """Makes the rows say what the layers of `editor` are now. The small pictures are made anew
+        of `everything`, or when the picture `is_changed` of the chosen layer and of the groups,
+        which may hold it."""
+        count = len(editor.layers)
+        is_new = everything or len(self.rows) != count
+        if is_new:
+            self.rows = [gui.Row("") for _ in range(count)]
+        side = int(_SIDE * scale)
+        for k in range(count):
+            row = count - 1 - k
+            has_filters = len(editor.layers[k].filtered) > 0
+            self.rows[row].text = f"{editor.layers[k].name}{'  fx' if has_filters else ''}"
+            self.rows[row].on = editor.layers[k].visible
+            self.rows[row].depth = editor.layers[k].depth
+            if is_new or is_changed and (k == editor.chosen or editor.layers[k].is_group):
+                self.rows[row].pictures = [editor.thumbnail(k, (side, side))]
+                if editor.layers[k].mask is not None:
+                    self.rows[row].pictures.append(editor.thumbnail(k, (side, side), mask=True))
+
+    def layers(
+        self: InOut[Self], ui: InOut[gui.Ui], editor: InOut[Editor], is_held: bool
+    ) -> Raises[bool, ValueError]:
+        """Shows the layers and how the chosen one shows, does what a person asks for there, and
+        gives whether that changed anything. While the button `is_held`, a slider changes a large
+        picture not yet: `waiting` says how the layer is to show."""
+        scale = ui.view.scale
+        last = len(self.rows) - 1
+        use = ui.picture_list(
+            "Layers", self.rows, last - editor.chosen, WIDTH * scale, 202.0 * scale
+        )
+        has_changed = False
+        if use.switched >= 0:
+            self._switch(editor, last - use.switched)
+            has_changed = True
+        editor.choose(last - use.chosen)
+        if use.picture >= 0:
+            editor.edit_mask(use.picture == 1)
+        if use.moved >= 0:
+            # The list has the highest layer first, and the editor the lowest.
+            editor.put_layer(last + 1 - use.to, use.depth)
+            self.rows = []
+            has_changed = True
+        before = editor.layers[editor.chosen].name.copy()
+        name = ui.text_field("Name", before)
+        if name != before:
+            editor.rename_layer(name)
+            has_changed = True
+            ui.again()
+        if editor.layers[editor.chosen].mask is not None:
+            ui.beside()
+            editor.edit_mask(ui.check_box("Mask", editor.is_on_mask))
+        return self._look(ui, editor, is_held) or has_changed
+
+    def _switch(self, editor: InOut[Editor], layer: int) -> Raises[None, ValueError]:
+        """Hides a `layer`, or shows it again, and leaves the chosen one the chosen one."""
+        chosen, is_on_mask = editor.chosen, editor.is_on_mask
+        editor.choose(layer)
+        look = editor.look()
+        look.visible = not look.visible
+        editor.change_look(look)
+        editor.name_step("Show" if look.visible else "Hide")
+        editor.choose(chosen)
+        editor.edit_mask(is_on_mask)
+
+    def _look(
+        self: InOut[Self], ui: InOut[gui.Ui], editor: InOut[Editor], is_held: bool
+    ) -> Raises[bool, ValueError]:
+        """Shows how the chosen layer shows, and gives whether a person changed that."""
+        look = editor.look()
+        waited = False
+        match self.waiting:
+            case Look() as waiting:
+                waited = self.waits_for == editor.chosen
+                look = waiting if waited else look
+            case None:
+                pass
+        percent = 100.0 * look.opacity
+        faded = ui.slider("Opacity", percent, 0.0, 100.0)
+        # A group has one way more: its layers mix with what is below it one by one.
+        is_group = editor.layers[editor.chosen].is_group
+        ways = self.blends + (["Pass through"] if is_group else [])
+        way = len(self.blends) if look.pass_through else look.mode.value
+        mode = ui.drop_down("Blending", ways, way)
+        ui.beside()
+        has_more = ui.check_box("More", self.has_more)
+        if has_more != self.has_more:
+            self.has_more = has_more
+            ui.again()
+        has_changed = self._more(ui, editor, look) or faded != percent or mode != way
+        if faded != percent:
+            look.opacity = 0.01 * faded
+        if mode != way:
+            look.pass_through = mode == len(self.blends)
+            look.is_older = False
+            if mode < len(self.blends):
+                look.mode = Blend(mode)
+        self.waiting = None
+        if not has_changed and not waited:
+            return False
+        if is_held and is_large(editor):
+            self.waiting, self.waits_for = look, editor.chosen
+            return False
+        editor.change_look(look)
+        return True
+
+    def _more(
+        self, ui: InOut[gui.Ui], editor: Editor, look: InOut[Look]
+    ) -> Raises[bool, ValueError]:
+        """Shows the settings of `look` that few layers need, puts what a person sets into it, and
+        gives whether that is anything."""
+        was = look
+        # Its own pixels without its effects, so it matters most to a layer that has some.
+        if self.has_more or look.fill < 1.0 or len(editor.layers[editor.chosen].effects) > 0:
+            fill = ui.slider("Fill", 100.0 * look.fill, 0.0, 100.0)
+            if fill != 100.0 * was.fill:
+                look.fill = 0.01 * fill
+        if self.has_more:
+            if editor.layers[editor.chosen].adjustment is None:
+                under = ui.drop_down("Lies on", grounds(), look.knockout.value)
+                look.knockout = Knockout(max(under, 0))
+            look.in_numbers = ui.check_box("Mix as Photoshop does", look.in_numbers)
+            if look.in_numbers:
+                # At 0 the numbers of the colours are mixed as they are.
+                look.gamma = ui.slider("Gamma", look.gamma, 0.0, max(2.2, was.gamma))
+        return (
+            look.fill != was.fill or look.knockout != was.knockout
+            or look.in_numbers != was.in_numbers or look.gamma != was.gamma
+        )
+
+
+def list_steps(
+    ui: InOut[gui.Ui], editor: InOut[Editor]
+) -> Raises[tuple[int, int, int, int], ValueError]:
+    """Shows the steps, the newest first, down to the lower edge of the window. A click on one goes
+    to the picture as it was after it. Gives the part of the picture that changed."""
+    scale = ui.view.scale
+    names = ["As it was opened"] + editor.steps()
+    names.reverse()
+    last = len(names) - 1
+    high = max(ui.room().height, 60.0 * scale)
+    row = ui.list_box("Steps", names, last - editor.steps_made, WIDTH * scale, high)
+    return editor.go_to_step(last - max(row, 0))

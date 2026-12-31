@@ -1,0 +1,389 @@
+"""The cells of a VOTable's rows of text, found on every core (roadmap 4.2.6.30).
+`<std>/astrobaryon_table_votable.byn` calls it; a program cannot import this file.
+
+The rows are cut into parts as `<std>/frame_csv_parts.byn` cuts those of a CSV file, and for the
+same reason the cuts are safe. Where a part's first row starts is a guess, the first `<TR` after the
+cut, which may stand in a comment. It is right when the rows read from a start that is right end
+exactly there. The bounds of the cells have the form that page describes.
+
+The rows are read as `votable_row` of `<std>/astrobaryon_table_votable_file.byn` reads them, but the
+bytes are only read. A cell that must be written another way, one with a reference such as `&amp;`
+or a `bool`, is marked, and rewritten once every row is found. A file with an error to report is
+left to `votable_row`, which finds the error in its place.
+"""
+
+from astrobaryon_table_votable_cells import missing_or_plain, same_number, unescaped
+from astrobaryon_table_votable_file import VotableFile, is_tag, votable_end
+from xml_scan import WHOLE, is_space, scan_markup, scan_reference, scan_section, scan_text
+
+_RETURN: Final = 13
+_SPACE: Final = 32
+_AMPERSAND: Final = 38
+_SLASH: Final = 47
+_ZERO: Final = 48
+_LESS: Final = 60
+_MORE: Final = 62
+_BANG: Final = 33
+_QUESTION: Final = 63
+_D: Final = 68
+_R: Final = 82
+_T: Final = 84
+_X: Final = 120
+_OPEN: Final = 91  # `[`
+_CLOSE: Final = 93  # `]`
+
+# The most parts the rows are cut into, and the fewest bytes a part is given.
+_PARTS: Final = 64
+_PART_BYTES: Final = 65536
+
+
+class _Cuts(Struct):
+    """The rows cut into parts of bytes."""
+
+    starts: list[int]
+    """Where each part's first row should start, and last where the last part's cut ends."""
+    room: int
+    """The most rows a part can hold."""
+
+
+def _name_at(data: Array[u8, 1], start: int, stop: int) -> int:
+    """Where the first `TABLEDATA` from `start` on, before `stop`, starts, or -1."""
+    name = "TABLEDATA".encode()
+    for at in range(start, min(stop, len(data) - len(name) + 1)):
+        if data[at] == name[0] and data[at + 1] == name[1] and (data[at : at + 9] == name).all():
+            return at
+    return -1
+
+
+def _tags_in(data: Array[u8, 1], start: int, stop: int) -> tuple[int, int]:
+    """How many `<` there are from `start` to `stop`, and where the first `TABLEDATA` starts, or
+    -1. It looks at sixteen bytes at a time."""
+    tags = 0
+    at = start
+    while at < stop:
+        # A run short enough that no count passes 255.
+        end = min(at + 255, stop)
+        few = u8(0)
+        hints = u8(0)
+        for spot in range(at, min(end, len(data) - 1)):
+            few += u8(data[spot] == u8(_LESS))
+            hints += u8(data[spot] == u8(65)) & u8(data[spot + 1] == u8(66))  # `AB`
+        tags += int(few)
+        if hints > u8(0):
+            found = _name_at(data, max(start, at - 1), end)
+            if found >= 0:
+                return (tags, found)
+        at = end
+    return (tags, -1)
+
+
+def _row_from(data: Array[u8, 1], cut: int, stop: int) -> int:
+    """Where the first `<TR` from `cut` on, before `stop`, starts, and `stop` when there is none."""
+    for at in range(cut, min(stop, len(data) - 3)):
+        if int(data[at]) == _LESS and int(data[at + 1]) == _T and int(data[at + 2]) == _R:
+            return at
+    return stop
+
+
+def _cut(data: Array[u8, 1], first: int, width: int) -> _Cuts:
+    """Cuts the rows from byte `first` on, of `width` cells each, into parts. They end where a
+    `TABLEDATA` is seen, for the bytes of the tables after it are not to be read."""
+    stop = len(data)
+    while True:
+        size = stop - first
+        parts = max(1, min(_PARTS, size // _PART_BYTES))
+        tags: Array[i64, 1] = Array.fill((parts,), 0)
+        ends: Array[i64, 1] = Array.fill((parts,), -1)
+        for part in prange(parts):
+            counted, name = _tags_in(
+                data, first + size * part // parts, first + size * (part + 1) // parts,
+            )
+            tags[part] = counted
+            ends[part] = name
+        last = parts - 1
+        for part in range(parts - 1, -1, -1):
+            if ends[part] >= 0:
+                last = part
+        if ends[last] >= 0:
+            stop = ends[last]
+        if last < parts // 2:
+            continue  # a short table before others: cut it alone
+        starts = [first]
+        for part in range(1, last + 1):
+            guess = _row_from(data, first + size * part // parts, stop)
+            starts.append(max(starts[part - 1], guess))
+        starts.append(stop)
+        # A row has two tags, and one at least for each of its cells.
+        room = tags[: last + 1].max() // (width + 2) + 2
+        rows = tags[: last + 1].sum() // (width + 2) + 2
+        if room * (last + 1) > 4 * (rows + last):
+            # Rows crowded into a few parts would take much more memory than their cells need.
+            return _Cuts([first, stop], rows)
+        return _Cuts(starts, room)
+
+
+def _tag_from(data: Array[u8, 1], start: int) -> int:
+    """The byte from `start` where the next tag of the rows starts, past spaces, comments and
+    instructions, and -1 when something else is there."""
+    at = start
+    while True:
+        while at < len(data) and is_space(int(data[at])):
+            at += 1
+        if at + 1 >= len(data) or int(data[at]) != _LESS:
+            return -1
+        second = int(data[at + 1])
+        if second != _BANG and second != _QUESTION:
+            return at
+        found = scan_markup(data, at)
+        if found.result != WHOLE or int(data[at + 2]) == _OPEN:
+            return -1
+        at = found.at
+
+
+def _bare(data: Array[u8, 1], at: int, second: int) -> bool:
+    """Whether the four bytes from `at` are the start tag `<T.>` with the letter `second`."""
+    if at + 4 > len(data):
+        return False
+    return (
+        int(data[at]) == _LESS and int(data[at + 1]) == _T and int(data[at + 2]) == second
+        and int(data[at + 3]) == _MORE
+    )
+
+
+def _bare_end(data: Array[u8, 1], at: int, second: int) -> bool:
+    """Whether the five bytes from `at` are the end tag `</T.>` with the letter `second`."""
+    if at + 5 > len(data):
+        return False
+    return (
+        int(data[at]) == _LESS and int(data[at + 1]) == _SLASH and int(data[at + 2]) == _T
+        and int(data[at + 3]) == second and int(data[at + 4]) == _MORE
+    )
+
+
+def _cell(data: Array[u8, 1], first: int) -> tuple[int, int, bool]:
+    """Where the text of a cell that starts at `first` ends, where the bytes after its end tag
+    start, and whether it is without references and sections. -1 for the second when it is not well
+    formed."""
+    # Almost every cell is plain ASCII up to its end tag.
+    at = first
+    while at < len(data):
+        byte = int(data[at])
+        if (
+            byte < _SPACE or byte > 127 or byte == _LESS or byte == _AMPERSAND
+            or byte == _CLOSE
+        ):
+            break
+        at += 1
+    if _bare_end(data, at, _D):
+        return (at, at + 5, True)
+    at = first
+    plain = True
+    while at + 1 < len(data):
+        byte = int(data[at])
+        found = scan_text(data, at)
+        if byte == _LESS:
+            second = int(data[at + 1])
+            found = scan_markup(data, at)
+            if second == _SLASH:
+                if found.result != WHOLE or not is_tag(data, at, "TD", True):
+                    return (at, -1, plain)
+                return (at, found.at, plain)
+            if second != _BANG and second != _QUESTION:
+                return (at, -1, plain)
+            if found.result == WHOLE and int(data[at + 2]) == _OPEN:
+                found = scan_section(data, found.at)
+            plain = False
+        elif byte == _AMPERSAND:
+            found = scan_reference(data, at)
+            plain = False
+        if found.result != WHOLE:
+            return (at, -1, plain)
+        at = found.at
+    return (at, -1, plain)
+
+
+def _is_missing(cell: Array[u8, 1], null: str) -> bool:
+    """Whether the number `cell`, without spaces around it, stands for a missing value: `NaN` or
+    `null` in any letters, or the number `null` when that is not empty."""
+    if len(cell) == 3 or len(cell) == 4:
+        letters = (int(cell[0]) | 32, int(cell[1]) | 32, int(cell[2]) | 32)
+        if len(cell) == 3 and letters == (110, 97, 110):
+            return True
+        if len(cell) == 4 and letters == (110, 117, 108) and int(cell[3]) | 32 == 108:
+            return True
+    if null == "":
+        return False
+    try:
+        return same_number(cell.decode(), null)
+    except ValueError:
+        return False
+
+
+def _bounds(
+    data: Array[u8, 1], first: int, last: int, datatype: str, null: str
+) -> tuple[int, int]:
+    """`missing_or_plain` for a cell that needs no byte changed, and its bounds with the first one
+    marked, as -1 less it, for one that does."""
+    start = first
+    end = last
+    while start < end and is_space(int(data[start])):
+        start += 1
+    while end > start and is_space(int(data[end - 1])):
+        end -= 1
+    if start == end:
+        return (start, start)
+    if datatype == "string":
+        for at in range(start, end):
+            if int(data[at]) == _RETURN:
+                return (-1 - first, last)
+        return (start, end)
+    if datatype == "bool":
+        return (-1 - first, last)
+    if int(data[start]) == _ZERO and end - start > 2 and int(data[start + 1]) | 32 == _X:
+        return (-1 - first, last)  # hexadecimal
+    return (start, start) if _is_missing(data[start:end], null) else (start, end)
+
+
+def _part(
+    file: VotableFile, first: int, stop: int, room: int, positions: list[int],
+    bounds: InOut[Array[i64, 1]],
+) -> tuple[int, int]:
+    """Finds the cells of the columns `positions` in the rows from byte `first` up to byte `stop`,
+    where the next part starts, or up to the end of the table, and writes how many rows there are
+    and the bounds of their cells to `bounds`, which has room for `room` rows. Gives where it
+    stopped, -1 when `votable_row` must read the file instead, and how many cells it marked."""
+    width = len(file.columns.names)
+    places: Array[i64, 1] = Array.fill((width,), -1)
+    for column in range(len(positions)):
+        places[positions[column]] = 2 + 2 * column * room
+    marked = 0
+    row = 0
+    at = _tag_from(file.reader.data, first)
+    while at >= 0 and at < stop:
+        if _bare(file.reader.data, at, _R):
+            at += 4
+        else:
+            if is_tag(file.reader.data, at, "TABLEDATA", True):
+                break
+            found = scan_markup(file.reader.data, at)
+            empty = found.result == WHOLE and int(file.reader.data[found.at - 2]) == _SLASH
+            if found.result != WHOLE or empty or not is_tag(file.reader.data, at, "TR", False):
+                return (-1, 0)
+            at = found.at
+        if row >= room:
+            return (-1, 0)
+        for column in range(width):
+            at = _tag_from(file.reader.data, at)
+            if at < 0:
+                return (-1, 0)
+            empty = False
+            if _bare(file.reader.data, at, _D):
+                at += 4
+            else:
+                found = scan_markup(file.reader.data, at)
+                if found.result != WHOLE or not is_tag(file.reader.data, at, "TD", False):
+                    return (-1, 0)
+                empty = int(file.reader.data[found.at - 2]) == _SLASH
+                at = found.at
+            begin = at
+            end = at
+            plain = True
+            if not empty:
+                end, at, plain = _cell(file.reader.data, begin)
+                if at < 0:
+                    return (-1, 0)
+            if places[column] < 0:
+                continue
+            start = -1 - begin
+            if plain:
+                start, end = _bounds(
+                    file.reader.data, begin, end, file.columns.types[column], file.nulls[column],
+                )
+            marked += int(start < 0)
+            bounds[places[column] + 2 * row] = start
+            bounds[places[column] + 2 * row + 1] = end
+        at = _tag_from(file.reader.data, at)
+        if at < 0:
+            return (-1, 0)
+        if _bare_end(file.reader.data, at, _R):
+            at += 5
+        else:
+            found = scan_markup(file.reader.data, at)
+            if found.result != WHOLE or not is_tag(file.reader.data, at, "TR", True):
+                return (-1, 0)
+            at = found.at
+        row += 1
+        at = _tag_from(file.reader.data, at)
+    bounds[1] = row
+    return (at, marked)
+
+
+def _rewrite(
+    path: str, file: InOut[VotableFile], positions: list[int], bounds: InOut[Array[i64, 2]],
+) -> Raises[None, ValueError]:
+    """Rewrites the marked cells of `bounds` as the readers of a column take them, in the order of
+    the file, so that the first that cannot be read is the one named."""
+    room = (bounds.shape[1] - 2) // (2 * len(positions))
+    order: list[int] = []
+    for position in range(len(file.columns.names)):
+        for column in range(len(positions)):
+            if positions[column] == position:
+                order.append(column)
+    for part in range(bounds.shape[0]):
+        for row in range(bounds[part, 1]):
+            for column in order:
+                at = 2 + 2 * (column * room + row)
+                if bounds[part, at] >= 0:
+                    continue
+                first = -1 - bounds[part, at]
+                last = unescaped(path, file.reader.data, first, bounds[part, at + 1])
+                position = positions[column]
+                start, end = missing_or_plain(
+                    file.reader.data, first, last, file.columns.types[position],
+                    file.nulls[position],
+                )
+                bounds[part, at] = start
+                bounds[part, at + 1] = end
+
+
+def votable_parts(
+    path: str, file: InOut[VotableFile], positions: list[int],
+) -> Raises[Array[i64, 2] | None, ValueError]:
+    """The bounds of the cells of the columns `positions` in every row of `file`, whose rows are
+    text and none of them read yet, in the form of `<std>/frame_csv_parts.byn`. `None`, with `file`
+    as it was, when `votable_row` must read the rows one after another instead. A small file is one
+    part, read on the calling thread. Raises `ValueError` as `votable_row` does for a cell whose
+    text cannot be read, and for what follows the rows."""
+    if len(positions) == 0:
+        return None
+    first = _tag_from(file.reader.data, file.reader.at)
+    if first < 0:
+        return None
+    cuts = _cut(file.reader.data, first, len(file.columns.names))
+    parts = len(cuts.starts) - 1
+    bounds: Array[i64, 2] = Array.zeros((parts, 2 + 2 * len(positions) * cuts.room), dtype=i64)
+    ends: Array[i64, 1] = Array.zeros(parts, dtype=i64)
+    marks: Array[i64, 1] = Array.zeros(parts, dtype=i64)
+    for part in prange(parts):
+        # The last part goes on to the end of the table, wherever that is.
+        stop = cuts.starts[part + 1] if part + 1 < parts else len(file.reader.data)
+        ends[part], marks[part] = _part(
+            file, cuts.starts[part], stop, cuts.room, positions, bounds[part],
+        )
+    rows = 0
+    over = -1
+    for part in range(parts):
+        if over >= 0:
+            bounds[part, 1] = 0  # what stands after the table
+        elif ends[part] < 0:
+            return None
+        elif ends[part] != cuts.starts[part + 1] or part + 1 == parts:
+            if not is_tag(file.reader.data, ends[part], "TABLEDATA", True):
+                return None
+            over = ends[part]
+        bounds[part, 0] = rows
+        rows += bounds[part, 1]
+    if marks.sum() > 0:
+        _rewrite(path, file, positions, bounds)
+    votable_end(path, file, over)
+    return bounds

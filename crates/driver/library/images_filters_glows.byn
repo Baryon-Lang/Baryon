@@ -1,0 +1,436 @@
+"""Internal file of `images.filters` (roadmap 4.8.10.11): the filters of GIMP's menu Light and
+Shadow that add light to a photograph or take it away. A program imports the functions from
+`images.filters`.
+
+What each is for and which settings it has is in GIMP's manual. The rules are geometry or our own,
+and stand with each function, so the pictures differ from GIMP's. All of them work on light, and
+none changes how opaque a pixel is. `lens_flare` is in `images_filters_flares`.
+"""
+
+from images import Image
+from images_checks import (
+    check_center, check_count, check_finite, check_radius, check_seed, check_share,
+)
+from images_colors import encoded, rgb_to_hsv
+from images_filters_blurs import gaussian_blur
+from images_light import image_of, light_of
+from images_solid import solid_mode
+from images_tones import luminance
+from math import atan2, cos, floor, hypot, isfinite, pi, radians, sin
+from random import Philox
+
+_Rgb = tuple[f64, f64, f64]  # red, green and blue light
+
+
+class Fade(Enum):
+    """The shape of the part that `vignette` leaves."""
+
+    ROUND = 0  # an ellipse, or a circle
+    SQUARE = 1  # a rectangle, or a square
+    DIAMOND = 2  # one that stands on a corner
+    ACROSS = 3  # everything between a left and a right line
+    DOWN = 4  # everything between an upper and a lower line
+
+
+def bloom(
+    image: Image,
+    threshold: f64 = 0.7,
+    softness: f64 = 0.15,
+    radius: f64 = 10.0,
+    strength: f64 = 0.5,
+    limit: bool = False,
+) -> Raises[Image, ValueError]:
+    """The picture with a glow around its light places, as a lens gives it that scatters light:
+    lamps at night, a window, snow in the sun. What is lighter than `threshold`, a share of the way
+    from black to white, glows. From `softness` below it to as much above it the glow sets in
+    gradually.
+
+    The glow is the light of those places, blurred by a Gaussian of `radius` pixels, times
+    `strength`. It is added to the picture, and what gets lighter than white is white. With `limit`
+    the two are joined as two slides on one screen, 1 - (1 - a)(1 - b), so that light places keep
+    their detail.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        bloom(Image.open("harbour-at-night.png"), 0.6, radius=25.0).save("glowing.png")
+    ```
+
+    # Errors
+
+    `ValueError` when `threshold` or `softness` is outside 0 to 1, `radius` is not from 0 to
+    1000000, or `strength` is below 0 or not finite.
+    """
+    check_share("threshold", threshold)
+    check_share("softness", softness)
+    check_radius(radius)
+    check_strength(strength)
+    light = light_of(image)
+    rows, columns, channels = light.shape
+    lamps = Array.zeros((rows, columns, 3), f32)
+    for row in prange(rows):
+        for column in range(columns):
+            red, green = f64(light[row, column, 0]), f64(light[row, column, 1])
+            blue = f64(light[row, column, 2])
+            share = _set_in(encoded(luminance(red, green, blue)), threshold, softness)
+            if channels == 4:
+                share *= f64(light[row, column, 3])
+            for channel in range(3):
+                lamps[row, column, channel] = f32(share) * light[row, column, channel]
+    glow = light_of(gaussian_blur(image_of(lamps, "RGB;F"), radius))
+    return with_light(light, glow, strength, limit, solid_mode(image))
+
+
+def _set_in(value: f64, threshold: f64, softness: f64) -> f64:
+    """How far `value` has come from `softness` below `threshold` to as much above it, 0 to 1, with
+    a soft start and a soft end."""
+    if softness == 0.0:
+        return 1.0 if value >= threshold else 0.0
+    along = min(max((value - threshold + softness) / (2.0 * softness), 0.0), 1.0)
+    return along * along * (3.0 - 2.0 * along)
+
+
+def check_strength(strength: f64) -> Raises[None, ValueError]:
+    """Refuses to add less than no light."""
+    if not (strength >= 0.0 and isfinite(strength)):
+        raise ValueError(f"strength must be >= 0, not {strength}")
+
+
+def with_light(
+    light: InOut[Array[f32, 3]], more: Array[f32, 3], strength: f64, limit: bool, mode: str
+) -> Raises[Image, ValueError]:
+    """The picture of `mode` that has `light` and `strength` times as much as `more`, added, or
+    with `limit` joined as two slides on one screen."""
+    columns = light.shape[1]
+    for row in prange(light.shape[0]):
+        for column in range(columns):
+            for channel in range(3):
+                own = f64(light[row, column, channel])
+                added = strength * f64(more[row, column, channel])
+                if limit:
+                    added = min(added, 1.0) * max(1.0 - own, 0.0)
+                light[row, column, channel] = f32(own + added)
+    return image_of(light, mode)
+
+
+def vignette(
+    image: Image,
+    color: str = "black",
+    shape: Fade = Fade.ROUND,
+    radius: f64 = 1.2,
+    softness: f64 = 0.8,
+    gamma: f64 = 2.0,
+    proportion: f64 = 1.0,
+    squeeze: f64 = 0.0,
+    center: tuple[f64, f64] = (0.5, 0.5),
+    angle: f64 = 0.0,
+) -> Raises[Image, ValueError]:
+    """The picture with its corners faded to a `color`, as old lenses darken them, which leads the
+    eye to the middle. At `radius`, in halves of the picture's diagonal, the colour covers
+    everything. The fade takes the outer share `softness` of the way there, and `gamma` bends it:
+    above 1 it sets in later.
+
+    With a `proportion` of 1 the shape is as wide and as high as the picture, so that `ROUND` is an
+    ellipse in a wide one; with 0 it is a circle. `squeeze` makes it narrower above 0, to nothing at
+    1, and flatter below 0. `center` is a share of the width and of the height, and `angle` turns
+    the shape with the clock, in degrees.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        vignette(Image.open("portrait.png"), "#402000", radius=1.0).save("old.png")
+    ```
+
+    # Errors
+
+    `ValueError` when `color` cannot be read, `radius` or `gamma` is not above 0 and finite,
+    `softness` or `proportion` is outside 0 to 1, `squeeze` is not between -1 and 1, `center` is
+    more than 1e9 pictures away, or `angle` is not finite.
+    """
+    if not (radius > 0.0 and isfinite(radius) and gamma > 0.0 and isfinite(gamma)):
+        raise ValueError("radius and gamma must be > 0")
+    check_share("softness", softness)
+    check_share("proportion", proportion)
+    if not (squeeze > -1.0 and squeeze < 1.0):
+        raise ValueError(f"squeeze is between -1 and 1, not {squeeze}")
+    check_center(center)
+    check_finite(angle)
+    ink = light_of_color(color)
+    light = light_of(image)
+    rows, columns = light.shape[0], light.shape[1]
+    wide, high = f64(columns), f64(rows)
+    half = 0.5 * hypot(wide, high)
+    # How much farther a step across or down counts, so that the shape fits the picture.
+    longest = max(wide, high)
+    across = 1.0 + proportion * (longest / max(wide, 1.0) - 1.0)
+    along = 1.0 + proportion * (longest / max(high, 1.0) - 1.0)
+    # A shape as wide and as high as the picture still has the picture's corners on its rim.
+    fit = hypot(wide * across, high * along) / hypot(wide, high) if wide * high > 0.0 else 1.0
+    across, along = across / (fit * half), along / (fit * half)
+    if squeeze > 0.0:
+        across /= 1.0 - squeeze
+    else:
+        along /= 1.0 + squeeze
+    turn = (cos(radians(angle)), sin(radians(angle)))
+    middle = (center[0] * wide, center[1] * high)
+    inner = radius * (1.0 - softness)
+    for row in prange(rows):
+        for column in range(columns):
+            x, y = f64(column) + 0.5 - middle[0], f64(row) + 0.5 - middle[1]
+            x, y = turn[0] * x + turn[1] * y, turn[0] * y - turn[1] * x
+            far = _far(abs(x) * across, abs(y) * along, shape)
+            if far <= inner:
+                continue
+            share = 1.0 if far >= radius else ((far - inner) / (radius - inner)) ** gamma
+            for channel in range(3):
+                own = f64(light[row, column, channel])
+                light[row, column, channel] = f32(own + share * (ink[channel] - own))
+    return image_of(light, solid_mode(image))
+
+
+def _far(x: f64, y: f64, shape: Fade) -> f64:
+    """How far a place lies from the middle, as `shape` measures it."""
+    if shape == Fade.ROUND:
+        return hypot(x, y)
+    if shape == Fade.SQUARE:
+        return max(x, y)
+    if shape == Fade.DIAMOND:
+        return x + y
+    return x if shape == Fade.ACROSS else y
+
+
+def light_of_color(color: str) -> Raises[_Rgb, ValueError]:
+    """The light of a `color` that `Image.rectangle` takes."""
+    light = light_of(Image.new("RGB", (1, 1), color))
+    return (f64(light[0, 0, 0]), f64(light[0, 0, 1]), f64(light[0, 0, 2]))
+
+
+def supernova(
+    image: Image,
+    center: tuple[f64, f64] = (0.5, 0.5),
+    radius: f64 = 20.0,
+    spokes: int = 100,
+    color: str = "#6688ff",
+    hues: f64 = 0.0,
+    seed: int = 0,
+) -> Raises[Image, ValueError]:
+    """The picture with an exploding star on it. Its core, white in the middle and of `color`
+    outside, is about `radius` pixels wide on each side, and `spokes` rays of random strength run
+    out from it, weaker the farther they come. `hues`, 0 to 1, is how far the colour of a ray may
+    lie from `color` on the colour circle, 1 for all the way round. `center` is a share of the width
+    and of the height, and may lie outside.
+
+    At a distance of 1 / q radii the core covers min(q, 1)² of the picture and a ray q / (1 + q)
+    times its strength, so that far away the light falls as 1 / distance. Between two rays strength
+    and colour run evenly.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        supernova(Image.open("sky.png"), (0.7, 0.3), 12.0, hues=0.1).save("event.png")
+    ```
+
+    # Errors
+
+    `ValueError` when `center` is more than 1e9 pictures away, `radius` is not above 0 and at most
+    1000000, `spokes` is not from 1 to 100000, `color` cannot be read, `hues` is outside 0 to 1, or
+    `seed` is below 0.
+    """
+    check_center(center)
+    check_radius(radius)
+    if radius == 0.0:
+        raise ValueError("radius must be > 0")
+    check_count("spokes", spokes, 1, 100000)
+    check_share("hues", hues)
+    check_seed(seed)
+    shade = Image.new("RGB", (1, 1), color).getpixel((0, 0))
+    hue, colored, value = rgb_to_hsv(
+        f64(shade[0]) / 255.0, f64(shade[1]) / 255.0, f64(shade[2]) / 255.0
+    )
+    # The strength of each ray and its red, green and blue light.
+    numbers = Array.zeros((1, spokes, 3), f32)
+    strengths = Array.zeros(spokes, f64)
+    draws = Philox(seed)
+    for k in range(spokes):
+        strengths[k] = draws.uniform() ** 2
+        turned = _of_hue(hue / 360.0 + hues * (draws.uniform() - 0.5), colored, value)
+        for channel in range(3):
+            numbers[0, k, channel] = f32(turned[channel])
+    rays = light_of(Image.fromarray(numbers))
+    light = light_of(image)
+    rows, columns = light.shape[0], light.shape[1]
+    x_middle, y_middle = center[0] * f64(columns), center[1] * f64(rows)
+    for row in prange(rows):
+        for column in range(columns):
+            x, y = f64(column) + 0.5 - x_middle, f64(row) + 0.5 - y_middle
+            q = radius / max(hypot(x, y), 1e-9)
+            place = (atan2(y, x) / (2.0 * pi) + 0.5) * f64(spokes)
+            first = min(int(place), spokes - 1)
+            second, between = (first + 1) % spokes, place - f64(first)
+            strong = (1.0 - between) * strengths[first] + between * strengths[second]
+            core = min(q, 1.0) ** 2
+            share = 1.0 - (1.0 - core) * (1.0 - strong * q / (1.0 + q))
+            white = core * core
+            for channel in range(3):
+                ray = (1.0 - between) * f64(rays[0, first, channel])
+                ray += between * f64(rays[0, second, channel])
+                own = f64(light[row, column, channel])
+                light[row, column, channel] = f32(own + share * (ray + white * (1.0 - ray) - own))
+    return image_of(light, solid_mode(image))
+
+
+def _of_hue(hue: f64, colored: f64, value: f64) -> _Rgb:
+    """The sRGB numbers of the colour with this hue, in turns, saturation and value: each of red,
+    green and blue is full for a third of the circle and gone for another."""
+    red = _on_circle(hue)
+    green, blue = _on_circle(hue - 1.0 / 3.0), _on_circle(hue - 2.0 / 3.0)
+    return (
+        value * (1.0 - colored * (1.0 - red)), value * (1.0 - colored * (1.0 - green)),
+        value * (1.0 - colored * (1.0 - blue)),
+    )
+
+
+def _on_circle(turn: f64) -> f64:
+    """How much red a pure colour has, a share `turn` of the circle away from red."""
+    away = turn - floor(turn)
+    return min(max(abs(6.0 * away - 3.0) - 1.0, 0.0), 1.0)
+
+
+def sparkle(
+    image: Image,
+    threshold: f64 = 0.9,
+    length: int = 40,
+    points: int = 4,
+    angle: f64 = 15.0,
+    strength: f64 = 1.0,
+    density: f64 = 1.0,
+    color: str | None = None,
+    seed: int = 0,
+) -> Raises[Image, ValueError]:
+    """The picture with a star of rays on its lightest points, as a star filter in front of the lens
+    gives: candles, jewels, the sun on water. A star comes on a point lighter than `threshold`, a
+    share of the way from black to white, and it is the lightest within about half a `length`, so
+    that they do not crowd. `density` is the share of them, picked by chance with the `seed`, that
+    are drawn.
+
+    A star has `points` rays of `length` pixels, the first turned `angle` degrees against the clock
+    from the right, and half as long ones between them. Each fades as the square of what is left of
+    its length. They have the colour of the point, or `color`, and `strength` times its light. The
+    stars and the picture are joined as two slides on one screen.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        sparkle(Image.open("candles.png"), 0.8, 60, 6).save("festive.png")
+    ```
+
+    # Errors
+
+    `ValueError` when `threshold` or `density` is outside 0 to 1, `length` is not from 1 to 10000,
+    `points` is not from 1 to 100, `angle` is not finite, `strength` is below 0 or not finite,
+    `color` cannot be read, or `seed` is below 0.
+    """
+    check_share("threshold", threshold)
+    check_share("density", density)
+    check_count("length", length, 1, 10000)
+    check_count("points", points, 1, 100)
+    check_finite(angle)
+    check_strength(strength)
+    check_seed(seed)
+    ink: _Rgb = (0.0, 0.0, 0.0)
+    if color is not None:
+        ink = light_of_color(color)
+    light = light_of(image)
+    stars = Array.zeros((light.shape[0], light.shape[1], 3), f32)
+    draws = Philox(seed)
+    for row, column in _lightest(light, threshold, max(length // 2, 1)):
+        if draws.uniform() >= density:
+            continue
+        glow = ink if color is not None else (
+            f64(light[row, column, 0]), f64(light[row, column, 1]), f64(light[row, column, 2])
+        )
+        for k in range(2 * points):
+            way = -radians(angle) - pi * f64(k) / f64(points)
+            reach = f64(length) if k % 2 == 0 else 0.5 * f64(length)
+            _ray(stars, (f64(column), f64(row)), (cos(way), sin(way)), reach, glow)
+    return with_light(light, stars, strength, True, solid_mode(image))
+
+
+def _lightest(light: Array[f32, 3], threshold: f64, side: int) -> list[tuple[int, int]]:
+    """The row and the column of the lightest pixel of each square of `side` pixels that is lighter
+    than `threshold` and than those of the eight squares around it. Of equal squares the first
+    counts, and a spot of equal pixels is taken at its middle."""
+    rows, columns = light.shape[0], light.shape[1]
+    down, across = (rows + side - 1) // side, (columns + side - 1) // side
+    best = Array.zeros((down, across), f64)
+    where = Array.zeros((down, across), int)
+    for i in prange(down):
+        for j in range(across):
+            most, place = -1.0, 0
+            for row in range(i * side, min((i + 1) * side, rows)):
+                for column in range(j * side, min((j + 1) * side, columns)):
+                    value = _shine(light, row, column)
+                    if value > most:
+                        most, place = value, row * columns + column
+            best[i, j], where[i, j] = most, place
+    found: list[tuple[int, int]] = []
+    for i in range(down):
+        for j in range(across):
+            is_first = encoded(max(best[i, j], 0.0)) > threshold
+            for k in range(9):
+                row, column = i + k // 3 - 1, j + k % 3 - 1
+                if k == 4 or row < 0 or row >= down or column < 0 or column >= across:
+                    continue
+                other = best[row, column]
+                if other > best[i, j] or k < 4 and other == best[i, j]:
+                    is_first = False
+            if is_first:
+                found.append(_middle(light, where[i, j], side))
+    return found
+
+
+def _middle(light: Array[f32, 3], place: int, side: int) -> tuple[int, int]:
+    """The row and the column of the middle of a light spot: of the pixels less than `side` away
+    from `place`, counted along the rows, that are as light as it, the one nearest to the mean."""
+    rows, columns = light.shape[0], light.shape[1]
+    top, left = place // columns, place % columns
+    most = _shine(light, top, left)
+    count, below, right = 0, 0, 0
+    down = list(range(max(top - side + 1, 0), min(top + side, rows)))
+    across = list(range(max(left - side + 1, 0), min(left + side, columns)))
+    for row in down:
+        for column in across:
+            if _shine(light, row, column) == most:
+                count, below, right = count + 1, below + row, right + column
+    found, least = (top, left), 8 * side * side
+    for row in down:
+        for column in across:
+            away = (row - below // count) ** 2 + (column - right // count) ** 2
+            if away < least and _shine(light, row, column) == most:
+                found, least = (row, column), away
+    return found
+
+
+def _shine(light: Array[f32, 3], row: int, column: int) -> f64:
+    """How light a pixel is, less where it is clear."""
+    value = luminance(
+        f64(light[row, column, 0]), f64(light[row, column, 1]), f64(light[row, column, 2])
+    )
+    return value * f64(light[row, column, 3]) if light.shape[2] == 4 else value
+
+
+def _ray(
+    stars: InOut[Array[f32, 3]], start: tuple[f64, f64], way: tuple[f64, f64], reach: f64,
+    glow: _Rgb,
+) -> None:
+    """Draws one ray into `stars`, one pixel wide, from the pixel `start` the `way` for `reach`
+    pixels. Every half pixel it lays down light, shared by the four pixels around."""
+    rows, columns = stars.shape[0], stars.shape[1]
+    for k in range(int(2.0 * reach)):
+        far = 0.5 * f64(k)
+        x, y = start[0] + far * way[0], start[1] + far * way[1]
+        left, top = floor(x), floor(y)
+        share = 0.5 * (1.0 - far / reach) ** 2
+        for corner in range(4):
+            column, row = left + corner % 2, top + corner // 2
+            if row < 0 or row >= rows or column < 0 or column >= columns:
+                continue
+            part = (1.0 - abs(x - f64(column))) * (1.0 - abs(y - f64(row)))
+            for channel in range(3):
+                stars[row, column, channel] += f32(share * part * glow[channel])

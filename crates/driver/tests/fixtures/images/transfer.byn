@@ -3,17 +3,25 @@ by NumPy. A picture given its own colours stays, and one of a single colour take
 mean.
 """
 
-from images_transfer import colors_given
+from images_tables import no_tables, same
+from images_transfer import colors_given, given, means_and_spreads
 
 
 def main() -> Raises[None, OSError | ValueError]:
     picture: Array[f64, 3] = Array.load("transfer_in.npy")
     sample: Array[f64, 3] = Array.load("transfer_sample.npy")
     colors: Array[f64, 3] = Array.load("transfer_colors.npy")
-    say("colours given", abs(colors_given(picture, sample) - colors).max())
-    say("its own colours", abs(colors_given(picture, picture) - picture).max())
-    one = colors_given(Array.fill((4, 5, 3), 0.3), Array.fill((2, 2, 3), 0.6))
+    say("colours given", abs(match(picture, sample) - colors).max())
+    say("its own colours", abs(match(picture, picture) - picture).max())
+    one = match(Array.fill((4, 5, 3), 0.3), Array.fill((2, 2, 3), 0.6))
     say("one colour", abs(one - 0.6).max())
+
+
+def match(picture: Array[f64, 3], sample: Array[f64, 3]) -> Array[f64, 3]:
+    """`picture`, linear light, with the colours of `sample`."""
+    none = no_tables()
+    how = given(means_and_spreads(picture, none, same), means_and_spreads(sample, none, same))
+    return colors_given(picture, how, none, same, same)
 
 
 def say(name: str, most: f64) -> None:

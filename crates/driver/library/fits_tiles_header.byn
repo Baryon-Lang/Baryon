@@ -432,11 +432,14 @@ def tiled_header(path: str, ext: int) -> Raises[tuple[Tiled, bool], OSError]:
     codecs = ["RICE_1", "GZIP_1", "GZIP_2", "PLIO_1", "HCOMPRESS_1", "NOCOMPRESS"]
     if codec not in codecs:
         raise damaged(path, f"the compressed image's ZCMPTYPE, {codec}, is not a known codec")
-    quantize = text(value(cards, "ZQUANTIZ"))
+    method = value(cards, "ZQUANTIZ").split("/")[0].strip()
+    quantize = text(method)
     dithers = {"NO_DITHER": -1, "": -1, "NONE": 0, "SUBTRACTIVE_DITHER_1": 1}
     dithers["SUBTRACTIVE_DITHER_2"] = 2
-    if quantize not in dithers:
-        raise damaged(path, f"the compressed image's ZQUANTIZ, {quantize}, is not known")
+    # A name without its quotes is damage, and not a card that is missing or empty.
+    if quantize not in dithers or (quantize == "" and method != "" and not method.startswith("'")):
+        shown = method.strip("'").rstrip()
+        raise damaged(path, f"the compressed image's ZQUANTIZ, {shown}, is not known")
     compressed = _column(cards, "COMPRESSED_DATA", path)
     if compressed.offset < 0 or (compressed.code != "P" and compressed.code != "Q"):
         raise damaged(path, "the compressed image has no COMPRESSED_DATA column of descriptors")
