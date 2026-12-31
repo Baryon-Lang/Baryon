@@ -36,8 +36,8 @@ the file moves a shape by turn, which cannot be read
 ############......####......############......####......####
 ";
 
-/// The outlines of a text fill its letters, an SVG file gives the outlines in it and gets them back,
-/// and a line along a path has its dashes and dots.
+/// The outlines of a text fill its letters, an SVG file gives the outlines in it and gets them
+/// back, and a line along a path has its dashes and dots.
 #[test]
 fn the_example_photo_editor_reads_drawings() -> io::Result<()> {
     let main = include_str!("../fixtures/photo_editor/drawings.byn");
