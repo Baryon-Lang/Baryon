@@ -1,0 +1,155 @@
+"""Internal file of the image library (roadmap 4.8.255 and 4.8.256): palettes and brushes written
+as files. `images.resources` hands the functions on. A program cannot import this file.
+
+Sources: the pages gpl, gbr and gih of https://developer.gimp.org/core/standards/, and the first
+lines of the brush files that come with GIMP for the words the page on gih does not name.
+"""
+
+from io import BytesIO
+
+from images import Image
+from images.brushes import Dynamic, Input, Setting, Stamp
+from images_named import color_of
+
+# "GIMP", the mark of a brush file, as a number.
+_BRUSH: Final = 0x47494D50
+
+# As `load_brush` reads it.
+_MOST_PIXELS: Final = 100_000_000
+
+
+def save_palette(
+    path: str, colors: list[tuple[str, str]], name: str = "Palette", columns: int = 0
+) -> Raises[None, OSError | ValueError]:
+    """Writes a GPL file with `colors`, each a colour as `Image.new` takes it and its name, which
+    may be empty: as `load_palette` gives them. A program shows the palette as `name`, in so many
+    `columns`, or for 0 in as many as fit.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        few = Image.open("moon.png").quantize(colors=8).palette()
+        colors = [(f"#{few[k, 0]:02x}{few[k, 1]:02x}{few[k, 2]:02x}", "") for k in range(len(few))]
+        save_palette("moon.gpl", colors, "Moon")
+    ```
+
+    # Errors
+
+    `ValueError` for a colour that cannot be read or lets something through, a name of more than one
+    line, and `columns` not from 0 to 255. `OSError` when the file cannot be written.
+    """
+    if columns < 0 or columns > 255:
+        raise ValueError(f"a palette has 0 to 255 columns, not {columns}")
+    lines = ["GIMP Palette", f"Name: {_one_line(name)}", f"Columns: {columns}", "#"]
+    for color, word in colors:
+        channels = color_of(color)
+        if len(channels) == 4 and channels[3] != u8(255):
+            raise ValueError(f"a colour of a palette lets nothing through, and {color!r} does")
+        numbers = f"{int(channels[0]):3} {int(channels[1]):3} {int(channels[2]):3}"
+        lines.append(f"{numbers}\t{_one_line(word)}")
+    with open(path, "w") as file:
+        file.write("\n".join(lines) + "\n")
+
+
+def save_brush(
+    path: str, stamp: Stamp, name: str = "Brush"
+) -> Raises[None, OSError | ValueError]:
+    """Writes the pictures and the spacing of `stamp` as a brush file that programs show as `name`:
+    one picture to a path that ends in `.gbr`, any number to one in `.gih`. The pictures of a GIH
+    file take turns, or are chosen by chance, pressure, speed or direction, as a `Dynamic` for
+    `Setting.PICTURE` says.
+
+    Both formats hold 8 bits a sample, a spacing in whole percent, and none of the other settings of
+    a stamp: a `size`, an `angle` and what else the hand changes are left out.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        leaves = Stamp([Image.open("maple.png"), Image.open("oak.png")], spacing=0.8)
+        leaves.dynamics = [Dynamic(Input.RANDOM, Setting.PICTURE)]
+        save_brush("leaves.gih", leaves, "Leaves")
+    ```
+
+    # Errors
+
+    `ValueError` for a path with another ending, several pictures in a `.gbr` file, no picture or
+    one without pixels or of more than 100 million, a spacing below 0, a name of more than one line,
+    and pictures chosen by the tilt of the pen or by several things. `OSError` when the file cannot
+    be written.
+    """
+    is_pipe = path.lower().endswith(".gih")
+    if not is_pipe and not path.lower().endswith(".gbr"):
+        raise ValueError("a brush file ends in .gbr or .gih")
+    count = len(stamp.pictures)
+    if count == 0:
+        raise ValueError("a brush needs a picture")
+    if not is_pipe and count > 1:
+        raise ValueError(f"a .gbr file holds one picture, not {count}: name it .gih")
+    if not (stamp.spacing >= 0.0 and stamp.spacing <= 1000.0):
+        raise ValueError(f"spacing is 0 to 1000 widths, not {stamp.spacing}")
+    shown = _one_line(name)
+    percent = max(round(100.0 * stamp.spacing), 1)
+    wide, high = 0, 0
+    for picture in stamp.pictures:
+        wide, high = max(wide, picture.width), max(high, picture.height)
+        if picture.width < 1 or picture.height < 1:
+            raise ValueError("a picture of the brush has no pixels")
+        if picture.width * picture.height > _MOST_PIXELS:
+            raise ValueError("a picture of the brush has more than 100 million pixels")
+    file = BytesIO()
+    if is_pipe:
+        words = (
+            f"{count} ncells:{count} cellwidth:{wide} cellheight:{high} step:{percent} dim:1 "
+            + f"cols:1 rows:1 placement:constant rank0:{count} sel0:{_choice(stamp.dynamics)}"
+        )
+        file.write(f"{shown}\n{words}\n".encode())
+    for picture in stamp.pictures:
+        _add(file, picture, shown, percent)
+    file.getvalue().tofile(path)
+
+
+def _add(file: InOut[BytesIO], picture: Image, name: str, percent: int) -> Raises[None, ValueError]:
+    """Adds `picture` as a GBR brush of version 2: seven numbers, the name, which a 0 ends, and the
+    samples, one a pixel for a grey picture and four for any other."""
+    is_grey = picture.mode in ["L", "I;16", "L;F"]
+    samples = picture.convert("L" if is_grey else "RGBA").to_array(u8)
+    text = name.encode()
+    numbers = [
+        28 + len(text) + 1, 2, picture.width, picture.height, 1 if is_grey else 4, _BRUSH, percent,
+    ]
+    head: Array[u8, 1] = Array.zeros(numbers[0], u8)
+    for k, number in enumerate(numbers):
+        for place in range(4):  # the highest byte first
+            head[4 * k + place] = u8((number >> (24 - 8 * place)) & 255)
+    head[28:28 + len(text)] = text
+    file.write(head)
+    file.write(samples.reshape(samples.size))
+
+
+def _choice(dynamics: list[Dynamic]) -> Raises[str, ValueError]:
+    """The word of a GIH file for what chooses among its pictures."""
+    found = "incremental"
+    count = 0
+    for dynamic in dynamics:
+        if dynamic.setting != Setting.PICTURE:
+            continue
+        count += 1
+        match dynamic.input:
+            case Input.RANDOM:
+                found = "random"
+            case Input.PRESSURE:
+                found = "pressure"
+            case Input.VELOCITY:
+                found = "velocity"
+            case Input.DIRECTION:
+                found = "angular"
+            case _:
+                raise ValueError("a brush file cannot choose its pictures in this way")
+    if count > 1:
+        raise ValueError("a brush file chooses its pictures by one thing, not by several")
+    return found
+
+
+def _one_line(name: str) -> Raises[str, ValueError]:
+    """`name`, which has to fit into a line of a file."""
+    if "\n" in name or "\r" in name or "\0" in name:
+        raise ValueError(f"a name is one line, not {name!r}")
+    return name.copy()

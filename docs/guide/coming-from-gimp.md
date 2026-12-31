@@ -256,7 +256,7 @@ so the same settings give another picture of the same kind.
 | Color Picker | `image.to_array(u8)[row, column, :]` |
 | Paintbrush, Pencil, Airbrush | [`Brush(12.0).paint(image, path, "red")`](../reference/image-brushes.md), with `hard=True` or a `rate` ≠ |
 | Eraser, Smudge | `brush.erase(image, path)`, `brush.smudge(image, path)` ≠ |
-| Paint Dynamics, brushes from files | `Dynamic`, [`load_brush("a.gbr")`](../reference/image-resources.md), also in [`Editor.paint`](../reference/image-editing.md#a-pen-and-brushes-from-files), and a tablet's [pen](../reference/window.md#a-pen) |
+| Paint Dynamics, brushes from files and into them | `Dynamic`, [`load_brush("a.gbr")`](../reference/image-resources.md) and [`save_brush`](../reference/image-resources.md#save-a-brush), also in [`Editor.paint`](../reference/image-editing.md#a-pen-and-brushes-from-files), and a tablet's [pen](../reference/window.md#a-pen) |
 | Clone, Heal, Dodge / Burn | [`clone`, `heal`, `dodge`](../reference/image-retouch.md) ≠, or a piece at a time [in an `Editor`](../reference/image-editing.md#retouching) ≠ |
 | Warp Transform | [`warp(image, places, brush, Warp.GROW, 0.2)`](../reference/image-retouch.md#warp), or a piece at a time [in an `Editor`](../reference/image-editing.md#retouching) ≠ |
 | Cage Transform | [`cage(image, corners, moved)`](../reference/image-retouch.md#cage) ≠ |
@@ -340,7 +340,8 @@ photograph.
 | Paths, Edit > Stroke Path, Select > From Path, To Path | Path: Select inside, Paint along, From selection. Line says whether that paints with the brush or draws a full line, dashes or dots |
 | Color Management: Assign, Convert | Edit: Colour profile says what the numbers of the picture mean. Save as writes a file in the colours of sRGB; the open picture is not converted |
 | Precision | Edit: 16 bits a colour, 32-bit floats |
-| Palettes, also from the picture or a `.gpl` file | View: Palette of the picture, Open a palette. A click on a square paints with it, one with the right button takes it as the second colour |
+| A brush from the clipboard or a picture, also with layers that take turns | Tip: Brush from selection, Brush of all layers, Save this brush |
+| Palettes, also from the picture or a `.gpl` file | View: Palette of the picture, Open a palette, Save palette. A click on a square paints with it, one with the right button takes it as the second colour |
 | Import and Export Path | Path: Open SVG and Save SVG. A file gives its outlines alone, in one path; styles, texts and pictures in it are left out |
 | Text to Path | Path: Path of text, while the layer of the text is chosen |
 | Vector layers of GIMP 3.2 | Path: As shape. While the layer is chosen, a click of Fill gives it another colour, Path of shape takes its path out and Put in shape fills the one that shows |

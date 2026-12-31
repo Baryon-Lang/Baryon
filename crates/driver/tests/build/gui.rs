@@ -4,6 +4,7 @@
 use super::stderr;
 use super::window::{Screen, build};
 use std::io;
+use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
@@ -29,6 +30,19 @@ pub(super) fn wait_for<const N: usize>(
         colors = screen.colors(places)?;
     }
     Ok(colors)
+}
+
+/// Waits until a program has written all of the file at `path`, for ten seconds at most.
+pub(super) fn wait_for_file(path: &Path) {
+    let mut before = 0;
+    for _ in 0..200 {
+        std::thread::sleep(Duration::from_millis(50));
+        let size = std::fs::metadata(path).map_or(0, |file| file.len());
+        if size > 0 && size == before {
+            break;
+        }
+        before = size;
+    }
 }
 
 /// Shows every control and prints the program's own variables whenever they changed and no mouse

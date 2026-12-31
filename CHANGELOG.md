@@ -182,6 +182,11 @@ each may carry new features as well as fixes.
   that later ([reference](docs/reference/image-editing.md#shapes)). The shapes and fill layers of a
   Photoshop file open as such. In the example photo editor Path makes one, and a click of Fill gives
   it another colour (roadmap 4.8.229).
+- **Palettes and brushes written as files:**
+  [`save_palette` and `save_brush`](docs/reference/image-resources.md#save-a-brush) of
+  `images.resources` write the `.gpl`, `.gbr` and `.gih` files that GIMP opens. In the example photo
+  editor Tip makes a brush of what is selected, or of all layers, whose pictures take turns (roadmap
+  4.8.255 and 4.8.256).
 - **Colour profiles and palettes in the example photo editor:** Edit says what the numbers of a
   picture mean as colours, by [`Editor.assign_profile`](docs/reference/image-editing.md#colours),
   Save as writes a file in the colours of sRGB, View shows the colours of the picture or of a `.gpl`

@@ -1,12 +1,13 @@
 """Colours to paint with that belong together, in the photo editor: a palette from a file of GIMP's,
-`.gpl`, or the colours of the picture itself. They show as squares below the strip of all colours.
+`.gpl`, or the colours of the picture itself. They show as squares below the strip of all
+colours, and can be saved as such a file.
 """
 
 import gui
 from colors import color_at
 from images import Image, Resampling
 from images.editing import Editor
-from images.resources import load_palette
+from images.resources import load_palette, save_palette
 
 _WIDE: Final = 248  # of all squares together, in units of the desktop
 _FEW: Final = 64  # up to so many colours the squares are twice as wide
@@ -18,15 +19,16 @@ class Palettes(Struct):
     """The palette that shows, if any."""
 
     colors: list[str]  # each as `#rrggbb`; none for no palette
+    names: list[str]  # what the file calls each, or empty
 
     def first() -> Palettes:
         """No palette yet."""
-        return Palettes([])
+        return Palettes([], [])
 
     def rows(self) -> list[str]:
         """What the menu View has for it."""
         return [
-            "Palette of the picture", "Open a palette...",
+            "Palette of the picture", "Open a palette...", "Save palette...",
             "Hide palette" if len(self.colors) > 0 else "No palette",
         ]
 
@@ -40,8 +42,11 @@ class Palettes(Struct):
             path = gui.open_file(ui, "Open a palette", endings=[".gpl"])
             if path is not None:
                 self._open(path)
+        elif row == 2:
+            self._save(ui)
         else:
             self.colors = []
+            self.names = []
 
     def _take(self: InOut[Self], editor: Editor) -> Raises[None, ValueError]:
         """The colours that stand for all in the picture, from dark to light."""
@@ -57,11 +62,28 @@ class Palettes(Struct):
             found.append((light, f"#{red:02x}{green:02x}{blue:02x}"))
         found.sort()
         self.colors = [color.copy() for _, color in found]
+        self.names = ["" for _ in found]
 
     def _open(self: InOut[Self], path: str) -> None:
         """Takes up the palette in the file at `path`."""
         try:
-            self.colors = [color.copy() for color, _ in load_palette(path)]
+            read = load_palette(path)
+            self.colors = [color.copy() for color, _ in read]
+            self.names = [name.copy() for _, name in read]
+        except OSError as error:
+            pass
+
+    def _save(self, ui: InOut[gui.Ui]) -> Raises[None, ValueError]:
+        """Asks for a file and writes the palette into it, when there is one."""
+        if len(self.colors) == 0:
+            return
+        path = gui.save_file(ui, "Save the palette as", "palette.gpl")
+        if path is None:
+            return
+        name = path.split("/")[-1].rsplit(".", 1)[0].copy()
+        colors = [(color.copy(), word.copy()) for color, word in zip(self.colors, self.names)]
+        try:
+            save_palette(path, colors, name)
         except OSError as error:
             pass
 

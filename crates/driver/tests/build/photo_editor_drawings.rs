@@ -2,7 +2,7 @@
 //! (`docs/examples/photo_editor`, roadmap 4.8.252), and its colour profiles and palettes (roadmap
 //! 4.8.254).
 
-use super::gui::{BACKGROUND, wait_for};
+use super::gui::{BACKGROUND, wait_for, wait_for_file};
 use super::photo_editor::EDITOR;
 use super::window::{Screen, build_files};
 use super::{baryon_build, package, stderr};
@@ -64,8 +64,8 @@ fn printed(name: &str, main: &str) -> io::Result<String> {
     Ok(String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
-/// What `profiles.byn` prints: the profile, whether it has more colours than sRGB, and a pixel as it
-/// is and as a screen shows it.
+/// What `profiles.byn` prints: the profile, whether it has more colours than sRGB, and a pixel as
+/// it is and as a screen shows it.
 const PROFILES: &str = "\
 sRGB False [ 32 128  64] [ 32 128  64]
 Compatible with Adobe RGB (1998) True [ 32 128  64] [  0 129  57]
@@ -147,7 +147,8 @@ fn the_example_photo_editor_opens_and_saves_a_path() -> io::Result<()> {
     Ok(())
 }
 
-/// View opens a palette file, whose colours show as squares, and a click on one paints with it.
+/// View opens a palette file, whose colours show as squares, and a click on one paints with it. It
+/// saves them as another file, with their names.
 #[test]
 fn the_example_photo_editor_paints_from_a_palette() -> io::Result<()> {
     let (directory, program) = build_files("gui-photo-palette-file", EDITOR)?;
@@ -166,8 +167,8 @@ fn the_example_photo_editor_paints_from_a_palette() -> io::Result<()> {
     wait_for(&screen, [(2, 2)], [BACKGROUND])?;
     let places = [(450, 250), (450, 300)];
     let night = screen.colors(places)?;
-    // View: the fourth row from the end.
-    let up = "key Up ".repeat(4);
+    // View: the fifth row from the end.
+    let up = "key Up ".repeat(5);
     screen.act(&format!(
         "mousemove 46 472 click 1 sleep 0.2 {up} key Return"
     ))?;
@@ -181,8 +182,22 @@ fn the_example_photo_editor_paints_from_a_palette() -> io::Result<()> {
         "mousemove 32 180 click 1 mousemove 420 250 mousedown 1 mousemove 480 250 mouseup 1",
     )?;
     let green = wait_for(&screen, places, [two[1], night[1]])?;
+    // The row below it saves them. View lies below the edge of this small screen now, one step of
+    // the keyboard after the list of tools.
+    let up = "key Up ".repeat(4);
+    screen.act(&format!(
+        "mousemove 60 248 click 1 sleep 0.2 key Tab key Return sleep 0.2 {up} key Return"
+    ))?;
+    wait_for(&screen, [(500, 90)], [WHITE])?;
+    screen.act("key ctrl+a type same.gpl")?;
+    screen.act("key Return")?;
+    let saved = directory.join("same.gpl");
+    wait_for_file(&saved);
     running.kill()?;
     running.wait()?;
+    let file = std::fs::read_to_string(saved)?;
+    let lines = "GIMP Palette\nName: same\nColumns: 0\n#\n255   0   0\tRed\n  0 128  64\tGreen\n";
+    assert_eq!(file, lines);
     assert_eq!(shown, two);
     assert_eq!(green, [two[1], night[1]]);
     Ok(())
