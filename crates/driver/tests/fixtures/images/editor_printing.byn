@@ -1,0 +1,54 @@
+"""The page that the example photo editor prints, and what it says when that worked or did not. The
+test puts a program of its own in place of `lp`, one that keeps the page as `printed.pdf`."""
+
+import sys
+
+from images import Image
+from images.editing import Editor
+from io import BytesIO
+from paper import page_of, send
+
+
+def place_of(file: Array[u8, 1], words: str, start: int = 0) -> int:
+    """Where the first `words` from `start` on begin in `file`, or -1."""
+    wanted = words.encode()
+    for at in range(start, len(file) - len(wanted) + 1):
+        if bool((file[at : at + len(wanted)] == wanted).all()):
+            return at
+    return -1
+
+
+def line_at(file: Array[u8, 1], at: int) -> str:
+    """The letters from `at` to the end of the line."""
+    line = ""
+    for byte in file[at:]:
+        if byte == 10:
+            break
+        line += chr(int(byte))
+    return line
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    picture = Image.new("RGBA", (120, 60), "#2060c0")
+    picture.paste("#00000000", (60, 0, 120, 60))  # clear, so white on paper
+    editor = Editor.from_image(picture)
+    editor.dpi = (144.0, 72.0)
+    page = page_of(editor)
+    if len(sys.argv) > 1:
+        print(send(page, sys.argv[1] == "fits"))
+        return
+    print(line_at(page, 0))
+    print(line_at(page, place_of(page, "/MediaBox")))
+    print(line_at(page, place_of(page, "60.000 0 0")))
+    table = int(line_at(page, place_of(page, "startxref") + 10))
+    print(line_at(page, table), line_at(page, table + 5))
+    for k in range(1, 6):
+        print(line_at(page, int(line_at(page, table + 9 + 20 * k)[0:10])))
+    start = place_of(page, "stream\n", place_of(page, "/DCTDecode")) + 7
+    end = place_of(page, "\nendstream", start)
+    held = Image.open(BytesIO(page[start:end].copy()))
+    colors = held.to_array(u8)
+    print(held.size, held.mode, [int(colors[30, 10, k]) for k in range(3)], int(colors[30, 110, 0]))
+    print(place_of(page, f"/Length {end - start} ") > 0)
+    editor.dpi = None
+    print(line_at(page_of(editor), place_of(page_of(editor), "/MediaBox")))
