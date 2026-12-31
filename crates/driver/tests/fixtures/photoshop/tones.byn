@@ -1,5 +1,5 @@
-"""Brightness/Contrast as Photoshop has it since CS3, against a file that it saved, and gradient maps
-(roadmap 4.8.265), with every setting through a file and back."""
+"""Brightness/Contrast as Photoshop has it since CS3, against colours that it made, and gradient
+maps (roadmap 4.8.265), with every setting through a file and back."""
 
 from images import Image
 from images.layers import (
