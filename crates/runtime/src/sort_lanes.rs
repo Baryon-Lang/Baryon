@@ -14,7 +14,7 @@
 //! - A long run of numbers is split at one of them, the pivot. Each register is compared with the
 //!   pivot at once, its lanes are packed so that the numbers up to the pivot come first, and it is
 //!   stored whole at both ends of the gap, which only the right lanes of each store keep.
-//! - A run that fits in [`ROWS`] registers is sorted by a network of comparisons, a fixed list of
+//! - A run that fits in `ROWS` registers is sorted by a network of comparisons, a fixed list of
 //!   pairs to put in order, where no branch depends on the numbers. It sorts the columns first and
 //!   then merges neighbouring ones until one is left.
 //!
