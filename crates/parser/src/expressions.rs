@@ -410,10 +410,10 @@ impl Lowerer<'_> {
     }
 }
 
-/// The generator expression that `call` reads to its end before it does anything with a value:
-/// the first argument of `list`, `sorted`, `set`, `min`, `max`, `dict`, `Counter` or `math.fsum`,
-/// and the text that `join` joins (roadmap 1.7.133, 1.14.69). The `extend` of a list is not one: it adds each value as it is
-/// made, which `seen.extend(x for x in xs if x not in seen)` can tell.
+/// The generator expression that `call` reads to its end before it does anything with a value: the
+/// first argument of `list`, `sorted`, `set`, `min`, `max`, `dict`, `Counter` or `math.fsum`, and
+/// the text that `join` joins (roadmap 1.7.133, 1.14.69). The `extend` of a list is not one: it
+/// adds each value as it is made, which `seen.extend(x for x in xs if x not in seen)` can tell.
 ///
 /// `CPython` builds a list of the generator's values first for `list`, `sorted` and `join`, and
 /// nothing a program does can tell that the others did not, so the generator is the list

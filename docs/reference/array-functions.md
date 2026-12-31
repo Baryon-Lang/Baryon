@@ -332,10 +332,10 @@ def main():
   `1 / n`, as NumPy computes it, and NaN in both parts for an empty array. Four million
   `complex128`s sum in 13 ms on one core, where NumPy takes 8 ms. The built-in `sum(z)` of a line
   gives what `z.sum()` does.
-- **Along one axis**, `z.sum(axis=0)` and `z.mean(axis=-1)` of an array of rank 2 or 3 have NumPy's
-  bits too, except along the last axis of a transpose, whose numbers NumPy adds in the order of the
-  memory. Nine million `complex128`s in a square sum in 13 ms along axis 0 and 20 ms along axis 1, on
-  one core, where NumPy takes 12 and 17 ms.
+- **Along one axis**, `z.sum(axis=0)` and `z.mean(axis=-1)` of an array of rank 2 or 3 have
+  NumPy's bits too, except along the last axis of a transpose, whose numbers NumPy adds in the
+  order of the memory. Nine million `complex128`s in a square sum in 13 ms along axis 0 and 20 ms
+  along axis 1, on one core, where NumPy takes 12 and 17 ms.
 - **For now** `sum` and `mean` take an `Array` of rank 1 to 3, and one `axis` that is a constant.
   For several axes at once take each part: `z.real.sum(axis=(0, 1))`. A real array has no `real`
   or `imag`.
