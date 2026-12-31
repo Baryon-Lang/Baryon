@@ -1,0 +1,111 @@
+"""What the photo editor does with a layer that is larger than its picture: the small stand-in shows
+a pull, handles and filters as the whole picture does afterwards, a filter works on the part outside
+too, and a dashed frame shows where the layer ends."""
+
+import gui
+from filters import Filter
+from handles import Handles
+from images import Image
+from images.editing import Editor
+from pulling import Pulling, outline
+from sizing import canvas_box
+from staying import Staying
+from stand_in import StandIn, whole_of
+from trial import Trial
+
+
+def scene() -> Raises[Editor, ValueError]:
+    """A picture that shows the middle of a banner three times as wide, but for its ends."""
+    banner = Image.new("RGB", (5400, 800), "#c04040")
+    for column in range(0, 5400, 600):
+        banner.paste("#40c0c0", (column, 100, column + 300, 700))
+    editor = Editor.from_image(Image.new("RGB", (1800, 1200), "#203040"))
+    editor.add_layer("Banner", banner, (-1800, 200))
+    return editor
+
+
+def close_up() -> gui.View:
+    """The view of a window that shows all of the picture, a fourth as large."""
+    view = gui.view()
+    view.zoom = 0.25
+    view.place = gui.Box(0.0, 0.0, 450.0, 300.0)
+    return view
+
+
+def tell(words: str, stand_in: StandIn, editor: Editor) -> Raises[None, ValueError]:
+    """Whether the stand-in looks as the picture does, and what that shows at its left."""
+    whole = Image.fromarray(editor.flat).reduce(stand_in.step).to_array(u8).astype(i32)
+    small = stand_in.editor.flat.astype(i32)
+    far = 0.0
+    for row in range(whole.shape[0]):
+        for column in range(whole.shape[1]):
+            far += float(abs(whole[row, column, 0] - small[row, column, 0]))
+    is_near = far / float(whole.size) < 1.0
+    print(words, stand_in.step, is_near, editor.flat[600, 100].copy(), editor.extent())
+
+
+def main() -> Raises[None, OSError | RuntimeError | ValueError]:
+    view = close_up()
+    editor = scene()
+    print("whole:", whole_of(editor).at)
+    print("frame:", len(outline(editor, view, 1.0)) > 0)
+
+    # A pull brings in what was outside.
+    pulling = Pulling.first()
+    pulling.move(editor, (1700, 100))
+    stand_in = pulling.small(editor, view)
+    pulling.follow(stand_in, None)
+    pulling.end(editor)
+    tell("pulled:", stand_in, editor)
+    editor.undo()
+
+    # The handles lie at the ends of the banner.
+    handles = Handles.around(editor)
+    if handles is not None:
+        print("handles:", handles.frame)
+        editor.transform_layer(handles._transform(1.0), same_step=True, keep_filters=True)
+        small = handles.small(editor, view)
+        handles.pose.wide = 50.0
+        handles.pose.right = 900.0
+        handles.follow(small)
+        handles.change(editor)
+        tell("scaled:", small, editor)
+        editor.undo()
+
+    # Filters, one that counts from the middle of all it gets and one that works by the pixel.
+    for filter in [Filter.WHIRL_AND_PINCH, Filter.NEGATIVE]:
+        whole = whole_of(editor)
+        trial = Trial.begin(filter, whole.image)
+        trial.at = whole.at
+        trial.is_whole = True
+        trial.start(editor)
+        shown = trial.small(editor, view)
+        trial.follow(shown)
+        trial.change(editor)
+        tell(f"{filter.name.lower()}:", shown, editor)
+        editor.move_layer((1700, 0))
+        print("  moved:", editor.flat[600, 100].copy())
+        editor.undo()
+        if filter == Filter.WHIRL_AND_PINCH:
+            editor.undo()
+
+    # The panel opens again on all of the layer.
+    staying = Staying.begin(editor)
+    print("again:", staying.below.at, staying.below.image.size)
+    staying.show(False)
+    staying.change(editor)
+    editor.move_layer((1700, 0))
+    print("off:", editor.flat[600, 100].copy())
+    editor.undo()
+    editor.undo()
+    editor.undo()
+
+    # A smaller canvas and the old one again.
+    editor.crop(canvas_box(editor.size, (600, 400), 4), keep_outside=True)
+    print("smaller:", editor.size, editor.extent())
+    editor.crop(canvas_box(editor.size, (1800, 1200), 4), keep_outside=True)
+    print("as before:", editor.size, editor.extent())
+
+    # A layer that fits has no frame.
+    editor.remove_layer()
+    print("no frame:", len(outline(editor, view, 1.0)))

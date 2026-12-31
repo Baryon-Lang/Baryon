@@ -1,0 +1,289 @@
+"""Internal file of the image library (roadmap 4.8.228): layers of an `Editor` of `images.editing`
+that reach past the picture. A program cannot import this file.
+
+Such a layer has a `Beyond`, all of it as one image, beside the sheet as large as the picture that
+everything else works on. What moves a layer first gathers it: it lays the sheet into the whole
+image. Then it cuts a new sheet from that, so no seam can show where the picture ended.
+"""
+
+from images import Image
+from images.selections import Selection
+from images_beyond import Beyond
+from images_editing_depth import applied, clear_image, filled_box
+from images_effects import moved
+from images_layer_filters import moved_filtered
+from images_layered import Layer, shares_of
+from images_limit import MOST_PIXELS
+from images_sources import Source, give_source, source_of
+from images_texts import around
+
+
+# How far outside of a small picture a text or a shape is kept, in pixels.
+_ROOM: Final = 2000
+
+
+def drawn_beyond(
+    source: Source, seen: tuple[int, int, int, int], size: tuple[int, int], mode: str
+) -> Raises[list[Beyond], OSError | ValueError]:
+    """What a layer of a picture of `size` keeps for `source`, which is `seen` in that box of it:
+    none when nothing comes near the picture's edge, or for what fills any picture. What lies
+    further out than `_ROOM`, or than the picture is wide or high, is left out, so that a text takes
+    no more memory than a few pictures."""
+    if seen[0] > 0 and seen[1] > 0 and seen[2] < size[0] and seen[3] < size[1]:
+        return []
+    if source.covers_all():
+        return []
+    wide, high = max(size[0], _ROOM), max(size[1], _ROOM)
+    made = source.drawn(size, mode, (wide, high))
+    if made.box[0] >= made.box[2]:
+        return []
+    return beyond_of(made.image, (made.box[0], made.box[1]), size, mode)
+
+
+def draw_outside(
+    layer: InOut[Layer], source: Source, seen: tuple[int, int, int, int]
+) -> Raises[None, OSError | ValueError]:
+    """Gives `layer` what of `source` lies outside of the picture in place of what it had there. In
+    the picture it is `seen` in that box. The mask stays."""
+    put_beyond(layer, drawn_beyond(source, seen, layer.image.size, layer.image.mode))
+
+
+def put_beyond(layer: InOut[Layer], made: Owned[list[Beyond]]) -> None:
+    """Gives `layer` what was `made` of pixels outside of the picture, one entry or none, in place
+    of what it had. Its mask stays there."""
+    if len(made) > 0 and len(layer.beyond) > 0:
+        made[0].mask = layer.beyond[0].mask.copy()
+        made[0].mask_at = layer.beyond[0].mask_at
+    layer.beyond = made
+
+
+def reaches_out(layer: Layer) -> bool:
+    """Whether a `layer` of an `Editor` holds something that lies outside of the picture."""
+    if len(layer.beyond) == 0:
+        return False
+    return not is_inside(layer.beyond[0].box(), layer.image.size)
+
+
+def is_inside(box: tuple[int, int, int, int], size: tuple[int, int]) -> bool:
+    """Whether all of `box` lies in a picture of `size`."""
+    return box[0] >= 0 and box[1] >= 0 and box[2] <= size[0] and box[3] <= size[1]
+
+
+def beyond_of(
+    image: Image, at: tuple[int, int], size: tuple[int, int], mode: str
+) -> Raises[list[Beyond], ValueError]:
+    """What a layer keeps for an `image` whose corner lies `at` a place of a picture of `size`: one
+    entry with all that is on the image, in `mode`, or none when the picture holds that."""
+    if is_inside((at[0], at[1], at[0] + image.width, at[1] + image.height), size):
+        return []
+    whole = image.convert(mode)
+    box = filled_box(whole)
+    place = (at[0] + box[0], at[1] + box[1])
+    if box[0] >= box[2] or is_inside((place[0], place[1], at[0] + box[2], at[1] + box[3]), size):
+        return []
+    if (box[2] - box[0], box[3] - box[1]) != whole.size:
+        whole = whole.crop(box)
+    return [Beyond(whole, place, Array.zeros((0, 0), f32), (0, 0))]
+
+
+def gather(layer: InOut[Layer]) -> Raises[bool, ValueError]:
+    """Gives `layer` a `Beyond` that is right inside of the picture too, also when nothing lies
+    outside yet. Gives whether anything is on the layer: for an empty one it does nothing.
+
+    # Errors
+
+    `ValueError` when it would have more pixels than a picture may.
+    """
+    filled = filled_box(layer.image)
+    if len(layer.beyond) == 0:
+        if filled[0] >= filled[2]:
+            return False
+        nothing: Array[f32, 2] = Array.zeros((0, 0), f32)
+        part = layer.image.crop(filled)
+        layer.beyond.append(Beyond(part, (filled[0], filled[1]), nothing, (0, 0)))
+    else:
+        before = layer.beyond.pop()
+        layer.beyond.append(_with_sheet(before, layer.image, filled))
+    if layer.mask is not None:
+        room = room_of(layer)
+        shares = whole_shares(shares_of(layer), layer.beyond, room)
+        layer.beyond[0].mask_at = (room[0], room[1])
+        layer.beyond[0].mask = shares
+    return True
+
+
+def _with_sheet(
+    before: Owned[Beyond], sheet: Image, filled: tuple[int, int, int, int]
+) -> Raises[Beyond, ValueError]:
+    """`before` with the `sheet` of its layer in it, which holds something in the box `filled`."""
+    old = before.box()
+    box = around(old, filled)
+    made = before
+    if box != old:
+        size = (box[2] - box[0], box[3] - box[1])
+        check_room(box)
+        larger = clear_image(size, sheet.mode)
+        larger.paste(made.image, (old[0] - box[0], old[1] - box[1]))
+        made.image = larger
+        made.at = (box[0], box[1])
+    left, top = max(box[0], 0), max(box[1], 0)
+    right, bottom = min(box[2], sheet.width), min(box[3], sheet.height)
+    if left < right and top < bottom:
+        part = sheet.crop((left, top, right, bottom))
+        made.image.paste(part, (left - box[0], top - box[1]))
+    return made
+
+
+def whole_image(
+    image: Image, beyond: list[Beyond], box: tuple[int, int, int, int]
+) -> Raises[Image, ValueError]:
+    """The part `box` of what is on a layer, in the picture or not: its `image`, which is as large
+    as the picture, and around that what it keeps in `beyond`, one entry or none."""
+    made = clear_image((box[2] - box[0], box[3] - box[1]), image.mode)
+    for each in beyond:
+        made.paste(each.image, (each.at[0] - box[0], each.at[1] - box[1]))
+    made.paste(image, (-box[0], -box[1]))
+    return made
+
+
+def whole_shares(
+    now: Array[f32, 2], beyond: list[Beyond], box: tuple[int, int, int, int]
+) -> Array[f32, 2]:
+    """The part `box` of the mask of a layer: that `now` of the picture, outside that in `beyond`,
+    and where neither is, as at the nearest edge of the picture."""
+    high, wide = now.shape
+    old: Array[f32, 2] = Array.zeros((0, 0), f32)
+    old_left, old_top = 0, 0
+    if len(beyond) > 0:
+        old = beyond[0].mask.copy()
+        old_left, old_top = beyond[0].mask_at
+    old_high, old_wide = old.shape
+    rows, columns = box[3] - box[1], box[2] - box[0]
+    made: Array[f32, 2] = Array.zeros((rows, columns), f32)
+    for row in prange(rows):
+        y = row + box[1]
+        for column in range(columns):
+            x = column + box[0]
+            is_out = not (0 <= y < high and 0 <= x < wide)
+            if is_out and 0 <= y - old_top < old_high and 0 <= x - old_left < old_wide:
+                made[row, column] = old[y - old_top, x - old_left]
+            else:
+                made[row, column] = now[min(max(y, 0), high - 1), min(max(x, 0), wide - 1)]
+    return made
+
+
+def room_of(layer: Layer) -> tuple[int, int, int, int]:
+    """The smallest part that holds the picture and all of `layer`, one of an `Editor`."""
+    columns, rows = layer.image.size
+    box = (0, 0, columns, rows)
+    return around(box, layer.beyond[0].box()) if len(layer.beyond) > 0 else box
+
+
+def shift(layer: InOut[Layer], by: tuple[int, int]) -> None:
+    """Moves what `layer` keeps so far to the right and down, but not its sheet."""
+    if len(layer.beyond) > 0:
+        at, mask_at = layer.beyond[0].at, layer.beyond[0].mask_at
+        layer.beyond[0].at = (at[0] + by[0], at[1] + by[1])
+        layer.beyond[0].mask_at = (mask_at[0] + by[0], mask_at[1] + by[1])
+
+
+def mask_from(beyond: Beyond, box: tuple[int, int, int, int]) -> Array[f32, 2]:
+    """The part `box` of the mask in `beyond`, which has one. What it does not reach is as at its
+    nearest edge."""
+    high, wide = beyond.mask.shape
+    left, top = beyond.mask_at
+    rows, columns = box[3] - box[1], box[2] - box[0]
+    made: Array[f32, 2] = Array.zeros((rows, columns), f32)
+    for row in prange(rows):
+        y = min(max(row + box[1] - top, 0), high - 1)
+        for column in range(columns):
+            made[row, column] = beyond.mask[y, min(max(column + box[0] - left, 0), wide - 1)]
+    return made
+
+
+def masked(beyond: Beyond) -> Raises[Beyond, ValueError]:
+    """`beyond` with its mask, which `gather` made, for good in its pixels, and none any more."""
+    image = applied(beyond.image, mask_from(beyond, beyond.box()))
+    return Beyond(image, beyond.at, Array.zeros((0, 0), f32), (0, 0))
+
+
+def drop_inside(layer: InOut[Layer]) -> None:
+    """Forgets what `layer` keeps when all of it lies in the picture, where the sheet has it."""
+    if len(layer.beyond) > 0 and not reaches_out(layer):
+        layer.beyond = []
+
+
+def leaves(layer: Layer, by: tuple[int, int]) -> Raises[bool, ValueError]:
+    """Whether a `layer`, moved `by` so far, has something outside of the picture then."""
+    if len(layer.beyond) > 0:
+        return True
+    columns, rows = layer.image.size
+    right, down = min(max(by[0], -columns), columns), min(max(by[1], -rows), rows)
+    parts = [
+        (columns - right, 0, columns, rows) if right > 0 else (0, 0, -right, rows),
+        (0, rows - down, columns, rows) if down > 0 else (0, 0, columns, -down),
+    ]
+    for part in parts:
+        if part[0] < part[2] and part[1] < part[3]:
+            box = filled_box(layer.image.crop(part))
+            if box[0] < box[2]:
+                return True
+    return False
+
+
+def enlarged(layer: Layer, box: tuple[int, int, int, int]) -> Raises[Layer, ValueError]:
+    """A `layer` of an `Editor` as one of a larger picture, which is the part `box` of the place
+    around it: all that lies in there, in the picture or not, with a mask as large."""
+    made = layer.copy()
+    made.beyond = []
+    if layer.mask is not None:
+        made.mask = Selection.from_array(whole_shares(shares_of(layer), layer.beyond, box))
+    if layer.has_pixels():
+        made.image = whole_image(layer.image, layer.beyond, box)
+    by = (-box[0], -box[1])
+    made.effects = moved(layer.effects, by)
+    give_source(made, source_of(layer).moved(by))
+    made.filtered = moved_filtered(layer.filtered, by)
+    return made
+
+
+def whole_layer(layer: Owned[Layer]) -> Raises[Layer, ValueError]:
+    """`layer` as files and `merge_layers` take one: when it reaches past the picture, as large as
+    the two together, with its place in `at`."""
+    if not reaches_out(layer):
+        layer.beyond = []
+        return layer
+    box = room_of(layer)
+    check_room(box)
+    made = enlarged(layer, box)
+    made.at = (box[0], box[1])
+    return made
+
+
+def box_around(
+    layers: list[Layer], first: int, last: int, size: tuple[int, int]
+) -> Raises[tuple[int, int, int, int], ValueError]:
+    """The part that holds a picture of `size` and all that lies on the layers from `first` to
+    `last`, in the picture or not. Hidden ones do not count.
+
+    # Errors
+
+    `ValueError` when that has more pixels than a picture may.
+    """
+    box = (0, 0, size[0], size[1])
+    for k in range(first, last + 1):
+        if layers[k].visible and reaches_out(layers[k]):
+            box = around(box, layers[k].beyond[0].box())
+    check_room(box)
+    return box
+
+
+def check_room(box: tuple[int, int, int, int]) -> Raises[None, ValueError]:
+    """Raises the error for a `box` with more pixels than a picture may have."""
+    if box[2] - box[0] > MOST_PIXELS // (box[3] - box[1]):
+        raise ValueError("a layer lies too far outside of the picture: move it nearer")
+
+
+def whole_layers(layers: list[Layer]) -> Raises[list[Layer], ValueError]:
+    """Copies of the list of an `Editor`, each as `whole_layer` gives it."""
+    return [whole_layer(layer.copy()) for layer in layers]

@@ -1,5 +1,6 @@
 """The sizes of a picture in the photo editor: a new one, all of one scaled, and room added at its
-edges, clear or in a colour, or taken away. Each asks for a width and a height in place of the
+edges, clear or in a colour, or taken away, which leaves what the layers have there outside of the
+picture. Each asks for a width and a height in place of the
 window's picture.
 """
 
@@ -64,7 +65,8 @@ class Sizing(Struct):
             use_again(editor, 0, last, math.sqrt(grown))
         else:
             editor.crop(
-                canvas_box(before, (asked.width, asked.height), asked.choice), rim=asked.rim()
+                canvas_box(before, (asked.width, asked.height), asked.choice), rim=asked.rim(),
+                keep_outside=True,
             )
             editor.name_step("Canvas size")
         return True

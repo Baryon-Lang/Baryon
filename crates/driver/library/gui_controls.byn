@@ -181,7 +181,8 @@ class Ui(Struct):
 
     def text(self: InOut[Self], text: str) -> None:
         """Writes a line of text."""
-        box = self._place(self._width(text), _LINE * self.view.scale)
+        width = self._width(text)
+        box = self._place(width, _LINE * self.view.scale)
         self._write(text, box.x, box, _INK)
         self.controls.append(Control(text.copy(), "", box, Role.TEXT, False))
 
@@ -270,7 +271,8 @@ class Ui(Struct):
         `key` of its own, such as the row's name.
         """
         scale = self.view.scale
-        box = self._place(self._width(label) + 24.0 * scale, _LINE * scale)
+        width = self._width(label) + 24.0 * scale
+        box = self._place(width, _LINE * scale)
         name = self._name(Role.BUTTON, label, key)
         used = self._used(name, box)
         color = _FACE
@@ -286,7 +288,8 @@ class Ui(Struct):
         """A box that is on or off, with `label` beside it. Gives whether it is on now, so the
         program writes `grid = ui.check_box("Grid", grid)`. `key` is as in `button`."""
         scale = self.view.scale
-        box = self._place(self._width(label) + 28.0 * scale, _LINE * scale)
+        width = self._width(label) + 28.0 * scale
+        box = self._place(width, _LINE * scale)
         name = self._name(Role.CHECK_BOX, label, key)
         now = on != self._used(name, box)
         mark = Box(box.x + scale, box.y + 5.0 * scale, 18.0 * scale, 18.0 * scale)
@@ -434,7 +437,8 @@ class Ui(Struct):
                 self._input.focus = name.copy()
                 turns += way
             self._canvas.rectangle(place, 5.0 * scale, _HOVER if over else _FACE)
-            self._write(words, place.x + 0.5 * (side - self._width(words)), place, _INK)
+            free = side - self._width(words)
+            self._write(words, place.x + 0.5 * free, place, _INK)
         if self._input.focus == name:
             turns += 1.0 if self._input.key == "up" else 0.0
             turns -= 1.0 if self._input.key == "down" else 0.0
@@ -590,7 +594,8 @@ class Ui(Struct):
         """A button named `label` that opens `rows` of things to do. Gives the place of the row in
         the turn in which it was chosen, and -1 in every other. `key` is as in `button`."""
         scale = self.view.scale
-        box = self._place(self._width(label) + 44.0 * scale, _LINE * scale)
+        width = self._width(label) + 44.0 * scale
+        box = self._place(width, _LINE * scale)
         name = self._name(Role.MENU, label, key)
         chosen = self._opened(name, rows, box, -1)
         color = _HOVER if box.holds(self._input.x, self._input.y) else _FACE
@@ -790,7 +795,8 @@ class Ui(Struct):
                 if self._input.pressed and not self._input.shift:
                     self._line.other = self._line.cursor
             before = self._width(first_letters(now, self._line.cursor))
-            self._line.follow(before, self._width(now), inside.width - scale)
+            whole = self._width(now)
+            self._line.follow(before, whole, inside.width - scale)
             start = inside.x + self._line.shift
         self._outline(name, field)
         self._canvas.rectangle(field, 4.0 * scale, _EDGE)
@@ -841,7 +847,7 @@ class Ui(Struct):
             return self._popup.picked
         return -1
 
-    def _width(self, text: str) -> f64:
+    def _width(self: InOut[Self], text: str) -> f64:
         """How many pixels wide `text` is in a control."""
         return self._canvas.text_width(text, _TEXT * self.view.scale)
 

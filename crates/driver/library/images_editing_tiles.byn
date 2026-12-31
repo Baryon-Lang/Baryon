@@ -9,6 +9,7 @@ So a filter on a selection keeps what is selected, and a fill of an empty layer 
 from images import Image
 from images.layers import Layer
 from images.selections import Selection
+from images_beyond import Beyond
 from images_editing_masks import MaskPart, part_of, put_shares
 from images_editing_paths import nodes_in
 from images_editing_steps import Change, Patch, Step, put_patch
@@ -77,8 +78,10 @@ def memory_of(step: Step) -> int:
         case None:
             pass
     total += _memory_before(step.filtered) + 4 * samples_in(step.filters)
+    total += _memory_beyond(step.beyond)
     for layer in step.held:
         total += _memory_in(layer.image) + _memory_before(layer.filtered)
+        total += _memory_beyond(layer.beyond)
         match layer.mask:
             case Selection() as shares:
                 total += 4 * shares.size[0] * shares.size[1]
@@ -92,6 +95,11 @@ def memory_of(step: Step) -> int:
 def _memory_before(filtered: list[Filtered]) -> int:
     """How many bytes the pixels take that the filters of a layer work on, and their masks."""
     return sum(_memory_in(each.before) + 4 * samples_in(each.filters) for each in filtered)
+
+
+def _memory_beyond(beyond: list[Beyond]) -> int:
+    """How many bytes the pixels take that a layer keeps outside of the picture, and their masks."""
+    return sum(_memory_in(each.image) + 4 * each.mask.size for each in beyond)
 
 
 def _memory_in(image: Image) -> int:

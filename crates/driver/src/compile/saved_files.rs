@@ -15,6 +15,10 @@
 //! `Editor.open` picks the readers of files with layers by the end of the name too, and marks them
 //! with `opened_as(".xcf")` (roadmap 2.64). `Image.open` and `open_layers` look at what is in the
 //! file instead, so a program with one of them needs each of their readers, whatever its names.
+//!
+//! `Image.save_all` writes GIF, and WebP after a mark `animated_as(".webp")`, which the names that
+//! it gets ask for alone (roadmap 4.8.239): a program that saves its animations as GIF compiles no
+//! writer of WebP for them.
 
 use mir::{
     Argument, Body, Callee, ConstantValue, Local, Operand, Piece, Place, Rvalue, StatementKind,
@@ -30,7 +34,11 @@ const LAYERED: [&str; 2] = [".psb", ".psd"];
 /// a writer.
 const OPENED: &str = "opened ";
 
-/// The library's module whose `written_as` marks a writer, and `opened_as` a reader.
+/// What stands before those of a mark of a writer of animations.
+const ANIMATED: &str = "animated ";
+
+/// The library's module whose `written_as` marks a writer, `animated_as` one of animations, and
+/// `opened_as` a reader.
 const MARKS: &str = "images_endings";
 
 /// The endings that the code compiled so far saves pictures under, and those that it opens in an
@@ -43,17 +51,51 @@ pub(super) struct Endings {
     any: bool,
     /// Whether some name of a file with layers is.
     any_layered: bool,
-    /// Those written in the program that `Editor.open` gets.
-    opened: BTreeSet<String>,
-    /// Whether some name that it gets is known only as the program runs.
-    any_opened: bool,
+    /// Those that `Editor.open` gets.
+    opened: Given,
+    /// Those that `Image.save_all` gets.
+    animated: Given,
+}
+
+/// The endings of the names that one function gets.
+#[derive(Default)]
+struct Given {
+    /// Those written in the program, in small letters and with their dot.
+    known: BTreeSet<String>,
+    /// Whether some name is known only as the program runs.
+    any: bool,
+}
+
+impl Given {
+    /// Whether the function may get one of the endings that a mark names.
+    fn ask(&self, marked: &str) -> bool {
+        self.any || marked.split(' ').any(|ending| self.known.contains(ending))
+    }
+
+    /// How many are known, and one more once any may come.
+    fn count(&self) -> usize {
+        self.known.len() + usize::from(self.any)
+    }
+
+    /// Adds the ending of a name, or `None` for one that is not known.
+    fn add(&mut self, ending: Option<String>) {
+        match ending {
+            Some(ending) => {
+                self.known.insert(ending);
+            }
+            None => self.any = true,
+        }
+    }
 }
 
 impl Endings {
     /// Whether a picture may be saved, or opened, under one of the endings that a mark names.
     pub(super) fn ask(&self, marked: &str) -> bool {
         if let Some(marked) = marked.strip_prefix(OPENED) {
-            return self.any_opened || marked.split(' ').any(|ending| self.opened.contains(ending));
+            return self.opened.ask(marked);
+        }
+        if let Some(marked) = marked.strip_prefix(ANIMATED) {
+            return self.animated.ask(marked);
         }
         marked.split(' ').any(|ending| {
             let is_open = if LAYERED.contains(&ending) {
@@ -68,17 +110,16 @@ impl Endings {
     /// How many endings are known, which only grows, and more once any may come.
     pub(super) fn count(&self) -> usize {
         self.known.len()
-            + self.opened.len()
-            + [self.any, self.any_layered, self.any_opened]
-                .into_iter()
-                .filter(|&any| any)
-                .count()
+            + self.opened.count()
+            + self.animated.count()
+            + usize::from(self.any)
+            + usize::from(self.any_layered)
     }
 
     /// Adds what the call `terminator` of `body` opens, when it is one of `Editor.open`, which has
     /// the name alone, or what it saves, when it is one of `Image.save`, whose picture comes first,
-    /// then the name and the format, of `Editor.save`, which has no format, or of `save_layers`,
-    /// whose name comes first.
+    /// then the name and the format, of `Editor.save`, which has no format, or of `save_layers` or
+    /// `Image.save_all`, whose name comes first.
     pub(super) fn add(
         &mut self,
         db: &dyn TypeDb,
@@ -96,12 +137,8 @@ impl Endings {
         if let [name, ..] = arguments.as_slice()
             && is_of_library(db, *item, "images.editing", "open")
         {
-            match value(body, name).and_then(|name| ending(&name)) {
-                Some(ending) => {
-                    self.opened.insert(ending);
-                }
-                None => self.any_opened = true,
-            }
+            self.opened
+                .add(value(body, name).and_then(|name| ending(&name)));
             return;
         }
         if let [name, _, ..] = arguments.as_slice()
@@ -113,6 +150,13 @@ impl Endings {
                 }
                 None => self.any_layered = true,
             }
+            return;
+        }
+        if let [name, _, ..] = arguments.as_slice()
+            && is_of_library(db, *item, "images", "save_all")
+        {
+            self.animated
+                .add(value(body, name).and_then(|name| ending(&name)));
             return;
         }
         let [_, name, format, _, ..] = arguments.as_slice() else {
@@ -162,6 +206,8 @@ pub(super) fn mark(
         ""
     } else if is_of_library(db, *item, MARKS, "opened_as") {
         OPENED
+    } else if is_of_library(db, *item, MARKS, "animated_as") {
+        ANIMATED
     } else {
         return None;
     };

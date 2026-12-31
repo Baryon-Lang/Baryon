@@ -9,13 +9,24 @@ needs to know nothing of filters. What they were used on lies beside it, in `ima
 from images import Image
 from images.selections import Selection
 from images.transforms import Transform
+from images_beyond import Beyond
+from images_editing_beyond import (
+    beyond_of, check_room, draw_outside, put_beyond, whole_image, whole_layer,
+)
+from images_editing_cutouts import Cutout
 from images_editing_depth import clear_image
 from images_editing_painter import Painter
 from images_editing_stack import Going
-from images_editing_steps import Change, Step, look_of, no_pixels, swap_filtered
+from images_editing_steps import Change, Step, look_of, no_pixels, swap_beyond, swap_filtered
+from images_editing_starts import transformed_start
 from images_editing_texts import rewrite, scaling_of
+from images_groups import start_of
 from images_layer_filters import Filtered, LayerFilter, placed_filters
-from images_texts import Letters, Text, around, copied_text, letters_of, text_name
+from images_limit import MOST_PIXELS
+from images_smart import smart_sent
+from images_sources import Source, give_source, source_of
+from images_texts import Letters, Text, around, copied_text, letters_of
+from images_vectors import Shape, drawn
 
 
 class Filtering(Struct):
@@ -46,6 +57,62 @@ class Filtering(Struct):
         if len(self.layers[chosen].filtered) == 0:
             return self.layers[chosen].image.copy()
         return self.layers[chosen].filtered[0].pixels(self.size, self.mode)
+
+    def whole_pixels(
+        self, margin: int = 0, unfiltered: bool = False
+    ) -> Raises[Cutout, ValueError]:
+        """A copy of all of the chosen layer, what lies outside of the picture too: an image that
+        covers the picture and the layer, and where its upper left corner lies, `at` a column and a
+        row, 0 or less. Neither the mask nor what is selected matters. `replace` and
+        `change_filters` take the image and that place back.
+
+        A layer that reaches out has `margin` more pixels on each side, clear ones, so that a blur
+        has room there. It is `unfiltered` when that is true, and otherwise as its filters made it.
+        When `is_on_mask` the image is the mask, as `pixels` gives it.
+
+        # Errors
+
+        `ValueError` for a group or an adjustment, for a `margin` below 0, and when the image would
+        have more pixels than a picture may."""
+        chosen = self.chosen
+        if margin < 0:
+            raise ValueError("a margin cannot be negative")
+        if self.is_on_mask:
+            return Cutout(self.pixels(), (0, 0), self.size)
+        if not self.layers[chosen].has_pixels():
+            raise ValueError(no_pixels(self.layers[chosen]))
+        is_before = unfiltered and len(self.layers[chosen].filtered) > 0
+        beyond = self._outside_unfiltered() if is_before else self.layers[chosen].beyond.copy()
+        columns, rows = self.size
+        if len(beyond) == 0:
+            return Cutout(self.unfiltered() if is_before else self.pixels(), (0, 0), self.size)
+        box = around((0, 0, columns, rows), beyond[0].box())
+        if margin > MOST_PIXELS:
+            raise ValueError("the image would have too many pixels")
+        box = (box[0] - margin, box[1] - margin, box[2] + margin, box[3] + margin)
+        check_room(box)
+        if is_before:
+            return Cutout(whole_image(self.unfiltered(), beyond, box), (box[0], box[1]), self.size)
+        made = whole_image(self.layers[chosen].image, beyond, box)
+        return Cutout(made, (box[0], box[1]), self.size)
+
+    def extent(self) -> Raises[tuple[int, int, int, int] | None, ValueError]:
+        """The left, top, right and bottom of the smallest box that holds all that is on the chosen
+        layer, or on those of a group. It can reach past the picture on each side, or lie outside of
+        it. `None` when nothing is on them but clear pixels. No mask matters."""
+        found: tuple[int, int, int, int] | None = None
+        first = start_of(self.layers, self.chosen)
+        for k in range(first, self.chosen + 1):
+            if not self.layers[k].has_pixels():
+                continue
+            box = _ink_of(self.layers[k].image)
+            for each in self.layers[k].beyond:
+                left, top, right, bottom = _ink_of(each.image)
+                x, y = each.at
+                box = around(box, (left + x, top + y, right + x, bottom + y))
+            if box[0] < box[2]:
+                found = box if found is None else around(found, box)
+        return found
 
     @property
     def is_lifted(self) -> bool:
@@ -85,27 +152,26 @@ class Filtering(Struct):
         painted = self.layers[chosen].image.getbbox()
         if painted is not None and around(inside, painted) != inside:
             box = around(box, (0, 0, columns, rows))
-            inside = (0, 0, columns, rows)
-        size = (box[2] - box[0], box[3] - box[1])
-        before = clear_image(size, self.mode)
-        if size != self.size or (across, down) != (0, 0):
-            old = self._done[-1].filtered[0].before.convert(self.mode)
-            before.paste(old, (across - box[0], down - box[1]))
-        if inside[0] < inside[2] and inside[1] < inside[3]:
-            now = self.layers[chosen].image.crop(inside)
-            before.paste(now, (inside[0] - box[0], inside[1] - box[1]))
+        for each in self.layers[chosen].beyond:
+            box = around(box, each.box())
+        before = whole_image(self.layers[chosen].image, self.layers[chosen].beyond, box)
         by = (across - box[0], down - box[1])
-        filters = placed_filters(self._done[-1].filtered[0].filters, by, size, False)
+        filters = placed_filters(self._done[-1].filtered[0].filters, by, before.size, False)
         return Filtered(filters, before, (box[0], box[1]))
 
     def change_filters(
-        self: InOut[Self], filters: list[LayerFilter], image: Image, same_step: bool = False
+        self: InOut[Self], filters: list[LayerFilter], image: Image, same_step: bool = False,
+        at: tuple[int, int] | None = None,
     ) -> Raises[tuple[int, int, int, int], ValueError]:
         """Keeps `filters`, at least one, on the chosen layer in place of those it had, and shows
         `image`, which the caller made with them out of `unfiltered()`. Gives the part of the
         picture that changed. A selection does not hold it back, and it goes to the layer also when
         `is_on_mask`. A filter that is to change a part alone has that as its `mask`, and
         `LayerFilter.masked` gives the image for it.
+
+        `image` is as large as the picture, and what of the layer lies outside stays as it is. With
+        `at` it is all that the layer shows then, made of `whole_pixels(unfiltered=True)`, and its
+        upper left corner lies there.
 
         They stay for as long as only this, `change_text`, `move_layer`, `crop`, `convert`, a mask
         or the layer's look changes the layer, and a text stays a text under them. They stay
@@ -120,14 +186,14 @@ class Filtering(Struct):
         # Errors
 
         `ValueError` when `filters` is empty, `image` or a mask is not as large as the picture, or
-        the chosen layer is a group or an adjustment. Nothing changes then."""
+        `image` does not cover the picture from `at` on, or the chosen layer is a group or an
+        adjustment. Nothing changes then."""
         chosen = self.chosen
         if not self.layers[chosen].has_pixels():
             raise ValueError(no_pixels(self.layers[chosen]))
         if len(filters) == 0:
             raise ValueError("no filters to keep: `remove_filters` takes them away")
-        if image.size != self.size:
-            raise ValueError("images do not match")
+        made = self._sheet_of(image, at)
         for filter in filters:
             match filter.mask:
                 case Selection() as mask:
@@ -135,8 +201,7 @@ class Filtering(Struct):
                         raise ValueError("images and selection do not match")
                 case None:
                     pass
-        made = image.convert(self.mode)
-        said = copied_text(self.layers[chosen].text)
+        source = source_of(self.layers[chosen])
         if same_step and self.is_lifted:
             self.layers[chosen].filtered.append(self._lifted())
             self._is_lifted = False
@@ -145,7 +210,8 @@ class Filtering(Struct):
             self._put_filters(filters)
             changed = self._part_with(made)
             self._swap_image(made, False)
-            self.layers[chosen].text = said
+            self._put_outside(image, at)
+            give_source(self.layers[chosen], source)
             return self._refresh(changed)
         is_first = not (
             same_step and self._going == Going.FILTER and self._done[-1].layer == chosen
@@ -155,15 +221,16 @@ class Filtering(Struct):
             if self._done[-1].ends_filters == 1:
                 swap_filtered(self.layers[chosen], self._done[-1])  # it keeps them
             if len(self.layers[chosen].filtered) == 0:
-                before = self.layers[chosen].image.copy()
-                self.layers[chosen].filtered.append(Filtered([], before, (0, 0)))
+                whole = whole_layer(self.layers[chosen].copy())  # a mask concerns no filter
+                self.layers[chosen].filtered.append(Filtered([], whole.image, whole.at))
                 self._done[-1].ends_filters = 1
             else:
                 self._done[-1].filters = self.layers[chosen].filtered[0].filters.copy()
         self._put_filters(filters)
         changed = self._part_with(made)
         self._swap_image(made, is_first)
-        self.layers[chosen].text = said  # the filters work on its letters
+        self._put_outside(image, at)
+        give_source(self.layers[chosen], source)  # the filters work on its pixels
         self._going = Going.FILTER
         return self._refresh(changed)
 
@@ -196,9 +263,9 @@ class Filtering(Struct):
         chosen = self.chosen
         if len(self.layers[chosen].filtered) == 0:
             return (0, 0, 0, 0)
-        said = copied_text(self.layers[chosen].text)
+        source = source_of(self.layers[chosen])
         self._take_off()
-        self.layers[chosen].text = said
+        give_source(self.layers[chosen], source)
         columns, rows = self.size
         return self._refresh((0, 0, columns, rows))
 
@@ -206,10 +273,68 @@ class Filtering(Struct):
         """Begins a step with the chosen layer as it is without its filters."""
         chosen = self.chosen
         before = self.unfiltered()
+        outside = self._outside_unfiltered()
         self._record(Step(Change.PAINT, chosen, look_of(self.layers[chosen])), "Remove filters")
         if self._done[-1].ends_filters == 0:  # the mask was chosen
             swap_filtered(self.layers[chosen], self._done[-1])
         self._swap_image(before, True)
+        if len(outside) > 0 or len(self.layers[chosen].beyond) > 0:
+            self._keep_outside()
+            put_beyond(self.layers[chosen], outside)
+
+    def _outside_unfiltered(self) -> Raises[list[Beyond], ValueError]:
+        """What the chosen layer keeps outside of the picture without its filters, or none."""
+        chosen = self.chosen
+        at = self.layers[chosen].filtered[0].at
+        return beyond_of(self.layers[chosen].filtered[0].before, at, self.size, self.mode)
+
+    def _keep_outside(self: InOut[Self]) -> None:
+        """Makes the newest step able to bring back what the chosen layer has outside of the
+        picture, if it does not keep that yet. The layer still has it."""
+        if self._done[-1].change == Change.PAINT and self._done[-1].ends_beyond == 0:
+            before = self.layers[self.chosen].beyond.copy()
+            swap_beyond(self.layers[self.chosen], self._done[-1])
+            self.layers[self.chosen].beyond = before
+
+    def _put_outside(
+        self: InOut[Self], image: Image, at: tuple[int, int] | None
+    ) -> Raises[None, ValueError]:
+        """Gives the chosen layer what of `image` lies outside of the picture, as a part of the
+        newest step, when its corner lies `at` a place. Without that nothing changes there."""
+        if at is None:
+            return
+        made = beyond_of(image, at, self.size, self.mode)
+        if len(made) > 0 or len(self.layers[self.chosen].beyond) > 0:
+            self._keep_outside()
+            put_beyond(self.layers[self.chosen], made)
+
+    def _sheet_of(
+        self, image: Image, at: tuple[int, int] | None
+    ) -> Raises[Image, ValueError]:
+        """What of `image` lies in the picture, in the mode of the layers. Its corner lies `at` a
+        place, or it is as large as the picture.
+
+        # Errors
+
+        `ValueError` when it does not cover the picture."""
+        columns, rows = self.size
+        if at is None:
+            if image.size != self.size:
+                raise ValueError("images do not match")
+            return image.convert(self.mode)
+        right, down = at[0] + image.width, at[1] + image.height
+        if at[0] > 0 or at[1] > 0 or right < columns or down < rows:
+            raise ValueError("the image does not cover the picture")
+        part = image.crop((-at[0], -at[1], columns - at[0], rows - at[1]))
+        return part if part.mode == self.mode else part.convert(self.mode)
+
+    def _draw_outside(
+        self: InOut[Self], source: Source, seen: tuple[int, int, int, int]
+    ) -> Raises[None, OSError | ValueError]:
+        """Gives the chosen layer what of `source` lies outside of the picture, as a part of the
+        newest step. In the picture it is `seen` in that box."""
+        self._keep_outside()
+        draw_outside(self.layers[self.chosen], source, seen)
 
     def written(self, text: Text) -> Raises[Image, OSError | ValueError]:
         """The letters of `text` alone, in a clear picture as large as this one: what the filters of
@@ -218,9 +343,18 @@ class Filtering(Struct):
         # Errors
 
         As for `add_text`."""
-        return self._lettered(letters_of(text, self.size))
+        return self._drawn(letters_of(text, self.size))
 
-    def _lettered(self, letters: Letters) -> Raises[Image, ValueError]:
+    def written(self, shape: Shape) -> Raises[Image, ValueError]:
+        """The pixels of `shape` alone, in the same way.
+
+        # Errors
+
+        As for `add_shape`."""
+        made = drawn(shape, (0, 0, self.size[0], self.size[1]), self.mode)
+        return self._drawn(Letters(made.image.copy(), made.box))
+
+    def _drawn(self, letters: Letters) -> Raises[Image, ValueError]:
         """`letters` in a clear picture as large as this one."""
         made = clear_image(self.size, self.mode)
         if letters.box[0] < letters.box[2]:
@@ -228,39 +362,47 @@ class Filtering(Struct):
         return made
 
     def _rewrite_scaled(self: InOut[Self], transform: Transform) -> Raises[None, ValueError]:
-        """Writes the text that the chosen layer had before the newest step, a `transform` of it,
-        anew there when that only moved and scaled it, and its filters were kept if it had any."""
+        """Draws the text or the shape that the chosen layer had before the newest step, a
+        `transform` of it, anew there when that only moved and scaled it, and its filters were kept
+        if it had any."""
         chosen, step = self.chosen, len(self._done) - 1
         has_filters = len(self._done[step].filtered) > 0
-        if self._done[step].text is None or has_filters != (len(self.layers[chosen].filtered) > 0):
+        keeps_filters = len(self.layers[chosen].filtered) > 0
+        if has_filters != keeps_filters:
             return
-        text = copied_text(self._done[step].text)
+        source = self._done[step].source.copy()
+        self.layers[chosen].smart = smart_sent(
+            source.smart, lambda x, y: transformed_start((x, y), transform)
+        )
+        if not source.is_any():
+            return
         letters = self._done[step].patches[0].before.copy()
         if has_filters:
             letters = self._done[step].filtered[0].pixels(self.size, self.mode)
-        rewrite(self.layers[chosen], text, letters, scaling_of(transform))
+        rewrite(self.layers[chosen], source, letters, scaling_of(transform))
 
-    def _say(self: InOut[Self], text: Text, before: Text) -> None:
-        """Ends a call of `change_text`: the chosen layer, which said `before`, says `text`."""
+    def _give(self: InOut[Self], source: Source, before: Source) -> None:
+        """Ends a call of `change_text` or `change_shape`: the chosen layer, which was made from
+        `before`, is made from `source`."""
         self._going = Going.TEXT
         self._is_settled = False
-        if self.layers[self.chosen].name == text_name(before):
-            self.layers[self.chosen].name = text_name(text)
-        self.layers[self.chosen].text = copied_text(text)
+        self.layers[self.chosen].text = copied_text(before.text)  # which may have named the layer
+        give_source(self.layers[self.chosen], source)
 
     def _change_filtered(
-        self: InOut[Self], text: Text, image: Image, letters: Owned[Image], is_first: bool
+        self: InOut[Self], source: Source, image: Image, letters: Owned[Image], title: str,
+        is_first: bool,
     ) -> Raises[tuple[int, int, int, int], ValueError]:
-        """What `change_text` does to a text with filters, which make `image` of its `letters`. It
-        gives the part to put together again."""
+        """What `change_text` does to a layer with filters, which make `image` of its `letters`,
+        as a step called `title`. It gives the part to put together again."""
         if image.size != self.size:
             raise ValueError("images do not match")
         chosen = self.chosen
         made = image.convert(self.mode)
         filters = self.filters()
-        before = copied_text(self.layers[chosen].text)
+        before = source_of(self.layers[chosen])
         if is_first:
-            self._record(Step(Change.PAINT, chosen, look_of(self.layers[chosen])), "Text")
+            self._record(Step(Change.PAINT, chosen, look_of(self.layers[chosen])), title)
             if self._done[-1].ends_filters == 0:  # the mask was chosen
                 swap_filtered(self.layers[chosen], self._done[-1])
             self.layers[chosen].filtered.append(Filtered(filters, letters, (0, 0)))
@@ -268,8 +410,7 @@ class Filtering(Struct):
             self.layers[chosen].filtered[0].before = letters
         changed = self._part_with(made)
         self._swap_image(made, is_first)
-        if before is not None:
-            self._say(text, before)
+        self._give(source, before)
         return changed
 
 

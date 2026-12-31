@@ -48,7 +48,7 @@ def lines_of(text: str) -> Raises[list[list[int]], ValueError]:
             code, more = value & 7, 3
         if more > 0:
             continue
-        if _needs_shaping(code):
+        if needs_shaping(code):
             raise ValueError(f"cannot draw the script of the character U+{code:04X} yet")
         if code == 10:
             lines.append(line)
@@ -131,7 +131,7 @@ def _script_of(code: int) -> str:
     return ""
 
 
-def _needs_shaping(code: int) -> bool:
+def needs_shaping(code: int) -> bool:
     """Whether the character `code` is of a script that runs from the right, or whose letters join,
     change or change places: by the blocks of Unicode, from Hebrew to Myanmar, the parts of Korean
     syllables, the Philippine scripts to Mongolian, Limbu to Vedic, the later blocks of South and

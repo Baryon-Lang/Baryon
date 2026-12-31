@@ -1,0 +1,29 @@
+artboard-duplicate.psd 30560
+  smart: 89a52443-ac22-4e4e-aa70-fd6ec97f7f7a 1892
+  smart copy: 89a52443-ac22-4e4e-aa70-fd6ec97f7f7a 1892
+  left out: 0
+  layers.psd: 2 layers True, pictures True
+  editor.psb: 2 layers True, pictures True
+  without: 0
+placedLayer.psb 19524
+  linked-png: 446ee764-64a1-117a-a8a3-edc5b0fd3ac1 1684
+  linked-psd: 446ee765-64a1-117a-a8a3-edc5b0fd3ac1 1684
+  embedded-png: 446ee766-64a1-117a-a8a3-edc5b0fd3ac1 2584
+  left out: 0
+  layers.psd: 3 layers True, pictures True
+  editor.psb: 3 layers True, pictures True
+  without: 0
+opened: [96.0, 96.0, 160.0, 96.0, 160.0, 160.0, 96.0, 160.0] alike
+moved: [56.0, 103.0, 120.0, 103.0, 120.0, 167.0, 56.0, 167.0] alike 19524
+undone: [96.0, 96.0, 160.0, 96.0, 160.0, 160.0, 96.0, 160.0] alike 19524
+turned: [122.384, 90.404, 177.81, 58.404, 209.81, 113.83, 154.384, 145.83] alike 19524
+smaller: [48.0, 24.0, 80.0, 24.0, 80.0, 40.0, 48.0, 40.0] alike 19524
+on its side: [24.0, 80.0, 24.0, 48.0, 40.0, 48.0, 40.0, 80.0] alike 19524
+cut: [14.0, 75.0, 14.0, 43.0, 30.0, 43.0, 30.0, 75.0] alike 19524
+in perspective: pixels 1928
+painted: pixels 1928
+a part moved: pixels 1928
+all undone: [96.0, 96.0, 160.0, 96.0, 160.0, 160.0, 96.0, 160.0] alike 19524
+True
+removed: pixels 1928
+damaged: True

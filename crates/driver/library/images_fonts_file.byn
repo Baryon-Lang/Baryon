@@ -175,7 +175,7 @@ def read_font(data: Owned[Array[u8, 1]], index: int) -> Raises[FontFile, OSError
         font.ascent = float(font.signed(more + 68))
         font.descent = float(-font.signed(more + 70))
         font.gap = float(font.signed(more + 72))
-    _choose_letters(font)
+    choose_letters(font)
     return font
 
 
@@ -186,7 +186,7 @@ def _letter(byte: int) -> str:
     return letters[byte - 32:byte - 31].copy() if 32 <= byte < 127 else "?"
 
 
-def _choose_letters(font: InOut[FontFile]) -> Raises[None, OSError]:
+def choose_letters(font: InOut[FontFile]) -> Raises[None, OSError]:
     """Finds the part of `cmap` to use: one for all of Unicode, else one for its first 65,536
     characters, else one of a font of symbols."""
     cmap = font.table("cmap")

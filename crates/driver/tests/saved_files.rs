@@ -90,6 +90,37 @@ fn a_name_made_as_the_program_runs_keeps_every_writer() {
     }
 }
 
+/// `Image.save_all` has a writer of WebP files only for a name that ends so or is made as the
+/// program runs, and asks for no other: what it gets says nothing about the names that
+/// `Image.save` gets.
+#[test]
+fn an_animation_keeps_the_writer_that_its_name_says() -> Result<(), String> {
+    for (body, is_webp, has_others) in [
+        ("Image.save_all(\"a.gif\", [image])", false, false),
+        ("Image.save_all(\"a.webp\", [image])", true, false),
+        ("Image.save_all(\"a.webp\", [image], [40])", true, false),
+        ("Image.save_all(name, [image])", true, false),
+        (
+            "Image.save_all(\"a.gif\", [image.copy()])\nimage.save(\"a.webp\")",
+            true,
+            false,
+        ),
+        (
+            "Image.save_all(\"a.gif\", [image.copy()])\nimage.save(name)",
+            true,
+            true,
+        ),
+    ] {
+        let module = compiled(body)?;
+        let has = |writer: &str| {
+            (module.lines()).any(|line| line.starts_with("define ") && line.contains(writer))
+        };
+        assert_eq!(has("webp_write.write_webp"), is_webp, "{body}");
+        assert_eq!(has("qoi_write.write_qoi"), has_others, "{body}");
+    }
+    Ok(())
+}
+
 /// The functions that write a file with layers: Photoshop's and GIMP's.
 const LAYERS: [&str; 2] = ["psd_write.photoshop_file", "xcf_write.written"];
 

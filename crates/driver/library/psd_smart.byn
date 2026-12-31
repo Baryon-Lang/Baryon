@@ -13,7 +13,7 @@ pictures one after another: the name of each, its length in eight bytes, and its
 """
 
 from images_layered import Layer
-from images_smart import SmartObject
+from images_smart import SmartObject, smart_moved
 from psd_descriptors import put_double
 from psd_out import Out, begin, end, put_bytes, put_letters
 from psd_parts import bad_psd, letters, number
@@ -61,7 +61,7 @@ def smart_in(file: Psd, layer: PsdLayer) -> Raises[SmartObject | None, OSError]:
 
 def linked_in(file: Psd) -> Raises[Array[u8, 1], OSError]:
     """The placed pictures of `file`, as `linked` has them."""
-    return _joined(file.data, file.linked)
+    return _joined(file.data, [part.copy() for part in file.linked if part.length > 0])
 
 
 def placed_in(layers: list[Layer], linked: Array[u8, 1]) -> Raises[list[str], ValueError]:
@@ -87,7 +87,7 @@ def put_smart(out: InOut[Out], layer: Layer) -> Raises[None, ValueError]:
     # Errors
 
     `ValueError` when its blocks are damaged."""
-    match layer.smart:
+    match smart_moved(_shown(layer), layer.at):
         case SmartObject() as smart:
             if smart.name in out.placed:
                 try:
@@ -105,7 +105,9 @@ def _put_blocks(out: InOut[Out], smart: SmartObject) -> Raises[None, OSError]:
         at = begin(out, 4)
         start, stop = part.start, part.start + part.length
         corners: list[int] = []
-        if part.name == "PlLd":
+        if smart.placed == (1.0, 0.0, 0.0, 1.0, 0.0, 0.0):
+            pass  # it lies where it did
+        elif part.name == "PlLd":
             corners.append(start + 9 + number(smart.blocks, start + 8, 1) + 16)
         else:
             for words in [CORNERS, BENT]:
@@ -151,11 +153,17 @@ def _put_pictures(out: InOut[Out], linked: Array[u8, 1]) -> Raises[None, OSError
         end(out, at, wide, 4)
 
 
+def _shown(layer: Layer) -> SmartObject | None:
+    """The placed picture whose pixels `layer` shows. With filters of an `Editor` it shows others,
+    which Photoshop would replace by those of the placed picture."""
+    return smart_moved(layer.smart, (0, 0)) if len(layer.filtered) == 0 else None
+
+
 def _used_of(layers: list[Layer], names: list[str]) -> list[str]:
     """Those of `names` whose pictures `layers`, or those in them, show."""
     found: list[str] = []
     for layer in layers:
-        match layer.smart:
+        match _shown(layer):
             case SmartObject() as smart:
                 if smart.name in names:
                     found.append(smart.name.copy())

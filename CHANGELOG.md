@@ -56,6 +56,11 @@ each may carry new features as well as fixes.
   the time, and are the same (roadmap 4.8.243).
 
 ### Added
+- **Smart objects of Photoshop files**: a layer with a placed picture comes back out of
+  `save_layers` and an `Editor` as such, with the picture whole, and lies where it was moved, scaled
+  or turned to. `layer.smart` says which picture it is, and `linked` of the opened file holds the
+  pictures; until now they became pixels
+  ([reference](docs/reference/image-layers.md#smart-objects), roadmap 4.8.231).
 - **Locks and colour tags of layers**: `layer.locks` and `layer.tag` of `images.layers` say which
   layers a person locked and how they marked them. `.psd` and `.xcf` files both keep them, also from
   one to the other; until now a Photoshop file lost them
@@ -134,6 +139,32 @@ each may carry new features as well as fixes.
   stroke or `fill` changes what they work on, and `change_filters` puts them back in the same step.
   The brushes, Fill, Gradient, Clear and Cut of the example photo editor do so; until now a stroke
   made what the filters did the layer's own pixels (roadmap 4.8.12.7).
+- **Layers larger than the picture**: in an `Editor` of `images.editing` what lies outside of the
+  picture stays on its layer when a file is opened, a picture is added or pasted, the layer is moved
+  or merged, and in the `.xcf` and `.psd` files it saves. It was cut off before. Strokes
+  work on what is in the picture
+  ([reference](docs/reference/image-editing.md#what-lies-outside-of-the-picture), roadmap 4.8.228).
+  `resize`, `transpose`, `transform_layer` and `rotate` with `crop=False` take it along, and `crop`
+  keeps it with `keep_outside=True`. `whole_pixels` gives all of a layer for a filter, and `replace`
+  and `change_filters` take that back with `at` (roadmap 4.8.234).
+  The example photo editor draws a dashed frame round such a layer, has its handles outside of the
+  picture, filters all of it, and loses nothing with Canvas size (roadmap 4.8.235).
+- **Letters of other scripts in [`gui`](docs/reference/gui.md#letters-of-other-scripts)**, such as
+  Cyrillic, Chinese, Japanese and Korean, come from a font installed on the computer, where they
+  were empty boxes. A program without such letters looks for none (roadmap 4.8.232).
+- **Animations with a time for each picture:** `Image.save_all` takes a list of durations and writes
+  animated WebP files too, and [`timing`](docs/reference/image-animation.md#the-times-of-a-file) of
+  `images.animation` reads the times of a file. The example photo editor plays layers, sets how long
+  each shows, and saves them all (roadmap 4.8.239).
+- **Patterns in the example photo editor:** the tool Fill lays one side by side, opened from a file or
+  kept from what is selected. [`Editor.fill`](docs/reference/image-editing.md#a-part-of-the-picture)
+  takes a pattern in place of the colour (roadmap 4.8.240).
+- **Shapes that stay shapes**: `Editor.add_shape` fills a path with a colour, a ramp or a pattern, or
+  all of the picture, with a line along the edge or without, and `change_shape` changes any of that
+  later ([reference](docs/reference/image-editing.md#shapes)). The shapes and fill layers of a
+  Photoshop file open as such. In the example photo editor Path makes one, and a click of Fill gives
+  it another colour (roadmap 4.8.229).
+- **`Editor.rename_layers(names)`** names all layers in one step (roadmap 4.8.239).
 - **Texts fill a box**: `Text(..., box=(300, 200))` of `images.editing` breaks its lines at spaces,
   `align="justify"` makes them all fill the width, and `Text.lines()` says where each letter stands.
   `.xcf` files carry such texts to GIMP and back, where they were pixels until now, and in the

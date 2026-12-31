@@ -64,7 +64,7 @@ class Order(Struct):
         """Lays the chosen layer on the one below it for good, as one step: one layer takes the
         place of the two, chosen then, with the name and the blend mode of the lower one. Their
         masks and opacities go into its pixels, and a text is one no more. A group counts as the
-        picture that its layers make.
+        picture that its layers make. What lies outside of the picture is merged too.
 
         The picture stays the same when the lower layer covers what is under it as `Blend.NORMAL`
         does, but for rounding: by a few of 255 where both let something through. With another mode
@@ -101,13 +101,13 @@ class Order(Struct):
         self._merge(first, chosen, chosen)
 
     def flatten(self: InOut[Self]) -> Raises[None, ValueError]:
-        """Makes one layer of all, as `merge_down` does of two, as one step. Hidden layers go. What
-        is clear stays clear."""
+        """Makes one layer of all, as large as the picture, as `merge_down` does of two, as one step.
+        Hidden layers go, and what lies outside of the picture. What is clear stays clear."""
         lowest = 0
         while self.layers[lowest].depth > 0:
             lowest += 1
         last = len(self.layers) - 1
-        self._merge(0, last, lowest)
+        self._merge(0, last, lowest, False)
 
     def add_adjustment(
         self: InOut[Self], adjustment: Adjustment, name: str = "Adjustment"
@@ -309,10 +309,12 @@ class Order(Struct):
         self.chosen = to + count - 1
         self._refresh_all()
 
-    def _merge(self: InOut[Self], first: int, last: int, named: int) -> Raises[None, ValueError]:
+    def _merge(
+        self: InOut[Self], first: int, last: int, named: int, keeps_outside: bool = True
+    ) -> Raises[None, ValueError]:
         """Puts one layer in place of those from `first` to `last`, called as the one `named`, as a
-        step, and chooses it."""
-        made = merged(self.layers, first, last, named)
+        step, and chooses it. It `keeps_outside` of the picture what they had there, or not."""
+        made = merged(self.layers, first, last, named, keeps_outside)
         self._finish()
         step = Step(Change.MERGE, first, look_of(made))
         for _ in range(last - first + 1):

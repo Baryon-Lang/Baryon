@@ -5,7 +5,9 @@ this file.
 
 from images import Image
 from images.selections import Selection
+from images_editing_beyond import reaches_out, whole_layer
 from images_editing_depth import clear_image
+from images_layered import Layer
 
 
 class Cutout(Struct):
@@ -16,7 +18,9 @@ class Cutout(Struct):
     stays soft wherever it is laid."""
 
     image: Image  # the pixels, in the mode of the editor they come from
-    at: tuple[int, int]  # the column and the row of their upper left corner in the picture
+    at: tuple[int, int]  # the column and the row of their upper left corner in the picture, less
+    # than 0 for a layer that reaches past it
+    size: tuple[int, int] = (0, 0)  # that of the picture, or twice 0 when nobody knows
 
     def of(
         layer: Image, box: tuple[int, int, int, int], selected: Selection | None
@@ -29,11 +33,21 @@ class Cutout(Struct):
                 part = chosen.apply(clear_image(part.size, part.mode), part)
             case None:
                 pass
-        return Cutout(part, (box[0], box[1]))
+        return Cutout(part, (box[0], box[1]), layer.size)
+
+    def whole(layer: Layer) -> Raises[Cutout, ValueError]:
+        """All of a `layer` of an `Editor`, as large as the picture, and larger when it reaches
+        past that."""
+        if not reaches_out(layer):
+            return Cutout(layer.image.copy(), (0, 0), layer.image.size)
+        made = whole_layer(layer.copy())
+        return Cutout(made.image, made.at, layer.image.size)
 
     def place_in(self, size: tuple[int, int]) -> tuple[int, int]:
         """Where it goes in a picture of `size`, a width and a height: where it was when all of it
-        fits there, and otherwise in the middle."""
+        fits there or it comes from one of that size, and otherwise in the middle."""
+        if size == self.size:
+            return self.at
         columns, rows = size
         left, top = self.at
         width, height = self.image.size

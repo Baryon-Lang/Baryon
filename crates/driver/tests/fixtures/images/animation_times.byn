@@ -1,0 +1,64 @@
+"""Animations whose pictures show for times of their own, as GIF and as WebP files (roadmap
+4.8.239): each is saved, and read again with its times and repeats."""
+
+from images import Image
+from images.animation import timing
+from pathlib import Path
+
+
+def told(name: str) -> Raises[None, OSError]:
+    """Prints the times and the repeats that the file called `name` says."""
+    found = timing(Path(name))
+    print(name, found.durations, "once" if found.loop is None else f"{found.loop} more")
+
+
+def refused(name: str, frames: list[Image], times: list[int], loop: int, quality: int) -> Raises[
+    None, OSError
+]:
+    """Prints the error of an animation that cannot be written."""
+    try:
+        Image.save_all(name, frames, times, loop, quality=quality)
+        print("written")
+    except ValueError as error:
+        print(error.message)
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    """Writes and reads each kind."""
+    frames: list[Image] = []
+    for k in range(4):
+        picture = Image.new("RGBA", (61, 40), "#00000000")
+        picture.ellipse((5 + 9 * k, 6, 30 + 9 * k, 31), fill="orange", outline="navy", width=3)
+        frames.append(picture)
+    for name in ["ball.gif", "ball.webp", "exact.webp"]:
+        Image.save_all(name, frames, [40, 80, 0, 129], 3, lossless=name == "exact.webp")
+        told(name)
+        again = Image.open_all(name)
+        far = [0, 0]
+        for k in range(4):
+            was = frames[k].to_array(u8).astype(i32)
+            now = again[k].convert("RGBA").to_array(u8).astype(i32)
+            far[0] = max(far[0], int(abs(now[:, :, 3] - was[:, :, 3]).max()))
+            shows = was[:, :, 3] > 0
+            for channel in range(3):
+                away = abs(now[:, :, channel] - was[:, :, channel]).astype(f64)
+                far[1] = max(far[1], int((away * shows.astype(f64)).mean()))
+        print(len(again), again[0].mode, far)
+    solid = [Image.new("RGB", (31, 17), color) for color in ["red", "lime", "blue"]]
+    Image.save_all(Path("solid.webp"), solid, 50, 0, lossless=True)
+    told("solid.webp")
+    print([frame.getpixel((3, 3)) for frame in Image.open_all("solid.webp")])
+    Image.save_all("once.webp", solid)
+    told("once.webp")
+    Image.save_all(Path("once.gif"), solid, [10, 20, 30])
+    told("once.gif")
+    solid[0].save("still.png")
+    told("still.png")
+    solid[0].save("still.webp")
+    told("still.webp")
+    refused("a.webp", solid, [1, 2], 0, 75)
+    refused("a.webp", solid, [1, 2, -3], 0, 75)
+    refused("a.webp", solid, [1, 2, 16777216], 0, 75)
+    refused("a.webp", solid, [1, 2, 3], 65535, 75)
+    refused("a.webp", solid, [1, 2, 3], 0, 101)
+    refused("a.gif", solid, [1, 2, 655360], 0, 75)

@@ -2,16 +2,19 @@
 
 Whole, a photograph of 24 million pixels takes a fifth of a second each time its layers are put
 together. So while the button is down on a large picture only the small `StandIn` changes, and the
-picture itself once the person lets go.
+picture itself once the person lets go. A layer that is larger than the picture has a dashed frame.
 """
 
 import gui
+import math
 from images.editing import Editor, Look
 from images.layers import Layer
 from images.selections import Selection
-from stand_in import StandIn, is_large
+from stand_in import StandIn, changing, is_large, whole_of
 
 _SEEN: Final = 0.25  # how solid a layer is at least where a click finds it
+_YELLOW: Final = 0xE8C020  # the frame round a layer that is larger than the picture
+_DASH: Final = 6.0  # how long its dashes and the gaps between them are, in units of the desktop
 
 
 def layer_under(editor: Editor, place: tuple[f64, f64]) -> Raises[int, ValueError]:
@@ -66,6 +69,52 @@ def _fills(layer: Layer) -> Raises[bool, ValueError]:
     return all(_alpha_at(layer, column, row) >= _SEEN for column, row in corners)
 
 
+def outline(
+    editor: Editor, view: gui.View, scale: f64
+) -> list[tuple[f64, f64, f64, f64, int]]:
+    """A dashed frame round all that is on the chosen layer, for `gui.View.marks`, or nothing when
+    that lies in the picture. A unit of the desktop has `scale` pixels."""
+    found: list[tuple[f64, f64, f64, f64, int]] = []
+    if view.zoom <= 0.0:
+        return found
+    frame: tuple[int, int, int, int] | None = None
+    for k in changing(editor):
+        for each in editor.layers[k].beyond:
+            box = each.box()
+            if frame is None:
+                frame = box
+            else:
+                left, top, right, bottom = frame
+                frame = (
+                    min(left, box[0]), min(top, box[1]), max(right, box[2]), max(bottom, box[3]),
+                )
+    if frame is None:
+        return found
+    x0, y0, x1, y1 = float(frame[0]), float(frame[1]), float(frame[2]), float(frame[3])
+    step = _DASH * scale / view.zoom
+    for start, end in _dashes(x0, x1, view.x, view.place.width / view.zoom, step):
+        found.append((start, y0, end, y0, _YELLOW))
+        found.append((start, y1, end, y1, _YELLOW))
+    for start, end in _dashes(y0, y1, view.y, view.place.height / view.zoom, step):
+        found.append((x0, start, x0, end, _YELLOW))
+        found.append((x1, start, x1, end, _YELLOW))
+    return found
+
+
+def _dashes(
+    first: f64, last: f64, shown: f64, length: f64, step: f64
+) -> list[tuple[f64, f64]]:
+    """Where dashes as long as `step`, and as far from each other, begin and end from `first` to
+    `last`: only those within the `length` that begins at `shown`."""
+    found: list[tuple[f64, f64]] = []
+    k = max(math.floor((shown - first) / (2.0 * step)), 0)
+    start = first + 2.0 * step * float(k)
+    while start < min(last, shown + length):
+        found.append((start, min(start + step, last)))
+        start += 2.0 * step
+    return found
+
+
 class Pulling(Struct):
     """How far the layer is pulled since the button went down, to the right and down."""
 
@@ -105,9 +154,11 @@ class Pulling(Struct):
         """A stand-in that shows a pull or a slider. A pull may bring in what `view` does not show,
         so all of the picture is there then."""
         self.shown = (0, 0)
-        return StandIn.of(
-            editor, view, editor.layers[editor.chosen].image, is_whole=self.waits()
-        )
+        if not self.waits() or not editor.layers[editor.chosen].has_pixels():
+            before = editor.layers[editor.chosen].image.copy()
+            return StandIn.of(editor, view, before, is_whole=self.waits())
+        whole = whole_of(editor)
+        return StandIn.of(editor, view, whole.image, is_whole=True, at=whole.at)
 
     def follow(
         self: InOut[Self], stand_in: InOut[StandIn], look: Look | None

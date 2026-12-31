@@ -36,6 +36,8 @@ The list [`../../build/images.rs`](../../build/images.rs) checks `images` agains
 | `regular.byn` | The program that draws those of `regular.txt` and compares, and tries each kind of colour and the errors |
 | `photo_jobs.byn` | The program that changes one channel with `levels` and `curves` in every kind of mode, selects by whole numbers and prints bounds |
 | `shortcuts.byn` | The program that compares the shorter ways of layers, pasting, brushes, `threshold` and `resample` with the general ones |
+| `animation_times.byn` | The program that writes animations whose pictures show for times of their own, and reads the times |
+| `three.gif` | Three pictures of one colour each, for a minute each, which `Image.save_all` wrote |
 | `animations.byn` | The program that writes animations and their samples, which [`../../build/images_gif.rs`](../../build/images_gif.rs) reads back |
 | `record.py` | The script that writes `modes.txt` |
 | `record_files.py` | The script that writes `turns.txt` and `pages.txt` |

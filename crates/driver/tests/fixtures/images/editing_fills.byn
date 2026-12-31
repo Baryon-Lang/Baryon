@@ -1,5 +1,6 @@
 """Fills an area of one colour in an `Editor`: all that hangs together with a place, only where it
-is selected, with a clear colour, on a mask, with a soft edge, and taken back (roadmap 4.8.87)."""
+is selected, with a clear colour, on a mask, with a soft edge, and taken back (roadmap 4.8.87). The
+same with a pattern (roadmap 4.8.240)."""
 
 from images import Image
 from images.editing import Editor
@@ -58,5 +59,46 @@ def main() -> Raises[None, OSError | RuntimeError | ValueError]:
         print("ramp", filled[3, 9], bool((filled[:, 10:] == ramp[:, 10:]).all()))
     try:
         editor.fill("red", Selection.rectangle((4, 4), (0, 0, 2, 2)))
+    except ValueError as error:
+        print(error)
+    patterns()
+
+
+def patterns() -> Raises[None, ValueError]:
+    """Lays a pattern of 10 columns, a red half and a clear one, on layers of blue."""
+    pattern = Image.new("RGBA", (10, 4))
+    pattern.rectangle((0, 0, 4, 3), "red")
+    editor = Editor.from_image(Image.new("RGB", (40, 20), "blue"))
+    editor.choose(0)
+    box = editor.fill(pattern)
+    print("pattern", box, row_of(editor, 10))
+    print("shows through", editor.flat[10, 7, :])
+    editor.undo()
+    # It fits together with the first, wherever a part begins.
+    editor.fill(pattern, Selection.rectangle(editor.size, (13, 0, 25, 20)))
+    print("part", "".join(["r" if red > 0 else "." for red in editor.flat[10, :, 0]]))
+    editor.undo()
+    editor.select(Selection.rectangle(editor.size, (0, 0, 20, 20)))
+    editor.fill(pattern)
+    print("selected", row_of(editor, 10))
+    editor.undo()
+    editor.select(None)
+    # What of a layer lies outside is filled too, and in step.
+    editor.add_layer("Larger", Image.new("RGB", (60, 20), "white"), (-13, 0))
+    editor.fill(pattern)
+    editor.move_layer((13, 0))
+    print("outside", "".join(["r" if green == 0 else "." for green in editor.flat[10, :, 1]]))
+    # On a mask red is a light grey and clear is black.
+    editor.add_mask()
+    editor.edit_mask(True)
+    editor.fill(pattern)
+    mask = editor.mask()
+    if mask is not None:
+        print("mask", mask.to_array()[10, 3:7])
+    deep = Editor.from_image(Image.new("RGBA;16", (4, 1)))
+    deep.fill(pattern)
+    print(deep.mode, deep.pixels().to_array(u16)[0, 0, :])
+    try:
+        editor.fill(Image.new("RGB", (0, 3)))
     except ValueError as error:
         print(error)

@@ -10,7 +10,7 @@ import math
 from fitting import use_again
 from images.editing import Editor
 from images.transforms import Motion, Transform
-from stand_in import StandIn
+from stand_in import StandIn, whole_of
 
 # How near the mouse has to be to a handle to take it, and how large a handle is, both from its
 # middle, in units of the desktop.
@@ -114,7 +114,8 @@ class Handles(Struct):
         """A stand-in for the whole picture, since a part that `view` does not show may come in."""
         # As it was.
         editor.transform_layer(Transform.shift(0.0, 0.0), same_step=True, keep_filters=True)
-        return StandIn.of(editor, view, editor.pixels(), is_whole=True)
+        whole = whole_of(editor)
+        return StandIn.of(editor, view, whole.image, is_whole=True, at=whole.at)
 
     def follow(self, stand_in: InOut[StandIn]) -> Raises[None, RuntimeError | ValueError]:
         """Pulls the layer of the small picture, and draws the frame there."""

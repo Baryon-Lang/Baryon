@@ -3687,7 +3687,7 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ## psd-tools
 
 The tests carry files that Photoshop saved, from the tests of
-[psd-tools](https://github.com/psd-tools/psd-tools): thirty-eight unchanged, three
+[psd-tools](https://github.com/psd-tools/psd-tools): thirty-nine unchanged, three
 without the pixels of their layer, two with some of their layers and without
 what makes letters a text, and one put together from parts of others.
 None of its code is used. It is under the MIT License:
@@ -3744,6 +3744,7 @@ THE SOFTWARE.
 | [`crates/driver/tests/fixtures/photoshop/clipping-independent.psd`](crates/driver/tests/fixtures/photoshop/clipping-independent.psd) | The same with the colour over both |
 | [`crates/driver/tests/fixtures/photoshop/pattern-downscale.psd`](crates/driver/tests/fixtures/photoshop/pattern-downscale.psd) | Squares with a pattern over them, around them and in them, made smaller |
 | [`crates/driver/tests/fixtures/photoshop/patt-scrn-dodge-fill128-lop255.psd`](crates/driver/tests/fixtures/photoshop/patt-scrn-dodge-fill128-lop255.psd) | A pattern in Screen over a layer in Color Dodge with a fill opacity |
+| [`crates/driver/tests/fixtures/photoshop/placedLayer.psb`](crates/driver/tests/fixtures/photoshop/placedLayer.psb) | A placed picture and two linked ones |
 | [`crates/driver/tests/fixtures/photoshop/artboard-duplicate.psd`](crates/driver/tests/fixtures/photoshop/artboard-duplicate.psd) | Two artboards with a text, shapes and pictures |
 | [`crates/driver/tests/fixtures/photoshop/shape-stroke-raster-mask-density.psd`](crates/driver/tests/fixtures/photoshop/shape-stroke-raster-mask-density.psd) | A shape with a partly clear gradient, a mask and a stroke |
 | [`crates/driver/tests/fixtures/photoshop/mask-fill-canvas-edge-shadow-45.psd`](crates/driver/tests/fixtures/photoshop/mask-fill-canvas-edge-shadow-45.psd) | A fill whose shadow falls into the picture from beyond its edge |

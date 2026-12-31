@@ -77,7 +77,7 @@ cut: (0, 1, 4, 3) 255,0,0 255,0,0
 gone: (0, 1, 2, 3) 128,128,128
 back: (1, 1, 4, 3) 128,128,128
 three steps: 255,0,0 255,0,0 True
-cut for good: 128,128,128 255,0,0
+in later steps: 255,0,0 255,0,0
 a step of its own: 255,0,0 True
 the last try: 0,0,255
 one step: 128,128,128 False
@@ -332,7 +332,8 @@ stops is -20 to 20, not 21.0
 rate is 0 to 1, not 1.5
 ";
 
-/// An area of one colour is filled, only where it is selected, on a mask, and taken back.
+/// An area is filled with a colour or a pattern, only where it is selected, on a mask, and taken
+/// back.
 #[test]
 fn an_editor_fills_an_area() -> io::Result<()> {
     let found = printed(
@@ -356,6 +357,14 @@ half 0 188 128 0 0 188 188 0
 mask 0 255 128 0 0 0 0 0
 ramp 1.0 True
 images and selection do not match
+pattern (0, 0, 40, 20) 255 0 255 0 255 0 255 0
+shows through [  0   0 255]
+part .............rr.....rrrrr...............
+selected 255 0 255 0 0 0 0 0
+outside ...rrrrr.....rrrrr.....rrrrr.....rrrrr..
+mask [0.29803923 0.29803923 0.         0.        ]
+RGBA;16 [65535     0     0 65535]
+a tile has at least one pixel
 ";
 
 /// Each program of the page on editing prints what the page says.
@@ -364,7 +373,7 @@ fn the_page_on_editing_prints_what_it_says() -> io::Result<()> {
     page_holds(
         "image-editing",
         include_str!("../../../../docs/reference/image-editing.md"),
-        36,
+        40,
     )
 }
 
