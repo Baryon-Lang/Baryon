@@ -100,6 +100,8 @@ each may carry new features as well as fixes.
 - **The built-in font of pictures** has the letters of all of Europe's languages in Latin script, and
   signs such as `©`, `®`, `™`, `“ ”` and `€`: 432 characters where it had 218. Its other letters and
   widths are as before ([reference](docs/reference/image-text.md#the-built-in-font), roadmap 4.8.287).
+- `Image.alpha_composite` and `Image.blend` of two pictures that do not fit say how: `images do not
+  match: (640, 480) and (800, 600)`, or the two modes (roadmap 4.8.288).
 - **A [`gui.View`](docs/reference/gui.md#turned-and-mirrored) that is turned or mirrored**, while
   the picture stays as it is: `turn(15.0)` and `mirror()` change what the window shows about its
   middle, `at(event.x, event.y)` gives the column and the row under the mouse, `shown_at` the way

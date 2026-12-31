@@ -266,7 +266,7 @@ class Image(Struct):
 
         # Errors
 
-        `ValueError` for another mode, or pictures of two sizes or modes.
+        `ValueError` for another mode, or pictures of two sizes or modes, which the message names.
         """
         if im1.mode != "RGBA" and im1.mode != "LA":
             raise ValueError(f"image has wrong mode: {im1.mode}, not RGBA or LA")
@@ -2584,9 +2584,13 @@ def _black(depth: int, shape: tuple[int, int, int]) -> Image:
 
 
 def _check_alike(im1: Image, im2: Image) -> Raises[None, ValueError]:
-    """Raises `ValueError` unless the two pictures have one size and one mode."""
-    if im1.mode != im2.mode or im1.width != im2.width or im1.height != im2.height:
-        raise ValueError("images do not match")
+    """Raises `ValueError` unless the two pictures have one size and one mode, in Pillow's words with
+    what differs after them."""
+    if im1.width != im2.width or im1.height != im2.height:
+        first = f"({im1.width}, {im1.height})"
+        raise ValueError(f"images do not match: {first} and ({im2.width}, {im2.height})")
+    if im1.mode != im2.mode:
+        raise ValueError(f"images do not match: mode {im1.mode} and mode {im2.mode}")
 
 
 def _picture_in(
