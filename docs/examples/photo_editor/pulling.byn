@@ -6,7 +6,6 @@ picture itself once the person lets go.
 """
 
 import gui
-from fitting import use_after_move
 from images.editing import Editor, Look
 from images.layers import Layer
 from images.selections import Selection
@@ -99,19 +98,6 @@ class Pulling(Struct):
         by = (self.way[0] - self.done[0], self.way[1] - self.done[1])
         self.done = self.way
         return editor.move_layer(by)
-
-    def let_go(
-        self: InOut[Self], editor: InOut[Editor], changed: tuple[int, int, int, int]
-    ) -> Raises[tuple[int, int, int, int], RuntimeError | ValueError]:
-        """Ends the pull when the button comes up. Gives the part of the picture that changed in
-        this turn, `changed` of it before this."""
-        box = changed
-        if self.waits():
-            box = self.end(editor)
-        if self.way != (0, 0) and use_after_move(editor):
-            box = (0, 0, editor.size[0], editor.size[1])
-        self.way, self.done = (0, 0), (0, 0)
-        return box
 
     def small(
         self: InOut[Self], editor: Editor, view: gui.View

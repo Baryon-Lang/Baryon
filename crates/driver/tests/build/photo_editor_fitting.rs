@@ -19,20 +19,22 @@ undone: ['Blur [6.0]', 'Negative []'] (4, 0, 24, 30) True 3 steps
 turned: ['Blur [6.0]', 'Negative []'] (0, 16, 30, 36) True 3 steps
 a panel: ['Blur [6.0]', 'Negative []'] (4, 0, 24, 30) True 3 steps
 too large: ['Blur [6.0]'] False 2 steps
-the part to draw: (0, 0, 40, 30)
+";
+
+/// What the second program prints: whether a filter was used again when the pull was over, and the
+/// same of the layer then and once the picture is cut.
+const PULLED: &str = "\
+used again: True
 pulled: ['Blur [6.0]'] True 2 steps
 cut: ['Blur [6.0]'] True 3 steps
 ";
 
-/// A filter on a selected part of a layer stays with that part. All filters are used again when the
-/// picture is scaled, turned or cut and when a pull is over, and blurs as wide as the new picture
-/// asks.
-#[test]
-fn the_example_photo_editor_fits_filters_to_another_size() -> io::Result<()> {
-    let main = r#"
+/// What both programs begin with: ways to keep a filter as a person does, and to tell what a layer
+/// has.
+const HELPERS: &str = r#"
 from arranging import reshape
 from filters import Filter
-from fitting import scaled, use_again
+from fitting import scaled, use_after_move, use_again
 from images import Image, Transpose
 from images.editing import Editor
 from images.selections import Selection
@@ -70,8 +72,28 @@ def tell(what: str, editor: Editor) -> Raises[None, RuntimeError | ValueError]:
     names = [f"{each.name} {each.settings}" for each in filters]
     right = same(used(editor.unfiltered(), filters, 0, len(filters), 1.0), editor.pixels())
     print(f"{what}: {names}{box} {right} {len(editor.steps())} steps")
+"#;
 
+/// What `main`, a program's `main` after `HELPERS`, prints when it is built beside the files of the
+/// example.
+fn printed(name: &str, main: &str) -> io::Result<String> {
+    let whole = format!("{HELPERS}\n\n{main}");
+    let mut files = EDITOR.to_vec();
+    files.retain(|(name, _)| *name != "main.byn");
+    files.push(("main.byn", &whole));
+    let directory = package(name, &files)?;
+    let (built, program) = baryon_build(&directory)?;
+    assert!(built.status.success(), "{}", stderr(&built));
+    let output = Command::new(program).output()?;
+    assert_eq!(String::from_utf8_lossy(&output.stderr), "");
+    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+}
 
+/// A filter on a selected part of a layer stays with that part. All filters are used again when the
+/// picture is scaled or turned, and blurs as wide as the new picture asks.
+#[test]
+fn the_example_photo_editor_fits_filters_to_another_size() -> io::Result<()> {
+    let main = r#"
 def main() -> Raises[None, RuntimeError | ValueError]:
     layer = Image.new("RGBA", (40, 30), "orange")
     layer.line([(0, 0), (39, 22)], "navy", width=3)
@@ -112,7 +134,19 @@ def main() -> Raises[None, RuntimeError | ValueError]:
     far.resize((41, 31), keep_filters=True)
     use_again(far, 0, 1, 1e12)
     tell("too large", far)
+"#;
+    assert_eq!(printed("photo-fitting", main)?, FITTED);
+    Ok(())
+}
 
+/// Filters are used again when a pull is over and when the picture is cut, each time as a part of
+/// that step.
+#[test]
+fn the_example_photo_editor_uses_filters_again_after_a_pull() -> io::Result<()> {
+    let main = r#"
+def main() -> Raises[None, RuntimeError | ValueError]:
+    layer = Image.new("RGBA", (40, 30), "orange")
+    layer.line([(0, 0), (39, 22)], "navy", width=3)
     # Pulled in two movements until the button comes up, and cut to what is selected.
     pulled = Editor.from_image(layer)
     pulled.choose(0)
@@ -120,20 +154,12 @@ def main() -> Raises[None, RuntimeError | ValueError]:
     pulling = Pulling.first()
     for way in [(-9, 0), (-14, 4)]:
         pulling.move(pulled, way)
-    print("the part to draw:", pulling.let_go(pulled, (0, 0, 9, 9)))
+    print("used again:", use_after_move(pulled))
     tell("pulled", pulled)
     pulled.select(Selection.rectangle(pulled.size, (5, 5, 30, 25)))
     reshape(pulled, 0)
     tell("cut", pulled)
 "#;
-    let mut files = EDITOR.to_vec();
-    files.retain(|(name, _)| *name != "main.byn");
-    files.push(("main.byn", main));
-    let directory = package("photo-fitting", &files)?;
-    let (built, program) = baryon_build(&directory)?;
-    assert!(built.status.success(), "{}", stderr(&built));
-    let output = Command::new(program).output()?;
-    assert_eq!(String::from_utf8_lossy(&output.stderr), "");
-    assert_eq!(String::from_utf8_lossy(&output.stdout), FITTED);
+    assert_eq!(printed("photo-fitting-pulled", main)?, PULLED);
     Ok(())
 }
