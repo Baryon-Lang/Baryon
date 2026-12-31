@@ -1143,7 +1143,7 @@ half on four cores, and a clear one next to nothing. The step keeps all as they 
 ### Guides
 
 `editor.guides` are the lines that a person puts things in line by, the
-[`Guides`](image-layers.md#guides) of `images.layers`. An `.xcf` file keeps them, and `crop`,
+[`Guides`](image-layers.md#guides) of `images.layers`. A file with layers keeps them, and `crop`,
 `resize` and `transpose` take them along:
 
 ```python

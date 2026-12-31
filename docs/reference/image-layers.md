@@ -561,10 +561,11 @@ its locks and the pen pressure at its nodes are not kept: a saved path shows.
 
 ### Guides
 
-`guides` keeps the lines that GIMP pulls out of its rulers. `Guides(columns, rows)` holds the
-columns of the upright ones and the rows of the level ones, counted from the left and the upper edge
-of the picture, so that `[0, 40]` are the two edges of one 40 wide. One outside of the picture is a
-`ValueError`.
+`guides` keeps the lines that GIMP and Photoshop pull out of their rulers. In a Photoshop file one
+can lie between two pixels: it is read as the nearer edge of its pixel. `Guides(columns, rows)`
+holds the columns of the upright ones and the rows of the level ones, counted from the left and the
+upper edge of the picture, so that `[0, 40]` are the two edges of one 40 wide. One outside of the
+picture is a `ValueError`.
 
 ```python
 from images import Image
@@ -696,14 +697,14 @@ layer effects, which are Inner Shadow, Inner Glow, Bevel & Emboss, Satin and gra
 the noise and the contour of those that are kept; a range of colours to blend in, the other
 adjustment layers, which are Vibrance, Color Balance, Photo Filter, Gradient Map, a Color Lookup
 whose table is not of RGB, Brightness/Contrast without "Use Legacy", curves drawn by hand and any in
-a file of 32 bits, guides, locks and colour tags. The fill opacity is named for a group that passes
-through, the effects of a group that goes on beside the picture, or of a fill whose shadow falls in
-from further away than the picture is large, and the line of a shape that others are clipped to,
-which Photoshop draws over them. Whatever changes how the picture looks says so in `left_out`. The
-edges of a text agree when it was saved with the usual [gamma](#the-gamma-of-a-layer), and can be up
-to 40 of 255 away otherwise, and so can those of an outline that has a soft mask or, in 32 bits, of
-any shape. An adjustment is within 5 of 255 but in a few pixels: those that Threshold or Posterize
-puts on the other side of a step, those at a steep place of a curve, and nearly grey ones whose
+a file of 32 bits, locks and colour tags. The fill opacity is named for a group that passes through,
+the effects of a group that goes on beside the picture, or of a fill whose shadow falls in from
+further away than the picture is large, and the line of a shape that others are clipped to, which
+Photoshop draws over them. Whatever changes how the picture looks says so in `left_out`. The edges
+of a text agree when it was saved with the usual [gamma](#the-gamma-of-a-layer), and can be up to 40
+of 255 away otherwise, and so can those of an outline that has a soft mask or, in 32 bits, of any
+shape. An adjustment is within 5 of 255 but in a few pixels: those that Threshold or Posterize puts
+on the other side of a step, those at a steep place of a curve, and nearly grey ones whose
 saturation is raised far. A gradient of the method "Smooth" is read as `PERCEPTUAL`, which is near
 it, and is named, and so is a turned pattern, whose pixels Photoshop mixes in a way of its own.
 CMYK, Lab and multichannel pictures raise an `OSError`; change them to RGB in Photoshop first.

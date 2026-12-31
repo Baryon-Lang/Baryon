@@ -1,6 +1,6 @@
 //! What a person expects of any window's controls (roadmap 4.8.225): the number beside a slider can
-//! be typed, a letter finds a row, and a double click selects a word. On a screen of the test's own,
-//! as `window.rs` makes one.
+//! be typed, a letter finds a row, and a double click selects a word. On a screen of the test's
+//! own, as `window.rs` makes one.
 
 use super::gui::{BACKGROUND, wait_for};
 use super::stderr;
@@ -8,8 +8,8 @@ use super::window::{Screen, build};
 use std::io;
 use std::process::{Command, Stdio};
 
-/// Shows a slider, a text field and a drop-down list, and prints what they give whenever it changed,
-/// until F1.
+/// Shows a slider, a text field and a drop-down list, and prints what they give whenever it
+/// changed, until F1.
 const CONTROLS: &str = r#"
 import gui
 

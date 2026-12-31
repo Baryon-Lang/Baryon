@@ -1,6 +1,6 @@
 //! The black, the grey and the white that a person picks in the picture of the example photo editor
-//! (`docs/examples/photo_editor`, roadmap 4.8.201), for its filters Levels and White balance, and the exact colour that a person types
-//! (roadmap 4.8.224).
+//! (`docs/examples/photo_editor`, roadmap 4.8.201), for its filters Levels and White
+//! balance, and the exact colour that a person types (roadmap 4.8.224).
 
 use super::gui::{BACKGROUND, wait_for};
 use super::photo_editor::EDITOR;

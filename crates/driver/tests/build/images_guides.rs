@@ -41,4 +41,12 @@ opened: [0, 299, 300] [130] False
 none: [] []
 a guide at row 201 is outside of the picture, 0 to 200
 [0, 299] [130] ['the guides outside of the picture'] True
+lines.psd [0, 299, 300] [130] False
+lines.psb [0, 299, 300] [130] False
+a guide at column -1 is outside of the picture, 0 to 300
+[ 77   4   8   0   0   0   0   0  36   0   0   0   1   0   0   2  64   0
+   0   2  64   0   0   0   4   0   0   0   0   0   0   0  37  96   0   0
+   0  37 128   0   0   0  16  64   1]
+[1, 300] [] ['the guides outside of the picture']
+[0, 299, 300] [130] ['the guides outside of the picture']
 ";
