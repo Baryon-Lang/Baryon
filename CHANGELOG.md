@@ -47,6 +47,10 @@ each may carry new features as well as fixes.
 
 ### Added
 
+- **Space between the letters of a text**: `Text.letter_spacing` of the image
+  [editor](docs/reference/image-editing.md#texts), and in the example photo editor Letters apart and
+  Lines apart. Texts of `.xcf` files with such space stay texts, and GIMP finds it in the files that
+  are saved (roadmap 4.8.222).
 - **A brush shows the filters above it while it paints** in the example photo editor: a shadow, a
   blur or Curves follow the stroke, as in GIMP 3, where the layer was shown without them until the
   button came up. Filters that need all of the picture still wait (roadmap 4.8.220).

@@ -109,6 +109,8 @@ def _read(values: list[_Value], density: f64) -> Raises[Text, ValueError]:
                 box_unit = value.word.copy()
             case "line-spacing":
                 made.spacing = float(value.word)
+            case "letter-spacing":
+                made.letter_spacing = float(value.word)
             case "color color" | "color color-rgb" | "color color-rgba":
                 pass
             case _:
@@ -130,7 +132,9 @@ def _read(values: list[_Value], density: f64) -> Raises[Text, ValueError]:
         if unit not in inches:
             raise ValueError("a size in another unit")
         made.size *= density / inches[unit]
-    if not (made.size > 0.0 and made.size <= 1.0e5 and abs(made.spacing) <= 1.0e5):
+    if not (made.size > 0.0 and made.size <= 1.0e5) or not (
+        max(abs(made.spacing), abs(made.letter_spacing)) <= 1.0e5
+    ):
         raise ValueError("a size of no letter")
     return made
 
@@ -147,7 +151,7 @@ def _is_usual(value: _Value) -> bool:
             return value.word == "ltr"
         case "outline":
             return value.word == "none"
-        case "indent" | "letter-spacing" | "border":
+        case "indent" | "border":
             return value.word in ["0", "0.0", "0.000000"]
         case _:
             return first.startswith("outline-")
