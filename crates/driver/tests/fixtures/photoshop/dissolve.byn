@@ -1,0 +1,176 @@
+"""The blend mode Dissolve (roadmap 4.8.264): each pixel covers or is left out, by a grain that lies
+still on the picture. Every way in which layers are put together must take the same one."""
+
+from images import Image
+from images.editing import Editor
+from images.layers import (
+    Adjustment, Blend, Effect, Layer, merge_layers, open_layers, save_layers, with_layer,
+)
+from images.selections import Selection
+from tell import flat_alone
+
+SIDE: Final = 128  # how wide and high the pictures are
+
+
+def size() -> tuple[int, int]:
+    """The same as a pair."""
+    return (SIDE, SIDE)
+
+
+def faded(mode: Blend = Blend.DISSOLVE) -> Raises[Layer, ValueError]:
+    """A red layer that is clear on the left and solid on the right."""
+    samples: Array[u8, 3] = Array.zeros((SIDE, SIDE, 4), u8)
+    for row in range(SIDE):
+        for column in range(SIDE):
+            samples[row, column, 0] = 255
+            samples[row, column, 3] = u8(255 * column // (SIDE - 1))
+    return Layer(Image.fromarray(samples), mode, name="Faded")
+
+
+def blue() -> Raises[Layer, ValueError]:
+    """What lies below."""
+    return Layer(Image.new("RGBA", size(), "blue"), name="Below")
+
+
+def covered(picture: Image, columns: tuple[int, int]) -> Raises[f64, ValueError]:
+    """How much of these `columns` is red. All must be red or blue, or the answer is -1."""
+    samples = picture.convert("RGBA").to_array(u8)
+    count = 0
+    for row in range(SIDE):
+        for column in range(columns[0], columns[1]):
+            is_red = samples[row, column, 0] == 255
+            if samples[row, column, 0] != 255 - samples[row, column, 2]:
+                return -1.0
+            count += int(is_red)
+    return count / (SIDE * (columns[1] - columns[0]))
+
+
+def is_same(one: Image, other: Image) -> Raises[bool, ValueError]:
+    """Whether two pictures have the same samples in 8 bits."""
+    return bool((one.convert("RGBA").to_array(u8) == other.convert("RGBA").to_array(u8)).all())
+
+
+def how_much() -> Raises[None, ValueError]:
+    """As much is covered as the alpha, the opacity and the mask say, and the ends whole."""
+    for opacity in [1.0, 0.5]:
+        layer = faded()
+        layer.opacity = opacity
+        made = merge_layers([blue(), layer], size())
+        print("covered", [round(covered(made, (at, at + 32)), 2) for at in range(0, 128, 32)],
+              covered(made, (0, 1)), covered(made, (127, 128)))
+    whole = Layer(Image.new("RGB", size(), "red"), Blend.DISSOLVE)
+    whole.mask = Selection.rectangle(size(), (0, 0, 64, 128)).feather(8.0)
+    made = merge_layers([blue(), whole], size())
+    print("masked", [round(covered(made, (at, at + 8)), 2) for at in range(40, 88, 8)])
+    alone = merge_layers([faded()], size()).to_array(u8)
+    print("alone", bool(((alone[:, :, 3] == 0) | (alone[:, :, 3] == 255)).all()))
+
+
+def same_grain() -> Raises[None, ValueError]:
+    """Two layers cover the same pixels, a weaker one fewer of them, and a moved layer keeps the
+    grain where it was."""
+    green = Layer(Image.new("RGB", size(), "lime"), Blend.DISSOLVE, 0.5)
+    red = Layer(Image.new("RGB", size(), "red"), Blend.DISSOLVE, 0.5)
+    made = merge_layers([blue(), red.copy(), green.copy()], size()).to_array(u8)
+    print("no red left", int(made[:, :, 0].max()))
+    green.opacity = 0.25
+    made = merge_layers([blue(), red.copy(), green], size()).to_array(u8)
+    under = merge_layers([blue(), red.copy()], size()).to_array(u8)
+    print("green is in red", bool((under[:, :, 2] + made[:, :, 1] <= 255).all()))
+    red.at = (13, 5)
+    moved = merge_layers([blue(), red], size()).to_array(u8)
+    print("still", bool((moved[5:, 13:] == under[5:, 13:]).all()))
+
+
+def every_way() -> Raises[None, OSError | ValueError]:
+    """The same picture with more bits, as sRGB numbers, by the long way, in groups, by
+    `with_layer`, from files and in an editor."""
+    layer = faded()
+    layer.opacity = 0.75
+    wanted = merge_layers([blue(), layer.copy()], size())
+    deep = layer.copy()
+    deep.image = deep.image.convert("RGBA;F")
+    print("deep", is_same(merge_layers([blue(), deep], size()), wanted))
+    slow = [blue(), layer.copy(), Layer.group([], visible=False)]
+    print("long way", is_same(merge_layers(slow, size()), wanted))
+    older = layer.copy()
+    older.is_older = True
+    print("older", is_same(merge_layers([blue(), older.copy()], size()), wanted))
+    numbers = [blue(), layer.copy()]
+    for i in range(2):
+        numbers[i].in_numbers = True
+    print("numbers", is_same(merge_layers(numbers, size()), wanted))
+    inside = faded(Blend.NORMAL)
+    group = Layer.group([inside.copy()], Blend.DISSOLVE)
+    group.opacity = 0.75
+    print("group", is_same(merge_layers([blue(), group.copy()], size()), wanted))
+    hidden = Layer.group([], visible=False)
+    print("group, long way", is_same(merge_layers([blue(), group, hidden], size()), wanted))
+    below = Image.new("RGBA", size(), "blue")
+    print("with_layer", is_same(with_layer(below, layer.image, Blend.DISSOLVE, 0.75), wanted))
+    editor = Editor.from_image(below)
+    editor.add_layer("Faded", layer.image)
+    look = editor.look()
+    look.mode = Blend.DISSOLVE
+    look.opacity = 0.75
+    editor.change_look(look)
+    print("editor", is_same(editor.picture(), wanted))
+    save_layers("faded.xcf", [blue(), older], size())
+    print("older .xcf", is_same(merge_layers(open_layers("faded.xcf").layers, size()), wanted))
+    layer.opacity = 0.6  # a whole step of 255, which a Photoshop file has
+    wanted = merge_layers([blue(), layer.copy()], size())
+    for name in ["faded.xcf", "faded.psd"]:
+        save_layers(name, [blue(), layer.copy()], size())
+        again = open_layers(name)
+        print(name, again.layers[1].mode, len(again.left_out),
+              is_same(merge_layers(again.layers, size()), wanted))
+
+
+def adjusted_and_effects() -> Raises[None, OSError | ValueError]:
+    """An adjustment changes whole pixels, and so do an effect of this mode and a layer of it."""
+    turned = Layer.adjust(Adjustment.invert(), Blend.DISSOLVE, 0.5)
+    ground = Layer(Image.new("RGBA", size(), "red"))
+    made = merge_layers([ground.copy(), turned.copy()], size())
+    samples = made.to_array(u8)
+    print("inverted", round(f64(samples[:, :, 1].mean()) / 255.0, 1),
+          bool(((samples[:, :, 1] == 0) | (samples[:, :, 1] == 255)).all()),
+          is_same(made, merge_layers([ground, turned, Layer.group([], visible=False)], size())))
+    square = Layer(Image.new("RGB", (64, 64), "red"), at=(32, 32))
+    square.effects = [Effect.color_overlay("blue", opacity=0.5, mode=Blend.DISSOLVE)]
+    save_layers("square.psd", [square.copy()], size())
+    again = open_layers("square.psd")
+    made = merge_layers([square.copy()], size())
+    inside = made.to_array(u8)[32:96, 32:96].copy()
+    print("overlay", round(f64(inside[:, :, 0].mean()) / 255.0, 1),
+          bool(((inside[:, :, 0] == 0) | (inside[:, :, 0] == 255)).all()), len(again.left_out),
+          is_same(merge_layers(again.layers, size()), made))
+    square.effects = [Effect.stroke("blue", 4.0)]
+    square.mode = Blend.DISSOLVE
+    square.opacity = 0.5
+    shown = merge_layers([square], size()).to_array(u8)[32:96, 28:100].copy()
+    print("with an effect", round(f64(shown[:, :, 3].mean()) / 255.0, 1),
+          bool(((shown[:, :, 3] == 0) | (shown[:, :, 3] == 255)).all()))
+
+
+def beside_photoshop() -> Raises[None, OSError | ValueError]:
+    """Three circles of half opacity that Photoshop saved: how much of the red one it covers, and how
+    much we do."""
+    opened = open_layers("dissolve.psd")
+    print([layer.mode.name for layer in opened.layers], opened.left_out)
+    flat_alone(Array.fromfile("dissolve.psd", u8)).tofile("flat.psd")
+    flat = open_layers("flat.psd")
+    for picture in [merge_layers(flat.layers, flat.size), merge_layers(opened.layers, opened.size)]:
+        samples = picture.convert("RGBA").to_array(u8)
+        count = 0
+        for row in range(20, 50):
+            for column in range(20, 45):
+                count += int(samples[row, column, 0] == 255 and samples[row, column, 1] == 0)
+        print("red", round(count / 750.0, 1))
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    how_much()
+    same_grain()
+    every_way()
+    adjusted_and_effects()
+    beside_photoshop()

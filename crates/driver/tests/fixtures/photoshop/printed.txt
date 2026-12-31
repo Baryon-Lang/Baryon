@@ -20,7 +20,7 @@ locked: RGBA 1 True True
   left out: the colour profile: colours are read as sRGB
 blendmodes: RGBA 1 True True
   normal: 1x1 at 0,0 NORMAL 1.00
-  dissolve: 1x1 at 0,0 NORMAL 1.00
+  dissolve: 1x1 at 0,0 DISSOLVE 1.00
   darken: 1x1 at 0,0 DARKEN 1.00
   multiply: 1x1 at 0,0 MULTIPLY 1.00
   color_burn: 1x1 at 0,0 BURN 1.00
@@ -48,7 +48,6 @@ blendmodes: RGBA 1 True True
   luminosity: 1x1 at 0,0 LCH_LIGHTNESS 1.00
   left out: the metadata, such as Exif
   left out: the colour profile: colours are read as sRGB
-  left out: the blend mode Dissolve, read as Normal, which changes how it looks, of layer "dissolve"
 vivid-light: RGBA 1 True True
   Ellipse 3: 50x50 at 7,15 VIVID_LIGHT 0.50
   Ellipse 2: 50x50 at 15,-1 VIVID_LIGHT 0.50

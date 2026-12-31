@@ -112,6 +112,16 @@ fn inner_effects_and_contours_look_as_in_photoshop() -> io::Result<()> {
     Ok(())
 }
 
+/// The mode Dissolve covers whole pixels, as many as Photoshop does, and the same ones in every way
+/// that layers are put together, saved and opened (roadmap 4.8.264).
+#[test]
+fn dissolve_covers_whole_pixels() -> io::Result<()> {
+    let main = include_str!("../fixtures/photoshop/dissolve.byn");
+    let expected = include_str!("../fixtures/photoshop/dissolve.txt");
+    run("photoshop-dissolve", main, false, expected)?;
+    Ok(())
+}
+
 /// The locks and colour tags of layers are those that the names of a file from Photoshop say, and
 /// there again after both kinds of file and the steps of an editor (roadmap 4.8.245).
 #[test]

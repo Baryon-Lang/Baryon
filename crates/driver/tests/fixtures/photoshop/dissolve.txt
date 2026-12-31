@@ -1,0 +1,24 @@
+covered [0.12, 0.37, 0.62, 0.88] 0.0 1.0
+covered [0.06, 0.19, 0.31, 0.45] 0.0 0.5390625
+masked [0.95, 0.89, 0.66, 0.29, 0.07, 0.01]
+alone True
+no red left 0
+green is in red True
+still True
+deep True
+long way True
+older True
+numbers True
+group True
+group, long way True
+with_layer True
+editor True
+older .xcf True
+faded.xcf Blend.DISSOLVE 0 True
+faded.psd Blend.DISSOLVE 0 True
+inverted 0.5 True True
+overlay 0.5 True 0 True
+with an effect 0.5 True
+['DISSOLVE', 'DISSOLVE', 'DISSOLVE'] ['the metadata, such as Exif']
+red 0.6
+red 0.5

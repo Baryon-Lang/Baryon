@@ -7,7 +7,7 @@ exactly as it was, and no whole copy of it as light is needed.
 """
 
 from images import Image
-from images_blend import Blend, Composite, laid_over
+from images_blend import Blend, Composite, dissolved, laid_over
 from images_light import light_of
 from images_modes import channels_in, depth_in
 from images_solid import solid_mode
@@ -119,6 +119,9 @@ def _mix[T: Number, A: Number](
             if alpha <= 0.0 and not how.exchanges:
                 # Neither way of compositing changes what lies below a clear pixel.
                 continue
+            if how.mode == Blend.DISSOLVE and not how.exchanges:
+                alpha = dissolved(alpha * share, row, column)
+                share = 1.0
             old = (
                 load(samples[row, column, 0], tables),
                 load(samples[row, column, 1], tables),

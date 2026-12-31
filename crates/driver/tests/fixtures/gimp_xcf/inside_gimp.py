@@ -146,7 +146,7 @@ def extras():
 
 
 def refused():
-    """Files whose pictures a stack of layers cannot make."""
+    """Files whose pictures a stack of layers cannot make, and one in the mode Dissolve."""
     for name, mode in [
         ("dissolve", MODES.DISSOLVE), ("erase", MODES.ERASE)
     ]:

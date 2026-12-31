@@ -19,6 +19,7 @@ GIMP is run as a finished program, as [`../gimp/README.md`](../gimp/README.md) s
 | `mask-feather-*.psd`, `vivid-flag0-fill128-vmask-feather.psd`, `vector-mask2.psd`, `gradient-fill-float.psd` | Files that Photoshop saved: soft edges of painted masks and outlines, a fill that a soft mask cuts, one with an outline that has no curve, and a gradient in 32 bits, the last two without their pixels. From the same tests, where the last is `gradient-fill.psd` |
 | `knockout-*.psd`, `linearburn-deep-flag1-fill128-knockout.psd` | Files that Photoshop saved: a half filled group that knocks out, deep and shallow in a group that passes through, and deep where no layer is the Background, and a layer that does it in a mode of its own. From the same tests |
 | `artboard-duplicate.psd`, `shape-stroke-raster-mask-density.psd`, `mask-fill-canvas-edge-shadow-45.psd` | Files that Photoshop saved: two white artboards with a text on each, a stroke around a gradient that is partly clear, with an outline and a mask of half density, and a fill whose shadow falls into the picture from beyond its edge. From the same tests |
+| `dissolve.psd` | Three circles in the mode Dissolve at half opacity that Photoshop saved. From the same tests |
 | `gradient-overlay-smooth.psd` | Ten ramps of the method "Smooth" that Photoshop saved, of two to four stops. From the same tests |
 | `inner-effects.psd`, `contours.psd` | Letters with an inner shadow, an inner glow, a satin, a shadow, a glow, a bevel and an emboss, and a figure with a glow of many colours and contours, with the pictures that Photoshop made. Parts of `layer_effects.psd` and `layer_params.psd` of the same tests, without what makes the letters a text, written by `record_inner_effects.py` |
 | `outline-*.psd` | A shape whose outline has a group of curves left out, taken away or kept, and the picture that Photoshop made. Files of the same tests without the pixels of the shape, written by `record_outlines.py` |
@@ -65,6 +66,7 @@ psd-tools were compared; forty are kept here.
 | Artboards | A group whose block `artb` has its edges, which cut what lies in it, and the kind of its background: 1 is white, 2 black, 3 none and 4 the colour in the block. Of the files, some have each but black, and one from before there was a setting has none |
 | The mask of a layer that is a shape or a fill | It is in the alpha of the layer already when its flag 8 is set |
 | The flat picture where it is partly clear | Laid on white, with the alpha as one more channel |
+| Dissolve | A pixel of the layer covers or is left out, by a grain that lies still on the picture: three layers at half opacity in `dissolve.psd` leave out the same pixels, and about half of them. The alpha of pixels counts in that, so that a soft edge becomes grain; the edge of a shape stays soft, which it does not here. The grain here is another one |
 | Vivid Light | A layer that is black or white covers, whatever lies below |
 | Hard Mix | Where the two numbers add up to exactly 1, the outcome is white only over more than a half |
 | "Blend Clipped Layers as Group" off | The clipped layers mix with the picture and the lower layer on it, as if that had no clear part. Its alpha, mask and opacity then say how much of all this shows |
@@ -85,7 +87,8 @@ psd-tools were compared; forty are kept here.
 
 Of the 679 files 39 are CMYK, Lab or multichannel, which are not read, and 21 have no flat picture
 in colours to compare. 551 make the flat picture within 2 of 255, and 29 differ and say why in
-`left_out`: most have adjustments and effects that are not read or Dissolve. The last 48 have
+`left_out`: most have adjustments and effects that are not read, or Dissolve,
+whose grain is another one here. The last 48 have
 adjustment layers (17, below), have effects (7, below), are 2.1 of 255 away (3), have texts mixed by
 another setting or outlines, whose edges are up to 40 and 47 of 255 away (7), have a gradient in
 grey, whose way of mixing was not found out (2, up to 19), or hold a flat picture that is not one of

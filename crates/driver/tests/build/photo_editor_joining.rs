@@ -84,8 +84,8 @@ fn the_example_photo_editor_joins_two_pictures() -> io::Result<()> {
     Ok(())
 }
 
-/// A file of Photoshop that says something the editor does not keep.
-const DISSOLVED: &[u8] = include_bytes!("../fixtures/photoshop/blendmodes.psd");
+/// A file of Photoshop with something that the editor does not keep: its metadata.
+const DESCRIBED: &[u8] = include_bytes!("../fixtures/photoshop/blendmodes.psd");
 
 /// Not kept, the last row of the File menu, shows a list of what the file held in place of the
 /// picture, and Escape goes back.
@@ -95,7 +95,7 @@ fn the_example_photo_editor_lists_what_is_not_kept() -> io::Result<()> {
     let Some(screen) = Screen::start(&directory)? else {
         return Ok(());
     };
-    std::fs::write(directory.join("blendmodes.psd"), DISSOLVED)?;
+    std::fs::write(directory.join("blendmodes.psd"), DESCRIBED)?;
     let mut running = Command::new(program)
         .arg("blendmodes.psd")
         .current_dir(&*directory)
@@ -142,7 +142,7 @@ def main() -> Raises[None, OSError | ValueError]:
         print(name, [layer.name.copy() for layer in editor.layers], editor.flat[5, 5, :])
         print(f"  {said_of(editor)}")
         print(f"  {Pictures.first(name).name_to_save(editor)}")
-    for name in ["blendmodes.psd", "adjustment_clipping.psd"]:
+    for name in ["contours.psd", "adjustment_clipping.psd"]:
         editor = opened(name)
         print(said_of(editor), editor.is_simplified, len(editor.left_out), editor.left_out[0])
 "#;
@@ -155,7 +155,8 @@ def main() -> Raises[None, OSError | ValueError]:
         )
         .collect();
     let directory = package("photo-animation", &files)?;
-    std::fs::write(directory.join("blendmodes.psd"), DISSOLVED)?;
+    let contours = include_bytes!("../fixtures/photoshop/contours.psd");
+    std::fs::write(directory.join("contours.psd"), contours)?;
     let clipped = include_bytes!("../fixtures/photoshop/adjustment_clipping.psd");
     std::fs::write(directory.join("adjustment_clipping.psd"), clipped)?;
     let (built, program) = baryon_build(&directory)?;
@@ -175,8 +176,8 @@ still.gif ['Picture', 'Paint 1'] [  0 255   0]
 broken.gif ['Picture 1', 'Paint 1'] [255   0   0]
   Only its first picture opens.
   picture.png
-Some looks different: see File. True 1 the blend mode Dissolve, read as Normal, which changes how it \
-         looks, of layer \"dissolve\"
+Some looks different: see File. True 1 a gradient that is not aligned with the layer, which changes \
+         it, of layer \"Test caption\"
 Some is not kept: see File. True 2 the fill, which is kept as pixels, of layer \"Gradient \
          Fill 1\"
 "

@@ -33,6 +33,8 @@ from images_beyond import Beyond
 from images_blend import (
     Blend,
     Composite,
+    dissolve_row,
+    dissolved,
     has_older,
     laid_over,
     laid_over_older,
@@ -420,11 +422,18 @@ def _adjust(picture: InOut[Array[f32, 3]], layer: Layer, is_plain: bool) -> None
     """Lays the adjustment of `layer`, if it has one, on `picture`."""
     rows, columns, _ = picture.shape
     way = Way(layer.opacity * layer.fill, layer.mode, is_plain, layer.in_numbers)
+    is_dissolved = layer.mode == Blend.DISSOLVE
+    whole = Way(1.0, Blend.NORMAL, is_plain, layer.in_numbers)
     match layer.adjustment:
         case Adjustment() as adjustment:
             for row in prange(rows):
                 line = picture[row, :, :].copy()
-                lay_adjustment(line, adjustment, _row_of_mask(layer, row, columns), way)
+                shares = _row_of_mask(layer, row, columns)
+                if is_dissolved:
+                    dissolve_row(shares, way.opacity, (0, row))
+                    lay_adjustment(line, adjustment, shares, whole)
+                else:
+                    lay_adjustment(line, adjustment, shares, way)
                 picture[row, :, :] = line
         case None:
             pass
@@ -450,8 +459,9 @@ def _lay(
     if has_effects(layer.effects):
         _lay_effects(picture, light, layer, is_lowest, is_plain)
         return
-    mode = Blend.NORMAL if is_lowest else layer.mode
-    is_older = layer.is_older and not is_lowest
+    is_dissolved = layer.mode == Blend.DISSOLVE  # also when nothing lies below
+    mode = Blend.NORMAL if is_lowest or is_dissolved else layer.mode
+    is_older = layer.is_older and not is_lowest and not is_dissolved
     composite = composite_of(layer)
     if is_lowest or is_older or (is_plain and layer.composite is None):
         composite = Composite.UNION
@@ -487,6 +497,9 @@ def _lay(
                 f64(light[y, x, 2]),
                 f64(light[y, x, 3]) if channels == 4 else 1.0,
             )
+            if is_dissolved:
+                above = (above[0], above[1], above[2], dissolved(share * above[3], row, column))
+                share = 1.0
             if is_plain:
                 made = laid_over_numbers(
                     below, above, mode, share, composite, fill, alpha_fills, layer.gamma
@@ -527,8 +540,8 @@ def _lay_effects(
     sheets = sheets_of(layer.effects, shape, (left, top), (columns, rows), not in_numbers)
     mode = Blend.NORMAL if is_lowest or layer.pass_through else layer.mode
     manner = Manner(
-        layer.opacity, layer.fill, mode, alpha_fills,
+        layer.opacity, layer.fill, layer.gamma if in_numbers else 0.0, mode, alpha_fills,
         composite_of(layer) == Composite.BACKDROP and not is_lowest, in_numbers, is_plain,
-        layer.gamma if in_numbers else 0.0,
+        layer.mode == Blend.DISSOLVE,
     )
     lay_effected(picture, light, shares, (left, top), sheets, manner)

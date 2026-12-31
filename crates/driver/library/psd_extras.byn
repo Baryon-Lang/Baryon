@@ -190,8 +190,6 @@ def _left_out_of_layer(file: Psd, layer: PsdLayer) -> Raises[list[str], OSError]
     """What a layer has and one of a stack has not, in words."""
     effects, found = effects_in(file, layer)
     found.extend(_left_out_of_effects(file, layer, effects))
-    if layer.mode == "diss":
-        found.append("the blend mode Dissolve, read as Normal, which changes how it looks,")
     if layer.is_ranged:
         found.append("the range of colours it blends in, which changes how it looks,")
     is_passing = layer.mode == "pass" and knockout_of(file, layer, True) == Knockout.NONE

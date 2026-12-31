@@ -166,7 +166,7 @@ def blended_numbers(
 ) -> tuple[f64, f64, f64]:
     """The colour `mode` makes of two opaque ones. What could leave 0 to 1 is cut to it, as samples
     of 8 and 16 bits are."""
-    if mode == Blend.NORMAL:
+    if mode == Blend.NORMAL or mode == Blend.DISSOLVE:
         return above
     if mode == Blend.LUMA_LIGHTEN:
         return above if _weight(above) > _weight(below) else below

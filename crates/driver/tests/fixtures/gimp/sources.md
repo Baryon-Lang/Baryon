@@ -208,6 +208,7 @@ what GIMP's own files hold in [`../gimp_xcf`](../gimp_xcf/README.md).
 | Addition, Subtract, Divide, Linear Burn, Linear, Vivid and Pin Light, Hard Mix, Grain Extract and Merge | Published: the usual definitions, which the manual gives for several |
 | Luma, Luminance, HSV, HSL and LCh modes | Published: what the name says, in a standard colour space. Read off: what a grey does |
 | In which light each works | Tried: both, for every mode |
+| `dissolved`, `grain` | Read off: GIMP 3.2.2 covers a pixel or leaves it out, as many as the alpha times the opacity says, by a grain that lies still on the picture and is the same for all layers. The grain is not GIMP's: the hash `pcg2d` of M. Jarzynski and M. Olano, "Hash Functions for GPU Rendering", Journal of Computer Graphics Techniques 9, 2020 |
 | `laid_over_older` | Published: [the page on compositing](https://developer.gimp.org/core/algorithm/compositing/) of GIMP's developer site, which has every formula and what the alphas do. Tried: sRGB numbers, and that opacity and mask multiply the smaller alpha. Read off: the next three rows |
 | Its Overlay and Soft Light | The page prints the layer in one square where the picture belongs. GIMP's output fits the picture, which gives Pegtop's curve |
 | Its middle in Hard Light, Grain Extract and Merge | 128 of 255, where the page has a half. The upper part of Hard Light starts from the picture as it is at that middle, so white ends at 254 of 255 on black |

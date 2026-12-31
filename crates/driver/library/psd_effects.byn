@@ -399,7 +399,8 @@ def _shape_of(name: str) -> tuple[RampShape, bool]:
 def descriptor_modes() -> list[tuple[str, str, Blend]]:
     """The two names that a mode has in a descriptor, an older and a newer one."""
     return [
-        ("Nrml", "normal", Blend.NORMAL), ("Drkn", "darken", Blend.DARKEN),
+        ("Nrml", "normal", Blend.NORMAL), ("Dslv", "dissolve", Blend.DISSOLVE),
+        ("Drkn", "darken", Blend.DARKEN),
         ("Mltp", "multiply", Blend.MULTIPLY), ("CBrn", "colorBurn", Blend.BURN),
         ("lbrn", "linearBurn", Blend.LINEAR_BURN), ("dkCl", "darkerColor", Blend.LUMA_DARKEN),
         ("Lghn", "lighten", Blend.LIGHTEN), ("Scrn", "screen", Blend.SCREEN),
@@ -416,7 +417,7 @@ def descriptor_modes() -> list[tuple[str, str, Blend]]:
 
 
 def _mode_of(name: str) -> Blend | None:
-    """The mode called `name`, or nothing for one that is not here, such as Dissolve."""
+    """The mode called `name`, or nothing for one that is not here."""
     for older, newer, mode in descriptor_modes():
         if name == older or name == newer:
             return mode
