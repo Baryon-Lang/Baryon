@@ -110,6 +110,14 @@ class Live(Struct):
         if time.perf_counter() - began > self.patience:
             self.is_on = False
 
+    def stop(self: InOut[Self], editor: InOut[Editor]) -> Raises[None, ValueError]:
+        """Shows this stroke no longer. While the filters are off, `Editor.flat` and `Editor.shown`
+        are brought up to date, for a window that shows the picture itself from here on, or a tool
+        that looks at it."""
+        self.is_on = False
+        if editor.is_lifted:
+            editor.lift_filters()
+
     def paint(self: InOut[Self], changed: tuple[int, int, int, int]) -> None:
         """Notes the part of the picture that the stroke `changed`."""
         if changed[0] >= changed[2] or changed[1] >= changed[3]:
@@ -152,7 +160,7 @@ class Live(Struct):
             self.made[0].paste(part, inner)
             editor.change_filters(filters, self.made[0], same_step=True, at=(0, 0))
         except ValueError:
-            pass  # as in `staying.byn`: the layer stays without them until Undo
+            editor.lift_filters()  # as in `staying.byn`: the layer stays without them until Undo
         self.made = []
         return (0, 0, columns, rows)
 

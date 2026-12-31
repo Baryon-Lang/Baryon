@@ -113,6 +113,42 @@ fn an_editor_paints_below_the_filters_of_a_layer() -> io::Result<()> {
     Ok(())
 }
 
+/// `lift_filters(refresh=False)` leaves the picture as it is, and each way on from there, such as
+/// putting the filters back, `undo` or another step, shows the same as with the picture put
+/// together at once. What is saved in the middle of the stroke is right too.
+#[test]
+fn an_editor_shows_filters_until_a_stroke_ends() -> io::Result<()> {
+    let found = printed(
+        "images-editing-late",
+        include_str!("../fixtures/images/editing_late.byn"),
+        &[],
+    )?;
+    assert_eq!(found, LATE);
+    Ok(())
+}
+
+/// What `editing_late.byn` prints: whether the ways on are right in two depths, for a layer as it
+/// is, with a shadow, and partly outside of the picture; then `picture`, four files, a line
+/// around what is selected, and going back and forth over four strokes.
+const LATE: &str = "\
+RGBA all ways on are right
+RGBA;16 all ways on are right
+picture True
+png True
+jpg True
+xcf True
+psd True
+still late True True
+selected True
+3 True True
+2 True True
+1 True True
+0 True True
+4 True True
+1 True True
+3 True True
+";
+
 /// What `editing_below.byn` prints: for each of six changes in two depths what the step is called,
 /// how many steps it made, the part that lifting the filters changed, and whether each of the
 /// layer, its look, and both after `undo` and `redo` is right. Then a large layer, other steps

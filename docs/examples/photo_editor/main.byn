@@ -272,12 +272,13 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
                     said = refusal(editor)
                     last = None
                 elif tool == Tool.PAINT or tool == Tool.ERASE:
-                    editor.lift_filters()
+                    editor.lift_filters(refresh=not live.is_on)
                     editor.begin()
                     tips.begin(event)
                     editor.name_step("Stroke" if tool == Tool.PAINT else "Eraser")
                 elif tool == Tool.RETOUCH:
-                    said = retouch.begin(editor, began, event.control or event.command)
+                    sets = event.control or event.command
+                    said = retouch.begin(editor, began, sets, refresh=not live.is_on)
                     if said != "":
                         last = None
                 elif tool == Tool.SELECT:
@@ -317,6 +318,8 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
                 lifted = True
             elif event.kind == gui.EventKind.BLUR:
                 lifted = True  # another window has the keyboard, and may get the release
+        if live.is_on and tool not in brushes[:3]:  # taken up in the middle of a stroke
+            live.stop(editor)
         if is_held and tool == Tool.RETOUCH and last is not None and retouch.goes_on():
             tip = last if tip is None else tip
             ui.again()
@@ -710,7 +713,7 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
                 stand_in.draw(view.lines)
                 show_small(ui, stand_in, editor, view, start, lining, small_squares, split)
                 continue
-        live.is_on = False
+        live.stop(editor)
         everything = everything or stand_in is not None
         stand_in = None
         show_whole(ui, editor, view, changed, everything, start, lining, squares, split)

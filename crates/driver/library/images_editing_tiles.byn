@@ -25,15 +25,28 @@ _SAME: Final = -1
 _MIXED: Final = -2
 
 
-def finish(step: InOut[Step], layer: Layer) -> Raises[None, ValueError]:
-    """Keeps in `step`, which left `layer` as it is, only what turning it back needs."""
+def finish(
+    step: InOut[Step], layer: Layer,
+    near: tuple[tuple[int, int, int, int], tuple[int, int, int, int]] | None = None,
+) -> Raises[None, ValueError]:
+    """Keeps in `step`, which left `layer` as it is, only what turning it back needs. When the parts
+    are known where alone it changed the layer, and what its filters work on, they are `near`, and
+    the first patch holds all of the layer as it was before the step: then only they are compared,
+    which takes next to no time for a stroke on a large layer."""
+    within: tuple[int, int, int, int] | None = None
+    match near:
+        case None:
+            pass
+        case parts:
+            _cut_to(step, parts[0])
+            within = parts[1]
     if step.change == Change.PAINT and len(step.parts) > 0 and len(step.patches) == 0:
         step.change = Change.PAINT_MASK
     if _are_joined(sum(area_of(patch.box()) for patch in step.patches), _around_patches(step)):
         _join_patches(step, layer.image)
     if _are_joined(sum(area_of(part.box()) for part in step.parts), _around_parts(step)):
         _join_parts(step, layer)
-    _keep_changed_below(step, layer)
+    _keep_changed_below(step, layer, within)
     if len(step.patches) < 2 and len(step.parts) < 2:
         keep_changed(step, layer)
 
@@ -67,9 +80,21 @@ def _overlap(patches: list[Patch]) -> bool:
     return False
 
 
-def _keep_changed_below(step: InOut[Step], layer: Layer) -> Raises[None, ValueError]:
+def _cut_to(step: InOut[Step], box: tuple[int, int, int, int]) -> Raises[None, ValueError]:
+    """Keeps of the first patch of `step`, all of a layer, only what lies in `box`, and none of the
+    others, which show what the first one covers."""
+    first = step.patches.pop(0)
+    step.patches = []
+    if box[0] < box[2]:
+        step.patches.append(Patch(box[0], box[1], first.before.crop(box)))
+
+
+def _keep_changed_below(
+    step: InOut[Step], layer: Layer, within: tuple[int, int, int, int] | None
+) -> Raises[None, ValueError]:
     """Keeps of what the filters of `layer` worked on before `step` only the tiles that are
-    different now, when it has filters now too, on as many pixels in the same place."""
+    different now, when it has filters now too, on as many pixels in the same place. When it is
+    known that they lie `within` a box, only that is compared."""
     if len(step.filtered) != 1 or len(layer.filtered) != 1:
         return
     size, mode, at = step.filtered[0].before.size, step.filtered[0].before.mode, step.filtered[0].at
@@ -79,7 +104,13 @@ def _keep_changed_below(step: InOut[Step], layer: Layer) -> Raises[None, ValueEr
     was = step.filtered.pop()
     step.ends_filters = 0
     step.filters = was.filters.copy()
-    step.below = _kept_pixels(Patch(0, 0, was.before), layer.filtered[0].before)
+    match within:
+        case None:
+            step.below = _kept_pixels(Patch(0, 0, was.before), layer.filtered[0].before)
+        case box:
+            if box[0] < box[2]:
+                patch = Patch(box[0], box[1], was.before.crop(box))
+                step.below = _kept_pixels(patch, layer.filtered[0].before)
 
 
 def memory_of(step: Step) -> int:
@@ -240,6 +271,29 @@ def _keys_of_pixels(patch: Patch, image: Image) -> Array[i64, 2]:
                 if _are_alike(patch.before, dot, (dot[0] - _SIDE, dot[1])):
                     keys[down, along] = keys[down - 1, along]
     return keys
+
+
+def different_in(patch: Patch, image: Image) -> tuple[int, int, int, int]:
+    """The part of the picture, in whole tiles, where `image`, which is as large as the picture, is
+    not as `patch`, all of whose pixels are there. Without pixels when it is."""
+    columns, rows = patch.before.size
+    high, wide = _tiles(rows, columns)
+    same: Array[bool, 2] = Array.zeros((high, wide), dtype=bool)
+    for down in prange(high):
+        for along in range(wide):
+            top, left = down * _SIDE, along * _SIDE
+            box = (left, top, min(left + _SIDE, columns), min(top + _SIDE, rows))
+            same[down, along], _ = _compared(patch, image, box)
+    left, top, right, bottom = columns, rows, 0, 0
+    for down in range(high):
+        for along in range(wide):
+            if not same[down, along]:
+                left, top = min(left, along * _SIDE), min(top, down * _SIDE)
+                right = max(right, min((along + 1) * _SIDE, columns))
+                bottom = max(bottom, min((down + 1) * _SIDE, rows))
+    if left >= right:
+        return (0, 0, 0, 0)
+    return (patch.left + left, patch.top + top, patch.left + right, patch.top + bottom)
 
 
 def _compared(patch: Patch, image: Image, box: tuple[int, int, int, int]) -> tuple[bool, bool]:

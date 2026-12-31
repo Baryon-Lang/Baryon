@@ -83,10 +83,12 @@ class Retouch(Struct):
         self.strength = ui.slider("Strength", self.strength, 0.0, 100.0)
 
     def begin(
-        self: InOut[Self], editor: InOut[Editor], place: tuple[f64, f64], sets: bool
+        self: InOut[Self], editor: InOut[Editor], place: tuple[f64, f64], sets: bool,
+        refresh: bool = True,
     ) -> Raises[str, ValueError]:
         """Begins a stroke at `place`, or, when it `sets` that, copies from there from now on. Gives
-        what a person has to know, or an empty text once the stroke has begun."""
+        what a person has to know, or an empty text once the stroke has begun. Without `refresh` the
+        picture keeps the filters of the layer till then, as `Editor.lift_filters` does it."""
         if sets and self.copies():
             self.source = place
             return "Copies from the cross now."
@@ -96,7 +98,7 @@ class Retouch(Struct):
             return "There is nothing on the layer here."
         self.began = place
         self.since = time.perf_counter()
-        editor.lift_filters()
+        editor.lift_filters(refresh)
         editor.begin()
         editor.name_step(named(self.kind.name))
         return ""

@@ -242,6 +242,8 @@ class Editor(Struct):
         """What all layers make together, in their `mode`, clear where they are, or in one without
         alpha, such as `"RGB"`, when nothing is clear. It is what `save` writes into a PNG file.
         `flat` is the same on black with 8 bits for a colour, and costs nothing."""
+        if self._is_late:
+            return whole_picture(self.layers, self._up_to_date())
         return whole_picture(self.layers, self.flat)
 
     def alpha(
@@ -295,6 +297,13 @@ class Editor(Struct):
         quality outside 1 to 100, a `background` that is no colour, or a layer that Photoshop's
         files cannot hold, as `save_layers` says.
         """
+        if self._is_late:
+            write(
+                path, self.layers, self._up_to_date(),
+                self._warper._painter._order._whole._stack._colors, quality,
+                notes, place, lossless, self.guides, self.paths, self.channels, background,
+            )
+            return
         write(
             path, self.layers, self.flat,
             self._warper._painter._order._whole._stack._colors, quality,
