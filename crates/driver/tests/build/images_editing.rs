@@ -411,7 +411,7 @@ undo 'Tycho' at (20, 30) size 32.0, Tycho True
 painted no text, Tycho
 the chosen layer is no text
 undo 'Tycho' at (20, 30) size 32.0, Tycho
-the default font has no 'ő', U+0151: name a font file with Font.truetype
+the default font has no 'Ж', U+0416: name a font file with Font.truetype
 the font is not there
 kept 'Tycho' at (20, 30) size 32.0, Tycho True
 copy 'Tycho' at (20, 30) size 32.0, Twice

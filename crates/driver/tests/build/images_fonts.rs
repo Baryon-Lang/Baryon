@@ -105,16 +105,17 @@ AVATAR To Type, LT: 376.40625
 Crater Tycho 43.3° S: 411.9140625
 Ty. We. αβ: 200.7421875
 λ (Å) of Größe √½, B₀ in W m⁻²: 615.9375
+© 2026 Łódź® “Tőkés”™: 510.8203125
 398 bytes, 344 curves through 3711 points
 (20.3125, 30.83984375, 169.19921875, 114.8828125)
 (1.07421875, -28.0859375, 117.20703125, 47.12890625)
 6
-the default font has no 'ő', U+0151: name a font file with Font.truetype
-the default font has no 'ő', U+0151: name a font file with Font.truetype
-the default font has no 'ő', U+0151: name a font file with Font.truetype
-the default font has no 'Ł', U+0141: name a font file with Font.truetype
-the default font has no 'Ł', U+0141: name a font file with Font.truetype
-the default font has no 'Ł', U+0141: name a font file with Font.truetype
+the default font has no 'Ж', U+0416: name a font file with Font.truetype
+the default font has no 'Ж', U+0416: name a font file with Font.truetype
+the default font has no 'Ж', U+0416: name a font file with Font.truetype
+the default font has no 'ή', U+03AE: name a font file with Font.truetype
+the default font has no 'ή', U+03AE: name a font file with Font.truetype
+the default font has no 'ή', U+03AE: name a font file with Font.truetype
 the default font has no '	', U+0009: name a font file with Font.truetype
 the default font has no '	', U+0009: name a font file with Font.truetype
 the default font has no '	', U+0009: name a font file with Font.truetype

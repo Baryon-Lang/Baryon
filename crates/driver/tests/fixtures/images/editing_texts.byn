@@ -88,7 +88,7 @@ def main() -> Raises[None, OSError | RuntimeError | ValueError]:
         print(error)
     editor.undo()
     print("undo", said(editor))
-    for word, font in [("ő", ""), ("Tycho", "no such font.ttf")]:
+    for word, font in [("Ж", ""), ("Tycho", "no such font.ttf")]:
         try:
             editor.change_text(Text(word.copy(), font=font.copy()))
         except ValueError as error:
