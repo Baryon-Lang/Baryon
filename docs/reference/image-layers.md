@@ -95,10 +95,11 @@ alone. That is Photoshop's "Transparency Shapes Layer" when it is off. A group t
 has no mode, so its `fill` is plain opacity. Two more are [`gamma`](#the-gamma-of-a-layer) and
 [`knockout`](#knockout).
 
-Eight more fields are set for you: `layers` and `is_group` by `Layer.group`, `adjustment` by
+Nine more fields are set for you: `layers` and `is_group` by `Layer.group`, `adjustment` by
 [`Layer.adjust`](#adjustment-layers), `is_older` by `open_layers`, for a layer whose mode mixes as
 in GIMP 2.8 and before, `in_numbers` for one that mixes [as in Photoshop](#photoshop-files), `text`
-by [`Editor.add_text`](image-editing.md#texts), for a layer that is a text, `filtered` by
+by [`Editor.add_text`](image-editing.md#texts), for a layer that is a text, `shape` by
+[`Editor.add_shape`](image-editing.md#shapes), for a shape or a fill layer, `filtered` by
 [`Editor.change_filters`](image-editing.md#filters-that-stay), for one whose filters stay, and
 `depth` in the [list of an `Editor`](image-editing.md#groups), in how many groups the layer lies.
 `merge_layers` and `save_layers` take such a list too, or a part of it: `save_layers("a.xcf",
@@ -691,7 +692,7 @@ them. In a file of 32-bit floats Photoshop mixes light, and so does this.
 | Alpha channels and paths | `channels` and `paths` |
 | 8, 16 and 32 bits; RGB, grey, a palette, bitmap, duotone | Images of 8 or 16 bits or floats, in colour or grey |
 
-Kept as pixels, and named in `left_out`: texts, shapes, fills, smart objects. Shapes and fills are
+Kept as pixels, and named in `left_out`: texts, smart objects and some shapes and fills. They are
 drawn where the file has no pixels of them, as in 32 bits. Left out, and named there too: the other
 layer effects, which are Inner Shadow, Inner Glow, Bevel & Emboss, Satin and gradients of noise, and
 the noise and the contour of those that are kept; a range of colours to blend in, the other
@@ -708,6 +709,14 @@ on the other side of a step, those at a steep place of a curve, and nearly grey 
 saturation is raised far. A gradient of the method "Smooth" is read as `PERCEPTUAL`, which is near
 it, and is named, and so is a turned pattern, whose pixels Photoshop mixes in a way of its own.
 CMYK, Lab and multichannel pictures raise an `OSError`; change them to RGB in Photoshop first.
+
+A shape or a fill layer has its pixels and, as `shape` of the layer, what they were drawn from, which
+an [`Editor`](image-editing.md#shapes) can change: one colour, a gradient or a pattern, inside of
+paths that join, with a line of one solid colour along the edge or without. Drawn anew it is within
+27 of 255 of Photoshop's pixels and mostly within 11, but can be 72 away on the edge of a line much
+thinner than a pixel or one that begins between two pixels. Only pixels, and named in `left_out`, are shapes of which one path
+takes away from another, those with a soft edge, a dashed line or one that is half clear, gradients
+under a painted mask, and all in a file of 32 bits. `save_layers` writes the pixels alone.
 
 A Photoshop file often says how a layer is drawn and does not hold its pixels: a fill of one colour,
 an outline, a soft mask, an artboard. A file of a few hundred bytes can ask for hundreds of those,

@@ -263,6 +263,7 @@ so the same settings give another picture of the same kind.
 | Ink | A [`Brush` with a flat tip](../reference/image-brushes.md#airbrush-and-ink) that gets thinner with speed or tilt ≠ |
 | Symmetry Painting | [`mirrored_copies`, `turned_copies`, `tiled_copies`](../reference/image-symmetry.md) |
 | Paths, Edit > Stroke Path | [`Path`](../reference/image-paths.md) and its `stroke`; an `Editor` [keeps them](../reference/image-editing.md#paths) |
+| Vector layers of GIMP 3.2, Path to a vector layer | [`editor.add_shape(Shape("teal", [path]))`](../reference/image-editing.md#shapes) of an `Editor`; an `.xcf` file gets their pixels ≠ |
 | Bucket Fill | `editor.fill(color, area)` of [an `Editor`](../reference/image-editing.md#a-part-of-the-picture), or `fill` of [`images.fills`](../reference/image-fills.md) ≠ |
 | Gradient | [`Gradient(stops, start, end)`](../reference/image-fills.md) ≠ |
 | Text | [`editor.add_text(Text("Hello"))`](../reference/image-editing.md#texts) of an `Editor`, `image.text(...)` or [`Font.default(24.0).path("Hello")`](../reference/image-text.md) ≠ |
@@ -333,6 +334,7 @@ photograph.
 | Scissors Select | Path: a point here and there on the edge, then Along edges |
 | Foreground Select | Select: a rough selection, also round legs and other thin parts, then Change: Fine edges |
 | Paths, Edit > Stroke Path, Select > From Path, To Path | Path: Select inside, Paint along, From selection |
+| Vector layers of GIMP 3.2 | Path: As shape. While the layer is chosen, a click of Fill gives it another colour, Path of shape takes its path out and Put in shape fills the one that shows |
 | Move, Scale, Rotate, Shear, Perspective | Move the layer, which takes what shows under the mouse, as in GIMP, but a photograph that fills the picture only once it is chosen; with Shift the chosen one. Layer: Scale and turn, where a pull with Control takes one corner anywhere, as Perspective does |
 
 Not in its window, though a program can do most of them: the other filters. The window works in

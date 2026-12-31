@@ -13,6 +13,7 @@ layers. A `.psb` file differs in how many bytes say how long some parts are.
 """
 
 from images_limit import MOST_PIXELS, past_limit
+from images_vectors import Shape
 from psd_parts import Plane, bad_psd, letters, number, row_starts, runs, signed, unpacked, wide_text
 
 GREY: Final = 1  # the kinds of picture, by the numbers of the format
@@ -86,6 +87,7 @@ class PsdLayer(Struct):
     is_ranged: bool  # whether it shows only where a colour lies in some range
     is_apart: bool  # whether layers clipped to it mix with what is below it, and not with it alone
     is_whole: bool  # whether these show where it is clear too, as far as its mask lets them
+    shape: Shape | None = None  # what `psd_shapes` finds that it was drawn from
 
 
 class Psd(Struct):

@@ -32,7 +32,8 @@ from images_gimp_use import used
 from images_layer_filters import LayerFilter as LayerFilter
 from images_layer_filters import placed, placed_filters
 from images_limit import MOST_PIXELS
-from images_texts import around, moved_text
+from images_sources import give_source, source_of
+from images_texts import around
 from images_xcf import gimp_picture
 from xcf_filters import filters_of
 from xcf_read import bad_xcf, is_xcf
@@ -168,7 +169,7 @@ def _use(layers: InOut[list[Layer]], left: InOut[int]) -> Raises[None, OSError]:
             layers[k].image = made
             layers[k].at = (layers[k].at[0] - across, layers[k].at[1] - down)
             layers[k].filtered[0].at = (across, down)
-            layers[k].text = moved_text(layers[k].text, (across, down))
+            give_source(layers[k], source_of(layers[k]).moved((across, down)))
         except ValueError as error:
             raise bad_xcf(f"a filter of layer \"{layers[k].name}\": {error.message}")
 

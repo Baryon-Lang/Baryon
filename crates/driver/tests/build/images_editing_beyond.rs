@@ -32,6 +32,18 @@ fn layers_take_what_lies_outside_through_other_shapes() -> io::Result<()> {
     Ok(())
 }
 
+/// Undo and redo of a move whose parts of the picture before and after meet at a corner.
+#[test]
+fn a_move_is_made_again_where_its_ends_meet() -> io::Result<()> {
+    let found = printed(
+        "images-editing-moved-again",
+        include_str!("../fixtures/images/editing_moved_again.byn"),
+        &[],
+    )?;
+    assert_eq!(found, "True True\nTrue True\nTrue True\n");
+    Ok(())
+}
+
 /// What `editing_beyond.byn` prints: the left, top, right and bottom of what the chosen layer
 /// holds, or that it is all inside, and the colours of two pixels of the picture.
 const BEYOND: &str = "\

@@ -1,0 +1,26 @@
+artboard-duplicate, shape: #1ea01e, 1 paths of 1 curves: alike
+artboard-duplicate, rect: #c8781e, 1 paths of 1 curves: alike
+artboard-duplicate, shape copy: #1ea01e, 1 paths of 1 curves: alike
+artboard-duplicate, rect copy: #c8781e, 1 paths of 1 curves: alike
+clipping-mask4, Rectangle 1: #ff0000, 1 paths of 1 curves: alike
+clipping-mask4, Rectangle 2: #00ff00, 1 paths of 1 curves: alike
+drop-shadow-stroke-center: the shape, which is kept as pixels, of layer "Rectangle 1"
+gradient-fill-float: the fill, which is kept as pixels, of layer "Gradient Fill 1"
+layer_mask_data, 3: #ff0036, 1 paths of 1 curves: alike
+layer_mask_data: the shape, which is kept as pixels, of layer "1"
+layer_mask_data: the shape, which is kept as pixels, of layer "2"
+layer_mask_data: the shape, which is kept as pixels, of layer "4"
+mask-feather-fill-selection-21, Yellow: #ffff00, 0 paths of 0 curves: alike
+outline-exclude-group, Ellipse 1: #ff0000, 1 paths of 48 curves: 2 of 2913 pixels are up to 65 off
+outline-subtract-group: the shape, which is kept as pixels, of layer "Ellipse 1"
+pattern-downscale, fill-33: a pattern, 0 paths of 0 curves: alike
+pattern-downscale, fill-20-phase: a pattern, 0 paths of 0 curves: alike
+shape-stroke-raster-mask-density, Shape Rectangle: a ramp of 2, 1 paths of 1 curves: alike
+vector-mask2, Rectangle 1: #0000ff, 1 paths of 1 curves: alike
+vector-mask2, Rounded Rectangle 1: #00ffff with a line of 0.29 in #0000ff StrokeSide.INSIDE, 1 paths of 1 curves: 8 of 36 pixels are up to 72 off
+vector-mask2, Ellipse 1: #ffd404, 1 paths of 1 curves: alike
+vector-mask2, Polygon 1: #ff0000 with a line of 0.37 in #000000 StrokeSide.INSIDE, 1 paths of 1 curves: 7 of 25 pixels are up to 63 off
+vector-mask2, Line 1: #009944, 1 paths of 1 curves: alike
+vector-mask2, Shape 1: a ramp of 3, 1 paths of 1 curves: alike
+vector-mask2, Shape 2: a pattern, 1 paths of 4 curves: alike
+vector-mask2: the shape, which is kept as pixels, of layer "Gradient Fill 1"

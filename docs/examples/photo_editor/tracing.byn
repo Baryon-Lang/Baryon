@@ -1,5 +1,5 @@
 """The tool Path of the photo editor: curves through points that a person sets and pulls, to select
-what they go round or to paint along them.
+what they go round, to paint along them, or to fill them on a layer of their own (`shaping.byn`).
 
 A click sets a point, and a pull while it is set bends the curve there. A point, one of its two
 handles or the line itself can be pulled later. The paths belong to the picture: undo knows them,
@@ -8,6 +8,7 @@ and files with layers keep them.
 
 import gui
 import math
+import shaping
 from arranging import refusal
 from brushes import Brushes
 from images import Image
@@ -125,9 +126,16 @@ class Tracing(Struct):
         ui.beside()
         traces = ui.button("From selection")
         removes = ui.button("Remove")
+        ui.beside()
+        shapes = ui.button("As shape")
+        takes, puts = shaping.panel(ui) if editor.shape() is not None else (False, False)
         path = self.path(editor)
         if traces:
             self._trace(editor)
+        if takes:
+            taken = shaping.path_of(editor)
+            if taken is not None:
+                self._add(editor, taken)
         if len(path.curves) == 0:
             return (0, 0, 0, 0)
         if removes:
@@ -140,10 +148,14 @@ class Tracing(Struct):
             selecting.join(editor, _along_edges(editor, path.curves[self.curve]))
             columns, rows = editor.size
             return (0, 0, columns, rows)
-        elif paints and refusal(editor) != "":
+        elif shapes:
+            return shaping.add_shape(editor, path, ink)
+        elif (paints or puts) and refusal(editor) != "":
             self.is_refused = True
         elif paints:
             return _painted(editor, path, tips, ink)
+        elif puts:
+            return shaping.put_path(editor, path)
         return (0, 0, 0, 0)
 
     def lines(self, editor: Editor, unit: f64) -> list[tuple[f64, f64, f64, f64]]:
@@ -294,12 +306,17 @@ class Tracing(Struct):
     def _trace(self: InOut[Self], editor: InOut[Editor]) -> Raises[None, ValueError]:
         """Makes a new path round what is selected."""
         selection = editor.selection()
-        if selection is None:
-            return
+        if selection is not None:
+            self._add(editor, Path.from_selection(selection))
+
+    def _add(
+        self: InOut[Self], editor: InOut[Editor], path: Owned[Path]
+    ) -> Raises[None, ValueError]:
+        """Puts `path` behind the others, and takes it in hand."""
         self.row = len(editor.paths)
         self.curve = 0
         self.node = 0
-        self._put(editor, Path.from_selection(selection))
+        self._put(editor, path)
 
     def _put(self, editor: InOut[Editor], path: Owned[Path]) -> Raises[None, ValueError]:
         """Puts `path` in place of the one it was, or behind the others when it is new. An empty

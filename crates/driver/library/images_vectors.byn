@@ -1,0 +1,314 @@
+"""Internal file of the image library (roadmap 4.8.229): shapes, which a layer shows and `Editor`
+can still draw anew: one colour, a ramp or a pattern inside of paths, or all over the picture, and
+a line along their edge. A program cannot import this file; `images.editing` and `images.layers`
+re-export `Shape` and `ShapeLine`.
+
+Photoshop calls them shapes and fill layers. Its line inside or outside of an edge is one twice as
+wide of which the other side is cut off, as its files show.
+"""
+
+from math import ceil, floor, inf, sqrt
+
+from images import Image
+from images.paths import Curve, Node, Path
+from images_colors import linear
+from images_effects import Ramp, StrokeSide, check_ramp
+from images_light import image_of
+from images_ramps import ramp_colors
+from images_tiles import Pattern, check_pattern, pattern_colors
+
+Box = tuple[int, int, int, int]  # left, top, right and bottom, the last two left out
+
+
+class ShapeLine(Struct):
+    """A line along the edge of a `Shape`: `ShapeLine(3.0, "black")`."""
+
+    width: f64  # in pixels
+    color: str = "#000000"  # as `Image.new` takes it
+    side: StrokeSide = StrokeSide.INSIDE  # on which side of the edge it runs
+
+
+class Shape(Struct):
+    """A shape that a layer shows, which can still be changed: `Shape("teal", [path])` fills a path
+    with a colour. Without a path it fills the picture, as Photoshop's fill layers do."""
+
+    color: str = "#ffffff"  # as `Image.new` takes it, for a shape without `ramp` and `pattern`
+    paths: list[Path] = []  # what any of them encloses shows, in places of the layer's `image`,
+    # which in an `Editor` is as large as the picture. In one path every second curve inward is a
+    # hole. An empty list is all of the picture
+    ramp: Ramp | None = None  # colours that run into each other from edge to edge of the paths
+    pattern: Pattern | None = None  # a small picture repeated all over it
+    is_filled: bool = True  # False for a line alone
+    line: ShapeLine | None = None  # along the edge of each path, over what fills it
+
+
+class Drawn(Struct):
+    """A shape as a part of a picture."""
+
+    image: Image  # clear around it
+    box: Box  # the part; four zeros for none
+
+
+def copied_shape(shape: Shape | None) -> Shape | None:
+    """A copy of `shape`."""
+    match shape:
+        case Shape() as given:
+            return given.copy()
+        case None:
+            return None
+
+
+def moved_shape(shape: Shape | None, by: tuple[int, int]) -> Shape | None:
+    """A copy of `shape`, so many pixels to the right and down."""
+    return scaled_shape(shape, 1.0, 1.0, (f64(by[0]), f64(by[1])))
+
+
+def scaled_shape(
+    shape: Shape | None, across: f64, down: f64, by: tuple[f64, f64]
+) -> Shape | None:
+    """A copy of `shape`, each place of its paths times the factor of its direction and so far to
+    the right and down. The width of its line and the size of its pattern go with the mean."""
+    match shape:
+        case Shape() as given:
+            made = given.copy()
+            for k in range(len(made.paths)):
+                for curve in range(len(made.paths[k].curves)):
+                    for node in range(len(made.paths[k].curves[curve].nodes)):
+                        old = made.paths[k].curves[curve].nodes[node]
+                        made.paths[k].curves[curve].nodes[node] = Node(
+                            _sent(old.point, across, down, by), _sent(old.before, across, down, by),
+                            _sent(old.after, across, down, by),
+                        )
+            mean = sqrt(abs(across * down))
+            match given.line:
+                case ShapeLine() as line:
+                    made.line = ShapeLine(line.width * mean, line.color.copy(), line.side)
+                case None:
+                    pass
+            match given.pattern:
+                case Pattern() as pattern:
+                    scaled = pattern.copy()
+                    scaled.scale *= mean
+                    made.pattern = scaled
+                case None:
+                    pass
+            return made
+        case None:
+            return None
+
+
+def _sent(
+    place: tuple[f64, f64], across: f64, down: f64, by: tuple[f64, f64]
+) -> tuple[f64, f64]:
+    """`place` as `scaled_shape` moves it."""
+    return (place[0] * across + by[0], place[1] * down + by[1])
+
+
+def drawn(shape: Shape, room: Box, mode: str) -> Raises[Drawn, ValueError]:
+    """`shape` as far as it lies in `room`, a part of the picture or of the place around it, whose
+    layers have `mode`. It takes the memory of what the shape covers there.
+
+    # Errors
+
+    `ValueError` for a colour that cannot be read, a ramp or a pattern that cannot be drawn, a
+    line that is not above 0 wide, a line without paths, or a place past 1e9 pixels.
+    """
+    edge, region = _reach(shape, room)
+    start = f32(1.0 if len(shape.paths) == 0 else 0.0)
+    size = _size_of(region)
+    cover: Array[f32, 2] = Array.fill((size[1], size[0]), start)
+    for path in shape.paths:
+        near = _part_of(path, 0.0, region)
+        if near[0] < near[2] and near[1] < near[3]:
+            part = _near(path, near).to_selection(_size_of(near), True).to_array()
+            _join(cover, part, near, region)
+    ink = _colors(shape, edge, region)
+    if not shape.is_filled:
+        ink[:, :, 3] = f32(0.0)
+    elif len(shape.paths) > 0:
+        ink[:, :, 3] = ink[:, :, 3] * cover
+    match shape.line:
+        case ShapeLine() as line:
+            _draw_line(ink, cover, shape.paths, line, region)
+        case None:
+            pass
+    seen = _seen(ink[:, :, 3].copy())
+    if seen[0] >= seen[2]:
+        return Drawn(Image.new(mode, (1, 1)), (0, 0, 0, 0))
+    made = ink[seen[1]:seen[3], seen[0]:seen[2], :].copy()
+    wide = made.shape[1]
+    for row in prange(made.shape[0]):
+        for column in range(wide):
+            for channel in range(3):
+                made[row, column, channel] = f32(linear(f64(made[row, column, channel])))
+    left, top = region[0], region[1]
+    return Drawn(
+        image_of(made, mode), (seen[0] + left, seen[1] + top, seen[2] + left, seen[3] + top)
+    )
+
+
+def _reach(shape: Shape, room: Box) -> Raises[tuple[Box, Box], ValueError]:
+    """The box of the paths of `shape`, over which a ramp runs, and the part of `room` that they
+    and their line can reach. Both are `room` for a shape without paths."""
+    if len(shape.paths) == 0:
+        if shape.line is not None:
+            raise ValueError("a shape without a path has no edge for a line")
+        return (room, room)
+    left, top, right, bottom = inf, inf, -inf, -inf
+    for path in shape.paths:
+        if len(path.curves) > 0:
+            box = path.bounds()
+            left, top = min(left, box[0]), min(top, box[1])
+            right, bottom = max(right, box[2]), max(bottom, box[3])
+    if left > right:
+        return ((0, 0, 0, 0), (0, 0, 0, 0))
+    more = 0.0
+    match shape.line:
+        case ShapeLine() as line:
+            if not line.width > 0.0:
+                raise ValueError(f"a line is wider than 0, not {line.width}")
+            more = _pen_reach(line)
+        case None:
+            pass
+    region = (
+        floor(_cut(left - more, room[0], room[2])), floor(_cut(top - more, room[1], room[3])),
+        ceil(_cut(right + more, room[0], room[2])), ceil(_cut(bottom + more, room[1], room[3])),
+    )
+    return ((floor(left), floor(top), ceil(right), ceil(bottom)), region)
+
+
+def _colors(shape: Shape, box: Box, region: Box) -> Raises[Array[f32, 3], ValueError]:
+    """Red, green, blue as sRGB numbers and alpha of what fills `shape`, whose paths lie in `box`,
+    in each pixel of `region`."""
+    match shape.ramp:
+        case Ramp() as ramp:
+            check_ramp(ramp)
+            return ramp_colors(ramp, box, region, False)
+        case None:
+            pass
+    match shape.pattern:
+        case Pattern() as pattern:
+            check_pattern(pattern)
+            start = (0, 0)
+            if len(shape.paths) > 0:
+                left, top = corner_of(shape.paths)
+                start = (int(left), int(top))
+            return pattern_colors(pattern, start, region, False)
+        case None:
+            pass
+    return _plain(shape.color, _size_of(region))
+
+
+def corner_of(paths: list[Path]) -> tuple[f64, f64]:
+    """The whole column and row where a pattern inside of `paths` starts, in the picture or not."""
+    left, top = inf, inf
+    for path in paths:
+        try:
+            if len(path.curves) > 0:
+                box = path.bounds()
+                left, top = min(left, box[0]), min(top, box[1])
+        except ValueError:
+            pass  # `drawn` refuses such a path
+    return (f64(floor(left)), f64(floor(top))) if left < inf else (0.0, 0.0)
+
+
+def _plain(color: str, size: tuple[int, int]) -> Raises[Array[f32, 3], ValueError]:
+    """One `color` in each pixel of a part of `size`, a width and a height."""
+    ink = Image.new("RGBA", (1, 1), color).to_array(u8)
+    made: Array[f32, 3] = Array.zeros((size[1], size[0], 4), f32)
+    for channel in range(4):
+        made[:, :, channel] = f32(f64(ink[0, 0, channel]) / 255.0)
+    return made
+
+
+def _draw_line(
+    ink: InOut[Array[f32, 3]], cover: Array[f32, 2], paths: list[Path], line: ShapeLine,
+    region: Box
+) -> Raises[None, ValueError]:
+    """Draws `line` along each of the `paths`, which show the shares `cover` of each pixel of
+    `region`, over `ink`, the colours there."""
+    high, wide = cover.shape
+    width = line.width if line.side == StrokeSide.CENTER else 2.0 * line.width
+    pen: Array[f32, 2] = Array.zeros((high, wide), f32)
+    for path in paths:
+        near = _part_of(path, _pen_reach(line), region)
+        if near[0] < near[2] and near[1] < near[3]:
+            _join(pen, _near(path, near).stroke(_size_of(near), width).to_array(), near, region)
+    color = Image.new("RGBA", (1, 1), line.color).to_array(u8)
+    full = f64(255.0)
+    red, green, blue = f64(color[0, 0, 0]) / full, f64(color[0, 0, 1]) / full, (
+        f64(color[0, 0, 2]) / full
+    )
+    solid = f64(color[0, 0, 3]) / full
+    for row in prange(high):
+        for column in range(wide):
+            share = f64(pen[row, column])
+            if line.side == StrokeSide.INSIDE:
+                share = min(share, f64(cover[row, column]))
+            elif line.side == StrokeSide.OUTSIDE:
+                share = min(share, 1.0 - f64(cover[row, column]))
+            share *= solid
+            if share > 0.0:
+                below = f64(ink[row, column, 3])
+                if line.side == StrokeSide.INSIDE and share > below:
+                    below = 0.0  # along the edge both cover the same part of a pixel
+                left = below * (1.0 - share)
+                alpha = share + left
+                ink[row, column, 0] = f32((red * share + f64(ink[row, column, 0]) * left) / alpha)
+                ink[row, column, 1] = f32((green * share + f64(ink[row, column, 1]) * left) / alpha)
+                ink[row, column, 2] = f32((blue * share + f64(ink[row, column, 2]) * left) / alpha)
+                ink[row, column, 3] = f32(alpha)
+
+
+def _pen_reach(line: ShapeLine) -> f64:
+    """How far the point of a sharp corner of `line` can lie from the path."""
+    return 11.0 * line.width * (1.0 if line.side == StrokeSide.CENTER else 2.0)
+
+
+def _part_of(path: Path, more: f64, region: Box) -> Raises[Box, ValueError]:
+    """The part of `region` that lies less than `more` pixels from `path`."""
+    if len(path.curves) == 0:
+        return (0, 0, 0, 0)
+    left, top, right, bottom = path.bounds()
+    return (
+        floor(_cut(left - more, region[0], region[2])),
+        floor(_cut(top - more, region[1], region[3])),
+        ceil(_cut(right + more, region[0], region[2])),
+        ceil(_cut(bottom + more, region[1], region[3])),
+    )
+
+
+def _cut(place: f64, first: int, last: int) -> f64:
+    """`place` cut to `first` to `last`."""
+    return max(f64(first), min(place, f64(last)))
+
+
+def _size_of(box: Box) -> tuple[int, int]:
+    """How wide and high `box` is."""
+    return (box[2] - box[0], box[3] - box[1])
+
+
+def _near(path: Path, box: Box) -> Raises[Path, ValueError]:
+    """`path` with its places counted from the corner of `box`."""
+    return path.transform((1.0, 0.0, -f64(box[0]), 0.0, 1.0, -f64(box[1])))
+
+
+def _join(shares: InOut[Array[f32, 2]], part: Array[f32, 2], box: Box, region: Box) -> None:
+    """Joins `part`, which lies in `box`, to `shares`, those of `region`."""
+    left, top = box[0] - region[0], box[1] - region[1]
+    wide = box[2] - box[0]
+    for row in prange(top, top + box[3] - box[1]):
+        for column in range(left, left + wide):
+            shares[row, column] = max(shares[row, column], part[row - top, column - left])
+
+
+def _seen(shares: Array[f32, 2]) -> Box:
+    """The smallest box that holds all of `shares` above 0, or four zeros."""
+    high, wide = shares.shape
+    left, top, right, bottom = wide, high, 0, 0
+    for row in range(high):
+        for column in range(wide):
+            if shares[row, column] > 0.0:
+                left, right = min(left, column), max(right, column + 1)
+                top, bottom = min(top, row), row + 1
+    return (left, top, right, bottom) if left < right else (0, 0, 0, 0)

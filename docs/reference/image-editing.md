@@ -38,6 +38,7 @@ takes some back. A program that changes pictures one way, without going back, ne
 | [`add_adjustment(adjustment, name)`, `change_adjustment(adjustment, *, same_step=False)`](#adjustment-layers) | A layer that changes the colours of those below it, and other settings for it |
 | [`change_effects(effects)`](#layer-effects) | The shadow, stroke, glow or colours that follow the shape of a layer or a group |
 | [`add_text(text)`, `text()`, `change_text(text)`, `written(text)`](#texts) | Write on a layer of its own, and change the words, size, colour or font later |
+| [`add_shape(shape, name="Shape")`, `shape()`, `change_shape(shape)`, `written(shape)`](#shapes) | A path filled with a colour, a ramp or a pattern on a layer of its own, or all of the picture, whose colour and edge can be changed later |
 | [`copied()`, `cut()`, `paste(cutout, name)`](#cut-copy-and-paste) | Take what is selected of a layer, as a `Cutout`, and put it on a layer of its own, here or in another editor |
 | [`add_mask(shows=None)`, `edit_mask(on)`, `remove_mask(apply)`, `mask()`](#masks) | Hide a part of a layer without losing it, and paint what is hidden |
 | [`move_layer(by)`](#moving-a-layer) | Pull what is on the chosen layer right and down |
@@ -1208,6 +1209,60 @@ GIMP keeps a text on a layer that is no larger than its letters. A shadow makes 
 filters that change each pixel by itself, such as Levels or Sepia, need none. Under any other
 filter, such as a blur, the letters would look cut off there, so an `.xcf` file keeps the filter and
 the picture of the letters, and not the words.
+
+## Shapes
+
+`add_shape` puts a `Shape` on a layer of its own: a colour, a `Ramp` or a `Pattern` inside of one or
+more [paths](image-paths.md), or all over the picture without a path, and a line along the edge. The
+layer remembers it: `shape()` gives a copy, or `None` on any other layer, and `change_shape` draws
+another in its place. The layer is new and its place, look and effects stay.
+
+```python
+from images import Image
+from images.editing import Editor, Shape, ShapeLine
+from images.paths import Path
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    editor = Editor.from_image(Image.new("RGB", (640, 480), "white"))
+    card = Path.rectangle((60.0, 60.0, 360.0, 260.0))
+    editor.add_shape(Shape("teal", [card], line=ShapeLine(6.0, "navy")), "Card")
+    editor.resize((1280, 960))
+    shape = editor.shape()
+    if shape is not None:
+        print(shape.paths[0].bounds(), shape.color)
+        shape.color = "coral"
+        shape.paths = [Path.ellipse(shape.paths[0].bounds())]
+        print(editor.change_shape(shape))
+    print(editor.steps())
+    editor.save("card.png")
+```
+
+```text
+(120.0, 120.0, 720.0, 520.0) teal
+(120, 120, 720, 520)
+['Shape', 'Resize', 'Shape']
+```
+
+| Field of `Shape` | What it says |
+| --- | --- |
+| `color="#ffffff"` | What fills it, unless `ramp` or `pattern` does |
+| `paths=[]` | The edge, in pixels of the picture. What any of the paths encloses shows; within one path every second curve inward is a hole. An empty list is all of the picture, however large it becomes |
+| `ramp=None` | A [`Ramp`](image-layers.md#layer-effects) of colours, from edge to edge of the paths |
+| `pattern=None` | A [`Pattern`](image-layers.md#layer-effects), a small picture side by side, whose `offset` counts from the corner of the paths |
+| `is_filled=True` | `False` for the line alone |
+| `line=None` | `ShapeLine(width, color="#000000", side=StrokeSide.INSIDE)`, with sharp corners, over what fills it. `StrokeSide` of `images.layers` also has `CENTER` and `OUTSIDE` |
+
+The [shapes and fill layers of a Photoshop file](image-layers.md#photoshop-files) open as such, so a
+logo in a poster gets another colour in one line. Whatever changes the pixels of the layer, such as
+a brush, makes it a picture like any other, and `undo` gives the shape back. A crop, a move and a
+scaling that is alike in both ways draw it anew, with a sharp edge; one that is not, a turn and a
+slant make pixels of it, and so does moving a layer without a path.
+With [filters](#filters-that-stay) `change_shape` needs a picture too, as [a text](#a-text-with-filters)
+does: what the `filters()` make of `written(shape)`.
+
+A `.psd` or an `.xcf` file gets the pixels of a shape, and opens again without the shape. GIMP 3.2
+calls such layers vector layers.
 
 ## The whole picture
 

@@ -1,0 +1,88 @@
+"""Shapes in the photo editor: layers that show a colour or a pattern inside of a path, and keep the
+path. Fill lays another colour in one, and the tool Path makes one, takes its path out to change it,
+and puts it back. Filters that stay on the layer work on the new shape again.
+"""
+
+import gui
+from images import Image
+from images.editing import Editor, Shape
+from images.layers import Pattern
+from images.paths import Path
+from staying import used
+
+Box = tuple[int, int, int, int]  # left, top, right and bottom, the last two left out
+
+
+def is_on_shape(editor: Editor, place: tuple[int, int]) -> Raises[bool, ValueError]:
+    """Whether the chosen layer is a shape that shows at `place`, a column and a row, and nothing
+    is selected."""
+    if editor.shape() is None or editor.selection() is not None:
+        return False
+    return editor.layers[editor.chosen].image.to_array(u8)[place[1], place[0], 3] > u8(0)
+
+
+def fill_shape(
+    editor: InOut[Editor], color: str, tile: Image | None
+) -> Raises[Box, RuntimeError | ValueError]:
+    """Fills the shape that is chosen with `tile`, side by side, or with `color` where that is
+    `None`, and gives the part of the picture that changed."""
+    shape = editor.shape()
+    if shape is None:
+        return (0, 0, 0, 0)
+    shape.is_filled = True
+    shape.color = color.copy()
+    shape.ramp = None
+    shape.pattern = None
+    if tile is not None:
+        shape.pattern = Pattern(tile)
+    return _changed(editor, shape)
+
+
+def add_shape(
+    editor: InOut[Editor], path: Path, color: str
+) -> Raises[Box, RuntimeError | ValueError]:
+    """Fills `path` with `color` on a layer of its own, and gives what of the picture that changed:
+    all of it, since the list of layers did."""
+    editor.settle()
+    editor.add_shape(Shape(color.copy(), [path.copy()]))
+    return (0, 0, editor.size[0], editor.size[1])
+
+
+def panel(ui: InOut[gui.Ui]) -> tuple[bool, bool]:
+    """Two buttons for the path of the shape that is chosen: whether to take it out, to change it,
+    and whether to put the path that shows in its place."""
+    takes = ui.button("Path of shape")
+    ui.beside()
+    return (takes, ui.button("Put in shape"))
+
+
+def path_of(editor: Editor) -> Path | None:
+    """The path of the shape that is chosen, or `None` when there is not one alone."""
+    shape = editor.shape()
+    if shape is None or len(shape.paths) != 1:
+        return None
+    return shape.paths[0].copy()
+
+
+def put_path(
+    editor: InOut[Editor], path: Path
+) -> Raises[Box, RuntimeError | ValueError]:
+    """Lets the shape that is chosen fill `path`, and gives the part of the picture that changed."""
+    shape = editor.shape()
+    if shape is None:
+        return (0, 0, 0, 0)
+    shape.paths = [path.copy()]
+    return _changed(editor, shape)
+
+
+def _changed(
+    editor: InOut[Editor], shape: Shape
+) -> Raises[Box, RuntimeError | ValueError]:
+    """Draws the chosen layer from `shape`, with its filters, and gives the part that this
+    changed."""
+    editor.settle()
+    filters = editor.filters()
+    if len(filters) == 0:
+        return editor.change_shape(shape)
+    made = used(editor.written(shape), filters, 0, len(filters), 1.0)
+    return editor.change_shape(shape, made)
