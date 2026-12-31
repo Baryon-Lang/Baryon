@@ -5,7 +5,7 @@ import random
 from images import Image
 from images.brushes import Brush
 from images.editing import Editor
-from images.layers import Adjustment, Effect, Pattern, Ramp, StrokeSide
+from images.layers import Adjustment, BevelStyle, Contour, Effect, Pattern, Ramp, StrokeSide
 
 
 def is_whole(editor: Editor) -> Raises[bool, ValueError]:
@@ -56,6 +56,7 @@ def main() -> Raises[None, ValueError]:
     rng = random.Random(4)
     dots = Image.new("RGB", (7, 5), "white")
     dots.putpixel((2, 1), (200, 40, 40))
+    fall = Contour.through([(0.0, 1.0), (1.0, 0.0)])  # shows most where there was nothing
     tried = [
         [Effect.drop_shadow(distance=9.0, size=8.0), Effect.stroke("white", 3.0)],
         [Effect.drop_shadow(angle=-30.0, distance=20.0, size=5.0, spread=0.5)],
@@ -66,6 +67,13 @@ def main() -> Raises[None, ValueError]:
         [Effect.gradient_overlay(Ramp.through([(0.0, "red"), (1.0, "blue")]))],
         [Effect.pattern_overlay(Pattern(dots.copy()))],
         [Effect.pattern_overlay(Pattern(dots.copy(), follows_layer=False))],
+        [Effect.drop_shadow(distance=5.0, size=7.0, contour=fall.copy())],
+        [Effect.outer_glow(size=9.0, contour=fall.copy())],
+        [
+            Effect.inner_shadow(distance=4.0, size=6.0, contour=fall.copy()), Effect.inner_glow(),
+            Effect.satin(distance=6.0, size=5.0, contour=fall.copy()),
+            Effect.bevel(BevelStyle.PILLOW, size=6.0, soften=3.0, contour=fall.copy()),
+        ],
     ]
     for effects in tried:
         editor = Editor.from_image(Image.new("RGB", (240, 160), "#304050"))
