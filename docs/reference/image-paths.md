@@ -18,6 +18,7 @@ change its names and forms. [Roadmap](../../ROADMAP.md) 4.8.14 lists what follow
 | [`VectorLayer(path, fill="black", stroke=None, width=1.0, ...)`](#vector-layers) | A path with colours and a pen, drawn when it is needed |
 | [`Path.from_svg(text)`, `to_svg()`](#svg-path-text) | The path as text, as SVG files hold it |
 | [`length()`, `bounds()`](#nodes) | How long it is, and the box around it |
+| [`places(along)`](#nodes) | Where it is so many pixels from its start, and which way it goes there |
 
 Places are `(x, y)` in pixels from the top left corner, so the middle of the first pixel is at
 `(0.5, 0.5)`.
@@ -163,6 +164,11 @@ def main() -> Raises[None, ValueError]:
 
 `insert_node` leaves the shape as it was, so a node can be added wherever a curve needs a change.
 
+`places` takes a list of distances from the start, for marks, arrows or letters along the path, and
+gives `(x, y, right, down)` for each: the place, and how far the path goes in its next pixel. An
+open path goes on straight past its ends, and a closed one round again. A [text on a
+path](image-editing.md#a-text-on-a-path) is placed this way.
+
 ## From a selection
 
 `Path.from_selection` follows the line where a selection crosses a half, and puts curves of few
@@ -302,6 +308,7 @@ A brush can follow a path too: see [Image brushes](image-brushes.md).
 | `line_to`, `curve_to` or `close` before `move_to` | `ValueError` |
 | `insert_node` where no line follows the node, or a `share` outside 0 to 1 | `ValueError` |
 | `bounds` of a path without nodes | `ValueError` |
+| `places` of a path that is not one curve with a length, or numbers that are not finite | `ValueError` |
 | A colour that cannot be read, or an `opacity` outside 0 to 1 | `ValueError` |
 | A picture smaller than 1 by 1 | `ValueError` |
 | A `width` that is not from 0 to 1e9, a dash or `dash_offset` that is not finite, a dash below 0, dashes that are all 0, or a `miter_limit` below 1 | `ValueError`, which names the setting |

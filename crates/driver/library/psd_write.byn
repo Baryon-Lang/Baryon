@@ -22,6 +22,7 @@ from psd_adjustments import has_colors, put_adjustment
 from psd_effects_out import put_effects
 from psd_extras import ONE, is_overlay
 from psd_knockouts_out import grounded, put_knockout
+from psd_locks import put_locks
 from psd_out import (
     Out,
     begin,
@@ -416,6 +417,7 @@ def _put_layer(
         put(out, 4, 4)
         put(out, int(look.fill * 255.0 + 0.5) << 24, 4)
     put_knockout(out, look)
+    put_locks(out, look, layer)
     if look.alpha_fills:
         put_letters(out, "8BIMtsly")
         put(out, 4, 4)

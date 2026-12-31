@@ -379,14 +379,14 @@ ring 2456.8 6: 477.86 236.22 571.86 422.37
 ring -100.0 6: 486.90 181.11 570.08 367.85
 too long 47: 29.98 29.97 571.16 570.69 23: -14.76 160.00 549.70 329.34
 nothing nothing
-the path for text has no length
+the path has no length
 text goes along a path of one curve, not 2
 text goes along a path of one curve, not 0
 text along a path must be one line
 start must be finite
 start must be finite
 cannot draw the script of the character U+05E9 yet
-the path for text must be finite
+the path must be finite
 ";
 
 /// The programs of PostScript outlines draw what they say, in a whole font and a divided one, and a

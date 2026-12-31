@@ -2,6 +2,8 @@
 between them and find the one under the mouse; and the bold and italic ones of a family of fonts.
 """
 
+from math import hypot
+
 from images.editing import Text, TextLine
 
 # The letter that a field of one line shows for the end of a line of the text.
@@ -16,6 +18,8 @@ class Lettering(Struct):
 
     lines: list[TextLine]
     box: tuple[f64, f64, f64, f64] | None  # its sides, for a text in one: left, top, right, bottom
+    cursors: list[tuple[f64, f64, f64, f64]]  # where a cursor before each letter stands
+    is_curved: bool  # whether it stands on a path
 
     def of(text: Text) -> Raises[Lettering, OSError | ValueError]:
         """The lines of `text` where `Editor.add_text` puts them.
@@ -25,10 +29,11 @@ class Lettering(Struct):
         As for `Editor.add_text`."""
         lines = text.lines()
         if text.box[0] <= 0:
-            return Lettering(lines, None)
+            return Lettering(lines, None, text.cursors(), text.path is not None)
         left, top = float(text.at[0]), float(text.at[1])
         low = top + float(text.box[1]) if text.box[1] > 0 else lines[-1].bottom
-        return Lettering(lines, (left, top, left + float(text.box[0]), low))
+        box = (left, top, left + float(text.box[0]), low)
+        return Lettering(lines, box, text.cursors(), False)
 
     def _line_of(self, place: int) -> int:
         """Which line has the letter `place`, counted from 0 in the whole text."""
@@ -40,10 +45,7 @@ class Lettering(Struct):
     def cursor(self, place: int) -> tuple[f64, f64, f64, f64]:
         """The line that stands before the letter `place`, as `gui.View.lines` takes it. At a space
         where a line breaks it is at the line's end."""
-        row = self._line_of(place)
-        last = len(self.lines[row].places) - 1
-        x = self.lines[row].places[min(max(place - self.lines[row].start, 0), last)]
-        return x, self.lines[row].top, x, self.lines[row].bottom
+        return self.cursors[min(max(place, 0), len(self.cursors) - 1)]
 
     def covers(self, at: tuple[f64, f64]) -> bool:
         """Whether `at`, a column and a row of the picture, is in the box, or without one in a line
@@ -51,6 +53,9 @@ class Lettering(Struct):
         box = self.box
         if box is not None:
             return box[0] <= at[0] <= box[2] and box[1] <= at[1] <= box[3]
+        if self.is_curved:
+            near = self.cursors[self.nearest(at)]
+            return _away(near, at) <= 0.4 * hypot(near[2] - near[0], near[3] - near[1])
         for line in self.lines:
             beside = 0.25 * (line.bottom - line.top)
             if line.top <= at[1] < line.bottom:
@@ -60,6 +65,12 @@ class Lettering(Struct):
 
     def nearest(self, at: tuple[f64, f64]) -> int:
         """The place in the text that is nearest to `at`, a column and a row of the picture."""
+        if self.is_curved:
+            best = 0
+            for k in range(1, len(self.cursors)):
+                if _away(self.cursors[k], at) < _away(self.cursors[best], at):
+                    best = k
+            return best
         row = 0
         while row + 1 < len(self.lines) and self.lines[row + 1].top <= at[1]:
             row += 1
@@ -73,7 +84,9 @@ class Lettering(Struct):
             return 0
         if row >= len(self.lines):
             return self.lines[-1].start + len(self.lines[-1].places) - 1
-        return self._nearest_in(row, self.cursor(place)[0])
+        line = self._line_of(place)
+        along = min(max(place - self.lines[line].start, 0), len(self.lines[line].places) - 1)
+        return self._nearest_in(row, self.lines[line].places[along])
 
     def _nearest_in(self, row: int, column: f64) -> int:
         """The place in line `row` that is nearest to `column`."""
@@ -83,6 +96,34 @@ class Lettering(Struct):
             if away < abs(self.lines[row].places[best] - column):
                 best = along
         return self.lines[row].start + best
+
+
+def _away(line: tuple[f64, f64, f64, f64], at: tuple[f64, f64]) -> f64:
+    """How far `at` is from the nearest place of `line`."""
+    right, down = line[2] - line[0], line[3] - line[1]
+    share = (at[0] - line[0]) * right + (at[1] - line[1]) * down
+    share = min(max(share / max(right * right + down * down, 1e-9), 0.0), 1.0)
+    return hypot(line[0] + share * right - at[0], line[1] + share * down - at[1])
+
+
+def look_at(text: Text, picked: tuple[int, int]) -> tuple[f64, str]:
+    """The size and the font of the first of the `picked` letters of `text`, or, when none are, what
+    the text says of all of them."""
+    size, font = text.size, text.font.copy()
+    if picked[0] < picked[1]:
+        for part in text.parts:
+            if part.start <= picked[0] < part.end:
+                match part.size:
+                    case None:
+                        pass
+                    case own:
+                        size = own
+                match part.font:
+                    case None:
+                        pass
+                    case named:
+                        font = named.copy()
+    return size, font
 
 
 def is_bold(font: str) -> bool:

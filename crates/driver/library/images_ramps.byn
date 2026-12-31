@@ -1,5 +1,5 @@
 """Internal file of the image library (roadmap 4.8.23.5): the colours of a `Ramp` of
-`images_effects` over the box of a layer. A program cannot import this file.
+`images_effects` over the box of a layer, or along a glow. A program cannot import this file.
 
 Where a ramp starts and ends, to the pixel, how a smooth one slows down near its stops and what
 "perceptual" and "linear" mix was read off pictures that Photoshop saved:
@@ -24,9 +24,7 @@ def ramp_colors(ramp: Ramp, box: Box, region: Box, as_light: bool) -> Array[f32,
     if across == 0.0 and down == 0.0:
         across = 1.0  # a layer of a pixel or two
     length = across * across + down * down
-    places = [stop[0] for stop in ramp.colors]
-    marks = [stop[0] for stop in ramp.alphas]
-    mixed = [_to_mix(stop[1], ramp.mix) for stop in ramp.colors]
+    tidied = _tidied(ramp)
     made: Array[f32, 3] = Array.zeros((max(bottom - top, 0), max(right - left, 0), 4), f32)
     for row in prange(bottom - top):
         for column in range(right - left):
@@ -34,25 +32,70 @@ def ramp_colors(ramp: Ramp, box: Box, region: Box, as_light: bool) -> Array[f32,
             y = f64(top + row) - start[1]
             ahead = (x * across + y * down) / length
             aside = (y * across - x * down) / length
-            share = max(0.0, min(1.0, _along(ramp.shape, ahead, aside)))
-            share = 1.0 - share if ramp.is_reversed else share
-            i, part = _between(places, share, ramp.smoothness)
-            j = min(i + 1, len(places) - 1)
-            color = _from_mix((
-                mixed[i][0] + part * (mixed[j][0] - mixed[i][0]),
-                mixed[i][1] + part * (mixed[j][1] - mixed[i][1]),
-                mixed[i][2] + part * (mixed[j][2] - mixed[i][2]),
-            ), ramp.mix)
-            if as_light:
-                color = (linear(color[0]), linear(color[1]), linear(color[2]))
-            i, part = _between(marks, share, ramp.smoothness)
-            j = min(i + 1, len(marks) - 1)
-            alpha = ramp.alphas[i][1] + part * (ramp.alphas[j][1] - ramp.alphas[i][1])
+            color, alpha = _shown(tidied, _along(ramp.shape, ahead, aside), as_light)
             made[row, column, 0] = f32(color[0])
             made[row, column, 1] = f32(color[1])
             made[row, column, 2] = f32(color[2])
             made[row, column, 3] = f32(alpha)
     return made
+
+
+def glow_colors(ramp: Ramp, cover: Array[f32, 2], as_light: bool) -> Array[f32, 3]:
+    """Red, green, blue and alpha of a glow that is as strong as `cover`, 0 to 1, and starts with
+    the first colour of `ramp` where it is strongest. It ends where there is no strength left, even
+    if the last colour is solid."""
+    rows, columns = cover.shape
+    tidied = _tidied(ramp)
+    made: Array[f32, 3] = Array.zeros((rows, columns, 4), f32)
+    for row in prange(rows):
+        for column in range(columns):
+            strength = f64(cover[row, column])
+            if strength > 0.0:
+                color, alpha = _shown(tidied, 1.0 - strength, as_light)
+                made[row, column, 0] = f32(color[0])
+                made[row, column, 1] = f32(color[1])
+                made[row, column, 2] = f32(color[2])
+                made[row, column, 3] = f32(alpha)
+    return made
+
+
+class Tidied(Struct):
+    """A ramp as `_shown` reads it: its places apart from its colours, which are ready to mix."""
+
+    places: list[f64]
+    mixed: list[Rgb]  # in the numbers of `mix`
+    marks: list[f64]  # the places of the `alphas`
+    alphas: list[f64]
+    smoothness: f64
+    mix: RampMix
+    is_reversed: bool
+
+
+def _tidied(ramp: Ramp) -> Tidied:
+    """`ramp` made ready for `_shown`."""
+    return Tidied(
+        [stop[0] for stop in ramp.colors], [_to_mix(stop[1], ramp.mix) for stop in ramp.colors],
+        [stop[0] for stop in ramp.alphas], [stop[1] for stop in ramp.alphas], ramp.smoothness,
+        ramp.mix, ramp.is_reversed,
+    )
+
+
+def _shown(ramp: Tidied, place: f64, as_light: bool) -> tuple[Rgb, f64]:
+    """The colour and the alpha of `ramp` at a `place`, which is cut to 0 to 1."""
+    share = max(0.0, min(1.0, place))
+    share = 1.0 - share if ramp.is_reversed else share
+    i, part = _between(ramp.places, share, ramp.smoothness)
+    j = min(i + 1, len(ramp.places) - 1)
+    color = _from_mix((
+        ramp.mixed[i][0] + part * (ramp.mixed[j][0] - ramp.mixed[i][0]),
+        ramp.mixed[i][1] + part * (ramp.mixed[j][1] - ramp.mixed[i][1]),
+        ramp.mixed[i][2] + part * (ramp.mixed[j][2] - ramp.mixed[i][2]),
+    ), ramp.mix)
+    if as_light:
+        color = (linear(color[0]), linear(color[1]), linear(color[2]))
+    i, part = _between(ramp.marks, share, ramp.smoothness)
+    j = min(i + 1, len(ramp.marks) - 1)
+    return (color, ramp.alphas[i] + part * (ramp.alphas[j] - ramp.alphas[i]))
 
 
 def _ends(ramp: Ramp, box: Box) -> tuple[tuple[f64, f64], tuple[f64, f64]]:

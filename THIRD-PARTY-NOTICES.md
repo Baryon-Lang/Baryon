@@ -3688,7 +3688,8 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 The tests carry files that Photoshop saved, from the tests of
 [psd-tools](https://github.com/psd-tools/psd-tools): thirty-eight unchanged, three
-without the pixels of their layer, and one put together from parts of others.
+without the pixels of their layer, two with some of their layers and without
+what makes letters a text, and one put together from parts of others.
 None of its code is used. It is under the MIT License:
 
 ```text
@@ -3715,6 +3716,8 @@ THE SOFTWARE.
 
 | File | Holds |
 | --- | --- |
+| [`crates/driver/tests/fixtures/photoshop/inner-effects.psd`](crates/driver/tests/fixtures/photoshop/inner-effects.psd) | Letters with seven layer effects, a part of `layer_effects.psd` |
+| [`crates/driver/tests/fixtures/photoshop/contours.psd`](crates/driver/tests/fixtures/photoshop/contours.psd) | A figure and letters with layer effects and contours, a part of `layer_params.psd` |
 | [`crates/driver/tests/fixtures/photoshop/vivid-light.psd`](crates/driver/tests/fixtures/photoshop/vivid-light.psd) | Three circles in the mode Vivid Light |
 | [`crates/driver/tests/fixtures/photoshop/hard-mix.psd`](crates/driver/tests/fixtures/photoshop/hard-mix.psd) | Three circles in the mode Hard Mix |
 | [`crates/driver/tests/fixtures/photoshop/clipping-mask4.psd`](crates/driver/tests/fixtures/photoshop/clipping-mask4.psd) | A square clipped to a group that passes through |
