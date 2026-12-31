@@ -77,6 +77,22 @@ each may carry new features as well as fixes.
   the time, and are the same (roadmap 4.8.243).
 
 ### Added
+- **What eighteen everyday jobs of an astronomer missed**: `radial_velocity_correction` at many times
+  without `kind=`, `fill_between(where=...)`, `errorbar(linewidth=..., elinewidth=...)`, the sum of
+  two FITS headers and `angle.mas`. A frame indexed by an array of row numbers is now told of
+  `take`, and a function or `None` chosen by a condition no longer gets a note that is refused in
+  turn (roadmap 4.2.19.43).
+- **Tables with a spectrum in each row**: `hdu.columns["FLUX"].array` of `fits.open` gives the numbers
+  of a column whose cells are arrays, as in Hubble's `x1d` files
+  ([reference](docs/reference/fits-tables.md#a-spectrum-in-each-row), roadmap 4.2.5.21).
+- **Tables for a paper**: `Table.write(stars, "stars.tex", format="ascii.latex")` of
+  `astrobaryon.table` writes a frame as a LaTeX table with its units, and `"ascii.aastex"` as the
+  `deluxetable` of the AAS journals
+  ([reference](docs/reference/astrobaryon-table.md#tables-for-a-paper), roadmap 4.2.6.32).
+- **Tables whose columns spaces or tabs separate**: `Table.read("stars.txt", format="ascii")` and
+  `Table.write` of `astrobaryon.table` take the plain text files that astronomers pass around, with
+  the names in the first line or in a line that starts with `#`, or without names
+  ([reference](docs/reference/astrobaryon-table.md#columns-split-by-spaces), roadmap 4.2.6.31).
 - **Locks and colour tags of layers**: `layer.locks` and `layer.tag` of `images.layers` say which
   layers a person locked and how they marked them. `.psd` and `.xcf` files both keep them, also from
   one to the other; until now a Photoshop file lost them
@@ -682,6 +698,9 @@ each may carry new features as well as fixes.
   and inner parts of AstroPy, and [the list](docs/reference/astropy-coverage.md) says for each what
   to use instead (roadmap 4.2.11.2).
 ### Fixed
+- The report of endless recursion names the function and lists the calls on a machine that is busy
+  with other programs too, where only the message came, after ten seconds
+  ([#3846](https://github.com/Baryon-Lang/Baryon/issues/3846), found by Claude, roadmap 1.9.2273).
 - **The `baryon` command says what was wrong**: `baryon build hello hello` and an output in a folder
   that does not exist name the mistake, where they said that there is a bug in `baryon`
   ([#3873](https://github.com/Baryon-Lang/Baryon/issues/3873)). A build no longer writes over a source
@@ -717,6 +736,12 @@ each may carry new features as well as fixes.
 - **`Selection.foreground` in small pictures with few marks** could give shares up to 0.31 off, as
   in 1.0.0 ([#3728](https://github.com/Baryon-Lang/Baryon/issues/3728), roadmap 4.8.13.7). It
   searches for longer now, and each step takes less time, so photographs take no longer.
+- `for name in f.attrs.keys():` builds, over the attributes of an HDF5 file, group or dataset, and
+  so do a comprehension and `sorted` over them; the checker said that the object has no `attrs`
+  ([#3750](https://github.com/Baryon-Lang/Baryon/issues/3750), roadmap 1.9.2272).
+- **Animated GIF files with clear pixels** written by `Image.save_all` showed a solid frame through
+  the clear part of the one after it, in 1.0.0 too. Files that 1.0.0 wrote stay wrong: save them
+  again ([#3752](https://github.com/Baryon-Lang/Baryon/issues/3752), roadmap 4.8.10.41).
 - `median_blur` of a picture with an alpha channel ended the program at a radius from 817 to 1000
   ([#3705](https://github.com/Baryon-Lang/Baryon/issues/3705), found by Claude).
 - `LinearLSQFitter(calc_uncertainties=True)` stopped the program for a model whose parameters are
@@ -1027,7 +1052,10 @@ each may carry new features as well as fixes.
   without a sort: `astrobaryon.stats.histogram(x, "scott")` of a million values takes 6 ms on one
   core where it took 55, and 3 on four. `HistEqStretch` of an image takes a fifth less time on one
   core and a third less on four
-  ([Cost](docs/reference/astrobaryon-blocks.md#cost), roadmap 4.2.9.11).
+  ([Cost](docs/reference/astrobaryon-blocks.md#cost), roadmap 4.2.9.11). Several percentiles asked
+  for together, `percentile(x, [16.0, 50.0, 84.0])`, take half the time for 100,000 values on one
+  core and a third for a million; from four on they sort the values once where that is faster, so
+  100 percentiles of 100,000 values take 1.1 ms in place of 39.
 - `deblend_sources` takes four fifths of the time on one core and three fifths on four, with the same
   labels ([benchmark](bench/photutils/README.md), roadmap 4.7.85).
 - **Photometry in exact rectangles, rectangular rings and polygons takes about half to two thirds of

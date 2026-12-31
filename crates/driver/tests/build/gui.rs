@@ -31,6 +31,24 @@ pub(super) fn wait_for<const N: usize>(
     Ok(colors)
 }
 
+/// The colours of the pixels at `places` once something is drawn at each. The picture of a program
+/// comes on the screen a moment after the controls and is black until then, so a test that keeps
+/// what it sees first waits for it.
+pub(super) fn first_colors<const N: usize>(
+    screen: &Screen,
+    places: [(usize, usize); N],
+) -> io::Result<[[u8; 3]; N]> {
+    let mut colors = screen.colors(places)?;
+    for _ in 0..500 {
+        if !colors.contains(&[0; 3]) {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+        colors = screen.colors(places)?;
+    }
+    Ok(colors)
+}
+
 /// Shows every control and prints the program's own variables whenever they changed and no mouse
 /// button is down, until Escape.
 const CONTROLS: &str = r#"
