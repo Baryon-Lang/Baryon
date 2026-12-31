@@ -5,7 +5,8 @@
 use super::super::array_files::write_header;
 use super::super::files::RaisedError;
 use super::super::fits::pixel;
-use super::super::hdf5::{chunk_sizes, gather, inflater};
+use super::super::hdf5::{chunk_sizes, inflater};
+use super::super::npy::bytes;
 use super::super::string_lists::{OwnedList, write_list};
 use super::super::strings::text;
 use super::{finish_subscript, subscript};
@@ -193,8 +194,8 @@ pub unsafe extern "C" fn baryon_rt_netcdf_read(
     let name = unsafe { text(name, name_length) };
     // SAFETY: the caller guarantees `4 * item_count` readable words at `items`.
     let items = unsafe { subscript(items, item_count) };
-    // SAFETY: the caller guarantees a readable rank-1 array of bytes at `inflated`.
-    let inflated = unsafe { gather(inflated, 1) };
+    // SAFETY: the caller guarantees a readable rank-1 array of bytes at `inflated`, and waits.
+    let inflated = unsafe { bytes(inflated) };
     // SAFETY: the caller guarantees a readable rank-1 array of 64-bit integers at `sizes`.
     let sizes = unsafe { chunk_sizes(sizes) };
     let result = netcdf::read_header(path)
