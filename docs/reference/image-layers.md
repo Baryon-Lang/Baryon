@@ -932,7 +932,7 @@ In an `Editor`, `placed_file()` gives the file of the chosen layer, or `None`, a
 | --- | --- |
 | A file | A PNG, JPEG, PSD or PSB file. `PlacedFile.of(name, image)` makes a PNG file of an image |
 | A picture of the same size | It goes to the four corners where the old one was, turned or in perspective too |
-| A picture of another size | It keeps the scale, the turn and the middle, so it covers more or less of the picture |
+| A picture of another size | It keeps the scale, the turn and the middle, so it covers more or less of the picture. Only pixels count: Photoshop may also go by how many the file says are an inch |
 | The mask, the effects and the look of a layer | They stay. The mask goes on outside of the old picture as it is at its edge |
 | Colours | Turned from the profile of the file put in, or sRGB, into the `profile` given to `replace_placed`, or sRGB. An `Editor` takes its own |
 
