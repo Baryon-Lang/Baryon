@@ -5,15 +5,22 @@ use super::examples::prints;
 use super::{baryon_build, package, program_command, stderr};
 use std::io;
 
-/// The parts of a path, the joins and the questions, for paths of every shape.
+/// The parts of a path, the joins and the questions, for paths of every shape. One of them is
+/// `../a`, so the program runs in a folder inside the test's own: above that one is the folder for
+/// temporary files, where anyone may have an `a`.
 #[test]
-fn os_path_answers_as_python_does() {
-    prints(
-        "os-path",
-        include_str!("../fixtures/os_path/paths.byn"),
-        include_str!("../fixtures/os_path/paths.txt"),
-    )
-    .unwrap();
+fn os_path_answers_as_python_does() -> io::Result<()> {
+    let program = include_str!("../fixtures/os_path/paths.byn");
+    let directory = package("os-path", &[("main.byn", program)])?;
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let inside = directory.join("inside");
+    std::fs::create_dir(&inside)?;
+    let ran = program_command(&executable).current_dir(inside).output()?;
+    assert_eq!(stderr(&ran), "");
+    let expected = include_str!("../fixtures/os_path/paths.txt");
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), expected);
+    Ok(())
 }
 
 /// A `Path` is taken wherever a `str` is, the module and its functions come by each form of
