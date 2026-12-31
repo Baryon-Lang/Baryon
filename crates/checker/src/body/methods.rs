@@ -165,9 +165,6 @@ impl<'db> Body<'db> {
                 return self.no_method(function, base, &callee, arguments);
             }
             TypeKind::Parameter { .. } => return self.parameter_method(function, base, arguments),
-            TypeKind::Function { .. } | TypeKind::Callable { .. } => {
-                return self.no_method(function, base, &callee, arguments);
-            }
             _ => return self.untyped(arguments),
         };
         if callee == "__del__" {

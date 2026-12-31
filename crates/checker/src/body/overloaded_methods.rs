@@ -134,13 +134,8 @@ impl<'db> Body<'db> {
             .iter()
             .map(|&(index, _)| format!("`{}`", self.method_header(candidates[index].0)))
             .collect();
-        let message = format!("this call of `{callee}` fits more than one overload");
-        let hint = self
-            .unit_choice_note(&tied, &given, arguments)
-            .unwrap_or_else(|| format!("the overloads are {}", shown.join(", ")));
-        Err(self
-            .lowerer
-            .error(node, &message, "ambiguous call", Some(&hint)))
+        let hint = self.unit_choice_note(&tied, &given, arguments);
+        Err(self.ambiguous(node, callee, &shown, hint))
     }
 
     /// The rank at which each of `given`, the call's arguments in order, fits its parameter of

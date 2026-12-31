@@ -195,13 +195,23 @@ impl<'db> Body<'db> {
             .iter()
             .map(|&(overload, _)| format!("`{}`", self.header(file, overload)))
             .collect();
+        let hint = self.unit_choice_note(&parameters, &given, arguments);
+        Err(self.ambiguous(node, callee, &shown, hint))
+    }
+
+    /// Reports the call `node` of `callee`, which the overloads with the headers `shown` all take.
+    /// `hint` says what to write, where one is known.
+    pub(super) fn ambiguous(
+        &mut self,
+        node: NodeId,
+        callee: &str,
+        shown: &[String],
+        hint: Option<String>,
+    ) -> Type<'db> {
         let message = format!("this call of `{callee}` fits more than one overload");
-        let hint = self
-            .unit_choice_note(&parameters, &given, arguments)
-            .unwrap_or_else(|| format!("the overloads are {}", shown.join(", ")));
-        Err(self
-            .lowerer
-            .error(node, &message, "ambiguous call", Some(&hint)))
+        let hint = hint.unwrap_or_else(|| format!("the overloads are {}", shown.join(", ")));
+        self.lowerer
+            .error(node, &message, "ambiguous call", Some(&hint))
     }
 
     /// The nearest of the overloads `fitting`, defined in `file`, that is `@elementwise`; `None`

@@ -14,7 +14,7 @@
 use super::Body;
 use super::calls::Arguments;
 use super::overloads::Given;
-use syntax::{NodeId, SyntaxKind};
+use syntax::NodeId;
 use types::Parameter;
 
 impl<'db> Body<'db> {
@@ -67,10 +67,7 @@ impl<'db> Body<'db> {
         }
         let shown: Vec<String> = units.iter().map(|unit| format!("`{unit}`")).collect();
         let others = shown[..shown.len() - 1].join(", ");
-        let value = match self.tree.kind(node) {
-            SyntaxKind::BinaryOperation => format!("({})", self.quoted(node)),
-            _ => self.quoted(node),
-        };
+        let value = self.quoted_operand(node);
         Some(format!(
             "`{name}` takes {others} or `{last}`: convert it to one of them, \
              `{value}.to(u.{first})`"

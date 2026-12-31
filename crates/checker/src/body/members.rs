@@ -243,10 +243,10 @@ impl<'db> Body<'db> {
     }
 
     /// Whether a value of type `ty` has no fields or methods in version 0, so any name after a
-    /// dot but an enum member's `name` and `value` is an error: a `str` (other than `copy`, which the caller
-    /// handles), a real number, `bool`, an enum value, a tuple or `None`. A complex number's
-    /// `real`, `imag` and `conjugate()` are checked before this (the `complex` module). `Array`,
-    /// `Fixed`, `list`, structs and the standard library's types have their own.
+    /// dot but an enum member's `name` and `value` is an error: a `str` (other than `copy`, which
+    /// the caller handles), a real number, `bool`, an enum value, a tuple, a function or `None`. A
+    /// complex number's `real`, `imag` and `conjugate()` are checked before this (the `complex`
+    /// module). `Array`, `Fixed`, `list`, structs and the standard library's types have their own.
     pub(super) fn has_no_members(&self, ty: Type<'db>) -> bool {
         matches!(
             ty.kind(self.db),
@@ -257,20 +257,18 @@ impl<'db> Body<'db> {
                 | TypeKind::None
                 | TypeKind::Unit(_)
                 | TypeKind::Quantity { .. }
+                | TypeKind::Function { .. }
+                | TypeKind::Callable { .. }
         )
     }
 
     /// Whether a value of type `ty` has no attributes, so that `value.name` without a call is an
-    /// error: one without [members](Self::has_no_members), a list, a dict, a function or a `File`.
+    /// error: one without [members](Self::has_no_members), a list, a dict or a `File`.
     fn has_no_attributes(&self, ty: Type<'db>) -> bool {
         self.has_no_members(ty)
             || matches!(
                 ty.kind(self.db),
-                TypeKind::List(_)
-                    | TypeKind::Dict { .. }
-                    | TypeKind::Function { .. }
-                    | TypeKind::Callable { .. }
-                    | TypeKind::Standard(StandardType::File)
+                TypeKind::List(_) | TypeKind::Dict { .. } | TypeKind::Standard(StandardType::File)
             )
     }
 

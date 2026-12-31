@@ -66,10 +66,7 @@ impl<'db> Body<'db> {
         if let (Some((_, unit)), TypeKind::Primitive(primitive)) =
             (self.quantity_parts(wanted), found.kind(self.db))
         {
-            let value = match self.tree.kind(node) {
-                SyntaxKind::BinaryOperation => format!("({value})"),
-                _ => value,
-            };
+            let value = self.quoted_operand(node);
             let unit = unit.to_string();
             return (*primitive != Primitive::Bool).then(|| {
                 if unit.chars().all(char::is_alphabetic) {
@@ -86,10 +83,7 @@ impl<'db> Body<'db> {
             && self.quantity_parts(wanted).is_none()
             && number == wanted
         {
-            let value = match self.tree.kind(node) {
-                SyntaxKind::BinaryOperation => format!("({value})"),
-                _ => value,
-            };
+            let value = self.quoted_operand(node);
             return Some(format!(
                 "`{value}.value` is the number alone, in `{unit}`; `.to_value(...)` gives it in a \
                  unit you name"
@@ -161,6 +155,15 @@ impl<'db> Body<'db> {
                 Some(self.axis_count_note(node, *rank, given))
             }
             _ => self.library_conversion_note(&value, wanted, found),
+        }
+    }
+
+    /// `node` as the program writes it, in parentheses when it is an operation, so that a method or
+    /// a unit can follow.
+    pub(super) fn quoted_operand(&self, node: NodeId) -> String {
+        match self.tree.kind(node) {
+            SyntaxKind::BinaryOperation => format!("({})", self.quoted(node)),
+            _ => self.quoted(node),
         }
     }
 
