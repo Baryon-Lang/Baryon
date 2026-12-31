@@ -223,8 +223,8 @@ def used(
     at: tuple[int, int] = (0, 0),
 ) -> Raises[Image, RuntimeError | ValueError]:
     """`layer`, a pixel of which is `step` pixels of the picture wide, after those of `filters` that
-    are visible, from the one `first` to the one before `end`. Their masks are as large as the picture, in
-    which its corner lies `at` a column and a row."""
+    are visible, from the one `first` to the one before `end`. Their masks are as large as the
+    picture, in which its corner lies `at` a column and a row."""
     made = layer.copy()
     for k in range(first, end):
         if filters[k].visible and is_gimps(filters[k]):

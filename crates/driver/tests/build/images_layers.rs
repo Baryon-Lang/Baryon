@@ -110,6 +110,19 @@ fn adjustments_make_the_same_picture_faster() -> io::Result<()> {
     Ok(())
 }
 
+/// Black and white and other adjustments that mix the channels make the same picture with tables as
+/// with powers, in 8 and 16 bits and in floats.
+#[test]
+fn mixing_adjustments_make_the_same_picture_faster() -> io::Result<()> {
+    let found = printed(
+        "images-mixing-adjustments",
+        include_str!("../fixtures/images/mixing_adjustments.byn"),
+        &[],
+    )?;
+    assert_eq!(found, "compared\n");
+    Ok(())
+}
+
 /// Layers that mix as in GIMP 2.8 make the same picture with tables as with powers, and come back
 /// from a file as they were.
 #[test]

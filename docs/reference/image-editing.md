@@ -245,7 +245,8 @@ def main() -> Raises[None, RuntimeError | ValueError]:
 
 **A pattern.** A small picture in place of the colour is laid side by side from the picture's upper
 left corner on, so that parts filled one after another fit together. What shows through it leaves
-the layer as it is. `tile_seamless` of [`images.filters`](image-tiles.md) takes the edges out of one:
+the layer as it is. `tile_seamless` of [`images.filters`](image-tiles.md) takes the edges out of
+one:
 
 ```python
 from images import Image
@@ -765,8 +766,9 @@ be changed later.
 ### Cut, copy and paste
 
 `copied()` gives what is selected of the chosen layer, or all of the layer when nothing is, [what
-lies outside](#what-lies-outside-of-the-picture) too, as a `Cutout`. `cut()` gives the same and clears it on the layer, as one step. `paste(cutout)` puts it on
-a layer of its own, called "Pasted" or what you say, which is chosen then:
+lies outside](#what-lies-outside-of-the-picture) too, as a `Cutout`. `cut()` gives the same and
+clears it on the layer, as one step. `paste(cutout)` puts it on a layer of its own, called "Pasted"
+or what you say, which is chosen then:
 
 ```python
 from images import Image
@@ -796,7 +798,8 @@ def main() -> Raises[None, ValueError]:
 A cutout holds its pixels as an `image` with alpha, `at`, where they were, and `size`, that of the
 picture they come from. A soft edge of the selection stays soft. `paste` puts it where it was when
 all of it fits there or the picture has that `size`, and otherwise in the middle, where what is too
-large reaches past the picture. `add_layer(name, cutout.image, at)` puts it anywhere else. No editor owns a cutout, so it goes from one picture to another.
+large reaches past the picture. `add_layer(name, cutout.image, at)` puts it anywhere else. No editor
+owns a cutout, so it goes from one picture to another.
 
 ### Masks
 
@@ -1346,8 +1349,8 @@ logo in a poster gets another colour in one line. Whatever changes the pixels of
 a brush, makes it a picture like any other, and `undo` gives the shape back. A crop, a move and a
 scaling that is alike in both ways draw it anew, with a sharp edge; one that is not, a turn and a
 slant make pixels of it, and so does moving a layer without a path.
-With [filters](#filters-that-stay) `change_shape` needs a picture too, as [a text](#a-text-with-filters)
-does: what the `filters()` make of `written(shape)`.
+With [filters](#filters-that-stay) `change_shape` needs a picture too, as [a
+text](#a-text-with-filters) does: what the `filters()` make of `written(shape)`.
 
 A `.psd` or an `.xcf` file gets the pixels of a shape, and opens again without the shape. GIMP 3.2
 calls such layers vector layers.
@@ -1385,8 +1388,9 @@ def main() -> Raises[None, ValueError]:
 A side of `crop`'s box beyond the picture adds clear space, here 20 columns on the left. With
 `rim="white"` that space is white, in a new layer called "Rim" below the others: a frame around a
 photograph, in one step. What `crop` leaves out is gone from each layer; with `keep_outside=True` it
-[stays there, outside of the picture](#what-lies-outside-of-the-picture). All three end the selection, and so does taking them back. Such a step
-keeps every layer as it was: 96 MB for each layer of 24 million pixels.
+[stays there, outside of the picture](#what-lies-outside-of-the-picture). All three end the
+selection, and so does taking them back. Such a step keeps every layer as it was: 96 MB for each
+layer of 24 million pixels.
 
 ### Straightening
 

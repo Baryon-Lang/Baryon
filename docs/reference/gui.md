@@ -455,11 +455,11 @@ These folders are searched, with those inside them, for `.ttf`, `.otf` and `.ttc
 | macOS | `~/Library/Fonts`, `/Library/Fonts` and `/System/Library/Fonts` |
 
 The font with most of a text's missing letters draws them; among equals, DejaVu Sans, then the one
-nearest to an upright sans-serif of the usual weight. So the same program can look a little different
-on two computers. A letter that no font has is an empty box. On Linux a package such as
-`fonts-noto-cjk` on Debian and Ubuntu brings Chinese, Japanese and Korean; a font installed while the
-program runs is seen when it starts again. Fonts of coloured pictures, as most for emoji are, are
-passed over.
+nearest to an upright sans-serif of the usual weight. So the same program can look a little
+different on two computers. A letter that no font has is an empty box. On Linux a package such as
+`fonts-noto-cjk` on Debian and Ubuntu brings Chinese, Japanese and Korean; a font installed while
+the program runs is seen when it starts again. Fonts of coloured pictures, as most for emoji are,
+are passed over.
 
 The first such letter takes about 5 ms with 230 fonts installed, and the font used stays in memory,
 up to 20 megabytes for a Chinese one. Only what a window shows depends on the fonts: text written

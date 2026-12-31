@@ -101,8 +101,8 @@ class Order(Struct):
         self._merge(first, chosen, chosen)
 
     def flatten(self: InOut[Self]) -> Raises[None, ValueError]:
-        """Makes one layer of all, as large as the picture, as `merge_down` does of two, as one step.
-        Hidden layers go, and what lies outside of the picture. What is clear stays clear."""
+        """Makes one layer of all, as large as the picture, as `merge_down` does of two, as one
+        step. Hidden layers go, and what lies outside of the picture. What is clear stays clear."""
         lowest = 0
         while self.layers[lowest].depth > 0:
             lowest += 1

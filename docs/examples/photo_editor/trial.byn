@@ -74,7 +74,8 @@ class Trial(Struct):
     """A filter that a person tries on a layer, with its settings so far."""
 
     before: Image  # the layer as it was
-    counts: list[int]  # how many of its pixels have each value: 256 numbers a channel
+    counts: list[int]  # how many of its pixels have each value, 256 numbers a channel: none until
+    # `seen` asks
     values: list[f64]  # the settings, those of the first part first
     points: list[list[tuple[f64, f64]]]  # for Curves, the points of each part's curve
     part: int  # which part the panel shows
@@ -97,11 +98,9 @@ class Trial(Struct):
     def begin(filter: Filter, layer: Image) -> Raises[Trial, ValueError]:
         """The first try of `filter` on `layer`, one with alpha."""
         values, points = _start_of(filter)
-        # Only what can be seen counts.
-        counts = layer.convert("RGBA").histogram(mask=layer.getchannel("A"))
         others: list[Filter] = []
         return Trial(
-            layer.copy(), counts, values, points, 0, -1, filter, named(filter.name), others, False,
+            layer.copy(), [], values, points, 0, -1, filter, named(filter.name), others, False,
             True,
         )
 
@@ -355,7 +354,7 @@ class Trial(Struct):
             self.said = set_balance(self.values, color)
         self.picks = None
 
-    def stretch(self: InOut[Self]) -> None:
+    def stretch(self: InOut[Self]) -> Raises[None, ValueError]:
         """Sets the black and the white of the chosen part's levels so that a two-hundredth of the
         pixels lies beyond each."""
         counts = self.seen()
@@ -372,9 +371,13 @@ class Trial(Struct):
             self.values[3 * self.part] = float(low) / 2.55
             self.values[3 * self.part + 2] = float(high) / 2.55
 
-    def seen(self) -> list[int]:
+    def seen(self: InOut[Self]) -> Raises[list[int], ValueError]:
         """How many pixels have each of the 256 values in the chosen part, all colours together in
-        the first."""
+        the first. Counting a large picture takes a tenth of a second, and few filters need it."""
+        if len(self.counts) == 0:
+            # Only what can be seen counts.
+            alpha = self.before.getchannel("A")
+            self.counts = self.before.convert("RGBA").histogram(mask=alpha)
         first, last = (0, 3) if self.part == 0 else (self.part - 1, self.part)
         found = [0 for _ in range(256)]
         for channel in range(first, last):
@@ -382,7 +385,9 @@ class Trial(Struct):
                 found[value] += self.counts[256 * channel + value]
         return found
 
-    def chart(self, width: int, height: int) -> Array[u8, 3]:
+    def chart(
+        self: InOut[Self], width: int, height: int
+    ) -> Raises[Array[u8, 3], ValueError]:
         """A picture of `seen`, dark on the left. Heights are square roots, so that a few pixels
         show beside many."""
         chart: Array[u8, 3] = Array.fill((height, width, 3), u8(250))

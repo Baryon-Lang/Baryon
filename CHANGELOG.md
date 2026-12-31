@@ -7,6 +7,11 @@ each may carry new features as well as fixes.
 
 ## Unreleased
 ### Faster programs
+- **Black and white, hue and saturation, colorize, the channel mixer and the threshold** as an
+  adjustment layer over a large picture: 12 million pixels take 0.17 s on four cores where they
+  took 0.43 for black and white, and about half the time for the others. The samples are the same,
+  but for about one in a million of the mixer's, which lies in the middle between two (roadmap
+  4.8.249).
 - **`WCS.world_to_pixel` of many positions** in the frame of the image, with the same bits: 3.2
   million take 0.23 s on one core where they took 0.30. `block_reduce` with a function of your own
   makes no new array for each block (roadmap 4.2.4.18).
@@ -168,12 +173,13 @@ each may carry new features as well as fixes.
   animated WebP files too, and [`timing`](docs/reference/image-animation.md#the-times-of-a-file) of
   `images.animation` reads the times of a file. The example photo editor plays layers, sets how long
   each shows, and saves them all (roadmap 4.8.239).
-- **Patterns in the example photo editor:** the tool Fill lays one side by side, opened from a file or
-  kept from what is selected. [`Editor.fill`](docs/reference/image-editing.md#a-part-of-the-picture)
-  takes a pattern in place of the colour (roadmap 4.8.240).
-- **Shapes that stay shapes**: `Editor.add_shape` fills a path with a colour, a ramp or a pattern, or
-  all of the picture, with a line along the edge or without, and `change_shape` changes any of that
-  later ([reference](docs/reference/image-editing.md#shapes)). The shapes and fill layers of a
+- **Patterns in the example photo editor:** the tool Fill lays one side by side, opened from a file
+  or kept from what is selected.
+  [`Editor.fill`](docs/reference/image-editing.md#a-part-of-the-picture) takes a pattern in place of
+  the colour (roadmap 4.8.240).
+- **Shapes that stay shapes**: `Editor.add_shape` fills a path with a colour, a ramp or a pattern,
+  or all of the picture, with a line along the edge or without, and `change_shape` changes any of
+  that later ([reference](docs/reference/image-editing.md#shapes)). The shapes and fill layers of a
   Photoshop file open as such. In the example photo editor Path makes one, and a click of Fill gives
   it another colour (roadmap 4.8.229).
 - **Colours of a PNG file one by one** in the example photo editor: Save as shows the table of a

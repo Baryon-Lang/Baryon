@@ -420,11 +420,13 @@ def _adjust(picture: InOut[Array[f32, 3]], layer: Layer, is_plain: bool) -> None
     """Lays the adjustment of `layer`, if it has one, on `picture`."""
     rows, columns, _ = picture.shape
     way = Way(layer.opacity * layer.fill, layer.mode, is_plain, layer.in_numbers)
+    tables = both_ways_tables(0 if is_plain else 3 * rows * columns)
     match layer.adjustment:
         case Adjustment() as adjustment:
             for row in prange(rows):
                 line = picture[row, :, :].copy()
-                lay_adjustment(line, adjustment, _row_of_mask(layer, row, columns), way)
+                shares = _row_of_mask(layer, row, columns)
+                lay_adjustment(line, adjustment, shares, way, tables)
                 picture[row, :, :] = line
         case None:
             pass

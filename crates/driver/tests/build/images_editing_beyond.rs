@@ -19,8 +19,8 @@ fn layers_keep_what_lies_outside_of_the_picture() -> io::Result<()> {
 }
 
 /// What lies outside of the picture is scaled, turned and mirrored along, stays through `crop` when
-/// asked to, and takes part in a filter used on all of the layer. Random changes give what they give
-/// in a picture so large that nothing leaves it, but for rounding.
+/// asked to, and takes part in a filter used on all of the layer. Random changes give what they
+/// give in a picture so large that nothing leaves it, but for rounding.
 #[test]
 fn layers_take_what_lies_outside_through_other_shapes() -> io::Result<()> {
     let found = printed(
@@ -88,8 +88,8 @@ counted: True
 random: []
 ";
 
-/// What `editing_reshaped.byn` prints: the size of the picture, the box of all that is on the chosen
-/// layer, and the colour of a pixel at the left of the picture.
+/// What `editing_reshaped.byn` prints: the size of the picture, the box of all that is on the
+/// chosen layer, and the colour of a pixel at the left of the picture.
 const RESHAPED: &str = "\
 added: (10, 8) (-20, 0, 30, 8) [  0 255   0]
 moved: (10, 8) (-70, 0, -20, 8) [255 255 255]

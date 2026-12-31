@@ -2,8 +2,8 @@
 
 `images.animation` makes the pictures of an animation from one or a few, as GIMP's Filters >
 Animation menu does. Each function gives a list for
-[`Image.save_all`](images.md#animations), which writes a GIF or WebP file. The module is a **preview**:
-[1.0.0 does not promise](README.md#what-100-promises) to keep it as it is.
+[`Image.save_all`](images.md#animations), which writes a GIF or WebP file. The module is a
+**preview**: [1.0.0 does not promise](README.md#what-100-promises) to keep it as it is.
 
 | Name | What it does |
 | --- | --- |
