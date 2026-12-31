@@ -1012,6 +1012,9 @@ each may carry new features as well as fixes.
 - **Large programs build faster**: what frees a large value, such as a struct with ten arrays, is
   written once for each function, not at every point where the function can end. The example photo
   editor builds in 17.9 s, from 22.7, as a release build (roadmap 2.62).
+- `cdist` and `pdist` with weights take about a third of the time on one core, and half on four,
+  for `"euclidean"`, `"sqeuclidean"`, `"cityblock"` and `"chebyshev"`, with the same results
+  (roadmap 3.22.13).
 - `fft`, `ifft`, `fft2` and `ifft2` of a large matrix take about half the time, with the same
   results: `fft2` of 2,048 by 2,048 complex numbers takes 91 ms on one core, from 157, and 28 on
   four, from 54 (roadmap 3.10.28).
