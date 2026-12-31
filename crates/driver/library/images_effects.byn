@@ -73,18 +73,20 @@ class Ramp(Struct):
     angle: f64  # in degrees against the clock, 0 from the left to the right
     scale: f64  # 1 when it runs from edge to edge, 0.5 for half as long
     offset: tuple[f64, f64]  # how far its middle is moved, in shares of the width and the height
-    smoothness: f64  # 0 for straight ways between two stops, to 1, slower near each of them
+    smoothness: f64  # 0 for straight ways from stop to stop, to 1 for one curve through all
     shape: RampShape
     mix: RampMix
     is_reversed: bool
+    middles: list[f64]  # where between a colour and the next the one half way lies; none for 0.5
+    alpha_middles: list[f64]  # the same for `alphas`
 
     def through(
         stops: list[tuple[f64, str]], shape: RampShape = RampShape.LINEAR, *, angle: f64 = 90.0,
         scale: f64 = 1.0, offset: tuple[f64, f64] = (0.0, 0.0), smoothness: f64 = 1.0,
-        mix: RampMix = RampMix.CLASSIC, is_reversed: bool = False,
+        mix: RampMix = RampMix.CLASSIC, is_reversed: bool = False, middles: list[f64] = [],
     ) -> Raises[Ramp, ValueError]:
         """A ramp through `stops`, places from 0 to 1 in order with the colour there, whose alpha
-        counts too. The other arguments are the fields of the same names.
+        counts too, along the same `middles`. The other arguments are the fields of the same names.
 
         # Errors
 
@@ -98,7 +100,10 @@ class Ramp(Struct):
             colors.append((place, (f64(given[0]) / full, f64(given[1]) / full,
                                    f64(given[2]) / full)))
             alphas.append((place, f64(given[3]) / full))
-        made = Ramp(colors, alphas, angle, scale, offset, smoothness, shape, mix, is_reversed)
+        made = Ramp(
+            colors, alphas, angle, scale, offset, smoothness, shape, mix, is_reversed,
+            middles.copy(), middles.copy(),
+        )
         check_ramp(made)
         return made
 
@@ -433,12 +438,29 @@ def check_ramp(ramp: Ramp) -> Raises[None, ValueError]:
         last = place
         check_share("an alpha of a ramp", alpha)
     check_share("smoothness", ramp.smoothness)
+    _check_middles(ramp.middles, len(ramp.colors))
+    _check_middles(ramp.alpha_middles, len(ramp.alphas))
     check_finite(ramp.angle)
     if not (ramp.scale >= 0.01 and ramp.scale <= 10.0):
         raise ValueError(f"the scale of a ramp is 0.01 to 10, not {ramp.scale}")
     for share in [ramp.offset[0], ramp.offset[1]]:
         if not (abs(share) <= 100.0):
             raise ValueError(f"the offset of a ramp is -100 to 100, not {share}")
+
+
+def middles_of(middles: list[f64], count: int) -> list[f64]:
+    """`middles` for each of `count` stops but the last, or 0.5 for each where there are none."""
+    return middles.copy() if len(middles) > 0 else [0.5 for _ in range(count - 1)]
+
+
+def _check_middles(middles: list[f64], count: int) -> Raises[None, ValueError]:
+    """Refuses `middles` that are not one for each of `count` stops but the last, or that lie at a
+    stop."""
+    if len(middles) > 0 and len(middles) != count - 1:
+        raise ValueError(f"{count} stops have {count - 1} middles, not {len(middles)}")
+    for middle in middles:
+        if not (middle > 0.0 and middle < 1.0):
+            raise ValueError(f"a middle lies between 0 and 1, not at {middle}")
 
 
 def _check_place(place: f64, last: f64) -> Raises[None, ValueError]:

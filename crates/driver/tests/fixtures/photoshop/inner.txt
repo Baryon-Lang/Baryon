@@ -6,8 +6,8 @@ Inner Glow ['INNER_GLOW'] 1 True
 Inner Shadow ['INNER_SHADOW'] 2 True
 Drop Shadow ['DROP_SHADOW', 'COLOR_OVERLAY'] 1 True
 Satin ['STROKE', 'SATIN'] 1 True
-Test caption ['DROP_SHADOW', 'STROKE', 'BEVEL'] 129 True
-Фигура 1 ['DROP_SHADOW', 'OUTER_GLOW'] 24 True
+Test caption ['DROP_SHADOW', 'STROKE', 'BEVEL'] 132 True
+Фигура 1 ['DROP_SHADOW', 'OUTER_GLOW'] 23 True
 left out: a gradient not aligned with the layer, which changes how it looks, of layer "Test caption"
 two ['GRADIENT_OVERLAY'] 1 True
 two-smoothness-0 ['GRADIENT_OVERLAY'] 1 True

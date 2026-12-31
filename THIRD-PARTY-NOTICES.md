@@ -3742,6 +3742,7 @@ THE SOFTWARE.
 | [`crates/driver/tests/fixtures/photoshop/dissolve.psd`](crates/driver/tests/fixtures/photoshop/dissolve.psd) | Three circles in the mode Dissolve |
 | [`crates/driver/tests/fixtures/photoshop/gradient-overlay-methods.psd`](crates/driver/tests/fixtures/photoshop/gradient-overlay-methods.psd) | Squares with gradients that mix in three ways |
 | [`crates/driver/tests/fixtures/photoshop/gradient-overlay-smooth.psd`](crates/driver/tests/fixtures/photoshop/gradient-overlay-smooth.psd) | Ten gradients of the method "Smooth" |
+| [`crates/driver/tests/fixtures/photoshop/effect-stroke-gradient.psd`](crates/driver/tests/fixtures/photoshop/effect-stroke-gradient.psd) | Two texts with a gradient around them |
 | [`crates/driver/tests/fixtures/photoshop/gradient-map-v3-perceptual.psd`](crates/driver/tests/fixtures/photoshop/gradient-map-v3-perceptual.psd) | A gradient map |
 | [`crates/driver/tests/fixtures/photoshop/clipping-interior-independent.psd`](crates/driver/tests/fixtures/photoshop/clipping-interior-independent.psd) | A layer clipped to one with a colour over it, which it covers |
 | [`crates/driver/tests/fixtures/photoshop/clipping-independent.psd`](crates/driver/tests/fixtures/photoshop/clipping-independent.psd) | The same with the colour over both |

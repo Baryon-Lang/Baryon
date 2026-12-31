@@ -21,6 +21,7 @@ GIMP is run as a finished program, as [`../gimp/README.md`](../gimp/README.md) s
 | `artboard-duplicate.psd`, `shape-stroke-raster-mask-density.psd`, `mask-fill-canvas-edge-shadow-45.psd` | Files that Photoshop saved: two white artboards with a text on each, a stroke around a gradient that is partly clear, with an outline and a mask of half density, and a fill whose shadow falls into the picture from beyond its edge. From the same tests |
 | `dissolve.psd` | Three circles in the mode Dissolve at half opacity that Photoshop saved. From the same tests |
 | `gradient-overlay-smooth.psd` | Ten ramps of the method "Smooth" that Photoshop saved, of two to four stops. From the same tests |
+| `effect-stroke-gradient.psd` | A stroke with a gradient of six colours and four moved middles, and one of noise, which is left out, that Photoshop saved. From the same tests |
 | `brightness.psd` | The same as `adjustments.psd` for Brightness/Contrast without "Use Legacy", at four settings |
 | `gradient-map-v3-perceptual.psd` | A gradient map over nothing that Photoshop saved. From the same tests |
 | `inner-effects.psd`, `contours.psd` | Letters with an inner shadow, an inner glow, a satin, a shadow, a glow, a bevel and an emboss, and a figure with a glow of many colours and contours, with the pictures that Photoshop made. Parts of `layer_effects.psd` and `layer_params.psd` of the same tests, without what makes the letters a text, written by `record_inner_effects.py` |
@@ -36,6 +37,7 @@ GIMP is run as a finished program, as [`../gimp/README.md`](../gimp/README.md) s
 | `placedLayer.psb` | A file that Photoshop saved, with one picture placed in it and two that stay in files of their own. From the same tests |
 | `smart.byn`, `smart.txt` | The program that saves, moves and damages the smart objects of it and of `artboard-duplicate.psd`, and what it prints |
 | `drawn.byn`, `drawn.txt` | The program that opens those, and what it prints |
+| `middles.byn`, `middles.txt` | The program that compares `effect-stroke-gradient.psd`, and what it prints |
 | `tones.byn`, `tones.txt` | The program that compares `brightness.psd` and uses gradient maps, and what it prints |
 | `adjust.byn`, `adjusted.txt` | The program that compares `adjustments.psd`, writes and edits adjustment layers, and what it prints |
 | `fill.byn`, `filled.txt` | The program that mixes and edits layers with a fill opacity in each mode, and what it prints |
@@ -122,8 +124,9 @@ Adobe's help says what a setting is for. How the effects are drawn was read off 
 | Bevel, the colours | Brighter than a flat surface is the highlight, by its share of the way to 1, and darker the shadow, by its share of the way to 0. "Down" turns the slopes round, as the outer side of a pillow emboss does. Beside the layer both end where the height is 0, however soft they are. A bevel lies over all other effects | 2 |
 | A contour | The natural cubic spline through its points, from corner to corner where some are corners. It changes how strong each pixel is after the blur and the range | 1 |
 | The colours of a glow | The gradient at 1 less the strength, after the contour. It ends where no strength is left, also when its last colour is solid | 1 to 9 where the colours change fast, and 24 in single pixels that touch the shape |
-| Gradients | Run over the box of what is solid. A stroke's runs over the box of the stroke | 2; 8 for a diamond over an odd number of pixels |
-| The smoothness of a gradient | Between two stops, t becomes t + s · ((3t² − 2t³) − t) / 2 | 1 |
+| Gradients | Run over the box of what is solid: the pixels that the layer covers more than half. A stroke's runs over the box of the stroke. That the faint edge of a text does not count was seen in `effect-stroke-gradient.psd` | 2; 8 for a diamond over an odd number of pixels |
+| The smoothness of a gradient | At 1 each number goes along one cubic curve through all stops. Its slope at a stop is that from the stop before to the one after, and at both ends half of that to the next, and between two stops it stays between their numbers. At 0 the ways are straight, and between that part of both. With two stops, t becomes t + s · ((3t² − 2t³) − t) / 2. Alphas go the same way | 1.2 in the colours and 5 in the alpha of `effect-stroke-gradient.psd`, which has six colours |
+| The middle between two stops | At m of the way instead of a half, t becomes t / 2m before it and 1 - (1 - t) / 2(1 - m) after it, before the curve | The same |
 | How the colours of a gradient mix | "Classic" mixes sRGB numbers, "Perceptual" Oklab and "Linear" light | 1 |
 | The method "Smooth" | Oklab, along a curve: a point is added half way between each two stops, of the colour half way, and the curve goes through all with the slope from the point before to the one after, and at both ends 0.7 of that to the next. Between two points it stays between their numbers. The smoothness does not count. The rule is our own, fitted to ten ramps of `gradient-overlay-smooth.psd` | 1 to 3; 9 beside a stop near the start, 23 in front of a hard edge |
 | Where a pattern starts | At the corner that the block `fxrp` names, which moves with the layer, or at that of the picture when it is not linked, and the offset further. When it is not made larger, smaller or turned, all this is rounded to whole pixels, a half up | 0 |

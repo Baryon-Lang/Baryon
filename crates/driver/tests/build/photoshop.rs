@@ -61,6 +61,16 @@ fn adjustments_make_the_colours_photoshop_makes() -> io::Result<()> {
     Ok(())
 }
 
+/// Gradients of many colours go along one curve through all, with the middles that a person moved,
+/// within 5 of 255 of a file that Photoshop saved (roadmap 4.8.266).
+#[test]
+fn gradients_of_many_colours_bend_as_in_photoshop() -> io::Result<()> {
+    let main = include_str!("../fixtures/photoshop/middles.byn");
+    let expected = include_str!("../fixtures/photoshop/middles.txt");
+    run("photoshop-middles", main, false, expected)?;
+    Ok(())
+}
+
 /// Brightness/Contrast without "Use Legacy" comes within 6 of 255 of what Photoshop made of
 /// 192 colours, a gradient map colours by brightness, and both go through a file (roadmap 4.8.265).
 #[test]

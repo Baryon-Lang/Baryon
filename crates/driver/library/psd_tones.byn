@@ -12,6 +12,7 @@ from images_adjustments import Adjustment
 from images_colors import hsv_to_rgb
 from images_effects import Ramp, RampMix, RampShape, Rgb
 from psd_descriptors import descriptor, put_switch, put_tree, put_whole, value_of
+from psd_effects import middle_in
 from psd_out import Out, begin, end, put, put_letters, put_wide_text
 from psd_parts import letters, number, wide_text
 
@@ -50,8 +51,7 @@ def put_brightness(out: InOut[Out], brightness: f64, contrast: f64) -> None:
 
 def read_map(data: Array[u8, 1], start: int) -> Raises[Adjustment | None, OSError | ValueError]:
     """The gradient map in the block that starts at `start`, or `None` for one of noise or of
-    colours of inks. A middle that is not half way between two colours becomes a colour of its
-    own."""
+    colours of inks."""
     version = number(data, start, 2)
     at = start + 4
     mix = RampMix.CLASSIC
@@ -62,21 +62,19 @@ def read_map(data: Array[u8, 1], start: int) -> Raises[Adjustment | None, OSErro
         at += 4
     _, at = wide_text(data, at)
     colors: list[tuple[f64, Rgb]] = []
+    middles: list[f64] = []
     count = number(data, at, 2)
     at += 2
     for i in range(count):
         place = f64(number(data, at, 4)) / _PLACES
-        middle = f64(number(data, at + 4, 4)) / 100.0
+        if i > 0:
+            middles.append(middle_in(f64(number(data, at + 4, 4))))
         kind = number(data, at + 8, 2)
         first, second = f64(number(data, at + 10, 2)) / _WORD, f64(number(data, at + 12, 2)) / _WORD
         third = f64(number(data, at + 14, 2)) / _WORD
         if kind != 0 and kind != _HUES:
             return None
         own = hsv_to_rgb(360.0 * first, second, third) if kind == _HUES else (first, second, third)
-        if i > 0 and middle != 0.5 and place > colors[-1][0]:
-            before, last = colors[-1]
-            half = (0.5 * (last[0] + own[0]), 0.5 * (last[1] + own[1]), 0.5 * (last[2] + own[2]))
-            colors.append((before + middle * (place - before), half))
         colors.append((place, own))
         at += 20
     at += 2 + 10 * number(data, at, 2)  # how solid it is, which does not count
@@ -85,7 +83,7 @@ def read_map(data: Array[u8, 1], start: int) -> Raises[Adjustment | None, OSErro
         return None
     ramp = Ramp(
         colors, [(0.0, 1.0)], 0.0, 1.0, (0.0, 0.0), smoothness, RampShape.LINEAR, mix,
-        number(data, start + 2, 1) != 0,
+        number(data, start + 2, 1) != 0, middles, [],
     )
     return Adjustment.gradient_map(ramp)
 
@@ -102,14 +100,14 @@ def put_map(out: InOut[Out], given: list[f64]) -> None:
         method = "Perc" if mix == RampMix.PERCEPTUAL.value else "Lnr "
         put_letters(out, "Smoo" if mix == RampMix.SMOOTH.value else method)
     put_wide_text(out, "Custom\0")
-    count = (len(given) - 3) // 4
+    count = (len(given) - 3) // 5
     put(out, count, 2)
     for i in range(count):
-        put(out, int(round(_PLACES * given[3 + 4 * i])), 4)
-        put(out, 50, 4)
+        put(out, int(round(_PLACES * given[4 + 5 * i])), 4)
+        put(out, int(round(100.0 * given[3 + 5 * i])), 4)
         put(out, 0, 2)
         for k in range(3):
-            put(out, int(round(_WORD * given[4 + 4 * i + k])), 2)
+            put(out, int(round(_WORD * given[5 + 5 * i + k])), 2)
         put(out, 0, 4)
     put(out, 2, 2)
     for place in [0, int(_PLACES)]:

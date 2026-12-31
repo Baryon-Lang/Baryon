@@ -53,7 +53,7 @@ def sheets_of(
     """The sheets of the `effects` that show. `shape` says how much the layer covers of each pixel,
     0 to 1, and its upper left corner lies `at` a column and a row of a picture of `size`. The
     colours are sRGB numbers, or `as_light`."""
-    box = _box_of(shape, at)
+    box = _box_of(shape, at, 0.0)
     reach, wide = 0, 0
     for effect in effects:
         if effect.visible:
@@ -67,6 +67,9 @@ def sheets_of(
     if box[2] == box[0] or right <= left or bottom <= top:
         return Sheets((0, 0, 0, 0), [])
     inside = part_of(shape, at, region)
+    if any(effect.visible and effect.ramp is not None for effect in effects):
+        half = _box_of(shape, at, 0.5)
+        box = half if half[2] > half[0] else box
     for i in range(len(effects) - 1, -1, -1):
         if effects[i].visible and effects[i].kind == EffectKind.DROP_SHADOW:
             made.sheets.append(_sheet(effects[i], shadow_cover(shape, at, region, effects[i]),
@@ -150,8 +153,8 @@ def _add(
     place: tuple[Box, tuple[int, int]], as_light: bool,
 ) -> None:
     """Adds the sheets of `effect`, which is no shadow, satin or bevel, that come in this place of
-    the `order`, which starts above the drop shadows at 1. `place` is the box of what the layer
-    covers and its upper left corner, and `shape` what it covers in the region of `made`."""
+    the `order`, which starts above the drop shadows at 1. `place` is the box that a ramp
+    runs over and its upper left corner, and `shape` what it covers in the region of `made`."""
     kind = effect.kind
     if (kind == EffectKind.OUTER_GLOW and order == 1) or (
         kind == EffectKind.INNER_GLOW and order == 7
@@ -219,13 +222,14 @@ def _all() -> Array[f32, 2]:
     return Array.zeros((0, 0), f32)
 
 
-def _box_of(shape: Array[f32, 2], at: tuple[int, int]) -> Box:
-    """The smallest box in the picture that holds all that `shape` covers, or one without pixels."""
+def _box_of(shape: Array[f32, 2], at: tuple[int, int], least: f64) -> Box:
+    """The smallest box in the picture that holds every pixel of which `shape` covers more than
+    `least`, or one without pixels."""
     rows, columns = shape.shape
     left, top, right, bottom = columns, rows, 0, 0
     for row in range(rows):
         for column in range(columns):
-            if shape[row, column] > 0.0:
+            if f64(shape[row, column]) > least:
                 left, right = min(left, column), max(right, column + 1)
                 top, bottom = min(top, row), row + 1
     if right <= left:

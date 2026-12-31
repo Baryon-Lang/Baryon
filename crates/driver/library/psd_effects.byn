@@ -303,8 +303,7 @@ def _cut(share: f64) -> f64:
 def ramp_of(
     nodes: list[Node], at: int, lost: InOut[list[str]], is_shown: bool
 ) -> Ramp | None:
-    """The gradient of the effect at `at`, or nothing for one made of noise. A stop between two
-    others stands for a middle that a person moved."""
+    """The gradient of the effect at `at`, or nothing for one made of noise."""
     grid = child(nodes, at, "Grad")
     if grid < 0 or text_of(nodes, grid, "GrdF") != "CstS":
         return None
@@ -313,33 +312,22 @@ def ramp_of(
     stops, clears = child(nodes, grid, "Clrs"), child(nodes, grid, "Trns")
     if stops < 0 or clears < 0:
         return None
-    is_moved = False
+    middles: list[f64] = []
+    alpha_middles: list[f64] = []
     for i in range(stops + 1, len(nodes)):
         if nodes[i].holder == stops:
             color = color_of(nodes, child(nodes, i, "Clr"))
             if color is None:
                 return None
-            place, own = _cut(value_of(nodes, i, "Lctn") / WHOLE), color
-            middle = value_of(nodes, i, "Mdpn", 50.0) / 100.0
-            if len(colors) > 0 and middle != 0.5 and place > colors[-1][0]:
-                before, last = colors[-1]
-                half = (
-                    0.5 * (last[0] + own[0]), 0.5 * (last[1] + own[1]), 0.5 * (last[2] + own[2])
-                )
-                colors.append((before + _cut(middle) * (place - before), half))
-                is_moved = True
-            colors.append((place, own))
+            if len(colors) > 0:  # a stop says where the middle before it lies
+                middles.append(middle_in(value_of(nodes, i, "Mdpn", 50.0)))
+            colors.append((_cut(value_of(nodes, i, "Lctn") / WHOLE), color))
     for i in range(clears + 1, len(nodes)):
         if nodes[i].holder == clears:
-            place = _cut(value_of(nodes, i, "Lctn") / WHOLE)
+            if len(alphas) > 0:
+                alpha_middles.append(middle_in(value_of(nodes, i, "Mdpn", 50.0)))
             alpha = _cut(value_of(nodes, i, "Opct", 100.0) / 100.0)
-            middle = value_of(nodes, i, "Mdpn", 50.0) / 100.0
-            if len(alphas) > 0 and middle != 0.5 and place > alphas[-1][0]:
-                before, last_alpha = alphas[-1]
-                half_alpha = 0.5 * (last_alpha + alpha)
-                alphas.append((before + _cut(middle) * (place - before), half_alpha))
-                is_moved = True
-            alphas.append((place, alpha))
+            alphas.append((_cut(value_of(nodes, i, "Lctn") / WHOLE), alpha))
     kind = text_of(nodes, at, "Type")
     shape, is_known = _shape_of("Lnr" if kind == "" else kind)  # a glow has none
     if not is_known:
@@ -350,8 +338,6 @@ def ramp_of(
     mix = RampMix.PERCEPTUAL if method == "Perc" else RampMix.CLASSIC
     mix = RampMix.SMOOTH if method == "Smoo" else RampMix.LIGHT if method == "Lnr" else mix
     if is_shown:
-        if is_moved:
-            lost.append("the middle between two colours of a gradient, which is read as a stop,")
         if value_of(nodes, at, "Algn", 1.0) == 0.0:
             lost.append("a gradient not aligned with the layer, which changes how it looks,")
     shift = child(nodes, at, "Ofst")
@@ -363,8 +349,13 @@ def ramp_of(
     return Ramp(
         colors, alphas, value_of(nodes, at, "Angl"), value_of(nodes, at, "Scl", 100.0) / 100.0,
         offset, _cut(value_of(nodes, grid, "Intr", WHOLE) / WHOLE), shape, mix,
-        value_of(nodes, at, "Rvrs") != 0.0,
+        value_of(nodes, at, "Rvrs") != 0.0, middles, alpha_middles,
     )
+
+
+def middle_in(percent: f64) -> f64:
+    """The middle between two stops at `percent` of the way, not nearer than 1 to either."""
+    return max(0.01, min(percent / 100.0, 0.99))
 
 
 def is_faded(file: Psd, given: PsdLayer) -> Raises[bool, OSError]:

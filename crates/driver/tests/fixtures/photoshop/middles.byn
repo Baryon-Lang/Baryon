@@ -1,0 +1,83 @@
+"""Gradients of many colours, whose middles a person moved (roadmap 4.8.266): against a file that
+Photoshop saved, through a file and back, and at each way to mix."""
+
+from images import Image
+from images.layers import Effect, Layer, Ramp, RampMix, merge_layers, open_layers, save_layers
+from tell import flat_alone
+
+SHOWN: Final = 60  # rows of the file with the text whose stroke is such a gradient
+
+
+def as_photoshop() -> Raises[None, OSError | ValueError]:
+    """Six colours and seven alphas, with four moved middles. A pixel is compared over white."""
+    picture = open_layers("effect-stroke-gradient.psd")
+    flat_alone(Array.fromfile("effect-stroke-gradient.psd", u8)).tofile("flat.psd")
+    theirs = over_white(open_layers("flat.psd").layers, picture.size)
+    ours = over_white(picture.layers, picture.size)
+    most, count = 0, 0
+    for row in range(SHOWN):
+        for column in range(picture.size[0]):
+            for channel in range(3):
+                far = abs(int(ours[row, column, channel]) - int(theirs[row, column, channel]))
+                most = max(most, far)
+                count += int(far > 2)
+    print("within 5 of 255:", most <= 5, "nearly all within 2:", count < 300)
+    tell(picture.layers[1])
+    save_layers("again.psd", picture.layers, picture.size)
+    tell(open_layers("again.psd").layers[1])
+
+
+def tell(layer: Layer) -> None:
+    """Prints how many stops the gradient of the first effect of `layer` has, and the middles."""
+    match layer.effects[0].ramp:
+        case None:
+            print("lost")
+        case ramp:
+            print(len(ramp.colors), [round(middle, 2) for middle in ramp.middles])
+            print(len(ramp.alphas), [round(middle, 2) for middle in ramp.alpha_middles])
+
+
+def over_white(
+    layers: list[Layer], size: tuple[int, int]
+) -> Raises[Array[u8, 3], ValueError]:
+    """The picture of `layers` on white."""
+    made = [Layer(Image.new("RGB", size, "white")), Layer(merge_layers(layers, size))]
+    return merge_layers(made, size).to_array(u8)
+
+
+def along(ramp: Ramp) -> Raises[list[int], ValueError]:
+    """The red of `ramp` in nine pixels from its start to its end."""
+    layer = Layer(Image.new("RGB", (9, 1), "black"))
+    layer.effects = [Effect.gradient_overlay(ramp.copy())]
+    made = merge_layers([layer], (9, 1)).to_array(u8)
+    return [int(value) for value in made[0, :, 0]]
+
+
+def mixed() -> Raises[None, OSError | ValueError]:
+    """A middle at 0.2 makes the second colour take more room, straight, curved and backwards."""
+    stops = [(0.0, "black"), (0.5, "white"), (1.0, "#404040")]
+    for mix in [RampMix.CLASSIC, RampMix.PERCEPTUAL, RampMix.LIGHT, RampMix.SMOOTH]:
+        for smoothness in [0.0, 1.0]:
+            for middles in [[0.5, 0.5], [0.2, 0.5]]:
+                ramp = Ramp.through(
+                    stops, angle=0.0, smoothness=smoothness, mix=mix, middles=middles
+                )
+                print(mix.name, smoothness, middles, along(ramp))
+    even = Ramp.through(stops, angle=0.0)
+    halves = Ramp.through(stops, angle=0.0, middles=[0.5, 0.5])
+    print("none are halves:", along(even) == along(halves))
+
+
+def refused() -> None:
+    """What is said of middles that do not fit."""
+    for middles in [[0.5, 0.5], [0.0], [1.0]]:
+        try:
+            Ramp.through([(0.0, "black"), (1.0, "white")], middles=middles)
+        except ValueError as error:
+            print(error.message)
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    as_photoshop()
+    mixed()
+    refused()
