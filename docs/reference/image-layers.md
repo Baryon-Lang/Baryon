@@ -409,11 +409,26 @@ a palette. It gives a `LayeredImage`:
 A picture of more than `max_pixels`, 178,956,970 unless you say otherwise, raises `OSError` before
 memory is taken for it, because a small file can claim to hold a very large picture.
 
-Metadata is left out. So is the colour profile, which [`profile_in`](image-profiles.md) reads.
-Something whose absence would make the picture look wrong is an error instead: a floating selection,
-and the modes Dissolve, Behind, Erase, Merge and Split. The message names the layer, so that you can
-merge it in GIMP. Layers with filters, which GIMP 3 marks with fx, are read by
-[`open_filtered`](image-gimp-filters.md) of `images.gimp_filters`.
+Metadata and data that plug-ins attached to the picture are left out. So is the colour profile,
+which [`profile_in`](image-profiles.md) reads. Something whose absence would make the picture look
+wrong is an error instead: a floating selection, and the modes Dissolve, Behind, Erase, Merge and
+Split. The message names the layer, so that you can merge it in GIMP. Layers with filters, which
+GIMP 3 marks with fx, are read by [`open_filtered`](image-gimp-filters.md) of `images.gimp_filters`.
+
+### Locks, colour tags and data of plug-ins
+
+A layer of GIMP can be locked, against painting, moving, hiding or a change of its alpha, have a
+colour in the list of layers, belong to a chain of them as in GIMP 2, and carry data that a plug-in
+attached to it. None of that changes a pixel, and nothing here obeys a lock. `layer.kept` holds it
+as the bytes that the file had, `save_layers` and `Editor.save` write it into the next XCF file, and
+GIMP finds it there. `other.kept = layer.kept.copy()` gives it to another layer. A chain is not
+written with [filters](image-gimp-filters.md), since files that new have none. Layers that are
+merged lose it, and so does a Photoshop file.
+
+What is attached to the picture itself an [`Editor`](image-editing.md#files) keeps too, while
+`open_layers` names it in `left_out`. A piece whose name says that it holds a camera's notes or a
+caption (Exif, IPTC, XMP, metadata) never comes along: those go [their own way](#notes-and-caption),
+where a program decides about them.
 
 ### The letters of a text
 
