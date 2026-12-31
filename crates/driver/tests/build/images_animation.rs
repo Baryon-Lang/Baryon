@@ -58,12 +58,12 @@ there are at most 10000 pictures, not inf
 period must be > 0, not 0.0
 ";
 
-/// The program of the page on animations prints what the page says.
+/// The programs of the page on animations print what the page says.
 #[test]
 fn the_page_on_animations_prints_what_it_says() -> io::Result<()> {
     page_holds(
         "image-animation",
         include_str!("../../../../docs/reference/image-animation.md"),
-        1,
+        2,
     )
 }
