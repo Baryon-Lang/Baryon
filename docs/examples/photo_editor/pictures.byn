@@ -5,11 +5,13 @@ and the others rest here with all their layers and steps.
 import gui
 import os.path
 from images import Image
+from images.animation import timing
 from images.editing import Editor
 from images.exr import to_screen
 from images.gimp_filters import open_editor
 from images.layers import Layer
 from images.profiles import Profile, profile_in
+from playing import is_timed, time_of, with_time
 from squares import lay_squares
 
 # How many bytes a file with layers has at most of which the dialog shows a small picture.
@@ -56,12 +58,14 @@ class Pictures(Struct):
         self.is_saved.append(True)
         self.shown = len(self.names) - 1
 
-    def name_to_save(self) -> str:
+    def name_to_save(self, editor: Editor) -> str:
         """A name for the file that the picture is saved to: that of its own, when it came from one
         that is saved as good as it was. The dialog shows the folder, and asks before a file there
-        is replaced. An animation is saved as one picture, so its name is not proposed."""
+        is replaced. That of a GIF file is proposed when `editor` has an animation."""
         name = self.names[self.shown].copy()
         kept = [".png", ".jpg", ".jpeg", ".webp", ".bmp", ".xcf", ".psd", ".psb", ".exr"]
+        if is_timed(editor):
+            kept.append(".gif")
         has_ending = any(name.lower().endswith(ending) for ending in kept)
         return name if has_ending else "picture.png"
 
@@ -122,9 +126,9 @@ def said_of(editor: Editor) -> str:
     if editor.is_simplified:
         looks_so = any(_changes(what) for what in editor.left_out)
         return "Some looks different: see File." if looks_so else "Some is not kept: see File."
-    if editor.layers[0].name != _FIRST:
+    if not editor.layers[0].name.startswith(_FIRST):
         return ""
-    if len(editor.layers) == 2 and editor.layers[1].name != "Picture 2":
+    if len(editor.layers) == 2 and not editor.layers[1].name.startswith("Picture 2"):
         return "Only its first picture opens."
     return f"{len(editor.layers)} pictures, a layer each."
 
@@ -183,18 +187,24 @@ def _has_second(path: str) -> bool:
 
 
 def _each_on_a_layer(path: str) -> Raises[Editor, OSError | ValueError]:
-    """The pictures of the file at `path` as layers, the first one lowest, as GIMP lays them. The
-    pages of a TIFF file can differ in size; all begin in the upper left corner."""
+    """The pictures of the file at `path` as layers, the first one lowest, as GIMP lays them, with
+    the times of an animation in their names. The pages of a TIFF file can differ in size; all begin
+    in the upper left corner."""
     profile: Profile | None = None
     try:
         profile = profile_in(path)
     except ValueError as error:
         pass  # one that is not read, and its numbers show as they are
     layers: list[Layer] = []
+    durations = timing(path).durations
     width, height = 1, 1
     for i, picture in enumerate(Image.open_all(path)):
         width, height = max(width, picture.width), max(height, picture.height)
-        layers.append(Layer(picture.convert(_mode_for(picture.mode)), name=f"Picture {i + 1}"))
+        name = f"Picture {i + 1}"
+        if i < len(durations):
+            shows = time_of(with_time(name, durations[i]))
+            name = with_time(name, shows) + " (replace)"
+        layers.append(Layer(picture.convert(_mode_for(picture.mode)), name=name))
     return Editor.from_layers(layers, (width, height), profile)
 
 
@@ -262,7 +272,7 @@ def open_as_layer(
                 return "Its colours do not fit into this picture."  # floats and a profile
             editor.add_layer(name, picture, ((columns - width) // 2, (rows - height) // 2))
             editor.name_step("Open as layer")
-            return "Its edges are cut off." if width > columns or height > rows else ""
+            return "It reaches past the picture." if width > columns or height > rows else ""
         case None:
             return name
 

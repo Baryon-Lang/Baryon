@@ -54,17 +54,11 @@ vivid-light: RGBA 1 True True
   Ellipse 2: 50x50 at 15,-1 VIVID_LIGHT 0.50
   Ellipse 1: 50x50 at -1,-1 VIVID_LIGHT 0.50
   left out: the metadata, such as Exif
-  left out: the shape, which is kept as pixels, of layer "Ellipse 1"
-  left out: the shape, which is kept as pixels, of layer "Ellipse 2"
-  left out: the shape, which is kept as pixels, of layer "Ellipse 3"
 hard-mix: RGBA 1 True True
   Ellipse 3: 50x50 at 7,15 HARD_MIX 0.50
   Ellipse 2: 50x50 at 15,-1 HARD_MIX 0.50
   Ellipse 1: 50x50 at -1,-1 HARD_MIX 0.50
   left out: the metadata, such as Exif
-  left out: the shape, which is kept as pixels, of layer "Ellipse 1"
-  left out: the shape, which is kept as pixels, of layer "Ellipse 2"
-  left out: the shape, which is kept as pixels, of layer "Ellipse 3"
 clipping-mask4: RGBA 1 True True
   Group 1: group at 0,0 PASS_THROUGH 1.00
     clipped: group at 0,0 PASS_THROUGH 1.00 masked
@@ -74,8 +68,6 @@ clipping-mask4: RGBA 1 True True
   Layer 0: 32x32 at -16,0 NORMAL 1.00
   left out: the metadata, such as Exif
   left out: the colour profile: colours are read as sRGB
-  left out: the shape, which is kept as pixels, of layer "Rectangle 1"
-  left out: the shape, which is kept as pixels, of layer "Rectangle 2"
 clipping-independent-multiply-base-soft-edge: RGBA 0 True True
   Base: group at 0,0 PASS_THROUGH 1.00 masked
     Clip: 48x48 at 8,8 NORMAL 1.00
@@ -112,7 +104,6 @@ layer_mask_data: RGBA 0 False True
   left out: the timeline
   left out: the shape, which is kept as pixels, of layer "1"
   left out: the shape, which is kept as pixels, of layer "2"
-  left out: the shape, which is kept as pixels, of layer "3"
   left out: the shape, which is kept as pixels, of layer "4"
 adjustment_clipping: RGBA 0 True True
   Curves 3: group at 0,0 PASS_THROUGH 1.00 masked
@@ -141,7 +132,6 @@ passthrough_clipping_mask_adjustment: RGBA 0 True True
   left out: the adjustment layer "Exposure 1", which does nothing under clipped layers, and is hidden
   left out: the metadata, such as Exif
   left out: the colour profile: colours are read as sRGB
-  left out: the fill, which is kept as pixels, of layer "Color Fill 1"
 selectivecolor_rgb: RGBA 0 True True
   limits: SELECTIVE_COLOR at 0,0 NORMAL 1.00 masked
   absolute: SELECTIVE_COLOR at 0,0 NORMAL 1.00 masked
@@ -259,8 +249,6 @@ pattern-downscale: RGBA 1 True True
   fill-33: 64x64 at 0,0 NORMAL 1.00 masked
   left out: the metadata, such as Exif
   left out: the colour profile: colours are read as sRGB
-  left out: the fill, which is kept as pixels, of layer "fill-33"
-  left out: the fill, which is kept as pixels, of layer "fill-20-phase"
 patt-scrn-dodge-fill128-lop255: RGBA 0 True True
   base: 40x40 at 12,12 DODGE 1.00 fill 0.50
     PATTERN_OVERLAY SCREEN 1.00 size 0.0
@@ -278,7 +266,6 @@ mask-feather-fill-selection-21: RGBA 0 True True
   Background: 400x300 at 0,0 NORMAL 1.00
   left out: the metadata, such as Exif
   left out: the colour profile: colours are read as sRGB
-  left out: the fill, which is kept as pixels, of layer "Yellow"
 vivid-flag0-fill128-vmask-feather: RGBA 0 True True
   Synthetic RGB dodge: 32x32 at 0,0 VIVID_LIGHT 1.00 fill 0.50 with its alpha masked
   Synthetic RGB backdrop: 32x32 at 0,0 NORMAL 1.00
@@ -300,13 +287,6 @@ vector-mask2: RGBA 1 True True
   left out: the metadata, such as Exif
   left out: the colour profile: colours are read as sRGB
   left out: the shape, which is kept as pixels, of layer "Gradient Fill 1"
-  left out: the shape, which is kept as pixels, of layer "Rectangle 1"
-  left out: the shape, which is kept as pixels, of layer "Rounded Rectangle 1"
-  left out: the shape, which is kept as pixels, of layer "Ellipse 1"
-  left out: the shape, which is kept as pixels, of layer "Polygon 1"
-  left out: the shape, which is kept as pixels, of layer "Line 1"
-  left out: the shape, which is kept as pixels, of layer "Shape 1"
-  left out: the shape, which is kept as pixels, of layer "Shape 2"
   left out: the outline, which is kept as a mask, of layer "Masked Rectangle 1"
   left out: the outline, which is kept as a mask, of layer "Color Fill 1"
 gradient-fill-float: RGBA;F 0 True True
@@ -368,30 +348,21 @@ artboard-duplicate: RGBA 1 True False
   path tmp 1
   left out: the metadata, such as Exif
   left out: the colour profile: colours are read as sRGB
-  left out: the shape, which is kept as pixels, of layer "shape"
-  left out: the shape, which is kept as pixels, of layer "rect"
-  left out: the smart object, which is kept as pixels, of layer "smart"
-  left out: the shape, which is kept as pixels, of layer "shape copy"
-  left out: the shape, which is kept as pixels, of layer "rect copy"
-  left out: the smart object, which is kept as pixels, of layer "smart copy"
 shape-stroke-raster-mask-density: RGBA 0 True True
   Shape Rectangle: 25x24 at 2,2 NORMAL 1.00 with its alpha masked
     STROKE NORMAL 1.00 size 3.0
   Background: 40x40 at 0,0 NORMAL 1.00
   left out: the metadata, such as Exif
   left out: the colour profile: colours are read as sRGB
-  left out: the shape, which is kept as pixels, of layer "Shape Rectangle"
 mask-fill-canvas-edge-shadow-45: RGBA 0 True True
   Color Fill 1: 416x316 at 0,-16 NORMAL 1.00 masked
     DROP_SHADOW NORMAL 1.00 size 0.0
   Background: 400x300 at 0,0 NORMAL 1.00
   left out: the metadata, such as Exif
   left out: the colour profile: colours are read as sRGB
-  left out: the fill, which is kept as pixels, of layer "Color Fill 1"
 exclude-group: True 0 True
   Ellipse 1: 64x64 at 0,0 NORMAL 1.00
   left out: the metadata, such as Exif
-  left out: the shape, which is kept as pixels, of layer "Ellipse 1"
 subtract-group: True 0 True
   Ellipse 1: 64x64 at 0,0 NORMAL 1.00
   left out: the metadata, such as Exif

@@ -1,0 +1,27 @@
+"""Internal file of the image library (roadmap 4.8.228): what a layer keeps that lies outside of the
+picture. A program cannot import this file.
+
+A layer of an `Editor` of `images.editing` is as large as the picture, so what paints, selects and
+shows needs no place. One that reaches past the picture also has a `Beyond`, all of it as one image.
+Inside the picture the layer's own `image` and `mask` count, and what the `Beyond` has there may be
+older. `images_editing_beyond` brings the two together.
+"""
+
+from images import Image
+
+
+class Beyond(Struct):
+    """A layer that reaches past the picture, whole, each corner counted from that of the picture
+    and less than 0 to the left of it or above."""
+
+    image: Image  # all that is on it, in the mode of the layer
+    at: tuple[int, int]  # the column and the row of its upper left corner
+    mask: Array[f32, 2]  # how much shows, or no rows without a mask and for one newer than this,
+    # which goes on outside as it is at the nearest edge
+    mask_at: tuple[int, int]  # the corner of the mask
+
+    def box(self) -> tuple[int, int, int, int]:
+        """The left, top, right and bottom of the image, the last two left out."""
+        return (
+            self.at[0], self.at[1], self.at[0] + self.image.width, self.at[1] + self.image.height
+        )

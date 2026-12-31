@@ -1,0 +1,119 @@
+"""Internal file of the image library (roadmap 4.8.229): what the pixels of a layer were made from,
+for one that `Editor` can still make anew, a text or a shape, or that Photoshop can, a smart object.
+A program cannot import this file.
+
+Whatever a step does to a layer it either leaves the source true, moves or scales it, or takes it
+away, and for that it does not matter which of them it is.
+"""
+
+from images import Image
+from images.paths import Path
+from images_layered import Layer
+from images_smart import SmartObject, smart_moved
+from images_texts import Letters, Text, copied_text, letters_of, moved_text, text_name
+from images_vectors import Shape, copied_shape, drawn, moved_shape, scaled_shape
+
+
+class Source(Struct):
+    """What a layer was made from: one of them, or none."""
+
+    text: Text | None = None
+    shape: Shape | None = None
+    smart: SmartObject | None = None  # which only Photoshop can draw
+
+    def is_any(self) -> bool:
+        """Whether there is one to draw here: a text or a shape."""
+        return self.text is not None or self.shape is not None
+
+    def covers_all(self) -> bool:
+        """Whether it is a shape without paths, which fills any picture."""
+        match self.shape:
+            case Shape() as shape:
+                return len(shape.paths) == 0
+            case None:
+                return False
+
+    def moved(self, by: tuple[int, int]) -> Source:
+        """The same so many pixels to the right and down."""
+        text, shape = moved_text(self.text, by), moved_shape(self.shape, by)
+        return Source(text, shape, smart_moved(self.smart, by))
+
+    def scaled(
+        self, scale: f64, across: f64, down: f64, by: tuple[f64, f64]
+    ) -> Raises[Source, ValueError]:
+        """The same after a picture or a layer is scaled by `scale`, which is `across` and `down`
+        but for a part of a pixel at its far end, and moved. The box of a text stays. A `ValueError`
+        says that the path of a text would lie too far away."""
+        made = copied_text(self.text)
+        if made is not None:
+            made.size *= scale
+            made.spacing *= scale
+            made.letter_spacing *= scale
+            for i in range(len(made.parts)):
+                own = made.parts[i].size
+                if own is not None:
+                    made.parts[i].size = own * scale
+            made.path_start *= scale
+            longer: Path | None = None
+            match made.path:
+                case None:
+                    pass
+                case path:
+                    longer = path.transform((scale, 0.0, 0.0, 0.0, scale, 0.0))
+            made.path = longer
+            made.at = (
+                round(f64(made.at[0]) * across + by[0]), round(f64(made.at[1]) * down + by[1]),
+            )
+        return Source(made, scaled_shape(self.shape, across, down, by))
+
+    def drawn(
+        self, size: tuple[int, int], mode: str, more: tuple[int, int] = (0, 0)
+    ) -> Raises[Letters, OSError | ValueError]:
+        """Its pixels as far as they lie in a picture of `size` whose layers have `mode`, or in the
+        `more` columns and rows on each side of it. The box is one of the picture.
+
+        # Errors
+
+        As for `Editor.add_text` and `Editor.add_shape`."""
+        across, down = more
+        match self.text:
+            case Text() as text:
+                whole = (size[0] + 2 * across, size[1] + 2 * down)
+                if more == (0, 0):
+                    return letters_of(text, whole)
+                given = text.copy()
+                given.at = (given.at[0] + across, given.at[1] + down)
+                made = letters_of(given, whole)
+                if made.box[0] < made.box[2]:
+                    left, top, right, bottom = made.box
+                    made.box = (left - across, top - down, right - across, bottom - down)
+                return made
+            case None:
+                pass
+        match self.shape:
+            case Shape() as shape:
+                room = (-across, -down, size[0] + across, size[1] + down)
+                part = drawn(shape, room, mode)
+                return Letters(part.image.copy(), part.box)
+            case None:
+                return Letters(Image.new("RGBA", (1, 1)), (0, 0, 0, 0))
+
+
+def source_of(layer: Layer) -> Source:
+    """A copy of what `layer` was made from."""
+    smart = smart_moved(layer.smart, (0, 0))
+    return Source(copied_text(layer.text), copied_shape(layer.shape), smart)
+
+
+def give_source(layer: InOut[Layer], source: Source) -> None:
+    """Says that `layer` was made from `source`. Its name follows when it was that of its text."""
+    match source.text:
+        case Text() as next:
+            now = copied_text(layer.text)
+            if now is not None and layer.name == text_name(now):
+                layer.name = text_name(next)
+        case None:
+            pass
+    layer.text = copied_text(source.text)
+    layer.shape = copied_shape(source.shape)
+    layer.smart = smart_moved(source.smart, (0, 0))

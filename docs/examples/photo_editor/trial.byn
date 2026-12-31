@@ -8,7 +8,7 @@ import gui
 import math
 from filters import Filter, Group, is_slow, parts_of, settings_of
 from images import Image
-from images.editing import Editor, LayerFilter
+from images.editing import Cutout, Editor, LayerFilter
 from images.filters import curves
 from images.selections import Selection
 from listing import named
@@ -91,6 +91,8 @@ class Trial(Struct):
     mask: Selection | None = None  # where a filter that stays changes the layer, `None` everywhere
     picks: Pick | None = None  # what the next click in the picture sets, `None` for nothing
     said: str = ""  # why the last click set nothing
+    at: tuple[int, int] = (0, 0)  # where the corner of `before` lies in the picture, below 0 for a
+    # layer that is larger
 
     def begin(filter: Filter, layer: Image) -> Raises[Trial, ValueError]:
         """The first try of `filter` on `layer`, one with alpha."""
@@ -103,9 +105,10 @@ class Trial(Struct):
             True,
         )
 
-    def of(group: Group, layer: Image) -> Raises[Trial, ValueError]:
+    def of(group: Group, layer: Cutout) -> Raises[Trial, ValueError]:
         """The first filter of `group` on `layer`, one with alpha, with the others to choose."""
-        made = Trial.begin(group.first, layer)
+        made = Trial.begin(group.first, layer.image)
+        made.at = layer.at
         made.heading = group.label.copy()
         made.group = group.filters()
         made.is_whole = group.is_whole
@@ -224,22 +227,22 @@ class Trial(Struct):
     ) -> Raises[tuple[int, int, int, int], ValueError]:
         """Puts `image` on the chosen layer, with the filter or in place of its pixels."""
         if not self.is_kept:
-            return editor.replace(image, same_step=same_step)
+            return editor.replace(image, same_step=same_step, at=self.at)
         filters = self.others.copy()
         filters.append(self.kept())
-        return editor.change_filters(filters, image, same_step=same_step)
+        return editor.change_filters(filters, image, same_step=same_step, at=self.at)
 
     def small(
         self, editor: InOut[Editor], view: gui.View
     ) -> Raises[StandIn, RuntimeError | ValueError]:
         """A stand-in for what `view` shows of the picture."""
-        return StandIn.of(editor, view, self.before, is_whole=self.is_whole)
+        return StandIn.of(editor, view, self.before, is_whole=self.is_whole, at=self.at)
 
     def follow(self, stand_in: InOut[StandIn]) -> Raises[None, RuntimeError | ValueError]:
         """Shows in the small picture what the filter does with its settings as they are now."""
         if not stand_in.is_still:
             small = self._made_of(stand_in.before, float(stand_in.step))
-            stand_in.editor.replace(small, same_step=True)
+            stand_in.editor.replace(small, same_step=True, at=stand_in.at)
 
     def lines(self) -> Raises[list[tuple[f64, f64, f64, f64]], ValueError]:
         """What to draw over the picture: nothing."""
@@ -249,11 +252,7 @@ class Trial(Struct):
         """The layer after the filter with the settings as they are, and one that stays where its
         mask says. `Editor.replace` keeps any other to what is selected."""
         made = self._made_of(self.before, 1.0)
-        match self.mask:
-            case Selection() as mask:
-                return mask.apply(self.before, made) if self.is_kept else made
-            case None:
-                return made
+        return self.kept().masked(self.before, made, self.at) if self.is_kept else made
 
     def _made_of(self, layer: Image, step: f64) -> Raises[Image, RuntimeError | ValueError]:
         """The same of `layer`, a pixel of which is `step` pixels of the picture wide."""

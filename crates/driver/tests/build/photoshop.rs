@@ -122,6 +122,16 @@ fn locks_and_colour_tags_come_back() -> io::Result<()> {
     Ok(())
 }
 
+/// Smart objects come back byte for byte, their corners go where an editor puts the layer, and what
+/// changes the pixels ends them (roadmap 4.8.231).
+#[test]
+fn smart_objects_come_back_as_they_were() -> io::Result<()> {
+    let main = include_str!("../fixtures/photoshop/smart.byn");
+    let expected = include_str!("../fixtures/photoshop/smart.txt");
+    run("photoshop-smart", main, false, expected)?;
+    Ok(())
+}
+
 /// A layer that knocks out shows its group, the lowest layer or nothing below it, in every kind of
 /// group, through files and in an editor (roadmap 4.8.23.10).
 #[test]
@@ -169,5 +179,15 @@ fn photoshop_files_that_ask_for_too_much_are_refused() -> io::Result<()> {
     let main = include_str!("../fixtures/photoshop/drawn.byn");
     let expected = include_str!("../fixtures/photoshop/drawn.txt");
     run("photoshop-drawn", main, true, expected)?;
+    Ok(())
+}
+
+/// The shapes and fill layers of Photoshop's files are drawn anew as Photoshop drew them, but for
+/// lines much thinner than a pixel, and what cannot be drawn so stays pixels (roadmap 4.8.229).
+#[test]
+fn shapes_are_drawn_as_photoshop_drew_them() -> io::Result<()> {
+    let main = include_str!("../fixtures/photoshop/shapes.byn");
+    let expected = include_str!("../fixtures/photoshop/shapes.txt");
+    run("photoshop-shapes", main, false, expected)?;
     Ok(())
 }

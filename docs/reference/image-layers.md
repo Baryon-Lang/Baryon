@@ -75,7 +75,7 @@ Every argument of `Layer` is also a field that can be read and changed.
 | `image` | The picture. It may be smaller or larger than the whole, and of any mode |
 | `mode` | One of the 33 [blend modes](image-filters.md#laying-one-picture-on-another) |
 | `opacity` | From 0, not seen, to 1 |
-| `at` | The column and row of the whole where its left upper corner lies. They may be negative; what lies outside is cut off |
+| `at` | The column and row of the whole where its left upper corner lies. They may be negative; what lies outside does not show, and files keep it |
 | `mask` | A [`Selection`](image-selections.md) as large as the layer: the layer shows where it selects. `None` shows all |
 | `mask_is_off` | `True` to show all of the layer and keep the `mask` for later, as Disable Layer Mask does in GIMP. The files of GIMP and Photoshop keep that too |
 | `name` | For people. It changes nothing |
@@ -96,10 +96,11 @@ has no mode, so its `fill` is plain opacity. Two more are [`gamma`](#the-gamma-o
 [`knockout`](#knockout). Two that change no pixel are [`locks` and
 `tag`](#locks-and-colour-tags).
 
-Eight more fields are set for you: `layers` and `is_group` by `Layer.group`, `adjustment` by
+Nine more fields are set for you: `layers` and `is_group` by `Layer.group`, `adjustment` by
 [`Layer.adjust`](#adjustment-layers), `is_older` by `open_layers`, for a layer whose mode mixes as
 in GIMP 2.8 and before, `in_numbers` for one that mixes [as in Photoshop](#photoshop-files), `text`
-by [`Editor.add_text`](image-editing.md#texts), for a layer that is a text, `filtered` by
+by [`Editor.add_text`](image-editing.md#texts), for a layer that is a text, `shape` by
+[`Editor.add_shape`](image-editing.md#shapes), for a shape or a fill layer, `filtered` by
 [`Editor.change_filters`](image-editing.md#filters-that-stay), for one whose filters stay, and
 `depth` in the [list of an `Editor`](image-editing.md#groups), in how many groups the layer lies.
 `merge_layers` and `save_layers` take such a list too, or a part of it: `save_layers("a.xcf",
@@ -545,6 +546,7 @@ a palette. It gives a `LayeredImage`:
 | `guides` | [Lines](#guides) to put things in line by |
 | `size` | The width and the height |
 | `mode` | The mode of an image that holds the picture without loss, such as `"LA"` for a grey one. `merge_layers` gives colours in any case; `convert(opened.mode)` changes that |
+| `linked` | The pictures that [smart objects](#smart-objects) of a Photoshop file show, as bytes for `save_layers` |
 | `left_out` | What else the file holds, in words, such as `the sample points`. Saving the layers again loses it |
 
 A picture of more than `max_pixels`, 178,956,970 unless you say otherwise, raises `OSError` before
@@ -811,27 +813,37 @@ them. In a file of 32-bit floats Photoshop mixes light, and so does this.
 | An artboard | A group with a `mask` where a layer goes on beyond its edges, and its background as the lowest layer in it, called `Artboard Background` |
 | Shadows and glows outside and inside, satins, bevels, strokes, colour, gradient and pattern overlays | [`effects`](#layer-effects) |
 | A text with one font, size and colour, at a point or in a box | [`text`](#the-texts-of-a-photoshop-file), beside its pixels |
+| A smart object, without filters of its own | [`smart`](#smart-objects), beside its pixels |
 | Alpha channels and paths | `channels` and `paths` |
 | 8, 16 and 32 bits; RGB, grey, a palette, bitmap, duotone | Images of 8 or 16 bits or floats, in colour or grey |
 
-Kept as pixels, and named in `left_out`: other texts, shapes, fills, smart objects. Shapes and fills
-are drawn where the file has no pixels of them, as in 32 bits. Left out, and named there too:
-gradients of noise in an effect, the noise of a shadow or a glow, the texture of a bevel and its
-contour across the edge, and a bevel of a stroke; the channels that a layer leaves alone; a range of
-colours to blend in, the other adjustment layers, which are Vibrance, Color Balance, Photo Filter,
-Gradient Map, a Color Lookup whose table is not of RGB, Brightness/Contrast without "Use Legacy",
-curves drawn by hand and any in a file of 32 bits. The fill opacity is named
-for a group that passes through, the effects of a group that goes on beside the picture, or of a
-fill whose shadow falls in from further away than the picture is large, and the line of a shape that
-others are clipped to, which Photoshop draws over them. Whatever changes how the picture looks says
-so in `left_out`. The edges of a text agree when it was saved with the usual
-[gamma](#the-gamma-of-a-layer), and can be up to 40 of 255 away otherwise, and so can those of an
-outline that has a soft mask or, in 32 bits, of any shape. An adjustment is within 5 of 255 but in a
-few pixels: those that Threshold or Posterize puts on the other side of a step, those at a steep
-place of a curve, and nearly grey ones whose saturation is raised far. A gradient of the method
-"Smooth" is read as `PERCEPTUAL`, which is near it, and is named, and so is a turned pattern, whose
-pixels Photoshop mixes in a way of its own. CMYK, Lab and multichannel pictures raise an `OSError`;
-change them to RGB in Photoshop first.
+Kept as pixels, and named in `left_out`: other texts, some shapes and fills, and smart objects whose
+picture is not in the file or that have filters of their own. Shapes and fills are drawn where the
+file has no pixels of them, as in 32 bits. Left out, and named there too: gradients of noise in an
+effect, the noise of a shadow or a glow, the texture of a bevel and its contour across the edge, and
+a bevel of a stroke; the channels that a layer leaves alone; a range of colours to blend in, the
+other adjustment layers, which are Vibrance, Color Balance, Photo Filter, Gradient Map, a Color
+Lookup whose table is not of RGB, Brightness/Contrast without "Use Legacy", curves drawn by hand and
+any in a file of 32 bits. The fill opacity is named for a group that passes through, the effects of
+a group that goes on beside the picture, or of a fill whose shadow falls in from further away than
+the picture is large, and the line of a shape that others are clipped to, which Photoshop draws over
+them. Whatever changes how the picture looks says so in `left_out`. The edges of a text agree when
+it was saved with the usual [gamma](#the-gamma-of-a-layer), and can be up to 40 of 255 away
+otherwise, and so can those of an outline that has a soft mask or, in 32 bits, of any shape. An
+adjustment is within 5 of 255 but in a few pixels: those that Threshold or Posterize puts on the
+other side of a step, those at a steep place of a curve, and nearly grey ones whose saturation is
+raised far. A gradient of the method "Smooth" is read as `PERCEPTUAL`, which is near it, and is
+named, and so is a turned pattern, whose pixels Photoshop mixes in a way of its own. CMYK, Lab and
+multichannel pictures raise an `OSError`; change them to RGB in Photoshop first.
+
+A shape or a fill layer has its pixels and, as `shape` of the layer, what they were drawn from,
+which an [`Editor`](image-editing.md#shapes) can change: one colour, a gradient or a pattern, inside
+of paths that join, with a line of one solid colour along the edge or without. Drawn anew it is
+within 27 of 255 of Photoshop's pixels and mostly within 11, but can be 72 away on the edge of a
+line much thinner than a pixel or one that begins between two pixels. Only pixels, and named in
+`left_out`, are shapes of which one path takes away from another, those with a soft edge, a dashed
+line or one that is half clear, gradients under a painted mask, and all in a file of 32 bits.
+`save_layers` writes the pixels alone.
 
 A Photoshop file often says how a layer is drawn and does not hold its pixels: a fill of one colour,
 an outline, a soft mask, an artboard. A file of a few hundred bytes can ask for hundreds of those,
@@ -851,6 +863,46 @@ layer Photoshop has no room for: one of the modes `HSV_HUE`, `HSV_SATURATION`, `
 `HSL_COLOR`, `GRAIN_EXTRACT` and `GRAIN_MERGE`, of an effect too, two outer glows, inner glows or
 satins or bevels on one layer, a glow whose ramp does not mix as `CLASSIC`, or the ways to
 composite `LAYER`, `INTERSECTION` and, outside a clipping mask, `BACKDROP`.
+
+### Smart objects
+
+A smart object is a layer that shows a whole picture placed in the file: made small, that picture
+still has all its pixels, and Photoshop can make the layer large again without loss. Here the layer
+shows the pixels that Photoshop made of it, and `layer.smart` says which picture it is. The pictures
+themselves are in `linked` of what `open_layers` gives, once each, though many layers may show one.
+Hand them to `save_layers`, and the file has its smart objects back:
+
+```python
+import sys
+
+from images.layers import open_layers, save_layers
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    for path in sys.argv[1:]:  # such as poster.psd
+        opened = open_layers(path)
+        for i in range(len(opened.layers)):
+            if opened.layers[i].smart is not None:
+                left, top = opened.layers[i].at
+                opened.layers[i].at = (left + 20, top)  # its corners go along
+        save_layers("moved.psd", opened.layers, opened.size, linked=opened.linked)
+```
+
+An [`Editor`](image-editing.md#files) does this by itself. Moving, scaling, turning, slanting and
+mirroring a layer or the whole picture moves the four corners of the smart object, and whatever else
+changes its pixels, such as a brush, a filter or a change of perspective, ends it: Photoshop would
+make the pixels anew from the placed picture, and the change would be gone. A layer that you change
+by hand needs `layer.smart = None` for the same reason.
+
+- What the file says of a layer and of its picture is written byte for byte as it was, but for the
+  corners. A picture that no layer shows any more is not written.
+- **The placed picture is whole.** What `crop` cuts off is still in it, and so are its own notes,
+  such as the place where a photograph was taken. Save without `linked`, or from an `Editor` with
+  `notes=False`, for a file that only has the pixels.
+- A picture that stays in a file of its own is found by the name of that file, which is written as
+  it was too.
+- An `.xcf` file gets the pixels alone: GIMP has nothing like it in the files written here.
+- The placed picture cannot be opened or replaced here yet (roadmap 4.8.247).
 
 ### The texts of a Photoshop file
 

@@ -17,16 +17,22 @@ _DEEPEST: Final = 100  # how deep parts may lie in parts
 
 def truetype_curves(font: FontFile, glyph: int) -> Raises[list[Curve], OSError]:
     """The outline of `glyph`, in the font's units from the pen, y growing upwards."""
+    points = truetype_points(font, glyph)
+    return _joined(curves(points)) if len(points.ends) > 0 else []
+
+
+def truetype_points(font: FontFile, glyph: int) -> Raises[Glyph, OSError]:
+    """The points of that outline as the file has them, without how far the pen moves."""
     points = Glyph(0.0, [], [], [], [])
     parts = 0
     _add_glyph(font, glyph, points, parts, 0)
     if len(points.ends) == 0:
-        return []
+        return points
     # The outline starts where `hmtx` says, whatever its own numbers are.
     shift = float(font.bearing(glyph) - font.signed(_place_of(font, glyph)[0] + 2))
     for k in range(len(points.x)):
         points.x[k] += shift
-    return _joined(curves(points))
+    return points
 
 
 def _joined(pieces: list[f64]) -> list[Curve]:

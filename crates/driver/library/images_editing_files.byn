@@ -11,11 +11,12 @@ from images.profiles import Profile
 from images.selections import Selection
 from images_caption_files import LONGEST_TEXT, with_xmp
 from images_editing_alpha import is_solid
+from images_editing_beyond import whole_layers
 from images_editing_colors import Colors
 from images_editing_steps import picture_of
 from images_endings import written_as
 from images_exif_files import LONGEST, with_exif
-from images_groups import copied_in_groups
+from images_groups import nested
 from images_guides import Guides
 from images_notes_layers import attached_notes, resources_of
 from images_notes_lists import exif_with
@@ -55,7 +56,7 @@ def write(
         check_dpi(dpi)
     exif, xmp = _notes_for(colors, size, place) if notes else (None, None)
     if has_layers(path):
-        whole = copied_in_groups(layers)
+        whole = nested(whole_layers(layers))
         if name.endswith(".xcf"):
             written_as(".xcf")
             held = attached_notes(exif, xmp)
@@ -72,7 +73,8 @@ def write(
             if len(guides.columns) + len(guides.rows) > 0:
                 more.append((GUIDES, guides_resource(guides, size)))
             photoshop_file(
-                whole, size[0], size[1], is_large, channels, paths, data, more
+                whole, size[0], size[1], is_large, channels, paths, data, more,
+                colors.linked if notes else None,
             ).tofile(path)
         return
     keeps_clear = _keeps_clear(name)

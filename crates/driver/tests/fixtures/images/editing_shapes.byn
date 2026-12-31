@@ -1,0 +1,175 @@
+"""Shapes on the layers of an `Editor`: added, changed, moved, scaled and lost."""
+
+from images import Image
+from images.editing import Editor, LayerFilter, Shape, ShapeLine
+from images.filters import gaussian_blur
+from images.layers import Pattern, Ramp, StrokeSide
+from images.paths import Path
+
+
+def seen(editor: Editor) -> Raises[str, ValueError]:
+    """The part of the chosen layer that is not clear, and the colour in its middle."""
+    image = editor.layers[editor.chosen].image.copy()
+    match image.getbbox():
+        case None:
+            return "nothing"
+        case box:
+            middle = image.getpixel(((box[0] + box[2]) // 2, (box[1] + box[3]) // 2))
+            return f"{box} {middle}"
+
+
+def shaped(editor: Editor) -> Raises[str, ValueError]:
+    """The colour and the bounds of the shape on the chosen layer."""
+    match editor.shape():
+        case None:
+            return "pixels"
+        case shape:
+            if len(shape.paths) == 0:
+                return f"{shape.color} everywhere"
+            left, top, right, bottom = shape.paths[0].bounds()
+            return f"{shape.color} {left:.1f} {top:.1f} {right:.1f} {bottom:.1f}"
+
+
+def show(what: str, editor: Editor) -> Raises[None, ValueError]:
+    """Prints both."""
+    print(f"{what}: {shaped(editor)}, {seen(editor)}")
+
+
+def steps() -> Raises[None, OSError | ValueError]:
+    """What each kind of change does to a shape."""
+    editor = Editor.from_image(Image.new("RGB", (200, 100), "white"))
+    editor.add_shape(Shape("#008080", [Path.rectangle((20.0, 10.0, 60.0, 40.0))]), "Card")
+    show("added", editor)
+    shape = editor.shape()
+    if shape is not None:
+        shape.color = "#ff8000"
+        print("changed part", editor.change_shape(shape))
+        shape.paths = [Path.ellipse((150.0, 60.0, 230.0, 90.0))]
+        editor.change_shape(shape)
+    show("changed", editor)
+    print(editor.steps(), editor.layers[editor.chosen].name)
+    editor.undo()
+    show("undone", editor)
+    editor.redo()
+    editor.move_layer((-60, 0))
+    show("moved back into the picture", editor)
+    editor.crop((50, 50, 200, 100))
+    show("cropped", editor)
+    editor.resize((300, 100))
+    show("scaled", editor)
+    editor.undo()
+    editor.resize((300, 50))
+    show("stretched", editor)
+    editor.undo()
+    editor.convert("RGBA;16")
+    show("in 16 bits", editor)
+    editor.rotate(20.0)
+    show("turned", editor)
+    editor.undo()
+    editor.fill("red")
+    print("painted on:", shaped(editor))
+    editor.undo()
+    print("undone:", shaped(editor))
+
+
+def everywhere() -> Raises[None, OSError | ValueError]:
+    """A shape without a path fills the picture, however large that becomes."""
+    editor = Editor.from_image(Image.new("RGB", (40, 30), "white"))
+    editor.add_shape(Shape(ramp=Ramp.through([(0.0, "black"), (1.0, "white")], angle=0.0)))
+    for size in [40, 80]:
+        editor.crop((0, 0, size, 30))
+        row = editor.layers[editor.chosen].image.to_array(u8)[15, :, 0].copy()
+        shown = editor.flat[15, :, 0].copy()
+        print(size, shaped(editor), row[0], row[size // 2], row[size - 1], (row == shown).all())
+    editor.move_layer((5, 0))
+    print("moved:", shaped(editor))
+
+
+def lines() -> Raises[None, OSError | ValueError]:
+    """A line on each side of the edge, with and without what is inside, and two paths."""
+    box = Path.rectangle((4.0, 4.0, 12.0, 12.0))
+    for side in [StrokeSide.INSIDE, StrokeSide.CENTER, StrokeSide.OUTSIDE]:
+        for is_filled in [True, False]:
+            editor = Editor.from_image(Image.new("RGB", (16, 16), "white"))
+            line = ShapeLine(2.0, "black", side)
+            editor.add_shape(Shape("red", [box.copy()], is_filled=is_filled, line=line))
+            row = editor.layers[editor.chosen].image.to_array(u8)[8, :, :].copy()
+            signs: list[str] = []
+            for k in range(16):
+                signs.append("." if row[k, 3] == u8(0) else "r" if row[k, 0] > u8(0) else "#")
+            print(side, is_filled, "".join(signs))
+    # A hole is a curve inside of another in one path; two paths join.
+    both = box.copy()
+    both.append(Path.rectangle((6.0, 6.0, 10.0, 10.0)))
+    for paths in [[both.copy()], [box.copy(), Path.rectangle((6.0, 6.0, 10.0, 10.0))]]:
+        editor = Editor.from_image(Image.new("RGB", (16, 16), "white"))
+        editor.add_shape(Shape("red", paths.copy()))
+        print("middle:", editor.layers[editor.chosen].image.getpixel((8, 8)))
+
+
+def across() -> Raises[None, OSError | ValueError]:
+    """A shape that lies half outside has what the picture does not show, and where its ramp and
+    its pattern run does not depend on that."""
+    ramp = Ramp.through([(0.0, "black"), (1.0, "white")], angle=0.0)
+    tile = Image.fromarray(Array([[u8(0), u8(255), u8(90)]]))
+    line = ShapeLine(3.0, "red", StrokeSide.OUTSIDE)
+    for name, given in [
+        ("ramp", Shape(ramp=ramp, line=line)), ("pattern", Shape(pattern=Pattern(tile))),
+    ]:
+        shape = given.copy()
+        whole = Editor.from_image(Image.new("RGB", (80, 60), "white"))
+        shape.paths = [Path.ellipse((10.0, 5.0, 60.0, 50.0))]
+        whole.add_shape(shape)
+        half = Editor.from_image(Image.new("RGB", (80, 60), "white"))
+        shape.paths = [Path.ellipse((-25.0, 25.0, 25.0, 70.0))]
+        half.add_shape(shape)
+        half.move_layer((35, -20))
+        one = whole.layers[whole.chosen].image.to_array(u8)
+        other = half.layers[half.chosen].image.to_array(u8)
+        print(name, "moved in is the same:", bool((one == other).all()))
+
+
+def filtered() -> Raises[None, OSError | ValueError]:
+    """A shape whose layer has a filter."""
+    editor = Editor.from_image(Image.new("RGB", (60, 60), "white"))
+    shape = Shape("blue", [Path.rectangle((20.0, 20.0, 40.0, 40.0))])
+    editor.add_shape(shape)
+    editor.change_filters([LayerFilter("Blur", [2.0])], gaussian_blur(editor.unfiltered(), 2.0))
+    print("blurred:", shaped(editor))
+    shape.color = "red"
+    try:
+        editor.change_shape(shape)
+    except ValueError as error:
+        print(error)
+    editor.change_shape(shape, gaussian_blur(editor.written(shape), 2.0))
+    print(shaped(editor), editor.unfiltered().getpixel((30, 30)), len(editor.filters()))
+    editor.remove_filters()
+    show("without", editor)
+
+
+def refused() -> Raises[None, OSError | ValueError]:
+    """What cannot be drawn changes nothing."""
+    editor = Editor.from_image(Image.new("RGB", (20, 20), "white"))
+    tile = Pattern(Image.new("RGB", (2, 2), "green"), scale=0.0)
+    for shape in [
+        Shape("no colour"), Shape(line=ShapeLine(1.0)), Shape(pattern=tile),
+        Shape("red", [Path.rectangle((2.0, 2.0, 9.0, 9.0))], line=ShapeLine(0.0)),
+    ]:
+        try:
+            editor.add_shape(shape)
+        except ValueError as error:
+            print(error)
+    try:
+        editor.change_shape(Shape("red"))
+    except ValueError as error:
+        print(error)
+    print(len(editor.layers), editor.steps())
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    steps()
+    everywhere()
+    lines()
+    across()
+    filtered()
+    refused()

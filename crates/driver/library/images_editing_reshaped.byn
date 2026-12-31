@@ -1,0 +1,210 @@
+"""Internal file of the image library (roadmap 4.8.234): what lies outside of the picture on the
+layers of an `Editor` of `images.editing` when the whole picture is cut, scaled or turned. A program
+cannot import this file.
+
+What `Editor` does to pictures as large as its own needs only the picture. A `Reshape` says the same
+for a part that reaches further, so that what lies outside ends where it belongs.
+"""
+
+from images import Image, Transpose
+from images.layers import Layer
+from images.selections import Selection
+from images.transforms import Transform
+from images_beyond import Beyond
+from images_editing_beyond import beyond_of, room_of, whole_image, whole_shares
+from images_editing_masks import changed_selection
+from images_editing_outside import Box, Laid, Placed, laid
+from images_editing_starts import turned_start
+from images_editing_steps import changed_layer
+from images_editing_turns import open_goal, turned_whole
+from images_layer_filters import Filtered, LayerFilter, moved_filtered, placed_filters
+from images_layered import shares_of
+from images_limit import MOST_PIXELS
+from images_texts import around
+from math import ceil, floor
+
+
+class Deed(Enum):
+    """What happens to the picture."""
+
+    CUT = 0  # it becomes another part of what is there, and what is around stays outside
+    SCALE = 1
+    TURN = 2  # by quarters, or mirrored
+    ROTATE = 3  # by any angle
+
+
+class Reshape(Struct):
+    """What happens to a picture, for all that lies in it and around it."""
+
+    before: tuple[int, int]  # how large the picture is
+    size: tuple[int, int]  # and how large it is after that
+    corner: tuple[int, int] = (0, 0)  # for `CUT`, where the new corner lies
+    way: Transform | None = None  # for `ROTATE`
+    deed: Deed = Deed.CUT
+    method: Transpose = Transpose.ROTATE_180  # for `TURN`
+
+    def room(self, box: Box) -> Raises[Box, ValueError]:
+        """The part of the old picture and around it that `changed` needs for all of `box`, which
+        holds the picture. It is the picture alone when the result would have more pixels than a
+        picture may. For `SCALE` it has clear pixels around a layer where that reaches out, so that
+        its edge comes out as soft there as in the picture."""
+        columns, rows = self.before
+        if self.deed == Deed.SCALE:
+            across, down = self._factors()
+            aside = ceil(f64(_REACH) * max(1.0, 1.0 / across))
+            along = ceil(f64(_REACH) * max(1.0, 1.0 / down))
+            box = (
+                box[0] - aside if box[0] < 0 else 0, box[1] - along if box[1] < 0 else 0,
+                box[2] + aside if box[2] > columns else columns,
+                box[3] + along if box[3] > rows else rows,
+            )
+        goal = self._goal(box)
+        if goal[2] - goal[0] > MOST_PIXELS // (goal[3] - goal[1]):
+            return (0, 0, self.before[0], self.before[1])
+        if self.deed != Deed.SCALE:
+            return box
+        across, down = self._factors()
+        return (
+            floor(f64(goal[0]) / across), floor(f64(goal[1]) / down),
+            ceil(f64(goal[2]) / across), ceil(f64(goal[3]) / down),
+        )
+
+    def changed(self, image: Image, box: Box) -> Raises[Placed, ValueError]:
+        """The part `box`, one of `room`, of a layer or a mask, after what happens."""
+        if self.deed == Deed.CUT:
+            return Placed(image.copy(), (box[0] - self.corner[0], box[1] - self.corner[1]))
+        goal = self._goal(box)
+        if self.deed == Deed.TURN:
+            return Placed(image.transpose(self.method), (goal[0], goal[1]))
+        if self.deed == Deed.SCALE:
+            across, down = self._factors()
+            # As much as lies on whole new pixels, which `room` has made sure is there.
+            goal = (
+                ceil(f64(box[0]) * across - _LEAST), ceil(f64(box[1]) * down - _LEAST),
+                floor(f64(box[2]) * across + _LEAST), floor(f64(box[3]) * down + _LEAST),
+            )
+            source = (
+                max(f64(goal[0]) / across - f64(box[0]), 0.0),
+                max(f64(goal[1]) / down - f64(box[1]), 0.0),
+                min(f64(goal[2]) / across - f64(box[0]), f64(image.width)),
+                min(f64(goal[3]) / down - f64(box[1]), f64(image.height)),
+            )
+            made = image.resize((goal[2] - goal[0], goal[3] - goal[1]), box=source)
+            return Placed(made, (goal[0], goal[1]))
+        match self.way:
+            case Transform() as way:
+                there = Transform.shift(f64(box[0]), f64(box[1])).then(way)
+                there = there.then(Transform.shift(-f64(goal[0]), -f64(goal[1])))
+                size = (goal[2] - goal[0], goal[3] - goal[1])
+                return Placed(turned_whole(image, there, size), (goal[0], goal[1]))
+            case None:
+                return Placed(image.copy(), (0, 0))
+
+    def _factors(self) -> tuple[f64, f64]:
+        """What each side is multiplied with."""
+        return (
+            f64(self.size[0]) / f64(self.before[0]), f64(self.size[1]) / f64(self.before[1])
+        )
+
+    def _goal(self, box: Box) -> Box:
+        """The part of the new picture and around it in which `box` ends."""
+        if self.deed == Deed.CUT:
+            left, top = self.corner
+            return (box[0] - left, box[1] - top, box[2] - left, box[3] - top)
+        if self.deed == Deed.SCALE:
+            across, down = self._factors()
+            return (
+                floor(f64(box[0]) * across + _LEAST), floor(f64(box[1]) * down + _LEAST),
+                ceil(f64(box[2]) * across - _LEAST), ceil(f64(box[3]) * down - _LEAST),
+            )
+        if self.deed == Deed.TURN:
+            x, y = turned_start((f64(box[0]), f64(box[1])), self.method, self.before)
+            far, low = turned_start((f64(box[2]), f64(box[3])), self.method, self.before)
+            return (int(min(x, far)), int(min(y, low)), int(max(x, far)), int(max(y, low)))
+        goal: Box | None = None
+        match self.way:
+            case Transform() as way:
+                goal = open_goal(box, way)
+            case None:
+                pass
+        return (0, 0, self.size[0], self.size[1]) if goal is None else goal
+
+
+# Less than any part of a pixel that shows, for a product that should be whole.
+_LEAST: Final = 1e-6
+# How many pixels around a place scaling mixes into it, of the larger of the two pictures.
+_REACH: Final = 3
+
+
+def reshaped_layer(
+    layer: Layer, reshape: Reshape, change: Callable[[Image], Raises[Image, ValueError]]
+) -> Raises[Layer, ValueError]:
+    """`layer` after `reshape`, with what lies outside. `change` does the same to an image as large
+    as the picture, which is quicker when nothing lies outside."""
+    size = layer.image.size
+    room = room_of(layer) if layer.has_pixels() else (0, 0, 0, 0)
+    is_inside = room == (0, 0, size[0], size[1]) and reshape.deed != Deed.CUT
+    if not layer.has_pixels() or is_inside:
+        return changed_layer(layer, change)
+    room = reshape.room(room)
+    shares: Array[f32, 2] = Array.zeros((0, 0), f32)
+    if layer.mask is not None:
+        mask = whole_shares(shares_of(layer), layer.beyond, room)
+        shares = changed_selection(
+            Selection(mask), lambda image: reshape.changed(image, room).image
+        ).to_array()
+    now = _laid(layer.image, layer.beyond, shares, reshape, room)
+    made = changed_layer(layer, lambda image: Image.new(image.mode, (1, 1)))
+    made.image = now.image.copy()
+    made.beyond = now.beyond.copy()
+    if layer.mask is not None:
+        made.mask = Selection.from_array(now.shares)
+    return made
+
+
+def _laid(
+    image: Image, beyond: list[Beyond], shares: Array[f32, 2], reshape: Reshape, room: Box
+) -> Raises[Laid, ValueError]:
+    """What `reshape` makes of the part `room` of a layer with this `image` and `beyond`, whose mask
+    has become `shares`."""
+    placed = reshape.changed(whole_image(image, beyond, room), room)
+    return laid(placed.image, shares, placed.at, reshape.size)
+
+
+def reshaped_filtered(
+    filtered: list[Filtered], size: tuple[int, int], mode: str, reshape: Reshape,
+    change: Callable[[Image], Raises[Image, ValueError]],
+) -> Raises[list[Filtered], ValueError]:
+    """The same for the filters that stay on a layer, one or none, of a picture of `size` whose
+    layers have `mode`, and for the pixels below them."""
+    if reshape.deed == Deed.CUT:
+        return moved_filtered(filtered, (-reshape.corner[0], -reshape.corner[1]))
+    made: list[Filtered] = []
+    for each in filtered:
+        filters: list[LayerFilter] = []
+        for filter in each.filters_in(size):
+            filters.append(LayerFilter(filter.name.copy(), filter.settings.copy(), filter.visible))
+            match filter.mask:
+                case Selection() as mask:
+                    filters[-1].mask = changed_selection(mask, change)
+                case None:
+                    pass
+        sheet = each.pixels(size, mode)
+        beyond = beyond_of(each.before, each.at, size, mode)
+        if len(beyond) == 0:
+            made.append(Filtered(filters, change(sheet), (0, 0)))
+            continue
+        room = reshape.room(around((0, 0, size[0], size[1]), beyond[0].box()))
+        nothing: Array[f32, 2] = Array.zeros((0, 0), f32)
+        made.append(kept_on(filters, _laid(sheet, beyond, nothing, reshape, room)))
+    return made
+
+
+def kept_on(filters: list[LayerFilter], now: Laid) -> Raises[Filtered, ValueError]:
+    """`filters`, whose masks are as large as the picture, on all that `now` has."""
+    box = (0, 0, now.image.width, now.image.height)
+    if len(now.beyond) > 0:
+        box = around(box, now.beyond[0].box())
+    size = (box[2] - box[0], box[3] - box[1])
+    placed = placed_filters(filters, (-box[0], -box[1]), size, False)
+    return Filtered(placed, whole_image(now.image, now.beyond, box), (box[0], box[1]))

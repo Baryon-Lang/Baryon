@@ -1,0 +1,58 @@
+"""Internal file of the image library (roadmap 4.8.231): what says that a layer was made from a
+placed picture, a smart object of Photoshop's, for `images_layered`. A program cannot import this
+file; `images.layers` re-exports `SmartObject`.
+"""
+
+_FAR: Final = 1024.0  # how far apart the places lie that say how a layer went
+_NEAR: Final = 1e-6  # and how far one of them may be from where the others put it
+
+
+class SmartObject(Struct):
+    """That a layer shows a picture which was placed in a Photoshop file whole, and can be laid anew
+    there from all its pixels. The layer has its own pixels as well, and those are what shows.
+
+    `open_layers` makes one, and `save_layers` writes it again with the picture itself, which is in
+    `linked` of what was opened, since many layers can show one."""
+
+    name: str  # by which the file finds the picture
+    blocks: Array[u8, 1]  # what the file says of the layer, as `psd_smart` has it
+    placed: tuple[f64, f64, f64, f64, f64, f64]  # where a place of the file's picture lies on the
+    # layer now, counted from its corner: a, b, c, d, e and f put x, y at a*x + c*y + e and
+    # b*x + d*y + f
+
+
+def smart_sent(
+    smart: SmartObject | None, way: Callable[[f64, f64], tuple[f64, f64]]
+) -> SmartObject | None:
+    """`smart` after the points of its layer went where `way` puts them, or `None` when that bends
+    or narrows what lies far away, which the four corners do not say, or leaves no picture."""
+    match smart:
+        case SmartObject() as given:
+            e, f = way(0.0, 0.0)
+            right, low = way(_FAR, 0.0), way(0.0, _FAR)
+            a, b = (right[0] - e) / _FAR, (right[1] - f) / _FAR
+            c, d = (low[0] - e) / _FAR, (low[1] - f) / _FAR
+            x, y = way(_FAR, _FAR)
+            is_even = abs(x - (a + c) * _FAR - e) < _NEAR and abs(y - (b + d) * _FAR - f) < _NEAR
+            if not (is_even and abs(a * d - b * c) > 1e-12):  # also when one of them is no number
+                return None
+            p, q, r, s, t, u = given.placed
+            made = (
+                a * p + c * q, b * p + d * q, a * r + c * s, b * r + d * s, a * t + c * u + e,
+                b * t + d * u + f,
+            )
+            return SmartObject(given.name.copy(), given.blocks.copy(), made)
+        case None:
+            return None
+
+
+def smart_moved(smart: SmartObject | None, by: tuple[int, int]) -> SmartObject | None:
+    """The same so many pixels to the right and down."""
+    match smart:
+        case SmartObject() as given:
+            made = given.copy()
+            a, b, c, d, e, f = given.placed
+            made.placed = (a, b, c, d, e + f64(by[0]), f + f64(by[1]))
+            return made
+        case None:
+            return None

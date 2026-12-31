@@ -1,0 +1,178 @@
+"""Internal file of the image library (roadmap 4.8.229): the shapes and fill layers of a `.psd` or
+`.psb` file as a `Shape`, which an `Editor` can still change. A program cannot import this file.
+
+Adobe's published "Photoshop File Formats Specification" has the settings of a fill layer and the
+records of a path. It does not have the block `vstk`, the line along the edge, and `vscg`, what
+fills a shape with a line: their keys say what they are. A shape that needs more than `Shape` has
+is `None`, and its layer has pixels as before.
+"""
+
+from images.paths import Path
+from images_effects import Ramp, Rgb, StrokeSide
+from images_tiles import Pattern
+from images_vectors import Shape, ShapeLine, corner_of
+from psd_descriptors import Node, child, descriptor, text_of, value_of
+from psd_effects import color_of, ramp_of
+from psd_extras import path_of
+from psd_parts import number, signed
+from psd_patterns import pattern_of
+from psd_read import COLORS, Psd, PsdLayer, find
+
+
+def read_shapes(file: InOut[Psd]) -> None:
+    """Gives each layer of `file` its shape, when it has one that `Shape` has room for. One that is
+    damaged has pixels all the same."""
+    if file.mode != COLORS or file.depth == 32:
+        return  # the colours are those of a print, or light
+    for k in range(len(file.layers)):
+        if file.layers[k].divider == 0:
+            try:
+                file.layers[k].shape = _shape_of(file, file.layers[k])
+            except OSError as error:
+                pass  # it stays `None`, and is named as one that is kept as pixels
+
+
+def _shape_of(file: Psd, given: PsdLayer) -> Raises[Shape | None, OSError]:
+    """What `given` was drawn from, or `None` when it is no shape, or one that `Shape` has no room
+    for: with an edge of its own softness, a path that takes away from another, a line that is
+    dashed, half clear or of a ramp, or colours of a print."""
+    match _filling(file, given):
+        case Shape() as filling:
+            shape = filling.copy()
+            if not _add_paths(file, given, shape) or not _add_line(file, given, shape):
+                return None
+            return shape
+        case None:
+            return None
+
+
+def _filling(file: Psd, given: PsdLayer) -> Raises[Shape | None, OSError]:
+    """What fills `given`, without its paths."""
+    for name in ["SoCo", "GdFl", "PtFl", "vscg"]:
+        i = find(given.parts, name)
+        if i < 0:
+            continue
+        # `vscg` says which of the three it is, then has the same.
+        start = given.parts[i].start + (8 if name == "vscg" else 4)
+        nodes = descriptor(file.data, start)
+        if child(nodes, 0, "Ptrn") >= 0:
+            match pattern_of(file, given, nodes, 0):
+                case Pattern() as pattern:
+                    return Shape(pattern=pattern.copy())
+                case None:
+                    return None
+        if child(nodes, 0, "Grad") >= 0:
+            lost: list[str] = []
+            match ramp_of(nodes, 0, lost, False):
+                case Ramp() as ramp:
+                    return Shape(ramp=ramp.copy()) if len(lost) == 0 else None
+                case None:
+                    return None
+        match color_of(nodes, child(nodes, 0, "Clr")):
+            case None:
+                return None
+            case color:
+                return Shape(_named(color))
+    return None
+
+
+def _named(color: Rgb) -> str:
+    """`color` as `Image.new` takes it."""
+    red, green, blue = round(255.0 * color[0]), round(255.0 * color[1]), round(255.0 * color[2])
+    return f"#{red:02x}{green:02x}{blue:02x}"
+
+
+def _add_paths(file: Psd, given: PsdLayer, shape: InOut[Shape]) -> Raises[bool, OSError]:
+    """Gives `shape` the paths of `given`, and says whether it has room for them."""
+    i = max(find(given.parts, "vmsk"), find(given.parts, "vsms"))
+    if i < 0:
+        # Photoshop runs a ramp over what a painted mask shows, and `Shape` over all.
+        _set_corner(given, shape)
+        if given.has_mask:
+            return shape.ramp is None
+        box = (given.left, given.top, given.right, given.bottom)
+        return box[0] >= box[2] or box == (0, 0, file.width, file.height)
+    if given.mask.outline_feather > 0.0 or given.mask.outline_density < 255:
+        return False
+    start = given.parts[i].start
+    if number(file.data, start + 4, 4) & 5 != 0:  # turned inside out, or off
+        return False
+    first, count = 0, 0  # the records of the path that is being read
+    for k in range((given.parts[i].length - 8) // 26):
+        at = start + 8 + 26 * k
+        kind = number(file.data, at, 2)
+        if kind == 8 and number(file.data, at + 2, 2) != 0:
+            return False
+        if kind == 0 or kind == 3:
+            way = signed(file.data, at + 4, 2)
+            if way > 1:
+                return False
+            if way == 1 and count > 0:
+                shape.paths.append(path_of(file, first, count))
+                count = 0
+            # What joins with 0 or -1 leaves out what both have, as the curves of one path do.
+        if kind != 6 and kind != 7 and kind != 8:
+            if count == 0:
+                first = at
+            count += 1
+    if count > 0:
+        shape.paths.append(path_of(file, first, count))
+    if len(shape.paths) == 0:
+        shape.paths.append(Path([]))  # a layer that shows nothing yet
+    _set_corner(given, shape)
+    return True
+
+
+def _set_corner(given: PsdLayer, shape: InOut[Shape]) -> None:
+    """Lets the pattern of `shape` start where Photoshop has it: at the corner of the layer's
+    pixels, of which there are one or two around the paths."""
+    made: Pattern | None = None
+    match shape.pattern:
+        case Pattern() as pattern:
+            moved = pattern.copy()
+            corner = corner_of(shape.paths)
+            x, y = pattern.offset
+            moved.offset = (x + f64(given.left) - corner[0], y + f64(given.top) - corner[1])
+            made = moved
+        case None:
+            pass
+    shape.pattern = made
+
+
+def _add_line(file: Psd, given: PsdLayer, shape: InOut[Shape]) -> Raises[bool, OSError]:
+    """The same for the line along the edge."""
+    i = find(given.parts, "vstk")
+    if i < 0:
+        return True
+    nodes = descriptor(file.data, given.parts[i].start + 4)
+    shape.is_filled = value_of(nodes, 0, "fillEnabled", 1.0) != 0.0
+    if value_of(nodes, 0, "strokeEnabled") == 0.0:
+        return True
+    sides = {
+        "strokeStyleAlignInside": StrokeSide.INSIDE, "strokeStyleAlignOutside": StrokeSide.OUTSIDE,
+        "strokeStyleAlignCenter": StrokeSide.CENTER,
+    }
+    side = text_of(nodes, 0, "strokeStyleLineAlignment")
+    is_plain = side in sides and text_of(nodes, 0, "strokeStyleLineCapType") == (
+        "strokeStyleButtCap"
+    )
+    is_plain = is_plain and text_of(nodes, 0, "strokeStyleLineJoinType") == "strokeStyleMiterJoin"
+    is_plain = is_plain and text_of(nodes, 0, "strokeStyleBlendMode") == "Nrml"
+    is_plain = is_plain and value_of(nodes, 0, "strokeStyleOpacity", 100.0) == 100.0
+    dashes = child(nodes, 0, "strokeStyleLineDashSet")
+    is_plain = is_plain and (dashes < 0 or not _holds_any(nodes, dashes))
+    if not is_plain or len(shape.paths) == 0:
+        return False
+    match color_of(nodes, child(nodes, child(nodes, 0, "strokeStyleContent"), "Clr")):
+        case None:
+            return False
+        case color:
+            width = value_of(nodes, 0, "strokeStyleLineWidth")
+            if width > 0.0:
+                shape.line = ShapeLine(width, _named(color), sides[side])
+            return True
+
+
+def _holds_any(nodes: list[Node], at: int) -> bool:
+    """Whether the list at the node `at` holds something."""
+    return at + 1 < len(nodes) and nodes[at + 1].holder == at

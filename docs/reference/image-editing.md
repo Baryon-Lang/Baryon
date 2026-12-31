@@ -19,12 +19,13 @@ takes some back. A program that changes pictures one way, without going back, ne
 | [`Editor.from_layers(layers, size)`](#files) | An editor of [layers](image-layers.md) you have |
 | [`begin()`, `paint(start, end, brush, color)`](#a-first-edit) | A stroke of a [brush](image-brushes.md), a piece at a time, also [with a pen or a brush file](#a-pen-and-brushes-from-files) |
 | [`clone`, `heal`, `dodge`, `smudge`, `blur`, `sharpen`, `warp`](#retouching) | The same strokes, which change what is on the layer in place of laying a colour |
-| [`fill(color, area=None)`](#a-first-edit) | One colour over the layer, or over [an area of it](#a-part-of-the-picture) |
-| [`replace(image, same_step=False)`](#filters) | Another picture in place of the layer's: how a filter becomes a step, or takes the place of the last try |
-| [`change_filters(filters, image, same_step=False)`, `filters()`, `unfiltered()`, `remove_filters()`](#filters-that-stay) | Filters that can be changed or taken away later |
+| [`fill(color, area=None)`](#a-first-edit), [`fill(pattern, area=None)`](#a-part-of-the-picture) | One colour, or a pattern, over the layer, or over [an area of it](#a-part-of-the-picture) |
+| [`replace(image, same_step=False, at=None)`](#filters) | Another picture in place of the layer's: how a filter becomes a step, or takes the place of the last try |
+| [`change_filters(filters, image, same_step=False, at=None)`, `filters()`, `unfiltered()`, `remove_filters()`](#filters-that-stay) | Filters that can be changed or taken away later |
+| [`whole_pixels(margin=0, unfiltered=False)`, `extent()`](#a-filter-on-all-of-a-layer) | All of a layer that is larger than the picture, and where it lies |
 | [`lift_filters()`, `is_lifted`](#painting-below-filters) | Strokes and fills on what the filters of a layer work on |
 | [`select(selection)`, `selection()`](#a-part-of-the-picture) | Keep changes to a [selection](image-selections.md), or to everything again with `None` |
-| [`crop(box, rim="#00000000")`, `resize(size)`, `transpose(method)`](#the-whole-picture) | Cut, scale, turn or mirror every layer |
+| [`crop(box, rim="#00000000", keep_outside=False)`, `resize(size)`, `transpose(method)`](#the-whole-picture) | Cut, scale, turn or mirror every layer |
 | [`rotate(angle, crop=True)`](#straightening) | Turn every layer by any angle |
 | [`convert(mode)`](#more-than-8-bits-for-a-colour) | More bits for a colour in every layer, or fewer |
 | [`undo()`, `redo()`, `can_undo`, `can_redo`](#steps) | Take the last step back, and make it again |
@@ -37,6 +38,7 @@ takes some back. A program that changes pictures one way, without going back, ne
 | [`add_adjustment(adjustment, name)`, `change_adjustment(adjustment, *, same_step=False)`](#adjustment-layers) | A layer that changes the colours of those below it, and other settings for it |
 | [`change_effects(effects)`](#layer-effects) | The shadow, stroke, glow or colours that follow the shape of a layer or a group |
 | [`add_text(text)`, `text()`, `change_text(text)`, `written(text)`](#texts) | Write on a layer of its own, and change the words, size, colour or font later |
+| [`add_shape(shape, name="Shape")`, `shape()`, `change_shape(shape)`, `written(shape)`](#shapes) | A path filled with a colour, a ramp or a pattern on a layer of its own, or all of the picture, whose colour and edge can be changed later |
 | [`copied()`, `cut()`, `paste(cutout, name)`](#cut-copy-and-paste) | Take what is selected of a layer, as a `Cutout`, and put it on a layer of its own, here or in another editor |
 | [`add_mask(shows=None)`, `edit_mask(on)`, `remove_mask(apply)`, `mask()`](#masks) | Hide a part of a layer without losing it, and paint what is hidden |
 | [`move_layer(by)`](#moving-a-layer) | Pull what is on the chosen layer right and down |
@@ -50,7 +52,7 @@ These fields are there to read. Change them only through the methods, or the cha
 | Field | What it holds |
 | --- | --- |
 | `size` | The picture's width and height |
-| `layers`, `chosen` | The [`Layer`](image-layers.md) values, the lowest first, each as large as the picture, a [group](#groups) after what it holds, and which one the methods change |
+| `layers`, `chosen` | The [`Layer`](image-layers.md) values, the lowest first, each as large as the picture, with [what lies outside](#what-lies-outside-of-the-picture) in `beyond`, a [group](#groups) after what it holds, and which one the methods change |
 | `mode` | How [many bits](#more-than-8-bits-for-a-colour) the layers have for a colour: `"RGBA"`, `"RGBA;16"` or `"RGBA;F"` |
 | `is_on_mask` | Whether the methods that change pixels change that layer's [mask](#masks) |
 | `flat` | The picture that the layers make, on black where they are clear: `u8`, rows by columns by red, green and blue |
@@ -61,7 +63,7 @@ These fields are there to read. Change them only through the methods, or the cha
 | `dpi` | [How many pixels are an inch in print](image-printing.md), across and down, or `None`. It can be set |
 | `caption` | [What is written about it](image-captions.md): title, author, copyright and more, whose fields can be changed |
 | `is_simplified` | Whether what was opened held [more than the editor keeps](#files) |
-| `left_out` | What that was, a `list[str]` in words, such as `the smart object, which is kept as pixels, of layer "Logo"` |
+| `left_out` | What that was, a `list[str]` in words, such as `the shape, which is kept as pixels, of layer "Logo"` |
 
 ## A first edit
 
@@ -240,6 +242,32 @@ def main() -> Raises[None, RuntimeError | ValueError]:
 ```text
 [255 208  96] [32 48 64]
 ```
+
+**A pattern.** A small picture in place of the colour is laid side by side from the picture's upper
+left corner on, so that parts filled one after another fit together. What shows through it leaves
+the layer as it is. `tile_seamless` of [`images.filters`](image-tiles.md) takes the edges out of one:
+
+```python
+from images import Image
+from images.editing import Editor
+from images.selections import Selection
+
+
+def main() -> Raises[None, RuntimeError | ValueError]:
+    stripes = Image.new("RGBA", (8, 8))
+    stripes.rectangle((0, 0, 3, 7), fill="#e04020")
+    editor = Editor.from_image(Image.new("RGB", (64, 48), "#f4f0d8"))
+    editor.choose(0)
+    editor.fill(stripes, Selection.rectangle(editor.size, (0, 0, 32, 48)))
+    print(editor.flat[20, 24:40:4, 0])
+```
+
+```text
+[224 244 244 244]
+```
+
+On 12 million pixels that takes a quarter of a second. In a picture with a colour profile give
+`editor.from_screen(pattern)`.
 
 In a large photograph most of the time goes into [finding the area](image-selections.md#cost). A
 [`Gradient`](image-fills.md) becomes a step with `replace`:
@@ -566,6 +594,7 @@ Words
   is not possible the nearest number that is counts. A group goes with all it holds. When nothing
   changes it is no step.
 - **`rename_layer(name)`** makes one step of calls that follow each other, as while a person types.
+  `rename_layers(names)` gives all layers another name in one step, the lowest first.
 
 ### Groups
 
@@ -729,13 +758,14 @@ Label 2
 2
 ```
 
-What lies beyond the edited picture is cut off. For words, [`add_text`](#texts) is shorter, and they
-can be changed later.
+What lies beyond the edited picture does not show, but [stays on the
+layer](#what-lies-outside-of-the-picture). For words, [`add_text`](#texts) is shorter, and they can
+be changed later.
 
 ### Cut, copy and paste
 
-`copied()` gives what is selected of the chosen layer, or all of the layer when nothing is, as a
-`Cutout`. `cut()` gives the same and clears it on the layer, as one step. `paste(cutout)` puts it on
+`copied()` gives what is selected of the chosen layer, or all of the layer when nothing is, [what
+lies outside](#what-lies-outside-of-the-picture) too, as a `Cutout`. `cut()` gives the same and clears it on the layer, as one step. `paste(cutout)` puts it on
 a layer of its own, called "Pasted" or what you say, which is chosen then:
 
 ```python
@@ -763,10 +793,10 @@ def main() -> Raises[None, ValueError]:
 3 Pasted [32 48 64]
 ```
 
-A cutout holds its pixels as an `image` with alpha, and `at`, where they were. A soft edge of the
-selection stays soft. `paste` puts it where it was when all of it fits there, and otherwise in the
-middle; what is larger than the picture is cut off. `add_layer(name, cutout.image, at)` puts it
-anywhere else. No editor owns a cutout, so it goes from one picture to another.
+A cutout holds its pixels as an `image` with alpha, `at`, where they were, and `size`, that of the
+picture they come from. A soft edge of the selection stays soft. `paste` puts it where it was when
+all of it fits there or the picture has that `size`, and otherwise in the middle, where what is too
+large reaches past the picture. `add_layer(name, cutout.image, at)` puts it anywhere else. No editor owns a cutout, so it goes from one picture to another.
 
 ### Masks
 
@@ -848,13 +878,122 @@ def main() -> Raises[None, ValueError]:
 ```
 
 Like `change_look`, calls that follow each other are one step until `settle`. What leaves the
-picture is cut off, as the whole stroke was here, but a later move brings it back as long as nothing
-else changed the picture in between, not even another layer being chosen. A selection stays where it
-is and does not hold back what moves. A layer without anything on it does not move.
+picture, as the whole stroke did here, [stays on the layer](#what-lies-outside-of-the-picture), and
+a later move brings it back. A selection stays where it is and does not hold back what moves. A
+layer without anything on it does not move.
 
 The time goes with what is on the layer: about 5 thousandths of a second for a stroke of 600 by 160
 pixels in a picture of 24 million, and about 0.15 seconds for that whole picture, in a `--release`
 build.
+
+### What lies outside of the picture
+
+A layer may be larger than the picture, or lie partly or wholly outside of it, as in GIMP and
+Photoshop. The picture is then a window through which a part of the layer shows:
+
+```python
+from images import Image
+from images.editing import Editor
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    wide = Image.new("RGB", (1000, 480), "#203040")
+    wide.paste("#ffd060", (900, 200, 1000, 280))
+    editor = Editor.from_image(Image.new("RGB", (640, 480), "white"))
+    editor.add_layer("Wide", wide)
+    print(editor.flat[240, 600, :])
+    editor.move_layer((-360, 0))
+    print(editor.flat[240, 600, :])
+    editor.save("wide.xcf")
+    again = Editor.open("wide.xcf")
+    print(again.layers[2].image.size, again.layers[2].beyond[0].box())
+```
+
+```text
+[32 48 64]
+[255 208  96]
+(640, 480) (-360, 0, 640, 480)
+```
+
+The `image` of a layer is as large as the picture all the same, and its `mask` too, so that a
+program that reads them needs no place. A layer that reaches past the picture also has an entry in
+`beyond`: all of it as one `image`, `at` its place, and the `mask` for that. It is there to read.
+Inside of the picture the layer's own `image` counts, and `beyond` may hold what was there before
+the newest stroke. A layer that lies all in the picture has none, and costs no more than it would
+without this.
+
+| What | What it does to the part outside |
+| --- | --- |
+| `Editor.open`, `Editor.from_layers`, `add_layer`, `paste`, `add_text`, `change_text` | Keep it. Of a text what is further out than 2,000 pixels, or the picture's own width or height when that is more, is left out |
+| `move_layer`, `copy_layer`, `convert`, `merge_down`, `merge_group` | Take it along |
+| `save` and `save_layers` to `.xcf`, `.psd` and `.psb` files | Write the whole layer |
+| `copied`, `cut` and `fill` when nothing is selected | Take it, clear it and fill it too |
+| `undo`, `redo` | Bring it back as it was |
+| `remove_mask(apply=True)` | Clears there what the mask hid |
+| `resize`, `transpose`, `rotate` with `crop=False`, `transform_layer` | Scale it, turn it and mirror it along. What a transform takes out of the picture stays on the layer |
+| `replace`, `change_filters` with `at` | [Change it with the rest](#a-filter-on-all-of-a-layer) |
+| `remove_filters`, and `fill` after `lift_filters` | Work there as in the picture |
+| Strokes of every tool, `replace` without `at`, and all that a selection holds back but `transform_layer` | **Leave it as it is.** They work on what is in the picture |
+| `add_mask`, and a mask that is filled all over | The mask goes on outside as it is at the nearest edge |
+| `change_filters` without `at` | **Leaves it without what the filters make**: they are used on what is in the picture |
+| `change_effects` | A shadow, a glow or a line is worked out from what is in the picture |
+| `flatten`, `crop`, `rotate` | **Cut it off.** `undo` brings it back. `crop(box, keep_outside=True)` and `rotate(angle, crop=False)` keep it |
+
+So when a stroke, or a filter without `at`, changed the visible part of such a layer and the layer
+is moved afterwards, the part that comes in looks as it did before that.
+
+With `keep_outside=True`, `crop` moves the edges of the picture and no pixel is lost, as when GIMP
+crops without "Delete cropped pixels". A larger box shows again what was outside.
+
+A perspective that takes a part of a layer past its horizon still cuts it off at the edge of the
+picture, and so does a scale that would make more than 178,956,970 pixels of it.
+
+### A filter on all of a layer
+
+`pixels()` is what a layer holds in the picture. `whole_pixels()` is all of it, as a `Cutout`: its
+`image`, which covers the picture and the layer, and the place `at` of its upper left corner. Give
+`replace` or `change_filters` both, and the part outside is filtered with the rest:
+
+```python
+from images import Image
+from images.editing import Editor, LayerFilter
+from images.filters import gaussian_blur, invert
+
+
+def main() -> Raises[None, ValueError]:
+    editor = Editor.from_image(Image.new("RGB", (640, 480), "white"))
+    editor.add_layer("Wide", Image.new("RGB", (1000, 480), "#203040"), (-360, 0))
+    print(editor.extent())
+    whole = editor.whole_pixels()
+    print(whole.at, whole.image.size)
+    editor.replace(invert(whole.image), at=whole.at)
+    editor.move_layer((360, 0))
+    print(editor.flat[240, 0, :])
+    whole = editor.whole_pixels(margin=30, unfiltered=True)
+    blurred = gaussian_blur(whole.image, 8.0)
+    editor.change_filters([LayerFilter("Blur", [8.0])], blurred, at=whole.at)
+    print(whole.at, editor.layers[editor.chosen].beyond[0].image.size)
+```
+
+```text
+(-360, 0, 640, 480)
+(-360, 0) (1000, 480)
+[223 207 191]
+(-30, -30) (1060, 540)
+```
+
+`margin` adds so many clear pixels on each side of a layer that reaches out, room for what a blur
+spreads. A layer that lies all in the picture gets none, and its image is as large as the picture.
+A filter that counts from the middle or the edges of the picture, such as a vignette, sees those of
+the larger image. The mask of a kept filter goes on outside as it is at the nearest edge:
+`filter.masked(before, made, at)` takes the same place. When something is selected, only that
+changes, and a mask is as large as the picture.
+
+`extent()` is the box of what is on the chosen layer or on those of a group, or `None` when they are
+empty: where a program draws a frame around it.
+
+A layer that lies so far away that it and the picture together would be more than 178,956,970
+pixels cannot be saved or merged, which is a `ValueError` that says so.
 
 ### Scaling and turning a layer
 
@@ -895,9 +1034,10 @@ pixel at a whole number, so the corner of the box above is at 99.5.
 
 A mask goes along with its layer. When a part of the picture is selected, only that part of the
 layer goes, over what stays, and the mask and the selection stay where they are. Edges come out
-soft. What leaves the picture is cut off. It gives the part that changed, and an empty layer is no
-step. On 4 cores a layer of a million pixels takes less than a tenth of a second, and one of 24
-million about 2 seconds: the example editor shows a small stand-in while the mouse pulls.
+soft. What leaves the picture stays on the layer, and [what lay
+outside](#what-lies-outside-of-the-picture) goes along. It gives the part that changed, and an empty
+layer is no step. On 4 cores a layer of a million pixels takes less than a tenth of a second, and
+one of 24 million about 2 seconds: the example editor shows a small stand-in while the mouse pulls.
 
 ## Texts
 
@@ -1158,6 +1298,60 @@ filters that change each pixel by itself, such as Levels or Sepia, need none. Un
 filter, such as a blur, the letters would look cut off there, so an `.xcf` file keeps the filter and
 the picture of the letters, and not the words.
 
+## Shapes
+
+`add_shape` puts a `Shape` on a layer of its own: a colour, a `Ramp` or a `Pattern` inside of one or
+more [paths](image-paths.md), or all over the picture without a path, and a line along the edge. The
+layer remembers it: `shape()` gives a copy, or `None` on any other layer, and `change_shape` draws
+another in its place. The layer is new and its place, look and effects stay.
+
+```python
+from images import Image
+from images.editing import Editor, Shape, ShapeLine
+from images.paths import Path
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    editor = Editor.from_image(Image.new("RGB", (640, 480), "white"))
+    card = Path.rectangle((60.0, 60.0, 360.0, 260.0))
+    editor.add_shape(Shape("teal", [card], line=ShapeLine(6.0, "navy")), "Card")
+    editor.resize((1280, 960))
+    shape = editor.shape()
+    if shape is not None:
+        print(shape.paths[0].bounds(), shape.color)
+        shape.color = "coral"
+        shape.paths = [Path.ellipse(shape.paths[0].bounds())]
+        print(editor.change_shape(shape))
+    print(editor.steps())
+    editor.save("card.png")
+```
+
+```text
+(120.0, 120.0, 720.0, 520.0) teal
+(120, 120, 720, 520)
+['Shape', 'Resize', 'Shape']
+```
+
+| Field of `Shape` | What it says |
+| --- | --- |
+| `color="#ffffff"` | What fills it, unless `ramp` or `pattern` does |
+| `paths=[]` | The edge, in pixels of the picture. What any of the paths encloses shows; within one path every second curve inward is a hole. An empty list is all of the picture, however large it becomes |
+| `ramp=None` | A [`Ramp`](image-layers.md#layer-effects) of colours, from edge to edge of the paths |
+| `pattern=None` | A [`Pattern`](image-layers.md#layer-effects), a small picture side by side, whose `offset` counts from the corner of the paths |
+| `is_filled=True` | `False` for the line alone |
+| `line=None` | `ShapeLine(width, color="#000000", side=StrokeSide.INSIDE)`, with sharp corners, over what fills it. `StrokeSide` of `images.layers` also has `CENTER` and `OUTSIDE` |
+
+The [shapes and fill layers of a Photoshop file](image-layers.md#photoshop-files) open as such, so a
+logo in a poster gets another colour in one line. Whatever changes the pixels of the layer, such as
+a brush, makes it a picture like any other, and `undo` gives the shape back. A crop, a move and a
+scaling that is alike in both ways draw it anew, with a sharp edge; one that is not, a turn and a
+slant make pixels of it, and so does moving a layer without a path.
+With [filters](#filters-that-stay) `change_shape` needs a picture too, as [a text](#a-text-with-filters)
+does: what the `filters()` make of `written(shape)`.
+
+A `.psd` or an `.xcf` file gets the pixels of a shape, and opens again without the shape. GIMP 3.2
+calls such layers vector layers.
+
 ## The whole picture
 
 `crop`, `resize` and `transpose` take what [`Image`'s methods of these names](images.md) take, change
@@ -1190,14 +1384,16 @@ def main() -> Raises[None, ValueError]:
 
 A side of `crop`'s box beyond the picture adds clear space, here 20 columns on the left. With
 `rim="white"` that space is white, in a new layer called "Rim" below the others: a frame around a
-photograph, in one step. All three end the selection, and so does taking them back. Such a step
+photograph, in one step. What `crop` leaves out is gone from each layer; with `keep_outside=True` it
+[stays there, outside of the picture](#what-lies-outside-of-the-picture). All three end the selection, and so does taking them back. Such a step
 keeps every layer as it was: 96 MB for each layer of 24 million pixels.
 
 ### Straightening
 
 `rotate(angle)` turns the picture against the clock by any number of degrees, as one step. The
 result is the largest upright part of the picture's shape that is full to its corners. With
-`crop=False` it is all of the picture, and larger, with clear corners. A horizon that falls 9 pixels
+`crop=False` it is all of the picture, and larger, with clear corners, and nothing of a layer that
+is larger than the picture is lost. A horizon that falls 9 pixels
 over 300 to the right needs `degrees(atan2(9.0, 300.0))`:
 
 ```python
@@ -1501,6 +1697,11 @@ room for that and get the colour `background` there, black unless you say anothe
 an alpha. `picture()` gives what `save` writes into a PNG file, in the `mode` of the layers, without
 its alpha when nothing is clear. The `profile` goes into files with layers and PNG, WebP, TIFF
 and JPEG files, and for any other the colours are turned into sRGB. The steps are not saved.
+
+The [smart objects](image-layers.md#smart-objects) of a Photoshop file go into the next one, where
+the layer lies by then, for each layer that was only moved, scaled, turned, slanted or mirrored.
+**They hold the placed picture whole**, also what `crop` cut off and the notes of its camera.
+`notes=False` leaves them out, and the layers have their pixels alone.
 
 A program builds faster where the names it opens and saves stand in its text, `"photo.png"` or
 `f"photo{k}.png"`: only the writers of those formats are compiled, and the readers of files with

@@ -1,5 +1,6 @@
 """Animations made from one picture or a few (roadmap 4.8.10.20), as GIMP's Filters > Animation menu
-does. Each function gives the pictures in the order in which they are seen, for `Image.save_all`:
+does, and `timing`, which says how long each picture of a file shows. The others give the pictures
+in the order in which they are seen, for `Image.save_all`:
 
 ```python
 from images import Image
@@ -16,6 +17,7 @@ filters of `images.filters`; `crates/driver/tests/fixtures/gimp/sources.md` says
 of an animation are in memory at once: 24 of 1000 by 1000 pixels in "RGB" are 72 MB.
 """
 
+from gif_read import gif_parts, is_gif
 from images import Image
 from images.filters import displace, on_sphere, waves
 from images.layers import with_layer
@@ -30,9 +32,65 @@ from images_light_between import by_alpha
 from images_maps import Metric
 from images_solid import solid_mode
 from math import ceil
+from pathlib import Path
+from webp_read import is_webp, webp_parts
 
 # The most pictures that one call makes, to refuse a slip of the hand before memory is full.
 _MOST: Final = 10000
+
+
+class Timing(Struct):
+    """How an animation runs, in the words of `Image.save_all`."""
+
+    durations: list[int]  # how many thousandths of a second each picture shows
+    loop: int | None  # how many times it runs again, 0 for without end, `None` for not at all
+
+
+def timing(fp: str) -> Raises[Timing, OSError]:
+    """How the pictures run that `Image.open_all` gives for the GIF or WebP file at `fp`. For a file
+    of another kind, or with one picture, there are no durations.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        frames = Image.open_all("moving.gif")
+        times = timing("moving.gif")
+        for frame in frames:
+            frame.invert()
+        Image.save_all("turned.gif", frames, times.durations, times.loop)
+    ```
+
+    Browsers show a picture whose duration is 0 or 10 for 100. The file is read, and no picture
+    unpacked.
+
+    # Errors
+
+    `OSError` when the file cannot be read, or is a damaged GIF or WebP file.
+    """
+    data = Array.fromfile(fp, u8)
+    durations: list[int] = []
+    loop: int | None = None
+    if is_gif(data):
+        file = gif_parts(data)
+        durations = [10 * part.delay for part in file.parts]
+        loop = file.loop if file.loop >= 0 else None
+    elif is_webp(data):
+        frames = webp_parts(data)
+        durations = [part.delay for part in frames.parts]
+        if frames.turns != 1:
+            loop = max(frames.turns - 1, 0)
+    if len(durations) < 2:
+        return Timing([], None)
+    return Timing(durations, loop)
+
+
+def timing(fp: Path) -> Raises[Timing, OSError]:
+    """The same for a file named by a `Path`.
+
+    # Errors
+
+    `OSError` as for the name as text.
+    """
+    return timing(str(fp))
 
 
 def blend_frames(

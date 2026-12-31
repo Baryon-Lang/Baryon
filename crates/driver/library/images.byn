@@ -47,7 +47,7 @@ from images_depth import (
     to_words,
 )
 from images_each_sample import blended, looked_up_each, rounded
-from images_endings import written_as
+from images_endings import animated_as, written_as
 from images_exif_files import with_exif
 from images_files import all_samples_in, file_of, format_in, samples_in
 from images_fonts_setting import DefaultFont, Setting, TextFont
@@ -85,6 +85,7 @@ from images_shapes import LONGEST, Span, check_box, check_ellipse, check_outline
 from images_shapes import ellipse_spans, line_spans, paint, rectangle_spans
 from images_turn import Transpose as Transpose
 from images_turn import Pivot, moved, rotation, turned
+from webp_write import webp_animation, write_webp
 
 
 class Filter(Protocol):
@@ -2226,11 +2227,14 @@ class Image(Struct):
         )
 
     def save_all(
-        fp: str, frames: list[Image], duration: int = 100, loop: int | None = None
+        fp: str, frames: list[Image], duration: int = 100, loop: int | None = None,
+        quality: int = 75, lossless: bool = False
     ) -> Raises[None, OSError | ValueError]:
-        """Writes `frames` to a GIF file at `fp` as an animation, each shown for `duration`
-        thousandths of a second, which GIF cuts down to whole hundredths. `loop` is how many times
-        it runs again after the first, 0 for without end; without it, it runs once.
+        """Writes `frames` to a GIF or WebP file at `fp` as an animation, each shown for `duration`
+        thousandths of a second, or for its own of a list as long. GIF cuts them down to whole
+        hundredths. `loop` is how many times it runs again after the first, 0 for without end;
+        without it, it runs once. A name that ends in `.webp` gives a WebP file, whose pictures keep
+        all colours: `quality` and `lossless` are as in `save`.
 
         A GIF picture has at most 256 colours. A frame with no more keeps its own; for another,
         the 256 that leave the least error are chosen. A pixel less than half opaque becomes
@@ -2239,40 +2243,29 @@ class Image(Struct):
 
         # Errors
 
-        `ValueError` when `frames` is empty or its sizes differ, for a side of 0 or more than
-        65535 pixels, for a `duration` outside 0 to 655359 or a `loop` outside 0 to 65535, and for
-        a name that does not end in `.gif`. `OSError` when the file cannot be written.
+        `ValueError` when `frames` is empty or its sizes differ, when a list of durations is not
+        as long, for a `quality` outside 1 to 100, for a side of 0 or more than 65535 pixels, for
+        a `duration` outside 0 to 655359 or a `loop` outside 0 to 65535, and for a name that ends
+        neither in `.gif` nor in `.webp`. For a WebP file a side is at most 16383, a duration
+        16777215 and `loop` 65534. `OSError` when the file cannot be written.
         """
-        if Path(fp).suffix.lower() != ".gif":
-            raise ValueError("an animation is written to a .gif file")
-        if len(frames) == 0:
-            raise ValueError("an animation has at least one frame")
-        if duration < 0 or duration > 655359:
-            raise ValueError(f"duration is 0 to 655359, not {duration}")
-        size = frames[0].size
-        solid = size[0] > 0 and size[1] > 0
-        for frame in frames:
-            if frame.width != size[0] or frame.height != size[1]:
-                raise ValueError("images do not match")
-            solid = solid and frame._is_solid()
-        held: list[GifFrame] = []
-        # What a reader shows so far, and the picture that it stands for.
-        shown, before = Array.zeros((0, 0, 3), u8), Array.zeros((0, 0, 3), u8)
-        for frame in frames:
-            if not solid:
-                held.append(frame._gif_frame(duration // 10))
-                continue
-            now = regrouped(frame._seen(), 3)
-            if len(held) == 0:
-                held.append(frame._gif_frame(duration // 10))
-                shown = screen_of(held[0])
-            else:
-                held.append(changed_frame(shown, before, now, duration // 10))
-            before = now
-        gif_file(held, size, loop).tofile(fp)
+        _save_frames(fp, frames, [duration for _ in frames], loop, quality, lossless)
 
     def save_all(
-        fp: Path, frames: list[Image], duration: int = 100, loop: int | None = None
+        fp: str, frames: list[Image], duration: list[int], loop: int | None = None,
+        quality: int = 75, lossless: bool = False
+    ) -> Raises[None, OSError | ValueError]:
+        """The same with a duration for each frame.
+
+        # Errors
+
+        `ValueError` and `OSError` as for one duration.
+        """
+        _save_frames(fp, frames, duration, loop, quality, lossless)
+
+    def save_all(
+        fp: Path, frames: list[Image], duration: int = 100, loop: int | None = None,
+        quality: int = 75, lossless: bool = False
     ) -> Raises[None, OSError | ValueError]:
         """The same for a file named by a `Path`.
 
@@ -2280,7 +2273,19 @@ class Image(Struct):
 
         `ValueError` and `OSError` as for the name as text.
         """
-        Image.save_all(str(fp), frames, duration, loop)
+        _save_frames(str(fp), frames, [duration for _ in frames], loop, quality, lossless)
+
+    def save_all(
+        fp: Path, frames: list[Image], duration: list[int], loop: int | None = None,
+        quality: int = 75, lossless: bool = False
+    ) -> Raises[None, OSError | ValueError]:
+        """The same for a file named by a `Path`.
+
+        # Errors
+
+        `ValueError` and `OSError` as for one duration.
+        """
+        _save_frames(str(fp), frames, duration, loop, quality, lossless)
 
     def _write[F: TextFont](
         self: InOut[Self], at: tuple[f64, f64], text: str, font: F, setting: Setting, ink: Image,
@@ -2519,6 +2524,54 @@ class Image(Struct):
         if self._depth == 16:
             return self._words.shape
         return self._floats.shape
+
+
+def _save_frames(
+    fp: str, frames: list[Image], times: list[int], loop: int | None, quality: int, lossless: bool
+) -> Raises[None, OSError | ValueError]:
+    """`Image.save_all` with the thousandths of a second for each of `frames` in `times`."""
+    ending = Path(fp).suffix.lower()
+    if ending != ".gif" and ending != ".webp":
+        raise ValueError("an animation is written to a .gif or .webp file")
+    if len(frames) == 0:
+        raise ValueError("an animation has at least one frame")
+    if len(times) != len(frames):
+        raise ValueError(f"{len(frames)} frames have {len(times)} durations")
+    for time in times:
+        if ending == ".gif" and (time < 0 or time > 655359):
+            raise ValueError(f"duration is 0 to 655359, not {time}")
+    size = frames[0].size
+    solid = size[0] > 0 and size[1] > 0
+    for frame in frames:
+        if frame.width != size[0] or frame.height != size[1]:
+            raise ValueError("images do not match")
+        solid = solid and (ending == ".webp" or frame._is_solid())
+    if ending == ".webp" and (quality < 1 or quality > 100):
+        raise ValueError(f"quality is 1 to 100, not {quality}")
+    if ending == ".webp":
+        animated_as(".webp")
+        files: list[Array[u8, 1]] = []
+        has_alpha = any("A" in frame.mode or frame._has_palette() for frame in frames)
+        for frame in frames:
+            files.append(write_webp(frame.to_array(u8), quality, lossless))
+        webp_animation(files, size, has_alpha, times, loop).tofile(fp)
+        return
+    held: list[GifFrame] = []
+    # What a reader shows so far, and the picture that it stands for.
+    shown, before = Array.zeros((0, 0, 3), u8), Array.zeros((0, 0, 3), u8)
+    for i, frame in enumerate(frames):
+        delay = times[i] // 10
+        if not solid:
+            held.append(frame._gif_frame(delay))
+            continue
+        now = regrouped(frame._seen(), 3)
+        if len(held) == 0:
+            held.append(frame._gif_frame(delay))
+            shown = screen_of(held[0])
+        else:
+            held.append(changed_frame(shown, before, now, delay))
+        before = now
+    gif_file(held, size, loop).tofile(fp)
 
 
 def _black(depth: int, shape: tuple[int, int, int]) -> Image:

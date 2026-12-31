@@ -1,0 +1,198 @@
+"""Animations: the layers as pictures that show in turn, played in the window. What is said about
+one stands in the layer's name, as in GIMP: `Wing up (80ms) (replace)` shows for 80 thousandths of a
+second, in place of those before it, and one that says `(combine)` lies on them.
+"""
+
+import math
+import time
+import gui
+from images import Image
+from images.editing import Editor
+from images.layers import Layer, merge_layers
+from squares import lay_squares, squares_for
+
+USUAL: Final = 100  # thousandths of a second, for a layer whose name says none
+
+
+class Playing(Struct):
+    """How an animation runs, which stays for the next one."""
+
+    adds: bool  # whether a layer lies on those before it, when its name does not say
+    repeats: bool  # whether it runs without end
+
+    def first() -> Playing:
+        """As GIMP plays layers."""
+        return Playing(True, True)
+
+    def ask(self: InOut[Self], ui: InOut[gui.Ui], editor: InOut[Editor]) -> Raises[str, ValueError]:
+        """Plays the layers of `editor` in place of the picture until Back, and lets the person set
+        how long each shows. Gives what to say when there is nothing to play."""
+        layers = shown_layers(editor)
+        if len(layers) < 2:
+            return "An animation has a layer for each picture."
+        names = [layer.name.copy() for layer in editor.layers]
+        scale = ui.view.scale
+        room = (ui.view.width - int(16.0 * scale), ui.view.height - int(190.0 * scale))
+        frames = self._small(editor, room, scale)
+        count = len(frames)
+        now = 0  # the picture that shows
+        plays = True
+        due = 0.0  # when the next one takes its turn
+        ui.skip_turn()
+        while ui.frame(wait=max(due - time.perf_counter(), 0.0) if plays else math.inf):
+            leaves = False
+            for event in ui.events:
+                if event.kind == gui.EventKind.KEY_PRESS and not ui.is_typing():
+                    leaves = leaves or event.key == "escape"
+            clock = time.perf_counter()
+            if due == 0.0:
+                due = clock + _seconds(names[layers[now]])
+            elif plays and clock >= due:
+                if now + 1 < count or self.repeats:
+                    now = (now + 1) % count
+                    # From when it was due, so that drawing does not slow the animation down.
+                    due = max(due + _seconds(names[layers[now]]), clock)
+                else:
+                    plays = False
+            total = sum(_seconds(names[layer]) for layer in layers)
+            ui.text(f"{count} pictures in {total:.2f} seconds")
+            place = round(ui.slider("Picture", float(now + 1), 1.0, float(count))) - 1
+            if place != now:
+                now = place
+                plays = False
+                ui.again()
+            shows = time_of(names[layers[now]])
+            wanted = ui.spin_box("Milliseconds", shows, 20, 655350, step=10)
+            if wanted != shows:
+                names[layers[now]] = with_time(names[layers[now]], wanted)
+                plays = False
+                ui.again()
+            ui.beside()
+            if ui.button("All like this"):
+                for layer in layers:
+                    names[layer] = with_time(names[layer], wanted)
+                ui.again()
+            if self.panel(ui):
+                frames = self._small(editor, room, scale)
+                ui.again()
+            if ui.button("Stop" if plays else "Play"):
+                plays = not plays
+                now = 0 if plays and now == count - 1 else now
+                due = 0.0
+                ui.again()
+            ui.beside()
+            if ui.button("Back") or leaves:
+                break
+            ui.picture("The animation", frames[now])
+        ui.skip_turn()
+        editor.rename_layers(names)
+        return ""
+
+    def panel(self: InOut[Self], ui: InOut[gui.Ui]) -> bool:
+        """Asks how the animation runs, and gives whether its pictures are others now."""
+        self.repeats = ui.check_box("Again and again", self.repeats)
+        ui.beside()
+        adds = ui.check_box("Each on those before it", self.adds)
+        is_other = adds != self.adds
+        self.adds = adds
+        return is_other
+
+    def frames(
+        self, editor: Editor, room: tuple[int, int] | None = None
+    ) -> Raises[list[Image], ValueError]:
+        """The pictures of the animation in the colours of the screen: one for each layer that
+        shows, a group counting as one. They are as large as that of `editor`, or fit into
+        `room`."""
+        found: list[Image] = []
+        before: Image | None = None
+        for last in shown_layers(editor):
+            first = last
+            while first > 0 and editor.layers[first - 1].depth > 0:
+                first -= 1
+            parts = [editor.layers[k].copy() for k in range(first, last + 1)]
+            name = parts[-1].name.lower()
+            if (self.adds or "(combine)" in name) and "(replace)" not in name:
+                if before is not None:
+                    ground = Layer(before.copy())
+                    ground.in_numbers = parts[0].in_numbers
+                    parts.insert(0, ground)
+            made = merge_layers(parts, editor.size)
+            shown = _plain(editor.to_screen(made))
+            if room is not None:
+                shown.thumbnail(room)
+            found.append(shown)
+            before = made
+        return found
+
+    def _small(
+        self, editor: Editor, room: tuple[int, int], scale: f64
+    ) -> Raises[list[Array[u8, 3]], ValueError]:
+        """What the window shows of the pictures: no larger than `room`, and with squares where
+        they are clear."""
+        found: list[Array[u8, 3]] = []
+        for frame in self.frames(editor, (max(room[0], 16), max(room[1], 16))):
+            small = Editor.from_image(frame)
+            shown = small.shown.copy()
+            lay_squares(shown, small.alpha(), squares_for(1.0, scale))
+            found.append(shown)
+        return found
+
+
+def shown_layers(editor: Editor) -> list[int]:
+    """The layers that are pictures of an animation: those in no group that show."""
+    count = len(editor.layers)
+    return [k for k in range(count) if editor.layers[k].depth == 0 and editor.layers[k].visible]
+
+
+def is_timed(editor: Editor) -> bool:
+    """Whether a name says how long a layer shows, so that the picture is an animation."""
+    layers = shown_layers(editor)
+    return len(layers) > 1 and any(_place_of_time(editor.layers[k].name)[2] >= 0 for k in layers)
+
+
+def times_of(editor: Editor) -> list[int]:
+    """How many thousandths of a second each picture of the animation shows."""
+    return [time_of(editor.layers[k].name) for k in shown_layers(editor)]
+
+
+def time_of(name: str) -> int:
+    """How many thousandths of a second the layer called `name` shows. Browsers and GIMP show one
+    that says less than 20 for the usual time, and so does this."""
+    found = _place_of_time(name)[2]
+    return found if found >= 20 else USUAL
+
+
+def with_time(name: str, milliseconds: int) -> str:
+    """`name` with another time."""
+    start, end, _ = _place_of_time(name)
+    if start == end:
+        return f"{name} ({milliseconds}ms)"
+    return f"{name[:start]}({milliseconds}ms){name[end:]}"
+
+
+def _place_of_time(name: str) -> tuple[int, int, int]:
+    """Where the time stands in `name`, such as `(80ms)`, and what it says; -1 for none."""
+    low = name.lower()
+    end = low.find("ms)")
+    while end >= 0:
+        start = low.rfind("(", 0, end)
+        digits = low[start + 1 : end].strip() if start >= 0 else ""
+        if digits.isdigit() and digits.isascii() and len(digits) < 8:
+            says = 0
+            for digit in digits:
+                says = 10 * says + ord(digit) - ord("0")
+            return start, end + 3, says
+        end = low.find("ms)", end + 3)
+    return 0, 0, -1
+
+
+def _seconds(name: str) -> f64:
+    """How long the layer called `name` shows."""
+    return 0.001 * float(time_of(name))
+
+
+def _plain(image: Owned[Image]) -> Raises[Image, ValueError]:
+    """`image` with 8 bits a sample, and without an alpha when it is solid."""
+    colors = image.convert("RGBA")
+    is_solid = int(colors.getchannel("A").to_array(u8).min()) == 255
+    return colors.convert("RGB") if is_solid else colors

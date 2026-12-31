@@ -19,6 +19,7 @@ class Out(Struct):
     depth: int  # bits a sample: 8, 16 or 32 for float
     colors: int  # 1 for a grey picture, else 3
     is_large: bool  # whether it is a `.psb`
+    placed: list[str]  # the ids of the placed pictures that go into it
 
 
 def put(out: InOut[Out], value: int, size: int) -> None:

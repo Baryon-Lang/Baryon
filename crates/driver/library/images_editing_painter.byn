@@ -36,7 +36,7 @@ class Painter(Struct):
     """Layers with their steps, and the stroke that goes on."""
 
     _order: Embed[Order]  # `layers`, `flat`, `shown`, `chosen` and `is_on_mask`, and the steps
-    _base: Image  # a layer as it was before the newest stroke on it, or the moves in a row
+    _base: Image  # a layer as it was before the newest stroke on it
     _kept: Array[bool, 2]  # which tiles of the layer the stroke has put into `_base`, or none
     _mask_base: Array[f32, 2]  # the same of the layer's mask, no rows when neither concerns it
     _stroke: Stroke  # what that stroke covers so far
@@ -455,6 +455,7 @@ class Painter(Struct):
         before = self.layers.pop(self.chosen)
         made = with_image(before, image)
         made.filtered, before.filtered = before.filtered, made.filtered
+        made.beyond, before.beyond = before.beyond, made.beyond
         self.layers.insert(self.chosen, made)
         if keeps:
             self._done[-1].patches.append(Patch(0, 0, before.image))

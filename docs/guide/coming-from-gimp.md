@@ -74,7 +74,7 @@ All of these are in [`images`](../reference/images.md).
 | --- | --- |
 | Open | `Image.open("a.png")`: PNG, JPEG, TIFF, GIF, WebP, BMP, PNM, TGA, QOI, ICO, PCX, DDS and others |
 | Open and export an OpenEXR file | [`to_screen(Image.open("a.exr"))`, `to_light(image).save("b.exr")`](../reference/image-exr.md) of `images.exr` |
-| Export As | `image.save("b.jpg", quality=90)`, or `b.webp`, by the extension; `Image.save_all` for an animated GIF |
+| Export As | `image.save("b.jpg", quality=90)`, or `b.webp`, by the extension; `Image.save_all` for an animated GIF or WebP file |
 | New | `Image.fromarray(Array.fill((height, width, 3), u8(255)))` |
 | Cut, Copy, Paste | `image.crop(box)`, `image.paste(other, place)`; with layers `editor.cut()`, `editor.copied()` and `editor.paste(cutout)` of an [`Editor`](../reference/image-editing.md#cut-copy-and-paste) |
 | Open an XCF file whose layers have filters (fx) | [`open_filtered("a.xcf")`](../reference/image-gimp-filters.md) of `images.gimp_filters` |
@@ -89,7 +89,7 @@ All of these are in [`images`](../reference/images.md).
 | Undo, Redo | `editor.undo()`, `editor.redo()` of an [`Editor`](../reference/image-editing.md), which holds a picture in layers |
 | The Layers list, and Undo History | `editor.thumbnail(layer, size)`, `put_layer(at, depth)` and `rename_layer(name)`, and `editor.steps()` with `go_to_step(count)`, [for a window of your own](../reference/image-editing.md#a-list-of-layers-in-a-window) |
 | Fill with FG Color | `image.rectangle(box, fill="red")`, or `fill(image, "red", selection)` |
-| Fill with Pattern | [`fill(image, tiled(pattern, image.size), selection)`](../reference/image-fills.md) |
+| Fill with Pattern | `editor.fill(pattern)` of [an `Editor`](../reference/image-editing.md#a-part-of-the-picture), or [`fill(image, tiled(pattern, image.size), selection)`](../reference/image-fills.md) |
 
 The clipboard belongs to a window:
 [`window.copy_png` and `pasted_png`](../reference/window.md#the-clipboard), which the example photo
@@ -263,6 +263,7 @@ so the same settings give another picture of the same kind.
 | Ink | A [`Brush` with a flat tip](../reference/image-brushes.md#airbrush-and-ink) that gets thinner with speed or tilt ≠ |
 | Symmetry Painting | [`mirrored_copies`, `turned_copies`, `tiled_copies`](../reference/image-symmetry.md) |
 | Paths, Edit > Stroke Path | [`Path`](../reference/image-paths.md) and its `stroke`; an `Editor` [keeps them](../reference/image-editing.md#paths) |
+| Vector layers of GIMP 3.2, Path to a vector layer | [`editor.add_shape(Shape("teal", [path]))`](../reference/image-editing.md#shapes) of an `Editor`; an `.xcf` file gets their pixels ≠ |
 | Bucket Fill | `editor.fill(color, area)` of [an `Editor`](../reference/image-editing.md#a-part-of-the-picture), or `fill` of [`images.fills`](../reference/image-fills.md) ≠ |
 | Gradient | [`Gradient(stops, start, end)`](../reference/image-fills.md) ≠ |
 | Text | [`editor.add_text(Text("Hello"))`](../reference/image-editing.md#texts) of an `Editor`, `image.text(...)` or [`Font.default(24.0).path("Hello")`](../reference/image-text.md) ≠ |
@@ -283,7 +284,8 @@ photograph.
 | GIMP | In the example editor |
 | --- | --- |
 | File > New, Open, Export As, Close View | File: New, Open, Save as, Close. A name in `.xcf` or `.psd` keeps the layers, and one in `.exr` light in floats |
-| File > Open with its preview | File: Open, with a small picture of each file and a large one of the chosen: every kind that `Image.open` reads. The pictures of an animated GIF or WebP file, and the pages of a TIFF file, are a layer each; how long each shows is not kept, and saving to such a file writes one picture |
+| File > Open with its preview | File: Open, with a small picture of each file and a large one of the chosen: every kind that `Image.open` reads. The pictures of an animated GIF or WebP file, and the pages of a TIFF file, are a layer each, and the name of the layer says how long it shows, `(80ms)` |
+| Filters > Animation > Playback, and "As animation" of Export as GIF or WebP | Filter: Animation plays the layers and sets how long each shows, or all of them. A name with `(combine)` or `(replace)` counts as in GIMP. Save as with a name in `.gif` or `.webp` then asks whether to save them all; how a file repeats is asked too, and not read from it |
 | What an import could not keep | File: Not kept lists it, with the layers that had it, and what changes the look comes first |
 | File > Open as Layers | File: Open as layer, which makes one layer of all in the file |
 | Image > Print Size | Edit: Size in print |
@@ -294,7 +296,7 @@ photograph.
 | View > Zoom, Fit Image in Window | Control and the wheel; Whole picture |
 | Windows > Dockable Dialogs > Histogram | View: Histogram |
 | View > Show Guides, Show Grid, Snap to Guides | View. A pull out of a ruler makes a guide |
-| Image > Scale Image, Canvas Size | Edit: Scale, Canvas size. What GIMP calls Fill with is New room there: the colour is a layer of its own |
+| Image > Scale Image, Canvas Size | Edit: Scale, Canvas size. What GIMP calls Fill with is New room there: the colour is a layer of its own. No layer is cut, as with Resize layers: None |
 | Image > Crop to Selection, Transform | Edit: Crop to selection, Turn left, Turn right, Mirror, Upside down |
 | Image > Transform > Arbitrary Rotation, the Measure tool's Straighten | Edit: Straighten |
 | Image > Encoding | Edit: 16 bits a colour |
@@ -321,7 +323,9 @@ photograph.
 | Colors > Shadows-Highlights; Filters > Enhance > Red Eye Removal | Filter: Shadows and lights in Colours, Red eyes in Improve |
 | Filters > Light and Shadow > Drop Shadow | Layer: Effects, also a glow, an outline, one colour, a shadow and a glow inside the layer, a satin and a bevel. In an `.xcf` file the first three are GIMP's Drop Shadow, and the others need a `.psd` file |
 | Paintbrush, Pencil, Eraser, Ink, Bucket Fill, Gradient, Text, Color Picker | Paint, where Ink is the tip Nib, Erase, Fill, Gradient, Write, Pick a colour |
+| Pattern fill, the Patterns dialog, Edit > Paste as > New Pattern | With, below the colours while the tool is Fill: patterns from `.pat` files and pictures, or kept from what is selected. None is there from the start, and the brush does not paint with one |
 | The colour dialog, HTML notation | A click on one of the two colours beside the strip, then #e0a040, a name such as orange, or red, green and blue from 0 to 255 |
+| Smart objects of a Photoshop file | Kept while a layer is only moved, scaled or turned, and written into the next Photoshop file. The picture inside cannot be opened yet |
 | Locks, colour tags and the data of plug-ins | Kept in an XCF file, the first two in a Photoshop file too, and not shown |
 | Text layers of an XCF or a Photoshop file, whose words can be changed | Write, and a click on the text to type on the picture. Size, font, colour, bold and italic are for the letters that are selected in the field, or for all without a look of their own when none are; the space between letters and lines holds for the whole text. Their filters, such as a shadow, stay. A pull makes a box of a fixed size, where lines break as in GIMP, but a word too long for one has no hyphen. A text stays one when it is scaled and keeps its shape, with sharp letters. On puts a text on a path that the tool Path drew, where it can still be typed; GIMP makes such a text a path. Texts with an outline or underlined letters are pixels |
 | Clone, Heal, Smudge, Dodge / Burn, Blur / Sharpen, Warp Transform | Retouch |
@@ -331,6 +335,7 @@ photograph.
 | Scissors Select | Path: a point here and there on the edge, then Along edges |
 | Foreground Select | Select: a rough selection, also round legs and other thin parts, then Change: Fine edges |
 | Paths, Edit > Stroke Path, Select > From Path, To Path | Path: Select inside, Paint along, From selection |
+| Vector layers of GIMP 3.2 | Path: As shape. While the layer is chosen, a click of Fill gives it another colour, Path of shape takes its path out and Put in shape fills the one that shows |
 | Move, Scale, Rotate, Shear, Perspective | Move the layer, which takes what shows under the mouse, as in GIMP, but a photograph that fills the picture only once it is chosen; with Shift the chosen one. Layer: Scale and turn, where a pull with Control takes one corner anywhere, as Perspective does |
 
 Not in its window, though a program can do most of them: the other filters. The window works in

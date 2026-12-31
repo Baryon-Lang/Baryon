@@ -10,16 +10,17 @@ use std::io;
 use std::path::Path;
 
 /// The files of the library that the program needs beside `images`.
-const PARTS: [&str; 56] = [
+const PARTS: [&str; 59] = [
     "css_colors",
     "images_adjusted",
     "images_adjustment_tables",
     "images_adjustments",
-    "images_color_tables",
     "images_bevel_covers",
     "images_bevels",
+    "images_beyond",
     "images_blend",
     "images_checks",
+    "images_color_tables",
     "images_colors",
     "images_contours",
     "images_effect_covers",
@@ -42,6 +43,7 @@ const PARTS: [&str; 56] = [
     "images_numbers",
     "images_ramps",
     "images_shapes",
+    "images_smart",
     "images_solid",
     "images_tables",
     "images_texts",
@@ -50,6 +52,7 @@ const PARTS: [&str; 56] = [
     "images_texts_path",
     "images_tiles",
     "images_tones",
+    "images_vectors",
     "images_xcf",
     "xcf_effects",
     "xcf_filters",

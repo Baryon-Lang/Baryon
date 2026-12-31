@@ -14,6 +14,7 @@ layers. A `.psb` file differs in how many bytes say how long some parts are.
 
 from images_limit import MOST_PIXELS, past_limit
 from images_texts import Text
+from images_vectors import Shape
 from psd_parts import Plane, bad_psd, letters, number, row_starts, runs, signed, unpacked, wide_text
 
 GREY: Final = 1  # the kinds of picture, by the numbers of the format
@@ -88,6 +89,7 @@ class PsdLayer(Struct):
     is_apart: bool  # whether layers clipped to it mix with what is below it, and not with it alone
     is_whole: bool  # whether these show where it is clear too, as far as its mask lets them
     text: Text | None = None  # what it says, once `psd_texts` has read it
+    shape: Shape | None = None  # what `psd_shapes` finds that it was drawn from
 
 
 class Psd(Struct):
@@ -102,6 +104,7 @@ class Psd(Struct):
     colors: Part  # the table of colours
     resources: list[Part]
     patterns: list[Part]  # the blocks with patterns
+    linked: list[Part]  # the blocks with placed pictures
     layers: list[PsdLayer]  # the lowest first; the line of a group comes after what it holds
     flat: int  # where the flat picture starts
     is_large: bool  # whether it is a `.psb`
@@ -148,7 +151,8 @@ def read_psd(data: Owned[Array[u8, 1]], most_pixels: int = MOST_PIXELS) -> Raise
     if flat > len(data):
         raise bad_psd("the file ends too soon")
     made = Psd(
-        data, width, height, channels, depth, mode, colors, resources, [], [], flat, is_large, False
+        data, width, height, channels, depth, mode, colors, resources, [], [], [], flat, is_large,
+        False,
     )
     if size > 0:
         _read_layers(made, at + wide)
@@ -252,6 +256,8 @@ def _read_layers(file: InOut[Psd], start: int) -> Raises[None, OSError]:
     for block in _blocks(file.data, at, file.flat, file.is_large):
         if block.name == "Patt" or block.name == "Pat2" or block.name == "Pat3":
             file.patterns.append(block.copy())
+        elif block.name in ["lnkD", "lnk2", "lnk3", "lnkE"]:
+            file.linked.append(block.copy())
         elif block.name == "Lr16" or block.name == "Lr32" or block.name == "Layr":
             if block.length > 0 and len(file.layers) == 0:
                 _read_list(file, block.start)
@@ -426,7 +432,7 @@ def _blocks(
                 continue
             break
         name = letters(data, at + 4, 4)
-        wide = 8 if is_large and _is_long(name) else 4
+        wide = 8 if is_large and (mark == "8B64" or _is_long(name)) else 4
         size = number(data, at + 8, wide)
         at += 8 + wide
         if size > stop - at:

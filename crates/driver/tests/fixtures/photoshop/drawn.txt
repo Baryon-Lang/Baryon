@@ -1,12 +1,12 @@
-gradient-without-stops: 0 layers, [0, 0, 0, 0], without: the fill layer "L", which changes how the picture looks, the fill, which is kept as pixels, of layer "L"
-gradient-far-away: 0 layers, [0, 0, 0, 0], without: the fill layer "L", which changes how the picture looks, the fill, which is kept as pixels, of layer "L"
-gradient-too-long: 0 layers, [0, 0, 0, 0], without: the fill layer "L", which changes how the picture looks, the fill, which is kept as pixels, of layer "L"
-pattern-of-no-size: 0 layers, [0, 0, 0, 0], without: the fill layer "L", which changes how the picture looks, the fill, which is kept as pixels, of layer "L"
-pattern-turned-by-a-switch: 1 layers, [80, 80, 80, 255], without: the fill, which is kept as pixels, of layer "L"
-pattern-far-away: 0 layers, [0, 0, 0, 0], without: the fill layer "L", which changes how the picture looks, the fill, which is kept as pixels, of layer "L"
+gradient-without-stops: 0 layers, [0, 0, 0, 0], without: the fill layer "L", which changes how the picture looks
+gradient-far-away: 0 layers, [0, 0, 0, 0], without: the fill layer "L", which changes how the picture looks
+gradient-too-long: 0 layers, [0, 0, 0, 0], without: the fill layer "L", which changes how the picture looks
+pattern-of-no-size: 0 layers, [0, 0, 0, 0], without: the fill layer "L", which changes how the picture looks
+pattern-turned-by-a-switch: 1 layers, [80, 80, 80, 255], without: 
+pattern-far-away: 0 layers, [0, 0, 0, 0], without: the fill layer "L", which changes how the picture looks
 too-far: Photoshop file: a layer lies too far from the picture
-sound-rare-kinds: 1 layers, [10, 20, 250, 255], without: the fill, which is kept as pixels, of layer "L"
-one-fill: 1 layers, [10, 20, 250, 255], without: the fill, which is kept as pixels, of layer "L"
+sound-rare-kinds: 1 layers, [10, 20, 250, 255], without: 
+one-fill: 1 layers, [10, 20, 250, 255], without: 
 many-fills: Photoshop file: it has more to draw than a file of its size: raise `max_pixels` to open it
 many-shapes: Photoshop file: it has more to draw than a file of its size: raise `max_pixels` to open it
 many-soft-masks: Photoshop file: it has more to draw than a file of its size: raise `max_pixels` to open it

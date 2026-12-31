@@ -8,6 +8,7 @@ import gui
 from counting import Histogram
 from images.editing import Editor
 from listing import WIDTH
+from pulling import outline
 from split import Split
 from squares import Squares, squares_for
 from stand_in import StandIn
@@ -267,7 +268,12 @@ def show_small(
 ) -> Raises[None, ValueError]:
     """Shows `stand_in` where `view` shows the picture of `editor`, with its guides, `squares`
     where that is clear, and what `split` has at the left of its line."""
-    stand_in.mark(lining.marks(editor, view))
+    if stand_in.is_whole:  # the layer may be pulled there and not yet here
+        stand_in.mark(lining.marks(editor, view))
+        stand_in.view.place = view.place
+        stand_in.view.marks += outline(stand_in.editor, stand_in.view, ui.view.scale)
+    else:
+        stand_in.mark(lining.marks(editor, view) + outline(editor, view, ui.view.scale))
     wide = squares_for(view.zoom, ui.view.scale)
     nothing = (0, 0, 0, 0)
     corner = stand_in.corner

@@ -13,6 +13,7 @@ from webp_colors import colors_of
 from webp_lossless import lossless_pixels, lossless_size, read_lossless
 
 _ALPHA: Final = 0x48504C41  # "ALPH", the names of chunks as the number that their bytes make
+_ANIMATION: Final = 0x4D494E41  # "ANIM", what holds for all pictures of an animation
 _FRAME: Final = 0x464D4E41  # "ANMF"
 _LOSSLESS: Final = 0x4C385056  # "VP8L"
 _LOSSY: Final = 0x20385056  # "VP8 "
@@ -35,6 +36,7 @@ class WebpPart(Struct, Copy):
     is_laid_over: bool  # whether what was there shows through it, where it is clear
     is_wiped: bool  # whether its place is cleared before the next one
     is_lossy: bool
+    delay: int = 0  # how long it shows, in thousandths of a second
 
 
 class WebpFile(Struct):
@@ -44,6 +46,7 @@ class WebpFile(Struct):
     height: int
     has_alpha: bool
     parts: list[WebpPart]
+    turns: int = 1  # how many times the animation runs, 0 for without end
 
 
 def is_webp(data: Array[u8, 1]) -> bool:
@@ -132,6 +135,8 @@ def webp_parts(data: Array[u8, 1]) -> Raises[WebpFile, OSError]:
         file.parts.append(only)
         return file
     for each, first, last in chunks:
+        if each == _ANIMATION and last - first >= 6:
+            file.turns = _number(data, first + 4, 2)
         if each != _FRAME:
             continue
         if last - first < 16:
@@ -143,6 +148,7 @@ def webp_parts(data: Array[u8, 1]) -> Raises[WebpFile, OSError]:
         if wide != part.width or high != part.height or not is_inside:
             raise bad_webp("a frame of its animation is damaged")
         part.is_laid_over, part.is_wiped = data[first + 15] & 2 == 0, data[first + 15] & 1 == 1
+        part.delay = _number(data, first + 12, 3)
         file.parts.append(part)
     if len(file.parts) == 0:
         raise bad_webp("it holds no whole picture")

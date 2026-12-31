@@ -1,0 +1,283 @@
+"""Letters that `gui`'s own part of DejaVu Sans lacks, such as Greek, Cyrillic, Chinese, Japanese
+and Korean ones, from the fonts installed on the computer (roadmap 4.8.232).
+
+It is internal to the standard library: `gui_canvas` imports it, and a program cannot, so a
+program's own `gui_letters.byn` is never hidden by it.
+
+Nothing is looked for until a text has such a letter, so a program without one starts as fast as
+ever. Then the fonts are looked through once: from each file only its list of tables and a few
+small ones are read, 5 ms for 230 fonts, or longer the first time after the computer started. The
+font that has most of the text's missing letters draws them, so that a Japanese name does not mix
+two styles. Only a font that is used is read whole, and kept. A letter that no font has stays an
+empty box and is not looked for again.
+
+Source: the OpenType specification 1.9.1, its pages on the font file, `OS/2` and `post`.
+"""
+
+from font import UNITS, Font, Glyph
+from images_fonts_file import FontFile, choose_letters, read_font
+from images_fonts_folders import files_in, font_folders
+from images_fonts_lines import is_invisible, needs_shaping
+from images_fonts_postscript import PostScript, postscript_curves, read_postscript
+from images_fonts_truetype import truetype_points
+from images_paths_curves import Curve
+
+_MOST_FONTS: Final = 64  # that are looked at in one file, against a damaged one
+
+
+class Letters(Struct):
+    """The fonts that letters have been taken from, and what is known of the others."""
+
+    open: list[_Open]  # the fonts in use
+    installed: list[_Installed]  # every font on the computer that can be drawn, once looked for
+    looked: bool  # whether they have been looked for
+
+    def learn(self: InOut[Self], font: InOut[Font], text: str) -> None:
+        """Adds to `font` the letters of `text` that it lacks and an installed font has."""
+        missing: list[int] = []
+        for letter in text:
+            if letter in font.places:
+                continue
+            code = ord(letter)
+            # A letter is asked for once: until it is found its place is the empty box.
+            font.places[letter.copy()] = 0
+            if is_invisible(code):
+                font.places[letter.copy()] = len(font.glyphs)
+                font.glyphs.append(Glyph(0.0, [], [], [], []))
+            elif code >= 0xA0 and not needs_shaping(code):
+                missing.append(code)
+        while len(missing) > 0:
+            chosen = self._chosen(missing)
+            if chosen < 0:
+                return
+            left: list[int] = []
+            for code in missing:
+                if not self.open[chosen].add(font, code):
+                    left.append(code)
+            if len(left) == len(missing):
+                return
+            missing = left
+
+    def _chosen(self: InOut[Self], missing: list[int]) -> int:
+        """The place in `open` of the font for the characters `missing`: one in use that has them
+        all, else the installed one with most of them, or -1 when no font has any. A font of Chinese
+        signs often has Cyrillic too, each letter as wide as a sign, so it is not used for that."""
+        for k in range(len(self.open)):
+            fits = self.open[k].for_signs == _has_signs(missing)
+            if fits and self.open[k].count(missing) == len(missing):
+                return k
+        if not self.looked:
+            self.looked = True
+            for path in files_in(font_folders()):
+                _add_fonts(self.installed, path)
+        best = -1
+        most = 0
+        for k in range(len(self.installed)):
+            if self.installed[k].is_out:
+                continue
+            count = self.installed[k].count(missing)
+            if count > most or count == most and count > 0 and (
+                self.installed[k].oddness < self.installed[best].oddness
+            ):
+                best = k
+                most = count
+        if best < 0:
+            return -1
+        # It is not opened twice, whether it can be read or not.
+        self.installed[best].is_out = True
+        try:
+            self.open.append(_opened(self.installed[best], _has_signs(missing)))
+            return len(self.open) - 1
+        except OSError:
+            return self._chosen(missing)
+
+
+class _Installed(Struct):
+    """A font on the computer, and what is known of it without reading all of it."""
+
+    path: str
+    index: int  # which of the fonts in the file it is
+    start: int  # where its table of characters is in the file, and how long that is
+    length: int
+    oddness: int  # how far it is from an upright sans-serif of the usual weight
+    is_out: bool  # whether it has been opened
+
+    def count(self, codes: list[int]) -> int:
+        """How many of the characters `codes` it has, 0 for one that cannot be read. Reads its table
+        of characters, some 100 KB."""
+        try:
+            data = Array.fromfile(self.path, u8, count=self.length, offset=self.start)
+            font = FontFile(data, {"cmap": 0}, UNITS, 65536, 1, 0.0, 0.0, 0.0, 0, False, False)
+            choose_letters(font)
+            return _count(font, codes)
+        except (OSError, ValueError):
+            return 0
+
+
+class _Open(Struct):
+    """A font that has been read."""
+
+    file: FontFile
+    outlines: PostScript  # all 0 for a TrueType font
+    for_signs: bool  # whether it was opened for Chinese, Japanese or Korean
+
+    def count(self, codes: list[int]) -> int:
+        """How many of the characters `codes` it has."""
+        try:
+            return _count(self.file, codes)
+        except OSError:
+            return 0
+
+    def add(self, font: InOut[Font], code: int) -> bool:
+        """Adds the character `code` to `font`, at the size its em has there. `False` when this font
+        lacks it or it is damaged."""
+        try:
+            glyph = self.file.glyph_of(code)
+            if glyph == 0:
+                return False
+            points = Glyph(0.0, [], [], [], [])
+            if self.outlines.outlines != 0:
+                for curve in postscript_curves(self.file, self.outlines, glyph):
+                    _add_curve(points, curve)
+            else:
+                points = truetype_points(self.file, glyph)
+            scale = UNITS / self.file.units
+            points.advance = scale * self.file.advance(glyph)
+            for k in range(len(points.x)):
+                points.x[k] *= scale
+                points.y[k] *= scale
+            # Places from 1,000 on have no kerning.
+            while len(font.glyphs) < 1000:
+                font.glyphs.append(Glyph(0.0, [], [], [], []))
+            font.places[chr(code)] = len(font.glyphs)
+            font.glyphs.append(points)
+            return True
+        except OSError:
+            return False
+
+
+def no_letters() -> Letters:
+    """Before any letter is missing."""
+    return Letters([], [], False)
+
+
+def _count(font: FontFile, codes: list[int]) -> Raises[int, OSError]:
+    """How many of the characters `codes` `font` has."""
+    count = 0
+    for code in codes:
+        count += int(font.glyph_of(code) != 0)
+    return count
+
+
+def _has_signs(codes: list[int]) -> bool:
+    """Whether any of the characters `codes` is of Unicode's Chinese, Japanese and Korean blocks,
+    which start at U+2E80."""
+    return max(codes) >= 0x2E80
+
+
+def _opened(font: _Installed, for_signs: bool) -> Raises[_Open, OSError]:
+    """`font`, read whole."""
+    file = read_font(Array.fromfile(font.path, u8), font.index)
+    outlines = PostScript(0, 0, 0, 0, 0)
+    if file.tables.get("CFF ", -1) >= 0:
+        outlines = read_postscript(file)
+    return _Open(file, outlines, for_signs)
+
+
+def _add_fonts(installed: InOut[list[_Installed]], path: str) -> None:
+    """Adds the fonts in the file at `path` to `installed`, but for those without outlines, as those
+    of small pictures are. A damaged file adds none."""
+    try:
+        first = _part(path, 0, 12)
+        if first.long(0) != 0x74746366:  # "ttcf", a file with several fonts
+            _add_font(installed, path, 0, 0)
+            return
+        count = min(first.long(8), _MOST_FONTS)
+        starts = _part(path, 12, 4 * count)
+        for index in range(count):
+            _add_font(installed, path, index, starts.long(4 * index))
+    except (OSError, ValueError):
+        return
+
+
+def _add_font(
+    installed: InOut[list[_Installed]], path: str, index: int, at: int
+) -> Raises[None, OSError | ValueError]:
+    """Adds the font whose list of tables starts at `at`."""
+    count = _part(path, at + 4, 2).short(0)
+    tables = _part(path, at + 12, 16 * count)
+    start = 0
+    length = 0
+    has_outlines = False
+    oddness = 0
+    for k in range(count):
+        name = tables.tag(16 * k)
+        place = tables.long(16 * k + 8)
+        if name == "cmap":
+            start = place
+            length = tables.long(16 * k + 12)
+        elif name == "glyf" or name == "CFF ":
+            has_outlines = True
+        elif name == "OS/2":
+            oddness += _oddness(_part(path, place, 64))
+        elif name == "post" and _part(path, place, 16).long(12) != 0:
+            oddness += 3  # every letter is as wide as the others
+    # The other letters of `gui` are DejaVu Sans's, so its own come before those of any other font.
+    if path.endswith("/DejaVuSans.ttf"):
+        oddness = -1
+    if length > 0 and has_outlines:
+        installed.append(_Installed(path.copy(), index, start, length, oddness, False))
+
+
+def _oddness(style: FontFile) -> Raises[int, OSError]:
+    """How far a font with the table `OS/2` in `style` is from an upright sans-serif of the usual
+    weight and width: about 1 for each step that a person would see."""
+    odd = abs(style.short(4) - 400) // 100 + 2 * abs(style.short(6) - 5)
+    if style.short(62) & 1 != 0:  # slanted
+        odd += 3
+    # Two ways to say what the letters look like, either of which may be left out.
+    family = style.short(30) >> 8
+    kind, serif = style.byte(32), style.byte(33)
+    if kind == 3 or kind == 4 or 9 <= family <= 12:  # handwriting, ornaments, symbols
+        return odd + 4
+    if family == 8 or 11 <= serif <= 15:
+        return odd
+    return odd + (2 if 1 <= family <= 7 or 2 <= serif <= 10 else 1)
+
+
+def _part(path: str, start: int, length: int) -> Raises[FontFile, OSError | ValueError]:
+    """The `length` bytes from `start` on of the file at `path`, to read numbers from."""
+    data = Array.fromfile(path, u8, count=length, offset=start)
+    return FontFile(data, {}, 0.0, 0, 0, 0.0, 0.0, 0.0, 0, False, False)
+
+
+def _add_curve(points: InOut[Glyph], curve: Curve) -> None:
+    """Adds a closed `curve` to `points`. Each cubic piece becomes two quadratic ones that meet in
+    its middle, which no eye tells from it at the size of a window's text."""
+    count = len(curve.nodes)
+    for k in range(count):
+        x0, y0 = curve.nodes[k].point
+        x1, y1 = curve.nodes[k].after
+        x2, y2 = curve.nodes[(k + 1) % count].before
+        x3, y3 = curve.nodes[(k + 1) % count].point
+        _add_point(points, x0, y0, True)
+        if x1 == x0 and y1 == y0 and x2 == x3 and y2 == y3:
+            continue
+        # The control points of the halves, by the slopes at the piece's ends.
+        _add_point(points, 0.25 * x0 + 0.75 * x1, 0.25 * y0 + 0.75 * y1, False)
+        _add_point(
+            points,
+            0.125 * (x0 + x3) + 0.375 * (x1 + x2),
+            0.125 * (y0 + y3) + 0.375 * (y1 + y2),
+            True,
+        )
+        _add_point(points, 0.25 * x3 + 0.75 * x2, 0.25 * y3 + 0.75 * y2, False)
+    if count > 0:
+        points.ends.append(len(points.x))
+
+
+def _add_point(points: InOut[Glyph], x: f64, y: f64, on_curve: bool) -> None:
+    """Adds one point to `points`."""
+    points.x.append(x)
+    points.y.append(y)
+    points.on_curve.append(on_curve)

@@ -7,9 +7,8 @@ with whole images, which take care of that themselves.
 """
 
 from images import Image
-from images.layers import Layer
 from images_box import box_of
-from images_layered import deepest
+from images_layered import Layer, deepest
 from images_modes import depth_in, mode_name
 from images_tables import from_byte, from_float, from_word, to_byte, to_float, to_word
 

@@ -1,0 +1,73 @@
+"""The shapes of files that Photoshop saved, drawn anew: how far that is from Photoshop's pixels,
+where a mask lets them show."""
+
+from images.editing import Editor, Shape
+
+
+def said(shape: Shape) -> str:
+    """What `shape` is, in a few words."""
+    what = "a pattern" if shape.pattern is not None else shape.color.copy()
+    match shape.ramp:
+        case None:
+            pass
+        case ramp:
+            what = f"a ramp of {len(ramp.colors)}"
+    curves = 0
+    for path in shape.paths:
+        curves += len(path.curves)
+    if not shape.is_filled:
+        what = "empty"
+    match shape.line:
+        case None:
+            pass
+        case line:
+            what += f" with a line of {line.width:.2f} in {line.color} {line.side}"
+    return f"{what}, {len(shape.paths)} paths of {curves} curves"
+
+
+def compare(name: str) -> Raises[None, OSError | ValueError]:
+    """Changes each shape of the file `name` to itself, which draws it, and takes that back."""
+    editor = Editor.open(name + ".psd")
+    for k in range(len(editor.layers)):
+        editor.choose(k)
+        shape = editor.shape()
+        if shape is None:
+            continue
+        old = editor.layers[k].image.to_array(u8)
+        editor.change_shape(shape)
+        new = editor.layers[k].image.to_array(u8)
+        shares = Array.fill((old.shape[0], old.shape[1]), f32(1.0))
+        mask = editor.mask()
+        if mask is not None:
+            shares = mask.to_array()
+        most, count, seen = 0, 0, 0
+        for row in range(old.shape[0]):
+            for column in range(old.shape[1]):
+                if shares[row, column] == 0.0:
+                    continue
+                solid = max(int(old[row, column, 3]), int(new[row, column, 3]))
+                off = abs(int(old[row, column, 3]) - int(new[row, column, 3]))
+                for channel in range(3):
+                    apart = abs(int(old[row, column, channel]) - int(new[row, column, channel]))
+                    off = max(off, apart * solid // 255)
+                seen += int(solid > 0)
+                count += int(off > 30)
+                most = max(most, off)
+        far = "alike" if most <= 30 else f"{count} of {seen} pixels are up to {most} off"
+        print(f"{name}, {editor.layers[k].name}: {said(shape)}: {far}")
+        editor.undo()
+        if editor.shape() is None or not bool((editor.layers[k].image.to_array(u8) == old).all()):
+            print("undo gave something else")
+    for what in editor.left_out:
+        if "the shape" in what or "the fill," in what:
+            print(f"{name}:", what)
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    for name in [
+        "artboard-duplicate", "clipping-mask4", "drop-shadow-stroke-center", "gradient-fill-float",
+        "layer_mask_data", "mask-feather-fill-selection-21", "outline-exclude-group",
+        "outline-subtract-group", "pattern-downscale", "shape-stroke-raster-mask-density",
+        "vector-mask2",
+    ]:
+        compare(name)

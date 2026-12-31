@@ -32,7 +32,8 @@ from images_gimp_use import used
 from images_layer_filters import LayerFilter as LayerFilter
 from images_layer_filters import placed, placed_filters
 from images_limit import MOST_PIXELS
-from images_texts import moved_text
+from images_sources import give_source, source_of
+from images_texts import around
 from images_xcf import gimp_picture
 from xcf_filters import filters_of
 from xcf_read import bad_xcf, is_xcf
@@ -99,7 +100,8 @@ def use_filters(
     """Puts `filters` on the chosen layer of `editor` in place of those it has, as one step that can
     be undone, and gives the part of the picture that changed. It is `Editor.change_filters` with
     what `filters` make, each by GIMP's name. A layer from a file can be smaller than the picture,
-    or reach past it: the filters see its pixels as GIMP does, with the edges where they were.
+    or reach past it: the filters see its pixels as GIMP does, with the edges where they were, and
+    what they make outside of the picture stays there on the layer.
 
     With `same_step`, a call that follows another on the same layer is part of its step, as while a
     person pulls a slider.
@@ -122,9 +124,13 @@ def use_filters(
     made, across, down = _after(sheet, lying, MOST_PIXELS)
     if at == (0, 0) and made.size == editor.size:
         return editor.change_filters(filters, made, same_step)
-    whole = Image.new(made.mode, editor.size)
-    whole.paste(made, (at[0] - across, at[1] - down))
-    return editor.change_filters(filters, whole, same_step)
+    place = (at[0] - across, at[1] - down)
+    box = (0, 0, editor.size[0], editor.size[1])
+    if at != (0, 0) or sheet.size != editor.size:
+        box = around(box, (place[0], place[1], place[0] + made.width, place[1] + made.height))
+    whole = Image.new(made.mode, (box[2] - box[0], box[3] - box[1]))
+    whole.paste(made, (place[0] - box[0], place[1] - box[1]))
+    return editor.change_filters(filters, whole, same_step, at=(box[0], box[1]))
 
 
 def with_filters(image: Image, filters: list[LayerFilter]) -> Raises[Image, ValueError]:
@@ -163,7 +169,7 @@ def _use(layers: InOut[list[Layer]], left: InOut[int]) -> Raises[None, OSError]:
             layers[k].image = made
             layers[k].at = (layers[k].at[0] - across, layers[k].at[1] - down)
             layers[k].filtered[0].at = (across, down)
-            layers[k].text = moved_text(layers[k].text, (across, down))
+            give_source(layers[k], source_of(layers[k]).moved((across, down)))
         except ValueError as error:
             raise bad_xcf(f"a filter of layer \"{layers[k].name}\": {error.message}")
 

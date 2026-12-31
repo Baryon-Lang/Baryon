@@ -1,0 +1,169 @@
+"""Smart objects: read from two files that Photoshop saved, `artboard-duplicate.psd` with one
+picture on two layers and `placedLayer.psb` with one inside and two that stay in files of their own,
+and there again, byte for byte, in files saved from `open_layers` and from an `Editor`. What moves
+a layer moves their corners, and what changes its pixels ends them.
+"""
+
+from images import Transpose
+from images.brushes import Brush
+from images.editing import Editor
+from images.layers import Layer, LayeredImage, SmartObject, open_layers, save_layers
+from images.selections import Selection
+from images.transforms import Transform
+
+
+def smart_layers(layers: list[Layer]) -> list[Layer]:
+    """Those of `layers`, and in them, that show a placed picture, the lowest first."""
+    found: list[Layer] = []
+    for layer in layers:
+        if layer.smart is not None:
+            found.append(layer.copy())
+        found.extend(smart_layers(layer.layers))
+    return found
+
+
+def smart_of(layer: Layer) -> SmartObject:
+    """What says that `layer` shows one."""
+    match layer.smart:
+        case SmartObject() as smart:
+            return smart.copy()
+        case None:
+            return SmartObject("none", Array.zeros(0, u8), (0.0, 0.0, 0.0, 0.0, 0.0, 0.0))
+
+
+def corners(blocks: Array[u8, 1], after: str, gap: int) -> list[f64]:
+    """The eight numbers that stand after the first `after` in `blocks`, `gap` bytes apart."""
+    wanted = after.encode()
+    for at in range(len(blocks) - len(wanted)):
+        if bool((blocks[at : at + len(wanted)] == wanted).all()):
+            first = at + len(wanted) + gap
+            return [
+                round(Array.frombuffer(blocks, f64, 1, first + k * (gap + 8), byteorder=">")[0], 3)
+                for k in range(8)
+            ]
+    return []
+
+
+def told(layer: Layer) -> str:
+    """The corners of the placed picture of `layer`, which its blocks say up to three times."""
+    smart = smart_of(layer)
+    where = corners(smart.blocks, "nonAffineTransformVlLs\x00\x00\x00\x08", 4)
+    is_same = where == corners(smart.blocks, "TrnfVlLs\x00\x00\x00\x08", 4)
+    # A page, how many pages, a smoothing and a kind stand between the id and them.
+    between = "\x00\x00\x00\x01\x00\x00\x00\x01\x00\x00\x00\x10\x00\x00\x00\x02"
+    is_same = is_same and where == corners(smart.blocks, smart.name + between, 0)
+    return f"{where} {'alike' if is_same else 'differ'}"
+
+
+def linked_of(opened: LayeredImage) -> Array[u8, 1]:
+    """The placed pictures of `opened`, or nothing for a file without any."""
+    match opened.linked:
+        case None:
+            return Array.zeros(0, u8)
+        case linked:
+            return linked.copy()
+
+
+def alike(path: str, opened: LayeredImage) -> Raises[None, OSError | ValueError]:
+    """Prints whether the file at `path` holds the smart objects of `opened` byte for byte."""
+    again = open_layers(path)
+    first, second = smart_layers(opened.layers), smart_layers(again.layers)
+    same = [bool((smart_of(a).blocks == smart_of(b).blocks).all()) for a, b in zip(first, second)]
+    before, after = linked_of(opened), linked_of(again)
+    pictures = before.shape == after.shape and bool((before == after).all())
+    print(f"  {path}: {len(second)} layers {all(same)}, pictures {pictures}")
+
+
+def saved(editor: InOut[Editor], what: str) -> Raises[None, OSError | ValueError]:
+    """Prints the corners in a file saved now, and how much of the placed pictures it holds."""
+    editor.save("edited.psd")
+    opened = open_layers("edited.psd")
+    found = smart_layers(opened.layers)
+    lines = [told(layer) for layer in found if layer.name == "embedded-png"]
+    print(f"{what}:", lines[0] if len(lines) > 0 else "pixels", len(linked_of(opened)))
+
+
+def edited() -> Raises[None, OSError | ValueError]:
+    """What the steps of an editor do to the corners."""
+    editor = Editor.open("placedLayer.psb")
+    editor.choose(3)
+    print("opened:", told(editor.layers[3]))
+    before = editor.picture()
+    editor.move_layer((-40, 7))
+    saved(editor, "moved")
+    editor.undo()
+    saved(editor, "undone")
+    editor.transform_layer(Transform.shift(3.5, 0.0))
+    editor.settle()
+    editor.transform_layer(Transform.rotation(30.0, (100.0, 50.0)))
+    saved(editor, "turned")
+    editor.undo()
+    editor.undo()
+    editor.resize((editor.size[0] // 2, editor.size[1] // 4))
+    saved(editor, "smaller")
+    editor.transpose(Transpose.ROTATE_90)
+    saved(editor, "on its side")
+    editor.crop((10, 5, 40, 30))
+    saved(editor, "cut")
+    for _ in range(3):
+        editor.undo()
+    matrix = Array.eye(3)
+    matrix[2, 0] = 0.001
+    editor.transform_layer(Transform.from_matrix(matrix))
+    saved(editor, "in perspective")
+    editor.undo()
+    editor.begin()
+    editor.paint((10.0, 10.0), (90.0, 60.0), Brush(9.0), "red")
+    saved(editor, "painted")
+    editor.undo()
+    editor.select(Selection.rectangle(editor.size, (0, 0, 120, 120)))
+    editor.transform_layer(Transform.shift(3.0, 0.0))
+    saved(editor, "a part moved")
+    editor.undo()
+    editor.select(None)
+    saved(editor, "all undone")
+    print(bool((editor.picture().to_array(u8) == before.to_array(u8)).all()))
+    editor.remove_layer()
+    saved(editor, "removed")
+
+
+def damaged(opened: LayeredImage) -> Raises[None, OSError]:
+    """Saving smart objects with a byte changed or missing gives a file or an error."""
+    refused = 0
+    layers = smart_layers(opened.layers)
+    layers = [layer.copy() for layer in layers if layer.name == "embedded-png"]
+    smart = smart_of(layers[0])
+    for k in range(120):
+        linked = linked_of(opened)
+        blocks = smart.blocks.copy()
+        if k < 40:
+            linked = linked[: k * 401].copy()
+        elif k < 80:
+            linked[k - 40] = u8(255)
+        else:
+            blocks[(k - 80) * 13] = u8(255)
+        layers[0].smart = SmartObject(smart.name.copy(), blocks, (1.0, 0.0, 0.0, 1.0, 2.0, 0.0))
+        try:
+            save_layers("damaged.psd", layers, opened.size, linked=linked)
+        except ValueError as error:
+            refused += 1
+    print("damaged:", refused > 40)
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    for name in ["artboard-duplicate.psd", "placedLayer.psb"]:
+        opened = open_layers(name)
+        print(name, len(linked_of(opened)))
+        for layer in smart_layers(opened.layers):
+            smart = smart_of(layer)
+            print(f"  {layer.name}: {smart.name} {len(smart.blocks)}")
+        print("  left out:", len([1 for each in opened.left_out if "smart" in each]))
+        save_layers("layers.psd", opened.layers, opened.size, linked=opened.linked)
+        alike("layers.psd", opened)
+        editor = Editor.open(name)
+        editor.save("editor.psb")
+        alike("editor.psb", opened)
+        save_layers("without.psd", opened.layers, opened.size)
+        print("  without:", len(smart_layers(open_layers("without.psd").layers)))
+    edited()
+    damaged(open_layers("placedLayer.psb"))
