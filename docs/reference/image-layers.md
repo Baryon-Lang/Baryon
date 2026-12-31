@@ -469,9 +469,9 @@ Where GIMP could not draw it, `save_layers` raises a `ValueError` that names the
 layer: for an overlay, a satin, a bevel and what lies inside the layer, a stroke in the middle of
 the edge, one of many colours, a contour, a shadow and a glow on the same layer or two of a kind,
 one that grows by more than 100 pixels, and for any effect of a group, of a layer with a mask that
-is on, with another mode than `NORMAL` or with `fill` below 1. A `.psd` file holds all of these. Or turn
-the effect into pixels first: put the layer in a group of its own, and call `merge_group()` of an
-[`Editor`](image-editing.md#groups).
+is on, with another mode than `NORMAL` or with `fill` below 1. A `.psd` file holds all of
+these. Or turn the effect into pixels first: put the layer in a group of its own, and call
+`merge_group()` of an [`Editor`](image-editing.md#groups).
 
 ## Putting layers together
 

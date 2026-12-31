@@ -1,5 +1,6 @@
-"""Shadows and glows inside of a layer, satins, bevels and contours (roadmap 4.8.241 and 4.8.242): beside pictures that
-Photoshop saved, over a solid and a clear picture, through a file, and what is refused."""
+"""Shadows and glows inside of a layer, satins, bevels and contours (roadmap 4.8.241 and 4.8.242):
+beside pictures that Photoshop saved, over a solid and a clear picture, through a file, and what is
+refused."""
 
 from images import Image
 from images.layers import (

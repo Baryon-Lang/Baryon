@@ -108,8 +108,8 @@ class Effect(Struct):
     shares from 0 to 1.
 
     The order in a list does not count: shadows lie lowest, then glows and strokes outside, then
-    the layer with patterns, gradients, colours, satins, glows, shadows and strokes inside on it, and
-    a bevel over all. Of two of a kind the first covers.
+    the layer with patterns, gradients, colours, satins, glows, shadows and strokes inside on it,
+    and a bevel over all. Of two of a kind the first covers.
 
     ```python
     from images import Image
@@ -326,8 +326,8 @@ def _plain(
     rgb = (f64(given[0]) / full, f64(given[1]) / full, f64(given[2]) / full)
     share = opacity * f64(given[3]) / full
     return Effect(
-        rgb, share, 0.0, 0.0, 0.0, 120.0, 0.5, None, None, None, None, kind, mode, StrokeSide.OUTSIDE,
-        False, True, False, True,
+        rgb, share, 0.0, 0.0, 0.0, 120.0, 0.5, None, None, None, None, kind, mode,
+        StrokeSide.OUTSIDE, False, True, False, True,
     )
 
 

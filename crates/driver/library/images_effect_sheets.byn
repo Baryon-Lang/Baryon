@@ -109,8 +109,8 @@ def _blur_of(effect: Effect) -> int:
 def _add_bevel(
     made: InOut[Sheets], effect: Effect, shape: Array[f32, 2], as_light: bool
 ) -> None:
-    """Adds the lit and the dark side of `effect` if it is a bevel, on the layer and beside it as far
-    as its style has them. They lie over all other sheets."""
+    """Adds the lit and the dark side of `effect` if it is a bevel, on the layer and beside it as
+    far as its style has them. They lie over all other sheets."""
     match effect.edge:
         case Bevel() as bevel:
             dark = effect.copy()
