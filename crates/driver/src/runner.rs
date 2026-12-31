@@ -22,7 +22,8 @@
 //! With a filter, as `baryon test -k flux` gives, only the tests whose name contains it run, and
 //! the summary counts the rest as filtered out: `test result: ok. 1 passed; 0 failed; 1 filtered
 //! out`. It is a plain substring of the full name, `module.test_name`, as pytest's `-k` is at its
-//! simplest, so `-k heat.` picks a module's tests and `-k test_flux` one test.
+//! simplest, so `-k heat.` picks a module's tests and `-k test_flux` one test. When no test runs, a
+//! line says why.
 
 use std::io::{self, Write};
 use std::path::Path;
@@ -51,6 +52,21 @@ pub(crate) fn run(
         .collect();
     let plural = if chosen.len() == 1 { "" } else { "s" };
     writeln!(out, "running {} test{plural}", chosen.len()).map_err(written)?;
+    match filter {
+        // Tests that do not run look like tests that pass, so say why there are none.
+        _ if tests.is_empty() => {
+            writeln!(out, "the package has no function decorated `@test`").map_err(written)?;
+        }
+        Some(filter) if chosen.is_empty() => {
+            let count = tests.len();
+            writeln!(
+                out,
+                "no test's name contains `{filter}`, of {count} in the package"
+            )
+            .map_err(written)?;
+        }
+        _ => {}
+    }
     let mut failures = Vec::new();
     for &(position, name) in &chosen {
         let finished = crate::arguments::with_warnings(&mut Command::new(program), warnings)

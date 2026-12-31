@@ -132,7 +132,8 @@ fn main() -> ExitCode {
         Profile::Debug
     };
     let blas = take_flag(&mut arguments, builds, BLAS);
-    let timings = take_flag(&mut arguments, builds, TIMINGS);
+    let watching = arguments.first().is_some_and(|command| command == "watch");
+    let timings = take_flag(&mut arguments, builds && !watching, TIMINGS);
     let warnings_are_errors = take_build_errors(&mut arguments);
     let options = BuildOptions {
         profile,
@@ -142,9 +143,10 @@ fn main() -> ExitCode {
     };
     let warnings = take_warnings(&mut arguments);
     let filter = take_filter(&mut arguments);
-    let watching = arguments.first().is_some_and(|command| command == "watch");
     let run_each = take_flag(&mut arguments, watching, RUN);
+    let unknown = usage::unknown_option(&arguments);
     let outcome = match arguments.as_slice() {
+        _ if let Some(message) = unknown => Err(message),
         [command, flag] if let Some(help) = usage::help_of(command, flag) => {
             println_to_stdout(&help)
         }
@@ -156,7 +158,7 @@ fn main() -> ExitCode {
             let given = (program_arguments.as_slice(), warnings.as_deref());
             run::run(Path::new(directory), options, given)
         }
-        [command, directory, output] if command == "watch" && !timings => {
+        [command, directory, output] if command == "watch" => {
             watch::watch(Path::new(directory), Path::new(output), options, run_each)
         }
         [command, directory, output] if command == "doc" => {
@@ -282,9 +284,11 @@ fn check(root: &Path) -> Result<ExitCode, String> {
 ///
 /// # Errors
 ///
-/// Fails with a message when `output` cannot be written ([`package::may_write`]), a file cannot be
+/// Fails with a message when the program is in a folder below `root` ([`package::may_start`]),
+/// `output` cannot be written ([`package::may_write`]), a file cannot be
 /// read, or `clang` or the runtime archive is missing or the link fails.
 fn build(root: &Path, output: &Path, options: BuildOptions) -> Result<ExitCode, String> {
+    package::may_start(root)?;
     package::may_write(output)?;
     let profile = options.profile;
     let files = match compile(root, output, options, |session, directory| {
@@ -485,9 +489,15 @@ fn parts(profile: Profile) -> usize {
 ///
 /// # Errors
 ///
-/// Fails with a message when a file cannot be read, or the output directory or a page cannot
-/// be written.
+/// Fails with a message when a file cannot be read, when `output` is a file, or when the output
+/// directory or a page cannot be written.
 fn document(root: &Path, output: &Path) -> Result<ExitCode, String> {
+    if output.is_file() {
+        return Err(format!(
+            "{} is a file; name a folder for the pages, which need not exist",
+            output.display()
+        ));
+    }
     let (session, _, _) = load(root)?;
     let mut stderr = io::stderr().lock();
     let modules = match session.document() {

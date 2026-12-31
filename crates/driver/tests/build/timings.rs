@@ -72,5 +72,8 @@ fn timings_is_only_for_building_commands() {
         .output()
         .unwrap();
     assert_eq!(checked.status.code(), Some(2));
-    assert!(stderr(&checked).starts_with("baryon: usage: baryon check"));
+    assert!(
+        stderr(&checked)
+            .starts_with("baryon: `baryon check` has no option `--timings`\nusage: baryon check")
+    );
 }

@@ -265,9 +265,13 @@ def main():
         let timed = String::from_utf8_lossy(&ran.stderr).contains("load");
         assert_eq!(timed, before.contains(&"--timings"));
     }
-    for (command, after) in [("run", &["1", "2"][..]), ("check", &["--", "1"])] {
+    for (command, after, message) in [
+        ("run", &["1", "2"][..], "`1` is no part of the command; "),
+        ("check", &["--", "1"], "`baryon check` has no option `--`\n"),
+    ] {
         let refused = baryon(&[command], after);
         assert_eq!(refused.status.code(), Some(2));
-        assert!(String::from_utf8_lossy(&refused.stderr).starts_with("baryon: usage: "));
+        let said = String::from_utf8_lossy(&refused.stderr);
+        assert!(said.starts_with(&format!("baryon: {message}")), "{said}");
     }
 }

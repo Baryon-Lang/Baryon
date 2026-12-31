@@ -125,7 +125,10 @@ fn release_is_only_for_building_commands() {
     let directory = package("overflow-check", &[("main.byn", PROGRAM)]).unwrap();
     let checked = baryon(&["check", "--release"], &directory).unwrap();
     assert_eq!(checked.status.code(), Some(2));
-    assert!(stderr(&checked).starts_with("baryon: usage: baryon check"));
+    assert!(
+        stderr(&checked)
+            .starts_with("baryon: `baryon check` has no option `--release`\nusage: baryon check")
+    );
 }
 
 /// The arithmetic decision 0030 first left unchecked (roadmap 1.11.8): `+` and `-x` in a generic

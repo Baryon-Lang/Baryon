@@ -132,7 +132,8 @@ fn passing_tests_exit_with_success() {
     assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
     assert_eq!(
         report(&output),
-        "running 0 tests\n\ntest result: ok. 0 passed; 0 failed\n"
+        "running 0 tests\nthe package has no function decorated `@test`\n\n\
+         test result: ok. 0 passed; 0 failed\n"
     );
 }
 
@@ -180,6 +181,13 @@ fn a_filter_runs_only_the_tests_it_names() {
          test wave.test_flux_speed ... ok\n\
          \n\
          test result: ok. 1 passed; 0 failed; 2 filtered out\n"
+    );
+    assert_eq!(
+        report(&filtered("fluks")),
+        "running 0 tests\n\
+         no test's name contains `fluks`, of 3 in the package\n\
+         \n\
+         test result: ok. 0 passed; 0 failed; 3 filtered out\n"
     );
 }
 

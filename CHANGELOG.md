@@ -77,6 +77,11 @@ each may carry new features as well as fixes.
   the time, and are the same (roadmap 4.8.243).
 
 ### Added
+- **`baryon` names the word that is wrong in a command**, where it gave the usage line alone or the
+  system's words: an option that does not exist, with the one that is close; an option before the
+  command; a program's arguments without `--`; a folder or a command that is misspelled; a folder
+  whose program is in one below it; a source file that is not UTF-8. `baryon test` says
+  why no test ran (roadmap 1.11.11).
 - **Locks and colour tags of layers**: `layer.locks` and `layer.tag` of `images.layers` say which
   layers a person locked and how they marked them. `.psd` and `.xcf` files both keep them, also from
   one to the other; until now a Photoshop file lost them
