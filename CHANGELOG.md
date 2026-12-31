@@ -38,6 +38,10 @@ each may carry new features as well as fixes.
   ([reference](docs/reference/astrobaryon-modeling.md#cost), roadmap 4.2.14.23).
 
 ### Added
+- **Shadows, glows and outlines of layers go into `.xcf` files**: `save_layers` and `Editor.save`
+  write them as [GIMP's Drop Shadow](docs/reference/image-layers.md#effects-in-an-xcf-file),
+  where that draws nearly the same, so that GIMP 3 shows and changes them (roadmap 4.8.18.10).
+  Until now a layer with an effect could not be saved there.
 - **Texts keep their filters, and filters their texts**: a title with a shadow from GIMP opens as a
   text whose words can be changed, in the example photo editor too, and `.xcf` files keep both.
   `Editor.change_text` takes what the filters make of the new letters, `Editor.written`. A text no
