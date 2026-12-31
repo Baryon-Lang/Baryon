@@ -25,6 +25,7 @@ from images_knockout import Knockout
 from images_layered import Layer, layered
 from images_limit import MOST_PIXELS
 from images_modes import mode_name
+from images_texts import copied_text
 from images_tiles import Pattern
 from psd_adjustments import adjustment_in
 from psd_artboards import cut_to_artboard
@@ -61,6 +62,7 @@ from psd_read import (
     is_psd,
     read_psd,
 )
+from psd_texts import read_texts
 from xcf_paths import own_name
 
 # At what gamma Photoshop mixes the colours of a text unless its colour settings say another. A file
@@ -103,6 +105,7 @@ def photoshop_picture(
     # and as packed bytes of the file's length could hold.
     room = 4 * max(file.depth // 8, 1) * min(most_pixels, 1 << 50) + DENSEST * len(file.data)
     draw(file, room)
+    read_texts(file)
     layers = _stack(file, left_out, room)
     colors = 3 if file.mode == COLORS else 1
     if file.channels < colors:
@@ -159,6 +162,7 @@ def _stack(
                 continue
             else:
                 made = Layer(_image(file, given, True), at=(given.left, given.top))
+                made.text = copied_text(given.text)
         else:
             if len(waiting) == 1:
                 raise bad_psd(f"the group \"{given.name}\" has no end")

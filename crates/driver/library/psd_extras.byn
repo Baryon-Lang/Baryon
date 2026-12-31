@@ -201,7 +201,7 @@ def _left_out_of_layer(file: Psd, layer: PsdLayer) -> Raises[list[str], OSError]
         ("SoLd", "the smart object, which is kept as pixels,"),
         ("SoLE", "the smart object, which is kept as pixels,"),
     ]:
-        if find(layer.parts, name) >= 0:
+        if find(layer.parts, name) >= 0 and (name != "TySh" or layer.text is None):
             found.append(what.copy())
     is_shaped = has_outline(layer)
     if is_fill(layer):

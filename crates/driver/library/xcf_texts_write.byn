@@ -96,9 +96,9 @@ def _letters(layer: Layer) -> tuple[int, int, int, int] | None:
             left, top = min(given.at[0], box[0]), min(given.at[1], box[1])
             right, low = max(given.at[0] + 1, box[2]), max(given.at[1] + 1, box[3])
             if given.box[0] > 0:
-                left, right = given.at[0], given.at[0] + given.box[0]
-                top = given.at[1]
-                low = top + given.box[1] if given.box[1] > 0 else max(box[3], top + 1)
+                # Another program's letters can lie a little outside of their box. None is cut off.
+                right = max(given.at[0] + given.box[0], box[2])
+                low = max(given.at[1] + max(given.box[1], 1), box[3])
             if given.at == (0, 0) and (left, top) == (0, 0) and layer.at != (0, 0):
                 return None
             return (left, top, right, low)

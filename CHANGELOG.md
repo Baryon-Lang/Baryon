@@ -54,6 +54,11 @@ each may carry new features as well as fixes.
   photo editor saving a black and white JPEG takes 0.5 s where it took 1.8 (roadmap 4.8.213).
 
 ### Added
+- **Texts of Photoshop files** that can still be changed: `open_layers` and `Editor.open` read the
+  words, font, size, colour, alignment and box of a text layer in a `.psd` or `.psb` file, which
+  keeps Photoshop's pixels until then, and an `.xcf` file saved from it has them for GIMP. Texts
+  with several fonts, sizes or colours stay pixels
+  ([reference](docs/reference/image-layers.md#the-texts-of-a-photoshop-file), roadmap 4.8.227).
 - **Guides of Photoshop files** are read and written, by `open_layers`, `save_layers` and an
   `Editor` ([reference](docs/reference/image-layers.md#guides), roadmap 4.8.219).
 - **What a file held and the editor does not keep is listed**: `Editor.left_out` names each thing
