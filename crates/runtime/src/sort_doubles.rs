@@ -1,8 +1,9 @@
 //! Sorting many `f64`s in no order, on every core (roadmap 2.70).
 //!
-//! `abi::sort` hands over numbers that do not consist of a few sorted pieces. The numbers that a
-//! comparison cannot tell apart are set aside first: every NaN, and `-0.0` and `0.0`, which must
-//! keep their order. The others have one sorted order, so any sort gives the same bits:
+//! `abi::sort` hands over numbers that do not consist of a few sorted pieces, as
+//! [`fewest_pieces`] counts them. The numbers that a comparison cannot tell apart are set aside
+//! first: every NaN, and `-0.0` and `0.0`, which must keep their order. The others have one sorted
+//! order, so any sort gives the same bits:
 //!
 //! - [`sort_lanes`] on a processor whose vector instructions it knows, the [`radix`] sort for
 //!   thousands on another, and the standard library's for few.
@@ -28,6 +29,20 @@ const PARTS: usize = 64;
 
 /// The numbers looked at to find where one part ends and the next begins.
 const SAMPLE: usize = 32 * PARTS;
+
+/// The fewest numbers of which [`sort_lanes`] sorts two sorted pieces more slowly than a merge joins
+/// them. Three pieces it sorts faster at any size.
+const JOINED: usize = 30_000;
+
+/// The fewest sorted pieces, one after the other, for which [`sort`] takes less time than joining
+/// them does, among `count` numbers (roadmap 2.73).
+pub(crate) fn fewest_pieces(count: usize) -> usize {
+    match (sort_lanes::is_known(), count < JOINED) {
+        (false, _) => radix::MANY_PIECES,
+        (true, false) => 3,
+        (true, true) => 2,
+    }
+}
 
 /// Sorts `values` stably from the smallest, or from the largest when `reverse`, with every NaN last
 /// either way.
