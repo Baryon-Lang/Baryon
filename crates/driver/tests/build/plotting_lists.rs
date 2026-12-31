@@ -102,8 +102,8 @@ fn lines_and_points_take_lists_and_whole_numbers() {
 #[test]
 fn held_lists_of_whole_numbers_are_drawn() {
     let names = "[\"a\", \"b\", \"c\"]";
-    let (bar_names, same_names) = (format!("bar({names}, tens)"), format!("bar({names}, y)"));
-    let (barh_names, same_level) = (format!("barh({names}, tens)"), format!("barh({names}, y)"));
+    let (upright, same_upright) = (format!("bar({names}, tens)"), format!("bar({names}, y)"));
+    let (level, same_level) = (format!("barh({names}, tens)"), format!("barh({names}, y)"));
     let pairs = [
         ("plot(ones, tens, \"o\")", "plot(x, y, \"o\")"),
         ("plot(ones, halves)", "plot(x, x)"),
@@ -118,8 +118,8 @@ fn held_lists_of_whole_numbers_are_drawn() {
         ("bar(ones, tens)", "bar(x, y)"),
         ("bar(ones, halves)", "bar(x, x)"),
         ("bar(years, counts)", "bar(x, y)"),
-        (&bar_names, &same_names),
-        (&barh_names, &same_level),
+        (&upright, &same_upright),
+        (&level, &same_level),
         ("hist(tens, bins=4)", "hist(y, bins=4)"),
         ("set_xticks(ones)", "set_xticks(x)"),
         ("set_yticks(tens)", "set_yticks(y)"),
