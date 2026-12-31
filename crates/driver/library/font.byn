@@ -49,6 +49,11 @@ class Font(Struct):
         """Where `letter`'s outline is in `glyphs`: 0, the empty box, for one the font lacks."""
         return self.places.get(letter, 0)
 
+    def _gap(self, last: int, place: int) -> f64:
+        """The kerning between the characters at `last` and `place`, -1 for none before. `gui` adds
+        letters of other fonts past place 1,000, for which there is none."""
+        return self.pairs.get(1000 * last + place, 0.0) if place < 1000 else 0.0
+
     def width(self: Self, text: str) -> f64:
         """How wide `text` is, in font units: each character's advance, with the kerning
         between neighbours, as matplotlib's `FT2Font.set_text` lays a line out."""
@@ -56,7 +61,7 @@ class Font(Struct):
         last = -1
         for letter in text:
             place = self.place(letter)
-            total += self.glyphs[place].advance + self.pairs.get(1000 * last + place, 0.0)
+            total += self.glyphs[place].advance + self._gap(last, place)
             last = place
         return total
 
@@ -74,7 +79,7 @@ class Font(Struct):
         last = -1
         for letter in text:
             place = self.place(letter)
-            pen += self.pairs.get(1000 * last + place, 0.0)
+            pen += self._gap(last, place)
             _contours(self.glyphs[place], pen, scale, xs, ys)
             pen += self.glyphs[place].advance
             last = place

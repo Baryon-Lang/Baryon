@@ -9,6 +9,7 @@ a plot's do. A colour is one number, `0xRRGGBB`.
 from backend_bases import turned
 from math import ceil, cos, floor, hypot, isfinite, pi, sin
 from font import Font, load_latin
+from gui_letters import Letters, no_letters
 from raster import bounds, coverage, whole_pixel
 
 _NEAR: Final = 16  # how many equal rows part two bands that a window shows one after the other
@@ -31,7 +32,8 @@ class Canvas(Struct):
     """A picture to draw in."""
 
     pixels: Array[u8, 3]  # rows of columns of red, green and blue
-    font: Font  # DejaVu Sans, read once
+    font: Font  # DejaVu Sans, read once, and the letters of other fonts that were needed
+    letters: Letters  # where those come from
     clip: Box  # shapes and text are drawn only inside it
 
     def resize(self: InOut[Self], width: int, height: int) -> None:
@@ -152,11 +154,12 @@ class Canvas(Struct):
                     new = old + (parts[channel] - old) * weight
                     self.pixels[row, column, channel] = u8(floor(new + 0.5))
 
-    def text_width(self, text: str, size: f64) -> f64:
+    def text_width(self: InOut[Self], text: str, size: f64) -> f64:
         """How many pixels wide `text` is at `size` pixels."""
+        self.letters.learn(self.font, text)
         return self.font.width(text) / 2048.0 * size
 
-    def letters_before(self, text: str, size: f64, x: f64) -> int:
+    def letters_before(self: InOut[Self], text: str, size: f64, x: f64) -> int:
         """How many characters of `text`, `size` pixels high, are before the gap between two that
         is nearest to `x`, in pixels from its start."""
         count = 0
@@ -174,6 +177,7 @@ class Canvas(Struct):
 
     def text(self: InOut[Self], text: str, x: f64, y: f64, size: f64, color: int) -> None:
         """Writes `text` in `color`, `size` pixels high, its baseline starting at `(x, y)`."""
+        self.letters.learn(self.font, text)
         xs, ys = self.font.outline(text, size, x, y, turned(0.0))
         self._fill(xs, ys, color)
 
@@ -232,7 +236,7 @@ def canvas(width: int, height: int) -> Canvas:
     milliseconds."""
     everything = Box(0.0, 0.0, float(width), float(height))
     pixels: Array[u8, 3] = Array.zeros((height, width, 3), dtype=u8)
-    return Canvas(pixels=pixels, font=load_latin(), clip=everything)
+    return Canvas(pixels=pixels, font=load_latin(), letters=no_letters(), clip=everything)
 
 
 def changed_rows(new: Array[u8, 3], old: Array[u8, 3]) -> list[tuple[int, int]]:

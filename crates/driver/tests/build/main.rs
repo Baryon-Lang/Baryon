@@ -267,6 +267,7 @@ mod group_functions;
 mod growing_types;
 mod gui;
 mod gui_fields;
+mod gui_letters;
 mod gui_menus;
 mod gui_previews;
 mod gui_quick;
