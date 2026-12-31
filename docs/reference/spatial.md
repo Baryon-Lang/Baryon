@@ -79,7 +79,9 @@ levels of boxes and a few dozen distances. The cost grows with the dimension, an
 dimensions a tree is little better than measuring every distance. `query_ball_point` and
 `query_pairs` also visit every box wholly inside the distance and take its points without
 measuring them, so their cost grows with how many they find. `query` shares the rows of a matrix of
-points among the cores.
+points among the cores, 64 of them at a time with one memory for their searches: 100,000 points
+among 10,000 in the plane take 37 ms on one core for the nearest and 90 for the nearest eight, where
+SciPy takes 40 and 90, and 13 and 27 on four (roadmap 3.22.18).
 
 ## For SciPy users
 

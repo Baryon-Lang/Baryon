@@ -77,7 +77,17 @@ def put_shares(shares: InOut[Array[f32, 2]], part: MaskPart, by: tuple[int, int]
 
 def shares_from(image: Image) -> Raises[Array[f32, 2], ValueError]:
     """How much `image` shows as a mask: white all, black and clear nothing, and a grey, or a colour
-    as bright, a part."""
+    as bright, a part. One of more than 8 bits gives as many steps between."""
+    if ";" in image.mode:
+        light = image.convert("RGBA;F").to_array(f32)
+        bright = image.convert("L;F").to_array(f32)
+        high, wide, _ = light.shape
+        fine: Array[f32, 2] = Array.zeros((high, wide), dtype=f32)
+        for row in prange(high):
+            for column in range(wide):
+                share = bright[row, column, 0] * light[row, column, 3]
+                fine[row, column] = min(max(f32(0.0), share), f32(1.0))
+        return fine
     pixels = image.convert("RGBA").to_array(u8)
     greys = image.convert("L").to_array(u8)
     rows, columns, _ = pixels.shape

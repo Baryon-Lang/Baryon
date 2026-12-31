@@ -1,6 +1,6 @@
 layers: RGBA True
   Clipped: 30x20 at 10,25 0.50
-  Mask turned off: 30x20 at 45,50 1.00
+  Mask turned off: 30x20 at 45,50 1.00 masked
   Hidden: 30x20 at 0,0 1.00 hidden
   Empty: group at 0,0 1.00
   Outer: group at 0,0 1.00
@@ -12,7 +12,6 @@ layers: RGBA True
     Left of the edge: 30x20 at -5,3 1.00
   Ground: 70x66 at 0,0 1.00
   left out: the metadata, such as Exif
-  left out: the mask, which is turned off, of layer "Mask turned off"
 zlib: RGBA True
 plain: RGBA True
 extras: RGBA True
@@ -20,10 +19,6 @@ extras: RGBA True
   left out: the sample points
   left out: the attached data "gimp-comment"
   left out: the metadata, such as Exif
-  left out: the text, which is kept as pixels, of layer "Text"
-  left out: the colour tag of layer "Below"
-  left out: the alpha lock of layer "Below"
-  left out: the position lock of layer "Below"
 gray-double-linear: LA;F True
   left out: the metadata, such as Exif
 gray-double-non-linear: LA;F True
@@ -86,6 +81,33 @@ older-stack: RGBA True
   Ground: 70x66 at 0,0 1.00
 older-gray: LA True
 older-indexed: RGBA True
+pasted: ['Below', 'Above', 'Floated Layer', 'Over'] ['the metadata, such as Exif']
+  gggggooooggg
+  gggggooooggg
+  ggaaaooooggg
+  gggggooooggg
+  gggaaooooggg
+  ggaaaooooggg
+  ggaaaooooggg
+  ggaaaooooggg
+  gggggooooggg
+  gggggooooggg
+pasted: ['Below', 'Äbove', 'Floated Layer', 'Over'] ['the metadata, such as Exif']
+  gggggooooggg
+  gggggooooggg
+  ggaaaooooggg
+  gggggooooggg
+  gggaaooooggg
+  ggaaaooooggg
+  ggaaaooooggg
+  ggaaaooooggg
+  gggggooooggg
+  gggggooooggg
+half clear: XCF file: it has a floating selection: anchor it in GIMP and save again
+hidden: XCF file: it has a floating selection: anchor it in GIMP and save again
+locked: XCF file: it has a floating selection: anchor it in GIMP and save again
+multiplied: XCF file: it has a floating selection: anchor it in GIMP and save again
+multiplying: XCF file: it has a floating selection: anchor it in GIMP and save again
 rgb-u8-non-linear: 1874 of 1874 cut and True changed files refused
 indexed: 1482 of 1482 cut and True changed files refused
 extras: 3073 of 3073 cut and True changed files refused

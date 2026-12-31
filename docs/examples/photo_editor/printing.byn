@@ -1,0 +1,72 @@
+"""How large the picture of the photo editor is on paper. It asks in place of the window's picture,
+and changes no pixel: the more of them are an inch, the smaller the print.
+"""
+
+import gui
+from images.editing import Editor
+
+_MOST: Final = 30_000  # pixels an inch, as many as every format has room for
+_INCH: Final = 25.4  # millimetres
+
+
+class Printing(Struct):
+    """The answer so far, for a picture of `pixels`, its width and height."""
+
+    pixels: tuple[int, int]
+    dpi: tuple[f64, f64]  # how many of them are an inch across and down
+
+    def width(self) -> int:
+        """The width on paper in whole millimetres, at least 1."""
+        return max(round(float(self.pixels[0]) / self.dpi[0] * _INCH), 1)
+
+    def take(self: InOut[Self], dense: int, wide: int) -> None:
+        """Takes the pixels an inch and the millimetres of the width that a person set. The one that
+        is not as it was counts, and then as many are an inch down as across."""
+        if dense != round(self.dpi[0]):
+            self.dpi = (float(dense), float(dense))
+        elif wide != self.width():
+            exact = float(self.pixels[0]) * _INCH / float(wide)
+            fitting = min(max(exact, 1.0), float(_MOST))
+            self.dpi = (fitting, fitting)
+
+    def said(self) -> str:
+        """The size on paper, in centimetres and in inches."""
+        across = float(self.pixels[0]) / self.dpi[0]
+        down = float(self.pixels[1]) / self.dpi[1]
+        return (
+            f"{across * 2.54:.1f} x {down * 2.54:.1f} cm, {across:.1f} x {down:.1f} inches on paper"
+        )
+
+    def ask(ui: InOut[gui.Ui], editor: InOut[Editor]) -> Raises[bool, OSError | ValueError]:
+        """Asks how large the picture of `editor` is in print, and gives whether the person changed
+        it. It is no step of undo."""
+        before = editor.dpi
+        asked = Printing(editor.size, (300.0, 300.0))
+        if before is not None:
+            asked.dpi = before
+        agrees = False
+        ui.skip_turn()
+        ui.focus_number("Pixels an inch")
+        while ui.frame():
+            leaves = False
+            agrees = False
+            for event in ui.events:
+                if event.kind == gui.EventKind.KEY_PRESS:
+                    agrees = agrees or event.key == "enter"
+                    leaves = leaves or event.key == "escape"
+            ui.text("Size in print")
+            dense = ui.spin_box("Pixels an inch", round(asked.dpi[0]), 1, _MOST)
+            wide = ui.spin_box("Width in millimetres", asked.width(), 1, 1_000_000)
+            asked.take(dense, wide)
+            ui.text(asked.said())
+            ui.text("No pixel changes. Scale, in the Edit menu, makes more or fewer of them.")
+            agrees = ui.button("Keep") or agrees
+            ui.beside()
+            leaves = ui.button("Cancel") or leaves
+            if agrees or leaves:
+                break
+        ui.skip_turn()
+        if not agrees or (before is not None and before == asked.dpi):
+            return False
+        editor.dpi = asked.dpi
+        return True

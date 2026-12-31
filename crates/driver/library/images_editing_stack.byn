@@ -42,6 +42,7 @@ class Going(Enum):
     TEXT = 5  # a change of a text
     ADJUST = 6  # a try of `change_adjustment`
     FILTER = 7  # a try of `change_filters`
+    FIT = 8  # another size of the picture, whose layers kept their filters
 
 
 class Stack(Struct):
@@ -64,6 +65,7 @@ class Stack(Struct):
     is_on_mask: bool  # whether changes of pixels go to that layer's mask instead of its image
     _going: Going  # what the next call can go on with
     _is_finished: bool  # whether the newest step keeps only what turning it back needs
+    _is_lifted: bool  # whether the newest step took filters off, to change what they work on
     _is_settled: bool  # whether the next move or change of a look is a step of its own
 
     def of(
@@ -77,7 +79,7 @@ class Stack(Struct):
             layers, Array.zeros((rows, columns, 3), dtype=u8),
             Array.zeros((rows, columns, 3), dtype=u8), Colors.of(profile), chosen,
             Guides([], []), {}, {}, Area.everywhere(), [], [], _MEMORY, False, Going.NOTHING, True,
-            True,
+            False, True,
         )
 
     @property
@@ -237,13 +239,21 @@ class Stack(Struct):
         window calls it at each press."""
         self._is_settled = True
 
-    def add_mask(self: InOut[Self]) -> Raises[None, ValueError]:
+    def add_mask(self: InOut[Self], shows: Selection | None = None) -> Raises[None, ValueError]:
         """Gives the chosen layer a mask, which hides what is not selected, or nothing when nothing
-        is selected. The methods that change pixels then change the mask, until `edit_mask(False)`:
-        white shows the layer, black or a clear colour hides it, and greys do in part. A mask that
-        was there goes. `select(mask())` selects what a mask shows."""
+        is selected. One of its own can be given as `shows`: `Selection.from_image` of a picture
+        makes one that shows the more, the brighter it is. The methods that change pixels then
+        change the mask, until `edit_mask(False)`: white shows the layer, black or a clear colour
+        hides it, and greys do in part. A mask that was there goes. `select(mask())` selects what a
+        mask shows.
+
+        # Errors
+
+        `ValueError` when `shows` is not as large as the picture."""
         columns, rows = self.size
-        mask = self._area.within((0, 0, columns, rows))
+        if shows is not None and shows.size != self.size:
+            raise ValueError("images and selection do not match")
+        mask = self._area.within((0, 0, columns, rows)) if shows is None else shows.copy()
         if mask is None:
             mask = Selection.from_array(Array.fill((rows, columns), f32(1.0)))
         self._change_mask(mask)
@@ -261,8 +271,8 @@ class Stack(Struct):
             self._end_tries()
 
     def undo(self: InOut[Self]) -> Raises[tuple[int, int, int, int], ValueError]:
-        """Takes the last step back, chooses the layer it was on, and gives the part it changed.
-        Without a step it does nothing."""
+        """Takes the last step back, chooses the layer it was on, or for a new layer the one that
+        was chosen before, and gives the part it changed. Without a step it does nothing."""
         return self.go_to_step(max(len(self._done) - 1, 0))
 
     def redo(self: InOut[Self]) -> Raises[tuple[int, int, int, int], ValueError]:
@@ -353,6 +363,7 @@ class Stack(Struct):
         """Makes the newest step small, since nothing goes on with it any more. Call it while
         the layer is as that step left it."""
         self._going = Going.NOTHING
+        self._is_lifted = False
         newest = len(self._done) - 1
         if newest < 0 or self._is_finished:
             return
@@ -390,6 +401,18 @@ class Stack(Struct):
         self._going = Going.NOTHING
         self._is_settled = True
 
+    def _begin_change(self: InOut[Self], title: str) -> None:
+        """Begins a change of the chosen layer's pixels, or of its mask, called `title`: a step, or
+        the same step after `lift_filters`, whose newest patch shows how the layer was before it
+        all."""
+        chosen = self.chosen
+        if self._is_lifted and self._done[-1].layer == chosen and not self.is_on_mask:
+            self._going = Going.NOTHING
+            self._is_settled = True
+            self._done[-1].title = title.copy()
+            return
+        self._record(Step(Change.PAINT, chosen, look_of(self.layers[chosen])), title)
+
     def _end_tries(self: InOut[Self]) -> None:
         """Makes the next try a step of its own, since it would change other pixels."""
         if self._going in [Going.REPLACE, Going.TRANSFORM, Going.ADJUST]:
@@ -401,15 +424,16 @@ class Stack(Struct):
         """Puts `layer`, a new one that shows in `box` alone or anywhere, above the chosen one, or
         into it at the top when that is a group, as a step, and chooses it. Its colours mix in the
         way that those of the chosen one do."""
-        below = self.layers[self.chosen].visible and not self.layers[self.chosen].is_group
+        below = self.layers[self.chosen].visible and self.layers[self.chosen].has_pixels()
         layer.depth = self.layers[self.chosen].depth
         layer.in_numbers = self.layers[self.chosen].in_numbers
+        before = self.chosen
         if self.layers[self.chosen].is_group:
             layer.depth += 1  # and under the line of the group
         else:
             self.chosen += 1
         self.is_on_mask = False
-        self._record(Step(Change.ADD, self.chosen, look_of(layer)), "Add layer")
+        self._record(Step(Change.ADD, self.chosen, look_of(layer), to=before), "Add layer")
         self.layers.insert(self.chosen, layer)
         # Even a clear layer shows when it is the lowest: the next one then has a layer to mix with.
         if not below or box is None:
@@ -425,6 +449,7 @@ class Stack(Struct):
         self._record(step, "Mask")
         self.is_on_mask = mask is not None
         self.layers[chosen].mask = mask
+        self.layers[chosen].mask_is_off = False
         self._refresh_all()
 
     def _fit(self: InOut[Self]) -> None:
@@ -480,6 +505,8 @@ class Stack(Struct):
         back.paths = paths
         if back.change == Change.MERGE or back.change == Change.RAISE:
             self.chosen += back.count - 1  # the highest of those that came back
+        elif back.change == Change.REMOVE:
+            self.chosen = back.to  # the one that was chosen before the layer came
         self.chosen = max(min(self.chosen, len(self.layers) - 1), 0)
         self.is_on_mask = is_of_mask and self.layers[self.chosen].mask is not None
         if is_resized:
@@ -492,7 +519,10 @@ class Stack(Struct):
         self: InOut[Self], box: tuple[int, int, int, int]
     ) -> Raises[tuple[int, int, int, int], ValueError]:
         """Puts the layers together again in the part `box` of the picture, and as far around it as
-        the effects of layers reach, and gives the part that this is."""
+        the effects of layers reach, and gives the part that this is. A `box` without pixels changes
+        nothing."""
+        if box[0] >= box[2]:
+            return box
         reach = reach_in(self.layers)
         if reach is None:
             columns, rows = self.size

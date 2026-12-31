@@ -1,0 +1,52 @@
+"""What the panels of the photo editor that wait for Keep or Drop have in common: some of them show
+the settings of a filter.
+"""
+
+from adjusting import Adjusting
+from cage import Cage
+from effects import Effects
+from handles import Handles
+from images.editing import LayerFilter
+from staying import Staying
+from trial import Trial
+
+# What the panel at the left may show while it waits for Keep or Drop.
+Panel = Trial | Handles | Cage | Adjusting | Effects | Staying
+
+
+def turn_of(panel: Panel) -> int:
+    """A number that is another once the picture without the filter that `panel` shows is, and -1
+    for a panel that has none."""
+    match panel:
+        case Trial() | Adjusting():
+            return 0
+        case Staying() as staying:
+            return staying.turns if len(staying.filters) > 0 else -1
+        case _:
+            return -1
+
+
+def kept_by(panel: Panel) -> LayerFilter | None:
+    """The filter of `panel` with its settings as they are, or `None` for a panel that has none."""
+    match panel:
+        case Trial() as trial:
+            return trial.kept()
+        case Adjusting() as adjusting:
+            return adjusting.trial.kept()
+        case Staying() as staying:
+            return staying.filters[staying.row].copy() if len(staying.filters) > 0 else None
+        case _:
+            return None
+
+
+def filter_of(panel: Panel) -> str:
+    """The name of that filter, or nothing when it has no settings."""
+    match panel:
+        case Trial() as trial:
+            return trial.called()
+        case Adjusting() as adjusting:
+            return adjusting.trial.called()
+        case Staying() as staying:
+            return staying.trial.called() if len(staying.filters) > 0 else ""
+        case _:
+            return ""

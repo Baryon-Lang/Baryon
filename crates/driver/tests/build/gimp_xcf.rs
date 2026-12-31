@@ -10,7 +10,7 @@ use std::io;
 use std::path::Path;
 
 /// The files of the library that the program needs beside `images`.
-const PARTS: [&str; 39] = [
+const PARTS: [&str; 45] = [
     "css_colors",
     "images_adjusted",
     "images_adjustment_tables",
@@ -41,11 +41,17 @@ const PARTS: [&str; 39] = [
     "images_tiles",
     "images_tones",
     "images_xcf",
+    "xcf_effects",
     "xcf_filters",
     "xcf_filters_write",
+    "xcf_floating",
     "xcf_guides",
+    "xcf_kept",
+    "xcf_out",
     "xcf_paths",
     "xcf_read",
+    "xcf_texts",
+    "xcf_texts_write",
     "xcf_write",
     "zlib_inflate",
     "zlib_streams",
@@ -106,7 +112,7 @@ fn files_from_gimp_give_the_picture_gimp_shows() -> io::Result<()> {
 const WRITTEN: &str = "\
 layers: RGBA True, left out: 0
   Clipped: 30x20 at 10,25 0.50
-  Mask turned off: 30x20 at 45,50 1.00
+  Mask turned off: 30x20 at 45,50 1.00 masked
   Hidden: 30x20 at 0,0 1.00 hidden
   Empty: group at 0,0 1.00
   Outer: group at 0,0 1.00

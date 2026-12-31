@@ -1,0 +1,49 @@
+"""What `Selection.shrink` keeps of thin parts with `keeps_thin` (roadmap 4.8.13.9): the middle of a
+strip and nothing of a side or a corner."""
+
+from images.selections import Selection
+
+
+def show(name: str, selection: Selection) -> None:
+    """What is selected, a sign for every second pixel of every second row."""
+    print(name)
+    mask = selection.to_array()
+    for row in range(0, mask.shape[0], 2):
+        signs = ["#" if mask[row, k] == 1.0 else "." for k in range(0, mask.shape[1], 2)]
+        print("   " + "".join(signs))
+
+
+def changes_nothing(selection: Selection, radius: f64) -> Raises[bool, ValueError]:
+    """Whether `keeps_thin` finds no thin part in `selection`."""
+    kept = selection.shrink(radius, keeps_thin=True).to_array()
+    return (kept == selection.shrink(radius).to_array()).all()
+
+
+def main() -> Raises[None, ValueError]:
+    size = (80, 50)
+    body = Selection.rectangle(size, (4, 10, 44, 40))
+    animal = body | Selection.rectangle(size, (40, 12, 76, 22))
+    show("shrunk", animal.shrink(8.0))
+    show("with thin parts", animal.shrink(8.0, keeps_thin=True))
+    print("a wide part:", changes_nothing(body, 8.0))
+
+    # A corner of 90 degrees has no middle, and a long point has one.
+    square = Selection.polygon(size, [(40, 2), (62, 24), (40, 46), (18, 24)])
+    print("a corner:", changes_nothing(square, 6.0))
+    point = Selection.polygon(size, [(4, 18), (76, 25), (4, 32)])
+    kept = point.shrink(12.0, keeps_thin=True)
+    print("a long point:", changes_nothing(point, 12.0), kept.bounds())
+
+    # One pixel wide, half selected, and at the edge of the picture.
+    line = Selection.rectangle(size, (10, 20, 60, 21))
+    print("a line:", line.shrink(5.0, keeps_thin=True).bounds())
+    faint = Selection.from_array(line.to_array() * f32(0.75))
+    print("a faint line:", faint.shrink(5.0, keeps_thin=True).to_array().max())
+    rim = Selection.rectangle(size, (0, 0, 80, 10))
+    for continues in [False, True]:
+        kept = rim.shrink(12.0, continues=continues, keeps_thin=True)
+        print("at the edge, continues", continues, kept.bounds())
+    nothing = Selection.rectangle(size, (0, 0, 0, 0))
+    print("nothing:", nothing.shrink(5.0, keeps_thin=True).to_array().max())
+    same = animal.shrink(0.0, keeps_thin=True).to_array() == animal.to_array()
+    print("by nothing:", same.all())

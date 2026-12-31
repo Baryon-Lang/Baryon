@@ -8,6 +8,7 @@ use crate::files::fits::Pixel;
 use crate::files::netcdf::{Item, SubscriptFailure};
 
 mod chunks;
+mod kinds;
 mod loops;
 mod superblock;
 mod widths;

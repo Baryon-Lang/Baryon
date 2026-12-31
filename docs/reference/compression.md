@@ -216,10 +216,9 @@ the kind `INVALID_DATA` and Python's message:
 Python raises `gzip.BadGzipFile`, `EOFError` or `zlib.error` for these. Baryon raises
 `OSError` for all of them ([decision 0049](../decisions/0049-compression.md)).
 
-**Cost.** One pass over `data` and one over the output, plus a copy of the bytes after each
-member, as Python's makes, and one of the output to join the members. A file of thousands of
-small members, such as a BGZF file, copies its tail once per member and is better read with
-`gzip.open`.
+**Cost.** One pass over `data` and one over the output, plus two copies of the output to join the
+members. That holds for any number of members: a file of thousands of small ones, such as a BGZF
+file, is as quick to read as one large member of the same size.
 
 ### `gzip.open`
 

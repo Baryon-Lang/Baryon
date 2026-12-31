@@ -75,6 +75,52 @@ def older() -> Raises[None, OSError | ValueError]:
             print("  left out:", what)
 
 
+def pasted() -> Raises[None, OSError | ValueError]:
+    """A file saved while what was pasted still floated above a layer, over its edge and below a
+    third one: a letter for each pixel, "g" for the ground, "a" for the layer and what floats, "o"
+    for the third. Then the same with a letter of Latin-1 in a name, as GIMP wrote them before
+    version 2, and with a layer below on which GIMP shows something else."""
+    data = Array.fromfile("floating-plain.xcf", u8)
+    named = data.copy()
+    named[found(data, "Above")] = u8(0xC4)
+    for file in [data.copy(), named.copy()]:
+        picture = gimp_picture(file.copy(), MOST_PIXELS, no_filters)
+        print("pasted:", [layer.name.copy() for layer in picture.layers], picture.left_out)
+        made = light_of(layered(picture.layers, picture.width, picture.height, picture.mode))
+        for row in range(made.shape[0]):
+            letters = ["g" for _ in range(made.shape[1])]
+            for column in range(made.shape[1]):
+                if made[row, column, 1] > f32(0.4):
+                    letters[column] = "o"
+                elif made[row, column, 0] > f32(0.5):
+                    letters[column] = "a"
+            print(" ", "".join(letters))
+    for what, layer, kind, byte, value in [
+        ("half clear", "Above", 33, 1, 0), ("hidden", "Above", 8, 3, 0),
+        ("locked", "Above", 10, 3, 1), ("multiplied", "Above", 7, 3, 30),
+        ("multiplying", "Floated Layer", 7, 3, 30),
+    ]:
+        other = data.copy()
+        at = found(data, layer)
+        while int(other[at + 3]) != kind or int(other[at + 7]) != 4 or int(other[at + 2]) != 0:
+            at += 1
+        other[at + 8 + byte] = u8(value)
+        try:
+            gimp_picture(other, MOST_PIXELS, no_filters)
+            print("opened", what)
+        except OSError as error:
+            print(f"{what}: {error}")
+
+
+def found(data: Array[u8, 1], word: str) -> int:
+    """Where `word` starts in `data`."""
+    letters = word.encode()
+    for k in range(len(data) - len(letters)):
+        if bool((data[k : k + len(letters)] == letters).all()):
+            return k
+    return -1
+
+
 def damaged() -> Raises[None, OSError | ValueError]:
     """Cuts a file short at every byte, then changes each byte in turn, in three small files. What
     is read must still be a picture, and what is not must be refused."""
@@ -109,6 +155,7 @@ def main() -> Raises[None, OSError | ValueError]:
     large()
     small()
     older()
+    pasted()
     damaged()
     for name in [
         "dissolve", "erase", "blend-space", "composite-space", "effect", "floating",

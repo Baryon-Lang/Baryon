@@ -21,6 +21,7 @@ fn with_filters(main: &'static str) -> Vec<(&'static str, &'static str)> {
         "filters.byn",
         "listing.byn",
         "making.byn",
+        "picking.byn",
         "stand_in.byn",
         "trial.byn",
     ];
@@ -132,7 +133,7 @@ def main() -> Raises[None, RuntimeError | ValueError]:
     assert!(built.status.success(), "{}", stderr(&built));
     let output = Command::new(program).output()?;
     assert_eq!(String::from_utf8_lossy(&output.stderr), "");
-    assert_eq!(String::from_utf8_lossy(&output.stdout), "1360\n");
+    assert_eq!(String::from_utf8_lossy(&output.stdout), "1379\n");
     Ok(())
 }
 

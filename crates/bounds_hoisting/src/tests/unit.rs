@@ -46,6 +46,33 @@ fn an_indexed_array_gets_a_unit_stride_copy() {
     assert!(text.contains(" (unit stride _3): {"), "{text}");
 }
 
+/// The loop that keeps the check has no copy for strides, and only its copy without the check does:
+/// the check is in the program once, in a block that marks nothing, and one stride is tested.
+#[test]
+fn a_loop_that_keeps_its_check_gets_no_stride_copy() {
+    let database = Database::default();
+    let mut body = reading(&database, false);
+    hoist(&database, &mut body, &|_| Declared::Struct(Vec::new()));
+
+    let checks: Vec<BlockId> = (0..body.blocks.len())
+        .filter(|&block| {
+            matches!(
+                body.blocks[block].terminator.kind,
+                TerminatorKind::Assert { .. }
+            )
+        })
+        .map(BlockId::new)
+        .collect();
+    assert_eq!(checks.len(), 1);
+    assert!(
+        body.unit_strides
+            .iter()
+            .all(|(block, _)| *block != checks[0])
+    );
+    let text = body.display(&database).to_string();
+    assert_eq!(text.matches("= stride(_3, 0);").count(), 1, "{text}");
+}
+
 /// A loop that replaces `a` is not copied for it: a new array may have any strides.
 #[test]
 fn a_replaced_array_gets_no_copy() {

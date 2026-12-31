@@ -39,6 +39,13 @@ class Cage(Struct):
         that."""
         return False
 
+    def show(self: InOut[Self], shows: bool) -> bool:
+        """Changes nothing: there is no filter that the picture could show or not."""
+        return True
+
+    def use(self: InOut[Self], settings: list[f64]) -> Raises[None, ValueError]:
+        """Changes nothing: there is no filter to take `settings`."""
+
     def waits(self) -> bool:
         """Whether a large picture is to wait for Keep, since it takes a second or two."""
         return True

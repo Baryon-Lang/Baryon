@@ -2,13 +2,14 @@
 
 from images import Image
 from images.editing import Editor
+from printing import Printing
 from sizing import Ask, Sizing, canvas_box
 from straighten import levelling
 
 
 def main() -> Raises[None, ValueError]:
     # The other side follows the one that changes, always from the size the picture has.
-    asked = Sizing(Ask.SCALE, 1200, 800, True, 4)
+    asked = Sizing(Ask.SCALE, 1200, 800, True, 4, 0, "#000000")
     for width, height in [(600, 800), (600, 200), (1, 200), (1, 1), (65535, 1), (65535, 43690)]:
         asked.take(width, height, (1200, 800))
         print(width, height, "gives", asked.width, asked.height)
@@ -39,3 +40,11 @@ def main() -> Raises[None, ValueError]:
                     row += "." if pixel[0] == 0 else "w" if pixel[1] == 255 else "r"
                 row += "|"
             print(place, editor.size, row)
+
+    # Of the density and the width on paper the one that a person changes counts.
+    print_size = Printing((3000, 2000), (300.0, 150.0))
+    print(print_size.width(), print_size.said())
+    for dense, wide in [(300, 254), (150, 254), (150, 100), (762, 100), (762, 1000000)]:
+        print_size.take(dense, wide)
+        across, down = print_size.dpi
+        print(dense, wide, "gives", f"{across:.2f} {down:.2f}", print_size.width())

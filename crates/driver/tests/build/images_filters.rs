@@ -98,6 +98,8 @@ const RANKS: &str = "\
 24 by 19: 10944 pixels, 0 samples differ
 300 by 20: 24000 pixels, 0 samples differ
 20 by 300: 24000 pixels, 0 samples differ
+RGBA: 3 of 3 stay
+RGBA;16: 3 of 3 stay
 ";
 
 /// The filters and layers a program calls: nothing changes without a setting, single pixels follow

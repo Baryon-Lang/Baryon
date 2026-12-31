@@ -1,0 +1,261 @@
+"""Internal file of the image library (roadmap 4.8.24.3): where the files of pictures say how many
+pixels are an inch in print. A program cannot import it.
+
+Sources: ITU-T T.871, 10.1, for JPEG; the PNG specification (W3C, third edition), 11.3.4.3, for the
+`pHYs` chunk; TIFF 6.0, section 8, and CIPA DC-008-2023 (Exif 3.0), 4.6.5.1, for three notes; the
+published layout of a bitmap's header, `BITMAPINFOHEADER`; the published layout of XCF files,
+property 19; and Adobe Photoshop File Formats Specification, image resource 1005. The files come
+from strangers: what makes no sense is taken for nothing.
+"""
+
+from math import floor
+
+from images_endings import written_as
+from images_exif_files import exif_of, with_exif
+from images_exif_tags import entries, first_list, put
+from images_notes_layers import exif_in_layers
+from images_notes_lists import Note, exif_from, notes_in, replaced, with_notes
+from images_profile_files import put32, put_in
+from jpeg_read import is_jpeg
+from png_read import is_png, word32
+from psd_read import is_psd, resource_in
+from tiff_read import is_tiff
+from xcf_read import RESOLUTION, is_xcf, property_in
+from zlib import crc32
+
+LARGEST: Final = 30000.0  # the most pixels an inch, which every format has room for
+PRINT: Final = 1005  # the resource of a Photoshop file
+_ACROSS: Final = 0x011A  # notes, by their numbers
+_DOWN: Final = 0x011B
+_UNIT: Final = 0x0128
+_INCH: Final = 0.0254  # in metres
+
+
+def dpi_of(data: Array[u8, 1]) -> Raises[tuple[f64, f64] | None, OSError]:
+    """How many pixels of the picture in `data`, a whole file, are an inch across and down, or
+    `None` when it does not say, or for a format that cannot. The notes of a camera count when the
+    format's own place is empty.
+
+    # Errors
+
+    `OSError` when the start of an XCF or PSD file is damaged."""
+    if is_tiff(data):
+        return _in_notes(data)
+    found: tuple[f64, f64] | None = None
+    if is_jpeg(data):
+        found = _in_jpeg(data)
+    elif is_png(data):
+        found = _in_png(data)
+    elif is_xcf(data):
+        held = property_in(data, RESOLUTION)
+        if len(held) == 8:
+            pair = Array.frombuffer(held, f32, byteorder=">")
+            found = _checked(f64(pair[0]), f64(pair[1]))
+    elif is_psd(data):
+        held = resource_in(data, PRINT)
+        if len(held) >= 16:
+            found = _checked(word32(held, 0) / 65536.0, word32(held, 8) / 65536.0)
+    elif len(data) >= 54 and data[0] == 0x42 and data[1] == 0x4D and data[14] >= 40:
+        across, down = _from_low(data, 38), _from_low(data, 42)
+        found = _checked(_an_inch(across), _an_inch(down))
+    if found is not None:
+        return found
+    exif = exif_of(data)
+    return _in_notes(exif if len(exif) > 0 else exif_in_layers(data))
+
+
+def _checked(across: f64, down: f64) -> tuple[f64, f64] | None:
+    """The two when they make sense, from 1 to `LARGEST`."""
+    if not (across >= 1.0 and across <= LARGEST and down >= 1.0 and down <= LARGEST):
+        return None
+    return (across, down)
+
+
+def _an_inch(a_metre: int) -> f64:
+    """The pixels an inch of so many a metre. A file has room for a whole number a metre, so where a
+    whole number an inch comes to the same, that is the one that was meant."""
+    exact = a_metre * 254.0 / 10000.0
+    near = floor(exact + 0.5)
+    return float(near) if _a_metre(float(near)) == a_metre else exact
+
+
+def _a_metre(an_inch: f64) -> int:
+    """The nearest whole number of pixels a metre."""
+    return int(an_inch / _INCH + 0.5)
+
+
+def _from_low(data: Array[u8, 1], at: int) -> int:
+    """The four bytes at `at` as a number, the lowest first."""
+    return sum(int(data[at + k]) << 8 * k for k in range(4))
+
+
+def _in_jpeg(data: Array[u8, 1]) -> tuple[f64, f64] | None:
+    """What the segment `JFIF` says, which comes first in a file that has one."""
+    if len(data) < 20 or word32(data, 2) >> 16 != 0xFFE0 or word32(data, 6) != 0x4A464946:
+        return None
+    # The unit: 1 for an inch, 2 for a centimetre, and 0 for the shape of a pixel alone.
+    unit = int(data[13])
+    if unit != 1 and unit != 2:
+        return None
+    size = 1.0 if unit == 1 else 2.54
+    across, down = word32(data, 12) & 0xFFFF, word32(data, 16) >> 16
+    return _checked(across * size, down * size)
+
+
+def _in_png(data: Array[u8, 1]) -> tuple[f64, f64] | None:
+    """What the chunk `pHYs` says, which comes before the samples."""
+    at = 8
+    while at + 12 <= len(data):
+        size, kind = word32(data, at), word32(data, at + 4)
+        if size > len(data) - at - 12 or kind == 0x49444154:  # "IDAT"
+            return None
+        if kind == 0x70485973 and size == 9:  # "pHYs"
+            if data[at + 16] != 1 or crc32(data[at + 4 : at + 17]) != word32(data, at + 17):
+                return None  # it tells the shape of a pixel alone, or is damaged
+            return _checked(_an_inch(word32(data, at + 8)), _an_inch(word32(data, at + 12)))
+        at += 12 + size
+    return None
+
+
+def _in_notes(data: Array[u8, 1]) -> tuple[f64, f64] | None:
+    """What the three notes in Exif's bytes or on the first page of a TIFF file say. An inch is
+    meant where the unit is missing."""
+    lists = notes_in(data, [_ACROSS, _DOWN, _UNIT])
+    if len(lists) == 0:
+        return None
+    across, down, unit = 0.0, 0.0, 2
+    for note in lists[0]:
+        if note.tag == _UNIT and note.kind == 3 and note.count == 1:
+            unit = int(note.values[0]) | int(note.values[1]) << 8
+        elif note.kind == 5 and note.count == 1:
+            above, below = _from_low(note.values, 0), _from_low(note.values, 4)
+            size = above / below if below > 0 else 0.0
+            if note.tag == _ACROSS:
+                across = size
+            else:
+                down = size
+    if unit != 2 and unit != 3:
+        return None
+    size = 1.0 if unit == 2 else 2.54
+    return _checked(across * size, down * size)
+
+
+def check_dpi(dpi: tuple[f64, f64]) -> Raises[None, ValueError]:
+    """Refuses a number that is not from 1 to `LARGEST`."""
+    if _checked(dpi[0], dpi[1]) is None:
+        raise ValueError(f"dpi is 1 to 30000 pixels an inch, not {dpi[0]} by {dpi[1]}")
+
+
+def with_dpi(
+    file: Array[u8, 1], extension: str, dpi: tuple[f64, f64], exif: Array[u8, 1] | None
+) -> Raises[Array[u8, 1], OSError | ValueError]:
+    """`file`, a whole PNG, JPEG, WebP, TIFF or BMP file that this library wrote without notes, as
+    `extension` says, for a print with `dpi` pixels an inch across and down, and with the notes
+    `exif`, which then say the same. A JPEG file has room for whole numbers, and PNG and BMP files
+    for whole numbers a metre.
+
+    # Errors
+
+    `ValueError` for another `extension`, for a number outside 1 to 30000, and for notes that the
+    format has no room for. `OSError` for a `file` that is not whole.
+    """
+    check_dpi(dpi)
+    if exif is None:
+        return _marked(file, extension, dpi)
+    # A WebP file has no other place than the notes.
+    plain = file.copy() if extension == ".webp" else _marked(file, extension, dpi)
+    return with_exif(plain, extension, exif_with_dpi(exif, dpi))
+
+
+def _marked(
+    file: Array[u8, 1], extension: str, dpi: tuple[f64, f64]
+) -> Raises[Array[u8, 1], OSError | ValueError]:
+    """`file` with `dpi` in the format's own place, or in notes of its own in a WebP file."""
+    if extension == ".png":
+        chunk: Array[u8, 1] = Array.zeros(21, u8)
+        put32(chunk, 0, 9)
+        put32(chunk, 4, 0x70485973)
+        put32(chunk, 8, _a_metre(dpi[0]))
+        put32(chunk, 12, _a_metre(dpi[1]))
+        chunk[16] = u8(1)  # the unit is a metre
+        put32(chunk, 17, crc32(chunk[4:17]))
+        return put_in(file, chunk, 33)  # after the signature and the `IHDR` chunk
+    if extension == ".webp":
+        return with_exif(file, extension, exif_from([_notes(dpi)]))
+    if extension == ".tif" or extension == ".tiff":
+        written_as(".tif .tiff")
+        return with_notes(file, None, None, _notes(dpi))
+    made = file.copy()
+    if extension == ".bmp" or extension == ".dib":
+        for k in range(4):
+            made[38 + k] = u8(_a_metre(dpi[0]) >> 8 * k & 255)
+            made[42 + k] = u8(_a_metre(dpi[1]) >> 8 * k & 255)
+        return made
+    if not extension.startswith(".j"):
+        raise ValueError(
+            f"a {extension} file has no room for dpi: use PNG, JPEG, TIFF, WebP or BMP"
+        )
+    across, down = int(dpi[0] + 0.5), int(dpi[1] + 0.5)
+    for place, value in [(13, 1), (14, across >> 8), (15, across), (16, down >> 8), (17, down)]:
+        made[place] = u8(value & 255)
+    return made
+
+
+def exif_with_dpi(exif: Array[u8, 1], dpi: tuple[f64, f64]) -> Array[u8, 1]:
+    """The notes `exif` with `dpi` in place of what they say about the print, so that a file never
+    says two things. All else stays where it is when the three notes are there; if not, the notes
+    are laid out anew, without the maker's own."""
+    made = exif.copy()
+    start = first_list(made)
+    if start == 0:
+        return made
+    changed = 0
+    for entry in entries(made, start):
+        if entry.count == 1 and entry.kind == 5 and entry.tag in [_ACROSS, _DOWN]:
+            above, below = _fraction(dpi[0] if entry.tag == _ACROSS else dpi[1])
+            put(made, entry.place, 4, above)
+            put(made, entry.place + 4, 4, below)
+            changed += 1
+        elif entry.count == 1 and entry.kind == 3 and entry.tag == _UNIT:
+            put(made, entry.place, 2, 2)
+            changed += 1
+    if changed == 3:
+        return made
+    lists = notes_in(exif, [])
+    replaced(lists[0], _notes(dpi))
+    return exif_from(lists)
+
+
+def _notes(dpi: tuple[f64, f64]) -> list[Note]:
+    """The three notes that say `dpi`."""
+    unit: Array[u8, 1] = Array.zeros(2, u8)
+    unit[0] = u8(2)
+    return [_ratio(_ACROSS, dpi[0]), _ratio(_DOWN, dpi[1]), Note(_UNIT, 3, 1, unit, 0)]
+
+
+def _ratio(tag: int, value: f64) -> Note:
+    """The note `tag` with `value` as a fraction."""
+    above, below = _fraction(value)
+    values: Array[u8, 1] = Array.zeros(8, u8)
+    for k in range(4):
+        values[k] = u8(above >> 8 * k & 255)
+        values[4 + k] = u8(below >> 8 * k & 255)
+    return Note(tag, 5, 1, values, 0)
+
+
+def _fraction(value: f64) -> tuple[int, int]:
+    """`value` as a fraction: itself when it is whole, and else in ten-thousandths."""
+    if value == float(floor(value)):
+        return (int(value), 1)
+    return (int(value * 10000.0 + 0.5), 10000)
+
+
+def print_resource(dpi: tuple[f64, f64]) -> Array[u8, 1]:
+    """What the resource `PRINT` of a Photoshop file holds for `dpi`: the number across, an inch as
+    its unit and as that of the width, and the same down."""
+    held: Array[u8, 1] = Array.zeros(16, u8)
+    for place, value in [(0, dpi[0]), (8, dpi[1])]:
+        put32(held, place, int(value * 65536.0 + 0.5))
+        held[place + 5] = u8(1)
+        held[place + 7] = u8(1)
+    return held
