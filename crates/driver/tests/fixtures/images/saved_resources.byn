@@ -1,0 +1,80 @@
+"""Palettes and brushes written as files and read again (roadmap 4.8.255 and 4.8.256)."""
+
+import sys
+
+from images import Image
+from images.brushes import Dynamic, Input, Setting, Stamp
+from images.resources import load_brush, load_palette, save_brush, save_palette
+
+
+def picture(mode: str, width: int, height: int) -> Raises[Image, ValueError]:
+    """A picture in which no two samples of a row are the same."""
+    samples: Array[u8, 3] = Array.zeros((height, width, 4), u8)
+    for row in range(height):
+        for column in range(width):
+            for channel in range(4):
+                samples[row, column, channel] = u8((37 * row + 11 * column + 60 * channel) % 256)
+    return Image.fromarray(samples).convert(mode)
+
+
+def turns(input: Input | None) -> list[Dynamic]:
+    """What chooses the pictures by `input`, and what else a hand may change."""
+    found = [Dynamic(Input.PRESSURE, Setting.SIZE)]
+    if input is not None:
+        found.append(Dynamic(input, Setting.PICTURE))
+    return found
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    folder = sys.argv[1].copy() if len(sys.argv) > 1 else "."
+    colors = [("#c81e1e", "stop"), ("#ffbe00", ""), ("#008c46", "go on, è verde")]
+    save_palette(f"{folder}/signals.gpl", colors, "Signals", 3)
+    print(load_palette(f"{folder}/signals.gpl") == colors)
+    save_palette(f"{folder}/named.gpl", [("orange", "1 2 3"), ("rgb(1, 2, 3)", "#")])
+    print(load_palette(f"{folder}/named.gpl"))
+    for mode in ["L", "RGBA"]:
+        one = picture(mode, 9, 5)
+        save_brush(f"{folder}/one-{mode}.gbr", Stamp([one.copy()], spacing=0.4), "Öne")
+        again = load_brush(f"{folder}/one-{mode}.gbr")
+        same = (again.pictures[0].to_array(u8) == one.to_array(u8)).all()
+        print(mode, again.pictures[0].mode, same, again.spacing)
+    inputs: list[tuple[str, Input | None]] = [
+        ("turns", None), ("random", Input.RANDOM), ("pressure", Input.PRESSURE),
+        ("velocity", Input.VELOCITY), ("angular", Input.DIRECTION),
+    ]
+    for name, input in inputs:
+        stamp = Stamp([picture("RGB", 7, 4), picture("RGBA", 5, 6)], spacing=1.25)
+        stamp.dynamics = turns(input)
+        save_brush(f"{folder}/{name}.gih", stamp, name)
+        again = load_brush(f"{folder}/{name}.gih")
+        kinds = [dynamic.input == Input.PRESSURE for dynamic in again.dynamics]
+        both = [
+            (again.pictures[k].to_array(u8) == stamp.pictures[k].convert("RGBA").to_array(u8)).all()
+            for k in range(2)
+        ]
+        print(name, both, again.spacing, len(again.dynamics), kinds)
+    two = Stamp([picture("L", 3, 3), picture("L", 3, 3)])
+    tilted = two.copy()
+    tilted.dynamics = turns(Input.TILT)
+    many = two.copy()
+    many.dynamics = turns(Input.RANDOM) + turns(Input.PRESSURE)
+    far = two.copy()
+    far.spacing = -0.5
+    tries: list[tuple[str, Stamp, str]] = [
+        ("two.gbr", two.copy(), "Two"), ("two.png", two.copy(), "Two"),
+        ("none.gih", Stamp([]), "None"), ("tilted.gih", tilted.copy(), "Tilted"),
+        ("many.gih", many.copy(), "Many"), ("far.gih", far.copy(), "Far"),
+        ("line.gih", two.copy(), "Two\nlines"),
+    ]
+    for name, stamp, title in tries:
+        try:
+            save_brush(f"{folder}/{name}", stamp, title)
+            print("written")
+        except ValueError as error:
+            print(error.message)
+    for color, word, columns in [("#12345678", "", 0), ("red", "a\nb", 0), ("red", "", 256)]:
+        try:
+            save_palette(f"{folder}/bad.gpl", [(color.copy(), word.copy())], columns=columns)
+            print("written")
+        except ValueError as error:
+            print(error.message)

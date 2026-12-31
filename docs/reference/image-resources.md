@@ -1,30 +1,32 @@
 # Image resources
 
 `images.resources` reads palettes, gradients, patterns and brushes from files, in the formats GIMP
-saves them in, and tables of colours. Baryon carries none of GIMP's own; you find them in its
+saves them in, and tables of colours. It writes palettes and brushes too. Baryon carries none of GIMP's own; you find them in its
 folder, and many more on the web. It is a **preview**: a later release may change its names and
 forms. [Roadmap](../../ROADMAP.md) 4.8.16 lists what follows.
 
 | Name | What it gives |
 | --- | --- |
 | [`load_palette(path)`](#palettes) | The colours of a GPL file, each with its name |
+| [`save_palette(path, colors, name="Palette", columns=0)`](#palettes) | Nothing: it writes such a file |
 | [`load_gradient(path, foreground="black", background="white")`](#gradients) | The stops of a GGR file, for [`Gradient`](image-fills.md#gradients) |
 | [`load_pattern(path)`](#patterns) | The picture in a PAT file, for [`tiled`](image-fills.md#patterns) |
 | [`load_color_lookup(path)`](#tables-of-colours) | The table in a CUBE file, for [`Layer.adjust`](image-layers.md#adjustment-layers) |
 | [`load_brush(path)`](#brushes) | The brush in a GBR or GIH file, a [`Stamp`](image-brushes.md#marks-from-pictures) |
+| [`save_brush(path, stamp, name="Brush")`](#save-a-brush) | Nothing: it writes such a file |
 
 ## Palettes
 
-A palette file is text, so this program writes one of its own and reads it:
+A palette is a list of colours, each with a name, which may be empty. This program writes one and
+reads it again:
 
 ```python
-from images.resources import load_palette
-from pathlib import Path
+from images.resources import load_palette, save_palette
 
 
-def main() -> Raises[None, OSError]:
-    text = "GIMP Palette\nName: Signals\nColumns: 3\n#\n200 30 30 stop\n255 190 0 wait\n0 140 70 go\n"
-    Path("signals.gpl").write_text(text)
+def main() -> Raises[None, OSError | ValueError]:
+    colors = [("#c81e1e", "stop"), ("#ffbe00", "wait"), ("#008c46", "go")]
+    save_palette("signals.gpl", colors, "Signals", columns=3)
     for color, name in load_palette("signals.gpl"):
         print(color, name)
 ```
@@ -35,7 +37,9 @@ def main() -> Raises[None, OSError]:
 #008c46 go
 ```
 
-A colour is text that every function of [`images`](images.md) takes.
+A colour is text that every function of [`images`](images.md) takes. Programs show the palette
+under its name, in so many columns, or for 0 in as many as fit. A file holds no colour that lets
+something through.
 
 ## Gradients
 
@@ -97,6 +101,39 @@ Two kinds of brush files are left out. VBR has only the settings of a round brus
 description does not state: make a [`Brush`](image-brushes.md) instead. ABR is Photoshop's, and Adobe
 publishes no description of it.
 
+### Save a brush
+
+`save_brush` writes one picture to a `.gbr` file and any number to a `.gih` file, where they take
+turns or are chosen as a `Dynamic` for `Setting.PICTURE` says:
+
+```python
+from images import Image
+from images.brushes import Dynamic, Input, Setting, Stamp
+from images.resources import load_brush, save_brush
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    pictures: list[Image] = []
+    for width in [9, 15, 21]:
+        drop = Image.new("L", (21, 21), 0)
+        half = width // 2
+        drop.ellipse((10 - half, 10 - half, 10 + half, 10 + half), fill=255)
+        pictures.append(drop)
+    drops = Stamp(pictures, spacing=1.5)
+    drops.dynamics = [Dynamic(Input.RANDOM, Setting.PICTURE)]
+    save_brush("drops.gih", drops, "Drops")
+    print(len(load_brush("drops.gih").pictures))
+```
+
+```text
+3
+```
+
+Copy the file into the folder `brushes` of GIMP's settings to paint with it there. Pictures in greys
+take the colour one paints with, white the most, and all others keep their own colours, at 8 bits a
+sample. The files hold the spacing in whole percent, and nothing else that a `Stamp` can do: neither
+its size nor its angle, nor what changes them.
+
 ## Tables of colours
 
 A table of colours, or LUT, gives photographs and films a look: what blue becomes, and what a light
@@ -142,7 +179,9 @@ camera, "LOG", looks far too strong on others.
 | A pattern or a brush of more than 100 million pixels | `OSError` |
 | A gradient with a piece, or a brush with a choice, that is not built | `ValueError`, which says so |
 | A `foreground` or `background` that is no colour | `ValueError` |
+| What a palette or brush file cannot hold, such as a name of two lines | `ValueError`, which says so |
+| A file that cannot be written | `OSError` |
 
 ## Coming
 
-Saving.
+Saving gradients and patterns.

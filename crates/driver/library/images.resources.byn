@@ -1,6 +1,7 @@
 """Palettes, gradients, patterns and brushes from files, in the formats that GIMP publishes on
 its developer site, https://developer.gimp.org/core/standards/ (roadmap 4.8.16.5 and 4.8.16.6), and
-tables of colours in `.cube` files (roadmap 4.8.168).
+tables of colours in `.cube` files (roadmap 4.8.168). Palettes and brushes are written too (roadmap
+4.8.255 and 4.8.256).
 
 ```python
 from images import Image
@@ -28,6 +29,8 @@ from images.brushes import Dynamic, Input, Setting, Stamp
 from images_adjustments import Adjustment
 from images_cube import cube_table
 from images_named import color_of
+from images_resources_saved import save_brush as save_brush
+from images_resources_saved import save_palette as save_palette
 
 # The parts of a piece whose alpha changes. `Gradient` mixes colours with alpha multiplied in, and
 # these files mean them plain; so near to each other the two agree.

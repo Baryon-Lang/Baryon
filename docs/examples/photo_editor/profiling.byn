@@ -1,6 +1,6 @@
-"""What the numbers of a picture mean as colours, in the photo editor: a camera or another program can
-have saved it in Adobe RGB or Display P3 without saying so in the file, and then it looks pale. No
-pixel changes; for a file in the colours that every program shows right, `export.byn` asks.
+"""What the numbers of a picture mean as colours, in the photo editor: a camera or another program
+can have saved it in Adobe RGB or Display P3 without saying so in the file, and then it looks pale.
+No pixel changes; for a file in the colours that every program shows right, `export.byn` asks.
 """
 
 import gui

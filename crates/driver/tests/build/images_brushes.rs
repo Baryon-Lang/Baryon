@@ -73,6 +73,20 @@ fn resources_are_read_from_their_files() -> io::Result<()> {
     Ok(())
 }
 
+/// A palette or a brush that is saved gives the same when it is read again, and what a file cannot
+/// hold is refused.
+#[test]
+fn saved_resources_are_read_again() -> io::Result<()> {
+    let found = printed_beside(
+        "images-saved-resources",
+        include_str!("../fixtures/images/saved_resources.byn"),
+        &[],
+        &[],
+    )?;
+    assert_eq!(found, SAVED);
+    Ok(())
+}
+
 /// Marks of pictures cover what they should at every size, take turns or are chosen, and brush
 /// files are read as their published formats say.
 #[test]
@@ -116,7 +130,7 @@ fn the_brushes_pages_print_what_they_say() -> io::Result<()> {
     page_holds(
         "image-resources",
         include_str!("../../../../docs/reference/image-resources.md"),
-        3,
+        4,
     )
 }
 
@@ -330,6 +344,29 @@ a gradient ends elsewhere than it starts
 a gradient must be finite
 a picture has at least one pixel, not 0 by 5
 images do not match
+";
+
+/// What `saved_resources.byn` prints.
+const SAVED: &str = "\
+True
+[('#ffa500', '1 2 3'), ('#010203', '#')]
+L L True 0.4
+RGBA RGBA True 0.4
+turns [True, True] 1.25 0 []
+random [True, True] 1.25 1 [False]
+pressure [True, True] 1.25 1 [True]
+velocity [True, True] 1.25 1 [False]
+angular [True, True] 1.25 1 [False]
+a .gbr file holds one picture, not 2: name it .gih
+a brush file ends in .gbr or .gih
+a brush needs a picture
+a brush file cannot choose its pictures in this way
+a brush file chooses its pictures by one thing, not by several
+spacing is 0 to 1000 widths, not -0.5
+a name is one line, not 'Two\\nlines'
+a colour of a palette lets nothing through, and '#12345678' does
+a name is one line, not 'a\\nb'
+a palette has 0 to 255 columns, not 256
 ";
 
 /// What `resources.byn` prints.

@@ -58,6 +58,7 @@ class Lining(Struct):
         for step in steps:
             names.append(f"Grid of {step}" if step > 0 else "No grid")
         names.append("Hide histogram" if histogram.shows else "Histogram")
+        first = len(names)  # of the rows of the palette, right below that of the histogram
         names += palettes.rows()
         names.append("Guide at...")
         names.append("Guides around selection")
@@ -73,10 +74,10 @@ class Lining(Struct):
             none.columns = []
             none.rows = []
             editor.put_guides(none)
-        elif chosen == len(names) - 6:
+        elif chosen == first - 1:
             histogram.shows = not histogram.shows
-        elif len(names) - 6 < chosen < len(names) - 2:
-            palettes.choose(ui, editor, chosen - len(names) + 5)
+        elif first <= chosen < len(names) - 2:
+            palettes.choose(ui, editor, chosen - first)
         elif chosen == len(names) - 2:
             self.shows = True
             Guiding.ask(ui, editor)

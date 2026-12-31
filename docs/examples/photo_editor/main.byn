@@ -625,7 +625,7 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
             color = choose_colors(ui, colors, color, filling.second)
             color = palettes.panel(ui, color, filling.second)
         if tool == Tool.PAINT or tool == Tool.ERASE or tool == Tool.RETOUCH:
-            heard = tips.choose(ui)
+            heard = tips.choose(ui, editor)
             if heard is not None:
                 said = heard
         elif tool == Tool.FILL:
