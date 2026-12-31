@@ -1373,18 +1373,18 @@ def main() -> Raises[None, OSError | ValueError]:
     text = Text("The moon rises over the sea.\nThe harbour sleeps.", size=32.0, box=(240, 0))
     for indent in [30.0, -30.0]:
         text.indent = indent
-        print([(line.text, round(line.places[0])) for line in text.lines()])
+        print([(line.text.copy(), round(line.places[0])) for line in text.lines()])
 ```
 
 ```text
-[0, 30, 45, 77]
-[0, 36, 57, 92]
+[('The moon', 30), ('rises over the', 0), ('sea.', 0), ('The harbour', 30), ('sleeps.', 0)]
+[('The moon', 0), ('rises over', 30), ('the sea.', 30), ('The harbour', 0), ('sleeps.', 30)]
 ```
 
-An indented line has less room and breaks sooner. With `align="right"` the indent is counted from the
-right, and `"center"` has none, all as in GIMP. Without a box each line is the first of a paragraph,
-so an indent below 0 does nothing. On a path the text begins that much farther along. A picture that
-is resized scales the indent, and an `.xcf` file keeps it.
+An indented line has less room and breaks sooner. With `align="right"` the indent is counted from
+the right, and `"center"` has none, all as in GIMP. Without a box each line is the first of a
+paragraph, so an indent below 0 does nothing. On a path the text begins that much farther along. A
+picture that is resized scales the indent, and an `.xcf` file keeps it.
 
 ### A text on a path
 

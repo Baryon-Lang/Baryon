@@ -110,8 +110,8 @@ fn letters_are_raised_and_apart_as_in_gimp() -> io::Result<()> {
     Ok(())
 }
 
-/// First lines that GIMP has farther in, or the lines after them, lie and break where it has them on
-/// either side and in a box, and GIMP finds the indent in the file that is saved.
+/// First lines that GIMP has farther in, or the lines after them, lie and break where it has them
+/// on either side and in a box, and GIMP finds the indent in the file that is saved.
 #[test]
 fn lines_are_indented_as_in_gimp() -> io::Result<()> {
     let found = printed(
