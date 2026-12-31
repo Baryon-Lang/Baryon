@@ -367,6 +367,12 @@ def _follow(keys: list[Array[u64, 1]]) -> bool:
     return all([keys[at - 1][-1] <= keys[at][0] for at in range(1, len(keys))])
 
 
+def _follow_back(keys: list[Array[u64, 1]]) -> bool:
+    """Whether every key of `keys`, sorted pieces of one key or more, is below all of the piece
+    before. No two pieces share a key then, so to turn the pieces round keeps the sort stable."""
+    return all([keys[at][-1] < keys[at - 1][0] for at in range(1, len(keys))])
+
+
 def _in_parts[T: Number](
     column: Array[T, 1],
     start: Array[i64, 1],
@@ -378,10 +384,10 @@ def _in_parts[T: Number](
     them, each in parts that follow one another.
 
     The keys are made in pieces of 65,536, and `_shared` deals each piece into the parts that
-    `_parts_of` chose. Where that finds no even parts, or each piece is in order already or turned
-    round, the pieces are sorted. If they then follow one another, as those of numbers in order do,
-    they are the parts, and if not `_cuts` divides them. Each part is then gathered from every
-    piece, in the order of the pieces, and sorted."""
+    `_parts_of` chose. Where that finds no even parts, or three pieces in four are in order already
+    or turned round, the pieces are sorted. If they then follow one another, from the first or from
+    the last, as those of numbers in order do, they are the parts, and if not `_cuts` divides them.
+    Each part is then gathered from every piece, in the order of the pieces, and sorted."""
     moved = len(start) > 0
     count = len(start) if moved else len(column)
     size = 65536
@@ -405,7 +411,7 @@ def _in_parts[T: Number](
     low = min(lows)
     shift = _shift(max(highs) - low, _STEPS)
     part_of = _parts_of(keys, low, shift, min(max(count // 8192, 16), 256))
-    even = len(part_of) > 0 and not lines.all()
+    even = len(part_of) > 0 and 4 * int(lines.sum()) < 3 * pieces
     parts = part_of[_STEPS - 1] + 1 if even else pieces
     cuts: Array[i64, 2] = Array.zeros((pieces, parts + 1), i64)
     if even:
@@ -415,6 +421,10 @@ def _in_parts[T: Number](
         for piece in prange(pieces):
             _sorted(keys[piece], order[piece])
         if _follow(keys):
+            return (keys, order)
+        if _follow_back(keys):
+            keys.reverse()
+            order.reverse()
             return (keys, order)
         cuts = _cuts(keys)
     sorted_keys: list[Array[u64, 1]] = [Array.zeros(0, u64) for part in range(parts)]
