@@ -64,7 +64,7 @@ def saved() -> Raises[None, OSError | ValueError]:
     editor.save("written-texts.xcf")
     opened = open_layers("written-texts.xcf")
     tell(opened.layers)
-    # A layer that was painted on is no text, and one that filters work on is not saved as one.
+    # A layer that was painted on is no text, as its pixels say something else.
     editor.fill("navy")
     print("painted on:", editor.text() is None)
     editor.undo()

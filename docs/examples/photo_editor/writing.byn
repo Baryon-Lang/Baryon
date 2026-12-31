@@ -3,13 +3,15 @@ text chooses its layer, which a pull then moves.
 
 While a layer with a text is chosen, the words, the size, the font and the colour beside the picture
 are those of that text, and changing them writes it anew. Typing is one step for `undo`, until the
-next press of the mouse. Once something else changes the layer's pixels, such as the brush or a
-filter, it is a picture like any other, until that is taken back.
+next press of the mouse. Filters that stay on the layer work on the new letters again. Once
+something else changes its pixels, such as the brush, it is a picture like any other, until that is
+taken back.
 """
 
 import gui
 from images.editing import Editor, Text
 from images.fonts import installed_fonts
+from staying import used
 
 # What the list calls the font that is part of Baryon.
 OWN: Final = "Baryon's own"
@@ -53,7 +55,7 @@ class Writing(Struct):
 
     def panel(
         self: InOut[Self], ui: InOut[gui.Ui], editor: InOut[Editor], color: str
-    ) -> Raises[tuple[int, int, int, int], OSError | ValueError]:
+    ) -> Raises[tuple[int, int, int, int], OSError | RuntimeError | ValueError]:
         """Shows the words, the size and the font, writes the chosen text anew when one of them or
         the `color` changed, and gives the part of the picture that this changed."""
         is_recolored = color != self.color
@@ -84,4 +86,7 @@ class Writing(Struct):
         said.font = self.font.copy()
         if is_recolored:
             said.color = editor.ink(color)
-        return editor.change_text(said)
+        filters = editor.filters()
+        if len(filters) == 0:
+            return editor.change_text(said)
+        return editor.change_text(said, used(editor.written(said), filters, 0, len(filters), 1.0))
