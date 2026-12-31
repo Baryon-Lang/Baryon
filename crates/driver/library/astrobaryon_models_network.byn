@@ -20,7 +20,7 @@ from astrobaryon_models_several import Several
 from astrobaryon_models_tabular import Tabular1D
 from astrobaryon_models_text import leaf_text, model_text, parameter_columns
 from astrobaryon_models_tree import (
-    FIX, LEAF, LEAVE, ONE_INPUT, PIPE, POWER, TWO_INPUTS, HeldInput, Tree, operated,
+    FIX, LEAF, LEAVE, ONE_INPUT, PIPE, POWER, TWO_INPUTS, HeldInput, Tree, operate,
 )
 from astrobaryon_models_undone import undone
 
@@ -146,7 +146,9 @@ class Network(Struct):
             left.extend(self._evaluated(node.right, inputs, start + self.nodes[node.left].inputs))
             return left
         right = self._evaluated(node.right, inputs, start)
-        return [operated(left[k], right[k], node.kind) for k in range(len(left))]
+        for k in range(len(left)):
+            operate(left[k], right[k], node.kind)
+        return left
 
     def inverse(self) -> Raises[Network, RuntimeError]:
         """The network that gives the inputs back from the outputs: `|` the other way round, and

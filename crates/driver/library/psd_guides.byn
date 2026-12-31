@@ -1,0 +1,71 @@
+"""Internal file of the image library (roadmap 4.8.219): the guides of a Photoshop file, as Adobe's
+published "Photoshop File Formats Specification" lays out its grid and guides resource: a version,
+the two steps of the grid, how many guides there are, and five bytes for each, its place in 32nds of
+a pixel in four and then 0 for one from top to bottom or 1 for one from left to right. A program
+cannot import this file.
+"""
+
+from images_guides import Guides, check_guides
+from psd_parts import number, signed
+from psd_read import Psd
+
+GUIDES: Final = 1032  # the resource that holds them
+_HEAD: Final = 16  # how many bytes come before the first
+_LONG: Final = 5  # how many bytes each takes
+_PARTS: Final = 32  # of a pixel, in which places are counted
+_GRID: Final = 576  # the step of the grid that the description names: 18 pixels
+
+
+def guides_in(file: Psd) -> Raises[tuple[Guides, int], OSError]:
+    """The guides in the picture of `file`, and how many are left out: those outside of the picture,
+    and what is cut off. One that lies in a pixel goes to the nearer edge of it.
+
+    # Errors
+
+    `OSError` when the resource goes on past the end of the file."""
+    found = Guides([], [])
+    held = 0
+    for item in file.resources:
+        if item.kind != GUIDES or item.length < _HEAD:
+            continue
+        count = number(file.data, item.start + 12, 4)
+        held += count
+        for k in range(min(count, (item.length - _HEAD) // _LONG)):
+            start = item.start + _HEAD + _LONG * k
+            place = (signed(file.data, start, 4) + _PARTS // 2) // _PARTS
+            way = int(file.data[start + 4])
+            if place < 0 or way > 1 or place > (file.width if way == 0 else file.height):
+                continue
+            if way == 0:
+                found.columns.append(place)
+            else:
+                found.rows.append(place)
+    others = held - len(found.columns) - len(found.rows)
+    return found, others
+
+
+def guides_resource(guides: Guides, size: tuple[int, int]) -> Raises[Array[u8, 1], ValueError]:
+    """The bytes of the resource that holds `guides` of a picture of `size`.
+
+    # Errors
+
+    `ValueError` for a guide outside of the picture."""
+    check_guides(guides, size)
+    upright = len(guides.columns)
+    count = upright + len(guides.rows)
+    out: Array[u8, 1] = Array.zeros(_HEAD + _LONG * count, u8)
+    _put(out, 0, 1)
+    _put(out, 4, _GRID)
+    _put(out, 8, _GRID)
+    _put(out, 12, count)
+    for k in range(count):
+        place = guides.columns[k] if k < upright else guides.rows[k - upright]
+        _put(out, _HEAD + _LONG * k, _PARTS * place)
+        out[_HEAD + _LONG * k + 4] = u8(0 if k < upright else 1)
+    return out
+
+
+def _put(out: InOut[Array[u8, 1]], start: int, value: int) -> None:
+    """Writes `value` in four bytes from `start`, the highest first."""
+    for byte in range(4):
+        out[start + byte] = u8(value >> 8 * (3 - byte) & 255)

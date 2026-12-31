@@ -13,6 +13,7 @@ layers. A `.psb` file differs in how many bytes say how long some parts are.
 """
 
 from images_limit import MOST_PIXELS, past_limit
+from images_texts import Text
 from psd_parts import Plane, bad_psd, letters, number, row_starts, runs, signed, unpacked, wide_text
 
 GREY: Final = 1  # the kinds of picture, by the numbers of the format
@@ -31,6 +32,7 @@ OPEN_GROUP: Final = 1  # what `PsdLayer.divider` says: the line of a group
 SHUT_GROUP: Final = 2  # one that is folded in Photoshop's window
 GROUP_END: Final = 3  # the hidden line below the lowest layer of a group
 
+_FARTHEST: Final = 1_000_000_000  # pixels from the picture's corner to a side of a layer
 SOFTEST: Final = 1000.0  # the softest edge of a mask in Photoshop, in pixels
 
 
@@ -85,6 +87,7 @@ class PsdLayer(Struct):
     is_ranged: bool  # whether it shows only where a colour lies in some range
     is_apart: bool  # whether layers clipped to it mix with what is below it, and not with it alone
     is_whole: bool  # whether these show where it is clear too, as far as its mask lets them
+    text: Text | None = None  # what it says, once `psd_texts` has read it
 
 
 class Psd(Struct):
@@ -159,9 +162,18 @@ def profile_in_psd(data: Array[u8, 1]) -> Raises[Array[u8, 1], OSError]:
     # Errors
 
     `OSError` when the start of the file is damaged."""
+    return resource_in(data, PROFILE)
+
+
+def resource_in(data: Array[u8, 1], wanted: int) -> Raises[Array[u8, 1], OSError]:
+    """The bytes of the first resource with the number `wanted`, in the same way.
+
+    # Errors
+
+    `OSError` when the start of the file is damaged."""
     at = 30 + number(data, 26, 4)
     for item in _resources(data, at + 4, number(data, at, 4)):
-        if item.kind == PROFILE:
+        if item.kind == wanted:
             return data[item.start : item.start + item.length].copy()
     return Array.zeros(0, u8)
 
@@ -337,13 +349,16 @@ def _settings(
 
 
 def _box(data: Array[u8, 1], at: int) -> Raises[tuple[int, int, int, int], OSError]:
-    """The top, left, bottom and right at `at`, no side longer than a picture can be. An
-    empty layer of Photoshop can have its right side left of its left one."""
+    """The top, left, bottom and right at `at`, no side longer than a picture can be, and not so far
+    away that `merge_layers` cannot count there. An empty layer of Photoshop can have its right side
+    left of its left one."""
     top, left = signed(data, at, 4), signed(data, at + 4, 4)
     bottom, right = signed(data, at + 8, 4), signed(data, at + 12, 4)
     bottom, right = max(bottom, top), max(right, left)
     if bottom - top > 300000 or right - left > 300000:
         raise bad_psd(f"a layer is {right - left} by {bottom - top} pixels")
+    if min(top, left) < -_FARTHEST or max(bottom, right) > _FARTHEST:
+        raise bad_psd("a layer lies too far from the picture")
     return (top, left, bottom, right)
 
 

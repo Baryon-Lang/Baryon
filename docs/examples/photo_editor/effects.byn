@@ -29,9 +29,12 @@ class Effects(Struct):
         # Errors
 
         `ValueError` for a layer that can have none, as one with an older mode."""
+        # As much of a large photograph as of a small one, or the shadow would hardly show there.
+        grown = max(float(max(editor.size[0], editor.size[1])) / 1000.0, 1.0)
         ours = [
-            Effect.drop_shadow(distance=10.0, size=10.0), Effect.outer_glow(size=15.0),
-            Effect.stroke("white", 3.0), Effect.color_overlay("#ffd060"),
+            Effect.drop_shadow(distance=10.0 * grown, size=10.0 * grown),
+            Effect.outer_glow(size=15.0 * grown), Effect.stroke("white", 3.0 * grown),
+            Effect.color_overlay("#ffd060"),
         ]
         for k in range(len(ours)):
             ours[k].visible = False
@@ -63,6 +66,13 @@ class Effects(Struct):
         was_shown = self.is_shown
         self.is_shown = True
         return not was_shown
+
+    def show(self: InOut[Self], shows: bool) -> bool:
+        """Changes nothing: there is no filter that the picture could show or not."""
+        return True
+
+    def use(self: InOut[Self], settings: list[f64]) -> Raises[None, ValueError]:
+        """Changes nothing: there is no filter to take `settings`."""
 
     def waits(self) -> bool:
         """Whether a large picture is to wait for Keep. This is quick enough to show before."""

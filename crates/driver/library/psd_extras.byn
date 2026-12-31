@@ -10,6 +10,7 @@ from images.paths import Curve, Node, Path
 from images_effects import Effect, EffectKind
 from images_knockout import Knockout
 from psd_effects import effects_in
+from psd_guides import guides_in
 from psd_parts import Plane, bad_psd, letters, number, signed, wide_text
 from psd_read import (
     INDEXED,
@@ -151,8 +152,6 @@ def left_out_of(file: Psd) -> Raises[list[str], OSError]:
         what = ""
         if item.kind == PROFILE:
             what = "the colour profile: colours are read as sRGB"
-        elif item.kind == 1032 and item.length >= 16 and number(file.data, item.start + 12, 4) > 0:
-            what = "the guides"
         elif item.kind == 1058 or item.kind == 1059 or item.kind == 1060:
             what = "the metadata, such as Exif"
         elif item.kind == 1065:
@@ -161,6 +160,9 @@ def left_out_of(file: Psd) -> Raises[list[str], OSError]:
             what = "the timeline"
         if what != "" and what not in found:
             found.append(what)
+    _, outside = guides_in(file)
+    if outside > 0:
+        found.append("the guides outside of the picture")
     if file.mode == 8:
         found.append("the inks of the duotone: it is read as grey")
     for layer in file.layers:
@@ -173,6 +175,13 @@ def left_out_of(file: Psd) -> Raises[list[str], OSError]:
             for what in _left_out_of_layer(file, layer):
                 found.append(f"{what} of layer \"{layer.name}\"")
     return found
+
+
+def keeps_off(given: PsdLayer) -> bool:
+    """Whether `given` has a painted mask that is turned off and can wait as it is. One with an
+    outline, or of a fill, stands for more than a mask here."""
+    is_shaped = given.has_painted or given.mask.is_drawn or has_outline(given) or is_fill(given)
+    return given.has_mask and given.mask.is_off and not is_shaped
 
 
 def _left_out_of_layer(file: Psd, layer: PsdLayer) -> Raises[list[str], OSError]:
@@ -192,7 +201,7 @@ def _left_out_of_layer(file: Psd, layer: PsdLayer) -> Raises[list[str], OSError]
         ("SoLd", "the smart object, which is kept as pixels,"),
         ("SoLE", "the smart object, which is kept as pixels,"),
     ]:
-        if find(layer.parts, name) >= 0:
+        if find(layer.parts, name) >= 0 and (name != "TySh" or layer.text is None):
             found.append(what.copy())
     is_shaped = has_outline(layer)
     if is_fill(layer):
@@ -202,7 +211,8 @@ def _left_out_of_layer(file: Psd, layer: PsdLayer) -> Raises[list[str], OSError]
             found.append("the soft or thin outline of a shape, which changes how it looks,")
     elif is_shaped and layer.has_mask:
         found.append("the outline, which is kept as a mask,")
-    if layer.has_mask and (layer.mask.is_off or (layer.has_painted and layer.painted.is_off)):
+    is_off = layer.mask.is_off or (layer.has_painted and layer.painted.is_off)
+    if layer.has_mask and is_off and (layer.is_apart or not keeps_off(layer)):
         found.append("the mask, which is turned off,")
     if layer.is_whole and not layer.is_apart and not layer.mode in [
         "idiv", "lbrn", "div ", "lddg", "vLit", "lLit", "diff", "hMix",

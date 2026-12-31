@@ -1,0 +1,56 @@
+"""Texts with more or less space between their letters than the font gives. In this font A and V
+move together."""
+
+from math import inf
+
+from images import Image
+from images.editing import Editor, Text
+
+
+def runs_of(image: Image) -> list[int]:
+    """The columns where letters begin and end, those too faint to see left out."""
+    shares = image.to_array(u8)[:, :, 3].max(axis=0)
+    found: list[int] = []
+    for column in range(image.width):
+        if (shares[column] > u8(40)) != (len(found) % 2 == 1):
+            found.append(column)
+    return found
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    # As in GIMP 3.2.2, whose layers with four letters and with one are 30 and 0 pixels wider, 10
+    # apart, and 12 narrower with five letters 3 closer together.
+    for words in ["Hello", "AVAV", "H"]:
+        for apart in [10.0, -3.0]:
+            editor = Editor.from_image(Image.new("RGB", (240, 90), "white"))
+            text = Text(words.copy(), 60.0, "black", "", as_gimp=True, letter_spacing=apart)
+            places = text.lines()[0].places.copy()
+            editor.add_text(text)
+            print(words, apart, runs_of(editor.pixels()), [round(place, 1) for place in places])
+    print()
+
+    # In a box lines break by the wider letters, and a justified line still fills it.
+    text = Text(
+        "The moon over the sea, wide", 40.0, "black", "", (20, 10), "justify", box=(260, 0),
+        letter_spacing=4.0,
+    )
+    for line in text.lines():
+        print([line.text.copy()], round(line.places[0], 1), round(line.places[-1], 1))
+    text.box = (0, 0)
+    text.align = "right"
+    text.text = "One\nand two"
+    print([round(line.places[-1], 1) for line in text.lines()])
+    print()
+
+    # Scaled with the letters, and back.
+    editor = Editor.from_image(Image.new("RGB", (400, 200), "white"))
+    editor.add_text(text)
+    editor.resize((200, 100))
+    said = editor.text()
+    if said is not None:
+        print(said.size, said.letter_spacing, said.spacing)
+    text.letter_spacing = inf
+    try:
+        editor.add_text(text)
+    except ValueError as error:
+        print(error)

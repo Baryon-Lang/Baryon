@@ -1,6 +1,6 @@
-"""Has GIMP open `written-filters.xcf` and `written-filters-stack.xcf`, which `filters_written.byn`
-writes, and compares what it shows with what it shows for its own files, each filter alone. Run it as
-root, after `../gimp/prepare_gimp.sh`, with the folder that holds the new files:
+"""Has GIMP open the files that `filters_written.byn` writes, such as `written-filters.xcf`, and
+compares what it shows with what it shows for its own files, each filter alone. Run it as root,
+after `../gimp/prepare_gimp.sh`, with the folder that holds the new files:
 
     python3 check_filters.py /opt/gimp folder
 """
@@ -32,8 +32,8 @@ def shown(image):
 def seen(name):
     file = Gio.File.new_for_path("/work/filters/" + name + ".xcf")
     image = Gimp.file_load(QUIET, file)
-    if name.endswith("stack"):
-        return [("stack", shown(image))]
+    if name.removeprefix("written-") not in ("filters", "filters-more"):
+        return [("all", shown(image))]
     layers, found = image.get_layers(), []
     for layer in layers:
         layer.set_visible(False)
@@ -44,7 +44,8 @@ def seen(name):
     return found
 
 
-for name in ["filters", "filters-stack"]:
+NAMES = "filters filters-more filters-stack filters-parts filters-parts-deep".split()
+for name in NAMES:
     own, new = seen(name), seen("written-" + name)
     apart = [max(abs(a - b) for a, b in zip(x[1], y[1])) for x, y in zip(own, new)]
     print("CHECK", name, len(own), len(new), "apart at most", max(apart), flush=True)
@@ -56,7 +57,7 @@ def main():
     root = os.path.join(sys.argv[1], "root")
     work = os.path.join(root, "work", "filters")
     os.makedirs(work, exist_ok=True)
-    for name in ["filters", "filters-stack"]:
+    for name in "filters filters-more filters-stack filters-parts filters-parts-deep".split():
         shutil.copy(os.path.join(record.HERE, name + ".xcf"), work)
         shutil.copy(os.path.join(sys.argv[2], f"written-{name}.xcf"), work)
     record.run(root, INSIDE)

@@ -9,6 +9,7 @@ from math import ceil, cos, radians, sin, sqrt
 
 from images import Image
 from images.filters import (
+    alien_map,
     box_blur,
     channel_mixer,
     color_enhance,
@@ -36,6 +37,9 @@ from images_colors import linear
 from images_edges import Edge, edges
 from images_gauss import blurred_bytes, blurred_floats, blurred_words
 from images_gimp_names import settings_of
+from images_gimp_shapes import (
+    convolved_by, faced, measured, room_of_shadow, shadowed, steepened,
+)
 from images_gimp_tones import (
     browned,
     cleared,
@@ -49,6 +53,7 @@ from images_gimp_tones import (
     split,
 )
 from images_layer_filters import LayerFilter
+from images_limit import MOST_PIXELS
 from images_local import locally_thresholded
 from images_modes import depth_in
 from images_smooth import Neighborhood, median_blurred
@@ -67,6 +72,54 @@ def used(
     `ValueError` for a filter that is not known, for wrong settings, and when it reaches so far past
     `image` that `_check_room` refuses it."""
     _check(filter)
+    box = _part_of(image, filter)
+    if box is None:
+        return _made(image, filter, most_pixels)
+    # The part is so small that this takes less memory than the layer does.
+    part, across, down = _made(image.crop(box), filter, MOST_PIXELS)
+    times = 6 if filter.name in ["gegl:gaussian-blur", "gegl:dropshadow"] else 2
+    _check_room(image, across, down, times, most_pixels)
+    whole = Image.new(part.mode, (image.width + 2 * across, image.height + 2 * down))
+    whole.paste(part, (box[0], box[1]))
+    return (whole, across, down)
+
+
+def _part_of(image: Image, filter: LayerFilter) -> tuple[int, int, int, int] | None:
+    """The part of `image` outside of which a blur or a shadow gives clear pixels, when it is less
+    than half: letters on a layer as large as the picture. `None` for all of it.
+
+    A recursive blur never ends. It falls by a factor of about 3 with each deviation, so 16 of them
+    away nothing is left of it in 16 bits. In floats something is, so those are blurred whole."""
+    s = filter.settings.copy()
+    reach = 0.0
+    match filter.name:
+        case "gegl:gaussian-blur":
+            reach = 16.0 * max(s[0], s[1])
+        case "gegl:dropshadow":
+            reach = 16.0 * s[2] + abs(s[4]) + max(abs(s[0]), abs(s[1]))
+        case "gegl:box-blur" | "gegl:motion-blur-linear":
+            reach = s[0]
+        case _:
+            return None
+    if depth_in(image.mode) == 32 or not (reach >= 0.0 and reach <= 10000.0):
+        return None  # also for settings that are wrong, which `_made` refuses
+    far = ceil(reach) + 4
+    ink = image.getbbox(alpha_only=False)
+    if ink is None:
+        ink = (0, 0, 1, 1)
+    left, top, right, bottom = ink
+    if 2 * (right - left + 2 * far) * (bottom - top + 2 * far) >= image.width * image.height:
+        return None
+    return (
+        max(left - far, 0), max(top - far, 0), min(right + far, image.width),
+        min(bottom + far, image.height),
+    )
+
+
+def _made(
+    image: Image, filter: LayerFilter, most_pixels: int
+) -> Raises[tuple[Image, int, int], ValueError]:
+    """`used` on all of `image`, for a filter that has the right number of settings."""
     s = filter.settings.copy()
     match filter.name:
         case "gegl:gaussian-blur":
@@ -76,7 +129,8 @@ def used(
             _check_room(image, radius, radius, 2, most_pixels)
             return (box_blur(_longer(image, radius, radius), radius), radius, radius)
         case "gegl:motion-blur-linear":
-            check_radius(s[0], "length")
+            if not (s[0] >= 0.0 and s[0] <= 1000.0):  # as in GIMP; the work grows with it
+                raise ValueError(f"length is 0 to 1000, not {s[0]}")
             check_finite(s[1])
             across = ceil(abs(0.5 * s[0] * cos(radians(s[1]))))
             down = ceil(abs(0.5 * s[0] * sin(radians(s[1]))))
@@ -101,9 +155,14 @@ def used(
                 opened(whole, True, 4), s[0], s[2], s[3], 1.0, no_tables(), same, same
             )
             return (closed(whole, marks, True), reach, reach)
+        case "gegl:dropshadow":
+            _whole(s[3], 0, 2)
+            across, down = room_of_shadow(s)
+            _check_room(image, across, down, 6, most_pixels)
+            return (shadowed(image, s, (across, down)), across, down)
         case _:
             if filter.name == "gegl:mean-curvature-blur":
-                steps = _whole(s[0], 0, 10000)  # it works on as many pixels more
+                steps = _whole(s[0], 0, 500)  # as in GIMP; it works on as many pixels more
                 _check_room(image, steps, steps, 2, most_pixels)
             return (_changed(image, filter), 0, 0)
 
@@ -137,6 +196,19 @@ def _changed(image: Image, filter: LayerFilter) -> Raises[Image, ValueError]:
             share = [1.0, 0.0, 4.0, 4.0, 2.0, 0.0][_whole(s[0], 0, 5)]
             amount = s[1] if share == 0.0 else share * sqrt(max(s[1], 0.0))
             return closed(image, edges(opened(image, True, 4), kind, amount, border), True)
+        case "gegl:convolution-matrix":
+            _whole(s[33], 0, 4)
+            return convolved_by(image, s)
+        case "gegl:image-gradient":
+            return steepened(image, _whole(s[0], 0, 2))
+        case "gegl:distance-transform":
+            _whole(s[0], 0, 2)
+            _whole(s[4], 0, 1000)
+            return measured(image, s)
+        case "gegl:normal-map":
+            _whole(s[1], 0, 2)
+            _whole(s[2], 0, 2)
+            return faced(image, s)
         case _:
             return _recolored(image, filter)
 
@@ -145,6 +217,10 @@ def _recolored(image: Image, filter: LayerFilter) -> Raises[Image, ValueError]:
     """`used` for a filter that changes each pixel by itself."""
     s = filter.settings.copy()
     match filter.name:
+        case "gegl:alien-map":
+            keep = (s[7] != 0.0, s[8] != 0.0, s[9] != 0.0)
+            turns = (s[4], s[5], s[6])
+            return alien_map(image, (s[1], s[2], s[3]), turns, keep, _whole(s[0], 0, 1) == 1)
         case "gimp:levels":
             return leveled(image, s)
         case "gimp:curves":

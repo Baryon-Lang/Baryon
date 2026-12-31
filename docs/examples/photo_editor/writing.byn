@@ -1,18 +1,25 @@
 """The tool Write of the photo editor: a click puts a text on a layer of its own, and a click on a
-text chooses its layer, which a pull then moves.
+text chooses its layer, which a pull then moves. What is typed then goes to where the click was, and
+a cursor in the picture shows it.
 
 While a layer with a text is chosen, the words, the size, the font and the colour beside the picture
 are those of that text, and changing them writes it anew. Typing is one step for `undo`, until the
-next press of the mouse. Once something else changes the layer's pixels, such as the brush or a
-filter, it is a picture like any other, until that is taken back.
+next press of the mouse. Filters that stay on the layer work on the new letters again. Once
+something else changes its pixels, such as the brush, it is a picture like any other, until that is
+taken back.
 """
 
 import gui
+import math
 from images.editing import Editor, Text
 from images.fonts import installed_fonts
+from images.layers import Layer
+from lettering import END, Lettering, is_bold, is_slanted, styled
+from staying import used
 
 # What the list calls the font that is part of Baryon.
 OWN: Final = "Baryon's own"
+_ALIGNS: Final = "left center right justify"  # as `Text.align` has them
 
 
 class Writing(Struct):
@@ -23,33 +30,81 @@ class Writing(Struct):
     font: str  # the name of an installed font, or empty for the one that is part of Baryon
     color: str  # the chosen colour, to see when a person takes another
     fonts: list[str]  # what the list of fonts shows
+    align: str = "left"  # how lines of different lengths lie
+    apart: f64 = 0.0  # how much more space than usual is between letters, in pixels
+    lines_apart: f64 = 0.0  # and between lines
+    is_sized: bool = False  # whether a person said how large, or chose a text with a size
+    stretches: bool = False  # whether a pull is for the box of the text, and not for its place
+    typed: tuple[int, int] | None = None  # what the field is to have selected in the next turn
+    said: str = ""  # why the last thing asked for was not done
+    cursor: list[tuple[f64, f64, f64, f64]] = []  # what shows in the picture
 
     def first() -> Writing:
         """A word in the font that every computer has."""
         return Writing("Text", 48.0, "", "", [OWN] + installed_fonts())
 
     def begin(
-        self: InOut[Self], editor: InOut[Editor], place: tuple[f64, f64], color: str
+        self: InOut[Self], editor: InOut[Editor], place: tuple[f64, f64], color: str, near: f64
     ) -> Raises[bool, OSError | ValueError]:
         """Chooses the text at `place`, a column and a row of the picture, or writes a new one with
-        its upper left corner there. Gives whether there is one to pull."""
+        its upper left corner there. Gives whether there is one to pull. The keyboard is for it
+        then: for the place of the click, or for all of a new one, so that typing takes its
+        place. A pull then makes a box for a new one, or changes that of an old one whose lower
+        right corner is `near` pixels from `place`."""
+        self.stretches = False
+        chosen = editor.text()
+        if chosen is not None and chosen.box[0] > 0:
+            across = float(chosen.at[0] + chosen.box[0]) - place[0]
+            down = float(chosen.at[1] + chosen.box[1]) - place[1]
+            if math.hypot(across, down) <= near:
+                self.stretches = True
+                return True
         for k in range(len(editor.layers) - 1, -1, -1):
-            if editor.layers[k].visible and editor.layers[k].text is not None:
-                box = editor.layers[k].image.getbbox()
-                if box is not None:
-                    left, top, right, bottom = box
-                    if left <= place[0] < right and top <= place[1] < bottom:
-                        editor.choose(k)
-                        return True
+            if editor.layers[k].visible and _is_at(editor.layers[k], place):
+                editor.choose(k)
+                said = editor.text()
+                if said is not None:
+                    try:
+                        letter = Lettering.of(said).nearest(place)
+                        self.typed = (letter, letter)
+                    except (OSError, ValueError) as error:
+                        pass  # its font is not here, and it can still be pulled
+                return True
         if self.text.strip() == "":
             return False
         at = (round(place[0]), round(place[1]))
-        editor.add_text(Text(self.text.copy(), self.size, editor.ink(color), self.font.copy(), at))
+        if not self.is_sized:
+            self.size = max(self.size, float(editor.size[1] // 20))  # to be read on a photograph
+        # Laid out as GIMP does, so that a file for GIMP keeps its lines where they are.
+        editor.add_text(Text(
+            self.text.copy(), self.size, editor.ink(color), self.font.copy(), at,
+            align="left" if self.align == "justify" else self.align.copy(),
+            spacing=self.lines_apart, as_gimp=True, letter_spacing=self.apart,
+        ))
+        self.stretches = True
+        self.typed = (0, len([letter for letter in self.text]))
         return True
+
+    def stretch(
+        self: InOut[Self], editor: InOut[Editor], began: tuple[f64, f64], tip: tuple[f64, f64]
+    ) -> Raises[tuple[int, int, int, int], OSError | RuntimeError | ValueError]:
+        """Makes the box of the chosen text reach to `tip`, where the mouse is, and gives the part
+        of the picture that this changed. A new text, for which the button went down at `began`, has
+        no box until that would hold a letter."""
+        said = editor.text()
+        if said is None:
+            return (0, 0, 0, 0)
+        if said.box[0] > 0:
+            began = (float(said.at[0]), float(said.at[1]))
+        wide, high = round(tip[0] - began[0]), round(tip[1] - began[1])
+        if said.box[0] == 0 and float(min(wide, high)) < 0.5 * said.size:
+            return (0, 0, 0, 0)
+        said.box = (max(wide, 1), max(high, 1))
+        return _changed(editor, said)
 
     def panel(
         self: InOut[Self], ui: InOut[gui.Ui], editor: InOut[Editor], color: str
-    ) -> Raises[tuple[int, int, int, int], OSError | ValueError]:
+    ) -> Raises[tuple[int, int, int, int], OSError | RuntimeError | ValueError]:
         """Shows the words, the size and the font, writes the chosen text anew when one of them or
         the `color` changed, and gives the part of the picture that this changed."""
         is_recolored = color != self.color
@@ -58,24 +113,157 @@ class Writing(Struct):
         if said is not None:
             self.text = said.text.copy()
             self.size = said.size
-            self.font = said.font.copy()
-        text = ui.text_field("Text", self.text)
-        size = ui.spin_box("Size", self.size, 4.0, 1000.0)
+            # A file may name a font that this computer has not.
+            self.font = said.font.copy() if said.font in self.fonts else ""
+            self.align = said.align.copy()
+            self.apart, self.lines_apart = said.letter_spacing, said.spacing
+            self.is_sized = True
+        was = self._chosen()
+        self._type(ui, editor)
+        # The field has one line, so it shows a sign where a line ends.
+        self.text = ui.text_field("Text", self.text.replace("\n", END)).replace(END, "\n")
+        ui.beside()
+        aligns = _ALIGNS.split()
+        names = ["Left", "Centre", "Right", "Justify"]
+        now = ui.drop_down(
+            "", names, aligns.index(self.align), 82.0 * ui.view.scale, key="Lines"
+        )
+        self.said = ""
+        if aligns[max(now, 0)] == "justify" and (said is None or said.box[0] == 0):
+            self.said = "Lines can only be justified in a box. Pull one out with Write."
+        else:
+            self.align = aligns[max(now, 0)].copy()
+        self.size = ui.spin_box("Size", self.size, 4.0, 1000.0)
+        self.is_sized = self.is_sized or self.size != was[1]
+        self._style(ui)
         row = 0
         for k in range(1, len(self.fonts)):
             if self.fonts[k] == self.font:
                 row = k
         chosen = ui.drop_down("Font", self.fonts, row, 230.0 * ui.view.scale)
-        is_changed = text != self.text or size != self.size or chosen != row
-        self.text = text.copy()
-        self.size = size
         if chosen != row:
             self.font = "" if chosen == 0 else self.fonts[chosen].copy()
-        if said is None or not (is_changed or is_recolored):
+        self.apart = ui.spin_box("Letters apart", self.apart, -1000.0, 1000.0)
+        self.lines_apart = ui.spin_box("Lines apart", self.lines_apart, -1000.0, 1000.0)
+        self.cursor = []
+        if said is None:
             return (0, 0, 0, 0)
-        said.text = text
-        said.size = size
-        said.font = self.font.copy()
-        if is_recolored:
-            said.color = editor.ink(color)
+        part = (0, 0, 0, 0)
+        if was != self._chosen() or is_recolored:
+            said.text = self.text.copy()
+            said.size = self.size
+            said.font = self.font.copy()
+            said.align = self.align.copy()
+            said.letter_spacing, said.spacing = self.apart, self.lines_apart
+            if is_recolored:
+                said.color = editor.ink(color)
+            part = _changed(editor, said)
+        self._point(ui, said)
+        return part
+
+    def _chosen(self) -> tuple[str, f64, str, str, f64, f64]:
+        """What the controls say, to see whether they change."""
+        return (
+            self.text.copy(), self.size, self.font.copy(), self.align.copy(), self.apart,
+            self.lines_apart,
+        )
+
+    def _type(self: InOut[Self], ui: InOut[gui.Ui], editor: Editor) -> None:
+        """Gives the keyboard to the field after a click in the picture, and does what a field of
+        one line has no use for: Enter begins a new line, up and down go to another one, and Escape
+        ends the typing."""
+        typed = self.typed
+        if typed is not None:
+            ui.focus_field("Text", typed[0], typed[1])
+            self.typed = None
+        for event in ui.events.copy():
+            place = ui.selected_in("Text")
+            if event.kind != gui.EventKind.KEY_PRESS or place is None:
+                continue
+            letters = [letter.copy() for letter in self.text]
+            count = len(letters)
+            one, two = min(place[0], place[1], count), min(max(place[0], place[1]), count)
+            if event.key == "enter":
+                self.text = "".join(letters[:one]) + "\n" + "".join(letters[two:])
+                ui.focus_field("Text", one + 1, one + 1)
+            elif event.key == "escape":
+                ui.leave_field()
+            elif event.key == "up" or event.key == "down":
+                at = _next_line(editor, min(place[1], count), 1 if event.key == "down" else -1)
+                ui.focus_field("Text", min(place[0], count) if event.shift else at, at)
+
+    def _style(self: InOut[Self], ui: InOut[gui.Ui]) -> None:
+        """The boxes for bold and italic letters, which take another font of the same family. `said`
+        tells when it has none."""
+        bold, slanted = is_bold(self.font), is_slanted(self.font)
+        ui.beside()
+        now_bold = ui.check_box("B", bold, key="Bold")
+        ui.beside()
+        now_slanted = ui.check_box("I", slanted, key="Italic")
+        if now_bold == bold and now_slanted == slanted:
+            return
+        match styled(self.fonts, self.font, now_bold, now_slanted):
+            case None:
+                kind = "bold" if now_bold and not bold else "italic"
+                self.said = f"This font has no {kind} letters here."
+            case font:
+                self.font = font.copy()
+
+    def _point(self: InOut[Self], ui: gui.Ui, said: Text) -> None:
+        """Finds what shows in the picture: the sides of the text's box, and where the cursor
+        stands while a person types."""
+        try:
+            letters = Lettering.of(said)
+            box = letters.box
+            if box is not None:
+                left, top, right, low = box
+                self.cursor = [
+                    (left, top, right, top), (left, low, right, low), (left, top, left, low),
+                    (right, top, right, low),
+                ]
+            place = ui.selected_in("Text")
+            if place is not None:
+                self.cursor.append(letters.cursor(place[1]))
+                if place[0] != place[1]:
+                    self.cursor.append(letters.cursor(place[0]))
+        except (OSError, ValueError) as error:
+            pass  # `change_text` has said so
+
+
+def _is_at(layer: Layer, place: tuple[f64, f64]) -> bool:
+    """Whether the text of `layer` is at `place`: a letter, what a filter adds, or a line."""
+    match layer.text:
+        case None:
+            return False
+        case said:
+            box = layer.image.getbbox()
+            if box is not None:
+                left, top, right, bottom = box
+                if left <= place[0] < right and top <= place[1] < bottom:
+                    return True
+            try:
+                return Lettering.of(said).covers(place)
+            except (OSError, ValueError) as error:
+                return False  # its font is not here
+
+
+def _next_line(editor: Editor, place: int, step: int) -> int:
+    """`Lettering.beyond` in the text that is chosen, or `place` itself when it has no lines."""
+    said = editor.text()
+    if said is None:
+        return place
+    try:
+        return Lettering.of(said).beyond(place, step)
+    except (OSError, ValueError) as error:
+        return place  # its font is not here
+
+
+def _changed(
+    editor: InOut[Editor], said: Text
+) -> Raises[tuple[int, int, int, int], OSError | RuntimeError | ValueError]:
+    """Writes the chosen text anew, with its filters, and gives the part that this changed."""
+    filters = editor.filters()
+    if len(filters) == 0:
         return editor.change_text(said)
+    made = used(editor.written(said), filters, 0, len(filters), 1.0)
+    return editor.change_text(said, made)

@@ -80,9 +80,10 @@ All of these are in [`images`](../reference/images.md).
 | Open an XCF file whose layers have filters (fx) | [`open_filtered("a.xcf")`](../reference/image-gimp-filters.md) of `images.gimp_filters` |
 | Open and save an XCF file | [`open_layers("a.xcf")`, `save_layers("b.xcf", layers, size)`](../reference/image-layers.md) |
 | Open and save a Photoshop file | [`open_layers("a.psd")`, `save_layers("b.psd", layers, size)`](../reference/image-layers.md#photoshop-files) ≠ |
-| Metadata: View Metadata | [`exif_in("a.jpg")`, `exif.tags()`; `image.save("b.jpg", exif=exif.without_place().data)`](../reference/image-exif.md) keeps the notes without the place ≠ |
+| Metadata: View Metadata | [`exif_in("a.jpg")`, `exif.tags()`; `image.save("b.jpg", exif=exif.without_place().data)`](../reference/image-exif.md) keeps the notes without the place. An XCF file is read and written too ≠ |
 | Metadata: Edit Metadata | [`caption_in("a.jpg")`, `image.save("b.jpg", xmp=caption.to_xmp())`](../reference/image-captions.md): the title, author, copyright, keywords and place; an `Editor` [keeps them](../reference/image-captions.md#in-an-editor) ≠ |
 | Color Management: Convert to Color Profile, Assign | [`profile_in("a.jpg")`, `profile.converted(image, other)`, `image.save("b.jpg", icc_profile=profile.data)`](../reference/image-profiles.md) ≠; an `Editor` [keeps the profile](../reference/image-editing.md#colours) |
+| Image > Print Size | [`dpi_in("a.jpg")`, `image.save("b.jpg", dpi=(300.0, 300.0))`](../reference/image-printing.md), or `editor.dpi` of an `Editor`, which keeps it |
 | Image > Guides | [`editor.put_guides(Guides([50], [20]))`](../reference/image-editing.md#guides) of an `Editor` |
 | Move tool, on a layer | `editor.move_layer((right, down))` of an [`Editor`](../reference/image-editing.md#moving-a-layer) |
 | Undo, Redo | `editor.undo()`, `editor.redo()` of an [`Editor`](../reference/image-editing.md), which holds a picture in layers |
@@ -275,11 +276,17 @@ The MyPaint tool has no counterpart here.
 window around `Editor`. Change it to suit you, or run it with a picture from the
 repository's folder: `baryon run --release docs/examples/photo_editor -- holiday.jpg`.
 
-This is where it has what GIMP has. Its single keys are GIMP's.
+This is where it has what GIMP has. Its single keys are GIMP's. A photograph is chosen once it is
+open, as in GIMP, and has a clear layer above it: choose that one to paint without touching the
+photograph.
 
 | GIMP | In the example editor |
 | --- | --- |
 | File > New, Open, Export As, Close View | File: New, Open, Save as, Close. A name in `.xcf` or `.psd` keeps the layers, and one in `.exr` light in floats |
+| File > Open with its preview | File: Open, with a small picture of each file and a large one of the chosen: every kind that `Image.open` reads. The pictures of an animated GIF or WebP file, and the pages of a TIFF file, are a layer each; how long each shows is not kept, and saving to such a file writes one picture |
+| What an import could not keep | File: Not kept lists it, with the layers that had it, and what changes the look comes first |
+| File > Open as Layers | File: Open as layer, which makes one layer of all in the file |
+| Image > Print Size | Edit: Size in print |
 | Image > Metadata > Edit Metadata | File: Title and author, with who made it, whose it is, keywords and the place |
 | Edit > Undo, Redo, Cut, Copy, Paste, Clear, Fill with FG Color | Edit, or the same keys with Control |
 | Edit > Undo History | The list of steps at the lower right |
@@ -287,17 +294,19 @@ This is where it has what GIMP has. Its single keys are GIMP's.
 | View > Zoom, Fit Image in Window | Control and the wheel; Whole picture |
 | Windows > Dockable Dialogs > Histogram | View: Histogram |
 | View > Show Guides, Show Grid, Snap to Guides | View. A pull out of a ruler makes a guide |
-| Image > Scale Image, Canvas Size | Edit: Scale, Canvas size |
+| Image > Scale Image, Canvas Size | Edit: Scale, Canvas size. What GIMP calls Fill with is New room there: the colour is a layer of its own |
 | Image > Crop to Selection, Transform | Edit: Crop to selection, Turn left, Turn right, Mirror, Upside down |
 | Image > Transform > Arbitrary Rotation, the Measure tool's Straighten | Edit: Straighten |
 | Image > Encoding | Edit: 16 bits a colour |
 | Image > Mode > Grayscale, Indexed | Save as, for a PNG file: its colours |
 | Image > Flatten Image, Layer > Merge Down | Layer: Flatten, Merge down |
 | Layer > New Layer, New Layer Group, Duplicate, Delete, Stack | Layer, or a pull in the list of layers |
-| Layer > Mask | Layer: Add mask, Apply mask, Delete mask, Select by mask; Mask above the list |
+| Layer > Mask | Layer: Add mask, Mask by brightness (GIMP's Grayscale copy of layer), Apply mask, Delete mask, Select by mask, Turn mask off; Mask above the list |
 | Mode, opacity | Blending and Opacity below the list of layers |
 | Layer mode in perceptual or linear light | More, beside Blending: "Mix as Photoshop does" is perceptual |
 | Colors > Levels, Curves, Brightness-Contrast, Hue-Saturation, Color Balance, Invert, Desaturate | Filter: Colours; most also in Adjust, as a layer that changes no pixel |
+| Levels: pick black, gray and white point for all channels | Filter: Colours, Levels, or Adjust: Levels; the buttons after Pick. White balance has one for the grey |
+| Split view and Presets of a filter | The box Split view beside Drop; the menu Settings beside the title of the panel |
 | A look from a `.cube` file, for which GIMP needs a plug-in | Adjust: Table from a file |
 | Colors > Exposure, Mono Mixer, Colorize, Threshold, Posterize | Adjust |
 | Filters > Blur > Gaussian, Median, Pixelize, Selective Gaussian, Linear Motion, Lens | Filter: Blur; Remove specks is in Improve |
@@ -305,20 +314,24 @@ This is where it has what GIMP has. Its single keys are GIMP's.
 | Filters > Distorts, Light and Shadow | Filter: Distort, Light and shadow, with ten and seven of them; Gradient Flare is Sun with rays |
 | Filters > Noise > RGB Noise, Hurl, Spread; Edge-Detect > Edge, Neon | Filter: Noise, Edges |
 | Filters > Artistic, Decor | Filter: Painting, Decoration, with nine and five of them |
+| Filters > Map > Tile Seamless | Filter: Decoration, as Seamless tile |
 | Colors > White Balance, Color Temperature, Sepia, Threshold Alpha | Filter: Colours |
 | Colors > Map > Alien Map; Hot | Filter: Colours, as Strange colours; Safe for television, which darkens for NTSC |
-| Filters that stay on a layer, and the fx mark in the list of layers | The same mark; Layer: Filters, Merge filters. Those of an XCF file from GIMP 3 are there with their settings, but the points of Curves. A filter on a mask or a selection does not stay |
+| Filters that stay on a layer, and the fx mark in the list of layers | The same mark; Layer: Filters, Merge filters. Those of an XCF file from GIMP 3 are there with their settings, but the points of Curves. They stay on what was selected, and when the picture or the layer is scaled or turned. A blur then becomes as much smaller as the picture; GIMP leaves its number, so it blurs more. A brush paints below them and shows them meanwhile, as in GIMP. Those that move pixels or lay a pattern, such as Ripples and Tiles, are off until its button comes up. A filter on a mask does not stay |
 | Colors > Shadows-Highlights; Filters > Enhance > Red Eye Removal | Filter: Shadows and lights in Colours, Red eyes in Improve |
-| Filters > Light and Shadow > Drop Shadow | Layer: Effects, also a glow, an outline and one colour |
+| Filters > Light and Shadow > Drop Shadow | Layer: Effects, also a glow, an outline and one colour. In an `.xcf` file the first three are GIMP's Drop Shadow |
 | Paintbrush, Pencil, Eraser, Ink, Bucket Fill, Gradient, Text, Color Picker | Paint, where Ink is the tip Nib, Erase, Fill, Gradient, Write, Pick a colour |
+| The colour dialog, HTML notation | A click on one of the two colours beside the strip, then #e0a040, a name such as orange, or red, green and blue from 0 to 255 |
+| Locks, colour tags and the data of plug-ins | Kept in an XCF file, and not shown |
+| Text layers of an XCF or a Photoshop file, whose words can be changed | Write, and a click on the text to type on the picture. Bold, italic and the space between letters and lines hold for the whole text. Their filters, such as a shadow, stay. A pull makes a box of a fixed size, where lines break as in GIMP, but a word too long for one has no hyphen. A text stays one when it is scaled and keeps its shape, with sharp letters. Texts with several fonts or an outline are pixels |
 | Clone, Heal, Smudge, Dodge / Burn, Blur / Sharpen, Warp Transform | Retouch |
 | Cage Transform | Layer: Cage |
 | Rectangle, Ellipse, Free and Fuzzy Select | Select, with a choice of the shape |
 | Select > Save to Channel, Channel to Selection | Select: Kept |
 | Scissors Select | Path: a point here and there on the edge, then Along edges |
-| Foreground Select | Select: a rough selection, then Change: Fine edges |
+| Foreground Select | Select: a rough selection, also round legs and other thin parts, then Change: Fine edges |
 | Paths, Edit > Stroke Path, Select > From Path, To Path | Path: Select inside, Paint along, From selection |
-| Move, Scale, Rotate, Shear, Perspective | Move the layer; Layer: Scale and turn, where Shift lets a corner go anywhere |
+| Move, Scale, Rotate, Shear, Perspective | Move the layer, which takes what shows under the mouse, as in GIMP, but a photograph that fills the picture only once it is chosen; with Shift the chosen one. Layer: Scale and turn, where a pull with Control takes one corner anywhere, as Perspective does |
 
 Not in its window, though a program can do most of them: the other filters. The window works in
 colours throughout, and only a file is grey or has a palette. Printing is nowhere.

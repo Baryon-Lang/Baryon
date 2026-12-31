@@ -54,9 +54,9 @@ def values_in(data: Array[u8, 1]) -> list[Value]:
     has_parts = False
     at = 0
     while at < len(data):
-        end = _next(data, at, 0x3C)  # "<"
+        end = next_byte(data, at, 0x3C)  # "<"
         if end > at and len(inside) > 0:
-            letters.append(_plain(data, at, end))
+            letters.append(plain_text(data, at, end))
         at = end
         if at + 1 >= len(data):
             break
@@ -134,7 +134,7 @@ def _resolved(name: str, names: list[tuple[int, str, str]]) -> str:
     return "?:" + name[colon + 1 :]
 
 
-def _next(data: Array[u8, 1], start: int, wanted: int) -> int:
+def next_byte(data: Array[u8, 1], start: int, wanted: int) -> int:
     """Where the byte `wanted` next stands from `start` on, or the end of `data`."""
     at = start
     while at < len(data) and int(data[at]) != wanted:
@@ -144,18 +144,18 @@ def _next(data: Array[u8, 1], start: int, wanted: int) -> int:
 
 def _passed(data: Array[u8, 1], at: int, letters: InOut[list[str]]) -> int:
     """Where the comment, instruction or `CDATA` at `at` ends. The letters of the last are kept."""
-    is_comment = _stands(data, at, "<!--")
-    is_plain = _stands(data, at, "<![CDATA[")
+    is_comment = stands(data, at, "<!--")
+    is_plain = stands(data, at, "<![CDATA[")
     end = "-->" if is_comment else ("]]>" if is_plain else ("?>" if data[at + 1] == 0x3F else ">"))
     to = at + 2
-    while to < len(data) and not _stands(data, to, end):
-        to = _next(data, to + 1, ord(end[0]))
+    while to < len(data) and not stands(data, to, end):
+        to = next_byte(data, to + 1, ord(end[0]))
     if is_plain and to < len(data):
         letters.append(_text(data, at + 9, to))
     return min(to + len(end), len(data))
 
 
-def _stands(data: Array[u8, 1], at: int, text: str) -> bool:
+def stands(data: Array[u8, 1], at: int, text: str) -> bool:
     """Whether `text` stands at `at`."""
     wanted = text.encode()
     if at + len(wanted) > len(data):
@@ -198,8 +198,8 @@ def _tag(data: Array[u8, 1], start: int, end: int) -> _Tag:
             at += 1
         if at >= end or to == start:
             break
-        to = _next(data, at + 1, int(data[at]))
-        tag.attributes.append((name, _plain(data, at + 1, min(to, end))))
+        to = next_byte(data, at + 1, int(data[at]))
+        tag.attributes.append((name, plain_text(data, at + 1, min(to, end))))
         at = to + 1
     return tag
 
@@ -217,7 +217,7 @@ def _text(data: Array[u8, 1], start: int, end: int) -> str:
     return letters_of(data[start:end].copy())
 
 
-def _plain(data: Array[u8, 1], start: int, end: int) -> str:
+def plain_text(data: Array[u8, 1], start: int, end: int) -> str:
     """The same with the names and numbers of letters as those letters."""
     text = _text(data, start, end)
     if "&" not in text:

@@ -87,7 +87,6 @@ clipping-mask4: RGBA 1 True True
       Rectangle 1: 24x24 at 4,4 EXCLUSION 1.00
   Layer 0: 32x32 at -16,0 NORMAL 1.00
   left out: the metadata, such as Exif
-  left out: the guides
   left out: the colour profile: colours are read as sRGB
   left out: the shape, which is kept as pixels, of layer "Rectangle 1"
   left out: the shape, which is kept as pixels, of layer "Rectangle 2"
@@ -141,7 +140,6 @@ adjustment_clipping: RGBA 0 True True
     Gradient Fill 2: 96x96 at 52,52 NORMAL 1.00 masked
   Gradient Fill 1: 200x200 at 0,0 NORMAL 1.00 masked
   left out: the metadata, such as Exif
-  left out: the guides
   left out: the fill, which is kept as pixels, of layer "Gradient Fill 1"
   left out: the fill, which is kept as pixels, of layer "Gradient Fill 2"
 passthrough_clipping_mask_adjustment: RGBA 0 True True
@@ -157,7 +155,6 @@ passthrough_clipping_mask_adjustment: RGBA 0 True True
   path Work Path 1
   left out: the adjustment layer "Exposure 1", which does nothing under clipped layers, and is hidden
   left out: the metadata, such as Exif
-  left out: the guides
   left out: the colour profile: colours are read as sRGB
   left out: the fill, which is kept as pixels, of layer "Color Fill 1"
 selectivecolor_rgb: RGBA 0 True True
@@ -402,11 +399,9 @@ artboard-duplicate: RGBA 1 True False
   left out: the shape, which is kept as pixels, of layer "shape"
   left out: the shape, which is kept as pixels, of layer "rect"
   left out: the smart object, which is kept as pixels, of layer "smart"
-  left out: the text, which is kept as pixels, of layer "text"
   left out: the shape, which is kept as pixels, of layer "shape copy"
   left out: the shape, which is kept as pixels, of layer "rect copy"
   left out: the smart object, which is kept as pixels, of layer "smart copy"
-  left out: the text, which is kept as pixels, of layer "text copy"
 shape-stroke-raster-mask-density: RGBA 0 True True
   Shape Rectangle: 25x24 at 2,2 NORMAL 1.00 with its alpha masked
     STROKE NORMAL 1.00 size 3.0
@@ -437,7 +432,7 @@ intersect-group: True 0 True
   left out: the shape, which is kept as pixels, of layer "Ellipse 1"
 layers.psd: RGBA True
   Clipped: 30x20 at 10,25 LCH_COLOR 0.50
-  Mask turned off: 30x20 at 45,50 LCH_HUE 1.00
+  Mask turned off: 30x20 at 45,50 LCH_HUE 1.00 masked
   Hidden: 30x20 at 0,0 NORMAL 1.00 hidden
   Empty: group at 0,0 NORMAL 1.00
   Outer: group at 0,0 NORMAL 1.00
@@ -449,7 +444,6 @@ layers.psd: RGBA True
     Left of the edge: 30x20 at -5,3 NORMAL 1.00
   Ground: 70x66 at 0,0 NORMAL 1.00
   left out: the colour profile: colours are read as sRGB
-  left out: the mask, which is turned off, of layer "Mask turned off"
 gray-u8-non-linear.psd: LA True
   Above: 9x7 at 0,0 MULTIPLY 1.00 masked
   Below: 9x7 at 0,0 NORMAL 1.00
@@ -467,7 +461,6 @@ extras.psb: RGBA True
   Below: 9x7 at 0,0 NORMAL 1.00
   channel Saved
   path Line 1
-  left out: the guides
   left out: the colour profile: colours are read as sRGB
   left out: the colour tag of layer "Below"
 0 65: XCF file: it does not start as one

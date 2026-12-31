@@ -1,0 +1,91 @@
+//! Texts in boxes in `images.editing` (roadmap 4.8.206), scaled ones (roadmap 4.8.212) and those
+//! with space between their letters (roadmap 4.8.222), as a built program uses them.
+
+use super::images::printed;
+use std::io;
+
+/// Lines break at spaces, and a word that no line holds inside itself; nothing shows outside of the
+/// box or the picture; a box is a step like any other; and a box without a size is refused.
+#[test]
+fn a_text_fills_its_box() -> io::Result<()> {
+    let found = printed(
+        "images-editing-text-boxes",
+        include_str!("../fixtures/images/editing_text_boxes.byn"),
+        &[],
+    )?;
+    assert_eq!(
+        found,
+        include_str!("../fixtures/images/editing-text-boxes-printed.txt")
+    );
+    Ok(())
+}
+
+/// A text that is scaled and keeps its shape is written anew in its new size, in a box, in a group
+/// and below a filter too. Turned, mirrored or pulled out of shape it is pixels, until `undo`.
+#[test]
+fn an_editor_keeps_texts_that_are_scaled() -> io::Result<()> {
+    let found = printed(
+        "images-editing-scaled-texts",
+        include_str!("../fixtures/images/editing_scaled_texts.byn"),
+        &[],
+    )?;
+    assert_eq!(found, SCALED_TEXTS);
+    Ok(())
+}
+
+/// What `editing_scaled_texts.byn` prints: the text after each step and whether its letters are
+/// those of a new text, or where its pixels lie.
+const SCALED_TEXTS: &str = "\
+twice as large: 80.00, lines 8.00 apart, at (120, 60), box (0, 0), 2 lines, True
+rounded to pixels: 20.05, lines 2.00 apart, at (30, 15), box (0, 0), 2 lines, True
+undone: 80.00, lines 8.00 apart, at (120, 60), box (0, 0), 2 lines, True
+made again: 20.05, lines 2.00 apart, at (30, 15), box (0, 0), 2 lines, True
+another shape: pixels at (29, 12, 154, 38)
+begun: 40.00, lines 4.00 apart, at (60, 30), box (0, 0), 2 lines, True
+mirrored: pixels at (93, 37, 341, 111)
+the layer at half its size: 20.00, lines 2.00 apart, at (30, 15), box (0, 0), 2 lines, True
+turned: pixels at (61, 31, 313, 108)
+moved, a part outside: 40.00, lines 4.00 apart, at (-30, 50), box (0, 0), 2 lines, True
+wider than high: pixels at (88, 51, 400, 156)
+a part of it: pixels at (30, 18, 307, 111)
+left in a box: 15.60, lines 2.60 apart, at (13, 13), box (130, 98), 4 lines, True
+justify in a box: 15.60, lines 2.60 apart, at (13, 13), box (130, 98), 4 lines, True
+below a filter: 60.00, lines 6.00 apart, at (90, 45), box (0, 0), 2 lines, True
+True 1 3
+and its layer: 30.00, lines 3.00 apart, at (45, 23), box (0, 0), 2 lines, True
+what the filter made: pixels at (22, 13, 116, 42)
+in a group: 20.00, lines 2.00 apart, at (30, 15), box (0, 0), 2 lines, True
+letters of another program: pixels at (49, 49, 101, 61)
+";
+
+/// More or less space between the letters of a text moves each by as much as in GIMP, breaks lines
+/// in a box elsewhere, and is scaled with the letters.
+#[test]
+fn a_text_has_space_between_its_letters() -> io::Result<()> {
+    let found = printed(
+        "images-editing-spaced-texts",
+        include_str!("../fixtures/images/editing_spaced_texts.byn"),
+        &[],
+    )?;
+    assert_eq!(found, SPACED_TEXTS);
+    Ok(())
+}
+
+/// What `editing_spaced_texts.byn` prints: for each word and space the columns where its letters
+/// begin and end and the place of each; the lines in a box; and a text after scaling.
+const SPACED_TEXTS: &str = "\
+Hello 10.0 [6, 40, 58, 89, 107, 113, 134, 140, 158, 189] [0.0, 55.1, 102.0, 128.7, 155.4, 192.1]
+Hello -3.0 [6, 40, 45, 76, 81, 87, 95, 101, 106, 137] [0.0, 42.1, 76.0, 89.7, 103.4, 140.1]
+AVAV 10.0 [0, 41, 48, 88, 95, 135, 142, 182] [0.0, 47.2, 94.4, 141.6, 182.7]
+AVAV -3.0 [0, 143] [0.0, 34.2, 68.4, 102.6, 143.7]
+H 10.0 [6, 40] [0.0, 45.1]
+H -3.0 [6, 40] [0.0, 45.1]
+
+['The moon'] 20.0 280.0
+['over the'] 20.0 280.0
+['sea, wide'] 20.0 241.2
+[204.8, 204.8]
+
+20.0 2.0 2.0
+the space between letters is no number
+";

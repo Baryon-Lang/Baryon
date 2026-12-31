@@ -32,9 +32,9 @@ def _pairwise(values: list[f64], start: int, count: int) -> f64:
             total += values[start + i]
         return total
     if count <= 128:
-        r: list[f64] = []
+        r = Fixed[f64, (8,)].zeros()
         for k in range(8):
-            r.append(values[start + k])
+            r[k] = values[start + k]
         i = 8
         while i < count - count % 8:
             for k in range(8):

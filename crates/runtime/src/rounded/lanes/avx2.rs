@@ -4,6 +4,7 @@ use super::arcsine_steps::arcsine_steps;
 use super::logarithm_steps::logarithm_steps;
 use super::point_steps::point_steps;
 use super::steps::fast_steps;
+use super::whole_steps::whole_steps;
 use super::{ARCSINES, ARCTANGENTS, Arguments, LANES, NORMAL, SHIFT, Two, finish, finish_two};
 use crate::rounded::arithmetic::power_of_two;
 use crate::rounded::exponential::ERROR;
@@ -14,6 +15,7 @@ use crate::rounded::logarithm2_tables::LOGARITHMS2;
 use crate::rounded::pair::Pair;
 use crate::rounded::rest::{ERROR_LEAST, ERROR_PER_SQUARE};
 use crate::rounded::sine_tables::SINES;
+use crate::rounded::whole_power;
 use std::arch::x86_64::{
     __m256d, _CMP_EQ_OQ, _CMP_LT_OQ, _mm_cvtsi128_si64, _mm_extract_epi64, _mm_set_pd,
     _mm256_add_epi64, _mm256_add_pd, _mm256_and_pd, _mm256_andnot_pd, _mm256_blendv_pd,
@@ -249,3 +251,5 @@ point_steps!(__m256d, 4, [0, 1], "avx2,fma");
 logarithm_steps!(__m256d, "avx2,fma");
 
 arcsine_steps!(__m256d, 4, "avx2,fma");
+
+whole_steps!(__m256d, "avx2,fma");
