@@ -221,16 +221,17 @@ def read_xcf(
     )
 
 
-def has_samples(file: Xcf, place: int) -> Raises[bool, OSError]:
-    """Whether the channel at `place`, the mask of a layer effect, holds any number but 0. GIMP
-    writes one of zeros where the effect changes the whole layer."""
+def filter_mask(file: Xcf, place: int) -> Raises[Pixels, OSError]:
+    """The channel at `place`, the mask of a layer effect, or no numbers when all are 0, which GIMP
+    writes where the effect changes the whole layer."""
     reader = _File(8, file.compression, _depth(file.precision), DENSEST * len(file.data))
     width, height = word(file.data, place), word(file.data, place + 4)
     _check_size(width, height, "the mask of a filter")
-    for sample in _channel(file.data, place, file.version, width, height, reader).pixels.data:
-        if sample != u8(0):
-            return True
-    return False
+    made = _channel(file.data, place, file.version, width, height, reader).pixels
+    is_empty = True
+    for sample in made.data:
+        is_empty = is_empty and sample == u8(0)
+    return _nothing() if is_empty else made
 
 
 def profile_in_xcf(data: Array[u8, 1]) -> Raises[Array[u8, 1], OSError]:

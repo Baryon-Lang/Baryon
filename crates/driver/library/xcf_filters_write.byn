@@ -7,8 +7,10 @@ kept, as a whole number, a float, a truth, a choice, a colour or a text, was rea
 GIMP 3.2.2 wrote. `xcf_filters` reads the same back.
 """
 
+from images.selections import Selection
+from images_colors import encoded
 from images_gimp_names import CHANNELS, HUES, LEVELS, settings_of
-from images_layer_filters import LayerFilter
+from images_layer_filters import LayerFilter, placed
 from images_layered import Layer
 from images_tones import Curve, curve_through
 from xcf_filters import ARGUMENT, REPLACE
@@ -49,13 +51,13 @@ def can_keep(layer: Layer) -> bool:
     return True
 
 
-def filter_bytes(filter: LayerFilter) -> Raises[list[int], ValueError]:
+def filter_bytes(filter: LayerFilter, is_used: bool) -> Raises[list[int], ValueError]:
     """The bytes of one filter up to the place of its mask: its names, the version of the filter,
-    and its properties."""
+    and its properties. One that is not to be used is turned off, whatever it says."""
     made: list[int] = []
     for name in [filter.name.copy(), "gimp-image", filter.name.copy(), _version_of(filter.name)]:
         _add_text(made, name)
-    _add_property(made, VISIBLE, _number(int(filter.visible)))
+    _add_property(made, VISIBLE, _number(int(filter.visible and is_used)))
     _add_property(made, FLOAT_OPACITY, _float(1.0))
     _add_property(made, MODE, _number(REPLACE))
     at = 0
@@ -82,6 +84,22 @@ def filter_bytes(filter: LayerFilter) -> Raises[list[int], ValueError]:
         at += len(usual)
     _add_property(made, 0, [])
     return made
+
+
+def filter_channel(
+    mask: Selection, at: tuple[int, int], size: tuple[int, int], depth: int
+) -> Raises[Selection, ValueError]:
+    """The channel in which a file keeps the `mask` of a filter, for a layer whose corner is `at`:
+    as large as the picture, `size`, and with a `depth` of 8 bits as sRGB numbers, as `xcf_filters`
+    says."""
+    if depth != 8:
+        return placed(mask, at, size, True)
+    shares = placed(mask, at, size, True).to_array()
+    columns, rows = size
+    for row in prange(rows):
+        for column in range(columns):
+            shares[row, column] = f32(encoded(f64(shares[row, column])))
+    return Selection.from_array(shares)
 
 
 def _version_of(operation: str) -> str:

@@ -565,6 +565,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "images_editing_depth",
     "images_editing_files",
     "images_editing_filters",
+    "images_editing_fitted",
     "images_editing_masks",
     "images_editing_moves",
     "images_editing_order",

@@ -42,6 +42,7 @@ class Going(Enum):
     TEXT = 5  # a change of a text
     ADJUST = 6  # a try of `change_adjustment`
     FILTER = 7  # a try of `change_filters`
+    FIT = 8  # another size of the picture, whose layers kept their filters
 
 
 class Stack(Struct):
