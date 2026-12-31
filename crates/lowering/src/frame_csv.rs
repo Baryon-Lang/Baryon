@@ -11,8 +11,9 @@
 //!
 //! 1. `csv_cells(path, names, sep, missing, skip, limit, comment, ahead)` reads the file and finds
 //!    the cells of the columns `names`, after `skiprows=` lines and for `nrows=` rows at most.
-//!    `ahead` names the columns of numbers without `None` that it reads as it finds them
-//!    (roadmap 3.14.11), which the functions of `<std>/frame_csv_ready.byn` then give.
+//!    `ahead` names the columns of text and of numbers without `None` that it reads as it finds
+//!    them (roadmap 3.14.11), which the functions of `<std>/frame_csv_ready.byn` then put
+//!    together (the `csv_ahead` module).
 //! 2. For any other column of numbers or `bool`s, `csv_floats`, `csv_integers` or `csv_bools` reads
 //!    its cells, or the function of a narrower number type in `<std>/frame_csv_types.byn`.
 //!    With `thousands=` or `decimal=`, `csv_plain_numbers` first writes the cells of a column
@@ -81,8 +82,8 @@ impl<'db> Builder<'db> {
         }
         let written = Rvalue::Aggregate(list(text), written);
         self.assign(Place::from(names), written, node);
-        let ready = self.csv_floats_type();
-        let found = vec![self.bitmap_type(), self.csv_bounds_type(), ready];
+        let mut found = vec![self.bitmap_type(), self.csv_bounds_type()];
+        found.extend(self.csv_part_types());
         let cells = self.temporary(Type::new(self.db, TypeKind::Tuple(found)), node);
         let path = self.borrow(path);
         let sep = self.csv_character(node, "sep", ",");
@@ -100,6 +101,7 @@ impl<'db> Builder<'db> {
                     .map_or('-', |(letter, _)| letter)
             })
             .collect();
+        let some = ahead.contains(|letter| letter != '-');
         let ahead = self.csv_text(&ahead, node);
         let given = [path, wanted, sep, missing, skip, limit, comment, ahead];
         let given = given.into_iter().map(Argument::Borrow).collect();
@@ -107,6 +109,14 @@ impl<'db> Builder<'db> {
             return;
         }
         self.drop_later(cells);
+        let read_ahead = if some {
+            let Some(shared) = self.csv_read_ahead(cells, node) else {
+                return;
+            };
+            Some(shared)
+        } else {
+            None
+        };
         let count = i128::try_from(columns.len()).unwrap_or(i128::MAX);
         let count = Operand::Constant(Constant::integer(int, count));
         let count = Place::from(self.held(int, count, node));
@@ -119,10 +129,10 @@ impl<'db> Builder<'db> {
             let position = self.held(int, position, node);
             let label = Place::from(names).project(Projection::Index(vec![position]));
             let at = (Place::from(position), count.clone());
-            let built_ahead = self.csv_ahead(column, node);
+            let built_ahead = read_ahead.zip(self.csv_ahead(column, node));
             let Some(column) = (match built_ahead {
-                Some((_, reader)) => {
-                    self.csv_ready_column(cells, at, (label, column, reader), node)
+                Some((shared, (_, fill))) => {
+                    self.csv_ready_column(shared, at, (label, column, fill), node)
                 }
                 None => self.csv_column(cells, at, (label, column), node),
             }) else {

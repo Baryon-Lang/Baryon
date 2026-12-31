@@ -1,168 +1,231 @@
-"""The columns of a CSV file whose numbers were read while their cells were found, in Baryon for
-`DataFrame.read_csv` (roadmap 3.14.11, decision 0045). The compiler calls these functions; a
-program cannot import this file.
+"""The columns of a CSV file that was read ahead, in Baryon for `DataFrame.read_csv` (roadmap
+3.14.11 and 3.14.18, decision 0045). The compiler calls these functions; a program cannot import
+this file.
 
-Each takes what `csv_cells` of `<std>/frame_csv.byn` gave and puts the numbers of one column, which
-lie there in parts, in one array of the column's type. Where the numbers were not read ahead, as in
-a file with a cell that is no number, the function of the same type in `<std>/frame_csv.byn` or
-`<std>/frame_csv_types.byn` reads the cells now, and raises the error.
+Each part of the file has its rows of every column in arrays of its own, which
+`<std>/frame_csv_pieces.byn` describes. A column is put together from them on every core, one part
+in each iteration of a loop that the compiler makes itself, as for `<std>/frame_choice.byn`: a part
+writes a run of the column that no other part touches, which the rule for `prange`, one element for
+each iteration, cannot say.
+
+- `csv_first_rows` says which row each part starts with, and `csv_was_ready` whether there are
+  parts: in a file with a cell that is no number of its column, for one, there are none, and the
+  functions of `<std>/frame_csv.byn` read each column, and raise the error.
+- `csv_float_block`, `csv_whole_block` and the functions for the narrower types put a part's numbers
+  in their places.
+- `csv_first_ends` and `csv_first_bytes` say where each part's rows start in the two arrays of a
+  column of text, and `csv_end_block` and `csv_byte_block` fill them.
+- `csv_text_validity` gives the validity bitmap of a column of text that may hold `None`.
 """
 
-from frame_csv import csv_floats, csv_integers
-from frame_csv_parts import csv_column, csv_rows
-from frame_csv_types import csv_f32, csv_i8, csv_i16, csv_i32, csv_u8, csv_u16, csv_u32
+from frame_csv_pieces import CSV_HEAD
 
 
-def _floats_at(
-    bounds: Array[i64, 2], floats: Array[f64, 2], column: int, columns: int
-) -> int:
-    """Where the numbers of the column of floats `column`, of `columns`, start in each part's row
-    of `floats`."""
-    if bounds[0, 0] < 0:
-        return bounds[0, 2 + column]
-    return column * (floats.shape[1] // columns)
+def csv_was_ready(wholes: list[Array[i64, 1]]) -> bool:
+    """Whether the file was read ahead, given what `csv_cells` gave as `wholes`."""
+    return len(wholes) > 0
 
 
-def csv_ready_floats(
-    data: Array[u8, 1], bounds: Array[i64, 2], column: int, columns: int, optional: bool,
-    name: str, floats: Array[f64, 2],
-) -> Raises[Array[f64, 1], OSError | ValueError]:
-    """`csv_floats` for a column read ahead, whose numbers are in `floats`. When `floats` has no
-    columns they were not read ahead, and the cells are read now."""
-    if floats.shape[1] == 0:
-        return csv_floats(data, bounds, column, columns, optional, name)
-    result: Array[f64, 1] = Array.zeros(csv_rows(bounds))
-    start = _floats_at(bounds, floats, column, columns)
-    for part in range(bounds.shape[0]):
-        first = max(bounds[part, 0], 0)
-        for row in range(bounds[part, 1]):
-            result[first + row] = floats[part, start + row]
-    return result
+def csv_first_rows(wholes: list[Array[i64, 1]]) -> Array[i64, 1]:
+    """The first row of each part, and last how many rows there are."""
+    firsts: Array[i64, 1] = Array.zeros(len(wholes) + 1, dtype=i64)
+    for part in range(len(wholes)):
+        firsts[part + 1] = firsts[part] + wholes[part][0]
+    return firsts
 
 
-def csv_ready_singles(
-    data: Array[u8, 1], bounds: Array[i64, 2], column: int, columns: int, optional: bool,
-    name: str, floats: Array[f64, 2],
-) -> Raises[Array[f32, 1], OSError | ValueError]:
-    """`csv_ready_floats` for a column of `f32`: each number as `f64`, rounded to `f32`."""
-    if floats.shape[1] == 0:
-        return csv_f32(data, bounds, column, columns, optional, name)
-    result: Array[f32, 1] = Array.zeros(csv_rows(bounds), dtype=f32)
-    start = _floats_at(bounds, floats, column, columns)
-    for part in range(bounds.shape[0]):
-        first = max(bounds[part, 0], 0)
-        for row in range(bounds[part, 1]):
-            result[first + row] = f32(floats[part, start + row])
-    return result
+def csv_first_ends(wholes: list[Array[i64, 1]]) -> Array[i64, 1]:
+    """`csv_first_rows` for the array that says where each text of a column starts, which has one
+    element more than there are rows."""
+    firsts = csv_first_rows(wholes)
+    firsts[len(wholes)] += 1
+    return firsts
 
 
-def csv_ready_integers(
-    data: Array[u8, 1], bounds: Array[i64, 2], column: int, columns: int, optional: bool,
-    name: str, floats: Array[f64, 2],
-) -> Raises[Array[i64, 1], OSError | ValueError]:
-    """`csv_integers` for a column read ahead, whose numbers are in `bounds`."""
-    if floats.shape[1] == 0:
-        return csv_integers(data, bounds, column, columns, optional, name)
-    result: Array[i64, 1] = Array.zeros(csv_rows(bounds), dtype=i64)
-    start = csv_column(bounds, columns, column).start
-    for part in range(bounds.shape[0]):
-        first = max(bounds[part, 0], 0)
-        for row in range(bounds[part, 1]):
-            result[first + row] = bounds[part, start + row]
-    return result
+def csv_first_bytes(wholes: list[Array[i64, 1]], column: int) -> Array[i64, 1]:
+    """Where the bytes of each part start among those of the column of text `column`, and last how
+    many there are."""
+    firsts: Array[i64, 1] = Array.zeros(len(wholes) + 1, dtype=i64)
+    for part in range(len(wholes)):
+        start, end = _run(wholes[part], column)
+        firsts[part + 1] = firsts[part] + end - start
+    return firsts
 
 
-def csv_ready_i8(
-    data: Array[u8, 1], bounds: Array[i64, 2], column: int, columns: int, optional: bool,
-    name: str, floats: Array[f64, 2],
-) -> Raises[Array[i8, 1], OSError | ValueError]:
-    """`csv_i8` for a column read ahead, whose numbers are in `bounds` and fit the type."""
-    if floats.shape[1] == 0:
-        return csv_i8(data, bounds, column, columns, optional, name)
-    result: Array[i8, 1] = Array.zeros(csv_rows(bounds), dtype=i8)
-    start = csv_column(bounds, columns, column).start
-    for part in range(bounds.shape[0]):
-        first = max(bounds[part, 0], 0)
-        for row in range(bounds[part, 1]):
-            result[first + row] = i8(bounds[part, start + row])
-    return result
+def _run(wholes: Array[i64, 1], column: int) -> tuple[int, int]:
+    """Where the bytes of the column of text `column` start and end in a part's `texts`."""
+    start = wholes[CSV_HEAD + 2 * column + 1]
+    last = wholes[CSV_HEAD + 2 * column] + wholes[0] - 1
+    return start, wholes[last] if wholes[0] > 0 else start
 
 
-def csv_ready_i16(
-    data: Array[u8, 1], bounds: Array[i64, 2], column: int, columns: int, optional: bool,
-    name: str, floats: Array[f64, 2],
-) -> Raises[Array[i16, 1], OSError | ValueError]:
-    """`csv_i16` for a column read ahead, whose numbers are in `bounds` and fit the type."""
-    if floats.shape[1] == 0:
-        return csv_i16(data, bounds, column, columns, optional, name)
-    result: Array[i16, 1] = Array.zeros(csv_rows(bounds), dtype=i16)
-    start = csv_column(bounds, columns, column).start
-    for part in range(bounds.shape[0]):
-        first = max(bounds[part, 0], 0)
-        for row in range(bounds[part, 1]):
-            result[first + row] = i16(bounds[part, start + row])
-    return result
+def csv_float_block(
+    result: InOut[Array[f64, 1]],
+    floats: list[Array[f64, 1]],
+    wholes: list[Array[i64, 1]],
+    column: int,
+    starts: Array[i64, 1],
+    block: int,
+) -> None:
+    """Puts the numbers of part `block` of the column of `f64` `column` in their places in `result`,
+    from `starts[block]` on, where `starts` is what `csv_first_rows` gave. It writes no other
+    element, so that all parts can be written at once."""
+    share = wholes[block][CSV_HEAD + 2 * column]
+    count = wholes[block][0]
+    result[starts[block] : starts[block] + count] = floats[block][share : share + count]
 
 
-def csv_ready_i32(
-    data: Array[u8, 1], bounds: Array[i64, 2], column: int, columns: int, optional: bool,
-    name: str, floats: Array[f64, 2],
-) -> Raises[Array[i32, 1], OSError | ValueError]:
-    """`csv_i32` for a column read ahead, whose numbers are in `bounds` and fit the type."""
-    if floats.shape[1] == 0:
-        return csv_i32(data, bounds, column, columns, optional, name)
-    result: Array[i32, 1] = Array.zeros(csv_rows(bounds), dtype=i32)
-    start = csv_column(bounds, columns, column).start
-    for part in range(bounds.shape[0]):
-        first = max(bounds[part, 0], 0)
-        for row in range(bounds[part, 1]):
-            result[first + row] = i32(bounds[part, start + row])
-    return result
+def csv_single_block(
+    result: InOut[Array[f32, 1]],
+    floats: list[Array[f64, 1]],
+    wholes: list[Array[i64, 1]],
+    column: int,
+    starts: Array[i64, 1],
+    block: int,
+) -> None:
+    """`csv_float_block` for a column of `f32`: each number as `f64`, rounded to `f32`."""
+    share = wholes[block][CSV_HEAD + 2 * column]
+    for row in range(wholes[block][0]):
+        result[starts[block] + row] = f32(floats[block][share + row])
 
 
-def csv_ready_u8(
-    data: Array[u8, 1], bounds: Array[i64, 2], column: int, columns: int, optional: bool,
-    name: str, floats: Array[f64, 2],
-) -> Raises[Array[u8, 1], OSError | ValueError]:
-    """`csv_u8` for a column read ahead, whose numbers are in `bounds` and fit the type."""
-    if floats.shape[1] == 0:
-        return csv_u8(data, bounds, column, columns, optional, name)
-    result: Array[u8, 1] = Array.zeros(csv_rows(bounds), dtype=u8)
-    start = csv_column(bounds, columns, column).start
-    for part in range(bounds.shape[0]):
-        first = max(bounds[part, 0], 0)
-        for row in range(bounds[part, 1]):
-            result[first + row] = u8(bounds[part, start + row])
-    return result
+def csv_whole_block(
+    result: InOut[Array[i64, 1]],
+    wholes: list[Array[i64, 1]],
+    column: int,
+    starts: Array[i64, 1],
+    block: int,
+) -> None:
+    """`csv_float_block` for a column of `i64`."""
+    share = wholes[block][CSV_HEAD + 2 * column]
+    count = wholes[block][0]
+    result[starts[block] : starts[block] + count] = wholes[block][share : share + count]
 
 
-def csv_ready_u16(
-    data: Array[u8, 1], bounds: Array[i64, 2], column: int, columns: int, optional: bool,
-    name: str, floats: Array[f64, 2],
-) -> Raises[Array[u16, 1], OSError | ValueError]:
-    """`csv_u16` for a column read ahead, whose numbers are in `bounds` and fit the type."""
-    if floats.shape[1] == 0:
-        return csv_u16(data, bounds, column, columns, optional, name)
-    result: Array[u16, 1] = Array.zeros(csv_rows(bounds), dtype=u16)
-    start = csv_column(bounds, columns, column).start
-    for part in range(bounds.shape[0]):
-        first = max(bounds[part, 0], 0)
-        for row in range(bounds[part, 1]):
-            result[first + row] = u16(bounds[part, start + row])
-    return result
+def csv_i8_block(
+    result: InOut[Array[i8, 1]],
+    wholes: list[Array[i64, 1]],
+    column: int,
+    starts: Array[i64, 1],
+    block: int,
+) -> None:
+    """`csv_float_block` for a column of `i8`, whose numbers fit the type."""
+    share = wholes[block][CSV_HEAD + 2 * column]
+    for row in range(wholes[block][0]):
+        result[starts[block] + row] = i8(wholes[block][share + row])
 
 
-def csv_ready_u32(
-    data: Array[u8, 1], bounds: Array[i64, 2], column: int, columns: int, optional: bool,
-    name: str, floats: Array[f64, 2],
-) -> Raises[Array[u32, 1], OSError | ValueError]:
-    """`csv_u32` for a column read ahead, whose numbers are in `bounds` and fit the type."""
-    if floats.shape[1] == 0:
-        return csv_u32(data, bounds, column, columns, optional, name)
-    result: Array[u32, 1] = Array.zeros(csv_rows(bounds), dtype=u32)
-    start = csv_column(bounds, columns, column).start
-    for part in range(bounds.shape[0]):
-        first = max(bounds[part, 0], 0)
-        for row in range(bounds[part, 1]):
-            result[first + row] = u32(bounds[part, start + row])
-    return result
+def csv_i16_block(
+    result: InOut[Array[i16, 1]],
+    wholes: list[Array[i64, 1]],
+    column: int,
+    starts: Array[i64, 1],
+    block: int,
+) -> None:
+    """`csv_float_block` for a column of `i16`, whose numbers fit the type."""
+    share = wholes[block][CSV_HEAD + 2 * column]
+    for row in range(wholes[block][0]):
+        result[starts[block] + row] = i16(wholes[block][share + row])
+
+
+def csv_i32_block(
+    result: InOut[Array[i32, 1]],
+    wholes: list[Array[i64, 1]],
+    column: int,
+    starts: Array[i64, 1],
+    block: int,
+) -> None:
+    """`csv_float_block` for a column of `i32`, whose numbers fit the type."""
+    share = wholes[block][CSV_HEAD + 2 * column]
+    for row in range(wholes[block][0]):
+        result[starts[block] + row] = i32(wholes[block][share + row])
+
+
+def csv_u8_block(
+    result: InOut[Array[u8, 1]],
+    wholes: list[Array[i64, 1]],
+    column: int,
+    starts: Array[i64, 1],
+    block: int,
+) -> None:
+    """`csv_float_block` for a column of `u8`, whose numbers fit the type."""
+    share = wholes[block][CSV_HEAD + 2 * column]
+    for row in range(wholes[block][0]):
+        result[starts[block] + row] = u8(wholes[block][share + row])
+
+
+def csv_u16_block(
+    result: InOut[Array[u16, 1]],
+    wholes: list[Array[i64, 1]],
+    column: int,
+    starts: Array[i64, 1],
+    block: int,
+) -> None:
+    """`csv_float_block` for a column of `u16`, whose numbers fit the type."""
+    share = wholes[block][CSV_HEAD + 2 * column]
+    for row in range(wholes[block][0]):
+        result[starts[block] + row] = u16(wholes[block][share + row])
+
+
+def csv_u32_block(
+    result: InOut[Array[u32, 1]],
+    wholes: list[Array[i64, 1]],
+    column: int,
+    starts: Array[i64, 1],
+    block: int,
+) -> None:
+    """`csv_float_block` for a column of `u32`, whose numbers fit the type."""
+    share = wholes[block][CSV_HEAD + 2 * column]
+    for row in range(wholes[block][0]):
+        result[starts[block] + row] = u32(wholes[block][share + row])
+
+
+def csv_end_block(
+    result: InOut[Array[i64, 1]],
+    wholes: list[Array[i64, 1]],
+    column: int,
+    bytes: Array[i64, 1],
+    starts: Array[i64, 1],
+    block: int,
+) -> None:
+    """Puts where the texts of part `block` of the column of text `column` start in their places in
+    `result`, as `csv_float_block` does with numbers, and with the last part where all end.
+    `starts` is what `csv_first_ends` gave and `bytes` what `csv_first_bytes` gave."""
+    share = wholes[block][CSV_HEAD + 2 * column]
+    first, _ = _run(wholes[block], column)
+    more = bytes[block] - first
+    to = starts[block]
+    # A cell starts where the one before it ends.
+    start = first
+    for row in range(wholes[block][0]):
+        result[to + row] = start + more
+        start = wholes[block][share + row]
+    if block == len(wholes) - 1:
+        result[len(result) - 1] = bytes[block + 1]
+
+
+def csv_byte_block(
+    result: InOut[Array[u8, 1]],
+    texts: list[Array[u8, 1]],
+    wholes: list[Array[i64, 1]],
+    column: int,
+    starts: Array[i64, 1],
+    block: int,
+) -> None:
+    """Puts the bytes of part `block` of the column of text `column` in their places in `result`, as
+    `csv_float_block` does with numbers. `starts` is what `csv_first_bytes` gave."""
+    first, last = _run(wholes[block], column)
+    result[starts[block] : starts[block + 1]] = texts[block][first:last]
+
+
+def csv_text_validity(offsets: Array[i64, 1]) -> Array[u8, 1]:
+    """The validity bitmap of the column of text whose texts start at `offsets`, as `csv_validity`
+    of `<std>/frame_csv.byn` gives it: an empty cell is `None`."""
+    rows = len(offsets) - 1
+    bits: Array[u8, 1] = Array.zeros((rows + 7) // 8, dtype=u8)
+    for byte in prange(len(bits)):
+        packed = u8(0)
+        for row in range(8 * byte, min(8 * byte + 8, rows)):
+            packed = packed | (u8(offsets[row] != offsets[row + 1]) << u8(row % 8))
+        bits[byte] = packed
+    return bits

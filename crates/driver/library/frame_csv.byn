@@ -27,17 +27,18 @@ names more cells to read as empty ones.
 `comment=` ends a line's cells, and `<std>/frame_csv_marks.byn` reads numbers with `thousands=`
 and `decimal=` (roadmap 1.14.42).
 
-Cost: 8 bytes for each cell of a column of numbers without `None`, and 16 for one of any other
-column, while the columns are built. A file of 4 MiB or more whose wanted columns
-are all of the first kind, and one of 32 MiB or more with one such column, is read in pieces by
-`<std>/frame_csv_stream.byn`, which keeps the bytes of the other columns' cells (roadmap 3.14.13);
-any other file is held in memory too. A whole number of digits alone
+Cost: 8 bytes for each cell of a column of numbers without `None` and of one of text, whose bytes
+are kept too, and 16 for one of any other column, while the columns are built. A file of 4 MiB or
+more whose wanted columns are all of the first two kinds, and one of 32 MiB or more with one such
+column, is read in pieces by `<std>/frame_csv_stream.byn`, which keeps the bytes of the other
+columns' cells (roadmap 3.14.13); any other file is held in memory too. A whole number of digits alone
 and a float written as a plain decimal of up to eighteen digits are read where they lie; any
 other cell of a number is copied once to be read (roadmap 3.14.4.3 and 3.14.4.4). A file of
 128 KiB or more is read on every core (roadmap 3.14.4.5): `<std>/frame_csv_parts.byn` finds the
 cells, and the readers here turn each column's cells into numbers. Columns of numbers without `None`
 are turned into numbers as their cells are found, by `<std>/frame_csv_ahead.byn`, which passes
-over the bytes once (roadmap 3.14.11).
+over the bytes once (roadmap 3.14.11), and `<std>/frame_csv_ready.byn` puts them and the columns of
+text together from the parts on every core (roadmap 3.14.18).
 """
 
 from frame_csv_ahead import csv_kinds
@@ -82,7 +83,12 @@ def csv_cells(
     limit: int,
     comment: str,
     ahead: str,
-) -> Raises[tuple[Array[u8, 1], Array[i64, 2], Array[f64, 2]], OSError | ValueError]:
+) -> Raises[
+    tuple[
+        Array[u8, 1], Array[i64, 2], list[Array[i64, 1]], list[Array[f64, 1]], list[Array[u8, 1]]
+    ],
+    OSError | ValueError,
+]:
     """Reads the CSV file `path`, whose fields `sep` separates, and finds the cells of the
     columns `names`. `sep` is one character of one byte that is not a double quote, which
     the compiler has checked: `","` unless the program wrote `sep=`.
@@ -97,9 +103,12 @@ def csv_cells(
     `csv_record` does, and the bounds of each cell of `names` in each data row, in the form
     `<std>/frame_csv_parts.byn` describes. A cell its row is too short to hold is empty.
 
-    `ahead` has a letter for each of `names`, one of `CSV_LETTERS` of `<std>/frame_csv_ahead.byn`:
-    `-` for a column whose cells are only found, any other for one whose numbers may be read then.
-    The last table holds the floats read so, and has no columns when nothing was read ahead.
+    `ahead` has a letter for each of `names`, `s` or one of `CSV_LETTERS` of
+    `<std>/frame_csv_ahead.byn`: `-` for a column whose cells are only found, any other for one that
+    may be read ahead. The last three are what `<std>/frame_csv_pieces.byn` describes, an array for
+    each part of the file, from which the functions of `<std>/frame_csv_ready.byn` build such a
+    column. They are empty when nothing was read ahead, and the bounds are then those of every
+    column. Otherwise the columns read ahead have none.
 
     A large file with such a column is read in pieces by `csv_stream`. The bytes are then those of
     the cells of the other columns alone.
@@ -160,10 +169,10 @@ def csv_cells(
     at = csv_skip_blank(data, at, split)
     if limit == 9223372036854775807:
         kinds = csv_kinds(ahead if len(spellings) == 0 else "", positions, width, split)
-        found = csv_parts(data, scan, at, split, width, positions, spellings, kinds)
+        found = csv_parts(data, scan, at, split, width, positions, spellings, kinds, ahead)
         if found is not None:
-            bounds, floats = found
-            return (data, bounds, floats)
+            bounds, wholes, floats, texts = found
+            return data, bounds, wholes, floats, texts
     cells: list[int] = []
     fields: list[int] = []
     some = len(spellings) > 0
@@ -191,7 +200,7 @@ def csv_cells(
                 cells.append(0)
                 cells.append(0)
         at = csv_skip_blank(data, at, split)
-    return (data, csv_one_part(cells, len(names)), Array.zeros((0, 0)))
+    return data, csv_one_part(cells, len(names)), [], [], []
 
 
 def csv_refused(

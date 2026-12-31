@@ -1,0 +1,168 @@
+"""What one part of a CSV file gives, in Baryon for `<std>/frame_csv_parts.byn` and
+`<std>/frame_csv_stream.byn` (roadmap 3.14.18, decision 0045). A program cannot import this file.
+
+A part is read by one core, which makes three arrays for it, so that no two cores write to one array
+and none waits for the size of another's:
+
+- `wholes` starts with a head: how many rows the part has; how many bytes of `texts` belong to
+  columns that are only found; and for each wanted column in turn, where its share starts and where
+  its texts start in `texts`. The shares follow. That of a column of whole numbers read
+  ahead has its numbers, one for each row. That of a column of text has where each cell ends in
+  `texts`, and a cell starts where the one before it ends. That of any other column has two numbers
+  for each row, where its cell starts and where it ends in the file's bytes or in `texts`.
+- `floats` has the shares of the columns of floats read ahead.
+- `texts` has the bytes of the cells of each column of text, one after another, and before them,
+  when the file's bytes are not kept, those of the columns that are only found.
+
+`<std>/frame_csv_ready.byn` puts the shares of all parts together in the columns.
+"""
+
+from frame_csv_ahead import CsvAhead, csv_ahead_with
+
+# Where the head has the bytes of the columns only found, and where it goes on with the columns.
+CSV_FOUND: Final = 1
+CSV_HEAD: Final = 2
+
+# The bytes copied at once for a cell of no more.
+_SHORT: Final = 16
+
+
+def csv_piece(
+    kinds: Array[i64, 1], positions: list[int], room: int
+) -> tuple[Array[i64, 1], Array[f64, 1]]:
+    """`wholes` and `floats` for a part of at most `room` rows whose wanted columns are the fields
+    `positions`, of the `kinds` that `csv_kinds` gave, with where the shares start in the head."""
+    columns = len(positions)
+    starts: list[int] = []
+    reals = 0
+    others = CSV_HEAD + 2 * columns
+    for column in range(columns):
+        kind = kinds[positions[column]] if len(kinds) > 0 else 0
+        starts.append(reals if kind == 1 else others)
+        if kind == 1:
+            reals += room
+        else:
+            others += room if kind > 0 else 2 * room
+    wholes: Array[i64, 1] = Array.zeros(others, dtype=i64)
+    for column in range(columns):
+        wholes[CSV_HEAD + 2 * column] = starts[column]
+    return wholes, Array.zeros(reals)
+
+
+def csv_ahead_for(
+    kinds: Array[i64, 1], positions: list[int], wholes: Array[i64, 1]
+) -> CsvAhead:
+    """What `csv_ahead` needs to fill the arrays that `csv_piece` made."""
+    places: Array[i64, 1] = Array.zeros(len(kinds), dtype=i64)
+    cells: Array[i64, 1] = Array.zeros(len(positions), dtype=i64)
+    for column in range(len(positions)):
+        cells[column] = wholes[CSV_HEAD + 2 * column]
+        if len(kinds) > 0:
+            places[positions[column]] = cells[column]
+    return csv_ahead_with(kinds, places, cells)
+
+
+def csv_packed(
+    data: Array[u8, 1], found: Array[i64, 1], ahead: str, kept: bool
+) -> tuple[Array[i64, 1], Array[u8, 1]]:
+    """`wholes` and `texts` for a part whose bytes are in `data` and whose cells are found, for
+    wanted columns of the letters `ahead`. `found` is what `csv_piece` gave as `wholes` and
+    `csv_filled` filled, where each cell of a column of text has two numbers still, as in a column
+    that is only found. The bytes of the latter are in `texts` when they are to be `kept`.
+
+    `found` has room for more rows than there are and for more numbers than a column of text needs.
+    So `wholes` is a new array of the right length, and the memory of `found` serves the next part.
+
+    Cost: two passes over the bounds of the cells kept, and a copy of the cells and of the whole
+    numbers."""
+    columns = len(ahead)
+    rows = found[0]
+    # The columns only found come first in `texts`.
+    order: list[int] = []
+    if kept:
+        order = [column for column in range(columns) if ahead[column] == "-"]
+    plain = len(order)
+    order.extend([column for column in range(columns) if ahead[column] == "s"])
+    total = 0
+    before = 0
+    for place in range(len(order)):
+        if place == plain:
+            before = total
+        share = found[CSV_HEAD + 2 * order[place]]
+        for row in range(rows):
+            total += found[share + 2 * row + 1] - found[share + 2 * row]
+    length = CSV_HEAD + 2 * columns
+    for column in range(columns):
+        length += 0 if ahead[column] == "f" else (2 * rows if ahead[column] == "-" else rows)
+    wholes: Array[i64, 1] = Array.zeros(length, dtype=i64)
+    wholes[0] = rows
+    wholes[CSV_FOUND] = before if len(order) > plain else total
+    to = CSV_HEAD + 2 * columns
+    for column in range(columns):
+        share = found[CSV_HEAD + 2 * column]
+        wholes[CSV_HEAD + 2 * column] = share if ahead[column] == "f" else to
+        if ahead[column] == "s":
+            to += rows
+        elif ahead[column] != "f":
+            count = 2 * rows if ahead[column] == "-" else rows
+            wholes[to : to + count] = found[share : share + count]
+            to += count
+    texts: Array[u8, 1] = Array.zeros(total + _SHORT, dtype=u8)
+    write = 0
+    for column in order:
+        share = found[CSV_HEAD + 2 * column]
+        to = wholes[CSV_HEAD + 2 * column]
+        wholes[CSV_HEAD + 2 * column + 1] = write
+        both = ahead[column] == "-"
+        for row in range(rows):
+            start = found[share + 2 * row]
+            end = found[share + 2 * row + 1]
+            if both:
+                wholes[to] = write
+                to += 1
+            if end - start <= _SHORT and start + _SHORT <= len(data):
+                # SAFETY: the bytes read end inside `data`, and `texts` has `_SHORT` bytes more than
+                # its cells, so those written after this one, which the next writes over, are in it.
+                with unsafe:
+                    for at in range(_SHORT):
+                        texts.unchecked[write + at] = data.unchecked[start + at]
+            else:
+                texts[write : write + end - start] = data[start:end]
+            write += end - start
+            wholes[to] = write
+            to += 1
+    return wholes, texts
+
+
+def csv_table(
+    wholes: list[Array[i64, 1]], ahead: str, firsts: list[int]
+) -> Array[i64, 2]:
+    """The `bounds` that `<std>/frame_csv_parts.byn` describes, of the columns whose letter in
+    `ahead` is `-`, from the `wholes` of all parts. What a part's bounds count from is byte
+    `firsts[part]` of the whole."""
+    parts = len(wholes)
+    columns = len(ahead)
+    found = [column for column in range(columns) if ahead[column] == "-"]
+    most = 0
+    for part in range(parts):
+        most = max(most, wholes[part][0])
+    # With every column there the shares are even, and no list of them is needed.
+    even = len(found) == columns
+    head = 2 if even else 2 + columns
+    bounds: Array[i64, 2] = Array.zeros((parts, head + 2 * len(found) * most), dtype=i64)
+    for part in prange(parts):
+        for place in range(len(found)):
+            start = wholes[part][CSV_HEAD + 2 * found[place]]
+            to = head + 2 * place * most
+            for at in range(2 * wholes[part][0]):
+                bounds[part, to + at] = wholes[part][start + at] + firsts[part]
+    rows = 0
+    for part in range(parts):
+        bounds[part, 0] = rows
+        bounds[part, 1] = wholes[part][0]
+        rows += wholes[part][0]
+    if not even:
+        bounds[0, 0] = -1
+        for place in range(len(found)):
+            bounds[0, 2 + found[place]] = head + 2 * place * most
+    return bounds

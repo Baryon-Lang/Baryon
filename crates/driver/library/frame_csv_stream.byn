@@ -1,14 +1,22 @@
-"""Large CSV files read in pieces, in Baryon for `<std>/frame_csv.byn` (roadmap 3.14.13,
-decision 0045). A program cannot import this file.
+"""Large CSV files read in pieces, in Baryon for `<std>/frame_csv.byn` (roadmap 3.14.13 and
+3.14.18, decision 0045). A program cannot import this file.
 
 `csv_stream` reads a file larger than the memory its columns need. Every core reads pieces of the
-file for itself, 768 KiB at a time, and keeps the numbers of the columns read ahead, 8 bytes for
-each, and of the other wanted columns the cells' bytes and bounds, where `csv_cells` would hold the
-whole file.
+file for itself, 768 KiB at a time, and keeps the numbers and the texts of the columns read ahead,
+and of the other wanted columns the cells' bytes and bounds, where `csv_cells` would hold the whole
+file. `<std>/frame_csv_pieces.byn` describes the arrays that a part keeps.
 
-It is `csv_parts` of `<std>/frame_csv_parts.byn`, whose note says why the cuts are safe, with the
-bytes of each part read when they are needed: once to count the line ends and quotes, which says
-where the parts' first rows start, and once to read the numbers.
+**The cuts.** The file is cut every 768 KiB, wherever that falls, and a part holds the rows that
+start after its cut and no later than at the next. Each part finds its first row for itself, after
+the first line end from its cut on. That is a guess, wrong for a line end in a quoted field, and
+`csv_stream` checks it. Part 0 starts where the header ends, which is no guess. Where its rows end
+is thus true, and if the next part started there, that start is true as well, and so on through the
+file. Each part counts its quotes too. The parts that do not fit are read once more, now knowing
+from the quotes before them whether their cut is in a quoted field, and checked again. So most files
+are read once, and the frame is the same whatever the number of cores.
+
+**The room.** How many rows a part has is not known before it is read. Samples of the file say how
+many to expect, and a part that has more is read again with room for them.
 
 It gives `None` for a file with an error, and for a few without one, such as a file with a row of a
 megabyte: `csv_cells` then reads the file its own way, and raises the error if there is one.
@@ -16,8 +24,9 @@ megabyte: `csv_cells` then reads the file its own way, and raises the error if t
 
 import os
 
-from frame_csv_ahead import CsvAhead, csv_ahead_with, csv_behind, csv_in_range, csv_kinds
-from frame_csv_parts import CSV_FITS, csv_counted, csv_filled, csv_start
+from frame_csv_ahead import CsvAhead, csv_behind, csv_in_range, csv_kinds
+from frame_csv_parts import CSV_BADLY, CSV_FULL, csv_counted, csv_filled, csv_start
+from frame_csv_pieces import CSV_FOUND, csv_ahead_for, csv_packed, csv_piece, csv_table
 from frame_csv_records import csv_position, csv_record, csv_skip_blank, csv_skip_lines
 
 # The fewest bytes of a file read in pieces, when every wanted column is read ahead and when one is
@@ -31,23 +40,59 @@ _PART: Final = 786432
 # The most bytes the header and what stands before it may take.
 _HEAD: Final = 1048576
 
-# How many bytes after a cut are looked at for the end of its row, first and at most.
+# How many bytes after a part are read for the end of its last row, first and at most.
 _NEAR: Final = 4096
 _FAR: Final = 1048576
 
-# The bytes read after a part, so that a number at its end is read as one in its middle.
-_AFTER: Final = 64
+# How many samples of a file are taken to count its rows, and the bytes of each.
+_SAMPLES: Final = 16
+_SAMPLE: Final = 32768
+
+# The numbers kept for each part while the parts are read: the byte its first row starts at and the
+# byte the row after its last one starts at, -1 when it has none, its quotes, and what is known of
+# its cut: -1 for nothing, 0 when it is in no quoted field and 1 when it is in one.
+_START: Final = 0
+_END: Final = 1
+_QUOTES: Final = 2
+_INSIDE: Final = 3
+
+
+class _File(Struct):
+    """A file read in pieces, and what every part of it needs to know."""
+
+    path: str
+    """Where it is."""
+    size: int
+    """How many bytes it has."""
+    body: int
+    """The byte its first data row starts at."""
+    parts: int
+    """How many parts it has."""
+    split: u8
+    """The byte between two fields."""
+    positions: list[int]
+    """Which field of a row each wanted column is."""
+    kinds: Array[i64, 1]
+    """What `csv_kinds` says of each field of a row."""
+    ahead: str
+    """The letter of each wanted column."""
+    room: int
+    """How many rows a part is likely to have at most."""
+
+    def cut(self, part: int) -> int:
+        """The byte at which part `part` is cut from the one before it."""
+        return self.body + (self.size - self.body) * part // self.parts
 
 
 def csv_stream(
     path: str, names: list[str], split: u8, skip: int, ahead: str
-) -> tuple[Array[u8, 1], Array[i64, 2], Array[f64, 2]] | None:
+) -> tuple[
+    Array[u8, 1], Array[i64, 2], list[Array[i64, 1]], list[Array[f64, 1]], list[Array[u8, 1]]
+] | None:
     """What `csv_cells` gives for the columns `names` of the CSV file `path`, with the bytes of the
-    cells that are not read ahead alone, one after another, and uneven shares, which
-    `<std>/frame_csv_parts.byn` describes. The table of floats has one column at least. The
-    arguments are those of `csv_cells`.
+    cells that are only found alone, one after another. The arguments are those of `csv_cells`.
 
-    `None` when the file is small, when no wanted column is read ahead, and when `csv_cells` must
+    `None` when the file is small, when every wanted column is only found, and when `csv_cells` must
     read the file, for whatever reason."""
     try:
         size = os.path.getsize(path)
@@ -60,7 +105,13 @@ def csv_stream(
 
 def _numbers(
     path: str, size: int, names: list[str], split: u8, skip: int, ahead: str
-) -> Raises[tuple[Array[u8, 1], Array[i64, 2], Array[f64, 2]] | None, OSError]:
+) -> Raises[
+    tuple[
+        Array[u8, 1], Array[i64, 2], list[Array[i64, 1]], list[Array[f64, 1]], list[Array[u8, 1]]
+    ]
+    | None,
+    OSError,
+]:
     """`csv_stream` of a file of `size` bytes, large enough."""
     head = Array.fromfile(path, u8, count=min(size, _HEAD))
     # A byte-order mark is the three bytes EF BB BF.
@@ -79,130 +130,73 @@ def _numbers(
     kinds = csv_kinds(ahead, positions, width, split)
     if len(kinds) == 0:
         return None
-    cuts = _starts(path, size, body, split)
-    if cuts is None:
-        return None
-    starts, room, ascii = cuts
-    # Each column's share: floats in the other table, whole numbers and bounds after the head of a
-    # part's row.
-    columns = len(names)
-    shares: Array[i64, 1] = Array.zeros(columns, dtype=i64)
-    places: Array[i64, 1] = Array.zeros(width, dtype=i64)
-    reals = 0
-    others = 2 + columns
-    for column in range(columns):
-        kind = kinds[positions[column]]
-        shares[column] = reals if kind == 1 else others
-        places[positions[column]] = shares[column]
-        if kind == 1:
-            reals += room
-        else:
-            others += room if kind > 0 else 2 * room
-    ahead_of = csv_ahead_with(kinds, places, shares)
-    parts = len(starts) - 1
-    bounds: Array[i64, 2] = Array.zeros((parts, others), dtype=i64)
-    floats: Array[f64, 2] = Array.zeros((parts, max(reals, 1)))
+    room = _room(path, size, body)
+    parts = (size - body - 1) // _PART + 1
+    file = _File(
+        path.copy(), size, body, parts, split, positions.copy(), kinds.copy(), ahead.copy(), room
+    )
+    wholes: list[Array[i64, 1]] = [Array.zeros(0, dtype=i64) for _ in range(parts)]
+    floats: list[Array[f64, 1]] = [Array.zeros(0) for _ in range(parts)]
     texts: list[Array[u8, 1]] = [Array.zeros(0, dtype=u8) for _ in range(parts)]
-    failed = 0
-    for part in prange(parts):
-        span = (starts[part], starts[part + 1], room)
-        found = _filled(
-            path, size, span, ascii, split, positions, ahead_of, bounds[part], floats[part]
-        )
-        if found is None:
-            failed += 1
-        else:
-            texts[part] = found
-    if failed > 0:
+    if not _read(file, wholes, floats, texts):
         return None
+    firsts: list[int] = []
     total = 0
-    firsts: Array[i64, 1] = Array.zeros(parts, dtype=i64)
     for part in range(parts):
-        firsts[part] = total
-        total += len(texts[part])
+        firsts.append(total)
+        total += wholes[part][CSV_FOUND]
+    bounds = csv_table(wholes, ahead, firsts)
     data: Array[u8, 1] = Array.zeros(total, dtype=u8)
     for part in range(parts):
-        data[firsts[part] : firsts[part] + len(texts[part])] = texts[part]
-        texts[part] = Array.zeros(0, dtype=u8)
-    for part in prange(1, parts):
-        for column in range(columns):
-            if kinds[positions[column]] == 0:
-                share = shares[column]
-                for place in range(share, share + 2 * bounds[part, 1]):
-                    bounds[part, place] += firsts[part]
-    rows = 0
-    for part in range(parts):
-        bounds[part, 0] = rows
-        rows += bounds[part, 1]
-    bounds[0, 0] = -1
-    for column in range(columns):
-        bounds[0, 2 + column] = shares[column]
-    return data, bounds, floats
+        length = wholes[part][CSV_FOUND]
+        data[firsts[part] : firsts[part] + length] = texts[part][:length]
+    return data, bounds, wholes, floats, texts
 
 
-def _starts(path: str, size: int, body: int, split: u8) -> tuple[
-    Array[i64, 1], int, bool
-] | None:
-    """Where the first row of each part starts and last where the file ends, the most rows a part
-    may hold and whether its rows are all ASCII. The rows start at byte `body`. `None` when a row
-    is too long and when the parts are too uneven."""
-    parts = (size - body - 1) // _PART + 1
-    # For each part, its `"\\n"`s, its `"\\r"`s and its double quotes.
-    counts: Array[i64, 2] = Array.zeros((parts, 3), dtype=i64)
-    failed = 0
-    wide = 0
-    for part in prange(parts):
-        first = body + (size - body) * part // parts
-        stop = body + (size - body) * (part + 1) // parts
-        try:
-            data = Array.fromfile(path, u8, count=stop - first, offset=first)
-            feeds, returns, marks, plain = csv_counted(data, 0, len(data))
-            counts[part, 0] = feeds
-            counts[part, 1] = returns
-            counts[part, 2] = marks
-            wide += int(not plain)
-            failed += int(len(data) < stop - first)
-        except OSError:
-            failed += 1
-    if failed > 0:
-        return None
-    quotes = counts[:, 2].cumsum()
-    starts: Array[i64, 1] = Array.fill(parts + 1, size)
-    starts[0] = body
-    for part in prange(1, parts):
-        cut = body + (size - body) * part // parts
-        start = _start_after(path, size, cut, quotes[part - 1] % 2 == 1, split)
-        starts[part] = start
-        failed += int(start < 0)
-    if failed > 0:
-        return None
-    for part in range(1, parts):
-        starts[part] = max(starts[part], starts[part - 1])
-    # A line ends with one of the two bytes, or with both.
+def _room(path: str, size: int, body: int) -> Raises[int, OSError]:
+    """The most rows a part of the file is likely to have, whose rows start at byte `body`: as many
+    as in the sample with the most line ends, and a few more."""
     most = 0
-    total = 0
-    for part in range(parts):
-        ends = max(counts[part, 0], counts[part, 1])
-        most = max(most, ends)
-        total += ends
-    if (most + 1) * parts > 4 * (total + parts):
-        return None
-    return starts, most + 1, wide == 0
+    for sample in range(_SAMPLES):
+        first = body + max(size - body - _SAMPLE, 0) * sample // (_SAMPLES - 1)
+        data = Array.fromfile(path, u8, count=min(_SAMPLE, size - first), offset=first)
+        most = max(most, _line_ends(data))
+    room = most * (_PART // _SAMPLE)
+    return room + room // 32 + 16
 
 
-def _start_after(path: str, size: int, cut: int, inside: bool, split: u8) -> int:
-    """Where the first row after byte `cut` starts, as `csv_start` finds it, or -1 when it is not
-    near."""
-    for length in [_NEAR, _FAR]:
-        try:
-            near = Array.fromfile(path, u8, count=min(length, size - cut), offset=cut)
-        except OSError:
-            return -1
-        start = csv_start(near, 0, inside, split)
-        # Blank lines may go on where the bytes read end.
-        if start < len(near) or cut + len(near) == size:
-            return cut + start
-    return -1
+def _line_ends(data: Array[u8, 1]) -> int:
+    """The most lines that may end in `data`, each with a `"\\n"`, a `"\\r"` or both."""
+    feeds, returns, _, _ = csv_counted(data, 0, len(data))
+    return max(feeds, returns)
+
+
+def _read(
+    file: _File,
+    wholes: InOut[list[Array[i64, 1]]],
+    floats: InOut[list[Array[f64, 1]]],
+    texts: InOut[list[Array[u8, 1]]],
+) -> bool:
+    """Reads every part of `file` and puts the three arrays it gives in the lists. Gives whether the
+    parts fit together and all rows are as `csv_stream` needs them."""
+    parts = file.parts
+    places: Array[i64, 2] = Array.fill((parts, 4), -1)
+    wrong: Array[bool, 1] = Array.fill(parts, True)
+    for _ in range(2):
+        for part in prange(parts):
+            if wrong[part]:
+                wholes[part], floats[part], texts[part] = _filled(file, part, places[part])
+        quotes = 0
+        fit = True
+        for part in range(parts):
+            begins = places[part - 1, _END] if part > 0 else file.body
+            wrong[part] = places[part, _START] != begins or places[part, _END] < 0
+            fit = fit and not wrong[part]
+            places[part, _INSIDE] = quotes % 2
+            quotes += places[part, _QUOTES]
+        if fit:
+            return True
+    return False
 
 
 def _is_text(data: Array[u8, 1], count: int) -> bool:
@@ -215,104 +209,149 @@ def _is_text(data: Array[u8, 1], count: int) -> bool:
 
 
 def _filled(
-    path: str,
-    size: int,
+    file: _File, part: int, place: InOut[Array[i64, 1]]
+) -> tuple[Array[i64, 1], Array[f64, 1], Array[u8, 1]]:
+    """Reads the rows of part `part` of `file` and gives its three arrays, which are empty when the
+    rows are not as `csv_stream` needs them. `place` is its row of the `places` of `_read`."""
+    nothing: Array[u8, 1] = Array.zeros(0, dtype=u8)
+    first = file.cut(part)
+    stop = file.cut(part + 1)
+    place[_START] = -1
+    place[_END] = -1
+    after = _NEAR
+    room = file.room
+    while True:
+        last = min(stop + after, file.size)
+        try:
+            data = Array.fromfile(file.path, u8, count=last - first, offset=first)
+        except OSError:
+            break
+        plain, quotes = _looked_over(data, 0, stop - first)
+        rest, _ = _looked_over(data, stop - first, len(data))
+        place[_QUOTES] = quotes
+        start = 0
+        if part > 0:
+            guess = place[_INSIDE] < 0
+            start = _after_line(data, file.split) if guess else csv_start(
+                data, 0, place[_INSIDE] == 1, file.split
+            )
+        # Where the bytes read end but the file goes on, what follows may belong to the last row.
+        limit = len(data) if last == file.size else len(data) - 1
+        full = False
+        if start <= limit and ((plain and rest) or _is_utf8(data, start, last == file.size)):
+            place[_START] = first + start
+            wholes, floats = csv_piece(file.kinds, file.positions, room)
+            span = (start, min(stop + 1, file.size) - first, room)
+            end = _rows(data, span, file, wholes, floats)
+            if end >= 0 and end <= limit:
+                place[_END] = first + end
+                if "s" not in file.ahead and "-" not in file.ahead:
+                    return wholes, floats, nothing
+                packed, texts = csv_packed(data, wholes, file.ahead, True)
+                return packed, floats, texts
+            full = end == CSV_FULL and room < len(data)
+        if full:
+            room = _line_ends(data) + 1
+        elif after == _FAR or last == file.size:
+            break
+        else:
+            after = _FAR
+    return Array.zeros(0, dtype=i64), Array.zeros(0), nothing
+
+
+def _looked_over(data: Array[u8, 1], first: int, stop: int) -> tuple[bool, int]:
+    """Whether the bytes of `data` from `first` to `stop` are all ASCII, and how many of them are
+    double quotes."""
+    bits = u8(0)
+    marks = 0
+    start = first
+    while start < stop:
+        # A `u8` counts a run of 255 without passing its largest value.
+        end = min(start + 255, stop)
+        few = u8(0)
+        for at in range(start, end):
+            byte = data[at]
+            bits = bits | byte
+            few += u8(byte == u8(34))
+        marks += int(few)
+        start = end
+    return bits <= u8(127), marks
+
+
+def _after_line(data: Array[u8, 1], split: u8) -> int:
+    """Where the first row after the first line end of `data` starts, whether that line end is in a
+    quoted field or not."""
+    at = 0
+    while at < len(data) and data[at] != u8(10) and data[at] != u8(13):
+        at += 1
+    return csv_start(data, at, False, split)
+
+
+def _is_utf8(data: Array[u8, 1], start: int, whole: bool) -> bool:
+    """Whether the bytes of `data` from `start` to its last line end, or to its end when it is
+    `whole`, are UTF-8."""
+    end = len(data)
+    while not whole and end > start and data[end - 1] != u8(10) and data[end - 1] != u8(13):
+        end -= 1
+    return _is_text(data[start:], end - start)
+
+
+def _rows(
+    data: InOut[Array[u8, 1]],
     span: tuple[int, int, int],
-    ascii: bool,
-    split: u8,
-    positions: list[int],
-    ahead: CsvAhead,
-    bounds: InOut[Array[i64, 1]],
+    file: _File,
+    wholes: InOut[Array[i64, 1]],
     floats: InOut[Array[f64, 1]],
-) -> Array[u8, 1] | None:
-    """Reads the part that `span` gives, the bytes it starts and ends at and the most rows it may
-    have, and puts its numbers in `bounds` and `floats`, its own rows of the two tables. Its bytes
-    are looked through for what is not UTF-8 unless the file is `ascii`. Gives the bytes of the
-    cells that are not read ahead, whose bounds count from the first of these, and `None` when the
-    rows are not as `csv_stream` needs them."""
-    first, stop, room = span
-    if first == stop:
-        return Array.zeros(0, dtype=u8)
-    try:
-        data = Array.fromfile(path, u8, count=min(stop + _AFTER, size) - first, offset=first)
-    except OSError:
-        return None
-    if len(data) < stop - first or not (ascii or _is_text(data, stop - first)):
-        return None
+) -> int:
+    """`csv_filled` for the rows of a part, whose `span` it takes and whose result it gives, where a
+    cell that is wanted may have a doubled quote too."""
     nothing: list[Array[u8, 1]] = []
-    own = (0, stop - first, room)
-    width = len(ahead.kinds)
-    if csv_filled(data, own, split, width, positions, nothing, ahead, bounds, floats) != CSV_FITS:
-        # A doubled quote in a cell that is wanted, or an error.
-        if not _in_order(data, own, split, positions, ahead, bounds, floats):
-            return None
-    return _kept(data, positions, ahead, bounds)
-
-
-def _kept(
-    data: Array[u8, 1], positions: list[int], ahead: CsvAhead, bounds: InOut[Array[i64, 1]]
-) -> Array[u8, 1]:
-    """The bytes of the cells of a part's `data` that are not read ahead, one after another, and
-    `bounds` changed to say where they are there."""
-    total = 0
-    for column in range(len(positions)):
-        if ahead.kinds[positions[column]] == 0:
-            for row in range(bounds[1]):
-                place = ahead.cells[column] + 2 * row
-                total += bounds[place + 1] - bounds[place]
-    out: Array[u8, 1] = Array.zeros(total, dtype=u8)
-    write = 0
-    for column in range(len(positions)):
-        if ahead.kinds[positions[column]] == 0:
-            for row in range(bounds[1]):
-                place = ahead.cells[column] + 2 * row
-                start = bounds[place]
-                bounds[place] = write
-                for at in range(start, bounds[place + 1]):
-                    out[write] = data[at]
-                    write += 1
-                bounds[place + 1] = write
-    return out
+    width = len(file.kinds)
+    ahead = csv_ahead_for(file.kinds, file.positions, wholes)
+    end = csv_filled(data, span, file.split, width, file.positions, nothing, ahead, wholes, floats)
+    if end >= 0 or end == CSV_FULL:
+        return end
+    return _in_order(data, span, file, ahead, wholes, floats)
 
 
 def _in_order(
     data: InOut[Array[u8, 1]],
     span: tuple[int, int, int],
-    split: u8,
-    positions: list[int],
+    file: _File,
     ahead: CsvAhead,
-    bounds: InOut[Array[i64, 1]],
+    wholes: InOut[Array[i64, 1]],
     floats: InOut[Array[f64, 1]],
-) -> bool:
-    """`csv_filled` by `csv_record`, which rewrites a quoted cell in place and so reads every one.
-    Gives whether the rows end where the next part starts and every number is one of its column."""
+) -> int:
+    """`csv_filled` by `csv_record`, which rewrites a quoted cell in place and so reads any."""
     at, stop, room = span
     row = 0
     fields: list[int] = []
     while at < stop:
         while len(fields) > 0:
             fields.pop()
-        at = csv_record(data, at, fields, split)
-        if at < 0 or row >= room or len(fields) > 2 * len(ahead.kinds):
-            return False
-        for column in range(len(positions)):
-            field = positions[column]
+        if row >= room:
+            return CSV_FULL
+        at = csv_record(data, at, fields, file.split)
+        if at < 0 or len(fields) > 2 * len(ahead.kinds):
+            return CSV_BADLY
+        for column in range(len(file.positions)):
+            field = file.positions[column]
             there = 2 * field < len(fields)
             start = fields[2 * field] if there else 0
             end = fields[2 * field + 1] if there else 0
             kind = ahead.kinds[field]
             if kind == 0:
-                bounds[ahead.cells[column] + 2 * row] = start
-                bounds[ahead.cells[column] + 2 * row + 1] = end
+                wholes[ahead.cells[column] + 2 * row] = start
+                wholes[ahead.cells[column] + 2 * row + 1] = end
                 continue
             read, whole, real = csv_behind(data, start, end, kind == 1, ahead)
             if not read:
-                return False
+                return CSV_BADLY
             if kind == 1:
                 floats[ahead.places[field] + row] = real
             else:
-                bounds[ahead.places[field] + row] = whole
+                wholes[ahead.places[field] + row] = whole
         row += 1
-        at = csv_skip_blank(data, at, split)
-    bounds[1] = row
-    return at == stop and csv_in_range(ahead, bounds, row)
+        at = csv_skip_blank(data, at, file.split)
+    wholes[0] = row
+    return at if csv_in_range(ahead, wholes, row) else CSV_BADLY

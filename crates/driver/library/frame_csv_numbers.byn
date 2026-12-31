@@ -59,34 +59,48 @@ def _decimal(data: Array[u8, 1], start: int, end: int, tens: Array[f64, 1]) -> f
     places = max(end - point - 1, 0)
     if end - at == 1 and point == at:
         return nan
-    value = csv_nearest(digits, tens[places])
+    value = csv_nearest(digits, end - at, tens[places], 1.0 / tens[places])
     return -value if at > start else value
 
 
-def csv_nearest(digits: int, ten: f64) -> f64:
-    """`digits`, below 10 to the 18, divided by the power of ten `ten` and rounded once, to the
-    nearest float; NaN when that cannot be told here. `ten` is at most 10 to the 22, and digits of
-    at most 2 to the 53 are held exactly by an `f64` too, so one division rounds once."""
-    if digits > 9007199254740992:
-        return _quotient(digits, ten)
+def csv_nearest(digits: int, count: int, ten: f64, tenth: f64) -> f64:
+    """`digits`, a number of at most `count` digits and below 10 to the 18, divided by the power of
+    ten `ten` and rounded once, to the nearest float; NaN when that cannot be told here. `ten` is at
+    most 10 to the 22 and `tenth` is `1.0 / ten`.
+
+    An `f64` holds `digits` of at most 2 to the 53 and `ten` exactly, so one division rounds once.
+    The digits are not compared with 2 to the 53: a column of floats written in full has numbers of
+    16 digits on both sides of it, and a processor that guesses wrong loses more than a division
+    takes."""
+    if count > 15:
+        value = _quotient(digits, ten, tenth)
+        if value == value or digits > 9007199254740992:
+            return value
     return float(digits) / ten
 
 
-def _quotient(digits: int, ten: f64) -> f64:
-    """`digits`, above 2 to the 53 and below 10 to the 18, divided by the power of ten `ten` and
-    rounded once, to the nearest float; NaN when that cannot be told here.
+def _quotient(digits: int, ten: f64, tenth: f64) -> f64:
+    """`digits`, below 10 to the 18, divided by the power of ten `ten` and rounded once, to the
+    nearest float; NaN when that cannot be told here. `tenth` is `1.0 / ten`. It divides nothing,
+    since one division takes as long as all of this.
 
-    `float(digits)` rounds, and so does dividing it, so the quotient `near` may be one float
-    off. What is left over is small and is known almost exactly: `fma` gives the division's
-    remainder with no error, and the digits lost in `float(digits)` are a difference of whole
-    numbers. Their sum over `ten`, `rest`, has three roundings, a relative error below 2 to
-    the -51. The true quotient is therefore between `near` plus `rest` made smaller and larger
-    by 4 parts in 2 to the 52, and when both of those round to one float, it rounds to it too.
-    They differ only for a quotient at the midpoint of two floats or within a few parts in 10
-    to the 15 of it, so nearly never."""
+    `float(digits)` rounds, `tenth` is rounded and so is their product `near`, which is so at most
+    three floats off. What is left over is small and is known almost exactly:
+
+    - `fma` gives what `near` leaves of `float(digits)` with no error. It is a multiple of the last
+      place of `near`, times 2 to the power that `ten` has of it, and `near` is at most 1.5 last
+      places from the quotient of the two floats. So it is at most 1.5 times 5 to the 22 of these
+      multiples, fewer than the 2 to the 53 an `f64` counts.
+    - The digits lost in `float(digits)` are a difference of whole numbers.
+
+    Their sum times `tenth`, `rest`, has three roundings, a relative error below 2 to the -51. The
+    true quotient is therefore between `near` plus `rest` made smaller and larger by 4 parts in 2 to
+    the 52, and when both of those round to one float, it rounds to it too. They differ only for a
+    quotient at the midpoint of two floats or within a few parts in 10 to the 15 of it, so nearly
+    never."""
     value = float(digits)
-    near = value / ten
-    rest = (fma(-near, ten, value) + float(digits - int(value))) / ten
+    near = value * tenth
+    rest = (fma(-near, ten, value) + float(digits - int(value))) * tenth
     low = near + rest * 0.9999999999999991
     high = near + rest * 1.0000000000000009
     return low if low == high else nan
