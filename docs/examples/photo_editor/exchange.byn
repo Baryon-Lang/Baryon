@@ -10,6 +10,8 @@ import gui
 from io import BytesIO
 from images import Image
 from images.editing import Cutout, Editor
+from images.layers import Layer, merge_layers
+from images.selections import Selection
 
 MOST_PIXELS: Final = 64_000_000  # in a picture from another program
 
@@ -41,15 +43,19 @@ class Exchange(Struct):
         return "Copied."
 
     def paste(self, ui: InOut[gui.Ui], editor: InOut[Editor]) -> Raises[str, ValueError]:
-        """Puts what was copied last on a layer of its own, and gives what to say about it."""
+        """Puts what was copied last on a layer of its own, or into the mask while that is painted,
+        and gives what to say about it."""
         name = f"Pasted {len(editor.layers)}"
         try:
             data = ui.view.pasted_png()
             if data is not None and not self._is_own(data):
                 picture = Image.open(BytesIO(data), max_pixels=MOST_PIXELS)
                 (width, height), (columns, rows) = picture.size, editor.size
-                picture = editor.from_screen(picture)
-                editor.add_layer(name, picture, ((columns - width) // 2, (rows - height) // 2))
+                place = ((columns - width) // 2, (rows - height) // 2)
+                if editor.is_on_mask:
+                    into_mask(editor, picture, place)
+                else:
+                    editor.add_layer(name, editor.from_screen(picture), place)
                 return "Its edges are cut off." if width > columns or height > rows else ""
         except gui.WindowError as error:
             return "The other program does not answer."
@@ -57,7 +63,10 @@ class Exchange(Struct):
             return "That picture does not open."
         match self.own:
             case Cutout() as cutout:
-                editor.paste(cutout, name)
+                if editor.is_on_mask:
+                    into_mask(editor, cutout.image, cutout.place_in(editor.size))
+                else:
+                    editor.paste(cutout, name)
                 return ""
             case None:
                 return "No picture is copied yet."
@@ -72,3 +81,18 @@ class Exchange(Struct):
     def _is_own(self, data: Array[u8, 1]) -> bool:
         """Whether the clipboard's `data` is what this program put there."""
         return len(data) == len(self.sent) and (data == self.sent).all()
+
+
+def into_mask(
+    editor: InOut[Editor], picture: Image, place: tuple[int, int]
+) -> Raises[None, ValueError]:
+    """Lays `picture` into the mask of the chosen layer with its corner at `place`, as one step: its
+    white shows the layer and its black hides it. Where it is clear the mask stays, to the last of
+    its steps between."""
+    match editor.mask():
+        case Selection() as mask:
+            layers = [Layer(mask.to_image().convert("RGB;F")), Layer(picture.copy(), at=place)]
+            editor.replace(merge_layers(layers, editor.size))
+            editor.name_step("Paste")
+        case None:
+            pass

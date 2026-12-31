@@ -12,7 +12,7 @@ from images.selections import Selection
 from images_editing_masks import MaskPart, part_of, put_shares
 from images_editing_paths import nodes_in
 from images_editing_steps import Change, Patch, Step, put_patch
-from images_layer_filters import Filtered
+from images_layer_filters import Filtered, samples_in
 from images_texts import around
 
 # How many pixels wide and high a tile is.
@@ -32,6 +32,7 @@ def finish(step: InOut[Step], layer: Layer) -> Raises[None, ValueError]:
         _join_patches(step, layer.image)
     if _are_joined(sum(area_of(part.box()) for part in step.parts), _around_parts(step)):
         _join_parts(step, layer)
+    _keep_changed_below(step, layer)
     if len(step.patches) < 2 and len(step.parts) < 2:
         keep_changed(step, layer)
 
@@ -50,16 +51,32 @@ def keep_changed(step: InOut[Step], layer: Layer) -> Raises[None, ValueError]:
     step.parts = parts
 
 
+def _keep_changed_below(step: InOut[Step], layer: Layer) -> Raises[None, ValueError]:
+    """Keeps of what the filters of `layer` worked on before `step` only the tiles that are
+    different now, when it has filters now too, on as many pixels in the same place."""
+    if len(step.filtered) != 1 or len(layer.filtered) != 1:
+        return
+    size, mode, at = step.filtered[0].before.size, step.filtered[0].before.mode, step.filtered[0].at
+    now = layer.filtered[0].before.size
+    if size != now or mode != layer.filtered[0].before.mode or at != layer.filtered[0].at:
+        return
+    was = step.filtered.pop()
+    step.ends_filters = 0
+    step.filters = was.filters.copy()
+    step.below = _kept_pixels(Patch(0, 0, was.before), layer.filtered[0].before)
+
+
 def memory_of(step: Step) -> int:
     """How many bytes the pixels, masks and paths that `step` keeps take."""
     total = sum(_memory_in(patch.before) for patch in step.patches)
+    total += sum(_memory_in(patch.before) for patch in step.below)
     total += sum(4 * part.before.size for part in step.parts)
     match step.mask:
         case Selection() as mask:
             total += 4 * mask.size[0] * mask.size[1]
         case None:
             pass
-    total += _memory_before(step.filtered)
+    total += _memory_before(step.filtered) + 4 * samples_in(step.filters)
     for layer in step.held:
         total += _memory_in(layer.image) + _memory_before(layer.filtered)
         match layer.mask:
@@ -73,8 +90,8 @@ def memory_of(step: Step) -> int:
 
 
 def _memory_before(filtered: list[Filtered]) -> int:
-    """How many bytes the pixels take that the filters of a layer work on."""
-    return sum(_memory_in(each.before) for each in filtered)
+    """How many bytes the pixels take that the filters of a layer work on, and their masks."""
+    return sum(_memory_in(each.before) + 4 * samples_in(each.filters) for each in filtered)
 
 
 def _memory_in(image: Image) -> int:

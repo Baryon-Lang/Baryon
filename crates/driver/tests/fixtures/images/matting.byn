@@ -1,7 +1,8 @@
 """`images_matting.byn` (roadmap 4.8.13.4) against `matting.py`, which builds the paper's matrix and
-solves it directly, and against the shares that the picture was made with."""
+solves it directly, and against the shares that the picture was made with. Then two small pictures
+with few marks, for which a search is easily ended too early."""
 
-from images_matting import matted
+from images_matting import cut_out, matted
 
 
 def main() -> Raises[None, OSError | ValueError]:
@@ -11,3 +12,15 @@ def main() -> Raises[None, OSError | ValueError]:
     far = abs(found - known[2, :, :]).max()
     print("from the direct solution:", "equal to 0.001" if far < 0.001 else f"{far}")
     print(f"from the shares it was made with: {abs(found - known[1, :, :]).max():.2f}")
+    for name in ["matting_few_52.npy", "matting_few_67.npy"]:
+        few: Array[f32, 3] = Array.load(name)
+        rows, columns, _ = few.shape
+        inside = Array.zeros((rows, columns), f32)
+        outside = Array.zeros((rows, columns), f32)
+        for row in range(rows):
+            for column in range(columns):
+                inside[row, column] = f32(few[row, column, 3] == f32(1.0))
+                outside[row, column] = f32(few[row, column, 3] == f32(0.0))
+        shares = cut_out(few[:, :, 0:3] / f32(255.0), inside, outside)
+        far = float(abs(shares - few[:, :, 4]).max())
+        print("few marks:", "equal to 0.002" if far < 0.002 else f"{far}")

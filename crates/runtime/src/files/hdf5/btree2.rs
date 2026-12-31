@@ -12,19 +12,32 @@ use super::cursor::{Failure, Source, Visited, checked};
 /// The bytes before a node's records and its checksum: signature, version and type.
 const PREFIX: u64 = 4 + 1 + 1 + 4;
 
-/// Every record of the version 2 B-tree whose header is at `address`, in the tree's order.
+/// The type of a tree that indexes a group's links by name.
+pub(super) const LINKS: u8 = 5;
+/// The type of a tree that indexes an object's attributes by name.
+pub(super) const ATTRIBUTES: u8 = 8;
+/// The type of a tree that indexes chunks without filters.
+pub(super) const CHUNKS: u8 = 10;
+/// The type of a tree that indexes chunks with filters.
+pub(super) const FILTERED_CHUNKS: u8 = 11;
+
+/// Every record of the version 2 B-tree of the type `kind` whose header is at `address`, in the
+/// tree's order.
 ///
 /// # Errors
 ///
-/// A damaged header or node, or a tree deeper than any file needs, is reported.
-pub(super) fn records(source: &mut Source, address: u64) -> Result<Vec<Vec<u8>>, Failure> {
+/// A damaged header or node, a tree of another type, or a tree deeper than any file needs, is reported.
+pub(super) fn records(
+    source: &mut Source,
+    address: u64,
+    kind: u8,
+) -> Result<Vec<Vec<u8>>, Failure> {
     let size =
         4 + 1 + 1 + 4 + 2 + 2 + 2 + u64::from(source.offsets) + 2 + u64::from(source.lengths) + 4;
     let bytes = source.bytes(address, size)?;
     checked(&bytes, "B-tree header")?;
     let mut cursor = source.cursor(&bytes);
-    cursor.signature(*b"BTHD", "B-tree header")?;
-    cursor.skip(2)?;
+    cursor.structure(*b"BTHD", kind, "B-tree header")?;
     let node_size = u64::from(cursor.u32()?);
     let record = u64::from(cursor.u16()?);
     let depth = cursor.u16()?;
@@ -34,7 +47,7 @@ pub(super) fn records(source: &mut Source, address: u64) -> Result<Vec<Vec<u8>>,
     if depth > 32 || record == 0 {
         return Err("the HDF5 file has a B-tree of a shape no file needs".to_owned());
     }
-    let shape = Shape::new(source, node_size, record, depth)?;
+    let shape = Shape::new(source, kind, (node_size, record), depth)?;
     let mut found = Vec::new();
     shape.node(
         source,
@@ -48,6 +61,8 @@ pub(super) fn records(source: &mut Source, address: u64) -> Result<Vec<Vec<u8>>,
 
 /// What a tree's nodes look like at each level.
 struct Shape {
+    /// The tree's type, which every node repeats.
+    kind: u8,
     /// The size of every node in bytes.
     node_size: u64,
     /// The size of one record in bytes.
@@ -59,8 +74,13 @@ struct Shape {
 }
 
 impl Shape {
-    /// Works out the field sizes of a tree `depth` levels deep, as the HDF5 library does.
-    fn new(source: &Source, node_size: u64, record: u64, depth: u16) -> Result<Self, Failure> {
+    /// Works out the field sizes of a tree of the type `kind`, `depth` levels deep, as the HDF5 library does.
+    fn new(
+        source: &Source,
+        kind: u8,
+        (node_size, record): (u64, u64),
+        depth: u16,
+    ) -> Result<Self, Failure> {
         let leaf = node_size
             .checked_sub(PREFIX)
             .map(|space| space / record)
@@ -85,6 +105,7 @@ impl Shape {
             total_sizes.push(encoded_size(total));
         }
         Ok(Self {
+            kind,
             node_size,
             record,
             count_size,
@@ -111,8 +132,7 @@ impl Shape {
             (b"BTIN", "B-tree node")
         };
         let mut cursor = source.cursor(&bytes);
-        cursor.signature(*signature, what)?;
-        cursor.skip(2)?;
+        cursor.structure(*signature, self.kind, what)?;
         let record = usize::try_from(self.record).unwrap_or(usize::MAX);
         let records = (0..count)
             .map(|_| cursor.take(record).map(<[u8]>::to_vec))

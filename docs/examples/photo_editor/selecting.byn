@@ -20,6 +20,10 @@ class Shape(Enum):
     ELLIPSE = 1  # the ellipse in such a box
     FREE_LINE = 2  # what the mouse goes round
     ONE_COLOUR = 3  # what looks like the place of a click and hangs together with it
+    BOX_3_TO_2 = 4  # a box of this shape, upright when it is pulled further down than across
+    BOX_4_TO_3 = 5
+    BOX_16_TO_9 = 6
+    SQUARE = 7
 
 
 class Way(Enum):
@@ -54,16 +58,22 @@ class Selecting(Struct):
     trail: list[tuple[f64, f64]]  # where the mouse was in this pull, one place after another
     joins: Way  # what this pull does, by the keys held when it began
     moves: bool  # whether it moves what is selected in place of selecting more
+    finds: bool  # whether the edges are found as soon as the window has said so
 
     def first() -> Selecting:
         """Boxes, each in place of the last."""
-        return Selecting(Shape.BOX, Way.ALONE, 12.0, [], Way.ALONE, False)
+        return Selecting(Shape.BOX, Way.ALONE, 12.0, [], Way.ALONE, False, False)
 
     def panel(
         self: InOut[Self], ui: InOut[gui.Ui], editor: InOut[Editor]
     ) -> Raises[bool, ValueError]:
-        """Shows the settings, and gives whether the menu changed what is selected."""
-        shapes = [Shape(k).name.replace("_", " ").capitalize() for k in range(4)]
+        """Shows the settings, and gives whether the menu changed what is selected. Fine edges take
+        seconds in a large picture, so the window says so first and they are found the next time."""
+        finds = self.finds
+        self.finds = False
+        if finds:
+            self.change(editor, Change.FINE_EDGES)
+        shapes = [Shape(k).name.replace("_", " ").capitalize() for k in range(8)]
         self.shape = Shape(max(ui.drop_down("Shape", shapes, self.shape.value), 0))
         ui.beside()
         changes = [Change(k).name.replace("_", " ").capitalize() for k in range(9)]
@@ -72,7 +82,11 @@ class Selecting(Struct):
         ui.beside()
         names = list(editor.channels.keys())
         kept = ui.menu("Kept", ["Keep this"] + names + [f"Drop {name}" for name in names])
-        if change >= 0:
+        if change == Change.FINE_EDGES.value and editor.selection() is not None:
+            self.finds = True
+            ui.text("Finding the edges ...")
+            ui.again()
+        elif change >= 0:
             self.change(editor, Change(change))
         elif kept > len(names):
             editor.remove_channel(names[kept - len(names) - 1])
@@ -80,7 +94,7 @@ class Selecting(Struct):
             self.join(editor, editor.channels[names[kept - 1]].copy())
         elif kept == 0:
             _keep(editor)
-        return change >= 0 or kept > 0
+        return finds or change >= 0 or kept > 0
 
     def choose_way(self: InOut[Self], ui: InOut[gui.Ui]) -> Raises[None, ValueError]:
         """Shows how a new selection joins the one there was."""
@@ -185,8 +199,6 @@ class Selecting(Struct):
     ) -> Raises[Selection, RuntimeError | ValueError]:
         """What the shape selects along `trail`."""
         match self.shape:
-            case Shape.BOX:
-                return Selection.rectangle(editor.size, _box(trail[0], trail[-1]))
             case Shape.ELLIPSE:
                 return Selection.ellipse(editor.size, _box(trail[0], trail[-1]))
             case Shape.FREE_LINE:
@@ -196,6 +208,8 @@ class Selecting(Struct):
                 column = min(max(math.floor(trail[0][0]), 0), columns - 1)
                 row = min(max(math.floor(trail[0][1]), 0), rows - 1)
                 return Selection.region(Image.fromarray(editor.flat), (column, row))
+            case _:
+                return Selection.rectangle(editor.size, _shaped(self.shape, trail[0], trail[-1]))
 
     def lines(self) -> list[tuple[f64, f64, f64, f64]]:
         """The shape so far, for `gui.View.lines`."""
@@ -206,7 +220,7 @@ class Selecting(Struct):
             return [(first[0], first[1], last[0], last[1])]
         corners = self.trail.copy()
         if self.shape != Shape.FREE_LINE:
-            left, top, right, bottom = _box(first, last)
+            left, top, right, bottom = _shaped(self.shape, first, last)
             corners = [(left, top), (right, top), (right, bottom), (left, bottom)]
             if self.shape == Shape.ELLIPSE:
                 corners = []
@@ -238,7 +252,7 @@ def _finer(editor: Editor, rough: Selection, width: f64) -> Raises[Selection, Va
     """What `rough` goes round, with its edge worked out from the colours up to `width` pixels away
     from the rough one. `rough` again where that leaves nothing that is surely in it or out of it.
     """
-    inside = rough.shrink(width, continues=True)
+    inside = rough.shrink(width, continues=True, keeps_thin=True)
     outside = ~rough.grow(width)
     if inside.to_array().max() < 1.0 or outside.to_array().max() < 1.0:
         return rough.copy()
@@ -249,6 +263,32 @@ def _box(first: tuple[f64, f64], last: tuple[f64, f64]) -> tuple[f64, f64, f64, 
     """The left, top, right and bottom of the box between two places."""
     left, right = min(first[0], last[0]), max(first[0], last[0])
     return (left, min(first[1], last[1]), right, max(first[1], last[1]))
+
+
+def _shaped(
+    shape: Shape, first: tuple[f64, f64], last: tuple[f64, f64]
+) -> tuple[f64, f64, f64, f64]:
+    """The box that a pull from `first` to `last` makes: one between the two, or for a `shape` whose
+    sides are fixed the largest that fits into it, from `first` on, in whole pixels."""
+    across, along = last[0] - first[0], last[1] - first[1]
+    sides = (0.0, 0.0)  # the longer and the shorter side of the shape
+    match shape:
+        case Shape.BOX_3_TO_2:
+            sides = (3.0, 2.0)
+        case Shape.BOX_4_TO_3:
+            sides = (4.0, 3.0)
+        case Shape.BOX_16_TO_9:
+            sides = (16.0, 9.0)
+        case Shape.SQUARE:
+            sides = (1.0, 1.0)
+        case _:
+            return _box(first, last)
+    wide, high = sides if abs(across) >= abs(along) else (sides[1], sides[0])
+    unit = min(abs(across) / wide, abs(along) / high)
+    x, y = float(round(first[0])), float(round(first[1]))
+    right = x + math.copysign(float(round(unit * wide)), across)
+    bottom = y + math.copysign(float(round(unit * high)), along)
+    return _box((x, y), (right, bottom))
 
 
 def _is_in(selection: Selection, place: tuple[f64, f64]) -> bool:

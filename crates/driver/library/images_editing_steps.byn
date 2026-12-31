@@ -26,7 +26,7 @@ from images_knockout import Knockout
 from images_layered import deepest, shares_of
 from images_tables import byte_tables
 from images_layer_filters import Filtered, LayerFilter, moved_filtered
-from images_texts import Text, around, copied_text, text_name
+from images_texts import Text, around, copied_text, moved_text, text_name
 
 
 class Change(Enum):
@@ -65,6 +65,7 @@ class Look(Struct, Copy):
     alpha_fills: bool = False  # whether these modes take what is half clear in it that way too
     knockout: Knockout = Knockout.NONE  # what it mixes with, instead of all that lies below
     gamma: f64 = 0.0  # at which it mixes when `in_numbers`, as texts do, or 0 for the numbers
+    mask_is_off: bool = False  # whether all of it shows, as if it had no mask
 
 
 class Patch(Struct):
@@ -94,11 +95,13 @@ class Step(Struct):
     filtered: list[Filtered] = []  # the layer's filters before, when `ends_filters`
     ends_filters: int = 0  # 1 when `filtered` is what the layer had instead, one or none, and 0
     #                        when the step left that alone; a `bool` would take as much room
-    filters: list[LayerFilter] = []  # those before, when only they changed, not what they work on
+    filters: list[LayerFilter] = []  # those before, when the layer has as many pixels below them
+    below: list[Patch] = []  # with them, the parts of what they work on that were otherwise
     held: list[Layer] = []  # for `REMOVE`, the layer itself, for `SIZE` and `DEPTH` all, and for
     #                        `MERGE` those that lay there before
     count: int = 1  # for `MERGE`, how many layers took their place, and for `RAISE`, how many moved
-    to: int = 0  # for `RAISE`, where the lowest of them lies now, and for `CHANNEL` its row
+    to: int = 0  # for `RAISE`, where the lowest of them lies now, for `CHANNEL` its row, and for
+    #              `ADD` and `REMOVE` which layer is chosen while the added or removed one is away
     deeper: int = 0  # for `RAISE`, in how many groups more they lie now
     by: tuple[int, int] = (0, 0)  # for `MERGE` while a group is pulled, how far it went, and for
     #                               `PAINT` the same of what the layer's filters work on
@@ -122,6 +125,8 @@ def turn_back(
     if change == Change.PAINT or change == Change.PAINT_MASK or change == Change.MASK:
         back = Step(change, layer, step.look)
         if change == Change.MASK:
+            back.look = look_of(layers[layer])
+            layers[layer].mask_is_off = step.look.mask_is_off
             back.mask = copied_mask(layers[layer])
             match step.mask:
                 case Selection() as mask:
@@ -167,6 +172,7 @@ def turn_back(
         return (back, (0, 0, columns, rows))
     elif change == Change.SIZE or change == Change.DEPTH:
         exchange(layers, step.held)
+        layer += len(step.held) - len(layers)  # a coloured rim is a layer below the chosen one
     elif change == Change.MERGE:
         count = len(step.held)
         taken: list[Layer] = []
@@ -180,7 +186,8 @@ def turn_back(
         look = look_of(layers[layer])
         show_as(layers[layer], step.look)
     columns, rows = size_of(layers)
-    return (Step(change, layer, look, held=step.held, inside=step.inside), (0, 0, columns, rows))
+    back = Step(change, layer, look, held=step.held, inside=step.inside, to=step.to)
+    return (back, (0, 0, columns, rows))
 
 
 def _turn_back_pixels(
@@ -224,7 +231,9 @@ def shift_filtered(layer: InOut[Layer], by: tuple[int, int]) -> None:
         layer.filtered[k].at = (right + by[0], down + by[1])
 
 
-def _turn_back_filters(layer: InOut[Layer], step: InOut[Step], back: InOut[Step]) -> None:
+def _turn_back_filters(
+    layer: InOut[Layer], step: InOut[Step], back: InOut[Step]
+) -> Raises[None, ValueError]:
     """What `turn_back` does to the filters that stay on a `layer`."""
     if step.ends_filters == 1:
         swap_filtered(layer, step)
@@ -237,6 +246,11 @@ def _turn_back_filters(layer: InOut[Layer], step: InOut[Step], back: InOut[Step]
     if len(step.filters) > 0:
         back.filters = layer.filtered[0].filters.copy()
         layer.filtered[0].filters = step.filters.copy()
+        while len(step.below) > 0:
+            patch = step.below.pop()
+            now = layer.filtered[0].before.crop(patch.box())
+            back.below.append(Patch(patch.left, patch.top, now))
+            put_patch(layer.filtered[0].before, patch, (0, 0))
 
 
 def _say(layer: InOut[Layer], text: Text | None) -> None:
@@ -287,7 +301,7 @@ def look_of(layer: Layer) -> Look:
     return Look(
         layer.opacity, layer.mode, layer.visible, layer.is_older, layer.pass_through,
         layer.in_numbers, layer.fill, layer.alpha_fills, layer.knockout,
-        layer.gamma,
+        layer.gamma, layer.mask_is_off,
     )
 
 
@@ -302,6 +316,7 @@ def show_as(layer: InOut[Layer], look: Look) -> None:
     layer.alpha_fills = look.alpha_fills
     layer.knockout = look.knockout
     layer.gamma = look.gamma
+    layer.mask_is_off = look.mask_is_off
     layer.pass_through = look.pass_through and layer.is_group
 
 
@@ -320,6 +335,7 @@ def with_image(layer: Layer, image: Owned[Image]) -> Raises[Layer, ValueError]:
     )
     show_as(made, look_of(layer))
     made.effects = layer.effects.copy()
+    made.kept = layer.kept.copy()
     made.depth = layer.depth
     made.image = image
     return made
@@ -334,10 +350,11 @@ def plain_layer(
         return layer
     look = look_of(layer)
     name = layer.name.copy()
-    text = copied_text(layer.text)
+    text = moved_text(layer.text, layer.at)
     filtered = moved_filtered(layer.filtered, layer.at)
     composite = layer.composite
     effects = moved(layer.effects, layer.at)  # its corner will be that of the picture
+    kept = layer.kept.copy()
     depth = layer.depth
     mask = mask_in(layer, size)
     made = clear_layer(size, mode, name)
@@ -347,6 +364,7 @@ def plain_layer(
     made.effects = effects
     made.text = text
     made.filtered = filtered
+    made.kept = kept
     made.depth = depth
     show_as(made, look)
     return made
@@ -375,6 +393,7 @@ def changed_layer(
     )
     show_as(made, look_of(layer))
     made.effects = layer.effects.copy()
+    made.kept = layer.kept.copy()
     made.depth = layer.depth
     if layer.is_group:
         made.is_group = True
@@ -392,7 +411,7 @@ def picture_of(layers: list[Layer], first: int, last: int) -> Raises[Image, Valu
     columns, rows = size_of(layers)
     whole = (0, 0, columns, rows)
     if not are_flat(layers, first, last):
-        return _older_picture(layers, first, last, whole).convert(mode_of(layers))
+        return older_picture(layers, first, last, whole).convert(mode_of(layers))
     if mode_of(layers) != "RGBA":
         return deep_picture(layers, whole, first, last, deepest(layers))
     made: Array[u8, 3] = Array.zeros((rows, columns, 4), u8)
@@ -439,7 +458,7 @@ def put_together(
     left, top, right, bottom = box
     # Effects at the rim of a part do not see what lies beyond it, so the part is larger.
     part = widened(box, reach, size_of(layers))
-    merged = _older_picture(layers, 0, last, part).to_array(u8)
+    merged = older_picture(layers, 0, last, part).to_array(u8)
     tables = byte_tables()
     for row in prange(top, bottom):
         for column in range(left, right):
@@ -449,7 +468,7 @@ def put_together(
                 flat[row, column, channel] = on_black(sample, alpha, tables)
 
 
-def _older_picture(
+def older_picture(
     layers: list[Layer], first: int, last: int, box: tuple[int, int, int, int]
 ) -> Raises[Image, ValueError]:
     """The part `box` of what the layers from `first` to `last` make, when some of them mix as in

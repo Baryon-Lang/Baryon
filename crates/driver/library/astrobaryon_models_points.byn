@@ -63,6 +63,21 @@ def at_points_2d[*Ts](
     return out
 
 
+def onto_points[*Ts](
+    y: InOut[Array[f64, 1]], x: Array[f64, 1], point: Callable[[f64, f64, *Ts], f64],
+    values: tuple[*Ts],
+):
+    """Writes `point(x[k], y[k], *values)` over each `y[k]`, as `at_points_2d` gives them in new
+    memory, which for a long line costs as much as many a function."""
+    count = x.shape[0]
+    if count < MANY_POINTS:
+        for k in range(count):
+            y[k] = point(x[k], y[k], *values)
+        return
+    for k in prange(count):
+        y[k] = point(x[k], y[k], *values)
+
+
 def at_grid_2d[*Ts](
     x: Array[f64, 2], y: Array[f64, 2], point: Callable[[f64, f64, *Ts], f64], values: tuple[*Ts]
 ) -> Array[f64, 2]:

@@ -1,0 +1,128 @@
+"""Where the letters of a text stand in the picture, so that the photo editor can show a cursor
+between them and find the one under the mouse; and the bold and italic ones of a family of fonts.
+"""
+
+from images.editing import Text, TextLine
+
+# The letter that a field of one line shows for the end of a line of the text.
+END: Final = "¶"
+_SLANTED: Final = "italic oblique"  # how the names of slanted fonts end
+_BOLD: Final = "bold demi"  # the same of bold ones, before that
+_PLAIN: Final = "regular book roman medium"
+
+
+class Lettering(Struct):
+    """A text as it stands in the picture."""
+
+    lines: list[TextLine]
+    box: tuple[f64, f64, f64, f64] | None  # its sides, for a text in one: left, top, right, bottom
+
+    def of(text: Text) -> Raises[Lettering, OSError | ValueError]:
+        """The lines of `text` where `Editor.add_text` puts them.
+
+        # Errors
+
+        As for `Editor.add_text`."""
+        lines = text.lines()
+        if text.box[0] <= 0:
+            return Lettering(lines, None)
+        left, top = float(text.at[0]), float(text.at[1])
+        low = top + float(text.box[1]) if text.box[1] > 0 else lines[-1].bottom
+        return Lettering(lines, (left, top, left + float(text.box[0]), low))
+
+    def _line_of(self, place: int) -> int:
+        """Which line has the letter `place`, counted from 0 in the whole text."""
+        row = 0
+        while row + 1 < len(self.lines) and self.lines[row + 1].start <= place:
+            row += 1
+        return row
+
+    def cursor(self, place: int) -> tuple[f64, f64, f64, f64]:
+        """The line that stands before the letter `place`, as `gui.View.lines` takes it. At a space
+        where a line breaks it is at the line's end."""
+        row = self._line_of(place)
+        last = len(self.lines[row].places) - 1
+        x = self.lines[row].places[min(max(place - self.lines[row].start, 0), last)]
+        return x, self.lines[row].top, x, self.lines[row].bottom
+
+    def covers(self, at: tuple[f64, f64]) -> bool:
+        """Whether `at`, a column and a row of the picture, is in the box, or without one in a line
+        or a little beside it, where a click before the first letter or after the last one lands."""
+        box = self.box
+        if box is not None:
+            return box[0] <= at[0] <= box[2] and box[1] <= at[1] <= box[3]
+        for line in self.lines:
+            beside = 0.25 * (line.bottom - line.top)
+            if line.top <= at[1] < line.bottom:
+                if line.places[0] - beside <= at[0] <= line.places[-1] + beside:
+                    return True
+        return False
+
+    def nearest(self, at: tuple[f64, f64]) -> int:
+        """The place in the text that is nearest to `at`, a column and a row of the picture."""
+        row = 0
+        while row + 1 < len(self.lines) and self.lines[row + 1].top <= at[1]:
+            row += 1
+        return self._nearest_in(row, at[0])
+
+    def beyond(self, place: int, step: int) -> int:
+        """The place in the line below that of `place`, or above it for a `step` of -1, that is
+        nearest to it. In the last line, or the first, the end of the text or its start."""
+        row = self._line_of(place) + step
+        if row < 0:
+            return 0
+        if row >= len(self.lines):
+            return self.lines[-1].start + len(self.lines[-1].places) - 1
+        return self._nearest_in(row, self.cursor(place)[0])
+
+    def _nearest_in(self, row: int, column: f64) -> int:
+        """The place in line `row` that is nearest to `column`."""
+        best = 0
+        for along in range(len(self.lines[row].places)):
+            away = abs(self.lines[row].places[along] - column)
+            if away < abs(self.lines[row].places[best] - column):
+                best = along
+        return self.lines[row].start + best
+
+
+def is_bold(font: str) -> bool:
+    """Whether `font`, a name in `images.fonts.installed_fonts`, is one of bold letters."""
+    return any(word in _style_of(font) for word in _BOLD.split())
+
+
+def is_slanted(font: str) -> bool:
+    """The same of italic ones."""
+    return any(word in _style_of(font) for word in _SLANTED.split())
+
+
+def styled(fonts: list[str], font: str, bold: bool, slanted: bool) -> str | None:
+    """The one of `fonts` that is of the family of `font` and `bold` or not, and `slanted` or not;
+    `None` when there is none. A family is what stands before the last `-` of a name, and an empty
+    `font` is Baryon's own, which has the letters of DejaVu Sans."""
+    if font == "" and not bold and not slanted:
+        return ""
+    family = _family_of("DejaVuSans" if font == "" else font)
+    found: str | None = None
+    for name in fonts:
+        if _family_of(name) != family or is_bold(name) != bold or is_slanted(name) != slanted:
+            continue
+        style = _style_of(name)
+        # Of several, such as Bold and Semi-Bold, the one whose name says nothing more.
+        words = f"{_BOLD} {_SLANTED} {_PLAIN}".split()
+        for word in words:
+            style = style.replace(word, "")
+        if style == "":
+            return name.copy()
+        if found is None:
+            found = name.copy()
+    return found
+
+
+def _family_of(font: str) -> str:
+    """`DejaVuSans` for `DejaVuSans-Bold`."""
+    return "-".join(font.split("-")[:-1]) if "-" in font else font.copy()
+
+
+def _style_of(font: str) -> str:
+    """`bold` for `DejaVuSans-Bold`, and nothing for a name without a style."""
+    return font.split("-")[-1].lower() if "-" in font else ""

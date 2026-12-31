@@ -2,7 +2,8 @@
 //!
 //! `abi::sort` sorts an image's worth of floats, millions in no order, three to four times as fast
 //! this way as by comparisons, with the same result bit for bit: both sorts are stable, so equal
-//! elements, `-0.0` and `0.0` and every NaN among themselves, keep their order.
+//! elements, `-0.0` and `0.0` and every NaN among themselves, keep their order. `f64`s come here
+//! only on a processor whose vector instructions [`sort_lanes`](crate::sort_lanes) does not know.
 //!
 //! [`sort`] is a radix sort that takes the lowest digit first. Each float gives a key, a whole
 //! number that orders as the floats do ([`Keyed`]). One pass for each digit of the key, 11 bits,

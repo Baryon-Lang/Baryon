@@ -131,6 +131,42 @@ pub(super) const EDITOR: &[(&str, &str)] = &[
         "captions.byn",
         include_str!("../../../../docs/examples/photo_editor/captions.byn"),
     ),
+    (
+        "printing.byn",
+        include_str!("../../../../docs/examples/photo_editor/printing.byn"),
+    ),
+    (
+        "squares.byn",
+        include_str!("../../../../docs/examples/photo_editor/squares.byn"),
+    ),
+    (
+        "fitting.byn",
+        include_str!("../../../../docs/examples/photo_editor/fitting.byn"),
+    ),
+    (
+        "picking.byn",
+        include_str!("../../../../docs/examples/photo_editor/picking.byn"),
+    ),
+    (
+        "panels.byn",
+        include_str!("../../../../docs/examples/photo_editor/panels.byn"),
+    ),
+    (
+        "presets.byn",
+        include_str!("../../../../docs/examples/photo_editor/presets.byn"),
+    ),
+    (
+        "split.byn",
+        include_str!("../../../../docs/examples/photo_editor/split.byn"),
+    ),
+    (
+        "lettering.byn",
+        include_str!("../../../../docs/examples/photo_editor/lettering.byn"),
+    ),
+    (
+        "live.byn",
+        include_str!("../../../../docs/examples/photo_editor/live.byn"),
+    ),
 ];
 
 /// A stroke that something interrupts: the keyboard, a new size, another window or a dialog. The
@@ -274,7 +310,7 @@ fn the_example_photo_editor_keeps_its_layers() -> io::Result<()> {
         screen.act(action)?;
         assert_eq!(wait_for(&screen, place, expected)?, expected, "{action}");
     }
-    screen.act("key ctrl+s key BackSpace key BackSpace key BackSpace type xcf")?;
+    screen.act("key ctrl+s key End key BackSpace key BackSpace key BackSpace type xcf")?;
     screen.act("key Return")?;
     let saved = directory.join("picture.xcf");
     let mut waits = 0;
@@ -414,7 +450,7 @@ fn the_example_photo_editor_moves_a_layer() -> io::Result<()> {
 }
 
 /// The example editor writes a text of a chosen size on a layer of its own where the button goes
-/// down, pulls it into place, and takes back first the pull and then the text.
+/// down, pulls it into place with a second press, and takes back first the pull and then the text.
 #[test]
 fn the_example_photo_editor_writes_a_text() -> io::Result<()> {
     let (directory, program) = build_files("gui-photo-write", EDITOR)?;
@@ -435,9 +471,9 @@ fn the_example_photo_editor_writes_a_text() -> io::Result<()> {
     // The tool, and a size in place of 48.
     screen.act("mousemove 100 341 click 1 mousemove 100 94 click 1")?;
     screen.act("key End key BackSpace key BackSpace type 300")?;
-    screen.act("mousemove 450 200 mousedown 1")?;
+    screen.act("mousemove 450 200 click 1")?;
     let written = wait_for(&screen, [first, second], [yellow, empty[1]])?;
-    screen.act("mousemove 430 230 mouseup 1")?;
+    screen.act("mousemove 507 330 mousedown 1 mousemove 487 360 mouseup 1")?;
     let pulled = wait_for(&screen, [first, second], [empty[0], yellow])?;
     screen.act("key ctrl+z")?;
     let back = wait_for(&screen, [first, second], written)?;
@@ -541,6 +577,15 @@ fn the_example_photo_editor_paints_a_mask() -> io::Result<()> {
             [night[0], night[1]],
         ),
         ("key ctrl+z", [yellow, night[1]]),
+        // Layer, Turn mask off, the last row but one, and Turn mask on.
+        (
+            "mousemove 204 22 click 1 key Up key Up key Return",
+            [yellow; 2],
+        ),
+        (
+            "mousemove 204 22 click 1 key Up key Up key Return",
+            [yellow, night[1]],
+        ),
         // Layer, Delete mask.
         (
             "mousemove 204 22 click 1 mousemove 204 217 click 1",

@@ -7,8 +7,9 @@
 //! | [`Sort`](mir::PathMethod::Sort) of `Path`s | `baryon_rt_sort_paths(data, count, reverse)` |
 //! | [`RoundDigits`](mir::Builtin::RoundDigits) | `baryon_rt_round_f64(x, digits)`, its `f32` form, or `baryon_rt_round_i64(n, digits, location)` |
 //!
-//! A sort passes the list's element pointer and length from its header, and for numbers the
-//! element type as the runtime's `ELEMENT_*` number, the one `print` of an array uses.
+//! A sort passes the list's element pointer and length from its header, or those of an array of
+//! rank 1 whose stride is 1 (roadmap 2.71), and for numbers the element type as the runtime's
+//! `ELEMENT_*` number, the one `print` of an array uses.
 
 use crate::Unsupported;
 use crate::function::{Function, block_label};
@@ -17,9 +18,9 @@ use mir::{Argument, BlockId, Place};
 use types::{Float, Integer, Primitive, TypeKind};
 
 impl<'db> Function<'_, '_, 'db> {
-    /// Sorts the list passed `InOut` in place, from the largest when the `bool` passed `Owned`
-    /// is true, and goes to `target`. `paths` says that its elements are `pathlib.Path`s, each
-    /// laid out as the `str` it holds and ordered part by part.
+    /// Sorts the list or the array passed `InOut` in place, from the largest when the `bool` passed
+    /// `Owned` is true, and goes to `target`. `paths` says that its elements are `pathlib.Path`s,
+    /// each laid out as the `str` it holds and ordered part by part.
     pub(crate) fn list_sort(
         &mut self,
         arguments: &[Argument<'db>],
@@ -30,12 +31,22 @@ impl<'db> Function<'_, '_, 'db> {
             return Err(Unsupported::new("`sorted` with these arguments"));
         };
         let (header, ty) = self.place(list)?;
-        let (element, _) = self.list(ty)?;
+        let (element, length) = match self.array(ty) {
+            Ok((element, 1)) => (
+                element,
+                format!(
+                    "{}, ptr {header}, i32 0, i32 1, i32 0",
+                    self.types.value(ty)?
+                ),
+            ),
+            _ => (
+                self.list(ty)?.0,
+                format!("{HEADER}, ptr {header}, i32 0, i32 1"),
+            ),
+        };
         let (reverse, _) = self.value(reverse)?;
         let data = self.emit(&format!("load ptr, ptr {header}"));
-        let length_at = self.emit(&format!(
-            "getelementptr inbounds {HEADER}, ptr {header}, i32 0, i32 1"
-        ));
+        let length_at = self.emit(&format!("getelementptr inbounds {length}"));
         let length = self.emit(&format!("load i64, ptr {length_at}"));
         if paths || matches!(element.kind(self.types.db), TypeKind::Str) {
             let symbol = if paths {

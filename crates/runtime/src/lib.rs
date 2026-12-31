@@ -142,6 +142,8 @@ mod sha1;
 mod sha256;
 mod sha512;
 mod shortest;
+mod sort_doubles;
+mod sort_lanes;
 mod streams;
 mod strings;
 mod subprocess;

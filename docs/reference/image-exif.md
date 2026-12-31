@@ -9,13 +9,14 @@ out unless you hand them over, so a picture tells nobody more than it shows. Pil
 
 | Name | What it does |
 | --- | --- |
-| [`exif_in(path)`](#read-tidy-and-write) | The `Exif` of a JPEG, PNG, WebP or TIFF file, or `None` |
+| [`exif_in(path)`](#read-tidy-and-write) | The `Exif` of a JPEG, PNG, WebP, TIFF, XCF, PSD or PSB file, or `None` |
 | [`exif.tags()`](#names) | Every note that has a name, as a `dict` of text |
 | [`exif.get(name)`](#names) | One of them, or `None` |
 | [`exif.has_place`](#what-they-give-away) | Whether they say where the photograph was taken |
 | [`exif.without_place()`](#what-they-give-away) | The notes without that |
 | [`exif.for_picture(size)`](#read-tidy-and-write) | The notes for a picture that was opened, and maybe changed |
 | [`image.save(path, exif=exif.data)`](#read-tidy-and-write) | A JPEG, PNG, WebP or TIFF file that carries them |
+| [`save_layers(path, ..., exif=exif.data)`](image-layers.md#notes-and-caption) | A file of GIMP or Photoshop that carries them |
 | `Exif.from_bytes(data)` | The notes whose bytes you have, with or without the letters `Exif` in front |
 
 `data` holds the bytes, laid out as a small TIFF file.

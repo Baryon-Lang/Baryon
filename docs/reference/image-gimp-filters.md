@@ -40,14 +40,24 @@ the table. A layer in a file can be smaller than the picture. `use_filters` lets
 as it is, with its own edges, as GIMP does.
 
 An `OSError` with the names of the layer and the filter says when the picture would look wrong: a
-filter that is not in the table, one that was used on a selection, one with a blend mode or an
+filter that is not in the table, one with a blend mode or an
 opacity of its own, and filters on a group. Merge those in GIMP. A filter that is turned off is kept
 whatever its opacity.
+
+A filter that was used on a selection has that as its `mask`, and changes that part alone. Such a
+blur does not make its layer larger, as in GIMP. In `picture.layers` the mask is as large as
+`before`, and in `editor.filters()` as large as the picture. `with_filters` and `use_filters` follow
+it. GIMP takes a mask that is 0 everywhere for none, so a file holds such a filter as turned off.
 
 A blur that reaches far takes memory for all the pixels it reaches. One that would need a picture of
 more than an eighth of `max_pixels`, and more than twice as large as its layer, six times for a
 Gaussian blur, is an error too, and so are blurs by which the layers grow by more than `max_pixels`
 in all. `with_filters` and `use_filters` take 178956970 for it.
+
+`gegl:gaussian-blur`, `gegl:box-blur`, `gegl:motion-blur-linear` and `gegl:dropshadow` work only on
+the part around the pixels that are not 0, when that is less than half of the picture and its
+samples have 8 or 16 bits. A shadow under a title costs no more on a large picture than on a small
+one but for the copies: 0.03 to 0.04 s for 3000 x 2250 pixels on 4 cores.
 
 ## Saving a file
 
@@ -63,6 +73,10 @@ goes into the file, and `open_editor` then refuses the file. Put filters on with
 [`use_filters`](#opening-a-file), which tries them first.
 
 GIMP 3.2.2 shows for each filter of a file saved here what it shows for its own file.
+
+A shadow, a glow or an outline made with
+[`change_effects`](image-editing.md#layer-effects) is written as `gegl:dropshadow` too, as
+[effects in an XCF file](image-layers.md#effects-in-an-xcf-file) says.
 
 ## A filter by its name
 
@@ -132,13 +146,19 @@ from 0 to 1: red, green and blue in sRGB, and alpha.
 | `gegl:stretch-contrast-hsv` | Stretch Contrast HSV | None |
 | `gegl:color-enhance` | Color Enhance | None |
 | `gegl:rgb-clip` | RGB Clip | Cut the low end, its limit, cut the high end, its limit |
+| `gegl:alien-map` | Alien Map | Colour model: 0 RGB, 1 HSL; for its three channels how often each goes up and down, then where it starts in degrees, then which stay as they are |
+| `gegl:dropshadow` | Drop Shadow | Across, down, blur radius; shape: 0 square, 1 circle, 2 diamond; grow radius, -100 to 100; colour; opacity |
+| `gegl:convolution-matrix` | Convolution Matrix | The 25 weights a1 to e5, the letter being the column; divisor, offset; whether red, green, blue and alpha change; choose the divisor itself; colours count by their alpha; past the edges: as for Edge |
+| `gegl:distance-transform` | Distance Map | Measured: 0 in a straight line, 1 across and down, 2 by the longer of the two; past the edges: 0 light, 1 dark; low and high threshold; how many maps to take the mean of; normalize |
+| `gegl:image-gradient` | Image Gradient | What to show: 0 how steep, 1 which way, 2 both, which GIMP shows as 0 |
+| `gegl:normal-map` | Normal Map | Scale; the channel for across and that for down: 0 red, 1 green, 2 blue; flip each; Z over its whole range; tileable |
 | `gegl:invert-gamma`, `gegl:invert-linear`, `gegl:value-invert` | Invert, Linear Invert, Value Invert | None |
 
 Each was compared with the picture that GIMP 3.2.2 shows for a file of its own, in 16 bits: they
 agree within 0.0016 on a scale of 1, less than half a step of 8 bits. These are known to differ:
 
 - The fast Gaussian, of a size of 1 and more, strays in GIMP near the edges of the layer. So do
-  Unsharp Mask, High Pass and Local Threshold with such a size.
+  Unsharp Mask, High Pass, Local Threshold and Drop Shadow with such a size.
 - Median Blur without high precision rounds the samples in GIMP, and here it does not. In a picture
   of 16 bits a few pixels took their neighbour's value, 0.08 away.
 - Sobel is shown by GIMP 3.2.2 one pixel too far to the right and down. Here it lies where the layer
@@ -147,4 +167,5 @@ agree within 0.0016 on a scale of 1, less than half a step of 8 bits. These are 
 
 Brightness-Contrast and Color Balance are refused although [`images.filters`](image-colors.md) has
 both, because ours work by a rule of their own and would show another picture. So are the noises,
-which GIMP makes with its own dice.
+which GIMP makes with its own dice, and Long Shadow, Antialias and Simple Linear Iterative
+Clustering, whose pictures from [`images.filters`](image-filters.md) differ from GIMP's.

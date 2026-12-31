@@ -31,6 +31,7 @@ VISIBLE: Final = 8
 APPLY_MASK: Final = 11
 OFFSETS: Final = 15
 COMPRESSION: Final = 17
+RESOLUTION: Final = 19
 PARASITES: Final = 21
 USER_UNIT: Final = 24
 GROUP: Final = 29
@@ -71,8 +72,8 @@ class XcfLayer(Struct):
     opacity: f64
     mode: int
     is_group: bool
-    has_mask: bool  # also when the mask is turned off, and `mask` has no data then
     effects: list[int]  # where each of its layer effects starts, the topmost first
+    place: int  # where in the file it starts
 
 
 class XcfChannel(Struct):
@@ -136,7 +137,9 @@ def signed(data: Array[u8, 1], at: int) -> Raises[int, OSError]:
 
 
 def text(data: Array[u8, 1], at: int) -> Raises[tuple[str, int], OSError]:
-    """The text at `at`, and where what follows it starts. The length counts the zero at the end."""
+    """The text at `at`, and where what follows it starts. The length counts the zero at the end.
+    GIMP before version 2 wrote names in the letters of the person's system. Which ones the file
+    does not say, so those of western Europe, Latin-1, take the place of what is not UTF-8."""
     length = word(data, at)
     start = at + 4
     if length == 0:
@@ -148,7 +151,8 @@ def text(data: Array[u8, 1], at: int) -> Raises[tuple[str, int], OSError]:
     try:
         return (data[start:start + length - 1].copy().decode(), start + length)
     except ValueError:
-        raise bad_xcf("a text is not UTF-8")
+        letters = [chr(int(byte)) for byte in data[start:start + length - 1]]
+        return ("".join(letters), start + length)
 
 
 def last(properties: list[Property], kind: int) -> int:
@@ -221,16 +225,17 @@ def read_xcf(
     )
 
 
-def has_samples(file: Xcf, place: int) -> Raises[bool, OSError]:
-    """Whether the channel at `place`, the mask of a layer effect, holds any number but 0. GIMP
-    writes one of zeros where the effect changes the whole layer."""
+def filter_mask(file: Xcf, place: int) -> Raises[Pixels, OSError]:
+    """The channel at `place`, the mask of a layer effect, or no numbers when all are 0, which GIMP
+    writes where the effect changes the whole layer."""
     reader = _File(8, file.compression, _depth(file.precision), DENSEST * len(file.data))
     width, height = word(file.data, place), word(file.data, place + 4)
     _check_size(width, height, "the mask of a filter")
-    for sample in _channel(file.data, place, file.version, width, height, reader).pixels.data:
-        if sample != u8(0):
-            return True
-    return False
+    made = _channel(file.data, place, file.version, width, height, reader).pixels
+    is_empty = True
+    for sample in made.data:
+        is_empty = is_empty and sample == u8(0)
+    return _nothing() if is_empty else made
 
 
 def profile_in_xcf(data: Array[u8, 1]) -> Raises[Array[u8, 1], OSError]:
@@ -240,19 +245,50 @@ def profile_in_xcf(data: Array[u8, 1]) -> Raises[Array[u8, 1], OSError]:
     # Errors
 
     `OSError` when the start of the file is damaged."""
+    return attached_in(data, "icc-profile")
+
+
+def picture_properties(data: Array[u8, 1]) -> Raises[list[Property], OSError]:
+    """The properties of the picture in the file `data`, without reading any pixels.
+
+    # Errors
+
+    `OSError` when the start of the file is damaged."""
     version = _version(data)
     properties, _ = properties_at(data, 30 if version >= 4 else 26, version)
-    for item in properties:
+    return properties
+
+
+def attached_in(data: Array[u8, 1], wanted: str) -> Raises[Array[u8, 1], OSError]:
+    """The data attached to the picture under the name `wanted` in the file `data`, in the same way.
+
+    # Errors
+
+    `OSError` when the start of the file is damaged."""
+    for item in picture_properties(data):
         at = item.start
         while item.kind == PARASITES and at < item.start + item.length:
             name, after = text(data, at)
             size = word(data, after + 4)
-            if name == "icc-profile":
+            if name == wanted:
                 if after + 8 + size > item.start + item.length:
                     raise _short()
                 return data[after + 8 : after + 8 + size].copy()
             at = after + 8 + size
     return Array.zeros(0, u8)
+
+
+def property_in(data: Array[u8, 1], kind: int) -> Raises[Array[u8, 1], OSError]:
+    """The bytes of the last property `kind` of the picture in the file `data`, in the same way.
+
+    # Errors
+
+    `OSError` when the start of the file is damaged."""
+    properties = picture_properties(data)
+    k = last(properties, kind)
+    if k < 0 or properties[k].start + properties[k].length > len(data):
+        return Array.zeros(0, u8)
+    return data[properties[k].start : properties[k].start + properties[k].length].copy()
 
 
 def _short() -> OSError:
@@ -391,11 +427,10 @@ def _layer(
     file.left -= at - place  # many layers may claim the same bytes
     is_group = last(properties, GROUP) >= 0
     made = XcfLayer(
-        name, _nothing(), _nothing(), [], properties, 0, 0, 1.0, 0, is_group, False, []
+        name, _nothing(), _nothing(), [], properties, 0, 0, 1.0, 0, is_group, [], place
     )
     pixels = place_at(data, at, file.pointer)
     mask = place_at(data, at + file.pointer, file.pointer)
-    made.has_mask = mask != 0
     if version >= 20:
         made.effects, _ = places_at(data, at + 2 * file.pointer, file.pointer)
     # The pixels of a group follow from its layers.
@@ -403,7 +438,7 @@ def _layer(
         _check_size(width, height, f"layer \"{made.name}\"")
         channels = (3 if base == 0 else 1) + kind % 2
         made.pixels = _pixels(data, pixels, width, height, channels, file)
-    if mask != 0 and setting(data, made.properties, APPLY_MASK, 1) != 0:
+    if mask != 0:
         if word(data, mask) != width or word(data, mask + 4) != height:
             raise bad_xcf(f"the mask of layer \"{made.name}\" is not as large as the layer")
         _check_size(width, height, f"layer \"{made.name}\"")

@@ -13,7 +13,7 @@ on another once and be done, use [`with_layer`](image-filters.md#laying-one-pict
 | [`Effect.drop_shadow(color="black", *, ...)`, `outer_glow`, `stroke`, `color_overlay`, `gradient_overlay`, `pattern_overlay`](#layer-effects) | Something drawn along the shape of a layer, for `layer.effects` |
 | [`merge_layers(layers, size)`](#putting-layers-together) | The picture they make |
 | [`open_layers(path, max_pixels=178956970)`](#opening-an-xcf-file) | The layers, saved channels, paths, size and mode of an XCF, PSD or PSB file, and what was not read |
-| [`save_layers(path, layers, size, *, channels=None, paths=None, icc_profile=None, guides=None)`](#saving-an-xcf-file) | An XCF file, or for a name in `.psd` or `.psb` one of Photoshop |
+| [`save_layers(path, layers, size, *, channels=None, paths=None, icc_profile=None, guides=None, exif=None, xmp=None, dpi=None)`](#saving-an-xcf-file) | An XCF file, or for a name in `.psd` or `.psb` one of Photoshop |
 
 A stack of layers is an ordinary list, the lowest layer first. `append`, `pop`, slices and
 loops work on it as on any list.
@@ -77,6 +77,7 @@ Every argument of `Layer` is also a field that can be read and changed.
 | `opacity` | From 0, not seen, to 1 |
 | `at` | The column and row of the whole where its left upper corner lies. They may be negative; what lies outside is cut off |
 | `mask` | A [`Selection`](image-selections.md) as large as the layer: the layer shows where it selects. `None` shows all |
+| `mask_is_off` | `True` to show all of the layer and keep the `mask` for later, as Disable Layer Mask does in GIMP. The files of GIMP and Photoshop keep that too |
 | `name` | For people. It changes nothing |
 | `visible` | `False` keeps the layer but does not show it |
 | `composite` | What is kept where the layer or what lies below is clear, a `Composite`. `None` is what GIMP does for the mode: `UNION` for `NORMAL`, `BACKDROP` for the others |
@@ -379,7 +380,29 @@ def main() -> Raises[None, ValueError]:
 
 An adjustment layer, a layer whose `composite` is `LAYER` or `INTERSECTION` and one with an older
 mode of GIMP cannot have effects, which `merge_layers` says with a `ValueError`. A `.psd` file keeps
-effects, an `.xcf` file has no room for them.
+effects. GIMP has none, but its filter Drop Shadow draws a shadow, a glow and an outline too, so an
+`.xcf` file holds [that in their place](#effects-in-an-xcf-file).
+
+#### Effects in an XCF file
+
+`save_layers` and `Editor.save` write a drop shadow, an outer glow and a stroke of one colour
+outside the layer as GIMP's Drop Shadow, `gegl:dropshadow`, a filter that stays on the layer. GIMP
+3 shows them, and changes them in its list of filters. Opened here again, with
+[`images.gimp_filters`](image-gimp-filters.md), the layer has these filters and no effects.
+
+A shadow looks the same to about one step of 255. A stroke does too, but at its corners, which are
+rounded a little otherwise, and where the layer is half clear, where it is weaker. A glow falls off
+in a slightly other way: by 2 to 13 steps in the mean where it shows. A shadow in Multiply or a
+glow in Screen is written as Normal, which is the same for black and for white; with a part of its
+colour more than an eighth from that it is refused.
+
+Where GIMP could not draw it, `save_layers` raises a `ValueError` that names the effect or the
+layer: for an overlay, a stroke that lies inside or in the middle or has a ramp or a pattern, a
+shadow and a glow on the same layer or two of a kind, one that grows by more than 100 pixels, and
+for any effect of a group, of a layer with a mask that is on, with another mode than `NORMAL` or
+with `fill` below 1. A `.psd` file holds all of these. Or turn the effect into pixels first: put
+the layer in a group of its own, and call `merge_group()` of an
+[`Editor`](image-editing.md#groups).
 
 ## Putting layers together
 
@@ -409,12 +432,54 @@ a palette. It gives a `LayeredImage`:
 A picture of more than `max_pixels`, 178,956,970 unless you say otherwise, raises `OSError` before
 memory is taken for it, because a small file can claim to hold a very large picture.
 
-Metadata and the letters of a text layer are left out; the text's pixels are kept. So is the
-colour profile, which [`profile_in`](image-profiles.md) reads. Something whose absence would make
-the picture look wrong is an error instead: a floating selection, and the modes Dissolve, Behind,
-Erase, Merge and Split. The message names the layer, so that you can merge it in GIMP. Layers with
-filters, which GIMP 3 marks with fx, are read by [`open_filtered`](image-gimp-filters.md) of
-`images.gimp_filters`.
+Metadata and data that plug-ins attached to the picture are left out. So is the colour profile,
+which [`profile_in`](image-profiles.md) reads. Something whose absence would make the picture look
+wrong is an error instead: the modes Dissolve, Behind, Erase, Merge and Split. The message names the
+layer, so that you can merge it in GIMP. What was pasted and still floated above a layer when the
+file was saved becomes a layer of its own, as GIMP's To New Layer makes it one. It is an
+error when it has a mode other than Normal, or floats above a mask, a channel or a layer that is
+hidden, faded, masked, filtered, in another mode or locked against a change of its alpha: GIMP mixes
+the two first. Names from before GIMP 2, which had one byte a letter, are read as Latin-1.
+Layers with filters, which GIMP 3 marks with fx, are read by [`open_filtered`](image-gimp-filters.md) of `images.gimp_filters`.
+
+### Locks, colour tags and data of plug-ins
+
+A layer of GIMP can be locked, against painting, moving, hiding or a change of its alpha, have a
+colour in the list of layers, belong to a chain of them as in GIMP 2, and carry data that a plug-in
+attached to it. None of that changes a pixel, and nothing here obeys a lock. `layer.kept` holds it
+as the bytes that the file had, `save_layers` and `Editor.save` write it into the next XCF file, and
+GIMP finds it there. `other.kept = layer.kept.copy()` gives it to another layer. A chain is not
+written with [filters](image-gimp-filters.md), since files that new have none. Layers that are
+merged lose it, and so does a Photoshop file.
+
+What is attached to the picture itself an [`Editor`](image-editing.md#files) keeps too, while
+`open_layers` names it in `left_out`. A piece whose name says that it holds a camera's notes or a
+caption (Exif, IPTC, XMP, metadata) never comes along: those go [their own way](#notes-and-caption),
+where a program decides about them.
+
+### The letters of a text
+
+For a text layer, `layer.text` is a [`Text`](image-editing.md#texts) with its words, size, colour,
+font and lines, laid `as_gimp`, and `layer.image` shows it as GIMP drew it. An
+[`Editor`](image-editing.md#texts) writes the letters anew when something is changed. A size in
+points becomes pixels by the resolution in the file.
+
+The `font` is the name by which the file of the font is most often called, such as
+`"DejaVuSans-Bold"`. It need not be installed to open the file, but to change the text: give
+`text.font` another name then. GIMP before 3.0 writes names like `Sans`, which stand for a font that
+the computer picks, and no file has.
+
+A text in a box of a fixed size has that as its [`box`](image-editing.md#a-text-in-a-box), and its
+lines break where they do in GIMP. Some texts have more to them than a `Text` can say: several fonts
+or colours, space between letters, an indent, an outline or a turn. Those stay pixels, `text` is
+`None`, and `left_out` names the layer. So do texts that a person painted on. One with
+[filters](image-gimp-filters.md) is a text that [keeps them](image-editing.md#a-text-with-filters).
+
+`save_layers` and `Editor.save` write the letters back with the pixels, so that GIMP 3 opens the
+layer as a text. When its words change there, GIMP draws it anew in the font of that name, or in one
+it picks when there is none; for the font that is part of Baryon it takes DejaVu Sans. Lines of a
+text that is not `as_gimp` can then lie a little closer or wider. A layer is as large as the box of
+its text, so a box of more than 178,956,970 pixels, the most that `open` takes, raises `ValueError`.
 
 ## Saving an XCF file
 
@@ -530,6 +595,44 @@ pixels away, each of the two by itself. `snapped_box(box, reach)` says how far r
 move a box, its left, top, right and bottom, so that an edge or its middle lies on a guide. With
 `grid=8.0` both also find lines 8 pixels apart, where no guide is near enough.
 
+### Notes and caption
+
+`exif` puts the [notes of a camera](image-exif.md) into the file and `xmp` a
+[caption](image-captions.md), as `Image.save` does. `exif_in` and `caption_in` read them again, from
+files that GIMP 2.8 and later or Photoshop saved too:
+
+```python
+from images import Image
+from images.captions import Caption, caption_in
+from images.layers import Layer, save_layers
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    layers = [Layer(Image.new("RGB", (40, 30), "#8899aa"), name="Sky")]
+    caption = Caption(title="Morning fog", creators=["Ada Example"])
+    for name in ["fog.xcf", "fog.psd"]:
+        save_layers(name, layers, (40, 30), xmp=caption.to_xmp())
+        found = caption_in(name)
+        if found is not None:
+            print(name, found.title, found.creators)
+```
+
+It prints:
+
+```text
+fog.xcf Morning fog ['Ada Example']
+fog.psd Morning fog ['Ada Example']
+```
+
+`dpi=(300.0, 300.0)` says how many pixels are an [inch in print](image-printing.md).
+
+The notes go in as you hand them over, the place where a photograph was taken too: `without_place`
+takes it out. `open_layers` reads neither, and names them in `left_out`. GIMP keeps the notes by
+their names in a text of its own. The form was read off files that GIMP 3.2.2 saved, and GIMP finds
+every note and field in a file that is written here. Of a note without a name in the Exif standard
+only GIMP reads what is written, by its number. GIMP 3.2.2 itself loses three when it opens a
+photograph: `UserComment`, `GPSProcessingMethod` and `GPSAreaInformation`.
+
 ## Photoshop files
 
 `open_layers` reads `.psd` and `.psb` files too, whatever their name, and `save_layers` writes one
@@ -604,6 +707,15 @@ saturation is raised far. A gradient of the method "Smooth" is read as `PERCEPTU
 it, and is named, and so is a turned pattern, whose pixels Photoshop mixes in a way of its own.
 CMYK, Lab and multichannel pictures raise an `OSError`; change them to RGB in Photoshop first.
 
+A Photoshop file often says how a layer is drawn and does not hold its pixels: a fill of one colour,
+an outline, a soft mask, an artboard. A file of a few hundred bytes can ask for hundreds of those,
+each as large as the picture. `open_layers` makes at most as many bytes of them as `max_pixels`
+pixels of four channels take in the depth of the file, and 1032 more for each byte of the file,
+then raises an `OSError`; give a larger `max_pixels` for a file you trust. A fill whose settings
+cannot be, such as a gradient without colours or a pattern of size 0, is left out and named in
+`left_out`, and so are the effects of a layer that has more than 100. A layer more than 1e9 pixels
+away is an `OSError`.
+
 A layer in Hue, Saturation, Color, Luminosity, Lighter Color or Darker Color looks different once it
 is saved in an [XCF file](#saving-an-xcf-file). A file whose layers are all left out opens as an
 empty list, and a `.psd` file saved from that shows white.
@@ -619,7 +731,7 @@ outside a clipping mask, `BACKDROP`.
 | --- | --- |
 | An opacity or a fill outside 0 to 1, a mask of another size than its layer, a channel of another size than the picture, a place of a path past 1e9 pixels, a size that is not positive | `ValueError` |
 | A side longer than 524288 pixels in an XCF file, 30000 in a `.psd` and 300000 in a `.psb` file, in `save_layers` | `ValueError` |
-| A setting of an `Adjustment`, an `Effect` or a `Ramp` out of its range, or an adjustment layer or effects in an XCF file | `ValueError` |
+| A setting of an `Adjustment`, an `Effect` or a `Ramp` out of its range, or an adjustment layer or an [effect that GIMP does not draw](#effects-in-an-xcf-file) in an XCF file | `ValueError` |
 | A layer that a [Photoshop file](#photoshop-files) has no room for | `ValueError`, which names it |
 | A file that cannot be read or written | `OSError` |
 | A file that is not XCF, PSD or PSB, is damaged, or holds something that cannot be left out | `OSError`, which says what |

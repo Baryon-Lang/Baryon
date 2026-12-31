@@ -1,0 +1,94 @@
+"""Texts that stay texts when the picture or their layer is scaled, each against the same text
+written in its new size from the start, and those that become pixels (roadmap 4.8.212)."""
+
+from images import Image, Transpose
+from images.editing import Editor, LayerFilter, Text
+from images.filters import invert
+from images.selections import Selection
+from images.transforms import Transform
+
+
+def told(name: str, editor: Editor) -> Raises[None, OSError | ValueError]:
+    """Prints what the text of the chosen layer is now, and whether it looks like a new one."""
+    text = editor.text()
+    if text is None:
+        print(f"{name}: pixels at {editor.pixels().getbbox()}")
+        return
+    letters = editor.unfiltered().to_array(u8)
+    is_right = bool((letters == editor.written(text).to_array(u8)).all())
+    print(f"{name}: {text.size:.2f}, lines {text.spacing:.2f} apart, at {text.at},", end=" ")
+    print(f"box {text.box}, {len(text.lines())} lines, {is_right}")
+
+
+def begun(text: Text) -> Raises[Editor, OSError | ValueError]:
+    """`text` on a white picture."""
+    editor = Editor.from_image(Image.new("RGB", (400, 300), "white"))
+    editor.add_text(text)
+    return editor
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    moon = Text("The moon\nover the sea", size=40.0, color="#203040", at=(60, 30))
+    editor = begun(moon)
+    editor.resize((800, 600))
+    told("twice as large", editor)
+    editor.resize((201, 150))
+    told("rounded to pixels", editor)
+    editor.undo()
+    told("undone", editor)
+    editor.redo()
+    told("made again", editor)
+    editor.resize((201, 100))
+    told("another shape", editor)
+    editor.go_to_step(1)
+    told("begun", editor)
+    editor.transpose(Transpose.FLIP_LEFT_RIGHT)
+    told("mirrored", editor)
+    editor.undo()
+
+    # Tries of one step, each from the text as it was before the first.
+    editor.transform_layer(Transform.scaling(0.5))
+    told("the layer at half its size", editor)
+    editor.transform_layer(Transform.rotation(3.0), same_step=True)
+    told("turned", editor)
+    editor.transform_layer(Transform.shift(-90.0, 20.4), same_step=True)
+    told("moved, a part outside", editor)
+    editor.transform_layer(Transform.scaling(1.5, 1.4), same_step=True)
+    told("wider than high", editor)
+    editor.undo()
+    editor.select(Selection.rectangle(editor.size, (0, 0, 100, 100)))
+    editor.transform_layer(Transform.scaling(0.5))
+    told("a part of it", editor)
+
+    said = "The moon stands over the sea and the sea lies still"
+    for align in ["left", "justify"]:
+        editor = begun(Text(said.copy(), 24.0, align=align.copy(), at=(20, 20), box=(200, 150)))
+        editor.resize((260, 195))
+        told(f"{align} in a box", editor)
+
+    # A filter works on the letters in their new size.
+    editor = begun(moon)
+    filters = [LayerFilter("Negative")]
+    editor.change_filters(filters, invert(editor.unfiltered()))
+    editor.resize((600, 450), keep_filters=True)
+    told("below a filter", editor)
+    editor.change_filters(editor.filters(), invert(editor.unfiltered()), same_step=True)
+    print(editor.text() is not None, len(editor.filters()), len(editor.steps()))
+    editor.transform_layer(Transform.scaling(0.5), keep_filters=True)
+    told("and its layer", editor)
+    editor.transform_layer(Transform.scaling(0.5))
+    told("what the filter made", editor)
+
+    editor = begun(moon)
+    words = editor.chosen
+    editor.add_group("Words")
+    editor.transform_layer(Transform.scaling(0.5))
+    editor.choose(words)
+    told("in a group", editor)
+
+    # Letters that lie where this text would not put them stay as they are.
+    editor = begun(moon)
+    editor.layers[words].image = Image.new("RGBA", (400, 300))
+    editor.layers[words].image.rectangle((100, 100, 200, 120), "navy")
+    editor.resize((200, 150))
+    told("letters of another program", editor)

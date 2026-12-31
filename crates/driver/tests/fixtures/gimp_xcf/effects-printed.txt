@@ -1,0 +1,35 @@
+shadow: 0.5 in the mean
+  gegl:dropshadow [4.0, 7.0, 3.24, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.75] True
+spread: 4.7 in the mean
+  gegl:dropshadow [5.0, 8.0, 2.42, 1.0, 4.0, 0.06, 0.13, 0.19, 1.0, 0.75] True
+glow: 6.9 in the mean
+  gegl:dropshadow [0.0, 0.0, 2.83, 1.0, 4.0, 1.0, 1.0, 1.0, 1.0, 0.75] True
+even glow: 12.9 in the mean
+  gegl:dropshadow [0.0, 0.0, 3.75, 1.0, 6.0, 1.0, 1.0, 0.88, 1.0, 0.75] True
+outline: 20.6 in the mean
+  gegl:dropshadow [0.0, 0.0, 0.0, 1.0, 3.0, 1.0, 0.0, 0.0, 1.0, 1.0] True
+outline and shadow: 9.5 in the mean
+  gegl:dropshadow [0.0, 0.0, 0.0, 1.0, 3.0, 1.0, 0.0, 0.0, 1.0, 1.0] True
+  gegl:dropshadow [4.0, 7.0, 3.24, 1.0, -3.0, 0.0, 0.0, 0.0, 1.0, 0.75] True
+outline and glow: 12.1 in the mean
+  gegl:dropshadow [0.0, 0.0, 0.0, 1.0, 3.0, 1.0, 0.0, 0.0, 1.0, 1.0] True
+  gegl:dropshadow [0.0, 0.0, 2.83, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 0.75] True
+outline that is off: 0.5 in the mean
+  gegl:dropshadow [0.0, 0.0, 0.0, 1.0, 3.0, 1.0, 0.0, 0.0, 1.0, 1.0] False
+  gegl:dropshadow [4.0, 7.0, 3.24, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.75] True
+text Vega 2 0
+still an effect here 2
+grey RGBA
+an XCF file has no room for the color overlay of "Sign"
+an XCF file has no room for more than one shadow or glow of "Sign"
+an XCF file has no room for more than one shadow or glow of "Sign"
+an XCF file has no room for two outlines of "Sign"
+an XCF file has no room for the outline of "Sign": it is not outside
+an XCF file has no room for the outline of "Sign": it has many colours
+an XCF file has no room for a shadow of "Sign" and an outline that is not solid
+an XCF file has no room for the outer glow of "Sign": its mode is not Normal
+an XCF file has no room for an effect that grows by more than 100 pixels
+an XCF file has no room for the effects of "Group": it is a group
+an XCF file has no room for the effects of "Sign": it has a mask
+an XCF file has no room for the effects of "Sign": its mode is not Normal
+an XCF file has no room for the effects of "Sign": its fill is below 1
