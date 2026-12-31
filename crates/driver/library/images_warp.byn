@@ -9,6 +9,7 @@ Image Warping", 1989).
 from math import inf, isfinite, nan, sqrt
 
 from images_kernels import Kernel, kernel_reach, line_weights
+from images_warp_alpha import add_clamped
 
 _LEVEL_MOST: Final = 16.0  # how far a picture may shrink for `_level`, which holds as many rows
 _LEVEL_LEAST: Final = 1024  # new pixels, below which `_level` takes longer to prepare than it saves
@@ -46,19 +47,23 @@ class Rules(Struct):
 
 def warped[T: Number, W: Number](
     samples: Array[T, 3], back: Matrix, height: int, width: int, rules: Rules,
-    load: Callable[[T], f64], store: Callable[[f64], W],
+    load: Callable[[T], f64], store: Callable[[f64], W], numbers: Array[f32, 1],
 ) -> Array[W, 3]:
     """The picture `samples` moved, at `height` by `width`. `back` takes a new place, x, y and 1, to
     the old one. Colours that are multiplied by an alpha are divided by the new one.
 
     A new pixel whose place is outside the old picture, or behind the eye in a perspective, gets
-    `rules.fill`. An old pixel that is not a finite number counts as missing: the others are
+    `rules.fill`. With `numbers`, those of `sample_numbers`, the 4 channels of `samples` are whole
+    numbers whose colours are not multiplied yet, and `rules` ask for a clamp.
+
+    An old pixel that is not a finite number counts as missing: the others are
     weighed without it, and the result is NaN when they carry less than half of the weight."""
     rows, columns, channels = samples.shape
     out: Array[W, 3] = Array.zeros((height, width, channels), W)
     outside = store(rules.fill)
     volume = abs(determinant(back))
     # Without a perspective every new pixel covers as many old ones.
+    is_straight = numbers.size > 0
     is_even = back[2, 0] == 0.0 and back[2, 1] == 0.0
     even_wide = _widened(_length(back[0, 0], back[0, 1]) / back[2, 2]) if is_even else 1.0
     even_tall = _widened(_length(back[1, 0], back[1, 1]) / back[2, 2]) if is_even else 1.0
@@ -106,7 +111,12 @@ def warped[T: Number, W: Number](
                 continue
             if is_together:
                 _add_up(samples, top, tall_count, left, wide_count, down, across, sums, load)
-            for channel in range(channels):
+            if is_straight:
+                add_clamped(
+                    samples, numbers, top, tall_count, left, wide_count, down, across,
+                    rules.clamp == Clamp.BOTH, sums, load,
+                )
+            for channel in range(0 if is_straight else channels):
                 if not is_together or not isfinite(sums[channel]):
                     sums[channel] = _weighed(
                         samples, top, tall_count, left, wide_count, channel, down, across,

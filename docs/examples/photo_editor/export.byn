@@ -144,15 +144,17 @@ class Export(Struct):
         chooses them anew, without those that the person has changed."""
         # As `Editor.save` does it: WebP and PNG keep what is clear, and JPEG cannot.
         picture = editor.picture()
-        picture = picture.convert("RGBA" if "A" in picture.mode else "RGB")
+        code = "RGBA" if "A" in picture.mode else "RGB"
+        if picture.mode != code:
+            picture = picture.convert(code)
         is_on_white = format == "JPEG" and picture.mode == "RGBA"
         if is_on_white:
             picture = _on(picture, "white")
         wide_squares = squares_for(1.0, ui.view.scale)
         columns, rows = editor.size
-        whole = editor.shown.copy()
-        lay_squares(whole, editor.alpha(), wide_squares)
-        shown = whole.copy()
+        shown: Array[u8, 3] = Array.zeros((0, 0, 3), u8)
+        if format == "PNG" and self.colours == Colours.ALL:
+            shown = _whole(editor, wide_squares)
         size = 0  # of the file, in bytes, or 0 while it is not known
         small = Image.new("L", (1, 1))  # the picture with the colours of a PNG file
         is_small = False  # whether it is that already
@@ -184,14 +186,14 @@ class Export(Struct):
                 if colours == Colours.OTHER:
                     ui.beside()
                     count = ui.spin_box("Number", count, 2, 256)
+                if colours != self.colours and colours == Colours.ALL:
+                    shown = _whole(editor, wide_squares)
                 if colours != self.colours or count != self.count:
                     self.colours = colours
                     self.count = count
                     size = 0
                     is_small = False
-                if colours == Colours.ALL:
-                    shown = whole.copy()
-                elif size == 0:
+                if colours != Colours.ALL and size == 0:
                     file = BytesIO()
                     if not is_small:
                         small = _with_colours(editor.to_screen(picture), colours, count)
@@ -212,16 +214,11 @@ class Export(Struct):
                     self.quality = quality
                     self.keeps_all = keeps_all
                     size = 0
-                if size == 0 and not is_held:
+                if size == 0 and (not is_held or shown.size == 0):
                     file = BytesIO()
                     picture.save(file, format, quality=round(quality), lossless=keeps_all)
                     size = len(file.getvalue())
-                    made = Image.open(file)
-                    has_clear = made.mode == "RGBA"
-                    colors = editor.to_screen(made.convert("RGB"))
-                    if has_clear:
-                        colors.putalpha(made.getchannel("A"))
-                    shown = _seen(colors, wide_squares)
+                    shown = _seen(_read_again(file, editor), wide_squares)
                 ui.beside()
                 ui.text("..." if size == 0 else _size_text(size))
             if is_on_white:
@@ -299,19 +296,45 @@ def _with_colours(picture: Image, colours: Colours, count: int) -> Raises[Image,
     return picture.quantize([256, 64, 16, count][colours.value - 2])
 
 
-def _on(image: Image, color: str) -> Raises[Image, ValueError]:
+def _on(image: Owned[Image], color: str) -> Raises[Image, ValueError]:
     """`image`, one with an alpha, on `color`."""
-    layers = [Layer(Image.new("RGB", image.size, color)), Layer(image.copy())]
-    return merge_layers(layers, image.size).convert("RGB")
+    size = image.size
+    under, over = Layer(Image.new("RGB", size, color)), Layer(Image.new("RGB", (1, 1)))
+    over.image = image  # itself, where `Layer(image)` would make a copy
+    made = merge_layers([under, over], size)
+    return made.convert("RGB")
+
+
+def _whole(editor: Editor, wide: int) -> Raises[Array[u8, 3], ValueError]:
+    """The picture of `editor` as the window shows it, with squares of `wide` pixels where it is
+    clear."""
+    shown = editor.shown.copy()
+    lay_squares(shown, editor.alpha(), wide)
+    return shown
+
+
+def _read_again(file: BytesIO, editor: Editor) -> Raises[Image, OSError | ValueError]:
+    """The picture in `file`, which `editor` made, in the colours of a screen. It is a function of
+    its own so that the pictures on the way are gone after it."""
+    made = Image.open(file)
+    if made.mode == "RGB":
+        return editor.to_screen(made)
+    colors = editor.to_screen(made.convert("RGB"))
+    if made.mode == "RGBA":
+        colors.putalpha(made.getchannel("A"))
+    return colors
 
 
 def _seen(image: Image, wide: int) -> Raises[Array[u8, 3], ValueError]:
     """`image` as the window shows it, with squares of `wide` pixels where it is clear."""
+    if image.mode == "RGB":
+        return image.to_array(u8)
     if "A" not in image.mode:
         return image.convert("RGB").to_array(u8)
     solid = image.convert("RGBA")
+    alpha = solid.getchannel("A").to_array(u8)[:, :, 0].copy()
     shown = _on(solid, "black").to_array(u8)
-    lay_squares(shown, solid.getchannel("A").to_array(u8)[:, :, 0].copy(), wide)
+    lay_squares(shown, alpha, wide)
     return shown
 
 

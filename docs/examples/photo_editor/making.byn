@@ -26,29 +26,18 @@ def channel_of(part: int) -> str | None:
 
 
 def made_by(
-    filter: Filter, layer: Image, values: list[f64], points: list[list[tuple[f64, f64]]], step: f64
+    filter: Filter, image: Image, values: list[f64], points: list[list[tuple[f64, f64]]],
+    step: f64,
 ) -> Raises[Image, RuntimeError | ValueError]:
-    """What `filter` makes of `layer` with the settings `values`, in the order of its panel, and for
-    Curves with the `points` of each part's curve. A pixel of the layer is `step` pixels of the
-    picture wide: a blur of the picture that is drawn small is as much smaller."""
-    image = layer.copy()
+    """What `filter` makes of the layer `image` with the settings `values`, in the order of its panel,
+    and for Curves with the `points` of each part's curve. A pixel of the layer is `step` pixels of
+    the picture wide: a blur of the picture that is drawn small is as much smaller."""
     v = values.copy()
     match filter:
         case Filter.LEVELS:
-            # Each colour by itself first, and then all of them.
-            for part in [1, 2, 3, 0]:
-                black, middle, white = v[3 * part], v[3 * part + 1], v[3 * part + 2]
-                if black != 0.0 or middle != 0.0 or white != 100.0:
-                    low, high = 0.01 * black, 0.01 * white
-                    if low == high:  # a hard step, with no shade between black and white
-                        low = max(high - 0.001, 0.0)
-                        high = low + 0.001
-                    gamma = 5.0 ** (0.01 * middle)
-                    image = levels(image, low, high, gamma, channel=channel_of(part))
+            return _with_levels(image, v)
         case Filter.CURVES:
-            for part in [1, 2, 3, 0]:
-                if points[part] != [(0.0, 0.0), (1.0, 1.0)]:
-                    image = curves(image, points[part], channel_of(part))
+            return _with_curves(image, points)
         case Filter.BRIGHTNESS_AND_CONTRAST:
             return brightness_contrast(image, 0.01 * v[0], 0.01 * v[1])
         case Filter.HUE_AND_SATURATION:
@@ -72,12 +61,7 @@ def made_by(
             side = max(round(v[0] / step), 1)
             return pixelize(image, (side, side))
         case Filter.WHITE_BALANCE:
-            if v[0] > 0.0:
-                image = Image.blend(image, white_balance(image), 0.01 * v[0])
-            if v[1] == 0.0 and v[2] == 0.0 and v[3] == 0.0:
-                return image
-            red, green, blue = gain_of(v[1]), gain_of(v[2]), gain_of(v[3])
-            return channel_mixer(image, (red, 0.0, 0.0), (0.0, green, 0.0), (0.0, 0.0, blue))
+            return _balanced(image, v)
         case Filter.WARMTH:
             # Even steps in the inverse of the temperature look even.
             return color_temperature(image, 6500.0, 1e6 / (1e6 / 6500.0 - 0.8 * v[0]))
@@ -125,7 +109,7 @@ def made_by(
         case Filter.WIND:
             long = round(abs(v[0]) / step)
             if long == 0:
-                return image
+                return image.copy()
             return wind(image, long, 0.01 * v[1], from_right=v[0] < 0.0)
         case Filter.PAGE_CURL:
             return page_curl(image, 0.01 * v[0], max(v[1] / step, 1.0))
@@ -192,4 +176,42 @@ def made_by(
             return tile_seamless(image)
         case _:
             pass  # only on a layer of its own: `adjusting.byn`
+    return image.copy()
+
+
+def _with_levels(layer: Image, v: list[f64]) -> Raises[Image, ValueError]:
+    """`made_by` for Levels."""
+    image = layer.copy()
+    # Each colour by itself first, and then all of them.
+    for part in [1, 2, 3, 0]:
+        black, middle, white = v[3 * part], v[3 * part + 1], v[3 * part + 2]
+        if black != 0.0 or middle != 0.0 or white != 100.0:
+            low, high = 0.01 * black, 0.01 * white
+            if low == high:  # a hard step, with no shade between black and white
+                low = max(high - 0.001, 0.0)
+                high = low + 0.001
+            gamma = 5.0 ** (0.01 * middle)
+            image = levels(image, low, high, gamma, channel=channel_of(part))
     return image
+
+
+def _with_curves(
+    layer: Image, points: list[list[tuple[f64, f64]]]
+) -> Raises[Image, ValueError]:
+    """`made_by` for Curves."""
+    image = layer.copy()
+    for part in [1, 2, 3, 0]:
+        if points[part] != [(0.0, 0.0), (1.0, 1.0)]:
+            image = curves(image, points[part], channel_of(part))
+    return image
+
+
+def _balanced(layer: Image, v: list[f64]) -> Raises[Image, RuntimeError | ValueError]:
+    """`made_by` for White balance: a share of what the picture itself suggests, then the gains."""
+    image = layer.copy()
+    if v[0] > 0.0:
+        image = Image.blend(image, white_balance(image), 0.01 * v[0])
+    if v[1] == 0.0 and v[2] == 0.0 and v[3] == 0.0:
+        return image
+    red, green, blue = gain_of(v[1]), gain_of(v[2]), gain_of(v[3])
+    return channel_mixer(image, (red, 0.0, 0.0), (0.0, green, 0.0), (0.0, 0.0, blue))

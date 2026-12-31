@@ -148,6 +148,10 @@ fn cleaning_filters_follow_their_papers() -> io::Result<()> {
                 include_str!("../../library/images_gauss.byn"),
             ),
             (
+                "images_gauss_lines.byn",
+                include_str!("../../library/images_gauss_lines.byn"),
+            ),
+            (
                 "images_tables.byn",
                 include_str!("../../library/images_tables.byn"),
             ),
@@ -248,6 +252,10 @@ fn blurs_that_vary_mix_the_nearest_two() -> io::Result<()> {
             (
                 "images_gauss.byn",
                 include_str!("../../library/images_gauss.byn"),
+            ),
+            (
+                "images_gauss_lines.byn",
+                include_str!("../../library/images_gauss_lines.byn"),
             ),
             (
                 "images_tables.byn",
@@ -410,6 +418,10 @@ fn sharpening_with_tables_changes_no_sample() -> io::Result<()> {
                 include_str!("../../library/images_gauss.byn"),
             ),
             (
+                "images_gauss_lines.byn",
+                include_str!("../../library/images_gauss_lines.byn"),
+            ),
+            (
                 "images_outlines.byn",
                 include_str!("../../library/images_outlines.byn"),
             ),
@@ -546,6 +558,10 @@ fn sums_of_taps_change_no_sample() -> io::Result<()> {
                 include_str!("../../library/images_gauss.byn"),
             ),
             (
+                "images_gauss_lines.byn",
+                include_str!("../../library/images_gauss_lines.byn"),
+            ),
+            (
                 "images_lens.byn",
                 include_str!("../../library/images_lens.byn"),
             ),
@@ -615,6 +631,10 @@ fn own_rules_give_the_numbers_worked_out() -> io::Result<()> {
             (
                 "images_gauss.byn",
                 include_str!("../../library/images_gauss.byn"),
+            ),
+            (
+                "images_gauss_lines.byn",
+                include_str!("../../library/images_gauss_lines.byn"),
             ),
             (
                 "images_hues.byn",

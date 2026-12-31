@@ -7,6 +7,12 @@ each may carry new features as well as fixes.
 
 ## Unreleased
 ### Faster programs
+- **Filters and moves of large pictures** take less memory, with the same samples. Of a picture with
+  an alpha and 100 million pixels `noise_reduction` holds 1.2 GB less than before, `unsharp_mask` and
+  `gaussian_blur` 0.8, and `shadows_highlights` 1.5. `resample` with a `clamp`, and with it turning,
+  scaling and pulling a layer of an `Editor`, no longer copies a picture in mode `"RGBA"` or
+  `"RGBA;16"` to floats, which took 16 bytes a pixel, and takes about half the time (roadmap
+  4.8.271).
 - **Photoshop files** are saved in half the memory and in about a fifth less time, byte for byte the
   same. `save_layers` takes 0.38 GB where it took 0.99 for two layers of 24 million pixels, and an
   `Editor` with ten layers of 100 million saves them in 4.9 GB and ran out of memory at 15. Layers

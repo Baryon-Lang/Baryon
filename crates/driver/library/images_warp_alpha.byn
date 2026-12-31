@@ -1,0 +1,63 @@
+"""Internal file of `images.transforms` (roadmap 4.8.9.1): the sums of `images_warp` for a picture
+with an alpha as it lies in memory, in 8 or 16 bits. A program cannot import this file.
+
+A colour counts by its alpha, so each has to be multiplied by it first. Doing that for the whole
+picture beforehand takes 16 bytes a pixel, four times the memory of the picture. Here only the few
+pixels about a place are multiplied, once for each new pixel that reads them.
+"""
+
+from math import inf
+
+
+def sample_numbers(top: int) -> Array[f32, 1]:
+    """The number of each sample from 0 to `top`, which stands for 1, as `to_floats` gives it."""
+    numbers = Array.zeros(top + 1, f32)
+    for sample in range(top + 1):
+        numbers[sample] = f32(sample) / f32(top)
+    return numbers
+
+
+def add_clamped[T: Number](
+    samples: Array[T, 3], numbers: Array[f32, 1], top: int, tall: int, left: int, wide: int,
+    down: Array[f64, 1], across: Array[f64, 1], is_both: bool, sums: InOut[Array[f64, 1]],
+    load: Callable[[T], f64],
+) -> None:
+    """Puts in `sums` the mean of the `tall` by `wide` pixels from row `top` and column `left` on,
+    by the weights `down` and `across`: red, green and blue multiplied by the alpha, and that. None
+    is below the least that it is made of, nor with `is_both` above the greatest."""
+    assert top >= 0 and top + tall <= samples.shape[0] and tall <= down.size
+    assert left >= 0 and left + wide <= samples.shape[1] and wide <= across.size
+    assert samples.shape[2] == 4 and sums.size == 4
+    red, green, blue, alpha = 0.0, 0.0, 0.0, 0.0
+    least_red, least_green, least_blue, least_alpha = inf, inf, inf, inf
+    most_red, most_green, most_blue, most_alpha = -inf, -inf, -inf, -inf
+    with unsafe:  # `numbers` has one for each sample there can be
+        for i in range(tall):
+            first, second, third, fourth = 0.0, 0.0, 0.0, 0.0
+            for j in range(wide):
+                share = across.unchecked[j]
+                x = left + j
+                d = f64(numbers.unchecked[int(load(samples.unchecked[top + i, x, 3]))])
+                a = f64(numbers.unchecked[int(load(samples.unchecked[top + i, x, 0]))])
+                b = f64(numbers.unchecked[int(load(samples.unchecked[top + i, x, 1]))])
+                c = f64(numbers.unchecked[int(load(samples.unchecked[top + i, x, 2]))])
+                # Rounded to 32 bits, as in a picture of floats.
+                a, b, c = f64(f32(a * d)), f64(f32(b * d)), f64(f32(c * d))
+                first += a * share
+                second += b * share
+                third += c * share
+                fourth += d * share
+                least_red, most_red = min(least_red, a), max(most_red, a)
+                least_green, most_green = min(least_green, b), max(most_green, b)
+                least_blue, most_blue = min(least_blue, c), max(most_blue, c)
+                least_alpha, most_alpha = min(least_alpha, d), max(most_alpha, d)
+            red += first * down.unchecked[i]
+            green += second * down.unchecked[i]
+            blue += third * down.unchecked[i]
+            alpha += fourth * down.unchecked[i]
+    red, green, blue = max(red, least_red), max(green, least_green), max(blue, least_blue)
+    alpha = max(alpha, least_alpha)
+    if is_both:
+        red, green, blue = min(red, most_red), min(green, most_green), min(blue, most_blue)
+        alpha = min(alpha, most_alpha)
+    sums[0], sums[1], sums[2], sums[3] = red, green, blue, alpha

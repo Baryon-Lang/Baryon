@@ -217,7 +217,7 @@ what GIMP's own files hold in [`../gimp_xcf`](../gimp_xcf/README.md).
 
 | Function | Source |
 | --- | --- |
-| `gaussian_blurred`, and `images_gauss` | Published: the Gaussian, and Young and van Vliet (1995). Read off: how far the exact one reaches, from a single bright pixel at 28 deviations |
+| `gaussian_blurred`, and `images_gauss` with `images_gauss_lines` | Published: the Gaussian, and Young and van Vliet (1995). Read off: how far the exact one reaches, from a single bright pixel at 28 deviations |
 | `boxed` in `images_areas`, `motion_blurred` | Published: a mean. Read off: its reach, from a single bright pixel |
 | `convolved` | Published: the definition. Tried: how alpha counts |
 | `balance` | Published: GIMP's manual on Convolution Matrix gives the divisor and the offsets of 128 and 255 |
