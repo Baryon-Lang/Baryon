@@ -680,6 +680,7 @@ mod table_fits;
 mod table_fits_positions;
 mod table_fits_times;
 mod table_ipac;
+mod table_latex;
 mod table_mrt;
 mod table_near;
 mod table_spaced;

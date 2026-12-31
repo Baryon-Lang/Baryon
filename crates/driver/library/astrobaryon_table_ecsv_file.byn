@@ -57,12 +57,14 @@ def ecsv_format(path: str, format: str) -> Raises[None, ValueError]:
     it, or is empty and the path ends in `.ecsv`. Raises `ValueError` otherwise."""
     if format == "ascii.ecsv" or format == "ecsv":
         return
+    if format in ["ascii.latex", "latex", "ascii.aastex"]:
+        raise ValueError(f"{path}: `Table` writes '{format}' files and does not read them")
     if format != "":
         message = f"{path}: `Table` has no format '{format}' yet"
         message += "; it has 'ascii.ecsv', 'ascii', 'csv', 'fits', 'votable', 'ascii.ipac',"
         message += " 'ascii.cds', 'ascii.mrt', 'ascii.basic', 'ascii.commented_header',"
-        message += " 'ascii.no_header', 'ascii.fixed_width', 'ascii.fixed_width_two_line' and"
-        message += " 'ascii.fixed_width_no_header'"
+        message += " 'ascii.no_header', 'ascii.latex', 'ascii.aastex', 'ascii.fixed_width',"
+        message += " 'ascii.fixed_width_two_line' and 'ascii.fixed_width_no_header'"
         raise ValueError(message)
     if not path.lower().endswith(".ecsv"):
         message = f"{path}: the file's name does not say its format"

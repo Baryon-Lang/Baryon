@@ -77,6 +77,10 @@ each may carry new features as well as fixes.
   the time, and are the same (roadmap 4.8.243).
 
 ### Added
+- **Tables for a paper**: `Table.write(stars, "stars.tex", format="ascii.latex")` of
+  `astrobaryon.table` writes a frame as a LaTeX table with its units, and `"ascii.aastex"` as the
+  `deluxetable` of the AAS journals
+  ([reference](docs/reference/astrobaryon-table.md#tables-for-a-paper), roadmap 4.2.6.32).
 - **Tables whose columns spaces or tabs separate**: `Table.read("stars.txt", format="ascii")` and
   `Table.write` of `astrobaryon.table` take the plain text files that astronomers pass around, with
   the names in the first line or in a line that starts with `#`, or without names
