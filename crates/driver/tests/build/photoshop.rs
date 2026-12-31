@@ -122,6 +122,16 @@ fn texts_and_artboards_look_as_in_photoshop() -> io::Result<()> {
     Ok(())
 }
 
+/// A text of one look stays a text, with its words, size, colour, font and place, in an editor and in
+/// a file for GIMP too. One with more to it, or that is damaged, stays pixels (roadmap 4.8.227).
+#[test]
+fn texts_of_photoshop_files_say_what_they_say() -> io::Result<()> {
+    let main = include_str!("../fixtures/photoshop/say.byn");
+    let expected = include_str!("../fixtures/photoshop/said.txt");
+    run("photoshop-say", main, false, expected)?;
+    Ok(())
+}
+
 /// A file cut short or changed anywhere is refused, or read as a stack that makes a picture.
 #[test]
 fn damaged_photoshop_files_are_refused() -> io::Result<()> {

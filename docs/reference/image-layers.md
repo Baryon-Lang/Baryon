@@ -688,10 +688,11 @@ them. In a file of 32-bit floats Photoshop mixes light, and so does this.
 | Knockout, shallow or deep, but of a clipped layer | [`knockout`](#knockout) |
 | An artboard | A group with a `mask` where a layer goes on beyond its edges, and its background as the lowest layer in it, called `Artboard Background` |
 | Drop shadows, outer glows, strokes, colour, gradient and pattern overlays | [`effects`](#layer-effects) |
+| A text with one font, size and colour, at a point or in a box | [`text`](#the-texts-of-a-photoshop-file), beside its pixels |
 | Alpha channels and paths | `channels` and `paths` |
 | 8, 16 and 32 bits; RGB, grey, a palette, bitmap, duotone | Images of 8 or 16 bits or floats, in colour or grey |
 
-Kept as pixels, and named in `left_out`: texts, shapes, fills, smart objects. Shapes and fills are
+Kept as pixels, and named in `left_out`: other texts, shapes, fills, smart objects. Shapes and fills are
 drawn where the file has no pixels of them, as in 32 bits. Left out, and named there too: the other
 layer effects, which are Inner Shadow, Inner Glow, Bevel & Emboss, Satin and gradients of noise, and
 the noise and the contour of those that are kept; a range of colours to blend in, the other
@@ -726,6 +727,46 @@ Every file also gets the flat picture that programs without layers show. `ValueE
 layer Photoshop has no room for: one of the modes `HSV_HUE`, `HSV_SATURATION`, `HSV_VALUE`,
 `HSL_COLOR`, `GRAIN_EXTRACT` and `GRAIN_MERGE`, of an effect too, two outer glows on one layer, or the ways to composite `LAYER`, `INTERSECTION` and,
 outside a clipping mask, `BACKDROP`.
+
+### The texts of a Photoshop file
+
+A text layer keeps the pixels that Photoshop made of its letters, so a file looks the same with or
+without its fonts. `layer.text` is the [`Text`](image-editing.md#texts) that it says, and an
+[`Editor`](image-editing.md#texts) writes the letters anew when something about it is changed:
+
+```python
+import sys
+
+from images.editing import Editor
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    for path in sys.argv[1:]:  # such as poster.psd
+        editor = Editor.open(path)
+        for i in range(len(editor.layers)):
+            editor.choose(i)
+            text = editor.text()
+            if text is not None:
+                text.text = text.text.replace("2026", "2027")
+                text.font = "DejaVuSans-Bold"
+                editor.change_text(text)
+        editor.save(path.replace(".psd", ".xcf"))
+```
+
+The first line begins where Photoshop's does, lines keep their distance, and the space between
+letters is `letter_spacing`. With a font of the same measures the letters lie within 2 pixels of
+Photoshop's. `text.font` is the name that the file has, such as `ArialMT`, which is not always that
+of the font's file: set another when `change_text` raises an `OSError`. Letters under "All Caps"
+become capitals.
+
+Of 306 texts in files that came with free programs 247 are read. The others stay pixels, `text` is
+`None`, and `left_out` names the layer: those with several fonts, sizes or colours, and those that
+are turned, stretched, bent, underlined, indented, downwards or along a path. So do the texts of a
+file of 32 bits. Where lines end can differ from Photoshop's once a text in a box is changed, since
+words are not hyphenated here.
+
+`save_layers` writes a text into an [XCF file](#the-letters-of-a-text) as one that GIMP can change,
+and into a `.psd` file as pixels.
 
 ## Errors
 

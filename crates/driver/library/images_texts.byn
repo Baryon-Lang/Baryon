@@ -253,6 +253,14 @@ def _font_of(text: Text) -> Raises[Font, OSError | ValueError]:
     return Font.default(text.size) if text.font == "" else Font.truetype(text.font, text.size)
 
 
+def reach_of(text: Text) -> Raises[tuple[f64, f64, f64], OSError | ValueError]:
+    """How far a line of `text` reaches above its baseline and below it, in pixels, and how far the
+    top of the letter d lies below that of its line."""
+    font = _font_of(text)
+    above, below = font.getmetrics()
+    return (above, below, float(font.getbbox("d")[1]))
+
+
 def _spacing_of(text: Text, below: f64) -> f64:
     """What `Image.text` takes as `spacing` for `text`, whose font hangs `below` the baseline."""
     if not text.as_gimp:

@@ -33,11 +33,14 @@ GIMP is run as a finished program, as [`../gimp/README.md`](../gimp/README.md) s
 | `fill.byn`, `filled.txt` | The program that mixes and edits layers with a fill opacity in each mode, and what it prints |
 | `knockout.byn`, `knocked.txt` | The program that compares each knockout with plain layers, writes and edits them, and what it prints |
 | `texts.byn`, `texts.txt` | The program that mixes layers at a gamma, changes the settings of an artboard in the file, and draws a stroke around a layer whose clear parts count as solid, and what it prints |
+| `texts.psd` | Layers with a text, each named for what is special about it, such as two sizes or a turn. No program saved it: `record_texts.py` puts it together |
+| `say.byn`, `said.txt` | The program that opens it, changes and saves its texts and damages them, and what it prints |
 | `effects.byn`, `effects.txt` | The program that draws each effect in every way that layers are mixed, writes and edits them, and what it prints |
 | `tell.byn` | Prints a stack and compares pictures, for the programs |
 | `record.py`, `inside_gimp.py` | The scripts that write the files of GIMP and psd-tools, the second run by GIMP |
 | `record_outlines.py` | The script that writes `outline-*.psd` |
 | `record_drawn.py` | The script that writes `drawn/*.psd` |
+| `record_texts.py` | The script that writes `texts.psd` |
 | `record_adjustments.py`, `before.byn` | The script that writes `adjustments.psd`, and the program that it asks for the colours below each adjustment |
 
 ## Read off files that Photoshop saved
@@ -51,6 +54,8 @@ psd-tools were compared; forty are kept here.
 | Whether light or numbers are mixed | Numbers. The half clear layers of the gem's `example.psd` are at most 0.5 of 255 from Photoshop's picture that way, and 5.1 when light is mixed |
 | How close the pictures are | Within 1 of 255 for the files of the gem and of Pillow without layer effects, away from the edges of texts |
 | The edges of texts | Photoshop has a setting for them, "Blend Text Colors Using Gamma", which is 1.45 at first. Each number becomes light, and that the number of a curve of this gamma; these are mixed, and the outcome turned back. Five files saved by four versions, CS5 to 27.11, agree within 1 of 255. A file does not keep the setting: two others were saved with it off and one with another gamma, and their texts are up to 40 away. In 32 bits texts mix as light, as everything there |
+| What a text says | The block `TySh` has a matrix and, as `EngineData`, settings with names of their own. Of 306 texts in 21 files of free programs, which are not kept here, 247 have one font, size and colour, are level and are read as a `Text`. Drawn anew in a font of the same measures, their letters lie within 2 pixels of Photoshop's |
+| Where a text begins | At a point: the baseline of its first line. In a box: its top is where that of the letter d is, as Adobe's help for InDesign says of its boxes. 219 of the 306 are in one |
 | Artboards | A group whose block `artb` has its edges, which cut what lies in it, and the kind of its background: 1 is white, 2 black, 3 none and 4 the colour in the block. Of the files, some have each but black, and one from before there was a setting has none |
 | The mask of a layer that is a shape or a fill | It is in the alpha of the layer already when its flag 8 is set |
 | The flat picture where it is partly clear | Laid on white, with the alpha as one more channel |
