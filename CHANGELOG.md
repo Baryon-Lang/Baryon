@@ -7,6 +7,9 @@ each may carry new features as well as fixes.
 
 ## Unreleased
 ### Faster programs
+- **Loops that make masks**, arrays of `bool`, in release builds: `p & q` of a million elements
+  takes 0.10 ms on one core where it took 0.36, `~p` 0.06 where it took 0.31, and comparing bytes
+  with a number a fourteenth of the time (roadmap 2.75).
 - **`rotate` and `transform` of `Image` with `BICUBIC`** for 8-bit pictures in colour, with the same
   samples: a tenth less time (roadmap 4.8.209).
 - **`noise_reduction` of `images.filters`** for large pictures, with the same samples: a photograph
