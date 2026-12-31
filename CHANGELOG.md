@@ -86,6 +86,11 @@ each may carry new features as well as fixes.
   the layer. `.psd` files keep it, and those that Photoshop saved look as it shows them. In the
   example photo editor it is in Effects
   ([reference](docs/reference/image-layers.md#a-bevel), roadmap 4.8.242).
+- A guide page, [Pictures and windows](docs/guide/pictures-and-windows.md), leads from one photograph
+  to a small picture editor in a window of its own, in six programs. The reference has its chapters
+  on pictures and windows together, in the order they are needed, and [the chapter on
+  controls](docs/reference/gui.md#functions-and-dialogs-of-your-own) says how to write functions and
+  dialogs of your own (roadmap 4.8.285).
 - **Shadows and glows inside of a layer, satins and contours**: `Effect.inner_shadow`,
   `Effect.inner_glow` and `Effect.satin` of `images.layers`, a `ramp` for the colours of a glow, and
   `Contour`, a curve for how a shadow, a glow or a satin fades. `.psd` files keep all of them, and
