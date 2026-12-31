@@ -182,6 +182,13 @@ fn a_filter_runs_only_the_tests_it_names() {
          \n\
          test result: ok. 1 passed; 0 failed; 2 filtered out\n"
     );
+    assert_eq!(
+        report(&filtered("fluks")),
+        "running 0 tests\n\
+         no test's name contains `fluks`, of 3 in the package\n\
+         \n\
+         test result: ok. 0 passed; 0 failed; 3 filtered out\n"
+    );
 }
 
 /// A test that takes parameters, or a method decorated `@test`, is an error, and nothing runs.

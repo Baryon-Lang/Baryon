@@ -91,8 +91,8 @@ Every command uses the same exit statuses for its own outcome:
 
 `baryon run` is the exception: once the program starts, it exits with the program's own status, as
 described under [`baryon run`](#baryon-run). `baryon --version` and `baryon --help` print to
-standard output and exit with 0. A command called wrongly prints the word that was wrong, if one was,
-and how to call it to standard error, and exits with 2:
+standard output and exit with 0. A command called wrongly prints the word that was wrong, if one
+was, and how to call it to standard error, and exits with 2:
 
 ```text
 $ baryon run --realease hello

@@ -59,10 +59,10 @@ fn no_utf8(error: &std::string::FromUtf8Error) -> String {
         return "the file is UTF-16 text; save it as UTF-8 in your editor".to_owned();
     }
     let at = error.utf8_error().valid_up_to();
-    let line = 1 + bytes[..at].iter().filter(|&&byte| byte == b'\n').count();
+    let line = bytes[..at].split(|&byte| byte == b'\n').count();
     format!(
-        "line {line} has the byte 0x{:02X}, which is not UTF-8 text there; save the file as UTF-8 in \
-         your editor",
+        "line {line} has the byte 0x{:02X}, which is not UTF-8 text there; save the file \
+         as UTF-8 in your editor",
         bytes[at]
     )
 }
