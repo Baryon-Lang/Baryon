@@ -37,11 +37,11 @@ class View(Struct):
     marks: list[tuple[f64, f64, f64, f64, int]]  # the same under `lines`, each in its own colour
     _drawn: Array[u8, 3]  # what the place shows
     _last: list[f64]  # the picture's size and the part shown when `_drawn` was drawn
-    _dragged: bool  # whether the middle button holds the picture
     _mouse_x: f64  # where the mouse was when it last dragged
     _mouse_y: f64  # where the mouse was when it last dragged
-    angle: f64 = 0.0  # how far the picture is turned in the window, in degrees clockwise
+    _dragged: bool  # whether the middle button holds the picture
     mirrored: bool = False  # whether left and right change places, before it is turned
+    angle: f64 = 0.0  # how far the picture is turned in the window, in degrees clockwise
 
     def fit(self: InOut[Self]) -> None:
         """Shows the whole picture again, as large as its place allows."""
