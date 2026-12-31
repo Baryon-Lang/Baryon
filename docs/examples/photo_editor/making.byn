@@ -29,9 +29,9 @@ def made_by(
     filter: Filter, image: Image, values: list[f64], points: list[list[tuple[f64, f64]]],
     step: f64,
 ) -> Raises[Image, RuntimeError | ValueError]:
-    """What `filter` makes of the layer `image` with the settings `values`, in the order of its panel,
-    and for Curves with the `points` of each part's curve. A pixel of the layer is `step` pixels of
-    the picture wide: a blur of the picture that is drawn small is as much smaller."""
+    """What `filter` makes of the layer `image` with the settings `values`, in the order of its
+    panel, and for Curves with the `points` of each part's curve. A pixel of the layer is `step`
+    pixels of the picture wide: a blur of the picture that is drawn small is as much smaller."""
     v = values.copy()
     match filter:
         case Filter.LEVELS:
