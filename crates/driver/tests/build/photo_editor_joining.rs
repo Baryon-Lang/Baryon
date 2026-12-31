@@ -3,7 +3,7 @@
 //! brightness. And the many pictures of one file (roadmap 4.8.221), and what of a file is not
 //! kept (roadmap 4.8.226).
 
-use super::gui::{BACKGROUND, wait_for};
+use super::gui::{BACKGROUND, first_colors, wait_for};
 use super::photo_editor::EDITOR;
 use super::window::{Screen, build_files};
 use super::{baryon_build, package, stderr};
@@ -43,7 +43,7 @@ fn the_example_photo_editor_joins_two_pictures() -> io::Result<()> {
     screen.act("search --sync --onlyvisible --name Baryon windowfocus --sync")?;
     wait_for(&screen, [(2, 2)], [BACKGROUND])?;
     let places = [(420, 380), (630, 380)];
-    let [_, night] = screen.colors(places)?;
+    let [_, night] = first_colors(&screen, places)?;
     let (white, black) = ([255; 3], [0; 3]);
     let steps = [
         // File, Open as layer.
