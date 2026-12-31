@@ -130,14 +130,14 @@ from pictures import (
 )
 from presets import Presets
 from printing import Printing
-from pulling import Pulling, layer_under
+from pulling import Pulling, layer_under, outline
 from retouch import Retouch
 from selecting import Change, Selecting
 from sizing import Ask, Sizing
 from split import Split
 from squares import Squares, squares_for
 from staying import Staying, put_back
-from stand_in import StandIn, is_large, move_view
+from stand_in import StandIn, is_large, move_view, whole_of
 from straighten import Straighten
 from tools import Tool, taken_up, tool_names
 from tracing import Tracing
@@ -381,6 +381,7 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
                 if not is_held and not trial.waits():
                     ui.again()
             view.lines = [] if keeps or drops else trial.lines() + split.lines(size[1])
+            view.marks = lining.marks(editor, view) + outline(editor, view, scale)
             start = max(start, ui.room().x)  # a narrow panel does not move the picture
             ui.text(f"{100.0 * view.zoom:.0f}%")
             if keeps or drops:
@@ -532,7 +533,7 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
                 said = f"{error.message.capitalize()}."
             everything = True
         elif filter >= 0:
-            tried = Trial.of(filters[filter], editor.pixels())
+            tried = Trial.of(filters[filter], whole_of(editor))
             if sum(tried.counts) == 0:
                 said = "The chosen layer is empty."
             else:
@@ -656,7 +657,7 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
             view.lines = writing.cursor.copy()
         elif tool == Tool.GRADIENT and last is not None:
             view.lines = [(began[0], began[1], last[0], last[1])]
-        view.marks = lining.marks(editor, view)
+        view.marks = lining.marks(editor, view) + outline(editor, view, scale)
         if listing.waiting is not None or pulling.waits():
             move_view(ui, editor, view)
             if stand_in is None or not stand_in.fits(view):

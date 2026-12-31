@@ -9,7 +9,7 @@ whole picture in its place when the mouse lets go.
 import gui
 import math
 from images import Image
-from images.editing import Editor, LayerFilter
+from images.editing import Cutout, Editor, LayerFilter
 from images.layers import Adjustment, Layer, Pattern
 from images.selections import Selection
 
@@ -36,13 +36,19 @@ class StandIn(Struct):
     box: tuple[int, int, int, int]  # the part of the picture that it stands for
     corner: tuple[f64, f64]  # the column and the row of the picture where it begins
     seen: tuple[f64, f64, f64, gui.Box]  # the zoom, corner and place it was made for
+    at: tuple[int, int]  # the corner of `before` in the small picture, below 0 for a layer that is
+    # larger than the picture
+    is_whole: bool  # whether all of the picture is there, and all of the layers that change
     is_still: bool  # whether what is selected is outside or too small to see, so nothing changes
 
     def of(
-        editor: Editor, view: gui.View, before: Image, is_whole: bool = False
+        editor: Editor, view: gui.View, before: Image, is_whole: bool = False,
+        at: tuple[int, int] = (0, 0),
     ) -> Raises[StandIn, ValueError]:
         """What `view` shows of the picture of `editor`, whose chosen layer, or its mask, was
-        `before`. When it `is_whole`, what `view` does not show is there too, coarser if need be."""
+        `before`, with its corner `at` a column and a row, below 0 for a layer larger than the
+        picture. When it `is_whole`, what `view` does not show is there too, coarser if need be, and
+        what lies outside of the picture on the layers that change."""
         columns, rows = editor.size
         step = max(math.floor(1.0 / view.zoom), 1)
         margin = _MARGIN / view.zoom
@@ -54,12 +60,14 @@ class StandIn(Struct):
         bottom = min(math.ceil(view.y + view.place.height / view.zoom + margin), rows)
         if is_whole:
             left, top, right, bottom = 0, 0, columns, rows
-            step = max(step, math.ceil(math.sqrt(float(columns * rows) / float(_ENOUGH))))
+            pixels = max(columns * rows, before.width * before.height)
+            step = max(step, math.ceil(math.sqrt(float(pixels) / float(_ENOUGH))))
         box = (left, top, right, bottom)
         # A group and an adjustment have no pixels, and their effects and settings change instead.
         has_pixels = editor.is_on_mask or editor.layers[editor.chosen].has_pixels()
         size = ((right - left + step - 1) // step, (bottom - top + step - 1) // step)
-        small = _smaller(before, box, step) if has_pixels else Image.new("RGBA", (1, 1))
+        within = (left - at[0], top - at[1], right - at[0], bottom - at[1])
+        small = _smaller(before, within, step) if has_pixels else Image.new("RGBA", (1, 1))
         layers: list[Layer] = []
         for k, layer in enumerate(editor.layers):
             if layer.is_group:
@@ -101,6 +109,20 @@ class StandIn(Struct):
                     pass
             layers.append(made)
         stand = Editor.from_layers(layers, size, editor.profile)
+        begins = (0, 0)
+        if is_whole:
+            for k in changing(editor):
+                if len(editor.layers[k].beyond) == 0 or not editor.layers[k].has_pixels():
+                    continue
+                stand.choose(k)
+                if k == editor.chosen and before.size != editor.size:
+                    begins, small = _outer(before, at, box, step)
+                    stand.replace(small, at=begins)
+                else:
+                    held = editor.layers[k].beyond[0].copy()
+                    there, outer = _outer(held.image, held.at, box, step)
+                    outer.paste(stand.pixels(), (-there[0], -there[1]))
+                    stand.replace(outer, at=there)
         stand.choose(editor.chosen)
         stand.edit_mask(editor.is_on_mask)
         is_still = False
@@ -115,7 +137,8 @@ class StandIn(Struct):
         shown.x = (view.x - float(left)) / float(step)
         shown.y = (view.y - float(top)) / float(step)
         return StandIn(
-            stand, shown, small, step, box, (float(left), float(top)), _seen(view), is_still
+            stand, shown, small, step, box, (float(left), float(top)), _seen(view), begins,
+            is_whole, is_still,
         )
 
     def reduced(self, filters: list[LayerFilter]) -> Raises[list[LayerFilter], ValueError]:
@@ -171,6 +194,37 @@ def move_view(ui: InOut[gui.Ui], editor: Editor, view: InOut[gui.View]) -> None:
     place = view.place
     view.show(editor.shown, place, ui.events, gui.Box(0.0, 0.0, 0.0, 0.0))
     ui.events = []
+
+
+def changing(editor: Editor) -> list[int]:
+    """The layers that go when the chosen one is moved or scaled: it, and all that it holds."""
+    first = editor.chosen
+    if editor.layers[first].is_group:
+        while first > 0 and editor.layers[first - 1].depth > editor.layers[editor.chosen].depth:
+            first -= 1
+    return list(range(first, editor.chosen + 1))
+
+
+def whole_of(editor: Editor, unfiltered: bool = False) -> Raises[Cutout, ValueError]:
+    """All of the chosen layer, as `Editor.whole_pixels` gives it, or what lies in the picture when
+    the layer lies so far away that there is no room for all."""
+    try:
+        return editor.whole_pixels(unfiltered=unfiltered)
+    except ValueError:
+        return Cutout(editor.unfiltered() if unfiltered else editor.pixels(), (0, 0), editor.size)
+
+
+def _outer(
+    image: Image, at: tuple[int, int], box: tuple[int, int, int, int], step: int
+) -> Raises[tuple[tuple[int, int], Image], ValueError]:
+    """All of `image`, whose corner lies `at` a place, and of the picture `box`, `step` times
+    smaller, and where its corner lies in the small picture."""
+    left = min(math.floor(float(at[0]) / float(step)), 0)
+    top = min(math.floor(float(at[1]) / float(step)), 0)
+    right = max(at[0] + image.width, box[2]) - at[0]
+    bottom = max(at[1] + image.height, box[3]) - at[1]
+    part = (left * step - at[0], top * step - at[1], right, bottom)
+    return (left, top), _smaller(image, part, step)
 
 
 def adjustment_of(layer: Layer) -> Raises[Adjustment, ValueError]:

@@ -62,6 +62,85 @@ fn the_example_photo_editor_pulls_a_layer_of_a_large_picture() -> io::Result<()>
     Ok(())
 }
 
+/// What a layer has outside of the picture comes in with a pull, the handles and filters, in the
+/// stand-in as in the picture, and a smaller canvas loses nothing of it.
+#[test]
+fn the_example_photo_editor_works_on_layers_larger_than_the_picture() -> io::Result<()> {
+    let mut files = EDITOR.to_vec();
+    files.retain(|(name, _)| *name != "main.byn");
+    files.push((
+        "main.byn",
+        include_str!("../fixtures/images/editor_larger.byn"),
+    ));
+    let directory = package("photo-larger", &files)?;
+    let (built, program) = baryon_build(&directory)?;
+    assert!(built.status.success(), "{}", stderr(&built));
+    let output = Command::new(program).output()?;
+    assert_eq!(String::from_utf8_lossy(&output.stderr), "");
+    assert_eq!(String::from_utf8_lossy(&output.stdout), LARGER);
+    Ok(())
+}
+
+/// What `editor_larger.byn` prints.
+const LARGER: &str = "\
+whole: (-1800, 0)
+frame: True
+pulled: 4 True [ 64 192 192] (-100, 300, 5300, 1100)
+handles: (-1800.0, 200.0, 3600.0, 1000.0)
+scaled: 4 True [32 48 64] (449, 200, 3151, 1000)
+whirl_and_pinch: 4 True [ 64 192 192] (-1800, 153, 3600, 1047)
+  moved: [ 64 192 192]
+negative: 4 True [191  63  63] (-1800, 200, 3600, 1000)
+  moved: [191  63  63]
+again: (-1800, 0) (5400, 1200)
+off: [ 64 192 192]
+smaller: (600, 400) (-2400, -200, 3000, 600)
+as before: (1800, 1200) (-1800, 200, 3600, 1000)
+no frame: 0
+";
+
+/// A stroke that is pulled half out of the picture gets a dashed frame, and loses it when undo takes
+/// it back.
+#[test]
+fn the_example_photo_editor_frames_a_layer_that_reaches_out() -> io::Result<()> {
+    let (directory, program) = build_files("gui-photo-frame", EDITOR)?;
+    let Some(screen) = Screen::start(&directory)? else {
+        return Ok(());
+    };
+    let mut running = Command::new(program)
+        .current_dir(&*directory)
+        .env("DISPLAY", &screen.name)
+        .spawn()?;
+    screen.act("search --sync --onlyvisible --name Baryon windowfocus --sync")?;
+    wait_for(&screen, [(2, 2)], [BACKGROUND])?;
+    let places = [(420, 300), (490, 300)];
+    let night = screen.colors(places)?;
+    let yellow = [255, 208, 96];
+    screen.act("mousemove 400 300 mousedown 1 mousemove 500 300 mouseup 1 key m")?;
+    assert_eq!(wait_for(&screen, places, [yellow; 2])?, [yellow; 2]);
+    // As many pixels in the row above the stroke as a dash and a gap have.
+    let above: [(usize, usize); 12] = std::array::from_fn(|k| (400 + k, 294));
+    let dashes = |screen: &Screen| -> io::Result<usize> {
+        let row = screen.colors(above)?;
+        Ok(row
+            .iter()
+            .filter(|&&color| color == [0xE8, 0xC0, 0x20])
+            .count())
+    };
+    assert_eq!(dashes(&screen)?, 0);
+    let pull = "mousemove 450 300 mousedown 1 mousemove 400 300 mousemove 380 300 mouseup 1";
+    let pulled = [yellow, night[1]];
+    screen.act(pull)?;
+    assert_eq!(wait_for(&screen, places, pulled)?, pulled);
+    assert!((6..=7).contains(&dashes(&screen)?));
+    screen.act("key ctrl+z")?;
+    assert_eq!(wait_for(&screen, places, [yellow; 2])?, [yellow; 2]);
+    assert_eq!(dashes(&screen)?, 0);
+    running.kill()?;
+    running.wait()?;
+    Ok(())
+}
+
 /// A pull takes the stroke under the mouse though the layer of another is chosen, and with Shift
 /// the chosen one.
 #[test]

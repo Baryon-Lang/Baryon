@@ -111,6 +111,8 @@ each may carry new features as well as fixes.
   `resize`, `transpose`, `transform_layer` and `rotate` with `crop=False` take it along, and `crop`
   keeps it with `keep_outside=True`. `whole_pixels` gives all of a layer for a filter, and `replace`
   and `change_filters` take that back with `at` (roadmap 4.8.234).
+  The example photo editor draws a dashed frame round such a layer, has its handles outside of the
+  picture, filters all of it, and loses nothing with Canvas size (roadmap 4.8.235).
 - **Texts fill a box**: `Text(..., box=(300, 200))` of `images.editing` breaks its lines at spaces,
   `align="justify"` makes them all fill the width, and `Text.lines()` says where each letter stands.
   `.xcf` files carry such texts to GIMP and back, where they were pixels until now, and in the

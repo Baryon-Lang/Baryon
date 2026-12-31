@@ -14,7 +14,7 @@ from images_editing_beyond import (
     beyond_of, check_room, letter_outside, put_beyond, whole_image, whole_layer,
 )
 from images_editing_cutouts import Cutout
-from images_editing_depth import clear_image, filled_box
+from images_editing_depth import clear_image
 from images_editing_painter import Painter
 from images_editing_stack import Going
 from images_editing_steps import Change, Step, look_of, no_pixels, swap_beyond, swap_filtered
@@ -95,15 +95,17 @@ class Filtering(Struct):
     def extent(self) -> Raises[tuple[int, int, int, int] | None, ValueError]:
         """The left, top, right and bottom of the smallest box that holds all that is on the chosen
         layer, or on those of a group. It can reach past the picture on each side, or lie outside of
-        it. `None` when nothing is on them. No mask matters."""
+        it. `None` when nothing is on them but clear pixels. No mask matters."""
         found: tuple[int, int, int, int] | None = None
         first = start_of(self.layers, self.chosen)
         for k in range(first, self.chosen + 1):
             if not self.layers[k].has_pixels():
                 continue
-            box = filled_box(self.layers[k].image)
+            box = _ink_of(self.layers[k].image)
             for each in self.layers[k].beyond:
-                box = around(box, each.box())
+                left, top, right, bottom = _ink_of(each.image)
+                x, y = each.at
+                box = around(box, (left + x, top + y, right + x, bottom + y))
             if box[0] < box[2]:
                 found = box if found is None else around(found, box)
         return found
