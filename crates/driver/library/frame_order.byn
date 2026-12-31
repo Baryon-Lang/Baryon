@@ -190,8 +190,20 @@ def ordered_integers(
 
 def sorted_values[T: Number](values: Array[T, 1]) -> Array[T, 1]:
     """A new array of `values` in the rising order `ordered` puts them in, NaN last. The compiler
-    calls `sorted_floats` for `f64` and `sorted_integers` for `i64` in its place."""
-    return values[ordered(values, Array.arange(0, len(values), 1), True)]
+    calls `sorted_integers` for `i64` in its place, and `sorted_floats` for `f64` on a processor
+    whose vector instructions the runtime's sort does not use."""
+    if _rising(values):
+        return values.copy()
+    result = values.copy()
+    sort_here(result)
+    return result
+
+
+def sort_here[T: Number](values: InOut[Array[T, 1]]) -> None:
+    """Puts `values`, a new array and no slice of one, in the rising order `ordered` puts them in,
+    NaN last. The compiler puts the runtime's sort, which moves no positions, in place of a call
+    for `f64`."""
+    values[:] = values[ordered(values, Array.arange(0, len(values), 1), True)]
 
 
 def _rising[T: Number](values: Array[T, 1]) -> bool:
