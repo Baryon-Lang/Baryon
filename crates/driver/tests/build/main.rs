@@ -71,6 +71,7 @@ mod astronomy_edges;
 mod astronomy_tables;
 mod astropy_coverage;
 mod astropy_data_programs;
+mod astropy_everyday_gaps;
 mod astropy_prints;
 mod astropy_programs;
 mod astropy_small_names;
