@@ -119,7 +119,7 @@ fn the_example_photo_editor_makes_a_page() -> io::Result<()> {
     Ok(())
 }
 
-/// Control and P ask, Escape prints nothing, and Enter prints a page.
+/// Print in the File menu asks, as Control and P do. Escape prints nothing, and Enter a page.
 #[test]
 fn the_example_photo_editor_prints() -> io::Result<()> {
     let (directory, program) = build_files("gui-photo-paper", EDITOR)?;
@@ -137,9 +137,11 @@ fn the_example_photo_editor_prints() -> io::Result<()> {
     let place = [(500, 300)];
     let night = screen.colors(place)?;
     let printed = directory.join("printed.pdf");
-    for key in ["Escape", "Return"] {
+    // The row above the last one of the File menu, then the keys.
+    let from_the_menu = "mousemove 33 22 click 1 key End key Up key Return";
+    for (asks, key) in [(from_the_menu, "Escape"), ("key ctrl+p", "Return")] {
         assert!(!printed.exists());
-        screen.act("key ctrl+p")?;
+        screen.act(asks)?;
         wait_for(&screen, place, [BACKGROUND])?;
         screen.act(&format!("key {key}"))?;
         assert_eq!(wait_for(&screen, place, night)?, night);
