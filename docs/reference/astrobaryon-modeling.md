@@ -675,8 +675,11 @@ in milliseconds, on a four-core 2.1 GHz Xeon beside AstroPy 8.0.3, which uses on
 | `AiryDisk2D` | 35 | 11 | 40 |
 | `Voigt1D` | 61 | 16 | 133 |
 | `PowerLaw1D` | 10 | 5.9 | 5.5 |
-| `BlackBody`, from wavelengths | 29 | 14 | 26 |
 | `Tabular1D` | 9.0 | 4.1 | 24 |
+
+On a 2.3 GHz Xeon a `BlackBody` at a million wavelengths takes 18 ms on one core and 10 on four, where
+AstroPy takes 21, and a compound, two `Gaussian1D`s and a `Const1D`, 9 and 4, where it takes 10. A
+compound joins its models' values in place, on every core from 131,072 points on.
 
 On one core `PowerLaw1D`, `Sersic1D` and `Moffat2D` take 1.5 to 2 times AstroPy's time: it goes
 into `pow`, which Baryon rounds [correctly](array-functions.md#correct-rounding).
