@@ -1,9 +1,13 @@
 """The `gui_view` library file: `View`, which part of a large picture a window shows and how big,
-and the drawing of that part (roadmap 4.6.10).
+turned or mirrored if the program wants (roadmap 4.8.259), and the drawing of that part (roadmap
+4.6.10).
 
 A program names it through `gui`. The picture stays the program's own array. Each turn reads only
 the pixels that are visible, and only those that changed when the program says which, so painting on
 a photograph of 24 megapixels costs what the brush covers, not what the photograph holds.
+
+Only `View.at` and `View.shown_at` know how the window and the picture lie to each other. All else,
+the wheel, the lines, the rulers and the part to draw, asks them.
 """
 
 import math
@@ -20,6 +24,9 @@ class View(Struct):
 
     The wheel scrolls, sideways with Shift, and zooms with Control, about the mouse; dragging with
     the middle button moves the picture.
+
+    `turn` and `mirror` change how the picture lies in the window, and not the picture. Only the
+    program does that: nothing that the person does with the mouse turns a view.
     """
 
     zoom: f64  # pixels of the window for one of the picture; 0 to fit the picture in its place
@@ -30,39 +37,148 @@ class View(Struct):
     marks: list[tuple[f64, f64, f64, f64, int]]  # the same under `lines`, each in its own colour
     _drawn: Array[u8, 3]  # what the place shows
     _last: list[f64]  # the picture's size and the part shown when `_drawn` was drawn
-    _dragged: bool  # whether the middle button holds the picture
     _mouse_x: f64  # where the mouse was when it last dragged
     _mouse_y: f64  # where the mouse was when it last dragged
+    _dragged: bool  # whether the middle button holds the picture
+    mirrored: bool = False  # whether left and right change places, before it is turned
+    angle: f64 = 0.0  # how far the picture is turned in the window, in degrees clockwise
 
     def fit(self: InOut[Self]) -> None:
         """Shows the whole picture again, as large as its place allows."""
         self.zoom = 0.0
 
+    def at(self, x: f64, y: f64) -> tuple[f64, f64]:
+        """The column and the row of the picture at the point `(x, y)` of the window, such as an
+        event's, however the view is turned. Their whole parts, `math.floor`, are the pixel's."""
+        return self._from_corner(x - self.place.x, y - self.place.y)
+
+    def shown_at(self, column: f64, row: f64) -> tuple[f64, f64]:
+        """The point of the window where `column` and `row` of the picture meet: `at` the other way
+        round."""
+        along, down = _ways(self.angle)
+        right = -(column - self.x) if self.mirrored else column - self.x
+        low = row - self.y
+        return (
+            self.place.x + (along * right - down * low) * self.zoom,
+            self.place.y + (down * right + along * low) * self.zoom,
+        )
+
+    def seen(self) -> Box:
+        """The columns and rows of the picture that the place shows, `x` and `y` being the first
+        ones. Of a view turned by part of a quarter it is the smallest box that holds them all."""
+        wide, high = self.place.width, self.place.height
+        corners = [self._from_corner(x, y) for x in [0.0, wide] for y in [0.0, high]]
+        left = min([corner[0] for corner in corners])
+        top = min([corner[1] for corner in corners])
+        right = max([corner[0] for corner in corners])
+        bottom = max([corner[1] for corner in corners])
+        return Box(left, top, right - left, bottom - top)
+
+    def is_straight(self) -> bool:
+        """Whether the picture is neither turned nor mirrored."""
+        along, down = _ways(self.angle)
+        return down == 0.0 and along > 0.0 and not self.mirrored
+
+    def is_sideways(self) -> bool:
+        """Whether the picture's rows run up and down in the window, or nearer to that than to
+        level, so that a ruler above the picture counts rows and not columns."""
+        along, down = _ways(self.angle)
+        return abs(down) > abs(along) + 1e-9
+
+    def turn(self: InOut[Self], degrees: f64) -> None:
+        """Turns the picture in the window clockwise by `degrees`, about the middle of its place.
+        Turns that add up to a whole one leave `angle` at exactly 0."""
+        middle = self._middle()
+        angle = self.angle + degrees
+        # What is only rounding goes, or a view would stay slanted a little after many small turns.
+        whole = float(round(angle))
+        self.angle = (whole if abs(angle - whole) < 1e-6 else angle) % 360.0
+        self._put_middle(middle)
+
+    def mirror(self: InOut[Self]) -> None:
+        """Mirrors what the window shows left to right, about the middle of its place, whatever way
+        it is turned. With `turn(180.0)` it is mirrored top to bottom."""
+        middle = self._middle()
+        self.angle = -self.angle % 360.0
+        self.mirrored = not self.mirrored
+        self._put_middle(middle)
+
     def column(self, x: f64) -> f64:
         """The column of the picture at `x`, a distance from the window's left edge such as an
-        event's. Its whole part, `math.floor`, is the pixel's column."""
-        return self.x + (x - self.place.x) / self.zoom
+        event's. Its whole part, `math.floor`, is the pixel's column.
+
+        # Panics
+        On a view turned by anything but half turns, where the column depends on the height in the
+        window too: `at` takes both."""
+        assert _ways(self.angle)[1] == 0.0, "the view is turned: View.at gives column and row"
+        return self.at(x, self.place.y)[0]
 
     def row(self, y: f64) -> f64:
-        """The row of the picture at `y`, a distance from the window's top edge."""
-        return self.y + (y - self.place.y) / self.zoom
+        """The row of the picture at `y`, a distance from the window's top edge.
+
+        # Panics
+        On a view turned by anything but half turns, as `column` does."""
+        assert _ways(self.angle)[1] == 0.0, "the view is turned: View.at gives column and row"
+        return self.at(self.place.x, y)[1]
 
     def holds(self, event: Event) -> bool:
         """Whether the mouse was over the picture's place at `event`."""
         return self.place.holds(event.x, event.y)
 
+    def _is_slanted(self) -> bool:
+        """Whether the picture is turned by part of a quarter."""
+        along, down = _ways(self.angle)
+        return along != 0.0 and down != 0.0
+
+    def _ruled(self, is_top: bool) -> f64:
+        """How many pixels of the window lie from one number to the next along the ruler above the
+        picture, or the one left of it: columns, or rows when it `is_sideways`. Below 0 where the
+        numbers fall."""
+        along, down = _ways(self.angle)
+        side = -1.0 if self.mirrored else 1.0
+        if self.is_sideways():
+            return self.zoom / (-down if is_top else side * down)
+        return self.zoom / (side * along if is_top else along)
+
+    def _from_corner(self, right: f64, low: f64) -> tuple[f64, f64]:
+        """The column and the row that lie `right` and `low` pixels of the window from the corner of
+        the place."""
+        along, down = _ways(self.angle)
+        across = along * right + down * low
+        return (
+            self.x + (-across if self.mirrored else across) / self.zoom,
+            self.y + (along * low - down * right) / self.zoom,
+        )
+
+    def _middle(self) -> tuple[f64, f64]:
+        """The column and the row in the middle of the place, or nothing of use before the picture
+        was shown, when `zoom` is 0."""
+        if self.zoom <= 0.0:
+            return (0.0, 0.0)
+        return self._from_corner(0.5 * self.place.width, 0.5 * self.place.height)
+
+    def _put_middle(self: InOut[Self], middle: tuple[f64, f64]) -> None:
+        """Scrolls so that a column and a row are in the `middle` of the place."""
+        if self.zoom > 0.0:
+            now = self._middle()
+            self.x += middle[0] - now[0]
+            self.y += middle[1] - now[1]
+
+    def _scroll(self: InOut[Self], right: f64, low: f64) -> None:
+        """Shows what lies `right` and `low` pixels of the window farther."""
+        self.x, self.y = self._from_corner(right, low)
+
     def _zoom_about(self: InOut[Self], x: f64, y: f64, factor: f64) -> None:
         """Enlarges by `factor`, and what is at the point `(x, y)` of the window stays there."""
-        column = self.column(x)
-        row = self.row(y)
+        column, row = self.at(x, y)
         before = self.zoom
         self.zoom = min(max(before * factor, 0.01), 64.0)
         # A step that passes life size stops there, where a pixel is a pixel. One that starts there
         # leaves it, however small: a touch pad gives parts of a step.
         if (before - 1.0) * (self.zoom - 1.0) < 0.0 or abs(self.zoom - 1.0) < 1e-9:
             self.zoom = 1.0
-        self.x = column - (x - self.place.x) / self.zoom
-        self.y = row - (y - self.place.y) / self.zoom
+        self.x, self.y = column, row
+        self._scroll(self.place.x - x, self.place.y - y)
 
     def _take(self: InOut[Self], event: Event) -> None:
         """Scrolls, zooms or drags as `event` says."""
@@ -70,10 +186,9 @@ class View(Struct):
             if event.control or event.command:
                 self._zoom_about(event.x, event.y, 1.25 ** -event.down)
             elif event.shift:
-                self.x += 60.0 * (event.down + event.across) / self.zoom
+                self._scroll(60.0 * (event.down + event.across), 0.0)
             else:
-                self.x += 60.0 * event.across / self.zoom
-                self.y += 60.0 * event.down / self.zoom
+                self._scroll(60.0 * event.across, 60.0 * event.down)
         elif event.kind == EventKind.PRESS and event.button == 2:
             self._dragged = self.holds(event)
             self._mouse_x = event.x
@@ -84,8 +199,7 @@ class View(Struct):
             # Whether the button comes up while another window has the mouse is never told.
             self._dragged = False
         elif event.kind == EventKind.MOVE and self._dragged:
-            self.x -= (event.x - self._mouse_x) / self.zoom
-            self.y -= (event.y - self._mouse_y) / self.zoom
+            self._scroll(self._mouse_x - event.x, self._mouse_y - event.y)
             self._mouse_x = event.x
             self._mouse_y = event.y
 
@@ -98,10 +212,41 @@ class View(Struct):
     def _settle(self: InOut[Self], columns: f64, rows: f64) -> None:
         """Keeps a picture of `columns` by `rows` in sight: in the middle where it is smaller than
         its place, and without a gap at an edge where it is larger."""
+        if not self.is_straight():
+            self._settle_turned(columns, rows)
+            return
         if self.zoom <= 0.0:
             self.zoom = min(self.place.width / columns, self.place.height / rows, 1.0)
         self.x = _kept(self.x, columns, self.place.width / self.zoom)
         self.y = _kept(self.y, rows, self.place.height / self.zoom)
+
+    def _settle_turned(self: InOut[Self], columns: f64, rows: f64) -> None:
+        """As `_settle`, of a turned or mirrored picture. When it is slanted, only the middle of the
+        place has to be on the picture, for a corner may stand in the middle."""
+        # The upright box round the turned picture, from where column 0 and row 0 meet, in pixels
+        # of the picture.
+        along, down = _ways(self.angle)
+        right = -columns if self.mirrored else columns
+        left = min(0.0, along * right) + min(0.0, -down * rows)
+        wide = abs(along) * columns + abs(down) * rows
+        top = min(0.0, down * right) + min(0.0, along * rows)
+        high = abs(down) * columns + abs(along) * rows
+        if self.zoom <= 0.0:
+            self.zoom = min(self.place.width / wide, self.place.height / high, 1.0)
+            self._put_middle((0.5 * columns, 0.5 * rows))
+        if self._is_slanted():
+            middle = self._middle()
+            kept = (min(max(middle[0], 0.0), columns), min(max(middle[1], 0.0), rows))
+            if abs(kept[0] - middle[0]) + abs(kept[1] - middle[1]) > 1e-7 * (columns + rows):
+                self._put_middle(kept)
+            return
+        across = -self.x if self.mirrored else self.x
+        begins = (along * across - down * self.y - left, down * across + along * self.y - top)
+        x = _kept(begins[0], wide, self.place.width / self.zoom) - begins[0]
+        y = _kept(begins[1], high, self.place.height / self.zoom) - begins[1]
+        # What is only rounding stays, or all would be drawn again in every turn.
+        if abs(x) + abs(y) > 1e-7 * (wide + high):
+            self._scroll(x * self.zoom, y * self.zoom)
 
     def show(
         self: InOut[Self], picture: Array[u8, 3], place: Box, events: list[Event],
@@ -119,7 +264,9 @@ class View(Struct):
             self._settle(float(columns), float(rows))
         width = math.floor(place.width)
         height = math.floor(place.height)
-        now = [float(columns), float(rows), self.zoom, self.x, self.y]
+        along, down = _ways(self.angle)
+        side = -1.0 if self.mirrored else 1.0
+        now = [float(columns), float(rows), self.zoom, self.x, self.y, along, down, side]
         same = self._drawn.shape[0] == height and self._drawn.shape[1] == width
         for k in range(len(now)):
             same = same and now[k] == self._last[k]
@@ -127,17 +274,35 @@ class View(Struct):
         if not same:
             self._drawn = Array.zeros((height, width, 3), dtype=u8)
         if not same or changed is None:
-            draw(self._drawn, picture, self.x, self.y, self.zoom, 0, 0, width, height)
+            self._draw(picture, 0, 0, width, height)
             return
         # A pixel of the window may mix several of the picture, so one more is drawn all round.
-        left = max(math.floor((changed.x - self.x) * self.zoom) - 1, 0)
-        top = max(math.floor((changed.y - self.y) * self.zoom) - 1, 0)
-        right = math.ceil((changed.x + changed.width - self.x) * self.zoom) + 1
-        bottom = math.ceil((changed.y + changed.height - self.y) * self.zoom) + 1
+        ends = [
+            self.shown_at(changed.x + across, changed.y + low)
+            for across in [0.0, changed.width] for low in [0.0, changed.height]
+        ]
+        left = max(math.floor(min([end[0] for end in ends]) - place.x) - 1, 0)
+        top = max(math.floor(min([end[1] for end in ends]) - place.y) - 1, 0)
+        right = math.ceil(max([end[0] for end in ends]) - place.x) + 1
+        bottom = math.ceil(max([end[1] for end in ends]) - place.y) + 1
         right = min(right, width)
         bottom = min(bottom, height)
         if changed.width > 0.0 and changed.height > 0.0 and left < right and top < bottom:
+            self._draw(picture, left, top, right, bottom)
+
+    def _draw(
+        self: InOut[Self], picture: Array[u8, 3], left: int, top: int, right: int, bottom: int
+    ) -> None:
+        """Draws a part of what the place shows, as `draw` does."""
+        if self.is_straight():
             draw(self._drawn, picture, self.x, self.y, self.zoom, left, top, right, bottom)
+            return
+        along, down = _ways(self.angle)
+        side = -1.0 if self.mirrored else 1.0
+        draw_turned(
+            self._drawn, picture, (self.x, self.y), self.zoom, (side * along, side * down),
+            (-down, along), (left, top, right, bottom),
+        )
 
     def _draw_lines(self, canvas: InOut[Canvas], place: Box, scale: f64) -> None:
         """Draws the lines over the picture, which lies in `place` of the window's `canvas`: every
@@ -145,21 +310,20 @@ class View(Struct):
         kept = canvas.clip
         canvas.clip = place
         for x0, y0, x1, y1, color in self.marks:
-            canvas.line(self._sharp(place, x0, y0), self._sharp(place, x1, y1), scale, color)
+            canvas.line(self._sharp(x0, y0), self._sharp(x1, y1), scale, color)
         for width, color in [(3.0, _INK), (1.0, _FIELD)]:
             for x0, y0, x1, y1 in self.lines:
-                start = (place.x + (x0 - self.x) * self.zoom, place.y + (y0 - self.y) * self.zoom)
-                end = (place.x + (x1 - self.x) * self.zoom, place.y + (y1 - self.y) * self.zoom)
+                start, end = self.shown_at(x0, y0), self.shown_at(x1, y1)
                 canvas.line(start, end, width * scale, color)
         canvas.clip = kept
 
-    def _sharp(self, place: Box, x: f64, y: f64) -> tuple[f64, f64]:
-        """Where the column `x` and the row `y` are in the window, in the middle of a pixel, so that
-        a level or an upright line fills whole pixels."""
-        return (
-            math.floor(place.x + (x - self.x) * self.zoom) + 0.5,
-            math.floor(place.y + (y - self.y) * self.zoom) + 0.5,
-        )
+    def _sharp(self, column: f64, row: f64) -> tuple[f64, f64]:
+        """Where `column` and `row` meet in the window, in the middle of a pixel unless the picture
+        is slanted, so that a level or an upright line fills whole pixels."""
+        x, y = self.shown_at(column, row)
+        if self._is_slanted():
+            return (x, y)
+        return (math.floor(x) + 0.5, math.floor(y) + 0.5)
 
 
 def view() -> View:
@@ -178,11 +342,27 @@ def view() -> View:
         lines=[],
         marks=[],
         _drawn=Array.zeros((0, 0, 3), dtype=u8),
-        _last=[0.0, 0.0, 0.0, 0.0, 0.0],
+        _last=[0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
         _dragged=False,
         _mouse_x=0.0,
         _mouse_y=0.0,
     )
+
+
+def _ways(angle: f64) -> tuple[f64, f64]:
+    """The cosine and the sine of `angle`, in degrees, exact at every quarter turn: how far right
+    and how far down a step along a row goes in the window. An `angle` that is no number, or
+    endless, counts as 0."""
+    rest = angle % 360.0
+    if rest == 90.0:
+        return (0.0, 1.0)
+    if rest == 180.0:
+        return (-1.0, 0.0)
+    if rest == 270.0:
+        return (0.0, -1.0)
+    if not 0.0 < rest < 360.0:
+        return (1.0, 0.0)
+    return (math.cos(math.radians(rest)), math.sin(math.radians(rest)))
 
 
 def _kept(start: f64, length: f64, shown: f64) -> f64:
@@ -233,3 +413,49 @@ def draw(
         for column in range(count):
             for channel in range(3):
                 place[row, left + column, channel] = u8(sums[column, channel] // samples)
+
+
+def draw_turned(
+    place: InOut[Array[u8, 3]], picture: Array[u8, 3], corner: tuple[f64, f64], zoom: f64,
+    columns: tuple[f64, f64], rows: tuple[f64, f64], box: tuple[int, int, int, int]
+) -> None:
+    """As `draw`, of a turned or mirrored `picture`: `box` is the left, top, right and bottom of the
+    part, and `corner` the column and row at the top-left corner of `place`. At a `zoom` of 1 a step
+    to the right in the window goes `columns[0]` columns and `rows[0]` rows, and one down
+    `columns[1]` and `rows[1]`.
+
+    Slanted, a pixel is the mean of 2 by 2 samples at least while the picture's pixels are up to
+    twice as wide as the window's, so that edges have no steps.
+    """
+    high = picture.shape[0]
+    wide = picture.shape[1]
+    taken = min(max(math.ceil(1.0 / zoom - 0.001), 1), 4)
+    if columns[0] * columns[1] != 0.0 and zoom <= 2.0:
+        taken = max(taken, 2)
+    share = 1.0 / float(taken)
+    samples = i32(taken * taken)
+    left, top, right, bottom = box
+    x, y = corner
+    column_right, column_down = columns[0] / zoom, columns[1] / zoom
+    row_right, row_down = rows[0] / zoom, rows[1] / zoom
+    outside = (i32(_OUTSIDE >> 16), i32(_OUTSIDE >> 8 & 0xFF), i32(_OUTSIDE & 0xFF))
+    for row in prange(top, bottom):
+        for column in range(left, right):
+            red, green, blue = i32(0), i32(0), i32(0)
+            for part in range(taken):
+                low = float(row) + (float(part) + 0.5) * share
+                for across in range(taken):
+                    along = float(column) + (float(across) + 0.5) * share
+                    at = math.floor(x + (column_right * along + column_down * low))
+                    source = math.floor(y + (row_right * along + row_down * low))
+                    if 0 <= at < wide and 0 <= source < high:
+                        red += i32(picture[source, at, 0])
+                        green += i32(picture[source, at, 1])
+                        blue += i32(picture[source, at, 2])
+                    else:
+                        red += outside[0]
+                        green += outside[1]
+                        blue += outside[2]
+            place[row, column, 0] = u8(red // samples)
+            place[row, column, 1] = u8(green // samples)
+            place[row, column, 2] = u8(blue // samples)

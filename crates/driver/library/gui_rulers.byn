@@ -1,5 +1,6 @@
 """The `gui_rulers` library file: the rulers of `ui.ruled_canvas`, which say the columns and rows of
-the picture that shows (roadmap 4.8.94). A program names `Rulers` through `gui`.
+the picture that shows (roadmap 4.8.94), also when that is turned or mirrored (roadmap 4.8.259). A
+program names `Rulers` through `gui`.
 """
 
 import math
@@ -16,8 +17,8 @@ _APART: Final = 60.0  # how far apart they are at least
 class Rulers(Struct):
     """Where `ui.ruled_canvas` drew its rulers in this turn."""
 
-    top: Box  # the one above the picture, for its columns
-    left: Box  # the one left of it, for its rows
+    top: Box  # the one above the picture, for its columns, or its rows when it lies sideways
+    left: Box  # the one left of it, for the others
 
 
 def rulers_in(box: Box, scale: f64) -> Rulers:
@@ -33,19 +34,24 @@ def draw_rulers(
     corner: tuple[f64, f64], pixel: f64
 ) -> None:
     """Draws `rulers` with the numbers of what `view` shows, and in each where the `mouse` is. The
-    numbers begin at `corner`, a column and a row, and count each pixel as `pixel`."""
+    numbers begin at `corner`, a column and a row, and count each pixel as `pixel`.
+
+    Each number stands where its column or row meets the ruler. When the picture is slanted, the
+    numbers of a ruler are farther apart, and the mark of the mouse is where the column or the row
+    that the mouse is on meets the ruler."""
     kept = canvas.clip
-    zoom = view.zoom / pixel
-    step = _step(zoom, _APART * scale)
     for is_top in [True, False]:
         box = rulers.top if is_top else rulers.left
         canvas.clip = box
         canvas.bar(box, _FACE)
-        start = corner[0] + pixel * view.x if is_top else corner[1] + pixel * view.y
+        has_columns = is_top != view.is_sideways()
+        start = corner[0] + pixel * view.x if has_columns else corner[1] + pixel * view.y
         origin = box.x if is_top else box.y
         length = box.width if is_top else box.height
-        first = math.floor(start / step)
-        for k in range(math.ceil(length / zoom / step) + 2):
+        zoom = view._ruled(is_top) / pixel
+        step = _step(abs(zoom), _APART * scale)
+        first = math.floor(min(start, start + length / zoom) / step)
+        for k in range(math.ceil(length / abs(zoom) / step) + 2):
             number = step * float(first + k)
             at = origin + (number - start) * zoom
             for part in range(10):
@@ -59,6 +65,10 @@ def draw_rulers(
             else:
                 canvas.text(words, box.x + 3.0 * scale, at + size + scale, size, _INK)
         spot = mouse[0] if is_top else mouse[1]
+        if view._is_slanted():
+            place = view.at(mouse[0], mouse[1])
+            number = corner[0] + pixel * place[0] if has_columns else corner[1] + pixel * place[1]
+            spot = origin + (number - start) * zoom
         if spot >= origin and spot < origin + length:
             thick = 2.0 * scale
             where = Box(spot - scale, box.y, thick, box.height)
