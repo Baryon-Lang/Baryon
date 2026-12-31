@@ -4,6 +4,7 @@ use super::arcsine_steps::arcsine_steps;
 use super::logarithm_steps::logarithm_steps;
 use super::point_steps::point_steps;
 use super::steps::fast_steps;
+use super::whole_steps::whole_steps;
 use super::{ARCSINES, ARCTANGENTS, Arguments, LANES, NORMAL, SHIFT, Two, finish, finish_two};
 use crate::rounded::arithmetic::power_of_two;
 use crate::rounded::exponential::ERROR;
@@ -14,6 +15,7 @@ use crate::rounded::logarithm2_tables::LOGARITHMS2;
 use crate::rounded::pair::Pair;
 use crate::rounded::rest::{ERROR_LEAST, ERROR_PER_SQUARE};
 use crate::rounded::sine_tables::SINES;
+use crate::rounded::whole_power;
 use std::arch::aarch64::{
     uint64x2_t, vabsq_f64, vaddq_f64, vaddq_u64, vandq_u64, vbslq_f64, vceqq_f64, vcltq_f64,
     vcombine_f64, vdivq_f64, vdup_n_f64, vdupq_n_f64, vdupq_n_u64, vfmaq_f64, vfmsq_f64,
@@ -222,3 +224,5 @@ point_steps!(Two, 2, [0, 1, 2, 3], "neon");
 logarithm_steps!(Two, "neon");
 
 arcsine_steps!(Two, 2, "neon");
+
+whole_steps!(Two, "neon");
