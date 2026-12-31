@@ -1,6 +1,6 @@
 //! What the example photo editor asks before it saves a PNG file (`docs/examples/photo_editor`,
-//! roadmap 4.8.163), the `OpenEXR` files that it opens and saves (roadmap 4.8.10.30), and what a
-//! person writes about a picture (roadmap 4.8.10.35).
+//! roadmap 4.8.163), the colours of its table (roadmap 4.8.230), the `OpenEXR` files that it opens
+//! and saves (roadmap 4.8.10.30), and what a person writes about a picture (roadmap 4.8.10.35).
 
 use super::gui::{BACKGROUND, wait_for};
 use super::photo_editor::EDITOR;
@@ -55,6 +55,58 @@ fn the_example_photo_editor_saves_few_colours() -> io::Result<()> {
         assert_eq!(std::fs::read(saved)?[25], kind, "the file {key}");
         assert_eq!(wait_for(&screen, place, night)?, night);
     }
+    running.kill()?;
+    running.wait()?;
+    Ok(())
+}
+
+/// A PNG file saved with five colours, a number that a person types. A click on the second square
+/// puts red in place of that colour, one on the picture green in place of the colour there, and the
+/// file has both, and five colours still.
+#[test]
+fn the_example_photo_editor_changes_colours_of_a_palette() -> io::Result<()> {
+    let (directory, program) = build_files("gui-photo-palette", EDITOR)?;
+    let Some(screen) = Screen::start(&directory)? else {
+        return Ok(());
+    };
+    let mut running = Command::new(program)
+        .current_dir(&*directory)
+        .env("DISPLAY", &screen.name)
+        .spawn()?;
+    screen.act("search --sync --onlyvisible --name Baryon windowfocus --sync")?;
+    wait_for(&screen, [(305, 440)], [BACKGROUND])?;
+    screen.act(&format!(
+        "key ctrl+s sleep 0.3 key ctrl+a key 3 period p n g Return sleep 0.5 \
+         mousemove 120 58 click 1 sleep 0.2 {} key Return sleep 0.5 \
+         mousemove 280 58 click 1 key ctrl+a key 5 sleep 0.5 mousemove 26 157 click 1 sleep 0.3 \
+         mousemove 150 58 click 1 key ctrl+a key r e d Return",
+        "key Down ".repeat(5)
+    ))?;
+    let red = [(26, 157)];
+    assert_eq!(wait_for(&screen, red, [[255, 0, 0]])?, [[255, 0, 0]]);
+    let place = [(300, 180)];
+    screen.act(
+        "mousemove 300 180 click 1 sleep 0.3 mousemove 150 58 click 1 key ctrl+a \
+         key l i m e Return",
+    )?;
+    assert_eq!(wait_for(&screen, place, [[0, 255, 0]])?, [[0, 255, 0]]);
+    screen.act("mousemove 36 94 click 1")?;
+    let saved = directory.join("3.png");
+    let mut waits = 0;
+    while !saved.exists() && waits < 500 {
+        std::thread::sleep(Duration::from_millis(20));
+        waits += 1;
+    }
+    std::thread::sleep(Duration::from_millis(200));
+    let file = std::fs::read(saved)?;
+    let table = file
+        .windows(4)
+        .position(|name| name == b"PLTE")
+        .ok_or_else(|| io::Error::other("the file has no table of colours"))?;
+    assert_eq!(&file[table - 4..table], [0, 0, 0, 15]);
+    let colors: Vec<_> = file[table + 4..table + 19].chunks(3).collect();
+    assert!(colors.contains(&&[255, 0, 0][..]), "{colors:?}");
+    assert!(colors.contains(&&[0, 255, 0][..]), "{colors:?}");
     running.kill()?;
     running.wait()?;
     Ok(())
@@ -124,8 +176,10 @@ def main() -> Raises[None, OSError | ValueError]:
     let files: Vec<_> = std::iter::once(("main.byn", main))
         .chain(EDITOR.iter().copied().filter(|(name, _)| {
             [
+                "colors.byn",
                 "exchange.byn",
                 "export.byn",
+                "indexed.byn",
                 "pictures.byn",
                 "playing.byn",
                 "squares.byn",
