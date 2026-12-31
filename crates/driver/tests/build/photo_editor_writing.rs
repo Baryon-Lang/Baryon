@@ -52,7 +52,7 @@ fn the_example_photo_editor_changes_a_text() -> io::Result<()> {
     screen.act("key ctrl+y")?;
     assert_eq!(wait_for(&screen, places, typed)?, typed);
     // The palette's lower left corner is black.
-    screen.act("mousemove 8 198 click 1")?;
+    screen.act("mousemove 8 270 click 1")?;
     let recolored = [sky[0], black, sky[2], sky[3]];
     assert_eq!(wait_for(&screen, places, recolored)?, recolored);
     screen.act("mousemove 478 340 mousedown 1 mousemove 502 340 mouseup 1")?;

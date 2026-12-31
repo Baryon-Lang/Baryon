@@ -1,6 +1,7 @@
 """`shadows_highlights` and `remove_red_eye` of `images.filters` (roadmap 4.8.5.10 and 4.8.165):
-what they make of small pictures, that all depths agree, that alpha and grey stay, that clear pixels
-do not count, and that wrong settings raise."""
+what they make of small pictures, that a large one gets what its parts get (roadmap 4.8.207), that
+all depths agree, that alpha and grey stay, that clear pixels do not count, and that wrong settings
+raise."""
 
 from math import inf, nan
 
@@ -10,6 +11,7 @@ from images.filters import remove_red_eye, shadows_highlights
 
 def main() -> Raises[None, ValueError]:
     relit()
+    in_parts()
     alike()
     eyes()
     odd()
@@ -35,6 +37,35 @@ def relit() -> Raises[None, ValueError]:
     for settings in [(0.0, 0.0), (1.0, 0.0), (0.0, 1.0), (0.6, 0.3), (-1.0, -1.0)]:
         made = shadows_highlights(photo, settings[0], settings[1], 6.0).to_array(u8)
         print(settings, made[20, 4:36:5, 0], made[20, 35, :])
+
+
+def in_parts() -> Raises[None, ValueError]:
+    """Prints how many samples of large pictures differ from those of small parts made one by one,
+    which are worked out in another way. Without a radius a pixel's surroundings are its own light,
+    so the parts can stand alone. The pictures hold random samples, few of them and every grey."""
+    apart, state = 0, 1
+    for kind in range(3):
+        pixels = Array.zeros((60, 256, 4), u8)
+        for row in range(60):
+            for column in range(256):
+                for channel in range(4):
+                    state = (state * 1103515245 + 12345) % 2147483648
+                    number = state >> 12
+                    if kind == 1:
+                        number = 255 * (number % 2)
+                    elif kind == 2 and channel < 3:
+                        number = column
+                    pixels[row, column, channel] = u8(number % 256)
+        photo = Image.fromarray(pixels)
+        for mode in ["RGBA", "RGB", "L"]:
+            large = photo.convert(mode)
+            for settings in [(0.0, 0.0), (1.0, 1.0), (-1.0, 0.37), (0.5, -1.0)]:
+                made = shadows_highlights(large, settings[0], settings[1], 0.0)
+                for left in range(0, 256, 32):
+                    box = (left, 0, left + 32, 60)
+                    part = shadows_highlights(large.crop(box), settings[0], settings[1], 0.0)
+                    apart += int((part.to_array(u8) != made.crop(box).to_array(u8)).sum())
+    print("in parts", apart)
 
 
 def alike() -> Raises[None, ValueError]:

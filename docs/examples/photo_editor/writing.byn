@@ -31,6 +31,8 @@ class Writing(Struct):
     color: str  # the chosen colour, to see when a person takes another
     fonts: list[str]  # what the list of fonts shows
     align: str = "left"  # how lines of different lengths lie
+    apart: f64 = 0.0  # how much more space than usual is between letters, in pixels
+    lines_apart: f64 = 0.0  # and between lines
     is_sized: bool = False  # whether a person said how large, or chose a text with a size
     stretches: bool = False  # whether a pull is for the box of the text, and not for its place
     typed: tuple[int, int] | None = None  # what the field is to have selected in the next turn
@@ -75,8 +77,9 @@ class Writing(Struct):
             self.size = max(self.size, float(editor.size[1] // 20))  # to be read on a photograph
         # Laid out as GIMP does, so that a file for GIMP keeps its lines where they are.
         editor.add_text(Text(
-            self.text.copy(), self.size, editor.ink(color), self.font.copy(), at, spacing=0.0,
-            align="left" if self.align == "justify" else self.align.copy(), as_gimp=True,
+            self.text.copy(), self.size, editor.ink(color), self.font.copy(), at,
+            align="left" if self.align == "justify" else self.align.copy(),
+            spacing=self.lines_apart, as_gimp=True, letter_spacing=self.apart,
         ))
         self.stretches = True
         self.typed = (0, len([letter for letter in self.text]))
@@ -113,6 +116,7 @@ class Writing(Struct):
             # A file may name a font that this computer has not.
             self.font = said.font.copy() if said.font in self.fonts else ""
             self.align = said.align.copy()
+            self.apart, self.lines_apart = said.letter_spacing, said.spacing
             self.is_sized = True
         was = self._chosen()
         self._type(ui, editor)
@@ -139,6 +143,8 @@ class Writing(Struct):
         chosen = ui.drop_down("Font", self.fonts, row, 230.0 * ui.view.scale)
         if chosen != row:
             self.font = "" if chosen == 0 else self.fonts[chosen].copy()
+        self.apart = ui.spin_box("Letters apart", self.apart, -1000.0, 1000.0)
+        self.lines_apart = ui.spin_box("Lines apart", self.lines_apart, -1000.0, 1000.0)
         self.cursor = []
         if said is None:
             return (0, 0, 0, 0)
@@ -148,15 +154,19 @@ class Writing(Struct):
             said.size = self.size
             said.font = self.font.copy()
             said.align = self.align.copy()
+            said.letter_spacing, said.spacing = self.apart, self.lines_apart
             if is_recolored:
                 said.color = editor.ink(color)
             part = _changed(editor, said)
         self._point(ui, said)
         return part
 
-    def _chosen(self) -> tuple[str, f64, str, str]:
+    def _chosen(self) -> tuple[str, f64, str, str, f64, f64]:
         """What the controls say, to see whether they change."""
-        return self.text.copy(), self.size, self.font.copy(), self.align.copy()
+        return (
+            self.text.copy(), self.size, self.font.copy(), self.align.copy(), self.apart,
+            self.lines_apart,
+        )
 
     def _type(self: InOut[Self], ui: InOut[gui.Ui], editor: Editor) -> None:
         """Gives the keyboard to the field after a click in the picture, and does what a field of

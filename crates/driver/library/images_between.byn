@@ -9,6 +9,12 @@ depends; `THIRD-PARTY-NOTICES.md` has its license.
 from images_resample import Resampling
 
 RUN: Final = 32  # pixels of a row that are read together
+_LANES: Final = 4 * RUN  # their samples, with room for an alpha
+
+# How far 32 bits can be off in `bicubic_bytes`. The samples and their differences are whole and
+# below 2048, so each of the eight sums and products after them loses at most 0.00006 in a row, and
+# the cubic down passes on at most one and a half times what the four across it lost.
+_NEAR: Final = 0.002
 
 
 class Run(Struct):
@@ -88,6 +94,106 @@ def bicubic_run[T: Number](
             made.unchecked[i] = store(_cubic(lines[0], lines[1], lines[2], lines[3], down))
 
 
+def bicubic_bytes(
+    made: InOut[Array[u8, 2]], count: int, samples: Array[u8, 3], run: Run
+) -> bool:
+    """All channels of the first `count` pixels of `run`, by pixel and channel, clipped and rounded
+    down as `bicubic` with `lower_byte` gives them. False if there are fewer than three channels,
+    for which it does nothing, as `bicubic` is faster there.
+
+    The sixteen samples of every pixel are laid beside each other, and the cubics are worked out in
+    32 bits, so that the processor takes four at a time. That is right to `_NEAR`. A number so near
+    to a whole one that this could round it another way is worked out again in 64 bits, unless the
+    sixteen are equal."""
+    channels = samples.shape[2]
+    if channels < 3:
+        return False
+    near = Fixed[u8, (16, _LANES)].zeros()
+    downs, rights = Fixed[f32, (_LANES,)].zeros(), Fixed[f32, (_LANES,)].zeros()
+    with unsafe:  # reason: `run` holds places inside, and `count` is at most `RUN`
+        for i in range(count):
+            line, place = run.lines.unchecked[i] - 1, run.places.unchecked[i] - 1
+            down, right = f32(run.unders.unchecked[i]), f32(run.besides.unchecked[i])
+            for channel in range(4):
+                downs.unchecked[4 * i + channel] = down
+                rights.unchecked[4 * i + channel] = right
+            for k in range(4):
+                for l in range(4):
+                    for channel in range(3):
+                        sample = samples.unchecked[line + k, place + l, channel]
+                        near.unchecked[4 * k + l, 4 * i + channel] = sample
+            if channels == 4:
+                for k in range(4):
+                    for l in range(4):
+                        sample = samples.unchecked[line + k, place + l, 3]
+                        near.unchecked[4 * k + l, 4 * i + 3] = sample
+    apart = f32(_NEAR)
+    numbers, others = _cubics(near, downs, rights), _others(near)
+    for i in range(count):
+        for channel in range(channels):
+            number = numbers[4 * i + channel]
+            whole = i32(number)
+            rest = number - f32(whole)
+            if (rest > apart and rest < f32(1.0) - apart) or number < -apart:
+                made[i, channel] = u8(max(i32(0), min(whole, i32(255))))
+            elif others[4 * i + channel] == u8(0):
+                made[i, channel] = near[0, 4 * i + channel]
+            else:
+                made[i, channel] = _careful_byte(samples, run, i, channel)
+    return True
+
+
+def _cubics(
+    near: Fixed[u8, (16, _LANES)], downs: Fixed[f32, (_LANES,)], rights: Fixed[f32, (_LANES,)]
+) -> Fixed[f32, (_LANES,)]:
+    """The cubics through sixteen samples each."""
+    lines = Fixed[f32, (4, _LANES)].zeros()
+    result = Fixed[f32, (_LANES,)].zeros()
+    with unsafe:  # reason: both loops end where the arrays do
+        for k in range(4):
+            for i in range(_LANES):
+                lines.unchecked[k, i] = _cubic_light(
+                    f32(near.unchecked[4 * k, i]), f32(near.unchecked[4 * k + 1, i]),
+                    f32(near.unchecked[4 * k + 2, i]), f32(near.unchecked[4 * k + 3, i]),
+                    rights.unchecked[i],
+                )
+        for i in range(_LANES):
+            result.unchecked[i] = _cubic_light(
+                lines.unchecked[0, i], lines.unchecked[1, i], lines.unchecked[2, i],
+                lines.unchecked[3, i], downs.unchecked[i],
+            )
+    return result
+
+
+def _others(near: Fixed[u8, (16, _LANES)]) -> Fixed[u8, (_LANES,)]:
+    """0 for each sixteen samples that are equal."""
+    result = Fixed[u8, (_LANES,)].zeros()
+    with unsafe:  # reason: both loops end where the arrays do
+        for k in range(1, 16):
+            for i in range(_LANES):
+                result.unchecked[i] |= near.unchecked[k, i] ^ near.unchecked[0, i]
+    return result
+
+
+def _careful_byte(samples: Array[u8, 3], run: Run, i: int, channel: int) -> u8:
+    """One sample of `bicubic_bytes`, in 64 bits."""
+    line, place, right = run.lines[i], run.places[i], run.besides[i]
+    lines = Fixed[f64, (4,)].zeros()
+    for k in range(4):
+        lines[k] = _cubic(
+            f64(samples[line + k - 1, place - 1, channel]),
+            f64(samples[line + k - 1, place, channel]),
+            f64(samples[line + k - 1, place + 1, channel]),
+            f64(samples[line + k - 1, place + 2, channel]), right,
+        )
+    return lower_byte(_cubic(lines[0], lines[1], lines[2], lines[3], run.unders[i]))
+
+
+def lower_byte(number: f64) -> u8:
+    """`number` clipped to 0 to 255 and rounded down."""
+    return u8(int(min(max(number, 0.0), 255.0)) & 255)
+
+
 def before(place: f64) -> int:
     """`floor(place)` for a `place` from -1 up, without the call of a function that `floor` is on
     most processors."""
@@ -151,5 +257,13 @@ def _cubic(before: f64, left: f64, right: f64, after: f64, at: f64) -> f64:
     """The cubic through four values, `at` of the way from `left` to `right`."""
     first = right - before
     second = 2.0 * (before - left) + right - after
+    third = left - before - right + after
+    return left + at * (first + at * (second + at * third))
+
+
+def _cubic_light(before: f32, left: f32, right: f32, after: f32, at: f32) -> f32:
+    """`_cubic` in 32 bits."""
+    first = right - before
+    second = f32(2.0) * (before - left) + right - after
     third = left - before - right + after
     return left + at * (first + at * (second + at * third))

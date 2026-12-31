@@ -26,6 +26,15 @@ def middle_changes[T: Number](
     if rows * columns < 8 * _ASKED:
         return _counted_middles(now, smooth, channels, wide)
     lows, highs = _bounds(now, smooth, channels, wide)
+    return _bounded_middles(now, smooth, channels, lows, highs, wide)
+
+
+def _bounded_middles[T: Number](
+    now: Array[T, 2], smooth: Array[T, 2], channels: int, lows: list[f64], highs: list[f64],
+    wide: Callable[[T], f64],
+) -> list[f64]:
+    """`middle_changes` of a large picture, from what `_bounds` gives."""
+    rows, columns = now.shape[0], now.shape[1] // channels
     # For each part and channel the sizes that are finite, below the low bound, on it, between the
     # two, and on the high bound.
     counts = Array.zeros((_PARTS, channels, 5), int)
@@ -75,6 +84,82 @@ def middle_changes[T: Number](
                 total += highs[channel]
         middles.append(0.5 * total)
     return middles
+
+
+def middle_light_changes(now: Array[f32, 2], smooth: Array[f32, 2], channels: int) -> list[f64]:
+    """`middle_changes` in 32 bits, in less time and with the same result. The bounds are rounded as
+    the sizes are, which leaves the order of a size and a bound as it was or makes them equal. So
+    those from one bound to the other are written down in 64 bits, with both bounds, and nothing
+    else needs them. Many equal sizes, as in a drawing, are left to `middle_changes`."""
+    rows, width = now.shape
+    columns = width // channels
+    if rows * columns < 8 * _ASKED:
+        return middle_changes(now, smooth, channels, _widened)
+    lows, highs = _bounds(now, smooth, channels, _widened)
+    if min(lows) == 0.0:
+        return _bounded_middles(now, smooth, channels, lows, highs, _widened)
+    low, high = Array.zeros(width, f32), Array.zeros(width, f32)
+    for place in range(width):
+        low[place], high[place] = f32(lows[place % channels]), f32(highs[place % channels])
+    # For each part and channel the sizes that are finite, below the low bound, and written down.
+    counts = Array.zeros((_PARTS, channels, 3), int)
+    room = int(4.0 * _SPREAD * f64(rows * columns // _PARTS)) + columns
+    near = Array.zeros((_PARTS, channels, room), f64)
+    for part in prange(_PARTS):
+        sizes = Array.zeros(width, f32)
+        finite, below = Array.zeros(width, i32), Array.zeros(width, i32)
+        for row in range(rows * part // _PARTS, rows * (part + 1) // _PARTS):
+            _count_row(sizes, finite, below, now[row, :], smooth[row, :], low)
+            for channel in range(channels):
+                at = counts[part, channel, 2]
+                if at + columns > room:
+                    counts[part, channel, 2] = room + 1
+                    continue
+                for place in range(channel, width, channels):
+                    if sizes[place] >= low[place] and sizes[place] <= high[place]:
+                        size = abs(f64(now[row, place]) - f64(smooth[row, place]))
+                        near[part, channel, at] = size
+                        at += 1
+                counts[part, channel, 2] = at
+        for place in range(width):
+            counts[part, place % channels, 0] += int(finite[place])
+            counts[part, place % channels, 1] += int(below[place])
+    middles: list[f64] = []
+    for channel in range(channels):
+        if counts[:, channel, 0].sum() < rows * columns or counts[:, channel, 2].max() > room:
+            return _bounded_middles(now, smooth, channels, lows, highs, _widened)
+        between = Array.zeros(counts[:, channel, 2].sum(), f64)
+        at = 0
+        for part in range(_PARTS):
+            for i in range(counts[part, channel, 2]):
+                between[at] = near[part, channel, i]
+                at += 1
+        fewer, total = counts[:, channel, 1].sum(), 0.0
+        for rank in [(rows * columns - 1) // 2, rows * columns // 2]:
+            if rank < fewer or rank >= fewer + len(between):
+                return _bounded_middles(now, smooth, channels, lows, highs, _widened)
+            total += selected(between, rank - fewer)
+        middles.append(0.5 * total)
+    return middles
+
+
+def _count_row(
+    sizes: InOut[Array[f32, 1]], finite: InOut[Array[i32, 1]], below: InOut[Array[i32, 1]],
+    now: Array[f32, 1], smooth: Array[f32, 1], low: Array[f32, 1],
+) -> None:
+    """Fills `sizes` with those of a row, and counts at each place the finite ones and those below
+    `low`. Each loop does one thing, so that the processor takes several places at once."""
+    for place in range(len(sizes)):
+        sizes[place] = abs(now[place] - smooth[place])
+    for place in range(len(sizes)):
+        finite[place] += i32(sizes[place] < f32(inf))
+    for place in range(len(sizes)):
+        below[place] += i32(sizes[place] < low[place])
+
+
+def _widened(number: f32) -> f64:
+    """The number in 64 bits."""
+    return f64(number)
 
 
 def _bounds[T: Number](
