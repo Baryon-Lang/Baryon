@@ -13,6 +13,9 @@ each may carry new features as well as fixes.
 - **`WCS.world_to_pixel` of many positions** in the frame of the image, with the same bits: 3.2
   million take 0.23 s on one core where they took 0.30. `block_reduce` with a function of your own
   makes no new array for each block (roadmap 4.2.4.18).
+- **Compressed images and variables of FITS, HDF5 and netCDF files** are no longer copied once more
+  after they are unpacked: 78 MB less for an image of 39 million pixels of 16 bits, and 3 to 5
+  hundredths of the time to open it (roadmap 4.2.5.23).
 - **Tile-compressed FITS images**, with the same pixels: one of 39 million pixels coded `RICE_1`, as
   sky surveys publish them, opens in 0.38 s on one core where it took 0.66 (roadmap 4.2.5.22).
 - **`Background2D` and `LocalBackground` of `photutils.background`**, with the same results: an
