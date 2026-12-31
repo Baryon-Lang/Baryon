@@ -1,0 +1,93 @@
+"""Opens `texts-marked.xcf`, texts of GIMP whose letters look different from each other, writes each
+anew and compares where its lines lie, and saves them with others as `written-texts-marked.xcf`,
+which `record_texts.py` has GIMP change."""
+
+from images import Image
+from images.editing import Editor, Text, TextPart
+from images.layers import open_layers
+
+
+def edges_of(picture: Image) -> tuple[int, int, int, int]:
+    """The first and the last column and row with a pixel that is not too faint to see."""
+    shares = picture.to_array(u8)
+    rows = [k for k in range(picture.height) if shares[k, :, 3].max() > u8(100)]
+    columns = [k for k in range(picture.width) if shares[:, k, 3].max() > u8(100)]
+    if len(rows) == 0:
+        return (0, 0, 0, 0)
+    return (columns[0], rows[0], columns[-1], rows[-1])
+
+
+def is_near(one: tuple[int, int, int, int], other: tuple[int, int, int, int]) -> bool:
+    """Whether a text takes the same room within two pixels, as GIMP puts each letter on a whole
+    pixel, which adds up along a line."""
+    is_down = abs(one[1] - other[1]) <= 1 and abs(one[3] - other[3]) <= 1
+    return is_down and abs(one[0] - other[0]) <= 1 and abs(one[2] - other[2]) <= 2
+
+
+def tell(editor: Editor) -> None:
+    """What each layer says, and the letters that look different."""
+    for layer in editor.layers:
+        match layer.text:
+            case None:
+                print(layer.name, "is no text")
+            case text:
+                print(f"{layer.name}: {text.text!r}", text.size, text.color, repr(text.font))
+                for part in text.parts:
+                    said = "".join([letter.copy() for letter in text.text][part.start:part.end])
+                    print(f"    {said!r}", part.size, part.color, part.font)
+
+
+def damaged() -> Raises[None, OSError | ValueError]:
+    """Changes bytes of a file one at a time. What is read must be a picture."""
+    whole = Array.fromfile("texts-marked.xcf", u8)
+    texts, opened = 0, 0
+    for at in range(0, len(whole), 29):
+        other = whole.copy()
+        other[at] = [u8(60), u8(38), u8(62), u8(255) - whole[at]][at % 4]  # < & > or other bits
+        other.tofile("damaged.xcf")
+        try:
+            for layer in open_layers("damaged.xcf").layers:
+                texts += int(layer.text is not None)
+            opened += 1
+        except OSError:
+            continue
+    print("opened:", opened > len(whole) // 60, "still texts:", texts > 3 * opened)
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    editor = Editor.open("texts-marked.xcf")
+    print(editor.left_out)
+    tell(editor)
+    for k in [0, 1, 3]:  # not the one in other fonts, which are wider
+        editor.choose(k)
+        text = editor.text()
+        if text is None:
+            continue
+        before = edges_of(editor.layers[k].image)
+        # In letters that every computer has: those of Baryon's own font.
+        text.font = ""
+        for i in range(len(text.parts)):
+            text.parts[i].font = None
+        editor.change_text(text)
+        print(editor.layers[k].name, "near", is_near(before, edges_of(editor.layers[k].image)))
+        editor.undo()
+
+    # A picture that says how many of its pixels are an inch keeps that, and a font that is part
+    # of Baryon gets a name that GIMP knows.
+    text = Text("Own <signs> & \"q\"\nof two", 20.0, "navy", "", (30, 100), "center", as_gimp=True)
+    text.restyle(4, 11, size=33.0, color="orange")
+    text.restyle(18, 24, color="#ff000080")
+    editor.add_text(text)
+    editor.save("written-texts-marked.xcf")
+    again = Editor.open("written-texts-marked.xcf")
+    print(again.left_out)
+    tell(again)
+    same = again.picture().to_array(u8) == editor.picture().to_array(u8)
+    print("same picture:", bool(same.all()))
+
+    # Without a size of an inch the file gets one, since GIMP counts sizes in points.
+    alone = Editor.from_image(Image.new("RGB", (200, 80), "white"))
+    alone.add_text(Text("Moon", 40.0, "black", parts=[TextPart(0, 1, 60.0), TextPart(3, 9, 7.5)]))
+    alone.save("alone.xcf")
+    tell(Editor.open("alone.xcf"))
+    damaged()

@@ -11,6 +11,7 @@ old one's place.
 """
 
 from fits_checksum import data_sum
+from gzip_named import checked_name, gzip_members, is_gzip_name
 
 _PIECE: Final = 720000  # the bytes of a file summed at a time, whole blocks of 2,880
 
@@ -64,8 +65,13 @@ def writable(name: str) -> Raises[None, OSError]:
 
 
 def whole(held: Array[u8, 1], name: str) -> Raises[None, OSError]:
-    """Makes `held` the file `name`, whatever was there."""
-    held.tofile(f"\0whole\0{name}")
+    """Makes `held` the file `name`, whatever was there; a gzip file when the name ends in `.gz`, as
+    AstroPy does. Raises `OSError` for a name that promises another compression."""
+    checked_name(name)
+    if is_gzip_name(name):
+        gzip_members(held).tofile(f"\0whole\0{name}")
+    else:
+        held.tofile(f"\0whole\0{name}")
 
 
 def after(held: Array[u8, 1], name: str) -> Raises[None, OSError]:

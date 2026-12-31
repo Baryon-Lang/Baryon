@@ -458,6 +458,12 @@ AstroPy does not read back as they were:
 A file already there is an `OSError` of the kind `FILE_EXISTS`, with AstroPy's message, unless
 `overwrite=True`. Two columns of one name are a `ValueError`, and nothing is written.
 
+A path that ends in `.gz` gives a [gzipped file](data-files.md#gzipped-files) in every format:
+`Table.write(stars, "stars.ecsv.gz", format="ecsv")`. FITS files and VOTables are known by their name
+with `.gz` after it, `stars.fits.gz` and `stars.vot.gz`; the others need `format=`, as in AstroPy.
+`Table.read` reads them all. AstroPy gzips FITS files and VOTables only, and writes a plain file under
+the name `stars.ecsv.gz`.
+
 ## FITS files
 
 `Table.read("stars.fits")` and `Table.write(stars, "stars.fits")` read and write FITS binary tables, the
@@ -569,7 +575,8 @@ and 0.10 on four, where 1.0.0 took 0.45 and 0.39 and AstroPy takes 2.07.
 - Stacking or joining positions in a frame that is itself at many times, such as an `AltAz` with a time
   for each row, which stops the program.
 - Grouping and joining by a time, the mean time of each group in `agg`, and times that may be missing.
-- Columns with several values in a row, and complex columns.
+- Columns with several values in a row, and complex columns in files: a frame holds complex numbers,
+  and neither `Table.read` nor `Table.write` takes them.
 - `Table.meta` and the columns' descriptions: a frame does not keep them. `Table.read` skips the
   file's, and `Table.info` gives them.
 

@@ -3,6 +3,7 @@
 //! `AstroPy` 8.0.3 recorded in `tests/fixtures/astrobaryon_sky_axes/`, the errors and what a plot
 //! keeps between writes, and the example of its reference page.
 
+use super::examples::prints;
 use super::{baryon_build, package, stderr};
 use std::fs;
 use std::io;
@@ -133,6 +134,29 @@ fn sky_axes_raise_keep_and_place() -> io::Result<()> {
     let raised = b" 168 /g136 169 /g137";
     assert!(pdf.windows(raised.len()).any(|part| part == raised));
     Ok(())
+}
+
+/// A coordinate is found by each of the names `AstroPy` has for it, in any case of letters, a name
+/// the system lacks raises `KeyError`, and one position is marked at its pixel in any frame
+/// (roadmap 4.2.10.11).
+#[test]
+fn coordinates_have_names_and_one_position_a_marker() -> io::Result<()> {
+    prints(
+        "astrobaryon-sky-axes-names",
+        include_str!("../fixtures/astrobaryon_sky_axes/names.byn"),
+        "\
+Right ascension Declination Declination Right ascension
+2 True False
+Right ascension
+Declination
+\"'glon'\"
+True False pos.galactic.lon
+True
+1 True True
+1 True True
+1 True True
+",
+    )
 }
 
 /// The reference page's example draws its field with the labels the page tells of.

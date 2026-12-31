@@ -1,0 +1,26 @@
+"""`<<` beside a unit (roadmap 3.35.19): a quantity in another unit, and numbers given one."""
+
+from astrobaryon import units as u
+
+
+def main() -> None:
+    length = 3.0 * u.m
+    print(length << u.km)
+    print((5.0 * u.km) << u.pc)
+    print(3 << u.m, 2.5 << u.s)
+    print(5.0 << u.ABmag)
+    count = 4
+    print(count << u.kg)
+    times = Array.arange(3.0)
+    print((times << u.s) << u.ms, times)
+    # `+` is done before `<<`.
+    flux = times + 1.0 << u.Jy
+    print(flux)
+    print(flux + (2.0 * times << u.mJy))
+    print([1, 2.5] << u.deg)
+    angles = [1.0, 2.0]
+    print(angles << u.deg)
+    print(times << u.km / u.s)
+    print([[1.0, 2.0], [3.0, 4.0]] << u.deg)
+    # Whole numbers still shift.
+    print(3 << 2, count << 1)

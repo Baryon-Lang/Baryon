@@ -13,6 +13,7 @@ from astrobaryon_nddata_arithmetic import kept_uncertainty
 from astrobaryon_nddata_arithmetic import result_data
 from astrobaryon_nddata_arithmetic import result_mask
 from astrobaryon_nddata_arithmetic import result_unit
+from astrobaryon_nddata_arithmetic import second_scale
 from astrobaryon_nddata_ccd_slice import sliced_mask, sliced_uncertainty, sliced_wcs, wcs_copy
 from astrobaryon_nddata_data import Uncertainty
 from astrobaryon_nddata_data import checked_mask
@@ -194,6 +195,11 @@ def _unit_copy(unit: str | None) -> str | None:
     return None if unit is None else unit.copy()
 
 
+def _named(unit: str | None) -> str:
+    """The name of `unit`, the empty text of plain numbers without one."""
+    return "" if unit is None else unit.copy()
+
+
 def _unit(
     operation: str, first: str | None, second: str | None
 ) -> Raises[str | None, ValueError]:
@@ -201,9 +207,7 @@ def _unit(
     one, and otherwise `result_unit`'s, one without a unit counting as plain numbers."""
     if first is None and second is None:
         return None
-    one = "" if first is None else first.copy()
-    two = "" if second is None else second.copy()
-    return result_unit(operation, one, two)
+    return result_unit(operation, _named(first), _named(second))
 
 
 def _applied(
@@ -212,11 +216,12 @@ def _applied(
 ) -> Raises[NDDataRef, ValueError]:
     """`operation` on `first` and `second`, with the arguments of `NDDataRef.add`."""
     checked_shapes(first.data.shape, second.data.shape)
+    scale = second_scale(operation, _named(first.unit), _named(second.unit))
     unit = _unit(operation, first.unit, second.unit)
-    data = result_data(operation, first.data, second.data)
+    data = result_data(operation, first.data, second.data, scale.pixels)
     uncertainty = kept_uncertainty(
         operation, first.data, first.uncertainty, second.data, second.uncertainty, propagate,
-        correlation, data.shape,
+        correlation, data.shape, scale,
     )
     # Filled in field by field, as `NDDataRef(data, ...)` would copy the new image and mask.
     out = NDDataRef(

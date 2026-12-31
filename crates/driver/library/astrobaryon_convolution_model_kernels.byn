@@ -6,13 +6,16 @@ samples one over any range of pixels.
 `AstroPy` calls the model on every sample point at once; a Baryon model gives the same values
 through `fit_evaluate` with its parameters' values, so `Gaussian1D`, a polynomial or a
 program's own model all sample alike, and each kernel is the model's values to the last bit
-where the model's are `AstroPy`'s. An image of many samples is worked out on every core, the
-model called on the points of one row of pixels at a time.
+where the model's are `AstroPy`'s. An image of many samples is worked out on every core for a
+model of the library's, called on the points of one row of pixels at a time; a program's own model
+is called once, on every point.
 
 Internal to the standard library: `astrobaryon.convolution` re-exports the public names.
 `AstroPy` is copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license;
 the full notice is in `THIRD-PARTY-NOTICES.md`.
 """
+
+import sys
 
 from math import ceil, fmod, isfinite
 
@@ -193,9 +196,11 @@ def _part[M: Fittable2DModel](
 def _sampled[M: Fittable2DModel](
     model: M, xs: Array[f64, 1], ys: Array[f64, 1], factor: int
 ) -> Array[f64, 2]:
-    """`_part`'s pixels for all of `xs` and `ys`, a row of pixels at a time on every core."""
+    """`_part`'s pixels for all of `xs` and `ys`. A model of the library's gives a row of pixels at
+    a time, on every core. A program's own model may look at all of its points, to divide by their
+    sum say, so it is given them in one call, as `AstroPy` gives them."""
     values = _values_2d(model)
-    if len(xs) * len(ys) < SHARED:
+    if len(xs) * len(ys) < SHARED or not sys._from_library(model):
         return _part(model, values, xs, ys, factor)
     pixels: Array[f64, 2] = Array.zeros((len(ys) // factor, len(xs) // factor))
     for i in prange(len(ys) // factor):
@@ -207,8 +212,7 @@ def _image[M: Fittable2DModel](
     model: M, y_ends: tuple[f64, f64], x_ends: tuple[f64, f64], mode: str, factor: int,
 ) -> Raises[Array[f64, 2], ValueError]:
     """`model` sampled on the rows of the range `y_ends` and the columns of `x_ends` with `mode`,
-    as `discretize_model` samples it: one call on every point of a row of pixels, then the
-    pixels' means."""
+    as `discretize_model` samples it: `_sampled`'s points, then the pixels' means."""
     if mode == "center":
         return _sampled(model, _steps(x_ends[0], x_ends[1]), _steps(y_ends[0], y_ends[1]), 1)
     if mode == "linear_interp":

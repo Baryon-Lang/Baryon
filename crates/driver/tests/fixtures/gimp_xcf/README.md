@@ -15,6 +15,7 @@ image library (roadmap 4.8.18.1, 4.8.18.2, 4.8.18.4 and 4.8.18.6). GIMP is run a
 | `small.npy` | What GIMP shows for those 26 files, as red, green, blue and alpha in linear light |
 | `older-*.xcf`, `older.npy` | Files that GIMP 2.8.22 saved, in versions 1 to 3 of the format: each of its modes in colour and in grey, groups with a masked and a hidden layer, and a palette; and what GIMP 3.2.2 shows for them |
 | `dissolve.xcf`, `erase.xcf`, `blend-space.xcf`, `composite-space.xcf`, `effect.xcf`, `floating.xcf` | Files that are refused, because a stack of layers cannot make their picture |
+| `floating-plain.xcf` | A picture saved while what was pasted still floated above a layer and below another (roadmap 4.8.218) |
 | `main.byn`, `printed.txt` | The program that opens them all, and what it prints |
 | `write.byn`, `written-*.xcf` | The program that writes five of the stacks as new files (roadmap 4.8.18.3), and those files, for which GIMP shows the same picture within 1e-6 |
 | `channels-*.xcf`, `channels.npy` | 70 by 66 pixels with two saved channels, a slope and an ellipse, in three kinds of sample; and how much GIMP selects by each |
@@ -25,6 +26,13 @@ image library (roadmap 4.8.18.1, 4.8.18.2, 4.8.18.4 and 4.8.18.6). GIMP is run a
 | `record_paths.py`, `inside_gimp_paths.py`, `inside_gimp_2_8_paths.scm` | The scripts that write and check them, the last two run by GIMP |
 | `texts-newer.xcf`, `texts-older.xcf` | Files with text layers (roadmap 4.8.18.7) that GIMP 3.2.2 and GIMP 2.8.22 saved |
 | `texts.byn`, `texts-printed.txt`, `written-texts.xcf` | The program that reads them, writes the texts anew and saves them, what it prints, and the file, whose texts GIMP changes without moving them |
+| `texts-boxes.xcf` | Texts in boxes, whose lines break by themselves (roadmap 4.8.206), saved by GIMP 3.2.2 |
+| `texts_boxes.byn`, `texts-boxes-printed.txt`, `written-texts-boxes.xcf` | The program that compares where the lines lie and saves texts in boxes, what it prints, and the file, whose texts GIMP changes without changing the boxes |
+| `texts-filtered.xcf` | Two texts with a shadow, an outline and more filters (roadmap 4.8.18.9), saved by GIMP 3.2.2 |
+| `texts_filtered.byn`, `texts-filtered-printed.txt`, `written-texts-filtered.xcf` | The program that changes their words and saves them, what it prints, and the file, in which GIMP finds the words and the filters |
+| `texts-marked.xcf` | Texts whose letters differ in size, colour and font (roadmap 4.8.236), saved by GIMP 3.2.2 |
+| `texts_marked.byn`, `texts-marked-printed.txt`, `written-texts-marked.xcf` | The program that writes them anew, compares the room they take and saves them, what it prints, and the file, in which GIMP finds the looks |
+| `texts_alike.byn` | The program that saves a text under each kind of filter and opens it again: the picture stays the same, and the words stay where they can |
 | `record_texts.py`, `inside_gimp_texts.py`, `inside_gimp_2_8_texts.scm` | The scripts that write and check them, the last two run by GIMP |
 | `notes.jpg`, `notes-iptc.jpg` | Photographs made by `record_notes.py`, with the notes that Exif 3.0 describes and a caption, and with a caption in the older form of the IPTC (roadmap 4.8.24.2). The second is made and not kept |
 | `notes-newer.xcf`, `notes-older.xcf`, `notes-iptc.xcf` | What GIMP 3.2.2, GIMP 2.8.22 and, of the second, GIMP 3.2.2 saved of them |
@@ -38,6 +46,7 @@ image library (roadmap 4.8.18.1, 4.8.18.2, 4.8.18.4 and 4.8.18.6). GIMP is run a
 | `filters.byn` | The program that opens those for [`gimp_filters.rs`](../../build/gimp_filters.rs) |
 | `filters_written.byn`, `written-filters-stack.xcf` | The program that saves the first three files again (roadmap 4.8.10.32), and one of the files it writes |
 | `check_filters.py` | Has GIMP open what that program writes and compares: each of the 80 layers, and the stack, looks the same within 2e-5 |
+| `effects_written.byn`, `effects-printed.txt`, `written-effects.xcf` | The program that saves a shadow, a glow and an outline of a layer as GIMP's Drop Shadow (roadmap 4.8.18.10), what it prints, and a file of it, which GIMP 3.2.2 opened and showed as here |
 | `filters_odd.byn` | The program that opens files with filters that GIMP would not write, which it makes from `filters-part.xcf` |
 | `filters.py`, `record_filters.py`, `inside_gimp_filters.py` | The filters with their settings, and the scripts that write the files, the last run by GIMP |
 | `tell.byn` | Prints a stack, for both programs |

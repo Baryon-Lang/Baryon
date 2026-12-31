@@ -71,7 +71,8 @@ fn the_example_photo_editor_reckons_sizes() -> io::Result<()> {
 }
 
 /// A person makes a new white picture beside the first, and gives it a canvas twice as wide, whose
-/// edges are clear. Escape changes nothing, and neither does a size that is too large.
+/// edges are clear, or black when asked for. Escape changes nothing, and neither does a size that
+/// is too large.
 #[test]
 fn the_example_photo_editor_changes_sizes() -> io::Result<()> {
     let (directory, program) = build_files("gui-photo-sizing", EDITOR)?;
@@ -101,6 +102,13 @@ fn the_example_photo_editor_changes_sizes() -> io::Result<()> {
         ("key ctrl+n sleep 0.3 key Return".to_owned(), [white; 2]),
         (format!("{canvas} type 3840"), [BACKGROUND; 2]),
         ("key Return".to_owned(), [clear, white]),
+        ("key ctrl+z".to_owned(), [white; 2]),
+        // The same with black as the new room, the third of the four it can be.
+        (
+            format!("{canvas} key 3 key 8 key 4 key 0 key Tab key Tab key Tab key Down key Down"),
+            [BACKGROUND; 2],
+        ),
+        ("key Return".to_owned(), [[0; 3], white]),
         ("key ctrl+z".to_owned(), [white; 2]),
         // 65,535 by 1,080 is not more than 100 million pixels, and 65,535 by 9,000 is.
         (

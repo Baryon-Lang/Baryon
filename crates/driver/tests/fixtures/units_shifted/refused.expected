@@ -1,0 +1,84 @@
+error: `<<` does not combine `Quantity[f64, m]` and `Unit[m]`
+ --> main.byn:8:5
+  |
+8 |     q <<= u.m
+  |     ^^^^^^^^^ not an operation on units
+  = note: units multiply and divide, and take a power the compiler knows; quantities of one kind add, subtract and compare
+
+error: `m` and `s` are different kinds of unit
+ --> main.byn:9:11
+  |
+9 |     print(q << u.s)
+  |           ^^^^^^^^ cannot be converted
+  = note: `m` reduces to `m` and `s` to `s`
+
+error: `*` does not combine `tuple[f64, f64]` and `Unit[m]`
+  --> main.byn:10:11
+   |
+10 |     print((1.0, 2.0) * u.m, u.m * (1, 2))
+   |           ^^^^^^^^^^^^^^^^ not an operation on units
+   = note: a list of numbers beside a unit makes an array: write `[1.0, 2.0]`
+
+error: `*` does not combine `Unit[m]` and `tuple[i64, i64]`
+  --> main.byn:10:29
+   |
+10 |     print((1.0, 2.0) * u.m, u.m * (1, 2))
+   |                             ^^^^^^^^^^^^ not an operation on units
+   = note: a list of numbers beside a unit makes an array: write `[1, 2]`
+
+error: `<<` does not combine `Unit[km]` and `Unit[m]`
+  --> main.byn:11:11
+   |
+11 |     print(u.km << u.m)
+   |           ^^^^^^^^^^^ not an operation on units
+   = note: units multiply and divide, and take a power the compiler knows; quantities of one kind add, subtract and compare
+
+error: `*` does not combine `tuple[f64, f64]` and `Unit[m]`
+  --> main.byn:13:11
+   |
+13 |     print(t * u.m)
+   |           ^^^^^^^ not an operation on units
+   = note: units multiply and divide, and take a power the compiler knows; quantities of one kind add, subtract and compare
+
+error: `<<` does not combine `Quantity[f64, m]` and `f64`
+  --> main.byn:14:11
+   |
+14 |     print(q << 2)
+   |           ^^^^^^ not an operation on units
+   = note: units multiply and divide, and take a power the compiler knows; quantities of one kind add, subtract and compare
+
+error: `<<` does not combine `str` and `Unit[m]`
+  --> main.byn:16:11
+   |
+16 |     print("a" << u.m)
+   |           ^^^^^^^^^^ not an operation on units
+   = note: units multiply and divide, and take a power the compiler knows; quantities of one kind add, subtract and compare
+
+error: `/` does not combine `Unit[m]` and `tuple[i64, i64]`
+  --> main.byn:17:11
+   |
+17 |     print(u.m / (1, 2), (1.0, abs(2.0)) / u.s, (1.0,) * u.m, (1, 2) + u.m)
+   |           ^^^^^^^^^^^^ not an operation on units
+   = note: units multiply and divide, and take a power the compiler knows; quantities of one kind add, subtract and compare
+
+error: `/` does not combine `tuple[f64, f64]` and `Unit[s]`
+  --> main.byn:17:25
+   |
+17 |     print(u.m / (1, 2), (1.0, abs(2.0)) / u.s, (1.0,) * u.m, (1, 2) + u.m)
+   |                         ^^^^^^^^^^^^^^^^^^^^^ not an operation on units
+   = note: a list of numbers beside a unit makes an array: write `[1.0, abs(2.0)]`
+
+error: `*` does not combine `tuple[f64]` and `Unit[m]`
+  --> main.byn:17:48
+   |
+17 |     print(u.m / (1, 2), (1.0, abs(2.0)) / u.s, (1.0,) * u.m, (1, 2) + u.m)
+   |                                                ^^^^^^^^^^^^ not an operation on units
+   = note: a list of numbers beside a unit makes an array: write `[1.0]`
+
+error: `+` does not combine `tuple[i64, i64]` and `Unit[m]`
+  --> main.byn:17:62
+   |
+17 |     print(u.m / (1, 2), (1.0, abs(2.0)) / u.s, (1.0,) * u.m, (1, 2) + u.m)
+   |                                                              ^^^^^^^^^^^^ not an operation on units
+   = note: units multiply and divide, and take a power the compiler knows; quantities of one kind add, subtract and compare
+

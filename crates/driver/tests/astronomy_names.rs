@@ -1,5 +1,5 @@
 //! The notes under the errors a script written for `AstroPy` and matplotlib meets first: each says
-//! what to write in Baryon (roadmap 4.2.19.32), and so do those of a beginner who forgets a unit
+//! what to write in Baryon (roadmap 4.2.19.32, 4.2.19.47), and so do those of a beginner who forgets a unit
 //! (roadmap 4.2.19.37) and those of a script for `Photutils` (roadmap 4.7.70).
 
 use driver::Session;
@@ -273,6 +273,106 @@ fn a_cosmology_is_called_first() {
         [
             "call it for the value it makes, as in `cosmo().age`",
             "call it for the value it makes, as in `cosmo().H0`",
+        ]
+    );
+}
+
+/// A variable that holds the function `Planck18` in place of a cosmology says to call it, in a call
+/// of a method and in a read of a field; so does any function that takes nothing. One that takes a
+/// value has no such advice.
+#[test]
+fn a_variable_that_holds_a_function_says_to_call_it() {
+    let imports = "from astrobaryon.cosmology import Planck18";
+    let body = [
+        "cosmo = Planck18",
+        "print(cosmo.age(0.0))",
+        "print(cosmo.H0)",
+        "f = total",
+        "print(f.shape)",
+    ];
+    assert_eq!(
+        notes(imports, &body),
+        [
+            "it is a function: call it for the value it makes, as in `cosmo().age`",
+            "it is a function: call it for the value it makes, as in `cosmo().H0`",
+            "a function is called; it has no attributes",
+        ]
+    );
+}
+
+/// An array written out with one axis where an image is needed is told that the axes differ, once,
+/// and how to make a row or a column of it.
+#[test]
+fn an_array_with_too_few_axes_says_how_to_make_a_row() {
+    let row = |value: &str| {
+        format!(
+            "the array has 1 axis, and 2 are needed: `{value}.reshape((1, -1))` is one row, and \
+             `{value}.reshape((-1, 1))` one column"
+        )
+    };
+    assert_eq!(
+        notes(
+            "from astrobaryon.nddata import NDData",
+            &["d = NDData(Array([1.0, 2.0]))"]
+        ),
+        [row("Array([1.0, 2.0])")]
+    );
+    let body = [
+        "a = Array([1.0, 2.0])",
+        "print(total(a))",
+        "b: Array[f64, 3] = Array([[1.0, 2.0], [3.0, 4.0]])",
+        "c = Array.zeros((2, 3, 4))",
+        "print(total(c))",
+        "d: Array[f64, 1] = c",
+    ];
+    assert_eq!(
+        notes("", &body),
+        [
+            row("a"),
+            "the array has 2 axes, and 3 are needed".to_owned(),
+            "the array has 3 axes, and 2 are needed: `c[0]` is its first part".to_owned(),
+            "the array has 3 axes, and 1 is needed: `c.flatten()` holds all its elements in a row"
+                .to_owned(),
+        ]
+    );
+}
+
+/// An angle in a unit that no definition of `Angle` takes converts to each of theirs equally well,
+/// so the note names the units and shows the conversion to the first.
+#[test]
+fn an_angle_in_another_unit_says_to_convert_it() {
+    let imports = "import astrobaryon.units as u\nfrom astrobaryon.coordinates import Angle";
+    let note = |value: &str| {
+        format!(
+            "`angle` takes `deg`, `hourangle`, `rad`, `arcmin`, `arcsec`, `mas` or `uas`: convert \
+             it to one of them, `{value}.to(u.deg)`"
+        )
+    };
+    let body = [
+        "a = Angle(30.0 * u.mrad)",
+        "small = 30.0 * u.mrad",
+        "b = Angle(angle=small)",
+        "c = Angle(small.to(u.deg))",
+    ];
+    assert_eq!(
+        notes(imports, &body),
+        [note("(30.0 * u.mrad)"), note("small")]
+    );
+}
+
+/// An image of whole numbers, as a camera writes, is told how it becomes one of floats, by the
+/// overload that takes an image.
+#[test]
+fn an_image_of_whole_numbers_says_to_convert_it() {
+    let body = [
+        "image = Array([[1, 2], [3, 4]])",
+        "print(sigma_clipped_stats(image))",
+    ];
+    assert_eq!(
+        notes("from astrobaryon.stats import sigma_clipped_stats", &body),
+        [
+            "`data` takes `Array[f64, 1]` or `Array[f64, 2]` or `Array[f64, 3]`, found \
+             `Array[i64, 2]`; convert it: `image.astype(f64)`"
         ]
     );
 }

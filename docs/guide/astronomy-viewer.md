@@ -61,7 +61,7 @@ ramp = AsinhStretch()(Array.linspace(0.0, 1.0, SHADES))
 The third line under the sliders is the ICRS right ascension and declination under the mouse,
 from the file's [world coordinate system](../reference/astrobaryon-wcs.md). It is worked out for the
 point under the mouse, not the middle of the pixel. The line is empty when the file gives no place,
-or a map that `astrobaryon.wcs` does not read yet, such as SCAMP's distortion.
+or a map that `astrobaryon.wcs` does not read yet, such as a cube of the whole sky, `CSC`.
 
 ## What a click measures
 

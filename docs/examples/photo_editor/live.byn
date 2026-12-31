@@ -1,0 +1,130 @@
+"""The filters of a layer while a brush paints below them in the photo editor.
+
+To use them again on a photograph of 24 million pixels takes a part of a second, too long for each
+movement of a brush. So until the button comes up the window shows a small `StandIn`, in which only
+the part around the brush is filtered anew. `staying.byn` then puts them on the picture itself.
+"""
+
+import gui
+import math
+import time
+from filters import Filter, groups, needs_whole
+from gimps import is_gimps, needs_all, pixels_in
+from images import Image
+from images.editing import Editor, LayerFilter
+from images.selections import Selection
+from stand_in import StandIn
+from staying import used
+from trial import filter_in, settings_in
+
+
+class Live(Struct):
+    """What a stroke has to know to show the filters above it."""
+
+    filters: list[LayerFilter]  # with masks as large as the stand-in
+    margin: int  # how far they look, in pixels of the stand-in
+    patience: f64  # a turn that takes more seconds would hold the brush back
+    is_on: bool = False
+
+    def off(patience: f64 = 0.1) -> Live:
+        """No stroke that shows filters."""
+        return Live([], 0, patience)
+
+    def begin(
+        self: InOut[Self], editor: Editor, view: gui.View
+    ) -> Raises[StandIn | None, ValueError]:
+        """What `view` shows of the picture of `editor`, with the filters of the chosen layer still
+        on it: call it before `Editor.lift_filters`. `None` when it has none, or when one cannot be
+        used on a part of the picture; then the layer shows without them until the stroke ends."""
+        self.is_on = False
+        if editor.is_on_mask or view.zoom <= 0.0:
+            return None
+        filters = editor.filters()
+        shown = [each.copy() for each in filters if each.visible]
+        if len(shown) == 0 or any(_needs_more(each) for each in shown):
+            return None
+        stand_in = StandIn.of(editor, view, editor.layers[editor.chosen].image)
+        self.filters = stand_in.reduced(shown)
+        step = float(stand_in.step)
+        self.margin = 2 + sum([math.ceil(_reach_of(each) / step) for each in shown])
+        self.is_on = True
+        return stand_in
+
+    def follow(
+        self: InOut[Self], stand_in: InOut[StandIn], editor: Editor,
+        changed: tuple[int, int, int, int],
+    ) -> Raises[None, RuntimeError | ValueError]:
+        """Shows the part `changed` of the picture of `editor` in the small one, with the filters on
+        what the brush painted. It stops for this stroke when that takes too long, and when a filter
+        refuses the part."""
+        began = time.perf_counter()
+        step, (columns, rows) = stand_in.step, stand_in.editor.size
+        left = max(changed[0] - stand_in.box[0], 0) // step
+        top = max(changed[1] - stand_in.box[1], 0) // step
+        right = min((changed[2] - stand_in.box[0] + step - 1) // step, columns)
+        bottom = min((changed[3] - stand_in.box[1] + step - 1) // step, rows)
+        if left >= right or top >= bottom:
+            return
+        # Pixels as far away as the filters look change too, and need those as far away again.
+        inner = _widened((left, top, right, bottom), self.margin, (columns, rows))
+        outer = _widened(inner, self.margin, (columns, rows))
+        painted = stand_in.part(editor.layers[editor.chosen].image, outer)
+        filters: list[LayerFilter] = []
+        for each in self.filters:
+            filters.append(LayerFilter(each.name.copy(), each.settings.copy()))
+            match each.mask:
+                case Selection() as mask:
+                    chosen = mask.to_array()[outer[1]:outer[3], outer[0]:outer[2]].copy()
+                    filters[-1].mask = Selection.from_array(chosen)
+                case None:
+                    pass
+        try:
+            made = used(painted, filters, 0, len(filters), float(step))
+            across, down = outer[0], outer[1]
+            part = made.crop(
+                (inner[0] - across, inner[1] - down, inner[2] - across, inner[3] - down)
+            )
+            stand_in.before.paste(part, (inner[0], inner[1], inner[2], inner[3]))
+            # A selection does not hold it back, as it would `replace`.
+            stand_in.editor.change_filters([LayerFilter("All")], stand_in.before, same_step=True)
+        except ValueError:
+            self.is_on = False
+        if time.perf_counter() - began > self.patience:
+            self.is_on = False
+
+
+def _widened(
+    box: tuple[int, int, int, int], by: int, size: tuple[int, int]
+) -> tuple[int, int, int, int]:
+    """`box` with `by` pixels more on each side, as far as a picture of `size` goes."""
+    return (
+        max(box[0] - by, 0), max(box[1] - by, 0), min(box[2] + by, size[0]),
+        min(box[3] + by, size[1]),
+    )
+
+
+def _needs_more(filter: LayerFilter) -> bool:
+    """Whether `filter` makes something else of a part than of the whole: it moves pixels about, or
+    lays tiles or grains that are counted from the picture's corner."""
+    if is_gimps(filter):
+        return needs_all(filter)
+    try:
+        kind = filter_in(filter)
+        grains = [Filter.TILES, Filter.GRAIN, Filter.SPECKS, Filter.FROSTED_GLASS]
+        return needs_whole(kind) or kind in grains
+    except ValueError:
+        return True
+
+
+def _reach_of(filter: LayerFilter) -> Raises[f64, ValueError]:
+    """How many pixels of the picture away from a pixel `filter` looks. A Gaussian blur has next to
+    nothing beyond three deviations."""
+    if is_gimps(filter):
+        return 3.0 * pixels_in(filter)
+    kind = filter_in(filter)
+    values, _ = settings_in(filter)
+    if kind == Filter.SHADOWS_AND_LIGHTS:
+        return 3.0 * abs(values[2])
+    if kind.value < Filter.BLUR.value or len(values) == 0:
+        return 0.0
+    return 3.0 * abs(values[0])

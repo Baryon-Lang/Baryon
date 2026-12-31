@@ -4,8 +4,8 @@ each one takes. `making.byn` has what they do, and `trial.byn` the panel that sh
 
 
 class Filter(Enum):
-    """What can be done to the chosen layer, group by group, and after `FOG` what only the Adjust
-    menu has."""
+    """What can be done to the chosen layer, group by group, and after `SEAMLESS_TILE` what only the
+    Adjust menu has."""
 
     LEVELS = 0
     CURVES = 1
@@ -68,11 +68,12 @@ class Filter(Enum):
     OLD_PRINT = 58
     COFFEE_STAINS = 59
     FOG = 60
-    EXPOSURE = 61
-    BLACK_AND_WHITE = 62
-    ONE_COLOUR = 63
-    TWO_SHADES = 64
-    FEW_SHADES = 65
+    SEAMLESS_TILE = 61
+    EXPOSURE = 62
+    BLACK_AND_WHITE = 63
+    ONE_COLOUR = 64
+    TWO_SHADES = 65
+    FEW_SHADES = 66
 
 
 class Group(Struct):
@@ -100,7 +101,7 @@ def groups() -> list[Group]:
         Group("Noise", Filter.GRAIN, Filter.FROSTED_GLASS, is_whole=False),
         Group("Edges", Filter.EDGES, Filter.NEON, is_whole=False),
         Group("Painting", Filter.OIL, Filter.WOVEN_RIBBONS, is_whole=True),
-        Group("Decoration", Filter.ROUND_CORNERS, Filter.FOG, is_whole=True),
+        Group("Decoration", Filter.ROUND_CORNERS, Filter.SEAMLESS_TILE, is_whole=True),
     ]
 
 

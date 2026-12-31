@@ -30,6 +30,7 @@ from astrobaryon_table_columns import column_factor
 from astrobaryon_units_logarithm import logarithm_parts
 from frame_csv import csv_there
 from frame_csv_write import MANY_CELLS
+from gzip_named import packed, plain_name
 from yaml_nodes import MAPPING, SEQUENCE, YamlNode, collection, scalar, shared
 from yaml_writer import yaml_lines
 
@@ -175,7 +176,8 @@ def ecsv_write(
     every = headings[0].startswith("#")
     for name in headings:
         every = every or name.strip() != name
-    with open(path, "w") as out:
+    unpacked = plain_name(path)
+    with open(unpacked, "w") as out:
         out.write("# %ECSV 1.0\n# ---\n")
         for line in yaml_lines(shared(collection(MAPPING, "", parts))):
             out.write("# " + line + "\n")
@@ -188,3 +190,4 @@ def ecsv_write(
                         out.write(" ")
                     out.write(columns[position][part * rows + row])
             out.write("\n")
+    packed(unpacked, path)

@@ -218,7 +218,7 @@ pub unsafe extern "C" fn baryon_rt_array_load_member(
 /// `array` points to a readable rank-1 array header whose elements are readable bytes that nothing
 /// writes while the result is used.
 #[allow(unsafe_code, reason = "reads an array compiled code owns")]
-unsafe fn bytes<'a>(array: *const i64) -> Cow<'a, [u8]> {
+pub(super) unsafe fn bytes<'a>(array: *const i64) -> Cow<'a, [u8]> {
     // SAFETY: the caller guarantees a header at `array`: the pointer, the length, the stride.
     let words = unsafe { std::slice::from_raw_parts(array, 3) };
     if words[2] != 1 && words[1] > 1 {

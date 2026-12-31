@@ -139,7 +139,9 @@ Each of these is a `ValueError`, and nothing is written:
 - A column's name that is empty or has a space.
 - A text with a line break or another control character.
 - A row that would be blank, only dashes, or the start of another description.
-- `format="ascii.cds"`, as in AstroPy, and a path that ends in `.gz`.
+- `format="ascii.cds"`, as in AstroPy.
+
+A path that ends in `.gz` gives a gzipped file, where AstroPy writes a plain one under that name.
 
 ## Cost
 

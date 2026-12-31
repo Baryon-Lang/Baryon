@@ -129,21 +129,42 @@ fn(_1: Array[f64, 2], _2: Array[f64, 2], _3: f64) -> Array[f64, 2] {
     let _34: bool;
     let _35: bool;
     let _36: i64;
-    let _37: i64;
-    let _38: bool;
+    let _37: bool;
+    let _38: i64;
     let _39: bool;
-    let _40: f64;
-    let _41: f64;
-    let _42: i64;
-    let _43: i64;
-    let _44: bool;
-    let _45: bool;
-    let _46: i64;
-    let _47: i64;
-    let _48: f64;
-    let _49: i64;
-    let _50: i64;
-    let _51: f64;
+    let _40: bool;
+    let _41: i64;
+    let _42: bool;
+    let _43: bool;
+    let _44: i64;
+    let _45: i64;
+    let _46: bool;
+    let _47: bool;
+    let _48: i64;
+    let _49: bool;
+    let _50: bool;
+    let _51: i64;
+    let _52: bool;
+    let _53: bool;
+    let _54: i64;
+    let _55: i64;
+    let _56: i64;
+    let _57: i64;
+    let _58: i64;
+    let _59: bool;
+    let _60: bool;
+    let _61: f64;
+    let _62: f64;
+    let _63: i64;
+    let _64: i64;
+    let _65: bool;
+    let _66: bool;
+    let _67: i64;
+    let _68: i64;
+    let _69: f64;
+    let _70: i64;
+    let _71: i64;
+    let _72: f64;
 
     bb0: {
         _4 = len(_1, 0);
@@ -190,13 +211,31 @@ fn(_1: Array[f64, 2], _2: Array[f64, 2], _3: f64) -> Array[f64, 2] {
     }
 
     bb3: {
-        _36 = 0_i64;
-        goto -> bb6;
+        _36 = stride(_32, 1);
+        _37 = Equal(copy _36, 1_i64);
+        _38 = stride(_1, 1);
+        _39 = Equal(copy _38, 1_i64);
+        _40 = BitAnd(copy _37, copy _39);
+        _41 = stride(_2, 1);
+        _42 = Equal(copy _41, 1_i64);
+        _43 = BitAnd(copy _40, copy _42);
+        _44 = Multiply(1_i64, copy _17);
+        _45 = stride(_32, 0);
+        _46 = Equal(copy _45, copy _44);
+        _47 = BitAnd(copy _43, copy _46);
+        _48 = stride(_1, 0);
+        _49 = Equal(copy _48, copy _44);
+        _50 = BitAnd(copy _47, copy _49);
+        _51 = stride(_2, 0);
+        _52 = Equal(copy _51, copy _44);
+        _53 = BitAnd(copy _50, copy _52);
+        _54 = Multiply(copy _44, copy _12);
+        branch copy _53 -> [true: bb6, false: bb7];
     }
 
     bb4: {
-        _42 = 0_i64;
-        goto -> bb12;
+        _63 = 0_i64;
+        goto -> bb15;
     }
 
     bb5: {
@@ -205,78 +244,96 @@ fn(_1: Array[f64, 2], _2: Array[f64, 2], _3: f64) -> Array[f64, 2] {
     }
 
     bb6: {
-        _38 = Less(copy _36, copy _12);
-        branch copy _38 -> [true: bb7, false: bb8];
+        _55 = 1_i64;
+        _56 = copy _54;
+        goto -> bb8;
     }
 
     bb7: {
-        _37 = 0_i64;
-        goto -> bb9;
+        _55 = copy _12;
+        _56 = copy _17;
+        goto -> bb8;
     }
 
     bb8: {
-        goto -> bb5;
-    }
-
-    bb9: {
-        _39 = Less(copy _37, copy _17);
-        branch copy _39 -> [true: bb10, false: bb11];
-    }
-
-    bb10: {
-        _40 = Multiply(copy _1[_36, _37], copy _3);
-        _41 = Add(copy _40, copy _2[_36, _37]);
-        _32[_36, _37] = copy _41;
-        _37 = Add(copy _37, 1_i64);
+        _57 = 0_i64;
         goto -> bb9;
     }
 
+    bb9: {
+        _59 = Less(copy _57, copy _55);
+        branch copy _59 -> [true: bb10, false: bb11];
+    }
+
+    bb10: {
+        _58 = 0_i64;
+        goto -> bb12;
+    }
+
     bb11: {
-        _36 = Add(copy _36, 1_i64);
-        goto -> bb6;
-    }
-
-    bb12: {
-        _44 = Less(copy _42, copy _12);
-        branch copy _44 -> [true: bb13, false: bb14];
-    }
-
-    bb13: {
-        _43 = 0_i64;
-        goto -> bb15;
-    }
-
-    bb14: {
         goto -> bb5;
     }
 
+    bb12: {
+        _60 = Less(copy _58, copy _56);
+        branch copy _60 -> [true: bb13, false: bb14];
+    }
+
+    bb13: {
+        _61 = Multiply(copy _1[_57, _58], copy _3);
+        _62 = Add(copy _61, copy _2[_57, _58]);
+        _32[_57, _58] = copy _62;
+        _58 = Add(copy _58, 1_i64);
+        goto -> bb12;
+    }
+
+    bb14: {
+        _57 = Add(copy _57, 1_i64);
+        goto -> bb9;
+    }
+
     bb15: {
-        _45 = Less(copy _43, copy _17);
-        branch copy _45 -> [true: bb16, false: bb17];
+        _65 = Less(copy _63, copy _12);
+        branch copy _65 -> [true: bb16, false: bb17];
     }
 
     bb16: {
-        _46 = Multiply(copy _42, copy _25);
-        _47 = Multiply(copy _43, copy _27);
-        _48 = Multiply(copy _1[_46, _47], copy _3);
-        _49 = Multiply(copy _42, copy _29);
-        _50 = Multiply(copy _43, copy _31);
-        _51 = Add(copy _48, copy _2[_49, _50]);
-        _32[_42, _43] = copy _51;
-        _43 = Add(copy _43, 1_i64);
-        goto -> bb15;
+        _64 = 0_i64;
+        goto -> bb18;
     }
 
     bb17: {
-        _42 = Add(copy _42, 1_i64);
-        goto -> bb12;
+        goto -> bb5;
+    }
+
+    bb18: {
+        _66 = Less(copy _64, copy _17);
+        branch copy _66 -> [true: bb19, false: bb20];
+    }
+
+    bb19: {
+        _67 = Multiply(copy _63, copy _25);
+        _68 = Multiply(copy _64, copy _27);
+        _69 = Multiply(copy _1[_67, _68], copy _3);
+        _70 = Multiply(copy _63, copy _29);
+        _71 = Multiply(copy _64, copy _31);
+        _72 = Add(copy _69, copy _2[_70, _71]);
+        _32[_63, _64] = copy _72;
+        _64 = Add(copy _64, 1_i64);
+        goto -> bb18;
+    }
+
+    bb20: {
+        _63 = Add(copy _63, 1_i64);
+        goto -> bb15;
     }
 }
 ";
 
 /// `a * k + b` over rank-2 arrays: the lengths broadcast from `a`'s and `b`'s, `b` checked to fit
-/// them in both dimensions, the result allocated with them, the plain nest of two loops and the
-/// broadcasting nest, and the result moved out after the loops.
+/// them in both dimensions, the result allocated with them, the strides that tell whether the plain
+/// nest may run as one loop, that nest and the broadcasting one, and the result moved out after
+/// the loops.
 #[test]
 fn rank_two_arrays_expand_to_a_checked_loop_nest() {
     let database = Database::default();
@@ -408,6 +465,7 @@ mod broadcast;
 mod calls;
 mod exact;
 mod fused;
+mod joined;
 mod overlap;
 mod summed;
 mod views;

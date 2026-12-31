@@ -3,13 +3,15 @@ coordinates, with AstroPy's names (roadmap 4.2.10.3).
 
 `WCSAxes(wcs)` is a byplot plot over the pixels of an image that writes right ascension and
 declination, or whatever two coordinates `wcs` has, along its edges, and draws their grid. Its
-`coords` hold one `CoordinateHelper` for each, which sets its ticks, labels and grid.
+`coords`, a `CoordinatesMap`, hold one `CoordinateHelper` for each, by number and by name, which
+sets its ticks, labels and grid.
 `SphericalCircle` and `Quadrangle` are shapes on the sky for its `add_patch`, and `add_beam` and
 `add_scalebar` put a telescope's beam and a bar of a known angle in its corners.
 """
 
 from astrobaryon_axes_corners import add_beam as add_beam
 from astrobaryon_axes_corners import add_scalebar as add_scalebar
+from astrobaryon_axes_coordinates import CoordinatesMap as CoordinatesMap
 from astrobaryon_axes_helper import CoordinateHelper as CoordinateHelper
 from astrobaryon_axes_shapes import Quadrangle as Quadrangle
 from astrobaryon_axes_shapes import SphericalCircle as SphericalCircle

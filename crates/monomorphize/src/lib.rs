@@ -14,6 +14,10 @@
 //! instance makes a struct with its own `copy` becomes a direct call of that method in
 //! [`own_copies`] (roadmap 1.9.60).
 //!
+//! `sys._from_library(given)`, which only the standard library's files can ask, becomes `True` or
+//! `False` in [`origins`]: whether calling what the instance received runs the library's code
+//! alone (roadmap 4.2.9.21).
+//!
 //! The instance query runs [`instantiate`] and [`read_states`], which rewrites how a body generic
 //! in `S: VectorSpace` reads its state once `S` is known, then drop elaboration and array
 //! expansion, and marks the result [`Phase::Ready`](mir::Phase). The driver collects which
@@ -92,6 +96,7 @@ mod callables;
 mod copies;
 mod defaults;
 mod optionals;
+mod origin;
 mod overflow;
 mod spread;
 mod states;
@@ -107,6 +112,7 @@ use mir::{
     TerminatorKind,
 };
 pub use optionals::flatten_optionals;
+pub use origin::origins;
 use overflow::checked_arithmetic;
 pub use states::read_states;
 use substitution::Substitution;

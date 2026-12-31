@@ -17,6 +17,7 @@ from astrobaryon_nddata_arithmetic import kept_uncertainty
 from astrobaryon_nddata_arithmetic import result_data
 from astrobaryon_nddata_arithmetic import result_mask
 from astrobaryon_nddata_arithmetic import result_unit
+from astrobaryon_nddata_arithmetic import second_scale
 from astrobaryon_nddata_ccd_parts import add_mask
 from astrobaryon_nddata_ccd_parts import add_uncertainty
 from astrobaryon_nddata_ccd_parts import card_images
@@ -340,11 +341,12 @@ def _applied(
 ) -> Raises[CCDData, ValueError]:
     """`operation` on `first` and `second`, with the arguments of `CCDData.add`."""
     checked_shapes(first.data.shape, second.data.shape)
+    scale = second_scale(operation, first.unit, second.unit)
     unit = result_unit(operation, first.unit, second.unit)
-    data = result_data(operation, first.data, second.data)
+    data = result_data(operation, first.data, second.data, scale.pixels)
     uncertainty = kept_uncertainty(
         operation, first.data, first.uncertainty, second.data, second.uncertainty, propagate,
-        correlation, data.shape,
+        correlation, data.shape, scale,
     )
     meta = kept_meta(handle_meta, first.meta, second.meta)
     # Filled in field by field, as `CCDData(data, ...)` would copy the new image and mask.
