@@ -132,6 +132,16 @@ fn smart_objects_come_back_as_they_were() -> io::Result<()> {
     Ok(())
 }
 
+/// The picture inside a smart object opens, and another takes its place in every layer that shows
+/// it, through files and the steps of an editor (roadmap 4.8.247).
+#[test]
+fn a_placed_picture_opens_and_is_replaced() -> io::Result<()> {
+    let main = include_str!("../fixtures/photoshop/placed.byn");
+    let expected = include_str!("../fixtures/photoshop/placed.txt");
+    run("photoshop-placed", main, false, expected)?;
+    Ok(())
+}
+
 /// A layer that knocks out shows its group, the lowest layer or nothing below it, in every kind of
 /// group, through files and in an editor (roadmap 4.8.23.10).
 #[test]

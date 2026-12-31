@@ -546,7 +546,7 @@ a palette. It gives a `LayeredImage`:
 | `guides` | [Lines](#guides) to put things in line by |
 | `size` | The width and the height |
 | `mode` | The mode of an image that holds the picture without loss, such as `"LA"` for a grey one. `merge_layers` gives colours in any case; `convert(opened.mode)` changes that |
-| `linked` | The pictures that [smart objects](#smart-objects) of a Photoshop file show, as bytes for `save_layers` |
+| `linked` | The pictures that [smart objects](#smart-objects) of a Photoshop file show, as bytes for `save_layers` and `placed_file` |
 | `left_out` | What else the file holds, in words, such as `the sample points`. Saving the layers again loses it |
 
 A picture of more than `max_pixels`, 178,956,970 unless you say otherwise, raises `OSError` before
@@ -902,7 +902,49 @@ by hand needs `layer.smart = None` for the same reason.
 - A picture that stays in a file of its own is found by the name of that file, which is written as
   it was too.
 - An `.xcf` file gets the pixels alone: GIMP has nothing like it in the files written here.
-- The placed picture cannot be opened or replaced here yet (roadmap 4.8.247).
+
+`placed_file(layer.smart, opened.linked)` gives the file inside, a `PlacedFile` with a `name`, its
+bytes in `data` and `image()`, the picture in it. `replace_placed` puts another in its place, in all
+layers that show the same one, and draws them anew:
+
+```python
+import sys
+
+from images.filters import gaussian_blur
+from images.layers import PlacedFile, open_layers, placed_file, replace_placed, save_layers
+
+
+def main() -> Raises[None, OSError | RuntimeError | ValueError]:
+    for path in sys.argv[1:]:  # such as poster.psd
+        opened = open_layers(path)
+        linked, smart = opened.linked, opened.layers[-1].smart
+        if linked is not None and smart is not None:
+            logo = placed_file(smart, linked)
+            print(logo.name, logo.image().size)
+            soft = PlacedFile.of("soft.png", gaussian_blur(logo.image(), 3.0))
+            linked = replace_placed(opened.layers, linked, smart, soft)
+            save_layers("changed.psd", opened.layers, opened.size, linked=linked)
+```
+
+In an `Editor`, `placed_file()` gives the file of the chosen layer, or `None`, and
+`replace_placed(file)` puts another in as one step, which `undo` takes back.
+
+| What | What becomes of it |
+| --- | --- |
+| A file | A PNG, JPEG, PSD or PSB file. `PlacedFile.of(name, image)` makes a PNG file of an image |
+| A picture of the same size | It goes to the four corners where the old one was, turned or in perspective too |
+| A picture of another size | It keeps the scale, the turn and the middle, so it covers more or less of the picture |
+| The mask, the effects and the look of a layer | They stay. The mask goes on outside of the old picture as it is at its edge |
+| Colours | Turned from the profile of the file put in, or sRGB, into the `profile` you give `replace_placed`, or sRGB. An `Editor` takes its own |
+
+The pixels are made from all of the placed picture, with the rule of
+[`resample`](image-transforms.md). Where a picture lies at its full size they are the same as
+Photoshop's; where it is made small, soft edges differ a little. Photoshop draws the layer itself
+once somebody changes it there.
+
+A `ValueError` says what cannot be done, and nothing changes then: a picture that stays in a file of
+its own, whose name the message has; one that is bent in Photoshop; and in an `Editor`, a layer with
+filters.
 
 ### The texts of a Photoshop file
 

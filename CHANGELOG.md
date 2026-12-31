@@ -68,6 +68,10 @@ each may carry new features as well as fixes.
   the time, and are the same (roadmap 4.8.243).
 
 ### Added
+- **The picture inside a smart object**: `placed_file` of `images.layers` gives the file that was
+  placed in a Photoshop file, and `replace_placed` puts another in its place, in every layer that
+  shows it. An `Editor` has both, as a step that can be taken back
+  ([reference](docs/reference/image-layers.md#smart-objects), roadmap 4.8.247).
 - **Smart objects of Photoshop files**: a layer with a placed picture comes back out of
   `save_layers` and an `Editor` as such, with the picture whole, and lies where it was moved, scaled
   or turned to. `layer.smart` says which picture it is, and `linked` of the opened file holds the

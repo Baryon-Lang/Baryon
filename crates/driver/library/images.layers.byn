@@ -73,6 +73,9 @@ from images_locks import Locks as Locks
 from images_mixed import How, mixed
 from images_modes import mode_name
 from images_notes_layers import attached_notes, resources_of
+from images_placed import PlacedFile as PlacedFile
+from images_placed import placed_file as placed_file
+from images_placed import replace_placed as replace_placed
 from images_print_files import PRINT, check_dpi, exif_with_dpi, print_resource
 from images_psd import PhotoshopPicture, photoshop_picture
 from images_smart import SmartObject as SmartObject

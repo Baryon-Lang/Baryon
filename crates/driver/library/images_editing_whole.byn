@@ -15,13 +15,16 @@ from images_editing_starts import (
     Start, sent, shifted, start_at, starts_of, transformed_start, turned_start,
 )
 from images_editing_steps import (
-    Change, Step, changed_layer, clear_layer, exchange, with_image,
+    Change, Step, changed_layer, clear_layer, exchange, look_of, with_image,
 )
 from images_editing_texts import Scaling, carry_smart, rewrite_as, scaling_between
 from images_editing_turns import turned_size, turned_way, turned_whole
+from images_editing_replaced import with_placed
 from images_guides import Guides, cut, scaled, turned
 from images_layer_filters import cut_filtered, moved_filtered
+from images_placed import PlacedFile, contents, drawn_with, placed_file
 from images_sources import give_source, source_of
+from images_smart import smart_moved
 from math import isfinite
 
 
@@ -196,6 +199,50 @@ class Whole(Struct):
         exchange(self.layers, layers)
         step.held = layers
         self._record(step, "Colour depth")
+        self._refresh_all()
+
+    def placed_file(self) -> Raises[PlacedFile | None, ValueError]:
+        """The file inside the smart object that the chosen layer shows, or `None` when it shows
+        none: to open, to change, and to give to `replace_placed`.
+
+        # Errors
+
+        `ValueError` when the picture stays in a file outside, whose name the message says."""
+        smart = smart_moved(self.layers[self.chosen].smart, (0, 0))
+        return None if smart is None else placed_file(smart, self._colors.linked)
+
+    def replace_placed(self: InOut[Self], file: PlacedFile) -> Raises[None, ValueError]:
+        """Puts `file` in place of the picture that the chosen layer shows, a smart object, as one
+        step. Every layer that shows the same picture is drawn anew, as `replace_placed` of
+        `images.layers` says, and stays a smart object. `flat` has the colours of `file` turned into
+        those of `profile`.
+
+        # Errors
+
+        `ValueError` when the chosen layer shows no such picture, when one that shows it has
+        filters, and as for `replace_placed`. Nothing changes then."""
+        smart = smart_moved(self.layers[self.chosen].smart, (0, 0))
+        if smart is None:
+            raise ValueError("the chosen layer is no smart object")
+        new = contents(self._colors.linked, smart, file, self._colors.profile)
+        if new.id == new.old:
+            return
+        places: list[int] = []
+        made: list[Layer] = []
+        for k in range(len(self.layers)):
+            drawn = drawn_with(self.layers[k], new)
+            if drawn is not None:
+                places.append(k)
+                made.append(with_placed(self.layers[k], drawn, self.size))
+        first, last = places[0], places[-1]
+        self._finish()
+        step = Step(Change.MERGE, first, look_of(self.layers[first]), count=last - first + 1)
+        for k in range(first, last + 1):
+            next = made.pop(0) if k in places else self.layers[k].copy()
+            step.held.append(self.layers.pop(k))
+            self.layers.insert(k, next)
+        self._colors.linked = new.linked.copy()
+        self._record(step, "Contents")
         self._refresh_all()
 
     def put_channel(

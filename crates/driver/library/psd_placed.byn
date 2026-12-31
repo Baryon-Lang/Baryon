@@ -1,0 +1,366 @@
+"""Internal file of the image library (roadmap 4.8.247): the pictures inside the smart objects of a
+`.psd` or `.psb` file, one of them read, and another put in. A program cannot import this file.
+
+`psd_smart` keeps what a file says as it is, and says where that comes from. A picture there has its
+length, `liFD`, a version, its id, the name of its file, four letters for the kind of the file and
+four for the program that made it, the length of the file, a byte that says whether a descriptor
+follows, and then the file itself. What comes after it, in newer versions, is kept.
+
+Another picture gets an id of its own, made from its bytes, and stands beside the old one. So a
+layer that goes back to what it was finds its picture still there, and only pictures that a layer
+shows are written into a file. Its place is worked out from the old one: a rectangle as large as the
+new picture around the middle of the old one goes where the old one went.
+"""
+
+from hashlib import sha1
+from images_smart import SmartObject
+from psd_descriptors import put_double, walked
+from psd_out import Out, put, put_bytes, put_letters, put_name, put_wide_text
+from psd_parts import bad_psd, letters, number, wide_text
+from psd_smart import BENT, CORNERS, NAME, blocks_of, double_at, items_of, place_of
+
+Corners = Fixed[f64, (8,)]  # x and y of the upper left, upper right, lower right and lower left corner
+
+_EVEN: Final = 0.01  # how far, in pixels, a point of a mesh may lie from its place in an even one
+
+
+class Inside(Struct):
+    """Where a picture lies in `linked`."""
+
+    begin: int  # where the block starts that holds it, after its length
+    end: int  # and where it ends
+    at: int  # where the picture starts, with its length
+    stop: int  # and where it ends
+    name: str  # that of its file
+    kind: str  # four letters for the kind of the file, and four for a program
+    switch: int  # where the byte lies that says whether a descriptor follows
+    start: int  # where the file starts
+    length: int  # and how long it is
+
+
+def inside_of(linked: Array[u8, 1], id: str) -> Raises[Inside, OSError | ValueError]:
+    """The picture called `id` in `linked`.
+
+    # Errors
+
+    `ValueError` when there is none, or when it stays in a file of its own, and `OSError` when
+    `linked` is damaged."""
+    for block in blocks_of(linked):
+        for item in items_of(linked, block):
+            if item.name != id:
+                continue
+            at = item.start + 17 + number(linked, item.start + 16, 1)
+            name, at = wide_text(linked, at)
+            if letters(linked, item.start + 8, 4) != "liFD":
+                raise ValueError(f"the picture is not in this file but in \"{name}\"")
+            kind = letters(linked, at, 8)
+            length = number(linked, at + 8, 8)
+            switch = at + 16
+            start = switch + 1
+            if number(linked, switch, 1) != 0:
+                start = walked(linked, start + 4).at
+            stop = item.start + 8 + number(linked, item.start, 8)
+            if length > stop - start:
+                raise bad_psd("a placed picture ends too soon")
+            end = block.start + block.length
+            return Inside(
+                block.start, end, item.start, stop, name, kind, switch, start, length
+            )
+    raise ValueError("the pictures of the file have none of this name")
+
+
+def kind_of(data: Array[u8, 1]) -> str:
+    """The four letters for the kind of the file `data`, one that Photoshop can place and that is
+    read here, or none."""
+    if len(data) < 8:
+        return ""
+    if data[0] == 137 and data[1] == 80 and data[2] == 78 and data[3] == 71:
+        return "png "
+    if data[0] == 255 and data[1] == 216 and data[2] == 255:
+        return "JPEG"
+    if data[0] == 56 and data[1] == 66 and data[2] == 80 and data[3] == 83:  # 8BPS
+        return "8BPB" if data[5] == 2 else "8BPS"
+    return ""
+
+
+def id_for(data: Array[u8, 1]) -> str:
+    """The id of a picture whose file is `data`, a UUID of version 8, which RFC 9562 leaves to whoever
+    makes it: the same for the same bytes, and in practice for no others."""
+    digits = sha1(data).hexdigest()
+    return (
+        f"{digits[0:8]}-{digits[8:12]}-8{digits[12:15]}-a{digits[15:18]}-{digits[18:30]}"
+    )
+
+
+def with_picture(
+    linked: Array[u8, 1], old: str, id: str, name: str, data: Array[u8, 1]
+) -> Raises[Array[u8, 1], OSError | ValueError]:
+    """`linked` with the file `data`, called `name`, as the picture `id` beside the one called
+    `old`, or as it is when it has that already.
+
+    # Errors
+
+    As for `inside_of`."""
+    was = inside_of(linked, old)
+    for block in blocks_of(linked):
+        for item in items_of(linked, block):
+            if item.name == id:
+                return linked.copy()
+    out = Out(Array.zeros(len(data) + 1024, u8), 0, 8, 3, False, [])
+    put(out, 0, 8)
+    put_bytes(out, linked[was.at + 8 : was.at + 16])
+    put_name(out, id, 1)
+    put_wide_text(out, name + "\0")
+    kind = kind_of(data)
+    put_letters(out, kind)
+    is_same = was.kind[0:4] == kind
+    put_bytes(out, linked[was.switch - 12 : was.switch - 8] if is_same else "8BIM".encode())
+    put(out, len(data), 8)
+    put_bytes(out, linked[was.switch : was.start])
+    put_bytes(out, data)
+    put_bytes(out, linked[was.start + was.length : was.stop])
+    size = out.length - 8
+    put(out, 0, (4 - out.length % 4) % 4)
+    for k in range(8):
+        out.data[k] = u8((size >> (56 - 8 * k)) & 255)
+    before = was.end - was.begin
+    gap = (4 - before % 4) % 4  # each picture starts at a multiple of four
+    more = gap + out.length
+    made: Array[u8, 1] = Array.zeros(len(linked) + more, u8)
+    made[0 : was.end] = linked[0 : was.end]
+    made[was.end + gap : was.end + more] = out.data[0 : out.length]
+    made[was.end + more :] = linked[was.end :]
+    for k in range(8):  # the length of the block stands before it
+        made[was.begin - 8 + k] = u8(((before + more) >> (56 - 8 * k)) & 255)
+    return made
+
+
+def corners_of(smart: SmartObject) -> Raises[Corners, OSError]:
+    """Where the corners of the placed picture lay in the file. The newest block that has them
+    counts, though all say the same in files that Photoshop saved.
+
+    # Errors
+
+    `OSError` when its blocks do not say so."""
+    at, gap = -1, 12
+    for block in blocks_of(smart.blocks):
+        stop = block.start + block.length
+        if block.name == "PlLd":
+            place = block.start + 25 + number(smart.blocks, block.start + 8, 1)
+            if at < 0 and place + 64 <= stop:
+                at, gap = place, 8
+            continue
+        for words in [CORNERS, BENT]:
+            place = place_of(smart.blocks, block.start, stop, words)
+            if place >= 0 and place + len(words) + 100 <= stop:
+                at, gap = place + len(words) + 4, 12
+    if at < 0:
+        raise bad_psd("a placed picture has no corners")
+    found: Corners = Fixed[f64, (8,)].zeros()
+    for k in range(8):
+        found[k] = double_at(smart.blocks, at + k * gap + gap - 8)
+    return found
+
+
+def with_contents(
+    smart: SmartObject, id: str, size: tuple[int, int]
+) -> Raises[SmartObject, OSError | ValueError]:
+    """`smart` for the picture `id` of `size`, a width and a height, in place of its own.
+
+    # Errors
+
+    `ValueError` for one that is bent, and `OSError` when its blocks are damaged."""
+    old = _size_of(smart.blocks)
+    before = corners_of(smart)
+    after = before
+    if old != (f64(size[0]), f64(size[1])):
+        after = _resized(before, old, size)
+    out = Out(Array.zeros(len(smart.blocks) + 256, u8), 0, 8, 3, False, [])
+    for block in blocks_of(smart.blocks):
+        put_letters(out, block.name)
+        put(out, 0, 8)
+        start = out.length
+        _put_block(out, smart, (block.start, block.start + block.length), id, size, after)
+        length = out.length - start
+        for k in range(8):
+            out.data[start - 8 + k] = u8((length >> (56 - 8 * k)) & 255)
+    return SmartObject(id.copy(), out.data[0 : out.length].copy(), smart.placed)
+
+
+def _put_block(
+    out: InOut[Out], smart: SmartObject, room: tuple[int, int], id: str, size: tuple[int, int],
+    corners: Corners,
+) -> Raises[None, OSError]:
+    """Writes the block between the two places in `room` for a picture `id` of `size` whose
+    `corners` lie there."""
+    start, stop = room
+    is_short = letters(smart.blocks, start - 12, 4) == "PlLd"
+    first, gap = 0, 12
+    if is_short:
+        count = number(smart.blocks, start + 8, 1)
+        put_bytes(out, smart.blocks[start : start + 8])
+        put_name(out, id, 1)
+        start += 9 + count
+        first, gap = out.length + 16, 8
+    else:
+        at = place_of(smart.blocks, start, stop, NAME)
+        if at < 0:
+            raise bad_psd("a placed picture has no id")
+        at += len(NAME)
+        count = number(smart.blocks, at, 4)
+        put_bytes(out, smart.blocks[start:at])
+        put_wide_text(out, id + "\0")
+        start = at + 4 + 2 * count
+    if start > stop:
+        raise bad_psd("a placed picture ends too soon")
+    begin = out.length
+    put_bytes(out, smart.blocks[start:stop])
+    if is_short:
+        _write_corners(out, first, gap, corners)
+    else:
+        for words in [CORNERS, BENT]:
+            at = place_of(out.data, begin, out.length, words)
+            if at >= 0 and number(out.data, at + len(words), 4) == 8:
+                _write_corners(out, at + len(words) + 4, gap, corners)
+        at = place_of(out.data, begin, out.length, "Sz  Objc")
+        _write_number(out, at, "Wdth", f64(size[0]))
+        _write_number(out, at, "Hght", f64(size[1]))
+    at = place_of(out.data, begin, out.length, "boundsObjc")
+    left, top = _number_after(out, at, "Left"), _number_after(out, at, "Top ")
+    if left >= 0 and top >= 0:
+        right = double_at(out.data, left) + f64(size[0])
+        low = double_at(out.data, top) + f64(size[1])
+        _write_number(out, at, "Rght", right)
+        _write_number(out, at, "Btom", low)
+        across, down = _mesh_in(out, at, out.length)
+        if across >= 0 and down >= 0:
+            for k in range(16):
+                x, y = _on_mesh(k, double_at(out.data, left), double_at(out.data, top), right, low)
+                _write_double(out, across + 8 * k, x)
+                _write_double(out, down + 8 * k, y)
+
+
+def _on_mesh(k: int, left: f64, top: f64, right: f64, low: f64) -> tuple[f64, f64]:
+    """Where the point `k` of 16 lies, row by row, that divide a rectangle evenly."""
+    across, down = f64(k % 4) / 3.0, f64(k // 4) / 3.0
+    return (left + (right - left) * across, top + (low - top) * down)
+
+
+def _mesh_in(out: Out, at: int, stop: int) -> tuple[int, int]:
+    """Where the 16 numbers across and the 16 down of the mesh of a warp lie between `at` and
+    `stop`, or -1 when there is none of so many."""
+    found = [-1, -1]
+    for k in range(2):
+        words = ["Hrzn", "Vrtc"][k] + "UnFl#Pxl\0\0\0\x10"
+        place = place_of(out.data, at, stop, words)
+        if place >= 0 and place + len(words) + 128 <= stop:
+            found[k] = place + len(words)
+    return (found[0], found[1])
+
+
+def _is_bent(out: Out, at: int, stop: int) -> bool:
+    """Whether the warp in the block from `at` to `stop` changes the picture. Photoshop also says of
+    many a picture that is as it was that it has a mesh, one whose points divide it evenly."""
+    if place_of(out.data, at, stop, "warpNone") >= 0:
+        return False
+    start = place_of(out.data, at, stop, "boundsObjc")
+    across, down = _mesh_in(out, max(start, at), stop)
+    if start < 0 or across < 0 or down < 0:
+        return True
+    sides = [_number_after(out, start, key) for key in ["Left", "Top ", "Rght", "Btom"]]
+    if min(sides) < 0:
+        return True
+    left, top = double_at(out.data, sides[0]), double_at(out.data, sides[1])
+    right, low = double_at(out.data, sides[2]), double_at(out.data, sides[3])
+    for k in range(16):
+        x, y = _on_mesh(k, left, top, right, low)
+        off = abs(double_at(out.data, across + 8 * k) - x)
+        off += abs(double_at(out.data, down + 8 * k) - y)
+        if not (off < _EVEN):  # also when one of them is no number
+            return True
+    return False
+
+
+def _write_corners(
+    out: InOut[Out], first: int, gap: int, corners: Corners
+) -> Raises[None, OSError]:
+    """Writes `corners` over those from `first` on, `gap` bytes from one number to the next."""
+    if first + 8 * gap > out.length:
+        raise bad_psd("a placed picture ends too soon")
+    for k in range(8):
+        _write_double(out, first + k * gap + gap - 8, corners[k])
+
+
+def _write_number(out: InOut[Out], at: int, key: str, value: f64) -> None:
+    """Writes `value` over what stands as `key` after the place `at`, if anything does."""
+    place = _number_after(out, at, key)
+    if place >= 0:
+        _write_double(out, place, value)
+
+
+def _write_double(out: InOut[Out], at: int, value: f64) -> None:
+    """Writes `value` over the eight bytes at `at`."""
+    end = out.length
+    out.length = at
+    put_double(out, value)
+    out.length = end
+
+
+def _number_after(out: Out, at: int, key: str) -> int:
+    """Where the eight bytes lie of the first number called `key` after the place `at`, or -1 when
+    there is none, as for an `at` of -1."""
+    if at < 0:
+        return -1
+    plain = place_of(out.data, at, out.length, key + "doub")
+    united = place_of(out.data, at, out.length, key + "UntF")
+    place = plain + 8 if plain >= 0 else united + 12 if united >= 0 else -1
+    return place if place >= 0 and place + 8 <= out.length else -1
+
+
+def _size_of(blocks: Array[u8, 1]) -> Raises[tuple[f64, f64], OSError | ValueError]:
+    """The width and the height of the picture that `blocks` place.
+
+    # Errors
+
+    `ValueError` when it is bent, and `OSError` when they do not say how large it is."""
+    out = Out(blocks.copy(), len(blocks), 8, 3, False, [])
+    for block in blocks_of(blocks):
+        if _is_bent(out, block.start, block.start + block.length):
+            raise ValueError("a smart object that is bent cannot get another picture here")
+    at = place_of(blocks, 0, len(blocks), "Sz  Objc")
+    wide, high = _number_after(out, at, "Wdth"), _number_after(out, at, "Hght")
+    if wide >= 0 and high >= 0:
+        width, height = double_at(blocks, wide), double_at(blocks, high)
+        if width >= 1.0 and height >= 1.0:
+            return (width, height)
+    raise bad_psd("a placed picture has no size")
+
+
+def _resized(
+    corners: Corners, old: tuple[f64, f64], size: tuple[int, int]
+) -> Raises[Corners, OSError]:
+    """Where the `corners` of a picture as large as `old` lie for one of `size` around the same
+    middle, which goes through the map from the old rectangle to its corners."""
+    # The map of the unit square to four corners: Heckbert, "Fundamentals of Texture Mapping and
+    # Image Warping", 1989, section 2.2.3.
+    x0, y0, x1, y1 = corners[0], corners[1], corners[2], corners[3]
+    x2, y2, x3, y3 = corners[4], corners[5], corners[6], corners[7]
+    dx1, dx2, sx = x1 - x2, x3 - x2, x0 - x1 + x2 - x3
+    dy1, dy2, sy = y1 - y2, y3 - y2, y0 - y1 + y2 - y3
+    area = dx1 * dy2 - dx2 * dy1
+    g, h = (sx * dy2 - dx2 * sy) / area, (dx1 * sy - sx * dy1) / area
+    if abs(sx) + abs(sy) < 1e-6:
+        g, h = 0.0, 0.0
+    a, b = x1 - x0 + g * x1, x3 - x0 + h * x3
+    d, e = y1 - y0 + g * y1, y3 - y0 + h * y3
+    wide, high = f64(size[0]) / old[0], f64(size[1]) / old[1]
+    made: Corners = Fixed[f64, (8,)].zeros()
+    for k in range(4):
+        u = 0.5 + (0.5 * wide if k == 1 or k == 2 else -0.5 * wide)
+        v = 0.5 + (0.5 * high if k >= 2 else -0.5 * high)
+        deep = g * u + h * v + 1.0
+        if not (deep > 1e-6):  # also when it is no number
+            raise bad_psd("the picture is too large for its place in perspective")
+        made[2 * k] = (a * u + b * v + x0) / deep
+        made[2 * k + 1] = (d * u + e * v + y0) / deep
+    return made
