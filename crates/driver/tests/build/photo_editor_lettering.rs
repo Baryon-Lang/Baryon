@@ -211,3 +211,46 @@ fn the_example_photo_editor_writes_in_a_box() -> io::Result<()> {
     running.wait()?;
     Ok(())
 }
+
+/// The boxes U and S put a line under the letters and one through them, and for a selected letter
+/// alone they take one away.
+#[test]
+fn the_example_photo_editor_puts_lines_under_letters() -> io::Result<()> {
+    let (directory, program) = build_files("gui-photo-lines", EDITOR)?;
+    let Some(screen) = Screen::start(&directory)? else {
+        return Ok(());
+    };
+    let mut running = Command::new(program)
+        .current_dir(&*directory)
+        .env("DISPLAY", &screen.name)
+        .env("LC_ALL", "C.UTF-8")
+        .spawn()?;
+    screen.act("search --sync --onlyvisible --name Baryon windowfocus --sync")?;
+    wait_for(&screen, [(2, 2)], [BACKGROUND])?;
+    hide_rulers(&screen)?;
+    // Between the two letters l, and below the first and the second.
+    let places = [(480, 266), (463, 291), (489, 291)];
+    let sky = screen.colors(places)?;
+    let yellow = [255, 208, 96];
+    screen.act("mousemove 100 341 click 1 mousemove 100 94 click 1")?;
+    screen.act("key ctrl+a type 150")?;
+    for (action, shows) in [
+        (
+            "mousemove 450 200 click 1 type ll mousemove 238 130 click 1",
+            [false, true, true],
+        ),
+        ("mousemove 284 130 click 1", [true, true, true]),
+        (
+            "mousemove 495 250 click 1 key shift+Left mousemove 238 130 click 1",
+            [true, true, false],
+        ),
+    ] {
+        screen.act(action)?;
+        let expected = std::array::from_fn(|k| if shows[k] { yellow } else { sky[k] });
+        let found = wait_for(&screen, places, expected)?;
+        assert_eq!(found, expected, "after {action}");
+    }
+    running.kill()?;
+    running.wait()?;
+    Ok(())
+}

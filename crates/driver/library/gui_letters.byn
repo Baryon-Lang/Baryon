@@ -107,7 +107,10 @@ class _Installed(Struct):
         of characters, some 100 KB."""
         try:
             data = Array.fromfile(self.path, u8, count=self.length, offset=self.start)
-            font = FontFile(data, {"cmap": 0}, UNITS, 65536, 1, 0.0, 0.0, 0.0, 0, False, False)
+            none = (0.0, 0.0)
+            font = FontFile(
+                data, {"cmap": 0}, UNITS, 65536, 1, 0.0, 0.0, 0.0, none, none, 0, False, False
+            )
             choose_letters(font)
             return _count(font, codes)
         except (OSError, ValueError):
@@ -248,7 +251,9 @@ def _oddness(style: FontFile) -> Raises[int, OSError]:
 def _part(path: str, start: int, length: int) -> Raises[FontFile, OSError | ValueError]:
     """The `length` bytes from `start` on of the file at `path`, to read numbers from."""
     data = Array.fromfile(path, u8, count=length, offset=start)
-    return FontFile(data, {}, 0.0, 0, 0, 0.0, 0.0, 0.0, 0, False, False)
+    return FontFile(
+        data, {}, 0.0, 0, 0, 0.0, 0.0, 0.0, (0.0, 0.0), (0.0, 0.0), 0, False, False
+    )
 
 
 def _add_curve(points: InOut[Glyph], curve: Curve) -> None:

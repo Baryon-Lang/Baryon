@@ -137,7 +137,7 @@ def _words_of(given: Text, density: f64) -> Raises[str, ValueError]:
         for byte in Array.fill((1,), f32(part) / f32(255)).tobytes():
             held += f"\\{int(byte):03o}"
     words = f"(text {_in_quotes(given.text)})\n"
-    if len(given.parts) > 0:
+    if len(given.parts) > 0 or given.underline or given.strike:
         words = f"(text \"\")\n(markup {_in_quotes(markup_of(given, density))}"
         for k, font in enumerate(fonts_in(given)):
             held_font = _font_words(font, "")

@@ -596,9 +596,9 @@ the computer picks, and no file has.
 
 A text in a box of a fixed size has that as its [`box`](image-editing.md#a-text-in-a-box), and its
 lines break where they do in GIMP. The space between its letters is its `letter_spacing`. Letters
-with a size, a colour or a font of their own, bold and italic ones too, are its
+with a size, a colour, a font or a line of their own, bold and italic ones too, are its
 [`parts`](image-editing.md#letters-that-look-different). Some texts have more to them than a `Text`
-can say: letters that are underlined, raised or further apart than the others, an indent, an outline
+can say: letters that are raised or further apart than the others, an indent, an outline
 or a turn. Those stay pixels, `text` is `None`, and `left_out` names the layer. So do texts that a
 person painted on. One with [filters](image-gimp-filters.md) is a text that [keeps
 them](image-editing.md#a-text-with-filters).
@@ -985,7 +985,7 @@ become capitals, and those with a font, a size or a colour of their own are
 stretched has that as its [`matrix`](image-editing.md#a-text-that-is-turned).
 
 All of 306 texts in files that came with free programs are read. Others stay pixels, `text` is
-`None`, and `left_out` names the layer: those that are bent, underlined, indented, downwards, in
+`None`, and `left_out` names the layer: those that are bent, indented, downwards, in
 a made up bold or along a path, and those where some letters stand higher than the others, or
 letters or lines lie further apart. So do the texts of a file of 32 bits. Where lines end can differ
 from Photoshop's once a text in a box is changed, since words are not hyphenated here.

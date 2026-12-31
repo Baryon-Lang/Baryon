@@ -7,10 +7,11 @@ What is below a line is measured at a right angle to the path, so a second line 
 first one all the way.
 """
 
-from math import ceil, hypot, isfinite
+from math import floor, hypot, isfinite
 
 from images import Image
 from images.paths import Path
+from images_texts_bars import bars_of, rows_above, shape_of
 from images_texts_lines import colored, lay, signs_in, whole
 from images_texts_parts import Looks
 
@@ -92,16 +93,17 @@ def across(
 
 def add_letters(
     found: InOut[list[Path]], way: Path, looks: Looks, start: int, letters: list[str],
-    places: list[f64], top: f64, is_spaced: bool,
-    is_on_rows: bool,
+    places: list[f64], top: f64, is_spaced: bool, is_on_rows: bool,
 ) -> Raises[None, OSError | ValueError]:
-    """Adds the outlines of the `letters` of a line to `found`, which has one path for each of
-    `looks`: letters of one look lie over each other as one shape does. The line begins with letter
-    `start` of the text, `places` says how far along `way` each letter begins, and the line's `top`
-    lies so many pixels below it. The places of letters that have more space between them, one that
-    `is_spaced`, are where they begin, and otherwise where the one before ends. The baseline of a
-    line that `is_on_rows` lies at a whole row, as `Image.text` has it, before any matrix."""
-    down = top + looks.reach(start, start + len(letters))[0]
+    """Adds the outlines of the `letters` of a line, and of the lines under and through them, to
+    `found`, which has one path for each of `looks`: letters of one look lie over each other as one
+    shape does. The line begins with letter `start` of the text, `places` says how far along `way`
+    each letter begins, and the line's `top` lies so many pixels below it. The places of letters
+    that have more space between them, one that `is_spaced`, are where they begin, and otherwise
+    where the one before ends. The baseline of a line that `is_on_rows` lies at a whole row, as
+    `Image.text` has it, before any matrix."""
+    reach = looks.reach(start, start + len(letters))[0]
+    down = top + (rows_above(reach) if is_on_rows else reach)
     said: list[str] = []
     of: list[int] = []  # the look of each
     ends: list[f64] = []  # where each begins, its middle, and where it ends
@@ -125,13 +127,15 @@ def add_letters(
         if far <= 1e-6:
             right, lower, far = middle[2], middle[3], 1.0
         right, lower = right / far, lower / far
-        above = looks.above[of[k]]
-        low = down + (float(ceil(above - 1.0 / 128.0)) - above if is_on_rows else 0.0)
         half = 0.5 * (ends[3 * k + 2] - ends[3 * k])
         found[of[k]].append(looks.fonts[of[k]].path(said[k]).transform((
-            right, -lower, middle[0] - half * right - low * lower,
-            lower, right, middle[1] - half * lower + low * right,
+            right, -lower, middle[0] - half * right - down * lower,
+            lower, right, middle[1] - half * lower + down * right,
         )))
+    low = float(floor(down + 0.5)) if is_on_rows else down
+    for bar in bars_of(looks, start, letters, places):
+        size = looks.all[bar.look].size
+        found[bar.look].append(shape_of(bar, way, low, size, found[bar.look]))
 
 
 def box_of(

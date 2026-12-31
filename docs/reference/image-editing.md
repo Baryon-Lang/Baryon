@@ -1080,6 +1080,7 @@ Vega
 | `at` | The column and row of the upper left corner of the first line, on the layer |
 | `align`, `spacing` | How [several lines](image-text.md#several-lines) lie, `"left"`, `"center"` or `"right"`, in [a box](#a-text-in-a-box) also `"justify"`, and the pixels between them |
 | `as_gimp` | `False`: lines lie as in Pillow, `spacing` below the baseline. `True`: as in GIMP, each with room for what hangs below it, and no letter leans out to the left of `at` |
+| `underline`, `strike` | Whether a line is under the letters, and whether one goes [through them](#lines-under-and-through-letters); `False` if left out |
 | `letter_spacing` | Pixels between two letters of a line, more than the font has, or fewer below 0. After the last one there is none, as in GIMP |
 | `parts` | [Letters that look different](#letters-that-look-different) from the others, as `TextPart`s; none if left out |
 | `path`, `path_start` | [A path](#a-text-on-a-path) that the text stands on, and how many pixels farther along it; none if left out |
@@ -1102,8 +1103,8 @@ file](image-layers.md#the-texts-of-a-photoshop-file) are texts here too.
 
 ### Letters that look different
 
-The `size`, `color` and `font` of a `Text` hold for all of it but the letters in its `parts`. Each
-`TextPart(start, end)` has a `size`, a `color` and a `font` for the letters from `start` up to
+The `size`, `color`, `font`, `underline` and `strike` of a `Text` hold for all of it but the letters
+in its `parts`. Each `TextPart(start, end)` has the same five for the letters from `start` up to
 `end`, counted from 0 with the line breaks, and `None` for what is as in the rest. `restyle` puts
 parts there, as few as it takes, or changes the text's own look when all letters get it. `retype`
 changes the words and lets the parts follow:
@@ -1138,8 +1139,40 @@ at their numbers.
 
 All letters of a line stand on one baseline, and a line is as high as its highest letters, so one
 large letter moves the lines below. The font moves no two letters of different looks together, as it
-does A and V. Bold and italic letters are fonts of their own, such as `"DejaVuSans-Bold"`; there is
-no underlining.
+does A and V. Bold and italic letters are fonts of their own, such as `"DejaVuSans-Bold"`.
+
+### Lines under and through letters
+
+`underline=True` puts a line under the letters of a `Text`, and `strike=True` one through them.
+`restyle` does it for some letters:
+
+```python
+from images import Image
+from images.editing import Editor, Text
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    editor = Editor.from_image(Image.new("RGB", (640, 480), "#203040"))
+    text = Text("Full moon at nine ten", size=32.0, at=(40, 60))
+    text.restyle(0, 9, underline=True)
+    text.restyle(13, 17, strike=True)
+    for part in text.parts:
+        print(part.start, part.end, part.underline, part.strike)
+    editor.add_text(text)
+```
+
+```text
+0 9 True None
+13 17 None True
+```
+
+The font says how high each line lies and how thick it is, both made whole pixels as in GIMP, where
+the lines are on the same rows. A line has the colour and the size of its letters. One under them
+goes on below the spaces between, and one through them ends with the last letter drawn. Letters of
+several sizes and one colour have a single straight line through them, at the mean height. Both
+follow a text that is turned or on a path, an `.xcf` file keeps them, and they are read from a
+Photoshop file too. Two lines under each other and wavy ones, which GIMP's text tool does not offer,
+are not here: such a text of an `.xcf` file stays pixels.
 
 ### A text that is scaled
 

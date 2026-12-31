@@ -68,6 +68,11 @@ each may carry new features as well as fixes.
   the time, and are the same (roadmap 4.8.243).
 
 ### Added
+- **Lines under and through letters**: `Text(..., underline=True, strike=True)`, or
+  `text.restyle(0, 4, underline=True)` for some. Such texts of GIMP and of Photoshop stay texts
+  where they were pixels, GIMP finds the lines in the file that is saved, and the example photo
+  editor has a box for each
+  ([rules](docs/reference/image-editing.md#lines-under-and-through-letters), roadmap 4.8.268).
 - **Gradients of three or more colours in layer effects** go along one curve through all of them, as
   Photoshop draws them, and no longer slow down at each. `Ramp.through` takes `middles`, where the
   half way between two colours lies, and `follows_layer`, `False` for one that runs over the whole

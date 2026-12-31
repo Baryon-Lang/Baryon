@@ -41,8 +41,8 @@ class _Value(Struct):
 
 def letters_in(file: Xcf, properties: list[Property]) -> Raises[Text | None, OSError]:
     """What a layer with these `properties` says, its upper left corner at (0, 0), or `None` for one
-    that is no text, or whose text has more to it than `Text`: underlined letters, an indent, an
-    outline or a turn, or that was painted on.
+    that is no text, or whose text has more to it than `Text`: an indent, an outline
+    or a turn, or that was painted on.
 
     # Errors
 

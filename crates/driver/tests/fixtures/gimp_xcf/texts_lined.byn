@@ -1,0 +1,118 @@
+"""Opens `texts-lined.xcf`, texts of GIMP with lines under and through letters (roadmap 4.8.268),
+writes each anew and compares where the lines lie, saves them with another as
+`written-texts-lined.xcf`, which `record_texts.py` has GIMP change, and draws lines under a text
+that is turned, one on a path and one in a box."""
+
+from images import Image
+from images.editing import Editor, Text, TextPart
+from images.paths import Path
+
+LONG: Final = 28  # so many solid pixels beside each other are a line, and no part of a letter
+
+
+def lines_in(picture: Image) -> Raises[list[tuple[int, int, int]], ValueError]:
+    """The row, the first column and the one after the last of each row of a line."""
+    shares = picture.convert("RGBA").to_array(u8)
+    found: list[tuple[int, int, int]] = []
+    for row in range(picture.height):
+        start = -1
+        for column in range(picture.width + 1):
+            is_solid = column < picture.width and shares[row, column, 3] > u8(200)
+            if is_solid and start < 0:
+                start = column
+            elif not is_solid and start >= 0:
+                if column - start >= LONG:
+                    found.append((row, start, column))
+                start = -1
+    return found
+
+
+def is_near(one: list[tuple[int, int, int]], other: list[tuple[int, int, int]]) -> bool:
+    """Whether the lines are on the same rows, and begin and end within two pixels, as GIMP puts
+    each letter on a whole pixel, which adds up along a line."""
+    if len(one) != len(other):
+        return False
+    for k in range(len(one)):
+        if one[k][0] != other[k][0] or max(
+            abs(one[k][1] - other[k][1]), abs(one[k][2] - other[k][2])
+        ) > 2:
+            return False
+    return True
+
+
+def tell(editor: Editor) -> None:
+    """What each layer says, and which letters have lines."""
+    for layer in editor.layers:
+        match layer.text:
+            case None:
+                print(layer.name, "is no text")
+            case text:
+                print(f"{layer.name}: {text.text!r}", text.size, text.underline, text.strike)
+                for part in text.parts:
+                    said = "".join([letter.copy() for letter in text.text][part.start:part.end])
+                    print(f"    {said!r}", part.size, part.color, part.underline, part.strike)
+
+
+def darkness(text: Text) -> Raises[int, OSError | ValueError]:
+    """How much of a picture `text` covers, in whole pixels."""
+    editor = Editor.from_image(Image.new("RGB", (300, 300), "white"))
+    editor.add_text(text)
+    shares = editor.layers[-1].image.to_array(u8)
+    return int(shares[:, :, 3].astype(f64).sum() / 255.0 + 0.5)
+
+
+def drawn() -> Raises[None, OSError | ValueError]:
+    """A line adds as much to a text that is turned as to one that is not, and no letter loses
+    anything where a line crosses it; one goes along a path, and one is as wide as a line in a
+    box."""
+    plain = Text("gypsy", 40.0, "black", "", (150, 100))
+    plain.path = Path.ellipse((-100.0, -50.0, 100.0, 150.0))
+    level = Text("gypsy", 40.0, "black", "", (150, 100))
+    lined = Text("gypsy", 40.0, "black", "", (150, 100), underline=True, strike=True)
+    for matrix in [(1.0, 0.0, 0.0, 1.0), (0.0, -1.0, 1.0, 0.0), (0.8, -0.6, 0.6, 0.8)]:
+        level.matrix, lined.matrix = matrix, matrix
+        print("more covered:", (darkness(lined) - darkness(level)) // 10)
+    lined.matrix = (1.0, 0.0, 0.0, 1.0)
+    bent = darkness(plain)
+    plain.underline = True
+    print("along a path:", 150 < darkness(plain) - bent < 250)
+    box = Text("in a box", 24.0, "black", "", (0, 0), "justify", as_gimp=True, box=(70, 0))
+    box.underline = True
+    print("in a box:", [round(line.places[-1]) for line in box.lines()])
+    print(Text("a", 20.0, underline=True).outline().bounds())
+    text = Text("Moon", 20.0, parts=[TextPart(0, 4, underline=True)])
+    text.restyle(0, 4, underline=False, strike=True)
+    text.restyle(1, 2, strike=False)
+    print(text.underline, text.strike, [(part.start, part.end, part.strike) for part in text.parts])
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    editor = Editor.open("texts-lined.xcf")
+    print(editor.left_out)
+    tell(editor)
+    for k in range(len(editor.layers)):
+        editor.choose(k)
+        text = editor.text()
+        if text is None:
+            continue
+        before = lines_in(editor.layers[k].image)
+        # In letters that every computer has: those of Baryon's own font.
+        text.font = ""
+        for i in range(len(text.parts)):
+            text.parts[i].font = None
+        editor.change_text(text)
+        after = lines_in(editor.layers[k].image)
+        print(editor.layers[k].name, len(before), "rows", is_near(before, after))
+        editor.undo()
+
+    text = Text("Own words", 20.0, "navy", "", (200, 200), as_gimp=True, underline=True)
+    text.restyle(4, 9, color="#ff8000", strike=True)
+    text.restyle(0, 3, underline=False)
+    editor.add_text(text)
+    editor.save("written-texts-lined.xcf")
+    again = Editor.open("written-texts-lined.xcf")
+    print(again.left_out)
+    tell(again)
+    same = again.picture().to_array(u8) == editor.picture().to_array(u8)
+    print("same picture:", bool(same.all()))
+    drawn()
