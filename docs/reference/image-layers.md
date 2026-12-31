@@ -832,7 +832,7 @@ beside the picture, or of a fill whose shadow falls in from further away than th
 and the line of a shape that others are clipped to, which Photoshop draws over them. Whatever
 changes how the picture looks says so in `left_out`. The edges of a text agree when it was saved
 with the usual [gamma](#the-gamma-of-a-layer), and can be up to 40 of 255 away otherwise, and so can
-those of an outline that has a soft mask or, in 32 bits, of any shape. An adjustment is within 5 of
+those of an outline that has a soft mask or, in 32 bits, of any shape. An adjustment is within 6 of
 255 but in a few pixels: those that Threshold or Posterize puts on the other side of a step, those
 at a steep place of a curve, and nearly grey ones whose saturation is raised far. A gradient of the
 method "Smooth" is mostly within 3 of 255, and up to 23 away just in front of two stops at one
