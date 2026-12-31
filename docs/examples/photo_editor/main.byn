@@ -106,13 +106,13 @@ change one by one: `indexed.byn`.
 
 The tools Select and Retouch are in `selecting.byn` and `retouch.byn`, the brushes in `brushes.byn`,
 Fill and Gradient in `filling.byn`, the patterns of Fill in `patterns.byn`, Path in `tracing.byn`,
-lines along a path in `outlining.byn`, SVG files in `drawings.byn`, Write in `writing.byn`, rulers,
-guides and the grid in `lining.byn`, guides at a number in `guiding.byn`, the histogram in
-`counting.byn`, the clipboard in `exchange.byn`, what happens to the layers themselves in
-`arranging.byn`, questions about sizes, prints, turns and what is written about a picture in
-`sizing.byn`, `printing.byn`, `straighten.byn` and `captions.byn`, the lists at the right in
-`listing.byn`, a pulled layer in `pulling.byn`, the squares where the picture is clear in
-`squares.byn`, and the other open pictures in `pictures.byn`.
+lines along a path in `outlining.byn`, palettes in `palettes.byn`, colour profiles in
+`profiling.byn`, SVG files in `drawings.byn`, Write in `writing.byn`, rulers, guides and the grid in
+`lining.byn`, guides at a number in `guiding.byn`, the histogram in `counting.byn`, the clipboard in
+`exchange.byn`, what happens to the layers themselves in `arranging.byn`, questions about sizes,
+prints, turns and what is written about a picture in `sizing.byn`, `printing.byn`, `straighten.byn`
+and `captions.byn`, the lists at the right in `listing.byn`, a pulled layer in `pulling.byn`, the
+squares where the picture is clear in `squares.byn`, and the other open pictures in `pictures.byn`.
 
 What it does to a picture is `Editor` of `images.editing`; this program is the window around it.
 Painting stays quick on a photograph of 24 million pixels, because each touch of the brush puts
@@ -139,6 +139,7 @@ from images.transforms import Transform
 from live import Live
 from lining import Lining, show_small, show_whole
 from listing import WIDTH, Listing, list_steps, named
+from palettes import Palettes
 from pictures import (
     UNSAVED, Pictures, name_in, night, open_as_layer, open_file, opened, said_of,
     show_left_out,
@@ -146,6 +147,7 @@ from pictures import (
 from playing import Playing
 from presets import Presets
 from printing import Printing
+from profiling import ask_profile
 from pulling import Pulling, layer_under, outline
 from retouch import Retouch
 from selecting import Change, Selecting, Shape
@@ -194,6 +196,7 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
     lining = Lining.first()
     tracing = Tracing.first()
     histogram = Histogram.first()
+    palettes = Palettes.first()
     squares = Squares.first()
     small_squares = Squares.first()  # those of a stand-in
     split = Split.first()
@@ -520,6 +523,16 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
                 pictures.is_saved[pictures.shown] = False
             edit = -1
             everything = True
+        elif edit == 17:
+            exchange.turn_to(editor, editor)  # what was copied has the colours from before
+            if ask_profile(ui, editor):
+                pictures.is_saved[pictures.shown] = False
+            exchange.turn_to(editor, editor)
+            edit = -1
+            everything = True
+        elif edit == 18:
+            editor.convert("RGBA;F")
+            everything = True
         elif edit >= 7:
             reshape(editor, edit - 7)
             everything = True
@@ -610,6 +623,7 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
             retouch.panel(ui)
         else:
             color = choose_colors(ui, colors, color, filling.second)
+            color = palettes.panel(ui, color, filling.second)
         if tool == Tool.PAINT or tool == Tool.ERASE or tool == Tool.RETOUCH:
             heard = tips.choose(ui)
             if heard is not None:
@@ -632,7 +646,7 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
             if said == UNSAVED:
                 said = ""
         start = ui.room().x
-        lining.menu(ui, editor, view, histogram)
+        lining.menu(ui, editor, view, histogram, palettes)
         ui.beside()
         ui.text(f"{100.0 * view.zoom:.0f}%  {said}")
         if view.zoom == 0.0:

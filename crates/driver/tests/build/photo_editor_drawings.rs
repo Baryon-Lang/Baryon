@@ -1,5 +1,6 @@
 //! Paths of the example photo editor from texts and SVG files, and lines along them
-//! (`docs/examples/photo_editor`, roadmap 4.8.252).
+//! (`docs/examples/photo_editor`, roadmap 4.8.252), and its colour profiles and palettes (roadmap
+//! 4.8.254).
 
 use super::gui::{BACKGROUND, wait_for};
 use super::photo_editor::EDITOR;
@@ -41,6 +42,12 @@ the file moves a shape by turn, which cannot be read
 #[test]
 fn the_example_photo_editor_reads_drawings() -> io::Result<()> {
     let main = include_str!("../fixtures/photo_editor/drawings.byn");
+    assert_eq!(printed("photo-drawings", main)?, DRAWN);
+    Ok(())
+}
+
+/// What the program `main` prints, which imports files of the example.
+fn printed(name: &str, main: &str) -> io::Result<String> {
     let files: Vec<_> = std::iter::once(("main.byn", main))
         .chain(
             EDITOR
@@ -49,12 +56,33 @@ fn the_example_photo_editor_reads_drawings() -> io::Result<()> {
                 .filter(|(name, _)| *name != "main.byn"),
         )
         .collect();
-    let directory = package("photo-drawings", &files)?;
+    let directory = package(name, &files)?;
     let (built, program) = baryon_build(&directory)?;
     assert!(built.status.success(), "{}", stderr(&built));
     let output = Command::new(program).current_dir(&*directory).output()?;
     assert_eq!(String::from_utf8_lossy(&output.stderr), "");
-    assert_eq!(String::from_utf8_lossy(&output.stdout), DRAWN);
+    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+}
+
+/// What `profiles.byn` prints: the profile, whether it has more colours than sRGB, and a pixel as it
+/// is and as a screen shows it.
+const PROFILES: &str = "\
+sRGB False [ 32 128  64] [ 32 128  64]
+Compatible with Adobe RGB (1998) True [ 32 128  64] [  0 129  57]
+0 Leaf (300.0, 300.0)
+Compatible with Adobe RGB (1998) True [227 127  30] [255 128   1]
+sRGB False [255 128   1] [255 128   1]
+Compatible with Adobe RGB (1998) Leaf
+sRGB Leaf
+sRGB False [ 32 128  64] [ 32 128  64]
+";
+
+/// A picture takes another colour profile without another pixel, and a file in the colours of sRGB
+/// has what the screen shows.
+#[test]
+fn the_example_photo_editor_takes_a_profile() -> io::Result<()> {
+    let main = include_str!("../fixtures/photo_editor/profiles.byn");
+    assert_eq!(printed("photo-profiles", main)?, PROFILES);
     Ok(())
 }
 
@@ -116,5 +144,46 @@ fn the_example_photo_editor_opens_and_saves_a_path() -> io::Result<()> {
     assert_eq!(full, (0, 200));
     let file = std::fs::read_to_string(directory.join("path.svg"))?;
     assert!(file.contains("<path d=\"M "), "{file}");
+    Ok(())
+}
+
+/// View opens a palette file, whose colours show as squares, and a click on one paints with it.
+#[test]
+fn the_example_photo_editor_paints_from_a_palette() -> io::Result<()> {
+    let (directory, program) = build_files("gui-photo-palette-file", EDITOR)?;
+    std::fs::write(
+        directory.join("two.gpl"),
+        "GIMP Palette\nName: Two\n255 0 0\tRed\n0 128 64\tGreen\n",
+    )?;
+    let Some(screen) = Screen::start(&directory)? else {
+        return Ok(());
+    };
+    let mut running = Command::new(program)
+        .current_dir(&*directory)
+        .env("DISPLAY", &screen.name)
+        .spawn()?;
+    screen.act("search --sync --onlyvisible --name Baryon windowfocus --sync")?;
+    wait_for(&screen, [(2, 2)], [BACKGROUND])?;
+    let places = [(450, 250), (450, 300)];
+    let night = screen.colors(places)?;
+    // View: the fourth row from the end.
+    let up = "key Up ".repeat(4);
+    screen.act(&format!(
+        "mousemove 46 472 click 1 sleep 0.2 {up} key Return"
+    ))?;
+    assert_eq!(wait_for(&screen, [(500, 90)], [WHITE])?, [WHITE]);
+    screen.act("type two.gpl")?;
+    screen.act("key Return")?;
+    let squares = [(17, 180), (32, 180)];
+    let two = [[255, 0, 0], [0, 128, 64]];
+    let shown = wait_for(&screen, squares, two)?;
+    screen.act(
+        "mousemove 32 180 click 1 mousemove 420 250 mousedown 1 mousemove 480 250 mouseup 1",
+    )?;
+    let green = wait_for(&screen, places, [two[1], night[1]])?;
+    running.kill()?;
+    running.wait()?;
+    assert_eq!(shown, two);
+    assert_eq!(green, [two[1], night[1]]);
     Ok(())
 }

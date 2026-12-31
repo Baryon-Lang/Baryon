@@ -1,0 +1,34 @@
+"""Another colour profile for a picture that is open, and its file in the colours of sRGB."""
+
+from images import Image
+from images.editing import Editor, Text
+from images.profiles import Profile, profile_in
+from profiling import in_srgb, is_wide, name_of
+
+
+def show(editor: Editor) -> None:
+    """Prints a pixel as it is and as a screen shows it."""
+    print(name_of(editor.profile), is_wide(editor), editor.flat[0, 0, :], editor.shown[0, 0, :])
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    editor = Editor.from_image(Image.new("RGB", (4, 3), "#208040"))
+    editor.caption.title = "Leaf"
+    editor.dpi = (300.0, 300.0)
+    show(editor)
+    editor.assign_profile(Profile.adobe_rgb())
+    show(editor)
+    # No step, and what else is known of the picture stays.
+    print(editor.steps_made, editor.caption.title, editor.dpi)
+    # A colour to paint with looks as it should.
+    editor.fill(editor.ink("#ff8000"))
+    show(editor)
+    editor.save("wide.png")
+    plain = in_srgb(editor)
+    show(plain)
+    plain.save("plain.png")
+    for name in ["wide.png", "plain.png"]:
+        print(name_of(profile_in(name)), Editor.open(name).caption.title)
+    editor.undo()
+    editor.assign_profile(None)
+    show(editor)

@@ -1,0 +1,97 @@
+"""What the numbers of a picture mean as colours, in the photo editor: a camera or another program can
+have saved it in Adobe RGB or Display P3 without saying so in the file, and then it looks pale. No
+pixel changes; for a file in the colours that every program shows right, `export.byn` asks.
+"""
+
+import gui
+from images.editing import Editor
+from images.exif import Exif
+from images.profiles import Profile
+
+
+def ask_profile(ui: InOut[gui.Ui], editor: InOut[Editor]) -> Raises[bool, ValueError]:
+    """Asks for the colour profile of `editor` and gives it that. Gives whether it has another now.
+    It is no step of undo."""
+    row = 0
+    said = ""
+    opened: Profile | None = None
+    agrees = False
+    ui.skip_turn()
+    while ui.frame():
+        leaves = False
+        agrees = False
+        opens = False
+        for event in ui.events:
+            if event.kind == gui.EventKind.KEY_PRESS:
+                agrees = agrees or event.key == "enter"
+                leaves = leaves or event.key == "escape"
+        ui.text(f"The numbers of this picture are colours of {name_of(editor.profile)}.")
+        names = ["Leave it", "sRGB, of screens and the web", "Display P3", "Adobe RGB"]
+        names.append("Open a profile..." if opened is None else name_of(opened))
+        before = row
+        row = max(ui.drop_down("Take them as", names, row), 0)
+        opens = row == 4 and before != 4
+        ui.text("No number changes, only how it looks.")
+        if said != "":
+            ui.text(said)
+        agrees = ui.button("Keep") or agrees
+        ui.beside()
+        leaves = ui.button("Cancel") or leaves
+        if opens:
+            said = ""
+            path = gui.open_file(ui, "Open a colour profile", endings=[".icc", ".icm"])
+            try:
+                if path is not None:
+                    opened = Profile.from_bytes(Array.fromfile(path, u8))
+            except (OSError, ValueError) as error:
+                said = "That file is no profile that can be read."
+            row = 0 if opened is None else 4
+            ui.again()
+            continue
+        if agrees or leaves:
+            break
+    ui.skip_turn()
+    if not agrees or row == 0:
+        return False
+    if row == 1:
+        editor.assign_profile(None)
+    elif row == 2:
+        editor.assign_profile(Profile.display_p3())
+    elif row == 3:
+        editor.assign_profile(Profile.adobe_rgb())
+    else:
+        try:
+            editor.assign_profile(opened)
+        except ValueError as error:
+            return False
+    return True
+
+
+def name_of(profile: Profile | None) -> str:
+    """What a person calls `profile`."""
+    if profile is None:
+        return "sRGB"
+    return "a profile without a name" if profile.name == "" else profile.name.copy()
+
+
+def is_wide(editor: Editor) -> bool:
+    """Whether the picture has colours that a program without colour profiles shows wrong."""
+    match editor.profile:
+        case Profile() as profile:
+            return not profile.is_srgb
+        case None:
+            return False
+
+
+def in_srgb(editor: Editor) -> Raises[Editor, ValueError]:
+    """What all layers make, in the colours of sRGB, with the notes, the caption and the size in
+    print of `editor`."""
+    made = Editor.from_image(editor.to_screen(editor.picture()))
+    match editor.exif:
+        case Exif() as notes:
+            made.exif = notes.copy()
+        case None:
+            pass
+    made.caption = editor.caption.copy()
+    made.dpi = editor.dpi
+    return made

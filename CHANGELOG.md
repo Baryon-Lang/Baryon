@@ -182,6 +182,10 @@ each may carry new features as well as fixes.
   that later ([reference](docs/reference/image-editing.md#shapes)). The shapes and fill layers of a
   Photoshop file open as such. In the example photo editor Path makes one, and a click of Fill gives
   it another colour (roadmap 4.8.229).
+- **Colour profiles and palettes in the example photo editor:** Edit says what the numbers of a
+  picture mean as colours, by [`Editor.assign_profile`](docs/reference/image-editing.md#colours),
+  Save as writes a file in the colours of sRGB, View shows the colours of the picture or of a `.gpl`
+  file to paint with, and a picture can have 32-bit floats (roadmap 4.8.254).
 - **Dashes, SVG files and outlines of texts in the example photo editor:** Path draws full lines,
   dashes and dots in the width of the brush, opens the outlines of an SVG file, saves a path as one,
   and makes a path of the text of a layer (roadmap 4.8.252).

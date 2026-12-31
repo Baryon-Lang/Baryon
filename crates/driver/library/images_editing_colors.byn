@@ -37,6 +37,25 @@ class Colors(Struct):
                 nothing: Array[u8, 1] = Array.zeros(0, u8)
                 return Colors(None, None, Caption(), None, nothing, nothing.copy(), None)
 
+    def _mean(self: InOut[Self], profile: Profile | None) -> Raises[None, ValueError]:
+        """Takes the samples as colours of `profile` from now on.
+
+        # Errors
+
+        `ValueError` for a profile for greys.
+        """
+        screen: Converter | None = None
+        match profile:
+            case Profile() as given:
+                if given.is_grey:
+                    raise ValueError("layers have colours, and this profile is for greys")
+                if not given.is_srgb:
+                    screen = given.converter(Profile.srgb())
+                self.profile = given.copy()
+            case None:
+                self.profile = None
+        self._screen = screen
+
     def to_screen(self, image: Image) -> Raises[Image, ValueError]:
         """`image`, one with the samples of this picture such as `pixels()` or a cutout's, in sRGB:
         as other programs and files without a profile take it. It is a copy when there is nothing

@@ -1,0 +1,95 @@
+"""Colours to paint with that belong together, in the photo editor: a palette from a file of GIMP's,
+`.gpl`, or the colours of the picture itself. They show as squares below the strip of all colours.
+"""
+
+import gui
+from colors import color_at
+from images import Image, Resampling
+from images.editing import Editor
+from images.resources import load_palette
+
+_WIDE: Final = 248  # of all squares together, in units of the desktop
+_FEW: Final = 64  # up to so many colours the squares are twice as wide
+_TAKEN: Final = 24  # how many colours a palette from the picture has
+_SMALL: Final = 400  # the longer side of the picture that they are looked for in
+
+
+class Palettes(Struct):
+    """The palette that shows, if any."""
+
+    colors: list[str]  # each as `#rrggbb`; none for no palette
+
+    def first() -> Palettes:
+        """No palette yet."""
+        return Palettes([])
+
+    def rows(self) -> list[str]:
+        """What the menu View has for it."""
+        return [
+            "Palette of the picture", "Open a palette...",
+            "Hide palette" if len(self.colors) > 0 else "No palette",
+        ]
+
+    def choose(
+        self: InOut[Self], ui: InOut[gui.Ui], editor: Editor, row: int
+    ) -> Raises[None, ValueError]:
+        """Does what the `row` of `rows` says. A file that is no palette changes nothing."""
+        if row == 0:
+            self._take(editor)
+        elif row == 1:
+            path = gui.open_file(ui, "Open a palette", endings=[".gpl"])
+            if path is not None:
+                self._open(path)
+        else:
+            self.colors = []
+
+    def _take(self: InOut[Self], editor: Editor) -> Raises[None, ValueError]:
+        """The colours that stand for all in the picture, from dark to light."""
+        columns, rows = editor.size
+        most = max(columns, rows, _SMALL)
+        size = (max(columns * _SMALL // most, 1), max(rows * _SMALL // most, 1))
+        whole = editor.to_screen(Image.fromarray(editor.flat))
+        few = whole.resize(size, Resampling.NEAREST).quantize(colors=_TAKEN).palette()
+        found: list[tuple[int, str]] = []
+        for k in range(len(few)):
+            red, green, blue = int(few[k, 0]), int(few[k, 1]), int(few[k, 2])
+            light = 299 * red + 587 * green + 114 * blue
+            found.append((light, f"#{red:02x}{green:02x}{blue:02x}"))
+        found.sort()
+        self.colors = [color.copy() for _, color in found]
+
+    def _open(self: InOut[Self], path: str) -> None:
+        """Takes up the palette in the file at `path`."""
+        try:
+            self.colors = [color.copy() for color, _ in load_palette(path)]
+        except OSError as error:
+            pass
+
+    def panel(
+        self, ui: InOut[gui.Ui], color: str, second: InOut[str]
+    ) -> Raises[str, ValueError]:
+        """Shows the squares, and gives the colour to paint with: `color`, or the one clicked. A
+        click with the right button takes the `second`."""
+        chosen = color.copy()
+        count = len(self.colors)
+        if count == 0:
+            return chosen
+        across = 16 if count <= _FEW else 32
+        side = int(float(_WIDE // across) * ui.view.scale)
+        shown = Array.fill(((count + across - 1) // across * side, across * side, 3), u8(255))
+        for k, one in enumerate(self.colors):
+            top, left = k // across * side, k % across * side
+            pixel = Image.new("RGB", (1, 1), one).to_array(u8)
+            for channel in range(3):
+                shown[top:top + side - 1, left:left + side - 1, channel] = pixel[0, 0, channel]
+        place = ui.picture("The palette", shown)
+        for event in ui.events:
+            if event.kind == gui.EventKind.PRESS and place.holds(event.x, event.y):
+                column, row = int(event.x - place.x) // side, int(event.y - place.y) // side
+                number = row * across + column
+                if column < across and number < count:
+                    if event.button == 1:
+                        chosen = self.colors[number].copy()
+                    else:
+                        second = self.colors[number].copy()
+        return chosen

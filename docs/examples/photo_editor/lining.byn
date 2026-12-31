@@ -11,6 +11,7 @@ from counting import Histogram
 from guiding import Guiding
 from images.editing import Editor
 from listing import WIDTH
+from palettes import Palettes
 from pulling import outline
 from split import Split
 from squares import Squares, squares_for
@@ -45,10 +46,10 @@ class Lining(Struct):
 
     def menu(
         self: InOut[Self], ui: InOut[gui.Ui], editor: InOut[Editor], view: InOut[gui.View],
-        histogram: InOut[Histogram]
+        histogram: InOut[Histogram], palettes: InOut[Palettes]
     ) -> Raises[None, OSError | ValueError]:
         """The menu that switches them, puts guides at a number or around what is selected, and
-        shows the `histogram`."""
+        shows the `histogram` and the `palettes`."""
         steps = [0, 8, 16, 32, 64, 100]
         names = [
             "Hide guides" if self.shows else "Show guides",
@@ -57,6 +58,7 @@ class Lining(Struct):
         for step in steps:
             names.append(f"Grid of {step}" if step > 0 else "No grid")
         names.append("Hide histogram" if histogram.shows else "Histogram")
+        names += palettes.rows()
         names.append("Guide at...")
         names.append("Guides around selection")
         chosen = ui.menu("View", names)
@@ -71,8 +73,10 @@ class Lining(Struct):
             none.columns = []
             none.rows = []
             editor.put_guides(none)
-        elif chosen == len(names) - 3:
+        elif chosen == len(names) - 6:
             histogram.shows = not histogram.shows
+        elif len(names) - 6 < chosen < len(names) - 2:
+            palettes.choose(ui, editor, chosen - len(names) + 5)
         elif chosen == len(names) - 2:
             self.shows = True
             Guiding.ask(ui, editor)
