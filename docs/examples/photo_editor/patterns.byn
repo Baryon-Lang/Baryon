@@ -21,7 +21,7 @@ class Patterns(Struct):
     """What Fill lays, and the others in the list."""
 
     names: list[str]  # as the list shows them: the colour, the patterns, and three lines that add
-    pictures: list[Image]  # the patterns, in the colours of a screen, since each picture has its own
+    pictures: list[Image]  # the patterns, in sRGB, as pictures may have profiles
     row: int  # which of `names` it is, 0 for the colour
 
     def first() -> Patterns:
