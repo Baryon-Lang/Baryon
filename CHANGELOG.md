@@ -7,6 +7,9 @@ each may carry new features as well as fixes.
 
 ## Unreleased
 ### Faster programs
+- **Expressions on arrays with short rows**, such as positions of shape `(n, 3)`, run as one loop
+  over all the elements where the arrays lie in one piece. With rows of three numbers, arithmetic
+  takes 0.4 of the time it did and `exp` 0.3 (roadmap 2.76).
 - **`a.astype(float) / 2.0` and `a.copy() * b`** of arrays of floats of two or more dimensions,
   where `a` is a variable or a field: the expression reads `a` and makes no copy of it. For 9
   million numbers `a.copy() / 2.5` takes 25 ms on one core where it took 37 (roadmap 3.1.34).
