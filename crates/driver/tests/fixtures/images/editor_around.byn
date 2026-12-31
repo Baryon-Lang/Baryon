@@ -3,6 +3,7 @@ filtered around it alone against all of the picture filtered anew."""
 
 import gui
 import math
+from colors import seen_at
 from filters import Filter
 from images import Image
 from images.brushes import Brush
@@ -10,6 +11,7 @@ from images.editing import Editor, LayerFilter
 from images.selections import Selection
 from listing import named
 from live import Live
+from stand_in import StandIn
 from staying import put_back, used
 
 _COLUMNS: Final = 640
@@ -106,6 +108,34 @@ def is_around(
     return editor.pixels().to_array(u8)[_ROWS - 1, 0, 3] == u8(0)
 
 
+def looked_at(
+    picture: Image, filters: list[LayerFilter]
+) -> Raises[None, RuntimeError | ValueError]:
+    """Whether what looks at the picture in the middle of a stroke finds the same whether the
+    picture kept its filters till then or not: the small picture that filters are tried on, and
+    after `Live.stop` the colour picker and what Select goes by."""
+    view = gui.view()
+    view.zoom = 0.5
+    view.place = gui.Box(0.0, 0.0, 300.0, 200.0)
+    first, second = shown(picture, filters), shown(picture, filters)
+    live = Live.off()
+    small = live.begin(first, view)
+    first.lift_filters(refresh=not live.is_on)
+    second.lift_filters()
+    first.begin()
+    second.begin()
+    first.paint((400.0, 260.0), (420.0, 260.0), Brush(12.0), "red")
+    second.paint((400.0, 260.0), (420.0, 260.0), Brush(12.0), "red")
+    is_late = (first.flat != second.flat).any()
+    one = StandIn.of(first, view, first.pixels())
+    other = StandIn.of(second, view, second.pixels())
+    tried = (one.editor.flat == other.editor.flat).all()
+    live.stop(first)
+    places = [(410, 260), (30, 300), (600, 20)]
+    picked = [seen_at(first, x, y) == seen_at(second, x, y) for x, y in places]
+    print("looked at", live.is_on, is_late, tried, picked, (first.flat == second.flat).all())
+
+
 def main() -> Raises[None, RuntimeError | ValueError]:
     kinds: list[tuple[Filter, list[f64]]] = [
         (Filter.LEVELS, [10.0, 5.0, 90.0, 0.0, 9.0, 80.0, 3.0, 0.0, 99.0, 0.0, 0.0, 95.0]),
@@ -159,3 +189,4 @@ def main() -> Raises[None, RuntimeError | ValueError]:
     painted("moved", small, several, middle, moved=30)
     painted("a wide blur", small, [LayerFilter("Blur", [40.0])], middle)
     print(is_around(small, several), is_around(small, [LayerFilter("Blur", [40.0])]))
+    looked_at(small, several)

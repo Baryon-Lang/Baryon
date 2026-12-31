@@ -319,9 +319,7 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
             elif event.kind == gui.EventKind.BLUR:
                 lifted = True  # another window has the keyboard, and may get the release
         if live.is_on and tool not in brushes[:3]:  # taken up in the middle of a stroke
-            live.is_on = False
-            if editor.is_lifted:
-                editor.lift_filters()  # it may look at the picture itself
+            live.stop(editor)
         if is_held and tool == Tool.RETOUCH and last is not None and retouch.goes_on():
             tip = last if tip is None else tip
             ui.again()
@@ -715,9 +713,7 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
                 stand_in.draw(view.lines)
                 show_small(ui, stand_in, editor, view, start, lining, small_squares, split)
                 continue
-        live.is_on = False
-        if editor.is_lifted and stand_in is not None:
-            editor.lift_filters()  # the picture itself is shown from here on
+        live.stop(editor)
         everything = everything or stand_in is not None
         stand_in = None
         show_whole(ui, editor, view, changed, everything, start, lining, squares, split)
