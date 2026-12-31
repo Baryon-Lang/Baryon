@@ -5,54 +5,16 @@
 quantize_method=-1, dither_seed=0)` keeps an image of one, two or three dimensions and any of
 the ten number types, and how to compress it; `writeto(filename, overwrite=False,
 checksum=False)` writes it, after an empty primary HDU, as `<std>/fits_tiles_write.byn`
-describes. Each type and rank has its own `__init__`, which stores the image as a FITS image
-stores it: unsigned 16, 32 and 64-bit numbers less `BZERO` (2**15, 2**31, 2**63) and `i8` plus
-128 with `BZERO = -128`, as AstroPy does. An image is kept as planes of rows of columns, one
-plane or one row when it has fewer axes, and so is its tile.
+describes. Each type and rank has its own `__init__`. The file stores unsigned 16, 32 and 64-bit
+numbers less `BZERO` (2**15, 2**31, 2**63) and `i8` plus 128 with `BZERO = -128`, as AstroPy does;
+`<std>/fits_tiles_code.byn` takes it off a tile at a time. An image is kept as planes of rows of
+columns, one plane or one row when it has fewer axes, and so is its tile.
 
-Cost: `__init__` copies the image once, as `i64` or `f64`, up to eight times the image's size.
+Cost: `__init__` copies the image once, in its own type.
 """
 
-from fits_tiles_code import Pixels, Settings
+from fits_tiles_code import Pixels, Settings, held
 from fits_tiles_write import fits_tiles_write
-
-
-def _wholes(
-    flat: Owned[Array[i64, 1]], zero: str, shape: tuple[int, int, int], rank: int, bitpix: int
-) -> Pixels:
-    """The whole numbers `flat`, already less their `BZERO`, of an image of `shape`, `(planes,
-    rows, columns)`, and `rank` axes, as a compressed HDU keeps them."""
-    planes, rows, columns = shape
-    return Pixels(flat, Array.zeros(0), zero.copy(), planes, rows, columns, rank, bitpix)
-
-
-def _floats(
-    flat: Owned[Array[f64, 1]], shape: tuple[int, int, int], rank: int, bitpix: int
-) -> Pixels:
-    """The floats `flat` of an image of `shape` and `rank` axes, as a compressed HDU keeps them."""
-    planes, rows, columns = shape
-    return Pixels(Array.fill((0,), i64(0)), flat, "", planes, rows, columns, rank, bitpix)
-
-
-def _less(data: Array[i64, 1], by: int) -> Array[i64, 1]:
-    """`data` less `by`."""
-    out = data.copy()
-    for index in range(len(data)):
-        out[index] = data[index] - by
-    return out
-
-
-def _u64_stored(data: Array[u64, 1]) -> Array[i64, 1]:
-    """`u64`s less 2**63, as an image with `BZERO = 2**63` stores them."""
-    out = Array.fill((len(data),), i64(0))
-    top = u64(1) << u64(63)
-    for index in range(len(data)):
-        value = data[index]
-        if value >= top:
-            out[index] = i64(value - top)
-        else:
-            out[index] = i64(value) - 9223372036854775807 - 1
-    return out
 
 
 class CompImageHDU(Struct):
@@ -70,7 +32,7 @@ class CompImageHDU(Struct):
     twice.
     """
 
-    pixels: Pixels  # the image, as the file stores it
+    pixels: Pixels  # the image
     settings: Settings  # how to compress it
 
     def __init__(
@@ -80,7 +42,7 @@ class CompImageHDU(Struct):
     ):
         """A line of `f64`s, `ZBITPIX = -64`."""
         shape = (1, 1, data.shape[0])
-        self.pixels = _floats(data.copy().reshape((data.size,)).copy(), shape, 1, -64)
+        self.pixels = held(data.tobytes(), "f64", shape, 1)
         tile = (1, 1, shape[2]) if tile_shape is None else (1, 1, tile_shape[0])
         kept = compression_type.copy()
         self.settings = Settings(kept, quantize_level, tile, quantize_method, dither_seed)
@@ -92,7 +54,7 @@ class CompImageHDU(Struct):
     ):
         """A line of `f32`s, `ZBITPIX = -32`, each float kept exactly."""
         shape = (1, 1, data.shape[0])
-        self.pixels = _floats(data.astype(f64).reshape((data.size,)).copy(), shape, 1, -32)
+        self.pixels = held(data.tobytes(), "f32", shape, 1)
         tile = (1, 1, shape[2]) if tile_shape is None else (1, 1, tile_shape[0])
         kept = compression_type.copy()
         self.settings = Settings(kept, quantize_level, tile, quantize_method, dither_seed)
@@ -104,9 +66,7 @@ class CompImageHDU(Struct):
     ):
         """A line of `i8`s, stored plus 128 with `BZERO = -128`."""
         shape = (1, 1, data.shape[0])
-        self.pixels = _wholes(
-            _less(data.astype(i64).reshape((data.size,)).copy(), -128), "-128", shape, 1, 8
-        )
+        self.pixels = held(data.tobytes(), "i8", shape, 1)
         tile = (1, 1, shape[2]) if tile_shape is None else (1, 1, tile_shape[0])
         kept = compression_type.copy()
         self.settings = Settings(kept, quantize_level, tile, quantize_method, dither_seed)
@@ -118,7 +78,7 @@ class CompImageHDU(Struct):
     ):
         """A line of `u8`s, `ZBITPIX = 8`."""
         shape = (1, 1, data.shape[0])
-        self.pixels = _wholes(data.astype(i64).reshape((data.size,)).copy(), "", shape, 1, 8)
+        self.pixels = held(data.tobytes(), "u8", shape, 1)
         tile = (1, 1, shape[2]) if tile_shape is None else (1, 1, tile_shape[0])
         kept = compression_type.copy()
         self.settings = Settings(kept, quantize_level, tile, quantize_method, dither_seed)
@@ -130,7 +90,7 @@ class CompImageHDU(Struct):
     ):
         """A line of `i16`s, `ZBITPIX = 16`."""
         shape = (1, 1, data.shape[0])
-        self.pixels = _wholes(data.astype(i64).reshape((data.size,)).copy(), "", shape, 1, 16)
+        self.pixels = held(data.tobytes(), "i16", shape, 1)
         tile = (1, 1, shape[2]) if tile_shape is None else (1, 1, tile_shape[0])
         kept = compression_type.copy()
         self.settings = Settings(kept, quantize_level, tile, quantize_method, dither_seed)
@@ -142,9 +102,7 @@ class CompImageHDU(Struct):
     ):
         """A line of `u16`s, stored less 2**15 with `BZERO = 32768`."""
         shape = (1, 1, data.shape[0])
-        self.pixels = _wholes(
-            _less(data.astype(i64).reshape((data.size,)).copy(), 32768), "32768", shape, 1, 16
-        )
+        self.pixels = held(data.tobytes(), "u16", shape, 1)
         tile = (1, 1, shape[2]) if tile_shape is None else (1, 1, tile_shape[0])
         kept = compression_type.copy()
         self.settings = Settings(kept, quantize_level, tile, quantize_method, dither_seed)
@@ -156,7 +114,7 @@ class CompImageHDU(Struct):
     ):
         """A line of `i32`s, `ZBITPIX = 32`."""
         shape = (1, 1, data.shape[0])
-        self.pixels = _wholes(data.astype(i64).reshape((data.size,)).copy(), "", shape, 1, 32)
+        self.pixels = held(data.tobytes(), "i32", shape, 1)
         tile = (1, 1, shape[2]) if tile_shape is None else (1, 1, tile_shape[0])
         kept = compression_type.copy()
         self.settings = Settings(kept, quantize_level, tile, quantize_method, dither_seed)
@@ -168,10 +126,7 @@ class CompImageHDU(Struct):
     ):
         """A line of `u32`s, stored less 2**31 with `BZERO = 2147483648`."""
         shape = (1, 1, data.shape[0])
-        self.pixels = _wholes(
-            _less(data.astype(i64).reshape((data.size,)).copy(), 2147483648), "2147483648",
-            shape, 1, 32
-        )
+        self.pixels = held(data.tobytes(), "u32", shape, 1)
         tile = (1, 1, shape[2]) if tile_shape is None else (1, 1, tile_shape[0])
         kept = compression_type.copy()
         self.settings = Settings(kept, quantize_level, tile, quantize_method, dither_seed)
@@ -183,7 +138,7 @@ class CompImageHDU(Struct):
     ):
         """A line of `i64`s, `ZBITPIX = 64`, which `RICE_1` and `PLIO_1` narrow to 32 bits."""
         shape = (1, 1, data.shape[0])
-        self.pixels = _wholes(data.astype(i64).reshape((data.size,)).copy(), "", shape, 1, 64)
+        self.pixels = held(data.tobytes(), "i64", shape, 1)
         tile = (1, 1, shape[2]) if tile_shape is None else (1, 1, tile_shape[0])
         kept = compression_type.copy()
         self.settings = Settings(kept, quantize_level, tile, quantize_method, dither_seed)
@@ -195,10 +150,7 @@ class CompImageHDU(Struct):
     ):
         """A line of `u64`s, stored less 2**63 with `BZERO = 2**63`."""
         shape = (1, 1, data.shape[0])
-        self.pixels = _wholes(
-            _u64_stored(data.copy().reshape((data.size,)).copy()), "9223372036854775808",
-            shape, 1, 64
-        )
+        self.pixels = held(data.tobytes(), "u64", shape, 1)
         tile = (1, 1, shape[2]) if tile_shape is None else (1, 1, tile_shape[0])
         kept = compression_type.copy()
         self.settings = Settings(kept, quantize_level, tile, quantize_method, dither_seed)
@@ -210,7 +162,7 @@ class CompImageHDU(Struct):
     ):
         """An image of `f64`s, `ZBITPIX = -64`."""
         shape = (1, data.shape[0], data.shape[1])
-        self.pixels = _floats(data.copy().reshape((data.size,)).copy(), shape, 2, -64)
+        self.pixels = held(data.tobytes(), "f64", shape, 2)
         tile = (1, 1, shape[2]) if tile_shape is None else (1, tile_shape[0], tile_shape[1])
         kept = compression_type.copy()
         self.settings = Settings(kept, quantize_level, tile, quantize_method, dither_seed)
@@ -222,7 +174,7 @@ class CompImageHDU(Struct):
     ):
         """An image of `f32`s, `ZBITPIX = -32`, each float kept exactly."""
         shape = (1, data.shape[0], data.shape[1])
-        self.pixels = _floats(data.astype(f64).reshape((data.size,)).copy(), shape, 2, -32)
+        self.pixels = held(data.tobytes(), "f32", shape, 2)
         tile = (1, 1, shape[2]) if tile_shape is None else (1, tile_shape[0], tile_shape[1])
         kept = compression_type.copy()
         self.settings = Settings(kept, quantize_level, tile, quantize_method, dither_seed)
@@ -234,9 +186,7 @@ class CompImageHDU(Struct):
     ):
         """An image of `i8`s, stored plus 128 with `BZERO = -128`."""
         shape = (1, data.shape[0], data.shape[1])
-        self.pixels = _wholes(
-            _less(data.astype(i64).reshape((data.size,)).copy(), -128), "-128", shape, 2, 8
-        )
+        self.pixels = held(data.tobytes(), "i8", shape, 2)
         tile = (1, 1, shape[2]) if tile_shape is None else (1, tile_shape[0], tile_shape[1])
         kept = compression_type.copy()
         self.settings = Settings(kept, quantize_level, tile, quantize_method, dither_seed)
@@ -248,7 +198,7 @@ class CompImageHDU(Struct):
     ):
         """An image of `u8`s, `ZBITPIX = 8`."""
         shape = (1, data.shape[0], data.shape[1])
-        self.pixels = _wholes(data.astype(i64).reshape((data.size,)).copy(), "", shape, 2, 8)
+        self.pixels = held(data.tobytes(), "u8", shape, 2)
         tile = (1, 1, shape[2]) if tile_shape is None else (1, tile_shape[0], tile_shape[1])
         kept = compression_type.copy()
         self.settings = Settings(kept, quantize_level, tile, quantize_method, dither_seed)
@@ -260,7 +210,7 @@ class CompImageHDU(Struct):
     ):
         """An image of `i16`s, `ZBITPIX = 16`."""
         shape = (1, data.shape[0], data.shape[1])
-        self.pixels = _wholes(data.astype(i64).reshape((data.size,)).copy(), "", shape, 2, 16)
+        self.pixels = held(data.tobytes(), "i16", shape, 2)
         tile = (1, 1, shape[2]) if tile_shape is None else (1, tile_shape[0], tile_shape[1])
         kept = compression_type.copy()
         self.settings = Settings(kept, quantize_level, tile, quantize_method, dither_seed)
@@ -272,9 +222,7 @@ class CompImageHDU(Struct):
     ):
         """An image of `u16`s, stored less 2**15 with `BZERO = 32768`."""
         shape = (1, data.shape[0], data.shape[1])
-        self.pixels = _wholes(
-            _less(data.astype(i64).reshape((data.size,)).copy(), 32768), "32768", shape, 2, 16
-        )
+        self.pixels = held(data.tobytes(), "u16", shape, 2)
         tile = (1, 1, shape[2]) if tile_shape is None else (1, tile_shape[0], tile_shape[1])
         kept = compression_type.copy()
         self.settings = Settings(kept, quantize_level, tile, quantize_method, dither_seed)
@@ -286,7 +234,7 @@ class CompImageHDU(Struct):
     ):
         """An image of `i32`s, `ZBITPIX = 32`."""
         shape = (1, data.shape[0], data.shape[1])
-        self.pixels = _wholes(data.astype(i64).reshape((data.size,)).copy(), "", shape, 2, 32)
+        self.pixels = held(data.tobytes(), "i32", shape, 2)
         tile = (1, 1, shape[2]) if tile_shape is None else (1, tile_shape[0], tile_shape[1])
         kept = compression_type.copy()
         self.settings = Settings(kept, quantize_level, tile, quantize_method, dither_seed)
@@ -298,10 +246,7 @@ class CompImageHDU(Struct):
     ):
         """An image of `u32`s, stored less 2**31 with `BZERO = 2147483648`."""
         shape = (1, data.shape[0], data.shape[1])
-        self.pixels = _wholes(
-            _less(data.astype(i64).reshape((data.size,)).copy(), 2147483648), "2147483648",
-            shape, 2, 32
-        )
+        self.pixels = held(data.tobytes(), "u32", shape, 2)
         tile = (1, 1, shape[2]) if tile_shape is None else (1, tile_shape[0], tile_shape[1])
         kept = compression_type.copy()
         self.settings = Settings(kept, quantize_level, tile, quantize_method, dither_seed)
@@ -313,7 +258,7 @@ class CompImageHDU(Struct):
     ):
         """An image of `i64`s, `ZBITPIX = 64`, which `RICE_1` and `PLIO_1` narrow to 32 bits."""
         shape = (1, data.shape[0], data.shape[1])
-        self.pixels = _wholes(data.astype(i64).reshape((data.size,)).copy(), "", shape, 2, 64)
+        self.pixels = held(data.tobytes(), "i64", shape, 2)
         tile = (1, 1, shape[2]) if tile_shape is None else (1, tile_shape[0], tile_shape[1])
         kept = compression_type.copy()
         self.settings = Settings(kept, quantize_level, tile, quantize_method, dither_seed)
@@ -325,10 +270,7 @@ class CompImageHDU(Struct):
     ):
         """An image of `u64`s, stored less 2**63 with `BZERO = 2**63`."""
         shape = (1, data.shape[0], data.shape[1])
-        self.pixels = _wholes(
-            _u64_stored(data.copy().reshape((data.size,)).copy()), "9223372036854775808",
-            shape, 2, 64
-        )
+        self.pixels = held(data.tobytes(), "u64", shape, 2)
         tile = (1, 1, shape[2]) if tile_shape is None else (1, tile_shape[0], tile_shape[1])
         kept = compression_type.copy()
         self.settings = Settings(kept, quantize_level, tile, quantize_method, dither_seed)
@@ -340,7 +282,7 @@ class CompImageHDU(Struct):
     ):
         """A cube of `f64`s, `ZBITPIX = -64`."""
         shape = (data.shape[0], data.shape[1], data.shape[2])
-        self.pixels = _floats(data.copy().reshape((data.size,)).copy(), shape, 3, -64)
+        self.pixels = held(data.tobytes(), "f64", shape, 3)
         tile = (1, 1, shape[2]) if tile_shape is None else tile_shape
         kept = compression_type.copy()
         self.settings = Settings(kept, quantize_level, tile, quantize_method, dither_seed)
@@ -352,7 +294,7 @@ class CompImageHDU(Struct):
     ):
         """A cube of `f32`s, `ZBITPIX = -32`, each float kept exactly."""
         shape = (data.shape[0], data.shape[1], data.shape[2])
-        self.pixels = _floats(data.astype(f64).reshape((data.size,)).copy(), shape, 3, -32)
+        self.pixels = held(data.tobytes(), "f32", shape, 3)
         tile = (1, 1, shape[2]) if tile_shape is None else tile_shape
         kept = compression_type.copy()
         self.settings = Settings(kept, quantize_level, tile, quantize_method, dither_seed)
@@ -364,9 +306,7 @@ class CompImageHDU(Struct):
     ):
         """A cube of `i8`s, stored plus 128 with `BZERO = -128`."""
         shape = (data.shape[0], data.shape[1], data.shape[2])
-        self.pixels = _wholes(
-            _less(data.astype(i64).reshape((data.size,)).copy(), -128), "-128", shape, 3, 8
-        )
+        self.pixels = held(data.tobytes(), "i8", shape, 3)
         tile = (1, 1, shape[2]) if tile_shape is None else tile_shape
         kept = compression_type.copy()
         self.settings = Settings(kept, quantize_level, tile, quantize_method, dither_seed)
@@ -378,7 +318,7 @@ class CompImageHDU(Struct):
     ):
         """A cube of `u8`s, `ZBITPIX = 8`."""
         shape = (data.shape[0], data.shape[1], data.shape[2])
-        self.pixels = _wholes(data.astype(i64).reshape((data.size,)).copy(), "", shape, 3, 8)
+        self.pixels = held(data.tobytes(), "u8", shape, 3)
         tile = (1, 1, shape[2]) if tile_shape is None else tile_shape
         kept = compression_type.copy()
         self.settings = Settings(kept, quantize_level, tile, quantize_method, dither_seed)
@@ -390,7 +330,7 @@ class CompImageHDU(Struct):
     ):
         """A cube of `i16`s, `ZBITPIX = 16`."""
         shape = (data.shape[0], data.shape[1], data.shape[2])
-        self.pixels = _wholes(data.astype(i64).reshape((data.size,)).copy(), "", shape, 3, 16)
+        self.pixels = held(data.tobytes(), "i16", shape, 3)
         tile = (1, 1, shape[2]) if tile_shape is None else tile_shape
         kept = compression_type.copy()
         self.settings = Settings(kept, quantize_level, tile, quantize_method, dither_seed)
@@ -402,9 +342,7 @@ class CompImageHDU(Struct):
     ):
         """A cube of `u16`s, stored less 2**15 with `BZERO = 32768`."""
         shape = (data.shape[0], data.shape[1], data.shape[2])
-        self.pixels = _wholes(
-            _less(data.astype(i64).reshape((data.size,)).copy(), 32768), "32768", shape, 3, 16
-        )
+        self.pixels = held(data.tobytes(), "u16", shape, 3)
         tile = (1, 1, shape[2]) if tile_shape is None else tile_shape
         kept = compression_type.copy()
         self.settings = Settings(kept, quantize_level, tile, quantize_method, dither_seed)
@@ -416,7 +354,7 @@ class CompImageHDU(Struct):
     ):
         """A cube of `i32`s, `ZBITPIX = 32`."""
         shape = (data.shape[0], data.shape[1], data.shape[2])
-        self.pixels = _wholes(data.astype(i64).reshape((data.size,)).copy(), "", shape, 3, 32)
+        self.pixels = held(data.tobytes(), "i32", shape, 3)
         tile = (1, 1, shape[2]) if tile_shape is None else tile_shape
         kept = compression_type.copy()
         self.settings = Settings(kept, quantize_level, tile, quantize_method, dither_seed)
@@ -428,10 +366,7 @@ class CompImageHDU(Struct):
     ):
         """A cube of `u32`s, stored less 2**31 with `BZERO = 2147483648`."""
         shape = (data.shape[0], data.shape[1], data.shape[2])
-        self.pixels = _wholes(
-            _less(data.astype(i64).reshape((data.size,)).copy(), 2147483648), "2147483648",
-            shape, 3, 32
-        )
+        self.pixels = held(data.tobytes(), "u32", shape, 3)
         tile = (1, 1, shape[2]) if tile_shape is None else tile_shape
         kept = compression_type.copy()
         self.settings = Settings(kept, quantize_level, tile, quantize_method, dither_seed)
@@ -443,7 +378,7 @@ class CompImageHDU(Struct):
     ):
         """A cube of `i64`s, `ZBITPIX = 64`, which `RICE_1` and `PLIO_1` narrow to 32 bits."""
         shape = (data.shape[0], data.shape[1], data.shape[2])
-        self.pixels = _wholes(data.astype(i64).reshape((data.size,)).copy(), "", shape, 3, 64)
+        self.pixels = held(data.tobytes(), "i64", shape, 3)
         tile = (1, 1, shape[2]) if tile_shape is None else tile_shape
         kept = compression_type.copy()
         self.settings = Settings(kept, quantize_level, tile, quantize_method, dither_seed)
@@ -455,10 +390,7 @@ class CompImageHDU(Struct):
     ):
         """A cube of `u64`s, stored less 2**63 with `BZERO = 2**63`."""
         shape = (data.shape[0], data.shape[1], data.shape[2])
-        self.pixels = _wholes(
-            _u64_stored(data.copy().reshape((data.size,)).copy()), "9223372036854775808",
-            shape, 3, 64
-        )
+        self.pixels = held(data.tobytes(), "u64", shape, 3)
         tile = (1, 1, shape[2]) if tile_shape is None else tile_shape
         kept = compression_type.copy()
         self.settings = Settings(kept, quantize_level, tile, quantize_method, dither_seed)

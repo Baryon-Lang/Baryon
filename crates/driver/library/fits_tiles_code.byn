@@ -34,17 +34,32 @@ def _codecs() -> list[str]:
 
 
 class Pixels(Struct):
-    """An image as a compressed HDU stores it: whole numbers or floats, a row at a time, each
-    image taken as planes of rows of columns, one plane or one row when it has fewer axes."""
+    """An image to compress, in the program's own numbers, a row at a time, each image taken as
+    planes of rows of columns, one plane or one row when it has fewer axes."""
 
-    wholes: Array[i64, 1]  # the stored whole numbers, `BZERO` taken off; empty for floats
-    floats: Array[f64, 1]  # the floats, each exactly as the image held it; empty for numbers
+    data: Array[u8, 1]  # the numbers' bytes, in this machine's order
+    kind: str  # their type, such as `u16`
     zero: str  # the `BZERO` card's value, or "" for none
     planes: int  # the image's planes, `ZNAXIS3`, 1 for an image of one or two dimensions
     rows: int  # the image's rows, `ZNAXIS2`, 1 for an image of one dimension
     columns: int  # the image's columns, `ZNAXIS1`
     rank: int  # the image's dimensions, 1, 2 or 3
     bitpix: int  # the stored type's `BITPIX`: 8, 16, 32 or 64, or -32 or -64 for floats
+
+
+def held(data: Owned[Array[u8, 1]], kind: str, shape: tuple[int, int, int], rank: int) -> Pixels:
+    """The numbers of the type `kind` whose bytes are `data`, of an image of `shape`, `(planes,
+    rows, columns)`, and `rank` axes, with the `BZERO` that AstroPy stores such numbers with."""
+    planes, rows, columns = shape
+    zeros = {
+        "i8": "-128", "u16": "32768", "u32": "2147483648", "u64": "9223372036854775808",
+    }
+    bitpix = {"8": 8, "16": 16, "32": 32, "64": 64}[kind[1:]]
+    if kind.startswith("f"):
+        bitpix = -bitpix
+    return Pixels(
+        data, kind.copy(), zeros.get(kind, "").copy(), planes, rows, columns, rank, bitpix
+    )
 
 
 class Settings(Struct):
@@ -133,6 +148,38 @@ def _seed(pixels: Pixels, tile: tuple[int, int, int], dither_seed: int) -> Raise
     return total % 10000 + 1
 
 
+def _stored(pixels: Pixels, start: int, count: int) -> Array[i64, 1]:
+    """The `count` whole numbers of `pixels` from the number `start` on as the file stores them,
+    less `BZERO`."""
+    if pixels.kind == "u8":
+        return Array.frombuffer(pixels.data, u8, count=count, offset=start).astype(i64)
+    if pixels.kind == "i8":
+        return Array.frombuffer(pixels.data, i8, count=count, offset=start).astype(i64) + 128
+    if pixels.kind == "i16":
+        return Array.frombuffer(pixels.data, i16, count=count, offset=2 * start).astype(i64)
+    if pixels.kind == "u16":
+        values = Array.frombuffer(pixels.data, u16, count=count, offset=2 * start)
+        return values.astype(i64) - 32768
+    if pixels.kind == "i32":
+        return Array.frombuffer(pixels.data, i32, count=count, offset=4 * start).astype(i64)
+    if pixels.kind == "u32":
+        words = Array.frombuffer(pixels.data, u32, count=count, offset=4 * start)
+        return words.astype(i64) - 2147483648
+    longs = Array.frombuffer(pixels.data, i64, count=count, offset=8 * start)
+    if pixels.kind == "u64":
+        # Less 2**63, which turns the highest bit alone.
+        for index in range(count):
+            longs[index] = longs[index] ^ (-9223372036854775807 - 1)
+    return longs
+
+
+def _reals(pixels: Pixels, start: int, count: int) -> Array[f64, 1]:
+    """The `count` floats of `pixels` from the number `start` on, each exactly."""
+    if pixels.kind == "f32":
+        return Array.frombuffer(pixels.data, f32, count=count, offset=4 * start).astype(f64)
+    return Array.frombuffer(pixels.data, f64, count=count, offset=8 * start)
+
+
 def _cut(pixels: Pixels, corner: tuple[int, int, int], tile: tuple[int, int, int]) -> Array[i64, 1]:
     """The whole numbers of the tile whose first pixel is at `corner`, `(plane, row, column)`."""
     front, top, left = corner
@@ -144,7 +191,7 @@ def _cut(pixels: Pixels, corner: tuple[int, int, int], tile: tuple[int, int, int
     for plane in range(front, back):
         for row in range(top, bottom):
             start = (plane * pixels.rows + row) * pixels.columns + left
-            out[at : at + width] = pixels.wholes[start : start + width]
+            out[at : at + width] = _stored(pixels, start, width)
             at += width
     return out
 
@@ -162,7 +209,7 @@ def _cut_floats(
     for plane in range(front, back):
         for row in range(top, bottom):
             start = (plane * pixels.rows + row) * pixels.columns + left
-            out[at : at + width] = pixels.floats[start : start + width]
+            out[at : at + width] = _reals(pixels, start, width)
             at += width
     return out
 
@@ -206,28 +253,31 @@ def _narrow(codec: str) -> bool:
     return codec in ["RICE_1", "PLIO_1", "HCOMPRESS_1"]
 
 
-def _narrowed(pixels: Pixels, codec: str) -> Raises[tuple[Array[i64, 1], str], ValueError]:
+def _narrowed(pixels: Pixels, codec: str) -> Raises[tuple[Pixels, str], ValueError]:
     """The 64-bit whole numbers of `pixels` as `RICE_1`, `PLIO_1` and `HCOMPRESS_1` take them,
     in 32 bits, and the `BZERO` they then need, as AstroPy narrows them. Raises AstroPy's
     `ValueError` when a number does not fit."""
     unsigned = pixels.zero != ""
-    count = len(pixels.wholes)
-    out = Array.fill((count,), i64(0))
+    count = len(pixels.data) // 8
+    out: Array[i32, 1] = Array.zeros(count, dtype=i32)
     half = 4611686018427387904
-    for index in range(count):
-        value = pixels.wholes[index]
-        if unsigned:
-            # The `u64` the image held, `value + 2**63`, is kept if below 2**32, then stored
-            # less 2**31; the sum is taken in halves so it never leaves `i64`.
-            if value >= -half - half + 4294967296:
-                value = 9223372036854775807
-            else:
-                value = value + half + (half - 2147483648)
-        if value < -2147483648 or value > 2147483647:
-            message = f"{codec} compression doesn't support 64 integers, but data cannot be "
-            raise ValueError(message + "converted to 32 bits without overflow")
-        out[index] = value
-    return (out, "2147483648" if unsigned else "")
+    for first in range(0, count, pixels.columns):
+        values = _stored(pixels, first, pixels.columns)
+        for index in range(len(values)):
+            value = values[index]
+            if unsigned:
+                # The `u64` the image held, `value + 2**63`, is kept if below 2**32, then stored
+                # less 2**31; the sum is taken in halves so it never leaves `i64`.
+                if value >= -half - half + 4294967296:
+                    value = 9223372036854775807
+                else:
+                    value = value + half + (half - 2147483648)
+            if value < -2147483648 or value > 2147483647:
+                message = f"{codec} compression doesn't support 64 integers, but data cannot be "
+                raise ValueError(message + "converted to 32 bits without overflow")
+            out[first + index] = i32(value)
+    shape = (pixels.planes, pixels.rows, pixels.columns)
+    return (held(out.tobytes(), "i32", shape, pixels.rank), "2147483648" if unsigned else "")
 
 
 def _checked(
@@ -373,12 +423,8 @@ def compressed(pixels: Pixels, settings: Settings) -> Raises[Coded, OSError | Va
     zero = pixels.zero.copy()
     bitpix = pixels.bitpix
     if bitpix == 64 and _narrow(codec):
-        wholes, zero = _narrowed(pixels, codec)
+        narrowed, zero = _narrowed(pixels, codec)
         bitpix = 32
-        narrowed = Pixels(
-            wholes, Array.zeros(0), "", pixels.planes, pixels.rows, pixels.columns, pixels.rank,
-            bitpix,
-        )
         tiles = _tiles(narrowed, settings, seed)
     else:
         tiles = _tiles(pixels, settings, seed)
