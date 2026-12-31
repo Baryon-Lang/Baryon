@@ -220,7 +220,12 @@ class Editor(Struct):
         guides = opened.guides.copy()
         paths = copied_paths(opened.paths)
         channels = copied_channels(opened.channels)
-        linked = Array.zeros(0, u8) if opened.linked is None else opened.linked.copy()
+        linked: Array[u8, 1] = Array.zeros(0, u8)
+        match opened.linked:
+            case None:
+                pass
+            case pictures:
+                linked = pictures.copy()
         editor = Editor.from_layers(opened.layers, opened.size, profile)
         editor._warper._painter._order._whole._stack.guides = guides
         editor._warper._painter._order._whole._stack.paths = paths
