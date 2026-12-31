@@ -424,7 +424,7 @@ class Stack(Struct):
         """Puts `layer`, a new one that shows in `box` alone or anywhere, above the chosen one, or
         into it at the top when that is a group, as a step, and chooses it. Its colours mix in the
         way that those of the chosen one do."""
-        below = self.layers[self.chosen].visible and not self.layers[self.chosen].is_group
+        below = self.layers[self.chosen].visible and self.layers[self.chosen].has_pixels()
         layer.depth = self.layers[self.chosen].depth
         layer.in_numbers = self.layers[self.chosen].in_numbers
         before = self.chosen
