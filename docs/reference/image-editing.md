@@ -428,6 +428,11 @@ filters with GIMP's names in an `.xcf` file, for GIMP 3 and for
 [`images.gimp_filters`](image-gimp-filters.md#saving-a-file), which runs them. With any other the
 layer is saved as what they made.
 
+After `move_layer` and `crop` too, the layer shows what the filters made before. That was as large
+as the picture, so where a move or a larger picture brings in what lay beyond the edge, the shadow
+or the blur of it is missing. Use the filters again there in the same way, once a pull is over.
+`same_step=True` makes it one step with the move or the cut.
+
 ### Painting below filters
 
 `lift_filters` takes the filters of the chosen layer off for a while, so that a stroke of any tool,
