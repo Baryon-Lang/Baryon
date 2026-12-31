@@ -93,7 +93,8 @@ not how much it covers. `alpha_fills` says that what is half clear in the layer 
 too in these modes, and that the [effects](#layer-effects) of a layer in any mode follow its mask
 alone. That is Photoshop's "Transparency Shapes Layer" when it is off. A group that passes through
 has no mode, so its `fill` is plain opacity. Two more are [`gamma`](#the-gamma-of-a-layer) and
-[`knockout`](#knockout).
+[`knockout`](#knockout). Two that change no pixel are [`locks` and
+`tag`](#locks-and-colour-tags).
 
 Eight more fields are set for you: `layers` and `is_group` by `Layer.group`, `adjustment` by
 [`Layer.adjust`](#adjustment-layers), `is_older` by `open_layers`, for a layer whose mode mixes as
@@ -461,9 +462,13 @@ outside the layer as GIMP's Drop Shadow, `gegl:dropshadow`, a filter that stays 
 
 A shadow looks the same to about one step of 255. A stroke does too, but at its corners, which are
 rounded a little otherwise, and where the layer is half clear, where it is weaker. A glow falls off
-in a slightly other way: by 2 to 13 steps in the mean where it shows. A shadow in Multiply or a
-glow in Screen is written as Normal, which is the same for black and for white; with a part of its
-colour more than an eighth from that it is refused.
+in another way: by 2 to 13 steps in the mean where it shows, and by up to 65 in some pixels, around
+a layer with sharp edges. **Around a layer with wide soft edges, such as a feathered one, it is
+another glow**: 50 steps off in the mean and up to 200, most of all with `is_even`. So is one around
+lines a few pixels thin, up to 110. Turn such a glow into pixels first, as the end of this section
+says, when it has to look the same. A shadow in Multiply or a glow in Screen is written as Normal,
+which is the same for black and for white; with a part of its colour more than an eighth from that
+it is refused.
 
 Where GIMP could not draw it, `save_layers` raises a `ValueError` that names the effect or the
 layer: for an overlay, a satin, a bevel and what lies inside the layer, a stroke in the middle of
@@ -472,6 +477,50 @@ one that grows by more than 100 pixels, and for any effect of a group, of a laye
 is on, with another mode than `NORMAL` or with `fill` below 1. A `.psd` file holds all of
 these. Or turn the effect into pixels first: put the layer in a group of its own, and call
 `merge_group()` of an [`Editor`](image-editing.md#groups).
+
+## Locks and colour tags
+
+People mark the layers of a large picture with colours, and lock those that are finished.
+`layer.tag` is that colour, a `ColorTag`: `NONE`, `RED`, `ORANGE`, `YELLOW`, `GREEN`, `BLUE`,
+`VIOLET`, `GRAY` or `BROWN`. `layer.locks` is a `Locks` of four, each `False` at first:
+
+| Field of `Locks` | What should stay as it is | In GIMP | In Photoshop |
+| --- | --- | --- | --- |
+| `pixels` | The colours: no painting | Lock pixels | Lock image pixels |
+| `place` | Where the layer lies: no moving | Lock position and size | Lock position |
+| `alpha` | How solid each pixel is: a brush colours only what is there | Lock alpha | Lock transparent pixels |
+| `visibility` | Whether it shows | Lock visibility | None |
+
+Neither changes a pixel, and **nothing here obeys a lock**: a program that shows the layers to a
+person asks `layer.locks` before it lets them paint or pull.
+
+```python
+from images import Image
+from images.layers import ColorTag, Layer, Locks, open_layers, save_layers
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    layers = [Layer(Image.new("RGB", (60, 40), "navy"), name="Sky")]
+    layers.append(Layer(Image.new("RGBA", (20, 20), "gold"), name="Moon"))
+    layers[0].locks = Locks(pixels=True, place=True)
+    layers[1].tag = ColorTag.YELLOW
+    save_layers("night.psd", layers, (60, 40))
+    for layer in open_layers("night.psd").layers:
+        print(layer.name, layer.locks.pixels, layer.locks.place, layer.tag)
+```
+
+```text
+Sky True True ColorTag.NONE
+Moon False False ColorTag.YELLOW
+```
+
+The files of GIMP and Photoshop keep both. Photoshop has no brown, so that becomes orange in a
+`.psd` file, and no lock of the visibility, so that is lost there. A layer that others are clipped
+to is read as a group of them all, and both the layer and the group have its locks and its tag. The
+Background of a Photoshop file, the lowest layer without an alpha, is always locked in its place and
+its alpha there; that is not read as locks, so a lowest layer that is as solid as the whole picture
+and has just these two loses them. An [`Editor`](image-editing.md#layers) keeps both through every
+step, but layers that are merged lose them.
 
 ## Putting layers together
 
@@ -511,15 +560,14 @@ hidden, faded, masked, filtered, in another mode or locked against a change of i
 the two first. Names from before GIMP 2, which had one byte a letter, are read as Latin-1.
 Layers with filters, which GIMP 3 marks with fx, are read by [`open_filtered`](image-gimp-filters.md) of `images.gimp_filters`.
 
-### Locks, colour tags and data of plug-ins
+### Data of plug-ins
 
-A layer of GIMP can be locked, against painting, moving, hiding or a change of its alpha, have a
-colour in the list of layers, belong to a chain of them as in GIMP 2, and carry data that a plug-in
-attached to it. None of that changes a pixel, and nothing here obeys a lock. `layer.kept` holds it
-as the bytes that the file had, `save_layers` and `Editor.save` write it into the next XCF file, and
-GIMP finds it there. `other.kept = layer.kept.copy()` gives it to another layer. A chain is not
-written with [filters](image-gimp-filters.md), since files that new have none. Layers that are
-merged lose it, and so does a Photoshop file.
+A layer of GIMP can carry data that a plug-in attached to it, and belong to a chain of layers as in
+GIMP 2. Neither changes a pixel. `layer.kept` holds both as the bytes that the file had,
+`save_layers` and `Editor.save` write them into the next XCF file, and GIMP finds them there.
+`other.kept = layer.kept.copy()` gives them to another layer. A chain is not written with
+[filters](image-gimp-filters.md), since files that new have none. Layers that are merged lose both,
+and so does a Photoshop file.
 
 What is attached to the picture itself an [`Editor`](image-editing.md#files) keeps too, while
 `open_layers` names it in `left_out`. A piece whose name says that it holds a camera's notes or a
@@ -759,6 +807,7 @@ them. In a file of 32-bit floats Photoshop mixes light, and so does this.
 | The same on a group that passes through, or with "Blend Clipped Layers as Group" off | A group with `pass_through`, which lets the clipped layers mix with what lies below too. Its mask, or that of a group named `clipped` in it, says where they show |
 | The [adjustment layers](#adjustment-layers) of the thirteen kinds above | `adjustment` |
 | Knockout, shallow or deep, but of a clipped layer | [`knockout`](#knockout) |
+| Locks of a layer or a group, and its colour | [`locks` and `tag`](#locks-and-colour-tags) |
 | An artboard | A group with a `mask` where a layer goes on beyond its edges, and its background as the lowest layer in it, called `Artboard Background` |
 | Shadows and glows outside and inside, satins, bevels, strokes, colour, gradient and pattern overlays | [`effects`](#layer-effects) |
 | A text with one font, size and colour, at a point or in a box | [`text`](#the-texts-of-a-photoshop-file), beside its pixels |
@@ -771,7 +820,7 @@ gradients of noise in an effect, the noise of a shadow or a glow, the texture of
 contour across the edge, and a bevel of a stroke; the channels that a layer leaves alone; a range of
 colours to blend in, the other adjustment layers, which are Vibrance, Color Balance, Photo Filter,
 Gradient Map, a Color Lookup whose table is not of RGB, Brightness/Contrast without "Use Legacy",
-curves drawn by hand and any in a file of 32 bits, locks and colour tags. The fill opacity is named
+curves drawn by hand and any in a file of 32 bits. The fill opacity is named
 for a group that passes through, the effects of a group that goes on beside the picture, or of a
 fill whose shadow falls in from further away than the picture is large, and the line of a shape that
 others are clipped to, which Photoshop draws over them. Whatever changes how the picture looks says
@@ -860,7 +909,8 @@ and into a `.psd` file as pixels.
 On 4 cores, three layers of 24 million 8-bit pixels, one of them in a group, are put together in
 0.4 seconds, saved in 1.9 and opened in 1.4. The layers are copied for it. When one of them is
 grey or has an older mode it takes 0.7 seconds, and 16 bytes a pixel and as much again for each
-group inside another.
+group inside another. An `.xcf` file of GIMP 2.8 with 11 layers of a million pixels opens in an
+`Editor` in 0.3 seconds, and takes 0.5 on one core.
 
 Colour layers without a group or an older mode are not copied. Two of that size with 8 bits for a
 colour take 0.1 seconds, 0.2 when the upper one is half clear, and 0.2 in the mode `SCREEN`. Half

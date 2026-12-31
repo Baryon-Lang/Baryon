@@ -26,6 +26,7 @@ from images_knockout import Knockout
 from images_layered import deepest, shares_of
 from images_tables import byte_tables
 from images_layer_filters import Filtered, LayerFilter, moved_filtered
+from images_locks import ColorTag, Locks
 from images_texts import Text, around, copied_text, moved_text, text_name
 
 
@@ -66,6 +67,8 @@ class Look(Struct, Copy):
     knockout: Knockout = Knockout.NONE  # what it mixes with, instead of all that lies below
     gamma: f64 = 0.0  # at which it mixes when `in_numbers`, as texts do, or 0 for the numbers
     mask_is_off: bool = False  # whether all of it shows, as if it had no mask
+    tag: ColorTag = ColorTag.NONE  # its colour in the list of layers, which changes no pixel
+    locks: Locks = Locks()  # what of it a window should not let a person change
 
 
 class Patch(Struct):
@@ -301,7 +304,7 @@ def look_of(layer: Layer) -> Look:
     return Look(
         layer.opacity, layer.mode, layer.visible, layer.is_older, layer.pass_through,
         layer.in_numbers, layer.fill, layer.alpha_fills, layer.knockout,
-        layer.gamma, layer.mask_is_off,
+        layer.gamma, layer.mask_is_off, layer.tag, layer.locks,
     )
 
 
@@ -317,6 +320,8 @@ def show_as(layer: InOut[Layer], look: Look) -> None:
     layer.knockout = look.knockout
     layer.gamma = look.gamma
     layer.mask_is_off = look.mask_is_off
+    layer.tag = look.tag
+    layer.locks = look.locks
     layer.pass_through = look.pass_through and layer.is_group
 
 

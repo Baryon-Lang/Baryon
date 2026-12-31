@@ -6,6 +6,7 @@ use crate::constant_lists;
 use crate::constants::Constants;
 use crate::debug::{FRAME, inlining};
 use crate::eight_lanes::Lanes;
+use crate::flags::FlagLoops;
 use crate::independent::Independent;
 use crate::large_fixed::LargeLoad;
 use crate::late_checks::LateChecks;
@@ -93,6 +94,8 @@ pub(crate) struct Function<'f, 'a, 'db> {
     pub(crate) late: LateChecks<'db>,
     /// The loops whose iterations touch no element another one changes.
     independent: Independent,
+    /// The loops that store elements of arrays of `bool`.
+    pub(crate) flag_loops: FlagLoops,
     /// The last load of a large value.
     pub(crate) large_load: Option<LargeLoad>,
     /// What to note of the errors that pass through.
@@ -118,6 +121,7 @@ impl<'f, 'a, 'db> Function<'f, 'a, 'db> {
             code: String::new(),
             next_value: 0,
             next_block: 0,
+            flag_loops: FlagLoops::new(types, body, constants.wraps),
             constants,
             span: body.span,
             failures: String::new(),
@@ -290,8 +294,7 @@ impl<'f, 'a, 'db> Function<'f, 'a, 'db> {
                 }
                 if let Some(value) = self.rvalue(rvalue, ty)? {
                     if !self.store_large(&address, ty, &value)? {
-                        let group = self.group(place);
-                        self.line(&format!("store {llvm} {value}, ptr {address}{group}"));
+                        self.store_marked(place, &llvm, &value, &address);
                     }
                     self.zero_padding(&address, ty)?;
                 }

@@ -7,6 +7,18 @@ each may carry new features as well as fixes.
 
 ## Unreleased
 ### Faster programs
+- **`WCS.world_to_pixel` of many positions** in the frame of the image, with the same bits: 3.2
+  million take 0.23 s on one core where they took 0.30. `block_reduce` with a function of your own
+  makes no new array for each block (roadmap 4.2.4.18).
+- **Tile-compressed FITS images**, with the same pixels: one of 39 million pixels coded `RICE_1`, as
+  sky surveys publish them, opens in 0.38 s on one core where it took 0.66 (roadmap 4.2.5.22).
+- **`Background2D` and `LocalBackground` of `photutils.background`**, with the same results: an
+  image of 2048 × 2048 in boxes of 50 takes 0.21 s on one core where it took 0.35 (roadmap 4.7.105).
+- **`ccdproc.cosmicray_lacosmic`**, with the same results: a frame of 2048 × 2048 takes 0.36 s on
+  one core where it took 1.1, and 0.28 on four where it took 0.7 (roadmap 4.2.15.14).
+- **Loops that make masks**, arrays of `bool`, in release builds: `p & q` of a million elements
+  takes 0.10 ms on one core where it took 0.36, `~p` 0.06 where it took 0.31, and comparing bytes
+  with a number a fourteenth of the time (roadmap 2.75).
 - **`rotate` and `transform` of `Image` with `BICUBIC`** for 8-bit pictures in colour, with the same
   samples: a tenth less time (roadmap 4.8.209).
 - **`noise_reduction` of `images.filters`** for large pictures, with the same samples: a photograph
@@ -56,6 +68,10 @@ each may carry new features as well as fixes.
   the time, and are the same (roadmap 4.8.243).
 
 ### Added
+- **Locks and colour tags of layers**: `layer.locks` and `layer.tag` of `images.layers` say which
+  layers a person locked and how they marked them. `.psd` and `.xcf` files both keep them, also from
+  one to the other; until now a Photoshop file lost them
+  ([reference](docs/reference/image-layers.md#locks-and-colour-tags), roadmap 4.8.245).
 - **Bevel and emboss of a layer**: `Effect.bevel` of `images.layers` slants the edge of a layer
   inwards, outwards or to both sides, with light on one side and shadow on the other, and follows
   the layer. `.psd` files keep it, and those that Photoshop saved look as it shows them. In the
@@ -189,10 +205,10 @@ each may carry new features as well as fixes.
   `look()`, show all of the layer and keep the mask, and the files of GIMP and Photoshop hold both
   (roadmap 4.8.10.40). Until now a mask that was turned off in such a file was lost. The example
   photo editor has it in its Layer menu.
-- **GIMP's locks, colour tags and data of plug-ins stay in `.xcf` files**: a layer keeps them as
-  [`layer.kept`](docs/reference/image-layers.md#locks-colour-tags-and-data-of-plug-ins), an `Editor`
-  also what is attached to the picture, and both are written back (roadmap 4.8.18.8). Until now they
-  were lost, and `is_simplified` was `True` for such a file.
+- **The data of GIMP's plug-ins stays in `.xcf` files**: a layer keeps it as
+  [`layer.kept`](docs/reference/image-layers.md#data-of-plug-ins), an `Editor` also what is attached
+  to the picture, and both are written back (roadmap 4.8.18.8). Until now they were lost, and
+  `is_simplified` was `True` for such a file.
 - **Size in print in the example photo editor**: its Edit menu asks how many pixels are an inch, or
   how wide the picture is on paper, and the saved file says so (roadmap 4.8.10.39).
 - **The size in print stays**: an `Editor` keeps how many pixels of a picture are an inch on paper,
@@ -1257,6 +1273,9 @@ each may carry new features as well as fixes.
   small selection what is selected (roadmap 4.8.89).
 - FITS headers with many cards: writing 2,000 cards and reading them back takes 0.12 s where 1.0.0
   took 0.69, and making a `WCS` from a header takes a fifth of the time.
+- **Files of GIMP 2.8 and drawings with clear parts**, with the same samples: an `.xcf` file with 11
+  layers of a million pixels opens in an `Editor` in 0.3 s where it took 0.6, and a change to a
+  clear layer of 2000 × 2000 is shown in two thirds of the time (roadmap 4.8.238).
 
 ### What may need a change in your program
 
