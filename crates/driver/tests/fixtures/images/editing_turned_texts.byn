@@ -1,0 +1,167 @@
+"""Texts with a matrix (roadmap 4.8.261): turned, slanted, mirrored and stretched, in a box and on a
+path, as a layer or a whole picture turns, and what is refused."""
+
+from math import nan
+
+from images import Image, Transpose
+from images.editing import Editor, Text, TextPart
+from images.paths import Path
+from images.transforms import Motion, Transform
+
+
+def black_on_white(text: Text, size: tuple[int, int]) -> Raises[Image, OSError | ValueError]:
+    """`text` alone, on white."""
+    editor = Editor.from_image(Image.new("RGB", size, "white"))
+    editor.add_text(text)
+    return editor.picture().convert("RGB")
+
+
+def away(one: Image, other: Image) -> Raises[str, ValueError]:
+    """Whether two pictures are the same, or alike, as sharp letters and soft ones are."""
+    first, second = one.convert("RGB").to_array(u8), other.convert("RGB").to_array(u8)
+    total, most = 0, 0
+    for row in range(first.shape[0]):
+        for column in range(first.shape[1]):
+            off = abs(int(first[row, column, 0]) - int(second[row, column, 0]))
+            total += off
+            most = max(most, off)
+    if most <= 1:
+        return "the same"
+    return "alike" if total < 4 * first.shape[0] * first.shape[1] else "different"
+
+
+def samples() -> Raises[list[Text], ValueError]:
+    """A plain text, one in a box, one of two looks, and one on a path."""
+    ring = Path.ellipse((0.0, 0.0, 90.0, 90.0))
+    return [
+        Text("AVA moon", 36.0, "black", at=(40, 60)),
+        Text("The moon\nover us", 30.0, "black", at=(40, 60), as_gimp=True, align="center"),
+        Text("The moon over the sea", 24.0, "black", at=(30, 40), box=(110, 60), align="right"),
+        Text("Moon sea", 30.0, "black", at=(40, 60), parts=[TextPart(5, 8, 48.0, "#404040")]),
+        Text("Moon ring", 24.0, "black", at=(50, 60), path=ring.copy()),
+    ]
+
+
+def quarters() -> Raises[None, OSError | ValueError]:
+    """A text of a picture that turns lies where its pixels would, and stays a text."""
+    for text in samples():
+        whole = black_on_white(text, (200, 180))
+        for method in [
+            Transpose.ROTATE_90, Transpose.ROTATE_180, Transpose.ROTATE_270,
+            Transpose.FLIP_LEFT_RIGHT, Transpose.FLIP_TOP_BOTTOM, Transpose.TRANSPOSE,
+            Transpose.TRANSVERSE,
+        ]:
+            editor = Editor.from_image(Image.new("RGB", (200, 180), "white"))
+            editor.add_text(text)
+            editor.transpose(method)
+            said = editor.text()
+            if said is None:
+                print("no text")
+                return
+            print(said.matrix, away(editor.picture(), whole.transpose(method)))
+
+
+def turns() -> Raises[None, OSError | ValueError]:
+    """The same of a turn by any angle, a slant and a stretch, of a layer. The pixels of
+    the letters that go the same way are softer, and lie at the same place."""
+    ways = [
+        Transform.shift(-90.0, -90.0).then(Transform.rotation(30.0)).then(
+            Transform.shift(90.0, 90.0)
+        ),
+        Transform.from_matrix(Array([[1.0, 0.3, -20.0], [0.0, 1.0, 0.0]])),
+        Transform.from_matrix(Array([[0.7, 0.0, 5.0], [0.0, 1.3, -10.0]])),
+    ]
+    for text in samples():
+        for way in ways:
+            editor = Editor.from_image(Image.new("RGB", (200, 180), "white"))
+            editor.add_text(text)
+            before = editor.layers[editor.chosen].image.copy()
+            editor.transform_layer(way)
+            said = editor.text()
+            if said is None:
+                print("no text")
+                return
+            pixels = Editor.from_image(Image.new("RGB", (200, 180), "white"))
+            pixels.add_layer("pixels", before)
+            pixels.transform_layer(way)
+            print(
+                [round(number, 3) for number in said.matrix], round(said.size, 2), said.at,
+                away(editor.picture(), pixels.picture()),
+            )
+
+
+def back() -> Raises[None, OSError | ValueError]:
+    """Turned forwards and back it is the text that it was, and a change of the words keeps the
+    turn. Undo takes each back."""
+    editor = Editor.from_image(Image.new("RGB", (300, 200), "white"))
+    editor.add_text(Text("Moon", 40.0, "black", at=(100, 80)))
+    before = editor.picture()
+    editor.rotate(20.0, crop=False)
+    editor.rotate(-20.0, crop=False)
+    said = editor.text()
+    if said is not None:
+        print(said.matrix == (1.0, 0.0, 0.0, 1.0), said.size)
+    editor.undo()
+    said = editor.text()
+    if said is not None:
+        said.text = "Mars"
+        editor.change_text(said)
+        print(editor.layers[editor.chosen].image.getbbox())
+    editor.undo()
+    editor.undo()
+    print("undone:", away(editor.picture(), before))
+    # A size with another shape stretches the letters.
+    editor.resize((300, 400))
+    said = editor.text()
+    if said is not None:
+        print(round(said.size, 3), [round(number, 3) for number in said.matrix], said.at)
+    # What only a perspective does is pixels.
+    corners = [[0.0, 0.0], [299.0, 0.0], [250.0, 399.0], [50.0, 399.0]]
+    whole = [[0.0, 0.0], [299.0, 0.0], [299.0, 399.0], [0.0, 399.0]]
+    editor.transform_layer(Transform.from_points(Array(whole), Array(corners), Motion.PERSPECTIVE))
+    print("bent:", editor.text() is None)
+
+
+def in_files() -> Raises[None, OSError | ValueError]:
+    """GIMP's files have no matrix, so such a text is pixels there."""
+    editor = Editor.from_image(Image.new("RGB", (200, 180), "white"))
+    editor.add_text(Text("Moon", 40.0, "black", at=(100, 80), matrix=(0.8, -0.6, 0.6, 0.8)))
+    before = editor.picture()
+    editor.save("turned.xcf")
+    again = Editor.open("turned.xcf")
+    print(away(again.picture(), before), [layer.text is None for layer in again.layers])
+
+
+def places() -> Raises[None, OSError | ValueError]:
+    """Cursors turn with the letters, `lines` does not, and the outline lies on the letters."""
+    text = Text("Moon", 40.0, "black", at=(100, 80), matrix=(0.0, -1.0, 1.0, 0.0))
+    for left, top, right, bottom in text.cursors():
+        print((round(left), round(top)), (round(right), round(bottom)), end=" ")
+    print(round(text.lines()[0].top))
+    left, top, right, bottom = text.outline().bounds()
+    print(round(left), round(top), round(right), round(bottom))
+    cover = text.outline().to_selection((200, 200)).to_image().convert("RGB").to_array(u8)
+    for row in range(200):
+        for column in range(200):
+            for channel in range(3):
+                cover[row, column, channel] = 255 - cover[row, column, channel]
+    print(away(Image.fromarray(cover), black_on_white(text, (200, 200))))
+
+
+def refused() -> Raises[None, OSError]:
+    """A matrix that is none, and one that makes a line of the letters."""
+    for matrix in [(nan, 0.0, 0.0, 1.0), (1.0, 1.0, 1.0, 1.0)]:
+        try:
+            black_on_white(Text("Moon", matrix=matrix), (50, 50))
+            print("drawn")
+        except ValueError as error:
+            print(error.message)
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    quarters()
+    turns()
+    back()
+    in_files()
+    places()
+    refused()

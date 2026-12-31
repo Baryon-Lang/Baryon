@@ -17,7 +17,9 @@ from images_editing_starts import (
 from images_editing_steps import (
     Change, Step, changed_layer, clear_layer, exchange, look_of, with_image,
 )
-from images_editing_texts import Scaling, carry_smart, rewrite_as, scaling_between
+from images_editing_texts import (
+    Scaling, carry_smart, rewrite_as, scaling_between, scaling_of, scaling_through,
+)
 from images_editing_turns import turned_size, turned_way, turned_whole
 from images_editing_replaced import with_placed
 from images_guides import Guides, cut, scaled, turned
@@ -104,8 +106,7 @@ class Whole(Struct):
     ) -> Raises[None, ValueError]:
         """Scales the picture to `size`, a width and a height, as `Image.resize` does, as one step.
         What lies outside of it on a layer is scaled along, and `transpose` turns that too. A text
-        is written anew in its new size when the picture keeps its shape, and otherwise it is
-        pixels.
+        is written anew in its new size, and stretched when the picture does not keep its shape.
 
         What the filters of a layer made becomes its own pixels. With `keep_filters` they stay: the
         layer shows what they made, scaled, and `unfiltered()` is what they work on, scaled too. Use
@@ -138,6 +139,7 @@ class Whole(Struct):
             lambda x, y: turned_start((x, y), method, before), "Turn",
             turned(self.guides, before, method),
             Reshape(before, after, deed=Deed.TURN, method=method), True, keep_filters,
+            scaling_through(lambda x, y: turned_start((x, y), method, before)),
         )
 
     def rotate(
@@ -147,8 +149,8 @@ class Whole(Struct):
         step: 1.5 levels a horizon that falls to the right by so much. With `crop` it keeps the
         largest upright part of the picture's shape that is full to the corners, and the layers have
         nothing outside of that then, as after `crop`. Without it all of the picture stays, with
-        clear corners, and what lies outside turns along. Guides are gone after it, and texts are
-        pixels. `keep_filters` is as for `resize`.
+        clear corners, and what lies outside turns along. Guides are gone after it.
+        `keep_filters` is as for `resize`.
 
         # Errors
 
@@ -167,6 +169,7 @@ class Whole(Struct):
             lambda image: turned_whole(image, way, size),
             lambda x, y: transformed_start((x, y), way), "Turn", Guides([], []),
             Reshape(self.size, size, way=way.copy(), deed=Deed.ROTATE), not crop, keep_filters,
+            scaling_of(way),
         )
 
     def convert(self: InOut[Self], mode: str) -> Raises[None, ValueError]:

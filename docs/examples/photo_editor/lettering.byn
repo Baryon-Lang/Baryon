@@ -20,6 +20,8 @@ class Lettering(Struct):
     box: tuple[f64, f64, f64, f64] | None  # its sides, for a text in one: left, top, right, bottom
     cursors: list[tuple[f64, f64, f64, f64]]  # where a cursor before each letter stands
     is_curved: bool  # whether it stands on a path
+    at: tuple[f64, f64]  # the place that its `matrix` turns around
+    matrix: tuple[f64, f64, f64, f64]  # as that of the `Text`; `lines` and `box` are before it
 
     def of(text: Text) -> Raises[Lettering, OSError | ValueError]:
         """The lines of `text` where `Editor.add_text` puts them.
@@ -28,12 +30,33 @@ class Lettering(Struct):
 
         As for `Editor.add_text`."""
         lines = text.lines()
-        if text.box[0] <= 0:
-            return Lettering(lines, None, text.cursors(), text.path is not None)
         left, top = float(text.at[0]), float(text.at[1])
+        if text.box[0] <= 0:
+            return Lettering(
+                lines, None, text.cursors(), text.path is not None, (left, top), text.matrix
+            )
         low = top + float(text.box[1]) if text.box[1] > 0 else lines[-1].bottom
         box = (left, top, left + float(text.box[0]), low)
-        return Lettering(lines, box, text.cursors(), False)
+        return Lettering(lines, box, text.cursors(), False, (left, top), text.matrix)
+
+    def level(self, at: tuple[f64, f64]) -> tuple[f64, f64]:
+        """Where `at`, a column and a row of the picture, lies before the text's matrix."""
+        return level_in(self.matrix, self.at, at)
+
+    def sides(self) -> list[tuple[f64, f64, f64, f64]]:
+        """The four sides of the box in the picture, or none without one."""
+        box = self.box
+        if box is None:
+            return []
+        a, b, c, d = self.matrix
+        corners: list[tuple[f64, f64]] = []
+        for x, y in [(box[0], box[1]), (box[2], box[1]), (box[2], box[3]), (box[0], box[3])]:
+            x, y = x - self.at[0], y - self.at[1]
+            corners.append((self.at[0] + a * x + b * y, self.at[1] + c * x + d * y))
+        return [
+            (corners[k][0], corners[k][1], corners[(k + 1) % 4][0], corners[(k + 1) % 4][1])
+            for k in range(4)
+        ]
 
     def _line_of(self, place: int) -> int:
         """Which line has the letter `place`, counted from 0 in the whole text."""
@@ -51,6 +74,8 @@ class Lettering(Struct):
         """Whether `at`, a column and a row of the picture, is in the box, or without one in a line
         or a little beside it, where a click before the first letter or after the last one lands."""
         box = self.box
+        if not self.is_curved:
+            at = self.level(at)
         if box is not None:
             return box[0] <= at[0] <= box[2] and box[1] <= at[1] <= box[3]
         if self.is_curved:
@@ -71,6 +96,7 @@ class Lettering(Struct):
                 if _away(self.cursors[k], at) < _away(self.cursors[best], at):
                     best = k
             return best
+        at = self.level(at)
         row = 0
         while row + 1 < len(self.lines) and self.lines[row + 1].top <= at[1]:
             row += 1
@@ -96,6 +122,16 @@ class Lettering(Struct):
             if away < abs(self.lines[row].places[best] - column):
                 best = along
         return self.lines[row].start + best
+
+
+def level_in(
+    matrix: tuple[f64, f64, f64, f64], around: tuple[f64, f64], at: tuple[f64, f64]
+) -> tuple[f64, f64]:
+    """The place that `matrix` around another place sends to `at`."""
+    a, b, c, d = matrix
+    area = a * d - b * c
+    x, y = at[0] - around[0], at[1] - around[1]
+    return (around[0] + (d * x - b * y) / area, around[1] + (a * y - c * x) / area)
 
 
 def _away(line: tuple[f64, f64, f64, f64], at: tuple[f64, f64]) -> f64:

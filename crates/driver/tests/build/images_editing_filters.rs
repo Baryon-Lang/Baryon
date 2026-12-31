@@ -198,7 +198,7 @@ fn a_masked_layer_keeps_its_filters_when_it_is_turned() -> io::Result<()> {
 turned 0 True
 undone 1
 scaled 1
-a turned text is one False
+a turned text is one True
 and before True
 ";
     assert_eq!(found, expected);

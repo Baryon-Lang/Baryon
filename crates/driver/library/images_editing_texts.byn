@@ -3,9 +3,10 @@
 import this file.
 
 Letters that are scaled as pixels turn soft, and nobody can change what they say. So where a text
-gets another size, alike in both ways, its font does, and the letters are as sharp as any others.
-What a font cannot do, a turn, a slant or a mirror, makes the text pixels. A shape goes
-the same way.
+gets another size, its font does, and the letters are as sharp as any others. A turn, a slant, a
+mirror or more in one way than the other goes into the text's `matrix`, which keeps the area, so
+that `size` stays that of the letters. Only a perspective makes the text pixels. A shape goes the
+same way, but every turn makes it pixels.
 """
 
 from math import sqrt
@@ -24,17 +25,21 @@ from images_editing_depth import clear_image
 # text puts them. A file can hold letters that its program laid out in another way.
 _NEAR: Final = 2.0
 _NEAR_EM: Final = 0.1
+# The least factor of a size that still leaves letters.
+_LEAST: Final = 1e-6
 
 
 class Scaling(Struct, Copy):
     """How a picture or a layer is scaled, and where it goes: each place of it, counted from the
-    corner of a pixel, times the factor of its direction, and so far to the right and down."""
+    corner of a pixel, times the factor of its direction, and so far to the right and down. With a
+    `turn` it is times `size` and through that instead."""
 
     size: f64  # what the font is multiplied with, or 0 when a text cannot be written anew
     across: f64  # the factor from left to right
     down: f64  # from top to bottom
     right: f64 = 0.0
     lower: f64 = 0.0
+    turn: tuple[f64, f64, f64, f64] = (1.0, 0.0, 0.0, 1.0)  # as `Text.matrix`, of the area 1
 
 
 class Written(Struct):
@@ -52,7 +57,21 @@ def scaling_between(size: tuple[int, int], new: tuple[int, int]) -> Scaling:
     scale = sqrt(across * down)
     is_even = abs(f64(size[0]) * scale - f64(new[0])) < 1.0
     is_even = is_even and abs(f64(size[1]) * scale - f64(new[1])) < 1.0
-    return Scaling(scale if is_even else 0.0, across, down)
+    if is_even:
+        return Scaling(scale, across, down)
+    return Scaling(scale, across, down, turn=(across / scale, 0.0, 0.0, down / scale))
+
+
+def scaling_through(
+    way: Callable[[f64, f64], tuple[f64, f64]]
+) -> Scaling:
+    """What turning a picture by quarters or mirroring it does to its texts. `way` says where a
+    place goes."""
+    corner, right, low = way(0.0, 0.0), way(1.0, 0.0), way(0.0, 1.0)
+    turn = (
+        right[0] - corner[0], low[0] - corner[0], right[1] - corner[1], low[1] - corner[1],
+    )
+    return Scaling(1.0, 1.0, 1.0, corner[0], corner[1], turn)
 
 
 def scaling_of(transform: Transform) -> Scaling:
@@ -65,7 +84,16 @@ def scaling_of(transform: Transform) -> Scaling:
     is_even = is_even and abs(matrix[0, 1]) < least and abs(matrix[1, 0]) < least
     is_even = is_even and abs(matrix[2, 0]) < 1e-3 * least and abs(matrix[2, 1]) < 1e-3 * least
     right, lower = transformed_start((0.0, 0.0), transform)
-    return Scaling(scale if is_even else 0.0, scale, scale, right, lower)
+    if is_even:
+        return Scaling(scale, scale, scale, right, lower)
+    a, b = matrix[0, 0] / matrix[2, 2], matrix[0, 1] / matrix[2, 2]
+    c, d = matrix[1, 0] / matrix[2, 2], matrix[1, 1] / matrix[2, 2]
+    scale = sqrt(abs(a * d - b * c))
+    far = max(abs(matrix[2, 0]), abs(matrix[2, 1])) >= 1e-3 * least
+    if far or not _LEAST < scale < 1.0 / _LEAST:  # a perspective, or no letter to see
+        return Scaling(0.0, 1.0, 1.0)
+    turn = (a / scale, b / scale, c / scale, d / scale)
+    return Scaling(scale, scale, scale, right, lower, turn)
 
 
 def written_anew(
@@ -77,9 +105,11 @@ def written_anew(
     another way than here."""
     if not source.is_any() or scaling.size == 0.0:
         return None
+    if source.text is None and scaling.turn != (1.0, 0.0, 0.0, 1.0):
+        return None
     way = (scaling.right, scaling.lower)
     try:
-        made = source.scaled(scaling.size, scaling.across, scaling.down, way)
+        made = source.scaled(scaling.size, scaling.across, scaling.down, way, scaling.turn)
         if not _is_as_written(source, letters):
             return None
         given, after = copied_text(source.text), copied_text(made.text)
@@ -164,10 +194,13 @@ def _fits(
     """Gives `made` the box of `given` after `scaling`, a pixel wider or narrower if it takes that,
     and whether its lines break where they did."""
     before = [line.text.copy() for line in given.lines()]
-    width = round(f64(given.box[0]) * scaling.across)
+    across, down = scaling.across, scaling.down
+    if made.matrix != (1.0, 0.0, 0.0, 1.0):
+        across, down = scaling.size, scaling.size
+    width = round(f64(given.box[0]) * across)
     height = 0
     if given.box[1] > 0:
-        height = max(round(f64(given.box[1]) * scaling.down), 1)
+        height = max(round(f64(given.box[1]) * down), 1)
     for more in [0, 1, -1]:
         made.box = (max(width + more, 1), height)
         if [line.text.copy() for line in made.lines()] == before:

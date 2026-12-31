@@ -3,13 +3,23 @@ lie, and how those of several looks are laid on a picture. A program cannot impo
 `images_texts` puts the lines below each other.
 """
 
-from math import inf
+from math import floor, inf
 
 from images import Image
 from images_texts_parts import Looks, is_accent
 
 # How many letters of a word are measured together.
 _LONG_WORD: Final = 64
+
+
+class TextLine(Struct):
+    """A line of a `Text` as it stands in the picture, which `Text.lines` gives."""
+
+    text: str  # its letters
+    start: int  # which letter of the text is its first, counted from 0
+    places: list[f64]  # the column before each letter, and the one after the last
+    top: f64  # the row where it begins
+    bottom: f64  # the row where it ends, with room for what hangs below
 
 
 def words_in(letters: list[str]) -> list[tuple[int, int]]:
@@ -126,6 +136,45 @@ def colored(color: str, cover: Image) -> Raises[Image, ValueError]:
             alpha = int(made[down, along, 3]) * int(shares[down, along, 0])
             made[down, along, 3] = u8((alpha + 127) // 255)
     return Image.fromarray(made)
+
+
+def broken(
+    places: list[f64], letters: list[str], width: f64, letter_spacing: f64, as_gimp: bool
+) -> list[tuple[int, int]]:
+    """The first letter of each line, and the one after its last, when the `letters` of a paragraph,
+    whose places in one long line are `places`, fill a box so many pixels wide, `as_gimp` does it
+    or not."""
+    ends = [0.0]
+    for k in range(len(letters)):
+        step = places[k + 1] - places[k]
+        # GIMP's pen moves by whole pixels, as the lines of its text layers show, so a word can fit
+        # there that is part of a pixel too long.
+        more = 0.0 if is_accent(letters[k]) else letter_spacing
+        ends.append(ends[k] + (float(floor(step + 0.5)) if as_gimp else step) + more)
+    parts: list[tuple[int, int]] = []
+    start = 0
+    while start < len(letters):
+        end = start
+        while end < len(letters):
+            stop = end
+            while stop < len(letters) and letters[stop] == " ":
+                stop += 1
+            while stop < len(letters) and letters[stop] != " ":
+                stop += 1
+            if ends[stop] - ends[start] - letter_spacing > width:
+                break
+            end = stop
+        if end == start:  # a word that no line holds: as many letters as fit, but one at least
+            end += 1
+            while end < len(letters) and letters[end] != " ":
+                if ends[end + 1] - ends[start] - letter_spacing > width:
+                    break
+                end += 1
+        parts.append((start, end))
+        start = end
+        while start < len(letters) and letters[start] == " ":
+            start += 1
+    return [(0, 0)] if len(parts) == 0 else parts
 
 
 def whole(place: f64) -> int:

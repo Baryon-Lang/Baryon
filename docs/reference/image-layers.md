@@ -975,11 +975,12 @@ letters is `letter_spacing`. With a font of the same measures the letters lie wi
 Photoshop's. `text.font` is the name that the file has, such as `ArialMT`, which is not always that
 of the font's file: set another when `change_text` raises an `OSError`. Letters under "All Caps"
 become capitals, and those with a font, a size or a colour of their own are
-[`parts`](image-editing.md#letters-that-look-different) of the text.
+[`parts`](image-editing.md#letters-that-look-different) of the text. One that is turned, slanted or
+stretched has that as its [`matrix`](image-editing.md#a-text-that-is-turned).
 
-Of 306 texts in files that came with free programs 289 are read. The others stay pixels, `text` is
-`None`, and `left_out` names the layer: those that are turned, stretched, bent, underlined,
-indented, downwards or along a path, and those where some letters stand higher than the others, or
+All of 306 texts in files that came with free programs are read. Others stay pixels, `text` is
+`None`, and `left_out` names the layer: those that are bent, underlined, indented, downwards, in
+a made up bold or along a path, and those where some letters stand higher than the others, or
 letters or lines lie further apart. So do the texts of a file of 32 bits. Where lines end can differ
 from Photoshop's once a text in a box is changed, since words are not hyphenated here.
 

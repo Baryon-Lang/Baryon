@@ -373,7 +373,7 @@ fn the_page_on_editing_prints_what_it_says() -> io::Result<()> {
     page_holds(
         "image-editing",
         include_str!("../../../../docs/reference/image-editing.md"),
-        40,
+        41,
     )
 }
 
@@ -416,7 +416,7 @@ the font is not there
 kept 'Tycho' at (20, 30) size 32.0, Tycho True
 copy 'Tycho' at (20, 30) size 32.0, Twice
 crop 'Tycho' at (10, 20) size 32.0, Tycho
-mirror no text, Tycho
+mirror 'Tycho' at (180, 30) size 32.0, Tycho
 undo 2 True
 ";
 

@@ -1084,6 +1084,7 @@ Vega
 | `parts` | [Letters that look different](#letters-that-look-different) from the others, as `TextPart`s; none if left out |
 | `path`, `path_start` | [A path](#a-text-on-a-path) that the text stands on, and how many pixels farther along it; none if left out |
 | `box` | The width and height of [a box](#a-text-in-a-box) that the text fills, `(0, 0)` for none |
+| `matrix` | How the text is [turned, slanted or stretched](#a-text-that-is-turned) around `at`, `(1, 0, 0, 1)` if left out |
 
 A layer with the default name of its text changes that name along with the words. Calls of
 `change_text` that follow each other are one step, as while a person types, until `settle` or
@@ -1091,9 +1092,10 @@ another step. It gives the part that changed. In a picture of 24 million pixels 
 takes about 0.06 seconds and each after it less than 0.01, on 4 cores.
 
 The layer stays a text through `move_layer`, `crop`, `copy_layer`, a mask, and changes of how it
-shows, under filters that stay, and [when it is scaled](#a-text-that-is-scaled). Anything else that
-changes its pixels, such as a stroke, `replace` or a turn, makes it a layer like any other, for
-which `text()` is `None`; `undo` makes it a text again. An [`.xcf`
+shows, under filters that stay, and when it is [scaled](#a-text-that-is-scaled) or
+[turned](#a-text-that-is-turned). Anything else that changes its pixels, such as a stroke or
+`replace`, makes it a layer like any other, for which `text()` is `None`; `undo` makes it a text
+again. An [`.xcf`
 file](image-layers.md#the-letters-of-a-text) keeps the words, for GIMP too. In one of another format
 the letters are pixels. Most texts of a [Photoshop
 file](image-layers.md#the-texts-of-a-photoshop-file) are texts here too.
@@ -1148,7 +1150,6 @@ size of the font as it was.
 ```python
 from images import Image
 from images.editing import Editor, Text
-from images.transforms import Transform
 
 
 def main() -> Raises[None, OSError | ValueError]:
@@ -1158,18 +1159,15 @@ def main() -> Raises[None, OSError | ValueError]:
     text = editor.text()
     if text is not None:
         print(text.size, text.at)
-    editor.transform_layer(Transform.rotation(5.0))
-    print(editor.text() is None)
 ```
 
 ```text
 96.0 (80, 120)
-True
 ```
 
 A text becomes pixels, scaled as any others, when
 
-- the picture or the layer does not keep its shape, or is turned, slanted or mirrored,
+- `transform_layer` is given a perspective, which makes letters at one end larger,
 - its layer has filters and `keep_filters` is not true, or a part of the layer is selected for
   `transform_layer`,
 - the lines in its [box](#a-text-in-a-box) would break elsewhere, the font is not there, or the
@@ -1178,6 +1176,45 @@ A text becomes pixels, scaled as any others, when
 
 `at` and the sides of a box are whole pixels, so after a scaling the letters can lie half a pixel
 from where they would as a picture.
+
+### A text that is turned
+
+`transpose`, `rotate` and `transform_layer` turn, mirror, slant or stretch a text and leave it a
+text: they change its `matrix`. `(a, b, c, d)` puts what lies `x` pixels to the right of `at` and
+`y` below it at `a * x + b * y` to the right and `c * x + d * y` below. `size` stays the height of
+the letters where they are only turned, and with a stretch it is the one of letters that cover as
+much. New words are turned too:
+
+```python
+from images import Image
+from images.editing import Editor, Text
+from images.transforms import Transform
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    editor = Editor.from_image(Image.new("RGB", (640, 480), "white"))
+    editor.add_text(Text("Moon over sea", size=48.0, color="#203040", at=(40, 260)))
+    editor.transform_layer(Transform.rotation(30.0, center=(320.0, 240.0)))
+    text = editor.text()
+    if text is not None:
+        print([round(number, 2) for number in text.matrix], text.size, text.at)
+        text.text = "Sun over sea"
+        editor.change_text(text)
+    print(editor.pixels().getbbox())
+```
+
+```text
+[0.87, 0.5, -0.5, 0.87] 48.0 (87, 398)
+(98, 263, 377, 434)
+```
+
+A new text can have a matrix from the start: `matrix=(0.0, 1.0, -1.0, 0.0)` writes it from below
+upwards. The sides of a box and the lines in it turn along, and so does a path. `lines()` counts as
+if the text lay level, and `cursors()` gives the places where they show. `outline()` is the text as
+one [path](image-paths.md), wherever it lies, to fill, to bend or for a `Shape`.
+
+A matrix with a number that is not finite, or one that makes a line of each letter, is a
+`ValueError`. GIMP's files have no matrix, so such a text is saved as pixels there.
 
 ### A text in a box
 
@@ -1421,9 +1458,10 @@ def main() -> Raises[None, ValueError]:
 ```
 
 Every turn reads pixels between pixels, which softens a photograph a little, so undo a turn that was
-not enough and turn once. Whole quarters are what `transpose` makes, exactly. Texts are pixels after
-any other angle, and guides are gone. A layer of 24 million pixels takes about a second and a
-half on four cores, and a clear one next to nothing. The step keeps all as they were.
+not enough and turn once. Whole quarters are what `transpose` makes, exactly. Texts are written
+anew, [turned](#a-text-that-is-turned), and guides are gone after any other angle. A layer of 24
+million pixels takes about a second and a half on four cores, and a clear one next to nothing. The
+step keeps all as they were.
 
 ### Guides
 

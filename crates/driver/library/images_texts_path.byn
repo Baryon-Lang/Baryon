@@ -1,17 +1,75 @@
-"""Internal file of the image library (roadmap 4.8.237): the letters of a `Text` that stands on a
-path. A program cannot import this file; `images_texts` says which letters stand how far along.
+"""Internal file of the image library (roadmap 4.8.237, 4.8.261): the letters of a `Text` that
+stands on a path, or that a matrix turns, slants or stretches. A program cannot import this file;
+`images_texts` says which letters stand how far along.
 
 Where a letter stands and how it is turned is as `images_fonts_along` says, whose source is SVG 2.
 What is below a line is measured at a right angle to the path, so a second line lies beside the
 first one all the way.
 """
 
-from math import hypot
+from math import ceil, hypot, isfinite
 
 from images import Image
 from images.paths import Path
-from images_texts_lines import signs_in, whole
+from images_texts_lines import colored, lay, signs_in, whole
 from images_texts_parts import Looks
+
+# How far the numbers of a matrix may be from those of a text that lies level.
+_LEVEL: Final = 1e-9
+
+
+def around(
+    box: tuple[int, int, int, int], other: tuple[int, int, int, int]
+) -> tuple[int, int, int, int]:
+    """The smallest part of a picture that holds two others. One without pixels does not count."""
+    if box[0] >= box[2]:
+        return other
+    if other[0] >= other[2]:
+        return box
+    return (
+        min(box[0], other[0]), min(box[1], other[1]), max(box[2], other[2]), max(box[3], other[3]),
+    )
+
+
+def is_level(matrix: tuple[f64, f64, f64, f64]) -> bool:
+    """Whether `matrix` leaves a text as it is."""
+    return matrix == (1.0, 0.0, 0.0, 1.0)
+
+
+def turned_matrix(
+    matrix: tuple[f64, f64, f64, f64], turn: tuple[f64, f64, f64, f64]
+) -> tuple[f64, f64, f64, f64]:
+    """The matrix of a text that goes through `turn` after its own. A text that is turned back lies
+    level again, though the numbers are a little off."""
+    a, b, c, d = matrix
+    e, f, g, h = turn
+    made = (e * a + f * c, e * b + f * d, g * a + h * c, g * b + h * d)
+    off = max(abs(made[0] - 1.0), abs(made[1]), abs(made[2]), abs(made[3] - 1.0))
+    return (1.0, 0.0, 0.0, 1.0) if off < _LEVEL else made
+
+
+def sent_through(
+    matrix: tuple[f64, f64, f64, f64], at: tuple[int, int]
+) -> Raises[tuple[f64, f64, f64, f64, f64, f64], ValueError]:
+    """What `Path.transform` takes to send a text at `at` through its `matrix`, which leaves that
+    place where it is.
+
+    # Errors
+
+    `ValueError` for a number that is not finite, or a matrix that makes a line of any letter."""
+    a, b, c, d = matrix
+    if not (isfinite(a) and isfinite(b) and isfinite(c) and isfinite(d)):
+        raise ValueError("the matrix of a text has a number that is not finite")
+    if a * d - b * c == 0.0:
+        raise ValueError("the matrix of a text makes it flat")
+    x, y = float(at[0]), float(at[1])
+    return (a, b, x - a * x - b * y, c, d, y - c * x - d * y)
+
+
+def straight_way() -> Raises[Path, ValueError]:
+    """The upper edge of the picture, along which a place is its column: for a text without a path.
+    It goes on straight past its ends."""
+    return Path.polygon([(0.0, 0.0), (1.0, 0.0)], closed=False)
 
 
 def way_of(path: Path, at: tuple[int, int]) -> Raises[Path, ValueError]:
@@ -34,12 +92,15 @@ def across(
 
 def add_letters(
     found: InOut[list[Path]], way: Path, looks: Looks, start: int, letters: list[str],
-    places: list[f64], top: f64,
+    places: list[f64], top: f64, is_spaced: bool,
+    is_on_rows: bool,
 ) -> Raises[None, OSError | ValueError]:
     """Adds the outlines of the `letters` of a line to `found`, which has one path for each of
     `looks`: letters of one look lie over each other as one shape does. The line begins with letter
     `start` of the text, `places` says how far along `way` each letter begins, and the line's `top`
-    lies so many pixels below it."""
+    lies so many pixels below it. The places of letters that have more space between them, one that
+    `is_spaced`, are where they begin, and otherwise where the one before ends. The baseline of a
+    line that `is_on_rows` lies at a whole row, as `Image.text` has it, before any matrix."""
     down = top + looks.reach(start, start + len(letters))[0]
     said: list[str] = []
     of: list[int] = []  # the look of each
@@ -52,7 +113,8 @@ def add_letters(
                 said.append("".join(letters[first:last]))
                 of.append(looks.at(run[0]))
                 wide = looks.fonts[of[-1]].getlength(said[-1])
-                begins = places[first]
+                # A font moves A and V together, so that one begins before the other ends.
+                begins = places[first] if is_spaced else places[last] - wide
                 ends.extend([begins, begins + 0.5 * wide, begins + wide])
     where = way.places(ends)
     for k in range(len(said)):
@@ -63,10 +125,12 @@ def add_letters(
         if far <= 1e-6:
             right, lower, far = middle[2], middle[3], 1.0
         right, lower = right / far, lower / far
+        above = looks.above[of[k]]
+        low = down + (float(ceil(above - 1.0 / 128.0)) - above if is_on_rows else 0.0)
         half = 0.5 * (ends[3 * k + 2] - ends[3 * k])
         found[of[k]].append(looks.fonts[of[k]].path(said[k]).transform((
-            right, -lower, middle[0] - half * right - down * lower,
-            lower, right, middle[1] - half * lower + down * right,
+            right, -lower, middle[0] - half * right - low * lower,
+            lower, right, middle[1] - half * lower + low * right,
         )))
 
 
@@ -90,3 +154,31 @@ def cover_of(path: Path, box: tuple[int, int, int, int]) -> Raises[Image, ValueE
     """How much of each pixel of `box` is inside `path`, as a grey picture."""
     moved = path.transform((1.0, 0.0, -float(box[0]), 0.0, 1.0, -float(box[1])))
     return moved.to_selection((box[2] - box[0], box[3] - box[1])).to_image()
+
+
+def painted(
+    shapes: list[Path], colors: list[str], window: Path | None, size: tuple[int, int]
+) -> Raises[tuple[Image, tuple[int, int, int, int]], ValueError]:
+    """`shapes`, each in its one of the `colors`, over each other in a picture of `size`, as far as
+    they lie in `window`, and the part that this is."""
+    boxes = [box_of(shape, size) for shape in shapes]
+    room = boxes[0]
+    for box in boxes:
+        room = around(room, box)
+    if room[0] >= room[2]:
+        return (Image.new("RGBA", (1, 1), colors[0]), (0, 0, 0, 0))
+    made = Array.zeros((room[3] - room[1], room[2] - room[0], 4), u8)
+    for k, box in enumerate(boxes):
+        if box[0] < box[2]:
+            shown = colored(colors[k], cover_of(shapes[k], box)).to_array(u8)
+            lay(made, shown, (box[0] - room[0], box[1] - room[1]))
+    match window:
+        case None:
+            pass
+        case frame:
+            inside = cover_of(frame, room).to_array(u8)
+            for row in range(made.shape[0]):
+                for column in range(made.shape[1]):
+                    alpha = int(made[row, column, 3]) * int(inside[row, column, 0])
+                    made[row, column, 3] = u8((alpha + 127) // 255)
+    return (Image.fromarray(made), room)
