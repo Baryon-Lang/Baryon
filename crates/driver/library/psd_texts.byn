@@ -28,6 +28,7 @@ from psd_parts import letters, number
 from psd_read import Psd, PsdLayer, find
 
 _EVEN: Final = 1e-4  # how much a matrix may turn or stretch a text that counts as straight
+_FINE: Final = 1000.0  # the size at which a font is measured
 _LARGEST: Final = 100_000.0  # pixels: more than any size, space or place of a text here
 _ALIGNS: Final = "left right center justify"  # by the numbers that a paragraph has for them
 _CAPITALS: Final = 2.0  # what `FontCaps` is when small letters show as large ones
@@ -64,24 +65,36 @@ class _Sheet(Struct, Copy):
         return True
 
 
+class _Reach(Struct, Copy):
+    """The measures of a font, for each pixel of its size."""
+
+    above: f64  # from the baseline up to the top of a line
+    below: f64
+    gap: f64  # from the top of a line down to that of the letter d
+    is_here: bool  # whether they are those of the font that a text names
+
+
 def read_texts(file: InOut[Psd]) -> None:
-    """Gives each layer of `file` what it says, when that is a text which `Text` can hold."""
+    """Gives each layer of `file` what it says, when that is a text which `Text` can hold. To look
+    for a font takes far longer than to read a text, so each is looked for once."""
     if file.depth == 32:
         return  # its colours are light, and those of its texts are not said to be
+    fonts: dict[str, _Reach] = {}
     for i in range(len(file.layers)):
         k = find(file.layers[i].parts, "TySh")
         if k >= 0:
             try:
-                made = _text_at(file, file.layers[i].parts[k].start, file.layers[i])
+                made = _text_at(file, file.layers[i].parts[k].start, file.layers[i], fonts)
                 file.layers[i].text = made
             except (OSError, ValueError):
                 pass  # it is damaged, or has what is not known, and its pixels are there
 
 
 def _text_at(
-    file: Psd, start: int, layer: PsdLayer
+    file: Psd, start: int, layer: PsdLayer, fonts: InOut[dict[str, _Reach]]
 ) -> Raises[Text | None, OSError | ValueError]:
-    """The text in the block at `start`, for the image of `layer`."""
+    """The text in the block at `start`, for the image of `layer`. `fonts` has the measures of those
+    that were looked for."""
     across, slant = _float(file.data, start + 2), _float(file.data, start + 10)
     lean, down = _float(file.data, start + 18), _float(file.data, start + 26)
     place = (_float(file.data, start + 34), _float(file.data, start + 42))
@@ -118,7 +131,7 @@ def _text_at(
         place = (place[0] + sides[0], place[1] + sides[1])
     elif kind != 0.0:
         return None  # along a path, or of a kind that is not known
-    _settle(made, place, (layer.left, layer.top))
+    _settle(made, _reach_of(made.font, fonts), place, (layer.left, layer.top))
     return made
 
 
@@ -186,35 +199,49 @@ def _look(
             sheet.value(nodes, "FontCaps"))
 
 
-def _settle(
-    text: InOut[Text], place: tuple[f64, f64], corner: tuple[int, int]
-) -> Raises[None, OSError | ValueError]:
-    """Puts `text` where the file has it: at `place` in the picture, counted from `corner`, that of
-    the layer. Its `spacing`, which is from line to line, becomes what `Text` has there.
+def _reach_of(
+    font: str, fonts: InOut[dict[str, _Reach]]
+) -> Raises[_Reach, OSError | ValueError]:
+    """The measures of `font`. When the computer has not got it, or it has no letter d, they are
+    those of the font that is part of Baryon, in which a person who changes the words sees them."""
+    if font not in fonts:
+        try:
+            above, below, gap = reach_of(Text("", _FINE, font=font.copy()))
+            fonts[font.copy()] = _Reach(above / _FINE, below / _FINE, gap / _FINE, True)
+        except (OSError, ValueError) as error:
+            if font == "":
+                raise
+            usual = _reach_of("", fonts)
+            fonts[font.copy()] = _Reach(usual.above, usual.below, usual.gap, False)
+    return fonts.get(font, _Reach(0.0, 0.0, 0.0, False))
 
-    Both take the measures of its font. When the computer has not got it, or it has no letter d,
-    they are those of the font that is part of Baryon, in which a person who changes the words sees
-    them then. Lines that do not begin at `place` begin at the left side of the layer then."""
+
+def _settle(
+    text: InOut[Text], reach: _Reach, place: tuple[f64, f64], corner: tuple[int, int]
+) -> None:
+    """Puts `text` where the file has it: at `place` in the picture, counted from `corner`, that of
+    the layer. Its `spacing`, which is from line to line, becomes what `Text` has there. Without
+    the letters of its font, lines that do not begin at `place` begin where the layer does."""
     left, top = place[0] - float(corner[0]), place[1] - float(corner[1])
     pitch = text.spacing
-    is_boxed = text.box[0] > 0
+    above, gap = reach.above * text.size, reach.gap * text.size
     text.spacing = 0.0
-    above, below, gap, before, lower = 0.0, 0.0, 0.0, 0.0, 0.0
-    try:
-        above, below, gap = reach_of(text)
-        if not is_boxed:
+    if text.box[0] > 0:
+        top -= gap
+        text.box = (text.box[0], text.box[1] + ceil(gap))
+    else:
+        top -= above
+        try:
+            if not reach.is_here:
+                raise ValueError("the font is not here")
             line = text.lines()[0].copy()
             share = {"center": 0.5, "right": 1.0}.get(text.align, 0.0)
-            before = line.places[0] + share * (line.places[-1] - line.places[0])
-            lower = line.top  # where the line begins when one of its letters is higher than it
-    except (OSError, ValueError):
-        above, below, gap = reach_of(Text("", text.size))
-        if text.align != "left" and not is_boxed:
-            left = 0.0
-    text.spacing = pitch - float(ceil(above)) - float(ceil(below))
-    text.at = (round(left - before), round(top - (gap if is_boxed else above + lower)))
-    if is_boxed and text.box[1] > 0:
-        text.box = (text.box[0], text.box[1] + ceil(gap))
+            left -= line.places[0] + share * (line.places[-1] - line.places[0])
+            top -= line.top  # a line begins lower when one of its letters is higher than it
+        except (OSError, ValueError) as error:
+            left = left if text.align == "left" else 0.0
+    text.spacing = pitch - float(ceil(above)) - float(ceil(reach.below * text.size))
+    text.at = (round(left), round(top))
 
 
 def _runs(
