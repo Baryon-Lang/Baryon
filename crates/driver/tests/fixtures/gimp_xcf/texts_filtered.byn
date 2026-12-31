@@ -1,0 +1,116 @@
+"""Opens the file with texts that have filters of `record_texts.py`, changes the words, whose
+filters then work on the new letters, goes back and forth through the steps, and saves them as
+`written-texts-filtered.xcf`, which `record_texts.py` has GIMP change."""
+
+from images import Image
+from images.editing import Editor, LayerFilter, Text
+from images.gimp_filters import open_editor, open_filtered, use_filters, with_filters
+from images.layers import Layer
+
+
+def tell(layer: Layer) -> None:
+    """What `layer` says, and its filters."""
+    names = [
+        each.name + ("" if each.visible else " off") for kept in layer.filtered
+        for each in kept.filters
+    ]
+    match layer.text:
+        case Text() as given:
+            print(f"{layer.name}:", given.text, given.size, given.at, names)
+        case None:
+            print(f"{layer.name}: no text", names)
+
+
+def differ(one: Image, other: Image) -> int:
+    """The largest difference of a sample."""
+    return int(abs(one.to_array(f32) - other.to_array(f32)).max())
+
+
+def edited() -> Raises[None, OSError | ValueError]:
+    """Changes the words of both texts, and what else a text goes through."""
+    editor = open_editor("texts-filtered.xcf")
+    for k in range(2):
+        editor.choose(k)
+        said = editor.text()
+        if said is None:
+            print("lost")
+            continue
+        before = editor.pixels()
+        filters = editor.filters()
+        # The same words again: the letters of Baryon's own font are those of the file.
+        said.font = ""
+        editor.change_text(said, with_filters(editor.written(said), filters))
+        print("written anew, differs by at most", differ(before, editor.pixels()))
+        editor.undo()
+        print("undone:", differ(before, editor.pixels()), editor.text() is not None, end=" ")
+        print(len(editor.filters()) == len(filters))
+        # As a person types: one step.
+        steps = editor.steps_made
+        for words in ["Sha", "Shade"]:
+            said.text = words.copy()
+            editor.change_text(said, with_filters(editor.written(said), filters))
+        print("one step:", editor.steps_made - steps == 1, editor.layers[k].name)
+        after = editor.pixels()
+        editor.undo()
+        editor.redo()
+        print("again:", differ(after, editor.pixels()), len(editor.filters()) == len(filters))
+        print("before them:", differ(editor.unfiltered(), editor.written(said)))
+        # Other filters: the words stay.
+        filters[0].visible = False
+        use_filters(editor, filters)
+        now = editor.text()
+        print("other filters:", now is not None and now.text == "Shade")
+        editor.undo()
+        editor.remove_filters()
+        now = editor.text()
+        print("none:", now is not None and now.text == "Shade", len(editor.filters()))
+        editor.undo()
+        editor.move_layer((2, 1))
+        now = editor.text()
+        if now is not None:
+            print("moved to", now.at, differ(editor.unfiltered(), editor.written(now)))
+    editor.save("written-texts-filtered.xcf")
+    # Only this program knows these: the letters are pixels in the file.
+    editor.change_filters([LayerFilter("Glow", [2.0])], editor.pixels())
+    editor.save("own.xcf")
+    print("painted over:", end=" ")
+    editor.fill("navy")
+    print(editor.text() is None, len(editor.filters()))
+    editor.undo()
+    print("undone:", editor.text() is not None, len(editor.filters()))
+
+
+def refused() -> Raises[None, OSError | ValueError]:
+    """What cannot be asked for."""
+    editor = open_editor("texts-filtered.xcf")
+    said = editor.text()
+    if said is None:
+        return
+    said.font = ""  # not every system has the font of the file
+    try:
+        editor.change_text(said)
+    except ValueError as error:
+        print(error.message)
+    try:
+        editor.change_text(said, Image.new("RGBA", (10, 10)))
+    except ValueError as error:
+        print(error.message)
+    editor.add_text(Text("plain", at=(5, 5)))
+    said.text = "x"
+    try:
+        editor.change_text(said, editor.written(said))
+    except ValueError as error:
+        print(error.message)
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    opened = open_filtered("texts-filtered.xcf")
+    print(opened.left_out)
+    for layer in opened.layers:
+        tell(layer)
+    edited()
+    for name in ["written-texts-filtered.xcf", "own.xcf"]:
+        print(name)
+        for layer in open_filtered(name).layers:
+            tell(layer)
+    refused()

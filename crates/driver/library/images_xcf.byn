@@ -169,7 +169,7 @@ def _layer(
         filters = filters_in(file, given, left)
         left -= samples_in(filters)
         made.filtered = [Filtered(filters, made.image.copy(), (0, 0))]
-    elif not given.is_group:
+    if not given.is_group:
         made.text = letters_in(file, given.properties)
     made.mask_is_off = setting(file.data, given.properties, APPLY_MASK, 1) == 0
     made.mask_is_off = made.mask_is_off and made.mask is not None
@@ -486,7 +486,7 @@ def _left_out_of(file: Xcf, layer: XcfLayer) -> Raises[list[str], OSError]:
                 found.append("a damaged piece of attached data")
             for name, _, _ in pieces_of(file.data, item):
                 if name == NAME:
-                    if len(layer.effects) == 0 and letters_in(file, layer.properties) is not None:
+                    if letters_in(file, layer.properties) is not None:
                         continue
                     found.append("the text, which is kept as pixels,")
                 elif not is_free(name):
