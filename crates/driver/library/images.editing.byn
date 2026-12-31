@@ -78,6 +78,7 @@ from images_layer_filters import Filtered
 from images_layer_filters import LayerFilter as LayerFilter
 from images_texts import Text as Text, TextLine as TextLine
 from images_texts_parts import TextPart as TextPart
+from images_texts_strokes import TextStroke as TextStroke
 from images_sources import Source, give_source, source_of
 from images_texts import around, copied_text, text_name
 from images_vectors import Shape as Shape, ShapeLine as ShapeLine

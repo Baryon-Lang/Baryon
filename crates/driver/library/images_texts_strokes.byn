@@ -1,0 +1,109 @@
+"""Internal file of the image library (roadmap 4.8.270): the line along the edges of the letters of
+a `Text`. A program cannot import this file; `images.editing` re-exports `TextStroke`.
+
+The settings are those of the outline in GIMP's Text tool, as the manual names them. How far it
+reaches on each side of an edge, and that the letters lie over a line outside of them, was read off
+texts that GIMP 3.2.2 drew. The line itself is that of `Path.stroke`.
+"""
+
+from math import inf
+
+from images import Image
+from images.paths import Cap, Join, Path
+from images_effects import StrokeSide
+from images_texts_lines import colored, lay
+from images_texts_path import box_of, clipped, cover_of, painted
+
+
+class TextStroke(Struct):
+    """A line along the edges of the letters of a `Text`: `TextStroke("black", 3.0)`."""
+
+    color: str = "black"  # as `Image.new` takes it
+    width: f64 = 4.0  # in pixels of the picture, also on letters that a matrix makes larger
+    side: StrokeSide = StrokeSide.OUTSIDE  # where it runs; `CENTER` has half of it on each side
+    hollow: bool = False  # whether it shows alone, without the letters themselves
+    join: Join = Join.MITER  # how it goes around a corner
+    miter_limit: f64 = 2.0  # so many widths a pointed corner may reach before it is cut off
+
+
+def copied_stroke(stroke: TextStroke | None, scale: f64 = 1.0) -> TextStroke | None:
+    """A copy of `stroke`, so many times as wide."""
+    match stroke:
+        case None:
+            return None
+        case given:
+            return TextStroke(
+                given.color.copy(), scale * given.width, given.side, given.hollow, given.join,
+                given.miter_limit,
+            )
+
+
+def reach_of_stroke(stroke: TextStroke | None) -> f64:
+    """How many pixels a line reaches out of the letters, corners aside; 0 for none."""
+    match stroke:
+        case None:
+            return 0.0
+        case given:
+            if given.side == StrokeSide.INSIDE:
+                return 0.0
+            return given.width if given.side == StrokeSide.OUTSIDE else 0.5 * given.width
+
+
+def with_stroke(
+    shapes: list[Path], colors: list[str], stroke: TextStroke, window: Path | None,
+    size: tuple[int, int],
+) -> Raises[tuple[Image, tuple[int, int, int, int]], ValueError]:
+    """What `painted` gives for letters that have `stroke` along their edges.
+
+    # Errors
+
+    `ValueError` for a width that is not from 0 to 1e9, a miter limit below 1 and a colour that
+    cannot be read."""
+    if not (stroke.width >= 0.0 and stroke.width < inf and stroke.miter_limit >= 1.0):
+        raise ValueError("the line along the letters of a text has a width or a limit out of range")
+    whole = Path([])
+    for shape in shapes:
+        whole.append(shape)
+    nothing = (Image.new("RGBA", (1, 1), stroke.color), (0, 0, 0, 0))
+    if len(whole.curves) == 0:
+        return nothing
+    left, top, right, bottom = whole.bounds()
+    far = reach_of_stroke(stroke) * stroke.miter_limit
+    room = box_of(Path.rectangle((left - far, top - far, right + far, bottom + far)), size)
+    if room[0] >= room[2]:
+        return nothing
+    room_size = (room[2] - room[0], room[3] - room[1])
+    # Half of a line lies on each side of an edge, so for one side it is twice as wide.
+    wide = stroke.width if stroke.side == StrokeSide.CENTER else 2.0 * stroke.width
+    moved = whole.transform((1.0, 0.0, -float(room[0]), 0.0, 1.0, -float(room[1])))
+    pen = moved.stroke(room_size, wide, Cap.BUTT, stroke.join, stroke.miter_limit).to_image()
+    is_below = stroke.side == StrokeSide.OUTSIDE and not stroke.hollow
+    if stroke.side != StrokeSide.CENTER and not is_below:
+        pen = _on_one_side(pen, cover_of(whole, room), stroke.side == StrokeSide.INSIDE)
+    line = colored(stroke.color, pen).to_array(u8)
+    made = Array.zeros((room_size[1], room_size[0], 4), u8)
+    if is_below:
+        lay(made, line, (0, 0))
+    if not stroke.hollow:
+        letters, box = painted(shapes, colors, None, size)
+        if box[0] < box[2]:
+            lay(made, letters.to_array(u8), (box[0] - room[0], box[1] - room[1]))
+    if not is_below:
+        lay(made, line, (0, 0))
+    match window:
+        case None:
+            pass
+        case frame:
+            clipped(made, frame, room)
+    return (Image.fromarray(made), room)
+
+
+def _on_one_side(pen: Image, letters: Image, is_inside: bool) -> Raises[Image, ValueError]:
+    """What `pen`, a grey picture, covers inside of the `letters`, or outside of them."""
+    made, within = pen.to_array(u8), letters.to_array(u8)
+    for row in range(made.shape[0]):
+        for column in range(made.shape[1]):
+            share = int(within[row, column, 0])
+            covered = int(made[row, column, 0]) * (share if is_inside else 255 - share)
+            made[row, column, 0] = u8((covered + 127) // 255)
+    return Image.fromarray(made)

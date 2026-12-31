@@ -9,8 +9,11 @@ In quotes a backslash goes before a quote, a backslash, an `n` for a new line, a
 digits for any other byte.
 """
 
+from images.paths import Join
 from images_colors import encoded
+from images_effects import StrokeSide
 from images_texts import Text
+from images_texts_strokes import TextStroke
 from xcf_read import (
     PARASITES, RESOLUTION, Property, Xcf, bad_xcf, last, setting, text, word,
 )
@@ -24,8 +27,7 @@ _ALIGNS: Final = "left right center justify"
 # What the full name of a font starts with in a file written here. The name that `Font.truetype`
 # reads follows, or nothing for the font that is part of Baryon.
 MARK: Final = "Baryon"
-# What changes nothing about the letters here: how smooth GIMP draws them, and the settings of an
-# outline that a text may not have.
+# What changes nothing about the letters here: how smooth GIMP draws them.
 _PASSED: Final = "antialias hinting hint-style autohint kerning language"
 _LONGEST_NAME: Final = 100  # letters
 _MOST_VALUES: Final = 1000
@@ -41,8 +43,8 @@ class _Value(Struct):
 
 def letters_in(file: Xcf, properties: list[Property]) -> Raises[Text | None, OSError]:
     """What a layer with these `properties` says, its upper left corner at (0, 0), or `None` for one
-    that is no text, or whose text has more to it than `Text`: an indent, an outline
-    or a turn, or that was painted on.
+    that is no text, or whose text has more to it than `Text`: an indent, lines that go down, or an
+    outline with dashes or a pattern, or that was painted on.
 
     # Errors
 
@@ -82,6 +84,7 @@ def _read(values: list[_Value], density: f64) -> Raises[Text, ValueError]:
     unit, full = "pixels", ""
     box_unit, box, is_boxed = "pixels", (0.0, 0.0), False
     markup, named = "", ""  # the words with signs in them, and the last font named there
+    has_outline, hollow = False, False
     is_ours = False  # whether that is of a file written here
     fonts: dict[str, str] = {}
     for value in values:
@@ -130,10 +133,18 @@ def _read(values: list[_Value], density: f64) -> Raises[Text, ValueError]:
                 made.letter_spacing = float(value.word)
             case "color color" | "color color-rgb" | "color color-rgba":
                 pass
+            case "outline":
+                has_outline = value.word != "none"
+                hollow = value.word == "stroke-only"
+                if has_outline and not hollow and value.word != "stroke-fill":
+                    raise ValueError("an outline of another kind")
             case _:
-                if not _is_usual(value):
+                if not value.path.startswith("outline-") and not _is_usual(value):
                     raise ValueError(f"a text with {value.path}")
-    made.color = _color_in(values)
+    made.color = _color_in(values, "color")
+    if has_outline:
+        made.stroke, reach = _outline_in(values, hollow)
+        made.at = (reach, reach)  # GIMP moves the letters so far, to have room for the line
     if made.align not in _ALIGNS.split() or made.text == "" and markup == "":
         raise ValueError("a text of another kind")
     if is_boxed:
@@ -166,27 +177,71 @@ def _is_usual(value: _Value) -> bool:
     match value.path:
         case "base-direction":
             return value.word == "ltr"
-        case "outline":
-            return value.word == "none"
         case "indent" | "border":
             return value.word in ["0", "0.0", "0.000000"]
         case _:
-            return first.startswith("outline-")
+            return False
 
 
-def _color_in(values: list[_Value]) -> Raises[str, ValueError]:
-    """The colour that `values` describe, as `Image.new` takes it; black without one."""
+def _outline_in(
+    values: list[_Value], hollow: bool
+) -> Raises[tuple[TextStroke | None, int], ValueError]:
+    """The line along the letters that `values` describe, and how many pixels it moves them. GIMP
+    takes its width as pixels in any unit, and has as much on each side of the edge when it is in
+    the middle. How opaque its colour is changes nothing."""
+    made = TextStroke(_color_in(values, "outline-foreground")[:7], hollow=hollow)
+    for value in values:
+        match value.path:
+            case "outline-direction":
+                match value.word:
+                    case "outer":
+                        made.side = StrokeSide.OUTSIDE
+                    case "inner":
+                        made.side = StrokeSide.INSIDE
+                    case "centered":
+                        made.side = StrokeSide.CENTER
+                    case _:
+                        raise ValueError("an outline on another side")
+            case "outline-width":
+                made.width = float(value.word)
+            case "outline-miter-limit":
+                made.miter_limit = max(float(value.word), 1.0)
+            case "outline-join-style":
+                match value.word:
+                    case "miter":
+                        made.join = Join.MITER
+                    case "round":
+                        made.join = Join.ROUND
+                    case "bevel":
+                        made.join = Join.BEVEL
+                    case _:
+                        raise ValueError("an outline with other corners")
+            case "outline-custom-style" | "outline-antialias" | "outline-dash-info":
+                if value.word not in ["solid-color", "yes", "0"]:
+                    raise ValueError("an outline with a pattern, rough edges or dashes")
+            case _:
+                pass
+    if not (made.width >= 0.0 and made.width <= 1.0e5 and made.miter_limit <= 1.0e5):
+        raise ValueError("an outline of no use")
+    reach = 0 if made.side == StrokeSide.INSIDE else int(made.width)
+    if made.side == StrokeSide.CENTER:
+        made.width *= 2.0
+    return (made, reach)
+
+
+def _color_in(values: list[_Value], name: str) -> Raises[str, ValueError]:
+    """The colour that `values` describe for `name`, as `Image.new` takes it; black without one."""
     parts: list[f64] = []
     form = ""
     for value in values:
-        if value.path == "color color-rgb" or value.path == "color color-rgba":
+        if value.path in [f"{name} color-rgb", f"{name} color-rgba"]:
             parts.append(float(value.word))
-        elif value.path == "color color" and value.word != "":
+        elif value.path == f"{name} color" and value.word != "":
             if form != "" and len(parts) > 0 and value.word != "0":
                 raise ValueError("a colour with a profile of its own")
-        elif value.path == "color color" and form == "":
+        elif value.path == f"{name} color" and form == "":
             form = _letters(value.bytes)
-        elif value.path == "color color":
+        elif value.path == f"{name} color":
             if len(value.bytes) not in [12, 16]:
                 raise ValueError("a colour that is cut off")
             held = Array(value.bytes).astype(u8)

@@ -180,9 +180,16 @@ def painted(
         case None:
             pass
         case frame:
-            inside = cover_of(frame, room).to_array(u8)
-            for row in range(made.shape[0]):
-                for column in range(made.shape[1]):
-                    alpha = int(made[row, column, 3]) * int(inside[row, column, 0])
-                    made[row, column, 3] = u8((alpha + 127) // 255)
+            clipped(made, frame, room)
     return (Image.fromarray(made), room)
+
+
+def clipped(
+    made: InOut[Array[u8, 3]], frame: Path, room: tuple[int, int, int, int]
+) -> Raises[None, ValueError]:
+    """Leaves of `made`, the pixels of `room` with alpha, only what lies in `frame`."""
+    inside = cover_of(frame, room).to_array(u8)
+    for row in range(made.shape[0]):
+        for column in range(made.shape[1]):
+            alpha = int(made[row, column, 3]) * int(inside[row, column, 0])
+            made[row, column, 3] = u8((alpha + 127) // 255)

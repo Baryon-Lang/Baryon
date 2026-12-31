@@ -20,6 +20,7 @@ from images_texts_path import around as around
 from images_texts_path import (
     across, add_letters, is_level, painted, sent_through, straight_way, way_of,
 )
+from images_texts_strokes import TextStroke, copied_stroke, reach_of_stroke, with_stroke
 
 # How far letters may lean out of the box of their text, in heights of the font's em.
 _LEAN: Final = 0.5
@@ -53,6 +54,7 @@ class Text(Struct):
     matrix: tuple[f64, f64, f64, f64] = (1.0, 0.0, 0.0, 1.0)  # turns, slants or stretches the text
     # around `at`: `(a, b, c, d)` puts what lies `(x, y)` from there at
     # `(a * x + b * y, c * x + d * y)`
+    stroke: TextStroke | None = None  # a line along the edges of the letters
 
     def retype(self: InOut[Self], words: str) -> None:
         """Changes what the text says to `words`, and lets its `parts` follow: letters that stay
@@ -303,7 +305,7 @@ def copied_text(text: Text | None) -> Text | None:
                 given.text.copy(), given.size, given.color.copy(), given.font.copy(), given.at,
                 given.align.copy(), given.spacing, given.as_gimp, given.underline, given.strike,
                 given.box, given.letter_spacing, copied_parts(given.parts), None,
-                given.path_start, given.matrix,
+                given.path_start, given.matrix, copied_stroke(given.stroke),
             )
             match given.path:
                 case None:
@@ -346,7 +348,7 @@ def letters_of(text: Text, size: tuple[int, int]) -> Raises[Letters, OSError | V
         raise ValueError("the space between letters is no number")
     if text.box[0] == 0 and text.align == "justify":
         raise ValueError("only a text in a box can be justified")
-    if text.path is not None or not is_level(text.matrix):
+    if text.path is not None or not is_level(text.matrix) or text.stroke is not None:
         return _letters_by_outline(text, size)
     is_lined = text.underline or text.strike
     if text.box[0] > 0 or text.letter_spacing != 0.0 or len(text.parts) > 0 or is_lined:
@@ -425,21 +427,31 @@ def _letters_by_line(
 def _letters_by_outline(
     text: Text, size: tuple[int, int]
 ) -> Raises[Letters, OSError | ValueError]:
-    """`letters_of` for a text on a path or with a matrix, whose letters do not stand upright."""
+    """`letters_of` for a text on a path or with a matrix, whose letters do not stand upright, and
+    for one with a line along its letters, which shows as far outside of a box as it is wide."""
     if text.align not in ["left", "center", "right", "justify"]:
         raise ValueError(f"unknown align {text.align!r}")
     looks = looks_of(text._look(), text.parts, [letter.copy() for letter in text.text])
     shapes = _shapes_of(text, looks)
     window: Path | None = None
     if text.box[0] > 0:
+        far = reach_of_stroke(text.stroke)
         left, top = float(text.at[0]), float(text.at[1])
         low = top + float(text.box[1])
         if text.box[1] == 0:
             low = text.lines()[-1].bottom + _room_for(max([look.size for look in looks.all]))
-        frame = Path.rectangle((left, top, left + float(text.box[0]), low))
+        frame = Path.rectangle((
+            left - far, top - far, left + float(text.box[0]) + far, low + far,
+        ))
         window = frame.transform(sent_through(text.matrix, text.at))
-    image, box = painted(shapes, [look.color.copy() for look in looks.all], window, size)
-    return Letters(image, box)
+    colors = [look.color.copy() for look in looks.all]
+    match text.stroke:
+        case None:
+            image, box = painted(shapes, colors, window, size)
+            return Letters(image, box)
+        case stroke:
+            image, box = with_stroke(shapes, colors, stroke, window, size)
+            return Letters(image, box)
 
 
 def _shapes_of(text: Text, looks: Looks) -> Raises[list[Path], OSError | ValueError]:

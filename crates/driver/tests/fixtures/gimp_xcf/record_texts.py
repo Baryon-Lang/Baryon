@@ -1,6 +1,7 @@
 """Writes the files with text layers of `crates/driver/tests/build/gimp_texts.rs`: has GIMP 3.2 save
-`texts-newer.xcf`, `texts-boxes.xcf`, `texts-filtered.xcf`, `texts-marked.xcf` and
-`texts-lined.xcf`, and GIMP 2.8 `texts-older.xcf`. Run it as root, after `../gimp/prepare_gimp.sh`:
+`texts-newer.xcf`, `texts-boxes.xcf`, `texts-filtered.xcf`, `texts-marked.xcf`, `texts-lined.xcf`
+and `texts-outlined.xcf`, and GIMP 2.8 `texts-older.xcf`. Run it as root, after
+`../gimp/prepare_gimp.sh`:
 
     python3 record_texts.py /opt/gimp /opt/gimp28
 
@@ -50,8 +51,9 @@ def main():
     record.run(root, f"ACTION='filter'; {SCRIPT}")
     record.run(root, f"ACTION='mark'; {SCRIPT}")
     record.run(root, f"ACTION='line'; {SCRIPT}")
+    record.run(root, f"ACTION='outline'; {SCRIPT}")
     older = older_gimp(os.path.join(sys.argv[2], "root"))
-    for name in ["newer", "boxes", "filtered", "marked", "lined", "older"]:
+    for name in ["newer", "boxes", "filtered", "marked", "lined", "outlined", "older"]:
         path = older if name == "older" else f"{work}/{name}.xcf"
         with open(path, "rb") as file:
             data = file.read()

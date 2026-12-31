@@ -1,0 +1,107 @@
+"""Opens `texts-outlined.xcf`, texts of GIMP with a line along the edges of their letters (roadmap
+4.8.270), writes each anew and says how far that is from what GIMP drew, saves them with another as
+`written-texts-outlined.xcf`, which `record_texts.py` has GIMP change, and draws such a line on
+letters that are turned and larger."""
+
+from images import Image
+from images.editing import Editor, Text, TextPart, TextStroke
+from images.layers import StrokeSide
+
+
+def tell(editor: Editor) -> None:
+    """Each text and the line along its letters."""
+    for layer in editor.layers:
+        match layer.text:
+            case None:
+                print(layer.name, "is no text")
+            case text:
+                print(f"{layer.name}: {text.text!r}", text.at, layer.at, text.box)
+                match text.stroke:
+                    case None:
+                        print("    no line")
+                    case line:
+                        print("   ", line.color, line.width, line.side, line.hollow, line.join,
+                              line.miter_limit)
+
+
+def away(one: Image, other: Image) -> Raises[f64, ValueError]:
+    """How many whole pixels of `one` differ in `other`, of a hundred that are not clear."""
+    first, second = one.to_array(u8), other.to_array(u8)
+    total, solid = 0, 0
+    for row in range(first.shape[0]):
+        for column in range(first.shape[1]):
+            solid += int(first[row, column, 3])
+            most = 0
+            for channel in range(4):
+                a = int(first[row, column, channel]) * int(first[row, column, 3]) // 255
+                b = int(second[row, column, channel]) * int(second[row, column, 3]) // 255
+                most = max(most, abs(a - b))
+            total += most
+    return 100.0 * float(total) / float(solid)
+
+
+def covered(text: Text) -> Raises[tuple[int, int], OSError | ValueError]:
+    """How many whole pixels of a picture are blue, the line, and how many red, the letters."""
+    editor = Editor.from_image(Image.new("RGB", (300, 200), "black"))
+    editor.add_text(text)
+    shares = editor.picture().to_array(u8)
+    line, letters = 0, 0
+    for row in range(200):
+        for column in range(300):
+            letters += int(shares[row, column, 0])
+            line += int(shares[row, column, 2])
+    return ((line + 127) // 255, (letters + 127) // 255)
+
+
+def drawn() -> Raises[None, OSError | ValueError]:
+    """How much a line covers on each side of the letters, and beside a box."""
+    text = Text("lil", 60.0, "red", "", (100, 60))
+    print("no line:", covered(text))
+    for side in [StrokeSide.OUTSIDE, StrokeSide.INSIDE, StrokeSide.CENTER]:
+        for hollow in [False, True]:
+            text.stroke = TextStroke("blue", 2.0, side, hollow)
+            print(side, hollow, covered(text))
+    text.stroke = TextStroke("blue", 2.0)
+    text.matrix = (0.0, -1.0, 1.0, 0.0)
+    print("turned:", covered(text))
+    text.matrix = (1.0, 0.0, 0.0, 1.0)
+    text.underline = True
+    print("underlined:", covered(text))
+    text.stroke = TextStroke("blue", 0.0)
+    print("of no width:", covered(text))
+    text.stroke = TextStroke("blue", -1.0)
+    try:
+        covered(text)
+    except ValueError as error:
+        print(error)
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    editor = Editor.open("texts-outlined.xcf")
+    print(editor.left_out)
+    tell(editor)
+    for k in range(len(editor.layers)):
+        editor.choose(k)
+        text = editor.text()
+        if text is None:
+            continue
+        before = editor.layers[k].image.copy()
+        text.font = ""  # letters that every computer has: those of Baryon's own font
+        editor.change_text(text)
+        print(editor.layers[k].name, away(before, editor.layers[k].image) < 12.0)
+        editor.undo()
+
+    text = Text("Own words", 40.0, "white", "", (20, 220), as_gimp=True)
+    text.parts = [TextPart(4, 9, color="yellow", underline=True)]
+    text.stroke = TextStroke("#ff8000", 3.0, StrokeSide.CENTER)
+    editor.add_text(text)
+    editor.save("written-texts-outlined.xcf")
+    again = Editor.open("written-texts-outlined.xcf")
+    print(again.left_out)
+    tell(again)
+    same = again.picture().to_array(u8) == editor.picture().to_array(u8)
+    print("same picture:", bool(same.all()))
+    again.resize((840, 640))
+    print("twice as large:")
+    tell(again)
+    drawn()
