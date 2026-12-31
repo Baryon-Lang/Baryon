@@ -763,8 +763,13 @@ each may carry new features as well as fixes.
 - **`groupby` by floats with many different values**, slower on one core in 1.0.0 than in 0.5.0: a
   million rows in 500,000 groups take 65 ms on one core where 1.0.0 took 93 and 0.5.0 took 67, and
   300,000 rows in 30,000 groups by a float and a whole number 11 ms, from 21 and 12. Sorting more
-  than 100,000 floats is faster too. With a second key and about 5 or 20 rows in each group it still
-  takes up to 1.2 times as long as in 0.5.0 on one core (roadmap 3.13.79).
+  than 100,000 floats is faster too (roadmap 3.13.79).
+- **`groupby` by a float and a second key with 8 to 100 rows in each group** takes about half the
+  time in many tables: 300,000 rows in groups of 20 take 11 ms on one core where they took 20, as
+  in 0.5.0, and 10 ms on four where they took 20. With about 5 rows in each group it still takes up
+  to 1.4 times as long as in 0.5.0 on one core. **Sorting 101,000 to 130,000 floats of about 1,000
+  different values** takes a quarter less time on one core and a third less on four (roadmap
+  3.13.80).
 - **`linalg.svd` and `svdvals` of a matrix of more than 20 rows and columns are up to ten times as
   fast**: 300 by 300 takes 22 ms on one core where it took 243. `eigh` of more than 96 rows is up to
   three times as fast, 1000 rows in 0.28 s where it took 0.78. The errors are like LAPACK's
