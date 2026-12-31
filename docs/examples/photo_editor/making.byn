@@ -58,7 +58,7 @@ def made_by(
         case Filter.BLUR:
             return gaussian_blur(image, v[0] / step)
         case Filter.SHARPEN:
-            return unsharp_mask(image, v[0] / step, v[1])
+            return unsharp_mask(image, v[0] / step, v[1], 0.01 * v[2])
         case Filter.REMOVE_SPECKS:
             return median_blur(image, max(round(v[0] / step), 1))
         case Filter.NEGATIVE:

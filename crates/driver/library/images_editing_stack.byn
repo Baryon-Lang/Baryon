@@ -237,13 +237,21 @@ class Stack(Struct):
         window calls it at each press."""
         self._is_settled = True
 
-    def add_mask(self: InOut[Self]) -> Raises[None, ValueError]:
+    def add_mask(self: InOut[Self], shows: Selection | None = None) -> Raises[None, ValueError]:
         """Gives the chosen layer a mask, which hides what is not selected, or nothing when nothing
-        is selected. The methods that change pixels then change the mask, until `edit_mask(False)`:
-        white shows the layer, black or a clear colour hides it, and greys do in part. A mask that
-        was there goes. `select(mask())` selects what a mask shows."""
+        is selected. One of its own can be given as `shows`: `Selection.from_image` of a picture
+        makes one that shows the more, the brighter it is. The methods that change pixels then
+        change the mask, until `edit_mask(False)`: white shows the layer, black or a clear colour
+        hides it, and greys do in part. A mask that was there goes. `select(mask())` selects what a
+        mask shows.
+
+        # Errors
+
+        `ValueError` when `shows` is not as large as the picture."""
         columns, rows = self.size
-        mask = self._area.within((0, 0, columns, rows))
+        if shows is not None and shows.size != self.size:
+            raise ValueError("images and selection do not match")
+        mask = self._area.within((0, 0, columns, rows)) if shows is None else shows.copy()
         if mask is None:
             mask = Selection.from_array(Array.fill((rows, columns), f32(1.0)))
         self._change_mask(mask)
@@ -261,8 +269,8 @@ class Stack(Struct):
             self._end_tries()
 
     def undo(self: InOut[Self]) -> Raises[tuple[int, int, int, int], ValueError]:
-        """Takes the last step back, chooses the layer it was on, and gives the part it changed.
-        Without a step it does nothing."""
+        """Takes the last step back, chooses the layer it was on, or for a new layer the one that
+        was chosen before, and gives the part it changed. Without a step it does nothing."""
         return self.go_to_step(max(len(self._done) - 1, 0))
 
     def redo(self: InOut[Self]) -> Raises[tuple[int, int, int, int], ValueError]:
@@ -404,12 +412,13 @@ class Stack(Struct):
         below = self.layers[self.chosen].visible and not self.layers[self.chosen].is_group
         layer.depth = self.layers[self.chosen].depth
         layer.in_numbers = self.layers[self.chosen].in_numbers
+        before = self.chosen
         if self.layers[self.chosen].is_group:
             layer.depth += 1  # and under the line of the group
         else:
             self.chosen += 1
         self.is_on_mask = False
-        self._record(Step(Change.ADD, self.chosen, look_of(layer)), "Add layer")
+        self._record(Step(Change.ADD, self.chosen, look_of(layer), to=before), "Add layer")
         self.layers.insert(self.chosen, layer)
         # Even a clear layer shows when it is the lowest: the next one then has a layer to mix with.
         if not below or box is None:
@@ -481,6 +490,8 @@ class Stack(Struct):
         back.paths = paths
         if back.change == Change.MERGE or back.change == Change.RAISE:
             self.chosen += back.count - 1  # the highest of those that came back
+        elif back.change == Change.REMOVE:
+            self.chosen = back.to  # the one that was chosen before the layer came
         self.chosen = max(min(self.chosen, len(self.layers) - 1), 0)
         self.is_on_mask = is_of_mask and self.layers[self.chosen].mask is not None
         if is_resized:

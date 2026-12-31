@@ -276,11 +276,14 @@ The MyPaint tool has no counterpart here.
 window around `Editor`. Change it to suit you, or run it with a picture from the
 repository's folder: `baryon run --release docs/examples/photo_editor -- holiday.jpg`.
 
-This is where it has what GIMP has. Its single keys are GIMP's.
+This is where it has what GIMP has. Its single keys are GIMP's. A photograph is chosen once it is
+open, as in GIMP, and has a clear layer above it: choose that one to paint without touching the
+photograph.
 
 | GIMP | In the example editor |
 | --- | --- |
 | File > New, Open, Export As, Close View | File: New, Open, Save as, Close. A name in `.xcf` or `.psd` keeps the layers, and one in `.exr` light in floats |
+| File > Open as Layers | File: Open as layer, which makes one layer of all in the file |
 | Image > Print Size | Edit: Size in print |
 | Image > Metadata > Edit Metadata | File: Title and author, with who made it, whose it is, keywords and the place |
 | Edit > Undo, Redo, Cut, Copy, Paste, Clear, Fill with FG Color | Edit, or the same keys with Control |
@@ -296,7 +299,7 @@ This is where it has what GIMP has. Its single keys are GIMP's.
 | Image > Mode > Grayscale, Indexed | Save as, for a PNG file: its colours |
 | Image > Flatten Image, Layer > Merge Down | Layer: Flatten, Merge down |
 | Layer > New Layer, New Layer Group, Duplicate, Delete, Stack | Layer, or a pull in the list of layers |
-| Layer > Mask | Layer: Add mask, Apply mask, Delete mask, Select by mask, Turn mask off; Mask above the list |
+| Layer > Mask | Layer: Add mask, Mask by brightness (GIMP's Grayscale copy of layer), Apply mask, Delete mask, Select by mask, Turn mask off; Mask above the list |
 | Mode, opacity | Blending and Opacity below the list of layers |
 | Layer mode in perceptual or linear light | More, beside Blending: "Mix as Photoshop does" is perceptual |
 | Colors > Levels, Curves, Brightness-Contrast, Hue-Saturation, Color Balance, Invert, Desaturate | Filter: Colours; most also in Adjust, as a layer that changes no pixel |

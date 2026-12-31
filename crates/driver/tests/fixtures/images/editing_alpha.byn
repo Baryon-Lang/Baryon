@@ -1,0 +1,103 @@
+"""Where the picture of an `Editor` is clear, in parts and whole, and what a file has there."""
+
+from images import Image
+from images.editing import Editor
+from images.layers import Adjustment, Blend, Composite, Effect, Knockout, Layer
+from images.selections import Selection
+
+
+def alpha_of(editor: Editor) -> Raises[Array[u8, 2], ValueError]:
+    """The alpha of `editor.picture()`, solid where that has none."""
+    picture = editor.picture()
+    if "A" not in picture.mode:
+        return Array.fill((editor.size[1], editor.size[0]), u8(255))
+    return picture.getchannel("A").to_array(u8)[:, :, 0].copy()
+
+
+def compare(name: str, editor: Editor) -> Raises[None, ValueError]:
+    """How far `editor.alpha` misses that, for the whole and for parts of it."""
+    whole = alpha_of(editor)
+    columns, rows = editor.size
+    boxes = [(0, 0, columns, rows), (0, 0, 1, 1), (3, 2, 17, 9), (10, 5, columns, rows)]
+    wrong = 0
+    solid = 0
+    for box in boxes:
+        part = whole[box[1] : box[3], box[0] : box[2]].copy()
+        match editor.alpha(box):
+            case None:
+                solid += 1
+                wrong += int(int(part.min()) != 255)
+            case found:
+                wrong += int(int(part.min()) == 255 or not (found == part).all())
+    print(f"{name}: {solid} solid, {wrong} wrong")
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    photograph = Image.new("RGB", (24, 16), "#406080")
+    holed = Image.new("RGBA", (24, 16), "#406080")
+    holed.paste("#ff000040", (12, 6, 20, 12))
+    editor = Editor.from_image(photograph)
+    compare("a photograph", editor)
+    print(editor.alpha() is None)
+    editor.fill("#ffffff80", Selection.ellipse((24, 16), (2, 2, 12, 12)))
+    compare("painted on", editor)
+    look = editor.look()
+    look.mode = Blend.MULTIPLY
+    editor.change_look(look)
+    compare("multiplied", editor)
+    editor.crop((-4, -4, 24, 16))
+    compare("more room", editor)
+    editor.convert("RGBA;16")
+    compare("16 bits", editor)
+    editor.convert("RGBA;F")
+    compare("floats", editor)
+    for mode in ["RGBA", "RGBA;16", "RGBA;F"]:
+        editor = Editor.from_image(holed.convert(mode))
+        compare(f"holes in {mode}", editor)
+        editor.add_adjustment(Adjustment.brightness_contrast(0.2, 0.0), "Lighter")
+        editor.add_group("Both")
+        compare("  in a group", editor)
+    editor = Editor.from_image(holed)
+    editor.choose(0)
+    editor.add_mask()
+    editor.select(Selection.rectangle((24, 16), (0, 0, 5, 16)))
+    editor.edit_mask(True)
+    editor.fill("black")
+    compare("a mask", editor)
+    editor = Editor.from_image(photograph)
+    editor.choose(0)
+    look = editor.look()
+    look.opacity = 0.5
+    editor.change_look(look)
+    compare("half shown", editor)
+    look.visible = False
+    editor.change_look(look)
+    compare("hidden", editor)
+    card = Image.new("RGBA", (24, 16))
+    card.paste("#208040", (6, 4, 14, 10))
+    editor = Editor.from_layers([Layer(card)], (24, 16))
+    editor.change_effects([Effect.drop_shadow(size=2.0)])
+    compare("a shadow", editor)
+    cut = [Layer(photograph), Layer(card, composite=Composite.INTERSECTION)]
+    compare("cut by a layer", Editor.from_layers(cut, (24, 16)))
+    through = [Layer(photograph), Layer(card)]
+    through[1].knockout = Knockout.CLEAR
+    through[1].fill = 0.0
+    compare("knocked out", Editor.from_layers(through, (24, 16)))
+    for box in [(0, 0, 0, 4), (5, 5, 30, 9), (-1, 0, 4, 4)]:
+        try:
+            editor.alpha(box)
+        except ValueError as error:
+            print(error)
+    # Half clear red, on black, on white and on blue, and what a PNG file keeps of it.
+    editor = Editor.from_image(Image.new("RGBA", (16, 16), "#ff000080"))
+    for color in ["black", "white", "#0000ff"]:
+        editor.save("red.jpg", quality=100, background=color)
+        editor.save("red.png", background=color)
+        file = Image.open("red.jpg").convert("RGB")
+        print(color, file.getpixel((8, 8)), Image.open("red.png").getpixel((8, 8)))
+    try:
+        editor.save("red.jpg", background="no colour")
+    except ValueError as error:
+        print(error)
+

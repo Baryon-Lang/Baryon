@@ -16,6 +16,22 @@ each may carry new features as well as fixes.
   of a picture takes about half the time (roadmap 3.10.27).
 
 ### Added
+- **Fewer steps in the example photo editor**: the tool Select has boxes of a fixed shape, such as
+  3 to 2, Sharpen a threshold that leaves noise alone, Save as begins with the name of the opened
+  file, and a dialog that asks for a size takes the number at once, with the new
+  [`ui.focus_number`](docs/reference/gui.md) (roadmap 4.8.199).
+- **Two pictures in one** in the example photo editor: Open as layer puts a file above the picture
+  that is open, Paste goes into a mask while that is painted, and Mask by brightness lays the bright
+  parts of one exposure on another. `Editor.add_mask` takes the mask to give (roadmap 4.8.198). A
+  paste leaves the rest of a mask as fine as it was, and `.psb` files show in the dialog (roadmap
+  4.8.205).
+- **Squares where a picture is clear** in the window of the example photo editor, which had black
+  there, and white in a JPEG file. `Editor.alpha` says where that is, quickly after a small change,
+  and `Editor.save` takes a `background` for formats without clear parts (roadmap 4.8.197).
+- **A photograph is ready to be changed once it is open** in the example photo editor: the layer it
+  is on is chosen, not the clear one above it, so that a filter or a cut works at once. After
+  `Editor.undo` of a new layer, the layer that was chosen before is chosen again (roadmap
+  4.8.196).
 - **A layer mask can be turned off**: `layer.mask_is_off`, and `mask_is_off` of an editor's
   `look()`, show all of the layer and keep the mask, and the files of GIMP and Photoshop hold both
   (roadmap 4.8.10.40). Until now a mask that was turned off in such a file was lost. The example

@@ -607,6 +607,13 @@ class Ui(Struct):
         self._input.focus = f"{Role.TEXT_FIELD} {label} 0"  # as `_name` builds it
         self._line.go(1000000000)  # after its text
 
+    def focus_number(self: InOut[Self], label: str) -> None:
+        """Gives the keyboard to the first spin box named `label`, with its number selected, for a
+        dialog that asks for one: what the person types takes its place."""
+        self._input.focus = f"{Role.SPIN_BOX} {label} 0"  # as `_name` builds it
+        self._line.other = 0
+        self._line.cursor = 1000000000  # after its text
+
     def is_typing(self) -> bool:
         """Whether a text field or a spin box has the keyboard. Then Control and A, C, X and V are
         for its text, and a program with shortcuts of its own on these keys leaves them alone."""
