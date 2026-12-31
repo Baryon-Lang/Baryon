@@ -120,6 +120,8 @@ def main() -> None:
     wide_look = look | {"Tracking": 50, "AutoLeading": False, "Leading": 30.0, "FillColor": red}
     plain = engine("Moon", [(5, look)], {}, point)
     nothing = {"Font": 0}
+    boxed = engine("Moon", [(5, look)], {}, box)
+    lined = engine("Moon", [(5, wide_look)], {}, point)
     layers = [
         text_layer("at a point", plain),
         text_layer(
@@ -162,6 +164,12 @@ def main() -> None:
         text_layer("too deep", b"[" * 5000),
         text_layer("not a number", plain.replace(b"/FontSize 20.0", b"/FontSize 2x.0")),
         text_layer("size of nothing", engine("Moon", [(5, look | {"FontSize": 0.0})], {}, point)),
+        text_layer("a box without end", boxed.replace(b"100.5", b"1e300")),
+        text_layer("a box of no number", boxed.replace(b"100.5", b"nan")),
+        text_layer("a box too far away", boxed.replace(b"[ 0.0 0.0", b"[ -1e999 0.0")),
+        text_layer("a colour of no number", plain.replace(b"[ 1.0 0.0", b"[ 1.0 nan")),
+        text_layer("lines far apart", lined.replace(b"/Leading 30.0", b"/Leading 1e300")),
+        text_layer("letters far apart", lined.replace(b"/Tracking 50", b"/Tracking 1e300")),
         text_layer("size without end", plain.replace(b"/FontSize 20.0", b"/FontSize 1e999")),
     ]
     record_drawn.FOLDER = Path(__file__).parent
