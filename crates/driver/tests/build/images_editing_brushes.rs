@@ -4,8 +4,8 @@
 use super::images::printed;
 use std::io;
 
-/// A stroke in pieces leaves what the brush makes of the whole line at once, whatever its marks are:
-/// scattered, by pressure or time, or pictures.
+/// A stroke in pieces leaves what the brush makes of the whole line at once, whatever its marks
+/// are: scattered, by pressure or time, or pictures.
 #[test]
 fn an_editor_paints_with_every_brush() -> io::Result<()> {
     let found = printed(
@@ -17,9 +17,9 @@ fn an_editor_paints_with_every_brush() -> io::Result<()> {
     Ok(())
 }
 
-/// What `editing_brushes.byn` prints: for each brush how far the pieces are from the whole line, and
-/// that this changed the picture; for each stamp also whether it erases; then the parts that three
-/// dots, a place too far away and two mistakes change.
+/// What `editing_brushes.byn` prints: for each brush how far the pieces are from the whole line,
+/// and that this changed the picture; for each stamp also whether it erases; then the parts that
+/// three dots, a place too far away and two mistakes change.
 const BRUSHES: &str = "\
 0 True
 0 True
@@ -53,8 +53,8 @@ fn an_editor_keeps_the_alpha_of_a_layer() -> io::Result<()> {
     Ok(())
 }
 
-/// What `editing_kept_alpha.byn` prints: for each depth and tool whether the alpha stayed, whether a
-/// colour changed, whether undo brings all back, and a pixel, which erasing leaves as it was.
+/// What `editing_kept_alpha.byn` prints: for each depth and tool whether the alpha stayed, whether
+/// a colour changed, whether undo brings all back, and a pixel, which erasing leaves as it was.
 const KEPT_ALPHA: &str = "\
 RGBA 0 True True True [255, 255, 0, 255]
 RGBA 1 True True True [255, 137, 0, 255]

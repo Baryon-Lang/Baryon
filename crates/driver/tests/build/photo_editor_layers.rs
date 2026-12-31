@@ -1,5 +1,6 @@
 //! Layers that adjust colours and effects of layers in the example photo editor
-//! (`docs/examples/photo_editor`, roadmap 4.8.140, 4.8.167, 4.8.168 and 4.8.262): where a person sets them.
+//! (`docs/examples/photo_editor`, roadmap 4.8.140, 4.8.167, 4.8.168 and 4.8.262): where a person
+//! sets them.
 
 use super::gui::{BACKGROUND, wait_for};
 use super::photo_editor::EDITOR;
@@ -160,9 +161,9 @@ fn the_example_photo_editor_sets_how_a_layer_mixes() -> io::Result<()> {
     Ok(())
 }
 
-/// The boxes behind More lock a layer: with Alpha a brush colours only what is there, with Pixels it
-/// does nothing, and with Place the layer cannot be pulled. The colour chosen there marks the small
-/// picture.
+/// The boxes behind More lock a layer: with Alpha a brush colours only what is there, with Pixels
+/// it does nothing, and with Place the layer cannot be pulled. The colour chosen there marks the
+/// small picture.
 #[test]
 fn the_example_photo_editor_locks_a_layer() -> io::Result<()> {
     let (directory, program) = build_files("gui-photo-locks", EDITOR)?;
