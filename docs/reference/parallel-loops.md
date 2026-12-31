@@ -336,6 +336,11 @@ iterations at once. One that reads `a[i, j - 1]`, the element the iteration befo
 Where the indices do not tell, as with `a[i, j]` and `a[k, j - 1]`, the program compares the
 addresses before the loop and picks one of two versions of it.
 
+A loop that fills an array of `bool`, as `mask[i] = x[i] > 0.5 and not bad[i]` or `p & q` does, runs
+several iterations at once too: sixteen where all it reads are masks and bytes, two for `f64`s. One
+that compares elements of 64-bit integer arrays takes one at a time, since the instructions every
+x86-64 processor has compare no two of them at once.
+
 ### What a `simd` body may do
 
 A `simd` body follows [the rules of a `prange` body](#what-a-prange-body-may-do), with the loop

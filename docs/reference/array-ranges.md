@@ -124,6 +124,9 @@ def main() -> None:
   to `u8`. A conversion to a float type that is part of a longer expression, or that is only
   reduced, stores no array of its own, except from a longer float type to a shorter:
   `counts.astype(f64).sum()` and `(mask.astype(f64) * weights).sum()` read each element once.
+  Neither does the same type, as `a.astype(f64) / 2.0` of an `f64` array, nor `a.copy()` in an
+  expression, where `a` is a variable or a field; a view, or a parameter, which may be one, is
+  copied first (roadmap 3.1.34).
 
 ## Joining arrays
 

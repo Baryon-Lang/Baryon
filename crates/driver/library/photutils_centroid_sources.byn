@@ -8,13 +8,15 @@ mask, that returns `(x, y)`: every centroid of `photutils.centroids` is one or t
 Photutils passes extra keywords on to it, a Baryon program writes a small function that calls the
 centroid with them.
 
-The sources are divided among the cores, so the centroid function may run on several at a time. It
-gives the same result whichever core runs it, and its warnings come in the order of the sources.
+The sources are divided among the cores for a centroid of `photutils.centroids`, whose warnings come
+in the order of the sources. A program's own function, one that only calls ours included, may print,
+read a file or end the program, so it runs on one core, for one source after the other.
 
 Photutils is copyright (c) 2011-2026 Photutils Developers, under the BSD 3-clause license; the
 full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
+import sys
 import warnings
 
 from math import ceil, isfinite, nan
@@ -110,7 +112,8 @@ def centroid_sources(
     count = xpos.shape[0]
     x_out = Array.zeros(count)
     y_out = Array.zeros(count)
-    if count * shape.shape[0] * shape.shape[1] < _SHARED_FROM:
+    few = count * shape.shape[0] * shape.shape[1] < _SHARED_FROM
+    if few or not sys._from_library(centroid_func):
         for k in range(count):
             x_out[k], y_out[k] = _centred(data, mask, shape, xpos[k], ypos[k], centroid_func)
         return (x_out, y_out)
@@ -156,7 +159,7 @@ def centroid_sources(
     count = xpos.shape[0]
     x_out = Array.zeros(count)
     y_out = Array.zeros(count)
-    if count < _FITS_SHARED_FROM:
+    if count < _FITS_SHARED_FROM or not sys._from_library(centroid_func):
         for k in range(count):
             x_out[k], y_out[k] = _centred(data, error, mask, shape, xpos[k], ypos[k], centroid_func)
         return (x_out, y_out)

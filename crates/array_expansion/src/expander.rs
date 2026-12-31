@@ -6,6 +6,7 @@ mod checks;
 mod exact;
 mod extreme;
 mod hoisted;
+mod joined;
 mod overlap;
 mod power;
 mod summed;
@@ -108,6 +109,11 @@ impl<'a, 'b, 'db> Expander<'a, 'b, 'db> {
         }
         let fill = |this: &mut Self, target: &Place| {
             this.versioned(&broadcast, |this, scaled| {
+                let lengths = if scaled {
+                    lengths.clone()
+                } else {
+                    this.joined_lengths(&lengths, leaves, target)
+                };
                 this.loop_nest(&lengths, |this, indices| {
                     let (value, _) = this.element(tree, leaves, indices, (&broadcast, scaled));
                     let element = target.clone().project(Projection::Index(indices.to_vec()));

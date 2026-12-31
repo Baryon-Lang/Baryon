@@ -70,7 +70,11 @@ def wide_text(data: Array[u8, 1], at: int) -> Raises[tuple[str, int], OSError]:
     """The text at `at`, how many UTF-16 numbers it has and then these, and where what follows it
     starts. The zeros that some programs end it with are left out."""
     count = number(data, at, 4)
-    start = at + 4
+    return (wide_letters(data, at + 4, count), at + 4 + 2 * count)
+
+
+def wide_letters(data: Array[u8, 1], start: int, count: int) -> Raises[str, OSError]:
+    """The text of `count` UTF-16 numbers from `start` on, without any zeros."""
     if count > (len(data) - start) // 2:
         raise bad_psd("the file ends too soon")
     kept: Array[u8, 1] = Array.zeros(3 * count, u8)
@@ -88,7 +92,7 @@ def wide_text(data: Array[u8, 1], at: int) -> Raises[tuple[str, int], OSError]:
             code = 0xFFFD  # half a pair alone stands for nothing
         if code != 0:
             length = _put_letter(kept, length, code)
-    return (_decoded(kept[0:length].copy()), start + 2 * count)
+    return _decoded(kept[0:length].copy())
 
 
 def _put_letter(kept: InOut[Array[u8, 1]], at: int, code: int) -> int:

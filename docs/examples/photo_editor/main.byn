@@ -30,10 +30,14 @@ choose the layer above or below.
 Drag with the left button to use the tool chosen in the list. Once a part of the picture is
 selected, the brush, Fill, Clear and the filters change that part alone; a click with Select ends
 that. With Shift Select adds to it, with Control it takes from it, and a pull inside moves it.
-Control and A select everything, Control and I all that was not selected. Move the layer pulls the
-chosen layer about. Write puts a text on a layer of its own where the button goes down, and dragging
-then pulls it into place. A click on a text chooses it again: its words, size, font and colour can
-still be changed.
+Control and A select everything, Control and I all that was not selected. Move the layer pulls about
+the layer that shows under the mouse and chooses it, or with Shift the chosen one. Write puts a text
+on a layer of its own where the button goes down, and dragging then makes a box that it fills; the
+box has a corner to pull at the lower right. What is typed then goes into the text, on the picture;
+Enter begins a new line and Escape ends the typing. A click on a text chooses it again: its words,
+size, font and colour can still be changed. Left, Centre, Right and Justify lay its lines, and B and
+I take the bold and the italic font of the family; `lettering.byn` finds both, and the place of the
+cursor.
 
 Add mask, in the Layer menu, hides what is not selected of a layer without losing it. While Mask is
 ticked, or after a click on its small picture, the brush, Fill, Clear and the filters change the
@@ -54,6 +58,11 @@ Title and author, in the File menu, asks what to write about the picture: its ti
 whose it is, words to find it by and the place. JPEG, PNG, WebP and TIFF files carry that, and so do
 files with layers.
 
+A click on one of the two colours beside the strip asks for an exact one in its place, such as
+#e0a040 or orange.
+
+Not kept, the last row of the File menu, lists what a file held that is not in its layers here.
+
 Fill lays the colour on all that looks like the place of a click and hangs together with it.
 Gradient lays colours from where the button goes down to where it comes up: from the chosen one to a
 second, which a click with the right button in the colours sets, or to nothing. Path draws curves
@@ -64,15 +73,18 @@ its others, their settings, and what they do on the picture, until Keep or Drop,
 Escape press too. A filter stays on its layer unless Can be changed later is off: Filters, in the
 Layer menu, opens those of the layer again, to change their settings and their order, hide them or
 take them away. They stay on what was selected, and when the picture or the layer gets another size,
-by `fitting.byn`. Merge filters makes what they did the layer's own pixels, as does a brush. Those
-that GIMP 3 kept in an `.xcf` file are there too, by GIMP's names for their settings. The
-Adjust menu lays such settings on a layer of their own, which changes the colours of all below it
-and no pixel: Settings, in the Layer menu, opens them again. Effects, there too, gives a layer a
-shadow, a glow, an outline or one colour, and Scale and turn has handles to pull in the picture, and
-Cage corners that a person sets around a part to bend it. These are in `filters.byn`, `making.byn`,
-`trial.byn`, `adjusting.byn`, `effects.byn`, `staying.byn`, `handles.byn` and `cage.byn`, those by
-GIMP's names in `gimps.byn`, the black, grey and white picked in the picture in `picking.byn`, and
-`stand_in.byn` keeps a large picture quick meanwhile.
+by `fitting.byn`. The brushes, Fill, Gradient, Clear and Cut change what lies below them: `live.byn`
+shows a small part of the filters' work around the brush while it paints, and when the button comes
+up they work on the picture again. A filter that needs all of the picture is off until then. Merge
+filters makes what they did the layer's own pixels. Those that GIMP 3 kept in an `.xcf` file are
+there too, by GIMP's names for their settings. The Adjust menu lays such settings on a layer of
+their own, which changes the colours of all below it and no pixel: Settings, in the Layer menu,
+opens them again. Effects, there too, gives a layer a shadow, a glow, an outline or one colour, and
+Scale and turn has handles to pull in the picture, and Cage corners that a person sets around a part
+to bend it. These are in `filters.byn`, `making.byn`, `trial.byn`, `adjusting.byn`, `effects.byn`,
+`staying.byn`, `handles.byn` and `cage.byn`, those by GIMP's names in `gimps.byn`, the black, grey
+and white picked in the picture in `picking.byn`, and `stand_in.byn` keeps a large picture quick
+meanwhile.
 
 Split view, beside Drop, shows the picture without the filter at the left of a line and with it at
 the right; the mouse pulls the line. The menu Settings, beside the panel's title, keeps the settings
@@ -104,23 +116,28 @@ from counting import Histogram
 from effects import Effects
 from exchange import Exchange
 from export import Export
-from filling import Filling
+from filling import Filling, fill_below
 from filters import groups
+from fitting import use_after_move
 from handles import Handles
 from images.editing import Editor
 from images.transforms import Transform
+from live import Live
 from lining import Lining, show_small, show_whole
 from listing import WIDTH, Listing, list_steps, named
-from pictures import UNSAVED, Pictures, name_in, night, open_as_layer, open_file, opened
+from pictures import (
+    UNSAVED, Pictures, name_in, night, open_as_layer, open_file, opened, said_of,
+    show_left_out,
+)
 from presets import Presets
 from printing import Printing
-from pulling import Pulling
+from pulling import Pulling, layer_under
 from retouch import Retouch
 from selecting import Change, Selecting
 from sizing import Ask, Sizing
 from split import Split
 from squares import Squares, squares_for
-from staying import Staying
+from staying import Staying, put_back
 from stand_in import StandIn, is_large, move_view
 from straighten import Straighten
 from tools import Tool, taken_up, tool_names
@@ -131,7 +148,7 @@ from writing import Writing
 
 def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError]:
     editor = opened(sys.argv[1]) if len(sys.argv) > 1 else Editor.from_image(night())
-    said = "Opened as plain layers." if editor.is_simplified else ""
+    said = said_of(editor)
     ui = gui.open("Baryon photo editor", 1425, 720)
     view = gui.view()
     tips = Brushes.first()
@@ -154,6 +171,7 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
     # What a person tries.
     trial: Trial | Handles | Cage | Adjusting | Effects | Staying | None = None
     stand_in: StandIn | None = None  # shows while a large picture waits for a filter or a pull
+    live = Live.off()  # while a brush paints below filters
     is_behind = False  # whether the picture does not show the filter's settings yet
     is_held = False  # whether the left button is down
     export = Export.first()
@@ -164,7 +182,9 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
     small_squares = Squares.first()  # those of a stand-in
     split = Split.first()
     presets = Presets.first()
-    rows_of_file = ["New", "Open", "Save as", "Title and author", "Close", "Open as layer"]
+    rows_of_file = [
+        "New", "Open", "Save as", "Title and author", "Close", "Open as layer", "Not kept",
+    ]
     exchange = Exchange.first()  # what was cut or copied last, here or in another program
     brushes = [Tool.PAINT, Tool.ERASE, Tool.RETOUCH, Tool.FILL, Tool.GRADIENT]  # change pixels
     snapping = [Tool.PAINT, Tool.ERASE, Tool.SELECT, Tool.GRADIENT]  # to the guides
@@ -228,10 +248,14 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
                 last = began
                 tip = last
                 pulling = Pulling.first()
+                live.is_on = False
+                if tool in brushes and refusal(editor) == "":
+                    stand_in = live.begin(editor, view)
                 if tool in brushes and refusal(editor) != "":
                     said = refusal(editor)
                     last = None
                 elif tool == Tool.PAINT or tool == Tool.ERASE:
+                    editor.lift_filters()
                     editor.begin()
                     tips.begin(event)
                     editor.name_step("Stroke" if tool == Tool.PAINT else "Eraser")
@@ -247,13 +271,17 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
                 elif tool == Tool.WRITE:
                     try:
                         said = ""
-                        if not writing.begin(editor, began, color):
+                        if not writing.begin(editor, began, color, 8.0 * scale / view.zoom):
                             last = None
                     except (OSError, ValueError) as error:
                         said = "That text cannot be written."
                         last = None
                     everything = True
-                if (tool == Tool.MOVE or tool == Tool.WRITE) and last is not None:
+                everything = everything or editor.is_lifted
+                if tool == Tool.MOVE and not event.shift:
+                    editor.choose(layer_under(editor, (view.column(event.x), view.row(event.y))))
+                is_pulled = tool == Tool.MOVE or tool == Tool.WRITE and not writing.stretches
+                if is_pulled and last is not None:
                     lining.lift(editor)
             elif event.kind == gui.EventKind.MOVE:
                 tips.hear(event)
@@ -284,12 +312,18 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
                 changed = tips.pull(editor, last, tip, ink)
             elif tool == Tool.PICK:
                 color = seen_at(editor, int(tip[0]), int(tip[1]))
+            elif tool == Tool.WRITE and writing.stretches:
+                try:
+                    changed = writing.stretch(editor, began, tip)
+                except (OSError, RuntimeError, ValueError) as error:
+                    said = "That text cannot be written."
             elif tool == Tool.MOVE or tool == Tool.WRITE:
                 way = (tip[0] - began[0], tip[1] - began[1])
                 changed = pulling.move(editor, lining.moved(editor, view, way[0], way[1], scale))
             last = tip
         if tool == Tool.GRADIENT and last is not None and (lifted or not is_large(editor)):
             changed = filling.pull(editor, began, last, color)
+            everything = everything or editor.is_lifted
         if tool == Tool.SELECT and last is not None and lifted:
             selecting.end(editor)
             everything = True
@@ -298,8 +332,13 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
         if lifted or shortcut in ["a", "c", "i", "n", "o", "s", "v", "x", "y", "z"]:
             selecting.trail = []
             filling.end()
+            everything = everything or editor.is_lifted
+            put_back(editor)
             if pulling.waits():
                 changed = pulling.end(editor)
+            if pulling.way != (0, 0) and use_after_move(editor):
+                everything = True
+            pulling = Pulling.first()
             if not lifted:
                 lining.holds = False  # an undo may take away the guide itself
                 tracing.let_go()  # or the point
@@ -387,7 +426,7 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
             view = gui.view()
             size = editor.size
             made = editor.steps_made
-            said = "Opened as plain layers." if editor.is_simplified else ""
+            said = said_of(editor)
             everything = True
         if asked == 2 or shortcut == "s":
             path = gui.save_file(ui, "Save the picture as", pictures.name_to_save())
@@ -409,6 +448,9 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
         if asked == 5:
             said = open_as_layer(ui, editor)
             everything = True
+        if asked == 6:
+            show_left_out(ui, editor)
+            everything = True
         closes = False
         if asked == 4:
             said = pictures.refusal()
@@ -428,17 +470,18 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
                 said = "There is nothing on the layer here."
             else:
                 if is_cut:
-                    changed = editor.fill("#00000000")
+                    changed = fill_below(editor, "#00000000")
                 said = exchange.copy(ui, editor, taken)
         elif edit == 4 or shortcut == "v":
             said = exchange.paste(ui, editor)
             everything = True
         elif edit == 5 or edit == 6:
-            changed = editor.fill(editor.ink(color) if edit == 5 else "#00000000")
+            changed = fill_below(editor, editor.ink(color) if edit == 5 else "#00000000")
             if edit == 6:
                 editor.name_step("Clear")
         elif edit == 12 or edit == 13:
-            if not Sizing.change(ui, editor, Ask.SCALE if edit == 12 else Ask.CANVAS):
+            ask = Ask.SCALE if edit == 12 else Ask.CANVAS
+            if not Sizing.change(ui, editor, ask, color):
                 edit = -1
             everything = True
         elif edit == 14:
@@ -505,6 +548,10 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
         if tool == Tool.WRITE:
             try:
                 part = writing.panel(ui, editor, color)
+                if writing.typed is not None:
+                    ui.again()  # a click after this turn's controls gives the keyboard to the text
+                if writing.said != "":
+                    said = writing.said.copy()
                 if part[0] < part[2]:
                     said = ""
                     everything = everything or changed[0] < changed[2]
@@ -609,6 +656,8 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
             view.lines = selecting.lines()
         elif tool == Tool.PATH and view.zoom > 0.0:
             view.lines = tracing.lines(editor, scale / view.zoom)
+        elif tool == Tool.WRITE:
+            view.lines = writing.cursor.copy()
         elif tool == Tool.GRADIENT and last is not None:
             view.lines = [(began[0], began[1], last[0], last[1])]
         view.marks = lining.marks(editor, view)
@@ -620,6 +669,14 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
                 pulling.follow(stand_in, listing.waiting)
                 show_small(ui, stand_in, editor, view, start, lining, small_squares, split)
             continue
+        if live.is_on and last is not None and stand_in is not None:
+            move_view(ui, editor, view)
+            if stand_in.fits(view):
+                live.follow(stand_in, editor, changed)
+                stand_in.draw(view.lines)
+                show_small(ui, stand_in, editor, view, start, lining, small_squares, split)
+                continue
+        live.is_on = False
         everything = everything or stand_in is not None
         stand_in = None
         show_whole(ui, editor, view, changed, everything, start, lining, squares, split)

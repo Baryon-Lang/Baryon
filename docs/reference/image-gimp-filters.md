@@ -54,6 +54,11 @@ more than an eighth of `max_pixels`, and more than twice as large as its layer, 
 Gaussian blur, is an error too, and so are blurs by which the layers grow by more than `max_pixels`
 in all. `with_filters` and `use_filters` take 178956970 for it.
 
+`gegl:gaussian-blur`, `gegl:box-blur`, `gegl:motion-blur-linear` and `gegl:dropshadow` work only on
+the part around the pixels that are not 0, when that is less than half of the picture and its
+samples have 8 or 16 bits. A shadow under a title costs no more on a large picture than on a small
+one but for the copies: 0.03 to 0.04 s for 3000 x 2250 pixels on 4 cores.
+
 ## Saving a file
 
 [`save_layers`](image-layers.md) and [`Editor.save`](image-editing.md#files) write the filters into
@@ -68,6 +73,10 @@ goes into the file, and `open_editor` then refuses the file. Put filters on with
 [`use_filters`](#opening-a-file), which tries them first.
 
 GIMP 3.2.2 shows for each filter of a file saved here what it shows for its own file.
+
+A shadow, a glow or an outline made with
+[`change_effects`](image-editing.md#layer-effects) is written as `gegl:dropshadow` too, as
+[effects in an XCF file](image-layers.md#effects-in-an-xcf-file) says.
 
 ## A filter by its name
 

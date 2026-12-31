@@ -63,6 +63,17 @@ fn whole_leaves(tree: &Elementwise<'_>) -> Vec<Local> {
     }
 }
 
+/// Whether `local` is a variable or an unnamed temporary that holds an array of floats or
+/// complex numbers, the only locals that are fused.
+pub(crate) fn is_fusible(db: &dyn salsa::Database, body: &Body<'_>, local: Local) -> bool {
+    body.locals.get(local.index()).is_some_and(|declaration| {
+        matches!(
+            declaration.kind,
+            LocalKind::Variable { .. } | LocalKind::Temporary
+        ) && has_float_elements(db, declaration.ty)
+    })
+}
+
 /// The definition of `temporary`, read by the statement at `use_at` of `block`, when it can be
 /// fused there:
 ///
@@ -84,12 +95,7 @@ fn definition<'db>(
     temporary: Local,
     mentions: &[usize],
 ) -> Option<Definition<'db>> {
-    let declaration = body.locals.get(temporary.index())?;
-    if !matches!(
-        declaration.kind,
-        LocalKind::Variable { .. } | LocalKind::Temporary
-    ) || !has_float_elements(db, declaration.ty)
-    {
+    if !is_fusible(db, body, temporary) {
         return None;
     }
     let statements = &body.blocks[block].statements;
@@ -219,7 +225,7 @@ fn element_type<'db>(body: &Body<'db>, tree: &Elementwise<'db>) -> Option<types:
 }
 
 /// Whether `statement` assigns the whole of `local`.
-fn assigns(statement: &Statement<'_>, local: Local) -> bool {
+pub(crate) fn assigns(statement: &Statement<'_>, local: Local) -> bool {
     matches!(&statement.kind, StatementKind::Assign(place, _) if *place == Place::from(local))
 }
 

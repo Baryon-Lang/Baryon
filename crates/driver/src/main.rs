@@ -86,6 +86,7 @@ mod arguments;
 mod kept;
 mod link;
 mod lsp;
+mod older_linux;
 mod package;
 mod run;
 mod runner;
@@ -248,9 +249,16 @@ fn session(files: Vec<(String, String)>) -> Result<(Session, usize, usize), Stri
 ///
 /// # Errors
 ///
-/// Fails with a message when a file cannot be read or is too large.
+/// Fails with a message when a file cannot be read or is too large, and when there is none: a check
+/// of the wrong folder is no success.
 fn check(root: &Path) -> Result<ExitCode, String> {
     let (session, files, _) = load(root)?;
+    if files == 0 {
+        return Err(format!(
+            "{} holds no `.byn` file; name the folder that holds `main.byn`",
+            root.display()
+        ));
+    }
     let problems = session.check();
     let errors = problems
         .iter()
@@ -274,9 +282,10 @@ fn check(root: &Path) -> Result<ExitCode, String> {
 ///
 /// # Errors
 ///
-/// Fails with a message when a file cannot be read, or when `clang` or the runtime archive is
-/// missing or the link fails.
+/// Fails with a message when `output` cannot be written ([`package::may_write`]), a file cannot be
+/// read, or `clang` or the runtime archive is missing or the link fails.
 fn build(root: &Path, output: &Path, options: BuildOptions) -> Result<ExitCode, String> {
+    package::may_write(output)?;
     let profile = options.profile;
     let files = match compile(root, output, options, |session, directory| {
         session
@@ -408,17 +417,15 @@ pub(crate) fn compile_loaded(
     let directory =
         fs::canonicalize(root).map_err(|error| format!("{}: {error}", root.display()))?;
     if options.warnings_are_errors {
-        let warnings: Vec<Diagnostic> = session
-            .check()
-            .into_iter()
-            .filter(|problem| problem.severity() == Severity::Warning)
-            .collect();
-        if !warnings.is_empty() {
+        // The errors are shown too: a user who mends the warnings alone would meet them next.
+        let problems = session.check();
+        let warns = |problem: &Diagnostic| problem.severity() == Severity::Warning;
+        if problems.iter().any(warns) {
             let mut stderr = io::stderr().lock();
-            warnings
+            problems
                 .iter()
-                .try_for_each(|warning| {
-                    writeln!(stderr, "{}\n", diagnostics::render(warning, session))
+                .try_for_each(|problem| {
+                    writeln!(stderr, "{}\n", diagnostics::render(problem, session))
                 })
                 .and_then(|()| writeln!(stderr, "baryon: `-W error` makes these warnings errors"))
                 .map_err(|error| error.to_string())?;

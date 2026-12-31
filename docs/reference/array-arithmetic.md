@@ -28,7 +28,10 @@ direction = residual + beta * direction
   and a negative integer exponent panics, where NumPy raises `ValueError`.
 - An expression of element-wise operations runs as a single loop with no temporary arrays.
   `x += alpha * direction` reads each element of `direction` once and writes each element of `x`
-  once.
+  once. Where every array has the shape of the result and lies in memory in one piece, as a
+  variable's does and most slices' do not, a release build computes several elements at a time
+  whatever the length of the rows: `exp(positions)` of shape `(n, 3)` takes as long as of
+  `(3, n)`.
 - An intermediate result stored in a name and read once, later in the same function, is not built
   either, when its elements are floats or complex numbers. The compiler moves its expression into
   the one that reads it, so these three lines run as one loop, as `c = (a * b + d) * 0.5` does:
