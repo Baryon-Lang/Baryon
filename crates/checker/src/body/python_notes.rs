@@ -109,6 +109,13 @@ impl<'db> Body<'db> {
     /// The note for a list display whose items are of the types `first` and `found`.
     pub(super) fn mixed_items_note(&self, first: Type<'db>, found: Type<'db>) -> Option<String> {
         let number = |ty: Type<'db>| matches!(ty.kind(self.db), TypeKind::Primitive(primitive) if *primitive != Primitive::Bool);
+        let complex =
+            |ty: Type<'db>| matches!(ty.kind(self.db), TypeKind::Primitive(Primitive::Complex(_)));
+        if number(first) && number(found) && complex(first) != complex(found) {
+            return Some(
+                "make every number complex: `complex(x)` for a float or an integer `x`".to_owned(),
+            );
+        }
         if number(first) && number(found) {
             return Some(
                 "write each number as the same type: `1.0` for `1`, and `f64(n)` for an integer \
