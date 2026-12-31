@@ -284,6 +284,7 @@ photograph.
 | --- | --- |
 | File > New, Open, Export As, Close View | File: New, Open, Save as, Close. A name in `.xcf` or `.psd` keeps the layers, and one in `.exr` light in floats |
 | File > Open with its preview | File: Open, with a small picture of each file and a large one of the chosen: every kind that `Image.open` reads. The pictures of an animated GIF or WebP file, and the pages of a TIFF file, are a layer each; how long each shows is not kept, and saving to such a file writes one picture |
+| What an import could not keep | File: Not kept lists it, with the layers that had it, and what changes the look comes first |
 | File > Open as Layers | File: Open as layer, which makes one layer of all in the file |
 | Image > Print Size | Edit: Size in print |
 | Image > Metadata > Edit Metadata | File: Title and author, with who made it, whose it is, keywords and the place |
@@ -313,6 +314,7 @@ photograph.
 | Filters > Distorts, Light and Shadow | Filter: Distort, Light and shadow, with ten and seven of them; Gradient Flare is Sun with rays |
 | Filters > Noise > RGB Noise, Hurl, Spread; Edge-Detect > Edge, Neon | Filter: Noise, Edges |
 | Filters > Artistic, Decor | Filter: Painting, Decoration, with nine and five of them |
+| Filters > Map > Tile Seamless | Filter: Decoration, as Seamless tile |
 | Colors > White Balance, Color Temperature, Sepia, Threshold Alpha | Filter: Colours |
 | Colors > Map > Alien Map; Hot | Filter: Colours, as Strange colours; Safe for television, which darkens for NTSC |
 | Filters that stay on a layer, and the fx mark in the list of layers | The same mark; Layer: Filters, Merge filters. Those of an XCF file from GIMP 3 are there with their settings, but the points of Curves. They stay on what was selected, and when the picture or the layer is scaled or turned. A blur then becomes as much smaller as the picture; GIMP leaves its number, so it blurs more. A brush paints below them, as in GIMP; they are off until its button comes up. A filter on a mask does not stay |

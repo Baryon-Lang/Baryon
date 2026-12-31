@@ -61,6 +61,7 @@ These fields are there to read. Change them only through the methods, or the cha
 | `dpi` | [How many pixels are an inch in print](image-printing.md), across and down, or `None`. It can be set |
 | `caption` | [What is written about it](image-captions.md): title, author, copyright and more, whose fields can be changed |
 | `is_simplified` | Whether what was opened held [more than the editor keeps](#files) |
+| `left_out` | What that was, a `list[str]` in words, such as `the smart object, which is kept as pixels, of layer "Logo"` |
 
 ## A first edit
 
@@ -1480,7 +1481,8 @@ become 8.
 
 The editor keeps layers and [groups](#groups), with a mask or without, [paths](#paths) and
 [channels](#kept-selections). `is_simplified` is `True` when it left something out, such as a colour
-profile that is damaged or not read, so a program can say so before it saves over such a file.
+profile that is damaged or not read, so a program can say so before it saves over such a file, and
+`left_out` names each thing, with the layer that had it.
 [`open_layers`](image-layers.md#opening-an-xcf-file) lists what is not read of such files. A file in
 which GIMP 3 keeps filters on layers is for [`open_editor`](image-gimp-filters.md).
 
