@@ -271,7 +271,7 @@ def put_back(
             made = used(below.image, filters, 0, len(filters), 1.0, below.at)
             editor.change_filters(filters, made, same_step=True, at=below.at)
     except ValueError:
-        pass  # a filter has no memory for it: the layer stays without them until Undo
+        editor.lift_filters()  # no memory for a filter: the layer stays without them until Undo
     return (0, 0, editor.size[0], editor.size[1])
 
 

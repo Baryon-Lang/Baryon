@@ -360,7 +360,7 @@ def _painted(
     left, top = editor.size
     right, bottom = 0, 0
     editor.settle()
-    editor.lift_filters()
+    editor.lift_filters(refresh=False)  # they are back in a moment
     editor.begin()
     tips.begin_alone()
     for curve in path.curves:

@@ -70,6 +70,8 @@ class Stack(Struct):
     _is_finished: bool  # whether the newest step keeps only what turning it back needs
     _is_lifted: bool  # whether the newest step took filters off, to change what they work on
     _is_settled: bool  # whether the next move or change of a look is a step of its own
+    _is_late: bool  # whether `flat` and `shown` still have the filters that were taken off
+    _drawn: tuple[int, int, int, int]  # the part of them that was put together since then
 
     def of(
         layers: Owned[list[Layer]], size: tuple[int, int], profile: Profile | None
@@ -82,7 +84,7 @@ class Stack(Struct):
             layers, Array.zeros((rows, columns, 3), dtype=u8),
             Array.zeros((rows, columns, 3), dtype=u8), Colors.of(profile), chosen,
             Guides([], []), {}, {}, Area.everywhere(), [], [], _MEMORY, False, Going.NOTHING, True,
-            False, True,
+            False, True, False, (0, 0, 0, 0),
         )
 
     @property
@@ -138,6 +140,7 @@ class Stack(Struct):
             if self._going == Going.MOVE or self._going == Going.TEXT:
                 self._going = Going.NOTHING
             self.is_on_mask = False
+            self._catch_up()
         self.chosen = layer
 
     def look(self) -> Look:
@@ -385,6 +388,10 @@ class Stack(Struct):
         the layer is as that step left it."""
         self._going = Going.NOTHING
         self._is_lifted = False
+        try:
+            self._catch_up()
+        except ValueError:
+            pass  # only a part outside the picture raises, and this is all of it
         newest = len(self._done) - 1
         if newest < 0 or self._is_finished:
             return
@@ -562,6 +569,8 @@ class Stack(Struct):
             changed, reach = (0, 0, columns, rows), 0
         else:
             changed = widened(box, reach, self.size)
+        if self._is_late:
+            self._drawn = around(self._drawn, changed)
         put_together(self.flat, self.layers, changed, reach)
         self._area.show(self.flat, self.shown, self._colors, changed)
         return changed
@@ -569,4 +578,17 @@ class Stack(Struct):
     def _refresh_all(self: InOut[Self]) -> Raises[None, ValueError]:
         """Puts the whole picture together again, after more than a few pixels changed."""
         columns, rows = self.size
+        self._is_late = False
         self._refresh((0, 0, columns, rows))
+
+    def _up_to_date(self) -> Raises[Array[u8, 3], ValueError]:
+        """What `flat` is once nothing in it is late, as a picture of its own."""
+        flat = self.flat.copy()
+        columns, rows = self.size
+        put_together(flat, self.layers, (0, 0, columns, rows), 0)
+        return flat
+
+    def _catch_up(self: InOut[Self]) -> Raises[None, ValueError]:
+        """Puts the whole picture together when it still has filters that were taken off."""
+        if self._is_late:
+            self._refresh_all()

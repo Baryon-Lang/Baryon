@@ -242,6 +242,29 @@ def _keys_of_pixels(patch: Patch, image: Image) -> Array[i64, 2]:
     return keys
 
 
+def different_in(patch: Patch, image: Image) -> tuple[int, int, int, int]:
+    """The part of the picture, in whole tiles, where `image`, which is as large as the picture, is
+    not as `patch`, all of whose pixels are there. Without pixels when it is."""
+    columns, rows = patch.before.size
+    high, wide = _tiles(rows, columns)
+    same: Array[bool, 2] = Array.zeros((high, wide), dtype=bool)
+    for down in prange(high):
+        for along in range(wide):
+            top, left = down * _SIDE, along * _SIDE
+            box = (left, top, min(left + _SIDE, columns), min(top + _SIDE, rows))
+            same[down, along], _ = _compared(patch, image, box)
+    left, top, right, bottom = columns, rows, 0, 0
+    for down in range(high):
+        for along in range(wide):
+            if not same[down, along]:
+                left, top = min(left, along * _SIDE), min(top, down * _SIDE)
+                right = max(right, min((along + 1) * _SIDE, columns))
+                bottom = max(bottom, min((down + 1) * _SIDE, rows))
+    if left >= right:
+        return (0, 0, 0, 0)
+    return (patch.left + left, patch.top + top, patch.left + right, patch.top + bottom)
+
+
 def _compared(patch: Patch, image: Image, box: tuple[int, int, int, int]) -> tuple[bool, bool]:
     """Whether the `box` of `patch` is as `image` has it, and whether it has one colour."""
     at = (patch.left, patch.top)

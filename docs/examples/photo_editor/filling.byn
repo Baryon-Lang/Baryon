@@ -72,7 +72,7 @@ class Filling(Struct):
         pattern = self.patterns.chosen(editor)
         match pattern:
             case Image() as tile:
-                editor.lift_filters()
+                editor.lift_filters(refresh=False)
                 return _with_filters(editor, editor.fill(tile, area))
             case None:
                 return fill_below(editor, color, area)
@@ -111,7 +111,7 @@ def fill_below(
 ) -> Raises[tuple[int, int, int, int], RuntimeError | ValueError]:
     """Lays `color` on `area`, or on what is selected, below the filters of the chosen layer, and
     gives the part of the picture that changed."""
-    editor.lift_filters()
+    editor.lift_filters(refresh=False)  # they are back in a moment
     return _with_filters(editor, editor.fill(color, area))
 
 

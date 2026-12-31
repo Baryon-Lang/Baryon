@@ -152,7 +152,7 @@ class Live(Struct):
             self.made[0].paste(part, inner)
             editor.change_filters(filters, self.made[0], same_step=True, at=(0, 0))
         except ValueError:
-            pass  # as in `staying.byn`: the layer stays without them until Undo
+            editor.lift_filters()  # as in `staying.byn`: the layer stays without them until Undo
         self.made = []
         return (0, 0, columns, rows)
 
