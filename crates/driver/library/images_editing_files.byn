@@ -16,6 +16,7 @@ from images_endings import written_as
 from images_exif_files import LONGEST, with_exif
 from images_groups import copied_in_groups
 from images_guides import Guides
+from images_notes_layers import attached_notes, resources_of
 from images_notes_lists import exif_with
 from pathlib import Path
 from psd_write import photoshop_file
@@ -46,41 +47,55 @@ def write(
         case None:
             pass
     size = (flat.shape[1], flat.shape[0])
+    exif, xmp = _notes_for(colors, size, place) if notes else (None, None)
     if has_layers(path):
         whole = copied_in_groups(layers)
         if name.endswith(".xcf"):
             written_as(".xcf")
-            written(whole, size[0], size[1], channels, paths, data, guides).tofile(path)
+            held = attached_notes(exif, xmp)
+            written(whole, size[0], size[1], channels, paths, data, guides, held).tofile(path)
         else:
             written_as(".psd .psb")
             is_large = name.endswith(".psb")
-            photoshop_file(whole, size[0], size[1], is_large, channels, paths, data).tofile(path)
+            more = resources_of(exif, xmp)
+            photoshop_file(
+                whole, size[0], size[1], is_large, channels, paths, data, more
+            ).tofile(path)
         return
     keeps_clear = _keeps_clear(name)
     picture = _held(whole_picture(layers, flat), name) if keeps_clear else Image.fromarray(flat)
     endings = [".png", ".webp", ".tif", ".tiff", ".jpg", ".jpeg"]
     if any(name.endswith(ending) for ending in endings):
-        exif: Array[u8, 1] | None = None
-        xmp: Array[u8, 1] | None = None
-        is_jpeg = name.endswith(".jpg") or name.endswith(".jpeg")
-        if notes:
-            match colors.exif:
-                case Exif() as held:
-                    kept = held.for_picture(size)
-                    kept = kept if place else kept.without_place()
-                    # The author, the copyright and the description, so that a file never names two.
-                    found = exif_with(kept.data, colors.caption._for_camera())
-                    if not is_jpeg or len(found) <= LONGEST:
-                        exif = found
-                case None:
-                    pass
-            caption = colors.caption.copy() if place else colors.caption.without_place()
-            text = caption.to_xmp()
-            if len(text) > 0 and not (is_jpeg and len(text) > LONGEST_TEXT):
-                xmp = text
+        if name.endswith(".jpg") or name.endswith(".jpeg"):
+            if exif is not None and len(exif) > LONGEST:
+                exif = None
+            if xmp is not None and len(xmp) > LONGEST_TEXT:
+                xmp = None
         _put(picture, path, quality, data, exif, xmp, lossless)
     else:
         _put(colors.to_screen(picture), path, 75, None, None, None, False)
+
+
+def _notes_for(
+    colors: Colors, size: tuple[int, int], place: bool
+) -> tuple[Array[u8, 1] | None, Array[u8, 1] | None]:
+    """The notes of the camera and the caption for a picture of `size`, as Exif's bytes and as an
+    XMP text, with where it was taken only for `place`."""
+    exif: Array[u8, 1] | None = None
+    match colors.exif:
+        case Exif() as held:
+            kept = held.for_picture(size)
+            kept = kept if place else kept.without_place()
+            # The author, the copyright and the description, so that a file never names two.
+            exif = exif_with(kept.data, colors.caption._for_camera())
+        case None:
+            pass
+    caption = colors.caption.copy() if place else colors.caption.without_place()
+    text = caption.to_xmp()
+    xmp: Array[u8, 1] | None = None
+    if len(text) > 0:
+        xmp = text
+    return (exif, xmp)
 
 
 def _put(

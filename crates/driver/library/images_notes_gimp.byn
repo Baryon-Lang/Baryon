@@ -1,0 +1,210 @@
+"""Internal file of the image library (roadmap 4.8.24.2): the notes of a camera and the caption as
+GIMP attaches them to a picture. A program cannot import it.
+
+GIMP's description of its files says that data can be attached under a name, and not what stands in
+it. The form here was read off files that GIMP 3.2.2 saved from photographs with every note of Exif:
+a text in XML with one `tag` for each value. Its name says what it is, such as `Exif.Photo.FNumber`,
+`Xmp.dc.title` or `Iptc.Application2.City`. Numbers stand with a space between them, fractions as
+`28/10`, single bytes as numbers too, and a text in one of several languages has `lang="de" ` before
+it. The text comes from a stranger: a value that cannot be read is left out.
+"""
+
+from images_caption_xmp import escaped, next_byte, plain_text, stands, values_in, xmp_text
+from images_exif_tags import MORE, PLACE, UTF_8, letters_of
+from images_notes_lists import Note, exif_from, note_of, notes_in
+from images_notes_names import groups, known_notes
+
+METADATA: Final = "gimp-image-metadata"  # the name that GIMP 2.10 and 3 attach it under
+_MOST: Final = 1000  # values of each sort that are read
+_LANGUAGE: Final = 'lang="'
+
+
+class _Said(Struct):
+    """One value."""
+
+    name: str
+    text: str
+
+
+def _values(data: Array[u8, 1], start: str) -> list[_Said]:
+    """The first `_MOST` values in the text `data` whose name begins with `start`, with their names
+    after it."""
+    found: list[_Said] = []
+    opening = '<tag name="' + start
+    at = 0
+    while at < len(data) and len(found) < _MOST:
+        at = next_byte(data, at, 0x3C)
+        if not stands(data, at, opening):
+            at += 1
+            continue
+        first = at + len(opening)
+        end = next_byte(data, first, 0x22)
+        at = next_byte(data, end, 0x3C)
+        # Anything but `>` after the name would say that the value is written in another way.
+        if end + 1 < at and data[end + 1] == 0x3E and stands(data, at, "</tag>"):
+            name = plain_text(data, first, end)
+            found.append(_Said(name, plain_text(data, end + 2, at)))
+    return found
+
+
+def exif_in_metadata(data: Array[u8, 1]) -> Array[u8, 1]:
+    """The notes of a camera in the text `data` as Exif's bytes; empty without any. GIMP writes how
+    large and how dense every picture is, so a text that says no more than this has none."""
+    lists: list[list[Note]] = [[]]
+    says_more = False
+    for group in range(3):
+        notes: list[Note] = []
+        known = known_notes(group)
+        for value in _values(data, groups()[group]):
+            for each in known:
+                if each.name == value.name:
+                    note = _note(each.tag, each.kind, value.text)
+                    if note is not None and all(other.tag != each.tag for other in notes):
+                        notes.append(note)
+                        is_size = each.tag in [0x0112, 0x011A, 0x011B, 0x0128]
+                        is_size = is_size or each.tag in [0xA001, 0xA002, 0xA003]
+                        says_more = says_more or group == 2 or not is_size
+                    break
+        if group == 0:
+            lists[0] = notes
+        elif len(notes) > 0:
+            link = Array.zeros(4, u8)
+            lists[0].append(Note(MORE if group == 1 else PLACE, 4, 1, link, len(lists)))
+            lists.append(notes)
+    return exif_from(lists) if says_more else Array.zeros(0, u8)
+
+
+def _note(tag: int, kind: int, text: str) -> Note | None:
+    """The note `tag` with the values of `kind` that `text` says, or `None` when it says none."""
+    if kind == 2:
+        return note_of(tag, text)
+    size = [0, 1, 0, 2, 4, 8, 0, 1, 0, 0, 8][kind]
+    parts = text.split(" ")
+    values: Array[u8, 1] = Array.zeros(len(parts) * size, u8)
+    for k in range(len(parts)):
+        halves = parts[k].split("/")
+        if len(halves) != (2 if size == 8 else 1):
+            return None
+        width = 4 if size == 8 else size
+        for half in range(len(halves)):
+            number = 0
+            try:
+                number = int(halves[half])
+            except ValueError as error:
+                return None
+            lowest = -(1 << 31) if kind == 10 else 0
+            if number < lowest or number >= 1 << (31 if kind == 10 else 8 * width):
+                return None
+            for byte in range(width):
+                values[k * size + half * width + byte] = u8(number >> 8 * byte & 255)
+    return Note(tag, kind, len(parts), values, 0)
+
+
+def _prefixes() -> list[tuple[str, str]]:
+    """What stands before the name of a field, and what does for GIMP."""
+    return [
+        ("dc:", "dc."), ("photoshop:", "photoshop."), ("xmp:", "xmp."),
+        ("xmpRights:", "xmpRights."), ("Iptc4xmpCore:", "iptc."), ("Iptc4xmpExt:", "iptcExt."),
+    ]
+
+
+def xmp_in_metadata(data: Array[u8, 1]) -> Array[u8, 1]:
+    """The caption in the text `data` as the bytes of an XMP text; empty without one. Fields of
+    other names than an XMP text has here are left out, and so are those with parts of their own."""
+    fields: list[tuple[str, str, list[tuple[str, str]]]] = []
+    places: dict[str, int] = {}
+    for value in _values(data, "Xmp."):
+        name = ""
+        for ours, theirs in _prefixes():
+            rest = value.name[len(theirs) :] if value.name.startswith(theirs) else ""
+            if rest != "" and rest.isalnum() and rest.isascii():
+                name = ours + rest
+        if name == "" or value.text.startswith('type="'):
+            continue
+        language, text = "", value.text.copy()
+        if text.startswith(_LANGUAGE):
+            end = text.find('" ')
+            if end > 0:
+                language, text = text[len(_LANGUAGE) : end], text[end + 2 :]
+        if name not in places:
+            places[name.copy()] = len(fields)
+            kind = "Alt" if language != "" else ("Seq" if name == "dc:creator" else "")
+            kind = "Bag" if name == "dc:subject" else kind
+            fields.append((name.copy(), kind, []))
+        fields[places[name]][2].append((language, text))
+    return xmp_text(fields).encode() if len(fields) > 0 else Array.zeros(0, u8)
+
+
+def older_in_metadata(data: Array[u8, 1]) -> list[tuple[int, str]]:
+    """The fields in the older form of the IPTC in the text `data`, each with its number."""
+    found: list[tuple[int, str]] = []
+    for value in _values(data, "Iptc.Application2."):
+        for number, name in [
+            (5, "ObjectName"), (25, "Keywords"), (40, "SpecialInstructions"), (80, "Byline"),
+            (85, "BylineTitle"), (90, "City"), (92, "SubLocation"), (95, "ProvinceState"),
+            (100, "CountryCode"), (101, "CountryName"), (103, "TransmissionReference"),
+            (105, "Headline"), (110, "Credit"), (115, "Source"), (116, "Copyright"),
+            (120, "Caption"), (122, "Writer"),
+        ]:
+            if value.name == name:
+                found.append((number, value.text.copy()))
+    return found
+
+
+def metadata_of(exif: Array[u8, 1] | None, xmp: Array[u8, 1] | None) -> Array[u8, 1]:
+    """The text for GIMP with the notes `exif` and the caption `xmp`; empty when they say nothing.
+    Of the notes of the picture itself those go in that Exif describes, and all of the others."""
+    lines: list[str] = []
+    if exif is not None:
+        lists = notes_in(exif, [])
+        for note in lists[0] if len(lists) > 0 else []:
+            if note.link == 0:
+                _add_note(lines, 0, note)
+            elif note.tag == MORE or note.tag == PLACE:
+                for other in lists[note.link]:
+                    _add_note(lines, 1 if note.tag == MORE else 2, other)
+    if xmp is not None:
+        for value in values_in(xmp):
+            for ours, theirs in _prefixes():
+                if value.name.startswith(ours):
+                    language = f'lang="{value.language}" ' if value.language != "" else ""
+                    name = "Xmp." + theirs + value.name[len(ours) :]
+                    lines.append(_line(name, language + value.text))
+    if len(lines) == 0:
+        return Array.zeros(0, u8)
+    whole = "<?xml version='1.0' encoding='UTF-8'?>\n<metadata>\n"
+    return (whole + "".join(lines) + "</metadata>\n").encode()
+
+
+def _line(name: str, text: str) -> str:
+    """One value as it stands in the text."""
+    return f'  <tag name="{escaped(name)}">{escaped(text)}</tag>\n'
+
+
+def _add_note(lines: InOut[list[str]], group: int, note: Note):
+    """Adds the line for `note`, unless it has no values or some that are no numbers or letters."""
+    name = ""
+    for each in known_notes(group):
+        if each.tag == note.tag:
+            name = each.name.copy()
+    if name == "":
+        if group == 0 or note.link > 0:
+            return
+        name = f"0x{note.tag:04x}"
+    text = ""
+    if note.kind == 2 or note.kind == UTF_8:
+        text = letters_of(note.values).split("\0")[0].copy()
+    elif note.kind in [1, 3, 4, 5, 7, 9, 10]:
+        size = [0, 1, 0, 2, 4, 4, 0, 1, 0, 4, 4][note.kind]
+        parts: list[str] = []
+        for at in range(0, len(note.values), size):
+            number = 0
+            for byte in range(size):
+                number += int(note.values[at + byte]) << 8 * byte
+            is_signed = note.kind >= 9 and number >= 1 << 31
+            parts.append(f"{number - (1 << 32) if is_signed else number}")
+        if note.kind == 5 or note.kind == 10:
+            parts = [parts[k] + "/" + parts[k + 1] for k in range(0, len(parts), 2)]
+        text = " ".join(parts)
+    if text != "":
+        lines.append(_line(groups()[group] + name, text))

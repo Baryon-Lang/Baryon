@@ -68,12 +68,13 @@ class Extent(Struct):
 def written(
     layers: list[Layer], width: int, height: int, channels: dict[str, Selection] | None = None,
     paths: dict[str, Path] | None = None, profile: Array[u8, 1] | None = None,
-    guides: Guides | None = None,
+    guides: Guides | None = None, attached_too: list[tuple[str, Array[u8, 1]]] = [],
 ) -> Raises[Array[u8, 1], ValueError]:
     """The bytes of an XCF file with `layers`, the lowest first, in a picture `width` by `height`,
     the saved `channels` and the `paths` by their names, and the `guides`. It has colours if a layer
     has, and the depth of the deepest layer, to which a mask and a channel are rounded. The colour
-    `profile` is kept as it is, as the attached data `icc-profile`.
+    `profile` is kept as it is, as the attached data `icc-profile`, and so is what `attached_too`
+    holds under other names.
 
     # Errors
 
@@ -114,11 +115,9 @@ def written(
         case None:
             pass
         case held:
-            _put_property(out, PARASITES, 24 + len(held))
-            _put_text(out, "icc-profile")
-            _put(out, 3, 4)  # kept in files, and a step of its own in GIMP
-            _put(out, len(held), 4)
-            _put_bytes(out, held, len(held))
+            _attach(out, "icc-profile", 3, held)  # 3: kept in files, and a step of its own in GIMP
+    for name, content in attached_too:
+        _attach(out, name, 1, content)
     _put(out, 0, 8)
     at = out.length
     # The places of the layers, then a 0, and those of the channels, then another. In a newer file
@@ -139,6 +138,17 @@ def written(
             part = path_part(name, paths[name])
             _put_bytes(out, part, len(part))
     return out.data[0:out.length].copy()
+
+
+def _attach(
+    out: InOut[Out], name: str, flags: int, held: Array[u8, 1]
+) -> Raises[None, ValueError]:
+    """Writes `held` as data attached to the picture under `name`."""
+    _put_property(out, PARASITES, 13 + len(name.encode()) + len(held))
+    _put_text(out, name)
+    _put(out, flags, 4)
+    _put(out, len(held), 4)
+    _put_bytes(out, held, len(held))
 
 
 def _check_channels(

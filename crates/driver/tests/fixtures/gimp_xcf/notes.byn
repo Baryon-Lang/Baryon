@@ -1,0 +1,106 @@
+"""Reads the camera's notes and the caption of the files that `record_notes.py` had GIMP save from
+`notes.jpg`, saves them in `written-notes.xcf` and `written-notes.psd`, which GIMP reads, and opens
+damaged files."""
+
+from images import Image
+from images.captions import Caption, caption_in, xmp_in
+from images.editing import Editor
+from images.exif import Exif, exif_in
+from images.layers import open_layers, save_layers
+
+
+def notes_of(path: str) -> Raises[Exif, OSError | ValueError]:
+    """The notes in the file at `path`, which has some."""
+    match exif_in(path):
+        case Exif() as found:
+            return found.copy()
+        case None:
+            raise ValueError(f"{path} has no notes")
+
+
+def caption_of(path: str) -> Raises[Caption, OSError | ValueError]:
+    """The caption in the file at `path`, which has one."""
+    match caption_in(path):
+        case Caption() as found:
+            return found.copy()
+        case None:
+            raise ValueError(f"{path} has no caption")
+
+
+def same(one: Array[u8, 1], other: Array[u8, 1]) -> bool:
+    """Whether two pieces of data are the same."""
+    return len(one) == len(other) and bool((one == other).all())
+
+
+def tell(path: str) -> Raises[None, OSError | ValueError]:
+    """What stands in the caption of the file at `path`."""
+    said = caption_of(path)
+    print(path)
+    print([said.title.copy(), said.description.copy(), said.alt_text.copy()], said.creators)
+    print(said.keywords, said.rating, [said.usage_terms.copy()], said.digital_source_type)
+    print([said.sublocation.copy(), said.city.copy(), said.state.copy(), said.country.copy()])
+    print([said.country_code.copy(), said.copyright.copy(), said.headline.copy()], said.writer)
+    print([said.instructions.copy(), said.job_id.copy(), said.credit.copy(), said.source.copy()])
+    print(said.creator_title, [f"{other[1]}: {other[2]}" for other in said.translations])
+
+
+def saved() -> Raises[None, OSError | ValueError]:
+    """Saves the notes and the caption with layers, by `save_layers` as they are, and by an
+    `Editor`, which leaves out the place and the numbers of the camera and the lens."""
+    exif, caption = notes_of("notes.jpg"), caption_of("notes.jpg")
+    opened = open_layers("notes-newer.xcf")
+    editor = Editor.open("notes.jpg")
+    for ending in ["xcf", "psd"]:
+        name = "written-notes." + ending
+        save_layers(name, opened.layers, opened.size, exif=exif.data, xmp=caption.to_xmp())
+        print(name, same(notes_of(name).data, exif.data), same(xmp_in(name), caption.to_xmp()))
+        name = "edited." + ending
+        editor.save(name)
+        again = Editor.open(name)
+        match again.exif:
+            case Exif() as notes:
+                print(name, notes.get("Model"), notes.get("BodySerialNumber"), notes.has_place)
+            case None:
+                print(name, "no notes")
+        print([again.caption.title.copy(), again.caption.city.copy()], again.is_simplified)
+        editor.save(name, place=True)
+        print(notes_of(name).has_place, caption_of(name).city)
+        editor.save(name, notes=False)
+        print(exif_in(name) is None, caption_in(name) is None)
+    Editor.from_image(Image.new("RGB", (8, 8), "red")).save("plain.xcf")
+    print(exif_in("plain.xcf") is None, exif_in("notes-iptc.xcf") is None)
+
+
+def damaged() -> Raises[None, OSError | ValueError]:
+    """Changes bytes of a file one at a time. What is read must be notes, none, or an error."""
+    whole = Array.fromfile("notes-newer.xcf", u8)
+    found = 0
+    for at in range(0, len(whole), 23):
+        other = whole.copy()
+        # A quote, a bracket, a letter, or the other bits.
+        other[at] = [u8(34), u8(60), u8(65), u8(255) - whole[at]][at % 4]
+        other.tofile("damaged.xcf")
+        try:
+            match exif_in("damaged.xcf"):
+                case Exif() as notes:
+                    found += int(len(notes.tags()) > 40)
+                case None:
+                    pass
+            found += int(caption_in("damaged.xcf") is not None)
+        except OSError as error:
+            continue
+        except ValueError as error:
+            continue
+    print("still notes:", found > len(whole) // 23)
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    exif = notes_of("notes.jpg")
+    print("newer:", same(notes_of("notes-newer.xcf").data, exif.data))
+    older = notes_of("notes-older.xcf").tags()
+    print("older:", [f"{name}: {value}" for name, value in exif.tags().items()
+                     if name not in older or older[name] != value])
+    for name in ["notes.jpg", "notes-newer.xcf", "notes-older.xcf", "notes-iptc.xcf"]:
+        tell(name)
+    saved()
+    damaged()

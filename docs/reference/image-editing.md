@@ -1199,15 +1199,18 @@ The layers of a Photoshop file mix as they do there, and a layer or a group that
 the chosen one does. An `.xcf` file keeps that for the modes that GIMP can mix so. `save` raises
 `ValueError` for a layer that a Photoshop file has no room for, such as one in the mode `HSV_HUE`.
 
-The [notes of the camera](image-exif.md) in a PNG, WebP, TIFF or JPEG file become `exif`, and what
-is [written about the picture](image-captions.md), such as its title, author and copyright, becomes
-`caption`. `save` writes both into files of these four formats, the notes put right for the picture
-as it is now and without the camera's small copy of it.
+The [notes of the camera](image-exif.md) in a PNG, WebP, TIFF or JPEG file or one with layers
+become `exif`, and what is [written about the picture](image-captions.md), such as its title, author
+and copyright, becomes `caption`. `save` writes both into files of these formats, the notes put
+right for the picture as it is now and without the camera's small copy of it. So a photograph that
+is kept as an `.xcf` or `.psd` file while you work on it still says when it was taken once it is a
+JPEG file.
 
 `save` drops the rest of what the opened file said about the picture:
 
 - where it was taken, both in the camera's notes and in the caption's city and other fields of the
-  place, unless you save with `place=True`;
+  place, unless you save with `place=True`. That holds for a file with layers too: save it so when
+  you want the place later;
 - what other programs wrote into the text called XMP beside the fields of a `Caption`: what was done
   to the picture and when, numbers of the camera and of the file, small copies of it, and places
   under other names;
@@ -1218,8 +1221,7 @@ as it is now and without the camera's small copy of it.
   than it has room for, about 65,000 bytes each.
 
 `quality=90` is that of a JPEG or WebP file, 1 to 100, and 75 without it;
-`lossless=True` keeps every pixel in a WebP file as it is. A file with layers gets neither
-the notes nor the caption.
+`lossless=True` keeps every pixel in a WebP file as it is.
 
 With [more than 8 bits for a colour](#more-than-8-bits-for-a-colour) a file with layers or a TIFF
 file keeps the samples as they are, and a PNG, PAM or SGI file 16 bits. In any other format they

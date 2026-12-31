@@ -13,7 +13,7 @@ on another once and be done, use [`with_layer`](image-filters.md#laying-one-pict
 | [`Effect.drop_shadow(color="black", *, ...)`, `outer_glow`, `stroke`, `color_overlay`, `gradient_overlay`, `pattern_overlay`](#layer-effects) | Something drawn along the shape of a layer, for `layer.effects` |
 | [`merge_layers(layers, size)`](#putting-layers-together) | The picture they make |
 | [`open_layers(path, max_pixels=178956970)`](#opening-an-xcf-file) | The layers, saved channels, paths, size and mode of an XCF, PSD or PSB file, and what was not read |
-| [`save_layers(path, layers, size, *, channels=None, paths=None, icc_profile=None, guides=None)`](#saving-an-xcf-file) | An XCF file, or for a name in `.psd` or `.psb` one of Photoshop |
+| [`save_layers(path, layers, size, *, channels=None, paths=None, icc_profile=None, guides=None, exif=None, xmp=None)`](#saving-an-xcf-file) | An XCF file, or for a name in `.psd` or `.psb` one of Photoshop |
 
 A stack of layers is an ordinary list, the lowest layer first. `append`, `pop`, slices and
 loops work on it as on any list.
@@ -550,6 +550,42 @@ It prints:
 pixels away, each of the two by itself. `snapped_box(box, reach)` says how far right and down to
 move a box, its left, top, right and bottom, so that an edge or its middle lies on a guide. With
 `grid=8.0` both also find lines 8 pixels apart, where no guide is near enough.
+
+### Notes and caption
+
+`exif` puts the [notes of a camera](image-exif.md) into the file and `xmp` a
+[caption](image-captions.md), as `Image.save` does. `exif_in` and `caption_in` read them again, from
+files that GIMP 2.8 and later or Photoshop saved too:
+
+```python
+from images import Image
+from images.captions import Caption, caption_in
+from images.layers import Layer, save_layers
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    layers = [Layer(Image.new("RGB", (40, 30), "#8899aa"), name="Sky")]
+    caption = Caption(title="Morning fog", creators=["Ada Example"])
+    for name in ["fog.xcf", "fog.psd"]:
+        save_layers(name, layers, (40, 30), xmp=caption.to_xmp())
+        found = caption_in(name)
+        if found is not None:
+            print(name, found.title, found.creators)
+```
+
+It prints:
+
+```text
+fog.xcf Morning fog ['Ada Example']
+fog.psd Morning fog ['Ada Example']
+```
+
+They go in as you hand them over, the place where a photograph was taken too: `without_place` takes
+it out. `open_layers` reads neither, and names them in `left_out`. GIMP keeps the notes by their
+names in a text of its own. The form was read off files that GIMP 3.2.2 saved, and GIMP finds every
+note and field in a file that is written here. Of a note without a name in the Exif standard only
+GIMP reads what is written, by its number. GIMP 3.2.2 itself loses three when it opens a photograph:
+`UserComment`, `GPSProcessingMethod` and `GPSAreaInformation`.
 
 ## Photoshop files
 

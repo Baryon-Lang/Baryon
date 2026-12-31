@@ -56,12 +56,12 @@ class Role(Enum):
 def photoshop_file(
     layers: list[Layer], width: int, height: int, is_large: bool,
     channels: dict[str, Selection] | None = None, paths: dict[str, Path] | None = None,
-    profile: Array[u8, 1] | None = None,
+    profile: Array[u8, 1] | None = None, resources: list[tuple[int, Array[u8, 1]]] = [],
 ) -> Raises[Array[u8, 1], ValueError]:
     """The bytes of a `.psd` file, or a `.psb` one when it `is_large`, with `layers`, the lowest
     first, in a picture `width` by `height`, the saved `channels` and the `paths` by their names. It
     has colours if a layer has, and the depth of the deepest layer. The colour `profile` is kept as
-    it is.
+    it is, and so are the `resources`, each under its number.
 
     # Errors
 
@@ -79,7 +79,9 @@ def photoshop_file(
         case None:
             pass
         case others:
-            return photoshop_file(others, width, height, is_large, channels, paths, profile)
+            return photoshop_file(
+                others, width, height, is_large, channels, paths, profile, resources
+            )
     out = Out(Array.zeros(65536, u8), 0, 8, 1, is_large)
     _find_kind(layers, out)
     flat = layered_in_numbers(
@@ -110,7 +112,7 @@ def photoshop_file(
     put(out, depth, 2)
     put(out, kind, 2)
     put(out, 0, 4)
-    _put_resources(out, channels, paths, profile, (width, height))
+    _put_resources(out, channels, paths, profile, resources, (width, height))
     _put_layers(out, layers, width, height, has_alpha)
     put_flat(out, planes)
     if not is_large and out.length > MOST_BYTES:
@@ -153,7 +155,8 @@ def _has_clear(alpha: Array[u8, 2], depth: int) -> bool:
 
 def _put_resources(
     out: InOut[Out], channels: dict[str, Selection] | None, paths: dict[str, Path] | None,
-    profile: Array[u8, 1] | None, size: tuple[int, int],
+    profile: Array[u8, 1] | None, resources: list[tuple[int, Array[u8, 1]]],
+    size: tuple[int, int],
 ) -> Raises[None, ValueError]:
     """Writes the numbered resources. `size` is the width and height of the picture."""
     whole = begin(out, 4)
@@ -173,6 +176,10 @@ def _put_resources(
             at = _start(out, PROFILE, "")
             put_bytes(out, held)
             _stop(out, at)
+    for number, content in resources:
+        at = _start(out, number, "")
+        put_bytes(out, content)
+        _stop(out, at)
     at = _start(out, VERSION, "")
     put(out, 1, 4)
     put(out, 1, 1)
