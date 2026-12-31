@@ -18,10 +18,13 @@ pub(super) fn hide_rulers(screen: &Screen) -> io::Result<()> {
     assert_eq!(found, [beside], "the rulers stay");
     let rows: [_; 40] = std::array::from_fn(|row| (410, 200 + 6 * row));
     let mut before = screen.colors(rows)?;
+    let mut alike = 0;
     for _ in 0..50 {
         std::thread::sleep(Duration::from_millis(100));
         let now = screen.colors(rows)?;
-        if now == before {
+        // A busy computer can take longer than one look from one picture to the next.
+        alike = if now == before { alike + 1 } else { 0 };
+        if alike == 5 {
             break;
         }
         before = now;
