@@ -35,7 +35,7 @@ class Listing(Struct):
 
     def first() -> Raises[Listing, ValueError]:
         """No layers yet."""
-        return Listing([], [named(Blend(k).name) for k in range(33)])
+        return Listing([], [named(Blend(k).name) for k in range(34)])
 
     def follow(
         self: InOut[Self], editor: Editor, is_changed: bool, everything: bool, scale: f64

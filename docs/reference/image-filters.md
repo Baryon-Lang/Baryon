@@ -128,11 +128,12 @@ photograph of 24 million pixels takes 0.1 seconds on 4 cores.
 
 `with_layer(image, layer, mode, opacity)` puts `layer`, of the same size, on `image`. `opacity`
 from 0 to 1 is how much of it shows, and each pixel of it also counts by its alpha. `mode` is one of
-the 33 modes of `Blend`, with GIMP's names:
+the 34 modes of `Blend`, with GIMP's names:
 
 | Modes | What they do |
 | --- | --- |
 | `NORMAL` | Covers |
+| `DISSOLVE` | Covers whole pixels or leaves them out, as many as the opacity and the alpha say |
 | `LIGHTEN`, `LUMA_LIGHTEN`, `SCREEN`, `DODGE`, `ADDITION` | Lighten |
 | `DARKEN`, `LUMA_DARKEN`, `MULTIPLY`, `BURN`, `LINEAR_BURN` | Darken |
 | `OVERLAY`, `SOFT_LIGHT`, `HARD_LIGHT`, `VIVID_LIGHT`, `PIN_LIGHT`, `LINEAR_LIGHT`, `HARD_MIX` | Darken the dark and lighten the light |
@@ -146,8 +147,9 @@ To keep several pictures apart, each with its own place, mask and opacity, see
 With a `selection` the layer shows only there. [Image selections](image-selections.md) has those,
 and limits any filter to a part of the picture as well.
 
-`NORMAL` also fills in where `image` is clear. Every other mode changes only what is there. Half a
-white layer on black gives 188 of 255, half the light, where the mean of the numbers would be 128.
+`NORMAL` and `DISSOLVE` also fill in where `image` is clear. Every other mode changes only what is
+there. Half a white layer on black gives 188 of 255, half the light, where the mean of the numbers
+would be 128.
 
 ## A filter of your own
 

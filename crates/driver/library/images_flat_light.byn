@@ -11,7 +11,7 @@ from images import Image
 from images.selections import Selection
 from images_adjusted import Way, lay_adjustment
 from images_adjustments import Adjustment
-from images_blend import Blend, Composite, laid_over
+from images_blend import Blend, Composite, dissolve_row, dissolved, laid_over
 from images_colors import linear
 from images_groups import Deed, Task, tasks_of
 from images_layered import Layer, composite_of, fills_color, opacity_of
@@ -116,16 +116,33 @@ def light_row(
             x, y = left - layers[k].at[0], row - layers[k].at[1]
             above = _light_of_row(layers[k].image, x, y, right - left, lights)
             shares = shares_of_row(layers[k], x, y, right - left)
+            if layers[k].mode == Blend.DISSOLVE:
+                _dissolve(above, shares, opacity, (left, row))
+                mode, opacity = Blend.NORMAL, 1.0
             _lay(light, above, shares, mode, opacity, composite, lights.in_numbers, filling)
             continue
         shares = shares_of_row(layers[k], left, row, right - left)
         below = outer.pop()
         if task.deed == Deed.CLOSE:
+            if layers[k].mode == Blend.DISSOLVE:
+                _dissolve(light, shares, opacity, (left, row))
+                mode, opacity = Blend.NORMAL, 1.0
             _lay(below, light, shares, mode, opacity, composite, lights.in_numbers, filling)
         else:
             _mix(below, light, shares, opacity)
         light = below
     return light
+
+
+def _dissolve(
+    above: InOut[Array[f32, 2]], shares: InOut[Array[f32, 1]], opacity: f64, place: tuple[int, int]
+) -> None:
+    """Makes each pixel of the row `above`, whose first one is at `place` in the picture, clear or
+    solid, by its alpha, its share and the `opacity`, and then all the `shares` 1."""
+    for column in range(shares.shape[0]):
+        share = opacity * f64(shares[column]) * f64(above[column, 3])
+        above[column, 3] = f32(dissolved(share, place[1], place[0] + column))
+        shares[column] = 1.0
 
 
 def _adjust(
@@ -137,6 +154,9 @@ def _adjust(
         case Adjustment() as adjustment:
             shares = shares_of_row(layer, place[0], place[1], light.shape[0])
             way = Way(layer.opacity * layer.fill, layer.mode, in_numbers, in_numbers)
+            if layer.mode == Blend.DISSOLVE:
+                dissolve_row(shares, way.opacity, place)
+                way = Way(1.0, Blend.NORMAL, in_numbers, in_numbers)
             lay_adjustment(light, adjustment, shares, way)
         case None:
             pass

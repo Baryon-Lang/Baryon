@@ -18,7 +18,7 @@ from images_layered import Layer, check, composite_of, is_masked, shares_of
 from images_modes import mode_name
 from images_solid import solid_mode
 from images_texts import Text, moved_text, text_name
-from images_xcf import FIRST_MODE, PASSES, PERCEPTUAL, modes, older_modes
+from images_xcf import DISSOLVES, FIRST_MODE, PASSES, PERCEPTUAL, modes, older_modes
 from xcf_effects import have_effects, without_effects
 from xcf_filters_write import can_keep, filter_bytes, filter_channel
 from xcf_guides import GUIDES, guides_property
@@ -434,6 +434,8 @@ def _has_parts(layer: Layer) -> bool:
 
 def _number_of(layer: Layer) -> int:
     """The number of the mode of `layer` in the format."""
+    if layer.mode == Blend.DISSOLVE:
+        return DISSOLVES
     if layer.is_older:
         older = older_modes()
         for i in range(len(older)):

@@ -252,7 +252,7 @@ The promise and its limits are [decision 0105](../decisions/0105-what-1-0-0-prom
 | [Relief, prints and tiles](image-prints.md) | The filters of `images.filters` that make a picture look hammered, engraved, printed in dots, shown on an old television or laid out of tiles |
 | [Image detail, edges and noise](image-detail.md) | The filters of `images.filters` that sharpen, take noise away or add it, split detail by size, and find edges, shapes and distances |
 | [Image tone mapping and dithering](image-range.md) | More of `images.filters`: a wide range of brightness brought onto a screen, contrast in dark and bright parts at once, greys that tell colours apart, and few colours that look like many |
-| [Image filters and layers](image-filters.md) | The `images.filters` and `images.layers` modules: how filters treat a picture's mode, and one picture on another through 33 blend modes |
+| [Image filters and layers](image-filters.md) | The `images.filters` and `images.layers` modules: how filters treat a picture's mode, and one picture on another through 34 blend modes |
 | [Image layers, GIMP and Photoshop files](image-layers.md) | The rest of `images.layers`: pictures kept apart as layers and groups, with effects such as shadows, put together, and read from and written to XCF, PSD and PSB files |
 | [Camera notes (Exif)](image-exif.md) | The `images.exif` module: when, how and where a photograph was taken, read, written, and the place left out |
 | [Filters in GIMP's files](image-gimp-filters.md) | The `images.gimp_filters` module: opens files in which GIMP 3 keeps filters on layers, and uses 41 filters by GIMP's names |

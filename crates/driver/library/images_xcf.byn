@@ -49,6 +49,7 @@ PERCEPTUAL: Final = 2  # sRGB numbers; 4 stands for them too
 LAB: Final = 3  # CIE L*a*b*
 
 FIRST_MODE: Final = 23  # the first of the modes that `modes` lists
+DISSOLVES: Final = 1  # Dissolve, the only one before them that is still one of today's
 PASSES: Final = 61  # the mode of a group that passes through
 MASKS: Final = 4  # how many numbers the masks of filters may hold for each pixel that a file may
 # have, so that a small damaged file cannot take all the memory there is
@@ -151,7 +152,7 @@ def _layer(
     `left` numbers."""
     check_floating(file, given)
     mode = Blend.NORMAL
-    is_older = given.mode >= 0 and given.mode < FIRST_MODE
+    is_older = given.mode >= 0 and given.mode < FIRST_MODE and given.mode != DISSOLVES
     if not (given.is_group and given.mode == PASSES):
         mode = _mode(file, given)
     if given.is_group:
@@ -232,8 +233,6 @@ def is_cut(mode: Blend) -> bool:
 
 def _missing(mode: int) -> str:
     """The name of a mode that the stack does not have, or nothing for one it has."""
-    if mode == 1:
-        return "Dissolve"
     if mode == 2 or mode == 29:
         return "Behind"
     if mode == 22:
@@ -248,11 +247,12 @@ def _missing(mode: int) -> str:
 
 
 def older_modes() -> list[Blend]:
-    """The modes from 0 up to 21, those of GIMP 2.8 and before."""
+    """The modes from 0 up to 21, those of GIMP 2.8 and before. That of `DISSOLVES` is today's
+    too."""
     return [
         Blend.NORMAL,
-        Blend.NORMAL,  # Dissolve, which `_missing` refuses
-        Blend.NORMAL,  # Behind, which it refuses too
+        Blend.DISSOLVE,
+        Blend.NORMAL,  # Behind, which `_missing` refuses
         Blend.MULTIPLY,
         Blend.SCREEN,
         Blend.OVERLAY,

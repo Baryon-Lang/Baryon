@@ -14,7 +14,7 @@ way: `tests/fixtures/photoshop/README.md` of the driver has the measurements. Wh
 below is clear, the layer and its effects mix with each other alone.
 """
 
-from images_blend import Blend, Composite, blended
+from images_blend import Blend, Composite, blended, grain
 from images_colors import encoded, linear
 from images_effect_sheets import Sheet, Sheets
 from images_effects import Rgb
@@ -28,12 +28,13 @@ class Manner(Struct, Copy):
 
     opacity: f64
     fill: f64  # how much of the layer itself shows, without its effects
+    gamma: f64  # at which its colour mixes with that around it, or 0 to mix it as it is
     mode: Blend
     alpha_fills: bool  # whether its alpha does as well, and it covers all of its mask
     keeps_alpha: bool  # whether it shows only where something lies below, as `Composite.BACKDROP`
     in_numbers: bool  # whether it mixes sRGB numbers, and not light
     is_plain: bool  # whether the picture and the layer hold sRGB numbers, and not light
-    gamma: f64  # at which its colour mixes with that around it, or 0 to mix it as it is
+    is_dissolved: bool  # whether it covers whole pixels only, as `Blend.DISSOLVE`
 
 
 def lay_effected(
@@ -47,9 +48,15 @@ def lay_effected(
     left, top, right, bottom = sheets.region
     high, wide, channels = layer.shape
     is_masked = shares.shape[0] > 0
+    has_grain = manner.is_dissolved
+    for i in range(len(sheets.sheets)):
+        has_grain = has_grain or sheets.sheets[i].mode == Blend.DISSOLVE
     for row in prange(max(top, 0), min(bottom, rows)):
         for column in range(max(left, 0), min(right, columns)):
             y, x = row - at[1], column - at[0]
+            here = grain(row, column) if has_grain else 0.0
+            if manner.is_dissolved and here >= manner.opacity:
+                continue
             above = (0.0, 0.0, 0.0, 0.0)
             share = 0.0
             if 0 <= y < high and 0 <= x < wide:
@@ -62,11 +69,17 @@ def lay_effected(
                 f64(picture[row, column, 0]), f64(picture[row, column, 1]),
                 f64(picture[row, column, 2]), f64(picture[row, column, 3]),
             )
+            if manner.is_dissolved:
+                covers = share * above[3] * manner.opacity > here
+                above = (above[0], above[1], above[2], 1.0 if covers else 0.0)
+                share = 1.0
             is_turned = manner.in_numbers and not manner.is_plain
             if is_turned:
                 above = _encoded(above)
                 below = _encoded(below)
-            made = _pixel(below, above, share, sheets.sheets, row - top, column - left, manner)
+            made = _pixel(
+                below, above, share, sheets.sheets, row - top, column - left, manner, here
+            )
             if is_turned:
                 made = (linear(made[0]), linear(made[1]), linear(made[2]), made[3])
             picture[row, column, 0] = f32(made[0])
@@ -82,10 +95,11 @@ def _encoded(light: Rgba) -> Rgba:
 
 def _pixel(
     below: Rgba, above: Rgba, share: f64, sheets: list[Sheet], row: int, column: int,
-    manner: Manner,
+    manner: Manner, here: f64,
 ) -> Rgba:
-    """One pixel of `lay_effected`. `share` is that of the mask, and `row` and `column` lie in the
-    region of the `sheets`."""
+    """One pixel of `lay_effected`. `share` is that of the mask, `row` and `column` lie in the
+    region of the `sheets`, and `here` is the `grain` of the pixel."""
+    opacity = 1.0 if manner.is_dissolved else manner.opacity
     under = (below[0], below[1], below[2])
     fill = manner.fill * above[3] if manner.alpha_fills else manner.fill
     covers = share if manner.alpha_fills else share * above[3]
@@ -95,7 +109,7 @@ def _pixel(
     alone, beside = (0.0, 0.0, 0.0, 0.0), (0.0, 0.0, 0.0, 0.0)
     for i in range(len(sheets)):
         if sheets[i].is_outside:
-            color, cover = _of_sheet(sheets[i], row, column)
+            color, cover = _of_sheet(sheets[i], row, column, here)
             outside = _mixed(outside, color, cover, sheets[i].mode, manner.in_numbers)
             beside = _covered(beside, color, cover, sheets[i].mode, manner.in_numbers)
             if not sheets[i].is_cut:
@@ -107,11 +121,11 @@ def _pixel(
         inside = _mixed(inside, own, fill, manner.mode, manner.in_numbers)
         for i in range(len(sheets)):
             if not sheets[i].is_outside:
-                color, cover = _of_sheet(sheets[i], row, column)
+                color, cover = _of_sheet(sheets[i], row, column, here)
                 inside = _mixed(inside, color, cover, sheets[i].mode, manner.in_numbers)
                 alone = _covered(alone, color, cover, sheets[i].mode, manner.in_numbers)
-    old, new = manner.opacity * (1.0 - covers), manner.opacity * covers
-    rest = 1.0 - manner.opacity
+    old, new = opacity * (1.0 - covers), opacity * covers
+    rest = 1.0 - opacity
     solid = (
         rest * under[0] + old * outside[0] + new * inside[0],
         rest * under[1] + old * outside[1] + new * inside[1],
@@ -137,18 +151,25 @@ def _pixel(
     )
 
 
-def _of_sheet(sheet: Sheet, row: int, column: int) -> tuple[Rgb, f64]:
-    """The colour of `sheet` in a pixel, and how much of it there is."""
+def _of_sheet(sheet: Sheet, row: int, column: int, here: f64) -> tuple[Rgb, f64]:
+    """The colour of `sheet` in a pixel, and how much of it there is: all or nothing by the `grain`
+    that is `here` in the mode Dissolve."""
     cover = sheet.opacity
     if sheet.cover.shape[0] > 0:
         cover *= f64(sheet.cover[row, column])
+    is_dissolved = sheet.mode == Blend.DISSOLVE
     if sheet.colors.shape[0] == 0:
+        if is_dissolved:
+            cover = 1.0 if cover > here else 0.0
         return (sheet.color, cover)
     color = (
         f64(sheet.colors[row, column, 0]), f64(sheet.colors[row, column, 1]),
         f64(sheet.colors[row, column, 2]),
     )
-    return (color, cover * f64(sheet.colors[row, column, 3]))
+    cover *= f64(sheet.colors[row, column, 3])
+    if is_dissolved:
+        cover = 1.0 if cover > here else 0.0
+    return (color, cover)
 
 
 def _mixed(below: Rgb, above: Rgb, share: f64, mode: Blend, in_numbers: bool) -> Rgb:

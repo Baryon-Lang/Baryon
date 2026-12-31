@@ -73,7 +73,7 @@ Every argument of `Layer` is also a field that can be read and changed.
 | Field | Meaning |
 | --- | --- |
 | `image` | The picture. It may be smaller or larger than the whole, and of any mode |
-| `mode` | One of the 33 [blend modes](image-filters.md#laying-one-picture-on-another) |
+| `mode` | One of the 34 [blend modes](image-filters.md#laying-one-picture-on-another) |
 | `opacity` | From 0, not seen, to 1 |
 | `at` | The column and row of the whole where its left upper corner lies. They may be negative; what lies outside does not show, and files keep it |
 | `mask` | A [`Selection`](image-selections.md) as large as the layer: the layer shows where it selects. `None` shows all |
@@ -555,7 +555,7 @@ memory is taken for it, because a small file can claim to hold a very large pict
 
 Metadata and data that plug-ins attached to the picture are left out. So is the colour profile,
 which [`profile_in`](image-profiles.md) reads. Something whose absence would make the picture look
-wrong is an error instead: the modes Dissolve, Behind, Erase, Merge and Split. The message names the
+wrong is an error instead: the modes Behind, Erase, Merge and Split. The message names the
 layer, so that you can merge it in GIMP. What was pasted and still floated above a layer when the
 file was saved becomes a layer of its own, as GIMP's To New Layer makes it one. It is an
 error when it has a mode other than Normal, or floats above a mask, a channel or a layer that is
@@ -804,7 +804,7 @@ them. In a file of 32-bit floats Photoshop mixes light, and so does this.
 | In the file | In `Layer` |
 | --- | --- |
 | Layers, groups, opacity, hidden layers, names | The same. A file holds opacity in steps of 1/255. The fill opacity is `fill` |
-| 27 blend modes and Pass Through | The mode with the same formula. Hue, Saturation, Color and Luminosity are `LCH_HUE`, `LCH_CHROMA`, `LCH_COLOR` and `LCH_LIGHTNESS`, Lighter Color and Darker Color `LUMA_LIGHTEN` and `LUMA_DARKEN`, Linear Dodge `ADDITION`. Dissolve is read as `NORMAL` |
+| 28 blend modes and Pass Through | The mode with the same formula. Hue, Saturation, Color and Luminosity are `LCH_HUE`, `LCH_CHROMA`, `LCH_COLOR` and `LCH_LIGHTNESS`, Lighter Color and Darker Color `LUMA_LIGHTEN` and `LUMA_DARKEN`, Linear Dodge `ADDITION`. `DISSOLVE` leaves out as many pixels as Photoshop does, but not the same ones, and the soft edge of a shape becomes grain too |
 | A layer mask, an outline as a mask, or both, each with its density and its soft edge | `mask`, as it shows, with everything outside the layer cut off |
 | A clipping mask, layers clipped to the one below | A group of that layer and the clipped ones, which have `composite=Composite.BACKDROP`. Such a group is written as a clipping mask again |
 | The same on a group that passes through, or with "Blend Clipped Layers as Group" off | A group with `pass_through`, which lets the clipped layers mix with what lies below too. Its mask, or that of a group named `clipped` in it, says where they show |

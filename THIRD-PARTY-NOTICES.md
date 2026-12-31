@@ -3739,6 +3739,7 @@ THE SOFTWARE.
 | [`crates/driver/tests/fixtures/photoshop/outer-glow-softer-range.psd`](crates/driver/tests/fixtures/photoshop/outer-glow-softer-range.psd) | A square with a blurred glow of another range |
 | [`crates/driver/tests/fixtures/photoshop/outer-glow-precise-feathered.psd`](crates/driver/tests/fixtures/photoshop/outer-glow-precise-feathered.psd) | A soft square with a glow that fades by its distance |
 | [`crates/driver/tests/fixtures/photoshop/center-stroke-sizes.psd`](crates/driver/tests/fixtures/photoshop/center-stroke-sizes.psd) | Squares with strokes of five widths |
+| [`crates/driver/tests/fixtures/photoshop/dissolve.psd`](crates/driver/tests/fixtures/photoshop/dissolve.psd) | Three circles in the mode Dissolve |
 | [`crates/driver/tests/fixtures/photoshop/gradient-overlay-methods.psd`](crates/driver/tests/fixtures/photoshop/gradient-overlay-methods.psd) | Squares with gradients that mix in three ways |
 | [`crates/driver/tests/fixtures/photoshop/gradient-overlay-smooth.psd`](crates/driver/tests/fixtures/photoshop/gradient-overlay-smooth.psd) | Ten gradients of the method "Smooth" |
 | [`crates/driver/tests/fixtures/photoshop/clipping-interior-independent.psd`](crates/driver/tests/fixtures/photoshop/clipping-interior-independent.psd) | A layer clipped to one with a colour over it, which it covers |

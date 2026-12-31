@@ -430,8 +430,8 @@ def _set_look(
 
 
 def _mode(given: PsdLayer) -> Raises[Blend, OSError]:
-    """The blend mode of `given`. Dissolve counts as Normal, which it is where a layer is solid."""
-    if given.mode == "diss" or given.mode == "pass":
+    """The blend mode of `given`."""
+    if given.mode == "pass":
         return Blend.NORMAL
     for key, mode in modes():
         if key == given.mode:
@@ -442,7 +442,8 @@ def _mode(given: PsdLayer) -> Raises[Blend, OSError]:
 def modes() -> list[tuple[str, Blend]]:
     """The modes that Photoshop has too, each with its four letters."""
     return [
-        ("norm", Blend.NORMAL), ("dark", Blend.DARKEN), ("mul ", Blend.MULTIPLY),
+        ("norm", Blend.NORMAL), ("diss", Blend.DISSOLVE), ("dark", Blend.DARKEN),
+        ("mul ", Blend.MULTIPLY),
         ("idiv", Blend.BURN), ("lbrn", Blend.LINEAR_BURN), ("dkCl", Blend.LUMA_DARKEN),
         ("lite", Blend.LIGHTEN), ("scrn", Blend.SCREEN), ("div ", Blend.DODGE),
         ("lddg", Blend.ADDITION), ("lgCl", Blend.LUMA_LIGHTEN), ("over", Blend.OVERLAY),

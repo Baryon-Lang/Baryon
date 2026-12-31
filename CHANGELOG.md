@@ -68,6 +68,10 @@ each may carry new features as well as fixes.
   the time, and are the same (roadmap 4.8.243).
 
 ### Added
+- **The blend mode Dissolve**, `Blend.DISSOLVE`: each pixel of a layer covers or is left out, by a
+  grain that lies still on the picture. `.xcf` files with it, which could not be opened, and `.psd`
+  files, which lost it, are read and written with it
+  ([blend modes](docs/reference/image-filters.md#laying-one-picture-on-another), roadmap 4.8.264).
 - **Smooth gradients of Photoshop files**: a gradient of the method "Smooth" is drawn as Photoshop
   draws it, mostly within 3 of 255, where it was up to 18 away, and `Ramp.through` makes one with
   `mix=RampMix.SMOOTH` ([layer effects](docs/reference/image-layers.md#layer-effects), roadmap

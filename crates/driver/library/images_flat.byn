@@ -71,7 +71,7 @@ def flatten(
     for k in range(first, last + 1):
         is_plain = layers[k].has_pixels() and ";" not in layers[k].image.mode
         is_quick = is_plain or (pixels >= _SMALL and is_by_byte(layers[k]))
-        is_light = is_light or not is_quick
+        is_light = is_light or not is_quick or layers[k].mode == Blend.DISSOLVE
     if is_light:
         _flatten_light(picture, layers, box, tasks, tables)
         return

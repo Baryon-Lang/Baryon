@@ -14,7 +14,8 @@ image library (roadmap 4.8.18.1, 4.8.18.2, 4.8.18.4 and 4.8.18.6). GIMP is run a
 | `extras.xcf` | What a file holds beside its layers: guides, a path, a channel, a text, locks |
 | `small.npy` | What GIMP shows for those 26 files, as red, green, blue and alpha in linear light |
 | `older-*.xcf`, `older.npy` | Files that GIMP 2.8.22 saved, in versions 1 to 3 of the format: each of its modes in colour and in grey, groups with a masked and a hidden layer, and a palette; and what GIMP 3.2.2 shows for them |
-| `dissolve.xcf`, `erase.xcf`, `blend-space.xcf`, `composite-space.xcf`, `effect.xcf`, `floating.xcf` | Files that are refused, because a stack of layers cannot make their picture |
+| `dissolve.xcf` | A layer in the mode Dissolve |
+| `erase.xcf`, `blend-space.xcf`, `composite-space.xcf`, `effect.xcf`, `floating.xcf` | Files that are refused, because a stack of layers cannot make their picture |
 | `floating-plain.xcf` | A picture saved while what was pasted still floated above a layer and below another (roadmap 4.8.218) |
 | `main.byn`, `printed.txt` | The program that opens them all, and what it prints |
 | `write.byn`, `written-*.xcf` | The program that writes five of the stacks as new files (roadmap 4.8.18.3), and those files, for which GIMP shows the same picture within 1e-6 |

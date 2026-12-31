@@ -272,7 +272,7 @@ def open_layers(
 
     `OSError` when the file cannot be read, is of neither format, is damaged or has more than
     `max_pixels`, and for a Photoshop file in CMYK, Lab or multichannel colours. Also when an XCF
-    file would look wrong without something that is not read, such as the blend mode Dissolve; the
+    file would look wrong without something that is not read, such as the blend mode Behind; the
     message then names the layer. For a Photoshop file `left_out` says so. An XCF file with filters
     on its layers is for `open_filtered` of `images.gimp_filters`.
     """

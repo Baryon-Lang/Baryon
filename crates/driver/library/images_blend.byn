@@ -16,8 +16,13 @@ were fitted to what GIMP 3.2.2 gives for two layers of many colours. The layers 
 where it comes from.
 
 GIMP 2.8 and before had 21 modes that are not like today's, and GIMP still offers them as its legacy
-modes. `laid_over_older` mixes 20 of them, all but Dissolve, which is random. Their source is the
-page on compositing of GIMP's developer site, and `sources.md` has what that page leaves open.
+modes. `laid_over_older` mixes 20 of them, all but Dissolve, which mixes nothing. Their source is
+the page on compositing of GIMP's developer site, and `sources.md` has what that page leaves open.
+
+Dissolve covers a pixel or leaves it out, by a grain that lies still on the picture. GIMP and
+Photoshop do this too, as pictures of both show, each with a grain of its own. Ours is the hash
+`pcg2d` of M. Jarzynski and M. Olano, "Hash Functions for GPU Rendering" (Journal of Computer
+Graphics Techniques 9, 2020).
 """
 
 from images_colors import encoded, hsl_to_rgb, hsv_to_rgb, linear, rgb_to_hsl, rgb_to_hsv
@@ -25,6 +30,9 @@ from images_hues import lch_to_light, light_to_lch
 from images_tables import Tables, fine_light, fine_number
 from images_tones import luminance
 
+_SPREAD: Final[u64] = 1664525  # the two numbers of `pcg2d`
+_START: Final[u64] = 1013904223
+_WORD: Final[u64] = 0x100000000  # 2^32
 _MOST: Final = 1e6  # what dividing by nothing gives, so that no infinity spreads
 _TIE: Final = 1e-9  # how far rounding may bring a sum of exactly 1 below it
 _MIDDLE: Final = 128.0 / 255.0  # the middle of 8-bit numbers as the older modes take it
@@ -70,6 +78,7 @@ class Blend(Enum):
     LCH_COLOR = 30
     LCH_LIGHTNESS = 31
     LUMINANCE = 32
+    DISSOLVE = 33
 
 
 class Composite(Enum):
@@ -84,9 +93,38 @@ class Composite(Enum):
 
 
 def usual_composite(mode: Blend) -> Composite:
-    """What GIMP composites `mode` with unless told otherwise: Normal adds the layer to the
-    picture, and every other mode only changes what is already there."""
-    return Composite.UNION if mode == Blend.NORMAL else Composite.BACKDROP
+    """What GIMP composites `mode` with unless told otherwise: Normal and Dissolve add the layer to
+    the picture, and every other mode only changes what is already there."""
+    is_added = mode == Blend.NORMAL or mode == Blend.DISSOLVE
+    return Composite.UNION if is_added else Composite.BACKDROP
+
+
+def grain(row: int, column: int) -> f64:
+    """A number from 0 up to 1 for a pixel of the picture, always the same one and like none around
+    it. A layer in the mode Dissolve covers the pixels whose number is below its share."""
+    y = (u64(row) * _SPREAD + _START) % _WORD
+    x = (u64(column) * _SPREAD + _START) % _WORD
+    for _ in range(2):
+        x = (x + y * _SPREAD) % _WORD
+        y = (y + x * _SPREAD) % _WORD
+        x, y = x ^ (x >> 16), y ^ (y >> 16)
+    return f64(x) / f64(_WORD)
+
+
+def dissolved(share: f64, row: int, column: int) -> f64:
+    """1 where a layer in the mode Dissolve covers a pixel that it would cover by `share` in the
+    mode Normal, and 0 where it leaves it out."""
+    return 1.0 if share > 0.0 and share > grain(row, column) else 0.0
+
+
+def dissolve_row(
+    shares: InOut[Array[f32, 1]], opacity: f64, place: tuple[int, int]
+) -> None:
+    """Makes `opacity` times each of the `shares` in a row of the picture from the column and row
+    `place` on 1 or 0."""
+    for column in range(shares.shape[0]):
+        share = opacity * f64(shares[column])
+        shares[column] = f32(dissolved(share, place[1], place[0] + column))
 
 
 def laid_over(
@@ -129,7 +167,10 @@ def shares_of_two(old: f64, new: f64, composite: Composite) -> tuple[f64, f64, f
 
 
 def has_older(mode: Blend) -> bool:
-    """Whether GIMP 2.8 had `mode` too, so that `laid_over_older` can mix with it."""
+    """Whether GIMP 2.8 had `mode` too, so that `laid_over_older` can mix with it, or need not, as
+    for Dissolve, where a pixel of the layer covers or is left out."""
+    if mode == Blend.DISSOLVE:
+        return True
     if mode == Blend.NORMAL or mode == Blend.OVERLAY or is_simple(mode) or is_hsv(mode):
         return True
     if mode == Blend.SCREEN or mode == Blend.DIFFERENCE or mode == Blend.DODGE:
@@ -211,7 +252,7 @@ def blended(
     mode: Blend, below: tuple[f64, f64, f64], above: tuple[f64, f64, f64]
 ) -> tuple[f64, f64, f64]:
     """The colour `mode` makes of two opaque ones, all in linear light."""
-    if mode == Blend.NORMAL:
+    if mode == Blend.NORMAL or mode == Blend.DISSOLVE:
         return above
     if mode == Blend.LUMA_LIGHTEN or mode == Blend.LUMA_DARKEN:
         higher = luminance(above[0], above[1], above[2]) > luminance(below[0], below[1], below[2])
