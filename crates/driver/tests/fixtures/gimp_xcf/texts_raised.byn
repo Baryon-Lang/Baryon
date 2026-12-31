@@ -29,7 +29,7 @@ def boxes_in(picture: Image) -> Raises[list[tuple[int, int, int, int]], ValueErr
 
 
 def farthest(one: list[tuple[int, int, int, int]], other: list[tuple[int, int, int, int]]) -> int:
-    """By how many pixels the sides of the boxes differ at most, or -1 for another number of them."""
+    """By how many pixels the sides of the boxes differ at most, or -1 for more or fewer."""
     if len(one) != len(other):
         return -1
     most = 0
