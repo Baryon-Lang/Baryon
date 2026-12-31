@@ -233,8 +233,8 @@ impl<'a> Walker<'a> {
         }
     }
 
-    /// Whether `decorator` is `@dataclass` or `@dataclass(...)`, which the syntax check refuses with
-    /// what to write, so that its name is not reported as undefined as well.
+    /// Whether `decorator` is `@dataclass` or `@dataclass(...)`, which the syntax check refuses
+    /// with what to write, so that its name is not reported as undefined as well.
     fn is_dataclass(&self, decorator: NodeId) -> bool {
         let value = self.tree.child(decorator, Role::Value);
         let named = value.map(|value| self.tree.child(value, Role::Function).unwrap_or(value));
