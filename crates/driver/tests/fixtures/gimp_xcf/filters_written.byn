@@ -1,5 +1,6 @@
-"""Saves the layers of `filters.xcf` and `filters-stack.xcf`, whose filters GIMP kept, and opens the
-new files: they must hold the same filters and show the same. `check_filters.py` has GIMP open them.
+"""Saves the layers of `filters.xcf`, `filters-more.xcf` and `filters-stack.xcf`, whose filters GIMP
+kept, and opens the new files: they must hold the same filters and show the same. `check_filters.py`
+has GIMP open them.
 """
 
 from images import Image
@@ -44,7 +45,7 @@ def version(path: str) -> Raises[str, OSError]:
 
 
 def main() -> Raises[None, OSError | ValueError]:
-    for name in ["filters", "filters-stack"]:
+    for name in ["filters", "filters-more", "filters-stack"]:
         given = open_filtered(f"{name}.xcf")
         made = f"written-{name}.xcf"
         save_layers(made, given.layers, given.size, paths={"Round": Path.ellipse((9, 9, 40, 30))})

@@ -23,9 +23,10 @@ def farthest(ours: Image, theirs: Image, moved: int) -> Raises[f64, ValueError]:
     return most
 
 
-def each_filter() -> Raises[None, OSError | ValueError]:
-    """Every filter on a layer of its own, in a picture of 16 bits. A step of 8 bits is 0.0039."""
-    picture, seen = open_filtered("filters.xcf"), open_layers("filters-seen.xcf")
+def each_filter(file: str) -> Raises[None, OSError | ValueError]:
+    """Every filter of `file` on a layer of its own, in a picture of 16 bits. A step of 8 bits is
+    0.0039."""
+    picture, seen = open_filtered(f"{file}.xcf"), open_layers(f"{file}-seen.xcf")
     for k in range(len(picture.layers)):
         picture.layers[k].visible = False
     for k in range(len(picture.layers)):
@@ -35,11 +36,14 @@ def each_filter() -> Raises[None, OSError | ValueError]:
         name = picture.layers[k].filtered[0].filters[0].name.copy()
         # GIMP 3.2.2 shows what Sobel makes one pixel away from its place.
         far = farthest(ours, seen.layers[k].image, 1 if name == "gegl:edge-sobel" else 0)
-        print(f"{name}: {'as in GIMP' if far < 0.0016 else str(far)}")
+        # GIMP blurs a shadow with its fast Gaussian, which strays a little from a true one.
+        most = 0.0035 if name == "gegl:dropshadow" else 0.0016
+        print(f"{name}: {'as in GIMP' if far < most else str(far)}")
 
 
 def main() -> Raises[None, OSError | ValueError]:
-    each_filter()
+    each_filter("filters")
+    each_filter("filters-more")
     stack = open_filtered("filters-stack.xcf")
     seen = open_layers("filters-stack-seen.xcf")
     far = farthest(merge_layers(stack.layers, stack.size), seen.layers[0].image, 0)
