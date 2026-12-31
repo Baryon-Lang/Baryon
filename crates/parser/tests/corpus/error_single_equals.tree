@@ -1,0 +1,98 @@
+Module 0..274
+  FunctionDefinition @Body 0..273
+    Name @Name 4..8 "main"
+    Parameters @Parameters 8..10 "()"
+    Assign @Body 16..21
+      Name @Target 16..17 "x"
+      Integer @Value 20..21 "5"
+    If @Body 26..88
+      Compare @Condition 29..34
+        Name @Left 29..30 "x"
+        Comparator < 30..34
+          Integer @Right 33..34 "5"
+      ExpressionStatement @Body 44..52
+        Call @Value 44..52
+          Name @Function 44..49 "print"
+          Arguments @Arguments 49..52
+            Name 50..51 "x"
+      ElifClause @Else 57..88
+        BooleanOperation @Condition and 62..78
+          Compare 62..68
+            Name @Left 62..63 "x"
+            Comparator == 63..68
+              Integer @Right 67..68 "1"
+          Compare 73..78
+            Name @Left 73..74 "x"
+            Comparator < 74..78
+              Integer @Right 77..78 "2"
+        ExpressionStatement @Body 80..88
+          Call @Value 80..88
+            Name @Function 80..85 "print"
+            Arguments @Arguments 85..88
+              Name 86..87 "x"
+    While @Body 93..122
+      Compare @Condition 100..105
+        Name @Left 100..101 "x"
+        Comparator < 101..105
+          Integer @Right 104..105 "3"
+      AugmentedAssign @Body + 116..122
+        Name @Target 116..117 "x"
+        Integer @Value 121..122 "1"
+    Assert @Body 127..139
+      Compare @Condition 134..139
+        Name @Left 134..135 "x"
+        Comparator < 135..139
+          Integer @Right 138..139 "5"
+    Assign @Body 144..178
+      Name @Target 144..145 "y"
+      ListComprehension @Value 148..178
+        Name @Value 149..150 "a"
+        Comprehension 151..177
+          Name @Target 155..156 "a"
+          Call @Iterator 160..168
+            Name @Function 160..165 "range"
+            Arguments @Arguments 165..168
+              Integer 166..167 "3"
+          Compare @Condition 172..177
+            Name @Left 172..173 "a"
+            Comparator < 173..177
+              Integer @Right 176..177 "2"
+    Assign @Body 183..208
+      Name @Target 183..184 "z"
+      Conditional @Value 187..208
+        Integer @Value 187..188 "1"
+        Compare @Condition 192..201
+          Name @Left 192..193 "x"
+          Comparator < 193..197
+            Name @Right 196..197 "y"
+          Comparator < 197..201
+            Integer @Right 200..201 "5"
+        Integer @Else 207..208 "2"
+    ExpressionStatement @Body 213..243
+      Conditional @Value 213..243
+        Call @Value 213..221
+          Name @Function 213..214 "f"
+          Arguments @Arguments 214..221
+            Keyword 215..220
+              Name @Name 215..216 "x"
+              Integer @Value 219..220 "5"
+        Compare @Condition 225..231
+          Name @Left 225..226 "x"
+          Comparator == 226..231
+            Integer @Right 230..231 "1"
+        Call @Else 237..243
+          Name @Function 237..238 "f"
+          Arguments @Arguments 238..243
+            Keyword 239..242
+              Name @Name 239..240 "x"
+              Integer @Value 241..242 "2"
+    If @Body 248..273
+      Compare @Condition 251..256
+        Name @Left 251..252 "x"
+        Comparator < 252..256
+          Integer @Right 255..256 "5"
+      ExpressionStatement @Body 265..273
+        Call @Value 265..273
+          Name @Function 265..270 "print"
+          Arguments @Arguments 270..273
+            Name 271..272 "x"

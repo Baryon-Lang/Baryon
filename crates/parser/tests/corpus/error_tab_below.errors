@@ -1,0 +1,7 @@
+error: tabs and spaces are mixed in the indentation
+ --> error_tab_below.byn:4:1
+  |
+4 |     y = 2
+  | ^^^^ a tab here, spaces in the lines above
+  = note: indent every line with spaces, 4 for each level; a code editor can turn the tabs of a file into spaces
+

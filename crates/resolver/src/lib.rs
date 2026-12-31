@@ -110,6 +110,7 @@
 mod collect;
 mod imports;
 mod items;
+mod missing_imports;
 mod numpy_names;
 mod python_names;
 mod scopes;

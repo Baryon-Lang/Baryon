@@ -1,0 +1,62 @@
+error: a condition compares with `==`, not `=`
+ --> error_single_equals.byn:3:10
+  |
+3 |     if x = 5:
+  |          ^ write `==`
+  = note: `=` gives a name its value and is a statement of its own
+
+error: a condition compares with `==`, not `=`
+ --> error_single_equals.byn:5:23
+  |
+5 |     elif x == 1 and x = 2: print(x)
+  |                       ^ write `==`
+  = note: `=` gives a name its value and is a statement of its own
+
+error: a condition compares with `==`, not `=`
+ --> error_single_equals.byn:6:14
+  |
+6 |     while (x = 3):
+  |              ^ write `==`
+  = note: `=` gives a name its value and is a statement of its own
+
+error: a condition compares with `==`, not `=`
+ --> error_single_equals.byn:8:14
+  |
+8 |     assert x = 5
+  |              ^ write `==`
+  = note: `=` gives a name its value and is a statement of its own
+
+error: a condition compares with `==`, not `=`
+ --> error_single_equals.byn:9:35
+  |
+9 |     y = [a for a in range(3) if a = 2]
+  |                                   ^ write `==`
+  = note: `=` gives a name its value and is a statement of its own
+
+error: a condition compares with `==`, not `=`
+  --> error_single_equals.byn:10:16
+   |
+10 |     z = 1 if x = y = 5 else 2
+   |                ^ write `==`
+   = note: `=` gives a name its value and is a statement of its own
+
+error: a condition compares with `==`, not `=`
+  --> error_single_equals.byn:10:20
+   |
+10 |     z = 1 if x = y = 5 else 2
+   |                    ^ write `==`
+   = note: `=` gives a name its value and is a statement of its own
+
+error: a condition compares with `==`, not `=`
+  --> error_single_equals.byn:12:10
+   |
+12 |     if x = 5
+   |          ^ write `==`
+   = note: `=` gives a name its value and is a statement of its own
+
+error: expected `:`, found newline
+  --> error_single_equals.byn:12:13
+   |
+12 |     if x = 5
+   |             ^ expected `:`
+

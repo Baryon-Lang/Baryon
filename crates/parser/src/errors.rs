@@ -5,20 +5,32 @@
 //! the problem, with a note on how to fix it where one helps. Errors with no rewrite keep Ruff's
 //! wording, lower-cased.
 
+use crate::slips::{is_about_blocks, mixed_indentation, print_without_parentheses};
 use diagnostics::Diagnostic;
 use ruff_python_parser::{LexicalErrorType, ParseError, ParseErrorType, UnsupportedSyntaxError};
 use ruff_text_size::{Ranged, TextRange};
 use source::{FileId, Span};
 
-/// Converts Ruff's parse errors and newer-than-3.12 syntax errors into diagnostics.
+/// Converts Ruff's parse errors and newer-than-3.12 syntax errors in `text` into diagnostics.
+///
+/// Tabs mixed with spaces are reported once: where the blocks of the lines after them start and
+/// end is a guess, so the errors about that are left out.
 pub(crate) fn diagnostics(
     file: FileId,
+    text: &str,
     errors: &[ParseError],
     unsupported: &[UnsupportedSyntaxError],
 ) -> Vec<Diagnostic> {
+    let mixed = errors
+        .iter()
+        .filter(|error| is_about_blocks(&error.error))
+        .find_map(|error| mixed_indentation(file, text, error.location.start().to_usize()));
+    let is_told = mixed.is_some();
     errors
         .iter()
-        .map(|error| parse_error(file, error))
+        .filter(|error| !(is_told && is_about_blocks(&error.error)))
+        .map(|error| parse_error(file, text, error))
+        .chain(mixed)
         .chain(
             unsupported
                 .iter()
@@ -27,8 +39,8 @@ pub(crate) fn diagnostics(
         .collect()
 }
 
-/// One parse error as a diagnostic.
-fn parse_error(file: FileId, error: &ParseError) -> Diagnostic {
+/// One parse error in `text` as a diagnostic.
+fn parse_error(file: FileId, text: &str, error: &ParseError) -> Diagnostic {
     let span = span(file, error.location);
     match &error.error {
         ParseErrorType::ExpectedToken { expected, found } => {
@@ -52,9 +64,11 @@ fn parse_error(file: FileId, error: &ParseError) -> Diagnostic {
         }
         ParseErrorType::SimpleStatementsOnSameLine
         | ParseErrorType::SimpleAndCompoundStatementOnSameLine => {
-            Diagnostic::error("two statements on one line")
-                .with_primary(span, "a new statement starts here")
-                .with_note("put each statement on its own line")
+            print_without_parentheses(text, span).unwrap_or_else(|| {
+                Diagnostic::error("two statements on one line")
+                    .with_primary(span, "a new statement starts here")
+                    .with_note("put each statement on its own line")
+            })
         }
         ParseErrorType::Lexical(LexicalErrorType::UnrecognizedToken { tok })
             if let Some((name, plain)) = typeset(*tok) =>

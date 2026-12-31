@@ -1,0 +1,13 @@
+error: tabs and spaces are mixed in the indentation
+ --> error_tab_above.byn:3:1
+  |
+3 |     y = 2
+  | ^^^^ spaces here, a tab in the lines above
+  = note: indent every line with spaces, 4 for each level; a code editor can turn the tabs of a file into spaces
+
+error: unexpected EOF while parsing
+ --> error_tab_above.byn:9:1
+  |
+9 | 
+  | ^
+

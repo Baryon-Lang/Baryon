@@ -82,6 +82,10 @@ each may carry new features as well as fixes.
   command; a program's arguments without `--`; a folder or a command that is misspelled; a folder
   whose program is in one below it; a source file that is not UTF-8. `baryon test` says
   why no test ran (roadmap 1.11.11).
+- **The slips of a first hour are named once**, and the rest of the file is still read: `print "hi"`
+  gets the call to write, `if x = 5:` the `==`, tabs mixed with spaces the first line that differs,
+  and `Path`, `deprecated`, `datetime.now()` and other names pasted without their import get the
+  line to add (roadmap 1.11.12).
 - **Locks and colour tags of layers**: `layer.locks` and `layer.tag` of `images.layers` say which
   layers a person locked and how they marked them. `.psd` and `.xcf` files both keep them, also from
   one to the other; until now a Photoshop file lost them

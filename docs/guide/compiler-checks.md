@@ -21,6 +21,45 @@ that depend on values, such as an index computed from data, are checked while th
 [Differences from Python](../reference/differences-from-python.md) lists every difference with
 its reason; this page shows the ones that are errors.
 
+## Slips of the keyboard
+
+Python 2's `print` without parentheses and a single `=` in a condition are the slips of a first
+hour. Each gets one error at its own place, and the rest of the file is still read.
+
+File `slips/main.byn`:
+
+```python
+def main():
+    count = 3
+    print "counting"
+    if count = 3:
+        print(count)
+```
+
+```text
+$ baryon check slips
+error: `print` needs parentheses around what it prints
+ --> main.byn:3:11
+  |
+3 |     print "counting"
+  |           ^^^^^^^^^^ this is not inside the parentheses
+  = note: write `print("counting")`
+
+error: a condition compares with `==`, not `=`
+ --> main.byn:4:14
+  |
+4 |     if count = 3:
+  |              ^ write `==`
+  = note: `=` gives a name its value and is a statement of its own
+
+checked 1 file(s): 2 error(s)
+```
+
+| Python habit | Write instead |
+| --- | --- |
+| Lines indented with tabs in one place and with spaces in another | Spaces everywhere, 4 for each level; the error names the first line that differs |
+| Code pasted without its imports | The error has the line to add: ``it is in `pathlib`: import it first, `from pathlib import Path` `` |
+
 ## 1. Types
 
 A variable keeps the type of its first value, every parameter's type is written, and numbers of
