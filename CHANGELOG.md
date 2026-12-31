@@ -682,6 +682,16 @@ each may carry new features as well as fixes.
   and inner parts of AstroPy, and [the list](docs/reference/astropy-coverage.md) says for each what
   to use instead (roadmap 4.2.11.2).
 ### Fixed
+- **The `baryon` command says what was wrong**: `baryon build hello hello` and an output in a folder
+  that does not exist name the mistake, where they said that there is a bug in `baryon`
+  ([#3873](https://github.com/Baryon-Lang/Baryon/issues/3873)). A build no longer writes over a source
+  file ([#3874](https://github.com/Baryon-Lang/Baryon/issues/3874)). `baryon check` of a folder without
+  a `.byn` file **now fails with status 2**, where it reported success: a script that checks such a
+  folder on purpose has to leave it out ([#3875](https://github.com/Baryon-Lang/Baryon/issues/3875)).
+  A `main` with a parameter gets one error and not two
+  ([#3876](https://github.com/Baryon-Lang/Baryon/issues/3876)), and `baryon build -W error` shows the
+  program's errors beside its warnings ([#3877](https://github.com/Baryon-Lang/Baryon/issues/3877);
+  found by Claude, roadmap 1.11.10).
 - A damaged `.xcf` file of 3 MB whose layers share one long name or one piece of attached data is an
   `OSError`, where it took more than 3.5 GB of memory
   ([#3790](https://github.com/Baryon-Lang/Baryon/issues/3790), found by Claude, roadmap 4.8.244).

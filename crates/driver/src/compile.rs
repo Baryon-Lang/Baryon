@@ -65,6 +65,10 @@ impl Split {
     }
 }
 
+/// The error of a `main` that cannot start a program, which is not told again that there is no
+/// `main`.
+const MAIN_SHAPE: &str = "`main` must take no parameters and return `None`";
+
 /// What a compiled program starts at.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Program {
@@ -315,7 +319,7 @@ impl Session {
                     entries.push((function, signature.returns));
                 } else {
                     let message = match program {
-                        Program::Main => "`main` must take no parameters and return `None`",
+                        Program::Main => MAIN_SHAPE,
                         Program::Tests => "a test must take no parameters and return `None`",
                     };
                     errors.push(self.at(function.item, message));
@@ -373,6 +377,8 @@ impl Session {
                             errors.push(self.at(main.item, unsupported.to_string()));
                         }
                     }
+                    // A `main` of another shape has its error already.
+                    None if errors.iter().any(|error| error.message() == MAIN_SHAPE) => {}
                     None => errors.push(
                         Diagnostic::error("the package has no `main` function to run")
                             .with_note("add `def main():` to `main.byn` at the package's root"),
