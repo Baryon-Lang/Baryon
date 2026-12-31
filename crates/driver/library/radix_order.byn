@@ -349,6 +349,19 @@ def _shared(
     return cuts
 
 
+def _in_line(keys: Array[u64, 1]) -> bool:
+    """Whether `keys` rise from the first to the last or fall from the first to the last, equal ones
+    beside each other either way. Cost: it stops at the first one that turns."""
+    rises = True
+    falls = True
+    for at in range(1, len(keys)):
+        rises = rises and keys[at] >= keys[at - 1]
+        falls = falls and keys[at] <= keys[at - 1]
+        if not rises and not falls:
+            return False
+    return True
+
+
 def _in_parts[T: Number](
     column: Array[T, 1],
     start: Array[i64, 1],
@@ -360,8 +373,9 @@ def _in_parts[T: Number](
     them, each in parts that follow one another.
 
     The keys are made in pieces of 65,536, and `_shared` deals each piece into the parts that
-    `_parts_of` chose. Where that finds no even parts the pieces are sorted, and `_cuts` divides
-    them. Each part is then gathered from every piece, in the order of the pieces, and sorted."""
+    `_parts_of` chose. Where that finds no even parts, or each piece is in order already or turned
+    round, the pieces are sorted, and `_cuts` divides them. Each part is then gathered from every
+    piece, in the order of the pieces, and sorted."""
     moved = len(start) > 0
     count = len(start) if moved else len(column)
     size = 65536
@@ -370,6 +384,7 @@ def _in_parts[T: Number](
     order: list[Array[i64, 1]] = [Array.zeros(0, i64) for piece in range(pieces)]
     lows = Array.zeros(pieces, u64)
     highs = Array.zeros(pieces, u64)
+    lines = Array.zeros(pieces, bool)
     for piece in prange(pieces):
         base = piece * size
         end = min(base + size, count)
@@ -378,12 +393,13 @@ def _in_parts[T: Number](
         piece_keys = keys_of(values, ascending)
         lows[piece] = min(piece_keys)
         highs[piece] = max(piece_keys)
+        lines[piece] = _in_line(piece_keys)
         keys[piece] = piece_keys
         order[piece] = piece_rows
     low = min(lows)
     shift = _shift(max(highs) - low, _STEPS)
     part_of = _parts_of(keys, low, shift, min(max(count // 8192, 16), 256))
-    even = len(part_of) > 0
+    even = len(part_of) > 0 and not lines.all()
     parts = part_of[_STEPS - 1] + 1 if even else pieces
     cuts: Array[i64, 2] = Array.zeros((pieces, parts + 1), i64)
     if even:

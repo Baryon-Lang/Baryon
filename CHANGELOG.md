@@ -987,7 +987,10 @@ each may carry new features as well as fixes.
   without a sort: `astrobaryon.stats.histogram(x, "scott")` of a million values takes 6 ms on one
   core where it took 55, and 3 on four. `HistEqStretch` of an image takes a fifth less time on one
   core and a third less on four
-  ([Cost](docs/reference/astrobaryon-blocks.md#cost), roadmap 4.2.9.11).
+  ([Cost](docs/reference/astrobaryon-blocks.md#cost), roadmap 4.2.9.11). Several percentiles asked
+  for together, `percentile(x, [16.0, 50.0, 84.0])`, take half the time for 100,000 values on one
+  core and a third for a million; from four on they sort the values once where that is faster, so
+  100 percentiles of 100,000 values take 1.1 ms in place of 39.
 - `deblend_sources` takes four fifths of the time on one core and three fifths on four, with the same
   labels ([benchmark](bench/photutils/README.md), roadmap 4.7.85).
 - **Photometry in exact rectangles, rectangular rings and polygons takes about half to two thirds of
