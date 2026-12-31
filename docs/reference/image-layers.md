@@ -600,9 +600,9 @@ is its [`stroke`](image-editing.md#a-line-along-the-edges-of-letters). Letters w
 colour, a font or a line of their own, bold and italic ones too, are its
 [`parts`](image-editing.md#letters-that-look-different). Some texts have more to them than a `Text`
 can say: small raised letters that GIMP's markup calls `<sup>` or `<sub>`, lines that go down, or an
-outline with dashes or a pattern. Those stay pixels, `text` is `None`, and `left_out` names the
-layer. So do texts that a person painted on. One with [filters](image-gimp-filters.md) is a text
-that [keeps them](image-editing.md#a-text-with-filters).
+outline with a pattern. Those stay pixels, `text` is `None`, and `left_out` names the layer. So do
+texts that a person painted on. One with [filters](image-gimp-filters.md) is a text that [keeps
+them](image-editing.md#a-text-with-filters).
 
 `save_layers` and `Editor.save` write the letters back with the pixels, so that GIMP 3 opens the
 layer as a text. When its words change there, GIMP draws it anew in the font of that name, or in one

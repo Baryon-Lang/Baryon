@@ -41,6 +41,8 @@ image library (roadmap 4.8.18.1, 4.8.18.2, 4.8.18.4 and 4.8.18.6). GIMP is run a
 | `texts_raised.byn`, `texts-raised-printed.txt`, `written-texts-raised.xcf` | The program that writes them anew, compares where the letters lie and saves them, what it prints, and the file, in which GIMP finds the same |
 | `texts-indented.xcf` | Texts whose first lines, or those after them, begin farther in (roadmap 4.8.273), saved by GIMP 3.2.2 |
 | `texts_indented.byn`, `texts-indented-printed.txt`, `written-texts-indented.xcf` | The program that writes them anew, compares where the letters lie and saves them, what it prints, and the file, in which GIMP finds the same |
+| `texts-dashed.xcf` | The texts of `written-texts-dashed.xcf`, whose outlines have dashes (roadmap 4.8.275), drawn anew and saved by GIMP 3.2.2 |
+| `texts_dashed.byn`, `texts-dashed-printed.txt`, `written-texts-dashed.xcf` | The program that writes these texts and compares what GIMP drew with ours, what it prints, and the file |
 | `texts_alike.byn` | The program that saves a text under each kind of filter and opens it again: the picture stays the same, and the words stay where they can |
 | `record_texts.py`, `inside_gimp_texts.py`, `inside_gimp_2_8_texts.scm` | The scripts that write and check them, the last two run by GIMP |
 | `notes.jpg`, `notes-iptc.jpg` | Photographs made by `record_notes.py`, with the notes that Exif 3.0 describes and a caption, and with a caption in the older form of the IPTC (roadmap 4.8.24.2). The second is made and not kept |

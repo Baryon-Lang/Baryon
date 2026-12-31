@@ -238,6 +238,20 @@ def save_indented():
     Gimp.file_save(Gimp.RunMode.NONINTERACTIVE, image, file_of("indented.xcf"), None)
 
 
+def save_dashed():
+    """Writes the texts of a file of ours anew, whose outlines have dashes, and saves them."""
+    image = Gimp.file_load(Gimp.RunMode.NONINTERACTIVE, file_of("ours.xcf"))
+    for layer in image.get_layers():
+        if not layer.is_text_layer():
+            image.remove_layer(layer)
+            continue
+        words = layer.get_text()
+        layer.set_hint_style(Gimp.TextHintStyle.NONE)
+        layer.set_text(words + " ")
+        layer.set_text(words)
+    Gimp.file_save(Gimp.RunMode.NONINTERACTIVE, image, file_of("dashed.xcf"), None)
+
+
 def change():
     """Opens the file that one of the programs `texts*.byn` wrote, says what each text is and
     which filters it has, and writes each anew."""
@@ -285,6 +299,7 @@ ACTIONS = {
     "outline": save_outlined,
     "raise": save_raised,
     "indent": save_indented,
+    "dash": save_dashed,
     "change": change,
 }
 ACTIONS[ACTION]()  # noqa: F821

@@ -4,7 +4,7 @@ back, and says where the form comes from.
 """
 
 from images import Image
-from images.paths import Join
+from images.paths import Cap, Join
 from images.selections import Selection
 from images_effects import StrokeSide
 from images_layer_filters import Filtered, placed_filters
@@ -181,13 +181,27 @@ def _outline_words(stroke: TextStroke | None) -> Raises[str, ValueError]:
                 join = "round" if given.join == Join.ROUND else "bevel"
             # In the middle GIMP counts the width on each side.
             width = given.width * (0.5 if given.side == StrokeSide.CENTER else 1.0)
+            cap = "butt"
+            if given.cap != Cap.BUTT:
+                cap = "round" if given.cap == Cap.ROUND else "square"
+            # A file has the lengths of dashes in widths, after how many there are. GIMP draws no
+            # gaps when that number is odd, and takes an offset below 0 as none.
+            held = given.dashes.copy()
+            if len(held) % 2 == 1:
+                held.extend(given.dashes.copy())
+            offset, unit = given.dash_offset, max(width, 1.0e-6)
+            if offset < 0.0 and sum(held) > 0.0:
+                offset %= sum(held)
+            dashes = f"(outline-dash-offset {offset / unit:.6f})\n(outline-dash-info {len(held)}"
+            for length in held:
+                dashes += f" {length / unit:.6f}"
             return (
                 f"(outline {kind})\n(outline-direction {side})\n"
                 "(outline-custom-style solid-color)\n"
                 f"(outline-foreground\n    {_color_words(given.color)})\n"
                 f"(outline-width {width:.6f})\n(outline-unit pixels)\n"
                 f"(outline-join-style {join})\n(outline-miter-limit {given.miter_limit:.6f})\n"
-                "(outline-antialias yes)\n"
+                f"(outline-cap-style {cap})\n(outline-antialias yes)\n{dashes})\n"
             )
 
 

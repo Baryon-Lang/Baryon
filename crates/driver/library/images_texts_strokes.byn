@@ -23,18 +23,22 @@ class TextStroke(Struct):
     side: StrokeSide = StrokeSide.OUTSIDE  # where it runs; `CENTER` has half of it on each side
     hollow: bool = False  # whether it shows alone, without the letters themselves
     join: Join = Join.MITER  # how it goes around a corner
+    cap: Cap = Cap.BUTT  # how each of its dashes ends
     miter_limit: f64 = 2.0  # so many widths a pointed corner may reach before it is cut off
+    dashes: list[f64] = []  # the lengths in pixels that are drawn and left out in turn
+    dash_offset: f64 = 0.0  # how many pixels into them the line begins round each edge
 
 
 def copied_stroke(stroke: TextStroke | None, scale: f64 = 1.0) -> TextStroke | None:
-    """A copy of `stroke`, so many times as wide."""
+    """A copy of `stroke`, so many times as wide, its dashes so many times as long."""
     match stroke:
         case None:
             return None
         case given:
             return TextStroke(
                 given.color.copy(), scale * given.width, given.side, given.hollow, given.join,
-                given.miter_limit,
+                given.cap, given.miter_limit, [scale * length for length in given.dashes],
+                scale * given.dash_offset,
             )
 
 
@@ -57,8 +61,8 @@ def with_stroke(
 
     # Errors
 
-    `ValueError` for a width that is not from 0 to 1e9, a miter limit below 1 and a colour that
-    cannot be read."""
+    `ValueError` for a width that is not from 0 to 1e9, a miter limit below 1, a colour that cannot
+    be read and dashes that `Path.stroke` does not take."""
     if not (stroke.width >= 0.0 and stroke.width < inf and stroke.miter_limit >= 1.0):
         raise ValueError("the line along the letters of a text has a width or a limit out of range")
     whole = Path([])
@@ -76,7 +80,10 @@ def with_stroke(
     # Half of a line lies on each side of an edge, so for one side it is twice as wide.
     wide = stroke.width if stroke.side == StrokeSide.CENTER else 2.0 * stroke.width
     moved = whole.transform((1.0, 0.0, -float(room[0]), 0.0, 1.0, -float(room[1])))
-    pen = moved.stroke(room_size, wide, Cap.BUTT, stroke.join, stroke.miter_limit).to_image()
+    pen = moved.stroke(
+        room_size, wide, stroke.cap, stroke.join, stroke.miter_limit, stroke.dashes,
+        stroke.dash_offset,
+    ).to_image()
     is_below = stroke.side == StrokeSide.OUTSIDE and not stroke.hollow
     if stroke.side != StrokeSide.CENTER and not is_below:
         pen = _on_one_side(pen, cover_of(whole, room), stroke.side == StrokeSide.INSIDE)
