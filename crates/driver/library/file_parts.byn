@@ -10,6 +10,8 @@ halfway, or a full disk, leaves the old file as it was.
 import os
 from os.path import basename, dirname, join
 
+PART: Final = 16777216  # how many bytes wait in memory at least before they go to the disk
+
 
 def begin_parts(path: str) -> str:
     """The name of a new empty file in the folder of `path`, which only `finish_parts` or
@@ -53,3 +55,8 @@ def discard_parts(name: str) -> None:
         os.remove(name)
     except OSError as error:
         pass  # what kept it from being written is the error to report
+
+
+def at_path(error: OSError, path: str) -> OSError:
+    """`error` as one of the file at `path`, the only one that a program knows of."""
+    return OSError(error.kind, error.errno, error.strerror.copy(), path.copy())

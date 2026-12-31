@@ -1,0 +1,378 @@
+"""Internal file of the image library (roadmap 4.8.23.1): writes the part of a `.psd` or `.psb` file
+with the layers, for `psd_write`. A program cannot import this file.
+
+The settings of every layer come first, the lowest first, and then the samples of every layer. How
+many bytes those take stands among the settings, and is filled in once they are written.
+"""
+
+from images.selections import Selection
+from images_adjustments import Adjustment
+from images_blend import Blend, Composite
+from images_editing_beyond import laid_out, reaches_out
+from images_effects import moved
+from images_groups import start_of
+from images_knockout import Knockout
+from images_layered import Layer
+from images_psd import modes
+from images_solid import solid_mode
+from psd_adjustments import put_adjustment
+from psd_effects_out import put_effects
+from psd_extras import is_overlay
+from psd_knockouts_out import put_knockout
+from psd_locks import put_locks
+from psd_out import Out, begin, end, fill, flush, put, put_letters, put_name, put_wide_text
+from psd_patterns_out import put_reference, put_tiles
+from psd_read import GROUP_END, OPEN_GROUP
+from psd_samples import members_of, put_image, put_mask
+from psd_smart import put_linked, put_smart
+
+
+class Role(Enum):
+    """What a line of the file is to the others."""
+
+    ALONE = 0
+    BASE = 1  # others are clipped to it
+    CLIPPED = 2
+
+
+class Samples(Struct):
+    """What `_put_samples` writes after the settings of all layers."""
+
+    path: list[int]  # the layer: which one in each group around it, or none for clear channels
+    is_mask: bool
+    lengths_at: int  # where the file says how many bytes the first channel takes
+
+
+def put_layers(
+    out: InOut[Out], layers: list[Layer], width: int, height: int, has_alpha: bool,
+    linked: Array[u8, 1] | None,
+) -> Raises[None, OSError | ValueError]:
+    """Writes the part of the file with the layers. Those of more than 8 bits a sample go into a
+    block of their own at its end, as Photoshop has them."""
+    wide = 8 if out.is_large else 4
+    whole = begin(out, wide)
+    inside = begin(out, wide)
+    if out.depth > 8:
+        put(out, 0, 4)
+        name = "8BIMLr16" if out.depth == 16 else "8BIMLr32"
+        put_letters(out, name)
+        inside = begin(out, wide)
+    count_at = begin(out, 2)
+    # The settings of every layer come first, and then the samples of every layer.
+    samples: list[Samples] = []
+    count = _put_all(out, samples, layers, 0, len(layers), [], (width, height))
+    if count > 32767:
+        raise ValueError("a Photoshop file has room for 32767 layers")
+    fill(out, count_at, 2, -count if has_alpha else count)
+    for part in samples:
+        _put_samples(out, layers, part, 0)
+    end(out, inside, wide, 4)
+    if out.depth == 8:
+        put(out, 0, 4)
+    put_tiles(out, layers)
+    if linked is not None:
+        put_linked(out, linked)
+        flush(out)
+    end(out, whole, wide, 2)
+
+
+def _put_all(
+    out: InOut[Out], samples: InOut[list[Samples]], layers: list[Layer], first: int, stop: int,
+    path: list[int], size: tuple[int, int],
+) -> Raises[int, ValueError]:
+    """Writes those of `layers` from `first` up to `stop`, which lie in the group at `path`, the
+    lowest first, and those in them, and gives how many lines that made."""
+    count = 0
+    for i in members_of(layers, first, stop):
+        lowest = start_of(layers, i)
+        if lowest < i:
+            count += _put_entry(out, samples, layers, i, layers, lowest, i, path, path, size)
+        else:
+            inside = _within(path, i)
+            count += _put_entry(
+                out, samples, layers, i, layers[i].layers, 0, len(layers[i].layers), path, inside,
+                size,
+            )
+    return count
+
+
+def _within(path: list[int], i: int) -> list[int]:
+    """The path of what is number `i` in the list at `path`."""
+    longer = path.copy()
+    longer.append(i)
+    return longer
+
+
+def _put_entry(
+    out: InOut[Out], samples: InOut[list[Samples]], layers: list[Layer], i: int,
+    others: list[Layer], first: int, stop: int, path: list[int], inside: list[int],
+    size: tuple[int, int],
+) -> Raises[int, ValueError]:
+    """Writes the layer `i` of `layers`, the list at `path`, which holds those of `others`, the list
+    at `inside`, from `first` up to `stop`."""
+    own = _within(path, i)
+    if not _clips(layers[i], others, members_of(others, first, stop)):
+        count = 1
+        if layers[i].is_group:
+            _put_line(out, samples)
+            count += 1 + _put_all(out, samples, others, first, stop, inside, size)
+        _put_layer(out, samples, layers[i], layers[i], own, own, size, Role.ALONE)
+        return count
+    # The lowest has the look of the group, and the others are clipped to it.
+    count = 0
+    role = Role.BASE
+    for k in members_of(others, first, stop):
+        at = _within(inside, k)
+        count += 1
+        if others[k].is_group:
+            _put_line(out, samples)
+            count += 1 + _put_inside(out, samples, others, k, inside, size)
+        if role == Role.BASE:
+            _put_layer(out, samples, others[k], layers[i], at, own, size, role)
+        else:
+            _put_layer(out, samples, others[k], others[k], at, at, size, role)
+        role = Role.CLIPPED
+    return count
+
+
+def _put_inside(
+    out: InOut[Out], samples: InOut[list[Samples]], layers: list[Layer], group: int,
+    path: list[int], size: tuple[int, int],
+) -> Raises[int, ValueError]:
+    """Writes the layers in the one numbered `group` of `layers`, the list at `path`."""
+    lowest = start_of(layers, group)
+    if lowest < group:
+        return _put_all(out, samples, layers, lowest, group, path, size)
+    count = len(layers[group].layers)
+    return _put_all(out, samples, layers[group].layers, 0, count, _within(path, group), size)
+
+
+def _is_clipping(layers: list[Layer], group: int) -> bool:
+    """Whether the one numbered `group` of `layers` is a layer with others that show only where that
+    one does, which Photoshop has without a group."""
+    lowest = start_of(layers, group)
+    if lowest < group:
+        return _clips(layers[group], layers, members_of(layers, lowest, group))
+    count = len(layers[group].layers)
+    inside = members_of(layers[group].layers, 0, count)
+    return _clips(layers[group], layers[group].layers, inside)
+
+
+def _clips(group: Layer, layers: list[Layer], inside: list[int]) -> bool:
+    """`_is_clipping` for a `group` with those of `layers` that `inside` names, the lowest first."""
+    if len(inside) < 2:
+        return False
+    low = inside[0]
+    if layers[low].adjustment is not None and group.pass_through:
+        # The mask of an adjustment shows the others too, and the group has it.
+        if layers[low].mask is not None:
+            return False
+    elif group.pass_through or group.mask is not None:
+        return False
+    if layers[low].mode != Blend.NORMAL and not group.pass_through:
+        return False
+    if any(layers[i].knockout != Knockout.NONE for i in inside):
+        return False
+    if layers[low].opacity * layers[low].fill != 1.0:
+        return False
+    if layers[low].pass_through or _is_clipping(layers, low):
+        return False
+    # What is clipped may cover the overlays of the lowest, but only in a plain group without its
+    # own: the file has one switch for how all of them mix.
+    if any(not is_overlay(effect) for effect in layers[low].effects):
+        return False
+    if len(layers[low].effects) > 0:
+        if group.mode != Blend.NORMAL or group.fill < 1.0 or group.alpha_fills:
+            return False
+        if any(is_overlay(effect) for effect in group.effects):
+            return False
+    for i in inside[1:]:
+        kept = layers[i].composite
+        if kept is None or kept != Composite.BACKDROP or _is_clipping(layers, i):
+            return False
+    return layers[low].visible
+
+
+def _put_line(out: InOut[Out], samples: InOut[list[Samples]]) -> None:
+    """Writes the hidden line below the lowest layer of a group."""
+    put(out, 0, 16)
+    _put_empty(out, samples)
+    put_letters(out, "8BIMnorm")
+    put(out, 0xFF001800, 4)  # solid, not clipped, and without samples that matter
+    extra = begin(out, 4)
+    put(out, 0, 8)
+    put_name(out, "</Layer group>", 4)
+    put_letters(out, "8BIMlsct")
+    put(out, 4, 4)
+    put(out, GROUP_END, 4)
+    end(out, extra, 4)
+
+
+def _put_empty(out: InOut[Out], samples: InOut[list[Samples]]) -> None:
+    """Writes the channels of what has no samples of its own."""
+    colors, wide = out.colors, 8 if out.is_large else 4
+    put(out, colors + 1, 2)
+    for id in range(-1, colors):
+        put(out, id, 2)
+        put(out, 2, wide)
+    samples.append(Samples([], False, 0))
+
+
+def _put_layer(
+    out: InOut[Out], samples: InOut[list[Samples]], layer: Layer, look: Layer, path: list[int],
+    look_path: list[int], size: tuple[int, int], role: Role,
+) -> Raises[None, ValueError]:
+    """Writes the settings of `layer`, the one at `path`, or of the line of a group, with all that
+    lies outside of the picture. `_put_settings` says what `look` is."""
+    if reaches_out(layer):
+        whole = laid_out(layer)
+        if role == Role.BASE:
+            _put_settings(out, samples, whole, look, path, look_path, size, role)
+        else:
+            _put_settings(out, samples, whole, whole, path, path, size, role)
+    else:
+        _put_settings(out, samples, layer, look, path, look_path, size, role)
+
+
+def _put_settings(
+    out: InOut[Out], samples: InOut[list[Samples]], layer: Layer, look: Layer, path: list[int],
+    look_path: list[int], size: tuple[int, int], role: Role,
+) -> Raises[None, ValueError]:
+    """Writes the settings of `layer`, and adds what to write of its samples to `samples`. The
+    name, mode, opacity and visibility are those of `look`, the layer at `look_path`, and for an
+    adjustment with others clipped to it the mask instead of the mode."""
+    is_base = role == Role.BASE and layer.adjustment is not None
+    is_clipped = role == Role.CLIPPED
+    mode = "pass" if look.pass_through else _letters_of(look, is_clipped)
+    if is_base:
+        mode = _letters_of(layer, is_clipped)
+    left, top = layer.at if layer.has_pixels() else (0, 0)
+    wide, high = layer.image.size if layer.has_pixels() else (0, 0)
+    length = 8 if out.is_large else 4  # how many bytes say how many a channel takes
+    for edge in [top, left, top + high, left + wide]:
+        put(out, edge, 4)
+    count_at = out.length
+    count = out.colors + 1
+    if layer.has_pixels():
+        count = _channels_of(out, layer)
+        put(out, count, 2)
+        samples.append(Samples(path.copy(), False, out.length + 2))
+        for id in range(-1 if count > out.colors else 0, out.colors):
+            put(out, id, 2)
+            put(out, 0, length)
+    else:
+        _put_empty(out, samples)
+    masked = (left, top, left + wide, top + high)
+    if not layer.has_pixels():
+        masked = (0, 0, size[0], size[1])
+    has_mask = look.mask is not None if is_base else layer.mask is not None
+    if has_mask:
+        fill(out, count_at, 2, count + 1)
+        put(out, -2, 2)
+        samples.append(Samples(look_path.copy() if is_base else path.copy(), True, out.length))
+        put(out, 0, length)
+    put_letters(out, "8BIM" + mode)
+    put(out, int(look.opacity * 255.0 + 0.5), 1)
+    put(out, int(is_clipped), 1)
+    # That it is hidden, and that it has samples which do not matter.
+    no_samples = 16 if layer.adjustment is not None else 0
+    put(out, (8 if look.visible else 10) + no_samples, 1)
+    put(out, 0, 1)
+    extra = begin(out, 4)
+    put(out, 20 if has_mask else 0, 4)
+    if has_mask:
+        for edge in [masked[1], masked[0], masked[3], masked[2]]:
+            put(out, edge, 4)
+        is_off = look.mask_is_off if is_base else layer.mask_is_off
+        put(out, 2 << 16 if is_off else 0, 4)  # 2: the mask is turned off
+    put(out, 0, 4)
+    put_name(out, look.name, 4)
+    if layer.is_group:
+        put_letters(out, "8BIMlsct")
+        put(out, 12, 4)
+        put(out, OPEN_GROUP, 4)
+        put_letters(out, "8BIM" + mode)
+    if look.fill < 1.0:
+        put_letters(out, "8BIMiOpa")
+        put(out, 4, 4)
+        put(out, int(look.fill * 255.0 + 0.5) << 24, 4)
+    put_knockout(out, look)
+    put_locks(out, look, layer)
+    put_smart(out, layer)
+    if look.alpha_fills:
+        put_letters(out, "8BIMtsly")
+        put(out, 4, 4)
+        put(out, 0, 4)
+    match layer.adjustment:
+        case Adjustment() as adjustment:
+            put_adjustment(out, adjustment)
+        case None:
+            pass
+    effects = look.effects.copy()
+    if role == Role.BASE and layer.has_pixels():
+        effects = moved(effects, (-left, -top))  # the patterns of a group start at the picture's
+    if role == Role.BASE and len(layer.effects) > 0:
+        # Its overlays lie under what is clipped to it: the two "as Group" switches say so.
+        effects.extend(layer.effects.copy())
+        for name, value in [("clbl", 0), ("infx", 1)]:
+            put_letters(out, f"8BIM{name}")
+            put(out, 4, 4)
+            put(out, value << 24, 4)
+    put_effects(out, effects)
+    put_reference(out, effects, (left, top))
+    put_letters(out, "8BIMluni")
+    at = begin(out, 4)
+    put_wide_text(out, look.name)
+    end(out, at, 4, 4)
+    end(out, extra, 4)
+
+
+def _channels_of(out: Out, layer: Layer) -> int:
+    """How many channels `layer` has in the file, its alpha among them."""
+    solid = solid_mode(layer.image)
+    return out.colors + (1 if solid.startswith("RGBA") or solid.startswith("LA") else 0)
+
+
+def _put_samples(
+    out: InOut[Out], layers: list[Layer], part: Samples, deep: int
+) -> Raises[None, OSError | ValueError]:
+    """Writes the samples that `part` names. `layers` is the list `deep` groups down its path."""
+    if len(part.path) == 0:
+        put(out, 0, 2 * (out.colors + 1))
+        return
+    i = part.path[deep]
+    if deep + 1 < len(part.path):
+        _put_samples(out, layers[i].layers, part, deep + 1)
+    elif reaches_out(layers[i]):
+        _put_channels(out, laid_out(layers[i]), part)
+    else:
+        _put_channels(out, layers[i], part)
+
+
+def _put_channels(
+    out: InOut[Out], layer: Layer, part: Samples
+) -> Raises[None, OSError | ValueError]:
+    """Writes the mask or the channels of `layer`, whichever `part` names."""
+    if not part.is_mask:
+        put_image(out, layer.image, _channels_of(out, layer), part.lengths_at)
+        return
+    match layer.mask:
+        case Selection() as mask:
+            put_mask(out, mask, part.lengths_at)
+        case None:
+            pass
+
+
+def _letters_of(layer: Layer, is_clipped: bool) -> Raises[str, ValueError]:
+    """The four letters of the mode of `layer`."""
+    kept = layer.composite
+    if kept is not None and kept != Composite.UNION and kept != Composite.BACKDROP:
+        raise ValueError(f"layer \"{layer.name}\": Photoshop has no {kept}")
+    if kept is not None and kept == Composite.BACKDROP and not is_clipped:
+        raise ValueError(
+            f"layer \"{layer.name}\": Photoshop has {kept} only for a layer clipped to another"
+        )
+    for key, mode in modes():
+        if mode == layer.mode or (mode == Blend.LCH_LIGHTNESS and layer.mode == Blend.LUMINANCE):
+            return key.copy()
+    raise ValueError(f"layer \"{layer.name}\": Photoshop has no {layer.mode}")

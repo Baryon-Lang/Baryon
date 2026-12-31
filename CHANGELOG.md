@@ -7,10 +7,14 @@ each may carry new features as well as fixes.
 
 ## Unreleased
 ### Faster programs
+- **Photoshop files** are saved in half the memory and in about a fifth less time, byte for byte the
+  same. `save_layers` takes 0.38 GB where it took 0.99 for two layers of 24 million pixels, and an
+  `Editor` with ten layers of 100 million saves them in 4.9 GB and ran out of memory at 15. Layers
+  with effects or a knockout take what they did (roadmap 4.8.269).
 - **GIMP files with many layers** take half the memory or less, with the same pixels and the same
   files. For ten layers of 100 million pixels `open_layers` takes 4.8 GB where it took 10.3, and
   `save_layers` 4.9 where it took 9.9; the layers alone are 4.0. Changing one of them in an `Editor`
-  and saving takes 7.3 GB and ran out of memory at 15. A file of more than 64 MB replaces the old one
+  and saving takes 7.3 GB and ran out of memory at 15. A file of more than 16 MB replaces the old one
   only when all of it is written. `caption_in`, `exif_in`, `dpi_in` and `profile_in` read the start
   of such a file and not all of it (roadmap 4.8.258).
 - **Black and white, hue and saturation, colorize, the channel mixer and the threshold** as an

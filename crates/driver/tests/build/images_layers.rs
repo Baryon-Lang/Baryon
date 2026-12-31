@@ -52,10 +52,15 @@ No such file or directory
 fn large_layers_go_into_a_file_in_parts() -> io::Result<()> {
     let program = include_str!("../fixtures/images/large_layers.byn");
     let directory = package("images-large-layers", &[("main.byn", program)])?;
-    let (large, target) = (directory.join("large.xcf"), directory.join("target.xcf"));
-    fs::write(&large, "old")?;
-    fs::set_permissions(&large, fs::Permissions::from_mode(0o640))?;
-    symlink("target.xcf", directory.join("linked.xcf"))?;
+    for end in ["xcf", "psd"] {
+        let large = directory.join(format!("large.{end}"));
+        fs::write(&large, "old")?;
+        fs::set_permissions(&large, fs::Permissions::from_mode(0o640))?;
+        symlink(
+            format!("target.{end}"),
+            directory.join(format!("linked.{end}")),
+        )?;
+    }
     let (output, program) = baryon_build(&directory)?;
     assert!(output.status.success(), "{}", stderr(&output));
     let ran = program_command(&program).current_dir(&directory).output()?;
@@ -68,10 +73,13 @@ fn large_layers_go_into_a_file_in_parts() -> io::Result<()> {
     let expected = format!("True\n(3010, 3001) 2 2\nTrue\nTrue\nTrue\n{device}");
     let found = String::from_utf8_lossy(&ran.stdout).into_owned();
     assert!(found.starts_with(&expected), "{found}");
-    let is_same = fs::read(&large)? == fs::read(&target)?;
-    assert!(is_same, "the two files differ");
-    assert_eq!(fs::metadata(&large)?.permissions().mode() & 0o777, 0o640);
-    assert!(directory.join("linked.xcf").is_symlink());
+    for end in ["xcf", "psd"] {
+        let large = directory.join(format!("large.{end}"));
+        let is_same = fs::read(&large)? == fs::read(directory.join(format!("target.{end}")))?;
+        assert!(is_same, "the two .{end} files differ");
+        assert_eq!(fs::metadata(&large)?.permissions().mode() & 0o777, 0o640);
+        assert!(directory.join(format!("linked.{end}")).is_symlink());
+    }
     for entry in fs::read_dir(&directory)? {
         let name = entry?.file_name();
         assert!(

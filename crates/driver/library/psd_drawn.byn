@@ -13,12 +13,12 @@ from images_tiles import Pattern, check_pattern, pattern_colors
 from psd_descriptors import child, descriptor
 from psd_effects import color_of, ramp_of
 from psd_extras import has_outline, is_fill, is_stroked
-from psd_out import shares_plane
 from psd_outlines import margin_of, outline_of, softened
 from psd_parts import Plane, bad_psd, take_room
 from psd_patterns import pattern_of, take_tile
 from psd_planes import shares_in
 from psd_read import COLORS, DUOTONE, GREY, GROUP_END, Psd, PsdLayer, PsdMask, find
+from psd_samples import shares_plane
 
 ALPHA: Final = -1  # the ids of planes that are no colour, as in the file
 MASK: Final = -2
