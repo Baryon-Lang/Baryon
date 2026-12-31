@@ -85,6 +85,26 @@ class Lettering(Struct):
         return self.lines[row].start + best
 
 
+def look_at(text: Text, picked: tuple[int, int]) -> tuple[f64, str]:
+    """The size and the font of the first of the `picked` letters of `text`, or, when none are, what
+    the text says of all of them."""
+    size, font = text.size, text.font.copy()
+    if picked[0] < picked[1]:
+        for part in text.parts:
+            if part.start <= picked[0] < part.end:
+                match part.size:
+                    case None:
+                        pass
+                    case own:
+                        size = own
+                match part.font:
+                    case None:
+                        pass
+                    case named:
+                        font = named.copy()
+    return size, font
+
+
 def is_bold(font: str) -> bool:
     """Whether `font`, a name in `images.fonts.installed_fonts`, is one of bold letters."""
     return any(word in _style_of(font) for word in _BOLD.split())
