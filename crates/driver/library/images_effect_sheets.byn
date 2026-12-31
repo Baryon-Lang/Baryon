@@ -14,6 +14,7 @@ from images_bevel_covers import bevel_cover, side_of
 from images_bevels import Bevel, BevelStyle
 from images_blend import Blend
 from images_colors import linear
+from images_contours import Contour
 from images_effect_covers import glow_cover, satin_cover, shadow_cover
 from images_effect_shapes import edge_of, grown, part_of
 from images_effects import Effect, EffectKind, Ramp, Rgb, StrokeSide
@@ -95,6 +96,18 @@ def reach_of(effect: Effect) -> int:
     if effect.kind in [EffectKind.DROP_SHADOW, EffectKind.INNER_SHADOW, EffectKind.SATIN]:
         return int(ceil(effect.distance + effect.size)) + 2
     return _blur_of(effect)
+
+
+def has_rim(effect: Effect) -> bool:
+    """Whether `effect` shows as far as its sheet goes, since its contour makes something of where
+    there was nothing. The sheet's rim, which follows the box of the whole layer, is then seen."""
+    if effect.kind not in [EffectKind.DROP_SHADOW, EffectKind.OUTER_GLOW]:
+        return False  # beside the layer, no other shows where it is 0
+    match effect.contour:
+        case Contour() as curve:
+            return len(curve.points) > 0 and curve.points[0][1] > 0.0
+        case None:
+            return False
 
 
 def _blur_of(effect: Effect) -> int:
