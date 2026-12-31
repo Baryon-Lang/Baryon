@@ -76,7 +76,8 @@ fn report(output: &Output) -> Vec<String> {
 }
 
 /// The program's own function is named and listed three times, on the main thread, and what it
-/// printed before is there.
+/// printed before is there. macOS may leave out the innermost call, as `docs/reference/errors.md`
+/// says.
 #[test]
 fn endless_recursion_is_reported() {
     let program = "\
@@ -94,8 +95,12 @@ def main():
         let output = ran("main", program, release).unwrap();
         assert_eq!(output.status.code(), Some(101), "{}", stderr(&output));
         assert_eq!(output.stdout, b"start");
+        let mut found = report(&output);
+        if cfg!(target_os = "macos") && found.last().is_some_and(|line| line == "  [repeated]") {
+            found.push("  main.down".to_owned());
+        }
         assert_eq!(
-            report(&output),
+            found,
             [
                 "panic: too many nested calls of `main.down`: the stack ran out",
                 "backtrace, most recent call last:",
