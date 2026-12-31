@@ -223,8 +223,9 @@ def main() -> Raises[None, ValueError]:
 - **`merge` compares instants, whatever their scales**: the log above is in TAI, and the result has
   the scale of the left frame. AstroPy's `join` finds none of these rows, because it compares the
   Julian dates of each column in its own scale.
-- **Times within 86 picoseconds (`1e-15` of a day) of each other are one key.** A change of scale and
-  back moves a time by up to 20. AstroPy groups times of one column by their exact numbers.
+- **Times within 43 picoseconds (`5e-16` of a day) of each other are one key**, since a change of scale
+  and back moves a time by up to 20. Times 0.1 nanoseconds or more apart are never one. AstroPy groups
+  the times of one column by their exact numbers.
 - To group by night or by hour, make that column first:
   `exposures.assign(night=exposures.start.mjd.astype(int))`.
 
@@ -684,7 +685,7 @@ and 0.10 on four, where 1.0.0 took 0.45 and 0.39 and AstroPy takes 2.07.
 - Columns of times or positions in tables of text at fixed places. Each is an error that says so.
 - Stacking or joining positions in a frame that is itself at many times, such as an `AltAz` with a time
   for each row, which stops the program.
-- Grouping and joining by a time, the mean time of each group in `agg`, and times that may be missing.
+- The mean time of each group in `agg`, and times that may be missing.
 - Columns with several values in a row, and complex numbers with a unit.
 - `Table.meta` and the columns' descriptions: a frame does not keep them. `Table.read` skips the
   file's, and `Table.info` gives them.
