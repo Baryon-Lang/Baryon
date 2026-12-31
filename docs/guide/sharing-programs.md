@@ -29,11 +29,13 @@ built lands from 1 file(s)
 ```
 
 On Linux, build on the oldest system that the program should run on. The file uses the C library of
-the computer it runs on, glibc, and may ask for one as new as the one it was built with: a program
-that takes the remainder of two floats, built on Ubuntu 24.04, stops on Ubuntu 22.04 with
-``version `GLIBC_2.38' not found``, and the same program built on Ubuntu 22.04 runs on both. No
-program runs on a Linux older than [Baryon itself needs](install.md), with glibc 2.34. A program built
-with [`--blas`](../reference/commands.md#matrix-products-through-blas) or that opens a
+the computer it runs on, glibc, and may ask for one as new as the one it was built with. Built on
+Ubuntu 24.04, a program that takes the remainder of two floats, `x % y`, stops on Ubuntu 22.04 with
+``version `GLIBC_2.38' not found``, and one that starts other programs with
+[`subprocess`](../reference/subprocess.md) stops there in the same way. One that opens a window
+stops on Red Hat Enterprise Linux 9, whose glibc is 2.34, unless it was built there. No program runs
+on a Linux older than [Baryon itself needs](install.md), with glibc 2.34. A program built with
+[`--blas`](../reference/commands.md#matrix-products-through-blas) or that opens a
 [window](../reference/window.md) needs a library on that computer too, which those pages name.
 
 ## The short answer
