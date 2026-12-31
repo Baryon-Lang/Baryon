@@ -690,8 +690,8 @@ each may carry new features as well as fixes.
 - **A program built on a new Linux starts on an older one**: one that took the remainder of two
   floats, `x % y`, or started another program, built on Ubuntu 24.04, stopped on Ubuntu 22.04 with
   ``version `GLIBC_2.38' not found``. Every program now runs on any Linux with glibc 2.34 or newer,
-  wherever it was built, with the same results to the last bit. Each remainder of two floats takes
-  0.8 ns longer ([#3879](https://github.com/Baryon-Lang/Baryon/issues/3879),
+  wherever it was built, with the same results to the last bit and as fast as before
+  ([#3879](https://github.com/Baryon-Lang/Baryon/issues/3879),
   [Sharing your programs](docs/guide/sharing-programs.md)).
 - **The `baryon` command says what was wrong**: `baryon build hello hello` and an output in a folder
   that does not exist name the mistake, where they said that there is a bug in `baryon`
