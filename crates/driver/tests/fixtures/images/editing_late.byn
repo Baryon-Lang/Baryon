@@ -1,0 +1,112 @@
+"""`Editor.lift_filters` with `refresh=False`: the picture keeps the filters while something changes
+below them, and each way on from there is against the same with the picture put together at once
+(roadmap 4.8.283)."""
+
+from images import Image
+from images.brushes import Brush
+from images.editing import Editor, LayerFilter
+from images.filters import gaussian_blur
+from images.layers import Effect
+from images.selections import Selection
+
+
+def photo() -> Raises[Image, ValueError]:
+    """A picture with something else everywhere, clear at the left."""
+    made: Array[u8, 3] = Array.zeros((300, 400, 4), u8)
+    for row in range(300):
+        for column in range(400):
+            made[row, column, 0] = u8((row * 37 + column * column) % 256)
+            made[row, column, 1] = u8((row * column) % 256)
+            made[row, column, 2] = u8((column * 5) % 256)
+            made[row, column, 3] = u8(255 if column > 40 else 0)
+    return Image.fromarray(made)
+
+
+def filtered(mode: str, look: int) -> Raises[Editor, ValueError]:
+    """A layer below another, with a blur that stays; with a shadow for `look` 1, and moved partly
+    out of the picture for 2."""
+    editor = Editor.from_image(photo())
+    editor.choose(0)
+    editor.convert(mode)
+    if look == 1:
+        editor.change_effects([Effect.drop_shadow(distance=15.0, size=6.0)])
+    if look == 2:
+        editor.move_layer((-90, 30))
+    editor.change_filters([LayerFilter("Blur", [3.0])], gaussian_blur(editor.unfiltered(), 3.0))
+    editor.settle()
+    return editor
+
+
+def stroke(editor: InOut[Editor]) -> Raises[None, ValueError]:
+    """Two pieces of a stroke, one of them healing."""
+    editor.begin()
+    editor.paint((200.0, 100.0), (230.0, 120.0), Brush(14.0), "#d02020")
+    editor.heal((230.0, 120.0), (240.0, 124.0), Brush(14.0), (30.0, 5.0))
+
+
+def back(editor: InOut[Editor]) -> Raises[None, ValueError]:
+    """Uses the blur again, as a part of the step."""
+    filters = editor.filters()
+    editor.change_filters(filters, gaussian_blur(editor.unfiltered(), 3.0), same_step=True)
+
+
+def alike(first: Editor, second: Editor) -> bool:
+    """Whether two editors show the same, sample by sample."""
+    return bool((first.flat == second.flat).all()) and bool((first.shown == second.shown).all())
+
+
+def go_on(editor: InOut[Editor], way: int) -> Raises[None, ValueError]:
+    """One of the ways on from a stroke below the filters."""
+    match way:
+        case 0:
+            back(editor)
+        case 1:
+            editor.lift_filters()
+        case 2:
+            editor.undo()
+        case 3:
+            editor.choose(1)
+        case 4:
+            editor.add_layer("Other")
+        case _:
+            back(editor)
+            editor.undo()
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    ways = ["put back", "lifted again", "undone", "another chosen", "another step", "put back undone"]
+    for mode in ["RGBA", "RGBA;16"]:
+        for look in range(3):
+            for way in range(len(ways)):
+                at_once, late = filtered(mode, look), filtered(mode, look)
+                before = late.flat.copy()
+                at_once.lift_filters()
+                nothing = late.lift_filters(refresh=False)
+                keeps = nothing == (0, 0, 0, 0) and bool((late.flat == before).all())
+                stroke(at_once)
+                stroke(late)
+                is_late = not alike(at_once, late)
+                go_on(at_once, way)
+                go_on(late, way)
+                if not (keeps and is_late and alike(at_once, late)):
+                    print("wrong", mode, look, ways[way], keeps, is_late, alike(at_once, late))
+        print(mode, "all ways on are right")
+
+    # What is made of the picture is right in the middle of the stroke too.
+    at_once, late = filtered("RGBA", 0), filtered("RGBA", 0)
+    at_once.lift_filters()
+    late.lift_filters(refresh=False)
+    stroke(at_once)
+    stroke(late)
+    first, second = at_once.picture(), late.picture()
+    print("picture", (first.to_array(u8) == second.to_array(u8)).all())
+    for ending in ["png", "jpg", "xcf", "psd"]:
+        late.save(f"late.{ending}")
+        at_once.save(f"at_once.{ending}")
+        one, other = Editor.open(f"late.{ending}"), Editor.open(f"at_once.{ending}")
+        print(ending, alike(one, other))
+    print("still late", not alike(at_once, late), late.is_lifted)
+    late.select(Selection.rectangle(late.size, (10, 10, 60, 60)))
+    late.lift_filters()
+    at_once.select(late.selection())
+    print("selected", alike(at_once, late))

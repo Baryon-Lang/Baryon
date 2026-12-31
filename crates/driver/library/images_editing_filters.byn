@@ -148,7 +148,7 @@ class Filtering(Struct):
         self._take_off()
         self._is_lifted = True
         if not refresh:
-            self._is_late, self._drawn = True, (0, 0, 0, 0)
+            self._is_late, self._renewed = True, (0, 0, 0, 0)
             return (0, 0, 0, 0)
         return self._refresh((0, 0, columns, rows))
 
@@ -215,6 +215,7 @@ class Filtering(Struct):
                 case None:
                     pass
         source = source_of(self.layers[chosen])
+        self._near = None
         if same_step and self.is_lifted:
             self.layers[chosen].filtered.append(self._lifted())
             self._is_lifted = False
@@ -241,6 +242,8 @@ class Filtering(Struct):
                 self._done[-1].filters = self.layers[chosen].filtered[0].filters.copy()
         self._put_filters(filters)
         changed = self._since_lifted(made) if self._is_late else self._part_with(made)
+        if self._is_late and self._is_plain_below():
+            self._near = (changed, self._renewed)
         self._swap_image(made, is_first)
         self._put_outside(image, at)
         self._is_late = False  # with what is put together below
@@ -260,7 +263,19 @@ class Filtering(Struct):
         columns, rows = self.size
         if len(self.layers[self.chosen].beyond) > 0 or self._done[-1].ends_beyond != 0:
             return (0, 0, columns, rows)  # effects may come in from outside
-        return around(self._drawn, different_in(self._done[-1].patches[0], image))
+        return around(self._renewed, different_in(self._done[-1].patches[0], image))
+
+    def _is_plain_below(self) -> bool:
+        """Whether the filters of the chosen layer work on just as many pixels as the picture has,
+        now and before the newest step."""
+        if len(self._done[-1].filtered) != 1 or len(self._done[-1].patches) == 0:
+            return False
+        if self._done[-1].patches[0].box() != (0, 0, self.size[0], self.size[1]):
+            return False
+        is_now = self.layers[self.chosen].filtered[0].before.size == self.size
+        is_now = is_now and self.layers[self.chosen].filtered[0].at == (0, 0)
+        was = self._done[-1].filtered[0].before.size == self.size
+        return is_now and was and self._done[-1].filtered[0].at == (0, 0)
 
     def _put_filters(self: InOut[Self], filters: list[LayerFilter]) -> None:
         """Puts `filters`, with masks as large as the picture, in place of those of the chosen

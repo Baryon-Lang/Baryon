@@ -23,7 +23,7 @@ takes some back. A program that changes pictures one way, without going back, ne
 | [`replace(image, same_step=False, at=None)`](#filters) | Another picture in place of the layer's: how a filter becomes a step, or takes the place of the last try |
 | [`change_filters(filters, image, same_step=False, at=None)`, `filters()`, `unfiltered()`, `remove_filters()`](#filters-that-stay) | Filters that can be changed or taken away later |
 | [`whole_pixels(margin=0, unfiltered=False)`, `extent()`](#a-filter-on-all-of-a-layer) | All of a layer that is larger than the picture, and where it lies |
-| [`lift_filters()`, `is_lifted`](#painting-below-filters) | Strokes and fills on what the filters of a layer work on |
+| [`lift_filters(refresh=True)`, `is_lifted`](#painting-below-filters) | Strokes and fills on what the filters of a layer work on |
 | [`select(selection)`, `selection()`](#a-part-of-the-picture) | Keep changes to a [selection](image-selections.md), or to everything again with `None` |
 | [`crop(box, rim="#00000000", keep_outside=False)`, `resize(size)`, `transpose(method)`](#the-whole-picture) | Cut, scale, turn or mirror every layer |
 | [`placed_file()`, `replace_placed(file)`](image-layers.md#smart-objects) | Give the file inside a smart object of Photoshop's, and put another in its place |
@@ -498,6 +498,13 @@ undone [0 0 0] 1
 the button of the mouse comes up. Any other step leaves the layer without them, as `remove_filters`
 does, until `undo`. `lift_filters` does nothing for a layer without filters, or while the mask is
 what changes. A text that is painted on is no text any more, with filters or without.
+
+A window that shows the stroke in some other way, such as in a small picture of its own, can save
+the time in which the whole picture is put together without the filters:
+`lift_filters(refresh=False)`. `flat` and `shown` hold what the filters made meanwhile, and the
+layer without them only where something changed; `picture()` and `save` are right at any time.
+Putting the filters back, any other step, `undo`, choosing another layer and another call of
+`lift_filters()` bring `flat` and `shown` up to date.
 
 On 4 cores, for a layer of 24 million pixels, `lift_filters` takes about 0.08 seconds and putting
 the filters back 0.13, beside the time of the filters themselves. The step keeps only the tiles of

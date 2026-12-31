@@ -71,7 +71,9 @@ class Stack(Struct):
     _is_lifted: bool  # whether the newest step took filters off, to change what they work on
     _is_settled: bool  # whether the next move or change of a look is a step of its own
     _is_late: bool  # whether `flat` and `shown` still have the filters that were taken off
-    _drawn: tuple[int, int, int, int]  # the part of them that was put together since then
+    _renewed: tuple[int, int, int, int]  # the part of them that was put together since then
+    _near: tuple[tuple[int, int, int, int], tuple[int, int, int, int]] | None  # where alone the
+    # newest step can have changed the layer, and what its filters work on, when that is known
 
     def of(
         layers: Owned[list[Layer]], size: tuple[int, int], profile: Profile | None
@@ -84,7 +86,7 @@ class Stack(Struct):
             layers, Array.zeros((rows, columns, 3), dtype=u8),
             Array.zeros((rows, columns, 3), dtype=u8), Colors.of(profile), chosen,
             Guides([], []), {}, {}, Area.everywhere(), [], [], _MEMORY, False, Going.NOTHING, True,
-            False, True, False, (0, 0, 0, 0),
+            False, True, False, (0, 0, 0, 0), None,
         )
 
     @property
@@ -396,11 +398,13 @@ class Stack(Struct):
         if newest < 0 or self._is_finished:
             return
         self._is_finished = True
+        near = self._near
+        self._near = None
         layer = self._done[newest].layer
         change = self._done[newest].change
         if change == Change.PAINT or change == Change.MASK:
             try:
-                finish(self._done[newest], self.layers[layer])
+                finish(self._done[newest], self.layers[layer], near)
                 drop_inside(self.layers[layer])
             except ValueError:
                 pass  # only a part outside the layer raises, and a step has none
@@ -415,6 +419,7 @@ class Stack(Struct):
     def _record(self: InOut[Self], step: Owned[Step], title: str) -> None:
         """Adds a step called `title`. What was taken back before it cannot be made again. A
         layer whose pixels change is no text any more, unless the caller says so again."""
+        self._finish()  # before this step takes the filters of the layer
         if step.change == Change.PAINT or step.change == Change.MASK:
             step.source = source_of(self.layers[step.layer])
             step.starts = starts_of(self.layers[step.layer].effects)
@@ -424,7 +429,6 @@ class Stack(Struct):
                     swap_filtered(self.layers[step.layer], step)
         step.title = title.copy()
         self._undone = []
-        self._finish()
         self._done.append(step)
         self._is_finished = False
         self._going = Going.NOTHING
@@ -570,7 +574,7 @@ class Stack(Struct):
         else:
             changed = widened(box, reach, self.size)
         if self._is_late:
-            self._drawn = around(self._drawn, changed)
+            self._renewed = around(self._renewed, changed)
         put_together(self.flat, self.layers, changed, reach)
         self._area.show(self.flat, self.shown, self._colors, changed)
         return changed
