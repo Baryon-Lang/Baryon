@@ -1,0 +1,95 @@
+"""Writes texts with dashes along the edges of their letters (roadmap 4.8.275) to
+`written-texts-dashed.xcf`, opens `texts-dashed.xcf`, for which `record_texts.py` had GIMP draw the
+same texts, and says how far ours are from those."""
+
+from images import Image
+from images.editing import Editor, Text, TextStroke
+from images.layers import StrokeSide
+from images.paths import Cap
+
+
+def away(one: Image, other: Image) -> Raises[f64, ValueError]:
+    """How many whole pixels of `one` differ in `other`, of a hundred that are not clear."""
+    first, second = one.to_array(u8), other.to_array(u8)
+    total, solid = 0, 0
+    for row in range(first.shape[0]):
+        for column in range(first.shape[1]):
+            solid += int(first[row, column, 3])
+            most = 0
+            for channel in range(4):
+                a = int(first[row, column, channel]) * int(first[row, column, 3]) // 255
+                b = int(second[row, column, channel]) * int(second[row, column, 3]) // 255
+                most = max(most, abs(a - b))
+            total += most
+    return 100.0 * float(total) / float(solid)
+
+
+def tell(editor: Editor) -> None:
+    """The line along the letters of each text."""
+    for layer in editor.layers:
+        match layer.text:
+            case None:
+                print(layer.name, "is no text")
+            case text:
+                match text.stroke:
+                    case None:
+                        print(layer.name, "has no line")
+                    case line:
+                        print(layer.name, line.width, line.side, line.cap, end=" ")
+                        print([round(length, 3) for length in line.dashes], line.dash_offset)
+
+
+def in_own_font(editor: InOut[Editor]) -> Raises[None, OSError | ValueError]:
+    """Gives the texts Baryon's own font, which every computer has: a text is only written anew in
+    another size when its font is there."""
+    for k in range(len(editor.layers)):
+        editor.choose(k)
+        text = editor.text()
+        if text is not None:
+            text.font = ""
+            editor.change_text(text)
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    editor = Editor.from_image(Image.new("RGB", (560, 240), "white"))
+    for name, at, stroke in [
+        ("Dashes", (5, 5), TextStroke(width=4.0, side=StrokeSide.CENTER, dashes=[8.0, 4.0])),
+        ("Moved", (145, 5), TextStroke(
+            width=4.0, side=StrokeSide.CENTER, dashes=[8.0, 4.0], dash_offset=5.0,
+        )),
+        ("Dots", (285, 5), TextStroke(
+            width=4.0, side=StrokeSide.CENTER, cap=Cap.ROUND, dashes=[0.0, 8.0],
+        )),
+        ("Outside", (425, 5), TextStroke(width=3.0, dashes=[12.0, 6.0, 3.0, 6.0])),
+        ("Inside", (5, 120), TextStroke(
+            width=3.0, side=StrokeSide.INSIDE, cap=Cap.SQUARE, dashes=[6.0, 9.0],
+        )),
+        ("Odd", (145, 120), TextStroke(width=4.0, dashes=[9.0])),
+        ("Back", (285, 120), TextStroke(width=4.0, dashes=[12.0, 8.0], dash_offset=-6.0)),
+    ]:
+        text = Text("b", 120.0, "black", "", at, as_gimp=True)
+        text.stroke = TextStroke(
+            "red", stroke.width, stroke.side, True, stroke.join, stroke.cap, stroke.miter_limit,
+            stroke.dashes.copy(), stroke.dash_offset,
+        )
+        editor.add_text(text)
+        editor.layers[editor.chosen].name = name.copy()
+    editor.save("written-texts-dashed.xcf")
+
+    drawn = Editor.open("texts-dashed.xcf")
+    print(drawn.left_out)
+    tell(drawn)
+    for k in range(len(drawn.layers)):
+        drawn.choose(k)
+        given = drawn.text()
+        if given is None:
+            continue
+        before = drawn.layers[k].image.copy()
+        given.font = ""  # letters that every computer has: those of Baryon's own font
+        drawn.change_text(given)
+        print(drawn.layers[k].name, away(before, drawn.layers[k].image) < 6.0)
+        drawn.undo()
+    in_own_font(drawn)
+    drawn.resize((1120, 480))
+    print("twice as large:")
+    tell(drawn)

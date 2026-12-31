@@ -1228,24 +1228,31 @@ def main() -> Raises[None, OSError | ValueError]:
     text.stroke = TextStroke("#102030", 5.0, StrokeSide.CENTER, hollow=True)
     editor.change_text(text)
     print(editor.layers[-1].image.getbbox())
+
+    text.stroke = TextStroke("#102030", 2.0, dashes=[8.0, 4.0])
+    editor.change_text(text)
+    print(editor.layers[-1].image.getbbox())
 ```
 
 ```text
 (44, 75, 298, 157)
 (46, 77, 296, 154)
+(47, 78, 295, 154)
 ```
 
 `TextStroke` has a `color` and a `width` in pixels, black and 4 if left out. Its `side` is
 `StrokeSide.OUTSIDE` if left out, `INSIDE`, or `CENTER` with half of the width on each side of the
 edge. A `hollow` one shows alone, without the letters. `join` says how it goes around a corner, as
-in [`Path.stroke`](image-paths.md), and `miter_limit` how many widths a point may be long.
+in [`Path.stroke`](image-paths.md#stroking), and `miter_limit` how many widths a point may be long.
+`dashes`, `dash_offset` and `cap` are those of `Path.stroke` too: the pixels drawn and left out in
+turn, how far into them the line begins round each edge, and how a dash ends.
 
 The width is that of the line in the picture, also on letters that a `matrix` makes larger, and it
 grows with a picture that is resized. In a box the line shows as far outside as it is wide. It is
 the outline of GIMP's Text tool: such texts of an `.xcf` file open with it and are saved with it,
-but for one with a pattern, dashes or rough edges, which stays pixels. When it is centred, GIMP
-gives the width of each half, so the number there is half of ours. GIMP draws all letters in one
-colour when a text has an outline; here each keeps its own.
+but for one with a pattern or rough edges, which stays pixels. When it is centred, GIMP gives the
+width of each half, so the number there is half of ours. A file has the dashes in widths and not in
+pixels. GIMP draws all letters in one colour when a text has an outline; here each keeps its own.
 
 [`Effect.stroke`](image-layers.md#effects) draws a line too, around whatever a layer shows, and is
 the one that a Photoshop file has. GIMP does not see it in a text's own settings.

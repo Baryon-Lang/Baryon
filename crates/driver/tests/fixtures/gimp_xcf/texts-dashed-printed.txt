@@ -1,0 +1,23 @@
+[]
+Dashes 4.0 StrokeSide.CENTER Cap.BUTT [8.0, 4.0] 0.0
+Moved 4.0 StrokeSide.CENTER Cap.BUTT [8.0, 4.0] 5.0
+Dots 4.0 StrokeSide.CENTER Cap.ROUND [0.0, 8.0] 0.0
+Outside 3.0 StrokeSide.OUTSIDE Cap.BUTT [12.0, 6.0, 3.0, 6.0] 0.0
+Inside 3.0 StrokeSide.INSIDE Cap.SQUARE [6.0, 9.0] 0.0
+Odd 4.0 StrokeSide.OUTSIDE Cap.BUTT [9.0, 9.0] 0.0
+Back 4.0 StrokeSide.OUTSIDE Cap.BUTT [12.0, 8.0] 14.0
+Dashes True
+Moved True
+Dots True
+Outside True
+Inside True
+Odd True
+Back True
+twice as large:
+Dashes 8.0 StrokeSide.CENTER Cap.BUTT [16.0, 8.0] 0.0
+Moved 8.0 StrokeSide.CENTER Cap.BUTT [16.0, 8.0] 10.0
+Dots 8.0 StrokeSide.CENTER Cap.ROUND [0.0, 16.0] 0.0
+Outside 6.0 StrokeSide.OUTSIDE Cap.BUTT [24.0, 12.0, 6.0, 12.0] 0.0
+Inside 6.0 StrokeSide.INSIDE Cap.SQUARE [12.0, 18.0] 0.0
+Odd 8.0 StrokeSide.OUTSIDE Cap.BUTT [18.0, 18.0] 0.0
+Back 8.0 StrokeSide.OUTSIDE Cap.BUTT [24.0, 16.0] 28.0

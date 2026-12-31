@@ -9,7 +9,7 @@ In quotes a backslash goes before a quote, a backslash, an `n` for a new line, a
 digits for any other byte.
 """
 
-from images.paths import Join
+from images.paths import Cap, Join
 from images_colors import encoded
 from images_effects import StrokeSide
 from images_texts import Text
@@ -44,7 +44,7 @@ class _Value(Struct):
 def letters_in(file: Xcf, properties: list[Property]) -> Raises[Text | None, OSError]:
     """What a layer with these `properties` says, its upper left corner at (0, 0), or `None` for one
     that is no text, or whose text has more to it than `Text`: a border, lines that go down, or an
-    outline with dashes or a pattern, or that was painted on.
+    outline with a pattern or rough edges, or that was painted on.
 
     # Errors
 
@@ -219,13 +219,42 @@ def _outline_in(
                         made.join = Join.BEVEL
                     case _:
                         raise ValueError("an outline with other corners")
-            case "outline-custom-style" | "outline-antialias" | "outline-dash-info":
-                if value.word not in ["solid-color", "yes", "0"]:
-                    raise ValueError("an outline with a pattern, rough edges or dashes")
+            case "outline-cap-style":
+                match value.word:
+                    case "butt":
+                        made.cap = Cap.BUTT
+                    case "round":
+                        made.cap = Cap.ROUND
+                    case "square":
+                        made.cap = Cap.SQUARE
+                    case _:
+                        raise ValueError("an outline with other ends")
+            case "outline-dash-info":  # how many lengths follow, and then these
+                made.dashes.append(float(value.word))
+            case "outline-dash-offset":
+                made.dash_offset = float(value.word)
+            case "outline-custom-style" | "outline-antialias":
+                if value.word not in ["solid-color", "yes"]:
+                    raise ValueError("an outline with a pattern or rough edges")
             case _:
                 pass
     if not (made.width >= 0.0 and made.width <= 1.0e5 and made.miter_limit <= 1.0e5):
         raise ValueError("an outline of no use")
+    if len(made.dashes) > 0:
+        count = made.dashes[0]
+        made.dashes = made.dashes[1:]
+        if count != float(len(made.dashes)):
+            raise ValueError("more dashes or fewer than it says")
+        if len(made.dashes) == 1:  # which GIMP draws as a line without gaps
+            made.dashes = []
+    # In a file they are counted in widths.
+    made.dash_offset *= made.width
+    for k in range(len(made.dashes)):
+        made.dashes[k] *= made.width
+        if not (made.dashes[k] >= 0.0 and made.dashes[k] <= 1.0e6):
+            raise ValueError("dashes of no use")
+    if not (abs(made.dash_offset) <= 1.0e6) or len(made.dashes) > 0 and max(made.dashes) == 0.0:
+        raise ValueError("dashes of no use")
     reach = 0 if made.side == StrokeSide.INSIDE else int(made.width)
     if made.side == StrokeSide.CENTER:
         made.width *= 2.0

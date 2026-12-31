@@ -68,6 +68,9 @@ each may carry new features as well as fixes.
   the time, and are the same (roadmap 4.8.243).
 
 ### Added
+- **Dashed outlines of texts**: `TextStroke` has the `dashes`, `dash_offset` and `cap` of
+  `Path.stroke`, and texts of GIMP with a dashed outline stay texts where they were pixels
+  ([reference](docs/reference/image-editing.md#a-line-along-the-edges-of-letters), roadmap 4.8.275).
 - **Indented texts**: `Text.indent` moves the first line of each paragraph in, or below 0 the lines
   after it. Texts of GIMP with an indent stay texts where they were pixels, and are saved with it
   ([reference](docs/reference/image-editing.md#a-text-whose-first-lines-are-indented), roadmap

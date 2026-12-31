@@ -110,6 +110,23 @@ fn letters_are_raised_and_apart_as_in_gimp() -> io::Result<()> {
     Ok(())
 }
 
+/// GIMP reads the dashes that ours have in a file, and draws each where the library does, on
+/// either side of the letters, with any end, and begun part of the way into them.
+#[test]
+fn outlines_have_dashes_as_in_gimp() -> io::Result<()> {
+    let found = printed(
+        "gimp-texts-dashed",
+        include_str!("../fixtures/gimp_xcf/texts_dashed.byn"),
+        &["texts-dashed.xcf"],
+        "written-texts-dashed.xcf",
+    )?;
+    assert_eq!(
+        found,
+        include_str!("../fixtures/gimp_xcf/texts-dashed-printed.txt")
+    );
+    Ok(())
+}
+
 /// First lines that GIMP has farther in, or the lines after them, lie and break where it has them
 /// on either side and in a box, and GIMP finds the indent in the file that is saved.
 #[test]
