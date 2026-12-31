@@ -722,6 +722,10 @@ each may carry new features as well as fixes.
   and inner parts of AstroPy, and [the list](docs/reference/astropy-coverage.md) says for each what
   to use instead (roadmap 4.2.11.2).
 ### Fixed
+- **A Photoshop file is no longer said to look different** for a layer whose clear parts count as
+  solid when it has no effect, no knockout and nothing clipped to it, where nothing shows that. In
+  four real files such a layer was drawn as Photoshop does all along
+  ([#3826](https://github.com/Baryon-Lang/Baryon/issues/3826), roadmap 4.8.267).
 - A damaged `.xcf` file of 3 MB whose layers share one long name or one piece of attached data is an
   `OSError`, where it took more than 3.5 GB of memory
   ([#3790](https://github.com/Baryon-Lang/Baryon/issues/3790), found by Claude, roadmap 4.8.244).
