@@ -44,10 +44,13 @@ from images.selections import Selection
 from images_adjustments import Adjustment as Adjustment
 from images_adjustments import AdjustmentKind as AdjustmentKind
 from images_adjustments import HueBand as HueBand
+from images_bevels import Bevel as Bevel
+from images_bevels import BevelStyle as BevelStyle
 from images_blend import Blend as Blend
 from images_blend import Composite as Composite
 from images_blend import usual_composite
 from images_box import box_of, part_of, put_back
+from images_contours import Contour as Contour
 from images_effect_sheets import has_effects
 from images_effects import Effect as Effect
 from images_effects import EffectKind as EffectKind
@@ -64,6 +67,8 @@ from images_knockout import Knockout as Knockout
 from images_layered import Layer as Layer
 from images_layered import check, deepest, layered
 from images_limit import MOST_PIXELS
+from images_locks import ColorTag as ColorTag
+from images_locks import Locks as Locks
 from images_mixed import How, mixed
 from images_modes import mode_name
 from images_notes_layers import attached_notes, resources_of

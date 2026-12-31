@@ -59,8 +59,39 @@ each may carry new features as well as fixes.
   `Editor.picture`: when the lowest layer is solid all over, the layers are not put together again.
   `picture` takes 12 ms where it took 95 for 12 million pixels and an adjustment, and in the example
   photo editor saving a black and white JPEG takes 0.5 s where it took 1.8 (roadmap 4.8.213).
+- **Long lines without a space**, as Chinese has them: the places of 2,000 letters take a tenth of
+  the time, and are the same (roadmap 4.8.243).
 
 ### Added
+- **Locks and colour tags of layers**: `layer.locks` and `layer.tag` of `images.layers` say which
+  layers a person locked and how they marked them. `.psd` and `.xcf` files both keep them, also from
+  one to the other; until now a Photoshop file lost them
+  ([reference](docs/reference/image-layers.md#locks-and-colour-tags), roadmap 4.8.245).
+- **Bevel and emboss of a layer**: `Effect.bevel` of `images.layers` slants the edge of a layer
+  inwards, outwards or to both sides, with light on one side and shadow on the other, and follows
+  the layer. `.psd` files keep it, and those that Photoshop saved look as it shows them. In the
+  example photo editor it is in Effects
+  ([reference](docs/reference/image-layers.md#a-bevel), roadmap 4.8.242).
+- **Shadows and glows inside of a layer, satins and contours**: `Effect.inner_shadow`,
+  `Effect.inner_glow` and `Effect.satin` of `images.layers`, a `ramp` for the colours of a glow, and
+  `Contour`, a curve for how a shadow, a glow or a satin fades. `.psd` files keep all of them, and
+  those that Photoshop saved look as it shows them. In the example photo editor Effects has the
+  three ([reference](docs/reference/image-layers.md#layer-effects), roadmap 4.8.241).
+- **Text on a path**: `Text(..., path=curve)` of `images.editing` stands on any curve and stays a
+  text whose words, looks and size can be changed. `Text.cursors` says where a cursor stands between
+  its letters, and `Path.places` gives the places and directions along any curve. In the example
+  photo editor Write has On, which puts a text on a path of the picture
+  ([reference](docs/reference/image-editing.md#a-text-on-a-path), roadmap 4.8.237).
+- **Letters of one text in several fonts, sizes and colours**: `Text.parts` and `TextPart` of
+  `images.editing`, `Text.restyle` for some of the letters, and `Text.retype`, which changes the
+  words and lets the parts follow. Such texts of GIMP's and Photoshop's files stay texts, and GIMP
+  finds them in the `.xcf` files that are saved. In the example photo editor size, font, colour, B
+  and I are for the letters that are selected
+  ([reference](docs/reference/image-editing.md#letters-that-look-different), roadmap 4.8.236).
+- **Texts of Photoshop files** that can still be changed: `open_layers` and `Editor.open` read the
+  words, font, size, colour, alignment and box of a text layer in a `.psd` or `.psb` file, which
+  keeps Photoshop's pixels until then, and an `.xcf` file saved from it has them for GIMP
+  ([reference](docs/reference/image-layers.md#the-texts-of-a-photoshop-file), roadmap 4.8.227).
 - **Guides of Photoshop files** are read and written, by `open_layers`, `save_layers` and an
   `Editor` ([reference](docs/reference/image-layers.md#guides), roadmap 4.8.219).
 - **What a file held and the editor does not keep is listed**: `Editor.left_out` names each thing
@@ -169,10 +200,10 @@ each may carry new features as well as fixes.
   `look()`, show all of the layer and keep the mask, and the files of GIMP and Photoshop hold both
   (roadmap 4.8.10.40). Until now a mask that was turned off in such a file was lost. The example
   photo editor has it in its Layer menu.
-- **GIMP's locks, colour tags and data of plug-ins stay in `.xcf` files**: a layer keeps them as
-  [`layer.kept`](docs/reference/image-layers.md#locks-colour-tags-and-data-of-plug-ins), an `Editor`
-  also what is attached to the picture, and both are written back (roadmap 4.8.18.8). Until now they
-  were lost, and `is_simplified` was `True` for such a file.
+- **The data of GIMP's plug-ins stays in `.xcf` files**: a layer keeps it as
+  [`layer.kept`](docs/reference/image-layers.md#data-of-plug-ins), an `Editor` also what is attached
+  to the picture, and both are written back (roadmap 4.8.18.8). Until now they were lost, and
+  `is_simplified` was `True` for such a file.
 - **Size in print in the example photo editor**: its Edit menu asks how many pixels are an inch, or
   how wide the picture is on paper, and the saved file says so (roadmap 4.8.10.39).
 - **The size in print stays**: an `Editor` keeps how many pixels of a picture are an inch on paper,
@@ -523,6 +554,11 @@ each may carry new features as well as fixes.
 - `Covariance` holds how the errors of a smoothed or rebinned spectrum or image hang together, made
   from a matrix, from draws, or from the weights of the smoothing
   ([Covariance](docs/reference/astrobaryon-nddata.md#covariance), roadmap 4.2.15.11).
+- `make_gaussian_noise` of `photutils.simulation` takes a generator that several calls share,
+  `rng=rng`, as well as a seed
+  ([Random numbers](docs/reference/photutils-simulation.md#random-numbers)); the user guide of
+  Photutils 3.2.0 was run in both languages, with the results on
+  [its page](docs/reference/photutils-user-guide.md) (roadmap 4.7.101).
 - **Scaling and turning one layer**: `editor.transform_layer(transform)` of `images.editing` scales,
   turns, slants or mirrors a layer, or what is selected of it, with soft edges
   ([reference](docs/reference/image-editing.md#scaling-and-turning-a-layer), roadmap 4.8.84). The
@@ -618,8 +654,9 @@ each may carry new features as well as fixes.
   and inner parts of AstroPy, and [the list](docs/reference/astropy-coverage.md) says for each what
   to use instead (roadmap 4.2.11.2).
 ### Fixed
-
-### Fixed
+- A damaged `.xcf` file of 3 MB whose layers share one long name or one piece of attached data is an
+  `OSError`, where it took more than 3.5 GB of memory
+  ([#3790](https://github.com/Baryon-Lang/Baryon/issues/3790), found by Claude, roadmap 4.8.244).
 - XCF files that GIMP saved before version 2 open when a name in them has a letter such as "é", where
   "a text is not UTF-8" was raised ([#3762](https://github.com/Baryon-Lang/Baryon/issues/3762),
   roadmap 4.8.218).
@@ -1238,6 +1275,10 @@ each may carry new features as well as fixes.
   bit for bit, only to within rounding, which is what the reference promises: compare the two with a
   tolerance. The last digits of `svd`, `svdvals` and `eigh` of large matrices, and of `eigvalsh` past
   800 rows, differ from 1.0.0's, and a vector can come out with the other sign (roadmap 3.10.22).
+- Photutils' classes print the text of Photutils 3.2.0, where they printed 3.1.1's:
+  `<photutils.aperture.CircularAperture>` for `Aperture: CircularAperture`, for one. Only a program
+  that reads or compares printed text notices
+  ([how the classes print](docs/reference/photutils-printing.md), roadmap 4.7.103).
 
 
 - `Editor.save` of `images.editing` gives a picture that is clear in part an alpha in PNG, TIFF,

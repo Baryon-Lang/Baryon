@@ -46,6 +46,33 @@ fn only_loops_that_make_a_mask_use_bytes() {
     }
 }
 
+/// A loop that marks each row by what an inner loop counts in it leaves the inner loop its `i1`s:
+/// bytes would make the count take more than twice as long.
+#[test]
+fn a_loop_around_another_one_uses_no_bytes() {
+    let program = "\
+def step(r: InOut[Array[bool, 1]], p: Array[bool, 2]) -> None:
+    for i in range(r.shape[0]):
+        count = 0
+        for j in range(p.shape[1]):
+            count += int(p[i, j])
+        r[i] = count > 3
+
+
+def main() -> None:
+    r = Array.zeros(9, bool)
+    step(r, Array.zeros((9, 9), bool))
+    print(r[1])
+";
+    let mut session = driver::Session::new();
+    session.add_file("main.byn", program).unwrap();
+    let module = session.compile(None, driver::Profile::Release).unwrap();
+    let after = module.split_once("@main.step(").map_or("", |(_, it)| it);
+    let text = after.split_once("\n}").map_or("", |(function, _)| function);
+    assert!(text.contains("store i1 "), "{module}");
+    assert!(!text.contains("i8 "), "{text}");
+}
+
 /// `clang` computes sixteen elements at once of the masks made from masks and from bytes, and two
 /// of one made from `f64`s.
 #[test]

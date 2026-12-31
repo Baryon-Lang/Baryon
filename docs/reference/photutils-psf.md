@@ -292,7 +292,6 @@ the start and end of each fit.
 | `webbpsf_reader(...).meta` with every header card | `instrume`, `detector` and `filter` | `fits.getheader` has the others |
 | `GriddedPSFModel.read(filename)` | `stdpsf_reader(filename)` or `webbpsf_reader(filename)` | You say which kind of file it is |
 | `fig = grid.plot_grid(ax=ax)` | `grid.plot_grid(ax)` | `ax` is needed, as `byplot` has no current axes, so there is no `figsize`; nothing is returned; colors are `byplot`'s names |
-| `print(STDPSFGrid(filename))` | `print(images.grid_shape, images.meta)` | A struct prints its fields |
 | `PSFPhotometry` and what goes with it | [Photutils' PSF photometry](photutils-psf-photometry.md) | Described there |
 
 ## Validation
