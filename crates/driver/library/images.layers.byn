@@ -51,7 +51,6 @@ from images_blend import Composite as Composite
 from images_blend import usual_composite
 from images_box import box_of, part_of, put_back
 from images_contours import Contour as Contour
-from images_editing_beyond import whole_layers
 from images_effect_sheets import has_effects
 from images_effects import Effect as Effect
 from images_effects import EffectKind as EffectKind
@@ -62,7 +61,7 @@ from images_effects import StrokeSide as StrokeSide
 from images_endings import written_as
 from images_flat import flatten, is_flat
 from images_flat_light import deep_picture
-from images_groups import copied_in_groups, is_listed, is_whole, listed, nested
+from images_groups import copied_in_groups, is_listed, is_whole, listed
 from images_guides import Guides as Guides
 from images_knockout import Knockout as Knockout
 from images_layered import Layer as Layer
@@ -82,7 +81,7 @@ from images_tiles import Pattern as Pattern
 from images_xcf import GimpPicture, gimp_picture, no_filters
 from psd_guides import GUIDES, guides_resource
 from psd_read import is_psd
-from psd_write import photoshop_file
+from psd_write import save_photoshop
 from xcf_large import file_with_holes
 from xcf_write import save_xcf
 
@@ -293,21 +292,6 @@ def save_layers(
     `INTERSECTION`, and for one with an `Adjustment` in an XCF file, which has no place for it.
     `OSError` when the file cannot be written.
     """
-    is_xcf = not (path.lower().endswith(".psd") or path.lower().endswith(".psb"))
-    if not is_xcf and (is_listed(layers) or any(len(layer.beyond) > 0 for layer in layers)):
-        whole = nested(whole_layers(layers))
-        _write(path, whole, size, channels, paths, icc_profile, guides, exif, xmp, dpi, linked)
-    else:
-        _write(path, layers, size, channels, paths, icc_profile, guides, exif, xmp, dpi, linked)
-
-
-def _write(
-    path: str, layers: list[Layer], size: tuple[int, int], channels: dict[str, Selection] | None,
-    paths: dict[str, Path] | None, icc_profile: Array[u8, 1] | None, guides: Guides | None,
-    exif: Array[u8, 1] | None, xmp: Array[u8, 1] | None, dpi: tuple[f64, f64] | None,
-    linked: Array[u8, 1] | None,
-) -> Raises[None, OSError | ValueError]:
-    """What `save_layers` does. For a file of Photoshop the groups hold their layers."""
     name = path.lower()
     if dpi is not None:
         check_dpi(dpi)
@@ -322,10 +306,10 @@ def _write(
             resources.append((PRINT, print_resource(dpi)))
         if guides is not None:
             resources.append((GUIDES, guides_resource(guides, size)))
-        photoshop_file(
-            layers, size[0], size[1], is_large, channels, paths, icc_profile, resources,
+        save_photoshop(
+            path, layers, size[0], size[1], is_large, channels, paths, icc_profile, resources,
             linked,
-        ).tofile(path)
+        )
         return
     more = attached_notes(notes, xmp)
     save_xcf(path, layers, size[0], size[1], channels, paths, icc_profile, guides, more, dpi)

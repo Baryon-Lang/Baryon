@@ -122,7 +122,7 @@ fn an_animation_keeps_the_writer_that_its_name_says() -> Result<(), String> {
 }
 
 /// The functions that write a file with layers: Photoshop's and GIMP's.
-const LAYERS: [&str; 2] = ["psd_write.photoshop_file", "xcf_write.save_xcf"];
+const LAYERS: [&str; 2] = ["psd_write.save_photoshop", "xcf_write.save_xcf"];
 
 /// `Editor.save` gives its name to the library, which saves the picture, so the names of the
 /// program's own calls count, and those of `Image.save` beside them. The two formats with layers
@@ -201,7 +201,7 @@ fn a_file_with_layers_keeps_the_writer_of_its_format() {
             (module.lines()).any(|line| line.starts_with("define ") && line.contains(writer))
         };
         assert!(has("xcf_write.save_xcf"), "{path}");
-        assert_eq!(has("psd_write.photoshop_file"), has_writer, "{path}");
+        assert_eq!(has("psd_write.save_photoshop"), has_writer, "{path}");
         assert!(!has(ALL[0]), "{path}");
     }
 }

@@ -1,0 +1,359 @@
+"""Internal file of the image library (roadmap 4.8.23.1 and 4.8.269): the samples of a `.psd` or
+`.psb` file, each channel for itself and every row packed. A program cannot import this file.
+
+`psd_write` and `psd_layers_out` say what comes before and after them. Some rows are taken apart,
+packed and written at a time, so that a large layer takes little memory beside its own.
+"""
+
+from images import Image
+from images.selections import Selection
+from images_adjustments import Adjustment
+from images_colors import linear
+from images_groups import start_of
+from images_layered import Layer, layered_in_numbers
+from images_knockout import Knockout
+from images_modes import mode_name
+from psd_out import Out, begin, fill, fill_bytes, flush, put, put_bytes
+
+LONGEST_ROW: Final = 65535  # the most bytes that a `.psd` file can say a packed row takes
+_STRIP: Final = 16777216  # about how many bytes of a channel are packed at once
+_LEAST: Final = 64  # and at least how many rows, so that every core has some
+_MIXED: Final = 2097152  # about how many pixels of the flat picture are mixed at once
+
+
+def planes_of(image: Image, depth: int, channels: int) -> Raises[list[Array[u8, 2]], ValueError]:
+    """The samples of `image` with this `depth` and so many `channels`, each a plane of bytes, the
+    highest of a sample first. Floats become light, which is what a file of them holds."""
+    given = image.convert(mode_name(depth, channels))
+    rows = (0, image.height)
+    return [_plane(given, depth, channel, channels, rows) for channel in range(channels)]
+
+
+def _plane(
+    image: Image, depth: int, channel: int, channels: int, rows: tuple[int, int]
+) -> Array[u8, 2]:
+    """The `rows` of one of the planes of `image`, which has the mode of the file."""
+    plane: Array[u8, 2] = Array.zeros((rows[1] - rows[0], image.width * (depth // 8)), u8)
+    if depth == 8:
+        _take_bytes(plane, image._bytes, channel, rows[0])
+    elif depth == 16:
+        _take_words(plane, image._words, channel, rows[0])
+    else:
+        is_color = channel < (3 if channels >= 3 else 1)
+        _take_floats(plane, image._floats, channel, rows[0], is_color)
+    return plane
+
+
+def _take_bytes(
+    plane: InOut[Array[u8, 2]], samples: Array[u8, 3], channel: int, top: int
+) -> None:
+    """Fills `plane` with a channel of 8 bits from the row `top` on."""
+    high, wide = plane.shape
+    for row in prange(high):
+        for column in range(wide):
+            plane[row, column] = samples[top + row, column, channel]
+
+
+def _take_words(
+    plane: InOut[Array[u8, 2]], samples: Array[u16, 3], channel: int, top: int
+) -> None:
+    """The same for 16 bits."""
+    high, line = plane.shape
+    for row in prange(high):
+        for column in range(line // 2):
+            sample = int(samples[top + row, column, channel])
+            plane[row, 2 * column] = u8(sample >> 8)
+            plane[row, 2 * column + 1] = u8(sample & 255)
+
+
+def _take_floats(
+    plane: InOut[Array[u8, 2]], samples: Array[f32, 3], channel: int, top: int, is_color: bool
+) -> None:
+    """The same for floats, sRGB numbers turned into light when it `is_color`."""
+    high, wide = plane.shape[0], plane.shape[1] // 4
+    values: Array[f32, 2] = Array.zeros((high, wide), f32)
+    for row in prange(high):
+        for column in range(wide):
+            value = f64(samples[top + row, column, channel])
+            values[row, column] = f32(linear(value) if is_color else value)
+    bytes = values.tobytes()  # the lowest byte of each first
+    for row in prange(high):
+        for i in range(4 * wide):
+            plane[row, i] = bytes[4 * wide * row + i - i % 4 + 3 - i % 4]
+
+
+def shares_plane(shares: Array[f32, 2], depth: int) -> Raises[Array[u8, 2], ValueError]:
+    """A mask, or some of its rows, as the plane of one channel."""
+    if depth == 32:
+        high, wide = shares.shape
+        fine: Array[f32, 3] = Array.zeros((high, wide, 1), f32)
+        fine[:, :, 0] = shares
+        plane: Array[u8, 2] = Array.zeros((high, 4 * wide), u8)
+        _take_floats(plane, fine, 0, 0, False)
+        return plane
+    return planes_of(Image.fromarray(shares), depth, 1).pop(0)
+
+
+def put_image(
+    out: InOut[Out], image: Image, channels: int, lengths_at: int
+) -> Raises[None, OSError | ValueError]:
+    """Adds the samples of a layer with so many `channels`, those of its alpha first, and fills in
+    how many bytes each channel takes. The first of these numbers lies at `lengths_at`, and the two
+    bytes of the next channel's id between it and the next number."""
+    mode = mode_name(out.depth, channels)
+    if image.mode == mode and not image._has_palette():
+        _put_channels(out, image, channels, lengths_at)
+    else:
+        _put_channels(out, image.convert(mode), channels, lengths_at)
+
+
+def _put_channels(
+    out: InOut[Out], image: Image, channels: int, lengths_at: int
+) -> Raises[None, OSError | ValueError]:
+    """`put_image` for an image in the mode of the file."""
+    has_alpha = channels % 2 == 0
+    high, line = image.height, image.width * (out.depth // 8)
+    at = lengths_at
+    for k in range(channels):
+        channel = k if not has_alpha else (k - 1 if k > 0 else channels - 1)
+        before = out.length
+        table = _start(out, high, line)
+        lengths: Array[int, 1] = Array.zeros(high, int)
+        for rows in _strips(high, line):
+            _put_rows(out, _plane(image, out.depth, channel, channels, rows), lengths, rows[0])
+            flush(out)
+        _put_table(out, table, lengths)
+        size = 8 if out.is_large else 4
+        fill(out, at, size, out.length - before)
+        at += size + 2
+
+
+def put_mask(
+    out: InOut[Out], mask: Selection, length_at: int
+) -> Raises[None, OSError | ValueError]:
+    """Adds the samples of a `mask`, and fills in how many bytes they take."""
+    wide, high = mask.size
+    line = wide * (out.depth // 8)
+    before = out.length
+    table = _start(out, high, line)
+    lengths: Array[int, 1] = Array.zeros(high, int)
+    for rows in _strips(high, line):
+        _put_rows(out, shares_plane(mask._mask[rows[0]:rows[1], :], out.depth), lengths, rows[0])
+        flush(out)
+    _put_table(out, table, lengths)
+    fill(out, length_at, 8 if out.is_large else 4, out.length - before)
+
+
+def put_flat(
+    out: InOut[Out], planes: list[Array[u8, 2]], channels: dict[str, Selection] | None
+) -> Raises[None, OSError | ValueError]:
+    """Adds the flat picture and the saved `channels`: how all are packed, the length of every row
+    of each, and then their rows."""
+    high, line = planes[0].shape
+    count = len(planes) + (len(channels) if channels is not None else 0)
+    table = _start(out, high * count, line)
+    lengths: Array[int, 1] = Array.zeros(high * count, int)
+    first = 0
+    for plane in planes:
+        for rows in _strips(high, line):
+            _put_rows(out, plane[rows[0]:rows[1], :], lengths, first + rows[0])
+            flush(out)
+        first += high
+    if channels is not None:
+        for name in channels:
+            for rows in _strips(high, line):
+                strip = shares_plane(channels[name]._mask[rows[0]:rows[1], :], out.depth)
+                _put_rows(out, strip, lengths, first + rows[0])
+                flush(out)
+            first += high
+    _put_table(out, table, lengths)
+
+
+def _strips(high: int, line: int) -> list[tuple[int, int]]:
+    """The rows to pack at once, of `high` with `line` bytes: the first of each part and the one
+    after its last."""
+    rows = max(_STRIP // line, _LEAST)
+    return [(top, min(top + rows, high)) for top in range(0, high, rows)]
+
+
+def _start(out: InOut[Out], rows: int, line: int) -> int:
+    """Says how `rows` of `line` bytes are packed, and gives where their lengths go."""
+    if _is_too_long(out, line):
+        put(out, 0, 2)
+        return out.length
+    put(out, 1, 2)
+    return begin(out, rows * (4 if out.is_large else 2))
+
+
+def _is_too_long(out: Out, line: int) -> bool:
+    """Whether a row of `line` bytes may take more, once packed, than the file can say."""
+    return not out.is_large and line + line // 128 + 1 > LONGEST_ROW
+
+
+def _put_rows(
+    out: InOut[Out], plane: Array[u8, 2], lengths: InOut[Array[int, 1]], first: int
+) -> None:
+    """Adds the rows of `plane`, each packed for itself unless they are too long for that, and
+    writes how long they became into `lengths` from `first` on."""
+    rows, line = plane.shape
+    if _is_too_long(out, line):
+        put_bytes(out, plane.tobytes())
+        return
+    packed: Array[u8, 2] = Array.zeros((rows, line + line // 128 + 1), u8)
+    made: Array[int, 1] = Array.zeros(rows, int)
+    for row in prange(rows):
+        made[row] = _pack_row(packed[row], plane[row])
+    for row in range(rows):
+        put_bytes(out, packed[row, 0:made[row]])
+    lengths[first:first + rows] = made
+
+
+def _put_table(
+    out: InOut[Out], at: int, lengths: Array[int, 1]
+) -> Raises[None, OSError]:
+    """Writes how long the packed rows became at the place that `_start` gave."""
+    if lengths.max() == 0:
+        return  # they are not packed
+    wide = 4 if out.is_large else 2
+    table: Array[u8, 1] = Array.zeros(wide * len(lengths), u8)
+    for row in range(len(lengths)):
+        for i in range(wide):
+            table[wide * row + wide - 1 - i] = u8((lengths[row] >> (8 * i)) & 255)
+    fill_bytes(out, at, table)
+
+
+def _pack_row(made: InOut[Array[u8, 1]], given: Array[u8, 1]) -> int:
+    """Packs a row as runs, which `psd_parts` describes, and gives how long it became: at most one
+    byte more for each 128. Two equal bytes between plain ones stay among them."""
+    count = len(given)
+    length, plain, at = 0, 0, 0
+    while at < count:
+        stop = at + 1
+        while stop < count and stop - at < 128 and given[stop] == given[at]:
+            stop += 1
+        if stop - at >= 3:
+            length = _put_plain(made, length, given, plain, at)
+            made[length] = u8(257 - (stop - at))
+            made[length + 1] = given[at]
+            length += 2
+            plain = stop
+        at = stop
+    return _put_plain(made, length, given, plain, count)
+
+
+def _put_plain(
+    made: InOut[Array[u8, 1]], length: int, given: Array[u8, 1], start: int, stop: int
+) -> int:
+    """Adds the bytes from `start` to `stop` as they are, at most 128 together."""
+    to, at = length, start
+    while at < stop:
+        count = min(stop - at, 128)
+        made[to] = u8(count - 1)
+        for i in range(count):
+            made[to + 1 + i] = given[at + i]
+        to += count + 1
+        at += count
+    return to
+
+
+def is_by_pixel(layers: list[Layer]) -> bool:
+    """Whether what `layers` make at a pixel depends on their samples there alone, so that they can
+    be mixed a few rows at a time. Effects reach further, and a knockout asks for a second
+    picture."""
+    for layer in layers:
+        if len(layer.effects) > 0 or layer.knockout != Knockout.NONE:
+            return False
+        if not is_by_pixel(layer.layers):
+            return False
+    return True
+
+
+def members_of(layers: list[Layer], first: int, stop: int) -> list[int]:
+    """Which of `layers` from `first` up to `stop` lie in no other group among them, the lowest
+    first. They are those of a stack, where a group holds its own, or the list of an `Editor`."""
+    found: list[int] = []
+    i = stop - 1
+    while i >= first:
+        found.insert(0, i)
+        i = start_of(layers, i) - 1
+    return found
+
+
+def flat_planes(
+    layers: list[Layer], width: int, height: int, depth: int, colors: int
+) -> Raises[list[Array[u8, 2]], ValueError]:
+    """The picture that `layers` make when they mix sRGB numbers, or light in floats, as
+    `planes_of` gives it, with its alpha as the last plane. Those of an `Editor` have to be
+    `is_by_pixel`."""
+    mode, channels = mode_name(depth, colors + 1), colors + 1
+    if not is_by_pixel(layers):
+        flat = layered_in_numbers(layers, width, height, mode, depth != 32)
+        return planes_of(flat, depth, channels)
+    planes: list[Array[u8, 2]] = []
+    for k in range(channels):
+        planes.append(Array.zeros((height, width * (depth // 8)), u8))
+    rows = _MIXED // width + 1
+    for top in range(0, height, rows):
+        low = min(top + rows, height)
+        cut = _cut(layers, 0, len(layers), (top, low))
+        part = planes_of(
+            layered_in_numbers(cut, width, low - top, mode, depth != 32), depth, channels
+        )
+        for k in range(channels):
+            planes[k][top:low, :] = part[k]
+    return planes
+
+
+def _cut(
+    layers: list[Layer], first: int, stop: int, rows: tuple[int, int]
+) -> Raises[list[Layer], ValueError]:
+    """What `layers` from `first` up to `stop` show in the `rows` of the picture, as a stack of a
+    picture of so many rows."""
+    made: list[Layer] = []
+    for i in members_of(layers, first, stop):
+        inside: list[Layer] = []
+        lowest = start_of(layers, i)
+        if lowest < i:
+            inside = _cut(layers, lowest, i, rows)
+        elif len(layers[i].layers) > 0:
+            inside = _cut(layers[i].layers, 0, len(layers[i].layers), rows)
+        made.append(_cut_one(layers[i], inside, rows))
+    return made
+
+
+def _cut_one(
+    layer: Layer, inside: Owned[list[Layer]], rows: tuple[int, int]
+) -> Raises[Layer, ValueError]:
+    """`_cut` for one layer, whose layers cut like it are those `inside`."""
+    made = Layer.group(inside, layer.mode, layer.opacity)
+    made.is_group = layer.is_group
+    made.pass_through = layer.pass_through
+    made.visible = layer.visible
+    made.composite = layer.composite
+    made.fill = layer.fill
+    made.gamma = layer.gamma
+    made.alpha_fills = layer.alpha_fills
+    made.is_older = layer.is_older
+    made.in_numbers = layer.in_numbers
+    made.mask_is_off = layer.mask_is_off
+    match layer.adjustment:
+        case Adjustment() as adjustment:
+            made.adjustment = adjustment.copy()
+        case None:
+            pass
+    top, low = rows
+    if layer.has_pixels():
+        across, down = layer.at
+        top, low = max(rows[0] - down, 0), min(rows[1] - down, layer.image.height)
+        made.at = (across, down + top - rows[0])
+        if top >= low or not layer.visible:
+            # One row that lies below these, since the lowest layer counts wherever it lies.
+            top, low = 0, 1
+            made.at = (across, rows[1] - rows[0])
+        made.image = layer.image.crop((0, top, layer.image.width, low))
+    match layer.mask:
+        case Selection() as mask:
+            made.mask = Selection.from_array(mask._mask[top:low, :])
+        case None:
+            pass
+    return made

@@ -11,9 +11,10 @@ from images_layered import Layer
 from images_solid import solid_mode
 from images_tiles import Pattern
 from psd_descriptors import put_double, put_float, put_key, put_switch, put_tree
-from psd_out import Out, begin, end, planes_of, put, put_bytes, put_letters, put_name, put_wide_text
+from psd_out import Out, begin, end, put, put_bytes, put_letters, put_name, put_wide_text
 from psd_patterns import LONGEST
 from psd_read import COLORS, GREY
+from psd_samples import planes_of
 
 _CHANNELS: Final = 24  # how many a pattern has room for, beside two for masks
 

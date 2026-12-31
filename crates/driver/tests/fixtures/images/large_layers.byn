@@ -1,6 +1,7 @@
 """Saves three layers with more bytes than wait in memory: as `large.xcf`, which is written to the
 disk in parts, and through the link `linked.xcf`, which is not. The test compares the two files. The
-first is opened again, without its tiles in memory, and has the same samples."""
+first is opened again, without its tiles in memory, and has the same samples. The same goes for
+`large.psd` and `linked.psd`, but for the opening."""
 
 from images import Image
 from images.layers import Layer, open_layers, save_layers
@@ -34,6 +35,8 @@ def main() -> Raises[None, OSError | ValueError]:
     layers = [Layer(speckled(size, 0), name="Ground"), group]
     save_layers("large.xcf", layers, size)
     save_layers("linked.xcf", layers, size)
+    save_layers("large.psd", layers, size)
+    save_layers("linked.psd", layers, size)
     print(len(Array.fromfile("large.xcf", u8)) > 100000000)
     opened = open_layers("large.xcf")
     print(opened.size, len(opened.layers), len(opened.layers[1].layers))

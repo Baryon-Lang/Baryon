@@ -613,7 +613,7 @@ holds. The file has colours when a layer has and is grey otherwise, in the depth
 layer. GIMP shows saved files as `merge_layers` puts them together, apart from the case of a
 [group](#a-group) named above and of some layers of a [Photoshop file](#photoshop-files).
 
-A file already at `path` is replaced. One of more than 64 MB is written beside it first, as
+A file already at `path` is replaced. One of more than 16 MB is written beside it first, as
 `.name.baryon-0`, and takes its place when all of it is there, so a full disk or a program that is
 stopped leaves the old file. The disk needs room for both. It has the owner, the group and the permissions of the old file. Where
 more than that would be lost, the bytes are written into the old file instead: behind a link, which
@@ -974,7 +974,9 @@ group inside another. An `.xcf` file of GIMP 2.8 with 11 layers of a million pix
 `Editor` in 0.3 seconds, and takes 0.5 on one core.
 
 Ten layers of 100 million pixels, which are 4 GB, take 4.8 GB of memory while `open_layers` reads
-them from an XCF file, and 4.9 while `save_layers` writes one.
+them from an XCF file, and 4.9 while `save_layers` writes one, or a Photoshop file. With effects or a
+knockout on some layer a Photoshop file takes 32 bytes more for each pixel of the picture, as the
+picture beside the layers is then put together in one piece, and those of an `Editor` are copied.
 
 Colour layers without a group or an older mode are not copied. Two of that size with 8 bits for a
 colour take 0.1 seconds, 0.2 when the upper one is half clear, and 0.2 in the mode `SCREEN`. Half

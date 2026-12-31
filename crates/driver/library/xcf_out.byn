@@ -6,11 +6,18 @@ disk (roadmap 4.8.258), so that a picture with many layers takes little more mem
 already. `file_parts` writes it beside the file that it will replace.
 """
 
-from file_parts import add_part, begin_parts, discard_parts, finish_parts, put_part
+from file_parts import (
+    PART,
+    add_part,
+    at_path,
+    begin_parts,
+    discard_parts,
+    finish_parts,
+    put_part,
+)
 from xcf_kept import records
 from xcf_read import PARASITES
 
-PART: Final = 67108864  # how many bytes wait in memory at least before they go to the disk
 
 
 class Out(Struct):
@@ -160,7 +167,7 @@ def finish(out: InOut[Out]) -> Raises[None, OSError]:
             at += count
         finish_parts(out.name, out.path)
     except OSError as error:
-        raise _at_path(error, out.path)
+        raise at_path(error, out.path)
 
 
 def discard(out: Out) -> None:
@@ -174,10 +181,5 @@ def _send(out: InOut[Out]) -> Raises[None, OSError]:
     try:
         add_part(out.name, out.data[0:out.length - out.done])
     except OSError as error:
-        raise _at_path(error, out.path)
+        raise at_path(error, out.path)
     out.done = out.length
-
-
-def _at_path(error: OSError, path: str) -> OSError:
-    """`error` as one of the file at `path`, the only one that a program knows of."""
-    return OSError(error.kind, error.errno, error.strerror.copy(), path.copy())
