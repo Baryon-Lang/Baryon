@@ -7,6 +7,12 @@ each may carry new features as well as fixes.
 
 ## Unreleased
 ### Faster programs
+- **Dates and text in `DataFrame.read_csv`**, with the same values and the same errors. Dates in the
+  forms `2026-12-24` and `2026-12-24 05:06:07` are read as the cells are found, as numbers are, and
+  dates with a distance from UTC no longer become a text each. 2.5 million rows of a date and a
+  number take 0.16 s on one core where they took 0.42, and 0.08 on four where they took 0.19. As
+  many rows with two columns of `str` take 0.23 s on one core where they took 0.30 (roadmap
+  3.14.19).
 - **`DataFrame.read_csv` of files with text**, and of any large file, with the same values and the
   same errors: a file is read once where it was read twice, and the columns are put together on
   every core. A million orders of eight columns, three of them of `str`, take 0.05 s where they took

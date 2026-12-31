@@ -351,6 +351,8 @@ const GENERAL: &[(&str, &str)] = library! {
     "frame_choice",
     "frame_csv",
     "frame_csv_ahead",
+    "frame_csv_dates",
+    "frame_csv_days",
     "frame_csv_marks",
     "frame_csv_numbers",
     "frame_csv_parts",

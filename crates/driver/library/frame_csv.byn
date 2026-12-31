@@ -27,18 +27,19 @@ names more cells to read as empty ones.
 `comment=` ends a line's cells, and `<std>/frame_csv_marks.byn` reads numbers with `thousands=`
 and `decimal=` (roadmap 1.14.42).
 
-Cost: 8 bytes for each cell of a column of numbers without `None` and of one of text, whose bytes
-are kept too, and 16 for one of any other column, while the columns are built. A file of 4 MiB or
-more whose wanted columns are all of the first two kinds, and one of 32 MiB or more with one such
-column, is read in pieces by `<std>/frame_csv_stream.byn`, which keeps the bytes of the other
-columns' cells (roadmap 3.14.13); any other file is held in memory too. A whole number of digits
-alone and a float written as a plain decimal of up to eighteen digits are read where they lie; any
-other cell of a number is copied once to be read (roadmap 3.14.4.3 and 3.14.4.4). A file of
+Cost: 8 bytes for each cell of a column of numbers without `None`, of one of dates and of one of
+text, whose bytes are kept too, and 16 for one of any other column, while the columns are built. A
+file of 4 MiB or more whose wanted columns are all of the first three kinds, and one of 32 MiB or
+more with one such column, is read in pieces by `<std>/frame_csv_stream.byn`, which keeps the bytes
+of the other columns' cells (roadmap 3.14.13); any other file is held in memory too. A whole number
+of digits alone and a float written as a plain decimal of up to eighteen digits are read where they
+lie; any other cell of a number is copied once to be read (roadmap 3.14.4.3 and 3.14.4.4). A file of
 128 KiB or more is read on every core (roadmap 3.14.4.5): `<std>/frame_csv_parts.byn` finds the
 cells, and the readers here turn each column's cells into numbers. Columns of numbers without `None`
-are turned into numbers as their cells are found, by `<std>/frame_csv_ahead.byn`, which passes
-over the bytes once (roadmap 3.14.11), and `<std>/frame_csv_ready.byn` puts them and the columns of
-text together from the parts on every core (roadmap 3.14.18).
+are turned into numbers as their cells are found, by `<std>/frame_csv_ahead.byn`, which passes over
+the bytes once (roadmap 3.14.11), and dates by `<std>/frame_csv_days.byn` (roadmap 3.14.19);
+`<std>/frame_csv_ready.byn` puts them and the columns of text together from the parts on every core
+(roadmap 3.14.18).
 """
 
 from frame_csv_ahead import csv_kinds
@@ -46,6 +47,7 @@ from frame_csv_numbers import csv_cell_text, csv_float_cell, csv_tens, csv_whole
 from frame_csv_parts import (
     csv_cell,
     csv_column,
+    csv_letters,
     csv_one_part,
     csv_part,
     csv_parts,
@@ -168,8 +170,9 @@ def csv_cells(
     spellings = [text.encode() for text in missing]
     at = csv_skip_blank(data, at, split)
     if limit == 9223372036854775807:
-        kinds = csv_kinds(ahead if len(spellings) == 0 else "", positions, width, split)
-        found = csv_parts(data, scan, at, split, width, positions, spellings, kinds, ahead)
+        letters = csv_letters(data, at, split, width, positions, ahead)
+        kinds = csv_kinds(letters if len(spellings) == 0 else "", positions, width, split)
+        found = csv_parts(data, scan, at, split, width, positions, spellings, kinds, letters)
         if found is not None:
             bounds, wholes, floats, texts = found
             return data, bounds, wholes, floats, texts

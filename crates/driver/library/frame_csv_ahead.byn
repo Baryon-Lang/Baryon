@@ -16,21 +16,25 @@ digits after the leading zeros. The cell is then found and read as before by `cs
 readers of `<std>/frame_csv_numbers.byn`. Both give the float nearest the text, so which of them
 reads a cell changes no bit.
 
-`csv_until` looks for the byte that ends a cell of text eight bytes at a time as well.
+`<std>/frame_csv_days.byn` reads dates so, and has `csv_behind`. `csv_until` looks for the byte that
+ends a cell of text eight bytes at a time as well.
 
 No sum here passes 2 to the 64, so a debug build checks each and none fails.
 """
 
-from frame_csv_numbers import csv_float_cell, csv_nearest, csv_tens, csv_whole_cell
+from frame_csv_numbers import csv_nearest, csv_tens
 
 # How many bytes `csv_ahead` looks at: three times eight.
 CSV_AHEAD_BYTES: Final = 24
 
 # The letters for the columns read ahead: `f` for `f64` and `f32`, `i` for `i64`, `b`, `h` and `j`
-# for `i8`, `i16` and `i32`, and the same in capitals for `u8`, `u16` and `u32`. `-` is any other
-# column, whose cells are only found, and so are those of `s`, a column of text, which is then built
-# from them part by part.
-CSV_LETTERS: Final = "-fibhjBHJ"
+# for `i8`, `i16` and `i32`, the same in capitals for `u8`, `u16` and `u32`, and `t` for `datetime`.
+# `-` is any other column, whose cells are only found, and so are those of `s`, a column of text,
+# which is then built from them part by part.
+CSV_LETTERS: Final = "-fibhjBHJt"
+
+# Where `t` stands there.
+CSV_DAYS: Final = 9
 
 # The low seven bits of each of eight bytes.
 _LOW_BITS: Final = 0x7F7F7F7F7F7F7F7F
@@ -44,8 +48,8 @@ class CsvAhead(Struct):
 
     kinds: Array[i64, 1]
     """For each field of a row, what `csv_kinds` says of it: 1 when it is a column of floats to read
-    ahead, more for one of whole numbers, and 0 for a field whose cells are only found. Empty when
-    no column is read ahead."""
+    ahead, more for one of whole numbers or dates, and 0 for a field whose cells are only found.
+    Empty when no column is read ahead."""
     places: Array[i64, 1]
     """For each field read ahead, where the numbers of its column start in the part's array they go
     to: `floats` for a float, `wholes` for a whole number."""
@@ -85,7 +89,7 @@ def csv_in_range(ahead: CsvAhead, wholes: Array[i64, 1], rows: int) -> bool:
     the types of their columns."""
     for field in range(len(ahead.kinds)):
         kind = ahead.kinds[field]
-        if kind <= CSV_LETTERS.find("i"):
+        if kind <= CSV_LETTERS.find("i") or kind == CSV_DAYS:
             continue
         # `b`, `h` and `j` have signs; `B`, `H` and `J` are of the same widths without one.
         bits = 8 << (kind - 3) % 3
@@ -115,7 +119,7 @@ def csv_ahead_with(
     return CsvAhead(kinds.copy(), places.copy(), cells.copy(), tens, tenths, wholes)
 
 
-def _words(data: Array[u8, 1], start: int) -> tuple[u64, u64, u64]:
+def csv_words(data: Array[u8, 1], start: int) -> tuple[u64, u64, u64]:
     """The 24 bytes of `data` from `start`, as three numbers of eight bytes, the first byte of each
     lowest. The caller makes sure that they are there."""
     # The loop is what lets the compiler load eight bytes at once: it makes a copy of a counted loop
@@ -137,7 +141,7 @@ def _words(data: Array[u8, 1], start: int) -> tuple[u64, u64, u64]:
     return words[0], words[1], words[2]
 
 
-def _others(word: u64) -> u64:
+def csv_others(word: u64) -> u64:
     """The top bit of each byte of `word` that is not a digit, and nothing else."""
     # A digit is `0` with a value of 0 to 9 in its low bits, and 9 + 118 is the largest sum that
     # leaves the top bit of a byte clear.
@@ -147,7 +151,7 @@ def _others(word: u64) -> u64:
 
 
 def _bytes_before(marks: u64) -> int:
-    """How many bytes stand before the lowest one that `marks`, as `_others` gives it and not 0,
+    """How many bytes stand before the lowest one that `marks`, as `csv_others` gives it and not 0,
     has a bit for."""
     # One bit for each byte up to and with that one, then their count.
     ones = (marks - u64(1)) & ~marks & u64(0x0101010101010101)
@@ -188,7 +192,7 @@ def _same(word: u64, bytes: u64) -> u64:
 def csv_until(data: Array[u8, 1], start: int, one: u64, other: u64, last: u64) -> int:
     """How many of the 24 bytes of `data` from `start`, which it has, stand before the first that is
     one of three, which `csv_eight` made `one`, `other` and `last` of; 24 when none is."""
-    first, second, third = _words(data, start)
+    first, second, third = csv_words(data, start)
     found = _same(first, one) | _same(first, other) | _same(first, last)
     if found != u64(0):
         return _bytes_before(found)
@@ -208,7 +212,7 @@ def csv_ahead(
     its value, as an `int` or, when `real`, as an `f64`.
 
     What follows the number is for the caller to look at: `12abc` gives 2 bytes and 12."""
-    first, second, third = _words(data, start)
+    first, second, third = csv_words(data, start)
     # A digit is 48 to 57, a minus sign 45 and a double quote 34.
     lead = int(first & u64(255))
     before_digits = int(lead < 46)
@@ -218,7 +222,7 @@ def csv_ahead(
         first = (first >> u64(8)) | (second << u64(56))
         second = (second >> u64(8)) | (third << u64(56))
         third = third >> u64(8)
-    others = _others(first)
+    others = csv_others(first)
     point = 0
     before = 0
     words = (first, second, third)
@@ -236,10 +240,10 @@ def csv_ahead(
             )
     count = -point
     if others == u64(0):
-        others = _others(second)
+        others = csv_others(second)
         count += 8
         if others == u64(0):
-            others = _others(third)
+            others = csv_others(third)
             count += 8
             if others == u64(0):
                 return 0, 0, 0.0
@@ -269,18 +273,3 @@ def csv_ahead(
     if value != value:
         return 0, 0, 0.0
     return length, 0, -value if lead == 45 else value
-
-
-def csv_behind(
-    data: Array[u8, 1], start: int, end: int, real: bool, ahead: CsvAhead
-) -> tuple[bool, int, f64]:
-    """The cell of `data` from `start` to `end`, read as the readers of whole columns read one: as
-    an `f64` when `real`, where an empty cell is NaN, and as an `i64` otherwise. Gives first
-    whether it is such a number, then its value, as `csv_ahead` does."""
-    try:
-        if real:
-            return True, 0, csv_float_cell(data, start, end, False, ahead.tens)
-        limits = (-9223372036854775807 - 1, 9223372036854775807)
-        return True, csv_whole_cell(data, start, end, False, limits), 0.0
-    except ValueError:
-        return False, 0, 0.0

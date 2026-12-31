@@ -6,10 +6,11 @@ and none waits for the size of another's:
 
 - `wholes` starts with a head: how many rows the part has; how many bytes of `texts` belong to
   columns that are only found; and for each wanted column in turn, where its share starts and where
-  its texts start in `texts`. The shares follow. That of a column of whole numbers read
-  ahead has its numbers, one for each row. That of a column of text has where each cell ends in
-  `texts`, and a cell starts where the one before it ends. That of any other column has two numbers
-  for each row, where its cell starts and where it ends in the file's bytes or in `texts`.
+  its texts start in `texts`, or `CSV_DATED` for one of dates read ahead. The shares follow. That
+  of a column of whole numbers or dates read ahead has its numbers, one for each row. That of a
+  column of text has where each cell ends in `texts`, and a cell starts where the one before it
+  ends. That of any other column has two numbers for each row, where its cell starts and where it
+  ends in the file's bytes or in `texts`.
 - `floats` has the shares of the columns of floats read ahead.
 - `texts` has the bytes of the cells of each column of text, one after another, and before them,
   when the file's bytes are not kept, those of the columns that are only found.
@@ -17,11 +18,14 @@ and none waits for the size of another's:
 `<std>/frame_csv_ready.byn` puts the shares of all parts together in the columns.
 """
 
-from frame_csv_ahead import CsvAhead, csv_ahead_with
+from frame_csv_ahead import CSV_AHEAD_BYTES, CSV_DAYS, CsvAhead, csv_ahead_with, csv_words
 
 # Where the head has the bytes of the columns only found, and where it goes on with the columns.
 CSV_FOUND: Final = 1
 CSV_HEAD: Final = 2
+
+# What the head has for a column of dates read ahead where one of text has its texts' start.
+CSV_DATED: Final = -1
 
 # The bytes copied at once for a cell of no more.
 _SHORT: Final = 16
@@ -46,6 +50,8 @@ def csv_piece(
     wholes: Array[i64, 1] = Array.zeros(others, dtype=i64)
     for column in range(columns):
         wholes[CSV_HEAD + 2 * column] = starts[column]
+        if len(kinds) > 0 and kinds[positions[column]] == CSV_DAYS:
+            wholes[CSV_HEAD + 2 * column + 1] = CSV_DATED
     return wholes, Array.zeros(reals)
 
 
@@ -60,6 +66,26 @@ def csv_ahead_for(
         if len(kinds) > 0:
             places[positions[column]] = cells[column]
     return csv_ahead_with(kinds, places, cells)
+
+
+def _put_short(texts: InOut[Array[u8, 1]], write: int, data: Array[u8, 1], start: int) -> None:
+    """Copies the `_SHORT` bytes of `data` from `start`, which has `CSV_AHEAD_BYTES` from there, to
+    `texts` from `write`, where `csv_packed` left room for as many beyond the cells. The next cell
+    writes over the bytes that are not this one's."""
+    first, second, _ = csv_words(data, start)
+    # SAFETY: `texts` has room for the bytes.
+    with unsafe:
+        for word in range(2):
+            eight = first if word == 0 else second
+            at = write + 8 * word
+            texts.unchecked[at] = u8(eight & u64(255))
+            texts.unchecked[at + 1] = u8((eight >> u64(8)) & u64(255))
+            texts.unchecked[at + 2] = u8((eight >> u64(16)) & u64(255))
+            texts.unchecked[at + 3] = u8((eight >> u64(24)) & u64(255))
+            texts.unchecked[at + 4] = u8((eight >> u64(32)) & u64(255))
+            texts.unchecked[at + 5] = u8((eight >> u64(40)) & u64(255))
+            texts.unchecked[at + 6] = u8((eight >> u64(48)) & u64(255))
+            texts.unchecked[at + 7] = u8(eight >> u64(56))
 
 
 def csv_packed(
@@ -101,6 +127,7 @@ def csv_packed(
     for column in range(columns):
         share = found[CSV_HEAD + 2 * column]
         wholes[CSV_HEAD + 2 * column] = share if ahead[column] == "f" else to
+        wholes[CSV_HEAD + 2 * column + 1] = found[CSV_HEAD + 2 * column + 1]
         if ahead[column] == "s":
             to += rows
         elif ahead[column] != "f":
@@ -120,12 +147,8 @@ def csv_packed(
             if both:
                 wholes[to] = write
                 to += 1
-            if end - start <= _SHORT and start + _SHORT <= len(data):
-                # SAFETY: the bytes read end inside `data`, and `texts` has `_SHORT` bytes more than
-                # its cells, so those written after this one, which the next writes over, are in it.
-                with unsafe:
-                    for at in range(_SHORT):
-                        texts.unchecked[write + at] = data.unchecked[start + at]
+            if end - start <= _SHORT and start + CSV_AHEAD_BYTES <= len(data):
+                _put_short(texts, write, data, start)
             else:
                 texts[write : write + end - start] = data[start:end]
             write += end - start

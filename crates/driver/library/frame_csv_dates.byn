@@ -1,0 +1,93 @@
+"""Dates and times of a CSV file as `datetime`s, in Baryon for `DataFrame.read_csv` (roadmap
+3.14.19, decision 0045). A program cannot import this file.
+
+`csv_moment_block` builds a column whose cells `<std>/frame_csv_days.byn` read while it found them.
+`csv_moment` reads one cell of a column that is read once the cells are found: one in a file with a
+date in a rarer form, or read with `nrows=` or `na_values=`. It reads the usual forms where the cell
+lies in the file's bytes, with `Z` or `+02:00` after them too, and makes a text of every other cell
+for `datetime.fromisoformat`, which reads every form of ISO 8601 that Python reads and refuses the
+rest. Both give the same moment.
+"""
+
+from datetime import datetime
+from datetime_calendar import Fields, SECOND
+from frame_csv_ahead import CSV_AHEAD_BYTES
+from frame_csv_days import CSV_DAY, CSV_HOUR, CSV_MINUTE, CSV_MONTH, CSV_SECOND, CSV_YEAR, csv_day
+from frame_csv_pieces import CSV_DATED, CSV_HEAD
+
+
+def csv_was_dated(wholes: list[Array[i64, 1]], column: int) -> bool:
+    """Whether the dates of the wanted column `column` were read ahead, given what `csv_cells` gave
+    as `wholes`."""
+    return len(wholes) > 0 and wholes[0][CSV_HEAD + 2 * column + 1] == CSV_DATED
+
+
+def csv_moment_block(
+    result: InOut[Array[datetime, 1]],
+    wholes: list[Array[i64, 1]],
+    column: int,
+    starts: Array[i64, 1],
+    block: int,
+) -> None:
+    """`csv_float_block` of `<std>/frame_csv_ready.byn` for a column of `datetime`."""
+    _put_moments(result, starts[block], wholes[block], wholes[block][CSV_HEAD + 2 * column])
+
+
+def _put_moments(
+    result: InOut[Array[datetime, 1]], to: int, packed: Array[i64, 1], share: int
+) -> None:
+    """Puts the moments that a part has packed from `share` on in `result`, from `to` on."""
+    for row in range(packed[0]):
+        result[to + row] = datetime(_fields(packed[share + row]))
+
+
+def _fields(packed: int) -> Fields:
+    """The date and the time of day that `csv_day` packed."""
+    return Fields(
+        packed >> CSV_YEAR,
+        (packed >> CSV_MONTH) & 15,
+        (packed >> CSV_DAY) & 31,
+        (packed >> CSV_HOUR) & 31,
+        (packed >> CSV_MINUTE) & 63,
+        (packed >> CSV_SECOND) & 63,
+        packed & 0xFFFFF,
+        0,
+        False,
+    )
+
+
+def csv_moment(data: Array[u8, 1], start: int, end: int) -> Raises[datetime, ValueError]:
+    """The cell of `data` from `start` to `end` as a moment, in any form of ISO 8601 that Python
+    reads, with spaces around it or not. A `ValueError`, whose message nobody sees, when it is not
+    one."""
+    if end - start >= 10 and start + CSV_AHEAD_BYTES <= len(data):
+        length, packed = csv_day(data, start)
+        if length == end - start:
+            return datetime(_fields(packed))
+        if 10 < length < end - start:
+            offset = _offset(data, start + length, end)
+            if offset is not None:
+                fields = _fields(packed)
+                fields.offset = offset
+                fields.aware = True
+                return datetime(fields)
+    return datetime.fromisoformat(data[start:end].decode().strip())
+
+
+def _offset(data: Array[u8, 1], start: int, end: int) -> int | None:
+    """How many microseconds ahead of UTC the bytes of `data` from `start` to `end` say, `Z` or
+    `+02:00`; `None` when they are of another form."""
+    sign = data[start]
+    if sign == u8(90) and start + 1 == end:
+        return 0
+    if start + 6 != end or (sign != u8(43) and sign != u8(45)) or data[start + 3] != u8(58):
+        return None
+    minutes = 0
+    for place, worth in ((1, 600), (2, 60), (4, 10), (5, 1)):
+        digit = int(data[start + place]) - 48
+        if digit < 0 or digit > 9:
+            return None
+        minutes += digit * worth
+    if minutes >= 1440 or data[start + 4] > u8(53):
+        return None
+    return (minutes if sign == u8(43) else -minutes) * 60 * SECOND

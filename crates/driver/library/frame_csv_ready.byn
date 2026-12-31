@@ -59,6 +59,16 @@ def _run(wholes: Array[i64, 1], column: int) -> tuple[int, int]:
     return start, wholes[last] if wholes[0] > 0 else start
 
 
+def _put[T: Copy](
+    result: InOut[Array[T, 1]], to: int, part: Array[T, 1], first: int, last: int
+) -> None:
+    """Puts the elements of `part` from `first` to `last` in `result`, from `to` on.
+
+    A function of its own, which knows that `part` stays where it is while it writes to `result`, so
+    that many elements are copied at once. An array in a list is looked up for each of them."""
+    result[to : to + last - first] = part[first:last]
+
+
 def csv_float_block(
     result: InOut[Array[f64, 1]],
     floats: list[Array[f64, 1]],
@@ -72,7 +82,7 @@ def csv_float_block(
     element, so that all parts can be written at once."""
     share = wholes[block][CSV_HEAD + 2 * column]
     count = wholes[block][0]
-    result[starts[block] : starts[block] + count] = floats[block][share : share + count]
+    _put(result, starts[block], floats[block], share, share + count)
 
 
 def csv_single_block(
@@ -99,7 +109,7 @@ def csv_whole_block(
     """`csv_float_block` for a column of `i64`."""
     share = wholes[block][CSV_HEAD + 2 * column]
     count = wholes[block][0]
-    result[starts[block] : starts[block] + count] = wholes[block][share : share + count]
+    _put(result, starts[block], wholes[block], share, share + count)
 
 
 def csv_i8_block(
@@ -194,14 +204,22 @@ def csv_end_block(
     share = wholes[block][CSV_HEAD + 2 * column]
     first, _ = _run(wholes[block], column)
     more = bytes[block] - first
-    to = starts[block]
-    # A cell starts where the one before it ends.
-    start = first
-    for row in range(wholes[block][0]):
-        result[to + row] = start + more
-        start = wholes[block][share + row]
+    _put_starts(result, starts[block], first + more, wholes[block], share, more)
     if block == len(wholes) - 1:
         result[len(result) - 1] = bytes[block + 1]
+
+
+def _put_starts(
+    result: InOut[Array[i64, 1]], to: int, first: int, ends: Array[i64, 1], share: int, more: int
+) -> None:
+    """Puts where the texts of a part start in `result`, from `to` on: the first at `first`, and
+    each other where the one before it ends, which `ends` says from `share` on, `more` bytes
+    farther. A function of its own for the reason that `_put` is."""
+    rows = ends[0]
+    if rows > 0:
+        result[to] = first
+    for row in range(1, rows):
+        result[to + row] = ends[share + row - 1] + more
 
 
 def csv_byte_block(
@@ -215,7 +233,7 @@ def csv_byte_block(
     """Puts the bytes of part `block` of the column of text `column` in their places in `result`, as
     `csv_float_block` does with numbers. `starts` is what `csv_first_bytes` gave."""
     first, last = _run(wholes[block], column)
-    result[starts[block] : starts[block + 1]] = texts[block][first:last]
+    _put(result, starts[block], texts[block], first, last)
 
 
 def csv_text_validity(offsets: Array[i64, 1]) -> Array[u8, 1]:

@@ -201,6 +201,7 @@ mod frame_choice;
 mod frame_columns;
 mod frame_csv;
 mod frame_csv_ahead;
+mod frame_csv_dates;
 mod frame_csv_decimals;
 mod frame_csv_groups;
 mod frame_csv_keywords;

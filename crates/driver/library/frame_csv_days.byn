@@ -1,0 +1,135 @@
+"""Dates of a CSV file read while their cells are found, in Baryon for `<std>/frame_csv_parts.byn`
+(roadmap 3.14.19, decision 0045). A program cannot import this file.
+
+`csv_day` reads a date and a time as `<std>/frame_csv_ahead.byn` reads a number, eight bytes at a
+time, in the forms that programs write most: `2026-12-24`, or `2026-12-24 05:06:07` with a space or
+a `T` between, then `.25` to nine digits. It gives them packed in one `int`, which
+`<std>/frame_csv_dates.byn` makes a `datetime` of. So a file without dates needs nothing of the
+`datetime` module.
+
+Any other form, such as one with a distance from UTC, is read by `datetime.fromisoformat` once the
+cells are found. `csv_behind` reads the cells, of dates and of numbers, that were not read ahead.
+"""
+
+from datetime_calendar import days_in_month
+from frame_csv_ahead import CSV_AHEAD_BYTES, CSV_DAYS, CsvAhead, csv_others, csv_words
+from frame_csv_numbers import csv_float_cell, csv_whole_cell
+
+# How many bits stand below each part of a packed moment. The microsecond has the lowest 20.
+CSV_YEAR: Final = 46
+CSV_MONTH: Final = 42
+CSV_DAY: Final = 37
+CSV_HOUR: Final = 32
+CSV_MINUTE: Final = 26
+CSV_SECOND: Final = 20
+
+# What a day alone lacks of `2026-12-24 00:00:00`: its eleventh to sixteenth byte, in the places
+# they have in the second word, and the last three.
+_MIDNIGHT: Final = 0x30303A3030200000
+_LAST_ZEROS: Final = 0x30303A
+
+
+def csv_day(data: Array[u8, 1], start: int) -> tuple[int, int]:
+    """The date, or date and time, written from byte `start` of `data`, which has 24 bytes from
+    there, in double quotes or not. Gives how many bytes it takes, quotes included, 0 when it is not
+    read here or no byte follows it, and then the moment, packed.
+
+    What follows it is for the caller to look at, as after a number."""
+    if data[start] != u8(34):
+        return _day(data, start)
+    if start + 1 + CSV_AHEAD_BYTES > len(data):
+        return 0, 0
+    length, packed = _day(data, start + 1)
+    # The byte after the last digit closes the field, and one follows it.
+    after = start + 1 + length
+    if length == 0 or data[after] != u8(34) or after + 1 >= len(data):
+        return 0, 0
+    return length + 2, packed
+
+
+def _day(data: Array[u8, 1], start: int) -> tuple[int, int]:
+    """`csv_day` for one without quotes."""
+    # `2026-12-`, `24 05:06` and `:07`.
+    first, second, third = csv_words(data, start)
+    between = _byte(second, 2)
+    length = 19
+    if between != 32 and between != 84:
+        length = 10
+        second = (second & u64(0xFFFF)) | u64(_MIDNIGHT)
+        third = u64(_LAST_ZEROS)
+    # What is no digit there: two dashes, what stands between and a colon, a colon.
+    if csv_others(first) != u64(0x80000080) << u64(32) or _byte(first, 4) != 45:
+        return 0, 0
+    if csv_others(second) != u64(0x800000800000) or _byte(first, 7) != 45 or _byte(second, 5) != 58:
+        return 0, 0
+    if csv_others(third) & u64(0x808080) != u64(0x80) or _byte(third, 0) != 58:
+        return 0, 0
+    year = _pair(first, 0) * 100 + _pair(first, 2)
+    month = _pair(first, 5)
+    day = _pair(second, 0)
+    hour = _pair(second, 3)
+    minute = _pair(second, 6)
+    whole = _pair(third, 1)
+    if year == 0 or month == 0 or month > 12 or day == 0 or hour > 23 or minute > 59 or whole > 59:
+        return 0, 0
+    if day > 28 and day > days_in_month(year, month):
+        return 0, 0
+    small = 0
+    if length == 19 and data[start + 19] == u8(46):
+        length = 20
+        scale = 1000000
+        while length < 29 and start + length < len(data):
+            digit = int(data[start + length]) - 48
+            if digit < 0 or digit > 9:
+                break
+            # Digits after the sixth are dropped, as Python drops them.
+            scale = scale // 10
+            small += digit * scale
+            length += 1
+        if length == 20 or start + length >= len(data):
+            return 0, 0
+    clock = (hour << CSV_HOUR) | (minute << CSV_MINUTE) | (whole << CSV_SECOND) | small
+    return length, (year << CSV_YEAR) | (month << CSV_MONTH) | (day << CSV_DAY) | clock
+
+
+def _byte(word: u64, at: int) -> int:
+    """The byte of `word` in place `at`, 0 for the lowest."""
+    return int((word >> u64(8 * at)) & u64(255))
+
+
+def _pair(word: u64, at: int) -> int:
+    """The number that the digits in the places `at` and `at + 1` of `word` write."""
+    pair = word >> u64(8 * at)
+    return int(pair & u64(15)) * 10 + int((pair >> u64(8)) & u64(15))
+
+
+def csv_day_alone(data: Array[u8, 1], start: int, end: int) -> int:
+    """The moment that the whole cell of `data` from `start` to `end` writes, packed, or 0 when
+    `csv_day` does not read it. The cell may be the last thing in `data`.
+
+    Cost: a copy of the cell."""
+    if end - start < 10 or end - start > 29:
+        return 0
+    cell: Array[u8, 1] = Array.zeros(end - start + CSV_AHEAD_BYTES, dtype=u8)
+    cell[: end - start] = data[start:end]
+    length, packed = csv_day(cell, 0)
+    return packed if length == end - start else 0
+
+
+def csv_behind(
+    data: Array[u8, 1], start: int, end: int, kind: int, ahead: CsvAhead
+) -> tuple[bool, int, f64]:
+    """The cell of `data` from `start` to `end`, read as the readers of whole columns read one: as
+    an `f64` when `kind`, one of `CsvAhead.kinds`, is 1, where an empty cell is NaN, as a packed
+    moment for `CSV_DAYS`, and as an `i64` otherwise. Gives first whether it is such a cell, then
+    its value, as `csv_ahead` does. A date in one of the rarer forms is none here."""
+    if kind == CSV_DAYS:
+        packed = csv_day_alone(data, start, end)
+        return packed != 0, packed, 0.0
+    try:
+        if kind == 1:
+            return True, 0, csv_float_cell(data, start, end, False, ahead.tens)
+        limits = (-9223372036854775807 - 1, 9223372036854775807)
+        return True, csv_whole_cell(data, start, end, False, limits), 0.0
+    except ValueError:
+        return False, 0, 0.0
