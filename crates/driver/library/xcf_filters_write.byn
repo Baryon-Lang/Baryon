@@ -14,13 +14,16 @@ from images_tones import Curve, curve_through
 from xcf_filters import ARGUMENT, REPLACE
 from xcf_read import FLOAT_OPACITY, MODE, VISIBLE
 
-_WHOLE: Final = "size-x size-y offset-x offset-y iterations levels aa-factor"
+_WHOLE: Final = "size-x size-y offset-x offset-y iterations levels aa-factor averaging"
+_WHOLE_RADIUS: Final = "gegl:box-blur gegl:median-blur"
 _TRUTHS: Final = (
     "clip-extent high-precision horizontal vertical keep-sign srgb preserve-luminosity keep-colors "
-    "perceptual clip-low clip-high"
+    "perceptual clip-low clip-high cpn-1-keep cpn-2-keep cpn-3-keep normalize alpha-weight alpha "
+    "flip-x flip-y full-z tileable"
 )
 _CHOICES: Final = (
-    "filter abyss-policy algorithm border-behavior channel mode norm neighborhood colorspace trc"
+    "filter abyss-policy algorithm border-behavior channel mode norm neighborhood colorspace trc "
+    "color-model grow-shape metric edge-handling x-component y-component border output-mode"
 )
 
 
@@ -88,10 +91,11 @@ def _version_of(operation: str) -> str:
 
 def _kept(operation: str, name: str, setting: f64) -> list[int]:
     """The kind and the bytes of one number."""
-    is_whole = name == "radius" and operation != "gegl:local-threshold"
+    is_whole = name == "radius" and operation in _WHOLE_RADIUS.split()
     if is_whole or name in _WHOLE.split():
         return _number(1) + _number(int(setting))
-    if name in _TRUTHS.split():
+    is_channel = operation == "gegl:convolution-matrix" and name in ["red", "green", "blue"]
+    if is_channel or name in _TRUTHS.split():
         return _number(2) + _number(int(setting != 0.0))
     if name in _CHOICES.split():
         return _number(5) + _number(int(setting))

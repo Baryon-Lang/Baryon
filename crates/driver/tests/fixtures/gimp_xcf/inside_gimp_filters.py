@@ -10,7 +10,7 @@ gi.require_version("Gegl", "0.4")
 gi.require_version("Gimp", "3.0")
 sys.path.insert(0, "/work/filters")
 from gi.repository import Gegl, Gimp, Gio  # noqa: E402
-from filters import CASES  # noqa: E402
+from filters import CASES, MORE  # noqa: E402
 
 QUIET = Gimp.RunMode.NONINTERACTIVE
 SIDE = 60  # pixels of each picture
@@ -85,23 +85,24 @@ def shown(image):
     return Gimp.Layer.new_from_visible(image, image, "shown")
 
 
-def every_filter():
-    """Each filter on a layer of its own, and in a second file what GIMP shows of each alone."""
+def every_filter(cases, file):
+    """Each filter of `cases` on a layer of its own, and in a second file what GIMP shows of each
+    alone."""
     drawn = {name: drawing(name) for name in PLACES}
     image = Gimp.Image.new_with_precision(SIDE, SIDE, Gimp.ImageBaseType.RGB, WHOLE)
     seen = Gimp.Image.new_with_precision(SIDE, SIDE, Gimp.ImageBaseType.RGB, WHOLE)
     layers = []
-    for operation, picture, settings in CASES:
+    for operation, picture, settings in cases:
         layers.append(put(image, drawn[picture], operation, PLACES[picture]))
         use(layers[-1], operation, settings)
-    save(image, "filters")
+    save(image, file)
     for layer in layers:
         layer.set_visible(False)
     for layer in layers:
         layer.set_visible(True)
         put(seen, shown(image), layer.get_name(), (0, 0))
         layer.set_visible(False)
-    save(seen, "filters-seen")
+    save(seen, file + "-seen")
 
 
 def stack():
@@ -147,6 +148,7 @@ def refused():
         save(image, "filters-" + name)
 
 
-every_filter()
+every_filter(CASES, "filters")
+every_filter(MORE, "filters-more")
 stack()
 refused()

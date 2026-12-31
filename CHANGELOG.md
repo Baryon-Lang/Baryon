@@ -20,6 +20,11 @@ each may carry new features as well as fixes.
   picture, which JPEG, PNG, WebP and TIFF files then carry (roadmap 4.8.10.35).
 - **Three more filters in the example photo editor**: Strange colours, Safe for television and Sun
   with rays are GIMP's Alien Map, Hot and Gradient Flare (roadmap 4.8.10.34).
+- **Six more of GIMP's filters in `.xcf` files**: Drop Shadow, Convolution Matrix, Distance Map,
+  Image Gradient, Normal Map and Alien Map are opened with their settings, changed in the example
+  photo editor and saved again (roadmap 4.8.10.36). A Linear Motion Blur longer than 1,000 pixels
+  and a Mean Curvature Blur of more than 500 steps, which GIMP does not write, are refused: a file
+  of 3 kB could keep a program busy for minutes.
 - **Filters go back into `.xcf` files**: `save_layers` and `Editor.save` keep the filters of a layer
   that GIMP 3 knows, with its pixels before them, so that GIMP shows and changes them (roadmap
   4.8.10.32).

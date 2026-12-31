@@ -1,6 +1,7 @@
-"""Has GIMP open `written-filters.xcf` and `written-filters-stack.xcf`, which `filters_written.byn`
-writes, and compares what it shows with what it shows for its own files, each filter alone. Run it as
-root, after `../gimp/prepare_gimp.sh`, with the folder that holds the new files:
+"""Has GIMP open `written-filters.xcf`, `written-filters-more.xcf` and `written-filters-stack.xcf`,
+which `filters_written.byn` writes, and compares what it shows with what it shows for its own files,
+each filter alone. Run it as root, after `../gimp/prepare_gimp.sh`, with the folder that holds the
+new files:
 
     python3 check_filters.py /opt/gimp folder
 """
@@ -44,7 +45,7 @@ def seen(name):
     return found
 
 
-for name in ["filters", "filters-stack"]:
+for name in ["filters", "filters-more", "filters-stack"]:
     own, new = seen(name), seen("written-" + name)
     apart = [max(abs(a - b) for a, b in zip(x[1], y[1])) for x, y in zip(own, new)]
     print("CHECK", name, len(own), len(new), "apart at most", max(apart), flush=True)
@@ -56,7 +57,7 @@ def main():
     root = os.path.join(sys.argv[1], "root")
     work = os.path.join(root, "work", "filters")
     os.makedirs(work, exist_ok=True)
-    for name in ["filters", "filters-stack"]:
+    for name in ["filters", "filters-more", "filters-stack"]:
         shutil.copy(os.path.join(record.HERE, name + ".xcf"), work)
         shutil.copy(os.path.join(sys.argv[2], f"written-{name}.xcf"), work)
     record.run(root, INSIDE)
