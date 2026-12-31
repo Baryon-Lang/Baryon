@@ -38,6 +38,11 @@ each may carry new features as well as fixes.
   ([reference](docs/reference/astrobaryon-modeling.md#cost), roadmap 4.2.14.23).
 
 ### Added
+- **Texts fill a box**: `Text(..., box=(300, 200))` of `images.editing` breaks its lines at spaces,
+  `align="justify"` makes them all fill the width, and `Text.lines()` says where each letter stands.
+  `.xcf` files carry such texts to GIMP and back, where they were pixels until now, and in the
+  example photo editor a pull with Write makes the box
+  ([a text in a box](docs/reference/image-editing.md#a-text-in-a-box), roadmap 4.8.206).
 - **Fine edges of the example photo editor keep legs, tails and handles** that the rough selection
   goes round. `Selection.shrink` takes `keeps_thin=True` for that, which leaves [the middle of thin
   parts](docs/reference/image-selections.md#cutting-out-a-soft-thing) (roadmap 4.8.13.9).

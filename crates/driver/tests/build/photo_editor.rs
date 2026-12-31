@@ -446,7 +446,7 @@ fn the_example_photo_editor_moves_a_layer() -> io::Result<()> {
 }
 
 /// The example editor writes a text of a chosen size on a layer of its own where the button goes
-/// down, pulls it into place, and takes back first the pull and then the text.
+/// down, pulls it into place with a second press, and takes back first the pull and then the text.
 #[test]
 fn the_example_photo_editor_writes_a_text() -> io::Result<()> {
     let (directory, program) = build_files("gui-photo-write", EDITOR)?;
@@ -467,9 +467,9 @@ fn the_example_photo_editor_writes_a_text() -> io::Result<()> {
     // The tool, and a size in place of 48.
     screen.act("mousemove 100 341 click 1 mousemove 100 94 click 1")?;
     screen.act("key End key BackSpace key BackSpace type 300")?;
-    screen.act("mousemove 450 200 mousedown 1")?;
+    screen.act("mousemove 450 200 click 1")?;
     let written = wait_for(&screen, [first, second], [yellow, empty[1]])?;
-    screen.act("mousemove 430 230 mouseup 1")?;
+    screen.act("mousemove 507 330 mousedown 1 mousemove 487 360 mouseup 1")?;
     let pulled = wait_for(&screen, [first, second], [empty[0], yellow])?;
     screen.act("key ctrl+z")?;
     let back = wait_for(&screen, [first, second], written)?;
