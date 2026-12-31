@@ -84,8 +84,8 @@ fn the_example_photo_editor_joins_two_pictures() -> io::Result<()> {
     Ok(())
 }
 
-/// A file of Photoshop with something that the editor does not keep: its metadata.
-const DESCRIBED: &[u8] = include_bytes!("../fixtures/photoshop/blendmodes.psd");
+/// A file of Photoshop with something that the editor does not keep: its fills.
+const FILLED: &[u8] = include_bytes!("../fixtures/photoshop/adjustment_clipping.psd");
 
 /// Not kept, the last row of the File menu, shows a list of what the file held in place of the
 /// picture, and Escape goes back.
@@ -95,17 +95,17 @@ fn the_example_photo_editor_lists_what_is_not_kept() -> io::Result<()> {
     let Some(screen) = Screen::start(&directory)? else {
         return Ok(());
     };
-    std::fs::write(directory.join("blendmodes.psd"), DESCRIBED)?;
+    std::fs::write(directory.join("adjustment_clipping.psd"), FILLED)?;
     let mut running = Command::new(program)
-        .arg("blendmodes.psd")
+        .arg("adjustment_clipping.psd")
         .current_dir(&*directory)
         .env("DISPLAY", &screen.name)
         .spawn()?;
     screen.act("search --sync --onlyvisible --name Baryon windowfocus --sync")?;
     wait_for(&screen, [(2, 2)], [BACKGROUND])?;
-    // The menu can be on the screen before the picture is.
-    let place = [(420, 300)];
-    let picture = [[102; 3]];
+    // The menu can be on the screen before the picture is, and what lies around that is grey.
+    let place = [(620, 300)];
+    let picture = [[80, 84, 89]];
     assert_eq!(wait_for(&screen, place, picture)?, picture);
     // The first row, once it is chosen, is blue before its words.
     screen.act("mousemove 33 22 click 1 key End key Return")?;
@@ -157,8 +157,7 @@ def main() -> Raises[None, OSError | ValueError]:
     let directory = package("photo-animation", &files)?;
     let contours = include_bytes!("../fixtures/photoshop/contours.psd");
     std::fs::write(directory.join("contours.psd"), contours)?;
-    let clipped = include_bytes!("../fixtures/photoshop/adjustment_clipping.psd");
-    std::fs::write(directory.join("adjustment_clipping.psd"), clipped)?;
+    std::fs::write(directory.join("adjustment_clipping.psd"), FILLED)?;
     let (built, program) = baryon_build(&directory)?;
     assert!(built.status.success(), "{}", stderr(&built));
     let output = Command::new(program).current_dir(&*directory).output()?;
@@ -176,8 +175,8 @@ still.gif ['Picture', 'Paint 1'] [  0 255   0]
 broken.gif ['Picture 1', 'Paint 1'] [255   0   0]
   Only its first picture opens.
   picture.png
-Some looks different: see File. True 1 a gradient that is not aligned with the layer, which \
-         changes it, of layer \"Test caption\"
+Some looks different: see File. True 1 a gradient not aligned with the layer, which changes \
+         how it looks, of layer \"Test caption\"
 Some is not kept: see File. True 2 the fill, which is kept as pixels, of layer \"Gradient \
          Fill 1\"
 "

@@ -353,7 +353,7 @@ def ramp_of(
         if is_moved:
             lost.append("the middle between two colours of a gradient, which is read as a stop,")
         if value_of(nodes, at, "Algn", 1.0) == 0.0:
-            lost.append("a gradient that is not aligned with the layer, which changes it,")
+            lost.append("a gradient not aligned with the layer, which changes how it looks,")
     shift = child(nodes, at, "Ofst")
     offset = (0.0, 0.0)
     if shift >= 0:
