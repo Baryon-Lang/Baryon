@@ -66,7 +66,7 @@ documentation is unfinished, and unfinished code is not merged.
   change that teaches lowering or a backend to build a feature updates
   [What works and what is coming](docs/reference/status.md).
 - **Links stay alive.** `cargo xtask check-links` fails on any relative link in the Markdown
-  documentation that points nowhere.
+  documentation that points nowhere, or at a heading that is not there.
 - **Write for a learner.** Plain words, short sentences, and a definition the first time a term
   appears.
 - **Name roles, not people.** Documents, code comments, commit messages and pull request text
