@@ -294,7 +294,7 @@ photograph.
 | View > Zoom, Fit Image in Window | Control and the wheel; Whole picture |
 | Windows > Dockable Dialogs > Histogram | View: Histogram |
 | View > Show Guides, Show Grid, Snap to Guides | View. A pull out of a ruler makes a guide |
-| Image > Scale Image, Canvas Size | Edit: Scale, Canvas size. What GIMP calls Fill with is New room there: the colour is a layer of its own |
+| Image > Scale Image, Canvas Size | Edit: Scale, Canvas size. What GIMP calls Fill with is New room there: the colour is a layer of its own. No layer is cut, as with Resize layers: None |
 | Image > Crop to Selection, Transform | Edit: Crop to selection, Turn left, Turn right, Mirror, Upside down |
 | Image > Transform > Arbitrary Rotation, the Measure tool's Straighten | Edit: Straighten |
 | Image > Encoding | Edit: 16 bits a colour |

@@ -9,6 +9,7 @@ in GIMP.
 from filters import Filter
 from gimps import is_gimps, smaller_as_gimp
 from images.editing import Editor, LayerFilter
+from stand_in import whole_of
 from staying import used, uses_gimps
 from trial import filter_in
 
@@ -26,8 +27,9 @@ def use_again(
         filters = [scaled(filter, scale) for filter in editor.filters()]
         try:
             if not uses_gimps(editor, filters):
-                made = used(editor.unfiltered(), filters, 0, len(filters), 1.0)
-                editor.change_filters(filters, made, same_step=True)
+                below = whole_of(editor, unfiltered=True)
+                made = used(below.image, filters, 0, len(filters), 1.0, below.at)
+                editor.change_filters(filters, made, same_step=True, at=below.at)
         except ValueError:
             pass  # a setting is too large now: the layer shows what was made before, scaled
     editor.choose(chosen)
