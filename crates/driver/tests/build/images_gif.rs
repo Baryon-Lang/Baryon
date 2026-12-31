@@ -212,6 +212,9 @@ duration is 0 to 655359, not 655360
 loop is 0 to 65535, not -1
 loop is 0 to 65535, not 65536
 a GIF file is at most 65535 pixels wide and high
+[255   0   0 255] [255   0   0 255]
+[0 0 0 0] [255   0   0 255]
+[255   0   0 255] [255   0   0 255]
 ";
     assert_eq!(String::from_utf8_lossy(&ran.stdout), expected);
     for (name, count, again, most) in [
@@ -231,6 +234,11 @@ a GIF file is at most 65535 pixels wide and high
             assert!(error(found, wanted) <= most, "{name}");
         }
     }
+    // The solid picture is wiped (8) and says that its second colour, of no pixel, is clear (1).
+    let part = fs::read(directory.join("part.gif"))?;
+    let first = part.windows(4).position(|bytes| bytes == [33, 249, 4, 9]);
+    let first = first.expect("the first picture is wiped to clear");
+    assert_eq!(part[first + 4..first + 8], [5, 0, 1, 0]);
     a_file_holds_what_changes(&directory)?;
     let still = read(&directory.join("still.GIF"))?;
     assert_eq!((still.width, still.height, still.again), (4, 5, None));
