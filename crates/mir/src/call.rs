@@ -299,13 +299,14 @@ pub enum Builtin {
     /// and uses no processor time. A negative number of seconds, a NaN and one too large for the
     /// system's clock panic.
     Sleep,
-    /// Sorts a `list` in place, for `sorted(values)` (roadmap 1.13.13): two arguments, the list
-    /// passed `InOut` and a `bool` passed `Owned`, set to sort from the largest; the destination
+    /// Sorts a `list` in place, for `sorted(values)` (roadmap 1.13.13), or an array of rank 1 whose
+    /// stride is 1, as a new one's is (roadmap 2.71): two arguments, the list or array passed
+    /// `InOut` and a `bool` passed `Owned`, set to sort from the largest; the destination
     /// has type `None`. The elements are numbers, `bool`s or `str`s, which Python orders: numbers
     /// by value, `str`s by code point with a prefix first. The sort is stable, also from the
     /// largest, so equal elements keep their order, as Python's does, and every float NaN goes
-    /// last either way, as `numpy.sort` puts it (chief designer, 2026-11-10). It is a merge sort:
-    /// O(n log n) comparisons and a buffer of half the list. The call cannot fail.
+    /// last either way, as `numpy.sort` puts it (chief designer, 2026-11-10). It takes
+    /// O(n log n) comparisons and a buffer of as many elements at most. The call cannot fail.
     Sort,
     /// `x.copy()` where the type of `x` is a type parameter (roadmap 1.9.60, decision 0066):
     /// one argument, the value, passed `Borrow`; the destination has its type and owns memory
