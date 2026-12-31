@@ -16,6 +16,10 @@ each may carry new features as well as fixes.
   of a picture takes about half the time (roadmap 3.10.27).
 
 ### Added
+- **GIMP's locks, colour tags and data of plug-ins stay in `.xcf` files**: a layer keeps them as
+  [`layer.kept`](docs/reference/image-layers.md#locks-colour-tags-and-data-of-plug-ins), an `Editor`
+  also what is attached to the picture, and both are written back (roadmap 4.8.18.8). Until now they
+  were lost, and `is_simplified` was `True` for such a file.
 - **Size in print in the example photo editor**: its Edit menu asks how many pixels are an inch, or
   how wide the picture is on paper, and the saved file says so (roadmap 4.8.10.39).
 - **The size in print stays**: an `Editor` keeps how many pixels of a picture are an inch on paper,

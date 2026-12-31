@@ -57,8 +57,9 @@ def write(
         if name.endswith(".xcf"):
             written_as(".xcf")
             held = attached_notes(exif, xmp)
+            attached = colors.attached.copy()
             written(
-                whole, size[0], size[1], channels, paths, data, guides, held, dpi
+                whole, size[0], size[1], channels, paths, data, guides, held, dpi, attached, notes
             ).tofile(path)
         else:
             written_as(".psd .psb")

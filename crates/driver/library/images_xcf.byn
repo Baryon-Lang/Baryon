@@ -23,6 +23,7 @@ from images_layer_filters import Filtered, LayerFilter
 from images_layered import Layer
 from xcf_guides import guides_of, has_outside
 from xcf_paths import own_name, paths_of
+from xcf_kept import is_free, is_whole, kept_of, pieces_of
 from xcf_read import (
     APPLY_MASK,
     BLEND_SPACE,
@@ -34,7 +35,6 @@ from xcf_read import (
     PARASITES,
     VISIBLE,
     Pixels,
-    Property,
     Xcf,
     XcfLayer,
     bad_xcf,
@@ -42,8 +42,6 @@ from xcf_read import (
     last,
     read_xcf,
     setting,
-    text,
-    word,
 )
 from xcf_texts import NAME, letters_in
 
@@ -167,6 +165,7 @@ def _layer(
         made.filtered = [Filtered(filters, made.image.copy(), (0, 0))]
     elif not given.is_group:
         made.text = letters_in(file, given.properties)
+    made.kept = kept_of(file.data, given.properties)
     made.name = given.name.copy()
     made.is_older = is_older
     made.in_numbers = _is_in_numbers(file, given)
@@ -444,13 +443,19 @@ def _left_out(file: Xcf) -> Raises[list[str], OSError]:
     found: list[str] = []
     for item in file.properties:
         if item.kind == PARASITES:
-            for name in _attached(file.data, item):
+            if not is_whole(file.data, item):
+                found.append("a damaged piece of attached data")
+            for name, _, _ in pieces_of(file.data, item):
                 if name == "icc-profile":
                     found.append("the colour profile: colours are read as sRGB")
+                elif name == "gimp-image-grid":
+                    pass
                 elif name == "gimp-image-metadata":
                     found.append("the metadata, such as Exif")
-                elif name != "gimp-image-grid":
-                    found.append(f"the attached data \"{name}\"")
+                elif is_free(name) or name == "exif-data" or name == "gimp-metadata":
+                    found.append(f"the attached data \"{name}\"")  # an `Editor` keeps it
+                else:
+                    found.append(f"the attached notes \"{name}\"")
         elif item.length > 0:
             for kind, what in [
                 (39, "the sample points"),
@@ -469,19 +474,15 @@ def _left_out_of(file: Xcf, layer: XcfLayer) -> Raises[list[str], OSError]:
     found: list[str] = []
     for item in layer.properties:
         if item.kind == PARASITES:
-            for name in _attached(file.data, item):
+            if not is_whole(file.data, item):
+                found.append("a damaged piece of attached data")
+            for name, _, _ in pieces_of(file.data, item):
                 if name == NAME:
                     if len(layer.effects) == 0 and letters_in(file, layer.properties) is not None:
                         continue
                     found.append("the text, which is kept as pixels,")
-                else:
+                elif not is_free(name):
                     found.append(f"the attached data \"{name}\"")
-        for kind, what in [
-            (9, "the chain"), (10, "the alpha lock"), (28, "the pixel lock"),
-            (32, "the position lock"), (42, "the visibility lock"), (34, "the colour tag"),
-        ]:
-            if item.kind == kind and setting(file.data, layer.properties, kind, 0) != 0:
-                found.append(what.copy())
         if item.kind == 47:
             found.append("the shape, which is kept as pixels,")
         if item.kind > 47:
@@ -493,14 +494,3 @@ def _left_out_of(file: Xcf, layer: XcfLayer) -> Raises[list[str], OSError]:
     if setting(file.data, layer.properties, APPLY_MASK, 1) == 0 and layer.has_mask:
         found.append("the mask, which is turned off,")
     return found
-
-
-def _attached(data: Array[u8, 1], item: Property) -> Raises[list[str], OSError]:
-    """The names of the pieces of data attached to a picture or a layer in the property `item`."""
-    names: list[str] = []
-    at = item.start
-    while at < item.start + item.length:
-        name, after = text(data, at)
-        names.append(name)
-        at = after + 8 + word(data, after + 4)
-    return names

@@ -1,0 +1,125 @@
+"""Internal file of the image library (roadmap 4.8.18.8): what an XCF file says of a layer or of the
+picture that changes no pixel, kept as it is so that it is there when the file is saved again: the
+locks, the chain and the colour tag of a layer, and the data that plug-ins attach. A program cannot
+import this file.
+
+It is kept as the properties of the file are, one after another: the number of each in four bytes,
+its length in four more, and its bytes. GIMP's published description of the format
+(https://developer.gimp.org/core/standards/xcf/) names the kinds. One of attached data has only
+whole pieces of data in it.
+"""
+
+from pathlib import Path
+from xcf_read import PARASITES, Property, is_xcf, picture_properties, setting, text, word
+
+CHAIN: Final = 9  # the mark that newer files, from version 16 on, must not have
+
+
+def kept_of(data: Array[u8, 1], properties: list[Property]) -> Raises[Array[u8, 1], OSError]:
+    """What to keep of the `properties` of a layer, or of the picture, in the file `data`. A piece
+    of attached data that reaches past its property is left out.
+
+    # Errors
+
+    `OSError` when the name of a piece of data is damaged."""
+    parts: list[Property] = []
+    for item in properties:
+        if item.kind == PARASITES:
+            for name, start, end in pieces_of(data, item):
+                if is_free(name):
+                    parts.append(Property(PARASITES, start, end - start))
+    # The chain, the locks of the alpha, the pixels, the place and the eye, and the colour tag.
+    for kind in [CHAIN, 10, 28, 32, 42, 34]:
+        if setting(data, properties, kind, 0) != 0:
+            for k in range(len(properties) - 1, -1, -1):
+                if properties[k].kind == kind:
+                    parts.append(Property(kind, properties[k].start, 4))
+                    break
+    size = 0
+    for part in parts:
+        size += 8 + part.length
+    made: Array[u8, 1] = Array.zeros(size, u8)
+    at = 0
+    for part in parts:
+        for k in range(4):
+            made[at + k] = u8((part.kind >> (24 - 8 * k)) & 255)
+            made[at + 4 + k] = u8((part.length >> (24 - 8 * k)) & 255)
+        made[at + 8 : at + 8 + part.length] = data[part.start : part.start + part.length]
+        at += 8 + part.length
+    return made
+
+
+def kept_in_file(path: str) -> Raises[Array[u8, 1], OSError]:
+    """The data that plug-ins attached to the picture in the file at `path`, or nothing for a file
+    that is not GIMP's.
+
+    # Errors
+
+    `OSError` when the file cannot be read or its start is damaged."""
+    if Path(path).suffix.lower() != ".xcf":
+        return Array.zeros(0, u8)
+    data = Array.fromfile(path, u8)
+    if not is_xcf(data):
+        return Array.zeros(0, u8)
+    attached: list[Property] = []
+    for item in picture_properties(data):
+        if item.kind == PARASITES:
+            attached.append(Property(item.kind, item.start, item.length))
+    return kept_of(data, attached)
+
+
+def records(kept: Array[u8, 1]) -> list[Property]:
+    """Where each property in `kept` lies."""
+    found: list[Property] = []
+    at = 0
+    while at + 8 <= len(kept):
+        kind, length = 0, 0
+        for k in range(4):
+            kind = kind * 256 + int(kept[at + k])
+            length = length * 256 + int(kept[at + 4 + k])
+        if length > len(kept) - at - 8:
+            break
+        found.append(Property(kind, at + 8, length))
+        at += 8 + length
+    return found
+
+
+def pieces_of(
+    data: Array[u8, 1], item: Property
+) -> Raises[list[tuple[str, int, int]], OSError]:
+    """The pieces of attached data in the property `item`: the name of each, and where it starts and
+    ends with its name. The last one can be damaged and end too late, and is left out then.
+
+    # Errors
+
+    `OSError` when a name is damaged."""
+    found: list[tuple[str, int, int]] = []
+    at = item.start
+    while at < item.start + item.length:
+        name, after = text(data, at)
+        end = after + 8 + word(data, after + 4)
+        if end > item.start + item.length:
+            break
+        found.append((name, at, end))
+        at = end
+    return found
+
+
+def is_whole(data: Array[u8, 1], item: Property) -> Raises[bool, OSError]:
+    """Whether every piece of attached data in the property `item` ends in it.
+
+    # Errors
+
+    `OSError` when a name is damaged."""
+    pieces = pieces_of(data, item)
+    return item.length == 0 or (len(pieces) > 0 and pieces[-1][2] == item.start + item.length)
+
+
+def is_free(name: str) -> bool:
+    """Whether attached data of this `name` is kept as it is. The colour profile, the letters of a
+    text, the notes of a camera and the caption are read and written in other ways, or left out on
+    purpose, and must not come along behind the back of the program."""
+    if name.startswith("icc-profile") or name == "gimp-text-layer":
+        return False
+    small = name.lower()
+    return not any(word in small for word in ["metadata", "exif", "iptc", "xmp"])
