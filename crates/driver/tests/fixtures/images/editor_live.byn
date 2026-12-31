@@ -1,0 +1,83 @@
+"""The filters above a brush of the example photo editor, whose files lie beside this one: what the
+window shows during a stroke against what the picture is when the button came up."""
+
+import gui
+from filters import Filter
+from images import Image, ImageChops
+from images.brushes import Brush
+from images.editing import Editor, LayerFilter
+from images.gimp_filters import use_filters
+from images.selections import Selection
+from live import Live
+from stand_in import StandIn
+from staying import put_back
+from trial import Trial
+
+
+def farthest(first: Image, second: Image) -> Raises[int, ValueError]:
+    """The largest difference between two pictures."""
+    return max([high for _, high in ImageChops.difference(first, second).getextrema()])
+
+
+def painted(name: str, editor: InOut[Editor], zoom: f64) -> Raises[None, RuntimeError | ValueError]:
+    """Paints two strokes below the filters of `editor` and prints how far the small picture is from
+    the finished one, and how far that is from the first."""
+    view = gui.view()
+    view.zoom, view.x, view.y = zoom, 40.0, 20.0
+    view.place = gui.Box(0.0, 0.0, 200.0, 160.0)
+    live = Live.off(patience=3600.0)
+    first = StandIn.of(editor, view, editor.pixels()).editor.picture()
+    small = live.begin(editor, view)
+    if small is None:
+        print(name, "waits")
+        return
+    editor.lift_filters()
+    editor.begin()
+    brush = Brush(14.0, hardness=0.8)
+    for start, end in [((90.0, 60.0), (150.0, 110.0)), ((150.0, 110.0), (260.0, 70.0))]:
+        changed = editor.paint(start, end, brush, "#d03080")
+        live.follow(small, editor, changed)
+    put_back(editor)
+    last = StandIn.of(editor, view, editor.pixels()).editor.picture()
+    shown = small.editor.picture()
+    print(name, live.is_on, farthest(shown, last), farthest(first, last) > 60)
+
+
+def sheet() -> Raises[Editor, ValueError]:
+    """A picture with something on it, whose lower layer is chosen."""
+    image = Image.new("RGB", (420, 320), "#70a0c0")
+    image.ellipse((60, 40, 200, 180), "#e0c040")
+    editor = Editor.from_image(image)
+    editor.choose(0)
+    return editor
+
+
+def main() -> Raises[None, RuntimeError | ValueError]:
+    for filter in [
+        Filter.NEGATIVE, Filter.BLUR, Filter.SHARPEN, Filter.REMOVE_SPECKS, Filter.EDGES,
+        Filter.TILES, Filter.RIPPLES,
+    ]:
+        # Drawn small, a filter that looks for detail finds other detail than in the whole picture.
+        for zoom in [1.0, 0.5] if filter in [Filter.NEGATIVE, Filter.BLUR] else [1.0]:
+            editor = sheet()
+            trial = Trial.begin(filter, editor.pixels())
+            trial.start(editor)
+            trial.change(editor)
+            painted(f"{filter.name} {zoom}", editor, zoom)
+    # Of two filters one is off and the other works on a part; and GIMP's shadow around a stroke.
+    editor = sheet()
+    editor.select(Selection.rectangle(editor.size, (100, 0, 180, 300)))
+    trial = Trial.begin(Filter.NEGATIVE, editor.pixels())
+    trial.start(editor)
+    trial.change(editor)
+    editor.select(None)
+    kept = editor.filters() + [LayerFilter("Ripples", [20.0, 60.0], visible=False)]
+    editor.change_filters(kept, editor.pixels())
+    painted("part", editor, 1.0)
+    editor.choose(1)
+    numbers = [30.0, 25.0, 6.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.7]
+    use_filters(editor, [LayerFilter("gegl:dropshadow", numbers)])
+    painted("shadow", editor, 1.0)
+    editor.add_mask()
+    editor.edit_mask()
+    painted("mask", editor, 1.0)

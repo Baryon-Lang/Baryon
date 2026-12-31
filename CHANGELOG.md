@@ -7,6 +7,14 @@ each may carry new features as well as fixes.
 
 ## Unreleased
 ### Faster programs
+- **`rotate` and `transform` of `Image` with `BICUBIC`** for 8-bit pictures in colour, with the same
+  samples: a tenth less time (roadmap 4.8.209).
+- **`noise_reduction` of `images.filters`** for large pictures, with the same samples: a photograph
+  of 24 million pixels takes 0.41 s on four cores where it took 0.69, 1.3 on one where it took 1.8,
+  and 0.4 GB less memory (roadmap 4.8.208).
+- **`shadows_highlights` of `images.filters`** for 8-bit pictures, with the same samples: a
+  photograph of 24 million pixels takes 0.44 s on four cores where it took 0.78, and 1.5 on one
+  where it took 2.9 (roadmap 4.8.207).
 - **Peaks and labels in [`images.analysis`](docs/reference/image-analysis.md)**, with the same
   results. For a picture of 1000 × 1000 on four cores, `local_maxima` takes 5 ms where it took 60,
   `adapted_rand_error` 18 and `variation_of_information` 14 where they took 91, and
@@ -53,6 +61,10 @@ each may carry new features as well as fixes.
   `#e0a040`, a name, or red, green and blue as numbers
   ([An editor with a window](docs/guide/coming-from-gimp.md#an-editor-with-a-window), roadmap
   4.8.224).
+- **Space between the letters of a text**: `Text.letter_spacing` of the image
+  [editor](docs/reference/image-editing.md#texts), and in the example photo editor Letters apart and
+  Lines apart. Texts of `.xcf` files with such space stay texts, and GIMP finds it in the files that
+  are saved (roadmap 4.8.222).
 - **Move the layer in the example photo editor takes what is under the mouse**, and chooses it, so
   that a person need not look for it in the list; with Shift it pulls the chosen layer. A photograph
   that fills the picture is pulled only once it is chosen
@@ -62,6 +74,9 @@ each may carry new features as well as fixes.
   layer of its own, where it showed the first and did not say so. Its Open dialog lists every kind of
   file that `Image.open` reads ([An editor with a window](docs/guide/coming-from-gimp.md#an-editor-with-a-window),
   roadmap 4.8.221).
+- **A brush shows the filters above it while it paints** in the example photo editor: a shadow, a
+  blur or Curves follow the stroke, as in GIMP 3, where the layer was shown without them until the
+  button came up. Filters that need all of the picture still wait (roadmap 4.8.220).
 - **XCF files saved while something pasted still floated** above a plain layer open, with
   [that part as a layer of its own](docs/reference/image-layers.md) (roadmap 4.8.218).
 - **A wall photographed from below or from the side is straightened** in the example photo editor:
@@ -102,7 +117,8 @@ each may carry new features as well as fixes.
 - **Texts keep their filters, and filters their texts**: a title with a shadow from GIMP opens as a
   text whose words can be changed, in the example photo editor too, and `.xcf` files keep both.
   `Editor.change_text` takes what the filters make of the new letters, `Editor.written`. A text no
-  longer turns into pixels when a filter that stays is put on it.
+  longer turns into pixels when a filter that stays is put on it. Shadows and blurs work only around
+  the letters, so typing stays quick in a large picture.
 - **Pictures of the files in the Open dialog**: [`gui.open_file(ui, preview=small)`](docs/reference/gui.md#pictures-of-the-files)
   shows a small picture before each name and a large one of the chosen file, as the example photo
   editor does. The rows of `ui.picture_list` may be higher (`row_height=`) and have no box
@@ -1231,6 +1247,7 @@ each may carry new features as well as fixes.
   (roadmap 4.8.116).
 - `Image.open` turns a PNG file upright when a camera's note in it says how it lies, as it does a
   JPEG file. `upright=False` gives it as stored (roadmap 4.8.91).
+
 
 
 ## 1.0.0: programs that keep building
