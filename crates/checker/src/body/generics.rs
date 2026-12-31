@@ -153,7 +153,7 @@ impl<'db> Body<'db> {
                     "`{callee}` needs `{parameter}` to be a `{bound_name}`, found `{}`",
                     self.show(ty)
                 );
-                let hint = traits::unmet_bound(self.db, bound, ty);
+                let hint = traits::unmet_bound(self.db, self.lowerer.package, bound, ty);
                 self.lowerer
                     .error(node, &message, "bound not satisfied", hint.as_deref());
             }

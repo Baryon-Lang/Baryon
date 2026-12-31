@@ -321,15 +321,25 @@ pub(crate) fn implemented<'db>(
 }
 
 /// What to say of `ty`, a type argument that does not satisfy `bound`: how a type gets a user
-/// trait ([`unsatisfied_note`]), or why a type cannot be a `dict` key. `None` for the other
-/// traits, whose names say it.
+/// trait ([`unsatisfied_note`]), that a list of values that have it is not one of them, or why a
+/// type cannot be a `dict` key. `None` for the other traits, whose names say it.
 pub(crate) fn unmet_bound<'db>(
     db: &'db dyn TypeDb,
+    package: Package,
     bound: Trait,
     ty: types::Type<'db>,
 ) -> Option<String> {
     match bound {
         Trait::User(user) => {
+            if let &TypeKind::List(item) = ty.kind(db)
+                && implemented(db, package, item).contains(&user)
+            {
+                return Some(format!(
+                    "this takes one `{}`, and a list holds several: call it for each, as in \
+                     `[f(x) for x in items]`",
+                    user.name(db)
+                ));
+            }
             let union = matches!(ty.kind(db), TypeKind::Union(_));
             Some(unsatisfied_note(&user.name(db), union))
         }

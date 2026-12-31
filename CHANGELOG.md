@@ -101,6 +101,8 @@ each may carry new features as well as fixes.
 - **Errors that say what to write** for four mistakes of AstroPy's users: `cosmo = Planck18` without
   its `()`, an array of one axis where a function reads two, `Angle` with a unit it does not take,
   and an image of whole numbers where one of floats is needed (roadmap 4.2.19.47).
+- **A list given where a call takes one value**, as in `aperture_photometry(data, [a, b])`, is an
+  error that says to call it for each (roadmap 4.7.108).
 - **Locks and colour tags of layers**: `layer.locks` and `layer.tag` of `images.layers` say which
   layers a person locked and how they marked them. `.psd` and `.xcf` files both keep them, also from
   one to the other; until now a Photoshop file lost them

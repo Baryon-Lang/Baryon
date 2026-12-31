@@ -96,7 +96,7 @@ impl<'db> Lowerer<'db> {
                 ty.display(self.db)
             );
             let hint = (bound == Trait::Hashable)
-                .then(|| unmet_bound(self.db, bound, ty))
+                .then(|| unmet_bound(self.db, self.package, bound, ty))
                 .flatten();
             self.error(node, &message, "bound not satisfied", hint.as_deref());
             if let Bounds::Collected(found) = &mut self.bounds
