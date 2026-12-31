@@ -58,15 +58,21 @@ class Selecting(Struct):
     trail: list[tuple[f64, f64]]  # where the mouse was in this pull, one place after another
     joins: Way  # what this pull does, by the keys held when it began
     moves: bool  # whether it moves what is selected in place of selecting more
+    finds: bool  # whether the edges are found as soon as the window has said so
 
     def first() -> Selecting:
         """Boxes, each in place of the last."""
-        return Selecting(Shape.BOX, Way.ALONE, 12.0, [], Way.ALONE, False)
+        return Selecting(Shape.BOX, Way.ALONE, 12.0, [], Way.ALONE, False, False)
 
     def panel(
         self: InOut[Self], ui: InOut[gui.Ui], editor: InOut[Editor]
     ) -> Raises[bool, ValueError]:
-        """Shows the settings, and gives whether the menu changed what is selected."""
+        """Shows the settings, and gives whether the menu changed what is selected. Fine edges take
+        seconds in a large picture, so the window says so first and they are found the next time."""
+        finds = self.finds
+        self.finds = False
+        if finds:
+            self.change(editor, Change.FINE_EDGES)
         shapes = [Shape(k).name.replace("_", " ").capitalize() for k in range(8)]
         self.shape = Shape(max(ui.drop_down("Shape", shapes, self.shape.value), 0))
         ui.beside()
@@ -76,7 +82,11 @@ class Selecting(Struct):
         ui.beside()
         names = list(editor.channels.keys())
         kept = ui.menu("Kept", ["Keep this"] + names + [f"Drop {name}" for name in names])
-        if change >= 0:
+        if change == Change.FINE_EDGES.value and editor.selection() is not None:
+            self.finds = True
+            ui.text("Finding the edges ...")
+            ui.again()
+        elif change >= 0:
             self.change(editor, Change(change))
         elif kept > len(names):
             editor.remove_channel(names[kept - len(names) - 1])
@@ -84,7 +94,7 @@ class Selecting(Struct):
             self.join(editor, editor.channels[names[kept - 1]].copy())
         elif kept == 0:
             _keep(editor)
-        return change >= 0 or kept > 0
+        return finds or change >= 0 or kept > 0
 
     def choose_way(self: InOut[Self], ui: InOut[gui.Ui]) -> Raises[None, ValueError]:
         """Shows how a new selection joins the one there was."""

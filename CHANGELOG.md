@@ -36,6 +36,8 @@ each may carry new features as well as fixes.
   ([reference](docs/reference/astrobaryon-modeling.md#cost), roadmap 4.2.14.23).
 
 ### Added
+- **Fine edges of the example photo editor say that they are at work**: "Finding the edges ..."
+  shows in the Select panel meanwhile.
 - **Split view and settings kept by a name** in the example photo editor: a line in the picture has
   it without the filter at the left and with it at the right, and the menu Settings keeps what a
   filter is set to for other pictures (roadmap 4.8.200).
