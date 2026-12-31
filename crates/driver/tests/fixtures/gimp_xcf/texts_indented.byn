@@ -1,0 +1,111 @@
+"""Opens `texts-indented.xcf`, texts of GIMP whose first lines, or those after them, begin farther
+in (roadmap 4.8.273), writes each anew and compares where the letters lie, saves them with another
+as `written-texts-indented.xcf`, which `record_texts.py` has GIMP change, and draws such lines on a
+path, under a matrix and larger."""
+
+from images import Image
+from images.editing import Editor, Text
+from images.paths import Path
+
+
+def starts_in(picture: Image) -> Raises[list[list[int]], ValueError]:
+    """For each row of letters its first row, and then the first column of each letter in it."""
+    shares = picture.convert("RGBA").to_array(u8)
+    found: list[list[int]] = []
+    top = -1
+    for row in range(picture.height + 1):
+        is_inked = row < picture.height and int(shares[row, :, 3].max()) > 127
+        if is_inked and top < 0:
+            top = row
+        elif not is_inked and top >= 0:
+            line = [top]
+            was = False
+            for column in range(picture.width):
+                now = int(shares[top:row, column, 3].max()) > 127
+                if now and not was:
+                    line.append(column)
+                was = now
+            found.append(line.copy())
+            top = -1
+    return found
+
+
+def farthest(one: list[list[int]], other: list[list[int]]) -> int:
+    """By how many pixels two of these differ at most, or -1 for other lines."""
+    if [len(line) for line in one] != [len(line) for line in other]:
+        return -1
+    most = 0
+    for k in range(len(one)):
+        for i in range(len(one[k])):
+            most = max(most, abs(one[k][i] - other[k][i]))
+    return most
+
+
+def tell(editor: Editor) -> None:
+    """What each layer says, and how far its lines are moved in."""
+    for layer in editor.layers:
+        match layer.text:
+            case None:
+                print(layer.name, "is no text")
+            case text:
+                print(f"{layer.name}: {text.text!r}", text.indent, text.align, text.box)
+
+
+def drawn() -> Raises[None, OSError | ValueError]:
+    """The first letters of the lines of one text in every way that it can lie."""
+    editor = Editor.from_image(Image.new("RGB", (400, 300), "white"))
+    text = Text("ll ll ll ll\nll", 40.0, "black", "", (100, 60), indent=30.0)
+    editor.add_text(text)
+    for align in ["left", "center", "right", "justify"]:
+        for wide in [0, 110]:
+            if wide == 0 and align == "justify":
+                continue
+            text.align, text.box = align.copy(), (wide, 0)
+            for indent in [30.0, -30.0]:
+                text.indent = indent
+                editor.change_text(text)
+                rows = [line[1] for line in starts_in(editor.layers[-1].image)]
+                print(align, wide, indent, rows, round(text.cursors()[0][0], 2))
+    text.align, text.box, text.indent = "left", (110, 0), 30.0
+    editor.change_text(text)
+    editor.resize((800, 600))
+    tell(editor)
+    print([line[1] for line in starts_in(editor.layers[-1].image)])
+    text = Text("ll", 40.0, "black", "", (100, 60), indent=30.0, matrix=(0.0, 1.0, -1.0, 0.0))
+    editor.change_text(text)
+    print("turned:", editor.layers[-1].image.getbbox())
+    text.matrix = (1.0, 0.0, 0.0, 1.0)
+    text.path = Path.polygon([(0.0, 100.0), (200.0, 100.0)], closed=False)
+    editor.change_text(text)
+    print("on a path:", starts_in(editor.layers[-1].image))
+    text.indent = 0.0 / 0.0
+    try:
+        editor.change_text(text)
+    except ValueError as error:
+        print(error)
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    editor = Editor.open("texts-indented.xcf")
+    print(editor.left_out)
+    tell(editor)
+    for k in range(len(editor.layers)):
+        editor.choose(k)
+        text = editor.text()
+        if text is None:
+            continue
+        before = starts_in(editor.layers[k].image)
+        text.font = ""  # letters that every computer has: those of Baryon's own font
+        editor.change_text(text)
+        print(editor.layers[k].name, farthest(before, starts_in(editor.layers[k].image)))
+        editor.undo()
+
+    words = "The first line of a paragraph begins farther in.\nSo does this one, which is new."
+    editor.add_text(Text(words, 24.0, "navy", "", (420, 430), box=(200, 260), indent=24.5))
+    editor.save("written-texts-indented.xcf")
+    again = Editor.open("written-texts-indented.xcf")
+    print(again.left_out)
+    tell(again)
+    same = again.picture().to_array(u8) == editor.picture().to_array(u8)
+    print("same picture:", bool(same.all()))
+    drawn()

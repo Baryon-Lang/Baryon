@@ -11,7 +11,7 @@ from images.paths import Path
 from images_texts_bars import bars_of, rows_above
 from images_texts_lines import TextLine as TextLine
 from images_texts_lines import (
-    broken, colored, lay, leans, places_in, signs_in, spaced, whole, words_in,
+    broken, colored, lay, leans, places_in, short_of, signs_in, spaced, whole, words_in,
 )
 from images_texts_parts import (
     Look, Looks, TextPart, copied_parts, is_accent, looks_of, numbered, parts_of, retyped,
@@ -55,6 +55,8 @@ class Text(Struct):
     # around `at`: `(a, b, c, d)` puts what lies `(x, y)` from there at
     # `(a * x + b * y, c * x + d * y)`
     stroke: TextStroke | None = None  # a line along the edges of the letters
+    indent: f64 = 0.0  # how many pixels farther in the first line of each paragraph begins, or below
+    # 0 the lines after it; from the right when `align` is that, and not at all when it is "center"
 
     def retype(self: InOut[Self], words: str) -> None:
         """Changes what the text says to `words`, and lets its `parts` follow: letters that stay
@@ -192,19 +194,24 @@ class Text(Struct):
                     raise ValueError("a text on a path has no box")
                 room, left = path.length(), self.path_start
                 row = -looks.reach(0, len(self.text.split("\n")[0]))[0]
+        inset = (max(self.indent, 0.0), max(-self.indent, 0.0))  # of a first line and of others
+        if self.align == "center":
+            inset = (0.0, 0.0)
         if self.as_gimp and self.box[0] == 0 and self.path is None:
             inked = _lean_of(self, looks)
-            left -= inked[0]
+            left -= min(inked[0] + (inset[0] if self.align == "left" else 0.0), 0.0)
             row -= inked[1]
         found: list[TextLine] = []
         widths: list[f64] = []
+        insets: list[f64] = []
         begin = 0
         for paragraph in self.text.split("\n"):
             letters = [letter.copy() for letter in paragraph]
             parts = [(0, len(letters))]
             if self.box[0] > 0:
                 parts = broken(
-                    places_in(looks, begin, letters), looks, begin, letters, room, self.as_gimp,
+                    places_in(looks, begin, letters), looks, begin, letters,
+                    (room - inset[0], room - inset[1]), self.as_gimp,
                 )
             for k, part in enumerate(parts):
                 line = letters[part[0]:part[1]]
@@ -212,9 +219,10 @@ class Text(Struct):
                 places = places_in(looks, first, line)
                 places = spaced(places, looks, first, line)
                 width = places[-1]
+                insets.append(inset[0] if k == 0 else inset[1])
                 gaps = line.count(" ")
                 if self.align == "justify" and k + 1 < len(parts) and gaps > 0:
-                    more = max(float(self.box[0]) - width, 0.0) / float(gaps)
+                    more = max(room - insets[-1] - width, 0.0) / float(gaps)
                     before = 0
                     for along in range(len(line)):
                         places[along] += more * float(before)
@@ -227,17 +235,23 @@ class Text(Struct):
                 row += float(ceil(above)) + _spacing_of(self, below)
             begin += len(letters) + 1
         if self.box[0] == 0 and self.path is None:
-            room = max(widths)
+            room = max(widths) + inset[0]
+            if self.as_gimp and self.align == "right" and inset[0] > 0.0:
+                room -= short_of(looks, found[widths.index(max(widths))], inset[0])
         share = {"center": 0.5, "right": 1.0}.get(self.align, 0.0)
+        for k in range(len(found)):
+            widths[k] += insets[k]
+            if self.align == "right":
+                insets[k] = 0.0  # which is at the other end
         if self.as_gimp and self.box[0] > 0:
             lean = 0.0  # how far a letter leans out of the box to the left
             for k in range(len(found)):
                 letters = [letter.copy() for letter in found[k].text]
                 reach = leans(looks, found[k].start, letters, found[k].places)[0]
-                lean = min(lean, float(floor(share * (room - widths[k]) + reach)))
+                lean = min(lean, float(floor(share * (room - widths[k]) + insets[k] + reach)))
             left -= lean
         for k in range(len(found)):
-            by = left + share * (room - widths[k])
+            by = left + share * (room - widths[k]) + insets[k]
             for along in range(len(found[k].places)):
                 found[k].places[along] += by
         return found
@@ -323,7 +337,7 @@ def copied_text(text: Text | None) -> Text | None:
                 given.text.copy(), given.size, given.color.copy(), given.font.copy(), given.at,
                 given.align.copy(), given.spacing, given.as_gimp, given.underline, given.strike,
                 given.box, given.letter_spacing, copied_parts(given.parts), None,
-                given.path_start, given.matrix, copied_stroke(given.stroke),
+                given.path_start, given.matrix, copied_stroke(given.stroke), given.indent,
             )
             match given.path:
                 case None:
@@ -364,12 +378,15 @@ def letters_of(text: Text, size: tuple[int, int]) -> Raises[Letters, OSError | V
         raise ValueError("the box of a text has a size of less than 0")
     if not isfinite(text.letter_spacing):
         raise ValueError("the space between letters is no number")
+    if not isfinite(text.indent):
+        raise ValueError("the indent of a text is no number")
     if text.box[0] == 0 and text.align == "justify":
         raise ValueError("only a text in a box can be justified")
     if text.path is not None or not is_level(text.matrix) or text.stroke is not None:
         return _letters_by_outline(text, size)
     is_lined = text.underline or text.strike
-    if text.box[0] > 0 or text.letter_spacing != 0.0 or len(text.parts) > 0 or is_lined:
+    is_moved = text.letter_spacing != 0.0 or text.indent != 0.0
+    if text.box[0] > 0 or is_moved or len(text.parts) > 0 or is_lined:
         return _letters_by_line(text, size)
     font = _font_of(text)
     spacing, column, row = _spacing_of(text, font.getmetrics()[1]), text.at[0], text.at[1]

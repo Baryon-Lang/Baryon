@@ -1,0 +1,61 @@
+[]
+Left: 'll ll\nl' 20.0 left (0, 0)
+Right: 'll ll\nl' 20.0 right (0, 0)
+Little: 'll ll\nl' 2.0 right (0, 0)
+Center: 'll ll\nl' 20.0 center (0, 0)
+Out: 'll ll\nl' -20.0 left (0, 0)
+Box: 'll ll ll ll\nll ll ll' 20.0 left (120, 270)
+Hanging: 'll ll ll ll\nll ll ll' -20.0 left (120, 270)
+Box right: 'll ll ll ll\nll ll ll' 20.0 right (120, 270)
+Box center: 'll ll ll ll\nll ll ll' 20.0 center (100, 270)
+Filled: 'll ll ll ll\nll ll ll' 20.0 justify (120, 270)
+Hanging filled: 'll ll ll ll\nll ll ll' -20.0 justify (120, 270)
+Breaks sooner: 'll ll ll' 20.0 left (100, 270)
+Left 1
+Right 2
+Little 1
+Center 1
+Out 1
+Box 1
+Hanging 1
+Box right 1
+Box center 1
+Filled 1
+Hanging filled 1
+Breaks sooner 1
+[]
+Left: 'll ll\nl' 20.0 left (0, 0)
+Right: 'll ll\nl' 20.0 right (0, 0)
+Little: 'll ll\nl' 2.0 right (0, 0)
+Center: 'll ll\nl' 20.0 center (0, 0)
+Out: 'll ll\nl' -20.0 left (0, 0)
+Box: 'll ll ll ll\nll ll ll' 20.0 left (120, 270)
+Hanging: 'll ll ll ll\nll ll ll' -20.0 left (120, 270)
+Box right: 'll ll ll ll\nll ll ll' 20.0 right (120, 270)
+Box center: 'll ll ll ll\nll ll ll' 20.0 center (100, 270)
+Filled: 'll ll ll ll\nll ll ll' 20.0 justify (120, 270)
+Hanging filled: 'll ll ll ll\nll ll ll' -20.0 justify (120, 270)
+Breaks sooner: 'll ll ll' 20.0 left (100, 270)
+The first line of a paragraph begins far: 'The first line of a paragraph begins farther in.\nSo does this one, which is new.' 24.5 left (200, 260)
+same picture: True
+left 0 30.0 [134, 134] 130.0
+left 0 -30.0 [104, 104] 100.0
+left 110 30.0 [134, 104, 134] 130.0
+left 110 -30.0 [104, 134, 104] 100.0
+center 0 30.0 [104, 156] 100.0
+center 0 -30.0 [104, 156] 100.0
+center 110 30.0 [113, 148, 148] 108.95
+center 110 -30.0 [113, 148, 148] 108.95
+right 0 30.0 [104, 209] 100.0
+right 0 -30.0 [104, 209] 100.0
+right 110 30.0 [127, 157, 162] 122.83
+right 110 -30.0 [122, 162, 192] 117.89
+justify 110 30.0 [134, 104, 134] 130.0
+justify 110 -30.0 [104, 134, 104] 100.0
+Picture is no text
+Paint 1 is no text
+ll ll ll ll: 'll ll ll ll\nll' 60.0 left (220, 0)
+[268, 208, 268]
+turned: (107, 11, 138, 27)
+on a path: [[130, 134, 145]]
+the indent of a text is no number

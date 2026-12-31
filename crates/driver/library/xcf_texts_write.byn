@@ -148,6 +148,8 @@ def _words_of(given: Text, density: f64) -> Raises[str, ValueError]:
     # Pillow has `spacing` below the baseline, and GIMP below what hangs under it.
     spacing = given.spacing if given.as_gimp else given.spacing - _LOW * given.size
     apart = "" if given.letter_spacing == 0.0 else f"(letter-spacing {given.letter_spacing:.6f})\n"
+    if given.indent != 0.0:
+        apart += f"(indent {given.indent:.6f})\n"
     align, box = given.align.copy(), "(box-mode dynamic)"
     if given.box[0] > 0:
         align = "fill" if align == "justify" else align

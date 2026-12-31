@@ -53,6 +53,7 @@ class Source(Struct):
             made.size *= scale
             made.spacing *= scale
             made.letter_spacing *= scale
+            made.indent *= scale
             made.stroke = copied_stroke(made.stroke, scale)
             for i in range(len(made.parts)):
                 own = made.parts[i].size

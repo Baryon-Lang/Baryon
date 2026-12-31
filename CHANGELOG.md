@@ -68,6 +68,10 @@ each may carry new features as well as fixes.
   the time, and are the same (roadmap 4.8.243).
 
 ### Added
+- **Indented texts**: `Text.indent` moves the first line of each paragraph in, or below 0 the lines
+  after it. Texts of GIMP with an indent stay texts where they were pixels, and are saved with it
+  ([reference](docs/reference/image-editing.md#a-text-whose-first-lines-are-indented), roadmap
+  4.8.273).
 - **Raised letters, and space between some letters**: `text.restyle(1, 2, size=24.0, rise=-8.0)`
   makes an index, and `letter_spacing=` moves only those letters apart. Texts of GIMP that have
   either stay texts where they were pixels, and are saved with it. In the example photo editor

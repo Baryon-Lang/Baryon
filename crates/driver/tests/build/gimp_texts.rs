@@ -110,6 +110,23 @@ fn letters_are_raised_and_apart_as_in_gimp() -> io::Result<()> {
     Ok(())
 }
 
+/// First lines that GIMP has farther in, or the lines after them, lie and break where it has them on
+/// either side and in a box, and GIMP finds the indent in the file that is saved.
+#[test]
+fn lines_are_indented_as_in_gimp() -> io::Result<()> {
+    let found = printed(
+        "gimp-texts-indented",
+        include_str!("../fixtures/gimp_xcf/texts_indented.byn"),
+        &["texts-indented.xcf"],
+        "written-texts-indented.xcf",
+    )?;
+    assert_eq!(
+        found,
+        include_str!("../fixtures/gimp_xcf/texts-indented-printed.txt")
+    );
+    Ok(())
+}
+
 /// Texts under filters of GIMP stay texts: their words change and the filters work on the new
 /// letters, back and forth through the steps, and in the file that is saved GIMP finds both.
 #[test]
