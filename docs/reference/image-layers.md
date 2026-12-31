@@ -75,7 +75,7 @@ Every argument of `Layer` is also a field that can be read and changed.
 | `image` | The picture. It may be smaller or larger than the whole, and of any mode |
 | `mode` | One of the 33 [blend modes](image-filters.md#laying-one-picture-on-another) |
 | `opacity` | From 0, not seen, to 1 |
-| `at` | The column and row of the whole where its left upper corner lies. They may be negative; what lies outside is cut off |
+| `at` | The column and row of the whole where its left upper corner lies. They may be negative; what lies outside does not show, and files keep it |
 | `mask` | A [`Selection`](image-selections.md) as large as the layer: the layer shows where it selects. `None` shows all |
 | `mask_is_off` | `True` to show all of the layer and keep the `mask` for later, as Disable Layer Mask does in GIMP. The files of GIMP and Photoshop keep that too |
 | `name` | For people. It changes nothing |

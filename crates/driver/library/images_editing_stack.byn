@@ -10,6 +10,7 @@ from images.paths import Path
 from images.profiles import Profile
 from images.selections import Selection
 from images_editing_area import Area
+from images_editing_beyond import drop_inside, reaches_out
 from images_editing_channels import copied_channels, exchanged
 from images_editing_colors import Colors
 from images_editing_depth import mode_of
@@ -18,7 +19,8 @@ from images_editing_paths import check_paths, copied_paths
 from images_editing_small import small_layer, small_mask, small_size
 from images_editing_starts import starts_of
 from images_editing_steps import (
-    Change, Look, Step, look_of, put_together, reach_in, show_as, swap_filtered,
+    Change, Look, Step, look_of, put_together, reach_in, show_as, swap_beyond,
+    swap_filtered,
     turn_back, widened,
 )
 from images_editing_tiles import finish, keep_changed, memory_of
@@ -373,6 +375,7 @@ class Stack(Struct):
         if change == Change.PAINT or change == Change.MASK:
             try:
                 finish(self._done[newest], self.layers[layer])
+                drop_inside(self.layers[layer])
             except ValueError:
                 pass  # only a part outside the layer raises, and a step has none
         self._forget()
@@ -447,10 +450,20 @@ class Stack(Struct):
         step = Step(Change.MASK, chosen, look_of(self.layers[chosen]))
         step.mask = copied_mask(self.layers[chosen])
         self._record(step, "Mask")
+        if reaches_out(self.layers[chosen]):
+            self._renew_outside()
         self.is_on_mask = mask is not None
         self.layers[chosen].mask = mask
         self.layers[chosen].mask_is_off = False
         self._refresh_all()
+
+    def _renew_outside(self: InOut[Self]) -> None:
+        """Lets the mask of the chosen layer, which the newest step changed all over, go on outside
+        of the picture as it is at the nearest edge now."""
+        whole = self.layers[self.chosen].beyond[0].copy()
+        whole.mask = Array.zeros((0, 0), f32)
+        swap_beyond(self.layers[self.chosen], self._done[-1])
+        self.layers[self.chosen].beyond.append(whole)
 
     def _fit(self: InOut[Self]) -> None:
         """Takes the size of the layers. Nothing is selected then, since what was selected had the
@@ -513,6 +526,7 @@ class Stack(Struct):
             self._fit()
         else:
             keep_changed(back, self.layers[self.chosen])
+            drop_inside(self.layers[self.chosen])
         return (back, box)
 
     def _refresh(

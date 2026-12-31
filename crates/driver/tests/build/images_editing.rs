@@ -77,7 +77,7 @@ cut: (0, 1, 4, 3) 255,0,0 255,0,0
 gone: (0, 1, 2, 3) 128,128,128
 back: (1, 1, 4, 3) 128,128,128
 three steps: 255,0,0 255,0,0 True
-cut for good: 128,128,128 255,0,0
+in later steps: 255,0,0 255,0,0
 a step of its own: 255,0,0 True
 the last try: 0,0,255
 one step: 128,128,128 False
@@ -364,7 +364,7 @@ fn the_page_on_editing_prints_what_it_says() -> io::Result<()> {
     page_holds(
         "image-editing",
         include_str!("../../../../docs/reference/image-editing.md"),
-        34,
+        35,
     )
 }
 

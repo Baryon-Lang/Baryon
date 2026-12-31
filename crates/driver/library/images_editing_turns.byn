@@ -7,6 +7,7 @@ from images import Image
 from images.layers import Adjustment, Layer, with_layer
 from images.selections import Selection
 from images.transforms import Transform, resample
+from images_editing_beyond import drop_inside, gather, leaves, mask_from, shift
 from images_editing_depth import applied, clear_image, cleaned
 from images_editing_masks import moved_mask
 from images_editing_starts import sent, shifted, start_at, starts_of, transformed_start
@@ -46,11 +47,24 @@ def moved_layer(layer: Layer, by: tuple[int, int]) -> Raises[Layer, ValueError]:
     """`layer` with all that is on it, and its mask, so far to the right and down. A layer
     without pixels has only a mask."""
     made = layer.copy()
+    is_out = layer.has_pixels() and leaves(layer, by)
+    if is_out:
+        gather(made)
+        shift(made, by)
     if layer.mask is not None:
-        made.mask = Selection.from_array(moved_mask(shares_of(layer), by[0], by[1]))
+        columns, rows = shares_of(layer).shape[1], shares_of(layer).shape[0]
+        if is_out:
+            shares = mask_from(made.beyond[0], (0, 0, columns, rows))
+        else:
+            shares = moved_mask(shares_of(layer), by[0], by[1])
+        made.mask = Selection.from_array(shares)
     if layer.has_pixels():
         made.image = clear_image(layer.image.size, layer.image.mode)
-        made.image.paste(layer.image, by)
+        if is_out:
+            made.image.paste(made.beyond[0].image, made.beyond[0].at)
+        else:
+            made.image.paste(layer.image, by)
+        drop_inside(made)
         made.text = moved_text(layer.text, by)
         shift_filtered(made, by)
     starts = sent(starts_of(layer.effects), lambda x, y: shifted((x, y), by))
@@ -71,6 +85,8 @@ def transformed_layer(
             made.image = image
             made.text = None
             made.filtered = []
+            if selected is None:
+                made.beyond = []
     if selected is None:
         starts = sent(
             starts_of(layer.effects), lambda x, y: transformed_start((x, y), transform)

@@ -162,6 +162,9 @@ class Whole(Struct):
             layers.append(with_image(layer, layer.image.convert(mode)))
             layers[-1].text = copied_text(layer.text)
             layers[-1].filtered = moved_filtered(layer.filtered, (0, 0))
+            layers[-1].beyond = layer.beyond.copy()
+            if len(layer.beyond) > 0:
+                layers[-1].beyond[0].image = layer.beyond[0].image.convert(mode)
         self._finish()
         step = Step(Change.DEPTH, self.chosen, self.look())
         exchange(self.layers, layers)
