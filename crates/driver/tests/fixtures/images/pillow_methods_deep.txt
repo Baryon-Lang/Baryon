@@ -12,7 +12,8 @@ reduce -> scale must be > 0
 factors -> scale must be > 0
 over mode -> image has wrong mode: RGB, not RGBA or LA
 over deep -> image has wrong mode: LA;16, not RGBA or LA
-over modes -> images do not match
+over sizes -> images do not match: (9, 7) and (6, 4)
+over modes -> images do not match: mode RGBA and mode LA
 sizes -> images do not match
 mask -> bad transparency mask
 colors -> image has wrong mode: convert the floats to 8 or 16 bits first

@@ -145,7 +145,7 @@ point 0.5
 gray -> image has wrong mode
 bands -> wrong number of bands
 band -> mode mismatch
-sizes -> images do not match
+sizes -> images do not match: (27, 19) and (3, 3)
 even -> bad filter size
 rank -> bad rank value
 radius -> radius must be >= 0

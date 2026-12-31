@@ -57,12 +57,18 @@ def palettes() -> Raises[None, ValueError]:
     print(flag.mode, flag.getpixel((2, 2)), flag.getpixel((2, 1)))
 
 
+def over_of_two_sizes() -> Raises[Image, ValueError]:
+    """A small picture over a large one, which is refused."""
+    return Image.alpha_composite(ramp("RGBA"), Image.new("RGBA", (6, 4)))
+
+
 def refused() -> None:
     """Every error, and a picture that stays as it was."""
     fails("reduce", lambda: print(ramp("L").reduce(0).size))
     fails("factors", lambda: print(ramp("L").reduce((1, -2)).size))
     fails("over mode", lambda: print(Image.alpha_composite(ramp("RGB"), ramp("RGB")).size))
     fails("over deep", lambda: print(Image.alpha_composite(ramp("LA;16"), ramp("LA;16")).size))
+    fails("over sizes", lambda: print(over_of_two_sizes().size))
     fails("over modes", lambda: print(Image.alpha_composite(ramp("RGBA"), ramp("LA")).size))
     fails("sizes", lambda: print(Image.composite(ramp("L"), ramp("L").reduce(2), ramp("L")).size))
     fails("mask", lambda: print(Image.composite(ramp("L"), ramp("L"), ramp("RGB")).size))
