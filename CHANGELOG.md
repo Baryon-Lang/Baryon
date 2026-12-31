@@ -515,8 +515,12 @@ each may carry new features as well as fixes.
   69%; counted as before, 78% are there. The names left out are mostly error classes, base classes
   and inner parts of AstroPy, and [the list](docs/reference/astropy-coverage.md) says for each what
   to use instead (roadmap 4.2.11.2).
+### Fixed
 
 ### Fixed
+- **`Selection.foreground` in small pictures with few marks** could give shares up to 0.31 off, as
+  in 1.0.0 ([#3728](https://github.com/Baryon-Lang/Baryon/issues/3728), roadmap 4.8.13.7). It
+  searches for longer now, and each step takes less time, so photographs take no longer.
 - `median_blur` of a picture with an alpha channel ended the program at a radius from 817 to 1000
   ([#3705](https://github.com/Baryon-Lang/Baryon/issues/3705), found by Claude).
 - `LinearLSQFitter(calc_uncertainties=True)` stopped the program for a model whose parameters are
@@ -1135,6 +1139,7 @@ each may carry new features as well as fixes.
   tolerance. The last digits of `svd`, `svdvals` and `eigh` of large matrices, and of `eigvalsh` past
   800 rows, differ from 1.0.0's, and a vector can come out with the other sign (roadmap 3.10.22).
 
+
 - `Editor.save` of `images.editing` gives a picture that is clear in part an alpha in PNG, TIFF,
   BMP, TGA, QOI, PAM, SGI, ICO and GIF files, where 1.0.0 laid it on black. Such a file reads back
   with four channels. `Image.fromarray(editor.flat).save(path)` writes the old one (roadmap 4.8.100).
@@ -1155,6 +1160,7 @@ each may carry new features as well as fixes.
   (roadmap 4.8.116).
 - `Image.open` turns a PNG file upright when a camera's note in it says how it lies, as it does a
   JPEG file. `upright=False` gives it as stored (roadmap 4.8.91).
+
 
 ## 1.0.0: programs that keep building
 
