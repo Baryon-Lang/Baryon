@@ -834,8 +834,9 @@ Vega
 | `size` | The height of the font's em in pixels, 48 if left out, as in [`images.fonts`](image-text.md) |
 | `color` | As `Image.new` takes it, white if left out. `"#ffd06080"` is half clear |
 | `font` | What [`Font.truetype`](image-text.md#which-font-file) reads: a file, or an installed font by name. Empty for [the built-in font](image-text.md#the-built-in-font) |
-| `at` | The column and row of the upper left corner of the first line |
+| `at` | The column and row of the upper left corner of the first line, on the layer |
 | `align`, `spacing` | How [several lines](image-text.md#several-lines) lie, `"left"`, `"center"` or `"right"`, and the pixels between them |
+| `as_gimp` | `False`: lines lie as in Pillow, `spacing` below the baseline. `True`: as in GIMP, each with room for what hangs below it, and no letter leans out to the left of `at` |
 
 A layer with the default name of its text changes that name along with the words. Calls of
 `change_text` that follow each other are one step, as while a person types, until `settle` or
@@ -845,7 +846,8 @@ takes about 0.06 seconds and each after it less than 0.01, on 4 cores.
 The layer stays a text through `move_layer`, `crop`, `copy_layer`, a mask, and changes of how it
 shows. Anything else that changes its pixels, such as a stroke, a filter, `transform_layer` or
 `resize`, makes it a layer like any other, for which `text()` is `None`; `undo` makes it a text
-again. A file does not keep the words yet: in one that is opened again, the letters are pixels.
+again. An [`.xcf` file](image-layers.md#the-letters-of-a-text) keeps the words, for GIMP too. In
+one of another format the letters are pixels.
 
 ## The whole picture
 
