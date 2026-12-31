@@ -56,6 +56,9 @@
 //! An array of 64 MiB or more that does not fit in memory lies in a file when the program or the
 //! person running it allows it (`large_blocks/disk.rs`, roadmap 4.8.105).
 //!
+//! A pass that reads one large array for the last time can give its memory back on the way
+//! (`large_blocks/let_go.rs`).
+//!
 //! macOS has pages of 16 KiB and offers no choice, so blocks there are the system allocator's own.
 
 #[cfg(target_os = "linux")]
@@ -64,6 +67,8 @@ mod disk;
 mod elsewhere;
 #[cfg(target_os = "linux")]
 mod kept;
+#[cfg(target_os = "linux")]
+mod let_go;
 #[cfg(target_os = "linux")]
 mod limits;
 #[cfg(target_os = "linux")]
@@ -75,11 +80,13 @@ pub(crate) use disk::{
 };
 #[cfg(not(target_os = "linux"))]
 pub(crate) use elsewhere::{
-    allocate, allow_disk, apart, deallocate, free_on_disk, freed, in_memory, on_disk, plain, raise,
-    release, start_disk, touch, whole,
+    allocate, allow_disk, apart, deallocate, free_on_disk, freed, in_memory, let_go, on_disk,
+    plain, raise, release, start_disk, touch, whole,
 };
 #[cfg(target_os = "linux")]
 pub(crate) use kept::release;
+#[cfg(target_os = "linux")]
+pub(crate) use let_go::let_go;
 #[cfg(target_os = "linux")]
 pub(crate) use limits::{apart, freed, raise};
 #[cfg(target_os = "linux")]

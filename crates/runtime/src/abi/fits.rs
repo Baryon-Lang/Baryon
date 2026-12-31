@@ -15,7 +15,7 @@
 
 use super::array_files::{runs, write_header};
 use super::files::{RaisedError, finish};
-use super::npy::bytes;
+use super::npy::bytes_given;
 use super::print_array::{
     ELEMENT_F32, ELEMENT_F64, ELEMENT_I8, ELEMENT_I16, ELEMENT_I32, ELEMENT_I64, ELEMENT_U8,
     ELEMENT_U16, ELEMENT_U32, ELEMENT_U64,
@@ -99,8 +99,8 @@ pub unsafe extern "C" fn baryon_rt_fits_cards(
 /// compressed image's size.
 ///
 /// Cost: the headers up to the HDU, one allocation, and one pass over the pixels, converted
-/// from big-endian as they are read, on every core from 1 MiB on; for a compressed image, a copy of
-/// `decoded` too.
+/// from big-endian as they are read, on every core from 1 MiB on. The memory of a large compressed
+/// image's `decoded` goes back to the system on the way, so the pixels are not in memory twice.
 ///
 /// # Panics
 ///
@@ -110,8 +110,8 @@ pub unsafe extern "C" fn baryon_rt_fits_cards(
 /// # Safety
 ///
 /// `path` points to `length` readable bytes of UTF-8, `decoded` to a readable rank-1 array
-/// header whose bytes are readable, `out` to `1 + 2 * rank` writable 64-bit words and `error`
-/// to a writable [`RaisedError`].
+/// header whose bytes may be written, and are not read after the call, `out` to `1 + 2 * rank`
+/// writable 64-bit words and `error` to a writable [`RaisedError`].
 ///
 /// # Example
 ///
@@ -131,21 +131,22 @@ pub unsafe extern "C" fn baryon_rt_fits_read(
     let pixel = pixel(element);
     // SAFETY: the caller guarantees `length` readable bytes of UTF-8 at `path`.
     let path = unsafe { text(path, length) };
-    // SAFETY: the caller guarantees a readable array of bytes at `decoded`, and waits.
-    let decoded = unsafe { bytes(decoded) };
+    let mut copy = Vec::new();
+    // SAFETY: the caller guarantees an array of bytes at `decoded` that it gives up, and waits.
+    let decoded = unsafe { bytes_given(decoded, &mut copy) };
     // The file is looked into only where the pixels given start as a FITS file does.
     let unzipped = decoded.starts_with(b"SIMPLE  =") && fits::gzipped(path);
     let result = if unzipped {
-        let source = fits::Source::unzipped(path, &decoded);
-        fits::read_hdu(source, -1).and_then(|hdu| read(source, ext, &hdu, pixel, rank, &[]))
+        let source = fits::Source::unzipped(path, decoded);
+        fits::read_hdu(source, -1).and_then(|hdu| read(source, ext, &hdu, pixel, rank, &mut []))
     } else if !path.is_empty() {
         let source = fits::Source::from(path);
-        fits::read_hdu(source, ext).and_then(|hdu| read(source, ext, &hdu, pixel, rank, &decoded))
+        fits::read_hdu(source, ext).and_then(|hdu| read(source, ext, &hdu, pixel, rank, decoded))
     } else if ext < 0 {
-        read_runs(&decoded, ext.unsigned_abs(), pixel, rank)
+        read_runs(decoded, ext.unsigned_abs(), pixel, rank)
     } else {
-        let source = fits::Source::memory(&decoded);
-        fits::read_hdu(source, ext).and_then(|hdu| read(source, ext, &hdu, pixel, rank, &decoded))
+        let source = fits::Source::memory(decoded);
+        fits::read_hdu(source, ext).and_then(|hdu| read(source, ext, &hdu, pixel, rank, &mut []))
     };
     // SAFETY: the caller guarantees `1 + 2 * rank` writable words at `out`, and `read` gives a
     // shape `rank` long.
@@ -177,7 +178,14 @@ fn read_runs(
         panic(Failure::Message("a FITS section without its place"), None);
     };
     hdu.offset = offset;
-    read(fits::Source::runs(path, runs), 0, &hdu, pixel, rank, &[])
+    read(
+        fits::Source::runs(path, runs),
+        0,
+        &hdu,
+        pixel,
+        rank,
+        &mut [],
+    )
 }
 
 /// Reads the image of `hdu`, HDU `ext` of the file `source`, into new memory as `pixel`s:
@@ -189,7 +197,7 @@ fn read(
     hdu: &fits::Hdu,
     pixel: Pixel,
     rank: usize,
-    decoded: &[u8],
+    decoded: &mut [u8],
 ) -> Result<(*mut u8, Vec<usize>), OsFailure> {
     let path = source.path();
     let invalid = |message: String| OsFailure::new(ErrorKind::InvalidData, message, path);

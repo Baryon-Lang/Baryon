@@ -7,6 +7,9 @@ each may carry new features as well as fixes.
 
 ## Unreleased
 ### Faster programs
+- **A tile-compressed FITS image read whole** gives the memory of its unpacked pixels back while they
+  go into the array, where both were in memory whole: 100 million `f32`s need 0.47 GB at the peak
+  where they needed 0.77, in the same time (roadmap 4.2.5.26).
 - **`fits.CompImageHDU`** keeps the image in its own type, where it kept 8 bytes for each pixel and
   made them twice, and writes the same file: 100 million `f32`s need 0.94 GB at the peak where they
   needed 1.9, and an image of 2000 × 2000 `i16`s is written in 18 ms where it took 36 (roadmap

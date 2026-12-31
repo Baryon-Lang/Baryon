@@ -56,6 +56,9 @@ reads HDU 1, as AstroPy does.
   past 25, read as AstroPy reads them.
 - **Cost.** The table and its heap are read in one piece, and each tile is decoded once, in
   Baryon code of the standard library, before the pixels are converted as a plain image's are.
+  On Linux the memory of the decoded pixels goes back to the system as they are converted, so a
+  large image is not in memory twice: one of 100 million `f32`s needs 0.47 GB at the peak, 400 MB
+  of it the array.
   Tiles are decoded on every core, and a gzipped tile is unpacked no further than 8 bytes for each
   of its pixels: one that holds more raises `OSError`. A 2048 by 2048 image of `f32`s, dithered and
   `RICE_1`-coded, reads in 0.06 s on four cores and 0.09 s on one, where AstroPy takes 0.07 s; a

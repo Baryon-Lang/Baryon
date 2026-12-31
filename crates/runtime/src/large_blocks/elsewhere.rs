@@ -57,6 +57,10 @@ pub(crate) fn apart(layout: Layout) -> Layout {
 /// Nothing, as for `raise`.
 pub(crate) fn freed(_: usize) {}
 
+/// Nothing: the memory goes back when its array is freed, and macOS compresses what it lacks room
+/// for.
+pub(crate) fn let_go(_: &mut [u8]) {}
+
 /// Never called, since `whole` gives no block.
 pub(crate) fn allocate(_: Layout, _: Layout, _: bool) -> *mut u8 {
     std::ptr::null_mut()

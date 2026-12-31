@@ -77,6 +77,35 @@ fn the_z_keywords_describe_the_image_and_a_negative_hdu_counts_from_the_end() {
     fs::remove_file(path).unwrap();
 }
 
+/// An image of more than a band reads as the same numbers, up to its last, and gives the memory of
+/// the decoded ones back: on Linux the whole pages in the middle are zeros afterwards.
+#[test]
+fn a_large_decoded_image_gives_its_memory_back_as_it_is_read() {
+    let path = compressed("bands");
+    let mut image = read_hdu(&path, 1).unwrap().tiled().unwrap().unwrap();
+    let count = BAND * BUFFER / 2 + 77;
+    image.axes = vec![count];
+    image.size = 2 * count as u64;
+    let number = |index: usize| u16::try_from(index % 65_521).unwrap();
+    let mut decoded: Vec<u8> = (0..count)
+        .flat_map(|index| (number(index) ^ 0x8000).to_ne_bytes())
+        .collect();
+    let mut elements = vec![0_u8; 2 * count];
+    read_decoded(&path, &image, Pixel::U16, &mut elements, &mut decoded).unwrap();
+    for (index, element) in elements.as_chunks::<2>().0.iter().enumerate() {
+        assert_eq!(u16::from_ne_bytes(*element), number(index), "{index}");
+    }
+    if cfg!(target_os = "linux") {
+        let middle = BAND * BUFFER / 4;
+        assert!(
+            decoded[middle..middle + BUFFER]
+                .iter()
+                .all(|&byte| byte == 0)
+        );
+    }
+    fs::remove_file(path).unwrap();
+}
+
 /// An image of several pieces, which every core converts, reads as the same numbers one at a time:
 /// scaled, and NaN where the number is the header's blank, wherever in a piece that is.
 #[test]
@@ -97,12 +126,12 @@ fn a_long_decoded_image_converts_in_pieces() {
             },
         )
         .collect();
-    let decoded: Vec<u8> = stored
+    let mut decoded: Vec<u8> = stored
         .iter()
         .flat_map(|value| value.to_ne_bytes())
         .collect();
     let mut doubles = vec![0_u8; 8 * stored.len()];
-    read_decoded(&path, &image, Pixel::F64, &mut doubles, &decoded).unwrap();
+    read_decoded(&path, &image, Pixel::F64, &mut doubles, &mut decoded).unwrap();
     for (index, (element, number)) in doubles.as_chunks::<8>().0.iter().zip(&stored).enumerate() {
         let value = f64::from_ne_bytes(*element);
         if blanks.contains(&index) {
@@ -120,27 +149,27 @@ fn decoded_pixels_convert_as_a_plain_image_s_do() {
     let path = compressed("decoded");
     let image = read_hdu(&path, 1).unwrap().tiled().unwrap().unwrap();
     let stored: [i16; 6] = [-32768, -1, 0, 1, 2, 32767];
-    let decoded: Vec<u8> = stored
+    let mut decoded: Vec<u8> = stored
         .iter()
         .flat_map(|value| value.to_ne_bytes())
         .collect();
     let mut unsigned = [0_u8; 12];
-    read_decoded(&path, &image, Pixel::U16, &mut unsigned, &decoded).unwrap();
+    read_decoded(&path, &image, Pixel::U16, &mut unsigned, &mut decoded).unwrap();
     let values: Vec<u16> = unsigned
         .chunks_exact(2)
         .map(|pair| u16::from_ne_bytes([pair[0], pair[1]]))
         .collect();
     assert_eq!(values, [0, 32767, 32768, 32769, 32770, 65535]);
     let mut floats = [0_u8; 24];
-    read_decoded(&path, &image, Pixel::F32, &mut floats, &decoded).unwrap();
+    read_decoded(&path, &image, Pixel::F32, &mut floats, &mut decoded).unwrap();
     let first = f32::from_ne_bytes([floats[0], floats[1], floats[2], floats[3]]);
     assert_eq!(first.to_bits(), 0.0_f32.to_bits());
-    let failure = read_decoded(&path, &image, Pixel::U16, &mut unsigned, &decoded[..10]);
+    let failure = read_decoded(&path, &image, Pixel::U16, &mut unsigned, &mut decoded[..10]);
     assert_eq!(
         failure.unwrap_err().strerror,
         "the tiles of the compressed FITS image decode to 10 bytes, not the 12 of the image"
     );
-    let refused = read_decoded(&path, &image, Pixel::I16, &mut unsigned, &decoded);
+    let refused = read_decoded(&path, &image, Pixel::I16, &mut unsigned, &mut decoded);
     assert!(
         refused
             .unwrap_err()
