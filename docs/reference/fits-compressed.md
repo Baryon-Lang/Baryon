@@ -148,8 +148,9 @@ keep 64-bit whole numbers in 32 bits, raising `ValueError` when one does not fit
 - **Not written yet:** `HCOMPRESS_1` that loses detail, images of more than three dimensions,
   HDU lists made in the program, headers of the image's own and heaps of more than 2 GiB, roadmap
   4.2.5's later work.
-- **Cost.** Each tile is cut from the image once and compressed once, and the file is built in
-  memory, then written in one call. Tiles are compressed on every core. On four cores a 2048 by
+- **Cost.** `CompImageHDU` keeps a copy of the image in its own type. Each tile is cut from it once
+  and compressed once, and the file is built in memory, then written in one call: an image of 100
+  million `f32`s, 400 MB, needs 0.94 GB at the peak, itself included. Tiles are compressed on every core. On four cores a 2048 by
   2048 image of `i16`s writes in 0.06 s coded `RICE_1`, AstroPy's 0.07 s, the same bytes; in
   0.17 s coded `GZIP_2`, AstroPy's 0.61 s; and in 0.09 s coded `GZIP_1`, AstroPy's 0.26 s. A
   4096 by 4096 one coded `HCOMPRESS_1` writes in 0.43 s, AstroPy's 0.90 s.

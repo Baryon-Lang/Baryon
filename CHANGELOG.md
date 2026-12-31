@@ -7,6 +7,10 @@ each may carry new features as well as fixes.
 
 ## Unreleased
 ### Faster programs
+- **`fits.CompImageHDU`** keeps the image in its own type, where it kept 8 bytes for each pixel and
+  made them twice, and writes the same file: 100 million `f32`s need 0.94 GB at the peak where they
+  needed 1.9, and an image of 2000 × 2000 `i16`s is written in 18 ms where it took 36 (roadmap
+  4.2.5.25).
 - **`DataFrame.read_csv` of a large file** reads it in pieces, where it held the whole file in
   memory: 10 million rows of five columns of numbers, 433 MB, take 0.6 s and 0.73 GB at the peak
   where they took 1.0 s and 2.1 GB, the same with a name in each row 1.2 GB where it took 2.6, and
