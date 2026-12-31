@@ -362,6 +362,11 @@ def _in_line(keys: Array[u64, 1]) -> bool:
     return True
 
 
+def _follow(keys: list[Array[u64, 1]]) -> bool:
+    """Whether no key of `keys`, sorted pieces of one key or more, is below one of a piece before."""
+    return all([keys[at - 1][-1] <= keys[at][0] for at in range(1, len(keys))])
+
+
 def _in_parts[T: Number](
     column: Array[T, 1],
     start: Array[i64, 1],
@@ -374,7 +379,8 @@ def _in_parts[T: Number](
 
     The keys are made in pieces of 65,536, and `_shared` deals each piece into the parts that
     `_parts_of` chose. Where that finds no even parts, or each piece is in order already or turned
-    round, the pieces are sorted, and `_cuts` divides them. Each part is then gathered from every
+    round, the pieces are sorted. If they then follow one another, as those of numbers in order do,
+    they are the parts, and if not `_cuts` divides them. Each part is then gathered from every
     piece, in the order of the pieces, and sorted."""
     moved = len(start) > 0
     count = len(start) if moved else len(column)
@@ -408,6 +414,8 @@ def _in_parts[T: Number](
     else:
         for piece in prange(pieces):
             _sorted(keys[piece], order[piece])
+        if _follow(keys):
+            return (keys, order)
         cuts = _cuts(keys)
     sorted_keys: list[Array[u64, 1]] = [Array.zeros(0, u64) for part in range(parts)]
     sorted_rows: list[Array[i64, 1]] = [Array.zeros(0, i64) for part in range(parts)]
