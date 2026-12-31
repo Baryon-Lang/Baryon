@@ -240,6 +240,15 @@ def profile_in_xcf(data: Array[u8, 1]) -> Raises[Array[u8, 1], OSError]:
     # Errors
 
     `OSError` when the start of the file is damaged."""
+    return attached_in(data, "icc-profile")
+
+
+def attached_in(data: Array[u8, 1], wanted: str) -> Raises[Array[u8, 1], OSError]:
+    """The data attached to the picture under the name `wanted` in the file `data`, in the same way.
+
+    # Errors
+
+    `OSError` when the start of the file is damaged."""
     version = _version(data)
     properties, _ = properties_at(data, 30 if version >= 4 else 26, version)
     for item in properties:
@@ -247,7 +256,7 @@ def profile_in_xcf(data: Array[u8, 1]) -> Raises[Array[u8, 1], OSError]:
         while item.kind == PARASITES and at < item.start + item.length:
             name, after = text(data, at)
             size = word(data, after + 4)
-            if name == "icc-profile":
+            if name == wanted:
                 if after + 8 + size > item.start + item.length:
                     raise _short()
                 return data[after + 8 : after + 8 + size].copy()
