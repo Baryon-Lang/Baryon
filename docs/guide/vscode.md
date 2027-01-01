@@ -182,7 +182,7 @@ The period, in seconds, of a pendulum `length` metres long released at `angle` r
 ...
 ```
 
-The editor answers six more questions about the code:
+The editor answers seven more questions about the code:
 
 - **What type is this?** Hover over `swing`: the box shows `swing: f64`, the type the compiler
   worked out, although the program never wrote one. The same type is shown, greyed, right after
@@ -199,9 +199,12 @@ The editor answers six more questions about the code:
 - **What does this function take?** Type `period.simulated(` on a new line inside the loop: the
   editor shows the signature with `length: f64` marked, and after each comma the next parameter.
   Delete the line again before going on.
-- **Can I rename this?** Put the cursor on a variable or a function and press `F2`: every place
-  the program names it changes, in every file, and nothing else does. A new name already in use
-  there is refused with a message.
+- **Where is this used?** Put the cursor on `small_angle` and press `Shift+F12`: the editor lists
+  every place the program names it, in every file. It works on a field, a method, a parameter and
+  `sqrt` too.
+- **Can I rename this?** Put the cursor on a variable, a function, a parameter, a field or a method
+  and press `F2`: every place the program names it changes, in every file, and nothing else does.
+  A new name already in use there is refused with a message.
 - **Can you correct this for me?** Put the cursor on an underlined mistake and press `Cmd+.`
   (`Ctrl+.` outside macOS): where the message says exactly what to write, the editor offers to write
   it. Try it with `print(sqrt(2.0))` on a new line of `main`: it offers

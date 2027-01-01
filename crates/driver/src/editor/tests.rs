@@ -5,6 +5,8 @@ use crate::{Completion, CompletionKind, Hover, Session};
 use database::File;
 use source::Sources;
 
+mod references;
+mod rename;
 mod signatures;
 
 /// A module of physical constants that other modules import.

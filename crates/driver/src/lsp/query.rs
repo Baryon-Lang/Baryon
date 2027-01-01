@@ -1,5 +1,5 @@
-//! The requests about a place in a document: hover, go to definition, signature help and
-//! completion, each a translation of a [`Session`](driver::Session) query into the protocol; and
+//! The requests about a place in a document: hover, go to definition, find references,
+//! signature help and completion, each a translation of a [`Session`](driver::Session) query into the protocol; and
 //! those about a document or a part of it: inlay hints, rename, fixes and tests.
 
 use super::{Server, convert};
@@ -14,8 +14,8 @@ const INVALID_PARAMS: i64 = -32602;
 const REQUEST_FAILED: i64 = -32803;
 
 impl Server {
-    /// Answers a question about a place in a document: hover, go to definition, signature help or
-    /// completion. A document the server does not know gets an empty answer, as one with
+    /// Answers a question about a place in a document: hover, go to definition, find
+    /// references, signature help or completion. A document the server does not know gets an empty answer, as one with
     /// nothing at the place would.
     pub(super) fn query(&self, method: &str, params: &Value) -> Result<Value, (i64, String)> {
         let malformed = || {
@@ -47,15 +47,19 @@ impl Server {
                         "range": convert::range(&self.session, hover.span),
                     })
                 }),
-            "textDocument/definition" => {
-                self.session
-                    .definition(file, offset)
-                    .map_or(Value::Null, |span| {
-                        json!({
-                            "uri": self.documents[span.file().index() as usize].uri,
-                            "range": convert::range(&self.session, span),
-                        })
-                    })
+            "textDocument/definition" => self
+                .session
+                .definition(file, offset)
+                .map_or(Value::Null, |span| self.location(span)),
+            "textDocument/references" => {
+                let places = self.session.references(file, offset);
+                let definition = self.session.definition(file, offset);
+                let wanted = params["context"]["includeDeclaration"] != false;
+                places
+                    .into_iter()
+                    .filter(|&span| wanted || Some(span) != definition)
+                    .map(|span| self.location(span))
+                    .collect()
             }
             "textDocument/signatureHelp" => {
                 convert::signature_help(&self.session.signatures(file, offset))
@@ -67,6 +71,14 @@ impl Server {
                     .map(convert::completion)
                     .collect(),
             ),
+        })
+    }
+
+    /// The protocol's location of `span`: its document and range.
+    fn location(&self, span: Span) -> Value {
+        json!({
+            "uri": self.documents[span.file().index() as usize].uri,
+            "range": convert::range(&self.session, span),
         })
     }
 

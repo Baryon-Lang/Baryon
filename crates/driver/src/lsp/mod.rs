@@ -29,6 +29,8 @@
 //!   of a module, an enum or a struct value ([`Session::complete`]). A dot asks for completion
 //!   without a keystroke.
 //!
+//! - **On `textDocument/references`**, it lists every place the package names what the cursor is
+//!   on ([`Session::references`]).
 //! - **On `textDocument/signatureHelp`**, it shows what the call being written takes, with the
 //!   parameter that comes next ([`Session::signatures`]). An opening parenthesis and a comma
 //!   ask for it without a keystroke.
@@ -201,6 +203,7 @@ impl Server {
                 Phase::Running,
                 "textDocument/hover"
                 | "textDocument/definition"
+                | "textDocument/references"
                 | "textDocument/completion"
                 | "textDocument/signatureHelp",
             ) => self.query(method, params),
@@ -269,6 +272,7 @@ impl Server {
                 "completionProvider": {"triggerCharacters": ["."]},
                 "signatureHelpProvider": {"triggerCharacters": ["(", ","]},
                 "inlayHintProvider": true,
+                "referencesProvider": true,
                 "renameProvider": true,
                 "codeActionProvider": {"codeActionKinds": ["quickfix"]},
                 "codeLensProvider": {},
