@@ -6,7 +6,7 @@ continues [Plotting](plotting.md), which covers the `byplot` module that draws t
 
 | Method | Does | matplotlib |
 | --- | --- | --- |
-| `ax.contour(x, y, Z, levels=Array.zeros(0), colors="", cmap="viridis", linewidths=1.5)` | Draws a line wherever `Z` crosses each level | `Axes.contour` |
+| `ax.contour(x, y, Z, levels=Array.zeros(0), colors="", cmap="viridis", linewidths=1.5, *, norm="linear", vmin=None, vmax=None, linestyles="", alpha=1.0)` | Draws a line wherever `Z` crosses each level, colored as `contourf` colors its bands or all in `colors` | `Axes.contour` |
 | `ax.clabel(CS, levels=Array.zeros(0), *, fontsize=10.0, inline=True, inline_spacing=5.0, colors="", fmt="")` | Writes the levels on the lines `CS`, what `contour` returned | `Axes.clabel` |
 | `ax.contourf(x, y, Z, levels=Array.zeros(0), cmap="viridis", alpha=1.0, *, extend="neither", norm="linear", vmin=None, vmax=None)` | Fills the bands between neighbouring levels, and with `extend` what lies past them, in [colors by logarithms](#logarithmic-colors) or [another scale](#other-scales-of-color) | `Axes.contourf` |
 | `ax.pcolormesh(X, Y, C, cmap="viridis", vmin=None, vmax=None, alpha=1.0)` | Draws a colored cell for each element of `C`; with `X` and `Y` of two dimensions the cells may be [slanted](#slanted-cells) | `Axes.pcolormesh` |
@@ -60,6 +60,10 @@ and so on when there are more than ten. Levels that are not evenly apart get ban
 A band has the color of the value in the middle between its levels, from the first level to the
 last, or from `vmin` to `vmax` where you give them, so that two plots with different levels can
 have the same colors.
+
+A line of `contour` has the color of its level on the same scale. With `colors="k"` all are of one
+color, and those at negative levels are dashed; `linestyles="solid"`, `"--"`, `":"` or `"-."` draws
+every line that way, whatever its level or color. `alpha` lets what is below show through.
 
 `extend` colors what lies past the levels too: `"min"` what is at or below the first in the
 colormap's first color, `"max"` what is above the last in its last, and `"both"` the two. The
@@ -274,8 +278,8 @@ def main() -> Raises[None, OSError | ValueError]:
 
 Counts in an image of the sky run from a few to many thousands, and evenly spread colors show only
 the brightest. `norm="log"` spreads the colors over the logarithms, as matplotlib's `LogNorm` does,
-in `imshow`, `pcolormesh`, `hist2d`, `hexbin`, `contourf` and `scatter` with `c`. The colorbar shows
-the values themselves, with a tick at each power of ten:
+in `imshow`, `pcolormesh`, `hist2d`, `hexbin`, `contour`, `contourf` and `scatter` with `c`. The
+colorbar shows the values themselves, with a tick at each power of ten:
 
 ```python
 import byplot as plt
@@ -294,8 +298,8 @@ def main() -> Raises[None, OSError | ValueError]:
 `vmin` and `vmax` are values, not logarithms, and default to the smallest and largest above 0. A
 value at or below 0 has no logarithm and is left clear.
 
-`contourf` has its levels at powers of ten, or where you put them, which must be above 0. Its
-colorbar goes by logarithms as well, with a tick at each level:
+`contour` and `contourf` have their levels at powers of ten, or where you put them, which must be
+above 0. The colorbar of `contourf` goes by logarithms as well, with a tick at each level:
 
 ```python
 import byplot as plt
@@ -350,10 +354,11 @@ def main() -> Raises[None, OSError | ValueError]:
     fig.savefig("scales.png")
 ```
 
-`imshow`, `pcolormesh`, `hist2d`, `hexbin`, `contourf` and `scatter` with `c` take them. The
-colorbar shows the values, with ticks at round ones, for `SymLogNorm` at 0 and at powers of ten, and for
-`BoundaryNorm` at the boundaries, with classes of one height. In `contourf` the scale colors the
-bands, its ends are those of the levels, and the colorbar has its ticks at the levels.
+`imshow`, `pcolormesh`, `hist2d`, `hexbin`, `contour`, `contourf` and `scatter` with `c` take them.
+The colorbar shows the values, with ticks at round ones, for `SymLogNorm` at 0 and at powers of ten,
+and for `BoundaryNorm` at the boundaries, with classes of one height. In `contour` and `contourf`
+the scale colors the lines and the bands and its ends are those of the levels, and the colorbar of
+`contourf` has its ticks at the levels.
 
 What a fit leaves over is as likely above 0 as below, and the quality of a measurement comes in
 classes:
@@ -394,8 +399,10 @@ def main() -> Raises[None, OSError | ValueError]:
   In `scatter` a scale of these goes with one size `s` and
   arrays of numbers, and not with edges of their own, and in `pcolormesh` not with dates;
   `quiver` and `streamplot` take none.
-- `contourf(..., norm="log")` is `contourf(..., norm=LogNorm())`, with levels at powers of ten;
-  matplotlib takes levels evenly apart where `norm` is the text `"log"`. `contour` takes no `norm`.
+- `contourf(..., norm="log")` is `contourf(..., norm=LogNorm())`, with levels at powers of ten, and
+  so is `contour`'s; matplotlib takes levels evenly apart where `norm` is the text `"log"`.
+- The labels of `clabel` stay opaque on lines with an `alpha`, where matplotlib fades them too, and
+  `contour` takes one color, width and style for all its lines.
 - `streamplot`'s lines are drawn below those of `plot`, whichever was drawn first. Its `norm`,
   `transform` and the two `integration_max_..._scale` are not built. The range shown
   holds the lines and not the heads of the arrows, which matters on a grid far narrower than 1, and

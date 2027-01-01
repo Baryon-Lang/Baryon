@@ -27,7 +27,7 @@ def choose_levels(
     `norm="log"` powers of ten, up to 9 of them unless `intervals` is another number than 7. Panics
     on levels at or below 0 there, and when no value is above 0."""
     if len(levels) > 0:
-        assert norm != "log" or levels[0] > 0.0, "contourf with norm='log' needs levels above 0"
+        assert norm != "log" or levels[0] > 0.0, "norm='log' needs levels above 0"
         return levels.copy()
     if norm != "log":
         return Array(contour_levels(z, intervals, extend))

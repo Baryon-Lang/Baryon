@@ -550,3 +550,32 @@ case(z, [0, 1, 10, 100, 1000], norm=colors.PowerNorm(0.5))
 case(w, [-10, -1, 0, 1, 10], norm=colors.SymLogNorm(1, vmin=-20, vmax=20))
 open("matplotlib_bands.txt", "w").write("\n".join(out) + "\n")
 ```
+
+`matplotlib_lines.txt` holds the color of each line of `contour` of the same two fields, and how many
+dashes and gaps its pattern has. `lines_follow_matplotlib` prints the same:
+
+```python
+out = []
+def case(values, *levels, **more):
+    fig, ax = plt.subplots()
+    lines = ax.contour(x, x, values, *levels, **more)
+    hues = [to_hex(c)[1:] for c in lines.get_edgecolor()]
+    dashed = [0 if dash is None else len(dash) for _, dash in lines.get_linestyle()]
+    out.append(" ".join(hues) + " " + str(dashed))
+    plt.close(fig)
+some = [-10, -5, 0, 2, 4, 16]
+case(z, norm=colors.LogNorm())
+case(z, 4, norm=colors.LogNorm(), linestyles="dashdot")
+case(z, [1, 10, 100], norm=colors.LogNorm(0.1, 1000), cmap="magma")
+case(z, [30], norm=colors.LogNorm())
+case(w, some, vmin=-5, vmax=10, linestyles=":")
+case(w, 12, cmap="RdBu_r", norm=colors.TwoSlopeNorm(0))
+case(w, cmap="RdBu_r", norm=colors.CenteredNorm())
+case(w, some, norm=colors.BoundaryNorm([-15, 0, 5, 20], 256))
+case(z, [1, 10, 100, 1000], norm=colors.PowerNorm(0.5))
+case(w, [-10, -1, 0, 1, 10], norm=colors.SymLogNorm(1, vmin=-20, vmax=20))
+case(w, some, colors="k")
+case(w, some, colors="k", linestyles="solid")
+case(w, [2])
+open("matplotlib_lines.txt", "w").write("\n".join(out) + "\n")
+```
