@@ -483,7 +483,7 @@ It prints, as AstroPy does:
 
 | Name | What it does |
 | --- | --- |
-| `block_reduce(data, block_size)`, `block_reduce(data, block_size, func)` | The sum of each block of an image or a line, or `func` of its pixels; rows and columns past the last whole block are left out. `block_size` is a side in pixels, or `(rows, columns)` |
+| `block_reduce(data, block_size)`, `block_reduce(data, block_size, func)` | The sum of each block of an image or a line, or `func` of its pixels, one array filled anew for each block; rows and columns past the last whole block are left out. `block_size` is a side in pixels, or `(rows, columns)` |
 | `block_replicate(data, block_size, conserve_sum=True)` | Each pixel repeated over a block, and divided by the block's number of pixels, so the total stays the same, unless `conserve_sum=False` |
 | `reshape_as_blocks(data, block_size)` | The image as a four-dimensional array: `[i, j, k, l]` is row `k`, column `l` of block `(i, j)`. The block must divide the image evenly |
 | `add_array(array_large, array_small, position)` | Adds the small image to the large one in place, centred at `position` as `(y, x)`; what falls outside is left out |
