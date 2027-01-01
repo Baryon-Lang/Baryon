@@ -240,3 +240,37 @@ def main() -> Raises[None, OSError | ValueError]:
     let line = "[True, True, False, True, False, False]\n";
     assert_eq!(String::from_utf8_lossy(&ran.stdout), line.repeat(2));
 }
+
+/// A `scatter` with a size for each of 200 points draws each as wide as asked, the last ones too,
+/// whose sizes are rounded to a part of a pixel: across its middle row a marker covers its size and
+/// the width of its edge, within a pixel and a half.
+#[test]
+fn points_of_many_sizes_are_as_wide_as_asked() {
+    let program = r#"
+import byplot as plt
+from images import Image
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    count = 200
+    sizes = Array([5.0 + 0.1 * f64(k) for k in range(count)])
+    for shown in [0, 31, 32, 100, 199]:
+        ax = plt.axes()
+        ax.set_xlim(0, 1)
+        ax.set_ylim(0, 1)
+        x = Array.fill(count, -1.0)
+        x[shown] = 0.5
+        ax.scatter(x, Array.fill(count, 0.5), s=sizes * sizes)
+        ax.savefig("plot.png")
+        picture = Image.open("plot.png").convert("L")
+        wide = 0
+        for column in range(100, 550):
+            if picture.getpixel((column, 243))[0] < 200:
+                wide += 1
+        if abs(f64(wide) - (sizes[shown] + 1.0) * 100.0 / 72.0) > 1.5:
+            print(shown, wide)
+"#;
+    let (ran, _directory) = run("plotting-many-sizes", program, &[]).unwrap();
+    assert_eq!(stderr(&ran), "");
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), "");
+}
