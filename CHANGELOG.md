@@ -49,6 +49,9 @@ each may carry new features as well as fixes.
 - **A wall photographed from below or from the side is straightened** in the example photo editor:
   in Scale and turn, a pull with Control takes one corner anywhere, and lines in the frame show what
   is upright ([the window](docs/reference/gui.md#the-example-photo-editor), roadmap 4.8.210).
+- **`Editor.crop(box, rim="white")`** gives the room it adds a colour, in a layer of its own below
+  the others, as one step: a frame around a photograph. Canvas size of the example photo editor
+  asks for it ([reference](docs/reference/image-editing.md#the-whole-picture), roadmap 4.8.214).
 - **What is typed takes the place of the old text** in the controls of
   [`gui`](docs/reference/gui.md#the-keyboard): Tab selects all of a text field or a spin box, and
   `gui.save_file` selects the name up to its ending (roadmap 4.8.211).

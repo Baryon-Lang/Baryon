@@ -172,6 +172,7 @@ def turn_back(
         return (back, (0, 0, columns, rows))
     elif change == Change.SIZE or change == Change.DEPTH:
         exchange(layers, step.held)
+        layer += len(step.held) - len(layers)  # a coloured rim is a layer below the chosen one
     elif change == Change.MERGE:
         count = len(step.held)
         taken: list[Layer] = []
