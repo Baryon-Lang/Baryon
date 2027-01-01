@@ -9,7 +9,7 @@ continues [Plotting](plotting.md), which covers the `byplot` module that draws t
 | `ax.contour(x, y, Z, levels=Array.zeros(0), colors="", cmap="viridis", linewidths=1.5)` | Draws a line wherever `Z` crosses each level | `Axes.contour` |
 | `ax.clabel(CS, levels=Array.zeros(0), *, fontsize=10.0, inline=True, inline_spacing=5.0, colors="", fmt="")` | Writes the levels on the lines `CS`, what `contour` returned | `Axes.clabel` |
 | `ax.contourf(x, y, Z, levels=Array.zeros(0), cmap="viridis", alpha=1.0, *, extend="neither")` | Fills the bands between neighbouring levels, and with `extend` what lies past them | `Axes.contourf` |
-| `ax.pcolormesh(X, Y, C, cmap="viridis", vmin=None, vmax=None, alpha=1.0)` | Draws a colored cell for each element of `C` | `Axes.pcolormesh` |
+| `ax.pcolormesh(X, Y, C, cmap="viridis", vmin=None, vmax=None, alpha=1.0)` | Draws a colored cell for each element of `C`; with `X` and `Y` of two dimensions the cells may be [slanted](#slanted-cells) | `Axes.pcolormesh` |
 | `ax.quiver(X, Y, U, V, C=None, *, angles="uv", scale=None, scale_units="width", width=None, pivot="tail", color="k", cmap="viridis", alpha=1.0)` | Draws an arrow at each point | `Axes.quiver` |
 | `ax.quiverkey(Q, X, Y, U, label, *, angle=0.0, coordinates="axes", color="", labelsep=0.1, labelpos="N", labelcolor="k")` | Draws an arrow that says how long `U` is on `Q`, what `quiver` returned | `Axes.quiverkey` |
 | `ax.streamplot(x, y, u, v, density=1.0, linewidth=1.5, color="", cmap="viridis", *, arrowsize=1.0, arrowstyle="-\|>", minlength=0.1, start_points=Array.zeros((0, 2)), maxlength=4.0, integration_direction="both", broken_streamlines=True, num_arrows=1)` | Draws the lines a flow follows | `Axes.streamplot` |
@@ -112,6 +112,30 @@ def main() -> Raises[None, OSError | ValueError]:
 The cells are drawn as an image with sharp edges, so a mesh takes little of a file. Cells that come
 out unequal on the page, because they are or because an axis is logarithmic, are laid out on 1,200
 places across or up, finer than the pixels of a default figure.
+
+### Slanted cells
+
+With `X` and `Y` of two dimensions, `(X[i, j], Y[i, j])` is a corner of a cell, one more each way
+than `C` has rows and columns, or the middle of cell `(i, j)`, as many. The cells may then have four
+sides of any slant. A disk around a star, known by radius and angle:
+
+```python
+import byplot as plt
+from math import cos, pi, sin
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    radius, angle = Array.meshgrid(Array.linspace(0.5, 3.0, 26), Array.linspace(0.0, 2.0 * pi, 121))
+    speed = -sin(angle) / radius ** 0.5  # towards us or away, for a disk seen from its side
+    ax = plt.axes()
+    ax.pcolormesh(radius * cos(angle), radius * sin(angle), speed, cmap="RdBu_r")
+    ax.colorbar(label="speed")
+    ax.set_aspect("equal")
+    ax.savefig("disk.png")
+```
+
+Where cells lie over each other, the later row shows. A cell with a corner that is NaN or infinite
+is left out.
 
 ## Arrows
 
@@ -269,7 +293,8 @@ with ticks at round ones, or for `SymLogNorm` at 0 and at powers of ten.
 - `clabel` places its labels when the figure is written, so limits and sizes set after it count too.
   Its `fmt` is not a dictionary, since a number with a fraction cannot be a key: give a function.
   Where several stretches of a line are equally straight, it can pick another than matplotlib.
-- `pcolormesh` draws straight rows and columns. A slanted or polar grid panics; `contourf` draws it.
+- `pcolormesh` has no `shading="gouraud"` and no `edgecolors`. Slanted cells are painted on 1,200 by
+  1,200 pixels in every format, where matplotlib writes a path a cell to SVG and PDF files.
 - `ax.colorbar()` shows what was drawn last when it is called, and goes on showing it.
 - `norm` is `"linear"`, `"log"` for `LogNorm`, `plt.PowerNorm`, `plt.SymLogNorm` or
   `plt.TwoSlopeNorm`, without their `clip`; `SymLogNorm` goes by powers of 10 alone. `BoundaryNorm`

@@ -1092,6 +1092,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "signal_waves",
     "signal_windows",
     "signal_zoom",
+    "slanted",
     "sort_keys",
     "spatial",
     "spatial.distance",

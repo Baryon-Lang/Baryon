@@ -28,6 +28,7 @@ from mesh import draw_mesh, draw_warped
 from points import Points, draw_points
 from quiver import Arrows, draw_arrows
 from quiver_key import QuiverKey, draw_key
+from slanted import Slanted, draw_slanted
 from steps import draw_steps
 from streamplot import Streams, draw_streams
 
@@ -77,6 +78,8 @@ def _extra_order(extra: Extra, artists: list[Artist]) -> f64:
             return 1.0
         case QuiverKey():
             return 1.0
+        case Slanted() as cells:
+            return cells.zorder if cells.zorder == cells.zorder else 0.0
         case Steps() as steps:
             kind = Kind.LEVEL_STEPS if steps.level else Kind.STEPS
             return order_of(artists[place_of(artists, kind, steps.which)])
@@ -96,7 +99,8 @@ def _draw_level[R: RendererBase](
     ax: Axes, level: f64, view: View, renderer: InOut[R]
 ) -> None:
     """Draws what lies under the grid of one place of the order, `level`: images, then bars,
-    markers, areas and the edges of patches, then arrows, outlines and markers of many sizes."""
+    markers, areas and the edges of patches, then slanted cells, arrows, outlines and markers of
+    many sizes."""
     for image in ax.images:
         if _image_order(image) != level:
             continue
@@ -148,6 +152,8 @@ def _draw_level[R: RendererBase](
                 field = field_of_arrows(ax._extras, key.which)
                 if field is not None:
                     draw_key(key, field, view, renderer)
+            case Slanted() as cells:
+                draw_slanted(cells, ax.images[cells.which], view, renderer)
             case Steps() as steps:
                 kind = Kind.LEVEL_STEPS if steps.level else Kind.STEPS
                 place = place_of(ax.artists, kind, steps.which)

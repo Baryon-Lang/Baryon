@@ -1,0 +1,181 @@
+"""The `slanted` library file: a plane of colored cells with four sides of any slant, as
+matplotlib's `QuadMesh` draws for `pcolormesh` over a grid that is turned, sheared or bent, such as
+one in polar coordinates (decision 0046).
+
+It is internal to the standard library: `byplot` and the files under it import it, and a program
+cannot, so a program's own `slanted.byn` is never hidden by it. The cells of straight rows and
+columns are `mesh`'s.
+
+The cells are painted on a fine even grid, which the renderer draws as one image: a path a cell, as
+matplotlib writes, would make the file as many times larger, and leave hairlines between the cells.
+"""
+
+from artist import Image, View
+from backend_bases import RendererBase
+from image import cell_color
+from math import ceil, inf, isfinite
+
+FINE: Final = 1200  # the pixels across, and down, that the cells are painted on
+
+
+class Slanted(Struct):
+    """The cells of one `pcolormesh` over a grid that is not straight."""
+
+    x: Array[f64, 2]  # the corners of the cells, one row and one column more than there are cells
+    y: Array[f64, 2]  # the same up the plot
+    which: int  # the place in the axes' images of the `Image` that colors them
+    zorder: f64  # their place in the order of drawing; NaN for that of an image
+
+
+def is_straight(x: Array[f64, 2], y: Array[f64, 2]) -> bool:
+    """Whether every row of `x` is the same and every column of `y` is, as `Array.meshgrid` makes
+    them."""
+    for i in range(x.shape[0]):
+        for j in range(x.shape[1]):
+            if x[i, j] != x[0, j] or y[i, j] != y[i, 0]:
+                return False
+    return True
+
+
+def corners_of(
+    x: Array[f64, 2], y: Array[f64, 2], rows: int, columns: int
+) -> tuple[Array[f64, 2], Array[f64, 2]]:
+    """The corners of `rows` by `columns` cells: `x` and `y` themselves when they have one row and
+    one column more, or, when they hold the cells' middles, the points halfway between those and one
+    as far beyond each side, as matplotlib's `_interp_grid` places them. Panics when they are
+    neither."""
+    middles = x.shape == (rows, columns)
+    assert x.shape == y.shape and (middles or x.shape == (rows + 1, columns + 1)), (
+        "pcolormesh needs an X and a Y for each cell of C, or for each corner: "
+        + f"C is {rows} by {columns}, X is {x.shape[0]} by {x.shape[1]} "
+        + f"and Y is {y.shape[0]} by {y.shape[1]}"
+    )
+    if not middles or rows == 0 or columns == 0:
+        return (x.copy(), y.copy())
+    return (_halfway(_halfway(x).T).T.copy(), _halfway(_halfway(y).T).T.copy())
+
+
+def _halfway(at: Array[f64, 2]) -> Array[f64, 2]:
+    """The points halfway between two neighbours of each row of `at`, and one before the first and
+    after the last, half as far from it as its neighbour is. A row of one point gives it twice, as
+    in matplotlib."""
+    rows, n = at.shape
+    out = Array.zeros((rows, n + 1))
+    for i in range(rows):
+        if n == 1:
+            out[i, 0] = at[i, 0]
+            out[i, 1] = at[i, 0]
+            continue
+        out[i, 0] = at[i, 0] - 0.5 * (at[i, 1] - at[i, 0])
+        for j in range(1, n):
+            out[i, j] = at[i, j - 1] + 0.5 * (at[i, j] - at[i, j - 1])
+        out[i, n] = at[i, n - 1] + 0.5 * (at[i, n - 1] - at[i, n - 2])
+    return out
+
+
+def box_of(x: Array[f64, 2], y: Array[f64, 2]) -> Array[f64, 1]:
+    """The least and the greatest finite `x`, then those of `y`: the range shown fits them
+    exactly."""
+    box = Array([inf, -inf, inf, -inf])
+    for i in range(x.shape[0]):
+        for j in range(x.shape[1]):
+            if isfinite(x[i, j]) and isfinite(y[i, j]):
+                box[0] = min(box[0], x[i, j])
+                box[1] = max(box[1], x[i, j])
+                box[2] = min(box[2], y[i, j])
+                box[3] = max(box[3], y[i, j])
+    return box
+
+
+def draw_slanted[R: RendererBase](
+    cells: Slanted, image: Image, view: View, renderer: InOut[R]
+) -> None:
+    """Draws `cells` in the colors of `image`, row by row, so that where two lie over each other the
+    later one shows. A cell with a corner that is not finite, or has no place on a logarithmic axis,
+    is left out. Costs a few operations a cell and a pixel."""
+    rows, columns = image.data.shape
+    across = cells.x.copy()
+    down = cells.y.copy()
+    left, right, top, bottom = (inf, -inf, inf, -inf)
+    for i in range(across.shape[0]):
+        places = view.to_x(cells.x[i, :])
+        heights = view.to_y(cells.y[i, :])
+        for j in range(across.shape[1]):
+            across[i, j] = places[j]
+            down[i, j] = heights[j]
+            if isfinite(places[j]) and isfinite(heights[j]):
+                left = min(left, places[j])
+                right = max(right, places[j])
+                top = min(top, heights[j])
+                bottom = max(bottom, heights[j])
+    left = max(left, view.left)
+    right = min(right, view.right)
+    top = max(top, view.top)
+    bottom = min(bottom, view.bottom)
+    if left >= right or top >= bottom:
+        return
+    # From points on the page to pixels.
+    across = (across - left) * (f64(FINE) / (right - left))
+    down = (down - top) * (f64(FINE) / (bottom - top))
+    pixels: Array[u8, 3] = Array.zeros((FINE, FINE, 4))
+    for i in range(rows):
+        for j in range(columns):
+            xs = (across[i, j], across[i, j + 1], across[i + 1, j + 1], across[i + 1, j])
+            ys = (down[i, j], down[i, j + 1], down[i + 1, j + 1], down[i + 1, j])
+            if not isfinite(xs[0] + xs[1] + xs[2] + xs[3] + ys[0] + ys[1] + ys[2] + ys[3]):
+                continue
+            color = cell_color(image, i, j)
+            if color[3] == u8(0):
+                continue
+            # Two triangles, cut where both lie inside a cell with a corner that points inwards.
+            first = (xs[1] - xs[0]) * (ys[2] - ys[0]) - (ys[1] - ys[0]) * (xs[2] - xs[0])
+            second = (xs[2] - xs[0]) * (ys[3] - ys[0]) - (ys[2] - ys[0]) * (xs[3] - xs[0])
+            if first * second >= 0.0:
+                _paint(pixels, (xs[0], xs[1], xs[2]), (ys[0], ys[1], ys[2]), color)
+                _paint(pixels, (xs[0], xs[2], xs[3]), (ys[0], ys[2], ys[3]), color)
+            else:
+                _paint(pixels, (xs[1], xs[2], xs[3]), (ys[1], ys[2], ys[3]), color)
+                _paint(pixels, (xs[1], xs[3], xs[0]), (ys[1], ys[3], ys[0]), color)
+    renderer.draw_image(left, top, right - left, bottom - top, pixels, False, True)
+
+
+def _paint(
+    pixels: InOut[Array[u8, 3]], x: tuple[f64, f64, f64], y: tuple[f64, f64, f64],
+    color: tuple[u8, u8, u8, u8],
+) -> None:
+    """Gives the pixels whose middles lie in the triangle of the corners `x` and `y`, in pixels, the
+    color `color`. A middle on a side that two triangles share belongs to one of them."""
+    # Held to just outside the grid first, for a corner may lie any distance off it.
+    edge = f64(FINE) + 1.0
+    start = int(ceil(min(max(min(y[0], y[1], y[2]), 0.0), edge) - 0.5))
+    end = int(ceil(max(min(max(y[0], y[1], y[2]), edge), 0.0) - 0.5))
+    for row in range(max(start, 0), min(end, FINE)):
+        level = f64(row) + 0.5
+        low = min(
+            _crossing(x[0], y[0], x[1], y[1], level, inf),
+            _crossing(x[1], y[1], x[2], y[2], level, inf),
+            _crossing(x[2], y[2], x[0], y[0], level, inf),
+        )
+        high = max(
+            _crossing(x[0], y[0], x[1], y[1], level, -inf),
+            _crossing(x[1], y[1], x[2], y[2], level, -inf),
+            _crossing(x[2], y[2], x[0], y[0], level, -inf),
+        )
+        first = int(ceil(min(max(low, 0.0), edge) - 0.5))
+        last = int(ceil(min(max(high, 0.0), edge) - 0.5))
+        for column in range(max(first, 0), min(last, FINE)):
+            pixels[row, column, 0] = color[0]
+            pixels[row, column, 1] = color[1]
+            pixels[row, column, 2] = color[2]
+            pixels[row, column, 3] = color[3]
+
+
+def _crossing(x0: f64, y0: f64, x1: f64, y1: f64, level: f64, without: f64) -> f64:
+    """How far across the side from `(x0, y0)` to `(x1, y1)` is at the height `level`, or `without`
+    where it does not reach it. The same to the last bit from either end, so that two cells side by
+    side leave no gap."""
+    if (y0 <= level) == (y1 <= level):
+        return without
+    if y0 <= y1:
+        return x0 + (level - y0) / (y1 - y0) * (x1 - x0)
+    return x1 + (level - y1) / (y0 - y1) * (x0 - x1)
