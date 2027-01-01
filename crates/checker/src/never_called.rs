@@ -18,7 +18,7 @@
 //! what to write instead.
 //!
 //! The rule is one for all of them: the class defines the method, Python would call it by itself,
-//! nothing here does, and no file of the package calls it by name. [`instead`] lists the methods.
+//! nothing here does, and no file of the program calls it by name. `instead` lists the methods.
 //! No method of an enum can be called, by name either, so each special method of an enum is
 //! reported.
 //!
@@ -27,7 +27,7 @@
 //! Python keeps building (decision 0105).
 
 use crate::outline::{Base, Entry, Kind, Outline, outline};
-use database::{Db, File, Package};
+use database::{Db, File, LIBRARY_ROOT, Package};
 use diagnostics::Diagnostic;
 use syntax::SyntaxKind;
 
@@ -35,7 +35,7 @@ use syntax::SyntaxKind;
 /// that nothing here calls, and that no file of the package names, in source order.
 ///
 /// Cost: a comparison per method of the file. A file that defines such a method also costs a
-/// search of the package's files for a call of it.
+/// search of the program's files for a call of it.
 pub(crate) fn check(db: &dyn Db, package: Package, file: File) -> Vec<Diagnostic> {
     let (tree, text) = (db.parse(file).tree(), file.source(db).text());
     let outline = outline(db, file);
@@ -77,10 +77,15 @@ fn class_of(outline: &Outline, entry: &Entry) -> Option<Base> {
     }
 }
 
-/// Whether a file of `package` reads the attribute `name` of a value, as the call
-/// `x.__post_init__()` does.
+/// Whether a file of the program in `package` reads the attribute `name` of a value, as the call
+/// `x.__post_init__()` does. The library's files are left out: they call none of these methods, and
+/// reading all of them would take a third of a second.
 fn is_named(db: &dyn Db, package: Package, name: &str) -> bool {
-    package.files(db).iter().any(|&file| {
+    let mut written = package
+        .files(db)
+        .iter()
+        .filter(|file| !file.source(db).name().starts_with(LIBRARY_ROOT));
+    written.any(|&file| {
         let text = file.source(db).text();
         db.parse(file).tree().nodes().iter().any(|node| {
             node.kind() == SyntaxKind::Attribute
