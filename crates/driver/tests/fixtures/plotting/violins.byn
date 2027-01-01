@@ -1,0 +1,32 @@
+"""Violins as matplotlib's `violinplot` draws them."""
+
+from math import inf, nan
+
+import byplot as plt
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    """Draws eight plots of violins: lines, sides, quantiles, widths and colors."""
+    k = Array.linspace(0.0, 1.0, 60)
+    bent = k * k * 4.0 + 1.0
+    flat = k * 3.0
+    peaks = Array([2.0 + 0.3 * i if i < 5 else 4.0 - 0.1 * i for i in range(12)])
+    gaps = Array([1.0, nan, 2.0, 2.5, inf, 4.0])
+    fig = plt.subplots(2, 4, figsize=(12.0, 6.0))
+    data = [bent.copy(), flat.copy(), peaks.copy()]
+    fig.axes[0].violinplot(data)
+    fig.axes[1].violinplot(data, [1.0, 2.0, 5.0], showmeans=True, showmedians=True, widths=1.5)
+    fig.axes[2].violinplot(data, orientation="horizontal", showextrema=False, side="high")
+    fig.axes[2].violinplot(data, orientation="horizontal", side="low")
+    fig.axes[3].violinplot(data, quantiles=[[0.25, 0.75], [0.5], []], points=20)
+    fig.axes[4].violinplot(bent, bw_method=0.1, quantiles=[0.1, 0.9])
+    fig.axes[5].violinplot(Array([bent, flat]).T, facecolor="orange", linecolor="k")
+    fig.axes[6].violinplot([gaps.copy(), Array([3.0]), Array([2.0, 2.0])], facecolor="tab:red")
+    fig.axes[7].violinplot(flat)
+    fig.axes[7].violinplot(bent, [2.0])
+    fig.axes[7].set_xticks([1, 2], ["flat", "bent"])
+    for ax in fig.axes:
+        x = ax.get_xlim()
+        y = ax.get_ylim()
+        print(f"{x[0]:.6g} {x[1]:.6g} {y[0]:.6g} {y[1]:.6g}")
+    fig.savefig("violins.svg")

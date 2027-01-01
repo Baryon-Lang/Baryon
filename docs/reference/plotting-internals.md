@@ -33,7 +33,9 @@ backends to come.
 | `ColorNorm`, `spread(norm, image)` | The trait of `PowerNorm`, `BoundaryNorm` and the other scales, which a new one implements; for those whose colors change little by little, turns the values of an `Image` into parts of such a scale, with the values its colorbar shows | `colors.Normalize` |
 | `SymLog(linthresh, linscale)`, `make_symlog(linthresh, linscale)`, `scaled(value, log, bent)`, `unscaled(place, log, bent)` | How an axis of `"symlog"` is laid out; one from a program's numbers; where a value falls along an axis of any scale, and the value at a place | `scale.SymmetricalLogTransform` |
 | `symlog_ticks(vmin, vmax, linthresh)`, `symlog_labels(ticks, vmin, vmax, linthresh)` | The ticks of an axis of `"symlog"` or a colorbar of `SymLogNorm`; their labels | `ticker.SymmetricalLogLocator`, `ticker.LogFormatterSciNotation` |
-| `axes_areas()`, `AxesAreas` | An empty `AxesAreas`, between `Axes` and `AxesBoxes`, with the methods that draw stacked areas, outlines of steps and lines without ends | `axes._axes.Axes` |
+| `axes_violins()`, `AxesViolins` | An empty `AxesViolins`, between `Axes` and `AxesPies`, with the method that draws violins | `axes._axes.Axes`, `cbook.violin_stats` |
+| `axes_pies()`, `AxesPies` | An empty `AxesPies`, between `AxesViolins` and `AxesAreas`, with the method that draws pies | `axes._axes.Axes` |
+| `axes_areas()`, `AxesAreas` | An empty `AxesAreas`, between `AxesPies` and `AxesBoxes`, with the methods that draw stacked areas, outlines of steps and lines without ends | `axes._axes.Axes` |
 | `axes_boxes()`, `AxesBoxes` | An empty `AxesBoxes`, between `AxesAreas` and `AxesPoints`, with the method that draws boxes and whiskers | `axes._axes.Axes` |
 | `axes_points()`, `AxesPoints` | An empty `AxesPoints`, between `AxesBoxes` and `AxesErrors`, with the methods that draw markers | `axes._axes.Axes` |
 | `make_spines()`, `draw_spines(spines, view, renderer)`, `Spine.at(view)` | Of `spines`: the four lines of the box of a new axes; draw them; where on the page one of them is | `spines.Spine` |

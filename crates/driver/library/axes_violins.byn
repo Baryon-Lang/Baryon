@@ -1,0 +1,198 @@
+"""The `axes_violins` library file: the `Axes` method that draws the spread of samples as curves, as
+matplotlib's `violinplot` does (decision 0046).
+
+It is internal to the standard library: `byplot` and the files under it import it, and a program
+cannot, so a program's own `axes_violins.byn` is never hidden by it.
+"""
+
+from artist import Artist, Kind, filled
+from axes_pies import AxesPies, axes_pies
+from math import exp, isfinite, nan
+from stats import median, percentile
+
+
+class _Violin(Struct):
+    """What one violin shows, as matplotlib's `violin_stats` finds it."""
+
+    places: Array[f64, 1]  # where its width is known, from the lowest element to the highest
+    half: Array[f64, 1]  # half its width at each, as a part of the widest
+    low: f64  # the lowest element; NaN for a sample without any, and so are the next three
+    high: f64  # the highest
+    mean: f64
+    median: f64
+    parts: Array[f64, 1]  # the quantiles asked for
+
+
+class AxesViolins(Struct):
+    """An `AxesPies` with violins. Make an empty one with `axes_violins()`."""
+
+    base: Embed[AxesPies]  # pies, areas, boxes, and all that `AxesPoints` holds
+
+    def violinplot(
+        self: InOut[Self], dataset: list[Array[f64, 1]], positions: list[f64] = [], *,
+        orientation: str = "vertical", widths: f64 = 0.5, showmeans: bool = False,
+        showextrema: bool = True, showmedians: bool = False, quantiles: list[list[f64]] = [],
+        points: int = 100, bw_method: f64 | None = None, side: str = "both", facecolor: str = "",
+        linecolor: str = "",
+    ) -> None:
+        """Draws a violin for each array of `dataset`, as matplotlib's `violinplot`: an area as wide
+        at each value as the sample is dense there, `widths` at the widest, from the lowest element
+        to the highest. It shows two peaks where a box of `boxplot` shows one.
+
+        The density is a sum of a Gaussian on each element, known at `points` places. Their width is
+        the sample's standard deviation times `bw_method`, or times the number of elements to the
+        power -1/5, Scott's rule, when it is left out: a smaller one shows more detail and more
+        noise.
+
+        The violins stand at 1, 2, 3 and so on, or at `positions`; `orientation="horizontal"` lays
+        them on their side, and `side="low"` or `"high"` draws one half. Lines mark the extremes,
+        unless `showextrema` is false, and with `showmeans`, `showmedians` and `quantiles` the mean,
+        the median and parts of each sample, as in `quantiles=[[0.25, 0.75]]` for one. The areas are
+        the cycle's next color at opacity 0.3, or `facecolor`, and the lines that color, or
+        `linecolor`.
+
+        NaN and infinite elements are left out, and an array without others has no violin. Costs
+        `points` steps for each element. Panics when there are not as many `positions` or
+        `quantiles` as arrays, or on another `orientation` or `side`, where matplotlib raises
+        `ValueError`."""
+        known = orientation == "vertical" or orientation == "horizontal"
+        assert known, f"{orientation!r} is not an orientation: use 'vertical' or 'horizontal'"
+        known = side == "both" or side == "low" or side == "high"
+        assert known, f"{side!r} is not a side: use 'both', 'low' or 'high'"
+        count = len(dataset)
+        assert len(positions) == 0 or len(positions) == count, _uneven("positions", count)
+        assert len(quantiles) == 0 or len(quantiles) == count, _uneven("quantiles", count)
+        assert points > 0, f"violinplot needs at least one point, not {points}"
+        next = "" if facecolor != "" and linecolor != "" else self._color("", True)
+        face = self._color(next if facecolor == "" else facecolor, True)
+        line = self._color(next if linecolor == "" else linecolor, True)
+        upright = orientation == "vertical"
+        below = 0.0 if side == "high" else 1.0
+        above = 0.0 if side == "low" else 1.0
+        places = Array([f64(k + 1) for k in range(count)])
+        if len(positions) > 0:
+            places = Array(positions)
+        violins: list[_Violin] = []
+        for k in range(count):
+            parts: list[f64] = []
+            if len(quantiles) > 0:
+                parts = quantiles[k].copy()
+            found = _violin(dataset[k], points, bw_method, Array(parts))
+            first = places[k] - 0.5 * widths * below * found.half
+            last = places[k] + 0.5 * widths * above * found.half
+            area = filled(found.places, first, last, face, 0.3 if facecolor == "" else 1.0)
+            if upright:
+                area = Artist(
+                    Kind.FILL, area.y.copy(), area.x.copy(), Array.zeros(0), face.copy(), 0.0, [],
+                    "", 0.0, "", area.alpha,
+                )
+            self.artists.append(area)
+            violins.append(found)
+        start = places - 0.25 * widths * below
+        end = places + 0.25 * widths * above
+        whole = side == "both"
+        if showmeans:
+            self._across(Array([one.mean for one in violins]), start, end, upright, line, whole)
+        if showextrema:
+            low = Array([one.low for one in violins])
+            high = Array([one.high for one in violins])
+            self._across(high, start, end, upright, line, whole)
+            self._across(low, start, end, upright, line, whole)
+            self._across(places, low, high, not upright, line, whole)
+        if showmedians:
+            self._across(Array([one.median for one in violins]), start, end, upright, line, whole)
+        for k in range(count):
+            marked = violins[k].parts.copy()
+            if len(marked) > 0:
+                self._across(
+                    marked, Array.fill(len(marked), start[k]), Array.fill(len(marked), end[k]),
+                    upright, line, whole,
+                )
+
+    def violinplot(
+        self: InOut[Self], dataset: Array[f64, 1], positions: list[f64] = [], *,
+        orientation: str = "vertical", widths: f64 = 0.5, showmeans: bool = False,
+        showextrema: bool = True, showmedians: bool = False, quantiles: list[f64] = [],
+        points: int = 100, bw_method: f64 | None = None, side: str = "both", facecolor: str = "",
+        linecolor: str = "",
+    ) -> None:
+        """`violinplot` of one array."""
+        parts: list[list[f64]] = [quantiles.copy()]
+        self.violinplot(
+            [dataset.copy()], positions, orientation=orientation, widths=widths,
+            showmeans=showmeans, showextrema=showextrema, showmedians=showmedians, quantiles=parts,
+            points=points, bw_method=bw_method, side=side, facecolor=facecolor, linecolor=linecolor,
+        )
+
+    def violinplot(
+        self: InOut[Self], dataset: Array[f64, 2], positions: list[f64] = [], *,
+        orientation: str = "vertical", widths: f64 = 0.5, showmeans: bool = False,
+        showextrema: bool = True, showmedians: bool = False, quantiles: list[list[f64]] = [],
+        points: int = 100, bw_method: f64 | None = None, side: str = "both", facecolor: str = "",
+        linecolor: str = "",
+    ) -> None:
+        """`violinplot` with a violin for each column of `dataset`."""
+        self.violinplot(
+            [dataset[:, j].copy() for j in range(dataset.shape[1])], positions,
+            orientation=orientation, widths=widths, showmeans=showmeans, showextrema=showextrema,
+            showmedians=showmedians, quantiles=quantiles, points=points, bw_method=bw_method,
+            side=side, facecolor=facecolor, linecolor=linecolor,
+        )
+
+    def _across(
+        self: InOut[Self], at: Array[f64, 1], start: Array[f64, 1], end: Array[f64, 1], level: bool,
+        color: str, whole: bool,
+    ) -> None:
+        """Draws the lines at the values `at` from `start` to `end`, `level` or upright. Those of
+        half violins reach past their ends, as matplotlib's do, so that the corners close."""
+        if level:
+            self.hlines(at, start, end, colors=color)
+        else:
+            self.vlines(at, start, end, colors=color)
+        if not whole:
+            self.artists[-1].kind = Kind.LINE
+
+
+def _violin(
+    sample: Array[f64, 1], points: int, bw_method: f64 | None, quantiles: Array[f64, 1]
+) -> _Violin:
+    """What the violin of `sample` shows, its density known at `points` places."""
+    x = Array([value for value in sample if isfinite(value)])
+    count = len(x)
+    if count == 0:
+        nothing = Array.zeros(0)
+        return _Violin(nothing.copy(), nothing.copy(), nan, nan, nan, nan, nothing)
+    low = x.min()
+    high = x.max()
+    places = Array.linspace(low, high, points)
+    half = Array.fill(points, 1.0)
+    if low < high:
+        factor = f64(count) ** -0.2 if bw_method is None else bw_method
+        mean = x.mean()
+        spread = 0.0
+        for value in x:
+            spread += (value - mean) * (value - mean)
+        scale = 0.5 * f64(count - 1) / (spread * factor * factor)
+        most = 0.0
+        for k in range(points):
+            dense = 0.0
+            for value in x:
+                away = value - places[k]
+                dense += exp(-away * away * scale)
+            half[k] = dense
+            most = max(most, dense)
+        half /= most
+    parts = Array.zeros(0)
+    if len(quantiles) > 0:
+        parts = percentile(x, 100.0 * quantiles)
+    return _Violin(places, half, low, high, x.mean(), median(x), parts)
+
+
+def _uneven(name: str, count: int) -> str:
+    """What a list of the wrong length is told."""
+    return f"violinplot needs as many {name} as samples: {count}"
+
+
+def axes_violins() -> AxesViolins:
+    """An axes with nothing drawn on it."""
+    return AxesViolins(axes_pies())

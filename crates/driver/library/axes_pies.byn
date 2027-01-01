@@ -1,0 +1,167 @@
+"""The `axes_pies` library file: the `Axes` method that draws a circle cut into shares, as
+matplotlib's `pie` does (decision 0046).
+
+It is internal to the standard library: `byplot` and the files under it import it, and a program
+cannot, so a program's own `axes_pies.byn` is never hidden by it.
+"""
+
+from arrays_formats import format_number
+from artist import Artist, Kind, drawn_size
+from axes_areas import AxesAreas, axes_areas
+from colors import to_hex
+from math import ceil, cos, inf, nan, pi, sin
+
+SIDES: Final = 180.0  # the straight sides of a whole circle
+
+
+class AxesPies(Struct):
+    """An `AxesAreas` with pies. Make an empty one with `axes_pies()`."""
+
+    base: Embed[AxesAreas]  # areas, boxes, and all that `AxesPoints` holds
+
+    def pie(
+        self: InOut[Self], x: Array[f64, 1], *, explode: list[f64] = [], labels: list[str] = [],
+        colors: list[str] = [], autopct: str = "", pctdistance: f64 = 0.6,
+        labeldistance: f64 | None = 1.1, startangle: f64 = 0.0, radius: f64 = 1.0,
+        counterclock: bool = True, width: f64 | None = None, edgecolor: str = "none",
+        linewidth: f64 = 1.0, alpha: f64 = 1.0, fontsize: f64 = 10.0,
+        center: tuple[f64, f64] = (0.0, 0.0), normalize: bool = True,
+    ) -> None:
+        """Draws a circle about `center` with a wedge for each number of `x`, as large a part of it
+        as the number is of their sum, as matplotlib's `pie`. Bars show small differences better,
+        as the eye compares lengths more exactly than angles.
+
+        The first wedge starts `startangle` degrees from the right, 90 for the top, and they go
+        around against the clock, or with it when `counterclock` is false. `explode` moves each
+        wedge out by a part of the radius. `colors` are taken in turn, and are those of the cycle
+        when left out. `autopct` writes each share inside its wedge, `pctdistance` of the radius
+        from the middle, as Python's `%` does: `"%.1f%%"`. `labels` are written outside,
+        `labeldistance` of the radius from the middle, and by a legend; with `labeldistance=None` by
+        a legend alone.
+
+        `width` leaves a ring that wide, and `edgecolor` and `linewidth` draw the edges of the
+        wedges, where matplotlib takes them in `wedgeprops=dict(...)`. `normalize=False` takes `x`
+        as the parts themselves, so that a sum below 1 leaves a gap.
+
+        The axes lose their box and ticks, show the same length the same size both ways, and reach
+        1.25 from `center`, which cuts off a larger pie. Panics on what matplotlib raises
+        `ValueError` for: a number that is negative or not finite, a sum of 0, one above 1 with
+        `normalize=False`, a `radius` not above 0, or not as many `labels` or `explode` as numbers.
+        """
+        total = 0.0
+        for size in x:
+            assert size >= 0.0, "Wedge sizes 'x' must be non negative values"
+            assert size < inf, "Wedge sizes must be finite numbers"
+            total += size
+        assert total > 0.0, "All wedge sizes are zero"
+        assert normalize or total <= 1.0, "Cannot plot an unnormalized pie with sum(x) > 1"
+        assert radius > 0.0, f"'radius' must be a positive number, not {radius}"
+        named = len(labels) > 0
+        assert not named or len(labels) == len(x), _uneven("labels", len(x), len(labels))
+        apart = len(explode) > 0
+        assert not apart or len(explode) == len(x), _uneven("explode", len(x), len(explode))
+        ring = radius if width is None else min(width, radius)
+        edge = "none" if edgecolor == "none" else to_hex(edgecolor)
+        start = startangle / 360.0
+        for k in range(len(x)):
+            part = x[k] / total if normalize else x[k]
+            end = start + part if counterclock else start - part
+            middle = pi * (start + end)
+            out = explode[k] if apart else 0.0
+            at = (center[0] + out * cos(middle), center[1] + out * sin(middle))
+            across, up = _wedge(at, radius, radius - ring, min(start, end), max(start, end))
+            color = self._color(colors[k % len(colors)] if len(colors) > 0 else "", False)
+            label = labels[k].copy() if named else ""
+            self.artists.append(
+                Artist(
+                    Kind.FILL, across.copy(), up.copy(), Array.zeros(0), color, 0.0, [], "", 0.0,
+                    label.copy(), alpha,
+                )
+            )
+            if edge != "none" and linewidth > 0.0:
+                self.artists.append(
+                    Artist(
+                        Kind.PATCH, across, up, Array.zeros(0), edge.copy(),
+                        drawn_size(linewidth), [], "", 0.0, "", alpha,
+                    )
+                )
+            if labeldistance is not None and label != "":
+                reach = labeldistance * radius
+                beside = at[0] + reach * cos(middle)
+                side = "left" if beside > 0.0 else "right"
+                self.text(beside, at[1] + reach * sin(middle), label, fontsize, side, "center")
+            if autopct != "":
+                try:
+                    share = format_number(autopct, 100.0 * part)
+                    reach = pctdistance * radius
+                    self.text(
+                        at[0] + reach * cos(middle), at[1] + reach * sin(middle), share, fontsize,
+                        "center", "center",
+                    )
+                except ValueError as error:
+                    assert False, f"pie's autopct: {error}"
+            start = end
+        self.set_aspect("equal")
+        for name in ["left", "right", "bottom", "top"]:
+            self.spines[name].set_visible(False)
+        nowhere: list[f64] = []
+        self.set_xticks(nowhere)
+        self.set_yticks(nowhere)
+        self._fix(center[0] - 1.25, center[0] + 1.25, True, (False, False))
+        self._fix(center[1] - 1.25, center[1] + 1.25, False, (False, False))
+
+    def pie(
+        self: InOut[Self], x: list[f64], *, explode: list[f64] = [], labels: list[str] = [],
+        colors: list[str] = [], autopct: str = "", pctdistance: f64 = 0.6,
+        labeldistance: f64 | None = 1.1, startangle: f64 = 0.0, radius: f64 = 1.0,
+        counterclock: bool = True, width: f64 | None = None, edgecolor: str = "none",
+        linewidth: f64 = 1.0, alpha: f64 = 1.0, fontsize: f64 = 10.0,
+        center: tuple[f64, f64] = (0.0, 0.0), normalize: bool = True,
+    ) -> None:
+        """`pie` of the numbers of a list."""
+        self.pie(
+            Array(x), explode=explode, labels=labels, colors=colors, autopct=autopct,
+            pctdistance=pctdistance, labeldistance=labeldistance, startangle=startangle,
+            radius=radius, counterclock=counterclock, width=width, edgecolor=edgecolor,
+            linewidth=linewidth, alpha=alpha, fontsize=fontsize, center=center, normalize=normalize,
+        )
+
+
+def _wedge(
+    at: tuple[f64, f64], radius: f64, inner: f64, start: f64, end: f64
+) -> tuple[Array[f64, 1], Array[f64, 1]]:
+    """The outline of a wedge about the point `at` from `inner` to `radius` and from `start` to
+    `end`, parts of a whole turn: closed, and in two loops for a whole ring."""
+    whole = end - start >= 1.0 - 1e-12
+    sides = max(int(ceil(SIDES * (end - start))), 1)
+    x: list[f64] = []
+    y: list[f64] = []
+    for k in range(sides + 1):
+        turn = 2.0 * pi * (start + (end - start) * f64(k) / f64(sides))
+        x.append(at[0] + radius * cos(turn))
+        y.append(at[1] + radius * sin(turn))
+    if whole and inner > 0.0:
+        x.append(nan)
+        y.append(nan)
+    if inner > 0.0:
+        for k in range(sides + 1):
+            turn = 2.0 * pi * (end - (end - start) * f64(k) / f64(sides))
+            x.append(at[0] + inner * cos(turn))
+            y.append(at[1] + inner * sin(turn))
+    elif not whole:
+        x.append(at[0])
+        y.append(at[1])
+    if not whole:
+        x.append(x[0])
+        y.append(y[0])
+    return (Array(x), Array(y))
+
+
+def _uneven(name: str, wanted: int, given: int) -> str:
+    """What a list of the wrong length is told."""
+    return f"{name!r} must be of length 'x', {wanted}, not {given}"
+
+
+def axes_pies() -> AxesPies:
+    """An axes with nothing drawn on it."""
+    return AxesPies(axes_areas())

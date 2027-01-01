@@ -1,0 +1,25 @@
+"""Pies as matplotlib's `pie` draws them."""
+
+import byplot as plt
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    """Draws eight pies: shares, labels, rings, edges, gaps and a whole circle."""
+    fig = plt.subplots(2, 4, figsize=(12.0, 6.0))
+    shares = Array([15.0, 30.0, 45.0, 10.0])
+    names = ["hydrogen", "helium", "dust", "other"]
+    fig.axes[0].pie(shares, labels=names, autopct="%1.1f%%")
+    fig.axes[1].pie([1, 2, 3], explode=[0.0, 0.1, 0.2], startangle=90, colors=["gold", "tab:red"])
+    fig.axes[2].pie(shares, labels=names, width=0.4, edgecolor="w", linewidth=3.0, radius=1.1)
+    fig.axes[3].pie(shares, labels=names, labeldistance=None, counterclock=False)
+    fig.axes[3].legend(loc="lower left")
+    fig.axes[4].pie([0.2, 0.5], normalize=False, autopct="%.0f%%", pctdistance=1.2)
+    fig.axes[5].pie([5.0], width=0.3, edgecolor="k")
+    fig.axes[6].pie([5.0], edgecolor="k", labels=["all"])
+    fig.axes[7].pie([1.0, 0.0, 2.0], labels=["a", "none", "b"], center=(1.0, 2.0), fontsize=14.0)
+    fig.axes[7].set_title("moved")
+    for ax in fig.axes:
+        x = ax.get_xlim()
+        y = ax.get_ylim()
+        print(f"{x[0]:.6g} {x[1]:.6g} {y[0]:.6g} {y[1]:.6g}")
+    fig.savefig("pies.svg")
