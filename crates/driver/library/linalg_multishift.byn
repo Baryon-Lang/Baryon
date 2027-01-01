@@ -1,0 +1,232 @@
+"""Internal file of `linalg` (decision 0040): the QR iteration of a large Hessenberg matrix with
+many shifts in each sweep, which `eig` and `eigvals` in `linalg_eig` build on. A program cannot
+import this file.
+
+Braman, Byers and Mathias, "The multishift QR algorithm. Part I: maintaining well-focused shifts and
+level 3 performance" (2002): a sweep takes a chain of small bulges, two shifts in each, down the
+diagonal. What a few dozen steps of the chain do is gathered in one orthogonal matrix, and the rest
+of the matrix is multiplied by that, which is much faster than a few rows at a time. Before each
+sweep the window in `linalg_deflation` looks for eigenvalues and gives the shifts.
+"""
+
+from math import copysign, fabs, sqrt
+from linalg_common import LinAlgError, epsilon
+from linalg_deflation import deflate, read_values, turn_rest, window_form
+from linalg_schur import is_negligible, least_size
+
+# The rows up to which a block that stands apart goes to the iteration with two shifts.
+_SMALL_BLOCK: Final = 75
+# The sweeps without an eigenvalue after which one takes other shifts, and the next one again.
+_PATIENCE: Final = 6
+
+
+def multishift[T: Float](
+    h: InOut[Array[T, 2]], v: InOut[Array[T, 2]], real: InOut[Array[T, 1]],
+    imaginary: InOut[Array[T, 1]],
+) -> Raises[T, LinAlgError]:
+    """Brings the Hessenberg matrix `h`, with zeros below it, to its real Schur form, and its
+    eigenvalues into `real` and `imaginary`: as `linalg_schur.schur` does, with the same meaning of
+    `v` and of the size it returns, in another order of steps, so the last digits differ.
+
+    Raises `LinAlgError` when 60 sweeps find no eigenvalue. Cost: about 10n³ multiply-adds, most of
+    them in products of matrices.
+    """
+    n = h.shape[0]
+    precision = epsilon(h[0, 0])
+    least = least_size(precision)
+    shifts = Array.zeros(n, T)
+    others = Array.zeros(n, T)
+    high = n - 1
+    waited = 0
+    while high >= 0:
+        low = high
+        while low > 0 and not is_negligible(h, low, precision, least):
+            low -= 1
+        if low > 0:
+            h[low, low - 1] = 0.0
+        rows = high - low + 1
+        if rows <= _SMALL_BLOCK:
+            if rows > 1:
+                form, turns = window_form(h, low, high, True)
+                h[low : high + 1, low : high + 1] = form
+                turn_rest(h, v, turns, low, high, low)
+            high = low - 1
+            waited = 0
+            continue
+        # Measured: fewer shifts leave the products too small, and more make the windows too dear.
+        most = 16 if rows < 800 else (32 if rows < 1200 else 64)
+        window = min(most + most // 4, rows)
+        found, kept = deflate(h, v, low, high, window, least, shifts, others)
+        high -= found
+        # A sweep costs more than another window, so one that found a seventh pays by itself.
+        if 7 * found > window or rows - found <= _SMALL_BLOCK:
+            waited = 0
+            continue
+        waited = 0 if found > 0 else waited + 1
+        if waited == 60:
+            raise LinAlgError("Eigenvalues did not converge")
+        if waited == 30:
+            # As in `schur`, where the products of tiny entries are 0.
+            least = sqrt(least)
+        count = _pair_up(shifts, others, kept, most)
+        if waited % _PATIENCE == _PATIENCE - 1:
+            count = _other_shifts(h, low, high, shifts, others, most)
+        _sweep(h, v, low, high, shifts, others, count)
+    read_values(h, v, real, imaginary, least)
+    return least
+
+
+def _pair_up[T: Float](
+    real: InOut[Array[T, 1]], imaginary: InOut[Array[T, 1]], count: int, most: int
+) -> int:
+    """Brings `count` eigenvalues into pairs for the bulges of a sweep, a complex one with its
+    conjugate and a real one with another, and returns how many to use, at most `most`. A real one
+    that is left alone is its own partner when there is no other pair."""
+    first = real.copy()
+    second = imaginary.copy()
+    used = 0
+    alone = -1
+    i = 0
+    while i < count and used + 2 <= most:
+        partner = alone
+        if second[i] != 0.0:
+            partner = i + 1
+        elif alone < 0:
+            alone = i
+            i += 1
+            continue
+        else:
+            alone = -1
+        real[used] = first[i]
+        imaginary[used] = second[i]
+        real[used + 1] = first[partner]
+        imaginary[used + 1] = second[partner]
+        used += 2
+        i = max(i, partner) + 1
+    if used == 0 and alone >= 0:
+        real[0] = first[alone]
+        real[1] = first[alone]
+        used = 2
+    return used
+
+
+def _other_shifts[T: Float](
+    h: Array[T, 2], low: int, high: int, real: InOut[Array[T, 1]], imaginary: InOut[Array[T, 1]],
+    most: int,
+) -> int:
+    """Shifts for a matrix that stays the same under a sweep with its own, such as one that moves
+    every entry of a vector on by one: pairs of the size of the entries below the diagonal,
+    EISPACK's of its tenth iteration, x² − 1.5 s x + s²."""
+    count = 0
+    at = high
+    while count + 2 <= most and at - 2 >= low:
+        size = fabs(h[at, at - 1]) + fabs(h[at - 1, at - 2])
+        # √(1 − 0.75²)
+        apart = size * T(0.6614378277661477)
+        for side in range(2):
+            real[count] = h[at, at] + 0.75 * size
+            imaginary[count] = apart if side == 0 else -apart
+            count += 1
+        at -= 2
+    return count
+
+
+def _sweep[T: Float](
+    h: InOut[Array[T, 2]], v: InOut[Array[T, 2]], low: int, high: int, real: Array[T, 1],
+    imaginary: Array[T, 1], count: int,
+):
+    """One sweep with `count` shifts over the block `low` to `high` of `h`. At step t the bulge j,
+    with the shifts 2j and 2j + 1, is a reflection of the three rows that end with low + t − 3j + 2,
+    so the bulges follow each other as closely as three rows let them."""
+    bulges = count // 2
+    steps = high - low + 3 * (bulges - 1)
+    stride = max(3 * bulges, 24)
+    for start in range(0, steps, stride):
+        stop = min(start + stride, steps)
+        # All that the bulges touch from step `start` to `stop`.
+        top = low + max(0, start - 3 * (bulges - 1))
+        bottom = min(high + 1, low + stop + 3)
+        turns = Array.zeros((bottom - top, bottom - top), T)
+        for i in range(bottom - top):
+            turns[i, i] = 1.0
+        for step in range(start, stop):
+            for bulge in range(min(bulges, step // 3 + 1)):
+                row = low + step - 3 * bulge
+                if row < high:
+                    _move(h, turns, low, high, row, top, bottom, real, imaginary, 2 * bulge)
+        turn_rest(h, v, turns, low, high, top)
+
+
+def _move[T: Float](
+    h: InOut[Array[T, 2]], turns: InOut[Array[T, 2]], low: int, high: int, row: int, top: int,
+    bottom: int, real: Array[T, 1], imaginary: Array[T, 1], shift: int,
+):
+    """Moves a bulge on by one row, to the rows `row` to `row + 2`, or makes it at row `low` from
+    the two shifts at `shift`: a reflection within the rows and columns `top` to `bottom` of `h` and
+    in the rows of `turns`. At the last row it is one of two rows, which takes the bulge out."""
+    rows = min(3, high - row + 1)
+    a: T = 0.0
+    b: T = 0.0
+    c: T = 0.0
+    if row > low:
+        a = h[row, row - 1]
+        b = h[row + 1, row - 1]
+        c = h[row + 2, row - 1] if rows == 3 else c
+    else:
+        # The first column of (H − s₁ I) (H − s₂ I), divided by a size that keeps the products of
+        # tiny entries in `T`'s range.
+        first = h[row, row] - real[shift]
+        second = h[row, row] - real[shift + 1]
+        scale = fabs(second) + fabs(imaginary[shift + 1]) + fabs(h[row + 1, row])
+        if scale == 0.0:
+            return
+        below = h[row + 1, row] / scale
+        a = first * (second / scale) - imaginary[shift] * (imaginary[shift + 1] / scale)
+        a += h[row, row + 1] * below
+        b = below * (first + h[row + 1, row + 1] - real[shift + 1])
+        c = below * h[row + 2, row + 1]
+    size = fabs(a) + fabs(b) + fabs(c)
+    if size == 0.0:
+        return
+    a /= size
+    b /= size
+    c /= size
+    length = copysign(sqrt(a * a + b * b + c * c), a)
+    if row > low:
+        h[row, row - 1] = -length * size
+        h[row + 1, row - 1] = 0.0
+        if rows == 3:
+            h[row + 2, row - 1] = 0.0
+    # The reflection is I − x (1, q, r)ᵀ (1, q, r).
+    x = (a + length) / length
+    q = b / (a + length)
+    r = c / (a + length)
+    _reflect(h, row, rows, x, q, r, row, bottom)
+    for i in range(top, min(row + 3, high) + 1):
+        total = h[i, row] + q * h[i, row + 1]
+        if rows == 3:
+            total += r * h[i, row + 2]
+            h[i, row + 2] -= x * total * r
+        h[i, row] -= x * total
+        h[i, row + 1] -= x * total * q
+    _reflect(turns, row - top, rows, x, q, r, 0, bottom - top)
+
+
+def _reflect[T: Float](
+    a: InOut[Array[T, 2]], row: int, rows: int, x: T, q: T, r: T, left: int, right: int
+):
+    """Applies I − x (1, q, r)ᵀ (1, q, r) to the `rows` rows of `a` from `row` on, two or three, in
+    the columns `left` to `right`."""
+    y = x * q
+    z = x * r
+    if rows == 2:
+        for j in range(left, right):
+            total = a[row, j] + q * a[row + 1, j]
+            a[row, j] -= total * x
+            a[row + 1, j] -= total * y
+        return
+    for j in range(left, right):
+        total = a[row, j] + q * a[row + 1, j] + r * a[row + 2, j]
+        a[row, j] -= total * x
+        a[row + 1, j] -= total * y
+        a[row + 2, j] -= total * z

@@ -1,0 +1,147 @@
+"""Internal file of `linalg` (decision 0040): two neighbouring blocks of a real Schur form change
+places, for the early deflation in `linalg_deflation`. A program cannot import this file.
+
+Bai and Demmel, "On swapping diagonal blocks in real Schur form" (1993): with A X − X B = C for the
+blocks A and B and the block C right of A, the columns of (−X, I) span the space that belongs to B.
+Reflections that bring them to the top bring B there.
+"""
+
+from math import copysign, fabs, sqrt
+
+
+def swap_blocks[T: Float](
+    t: InOut[Array[T, 2]], v: InOut[Array[T, 2]], at: int, first: int, second: int
+) -> bool:
+    """Exchanges the blocks of `first` and `second` rows, 1 or 2, of the Schur form `t` that begin
+    at row `at`, and turns the rows of `v` with them. Returns False, with both as they were, for
+    blocks with an eigenvalue in common, whose order does not matter."""
+    if first == 1 and second == 1:
+        _swap_numbers(t, v, at)
+        return True
+    rows = first + second
+    span = Array.zeros((rows, second), T)
+    if not _spanning(t, at, first, second, span):
+        return False
+    for k in range(second):
+        reflector = Array.zeros(rows, T)
+        size: T = 0.0
+        for i in range(k, rows):
+            reflector[i] = span[i, k]
+            size += reflector[i] * reflector[i]
+        reflector[k] += copysign(sqrt(size), reflector[k])
+        size = 0.0
+        for i in range(k, rows):
+            size += reflector[i] * reflector[i]
+        if size == 0.0:
+            continue
+        for i in range(rows):
+            reflector[i] /= sqrt(size / 2.0)
+        _reflect_rows(span, reflector, 0, k)
+        _reflect_rows(t, reflector, at, at)
+        _reflect_rows(v, reflector, at, 0)
+        for i in range(at + rows):
+            total: T = 0.0
+            for j in range(k, rows):
+                total += reflector[j] * t[i, at + j]
+            for j in range(k, rows):
+                t[i, at + j] -= total * reflector[j]
+    for i in range(second, rows):
+        for j in range(second):
+            t[at + i, at + j] = 0.0
+    return True
+
+
+def _swap_numbers[T: Float](t: InOut[Array[T, 2]], v: InOut[Array[T, 2]], at: int):
+    """`swap_blocks` for two real eigenvalues, by one turn of the two rows and columns."""
+    top = t[at, at]
+    bottom = t[at + 1, at + 1]
+    x = t[at, at + 1]
+    y = bottom - top
+    scale = max(fabs(x), fabs(y))
+    if scale == 0.0:
+        return
+    x /= scale
+    y /= scale
+    length = sqrt(x * x + y * y)
+    x /= length
+    y /= length
+    for j in range(at, t.shape[1]):
+        a = t[at, j]
+        b = t[at + 1, j]
+        t[at, j] = x * a + y * b
+        t[at + 1, j] = x * b - y * a
+    for i in range(at + 2):
+        a = t[i, at]
+        b = t[i, at + 1]
+        t[i, at] = x * a + y * b
+        t[i, at + 1] = x * b - y * a
+    for j in range(v.shape[1]):
+        a = v[at, j]
+        b = v[at + 1, j]
+        v[at, j] = x * a + y * b
+        v[at + 1, j] = x * b - y * a
+    t[at, at] = bottom
+    t[at + 1, at + 1] = top
+    t[at + 1, at] = 0.0
+
+
+def _reflect_rows[T: Float](
+    a: InOut[Array[T, 2]], reflector: Array[T, 1], at: int, left: int
+):
+    """Applies I − w wᵀ, with the `reflector` w, to the rows of `a` from `at` on, in the columns
+    from `left` on."""
+    for j in range(left, a.shape[1]):
+        total: T = 0.0
+        for i in range(len(reflector)):
+            total += reflector[i] * a[at + i, j]
+        for i in range(len(reflector)):
+            a[at + i, j] -= total * reflector[i]
+
+
+def _spanning[T: Float](
+    t: Array[T, 2], at: int, first: int, second: int, span: InOut[Array[T, 2]]
+) -> bool:
+    """Writes a multiple of (−X, I) into `span`, which holds zeros, where A X − X B = C: two or four
+    linear equations, by elimination with full pivoting. Returns False where they have no single
+    answer."""
+    count = first * second
+    rows = Array.zeros((count, count + 1), T)
+    for i in range(first):
+        for j in range(second):
+            own = i * second + j
+            for k in range(first):
+                rows[own, k * second + j] += t[at + i, at + k]
+            for k in range(second):
+                rows[own, i * second + k] -= t[at + first + k, at + first + j]
+            rows[own, count] = t[at + i, at + first + j]
+    order = Array.arange(count)
+    for k in range(count):
+        row = k
+        column = k
+        for i in range(k, count):
+            for j in range(k, count):
+                if fabs(rows[i, j]) > fabs(rows[row, column]):
+                    row = i
+                    column = j
+        if rows[row, column] == 0.0:
+            return False
+        for j in range(count + 1):
+            rows[k, j], rows[row, j] = rows[row, j], rows[k, j]
+        for i in range(count):
+            rows[i, k], rows[i, column] = rows[i, column], rows[i, k]
+        order[k], order[column] = order[column], order[k]
+        for i in range(count):
+            if i != k:
+                multiple = rows[i, k] / rows[k, k]
+                for j in range(k, count + 1):
+                    rows[i, j] -= multiple * rows[k, j]
+    largest: T = 1.0
+    for k in range(count):
+        rows[k, count] /= rows[k, k]
+        largest = max(largest, fabs(rows[k, count]))
+    # Nearly equal eigenvalues make X so large that its squares could leave `T`'s range.
+    for k in range(count):
+        span[order[k] // second, order[k] % second] = -rows[k, count] / largest
+    for j in range(second):
+        span[first + j, j] = T(1.0) / largest
+    return True

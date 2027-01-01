@@ -1,7 +1,7 @@
 """Internal file of `linalg` (decision 0040): the shifted double QR iteration of a Hessenberg
-matrix with back-substitution for its eigenvectors (EISPACK's `hqr2`), which `eig` and `eigvals`
-in `linalg_eig` build on. It is its own file so that neither stays past 500 lines. A program
-cannot import this file.
+matrix (the first half of EISPACK's `hqr2`), which `eig` and `eigvals` in `linalg_eig` build on,
+and with which `linalg_multishift` solves the small matrices that a large one comes apart into. A
+program cannot import this file.
 """
 
 from math import copysign, fabs, sqrt
@@ -14,45 +14,39 @@ def schur[T: Float](
     v: InOut[Array[T, 2]],
     real: InOut[Array[T, 1]],
     imaginary: InOut[Array[T, 1]],
-) -> Raises[None, LinAlgError]:
-    """Finds the eigenvalues of the Hessenberg matrix `h` by the shifted double QR iteration,
-    into `real` and `imaginary`, then the eigenvectors by back-substitution, into `v`: EISPACK's
-    `hqr2` as JAMA writes it, with the single-letter names of the original. A complex pair's
-    eigenvector is two columns of `v`, its real and imaginary parts. A `v` without entries asks for
-    the eigenvalues alone: the same numbers, without the work on the columns right of those still
-    sought, which no later step reads.
+) -> Raises[T, LinAlgError]:
+    """Brings the Hessenberg matrix `h` to its real Schur form by the shifted double QR iteration,
+    EISPACK's `hqr2` as JAMA writes it, with the single-letter names of the original, and its
+    eigenvalues into `real` and `imaginary`. What is left below the blocks of the form has no
+    meaning. The rows of `v`, the columns of the orthogonal matrix that led to `h`, are turned with
+    it. A `v` without entries asks for the eigenvalues alone: the same numbers, without the work on
+    the columns right of those still sought, which no later step reads.
 
-    Reducing a matrix of low rank can leave a block whose entries fall to 1e-200, where the products
-    in the shift are 0 and the iteration stands still (roadmap 1.9.2282). So when an eigenvalue is
-    not found in 100 iterations, an entry whose square leaves `T`'s range counts as 0 from there on,
-    far below the rounding of a matrix that `eig` has scaled. Raises `LinAlgError` when 100 more are
-    not enough, or 100 for a later one.
+    Returns the size below which an entry counts as 0. Reducing a matrix of low rank can leave a
+    block whose entries fall to 1e-200, where the products in the shift are 0 and the iteration
+    stands still (roadmap 1.9.2282). So when an eigenvalue is not found in 100 iterations, that size
+    grows to where squares leave `T`'s range, far below the rounding of a matrix that `eig` has
+    scaled. Raises `LinAlgError` when 100 more are not enough, or 100 for a later one.
     """
     size = h.shape[0]
     vectors = v.shape[0] > 0
-    # The columns of `v` become its rows until the end, since each step changes two or three.
-    _turn(v)
     n = size - 1
     small = size <= SMALL
     steps = Array.zeros((size, 6), T)
     machine_epsilon = epsilon(h[0, 0])
-    least = _least(machine_epsilon)
+    least = least_size(machine_epsilon)
     shift: T = 0.0
     p: T = 0.0
     q: T = 0.0
     r: T = 0.0
     s: T = 0.0
     z: T = 0.0
-    norm: T = 0.0
-    for i in range(size):
-        for j in range(max(i - 1, 0), size):
-            norm += fabs(h[i, j])
     iterations = 0
     stalled = False
     while n >= 0:
         l = n
         while l > 0:
-            if _is_negligible(h, l, machine_epsilon, least):
+            if is_negligible(h, l, machine_epsilon, least):
                 break
             l -= 1
         if l == n:
@@ -62,54 +56,13 @@ def schur[T: Float](
             n -= 1
             iterations = 0
         elif l == n - 1:
-            w = h[n, n - 1] * h[n - 1, n]
-            p = (h[n - 1, n - 1] - h[n, n]) / 2.0
-            q = p * p + w
-            z = sqrt(fabs(q))
-            tiny = p * p + fabs(w) < least
-            if tiny:
-                q, z = _tiny_gap(p, h[n, n - 1], h[n - 1, n])
-            h[n, n] += shift
-            h[n - 1, n - 1] += shift
-            x = h[n, n]
-            if q >= 0.0:
-                z = p + copysign(z, p)
-                real[n - 1] = x + z
-                real[n] = real[n - 1]
-                if z != 0.0:
-                    real[n] = x - (_tiny_product(h[n, n - 1], h[n - 1, n], z) if tiny else w / z)
-                imaginary[n - 1] = 0.0
-                imaginary[n] = 0.0
-                x = h[n, n - 1]
-                s = fabs(x) + fabs(z)
-                p = x / s
-                q = z / s
-                r = sqrt(p * p + q * q)
-                p /= r
-                q /= r
-                for j in range(n - 1, size if vectors else n + 1):
-                    z = h[n - 1, j]
-                    h[n - 1, j] = q * z + p * h[n, j]
-                    h[n, j] = q * h[n, j] - p * z
-                for i in range(n + 1):
-                    z = h[i, n - 1]
-                    h[i, n - 1] = q * z + p * h[i, n]
-                    h[i, n] = q * h[i, n] - p * z
-                for i in range(v.shape[1]):
-                    z = v[n - 1, i]
-                    v[n - 1, i] = q * z + p * v[n, i]
-                    v[n, i] = q * v[n, i] - p * z
-            else:
-                real[n - 1] = x + p
-                real[n] = x + p
-                imaginary[n - 1] = z
-                imaginary[n] = -z
+            split_pair(h, v, real, imaginary, n, shift, least, size if vectors else n + 1)
             n -= 2
             iterations = 0
         else:
             x = h[n, n]
             y: T = 0.0
-            w = 0.0
+            w: T = 0.0
             if l < n:
                 y = h[n - 1, n - 1]
                 w = h[n, n - 1] * h[n - 1, n]
@@ -211,36 +164,68 @@ def schur[T: Float](
                 reflect(steps, h, v, k, first, edge, min(n, k + 3) + 1)
             if not small:
                 sweep_rest(steps, h, v, first, n, n)
-    if norm == 0.0 or not vectors:
-        return
-    for n in range(size - 1, -1, -1):
-        if imaginary[n] == 0.0:
-            _real_vector(h, real, imaginary, n, norm, least)
-        elif imaginary[n] < 0.0:
-            _complex_vector(h, real, imaginary, n, norm, least)
-    if size <= SMALL:
-        for j in range(size - 1, -1, -1):
-            for i in range(size):
-                total: T = 0.0
-                for k in range(j + 1):
-                    total += v[k, i] * h[j, k]
-                v[j, i] = total
-        _turn(v)
-        return
-    for i in range(size):
-        for j in range(i + 1, size):
-            h[i, j] = 0.0
-    v[:, :] = v.T @ h.T
+    return least
 
 
-def _turn[T: Float](v: InOut[Array[T, 2]]):
+def turn[T: Float](v: InOut[Array[T, 2]]):
     """Turns the square `v` into its transpose."""
     for i in range(v.shape[0]):
         for j in range(i):
             v[i, j], v[j, i] = v[j, i], v[i, j]
 
 
-def _least[T: Float](precision: T) -> T:
+def split_pair[T: Float](
+    h: InOut[Array[T, 2]], v: InOut[Array[T, 2]], real: InOut[Array[T, 1]],
+    imaginary: InOut[Array[T, 1]], n: int, shift: T, least: T, right: int,
+):
+    """Writes the eigenvalues of the block of rows `n - 1` and `n` of `h`, which stands apart, with
+    `shift` added back. When they are real a turn of both rows, up to the column `right`, of both
+    columns and of the rows of `v` makes the block triangular."""
+    w = h[n, n - 1] * h[n - 1, n]
+    p = (h[n - 1, n - 1] - h[n, n]) / 2.0
+    q = p * p + w
+    z = sqrt(fabs(q))
+    tiny = p * p + fabs(w) < least
+    if tiny:
+        q, z = _tiny_gap(p, h[n, n - 1], h[n - 1, n])
+    h[n, n] += shift
+    h[n - 1, n - 1] += shift
+    x = h[n, n]
+    if q >= 0.0:
+        z = p + copysign(z, p)
+        real[n - 1] = x + z
+        real[n] = real[n - 1]
+        if z != 0.0:
+            real[n] = x - (_tiny_product(h[n, n - 1], h[n - 1, n], z) if tiny else w / z)
+        imaginary[n - 1] = 0.0
+        imaginary[n] = 0.0
+        x = h[n, n - 1]
+        s = fabs(x) + fabs(z)
+        p = x / s
+        q = z / s
+        r = sqrt(p * p + q * q)
+        p /= r
+        q /= r
+        for j in range(n - 1, right):
+            z = h[n - 1, j]
+            h[n - 1, j] = q * z + p * h[n, j]
+            h[n, j] = q * h[n, j] - p * z
+        for i in range(n + 1):
+            z = h[i, n - 1]
+            h[i, n - 1] = q * z + p * h[i, n]
+            h[i, n] = q * h[i, n] - p * z
+        for i in range(v.shape[1]):
+            z = v[n - 1, i]
+            v[n - 1, i] = q * z + p * v[n, i]
+            v[n, i] = q * v[n, i] - p * z
+    else:
+        real[n - 1] = x + p
+        real[n] = x + p
+        imaginary[n - 1] = z
+        imaginary[n] = -z
+
+
+def least_size[T: Float](precision: T) -> T:
     """A size below which an entry has no digits to lose, for a matrix that `eig` has scaled to
     the middle of `T`'s range: the smallest normal number over the machine epsilon `precision`,
     about. The squares of smaller entries leave `T`'s range."""
@@ -249,7 +234,7 @@ def _least[T: Float](precision: T) -> T:
     return 1.0e-292
 
 
-def _is_negligible[T: Float](h: Array[T, 2], l: int, precision: T, least: T) -> bool:
+def is_negligible[T: Float](h: Array[T, 2], l: int, precision: T, least: T) -> bool:
     """Whether the entry of the Hessenberg matrix `h` left of its diagonal in row `l` can be taken
     as 0, which splits the matrix there: the test of Ahues and Tisseur, as in LAPACK's `lahqr`.
 
@@ -302,175 +287,3 @@ def _tiny_product[T: Float](b: T, c: T, z: T) -> T:
     return c / z * b
 
 
-def _real_vector[T: Float](
-    h: InOut[Array[T, 2]], real: Array[T, 1], imaginary: Array[T, 1], n: int, norm: T, least: T
-):
-    """Writes the eigenvector of the quasi-triangular Schur form `h` for its real eigenvalue `n`
-    into row `n` of `h`, up to the diagonal, by back-substitution: the second half of EISPACK's
-    `hqr2`. No eigenvector of a smaller `n` reads that row. `norm` is the sum of the magnitudes of
-    the Hessenberg matrix's entries, which stands in for a zero divisor, and a difference of
-    two eigenvalues below `least` has no digits to divide by.
-    """
-    machine_epsilon = epsilon(h[0, 0])
-    z: T = 0.0
-    s: T = 0.0
-    p = real[n]
-    l = n
-    h[n, n] = 1.0
-    for i in range(n - 1, -1, -1):
-        w = h[i, i] - p
-        r: T = 0.0
-        for j in range(l, n + 1):
-            r += h[i, j] * h[n, j]
-        if imaginary[i] < 0.0:
-            z = w
-            s = r
-            continue
-        l = i
-        if imaginary[i] == 0.0:
-            divisor = _divisor(w, p, machine_epsilon, least)
-            if fabs(r) > 1.0 and fabs(divisor) < least * fabs(r):
-                # The quotient would pass the largest number, so the vector shrinks first.
-                t = fabs(r)
-                for j in range(l + 1, n + 1):
-                    h[n, j] /= t
-                r /= t
-            h[n, i] = -r / divisor
-        else:
-            right = h[i, i + 1]
-            left = h[i + 1, i]
-            q = (real[i] - p) * (real[i] - p) + imaginary[i] * imaginary[i]
-            t = (right * s - z * r) / q
-            h[n, i] = t
-            if q == 0.0:
-                h[n, i], h[n, i + 1] = _solve_tiny(w, right, left, z, r, s, machine_epsilon * norm)
-            elif fabs(right) > fabs(z):
-                h[n, i + 1] = (-r - w * t) / right
-            else:
-                h[n, i + 1] = (-s - left * t) / z
-        t = fabs(h[n, i])
-        if (machine_epsilon * t) * t > 1.0:
-            for j in range(i, n + 1):
-                h[n, j] /= t
-
-
-def _complex_vector[T: Float](
-    h: InOut[Array[T, 2]], real: Array[T, 1], imaginary: Array[T, 1], n: int, norm: T, least: T
-):
-    """`_real_vector` for the pair of complex eigenvalues `n - 1` and `n`: their two rows become
-    the real and the imaginary part of the first one's eigenvector.
-    """
-    machine_epsilon = epsilon(h[0, 0])
-    r: T = 0.0
-    s: T = 0.0
-    z: T = 0.0
-    p = real[n]
-    q = imaginary[n]
-    l = n - 1
-    if fabs(h[n, n - 1]) > fabs(h[n - 1, n]):
-        h[n - 1, n - 1] = q / h[n, n - 1]
-        h[n, n - 1] = -(h[n, n] - p) / h[n, n - 1]
-    else:
-        zero: T = 0.0
-        h[n - 1, n - 1], h[n, n - 1] = _divide(zero, -h[n - 1, n], h[n - 1, n - 1] - p, q)
-    h[n - 1, n] = 0.0
-    h[n, n] = 1.0
-    for i in range(n - 2, -1, -1):
-        ra: T = 0.0
-        sa: T = 0.0
-        for j in range(l, n + 1):
-            ra += h[i, j] * h[n - 1, j]
-            sa += h[i, j] * h[n, j]
-        w = h[i, i] - p
-        if imaginary[i] < 0.0:
-            z = w
-            r = ra
-            s = sa
-            continue
-        l = i
-        if imaginary[i] == 0.0:
-            h[n - 1, i], h[n, i] = _divide(-ra, -sa, w, q)
-        else:
-            x = h[i, i + 1]
-            y = h[i + 1, i]
-            vr = (real[i] - p) * (real[i] - p) + imaginary[i] * imaginary[i] - q * q
-            vi = (real[i] - p) * 2.0 * q
-            if vr == 0.0 and vi == 0.0:
-                sizes = fabs(w) + fabs(q) + fabs(x) + fabs(y) + fabs(z)
-                vr = machine_epsilon * norm * sizes
-            top_real = x * r - z * ra + q * sa
-            top_imaginary = x * s - z * sa - q * ra
-            first, second = _divide(top_real, top_imaginary, vr, vi)
-            h[n - 1, i] = first
-            h[n, i] = second
-            if fabs(x) > fabs(z) + fabs(q):
-                h[n - 1, i + 1] = (-ra - w * first + q * second) / x
-                h[n, i + 1] = (-sa - w * second - q * first) / x
-            else:
-                top_real = -r - y * first
-                top_imaginary = -s - y * second
-                h[n - 1, i + 1], h[n, i + 1] = _divide(top_real, top_imaginary, z, q)
-        t = max(fabs(h[n - 1, i]), fabs(h[n, i]))
-        if (machine_epsilon * t) * t > 1.0:
-            for j in range(i, n + 1):
-                h[n - 1, j] /= t
-                h[n, j] /= t
-
-
-def _divisor[T: Float](w: T, eigenvalue: T, precision: T, least: T) -> T:
-    """The difference `w` of two eigenvalues, or the rounding of the `eigenvalue` where `w` is
-    smaller than that, so that two equal ones do not divide by 0. The rounding of the whole matrix
-    in its place spoiled the vectors of tiny eigenvalues beside ordinary ones (roadmap 1.9.1427).
-    """
-    smallest = max(precision * fabs(eigenvalue), least)
-    if fabs(w) < smallest:
-        return smallest
-    return w
-
-
-def _solve_tiny[T: Float](w: T, x: T, y: T, z: T, r: T, s: T, least: T) -> tuple[T, T]:
-    """The t and u with w t + x u = −r and y t + z u = −s, for a 2 × 2 block of complex
-    eigenvalues so near the eigenvalue of the vector that its determinant is below every `T`, so
-    that x or y is its largest entry. By elimination from that entry, where a pivot below `least`,
-    the rounding of the whole matrix, counts as `least`, as in LAPACK's `dlaln2`: the vector then
-    belongs to a matrix that differs by no more than that (roadmap 1.9.2116).
-    """
-    if max(fabs(x), fabs(y)) < least:
-        return -r / least, -s / least
-    if fabs(x) >= fabs(y):
-        pivot = y - z * (w / x)
-        if fabs(pivot) < least:
-            pivot = least
-        t = (z * (r / x) - s) / pivot
-        return t, (-r - w * t) / x
-    pivot = x - w * (z / y)
-    if fabs(pivot) < least:
-        pivot = least
-    u = (w * (s / y) - r) / pivot
-    return (-s - z * u) / y, u
-
-
-def _divide[T: Float](a_real: T, a_imaginary: T, b_real: T, b_imaginary: T) -> tuple[T, T]:
-    """The parts of the complex quotient `(a_real + a_imaginary i) / (b_real + b_imaginary i)` in
-    `T`, by Smith's method in exactly the steps the compiler's complex `/` takes (CPython's
-    `_Py_c_quot`), so the `f64` form of `eig` keeps the bits it had with `complex128` division.
-    A zero `b` divides each part by `+0.0`, and a NaN in `b` gives NaN parts, as that `/` does.
-    """
-    real_size = fabs(b_real)
-    imaginary_size = fabs(b_imaginary)
-    if real_size >= imaginary_size:
-        if real_size == 0.0:
-            return a_real / real_size, a_imaginary / real_size
-        ratio = b_imaginary / b_real
-        denominator = b_real + b_imaginary * ratio
-        real = (a_real + a_imaginary * ratio) / denominator
-        imaginary = (a_imaginary - a_real * ratio) / denominator
-        return real, imaginary
-    if imaginary_size >= real_size:
-        ratio = b_real / b_imaginary
-        denominator = b_real * ratio + b_imaginary
-        real = (a_real * ratio + a_imaginary) / denominator
-        imaginary = (a_imaginary * ratio - a_real) / denominator
-        return real, imaginary
-    not_a_number = real_size - real_size + imaginary_size - imaginary_size
-    return not_a_number, not_a_number

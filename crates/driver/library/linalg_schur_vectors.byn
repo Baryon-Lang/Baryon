@@ -1,0 +1,215 @@
+"""Internal file of `linalg` (decision 0040): the eigenvectors of a real Schur form by
+back-substitution, the second half of EISPACK's `hqr2`, for `eig` in `linalg_eig`. A program cannot
+import this file.
+"""
+
+from math import fabs
+from linalg_common import epsilon
+from linalg_schur import turn
+from linalg_sweep import SMALL
+
+
+def eigenvectors[T: Float](
+    h: InOut[Array[T, 2]], v: InOut[Array[T, 2]], real: Array[T, 1], imaginary: Array[T, 1],
+    norm: T, least: T,
+):
+    """Turns the rows of `v`, the columns of the orthogonal matrix that led to the Schur form `h`,
+    into the eigenvectors as the columns of `v`; a complex pair's are two columns, its real and
+    imaginary parts. `h` is used up. `norm` is the sum of the magnitudes of the Hessenberg matrix's
+    entries, which stands in for a zero divisor, and a difference of two eigenvalues below `least`
+    has no digits to divide by.
+    """
+    size = h.shape[0]
+    if norm == 0.0:
+        return
+    for n in range(size - 1, -1, -1):
+        if imaginary[n] == 0.0:
+            _real_vector(h, real, imaginary, n, norm, least)
+        elif imaginary[n] < 0.0:
+            _complex_vector(h, real, imaginary, n, norm)
+    if size <= SMALL:
+        for j in range(size - 1, -1, -1):
+            for i in range(size):
+                total: T = 0.0
+                for k in range(j + 1):
+                    total += v[k, i] * h[j, k]
+                v[j, i] = total
+        turn(v)
+        return
+    for i in range(size):
+        for j in range(i + 1, size):
+            h[i, j] = 0.0
+    v[:, :] = v.T @ h.T
+
+
+def _real_vector[T: Float](
+    h: InOut[Array[T, 2]], real: Array[T, 1], imaginary: Array[T, 1], n: int, norm: T, least: T
+):
+    """Writes the eigenvector of the quasi-triangular Schur form `h` for its real eigenvalue `n`
+    into row `n` of `h`, up to the diagonal, by back-substitution: the second half of EISPACK's
+    `hqr2`. No eigenvector of a smaller `n` reads that row. `norm` is the sum of the magnitudes of
+    the Hessenberg matrix's entries, which stands in for a zero divisor.
+    """
+    machine_epsilon = epsilon(h[0, 0])
+    z: T = 0.0
+    s: T = 0.0
+    p = real[n]
+    l = n
+    h[n, n] = 1.0
+    for i in range(n - 1, -1, -1):
+        w = h[i, i] - p
+        r: T = 0.0
+        for j in range(l, n + 1):
+            r += h[i, j] * h[n, j]
+        if imaginary[i] < 0.0:
+            z = w
+            s = r
+            continue
+        l = i
+        if imaginary[i] == 0.0:
+            divisor = _divisor(w, p, machine_epsilon, least)
+            if fabs(r) > 1.0 and fabs(divisor) < least * fabs(r):
+                # The quotient would pass the largest number, so the vector shrinks first.
+                t = fabs(r)
+                for j in range(l + 1, n + 1):
+                    h[n, j] /= t
+                r /= t
+            h[n, i] = -r / divisor
+        else:
+            right = h[i, i + 1]
+            left = h[i + 1, i]
+            q = (real[i] - p) * (real[i] - p) + imaginary[i] * imaginary[i]
+            t = (right * s - z * r) / q
+            h[n, i] = t
+            if q == 0.0:
+                h[n, i], h[n, i + 1] = _solve_tiny(w, right, left, z, r, s, machine_epsilon * norm)
+            elif fabs(right) > fabs(z):
+                h[n, i + 1] = (-r - w * t) / right
+            else:
+                h[n, i + 1] = (-s - left * t) / z
+        t = fabs(h[n, i])
+        if (machine_epsilon * t) * t > 1.0:
+            for j in range(i, n + 1):
+                h[n, j] /= t
+
+
+def _complex_vector[T: Float](
+    h: InOut[Array[T, 2]], real: Array[T, 1], imaginary: Array[T, 1], n: int, norm: T
+):
+    """`_real_vector` for the pair of complex eigenvalues `n - 1` and `n`: their two rows become
+    the real and the imaginary part of the first one's eigenvector.
+    """
+    machine_epsilon = epsilon(h[0, 0])
+    r: T = 0.0
+    s: T = 0.0
+    z: T = 0.0
+    p = real[n]
+    q = imaginary[n]
+    l = n - 1
+    if fabs(h[n, n - 1]) > fabs(h[n - 1, n]):
+        h[n - 1, n - 1] = q / h[n, n - 1]
+        h[n, n - 1] = -(h[n, n] - p) / h[n, n - 1]
+    else:
+        zero: T = 0.0
+        h[n - 1, n - 1], h[n, n - 1] = _divide(zero, -h[n - 1, n], h[n - 1, n - 1] - p, q)
+    h[n - 1, n] = 0.0
+    h[n, n] = 1.0
+    for i in range(n - 2, -1, -1):
+        ra: T = 0.0
+        sa: T = 0.0
+        for j in range(l, n + 1):
+            ra += h[i, j] * h[n - 1, j]
+            sa += h[i, j] * h[n, j]
+        w = h[i, i] - p
+        if imaginary[i] < 0.0:
+            z = w
+            r = ra
+            s = sa
+            continue
+        l = i
+        if imaginary[i] == 0.0:
+            h[n - 1, i], h[n, i] = _divide(-ra, -sa, w, q)
+        else:
+            x = h[i, i + 1]
+            y = h[i + 1, i]
+            vr = (real[i] - p) * (real[i] - p) + imaginary[i] * imaginary[i] - q * q
+            vi = (real[i] - p) * 2.0 * q
+            if vr == 0.0 and vi == 0.0:
+                sizes = fabs(w) + fabs(q) + fabs(x) + fabs(y) + fabs(z)
+                vr = machine_epsilon * norm * sizes
+            top_real = x * r - z * ra + q * sa
+            top_imaginary = x * s - z * sa - q * ra
+            first, second = _divide(top_real, top_imaginary, vr, vi)
+            h[n - 1, i] = first
+            h[n, i] = second
+            if fabs(x) > fabs(z) + fabs(q):
+                h[n - 1, i + 1] = (-ra - w * first + q * second) / x
+                h[n, i + 1] = (-sa - w * second - q * first) / x
+            else:
+                top_real = -r - y * first
+                top_imaginary = -s - y * second
+                h[n - 1, i + 1], h[n, i + 1] = _divide(top_real, top_imaginary, z, q)
+        t = max(fabs(h[n - 1, i]), fabs(h[n, i]))
+        if (machine_epsilon * t) * t > 1.0:
+            for j in range(i, n + 1):
+                h[n - 1, j] /= t
+                h[n, j] /= t
+
+
+def _divisor[T: Float](w: T, eigenvalue: T, precision: T, least: T) -> T:
+    """The difference `w` of two eigenvalues, or the rounding of the `eigenvalue` where `w` is
+    smaller than that, so that two equal ones do not divide by 0. The rounding of the whole matrix
+    in its place spoiled the vectors of tiny eigenvalues beside ordinary ones (roadmap 1.9.1427).
+    """
+    smallest = max(precision * fabs(eigenvalue), least)
+    if fabs(w) < smallest:
+        return smallest
+    return w
+
+
+def _solve_tiny[T: Float](w: T, x: T, y: T, z: T, r: T, s: T, least: T) -> tuple[T, T]:
+    """The t and u with w t + x u = −r and y t + z u = −s, for a 2 × 2 block of complex
+    eigenvalues so near the eigenvalue of the vector that its determinant is below every `T`, so
+    that x or y is its largest entry. By elimination from that entry, where a pivot below `least`,
+    the rounding of the whole matrix, counts as `least`, as in LAPACK's `dlaln2`: the vector then
+    belongs to a matrix that differs by no more than that (roadmap 1.9.2116).
+    """
+    if max(fabs(x), fabs(y)) < least:
+        return -r / least, -s / least
+    if fabs(x) >= fabs(y):
+        pivot = y - z * (w / x)
+        if fabs(pivot) < least:
+            pivot = least
+        t = (z * (r / x) - s) / pivot
+        return t, (-r - w * t) / x
+    pivot = x - w * (z / y)
+    if fabs(pivot) < least:
+        pivot = least
+    u = (w * (s / y) - r) / pivot
+    return (-s - z * u) / y, u
+
+
+def _divide[T: Float](a_real: T, a_imaginary: T, b_real: T, b_imaginary: T) -> tuple[T, T]:
+    """The parts of the complex quotient `(a_real + a_imaginary i) / (b_real + b_imaginary i)` in
+    `T`, by Smith's method in exactly the steps the compiler's complex `/` takes (CPython's
+    `_Py_c_quot`), so the `f64` form of `eig` keeps the bits it had with `complex128` division.
+    A zero `b` divides each part by `+0.0`, and a NaN in `b` gives NaN parts, as that `/` does.
+    """
+    real_size = fabs(b_real)
+    imaginary_size = fabs(b_imaginary)
+    if real_size >= imaginary_size:
+        if real_size == 0.0:
+            return a_real / real_size, a_imaginary / real_size
+        ratio = b_imaginary / b_real
+        denominator = b_real + b_imaginary * ratio
+        real = (a_real + a_imaginary * ratio) / denominator
+        imaginary = (a_imaginary - a_real * ratio) / denominator
+        return real, imaginary
+    if imaginary_size >= real_size:
+        ratio = b_real / b_imaginary
+        denominator = b_real * ratio + b_imaginary
+        real = (a_real * ratio + a_imaginary) / denominator
+        imaginary = (a_imaginary * ratio - a_real) / denominator
+        return real, imaginary
+    not_a_number = real_size - real_size + imaginary_size - imaginary_size
+    return not_a_number, not_a_number

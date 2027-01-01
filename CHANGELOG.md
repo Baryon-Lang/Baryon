@@ -7,6 +7,13 @@ each may carry new features as well as fixes.
 
 ## Unreleased
 ### Faster programs
+- **`linalg.eig` and `eigvals` from 400 rows on**, with many shifts in a sweep. On one core `eig`
+  takes 0.6 of the time it did for 400 rows, 0.37 for 1,000 (1.2 s) and for 2,000 (10 s), and
+  `eigvals` 0.65, 0.41 and 0.32. **The last digits change**, and the order of the eigenvalues can:
+  the largest entry of `a @ v − v w` stays at the size of rounding, 6e-16 beside 8e-16 before for
+  1,000 rows. Smaller matrices keep every digit and take as long as before. A program that calls
+  either takes 0.2 to 0.3 s longer to build
+  ([reference](docs/reference/linear-algebra.md#linalgeig-and-linalgeigvals), roadmap 3.10.48).
 - **A matrix times a vector, and `a.T @ a`**, in the processor's widest registers, with the same
   digits. On one core, `m @ v` and `v @ m` of 30 to 300 rows take 0.56 to 0.8 of the time they did
   for `f64` and 0.4 to 0.6 for `f32`, `a.T @ v` 0.2 to 0.6, and `a.T @ a` 0.6 to 0.7 up to 100
