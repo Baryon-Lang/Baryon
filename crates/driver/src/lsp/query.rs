@@ -1,10 +1,10 @@
-//! The requests about a place in a document: hover, go to definition and completion, each a
-//! translation of the [`Session`](driver::Session) query of the same name into the protocol;
-//! and the one about a whole document, its inlay hints.
+//! The requests about a place in a document: hover, go to definition, signature help and
+//! completion, each a translation of a [`Session`](driver::Session) query into the protocol; and
+//! those about a document or a part of it: inlay hints, rename, fixes and tests.
 
 use super::{Server, convert};
 use serde_json::{Value, json};
-use source::Sources;
+use source::{Sources, Span};
 
 /// JSON-RPC error: the request's parameters are not what the method needs.
 const INVALID_PARAMS: i64 = -32602;
@@ -14,9 +14,9 @@ const INVALID_PARAMS: i64 = -32602;
 const REQUEST_FAILED: i64 = -32803;
 
 impl Server {
-    /// Answers a question about a place in a document: hover, go to definition or completion.
-    /// A document the server does not know gets an empty answer, as one with nothing at the
-    /// place would.
+    /// Answers a question about a place in a document: hover, go to definition, signature help or
+    /// completion. A document the server does not know gets an empty answer, as one with
+    /// nothing at the place would.
     pub(super) fn query(&self, method: &str, params: &Value) -> Result<Value, (i64, String)> {
         let malformed = || {
             (
@@ -56,6 +56,9 @@ impl Server {
                             "range": convert::range(&self.session, span),
                         })
                     })
+            }
+            "textDocument/signatureHelp" => {
+                convert::signature_help(&self.session.signatures(file, offset))
             }
             _ => Value::Array(
                 self.session
@@ -121,10 +124,67 @@ impl Server {
             .session
             .rename(file, offset, new_name)
             .map_err(|message| (REQUEST_FAILED, message))?;
+        Ok(self.workspace_edit(spans.into_iter().map(|span| (span, new_name))))
+    }
+
+    /// Answers `textDocument/codeAction`: the fix of each diagnostic in the document whose place
+    /// touches the range the editor asks about, which is the cursor's place when nothing is
+    /// selected. Each comes with its diagnostic as it was published, by which the editor puts
+    /// it under that problem, and as the preferred one, since a diagnostic has one at most. A
+    /// document the server does not know has none.
+    ///
+    /// Cost: one walk of the package's diagnostics, which the session keeps from its last check.
+    pub(super) fn code_actions(&self, params: &Value) -> Result<Value, (i64, String)> {
+        let malformed = || {
+            (
+                INVALID_PARAMS,
+                "`textDocument/codeAction` needs a document and a range".to_owned(),
+            )
+        };
+        let uri = params["textDocument"]["uri"]
+            .as_str()
+            .ok_or_else(malformed)?;
+        let place = |end: &str| {
+            let at = &params["range"][end];
+            at["line"].as_u64().zip(at["character"].as_u64())
+        };
+        let (start, end) = place("start").zip(place("end")).ok_or_else(malformed)?;
+        let Some(index) = self.find(uri) else {
+            return Ok(Value::Array(Vec::new()));
+        };
+        let file = self.session.file_id(self.documents[index].file);
+        let source = self.session.file(file);
+        let start = convert::offset(source, start.0, start.1);
+        let end = convert::offset(source, end.0, end.1);
+        let uri_of = |span: Span| self.documents[span.file().index() as usize].uri.clone();
+        let mut actions = Vec::new();
+        for diagnostic in self.session.check() {
+            let (Some(fix), Some(label)) = (diagnostic.fix(), diagnostic.primary()) else {
+                continue;
+            };
+            let span = label.span();
+            if span.file() != file || span.start() > end || span.end() < start {
+                continue;
+            }
+            let edits = fix.edits().iter().map(|edit| (edit.span(), edit.text()));
+            actions.push(json!({
+                "title": fix.title(),
+                "kind": "quickfix",
+                "isPreferred": true,
+                "diagnostics": [convert::diagnostic(&diagnostic, span, &self.session, uri_of)],
+                "edit": self.workspace_edit(edits),
+            }));
+        }
+        Ok(Value::Array(actions))
+    }
+
+    /// The protocol's workspace edit that puts each text in the place of its span, in whichever
+    /// documents those are.
+    fn workspace_edit<'a>(&self, edits: impl Iterator<Item = (Span, &'a str)>) -> Value {
         let mut changes = serde_json::Map::new();
-        for span in spans {
+        for (span, text) in edits {
             let uri = &self.documents[span.file().index() as usize].uri;
-            let edit = json!({"range": convert::range(&self.session, span), "newText": new_name});
+            let edit = json!({"range": convert::range(&self.session, span), "newText": text});
             if let Value::Array(edits) = changes
                 .entry(uri.clone())
                 .or_insert_with(|| Value::Array(Vec::new()))
@@ -132,7 +192,7 @@ impl Server {
                 edits.push(edit);
             }
         }
-        Ok(json!({"changes": changes}))
+        json!({"changes": changes})
     }
 
     /// Answers `textDocument/codeLens`: a "Run test" lens above each test of the document

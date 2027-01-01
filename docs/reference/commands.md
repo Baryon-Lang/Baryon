@@ -469,8 +469,8 @@ Runs the language server: an editor starts it and talks to it over standard inpu
 the Language Server Protocol, version 3.17
 ([decision 0019](../decisions/0019-language-server-protocol.md)). It loads every `.byn` file under
 the editor's workspace root as one package and reports the same errors and warnings as
-`baryon check`, updated as you type. It also answers three questions about the place the cursor
-is, shows inlay hints, renames and test lenses, from the same checked package:
+`baryon check`, updated as you type. It also answers four questions about the place the cursor
+is, and offers inlay hints, renames, quick fixes and test lenses, from the same checked package:
 
 - **Hover**: what the name under the cursor is, as one line of code, and the documentation string
   of what it names, as `baryon doc` writes it. A variable shows the type the compiler inferred for
@@ -485,6 +485,12 @@ is, shows inlay hints, renames and test lenses, from the same checked package:
   the module's definitions and imports, and the language's names. A dot asks for completion by
   itself. Names starting with `_` are offered only inside their own module. Methods of arrays,
   lists and `str` are not offered yet.
+- **Signature help**: inside the parentheses of a call, what it takes, with the parameter that
+  comes next marked, as `def step(dt: f64, count: i64 = ...) -> f64`. An opening parenthesis and
+  a comma ask for it by themselves, and a call without its closing parenthesis has it too. A
+  function with overloads shows each of them, those that take one more argument first; a class
+  shows its `__init__`, or else its fields. Functions built into the language, such as `print`
+  and `math.sqrt`, and methods of arrays, lists and `str` show nothing yet.
 - **Inlay hints**: after the first assignment of each variable that has no annotation, the type
   the compiler inferred for it, as `energy: f64` where the code says `energy = …`; loop variables
   and the names a tuple is unpacked into get one too. Parameters and variables written
@@ -497,13 +503,23 @@ is, shows inlay hints, renames and test lenses, from the same checked package:
   already taken where the rename reaches is refused too, since it would join two variables or
   hide a builtin, an import or another definition: a builtin such as `print`, any name the
   variable's function uses, or any name in a module the definition is defined or named in.
+- **Quick fixes**: where a message says exactly what to write, the editor offers to write it, and
+  changes nothing until you pick one:
+  - a copy of a value that cannot be moved, or is used after it was: `b = a.copy()`, or
+    `for value in values.copy():` for a loop that changes its own list;
+  - the `Raises` of a function that lets an error pass on, `-> Raises[float, ValueError]`;
+  - the import of a name that `math`, `stats` or another standard module has, and the name
+    without its prefix for `np.sqrt`;
+  - the nearest name for a misspelled one after a module of yours and a dot;
+  - `==` for an `is` between two values, and the keyboard's character for a typeset quote or dash.
+
+  Advice that leaves you something to choose, such as a name, stays in the message alone.
 - **Test lenses**: a **Run test** link above each top-level function decorated `@test`, which
   asks the editor to run the command `baryon.runTest` with the test's full name. The VS Code
   extension runs it as `baryon test -k <name>`; another editor can bind the command itself.
 
 Answers come from the parts of the file that parse and check, so code half typed still gets them
-where it can, and gets nothing rather than an error where it cannot. Fixes come later (roadmap
-1.16).
+where it can, and gets nothing rather than an error where it cannot.
 
 To use it, point your editor's Language Server Protocol client at `baryon lsp` for `.byn` files.
 In VS Code, the [Baryon extension](../../editors/vscode/README.md) does this for you. It exits

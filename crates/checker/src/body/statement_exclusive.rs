@@ -210,6 +210,7 @@ impl Body<'_> {
                              `{moved_name}.copy()`"
                 ));
                 self.lowerer.diagnostics.push(diagnostic);
+                self.offer_copy(moved);
                 return true;
             }
         }

@@ -79,8 +79,10 @@ The same server answers, and the client asks on its own once the server says it 
 
 - hovers: the type or signature of a name and its documentation string;
 - **Go to Definition** and completion;
+- signature help: what a call takes, while you write it;
 - inlay hints: the inferred type of each variable, after its name;
 - **Rename Symbol** (`F2`);
+- **Quick Fix** (`Cmd+.`, or `Ctrl+.` outside macOS), where a message says exactly what to write;
 - a **Run test** link above each test.
 
 The one piece of code beyond starting the server is the `baryon.runTest` command that link

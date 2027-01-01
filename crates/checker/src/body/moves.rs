@@ -219,6 +219,7 @@ impl<'db> Body<'db> {
             "moved out here",
             Some(&hint),
         );
+        self.offer_copy(node);
     }
 
     /// Reports `node`, an element or a field of one, moved out of its container. The container
@@ -226,27 +227,28 @@ impl<'db> Body<'db> {
     /// way to keep it.
     fn moved_out_of_element(&mut self, node: NodeId) {
         let holder = self.holder(node);
-        let hint = self
+        let axes = self
             .typed
             .expressions
             .get(&Key(node))
-            .and_then(|&ty| self.axes_note(ty, &self.quoted(node)))
-            .unwrap_or_else(|| {
-                let copy = self.copy_advice(node, "move a copy instead");
-                let text = self
-                    .typed
-                    .expression(node)
-                    .is_none_or(|ty| matches!(ty.kind(self.db), TypeKind::Str));
-                if text || self.place_root(node).is_none() || self.copy_of(node).is_none() {
-                    copy
-                } else {
-                    // In Python both names would show the change.
-                    format!(
-                        "{copy}; changing the copy leaves `{}` as it is",
-                        self.quoted(holder)
-                    )
-                }
-            });
+            .and_then(|&ty| self.axes_note(ty, &self.quoted(node)));
+        let copied = axes.is_none();
+        let hint = axes.unwrap_or_else(|| {
+            let copy = self.copy_advice(node, "move a copy instead");
+            let text = self
+                .typed
+                .expression(node)
+                .is_none_or(|ty| matches!(ty.kind(self.db), TypeKind::Str));
+            if text || self.place_root(node).is_none() || self.copy_of(node).is_none() {
+                copy
+            } else {
+                // In Python both names would show the change.
+                format!(
+                    "{copy}; changing the copy leaves `{}` as it is",
+                    self.quoted(holder)
+                )
+            }
+        });
         let (element, holder) = (self.quoted(node), self.quoted(holder));
         let message = if holder == "value" {
             // Too long to repeat, or spread over lines.
@@ -256,6 +258,9 @@ impl<'db> Body<'db> {
         };
         self.lowerer
             .error(node, &message, "moved out of an element", Some(&hint));
+        if copied {
+            self.offer_copy(node);
+        }
     }
 
     /// The value whose element `node` is, or is a part of: `sys.argv` for `sys.argv[1]`, `people`
@@ -338,6 +343,7 @@ impl<'db> Body<'db> {
                 };
                 self.lowerer
                     .error(site, &message, "moved here", Some(&hint));
+                self.offer_copy(site);
             }
             Some(Mode::InOut) => {
                 let message = format!(
@@ -349,6 +355,7 @@ impl<'db> Body<'db> {
                 );
                 self.lowerer
                     .error(site, &message, "moved here", Some(&hint));
+                self.offer_copy(site);
             }
             Some(Mode::Owned) | None => {
                 self.state.moved.insert(binding, site);
@@ -419,6 +426,9 @@ impl<'db> Body<'db> {
             .with_secondary(self.tree.span(site), format!("`{name}` moved here"))
             .with_note(advice);
         self.lowerer.diagnostics.push(diagnostic);
+        if !matches!(standard, Some(StandardType::Philox | StandardType::File)) {
+            self.offer_copy(site);
+        }
     }
 }
 

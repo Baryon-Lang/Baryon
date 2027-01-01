@@ -360,6 +360,7 @@ impl<'db> Body<'db> {
         };
         let name = self.tree.text(root, self.text);
         let collection_name = self.tree.text(collection, self.text);
+        let mut copied = (verb == "moved").then_some(node);
         let diagnostic = if !element && !self.overlaps(node, collection) {
             let moved = self.tree.text(node, self.text);
             Diagnostic::error(format!(
@@ -418,6 +419,7 @@ impl<'db> Body<'db> {
                 // `xs.remove(x)` or `xs.append(x)`: indices would run past the end of a list
                 // that shrinks, and a dict has none.
                 let copy = format!("{collection_name}.copy()");
+                copied = Some(collection);
                 format!(
                     "loop over a copy instead: `{}`",
                     self.line_with(collection, &copy)
@@ -425,6 +427,9 @@ impl<'db> Body<'db> {
             })
         };
         self.lowerer.diagnostics.push(diagnostic);
+        if let Some(copied) = copied {
+            self.offer_copy(copied);
+        }
         true
     }
 

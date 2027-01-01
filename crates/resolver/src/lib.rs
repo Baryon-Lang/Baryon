@@ -108,6 +108,8 @@
 //! ```
 
 mod collect;
+mod failure;
+mod fixes;
 mod imports;
 mod items;
 mod numpy_names;

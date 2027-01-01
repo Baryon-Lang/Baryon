@@ -7,7 +7,7 @@
 //! to the compiler, and `𝜓` is two characters to the editor and four bytes to the compiler.
 
 use diagnostics::{Diagnostic, Severity};
-use driver::{Completion, CompletionKind, Hover};
+use driver::{CallSignature, Completion, CompletionKind, Hover};
 use serde_json::{Value, json};
 use source::{SourceFile, Sources, Span};
 use std::fmt::Write as _;
@@ -168,6 +168,41 @@ pub(super) fn markdown(hover: &Hover) -> String {
         text.push_str(documentation);
     }
     text
+}
+
+/// The protocol's signature help for the ways to call what the cursor is in, the best first;
+/// `null` when there is none. The editor marks the parameter the next argument is for by its
+/// place in the signature, which the protocol counts in UTF-16 code units. An argument without
+/// a parameter has a number past the last one, by which every editor marks none.
+pub(super) fn signature_help(signatures: &[CallSignature]) -> Value {
+    if signatures.is_empty() {
+        return Value::Null;
+    }
+    let shown: Vec<Value> = signatures
+        .iter()
+        .map(|signature| {
+            let units = |end: usize| signature.label[..end].encode_utf16().count();
+            let parameters: Vec<Value> = signature
+                .parameters
+                .iter()
+                .map(|place| json!({"label": [units(place.start), units(place.end)]}))
+                .collect();
+            let mut shown = json!({
+                "label": signature.label,
+                "activeParameter": signature.active.unwrap_or(parameters.len()),
+                "parameters": parameters,
+            });
+            if let Some(documentation) = &signature.documentation {
+                shown["documentation"] = json!({"kind": "markdown", "value": documentation});
+            }
+            shown
+        })
+        .collect();
+    json!({
+        "activeParameter": shown[0]["activeParameter"],
+        "activeSignature": 0,
+        "signatures": shown,
+    })
 }
 
 /// The protocol's completion item for `completion`.

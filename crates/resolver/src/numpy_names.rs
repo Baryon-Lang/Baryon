@@ -74,7 +74,7 @@ pub(crate) fn numpy_note(prefix: &str, member: Option<&str>) -> Option<String> {
              `{prefix}.{member}.`"
         ));
     }
-    if let Some((_, own)) = TYPES.iter().find(|(name, _)| *name == member) {
+    if let Some(own) = own_name(member) {
         return Some(format!("the type is `{own}` here, built in"));
     }
     Some(match member {
@@ -93,13 +93,26 @@ pub(crate) fn numpy_note(prefix: &str, member: Option<&str>) -> Option<String> {
 
 /// The note for `name`, which nothing defines, when a standard module has it or is it.
 pub(crate) fn import_note(name: &str) -> Option<String> {
+    let line = import_line(name)?;
+    Some(match module_of(name) {
+        Some(module) => format!("it is in `{module}`: import it first, `{line}`"),
+        None => format!("import it first: `{line}`"),
+    })
+}
+
+/// The line that imports `name`, which nothing defines, when a standard module has it or is it.
+pub(crate) fn import_line(name: &str) -> Option<String> {
     if let Some(module) = module_of(name).filter(|_| name != "e") {
-        return Some(format!(
-            "it is in `{module}`: import it first, `from {module} import {name}`"
-        ));
+        return Some(format!("from {module} import {name}"));
     }
     let module = STANDARD_MODULES.iter().find(|module| **module == name)?;
-    Some(format!("import it first: `import {module}`"))
+    Some(format!("import {module}"))
+}
+
+/// Baryon's name for the type of numbers that `NumPy` calls `member`, `f64` for `float64`.
+pub(crate) fn own_name(member: &str) -> Option<&'static str> {
+    let (_, own) = TYPES.iter().find(|(name, _)| *name == member)?;
+    Some(own)
 }
 
 /// The module that has `name`, `math` or `stats`.
