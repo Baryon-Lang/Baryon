@@ -144,6 +144,25 @@ class Slant(Struct):
         return self.angle == 0.0 and self.side == ""
 
 
+class TickInk(Struct):
+    """The colors and the size of an axis's major ticks, or of its minor ones."""
+
+    mark: str = "#000000"  # the tick itself
+    name: str = "#000000"  # its number or name
+    size: f64 = 10.0  # that text's font size, in points
+
+
+class AxisInk(Struct):
+    """The colors and sizes of an axis's label and ticks, as matplotlib's `tick_params` and
+    `set_xlabel` change them."""
+
+    label: str = "#000000"  # the label's color
+    label_size: f64 = 10.0  # its font size, in points
+    label_pad: f64 = 4.0  # the gap between it and the tick labels, in points
+    major: TickInk = TickInk()  # the ticks with labels
+    minor: TickInk = TickInk()  # the shorter ones between them
+
+
 class Text(Struct):
     """A piece of text on an axes, as matplotlib's `Text`: `text` written `size` points tall at
     the data point `(x, y)`, aligned to it by `ha` and `va` as `byplot`'s `Axes.text` says. It is

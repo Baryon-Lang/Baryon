@@ -99,6 +99,16 @@ def between(majors: list[f64], low: f64, high: f64) -> list[f64]:
     return found
 
 
+def minor_places(
+    style: TickStyle, majors: list[f64], minors: list[f64], low: f64, high: f64, log: bool
+) -> list[f64]:
+    """Where the minor ticks of an axis from `low` to `high` are: at `minors`, or between the
+    `majors` when `style` divides an even axis."""
+    if style.divided and not log:
+        return between(majors, low, high)
+    return minors.copy()
+
+
 def draw_tick_marks[R: RendererBase](
     styles: tuple[TickStyle, TickStyle], xaxis: XAxis, yaxis: YAxis, view: View, renderer: InOut[R]
 ) -> None:
@@ -108,10 +118,10 @@ def draw_tick_marks[R: RendererBase](
         log = view.log_x if along_x else view.log_y
         low, high = (view.x0, view.x1) if along_x else (view.y0, view.y1)
         majors = xaxis.get_majorticklocs() if along_x else yaxis.get_majorticklocs()
-        minors = xaxis.get_minorticklocs() if along_x else yaxis.get_minorticklocs()
+        usual = xaxis.get_minorticklocs() if along_x else yaxis.get_minorticklocs()
+        minors = minor_places(style, majors, usual, low, high, log)
         even = style.divided and not log
-        if even:
-            minors = between(majors, low, high)
+        ink = xaxis.ink.copy() if along_x else yaxis.ink.copy()
         for k in range(len(majors) + len(minors)):
             major = k < len(majors)
             value = majors[k] if major else minors[k - len(majors)]
@@ -120,21 +130,24 @@ def draw_tick_marks[R: RendererBase](
             marks = style.major if major else style.minor
             length = TICK_LENGTH if major else MINOR_LENGTH
             width = 0.8 if major else 0.6
+            color = ink.major.mark.copy() if major else ink.minor.mark.copy()
             at = view.to_x(Array([value]))[0] if along_x else view.to_y(Array([value]))[0]
             inside = length * marks.inside
             outside = length * marks.outside
             if marks.near:
                 drawn = outside if even and not major else 0.0
                 edge, inwards = (view.bottom, -1.0) if along_x else (view.left, 1.0)
-                _tick(at, edge - inwards * drawn, edge + inwards * inside, along_x, width, renderer)
+                start = edge - inwards * drawn
+                _tick(at, start, edge + inwards * inside, along_x, width, color, renderer)
             if marks.far:
                 edge, inwards = (view.top, 1.0) if along_x else (view.right, -1.0)
                 start = edge - inwards * outside
-                _tick(at, start, edge + inwards * inside, along_x, width, renderer)
+                _tick(at, start, edge + inwards * inside, along_x, width, color, renderer)
 
 
 def _tick[R: RendererBase](
-    at: f64, start: f64, end: f64, along_x: bool, width: f64, renderer: InOut[R]
+    at: f64, start: f64, end: f64, along_x: bool, width: f64, color: str,
+    renderer: InOut[R],
 ) -> None:
     """Draws one tick from `start` to `end` across an axis, nothing when they are the same."""
     if start == end:
@@ -142,6 +155,6 @@ def _tick[R: RendererBase](
     along = Array([at, at])
     across = Array([start, end])
     if along_x:
-        renderer.draw_path(along, across, "#000000", width, [], "butt", 1.0, False)
+        renderer.draw_path(along, across, color, width, [], "butt", 1.0, False)
     else:
-        renderer.draw_path(across, along, "#000000", width, [], "butt", 1.0, False)
+        renderer.draw_path(across, along, color, width, [], "butt", 1.0, False)

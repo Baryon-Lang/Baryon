@@ -1,0 +1,53 @@
+"""The `axes_grid` library file: draws the grid lines of an axes at its major and its minor ticks, as
+matplotlib's `grid` asks for them (decision 0046).
+
+It is internal to the standard library: `axes_draw` imports it, and a program cannot, so a program's
+own `axes_grid.byn` is never hidden by it.
+"""
+
+from artist import View
+from axes_extras import GridLines, StyledTicks
+from axis import XAxis, YAxis, is_shown
+from backend_bases import RendererBase
+from tick_marks import minor_places
+
+
+def draw_grid[R: RendererBase](
+    lines: GridLines | None, ticks: list[f64], along_x: bool, view: View, renderer: InOut[R]
+) -> None:
+    """Draws a line across the axes `view` shows at each of the `ticks` of the x axis, when `along_x`
+    is set, or of the y axis, as `lines` says; nothing without `lines`, or when they have no
+    width."""
+    if lines is None or lines.linewidth <= 0.0:
+        return
+    low, high, log = (view.x0, view.x1, view.log_x) if along_x else (view.y0, view.y1, view.log_y)
+    cap = "projecting" if len(lines.dashes) == 0 else "butt"  # matplotlib's cap styles
+    for tick in ticks:
+        if not is_shown(tick, low, high, log):
+            continue
+        at = view.to_x(Array([tick]))[0] if along_x else view.to_y(Array([tick]))[0]
+        across = Array([at, at]) if along_x else Array([view.left, view.right])
+        down = Array([view.top, view.bottom]) if along_x else Array([at, at])
+        renderer.draw_path(
+            across, down, lines.color, lines.linewidth, lines.dashes, cap, lines.alpha, True
+        )
+
+
+def draw_minor_grid[R: RendererBase](
+    ticks: StyledTicks, wanted: tuple[bool, bool], xaxis: XAxis, yaxis: YAxis, view: View,
+    renderer: InOut[R],
+) -> None:
+    """Draws the lines at the minor ticks of `xaxis` and `yaxis` that `ticks` has; `wanted` says for
+    each axis whether these axes draw its lines at all."""
+    if ticks.grid_x is not None and wanted[0]:
+        places = minor_places(
+            ticks.x, xaxis.get_majorticklocs(), xaxis.get_minorticklocs(), view.x0, view.x1,
+            view.log_x,
+        )
+        draw_grid(ticks.grid_x, places, True, view, renderer)
+    if ticks.grid_y is not None and wanted[1]:
+        places = minor_places(
+            ticks.y, yaxis.get_majorticklocs(), yaxis.get_minorticklocs(), view.y0, view.y1,
+            view.log_y,
+        )
+        draw_grid(ticks.grid_y, places, False, view, renderer)

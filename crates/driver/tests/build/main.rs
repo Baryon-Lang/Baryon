@@ -518,6 +518,7 @@ mod plotting_formulas;
 mod plotting_gallery;
 mod plotting_hard;
 mod plotting_images;
+mod plotting_inks;
 mod plotting_layout;
 mod plotting_lists;
 mod plotting_log;

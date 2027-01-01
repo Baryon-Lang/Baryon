@@ -6,10 +6,13 @@ It is internal to the standard library: `byplot` and the files under it import i
 cannot, so a program's own `axes_ticks.byn` is never hidden by it.
 """
 
+from artist import TickInk, check_alpha, dashes, drawn_size
 from axes_base import AxesBase, axes_base
-from axes_extras import StyledTicks
+from axes_extras import GridLines, StyledTicks
 from axis import make_slant, make_ticks
-from tick_marks import TickStyle, restyled, tick_style
+from colors import to_hex
+from math import isfinite
+from tick_marks import restyled, tick_style
 
 
 class AxesTicks(Struct):
@@ -63,10 +66,25 @@ class AxesTicks(Struct):
         self._slant_x = make_slant(rotation, ha)
 
     def set_xticks(
-        self: InOut[Self], ticks: list[f64], labels: list[str] = [], *, rotation: f64, ha: str = "",
+        self: InOut[Self], ticks: list[f64], labels: list[str] = [], *, rotation: f64,
+        ha: str = "",
     ) -> None:
         """The same at the numbers of a list."""
         self.set_xticks(Array(ticks), labels, rotation=rotation, ha=ha)
+
+    def set_xticks(
+        self: InOut[Self], ticks: Array[i64, 1], labels: list[str] = [], *, rotation: f64,
+        ha: str = "",
+    ) -> None:
+        """The same at whole numbers."""
+        self.set_xticks(ticks.astype(f64), labels, rotation=rotation, ha=ha)
+
+    def set_xticks(
+        self: InOut[Self], ticks: list[int], labels: list[str] = [], *, rotation: f64,
+        ha: str = "",
+    ) -> None:
+        """The same at the whole numbers of a list."""
+        self.set_xticks(Array(ticks).astype(f64), labels, rotation=rotation, ha=ha)
 
     def set_yticks(
         self: InOut[Self], ticks: Array[f64, 1], labels: list[str] = [], *, rotation: f64,
@@ -78,81 +96,168 @@ class AxesTicks(Struct):
         self._slant_y = make_slant(rotation, ha)
 
     def set_yticks(
-        self: InOut[Self], ticks: list[f64], labels: list[str] = [], *, rotation: f64, ha: str = "",
+        self: InOut[Self], ticks: list[f64], labels: list[str] = [], *, rotation: f64,
+        ha: str = "",
     ) -> None:
         """The same at the numbers of a list."""
         self.set_yticks(Array(ticks), labels, rotation=rotation, ha=ha)
+
+    def set_yticks(
+        self: InOut[Self], ticks: Array[i64, 1], labels: list[str] = [], *, rotation: f64,
+        ha: str = "",
+    ) -> None:
+        """The same at whole numbers."""
+        self.set_yticks(ticks.astype(f64), labels, rotation=rotation, ha=ha)
+
+    def set_yticks(
+        self: InOut[Self], ticks: list[int], labels: list[str] = [], *, rotation: f64,
+        ha: str = "",
+    ) -> None:
+        """The same at the whole numbers of a list."""
+        self.set_yticks(Array(ticks).astype(f64), labels, rotation=rotation, ha=ha)
 
     def tick_params(
         self: InOut[Self], axis: str = "both", *, which: str = "major", direction: str = "",
         bottom: bool | None = None, top: bool | None = None, left: bool | None = None,
         right: bool | None = None, labelbottom: bool | None = None, labelleft: bool | None = None,
+        color: str = "", labelcolor: str = "", colors: str = "", labelsize: f64 | None = None,
+        rotation: f64 | None = None,
     ) -> None:
         """Changes how the ticks are drawn, as matplotlib's `tick_params`: `direction` points them
         `"in"`, `"out"` or `"inout"`; `bottom`, `top`, `left` and `right` say which edges have them,
-        and `labelbottom=False` and `labelleft=False` leave out the numbers. `which` is `"major"`,
-        `"minor"` or `"both"`, and `axis` `"x"`, `"y"` or `"both"`. What is left out stays as it is.
-        Panics on any other text."""
+        and `labelbottom=False` and `labelleft=False` leave out the numbers. `color` is the ticks'
+        color, `labelcolor` that of their numbers or names, `colors` both, and `labelsize` how tall
+        those are, in points: a larger size leaves room for fewer ticks. `rotation` turns them by so
+        many degrees anticlockwise, so that names too long to stand side by side fit. Each stays
+        centred on its tick; `set_xticks(..., rotation=45, ha="right")` puts its end there instead.
+
+        `which` is `"major"`, `"minor"` or `"both"`, and `axis` `"x"`, `"y"` or `"both"`; `rotation`
+        turns every label of the axis. What is left out stays as it is. Panics on any other text, on
+        a color `plot` does not know, and on an angle or a size that is none."""
         assert axis in ["both", "x", "y"], "tick_params's axis must be 'x', 'y' or 'both'"
         known = which in ["both", "major", "minor"]
         assert known, "tick_params's which must be 'major', 'minor' or 'both'"
-        x, y = self._tick_styles()
-        if which != "minor":
-            if axis != "y":
-                x.major = restyled(x.major, direction, bottom, top)
-            if axis != "x":
-                y.major = restyled(y.major, direction, left, right)
-        if which != "major":
-            if axis != "y":
-                x.minor = restyled(x.minor, direction, bottom, top)
-            if axis != "x":
-                y.minor = restyled(y.minor, direction, left, right)
-        self._style_ticks(x, y)
+        if labelsize is not None:
+            assert isfinite(labelsize) and labelsize > 0.0, f"labelsize ({labelsize}) is not a size"
+        sides = [bottom, top, left, right]
+        if direction != "" or len([side for side in sides if side is not None]) > 0:
+            self._stand(axis, which, direction, sides)
+        mark = colors.copy() if color == "" else color.copy()
+        name = colors.copy() if labelcolor == "" else labelcolor.copy()
+        for along_x in [True, False]:
+            if axis == ("y" if along_x else "x"):
+                continue
+            ink = self._ink_x.copy() if along_x else self._ink_y.copy()
+            if which != "minor":
+                ink.major = _inked(ink.major, mark, name, labelsize)
+            if which != "major":
+                ink.minor = _inked(ink.minor, mark, name, labelsize)
+            if along_x:
+                self._ink_x = ink
+            else:
+                self._ink_y = ink
         if labelbottom is not None and axis != "y":
             self._bare_x = not labelbottom
         if labelleft is not None and axis != "x":
             self._bare_y = not labelleft
+        if rotation is not None:
+            if axis != "y":
+                self._slant_x = make_slant(rotation, self._slant_x.side)
+            if axis != "x":
+                self._slant_y = make_slant(rotation, self._slant_y.side)
 
-    def tick_params(self: InOut[Self], axis: str = "both", *, rotation: f64) -> None:
-        """Turns the numbers or names at the ticks by `rotation` degrees anticlockwise, as
-        matplotlib's `tick_params(axis="x", rotation=45)`: names too long to stand side by side fit
-        so. Each stays centred on its tick; `set_xticks(..., rotation=45, ha="right")` puts its end
-        there instead. Panics on an `axis` that is not `"x"`, `"y"` or `"both"`."""
-        assert axis in ["both", "x", "y"], "tick_params's axis must be 'x', 'y' or 'both'"
-        if axis != "y":
-            self._slant_x = make_slant(rotation, self._slant_x.side)
-        if axis != "x":
-            self._slant_y = make_slant(rotation, self._slant_y.side)
+    def grid(
+        self: InOut[Self], visible: bool = True, *, which: str = "major", axis: str = "both",
+        color: str = "#b0b0b0", linestyle: str = "-", linewidth: f64 = 0.8, alpha: f64 = 1.0,
+    ) -> None:
+        """Draws grid lines across the axes at every tick, or stops drawing them, as matplotlib's
+        `grid`. They lie above bars and markers and below lines, as matplotlib's default puts them.
+
+        `which` is `"major"` for the ticks with labels, `"minor"` for the shorter ones between them,
+        or `"both"`: a logarithmic axis has minor ticks, and an even one after `minorticks_on`.
+        `axis` is `"both"`, `"x"` for the lines at the x axis's ticks alone or `"y"` for those at
+        the y axis's. `color`, `linestyle`, `linewidth` and `alpha` are `plot`'s. Panics on any
+        other `which` or `axis`, as `plot` does on a color or a style it does not know, and on an
+        `alpha` outside 0 to 1."""
+        assert axis in ["both", "x", "y"], "grid's axis must be 'x', 'y' or 'both'"
+        known = which in ["both", "major", "minor"]
+        assert known, "grid's which must be 'major', 'minor' or 'both'"
+        check_alpha(alpha)
+        width = 0.0 if linestyle == "" or linestyle == "None" else drawn_size(linewidth)
+        pattern: list[f64] = []
+        if width > 0.0:
+            pattern = dashes(linestyle, width)
+        lines = GridLines(to_hex(color), width, pattern, alpha)
+        if which != "minor":
+            if axis != "y":
+                self.grid_x = lines.copy() if visible else None
+            if axis != "x":
+                self.grid_y = lines.copy() if visible else None
+        if which != "major":
+            ticks = self._styled()
+            if axis != "y":
+                ticks.grid_x = lines.copy() if visible else None
+            if axis != "x":
+                ticks.grid_y = lines if visible else None
+            self._style(ticks)
 
     def minorticks_on(self: InOut[Self]) -> None:
         """Draws minor ticks on even axes too, four or three between two numbers, as matplotlib's
         `minorticks_on`. A logarithmic axis always has them."""
-        x, y = self._tick_styles()
-        x.divided = True
-        y.divided = True
-        self._style_ticks(x, y)
+        ticks = self._styled()
+        ticks.x.divided = True
+        ticks.y.divided = True
+        self._style(ticks)
 
-    def _tick_styles(self: Self) -> tuple[TickStyle, TickStyle]:
-        """How the ticks of the x and the y axis are drawn so far."""
+    def _stand(
+        self: InOut[Self], axis: str, which: str, direction: str, sides: list[bool | None]
+    ) -> None:
+        """Has the ticks point and stand as `tick_params` says; `sides` are its `bottom`, `top`,
+        `left` and `right`."""
+        ticks = self._styled()
+        if which != "minor":
+            if axis != "y":
+                ticks.x.major = restyled(ticks.x.major, direction, sides[0], sides[1])
+            if axis != "x":
+                ticks.y.major = restyled(ticks.y.major, direction, sides[2], sides[3])
+        if which != "major":
+            if axis != "y":
+                ticks.x.minor = restyled(ticks.x.minor, direction, sides[0], sides[1])
+            if axis != "x":
+                ticks.y.minor = restyled(ticks.y.minor, direction, sides[2], sides[3])
+        self._style(ticks)
+
+    def _styled(self: Self) -> StyledTicks:
+        """How the ticks of the two axes, and the lines at their minor ones, are drawn so far."""
         for extra in self._extras:
             match extra:
                 case StyledTicks() as ticks:
-                    return (ticks.x, ticks.y)
+                    return ticks.copy()
                 case _:
                     pass
-        return (tick_style(), tick_style())
+        return StyledTicks(tick_style(), tick_style())
 
-    def _style_ticks(self: InOut[Self], x: TickStyle, y: TickStyle) -> None:
-        """Draws the ticks of the x and the y axis as `x` and `y` say from now on."""
-        self._outward = (x.outward(), y.outward())
+    def _style(self: InOut[Self], ticks: StyledTicks) -> None:
+        """Draws the ticks as `ticks` says from now on."""
+        self._outward = (ticks.x.outward(), ticks.y.outward())
         for i in range(len(self._extras)):
             match self._extras[i]:
                 case StyledTicks():
-                    self._extras[i] = StyledTicks(x, y)
+                    self._extras[i] = ticks.copy()
                     return
                 case _:
                     pass
-        self._extras.append(StyledTicks(x, y))
+        self._extras.append(ticks.copy())
+
+
+def _inked(ink: TickInk, mark: str, name: str, size: f64 | None) -> TickInk:
+    """`ink` with the color `mark` for the ticks, `name` for their labels and the `size` of those,
+    each left as it is when it is `""` or `None`."""
+    return TickInk(
+        ink.mark.copy() if mark == "" else to_hex(mark),
+        ink.name.copy() if name == "" else to_hex(name),
+        ink.size if size is None else max(size, 1.0),
+    )
 
 
 def axes_ticks() -> AxesTicks:
