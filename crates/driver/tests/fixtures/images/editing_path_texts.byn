@@ -1,0 +1,108 @@
+"""Texts that stand on a path (roadmap 4.8.237): where their letters are and how they lean, several
+lines, sizes and colours, a text scaled with its picture, files, and what is refused."""
+
+from math import nan
+
+from images import Image
+from images.editing import Editor, Text
+from images.paths import Path
+
+
+def box_of(editor: Editor) -> tuple[int, int, int, int] | None:
+    """Where the letters of the chosen layer are."""
+    return editor.layers[editor.chosen].image.getbbox()
+
+
+def told(text: Text, letters: list[int]) -> Raises[None, OSError | ValueError]:
+    """Prints where the cursor is before each of the `letters`."""
+    ends = text.cursors()
+    for k in letters:
+        a, b, c, d = ends[k]
+        print(k, "of", len(ends) - 1, (round(a), round(b)), (round(c), round(d)))
+
+
+def straight() -> Raises[None, OSError | ValueError]:
+    """On a straight path to the right a text is as without one, and downwards it is turned."""
+    line = Path.polygon([(0.0, 0.0), (300.0, 0.0)], closed=False)
+    plain = Text("AVA moon", 40.0, "black", at=(20, 20))
+    top, bottom = plain.lines()[0].top, plain.lines()[0].bottom
+    text = Text("AVA moon", 40.0, "black", at=(20, 60), path=line.copy())
+    same = [
+        abs(a[0] - b[0]) < 0.01 and abs((a[3] - a[1]) - (bottom - top)) < 0.01
+        for a, b in zip(text.cursors(), plain.cursors())
+    ]
+    print("the same places:", all(same))
+    told(text, [0, 8])
+    text.path = Path.polygon([(0.0, 0.0), (0.0, 300.0)], closed=False)
+    told(text, [0, 8])
+    text.align = "right"
+    told(text, [0, 8])
+    text.path_start = -100.0
+    told(text, [0, 8])
+
+
+def broken() -> Raises[None, OSError | ValueError]:
+    """In a box, a letter where a line breaks in a word is the first of the next line."""
+    text = Text("Wide   words", 40.0, "black", at=(5, 5), box=(70, 0))
+    print([(line.text.copy(), line.start) for line in text.lines()])
+    print([(round(a), round(b)) for a, b, c, d in text.cursors()])
+
+
+def curved() -> Raises[None, OSError | ValueError]:
+    """Around a circle letters stand outside of it, and the second line is nearer to its middle."""
+    ring = Path.ellipse((0.0, 0.0, 200.0, 200.0))
+    text = Text("Moon\nring", 30.0, "black", at=(100, 100), path=ring.copy(), align="center")
+    text.restyle(0, 1, size=60.0)
+    away: list[int] = []
+    for a, b, c, d in text.cursors():
+        for x, y in [(a, b), (c, d)]:
+            away.append(round(((x - 200.0) ** 2 + (y - 200.0) ** 2) ** 0.5))
+    print(away)
+    editor = Editor.from_image(Image.new("RGB", (400, 400), "white"))
+    editor.add_text(text)
+    print(box_of(editor))
+    editor.move_layer((10, -20))
+    print(box_of(editor))
+    editor.resize((200, 200))
+    print(box_of(editor))
+    said = editor.text()
+    if said is not None:
+        print(said.at, said.size, [part.size for part in said.parts])
+    # GIMP has no such text, so a file has pixels.
+    before = editor.picture().to_array(u8)
+    editor.save("path.xcf")
+    again = Editor.open("path.xcf")
+    print("same picture:", bool((again.picture().to_array(u8) == before).all()))
+    print("texts:", [layer.text is not None for layer in again.layers])
+
+
+def refused() -> Raises[None, ValueError | OSError]:
+    """A path that is none, a box, and a start that is no number. A wild start has no letters."""
+    editor = Editor.from_image(Image.new("RGB", (60, 40), "white"))
+    line = Path.polygon([(0.0, 0.0), (30.0, 0.0)], closed=False)
+    two = line.copy()
+    two.append(line)
+    for path in [Path([]), two, Path.polygon([(5.0, 5.0)])]:
+        try:
+            editor.add_text(Text("Moon", 20.0, "black", path=path.copy()))
+            print("taken")
+        except ValueError as error:
+            print(error)
+    for box, start, align in [((50, 0), 0.0, "left"), ((0, 0), nan, "left"), ((0, 0), 0.0, "up")]:
+        try:
+            editor.add_text(Text(
+                "Moon", 20.0, "black", path=line.copy(), box=box, path_start=start,
+                align=align.copy(),
+            ))
+            print("taken")
+        except ValueError as error:
+            print(error)
+    editor.add_text(Text("Moon", 20.0, "black", path=line.copy(), path_start=1.0e8))
+    print(box_of(editor))
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    straight()
+    broken()
+    curved()
+    refused()
