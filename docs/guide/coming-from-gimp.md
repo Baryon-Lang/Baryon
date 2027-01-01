@@ -283,7 +283,7 @@ photograph.
 | GIMP | In the example editor |
 | --- | --- |
 | File > New, Open, Export As, Close View | File: New, Open, Save as, Close. A name in `.xcf` or `.psd` keeps the layers, and one in `.exr` light in floats |
-| File > Open with its preview | File: Open, with a small picture of each file and a large one of the chosen |
+| File > Open with its preview | File: Open, with a small picture of each file and a large one of the chosen: every kind that `Image.open` reads. The pictures of an animated GIF or WebP file, and the pages of a TIFF file, are a layer each; how long each shows is not kept, and saving to such a file writes one picture |
 | File > Open as Layers | File: Open as layer, which makes one layer of all in the file |
 | Image > Print Size | Edit: Size in print |
 | Image > Metadata > Edit Metadata | File: Title and author, with who made it, whose it is, keywords and the place |

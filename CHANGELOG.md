@@ -46,6 +46,10 @@ each may carry new features as well as fixes.
   photo editor saving a black and white JPEG takes 0.5 s where it took 1.8 (roadmap 4.8.213).
 
 ### Added
+- **The example photo editor opens animations and TIFF files of several pages**, every picture on a
+  layer of its own, where it showed the first and did not say so. Its Open dialog lists every kind of
+  file that `Image.open` reads ([An editor with a window](docs/guide/coming-from-gimp.md#an-editor-with-a-window),
+  roadmap 4.8.221).
 - **A brush shows the filters above it while it paints** in the example photo editor: a shadow, a
   blur or Curves follow the stroke, as in GIMP 3, where the layer was shown without them until the
   button came up. Filters that need all of the picture still wait (roadmap 4.8.220).
