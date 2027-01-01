@@ -4,9 +4,9 @@ of two `f64`s (roadmap 3.18.8).
 The compiler reads this file for `<std>/special_hyp2f1.byn`; a program cannot import it.
 """
 
-from math import f64x2, fabs, floor, inf, isinf, isnan, nan
+from math import exp, f64x2, fabs, floor, inf, isinf, isnan, log, log1p, nan
 from special_common import is_odd, series_tail, series_tail_wide
-from special_gamma import factorial, gamma, psi, rgamma
+from special_gamma import factorial, gamma, gammaln, gammasgn, psi, rgamma
 from special_hyp2f1_ends import is_whole
 
 EPSILON: Final = 1.0e-17  # where an `f64` series stops
@@ -67,6 +67,41 @@ def rgamma_at(p: f64x2) -> f64:
         rest = 1.0 - (psi(p.hi) + 1.0 / apart) * p.lo
         return rgamma(p.hi) * rest * ((apart + p.lo) / apart)
     return rgamma(p.hi) * (1.0 - psi(p.hi) * p.lo)
+
+
+def _log_gamma(p: f64x2) -> f64:
+    """ln |Γ(p)| to first order in `p.lo`, as `gamma_at`."""
+    apart = _beside_pole(p)
+    if apart != 0.0:
+        return gammaln(p.hi) + log1p((psi(p.hi) + 1.0 / apart) * p.lo) - log1p(p.lo / apart)
+    return gammaln(p.hi) + log1p(psi(p.hi) * p.lo)
+
+
+def _fits(value: f64) -> bool:
+    """Whether `value` has all its digits as an `f64`, and a little room left."""
+    return 1.0e-290 < fabs(value) < 1.0e290
+
+
+def gamma_quotient(p: f64x2, q: f64x2, r: f64x2, s: f64x2, base: f64, power: f64) -> f64:
+    """Γ(p)Γ(q)/(Γ(r)Γ(s)) baseᵖᵒʷᵉʳ, each Γ beside a 1/Γ and the power in halves, so that a
+    value in range rarely leaves it on the way (roadmap 1.9.2041). Where a factor or a product
+    does, their logarithms are added, which keeps about 13 digits (roadmap 3.18.24)."""
+    below = rgamma_at(r)
+    last = rgamma_at(s)
+    if (r.hi <= 0.0 and below == 0.0) or (s.hi <= 0.0 and last == 0.0):  # 1/Γ at a pole
+        return 0.0
+    above = gamma_at(p)
+    second = gamma_at(q)
+    half = base ** (0.5 * power)
+    one = above * below
+    two = second * last
+    if _fits(above) and _fits(second) and _fits(below) and _fits(last) and _fits(half):
+        left = half * one
+        right = two * half
+        if _fits(one) and _fits(two) and _fits(left) and _fits(right) and _fits(left * right):
+            return left * right
+    size = _log_gamma(p) + _log_gamma(q) - _log_gamma(r) - _log_gamma(s) + power * log(base)
+    return gammasgn(p.hi) * gammasgn(q.hi) * gammasgn(r.hi) * gammasgn(s.hi) * exp(size)
 
 
 def _settled(a: f64x2, b: f64x2, c: f64x2, x: f64, k: int) -> bool:
@@ -130,10 +165,10 @@ def series(a: f64x2, b: f64x2, c: f64x2, x: f64) -> tuple[f64, f64]:
     return nan, inf
 
 
-def _series_wide(a: f64x2, b: f64x2, c: f64x2, x: f64) -> f64:
-    """F(a, b; c; x) by its series in double-double arithmetic, rounded to `f64`, NaN where it
+def _series_wide(a: f64x2, b: f64x2, c: f64x2, point: f64x2) -> f64:
+    """F(a, b; c; point) by its series in double-double arithmetic, rounded to `f64`, NaN where it
     has not converged; a c below 0's late terms come from `series_tail_wide` (1.9.288)."""
-    point = f64x2.of(x)
+    x = point.hi
     term = f64x2.of(1.0)
     total = f64x2.of(1.0)
     for k in range(TERMS):
@@ -163,10 +198,11 @@ def cancellation(total: f64, size: f64) -> f64:
     return size / fabs(total) if total != 0.0 else ZERO
 
 
-def finish(a: f64x2, b: f64x2, c: f64x2, x: f64, total: f64, cancelled: f64) -> f64:
+def finish(a: f64x2, b: f64x2, c: f64x2, x: f64x2, total: f64, cancelled: f64) -> f64:
     """`total` where it barely cancels, else the double-double series below `WIDE`. Past that, 0
     where terms of moderate size cancel to the last digit of double-double, since the function is
-    0 there (roadmap 1.9.1321), and NaN elsewhere."""
+    0 there (roadmap 1.9.1321), and NaN elsewhere. `x` is a double-double too: terms that cancel
+    by 10¹³ magnify the rounding of one such as 1/(1 − x) as much (roadmap 3.18.24)."""
     if cancelled <= CLEAN:
         return total
     if cancelled < WIDE:
@@ -176,9 +212,9 @@ def finish(a: f64x2, b: f64x2, c: f64x2, x: f64, total: f64, cancelled: f64) -> 
     return nan
 
 
-def summed(a: f64x2, b: f64x2, c: f64x2, x: f64) -> f64:
+def summed(a: f64x2, b: f64x2, c: f64x2, x: f64x2) -> f64:
     """F(a, b; c; x) by its series in `f64` or double-double, or NaN where neither holds."""
-    total, size = series(a, b, c, x)
+    total, size = series(a, b, c, x.hi)
     if isinf(total):
         # Late terms past the largest `f64`, all of one sign (roadmap 1.9.259).
         return total

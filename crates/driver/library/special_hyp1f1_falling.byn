@@ -1,0 +1,62 @@
+"""Kummer's function M(a, b, x) for `special` where it falls as `a` grows (roadmap 3.18.24): for
+`a` above 0, `b` below 0 and not whole, and x from 0 to −b, where it is about (1 − x/b)⁻ᵃ.
+
+The series' terms change sign there until b + k passes 0, and grow far past the value: at
+`hyp1f1(1007.0, -1563.75, 139.85547913812695)`, which is 2.7e-37, past 1e25.
+
+The compiler reads this file for `<std>/special.byn`; a program cannot import it.
+"""
+
+from math import ceil, fabs, log, nan, sqrt
+from special_common import MOST_STEPS, TWO_TO_600, TWO_TO_MINUS_600
+from special_gamma import gammaln
+
+_FORGOTTEN: Final = 45.0  # the recurrence starts where e⁻⁴⁵ of its first ratio is left
+_LATE: Final = -40.0  # the log of the largest late term over the value, for it not to count
+
+
+def _log_late(a: f64, b: f64, x: f64) -> f64:
+    """The log of the size of the largest term (a)ₖ xᵏ/((b)ₖ k!) of M's series with b + k above 0.
+    These all have one sign, and belong to the solution of the recurrence that grows with `a`.
+    The terms grow while (a + k) x is above (b + k)(k + 1), so the largest stands at the larger
+    root of that, or is the first."""
+    middle = x - b - 1.0
+    peak = 0.5 * (middle + sqrt(max(middle * middle + 4.0 * (a * x - b), 0.0)))
+    k = ceil(max(peak, -b))
+    return gammaln(a + k) - gammaln(a) + k * log(x) - gammaln(k + 1.0) + gammaln(b) - gammaln(b + k)
+
+
+def falling(steps: int, start: f64, first: f64, b: f64, x: f64) -> tuple[f64, int]:
+    """M(start + steps, b, x) from `first` = M(start, b, x), with `start` from 0 to 1, as an `f64`
+    and the power of 2 it is carried under, or NaN where the method does not hold.
+
+    The recurrence in a (DLMF 13.3.1), a M(a + 1) = (b − a) M(a − 1) + (2a − b + x) M(a), has a
+    solution that falls with `a` and one that grows. M is the first of them but for the late terms
+    of its series. Going up, rounding errors grow with the second. So the ratios
+    R(a) = M(a + 1)/M(a) are found going down, from R(a − 1) = (a − b)/(2a − b + x − a R(a)),
+    where errors fade, and `first` is multiplied by them (Gautschi's method for such a solution).
+    Where the late terms are more than e⁻⁴⁰ of the value it is NaN."""
+    a = start + steps
+    spread = sqrt((x - b) * (x - b) + 4.0 * a * x)
+    middle = 2.0 * a - b + x
+    beyond = _FORGOTTEN / log((middle + spread) / (middle - spread)) + 2.0
+    if steps + beyond > MOST_STEPS:
+        return nan, 0
+    ratio = 1.0
+    for k in range(int(beyond)):
+        level = a + (int(beyond) - k)
+        ratio = (level - b) / (2.0 * level - b + x - level * ratio)
+    value = first
+    power = 0
+    size = 0.0
+    for k in range(steps):
+        level = a - k
+        ratio = (level - b) / (2.0 * level - b + x - level * ratio)
+        value *= ratio
+        if fabs(value) < TWO_TO_MINUS_600:
+            value *= TWO_TO_600
+            power -= 600
+            size -= 600.0 * log(2.0)
+    if value == 0.0 or _log_late(a, b, x) - size - log(fabs(value)) > _LATE:
+        return nan, 0
+    return value, power

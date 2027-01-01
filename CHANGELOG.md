@@ -621,6 +621,36 @@ each may carry new features as well as fixes.
   and inner parts of AstroPy, and [the list](docs/reference/astropy-coverage.md) says for each what
   to use instead (roadmap 4.2.11.2).
 ### Fixed
+- **`hyp2f1` and `hyp1f1` at large parameters** could give a number with no right digit:
+  `hyp2f1(-40.0, 33.0, -1.2074766995032669, 0.5337822769238911)` was -12986153.97 for 80.42, and
+  `hyp1f1(442.0, -1252.75, 107.09355999783787)` -1.36 for 2.9e-16. Of 4,000 random values of
+  `hyp2f1` with parameters up to 300, 91 were wrong; of 40,000 up to 5,000 none is now. A few that
+  no method reaches are NaN, as [the accurate ranges](docs/reference/special-ranges.md) say
+  ([#3945](https://github.com/Baryon-Lang/Baryon/issues/3945), roadmap 3.18.24).
+- **Quantiles of Student's t and F in very heavy tails**: `stdtrit(0.5, 1e-100)`, and `t.ppf` of
+  `stats` with it, was -inf for -1.03e199, and `fdtri` lost digits or gave 0.0 at a result next to
+  the smallest number ([#3943](https://github.com/Baryon-Lang/Baryon/issues/3943), roadmap
+  3.18.27). About 45,000 random values of the beta and gamma distributions were compared with exact
+  ones, and [the accurate ranges](docs/reference/special-ranges.md) are wider for it.
+- **`betaincc` with a tiny shape beside a huge one** lost its digits, and could be below 0:
+  `betaincc(1.47e-20, 4.43e13, 1.85e-117)` was -2.7e-15 for 3.5e-18. Of 2,846 random values 253 were
+  more than 1e-13 off, now 6, none more than 2e-12
+  ([#3937](https://github.com/Baryon-Lang/Baryon/issues/3937), roadmap 3.18.34).
+- **`hyp1f1` far out** gave NaN where its value is 0 or infinite: `hyp1f1(3.5, 1.5, -1e250)` is 0.0
+  and `hyp1f1(2.0, -2.5, 1e16)` -inf
+  ([#3934](https://github.com/Baryon-Lang/Baryon/issues/3934), roadmap 3.18.36).
+- **`hyperu` with a tiny first parameter**, or a second one below -340, gave a wrong number:
+  `hyperu(1e-20, 20.0, 0.1)` was 1.0 for 7.1e14, `hyperu(1e-200, 2.5, 1e-210)` -5e209 for 8.9e114,
+  and `hyperu(0.25, -923.0, 0.55)` 0.0 for 0.18. Of 4,013 random values with a from 1e-310 to 1, 555
+  were wrong in 1.0.0, and all are right now. So are b just below 1 at a tiny x, 1e-4 off at worst,
+  and a b next to 0, which gave ∞ ([#3932](https://github.com/Baryon-Lang/Baryon/issues/3932),
+  roadmap 3.18.32 and 3.18.33).
+- **Higher derivatives of Bessel functions** near x = v: the terms of the sum behind `jvp` and `yvp`
+  cancel there, and six digits were right of `yvp(-1000.5, 1010.0, 12)`, none of
+  `jvp(14324.0, 14352.0, 60)`. They come from Bessel's equation now, to about 1e-14
+  ([reference](docs/reference/special-bessel-functions.md), [#3930](https://github.com/Baryon-Lang/Baryon/issues/3930)). At an order
+  of 1.6e7 the 20th derivative takes about 0.1 s where it took 0.6 to 1.4, and a higher one no
+  longer, where each added 0.03 to 0.07 (roadmap 3.18.19).
 
 ### Fixed
 - XCF files that GIMP saved before version 2 open when a name in them has a letter such as "é", where

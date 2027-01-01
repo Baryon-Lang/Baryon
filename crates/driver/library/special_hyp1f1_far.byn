@@ -1,0 +1,59 @@
+"""Kummer's function M(a, b, x) at infinity and so far out that one term of its expansion rules it,
+for `special_hyp1f1` (roadmap 3.18.36).
+
+The compiler reads this file for `<std>/special.byn`; a program cannot import it.
+"""
+
+from math import fabs, inf, isinf, nan, pow
+from special_common import is_integer, is_odd
+from special_gamma import gamma, gammasgn, rgamma
+from special_hyp1f1_poles import lost_digits
+
+
+def at_infinity(a: f64, b: f64, x: f64) -> f64:
+    """M(a, b, ±∞): for a whole a = −n, a polynomial of degree n, whose leading term
+    (−1)ⁿ xⁿ/(b)ₙ sets the sign; otherwise eˣ x^(a−b) Γ(b)/Γ(a) at +∞, and at −∞
+    Γ(b)/Γ(b − a) |x|⁻ᵃ, which is 0 for a above 0 or where 1/Γ(b − a) is 0."""
+    if is_integer(a) and a < 0.0:
+        sign = gammasgn(b) * gammasgn(b - a)
+        if x > 0.0 and is_odd(a):
+            sign = -sign
+        return sign * inf
+    if x > 0.0:
+        return gammasgn(b) * gammasgn(a) * inf
+    if a > 0.0 or rgamma(b - a) == 0.0:
+        return 0.0
+    return gammasgn(b) * gammasgn(b - a) * inf
+
+
+def far_out(a: f64, b: f64, x: f64) -> f64:
+    """M(a, b, x) for an x past 1e5 times 1 + a² and 1 + b², where one term rules (DLMF 13.7.1 and
+    13.7.2), if it is that term that settles the value, and NaN where the expansion for large x
+    should take it.
+
+    With an x above 0 it is the term with eˣ, past the largest `f64` with its sign, which the
+    series gave as NaN past 2²⁴. For a whole a = −n and an x past 1e17 times those squares it is the
+    last one, (−x)ⁿ/(b)ₙ. Below 0, where b − a is a whole number at most 0, M is eˣ times a
+    polynomial, 0: formed apart, the polynomial overflowed against an eˣ of 0, which made
+    `hyp1f1(3.5, 1.5, -1e250)` NaN (roadmap 3.18.36). And Γ(b)/Γ(b − a) |x|⁻ᵃ can be past the
+    largest `f64` for an a below 0."""
+    alone = fabs(x) > 1.0e17 * (1.0 + a * a) * (1.0 + b * b)
+    if a < 0.0 and is_integer(a):
+        if not alone:
+            return nan
+        value = 1.0
+        for k in range(int(-a)):
+            value *= -x / (b + k)
+            if isinf(value):
+                return at_infinity(a, b, x * inf)
+        return value
+    if x > 0.0:
+        return at_infinity(a, b, inf)
+    if is_integer(b - a) and b <= a and lost_digits(a, b) == 0.0:
+        return 0.0
+    if alone and fabs(a) < 100.0 and fabs(b) < 100.0:
+        half = pow(-x, -0.5 * a)
+        value = gamma(b) * rgamma(b - a) * half * half
+        if isinf(value):
+            return value
+    return nan

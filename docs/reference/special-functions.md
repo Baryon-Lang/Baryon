@@ -137,8 +137,8 @@ Huge arguments return at once. A function whose method steps a recurrence once p
 argument gives NaN where that would take more than 2²⁴ steps: `hyp0f1`, `hyp1f1`, `hyp2f1` and
 `hyperu` with a parameter, or `hyp1f1` with x − b, past about 1.7e7, and the Mathieu functions with
 |q| past 2⁴⁶. SciPy gives NaN there too from about 1e12, and between the two it gives a value where
-Baryon gives NaN. A series whose terms cannot start to fall within those steps, as `hyp1f1` at x =
-1e20, gives NaN at once. `jv`, `yv`, `iv`, `kv` and their scaled forms at an order past 2²⁴ give the
+Baryon gives NaN. A series whose terms cannot start to fall within those steps, as `hyp1f1(50.0,
+60.0, 1e9)`, gives NaN at once; from an x of 1e5 (1 + a²)(1 + b²) up `hyp1f1` has the limit, ±∞. `jv`, `yv`, `iv`, `kv` and their scaled forms at an order past 2²⁴ give the
 limit where the function has under- or overflowed, 0 or ±∞ as Debye's expansion says, where SciPy
 gives NaN, and NaN nearer the turning point. An infinite or zero shape makes the inverse
 distribution functions NaN, as in SciPy, except `chdtri` at the ends 0 and 1. `mathieu_even_coef`
@@ -148,6 +148,8 @@ them.
 `jvp`, `yvp`, `ivp` and `kvp` give ±∞ or NaN where the derivative is within 2ⁿ of the largest
 `f64` though it fits, since a term of their sum overflows first: from n = 180 at v = 1.5 and
 x = 2.5, where the derivative is about 1e258, and from n = 140 at x = 0.5. SciPy gives the same.
+Past n = 10,000 they give NaN. `sph_harm_y` and the `eval_*` family take one step per degree, 3.5
+seconds at their largest, 1e9, and give NaN past it.
 An order or parameter whose fraction an `f64` cannot hold, past 2⁵² or so, is the nearest `f64`,
 and the result is that number's: `poch(0.5, -1e19)` is ∞, `struve(-1e19, -1.5)` −0.0 and
 `lpmv(4611686018427387904, -3.0, 1.0)` 0.0.
@@ -187,7 +189,8 @@ for those working on the library. A panic inside a function names the file it is
 | `special_bessel_far` | `hankel_ik`, I and K far beyond the order, and `far_order_jy` and `far_order_ik`, J, Y, I and K at an order past 2²⁴ from Debye's exponents, and `first_term`, `series_factor` and `second_overflows`, the series of J and I where Y and K overflow, with `leading_jy`, `leading_ik`, `small_slopes` and `first_slope`, the leading terms and the derivatives there |
 | `special_bessel_k` | `bessel_k`, K of real order by itself, and the series, continued fraction and recurrence that `special_bessel_steed` takes K from too |
 | `special_bessel_steed` | `bessel_jy` and `bessel_ik`, the methods behind the functions of real order: Boost.Math's, after Temme and Steed, the power series and Hankel's expansions |
-| `special_bessel_real` | `jv`, `yv`, `iv`, `kv`, `jve`, `yve`, `ive`, `kve`, `jvp`, `yvp`, `ivp` and `kvp`, and the overloads of a complex argument |
+| `special_bessel_real` | `jv`, `yv`, `iv`, `kv`, `jve`, `yve`, `ive` and `kve`, and the overloads of a complex argument |
+| `special_bessel_derivatives` | `jvp`, `yvp`, `ivp` and `kvp` |
 | `special_bessel_complex` | I e^−w and K eʷ of a complex w in the right half plane, the method behind the complex Bessel functions |
 | `special_bessel_hankel` | `hankel1`, `hankel2`, `hankel1e` and `hankel2e`, and the complex J, Y, I and K behind the overloads in `special_bessel_real` |
 | `special_bessel_zeros` | `jn_zeros`, `yn_zeros`, `jnp_zeros` and `ynp_zeros` |
@@ -197,11 +200,14 @@ for those working on the library. A panic inside a function names the file it is
 | `special_struve` | `struve` and `modstruve` |
 | `special_hyp0f1` | `hyp0f1` |
 | `special_hyp1f1` | `hyp1f1` |
+| `special_hyp1f1_falling` | `hyp1f1` for `a` above 0, `b` below 0 and x up to −b, where it falls as `a` grows |
+| `special_hyp1f1_far` | `hyp1f1` at infinity and where one term of its expansion is all of it |
 | `special_hyp1f1_poles` | What `hyp1f1` needs next to the poles of the gamma function |
 | `special_hyperu` | `hyperu` |
 | `special_hyp2f1` | `hyp2f1` |
 | `special_hyp2f1_ends` | Where `hyp2f1`'s series ends and what it leaves out past a pole of c, its values at x = ±∞, a power times a value, the ratio of two near gamma functions, and the product of two such ratios' factors next to poles |
-| `special_hyp2f1_series` | `hyp2f1`'s series in `f64` and in double-double, and its parameters as exact sums |
+| `special_hyp2f1_recurrence` | `hyp2f1`'s polynomials by the recurrence between them, where every series loses its digits |
+| `special_hyp2f1_series` | `hyp2f1`'s series in `f64` and in double-double, its parameters as exact sums, and quotients of gamma functions |
 | `special_parabolic` | `pbdv`, `pbvv` and `pbwa` |
 | `special_incomplete_fractions` | The continued fractions of the incomplete gamma and beta functions |
 | `special_incomplete_gamma` | `gammainc`, `gammaincc`, `gammaincinv` and `gammainccinv` |

@@ -1,0 +1,44 @@
+"""Polynomials of `special.hyp2f1` by the recurrence between them, for the many of 30 terms and
+more whose every series loses all its digits (roadmap 3.18.24).
+
+The compiler reads this file for `<std>/special_hyp2f1.byn`; a program cannot import it.
+"""
+
+from math import f64x2, fabs, nan
+from special_hyp2f1_series import TERMS
+
+_APART: Final = 1.0e3  # how many times an `f64`'s rounding the two runs may differ by
+
+
+def recurred(degree: f64, b: f64, c: f64, x: f64) -> f64:
+    """F(−degree, b; c; x), from F₀ = 1 and F₁ = 1 − bx/c by (DLMF 15.5.11)
+    (c + k) Fₖ₊₁ = (c + 2k − (b + k) x) Fₖ + k (x − 1) Fₖ₋₁, or NaN where it loses its digits.
+    `degree` is a whole number above 0, and c + k is not 0 for a k below it.
+
+    How far rounding errors grow depends on all four arguments. So it runs twice at once, in
+    `f64` and in double-double, and the errors grow alike in both: the `f64` run is off by what
+    the two differ by, and the double-double one by about 10⁻¹⁶ of that. The value is kept where
+    that is below `_APART` roundings of an `f64`, 1e-13."""
+    if degree > TERMS:
+        return nan
+    point = f64x2.of(x)
+    less = point.sub(f64x2.of(1.0))
+    before = f64x2.of(1.0)
+    value = before.sub(point.mul(f64x2.of(b)).div(f64x2.of(c)))
+    rough_before = 1.0
+    rough = value.hi
+    for k in range(1, int(degree)):
+        count = f64x2.of(k + 0.0)
+        bottom = f64x2.of(c).add(count)
+        upper = f64x2.of(b).add(count)
+        middle = bottom.add(count).sub(upper.mul(point))
+        last = less.mul(count)
+        following = middle.mul(value).add(last.mul(before)).div(bottom)
+        before = value
+        value = following
+        rough_following = (middle.hi * rough + last.hi * rough_before) / bottom.hi
+        rough_before = rough
+        rough = rough_following
+    if fabs(rough - value.hi) <= _APART * fabs(value.hi):
+        return value.hi
+    return nan
