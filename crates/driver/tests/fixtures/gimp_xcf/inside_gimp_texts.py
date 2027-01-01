@@ -98,6 +98,33 @@ def save_filtered():
     Gimp.file_save(Gimp.RunMode.NONINTERACTIVE, image, file_of("filtered.xcf"), None)
 
 
+def save_marked():
+    """Saves a picture of 400 by 300 pixels at 144 pixels an inch, with texts whose letters look
+    different from each other."""
+    image = Gimp.Image.new(400, 300, Gimp.ImageBaseType.RGB)
+    image.set_resolution(144.0, 144.0)
+    font = Gimp.Font.get_by_name("DejaVu Sans Book")
+    # The name that GIMP's own text tool gives a font, which it writes with what finds it.
+    serif = Gimp.Font.get_by_name("DejaVu Serif Bold").get_pango_font_description().to_string()
+    for name, at, marks in [
+        ("Colors", (10, 5), 'The <span foreground="#ff4040">red</span> &amp; '
+         '<span foreground="#4080ff80">blue</span> &lt;moon&gt;'),
+        ("Sizes", (10, 50), 'low <span size="40960">High</span>\n<span size="10240">small</span> x'),
+        ("Fonts", (10, 160), 'A <span font="DejaVu Serif Bold">serif</span> <b>bold</b> '
+         f'<span font="{serif}">B</span>'),
+        ("Inside", (10, 200), '<span foreground="#00aa00">out <span size="30720">in</span></span>'),
+        ("Lines", (10, 240), "an <u>underlined</u> word"),
+        ("Raised", (200, 240), 'x<span rise="5000">2</span>'),
+    ]:
+        layer = Gimp.TextLayer.new(image, "x", font, 24.0, Gimp.Unit.pixel())
+        image.insert_layer(layer, None, 0)
+        layer.set_offsets(*at)
+        layer.set_name(name)
+        layer.set_hint_style(Gimp.TextHintStyle.NONE)
+        layer.set_markup(marks)
+    Gimp.file_save(Gimp.RunMode.NONINTERACTIVE, image, file_of("marked.xcf"), None)
+
+
 def change():
     """Opens the file that one of the programs `texts*.byn` wrote, says what each text is and
     which filters it has, and writes each anew."""
@@ -113,8 +140,14 @@ def change():
         said += [layer.get_justification().value_nick, round(layer.get_line_spacing(), 3)]
         said += [round(layer.get_letter_spacing(), 3)]
         said += [[round(part, 4) for part in layer.get_color().get_rgba()]]
-        layer.set_text(words + " ")
-        layer.set_text(words)
+        marks = layer.get_markup()
+        if marks:
+            layer.set_markup("<markup>x</markup>")
+            layer.set_markup(marks)
+            said += [marks]
+        else:
+            layer.set_text(words + " ")
+            layer.set_text(words)
         kept = "stays" if layer.get_offsets()[1:] == before else "moved"
         filters = [
             each.get_operation_name() + ("" if each.get_visible() else " off")
@@ -124,5 +157,11 @@ def change():
         print("CHECK", layer.get_name(), said, kept, "at", before, filters, room, after, flush=True)
 
 
-ACTIONS = {"save": save, "box": save_boxes, "filter": save_filtered, "change": change}
+ACTIONS = {
+    "save": save,
+    "box": save_boxes,
+    "filter": save_filtered,
+    "mark": save_marked,
+    "change": change,
+}
 ACTIONS[ACTION]()  # noqa: F821

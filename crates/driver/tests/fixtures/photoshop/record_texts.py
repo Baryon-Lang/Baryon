@@ -142,6 +142,31 @@ def main() -> None:
         ),
         text_layer("usual settings", engine("Moon", [(5, nothing)], {}, point)),
         text_layer("two sizes", engine("Moon", [(2, look), (3, nothing)], {}, point)),
+        text_layer(
+            "of many looks",
+            engine(
+                "One red\rBig straws",
+                [
+                    (4, look),
+                    (3, look | {"FillColor": red}),
+                    (1, nothing),
+                    (3, look | {"FontSize": 40.0, "Font": 1}),
+                    (1, look),
+                    (7, look | {"FontCaps": 2, "FillColor": red}),
+                ],
+                {},
+                point,
+            ),
+        ),
+        text_layer("blanks of another size", engine("Moon ", [(4, look), (2, nothing)], {}, point)),
+        text_layer(
+            "letters less apart",
+            engine("Moon", [(2, look), (3, look | {"Tracking": 90})], {}, point),
+        ),
+        text_layer(
+            "one of small capitals",
+            engine("Moon", [(2, look), (3, look | {"FontCaps": 1})], {}, point),
+        ),
         text_layer("small capitals", engine("Moon", [(5, look | {"FontCaps": 1})], {}, point)),
         text_layer("underlined", engine("Moon", [(5, look | {"Underline": True})], {}, point)),
         text_layer("an indent", engine("Moon", [(5, look)], {"FirstLineIndent": 5.0}, point)),

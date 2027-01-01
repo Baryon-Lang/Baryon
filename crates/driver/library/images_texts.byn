@@ -7,6 +7,10 @@ from math import ceil, floor, isfinite
 
 from images import Image
 from images.fonts import Font
+from images_texts_lines import colored, lay, leans, places_in, signs_in, spaced, whole, words_in
+from images_texts_parts import (
+    Look, Looks, TextPart, copied_parts, is_accent, looks_of, numbered, parts_of, retyped,
+)
 
 # How far letters may lean out of the box of their text, in heights of the font's em.
 _LEAN: Final = 0.5
@@ -41,6 +45,78 @@ class Text(Struct):
     box: tuple[int, int] = (0, 0)  # a width in pixels at which lines break by themselves, and a
     # height below which nothing shows; a width of 0 is no box, and a height of 0 has no end
     letter_spacing: f64 = 0.0  # pixels between the letters of a line, more than the font has
+    parts: list[TextPart] = []  # letters with a size, colour or font of their own
+
+    def retype(self: InOut[Self], words: str) -> None:
+        """Changes what the text says to `words`, and lets its `parts` follow: letters that stay
+        keep their look, and what is typed between them has that of the letter before it.
+
+        ```python
+        def main() -> None:
+            text = Text("Moon and sea", parts=[TextPart(9, 12, color="blue")])
+            text.retype("Moon and deep sea")
+            print(text.parts[0].start, text.parts[0].end)
+        ```
+        """
+        before = [letter.copy() for letter in self.text]
+        after = [letter.copy() for letter in words]
+        all, of = numbered(self._look(), self.parts, len(before))
+        self.parts = parts_of(all, retyped(of, before, after))
+        self.text = words.copy()
+
+    def restyle(
+        self: InOut[Self], start: int, end: int, *, size: f64 | None = None,
+        color: Owned[str | None] = None, font: Owned[str | None] = None,
+    ) -> None:
+        """Gives the letters from `start` up to `end`, counted from 0, a size, a colour or a font,
+        and leaves what is `None` as it is. What all letters get becomes the text's own, and `parts`
+        has as few parts as the rest takes.
+
+        ```python
+        def main() -> None:
+            text = Text("Moon and sea", size=20.0)
+            text.restyle(0, 4, size=40.0)
+            text.restyle(0, 12, color="blue")
+            print(len(text.parts))
+        ```
+        """
+        parts = copied_parts(self.parts)
+        parts.append(TextPart(start, end, size, color, font))
+        if start <= 0 and end >= len(self.text):
+            self._take(parts)
+        all, of = numbered(self._look(), parts, len(self.text))
+        self.parts = parts_of(all, of)
+
+    def _take(self: InOut[Self], parts: InOut[list[TextPart]]) -> None:
+        """Makes what the last of `parts`, one of all letters, says that of the text, and lets
+        no part say otherwise."""
+        last = parts.pop()
+        for k in range(len(parts)):
+            if last.size is not None:
+                parts[k].size = None
+            if last.color is not None:
+                parts[k].color = None
+            if last.font is not None:
+                parts[k].font = None
+        match last.size:
+            case None:
+                pass
+            case size:
+                self.size = size
+        match last.color:
+            case None:
+                pass
+            case color:
+                self.color = color.copy()
+        match last.font:
+            case None:
+                pass
+            case font:
+                self.font = font.copy()
+
+    def _look(self) -> Look:
+        """That of the letters outside of `parts`."""
+        return Look(self.size, self.color.copy(), self.font.copy())
 
     def lines(self) -> Raises[list[TextLine], OSError | ValueError]:
         """Where each line and each letter is, for a cursor in it or to find the letter of a click.
@@ -57,13 +133,12 @@ class Text(Struct):
 
         As for `Editor.add_text`.
         """
-        font = _font_of(self)
-        above, below = font.getmetrics()
-        left, top = float(self.at[0]), float(self.at[1])
+        looks = looks_of(self._look(), self.parts, [letter.copy() for letter in self.text])
+        row, left = float(self.at[1]), float(self.at[0])
         if self.as_gimp and self.box[0] == 0:
-            bounds = font.getbbox(self.text, spacing=_spacing_of(self, below), align="left")
-            left -= float(min(bounds[0], 0))
-            top -= float(min(bounds[1], 0))
+            inked = _lean_of(self, looks)
+            left -= inked[0]
+            row -= inked[1]
         found: list[TextLine] = []
         widths: list[f64] = []
         begin = 0
@@ -71,11 +146,12 @@ class Text(Struct):
             letters = [letter.copy() for letter in paragraph]
             parts = [(0, len(letters))]
             if self.box[0] > 0:
-                parts = _broken(_places_in(font, letters), letters, self)
+                parts = _broken(places_in(looks, begin, letters), letters, self)
             for k, part in enumerate(parts):
                 line = letters[part[0]:part[1]]
-                places = _places_in(font, line)
-                places = _spaced(places, font, line, self.letter_spacing)
+                first = begin + part[0]
+                places = places_in(looks, first, line)
+                places = spaced(places, looks, first, line, self.letter_spacing)
                 width = places[-1]
                 gaps = line.count(" ")
                 if self.align == "justify" and k + 1 < len(parts) and gaps > 0:
@@ -87,18 +163,18 @@ class Text(Struct):
                     width += more * float(gaps)
                     places[-1] = width
                 widths.append(width)
-                row = top + float(len(found)) * (float(ceil(above)) + _spacing_of(self, below))
-                found.append(TextLine(
-                    "".join(line), begin + part[0], places, row, row + above + below
-                ))
+                above, below = looks.reach(first, first + len(line))
+                found.append(TextLine("".join(line), first, places, row, row + above + below))
+                row += float(ceil(above)) + _spacing_of(self, below)
             begin += len(letters) + 1
         room = float(self.box[0]) if self.box[0] > 0 else max(widths)
         share = {"center": 0.5, "right": 1.0}.get(self.align, 0.0)
         if self.as_gimp and self.box[0] > 0:
             lean = 0.0  # how far a letter leans out of the box to the left
             for k in range(len(found)):
-                leans = float(font.getbbox(found[k].text)[0])
-                lean = min(lean, float(floor(share * (room - widths[k]) + leans)))
+                letters = [letter.copy() for letter in found[k].text]
+                reach = leans(looks, found[k].start, letters, found[k].places)[0]
+                lean = min(lean, float(floor(share * (room - widths[k]) + reach)))
             left -= lean
         for k in range(len(found)):
             by = left + share * (room - widths[k])
@@ -121,6 +197,7 @@ def copied_text(text: Text | None) -> Text | None:
             return Text(
                 given.text.copy(), given.size, given.color.copy(), given.font.copy(), given.at,
                 given.align.copy(), given.spacing, given.as_gimp, given.box, given.letter_spacing,
+                copied_parts(given.parts),
             )
         case None:
             return None
@@ -170,7 +247,7 @@ def letters_of(text: Text, size: tuple[int, int]) -> Raises[Letters, OSError | V
         raise ValueError("the space between letters is no number")
     if text.box[0] == 0 and text.align == "justify":
         raise ValueError("only a text in a box can be justified")
-    if text.box[0] > 0 or text.letter_spacing != 0.0:
+    if text.box[0] > 0 or text.letter_spacing != 0.0 or len(text.parts) > 0:
         return _letters_by_line(text, size)
     font = _font_of(text)
     spacing, column, row = _spacing_of(text, font.getmetrics()[1]), text.at[0], text.at[1]
@@ -190,7 +267,7 @@ def letters_of(text: Text, size: tuple[int, int]) -> Raises[Letters, OSError | V
     cover = Image.new("L", room)
     place = (column - box[0], row - box[1])
     cover.text(place, text.text, 255, font, spacing=spacing, align=text.align)
-    return Letters(_colored(text.color, cover), box)
+    return Letters(colored(text.color, cover), box)
 
 
 def _letters_by_line(
@@ -200,52 +277,75 @@ def _letters_by_line(
     or more space between them than their font gives. Outside of a box nothing shows."""
     if text.align not in ["left", "center", "right", "justify"]:
         raise ValueError(f"unknown align {text.align!r}")
-    font = _font_of(text)
     lines = text.lines()
+    looks = looks_of(text._look(), text.parts, [letter.copy() for letter in text.text])
     # A letter may lean out of its line and hang below it, as far as one leans out of any text.
-    lean = min(_LEAN * text.size, 100_000.0) + 2.0
-    low = _whole(lines[-1].bottom + lean)
+    lean = _room_for(max([look.size for look in looks.all]))
+    low = whole(lines[-1].bottom + lean)
     left, top, right = text.at[0], text.at[1], text.at[0] + text.box[0]
     if text.box[0] == 0:
-        left = _whole(min([line.places[0] for line in lines]) - lean)
-        right = _whole(max([max(line.places) for line in lines]) + lean)
-        top = _whole(lines[0].top) - 2
+        left = whole(min([line.places[0] for line in lines]) - lean)
+        right = whole(max([max(line.places) for line in lines]) + lean)
+        top = whole(lines[0].top) - 2
     elif text.box[1] > 0:
         low = text.at[1] + text.box[1]
     box = (max(left, 0), max(top, 0), min(right, size[0]), min(low, size[1]))
     if text.text.strip() == "" or box[0] >= box[2] or box[1] >= box[3]:
         return Letters(Image.new("RGBA", (1, 1), text.color), (0, 0, 0, 0))
-    cover = Image.new("L", (box[2] - box[0], box[3] - box[1]))
+    corner, size_of = (box[0], box[1]), (box[2] - box[0], box[3] - box[1])
+    if len(looks.all) == 1:
+        cover = Image.new("L", size_of)
+        for line in lines:
+            _draw(cover, line, looks, text, corner, (0, len(line.places) - 1))
+        return Letters(colored(text.color, cover), box)
+    made = Image.new("RGBA", size_of, text.color).to_array(u8)
+    made[:, :, 3] = 0
     for line in lines:
-        letters = [letter.copy() for letter in line.text]
-        pieces = [(0, len(letters))]
-        if text.letter_spacing != 0.0:
-            pieces = _signs_in(letters)
-        elif text.align == "justify":
-            pieces = _words_in(letters)  # since the spaces between them are wider
-        for first, last in pieces:
-            place = (line.places[first] - float(box[0]), line.top - float(box[1]))
-            if first < last and place[1] < float(box[3] - box[1]):
-                cover.text(place, "".join(letters[first:last]), 255, font)
-    return Letters(_colored(text.color, cover), box)
+        for run in looks.runs(line.start, line.start + len(line.places) - 1):
+            first, last = run[0] - line.start, run[1] - line.start
+            look = looks.at(run[0])
+            lean = _room_for(looks.all[look].size)
+            part = (
+                max(whole(min(line.places[first:last + 1]) - lean), box[0]),
+                max(whole(line.top) - 2, box[1]),
+                min(whole(max(line.places[first:last + 1]) + lean), box[2]),
+                min(whole(line.bottom + lean), box[3]),
+            )
+            if first < last and part[0] < part[2] and part[1] < part[3]:
+                # Each run on a picture of its own, or many colours would each take a whole one.
+                cover = Image.new("L", (part[2] - part[0], part[3] - part[1]))
+                _draw(cover, line, looks, text, (part[0], part[1]), (first, last))
+                letters = colored(looks.all[look].color, cover).to_array(u8)
+                lay(made, letters, (part[0] - box[0], part[1] - box[1]))
+    return Letters(Image.fromarray(made), box)
 
 
-def _whole(place: f64) -> int:
-    """A column or a row as a whole number, or one that no picture reaches."""
-    return int(min(max(place, -1.0e9), 1.0e9))
+def _room_for(size: f64) -> f64:
+    """How far letters of `size` may lean out of their line, in pixels. No picture is as large as
+    the most, and a font of no use may lean out as far as it likes."""
+    return min(_LEAN * size, 100_000.0) + 2.0
 
 
-def _colored(color: str, cover: Image) -> Raises[Image, ValueError]:
-    """`color` where `cover`, a grey picture, is white, clear where it is black."""
-    shares = cover.to_array(u8)
-    room = cover.size
-    # The colour everywhere, so that the soft edges of the letters are not dark.
-    made = Image.new("RGBA", room, color).to_array(u8)
-    for down in prange(room[1]):
-        for along in range(room[0]):
-            alpha = int(made[down, along, 3]) * int(shares[down, along, 0])
-            made[down, along, 3] = u8((alpha + 127) // 255)
-    return Image.fromarray(made)
+def _draw(
+    cover: InOut[Image], line: TextLine, looks: Looks, text: Text, corner: tuple[int, int],
+    part: tuple[int, int],
+) -> Raises[None, OSError | ValueError]:
+    """Draws the letters of `line` from the first of `part` up to the other, which have one look,
+    on `cover`, whose upper left corner lies at `corner` in the picture."""
+    letters = [letter.copy() for letter in line.text]
+    look = looks.at(line.start + part[0])
+    above = looks.reach(line.start, line.start + len(letters))[0]
+    top = line.top + above - looks.above[look] - float(corner[1])
+    pieces = [part]
+    if text.letter_spacing != 0.0:
+        pieces = signs_in(letters)
+    elif text.align == "justify":
+        pieces = words_in(letters)  # since the spaces between them are wider
+    for piece in pieces:
+        first, last = max(piece[0], part[0]), min(piece[1], part[1])
+        if first < last and top < float(cover.height):
+            place = (line.places[first] - float(corner[0]), top)
+            cover.text(place, "".join(letters[first:last]), 255, looks.fonts[look])
 
 
 def _font_of(text: Text) -> Raises[Font, OSError | ValueError]:
@@ -270,65 +370,22 @@ def _spacing_of(text: Text, below: f64) -> f64:
     return text.spacing + float(ceil(below))
 
 
-def _words_in(letters: list[str]) -> list[tuple[int, int]]:
-    """The first letter of each word in a line, and the one after its last."""
-    words: list[tuple[int, int]] = []
-    start = 0
-    for k in range(len(letters) + 1):
-        if k == len(letters) or letters[k] == " ":
-            if k > start:
-                words.append((start, k))
-            start = k + 1
-    return words
-
-
-def _signs_in(letters: list[str]) -> list[tuple[int, int]]:
-    """The first letter of each sign in a line, and the one after its last. An accent that is a
-    letter of its own belongs to the one before it."""
-    signs: list[tuple[int, int]] = []
-    for k in range(len(letters)):
-        if _is_accent(letters[k]) and len(signs) > 0:
-            signs[-1] = (signs[-1][0], k + 1)
-        else:
-            signs.append((k, k + 1))
-    return signs
-
-
-def _is_accent(letter: str) -> bool:
-    """Whether `letter` stands on the one before it: Unicode's block of combining marks."""
-    return 0x300 <= ord(letter) <= 0x36F
-
-
-def _spaced(
-    places: Owned[list[f64]], font: Font, letters: list[str], more: f64
-) -> Raises[list[f64], OSError | ValueError]:
-    """The `places` of the `letters` of a line, with `more` between two signs. After the last one
-    there is none, as in GIMP."""
-    if more == 0.0:
-        return places
-    signs = _signs_in(letters)
-    after = places.copy()
-    for k in range(len(signs)):
-        first, last = signs[k]
-        # A sign ends where the line up to it does. It begins its own width before that, which is
-        # not where the one before ends when the font moves the two together, as A and V.
-        begins = after[last] - font.getlength("".join(letters[first:last])) if k > 0 else 0.0
-        for along in range(first, last):
-            places[along] = begins + more * float(k)
-    places[-1] += more * float(max(len(signs) - 1, 0))
-    return places
-
-
-def _places_in(font: Font, letters: list[str]) -> Raises[list[f64], OSError | ValueError]:
-    """How far the pen has moved before each of the `letters` of a line and after the last. Each
-    word is measured by itself, so that a long line takes no more time than its letters do."""
-    places = [0.0]
-    start, begin = 0, 0.0
-    for k in range(1, len(letters) + 1):
-        places.append(begin + font.getlength("".join(letters[start:k])))
-        if letters[k - 1] == " ":
-            start, begin = k, places[-1]
-    return places
+def _lean_of(text: Text, looks: Looks) -> Raises[tuple[f64, f64], OSError | ValueError]:
+    """How far the letters of `text` lean out to the left and above, 0 or less, by which GIMP moves
+    them."""
+    if len(looks.all) == 1:
+        spacing = _spacing_of(text, looks.below[0])
+        bounds = looks.fonts[0].getbbox(text.text, spacing=spacing, align="left")
+        return (float(min(bounds[0], 0)), float(min(bounds[1], 0)))
+    left, top, begin = 0.0, 0.0, 0
+    for line in text.text.split("\n"):
+        letters = [letter.copy() for letter in line]
+        reach = leans(looks, begin, letters, places_in(looks, begin, letters))
+        left = min(left, float(floor(reach[0])))
+        if begin == 0:
+            top = min(top, float(floor(reach[1])))
+        begin += len(letters) + 1
+    return (left, top)
 
 
 def _broken(places: list[f64], letters: list[str], text: Text) -> list[tuple[int, int]]:
@@ -340,7 +397,7 @@ def _broken(places: list[f64], letters: list[str], text: Text) -> list[tuple[int
         step = places[k + 1] - places[k]
         # GIMP's pen moves by whole pixels, as the lines of its text layers show, so a word can fit
         # there that is part of a pixel too long.
-        more = 0.0 if _is_accent(letters[k]) else text.letter_spacing
+        more = 0.0 if is_accent(letters[k]) else text.letter_spacing
         ends.append(ends[k] + (float(floor(step + 0.5)) if text.as_gimp else step) + more)
     parts: list[tuple[int, int]] = []
     start = 0

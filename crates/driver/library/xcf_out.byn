@@ -15,6 +15,7 @@ class Out(Struct):
     colors: int  # 1 for a grey picture, else 3
     has_filters: bool  # whether a layer has filters that the file keeps, which makes it newer
     attaches: bool  # whether what plug-ins attached goes along
+    density: f64 = 72.0  # how many pixels are an inch in print, from top to bottom
 
 
 def put_property(out: InOut[Out], kind: int, length: int) -> None:

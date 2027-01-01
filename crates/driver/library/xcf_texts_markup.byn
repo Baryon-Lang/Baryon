@@ -1,0 +1,253 @@
+"""Internal file of the image library (roadmap 4.8.236): the words of a text of several looks in an
+XCF file, with the signs that say which letters look different. A program cannot import this file.
+
+GIMP keeps such a text as Pango's markup, whose public description is
+https://docs.gtk.org/Pango/pango_markup.html: `<markup>The <span foreground="#ff0000">red</span>
+moon</markup>`. A size there is in 1/1024 of a point, so in pixels it hangs on how many of them are
+an inch in print. How GIMP names a font there was read off files that GIMP 3.2.2 wrote, and by
+having it open some written here.
+"""
+
+from images import Image
+from images_fonts_folders import place_of
+from images_texts import Text
+from images_texts_parts import Look, TextPart, numbered
+
+OWN: Final = "DejaVuSans"  # whose letters Baryon's own font has, and so what GIMP takes for it
+MARKED: Final = "font"  # what GIMP calls a font in markup, with a number after it
+_DEEPEST: Final = 50  # how many signs may lie in each other
+_MOST_PARTS: Final = 1000  # more than any text has whose looks a person chose
+_POINTS: Final = 72.0  # in an inch
+_STEPS: Final = 1024.0  # of a size in a point
+
+
+class _Sign(Struct):
+    """One open sign, and what it changes from its start on."""
+
+    name: str
+    start: int
+    size: f64 | None = None
+    color: str | None = None
+    font: str | None = None
+
+
+def read_markup(
+    made: InOut[Text], markup: str, density: f64, fonts: dict[str, str]
+) -> Raises[None, ValueError]:
+    """Gives `made`, which has its font, size and colour, the words and the parts of `markup`, in a
+    picture with `density` pixels in an inch. `fonts` says which file each font named there is.
+    `ValueError` for markup that is damaged, or says more than a `Text` can."""
+    letters = [letter.copy() for letter in markup]
+    words: list[str] = []
+    open: list[str] = []
+    outer: list[TextPart] = []  # the signs in the order of their starts: an inner one counts
+    places: list[int] = []  # where the part of each open sign is in `outer`
+    slanted: dict[str, str] = {}  # the slanted letters of each font that has had some
+    at = 0
+    while at < len(letters):
+        if letters[at] == "&":
+            end = _end_of(letters, at, ";", 12)
+            words.append(_named_letter("".join(letters[at + 1:end])))
+            at = end + 1
+        elif letters[at] != "<":
+            words.append(letters[at].copy())
+            at += 1
+        else:
+            end = _end_of(letters, at, ">", 2000)
+            inside = "".join(letters[at + 1:end])
+            at = end + 1
+            if inside.startswith("/"):
+                if len(open) == 0 or open[-1] != inside[1:]:
+                    raise ValueError("a sign in the text ends that never began")
+                open.pop()
+                outer[places.pop()].end = len(words)
+                continue
+            now = made.font.copy()
+            for place in places:
+                match outer[place].font:
+                    case None:
+                        pass
+                    case font:
+                        now = font.copy()
+            if inside == "i" and now not in slanted:
+                slanted[now.copy()] = _styled(now, False)
+            sign = _sign_of(inside, len(words), density, fonts, now, slanted)
+            if len(open) >= _DEEPEST or len(outer) >= _MOST_PARTS:
+                raise ValueError("too many signs in the text")
+            places.append(len(outer))
+            open.append(sign.name.copy())
+            outer.append(TextPart(sign.start, sign.start, sign.size, sign.color, sign.font))
+    if len(open) > 0:
+        raise ValueError("a sign in the text has no end")
+    made.text = "".join(words)
+    parts: list[TextPart] = []
+    for part in outer:
+        is_plain = part.size is None and part.color is None and part.font is None
+        if part.end > part.start and not is_plain:
+            parts.append(part.copy())
+    made.parts = parts
+
+
+def markup_of(given: Text, density: f64) -> Raises[str, ValueError]:
+    """The words of `given` with its looks, for a picture with `density` pixels in an inch.
+    `ValueError` for a colour that is none."""
+    letters = [letter.copy() for letter in given.text]
+    usual = Look(given.size, given.color.copy(), given.font.copy())
+    all, of = numbered(usual, given.parts, len(letters))
+    fonts = fonts_in(given)
+    made = "<markup>"
+    for k in range(len(letters)):
+        look = of[k] if len(of) > 0 else 0
+        before = of[k - 1] if len(of) > 0 and k > 0 else 0
+        if look != before:
+            if before != 0:
+                made += "</span>"
+            if look != 0:
+                made += _span_of(all[look], usual, density, fonts)
+        made += _safe(letters[k])
+    if len(of) > 0 and of[-1] != 0:
+        made += "</span>"
+    return made + "</markup>"
+
+
+def fonts_in(given: Text) -> list[str]:
+    """The fonts that the parts of `given` name, each once."""
+    found: list[str] = []
+    for part in given.parts:
+        match part.font:
+            case None:
+                pass
+            case font:
+                if font not in found:
+                    found.append(font.copy())
+    return found
+
+
+def font_name(font: str, usual: str) -> str:
+    """The name by which a file for GIMP has `font`: its PostScript name, which is most often that
+    of its file, or `usual` for the font that is part of Baryon."""
+    name = font.split("/")[-1].removesuffix(".ttf").removesuffix(".otf")
+    return usual.copy() if name == "" else name
+
+
+def _span_of(look: Look, usual: Look, density: f64, fonts: list[str]) -> Raises[str, ValueError]:
+    """The sign before letters with `look`, in a text whose own is `usual` and whose parts name
+    `fonts`."""
+    made = "<span"
+    if look.font != usual.font:
+        made += f" font=\"{MARKED}{fonts.index(look.font) + 1}\""
+    if look.size != usual.size:
+        made += f" size=\"{round(look.size * _POINTS / density * _STEPS)}\""
+    if look.color != usual.color:
+        made += f" foreground=\"{_in_steps(look.color)}\""
+    return made + ">"
+
+
+def _in_steps(color: str) -> Raises[str, ValueError]:
+    """`color` as `#rrggbb`, or as `#rrggbbaa` when one sees through it."""
+    made = "#"
+    for part in Image.new("RGBA", (1, 1), color).getpixel((0, 0)):
+        made += f"{part:02x}"
+    return made.removesuffix("ff") if len(made) == 9 else made
+
+
+def _safe(words: str) -> str:
+    """`words` without what would begin a sign."""
+    made = words.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+    return made.replace("\"", "&quot;")
+
+
+def _end_of(letters: list[str], start: int, sign: str, most: int) -> Raises[int, ValueError]:
+    """Where the next `sign` after `start` is, at `most` so many letters away."""
+    for at in range(start + 1, min(start + most, len(letters))):
+        if letters[at] == sign:
+            return at
+    raise ValueError("a sign in the text is cut off")
+
+
+def _named_letter(name: str) -> Raises[str, ValueError]:
+    """The letter that stands behind `&` as `name`."""
+    for known, letter in [
+        ("amp", "&"), ("lt", "<"), ("gt", ">"), ("quot", "\""), ("apos", "'"), ("#39", "'"),
+        ("#34", "\""),
+    ]:
+        if known == name:
+            return letter.copy()
+    raise ValueError(f"the letter \"{name}\" is not known")
+
+
+def _sign_of(
+    inside: str, start: int, density: f64, fonts: dict[str, str], font: str,
+    slanted: dict[str, str],
+) -> Raises[_Sign, ValueError]:
+    """The sign that says `inside` between its brackets, before the letter `start`, among letters in
+    `font`, whose slanted ones `slanted` has."""
+    name = inside.split(" ")[0].copy()
+    made = _Sign(name.copy(), start)
+    rest = inside[len(name):].strip()
+    match name:
+        case "markup":
+            pass
+        case "b":
+            made.font = _styled(font, True)
+        case "i":
+            made.font = slanted.get(font, "")
+        case "span":
+            for key, value in _settings_in(rest):
+                match key:
+                    case "foreground" | "color" | "fgcolor":
+                        if not value.startswith("#") or len(value) not in [7, 9]:
+                            raise ValueError("a colour by its name")
+                        made.color = value.copy()
+                    case "size" | "font_size":
+                        size = float(value) / _STEPS / _POINTS * density
+                        if not (size > 0.0 and size <= 1.0e5):
+                            raise ValueError("a size of no letter")
+                        made.size = size
+                    case "font" | "font_desc" | "face" | "font_family":
+                        if value not in fonts:
+                            raise ValueError("a font that the file does not have")
+                        made.font = fonts.get(value, "")
+                    case _:
+                        raise ValueError(f"a text with {key}")
+            return made
+        case _:
+            raise ValueError(f"a text with <{name}>")
+    if rest != "":
+        raise ValueError("a sign with more in it than is known")
+    return made
+
+
+def _settings_in(words: str) -> Raises[list[tuple[str, str]], ValueError]:
+    """The settings of a sign: `size="100" color="#ff0000"`, in quotes of one kind or the other."""
+    found: list[tuple[str, str]] = []
+    rest = words.copy()
+    while rest != "":
+        sign = rest.find("=")
+        value = rest[sign + 1:].strip()
+        quote = "'" if value.startswith("'") else "\""
+        if sign < 1 or not value.startswith(quote):
+            raise ValueError("a setting without a value in quotes")
+        value = value[1:]
+        end = value.find(quote)
+        if end < 0:
+            raise ValueError("a value without an end")
+        said = value[:end].replace("&quot;", "\"").replace("&lt;", "<").replace("&gt;", ">")
+        found.append((rest[:sign].strip(), said.replace("&amp;", "&")))
+        rest = value[end + 1:].strip()
+    return found
+
+
+def _styled(font: str, is_bold: bool) -> str:
+    """The bold letters of the family of `font`, or the slanted ones, which are bold too when those
+    of `font` are. Some families call them oblique: this looks for such a font on the computer."""
+    name = font_name(font, OWN)
+    at = name.rfind("-")
+    family = name[:at] if at > 0 else name.copy()
+    style = name[at + 1:] if at > 0 else ""
+    weight = "Bold" if is_bold or "Bold" in style else ""
+    is_slanted = not is_bold or "Italic" in style or "Oblique" in style
+    oblique = f"{family}-{weight}Oblique"
+    if is_slanted and ("Oblique" in style or place_of(oblique) != oblique):
+        return oblique
+    return f"{family}-{weight}Italic" if is_slanted else f"{family}-{weight}"
