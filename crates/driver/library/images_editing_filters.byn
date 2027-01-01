@@ -137,16 +137,16 @@ class Filtering(Struct):
                     pass
         made = image.convert(self.mode)
         said = copied_text(self.layers[chosen].text)
-        columns, rows = self.size
         if same_step and self.is_lifted:
             self.layers[chosen].filtered.append(self._lifted())
             self._is_lifted = False
             self._going = Going.FILTER
         if same_step and self._has_fitted():
             self._put_filters(filters)
+            changed = self._part_with(made)
             self._swap_image(made, False)
             self.layers[chosen].text = said
-            return self._refresh((0, 0, columns, rows))
+            return self._refresh(changed)
         is_first = not (
             same_step and self._going == Going.FILTER and self._done[-1].layer == chosen
         )
@@ -161,10 +161,16 @@ class Filtering(Struct):
             else:
                 self._done[-1].filters = self.layers[chosen].filtered[0].filters.copy()
         self._put_filters(filters)
+        changed = self._part_with(made)
         self._swap_image(made, is_first)
         self.layers[chosen].text = said  # the filters work on its letters
         self._going = Going.FILTER
-        return self._refresh((0, 0, columns, rows))
+        return self._refresh(changed)
+
+    def _part_with(self, image: Image) -> tuple[int, int, int, int]:
+        """The part of the picture that can change when `image` takes the place of the chosen
+        layer's: outside of it both are clear."""
+        return around(_ink_of(self.layers[self.chosen].image), _ink_of(image))
 
     def _put_filters(self: InOut[Self], filters: list[LayerFilter]) -> None:
         """Puts `filters`, with masks as large as the picture, in place of those of the chosen
@@ -244,8 +250,9 @@ class Filtering(Struct):
 
     def _change_filtered(
         self: InOut[Self], text: Text, image: Image, letters: Owned[Image], is_first: bool
-    ) -> Raises[None, ValueError]:
-        """What `change_text` does to a text with filters, which make `image` of its `letters`."""
+    ) -> Raises[tuple[int, int, int, int], ValueError]:
+        """What `change_text` does to a text with filters, which make `image` of its `letters`. It
+        gives the part to put together again."""
         if image.size != self.size:
             raise ValueError("images do not match")
         chosen = self.chosen
@@ -259,6 +266,14 @@ class Filtering(Struct):
             self.layers[chosen].filtered.append(Filtered(filters, letters, (0, 0)))
         else:
             self.layers[chosen].filtered[0].before = letters
+        changed = self._part_with(made)
         self._swap_image(made, is_first)
         if before is not None:
             self._say(text, before)
+        return changed
+
+
+def _ink_of(image: Image) -> tuple[int, int, int, int]:
+    """The part of `image` that is not clear, without pixels when all of it is."""
+    box = image.getbbox()
+    return (0, 0, 0, 0) if box is None else box
