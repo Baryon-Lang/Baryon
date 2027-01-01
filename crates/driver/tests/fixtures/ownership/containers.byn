@@ -427,12 +427,16 @@ def list_display_moves():
 
 
 # site: list_assign_slice
-# Assigning a new list into a slice of a list.
+# Assigning a new list into a slice of a list, written and a `slice` value.
 def list_assign_slice():
     xs = make_list(4)
     xs[1:3] = make_list(1)
     print(len(xs))
     show(xs[1])
+    xs[slice(1, None)] = make_list(3)
+    xs[slice(None, None, -3)] = make_list(2)
+    print(len(xs))
+    show(xs[0])
 
 
 # site: list_assign_step

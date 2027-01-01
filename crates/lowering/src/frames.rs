@@ -339,7 +339,7 @@ impl<'db> Builder<'db> {
         if self.tree.kind(index) == SyntaxKind::List {
             return self.frame_select(place, value, node);
         }
-        if self.tree.kind(index) == SyntaxKind::Slice
+        if self.takes_range(index)
             || self.is_array(self.ty(index))
             || self.optional_array_element(index).is_some()
         {

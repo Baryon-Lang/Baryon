@@ -1,0 +1,66 @@
+# A `slice` value as the index of arrays of text, arrays with missing values, frames, and as the
+# target of an assignment into a list (decision 0101, roadmap 3.34.6).
+
+class Star(Struct):
+    name: str
+    mag: f64
+    seen: int | None
+
+
+class Names(Struct):
+    texts: list[str]
+
+    def __getitem__(self, rows: slice) -> Array[str, 1]:
+        return Array(self.texts)[rows]
+
+
+def ranges() -> list[slice]:
+    return [
+        slice(1, 3),
+        slice(None, None, 2),
+        slice(None, None, -1),
+        slice(-2, None),
+        slice(4, 0, -2),
+        slice(-99, 99),
+        slice(3, 1),
+        slice(None, -4, -1),
+    ]
+
+
+def main():
+    names = Array(["Vega", "Deneb", "Altair", "Sirius", "Rigel"])
+    mags: Array[f64 | None, 1] = Array([0.03, None, 0.77, None, 0.13])
+    notes: Array[str | None, 1] = Array(["blue", None, "fast", "double", None])
+    stars: DataFrame[Star] = DataFrame({
+        "name": ["Vega", "Deneb", "Altair", "Sirius", "Rigel"],
+        "mag": [0.03, 1.25, 0.77, -1.46, 0.13],
+        "seen": [3, None, 5, None, 7],
+    })
+    for s in ranges():
+        print(names[s], mags[s], notes[s])
+        print(stars[s].name, stars[s].seen)
+    print(Names(["Vega", "Deneb", "Altair"])[-2:])
+    print(", ".join(["Vega", "Deneb"][slice(1, None)]))
+    s = slice(1, None, 2)
+    print(names[s].str.upper(), mags[s].isna())
+
+    mags[s] = 9.5
+    print(mags)
+    mags[slice(0, 1)] = None
+    notes[s] = "seen"
+    names[slice(-1, None)] = "Mira"
+    names[s] = ["Castor", "Pollux"]
+    print(mags, notes, names)
+
+    xs = [1, 2, 3, 4, 5]
+    xs[slice(1, 3)] = [7, 8, 9]
+    print(xs)
+    xs[slice(None, None, 2)] = [0, 0, 0]
+    print(xs)
+    xs[slice(2, 2, 1)] = xs
+    print(xs)
+    words = ["a", "b", "c", "d"]
+    words[slice(None, None, -1)] = words
+    print(words)
+    words[slice(1, -1)] = []
+    print(words)

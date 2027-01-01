@@ -7,7 +7,8 @@
 //! body may read it but not change or move it, and the loop variable owns each value, or, where
 //! `__getitem__` returns `Borrow[T]`, borrows each element, as it does a list's.
 //!
-//! A comprehension's clause loops the same way, and `enumerate`, `zip` and `reversed` walk such a
+//! A type parameter whose trait lists both methods is looped over too, and each instance calls its
+//! own class's. A comprehension's clause loops the same way, and `enumerate`, `zip` and `reversed` walk such a
 //! struct by its length and index, as they walk a list.
 
 use super::Body;
@@ -31,12 +32,13 @@ impl<'db> Body<'db> {
         }
         let length = self.operator_methods(ty, "__len__").into_iter().next()?;
         let item = self.integer_item(ty)?;
-        if self.trait_of(ty).is_some() {
+        if item.1.borrows && self.trait_of(ty).is_some() {
+            // Where each element is depends on the type that implements the trait.
             return Some(self.lowerer.error(
                 iterator,
-                "a loop over a type parameter through its trait is not built yet",
+                "a loop over elements handed out by `Borrow` through a trait is not built yet",
                 "not built yet",
-                Some("loop over the indices: `for i in range(len(x)):`"),
+                Some("let the trait's `__getitem__` return a new value, or take the class itself"),
             ));
         }
         let int = self.int_type();
@@ -67,7 +69,7 @@ impl<'db> Body<'db> {
                 Key(statement),
                 Call {
                     callee: Callee::Method(item.0),
-                    type_arguments: Vec::new(),
+                    type_arguments: self.trait_instance(&[(iterator, ty)]),
                     arguments: vec![Some(Key(iterator))],
                 },
             );

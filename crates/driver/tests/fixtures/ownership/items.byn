@@ -95,6 +95,92 @@ def item_augmented():
     print(a["n1"], a[key], len(a.items))
 
 
+# site: item_operators once
+# `x[i] += v` with structs that own memory: a new item changed by `__iadd__`, an element handed
+# out by `Borrow` read by `__add__` where it is, a text and a list copied, and the error of an
+# operator and of a store, each of which leaves a new item to drop.
+class Words(Struct):
+    words: list[str]
+
+    def __iadd__(self: InOut[Self], word: str):
+        self.words.append(word.copy())
+
+    def __add__(self, other: Words) -> Raises[Words, Oops]:
+        if len(other.words) == 0:
+            raise Oops(f"none {len(self.words)}")
+        return Words([f"{self.words[0]}{other.words[0]}"])
+
+
+class NewWords(Struct):
+    items: list[Words]
+
+    def __getitem__(self, i: int) -> Words:
+        return Words(self.items[i].words.copy())
+
+    def __setitem__(self: InOut[Self], i: int, value: Owned[Words]) -> Raises[None, Oops]:
+        if i > 0:
+            raise Oops(f"no {i}")
+        self.items[i] = value
+
+
+class LentItems[T](Struct):
+    items: list[T]
+
+    def __getitem__(self, i: int) -> Borrow[T]:
+        return self.items[i]
+
+    def __setitem__(self: InOut[Self], i: int, value: Owned[T]) -> Raises[None, Oops]:
+        if i > 0:
+            raise Oops(f"no {i}")
+        self.items[i] = value
+
+
+class ReadItems[T](Struct):
+    items: list[T]
+    stored: int
+
+    def __getitem__(self, i: int) -> Borrow[T]:
+        return self.items[i]
+
+    def __setitem__(self: InOut[Self], i: int, value: T):
+        self.stored += i + 1
+
+
+def item_operators():
+    new = NewWords([Words([f"a{1}"]), Words([f"b{1}"])])
+    lent = LentItems([Words([f"c{1}"]), Words([f"d{1}"])])
+    texts = LentItems([f"e{1}", f"f{1}"])
+    lists = LentItems([[f"g{1}"], [f"h{1}"]])
+    for i in range(2):
+        try:
+            new[i] += f"more {i}"
+        except Oops as e:
+            print(e.what)
+        try:
+            lent[i] += Words([f"w{i}"])
+        except Oops as e:
+            print(e.what)
+        try:
+            lent[i] += Words([])
+        except Oops as e:
+            print(e.what)
+        try:
+            texts[i] += texts[1]
+            lists[i] += [f"k{i}"]
+        except Oops as e:
+            print(e.what)
+    print(new.items[0].words, new.items[1].words, lent.items[0].words, lent.items[1].words)
+    print(texts.items, lists.items)
+    read = ReadItems([f"m{1}"], 0)
+    read[0] += f"n{1}"
+    reads = ReadItems([Words([f"o{1}"])], 0)
+    try:
+        reads[0] += Words([f"p{1}"])
+    except Oops as e:
+        print(e.what)
+    print(read.items, read.stored, reads.items[0].words, reads.stored)
+
+
 # site: item_raises
 # `__getitem__` and `__setitem__` that raise: the index, the value and the temporaries are
 # dropped on the error's way out.
@@ -122,6 +208,58 @@ def item_raises():
             show(a["mmm"])
         except Oops as e:
             print(e.what)
+    for v in a.items:
+        show(v)
+
+
+# site: item_parts
+# `x[i], y = ...` moves a part into `__setitem__`, in an unpacking, nested, starred and in a loop
+# over new values; a store that raises drops the parts not stored yet.
+class Parts(Struct):
+    items: list[ITEM]
+    seen: int
+
+    def __setitem__(self: InOut[Self], i: int, value: Owned[ITEM]) -> Raises[None, Oops]:
+        if i >= len(self.items):
+            raise Oops(f"no {i}")
+        self.items[i] = value
+
+    def __setitem__(self: InOut[Self], name: str, value: ITEM):
+        self.seen += size(value) + len(name)
+
+
+class PartsLeft(Struct):
+    left: int
+
+    def __next__(self: InOut[Self]) -> Raises[ITEM, StopIteration]:
+        if self.left == 0:
+            raise StopIteration()
+        self.left -= 1
+        return make(self.left + 1)
+
+
+def item_parts():
+    a = Parts([NEW1, make(2)], 0)
+    kept = NEW2
+    for i in range(2):
+        try:
+            a[0], n = make(3), i
+            n, (a[f"n{i}"], a[1]) = i, (make(4), make(5))
+            a[0], *rest = [make(1), make(2), make(3)]
+            show(rest[1])
+            a["whole"], a[i + 1], last = make(1), make(2), make(3)
+            show(last)
+        except Oops as e:
+            print(e.what)
+    try:
+        a[0], a["k"] = kept, make(2)
+        for a[1] in PartsLeft(2):
+            show(a.items[1])
+        for a[2] in PartsLeft(2):
+            print("not here")
+    except Oops as e:
+        print(e.what)
+    print(a.seen)
     for v in a.items:
         show(v)
 
@@ -176,6 +314,50 @@ def item_loop():
             show(v)
         for v in Walked(NEW2, 2):
             show(v)
+    except Oops as e:
+        print(e.what)
+    show(a.inner)
+
+
+# site: item_loop_trait
+# The same loop over a type parameter, through the trait that lists both methods: in a `for`
+# statement, a comprehension and `enumerate`, with a pass that raises.
+class Passes(Protocol):
+    def __len__(self) -> int: ...
+
+    def __getitem__(self, i: int) -> Raises[ITEM, Oops]: ...
+
+
+class Passing(Struct, Passes):
+    inner: ITEM
+    limit: int
+
+    def __getitem__(self, i: int) -> Raises[ITEM, Oops]:
+        if i == self.limit:
+            raise Oops(f"at {i}")
+        return make(i + 1)
+
+    def __len__(self) -> int:
+        return 3
+
+
+def passed[P: Passes](a: P) -> Raises[None, Oops]:
+    for i, v in enumerate(a):
+        if i == 1:
+            show(v)
+    kept = [v for v in a]
+    show(kept[2])
+    for v in a:
+        if size(v) == 2:
+            break
+        show(v)
+
+
+def item_loop_trait():
+    a = Passing(NEW1, 9)
+    try:
+        passed(a)
+        passed(Passing(NEW2, 1))
     except Oops as e:
         print(e.what)
     show(a.inner)
@@ -250,6 +432,41 @@ def item_borrow_raises():
         print(e.what)
 
 
+# site: item_borrow_nested
+# A `__getitem__` that hands out what the class of a field hands out, by an index that owns memory
+# and by one that raises.
+class LentInside(Struct):
+    items: dict[str, ITEM]
+
+    def __getitem__(self, name: str) -> Raises[Borrow[ITEM], Oops]:
+        if name not in self.items:
+            raise Oops("no " + name)
+        return self.items[name]
+
+
+class LentThrough(Struct):
+    parts: list[LentInside]
+
+    def __getitem__(self, at: tuple[int, int]) -> Raises[Borrow[ITEM], Oops]:
+        return self.parts[at[0]][f"n{at[1]}"]
+
+
+def item_borrow_nested_replace(v: InOut[ITEM], k: int):
+    v = make(size(v) + k)
+
+
+def item_borrow_nested():
+    a = LentThrough([LentInside({"n0": NEW1, "n1": make(2)}), LentInside({"n0": NEW2})])
+    try:
+        for i in range(2):
+            show(a[i, 0])
+            item_borrow_nested_replace(a[0, i], i + 1)
+            show(a[0, i])
+        show(a[1, 1])
+    except Oops as e:
+        print(e.what)
+
+
 # site: item_slice once
 # A `slice` passed on to a list and a text, from a written range and a `slice` value.
 class Cut(Struct):
@@ -266,6 +483,22 @@ def item_slice():
     for cut in [a[1:3], a[::-1], a[middle], a[-1:][:1]]:
         print(cut.names, cut.text)
     print(a.names[middle], a.text[slice(None, 2)], len(a[2:].names))
+
+
+# site: item_slice_arrays once
+# A `slice` value as the index of an array of texts, one with missing texts and a frame: new values
+# and variables are read, and texts are stored.
+def item_slice_arrays():
+    at = slice(1, None)
+    names = Array([f"name number {i}" for i in range(4)])
+    notes = Array([f"note {0}", None, f"note {2}", f"note {3}"])
+    print(names[at][slice(0, 2)], notes[at])
+    names[at] = f"stored{1}"
+    notes[slice(None, None, 2)] = f"stored{2}"
+    print(names, notes)
+    frame = DataFrame({"name": [f"name number {i}" for i in range(4)], "count": [1, 2, 3, 4]})
+    kept = frame[at]
+    print(kept[slice(None, 1)].name, kept.name, frame.name)
 
 
 # site: item_walks

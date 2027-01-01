@@ -1,0 +1,77 @@
+class Tally(Struct):
+    names: list[str]
+
+    def __iadd__(self: InOut[Self], other: Tally):
+        for n in other.names:
+            self.names.append(n.copy())
+
+
+class Named(Struct):
+    names: list[str]
+
+
+class Lent(Struct):
+    items: list[Tally]
+
+    def __getitem__(self, i: int) -> Borrow[Tally]:
+        return self.items[i]
+
+    def __setitem__(self: InOut[Self], i: int, v: Owned[Tally]):
+        self.items[i] = v
+
+
+class NoStore(Struct):
+    items: list[Tally]
+
+    def __getitem__(self, i: int) -> Tally:
+        return Tally(self.items[i].names.copy())
+
+
+class Plain(Struct):
+    items: list[Named]
+
+    def __getitem__(self, i: int) -> Named:
+        return Named([])
+
+    def __setitem__(self: InOut[Self], i: int, v: Owned[Named]):
+        pass
+
+
+class Pairs(Struct):
+    items: list[tuple[str, int]]
+
+    def __getitem__(self, i: int) -> Borrow[tuple[str, int]]:
+        return self.items[i]
+
+    def __setitem__(self: InOut[Self], i: int, v: Owned[tuple[str, int]]):
+        pass
+
+
+class Gives(Struct):
+    k: int
+
+    def __add__(self, other: int) -> int:
+        return self.k + other
+
+
+class GivesMany(Struct):
+    items: list[Gives]
+
+    def __getitem__(self, i: int) -> Gives:
+        return Gives(self.items[i].k)
+
+    def __setitem__(self: InOut[Self], i: int, v: Gives):
+        pass
+
+
+def main():
+    a = Lent([Tally([])])
+    a[0] += Tally(["x"])
+    b = NoStore([Tally([])])
+    b[0] += Tally(["x"])
+    c = Plain([])
+    c[0] += Named([])
+    d = Pairs([("a", 1)])
+    d[0] += ()
+    e = GivesMany([Gives(1)])
+    e[0] += 1

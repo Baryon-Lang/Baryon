@@ -6,7 +6,9 @@
 //! A `slice` that indexes a list, a `str` or an array is worked out while the program runs, by
 //! the rules a written range follows (the `slices` module) with two differences, since nothing
 //! about it is known before: each part may be `None`, for its default, and any negative `start`
-//! or `stop` counts back from the end, as only a literal does in a written range.
+//! or `stop` counts back from the end, as only a literal does in a written range. One that
+//! indexes an array of `str`, an array with missing values or a frame chooses the positions that a
+//! written range there chooses, with its bounds stopped at the ends (the `frame_rows` module).
 
 use crate::builder::Builder;
 use crate::slices::{Bounds, Given};
@@ -159,6 +161,28 @@ impl<'db> Builder<'db> {
             length: bounds.length,
             step: stride,
         }
+    }
+
+    /// The `start`, `stop` and `step` of the `slice` value `node`, with 0, 0 and 1 for a part that
+    /// is `None`, and whether the first two are given: what
+    /// [`slice_positions`](Self::slice_positions) takes, which counts a negative bound from the
+    /// end itself.
+    pub(crate) fn parts_of_value(&mut self, node: NodeId) -> ([Local; 3], [Operand<'db>; 2]) {
+        let int = self.int_type();
+        let value = self.borrow(node);
+        let parts = [(START, 0), (STOP, 0), (STEP, 1)].map(|(field, default)| {
+            let absent = Operand::Constant(Constant::integer(int, default));
+            let part = self.held(int, absent, node);
+            self.where_given(&value, field, node, |builder, given| {
+                builder.assign(Place::from(part), Rvalue::Use(given), node);
+            });
+            part
+        });
+        let given = [START, STOP].map(|field| {
+            let part = value.clone().project(Projection::Field(field));
+            self.is_present(&part, node)
+        });
+        (parts, given)
     }
 
     /// The `i64` local holding the bound at position `field` of the `slice` at `value`, a

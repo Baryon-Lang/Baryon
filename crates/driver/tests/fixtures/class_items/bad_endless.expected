@@ -1,0 +1,6 @@
+error: the compiler cannot handle handing out this part of `self` yet
+ --> main.byn:5:16
+  |
+5 |         return self.kids[i][i]
+  |                ^^^^^^^^^^^^^^^ not built yet
+  = note: this is a gap in the compiler, not a mistake in the program: write this part another way for now

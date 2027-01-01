@@ -143,6 +143,8 @@ mod initializer_calls;
 mod initializers;
 mod integrate;
 mod item_equality;
+mod item_parts;
+mod item_updates;
 mod items_of_tuples;
 mod iterable_lists;
 mod joining;

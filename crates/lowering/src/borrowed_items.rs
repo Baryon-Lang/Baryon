@@ -12,7 +12,9 @@
 //! From there on the element is a place as a list's element is: read, borrowed, changed in place
 //! and indexed again, and nothing after lowering knows of it. The fields come from the method's
 //! first `return`; the checker made every other one name the same part. An entry of a `dict` is a
-//! position too, and stays one, since nothing can add to or remove from the `dict` in between.
+//! position too, and stays one, since nothing can add to or remove from the `dict` in between. A method
+//! that hands out what the class of a field does, `return self.rows[i]`, gives the position in `rows`
+//! after any of its own, and the caller follows the fields of both.
 
 use crate::builder::Builder;
 use crate::evaluation_order::Evaluated;
@@ -103,11 +105,12 @@ impl<'db> Builder<'db> {
     /// read from its first `return`, or `None` when the method has an error, which the checker
     /// reports.
     pub(crate) fn handed(&self, item: Item<'db>) -> Option<Handed> {
-        handed(self.db, item)
+        handed(self.db, item, &[])
     }
 
-    /// Adds to `steps` the steps from `self` to the part of it `node` names.
-    fn steps(&mut self, node: NodeId, steps: &mut Vec<Step>) -> Option<()> {
+    /// Adds to `steps` the steps from `self` to the part of it `node` names. `within` holds the
+    /// methods whose steps are being read, as for [`handed`].
+    fn steps(&mut self, node: NodeId, steps: &mut Vec<Step>, within: &[Item<'db>]) -> Option<()> {
         if self.tree.kind(node) == SyntaxKind::Name {
             // `self`, or the capture of an optional field that is present.
             let binding = |name| match self.definition(name) {
@@ -119,13 +122,13 @@ impl<'db> Builder<'db> {
                 .tree
                 .captured_whole(node, |other| named.is_some() && binding(other) == named);
             if let Some(subject) = subject {
-                self.steps(subject, steps)?;
+                self.steps(subject, steps, within)?;
                 steps.push(Step::Value);
             }
             return Some(());
         }
         let value = self.tree.child(node, Role::Value)?;
-        self.steps(value, steps)?;
+        self.steps(value, steps, within)?;
         if self.tree.kind(node) == SyntaxKind::Attribute {
             steps.extend(self.field(value, node)?.into_iter().map(Step::Field));
             return Some(());
@@ -142,6 +145,13 @@ impl<'db> Builder<'db> {
             }
             TypeKind::Array { rank, .. } => steps.push(Step::Index(*rank as usize)),
             TypeKind::Fixed { shape, .. } => steps.push(Step::Index(shape.rank())),
+            // What the class of `value` hands out, reached from there by its own method's steps.
+            TypeKind::Struct(_) => {
+                let Callee::Method(item) = self.typed.call(node)?.callee else {
+                    return None;
+                };
+                steps.extend(handed(self.db, item, within)?.0);
+            }
             _ => steps.push(Step::Index(1)),
         }
         Some(())
@@ -197,8 +207,14 @@ impl Handed {
     }
 }
 
-/// How a caller reaches what the `__getitem__` `item` hands out: see [`Builder::handed`].
-fn handed<'db>(db: &'db dyn TypeDb, item: Item<'db>) -> Option<Handed> {
+/// How a caller reaches what the `__getitem__` `item` hands out: see [`Builder::handed`]. `within`
+/// holds the methods that hand out what `item` does, outermost first. One that comes back to
+/// itself names no element, and gives `None`: running it would never end.
+fn handed<'db>(db: &'db dyn TypeDb, item: Item<'db>, within: &[Item<'db>]) -> Option<Handed> {
+    if within.contains(&item) {
+        return None;
+    }
+    let within = [within, &[item]].concat();
     let tree = db.parse(item.file(db)).tree();
     let (function, class) = definition(tree, item.name(db))?;
     let typed = db.body(item);
@@ -209,7 +225,7 @@ fn handed<'db>(db: &'db dyn TypeDb, item: Item<'db>) -> Option<Handed> {
     let nothing = Type::new(db, TypeKind::None);
     let mut method = Builder::for_default(db, item, nothing, typed, function, Some(class));
     let mut steps = Vec::new();
-    method.steps(value, &mut steps)?;
+    method.steps(value, &mut steps, &within)?;
     Some(Handed(steps))
 }
 
@@ -230,7 +246,7 @@ pub(crate) fn compiled_return<'db>(
     item: Item<'db>,
     signature: &Signature<'db>,
 ) -> Option<Type<'db>> {
-    let handed = signature.borrows.then(|| handed(db, item)).flatten()?;
+    let handed = signature.borrows.then(|| handed(db, item, &[])).flatten()?;
     Some(position_type(db, &handed))
 }
 
