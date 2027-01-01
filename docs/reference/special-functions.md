@@ -148,6 +148,8 @@ them.
 `jvp`, `yvp`, `ivp` and `kvp` give ±∞ or NaN where the derivative is within 2ⁿ of the largest
 `f64` though it fits, since a term of their sum overflows first: from n = 180 at v = 1.5 and
 x = 2.5, where the derivative is about 1e258, and from n = 140 at x = 0.5. SciPy gives the same.
+Past n = 10,000 they give NaN. `sph_harm_y` and the `eval_*` family take one step per degree, 3.5
+seconds at their largest, 1e9, and give NaN past it.
 An order or parameter whose fraction an `f64` cannot hold, past 2⁵² or so, is the nearest `f64`,
 and the result is that number's: `poch(0.5, -1e19)` is ∞, `struve(-1e19, -1.5)` −0.0 and
 `lpmv(4611686018427387904, -3.0, 1.0)` 0.0.
@@ -187,7 +189,8 @@ for those working on the library. A panic inside a function names the file it is
 | `special_bessel_far` | `hankel_ik`, I and K far beyond the order, and `far_order_jy` and `far_order_ik`, J, Y, I and K at an order past 2²⁴ from Debye's exponents, and `first_term`, `series_factor` and `second_overflows`, the series of J and I where Y and K overflow, with `leading_jy`, `leading_ik`, `small_slopes` and `first_slope`, the leading terms and the derivatives there |
 | `special_bessel_k` | `bessel_k`, K of real order by itself, and the series, continued fraction and recurrence that `special_bessel_steed` takes K from too |
 | `special_bessel_steed` | `bessel_jy` and `bessel_ik`, the methods behind the functions of real order: Boost.Math's, after Temme and Steed, the power series and Hankel's expansions |
-| `special_bessel_real` | `jv`, `yv`, `iv`, `kv`, `jve`, `yve`, `ive`, `kve`, `jvp`, `yvp`, `ivp` and `kvp`, and the overloads of a complex argument |
+| `special_bessel_real` | `jv`, `yv`, `iv`, `kv`, `jve`, `yve`, `ive` and `kve`, and the overloads of a complex argument |
+| `special_bessel_derivatives` | `jvp`, `yvp`, `ivp` and `kvp` |
 | `special_bessel_complex` | I e^−w and K eʷ of a complex w in the right half plane, the method behind the complex Bessel functions |
 | `special_bessel_hankel` | `hankel1`, `hankel2`, `hankel1e` and `hankel2e`, and the complex J, Y, I and K behind the overloads in `special_bessel_real` |
 | `special_bessel_zeros` | `jn_zeros`, `yn_zeros`, `jnp_zeros` and `ynp_zeros` |
