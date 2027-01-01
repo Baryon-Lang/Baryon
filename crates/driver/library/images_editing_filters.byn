@@ -8,10 +8,12 @@ needs to know nothing of filters. What they were used on lies beside it, in `ima
 
 from images import Image
 from images.selections import Selection
+from images.transforms import Transform
 from images_editing_depth import clear_image
 from images_editing_painter import Painter
 from images_editing_stack import Going
 from images_editing_steps import Change, Step, look_of, no_pixels, swap_filtered
+from images_editing_texts import rewrite, scaling_of
 from images_layer_filters import Filtered, LayerFilter, placed_filters
 from images_texts import Letters, Text, around, copied_text, letters_of, text_name
 
@@ -143,6 +145,7 @@ class Filtering(Struct):
         if same_step and self._has_fitted():
             self._put_filters(filters)
             self._swap_image(made, False)
+            self.layers[chosen].text = said
             return self._refresh((0, 0, columns, rows))
         is_first = not (
             same_step and self._going == Going.FILTER and self._done[-1].layer == chosen
@@ -217,6 +220,19 @@ class Filtering(Struct):
         if letters.box[0] < letters.box[2]:
             made.paste(letters.image, letters.box)
         return made
+
+    def _rewrite_scaled(self: InOut[Self], transform: Transform) -> Raises[None, ValueError]:
+        """Writes the text that the chosen layer had before the newest step, a `transform` of it,
+        anew there when that only moved and scaled it, and its filters were kept if it had any."""
+        chosen, step = self.chosen, len(self._done) - 1
+        has_filters = len(self._done[step].filtered) > 0
+        if self._done[step].text is None or has_filters != (len(self.layers[chosen].filtered) > 0):
+            return
+        text = copied_text(self._done[step].text)
+        letters = self._done[step].patches[0].before.copy()
+        if has_filters:
+            letters = self._done[step].filtered[0].pixels(self.size, self.mode)
+        rewrite(self.layers[chosen], text, letters, scaling_of(transform))
 
     def _say(self: InOut[Self], text: Text, before: Text) -> None:
         """Ends a call of `change_text`: the chosen layer, which said `before`, says `text`."""

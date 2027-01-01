@@ -38,6 +38,10 @@ each may carry new features as well as fixes.
   ([reference](docs/reference/astrobaryon-modeling.md#cost), roadmap 4.2.14.23).
 
 ### Added
+- **Texts stay texts when they are scaled**: `resize` and `transform_layer` of an `Editor` write a
+  text [anew in its new size](docs/reference/image-editing.md#a-text-that-is-scaled) when it keeps
+  its shape, with sharp letters and words that can still be changed. Until now it became pixels
+  (roadmap 4.8.212).
 - **Painting below the filters of a layer**:
   [`Editor.lift_filters`](docs/reference/image-editing.md#painting-below-filters) takes them off, a
   stroke or `fill` changes what they work on, and `change_filters` puts them back in the same step.
