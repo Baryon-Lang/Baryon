@@ -138,10 +138,16 @@ def solve_lower_vector[T: Float](a: Array[T, 2], x: InOut[Array[T, 1]], unit: bo
     `a` read along its rows.
     """
     n = len(x)
-    if n <= LEAF:
+    if n <= 2 * LEAF:
+        # Split in two at most once, which needs no memory for the product.
+        split = n // 2 if n > LEAF else 0
         for i in range(n):
-            total = x[i]
-            for k in range(i):
+            first = split if i >= split else 0
+            taken: T = 0.0
+            for k in range(first):
+                taken += (a[k, i] if turned else a[i, k]) * x[k]
+            total = x[i] - taken
+            for k in range(first, i):
                 total -= (a[k, i] if turned else a[i, k]) * x[k]
             x[i] = total if unit else total / a[i, i]
         return
@@ -159,10 +165,15 @@ def solve_upper_vector[T: Float](a: Array[T, 2], x: InOut[Array[T, 1]], turned: 
     or with `turned` that of `a.T`, which is the lower one of `a` read along its rows.
     """
     n = len(x)
-    if n <= LEAF:
+    if n <= 2 * LEAF:
+        split = n // 2 if n > LEAF else 0
         for k in range(n - 1, -1, -1):
-            total = x[k]
-            for i in range(k + 1, n):
+            stop = split if k < split else n
+            taken: T = 0.0
+            for i in range(stop, n):
+                taken += (a[i, k] if turned else a[k, i]) * x[i]
+            total = x[k] - taken
+            for i in range(k + 1, stop):
                 total -= (a[i, k] if turned else a[k, i]) * x[i]
             x[k] = total / a[k, k]
         return

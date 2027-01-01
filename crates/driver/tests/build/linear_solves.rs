@@ -56,10 +56,10 @@ def solves(n: int) -> Raises[int, LinAlgError]:
 
 
 def main() -> Raises[None, LinAlgError]:
-    for n in [1, 2, 5, 16, 17, 33, 100]:
+    for n in [1, 2, 5, 16, 17, 32, 33, 100]:
         print(solves(n), end=\" \")
 ";
-    prints("linear-solves-one-side", program, "0 0 0 0 0 0 0 ")
+    prints("linear-solves-one-side", program, "0 0 0 0 0 0 0 0 ")
 }
 
 /// `eigvals` gives the digits of `eig`, below and above the 40 rows from which a sweep goes window
