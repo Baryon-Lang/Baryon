@@ -12,9 +12,15 @@ use crate::body::calls::Arguments;
 use syntax::{NodeId, Operator};
 use types::{Call, Callee, Key, Primitive, Type, TypeKind};
 
-/// How `Array.where` is written, for its messages.
-const WHERE: &str = "for example `Array.where(a > 0.0, a, 0.0)`; the positions where a condition \
-                     holds are `mask.nonzero()`";
+/// How `Array.where` is written, for its messages. `NumPy`'s `where(mask)` gives a tuple, and a
+/// program that keeps the tuple for the positions counts 1 of them, so the note reads the array.
+const WHERE: &str = "for example `Array.where(a > 0.0, a, 0.0)`; `np.where(mask)` is \
+                     `mask.nonzero()`, a tuple too, so the positions in one dimension are \
+                     `mask.nonzero()[0]`";
+
+/// What to write to choose between two texts, which `Array.where` does not do.
+const TEXTS: &str =
+    "go through the condition: `Array([\"high\" if x > 1.0 else \"low\" for x in a])`";
 
 impl<'db> Body<'db> {
     /// The type of `Array.where(condition, x, y)`, the call `node`.
@@ -62,7 +68,12 @@ impl<'db> Body<'db> {
                 self.show(types[1]),
                 self.show(types[2])
             );
-            return self.lowerer.error(node, &message, "not numbers", None);
+            let words = [left, right]
+                .iter()
+                .any(|ty| matches!(ty.kind(self.db), TypeKind::Str));
+            return self
+                .lowerer
+                .error(node, &message, "not numbers", words.then_some(TEXTS));
         }
         let element = if left == right {
             left

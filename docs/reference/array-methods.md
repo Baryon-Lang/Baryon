@@ -197,7 +197,9 @@ def main() -> None:
   unit and arrays of text are not built yet.
 - **Both sides are computed for every element**, as in NumPy: `Array.where(a > 0.0, 1.0 / a, 0.0)`
   divides by the zeros too, and keeps none of the results.
-- **`numpy.where(condition)`** with one argument is `mask.nonzero()`.
+- **`numpy.where(condition)`** with one argument is `mask.nonzero()`, a tuple as in NumPy: one array
+  of positions for each dimension. `len(mask.nonzero())` is the number of dimensions, and the
+  positions in one dimension are `mask.nonzero()[0]`.
 - **Cost**: one pass. In a longer expression it joins the loop of the whole, so
   `Array.where(up, height, 0.0).sum()` stores no array.
 
