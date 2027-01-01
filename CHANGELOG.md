@@ -674,6 +674,9 @@ each may carry new features as well as fixes.
 - XCF files that GIMP saved before version 2 open when a name in them has a letter such as "é", where
   "a text is not UTF-8" was raised ([#3762](https://github.com/Baryon-Lang/Baryon/issues/3762),
   roadmap 4.8.218).
+- `heal` and `warp` of an `Editor` give all of the picture that they changed beside a layer with a
+  shadow, a glow or another effect. A window kept an old rim of it on the screen
+  ([#3850](https://github.com/Baryon-Lang/Baryon/issues/3850), found by Claude, roadmap 4.8.280).
 - **`Selection.foreground` in small pictures with few marks** could give shares up to 0.31 off, as
   in 1.0.0 ([#3728](https://github.com/Baryon-Lang/Baryon/issues/3728), roadmap 4.8.13.7). It
   searches for longer now, and each step takes less time, so photographs take no longer.
