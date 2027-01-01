@@ -945,10 +945,51 @@ another step. It gives the part that changed. In a picture of 24 million pixels 
 takes about 0.06 seconds and each after it less than 0.01, on 4 cores.
 
 The layer stays a text through `move_layer`, `crop`, `copy_layer`, a mask, and changes of how it
-shows, and under filters that stay. Anything else that changes its pixels, such as a stroke,
-`replace`, `transform_layer` or `resize`, makes it a layer like any other, for which `text()` is
-`None`; `undo` makes it a text again. An [`.xcf` file](image-layers.md#the-letters-of-a-text) keeps
-the words, for GIMP too. In one of another format the letters are pixels.
+shows, under filters that stay, and [when it is scaled](#a-text-that-is-scaled). Anything else that
+changes its pixels, such as a stroke, `replace` or a turn, makes it a layer like any other, for
+which `text()` is `None`; `undo` makes it a text again. An [`.xcf`
+file](image-layers.md#the-letters-of-a-text) keeps the words, for GIMP too. In one of another format
+the letters are pixels.
+
+### A text that is scaled
+
+`resize` and `transform_layer` write a text anew in its new size, so its letters are as sharp as
+before and its words can still be changed. GIMP 3.2.2 scales the letters as pixels and leaves the
+size of the font as it was.
+
+```python
+from images import Image
+from images.editing import Editor, Text
+from images.transforms import Transform
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    editor = Editor.from_image(Image.new("RGB", (640, 480), "white"))
+    editor.add_text(Text("Moon over sea", size=48.0, color="#203040", at=(40, 60)))
+    editor.resize((1280, 960))
+    text = editor.text()
+    if text is not None:
+        print(text.size, text.at)
+    editor.transform_layer(Transform.rotation(5.0))
+    print(editor.text() is None)
+```
+
+```text
+96.0 (80, 120)
+True
+```
+
+A text becomes pixels, scaled as any others, when
+
+- the picture or the layer does not keep its shape, or is turned, slanted or mirrored,
+- its layer has filters and `keep_filters` is not true, or a part of the layer is selected for
+  `transform_layer`,
+- the lines in its [box](#a-text-in-a-box) would break elsewhere, the font is not there, or the
+  letters do not lie where the text would put them, as in a file of a program that lays them out in
+  another way.
+
+`at` and the sides of a box are whole pixels, so after a scaling the letters can lie half a pixel
+from where they would as a picture.
 
 ### A text in a box
 
