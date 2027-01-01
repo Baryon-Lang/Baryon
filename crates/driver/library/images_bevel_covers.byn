@@ -1,0 +1,105 @@
+"""Internal file of the image library (roadmap 4.8.242): where a bevel is lit and where it lies in
+shadow, for `images_effect_sheets`. A program cannot import this file.
+
+The shape of the layer becomes a height, 1 on the layer and 0 beside it with a slope between them,
+and light falls on it from one side. How bright a slanted surface is in it is the rule of J. F.
+Blinn, "Simulation of wrinkled surfaces", 1978: the slopes turn the normal of the surface, and the
+light is the cosine between the two. A slope is the mean of the differences in three rows, as J. M.
+S. Prewitt has it, "Object enhancement and extraction", 1970. How wide the slope is, how high, and
+in which order the light is changed was read off pictures that Photoshop saved, which
+`tests/fixtures/photoshop/README.md` of the driver measures.
+"""
+
+from math import ceil, cos, floor, radians, sin, sqrt
+
+from images_bevels import Bevel, BevelStyle
+from images_contours import follow
+from images_effect_shapes import blurred, distances
+from images_effects import Effect
+
+
+def bevel_cover(
+    shape: Array[f32, 2], effect: Effect, bevel: Bevel, is_down: bool
+) -> Array[f32, 2]:
+    """How the light falls on the bevel of `shape`: from 0, where a pixel is as bright as a flat
+    surface, up to 1 for the brightest, and down to -1 for the darkest. The layer lies lower than
+    what is beside it when `is_down`."""
+    width = _width_of(effect, bevel)
+    height = _slanted(shape, width) if bevel.is_chiselled else blurred(shape.copy(), width)
+    turn, up = radians(effect.angle), radians(bevel.altitude)
+    steep = max(1.0, f64(width) * bevel.depth)
+    right, down = -cos(turn) * steep * cos(up), sin(turn) * steep * cos(up)
+    if is_down:
+        right, down = -right, -down
+    rest = sin(up)
+    rows, columns = shape.shape
+    light: Array[f32, 2] = Array.fill((rows, columns), f32(rest))
+    for row in prange(1, rows - 1):
+        for column in range(1, columns - 1):
+            across, along = _slopes(height, row, column)
+            longer = sqrt(1.0 + steep * steep * (across * across + along * along))
+            bright = (across * right + along * down + rest) / longer
+            light[row, column] = f32(max(0.0, bright))  # none falls on what faces away
+    follow(effect.contour, light)
+    # A blur gives nothing below 0, so what is brighter and what is darker each has its own.
+    darker: Array[f32, 2] = Array.zeros((rows, columns), f32)
+    for row in prange(rows):
+        for column in range(columns):
+            more = f64(light[row, column]) - rest
+            light[row, column], darker[row, column] = f32(max(0.0, more)), f32(max(0.0, -more))
+    light = blurred(light, _pixels_of(bevel.soften))
+    darker = blurred(darker, _pixels_of(bevel.soften))
+    for row in prange(rows):
+        for column in range(columns):
+            more = f64(light[row, column]) - f64(darker[row, column])
+            most = 1.0 - rest if more > 0.0 else rest
+            share = more / most if most > 1e-9 else 0.0
+            # Beside the layer the light ends with the slope, however soft it is.
+            is_far = height[row, column] <= 0.0
+            light[row, column] = 0.0 if is_far else f32(max(-1.0, min(1.0, share)))
+    return light
+
+
+def side_of(light: Array[f32, 2], is_lit: bool) -> Array[f32, 2]:
+    """How much each pixel is lit, or how much it lies in shadow, of what `bevel_cover` gives."""
+    made = light.copy()
+    rows, columns = made.shape
+    sign = f32(1.0) if is_lit else f32(-1.0)
+    for row in prange(rows):
+        for column in range(columns):
+            made[row, column] = max(f32(0.0), sign * light[row, column])
+    return made
+
+
+def _width_of(effect: Effect, bevel: Bevel) -> int:
+    """Over how many pixels the edge is slanted: the size, or half of it on each side."""
+    if bevel.style == BevelStyle.INNER or bevel.style == BevelStyle.OUTER:
+        return max(1, _pixels_of(effect.size))
+    return max(1, _pixels_of(f64(ceil(0.5 * effect.size))))
+
+
+def _pixels_of(size: f64) -> int:
+    """`size` in whole pixels. One pixel counts as two, or it would change nothing."""
+    whole = int(floor(size + 0.5))
+    return 2 if whole == 1 else whole
+
+
+def _slanted(shape: Array[f32, 2], width: int) -> Array[f32, 2]:
+    """A height that falls evenly over `width` pixels on each side of the edge of `shape`."""
+    inside, outside = distances(shape, False), distances(shape, True)
+    rows, columns = shape.shape
+    made: Array[f32, 2] = Array.zeros((rows, columns), f32)
+    for row in prange(rows):
+        for column in range(columns):
+            far = f64(inside[row, column]) - f64(outside[row, column])
+            made[row, column] = f32(max(0.0, min(1.0, 0.5 + 0.5 * far / f64(width + 1))))
+    return made
+
+
+def _slopes(height: Array[f32, 2], row: int, column: int) -> tuple[f64, f64]:
+    """How much the `height` grows in one pixel to the right, and in one down."""
+    across, along = 0.0, 0.0
+    for k in range(-1, 2):
+        across += f64(height[row + k, column + 1]) - f64(height[row + k, column - 1])
+        along += f64(height[row + 1, column + k]) - f64(height[row - 1, column + k])
+    return (across / 6.0, along / 6.0)

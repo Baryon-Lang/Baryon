@@ -1,0 +1,49 @@
+"""Internal file of the image library (roadmap 4.8.242): the settings that a bevel has and no other
+layer effect. A program cannot import this file; `images.layers` re-exports `Bevel` and
+`BevelStyle`. `images_bevel_covers` works out where the light falls.
+"""
+
+from images_blend import Blend
+from images_checks import check_finite, check_share
+
+_MOST_DEPTH: Final = 10.0  # Photoshop goes up to 1000 percent
+_MOST_SOFTEN: Final = 100.0  # Photoshop stops at 16 pixels
+
+
+class BevelStyle(Enum):
+    """Where the edge of a layer is slanted."""
+
+    INNER = 0  # on the layer, which rises from the picture
+    OUTER = 1  # around it, so that the layer lies on a hill
+    EMBOSS = 2  # half on each side
+    PILLOW = 3  # half on each side, with the edge pressed down as a seam
+
+
+class Bevel(Struct):
+    """How the edge of a layer is slanted, and the colour of the side away from the light. The size,
+    the angle of the light, and the colour, opacity and mode of the lit side are those of the
+    `Effect`."""
+
+    depth: f64  # how steep the edge is: 1 is 100 percent
+    altitude: f64  # how high the light stands, 0 at the horizon to 90 degrees above
+    soften: f64  # over how many pixels the light is blurred
+    shadow: tuple[f64, f64, f64]  # red, green and blue as sRGB numbers from 0 to 1
+    shadow_opacity: f64
+    shadow_mode: Blend
+    style: BevelStyle
+    is_down: bool  # whether the layer lies lower than the picture, and not higher
+    is_chiselled: bool  # whether the edge is an even slope, and not a round one
+
+
+def check_bevel(bevel: Bevel) -> Raises[None, ValueError]:
+    """Raises a `ValueError` for a setting that is out of range."""
+    if not (bevel.depth >= 0.0 and bevel.depth <= _MOST_DEPTH):
+        raise ValueError(f"the depth of a bevel is 0 to {_MOST_DEPTH}, not {bevel.depth}")
+    check_finite(bevel.altitude)
+    if bevel.altitude < 0.0 or bevel.altitude > 90.0:
+        raise ValueError(f"the altitude of a light is 0 to 90 degrees, not {bevel.altitude}")
+    if not (bevel.soften >= 0.0 and bevel.soften <= _MOST_SOFTEN):
+        raise ValueError(f"soften is 0 to {_MOST_SOFTEN} pixels, not {bevel.soften}")
+    check_share("the opacity of a shadow", bevel.shadow_opacity)
+    for number in [bevel.shadow[0], bevel.shadow[1], bevel.shadow[2]]:
+        check_share("a colour of a bevel", number)

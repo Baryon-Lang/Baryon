@@ -528,6 +528,8 @@ const GENERAL: &[(&str, &str)] = library! {
     "images_arcs",
     "images_areas",
     "images_between",
+    "images_bevel_covers",
+    "images_bevels",
     "images_blend",
     "images_bitwise",
     "images_blur",
