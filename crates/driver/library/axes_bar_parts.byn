@@ -1,0 +1,183 @@
+"""The `axes_bar_parts` library file: what the bars of an axes are made of, and the numbers written
+on them, as matplotlib's `bar_label` writes them (decision 0046).
+
+It is internal to the standard library: `byplot` and the files under it import it, and a program
+cannot, so a program's own `axes_bar_parts.byn` is never hidden by it.
+
+`AxesBarParts` embeds the `AxesMarks` of text, steps and bands, and `axes_bars`'s `AxesBars`, which
+has the ways to call `bar` and `barh`, embeds it.
+"""
+
+from arrays_formats import format_number
+from artist import Artist, Kind, check_alpha, drawn_size, error_bars
+from axes_marks import AxesMarks, axes_marks
+from colors import to_hex
+from math import isnan
+
+
+class BarContainer(Struct):
+    """The bars one `bar` or `barh` drew, as matplotlib's `BarContainer`, to give to `bar_label`."""
+
+    datavalues: Array[f64, 1]  # the height of each upright bar, or the width of each level one
+    orientation: str  # "vertical" for the bars of `bar`, "horizontal" for those of `barh`
+    _middle: Array[f64, 1]  # where the middle of each bar stands on the other axis
+    _start: Array[f64, 1]  # where each begins
+    _ends: Array[f64, 1]  # where each ends, or the end of its error bar
+
+
+class AxesBarParts(Struct):
+    """An `AxesMarks` that can add bars and write on them. Make an empty one with
+    `axes_bar_parts()`."""
+
+    base: Embed[AxesMarks]  # the lines, steps, bands, text, titles, ranges, scales and ticks
+
+    def bar_label(
+        self: InOut[Self], container: BarContainer, labels: list[str] = [], *, fmt: str = "%g",
+        label_type: str = "edge", padding: f64 = 0.0, fontsize: f64 = 10.0, color: str = "k",
+        rotation: f64 = 0.0,
+    ) -> None:
+        """Writes on each bar of `container`, what `bar` or `barh` returned, how long it is, as
+        matplotlib's `bar_label`: past its end, or past its error bar, or with
+        `label_type="center"` in its middle. `padding` moves the text that many points further from
+        the bar's start. `fmt` writes the number as Python's `%` does, `"%.1f"` or `"%d km"`, or is
+        a function from a number to its text; `labels` are texts to write instead, one a bar.
+
+        The range shown stays as it is, so text over the highest bar may cross the frame;
+        `ax.set_ylim` makes room. A bar that is NaN has no text. An axis
+        that is turned around later than this call leaves the text on the wrong side of its end.
+
+        Panics when there are not as many `labels` as bars, `label_type` is another name or `fmt`
+        is not a format, where matplotlib raises `ValueError` or `TypeError`."""
+        names = [name.copy() for name in labels]
+        if len(labels) == 0:
+            for value in container.datavalues:
+                try:
+                    names.append(format_number(fmt, value))
+                except ValueError as error:
+                    assert False, f"bar_label's fmt: {error}"
+        self._write(container, names, label_type, padding, fontsize, color, rotation)
+
+    def bar_label(
+        self: InOut[Self], container: BarContainer, *, fmt: Callable[[f64], str],
+        label_type: str = "edge", padding: f64 = 0.0, fontsize: f64 = 10.0, color: str = "k",
+        rotation: f64 = 0.0,
+    ) -> None:
+        """`bar_label` with the text `fmt` returns for each bar's number."""
+        names = [fmt(value) for value in container.datavalues]
+        self._write(container, names, label_type, padding, fontsize, color, rotation)
+
+    def _write(
+        self: InOut[Self], container: BarContainer, names: list[str], label_type: str,
+        padding: f64, fontsize: f64, color: str, rotation: f64,
+    ) -> None:
+        """Writes `names[i]` on bar `i` of `container`, where `bar_label` says."""
+        assert label_type == "edge" or label_type == "center", (
+            f"{label_type!r} is not a valid value for label_type: use 'edge' or 'center'"
+        )
+        count = len(container.datavalues)
+        assert len(names) == count, f"bar_label needs a label for each bar: {count}, not {len(names)}"
+        upright = container.orientation == "vertical"
+        shown = self.ylim if upright else self.xlim
+        turned = self._turned_y if upright else self._turned_x
+        if shown is not None:
+            turned = shown[0] > shown[1]
+        for i in range(count):
+            value = container.datavalues[i]
+            if isnan(value):
+                continue
+            # Which way the bar reaches on the page: up or to the right, or the other way.
+            forward = (value >= 0.0) != turned
+            at = container._ends[i]
+            ha, va = "center", "center"
+            if label_type == "center":
+                at = container._start[i] + 0.5 * value
+            elif upright:
+                va = "bottom" if forward else "top"
+            else:
+                ha = "left" if forward else "right"
+            away = padding if forward else -padding
+            middle = container._middle[i]
+            self.annotate(
+                names[i], (middle, at) if upright else (at, middle),
+                (0.0, away) if upright else (away, 0.0), textcoords="offset points",
+                fontsize=fontsize, ha=ha, va=va, color=color, rotation=rotation,
+            )
+
+    def _from_zero(
+        self: InOut[Self], left: Array[f64, 1], height: Array[f64, 1], width: f64, color: str,
+        label: str, alpha: f64, edgecolor: str, linewidth: f64,
+    ) -> None:
+        """Adds upright bars from 0 to `height[i]`, each `width` wide from `left[i]`."""
+        check_alpha(alpha)
+        hue = self._fill(color)
+        edge = "none" if edgecolor == "" else to_hex(edgecolor)
+        self.artists.append(
+            Artist(
+                Kind.BARS, left.copy(), height.copy(), Array.fill(len(left), width), hue,
+                drawn_size(linewidth) if edge != "none" else 0.0, [], "", 0.0, label.copy(),
+                alpha, turn=1, edge=edge,
+            )
+        )
+
+    def _based(
+        self: InOut[Self], kind: Kind, left: Array[f64, 1], bottom: Array[f64, 1],
+        width: Array[f64, 1], height: Array[f64, 1], color: str, label: str, alpha: f64,
+        edgecolor: str, linewidth: f64,
+    ) -> None:
+        """Adds bars that start anywhere: `width[i]` wide and `height[i]` tall from the corner
+        `(left[i], bottom[i])`, of the kind `Kind.BASED` or `Kind.LEVEL`."""
+        name = "bar" if kind == Kind.BASED else "barh"
+        long = "height" if kind == Kind.BASED else "width"
+        start = "bottom" if kind == Kind.BASED else "left"
+        count = len(left) if kind == Kind.BASED else len(bottom)
+        lengths = len(height) if kind == Kind.BASED else len(width)
+        starts = len(bottom) if kind == Kind.BASED else len(left)
+        assert count == lengths and count == starts, (
+            f"{name} needs as many {long}s and {start}s as bars: {count}, not {lengths} and "
+            + f"{starts}"
+        )
+        check_alpha(alpha)
+        hue = self._fill(color)
+        edge = "none" if edgecolor == "" else to_hex(edgecolor)
+        sizes = Array.zeros(2 * count)
+        for i in range(count):
+            sizes[i] = width[i]
+            sizes[count + i] = height[i]
+        self.artists.append(
+            Artist(
+                kind, left.copy(), bottom.copy(), sizes, hue,
+                drawn_size(linewidth) if edge != "none" else 0.0, [], "", 0.0, label.copy(),
+                alpha, turn=1, edge=edge,
+            )
+        )
+
+    def _fill(self: InOut[Self], color: str) -> str:
+        """What bars are filled with: `color`, the next one of the cycle when it is `""`, or
+        nothing, `"none"`, which matplotlib writes too."""
+        if color == "none":
+            return "none"
+        return self._color(color, False)
+
+    def _whiskers(
+        self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], error: Array[f64, 1], capsize: f64,
+        color: str,
+    ) -> None:
+        """Adds the error bars of `bar`, those `errorbar` draws at each `(x[i], y[i])`. They count
+        as lines, since a legend draws the error bars before a line in that line's sample."""
+        bars = error_bars(x, y, error, error, False, to_hex(color), capsize, 1.0)
+        bars.kind = Kind.LINE
+        self.artists.append(bars)
+
+
+def check_names(colors: list[str], labels: list[str], count: int) -> None:
+    """Panics when `colors`, a color for each of `count` bars, is empty, or when `labels` is neither
+    empty nor a name for each of them, where matplotlib raises `ValueError`."""
+    assert len(colors) > 0, "bar needs at least one color in its list of colors"
+    assert len(labels) == 0 or len(labels) == count, (
+        f"number of labels ({len(labels)}) does not match number of bars ({count})."
+    )
+
+
+def axes_bar_parts() -> AxesBarParts:
+    """An `AxesBarParts` with nothing drawn."""
+    return AxesBarParts(axes_marks())

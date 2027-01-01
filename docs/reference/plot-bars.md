@@ -8,6 +8,8 @@ This page continues [Plotting](plotting.md), which covers the `byplot` module an
 | --- | --- | --- |
 | `ax.barh(y, width, height=0.8, color="", label="", alpha=1.0, *, left=..., edgecolor="", linewidth=1.0)` | Draws a level bar from 0, or from `left[i]`, over `width[i]`, centred on each `y[i]`; `y` may be names | `Axes.barh` |
 | `ax.bar(x, height, width=0.8, color="", label="", alpha=1.0, *, bottom=..., align="center", yerr=..., capsize=0.0, ecolor="black", edgecolor="", linewidth=1.0)` | Draws an upright bar from 0, or from `bottom[i]`, over `height[i]`, with an error bar of `yerr[i]` | `Axes.bar` |
+| `ax.bar(x, height, ..., color=["r", "g"], label=["a", "b"])`, `ax.barh(y, width, ..., color=[...])` | [A color and a name for each bar](#a-color-for-each-bar) | The same names |
+| `ax.bar_label(container, labels=[], *, fmt="%g", label_type="edge", padding=0.0, fontsize=10.0, color="k", rotation=0.0)` | [Writes on each bar](#numbers-on-the-bars) of what `bar` or `barh` returned how long it is | `Axes.bar_label` |
 | `ax.stem(x, y, linefmt="C0-", *, markerfmt="o", basefmt="C3-", bottom=0.0, label="")`, `ax.stem(y)` | Draws a line from `bottom` to each point, a marker there and a base line | `Axes.stem` |
 
 ## Level bars
@@ -78,6 +80,55 @@ def main() -> Raises[None, OSError | ValueError]:
     ax.savefig("nights.svg")
 ```
 
+## Numbers on the bars
+
+`bar` and `barh` return their bars, and `bar_label` writes how long each one is: past its end, or
+with `label_type="center"` in its middle. `padding` keeps the number a few points away. `fmt` is a
+format of Python's `%`, or a function from the number to its text:
+
+```python
+import byplot as plt
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    regions = ["North", "South", "West"]
+    first = Array([12500.0, 9800.0, 15250.0])
+    second = Array([14100.0, 11250.0, 9900.0])
+    ax = plt.axes()
+    below = ax.bar(regions, first, label="first half")
+    above = ax.bar(regions, second, bottom=first, label="second half")
+    ax.bar_label(below, label_type="center", fmt="%.0f", color="w")
+    ax.bar_label(above, fmt=lambda sold: f"{sold:,.0f}", padding=3.0)
+    ax.set_ylim(0.0, 32000.0)
+    ax.legend()
+    ax.savefig("sales.svg")
+```
+
+A list of texts, one a bar, is written instead: `ax.bar_label(bars, ["low", "high"])`. The text
+stands past the error bar of a bar that has one, and a bar that is NaN has none. The range shown
+does not grow for it, so give the highest bar room with `set_ylim`.
+
+## A color for each bar
+
+`color` may be a list of colors, used in turn when there are more bars than colors, and `label` a
+name for each bar in the legend. A name that begins with `_` stays out of the legend, as matplotlib
+has it, so a color is named once:
+
+```python
+import byplot as plt
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    fruits = ["apple", "blueberry", "cherry", "orange"]
+    ax = plt.axes()
+    ax.bar(
+        fruits, [40, 100, 30, 55], color=["tab:red", "tab:blue", "tab:red", "tab:orange"],
+        label=["red", "blue", "_red", "orange"],
+    )
+    ax.legend(title="Fruit color")
+    ax.savefig("fruits.svg")
+```
+
 ## Error bars
 
 `yerr` holds one error for each bar and draws a line from `height - yerr` to `height + yerr` at its
@@ -123,7 +174,13 @@ base line; `basefmt=" "` leaves that out.
 - `left` and `bottom` are named, and hold one number a bar: `Array.fill(len(x), 2.0)` for the same
   under each.
 - `yerr` holds one number a bar as well, not one for all, and no separate errors below and above.
-- `barh` has no `align` and no `xerr`, and `tick_label`, `log` and a list of colors are not built.
-  Draw the errors of level bars with `errorbar`.
+- `barh` has no `align` and no `xerr`, and `tick_label` and `log` are not built. Draw the errors of
+  level bars with `errorbar`.
+- With a list of colors, `label` is a list too, and names stand beside a list of numbers or an
+  `Array`: `ax.bar(x, height, color=[...])` with `x` of numbers takes `Array`s of `f64` for both.
+- `bar_label`'s `fmt` has no braces: for `"{:,.0f}"` write `lambda v: f"{v:,.0f}"`. Its text in the
+  middle of a bar stands halfway between the bar's ends in the data, where matplotlib takes the
+  middle of the part shown, which differs on a log axis or when the range cuts the bar.
 - `stem` stands upright only, and its legend shows the marker without the base line.
-- Nothing is returned.
+- `bar` and `barh` return what `bar_label` needs, and no patches to change afterwards; `stem` and
+  `bar_label` return nothing.

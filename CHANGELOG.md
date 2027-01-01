@@ -77,6 +77,11 @@ each may carry new features as well as fixes.
   the time, and are the same (roadmap 4.8.243).
 
 ### Added
+- **Numbers on bars**: `bar` and `barh` return their bars and `ax.bar_label` writes on them, as
+  matplotlib does; `color` and `label` may be lists, a color and a name for each bar; and a name
+  that begins with `_` stays out of a legend (roadmap 3.15.35).
+- **`ax.errorbar` with errors that differ** below and above, `yerr=[low, high]`, or to the left and
+  the right (roadmap 3.15.35).
 - **`baryon` names the word that is wrong in a command**, where it gave the usage line alone or the
   system's words: an option that does not exist, with the one that is close; an option before the
   command; a program's arguments without `--`; a folder or a command that is misspelled; a folder

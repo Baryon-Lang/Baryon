@@ -137,7 +137,8 @@ def legend_order(artists: list[Artist]) -> list[int]:
     order: list[int] = []
     for turn in range(2):
         for k in range(len(artists)):
-            if artists[k].label != "" and artists[k].turn == turn:
+            named = artists[k].label != "" and not artists[k].label.startswith("_")
+            if named and artists[k].turn == turn:
                 order.append(k)
     return order
 
