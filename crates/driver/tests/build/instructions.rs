@@ -17,12 +17,7 @@ pub(super) struct Limit {
     pub(super) times: f64,
 }
 
-/// Builds `program` as the package `name` and runs each part named in `limits`, the program's only
-/// argument, to compare their instructions. `nothing`, a part every such program ignores, says how
-/// many the start takes, which are left out.
-///
-/// Valgrind counts them, on every thread. Where it is missing, as on a Mac, the parts only run: the
-/// code under test is Baryon's own library, which takes the same steps on every system.
+/// Builds `program` as the package `name` and compares its parts, as [`compare_parts`] does.
 ///
 /// # Errors
 ///
@@ -31,10 +26,24 @@ pub(super) fn compare(name: &str, program: &str, limits: &[Limit]) -> io::Result
     let directory = package(name, &[("main.byn", program)])?;
     let (output, executable) = baryon_build(&directory)?;
     assert!(output.status.success(), "{}", stderr(&output));
-    let start = instructions(&executable, "nothing")?;
+    compare_parts(&executable, limits)
+}
+
+/// Runs each part named in `limits`, the only argument of the program `executable`, in the folder
+/// that holds the program, to compare their instructions. `nothing`, a part every such program
+/// ignores, says how many the start takes, which are left out.
+///
+/// Valgrind counts them, on every thread. Where it is missing, as on a Mac, the parts only run: the
+/// code under test is Baryon's own library, which takes the same steps on every system.
+///
+/// # Errors
+///
+/// When the program or Valgrind cannot be started.
+pub(super) fn compare_parts(executable: &Path, limits: &[Limit]) -> io::Result<()> {
+    let start = instructions(executable, "nothing")?;
     for limit in limits {
-        let usual = instructions(&executable, limit.usual)?;
-        let tested = instructions(&executable, limit.tested)?;
+        let usual = instructions(executable, limit.usual)?;
+        let tested = instructions(executable, limit.tested)?;
         let (Some(start), Some(usual), Some(tested)) = (start, usual, tested) else {
             continue;
         };
@@ -71,6 +80,9 @@ fn instructions(executable: &Path, part: &str) -> io::Result<Option<f64>> {
     } else {
         Command::new(executable)
     };
+    if let Some(folder) = executable.parent() {
+        command.current_dir(folder);
+    }
     let ran = command.arg(part).output()?;
     assert!(ran.status.success(), "{part}: {}", stderr(&ran));
     if !there {
