@@ -19,6 +19,9 @@ fn other_form(wanted: &str, has: impl Fn(&str) -> bool) -> Option<&'static str> 
         "lw" | "linewidths" => "linewidth",
         "ls" | "linestyles" => "linestyle",
         "ms" => "markersize",
+        "mfc" => "markerfacecolor",
+        "mec" => "markeredgecolor",
+        "mew" => "markeredgewidth",
         "c" | "colors" | "facecolor" | "fc" => "color",
         _ => return None,
     })
@@ -55,6 +58,10 @@ pub(crate) fn parameter_note(
             "`ax.annotate(\"M31\", (0.05, 0.9), xycoords=\"axes fraction\")` writes at a place in the \
              axes, 0 to 1 each way"
         }
+        ("set_xscale" | "set_yscale", "base") => {
+            "a logarithmic axis goes by powers of ten; its ticks can stand at any values: \
+             `ax.set_xticks([1, 2, 4, 8])`"
+        }
         ("legend", "ncol") => "write the name in full: `ncols=`",
         ("savefig", "facecolor" | "edgecolor") => {
             "leave it out: the page is white, or has no color with `transparent=True`"
@@ -68,7 +75,7 @@ pub(crate) fn parameter_note(
             "edgecolor" | "edgecolors" | "ec" | "lw" | "linewidth" | "linewidths" | "ls"
             | "linestyle" | "fontsize" | "histtype" | "zorder" | "alpha" | "rasterized" | "clip_on"
             | "frameon" | "framealpha" | "interpolation" | "labelpad" | "elinewidth" | "capthick"
-            | "facecolors" | "facecolor" | "constrained_layout",
+            | "facecolors" | "facecolor" | "constrained_layout" | "hatch",
         ) => "leave it out: `byplot` does not change that yet",
         _ => return None,
     };
@@ -105,9 +112,80 @@ pub(crate) fn member_note(class: &str, wanted: &str) -> Option<&'static str> {
             "give the labels with the ticks, `ax.set_xticks(places, names)`, or leave the numbers \
              out with `ax.tick_params(labelbottom=False, labelleft=False)`"
         }
+        ("Axes" | "WCSAxes", _) => return plot_note(wanted),
         _ => return None,
     };
     Some(note)
+}
+
+/// The note for `ax.<wanted>`, a plot of matplotlib's that `byplot` draws by another method or does
+/// not draw.
+fn plot_note(wanted: &str) -> Option<&'static str> {
+    Some(match wanted {
+        "eventplot" => "a line for each moment draws them: `ax.vlines(times, 0.5, 1.5)`",
+        "spy" => {
+            "draw where the matrix is not 0: `ax.imshow(Array.where(matrix != 0.0, 1.0, 0.0), \
+             cmap=\"Greys\")`"
+        }
+        "secondary_xaxis" => {
+            "give second axes the same range in the other unit: `top = plt.axes()`, \
+             `top.set_xlim(low, high)`, then `ax.twiny(top)`"
+        }
+        "secondary_yaxis" => {
+            "give second axes the same range in the other unit: `right = plt.axes()`, \
+             `right.set_ylim(low, high)`, then `ax.twinx(right)`"
+        }
+        "ecdf" => {
+            "a histogram with many bins draws it: `ax.hist(x, 200, density=True, \
+             cumulative=True, histtype=\"step\")`"
+        }
+        "broken_barh" => {
+            "level bars begin where `left` says: `ax.barh([1.0, 1.0], widths, left=starts)`"
+        }
+        "barbs" => "`ax.quiver(x, y, u, v)` draws the wind as arrows",
+        "psd" => {
+            "find the spectrum first: `from signal import welch`, `freq, power = \
+             welch(x, fs=rate)`, then `ax.semilogy(freq, power)`"
+        }
+        "specgram" => {
+            "find the spectra first: `from signal import spectrogram`, `freq, time, power = \
+             spectrogram(x, rate, window=\"hann\")`, then `ax.pcolormesh(time, freq, power)`"
+        }
+        "tricontour" | "tricontourf" | "tripcolor" => {
+            "put the values on a grid first, with `griddata` of `interpolate`, then \
+             `ax.contourf(x, y, z)`"
+        }
+        "table" => {
+            "`byplot` draws no tables: write each entry with `ax.text(x, y, words)`, or print a \
+             `DataFrame`"
+        }
+        "xaxis" | "yaxis" => {
+            "ticks and their names are given to the axes: `ax.set_xticks(places, names)`, and \
+             `ax.minorticks_on()` for those between"
+        }
+        _ => return None,
+    })
+}
+
+/// The note for a call of the method `callee` of `byplot` with `count` arguments by position, more
+/// than it has a meaning for, when matplotlib's takes them.
+pub(crate) fn position_note(callee: &str, count: usize) -> Option<&'static str> {
+    Some(match callee {
+        "plot" if count > 3 => {
+            "a call draws one line: write `ax.plot(...)` once for each pair of x and y"
+        }
+        "stackplot" if count > 2 => {
+            "give the heights as one list: `ax.stackplot(x, [first.copy(), second.copy()])`"
+        }
+        _ => return None,
+    })
+}
+
+/// The note for a call of the method `callee` of `byplot` with `[]` as its first argument, which
+/// does not say which of the method's forms is meant.
+pub(crate) fn empty_note(callee: &str) -> Option<String> {
+    matches!(callee, "set_xticks" | "set_yticks")
+        .then(|| format!("an empty array leaves the ticks out: `ax.{callee}(Array.zeros(0))`"))
 }
 
 /// The note for `plt.<member>`, a function of pyplot's that `byplot` does not have.
@@ -153,6 +231,22 @@ pub(crate) fn module_note(member: &str) -> Option<String> {
             return Some(format!(
                 "the figure has it: `fig = plt.subplots(1, 2)`, then `fig.{member}(...)`"
             ));
+        }
+        "get_cmap" | "cm" | "colormaps" => {
+            "name the colormap where it is used: `ax.imshow(z, cmap=\"viridis\")`, or \
+             `ax.scatter(x, y, c=values, cmap=\"viridis\")` for a color for each point"
+        }
+        "rcParams" | "rc" | "rcdefaults" => {
+            "there are no settings for every plot: give a size or a color where it is used, as in \
+             `ax.set_xlabel(\"time\", fontsize=14)` and `plt.subplots(1, 1, figsize=(8.0, 6.0))`"
+        }
+        "style" => {
+            "`byplot` has one style, matplotlib's default: give colors and sizes where they are \
+             used"
+        }
+        "MultipleLocator" | "FixedLocator" | "MaxNLocator" | "NullLocator" | "AutoMinorLocator"
+        | "FuncFormatter" | "FormatStrFormatter" | "NullFormatter" => {
+            "ticks and their names are given to the axes: `ax.set_xticks(places, names)`"
         }
         "LogNorm" => {
             "name it: `ax.imshow(data, norm=\"log\", vmin=1, vmax=1000)` spreads the colors as \

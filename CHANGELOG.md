@@ -86,6 +86,10 @@ each may carry new features as well as fixes.
   the time, and are the same (roadmap 4.8.243).
 
 ### Added
+- **Lines written as matplotlib takes them** name the line that works when they stop:
+  `ax.plot(x, y, "r--", x, z, "b-")`, `ax.spy(m)`, `plt.rcParams`, `mfc=`, `ax.set_xticks([])`,
+  `plt.Polygon([(0.0, 0.0), ...])` and others
+  ([Coming from matplotlib](docs/reference/plotting.md#coming-from-matplotlib), roadmap 3.15.83).
 - **`ax.pie(shares, labels=names, autopct="%.0f%%")` and `ax.violinplot([a, b])`** draw shares of a
   whole and the shape of samples
   ([Pies and violins](docs/reference/plot-pies.md), roadmap 3.15.80 and 3.15.81).

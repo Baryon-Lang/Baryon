@@ -218,6 +218,52 @@ impl<'db> Body<'db> {
         refused
     }
 
+    /// What to write instead of a call of the method `callee` of `file` with `count` arguments by
+    /// position, when Python's library takes them another way.
+    pub(super) fn library_position_note(
+        &self,
+        file: File,
+        callee: &str,
+        count: usize,
+    ) -> Option<String> {
+        let note = is_byplot(self.module_of(file)?)
+            .then(|| matplotlib_names::position_note(callee, count))?;
+        note.map(str::to_owned)
+    }
+
+    /// Whether a call of the method `callee` of `file`, which has several forms, is an error before
+    /// one of them is chosen: for a dict of settings among `arguments`, or for `[]`.
+    pub(super) fn refused_unchosen(
+        &mut self,
+        file: File,
+        callee: &str,
+        arguments: &Arguments,
+    ) -> bool {
+        self.refused_settings(file, arguments).is_some()
+            || self.refused_empty_list(file, callee, arguments)
+    }
+
+    /// Whether `[]` is the first of `arguments` of the method `callee` of `file`, whose forms take
+    /// lists of different types, when the library has another way to say nothing: reports it.
+    fn refused_empty_list(&mut self, file: File, callee: &str, arguments: &Arguments) -> bool {
+        let note = self
+            .module_of(file)
+            .is_some_and(is_byplot)
+            .then(|| matplotlib_names::empty_note(callee))
+            .flatten();
+        let (Some(note), Some(&first)) = (note, arguments.positional.first()) else {
+            return false;
+        };
+        let written = self.tree.text(first, self.text);
+        if !written.split_whitespace().eq(["[]"]) {
+            return false;
+        }
+        let message = format!("`{callee}` cannot tell what type of ticks `[]` holds");
+        self.lowerer
+            .error(first, &message, "the item type is unknown", Some(&note));
+        true
+    }
+
     /// The unit `wanted` was probably meant to name, when `module` is `astrobaryon.units`: the one
     /// spelled alike but for its capitals or a plural's `s`, as `parsec` for `parsecs` and `keV`
     /// for `kev`. `None` when there is none, or for another module.

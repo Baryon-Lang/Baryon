@@ -158,6 +158,7 @@ mod library_forms;
 mod library_notes;
 mod list_copies;
 mod list_methods;
+mod list_notes;
 mod list_patterns;
 mod literal_overloads;
 mod loop_characters;

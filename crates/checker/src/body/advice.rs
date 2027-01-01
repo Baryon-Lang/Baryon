@@ -98,8 +98,8 @@ impl<'db> Body<'db> {
             ));
         }
         match (wanted.kind(self.db), found.kind(self.db)) {
-            (TypeKind::Array { element, rank: 1 }, TypeKind::List(item)) => {
-                self.list_note(&value, *element, *item)
+            (TypeKind::Array { element, rank }, TypeKind::List(item)) => {
+                self.array_note((node, &value), (*element, *rank), *item)
             }
             (TypeKind::Tuple(items), TypeKind::List(item))
                 if self.tree.kind(node) == SyntaxKind::List
@@ -228,22 +228,6 @@ impl<'db> Body<'db> {
             };
             self.conversion_note(node, wanted, ty)
         })
-    }
-
-    /// How the list written `value`, whose items are `item`s, becomes an array of `element`s.
-    fn list_note(&self, value: &str, element: Type<'db>, item: Type<'db>) -> Option<String> {
-        let any = matches!(element.kind(self.db), TypeKind::Parameter { .. });
-        let numbers = self.is_arithmetic_number(item);
-        if element == item || any && numbers {
-            Some(format!("an array is made from a list: `Array({value})`"))
-        } else if self.is_arithmetic_number(element) && numbers {
-            Some(format!(
-                "an array is made from a list: `Array({value}).astype({})`",
-                self.show(element)
-            ))
-        } else {
-            None
-        }
     }
 
     /// The value `node` written as an `expected`, a number or a tuple of them, when a number that
