@@ -484,13 +484,13 @@ def uneven(call: str, other: str, first: int, second: int) -> str:
     return f"{call} needs x and {other} of the same length: x has {first} and {other} has {second}"
 
 
-def kept(x: Array[f64, 1], where: Array[bool, 1] | None) -> Array[f64, 1]:
+def kept(call: str, x: Array[f64, 1], where: Array[bool, 1]) -> Array[f64, 1]:
     """`x` with NaN in place of each element that `where` is false for, which splits an area there;
-    all of `x` for `None`. Panics unless there are as many of both."""
+    all of `x` for an empty `where`. Panics with the name `call` when they differ in length."""
     places = x.copy()
-    if where is not None:
+    if len(where) > 0:
         same = len(where) == len(x)
-        assert same, f"where has {len(where)} elements, and the curves {len(x)}"
+        assert same, f"{call} needs a where for each of {len(x)} points, not {len(where)}"
         for i in range(len(x)):
             if not where[i]:
                 places[i] = nan

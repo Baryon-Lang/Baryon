@@ -1,8 +1,9 @@
 # Laying plots out
 
-Axes that share a range, a plot over its residuals, circles that look round, steps, bands and
-legends in columns. This page continues [Plotting](plotting.md), which covers the `byplot` module
-([decision 0046](../decisions/0046-plotting.md)). Names, defaults and results are matplotlib's.
+Axes that share a range, a plot over its residuals, circles that look round, steps, bands, stacked
+areas and legends in columns. This page continues [Plotting](plotting.md), which covers the
+`byplot` module ([decision 0046](../decisions/0046-plotting.md)). Names, defaults and results are
+matplotlib's.
 
 | Call | Does | matplotlib |
 | --- | --- | --- |
@@ -16,6 +17,10 @@ legends in columns. This page continues [Plotting](plotting.md), which covers th
 | `ax.step(x, y, fmt="", *, where="pre", color="", linewidth=1.5, linestyle=None, label="", alpha=1.0)` | Draws level steps | `Axes.step` |
 | `ax.axvspan(xmin, xmax, ymin=0.0, ymax=1.0, color="C0", alpha=1.0, label="")`, `ax.axhspan(ymin, ymax, ...)` | Fills a band up, or across, the axes | `Axes.axvspan`, `Axes.axhspan` |
 | `ax.hlines(y, xmin, xmax, colors="C0", linestyles="solid", label="", *, linewidth=1.5, alpha=1.0)`, `ax.vlines(x, ymin, ymax, ...)` | Draws a line at each value, between two ends | `Axes.hlines`, `Axes.vlines` |
+| `ax.axline(xy1, xy2=None, *, slope=None, color="C0", linewidth=1.5, linestyle="-", label="", alpha=1.0)` | Draws a [line without ends](#areas-and-lines-without-ends) through two points, or through one with a slope | `Axes.axline` |
+| `ax.stairs(values, edges=None, *, orientation="vertical", baseline=0.0, fill=False, color="", linewidth=1.0, linestyle="-", label="", alpha=1.0)` | Draws the outline of a histogram that is already counted, or fills it | `Axes.stairs` |
+| `ax.stackplot(x, y, *, labels=[], colors=[], alpha=1.0, baseline="zero")` | Fills an area for each row of `y`, each on the one before | `Axes.stackplot` |
+| `ax.fill_betweenx(y, x1, x2=Array.zeros(0), color="", alpha=1.0, label="", where=...)` | `fill_between` on its side: fills across from `x1` to `x2` | `Axes.fill_betweenx` |
 | `ax.label_outer(remove_inner_ticks=False)` | Leaves out the labels and numbers that the axes below or to the left show too | `Axes.label_outer` |
 | `ax.legend(loc="best", *, title="", ncols=1, frameon=True, fontsize=10.0, fancybox=True, framealpha=0.8)` | A legend with a title, in columns, with or without its box, whose corners are round and whose opacity is `framealpha` | `Axes.legend` |
 | `fig.subplots_adjust(left=None, bottom=None, right=None, top=None, wspace=None, hspace=None)` | Moves the edges of the grid and sets the gaps in it | `Figure.subplots_adjust` |
@@ -248,13 +253,14 @@ def main() -> Raises[None, OSError | ValueError]:
 `ax.set_axisbelow(True)` puts the grid at 0.5, under the bars here, `False` at 2.5, over the lines,
 and `"line"` back at 1.5. The ticks stay where they are, where matplotlib moves them too.
 
-These take `zorder`: `plot` and its logarithmic forms, `scatter`, `errorbar`, `bar`, `barh`, `hist`,
-`hist2d`, `fill_between`, `step`, `axhline`, `axvline`, `axhspan`, `axvspan`, `hlines`, `vlines`,
-`imshow`, `pcolormesh`, `contour`, `contourf`, `text`, `annotate`, `quiver`, `streamplot` and
-`boxplot`, whose median goes 0.1 higher than the box. A patch takes its own:
-`ax.add_patch(plt.Circle((2.0, 3.0), 0.5, zorder=3))`. Two things with the same number are drawn by
-kind: images, bars with areas and markers, lines, then text, each in the order of the calls.
-matplotlib goes by the order of the calls alone, so give them different numbers where they overlap.
+These take `zorder`: `plot` and its logarithmic forms, `scatter`, `errorbar`, `bar`, `barh`,
+`hist`, `hist2d`, `fill_between`, `step`, `axhline`, `axvline`, `axhspan`, `axvspan`, `hlines`,
+`vlines`, `axline`, `stairs`, `stackplot`, `fill_betweenx`, `imshow`, `pcolormesh`, `contour`,
+`contourf`, `text`, `annotate`, `quiver`, `streamplot` and `boxplot`, whose median goes 0.1 higher
+than the box. A patch takes its own: `ax.add_patch(plt.Circle((2.0, 3.0), 0.5, zorder=3))`. Two
+things with the same number are drawn by kind: images, bars with areas and markers, lines, then
+text, each in the order of the calls. matplotlib goes by the order of the calls alone, so give them
+different numbers where they overlap.
 
 ## Insets
 
@@ -346,6 +352,47 @@ A band crosses the whole axes, whatever range they show, and widens the range on
 it marks. In matplotlib a band with a `color` also has an edge of that color a point wide; here it
 has none. `hlines` and `vlines` draw every line in one color, where matplotlib takes a color for
 each. Ends may be one number for all the lines or one for each.
+
+## Areas and lines without ends
+
+```python
+from random import default_rng
+from stats import histogram
+
+import byplot as plt
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    years = Array.linspace(1990.0, 2020.0, 7)
+    optical = Array([5.0, 7.0, 9.0, 12.0, 14.0, 15.0, 18.0])
+    radio = Array([2.0, 2.5, 4.0, 4.5, 6.0, 9.0, 11.0])
+    rng = default_rng(1)
+    seen = rng.normal(20.0, 0.3, 300)
+    fig = plt.subplots(1, 3, figsize=(12.0, 4.0))
+    fig.axes[0].stackplot(years, [optical.copy(), radio.copy()], labels=["optical", "radio"])
+    fig.axes[0].legend(loc="upper left")
+    counts, edges = histogram(seen, 15)
+    fig.axes[1].stairs(counts, edges, label="brightness")
+    fig.axes[1].legend()
+    fig.axes[2].scatter(optical, radio)
+    fig.axes[2].axline((0.0, 0.0), slope=1.0, color="k", linestyle=":", label="as many")
+    fig.axes[2].legend()
+    fig.savefig("wavebands.svg")
+```
+
+- `stackplot` takes a list of curves or an array with a row for each. `baseline="sym"` lays the
+  whole evenly about 0, and `"wiggle"` and `"weighted_wiggle"` choose a lowest edge that keeps the
+  others calm. Along dates, `x` is an `Array[datetime, 1]`.
+- `stairs` needs one edge more than values. A value of NaN leaves a gap, `fill=True` fills the
+  steps, `baseline=None` leaves out the lines down at both ends, and `orientation="horizontal"`
+  lays them on their side.
+- `axline` goes from edge to edge whatever range is shown, and the range holds the points you give.
+  Two points also work on [logarithmic axes](plotting.md#logarithmic-axes), where the line is
+  straight on the page; a `slope` does not, as in matplotlib.
+- `fill_betweenx` takes the arguments of
+  [`fill_between`](plotting.md#error-bars-filled-areas-and-text), `where` among them.
+
+## Legends
 
 The box of a legend has round corners and lets a fifth of what it covers show through, as
 matplotlib's has. `fancybox=False` leaves the corners square, as journals often want them, and

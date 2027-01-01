@@ -359,7 +359,11 @@ def _best(
                     if left < px[i] and px[i] < right and top < py[i] and py[i] < bottom:
                         badness += 1
                     outline = is_line(artist.kind) or is_area(artist.kind)
-                    if outline and i > 0 and not crossed:
+                    if not isfinite(px[i]) or not isfinite(py[i]):
+                        if crossed and is_area(artist.kind):
+                            badness += 1  # each piece of an area counts for itself
+                            crossed = False
+                    elif outline and i > 0 and not crossed:
                         box = (left, top, right, bottom)
                         crossed = _crosses(px[i - 1], py[i - 1], px[i], py[i], box)
             if crossed:
@@ -375,7 +379,9 @@ def _best(
 def _crosses(xa: f64, ya: f64, xb: f64, yb: f64, box: tuple[f64, f64, f64, f64]) -> bool:
     """Whether the segment from `(xa, ya)` to `(xb, yb)` touches the rectangle `box`, given
     as its left, top, right and bottom, found by clipping the segment to each side in turn
-    (Liang and Barsky's method)."""
+    (Liang and Barsky's method). One from or to a point that is not finite touches nothing."""
+    if not isfinite(xa - xb) or not isfinite(ya - yb):
+        return False
     left, top, right, bottom = box
     start = 0.0
     end = 1.0

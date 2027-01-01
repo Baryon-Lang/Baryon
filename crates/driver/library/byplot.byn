@@ -72,13 +72,16 @@ class Axes(Struct):
         color: str = "",
         alpha: f64 = 1.0,
         label: str = "",
-        *, where: Array[bool, 1] | None = None, zorder: f64 = nan,
+        where: Array[bool, 1] = Array.fill(0, False),
+        *,
+        zorder: f64 = nan,
     ) -> None:
         """Fills the area between the curves `(x[i], y1[i])` and `(x[i], y2[i])`, or down to 0
         when `y2` is left out or empty, as matplotlib's `fill_between`, in `color` or the next
         color of the cycle `bar` takes from, at opacity `alpha` from 0 to 1. A point with a NaN
         or infinite value splits the area in two there, and with `where` only the stretches
-        between points where it is true are filled. Panics when the lengths differ, on a
+        between points where it is true are filled, as in
+        `ax.fill_between(hours, 0.0, 90.0, where=sun < -18.0)`. Panics when the lengths differ, on a
         `color` that is not a color, or an `alpha` outside 0 to 1, where matplotlib raises
         `ValueError`."""
         base = Array.zeros(len(x))
@@ -87,37 +90,55 @@ class Axes(Struct):
         same = len(x) == len(y1) and len(x) == len(base)
         assert same, "fill_between needs x, y1 and y2 of the same length"
         check_alpha(alpha)
-        area = filled(kept(x, where), y1, base, self._color(color, False), alpha)
+        area = filled(kept("fill_between", x, where), y1, base, self._color(color, False), alpha)
         area.label = label.copy()
         area.zorder = zorder
         self.artists.append(area)
 
     def fill_between(
         self: InOut[Self], x: Array[f64, 1], y1: Array[f64, 1], y2: f64, color: str = "",
-        alpha: f64 = 1.0, label: str = "", *, where: Array[bool, 1] | None = None,
+        alpha: f64 = 1.0, label: str = "", where: Array[bool, 1] = Array.fill(0, False), *,
         zorder: f64 = nan,
     ) -> None:
         """`fill_between` down, or up, to the height `y2`."""
         level = Array.fill(len(x), y2)
-        self.fill_between(x, y1, level, color, alpha, label, where=where, zorder=zorder)
+        self.fill_between(x, y1, level, color, alpha, label, where, zorder=zorder)
+
+    def fill_between(
+        self: InOut[Self], x: Array[f64, 1], y1: f64, y2: f64, color: str = "", alpha: f64 = 1.0,
+        label: str = "", where: Array[bool, 1] = Array.fill(0, False), *,
+        zorder: f64 = nan,
+    ) -> None:
+        """`fill_between` from the height `y1` to the height `y2`, such as the nights in a plot of a
+        week, with `where`."""
+        across = len(x)
+        low = Array.fill(across, y1)
+        high = Array.fill(across, y2)
+        self.fill_between(x, low, high, color, alpha, label, where, zorder=zorder)
 
     def fill_between(
         self: InOut[Self], x: Array[_datetime, 1], y1: Array[f64, 1],
         y2: Array[f64, 1] = Array.zeros(0), color: str = "", alpha: f64 = 1.0, label: str = "",
-        *, where: Array[bool, 1] | None = None, zorder: f64 = nan,
+        where: Array[bool, 1] = Array.fill(0, False), *, zorder: f64 = nan,
     ) -> None:
         """`fill_between` along moments, as of a column of dates."""
         at = self._days(x, True)
-        self.fill_between(at, y1, y2, color, alpha, label, where=where, zorder=zorder)
+        self.fill_between(at, y1, y2, color, alpha, label, where, zorder=zorder)
 
     def fill_between[D: _DateLike](
-        self: InOut[Self], x: list[D], y1: Array[f64, 1],
-        y2: Array[f64, 1] = Array.zeros(0), color: str = "", alpha: f64 = 1.0, label: str = "",
-        *, where: Array[bool, 1] | None = None, zorder: f64 = nan,
+        self: InOut[Self], x: list[D], y1: Array[f64, 1], y2: Array[f64, 1] | None = None,
+        color: str = "", alpha: f64 = 1.0, label: str = "", where: Array[bool, 1] | None = None,
+        *, zorder: f64 = nan,
     ) -> None:
         """`fill_between` along a list of `date` or `datetime`."""
         at = Array([self._day(one._fields(), True) for one in x])
-        self.fill_between(at, y1, y2, color, alpha, label, where=where, zorder=zorder)
+        other = Array.zeros(0)
+        if y2 is not None:
+            other = y2.copy()
+        shown = Array.fill(0, False)
+        if where is not None:
+            shown = where.copy()
+        self.fill_between(at, y1, other, color, alpha, label, shown, zorder=zorder)
 
     def legend(
         self: InOut[Self], loc: str = "best", *, title: str = "", ncols: int = 1,
