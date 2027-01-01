@@ -24,6 +24,7 @@ rows 0 0 0
 7 361.668543975
 upfirdn 0 186.315547341
 peaks 943 2995 1416630 [1 3]
+each peak 0
 spectrogram (33, 53) 1.353672247831
 angles 0 0 0
 squareform 0
@@ -35,6 +36,7 @@ trimmed 0.19164906626706657 1.5186666666666666
 
 /// Counts the numbers that differ, and prints mixes of those that must stay.
 const PROGRAM: &str = "\
+from math import inf, nan, sin
 from random import Philox
 from signal import butter, filtfilt, find_peaks, lfilter, resample_poly, sosfilt, sosfiltfilt
 from signal import spectrogram, upfirdn
@@ -58,6 +60,39 @@ def mixed(values: Array[f64, 1]) -> f64:
     for value in values:
         total = 0.999 * total + value
     return total
+
+
+def plain_peaks(x: Array[f64, 1]) -> list[int]:
+    found: list[int] = []
+    for i in range(1, len(x)):
+        if x[i - 1] < x[i]:
+            last = i
+            while last < len(x) - 1 and x[last + 1] == x[i]:
+                last += 1
+            if last < len(x) - 1 and x[last + 1] < x[i]:
+                found.append((i + last) // 2)
+    return found
+
+
+def peaks_apart(noisy: Array[f64, 1]) -> int:
+    \"\"\"How many peaks differ from the plain ones, in signals of many lengths and kinds: with noise,
+    with runs of equal values, smooth, flat, and with NaN and infinities.\"\"\"
+    count = 0
+    for n in [0, 1, 2, 3, 63, 64, 65, 66, 67, 129, 130, 131, 1000]:
+        line = noisy[:n].copy()
+        steps = Array([round(2.0 * value) for value in line]).astype(f64)
+        smooth = Array([sin(0.05 * f64(i)) for i in range(n)])
+        runs = Array([f64(i // 50 % 3) for i in range(n)])
+        odd = line.copy()
+        for i in range(5, n, 23):
+            odd[i] = nan if i % 2 == 0 else inf
+        for signal in [line, steps, smooth, runs, odd, Array.zeros(n)]:
+            found, _ = find_peaks(signal)
+            plain = plain_peaks(signal)
+            count += abs(len(found) - len(plain))
+            for i in range(min(len(found), len(plain))):
+                count += int(found[i] != plain[i])
+    return count
 
 
 def differ(one: Array[f64, 1], other: Array[f64, 1]) -> int:
@@ -131,6 +166,7 @@ def main() -> Raises[None, ValueError]:
     peaks, _ = find_peaks(steps)
     last, _ = find_peaks(Array([0.0, 1.0, 0.0, 1.0, 1.0, 0.0]))
     print(\"peaks\", len(peaks), peaks[-1], peaks.sum(), last)
+    print(\"each peak\", peaks_apart(x))
     _, _, powers = spectrogram(x, 100.0, nperseg=64)
     print(\"spectrogram\", powers.shape, f\"{mixed(powers.flatten()):.12f}\")
     print(\"angles\", tables_apart(3, 4, 1), tables_apart(20, 9, 3), tables_apart(90, 110, 14))
