@@ -18,8 +18,9 @@ from the first program to a simulation of the planets, each with recipes.
 Boxes compare every chapter with Python, and with Rust where a program's memory is the subject. CI
 runs its programs as it runs the guide's.
 
-For readers who already program, how to code in Baryon is taught by thirteen guide pages, read in order. CI runs every step of
-each as written, so every program in them builds and prints what the page shows.
+For readers who already program, how to code in Baryon is taught by the guide pages
+below, read in order. CI runs every step of each as written, so every program in them builds and
+prints what the page shows.
 
 1. The [beginner's guide](guide/README.md) runs a first program, lets the compiler catch a
    mistake, simulates a mass on a spring and tests it.
@@ -49,7 +50,6 @@ each as written, so every program in them builds and prints what the page shows.
 11. [Special functions](guide/special-functions.md) covers `scipy.special`'s functions in
     Baryon, what changes when a program moves from SciPy, and how fast they run.
     [SciPy's user guide](guide/scipy-guide.md), line by line, is for looking one up.
-11. [Integration](guide/integration.md) covers `scipy.integrate` in Baryon: `quad`, the fixed
 12. [Integration](guide/integration.md) covers `scipy.integrate` in Baryon: `quad`, the fixed
     rules and `solve_ivp`, what changes when a program moves from SciPy, and how fast it runs.
 13. [Astronomy with AstroBaryon](guide/astronomy.md) plans a night's observation, writes times
@@ -75,17 +75,19 @@ each as written, so every program in them builds and prints what the page shows.
     the answer, beside the Photutils program that prints the same lines.
 19. [Line up and stack a night's frames](guide/astronomy-align.md) finds the stars in five
     exposures, matches them, moves each frame onto the first and stacks them.
-20. [Coming from GIMP](guide/coming-from-gimp.md) lists which call does the work of each entry in
+20. [Pictures and windows](guide/pictures-and-windows.md) starts with one photograph and ends with a
+    small picture editor in a window of its own.
+21. [Coming from GIMP](guide/coming-from-gimp.md) lists which call does the work of each entry in
     GIMP's menus, what is not here, and brightens the dark part of a picture.
-21. [Coming from Pillow](guide/coming-from-pillow.md) goes through the jobs of Pillow's tutorial as
+22. [Coming from Pillow](guide/coming-from-pillow.md) goes through the jobs of Pillow's tutorial as
     Baryon programs, and lists what is written another way.
-22. [Coming from scikit-image](guide/coming-from-scikit-image.md) does the same for finding and
+23. [Coming from scikit-image](guide/coming-from-scikit-image.md) does the same for finding and
     measuring things in pictures.
-23. [Coming from AstroPy's tables](guide/astropy-tables.md) says what to write for each thing
+24. [Coming from AstroPy's tables](guide/astropy-tables.md) says what to write for each thing
     AstroPy's guide to data tables does.
-24. [Look at a FITS image and measure a star](guide/astronomy-viewer.md) is a FITS viewer in a
+25. [Look at a FITS image and measure a star](guide/astronomy-viewer.md) is a FITS viewer in a
     window, to use and to change.
-24. [Ten everyday astronomy programs](guide/astronomy-examples.md) has ten short jobs, from
+26. [Ten everyday astronomy programs](guide/astronomy-examples.md) has ten short jobs, from
     stacking a night's frames to a table with units, each beside its AstroPy version.
 
 To work in an editor, [Coding Baryon in VS Code](guide/vscode.md) sets up VS Code and walks
@@ -103,8 +105,9 @@ but `baryon build`, `baryon run` and `baryon test` compile only part of the lang
 - The [language reference](reference/README.md) defines what a program may say and what it means.
   Python programmers should start with its
   [differences from Python](reference/differences-from-python.md).
-- [`examples/`](examples/README.md) has ten physics, mathematics and data programs written in
-  the language, each explaining the features it uses. All ten build and run.
+- [`examples/`](examples/README.md) has physics, mathematics, data and astronomy programs
+  written in the language, and a photo editor, each explaining the features it uses. All build and
+  run.
 - The [decision records](decisions/README.md) explain each settled or proposed design choice.
 - The [design plan](design/language-design-plan.md) gives the reasoning behind the whole design.
   Where it and a decision record differ, the decision record wins.

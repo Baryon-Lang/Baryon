@@ -70,8 +70,6 @@ The promise and its limits are [decision 0105](../decisions/0105-what-1-0-0-prom
 | [Parallel and vector loops](parallel-loops.md) | `prange`, reductions, the disjoint-write rule, adding into shared arrays with `accumulate=`, and `simd` |
 | [Arrays larger than memory](scratch.md) | `scratch.allow` and `BARYON_SCRATCH`: arrays that do not fit in memory lie on disk, which ones, where, who can read them, and which loops suit them |
 | [Arrays and loops on a GPU](gpu.md) | The `gpu` module: `DeviceArray`, copies between the host and a graphics card, `prange` loops that run there, `DeviceError`, and what is exact |
-| [Windows, the mouse and the keyboard](window.md) | The `window` module: opening a window, showing pixels, and what a person does, as a list of events |
-| [Buttons, sliders and text fields](gui.md) | The `gui` module: controls in a window, the loop that shows them, the keyboard, and controls with the same label |
 | [Python's everyday modules](python-modules.md) | `itertools`, combinations, products and runs of values, `statistics`, the averages and spread of a list, `cmath`, maths of complex numbers, `string`, named sets of characters, `functools.reduce`, `textwrap`, paragraphs broken into lines, `shutil`, files and folders copied, moved and removed, `tempfile`, folders for a while, `glob` and `fnmatch`, files found by a pattern, `heapq` and `bisect`, lists kept in order, `shlex`, commands split into words, `calendar`, months and years as text, `html.escape`, `colorsys`, and `urllib.parse`, text in web addresses, with Python's names and answers; `io.BytesIO` and `io.StringIO`: files in memory |
 | [Tests](tests.md) | `@test` functions and how `baryon test` runs and reports them |
 
@@ -237,45 +235,6 @@ The promise and its limits are [decision 0105](../decisions/0105-what-1-0-0-prom
 | [Clocks: `time`](time.md) | `time.perf_counter`, `time.monotonic` and `time.time`, for timing a program's phases |
 | [Data files](data-files.md) | Text tables, NumPy's `.npy` files, FITS, NetCDF and HDF5, each with its Python library's names: `Array.loadtxt`, `Array.save`, `fits.getdata`, `netCDF4.Dataset` and `h5by.File` |
 | [HDF5 files](hdf5-files.md) | `h5by.File`: an HDF5 file read and written with h5py's names, byte for byte as h5py writes it, with the errors, the cost and the differences from h5py |
-| [Image blurs](image-blurs.md) | The blurs of `images.filters`, from a Gaussian to a lens, a moving camera and a mask, and the filters that work on an area: tiles of one colour, and weights of your own |
-| [Image colours](image-colors.md) | The colour adjustments of `images.filters`: levels, curves, greys, hues, tints, colour maps, and colours taken apart into another model |
-| [Bending pictures](image-distorts.md) | The filters of `images.filters` that move pixels: waves, whirls, balls and glass, the bend of a lens taken back, rings and mirrors, wind, blinds, banners and pages |
-| [Pictures seen through another](image-mapping.md) | The filters of `images.filters` that press a relief into a picture, pull it about by a second one, or show a panorama as a planet or through a camera |
-| [Pictures laid in pieces](image-tiles.md) | The filters of `images.filters` that lay copies of a picture beside each other, without a seam or as pieces of paper, or a picture into itself |
-| [Light in a photograph](image-lights.md) | The filters of `images.filters` that let light places glow or sparkle, darken the corners, or put a burst of light or a lamp in the lens into a picture |
-| [Lamps, and pictures on solid bodies](image-lamps.md) | The filters of `images.filters` that hang lamps over a picture, give it a relief, a material or a mirror, and put it on a sheet in space, a ball, a box or a tin |
-| [Animations from pictures](image-animation.md) | The `images.animation` module: pictures that go over into each other, a title burnt in, a globe that turns, ripples and waves, for a GIF file |
-| [Pictures by depth, film strips and image maps](image-combine.md) | `depth_merge` and `filmstrip` of `images.filters`, and the `images.web` module, which writes the HTML of a picture whose parts are links |
-| [Frames, wear and stencils](image-decor.md) | The filters of `images.filters` that put a border, a torn edge, round corners or film around a picture, lay fog and stains on it, age it, or cut a stencil into it or make it of chrome |
-| [Drawings and paintings from a photograph](image-paintings.md) | The filters of `images.filters` that draw a picture in ink, copy it as an old machine does, paint it in oil, lay it of paper, show it through glass bricks, paint it anew with a brush, make patches of it, or print it on canvas, cloth or ribbons |
-| [Shadows, glows and edges of a shape](image-shadows.md) | The filters of `images.filters` that cast a shadow on a wall or on the ground, draw a long one, let the edge glow, slant it under a lamp, or lift the picture as a pane of glass |
-| [Relief, prints and tiles](image-prints.md) | The filters of `images.filters` that make a picture look hammered, engraved, printed in dots, shown on an old television or laid out of tiles |
-| [Image detail, edges and noise](image-detail.md) | The filters of `images.filters` that sharpen, take noise away or add it, split detail by size, and find edges, shapes and distances |
-| [Image tone mapping and dithering](image-range.md) | More of `images.filters`: a wide range of brightness brought onto a screen, contrast in dark and bright parts at once, greys that tell colours apart, and few colours that look like many |
-| [Image filters and layers](image-filters.md) | The `images.filters` and `images.layers` modules: how filters treat a picture's mode, and one picture on another through 33 blend modes |
-| [Image layers, GIMP and Photoshop files](image-layers.md) | The rest of `images.layers`: pictures kept apart as layers and groups, with effects such as shadows, put together, and read from and written to XCF, PSD and PSB files |
-| [Camera notes (Exif)](image-exif.md) | The `images.exif` module: when, how and where a photograph was taken, read, written, and the place left out |
-| [Filters in GIMP's files](image-gimp-filters.md) | The `images.gimp_filters` module: opens files in which GIMP 3 keeps filters on layers, and uses 41 filters by GIMP's names |
-| [Captions and copyright](image-captions.md) | The `images.captions` module: the title, author, copyright, keywords and place of a photograph, read, changed and written |
-| [Size in print](image-printing.md) | The `images.printing` module: how many pixels are an inch on paper, read from files, written and kept |
-| [OpenEXR files](image-exr.md) | The `images.exr` module: the light, the depth and other channels that renderers and film studios keep, read, written and turned into what a screen shows |
-| [Colour profiles](image-profiles.md) | The `images.profiles` module: what the numbers of a photograph mean as colours, turned into those of a screen and kept in files |
-| [Image editing](image-editing.md) | The `images.editing` module: a picture in layers with strokes, fills, filters, selections, undo and redo, for an image editor of your own |
-| [Image selections](image-selections.md) | The `images.selections` module: a part of a picture by shape or by colour, soft edges, and filters and layers limited to it |
-| [Image paths](image-paths.md) | The `images.paths` and `images.vectors` modules: curves through nodes, what they fill, pens with caps, joins and dashes, and the outline of a selection as a path, paths as SVG text, and layers of a path with colours |
-| [Image text](image-text.md) | The `images.fonts` module: a font file read, and text in it as a path to fill, stroke or lay on a picture |
-| [Image brushes](image-brushes.md) | The `images.brushes` module: pencil, paintbrush and eraser along a path or as a pen moves, and what pressure, speed and chance change |
-| [Image retouching](image-retouch.md) | The `images.retouch` module: a part of a picture copied over another, also along a wall or a floor, blemishes healed without a seam, colour smudged, light added or taken away, and parts pushed, grown and turned |
-| [Image symmetry](image-symmetry.md) | The `images.symmetry` module: a path mirrored, turned around a place, or side by side, for patterns |
-| [Image fills](image-fills.md) | The `images.fills` module: gradients in five shapes, patterns, and filling a selection or a stroke with one or with a colour |
-| [Image render](image-render.md) | The `images.render`, `images.flames` and `images.figures` modules: Perlin and simplex noise, cells around random points, checkerboards, grids, ripples, the Mandelbrot and Julia sets, flames and ferns, spirograph curves and mazes |
-| [Image resources](image-resources.md) | The `images.resources` module: palettes, gradients, patterns and brushes read from GIMP's files |
-| [Images](images.md) | The `images` module: PNG, JPEG and TIFF files opened, converted and saved with Pillow's names, and their pixels as arrays of `u8`, `u16` or `f32` |
-| [Pillow's filters and tools](image-pillow.md) | The `images.ImageFilter`, `images.ImageOps`, `images.ImageEnhance`, `images.ImageChops` and `images.ImageStat` modules, under Pillow's names and with its results |
-| [Finding and measuring things in pictures](image-analysis.md) | The `images.analysis` module: scikit-image's thresholds, edges, labels, watershed, peaks, corners, contours, measurements, resizing and noise, under its names, and where each of its import lines went |
-| [Moving pictures](image-transforms.md) | The `images.transforms` module: pictures and astronomical frames scaled, rotated, sheared, shifted and tilted, and what that does to stars, noise, NaN and the edge |
-| [Drizzle](image-drizzle.md) | `drizzle` of `images.stacking`: shifted frames put together on a finer grid, those of a colour camera too, and when that is worth it |
-| [Stacking frames](image-stacking.md) | The `images.stacking` module: one deep frame of many, without the satellites and cosmic rays, and how to throw them out with few frames or many |
 | [Plotting](plotting.md) | The `byplot` and `ticker` modules: line, scatter, bar, histogram, image and contour plots with matplotlib's names and look, saved as SVG, PNG or PDF |
 | [Laying plots out](plot-layout.md) | Axes that share a range, a plot over its residuals, units of one length, steps, bands and lines, and legends with a title and columns |
 | [Plotting values over a plane](plot-fields.md) | Contours at levels you choose, colored cells with `pcolormesh`, arrows with `quiver` and the lines of a flow with `streamplot`, over 1-D axes or a grid, and their colorbars |
@@ -293,6 +252,55 @@ The promise and its limits are [decision 0105](../decisions/0105-what-1-0-0-prom
 | [Regular expressions](regular-expressions.md) | The `re` module: finding, replacing and splitting text by patterns, with Python's names, syntax and matches, the few differences from Python, and what a search costs |
 | [Digests](hashlib.md) | The `hashlib` module: `md5`, `sha1`, `sha256` and `sha512`, with `update`, `digest`, `hexdigest` and `copy`, on byte arrays, with Python's digests |
 | [XML](xml.md) | The `xml.etree.ElementTree` module: `fromstring`, `parse`, `iterparse` and `tostring`, elements with their attributes, text and children, namespaces, and the limits that protect a program from crafted files |
+
+### Pictures and windows
+
+All of these are previews. [Pictures and windows](../guide/pictures-and-windows.md) in the guide is
+the way in.
+
+| Chapter | What it defines |
+| --- | --- |
+| [Images](images.md) | The `images` module: PNG, JPEG, TIFF, GIF, WebP and older files opened, converted and saved with Pillow's names, and their pixels as arrays of `u8`, `u16` or `f32` |
+| [Pillow's filters and tools](image-pillow.md) | The `images.ImageFilter`, `images.ImageOps`, `images.ImageEnhance`, `images.ImageChops` and `images.ImageStat` modules, under Pillow's names and with its results |
+| [Image filters and layers](image-filters.md) | The `images.filters` and `images.layers` modules: how filters treat a picture's mode, and one picture on another through 33 blend modes |
+| [Image colours](image-colors.md) | The colour adjustments of `images.filters`: levels, curves, greys, hues, tints, colour maps, and colours taken apart into another model |
+| [Image blurs](image-blurs.md) | The blurs of `images.filters`, from a Gaussian to a lens, a moving camera and a mask, and the filters that work on an area: tiles of one colour, and weights of your own |
+| [Image detail, edges and noise](image-detail.md) | The filters of `images.filters` that sharpen, take noise away or add it, split detail by size, and find edges, shapes and distances |
+| [Image tone mapping and dithering](image-range.md) | More of `images.filters`: a wide range of brightness brought onto a screen, contrast in dark and bright parts at once, greys that tell colours apart, and few colours that look like many |
+| [Bending pictures](image-distorts.md) | The filters of `images.filters` that move pixels: waves, whirls, balls and glass, the bend of a lens taken back, rings and mirrors, wind, blinds, banners and pages |
+| [Pictures seen through another](image-mapping.md) | The filters of `images.filters` that press a relief into a picture, pull it about by a second one, or show a panorama as a planet or through a camera |
+| [Pictures laid in pieces](image-tiles.md) | The filters of `images.filters` that lay copies of a picture beside each other, without a seam or as pieces of paper, or a picture into itself |
+| [Relief, prints and tiles](image-prints.md) | The filters of `images.filters` that make a picture look hammered, engraved, printed in dots, shown on an old television or laid out of tiles |
+| [Drawings and paintings from a photograph](image-paintings.md) | The filters of `images.filters` that draw a picture in ink, copy it as an old machine does, paint it in oil, lay it of paper, show it through glass bricks, paint it anew with a brush, make patches of it, or print it on canvas, cloth or ribbons |
+| [Frames, wear and stencils](image-decor.md) | The filters of `images.filters` that put a border, a torn edge, round corners or film around a picture, lay fog and stains on it, age it, or cut a stencil into it or make it of chrome |
+| [Pictures by depth, film strips and image maps](image-combine.md) | `depth_merge` and `filmstrip` of `images.filters`, and the `images.web` module, which writes the HTML of a picture whose parts are links |
+| [Light in a photograph](image-lights.md) | The filters of `images.filters` that let light places glow or sparkle, darken the corners, or put a burst of light or a lamp in the lens into a picture |
+| [Lamps, and pictures on solid bodies](image-lamps.md) | The filters of `images.filters` that hang lamps over a picture, give it a relief, a material or a mirror, and put it on a sheet in space, a ball, a box or a tin |
+| [Shadows, glows and edges of a shape](image-shadows.md) | The filters of `images.filters` that cast a shadow on a wall or on the ground, draw a long one, let the edge glow, slant it under a lamp, or lift the picture as a pane of glass |
+| [Image selections](image-selections.md) | The `images.selections` module: a part of a picture by shape or by colour, soft edges, and filters and layers limited to it |
+| [Image layers, GIMP and Photoshop files](image-layers.md) | The rest of `images.layers`: pictures kept apart as layers and groups, with effects such as shadows, put together, and read from and written to XCF, PSD and PSB files |
+| [Image editing](image-editing.md) | The `images.editing` module: a picture in layers with strokes, fills, filters, selections, undo and redo, for an image editor of your own |
+| [Image text](image-text.md) | The `images.fonts` module: text written on a picture in a built-in font or one from a file, and as a path to fill or stroke |
+| [Image paths](image-paths.md) | The `images.paths` and `images.vectors` modules: curves through nodes, what they fill, pens with caps, joins and dashes, and the outline of a selection as a path, paths as SVG text, and layers of a path with colours |
+| [Image brushes](image-brushes.md) | The `images.brushes` module: pencil, paintbrush and eraser along a path or as a pen moves, and what pressure, speed and chance change |
+| [Image symmetry](image-symmetry.md) | The `images.symmetry` module: a path mirrored, turned around a place, or side by side, for patterns |
+| [Image fills](image-fills.md) | The `images.fills` module: gradients in five shapes, patterns, and filling a selection or a stroke with one or with a colour |
+| [Image resources](image-resources.md) | The `images.resources` module: palettes, gradients, patterns and brushes read from GIMP's files |
+| [Image retouching](image-retouch.md) | The `images.retouch` module: a part of a picture copied over another, also along a wall or a floor, blemishes healed without a seam, colour smudged, light added or taken away, and parts pushed, grown and turned |
+| [Image render](image-render.md) | The `images.render`, `images.flames` and `images.figures` modules: Perlin and simplex noise, cells around random points, checkerboards, grids, ripples, the Mandelbrot and Julia sets, flames and ferns, spirograph curves and mazes |
+| [Animations from pictures](image-animation.md) | The `images.animation` module: pictures that go over into each other, a title burnt in, a globe that turns, ripples and waves, for a GIF file |
+| [Filters in GIMP's files](image-gimp-filters.md) | The `images.gimp_filters` module: opens files in which GIMP 3 keeps filters on layers, and uses 41 filters by GIMP's names |
+| [Camera notes (Exif)](image-exif.md) | The `images.exif` module: when, how and where a photograph was taken, read, written, and the place left out |
+| [Captions and copyright](image-captions.md) | The `images.captions` module: the title, author, copyright, keywords and place of a photograph, read, changed and written |
+| [Size in print](image-printing.md) | The `images.printing` module: how many pixels are an inch on paper, read from files, written and kept |
+| [Colour profiles](image-profiles.md) | The `images.profiles` module: what the numbers of a photograph mean as colours, turned into those of a screen and kept in files |
+| [OpenEXR files](image-exr.md) | The `images.exr` module: the light, the depth and other channels that renderers and film studios keep, read, written and turned into what a screen shows |
+| [Finding and measuring things in pictures](image-analysis.md) | The `images.analysis` module: scikit-image's thresholds, edges, labels, watershed, peaks, corners, contours, measurements, resizing and noise, under its names, and where each of its import lines went |
+| [Moving pictures](image-transforms.md) | The `images.transforms` module: pictures and astronomical frames scaled, rotated, sheared, shifted and tilted, and what that does to stars, noise, NaN and the edge |
+| [Stacking frames](image-stacking.md) | The `images.stacking` module: one deep frame of many, without the satellites and cosmic rays, and how to throw them out with few frames or many |
+| [Drizzle](image-drizzle.md) | `drizzle` of `images.stacking`: shifted frames put together on a finer grid, those of a colour camera too, and when that is worth it |
+| [Buttons, sliders and text fields](gui.md) | The `gui` module: controls in a window, the loop that shows them, the keyboard, and controls with the same label |
+| [Windows, the mouse and the keyboard](window.md) | The `window` module: opening a window, showing pixels, and what a person does, as a list of events |
 
 ### Astronomy
 

@@ -3,7 +3,11 @@
 This chapter is a **preview**: a later release may change the `gui` module, outside
 [what 1.0.0 promises](README.md#what-100-promises). The module puts controls in a window: buttons,
 sliders, check boxes, text fields, text and pictures. Baryon draws them itself, so a program looks
-the same on every system. It works where the [`window` module](window.md) does: on Linux for now.
+the same on every system. It works where the [`window` module](window.md) does: on
+Linux, and on a Mac.
+
+[Pictures and windows](../guide/pictures-and-windows.md) leads from a picture to a small editor, one
+program at a time.
 
 ```python
 import gui
@@ -53,6 +57,39 @@ After a control was used the loop turns once more at once, so text above a slide
 new number too. A program that changes something else it has already shown in this turn, such as a
 picture it paints on, calls `ui.again()` to ask for the same. Work in the body holds up the window:
 a turn that computes for a second leaves the buttons dead for a second.
+
+A loop over `ui.events` reads a part of `ui`, so the compiler refuses a call that changes `ui`, such
+as `ui.again()`, inside it. Note in a variable that it is needed, and call it after the loop.
+
+### Functions and dialogs of your own
+
+What `gui.open` gives is a `gui.Ui`. A function that names controls takes it as `InOut[gui.Ui]`,
+since each control changes it:
+
+```python
+def size_slider(ui: InOut[gui.Ui], size: f64) -> f64:
+    """The slider for the brush, and the size it has now."""
+    return ui.slider("Size", size, 1.0, 60.0)
+```
+
+A dialog is a function with a loop of its own, which shows in place of the program's window until it
+ends. `ui.skip_turn()` before and after that loop forgets what the turn it lies in had drawn, and
+what the person did in it:
+
+```python
+def is_sure(ui: InOut[gui.Ui]) -> Raises[bool, ValueError]:
+    """Asks whether to throw the picture away."""
+    is_agreed = False
+    ui.skip_turn()
+    while ui.frame():
+        ui.text("Throw the picture away?")
+        is_agreed = ui.button("Yes")
+        ui.beside()
+        if is_agreed or ui.button("No"):
+            break
+    ui.skip_turn()
+    return is_agreed
+```
 
 ## The controls
 
@@ -189,7 +226,8 @@ where = ui.picture("the photo", photo)
 for event in ui.events:
     if event.kind == gui.EventKind.PRESS and where.holds(event.x, event.y):
         paint(photo, event.x - where.x, event.y - where.y)
-    if event.kind == gui.EventKind.KEY_PRESS and event.control and event.key == "s":
+    is_shortcut = event.control or event.command  # Command is the key for it on a Mac
+    if event.kind == gui.EventKind.KEY_PRESS and is_shortcut and event.key == "s":
         save(photo)
 ```
 
@@ -204,7 +242,7 @@ While a text field or a spin box has the keyboard, Control with A, C, X and V is
 `ui.is_typing()` is `True`. A program with shortcuts of its own on these keys asks that first:
 
 ```python
-if event.control and event.key == "c" and not ui.is_typing():
+if (event.control or event.command) and event.key == "c" and not ui.is_typing():
     copy_the_layer()
 ```
 
@@ -219,7 +257,8 @@ while ui.frame():
     ui.canvas("The photo", photo, view)
 ```
 
-The wheel scrolls, sideways with Shift, and zooms with Control, about the mouse. Dragging with the
+The wheel scrolls, sideways with Shift, and zooms with Control, or with Command on a Mac, about
+the mouse. Dragging with the
 middle button moves the picture. At first the whole picture is shown, not above life size.
 
 | `View` | Meaning |
@@ -241,6 +280,28 @@ picture's columns and rows, and only that part is drawn again. A `Box` with a wi
 nothing changed, and without `changed` all that shows is drawn again. On 4 cores, in a place of 1600
 by 1000 pixels, a touch of a brush of 40 by 40 pixels then takes about 3 ms to show, and drawing all
 of it 7 to 20 ms.
+
+### Rulers and lines to go by
+
+`ui.ruled_canvas` is `ui.canvas` with a ruler above the picture and one left of it. They count the
+picture's columns and rows, at any zoom, and a line on each follows the mouse. The `gui.Rulers` that
+it gives have the places of the two, `top` and `left`, so a program sees a press on one:
+
+```python
+view.marks = [(320.0, 0.0, 320.0, 480.0, 0x2E9BFF)]  # a guide at column 320, 480 rows long
+rulers = ui.ruled_canvas("The photo", photo, view)
+for event in ui.events:
+    if event.kind == gui.EventKind.PRESS and rulers.top.holds(event.x, event.y):
+        print("a guide begins at row", view.row(event.y))
+```
+
+While a program shows a part of a large picture drawn small, `corner=(1200.0, 800.0), pixel=4.0`
+keeps the numbers of the large one: the small picture begins at its column 1200 and row 800, and
+each of its pixels is 4 of the large one's.
+
+[`Guides`](image-layers.md#guides) of `images.layers` find what is near such lines, and
+[`lining.byn`](../examples/photo_editor/lining.byn) of the
+[example photo editor](#the-example-photo-editor) does all of it.
 
 ## Asking for a file
 
@@ -338,28 +399,7 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
 `photo` stays sharp and `edited` is made from it each time, so moving the slider back takes the blur
 away again.
 
-### Rulers and lines to go by
-
-`ui.ruled_canvas` is `ui.canvas` with a ruler above the picture and one left of it. They count the
-picture's columns and rows, at any zoom, and a line on each follows the mouse. The `gui.Rulers` that
-it gives have the places of the two, `top` and `left`, so a program sees a press on one:
-
-```python
-view.marks = [(320.0, 0.0, 320.0, 480.0, 0x2E9BFF)]  # a guide at column 320, 480 rows long
-rulers = ui.ruled_canvas("The photo", photo, view)
-for event in ui.events:
-    if event.kind == gui.EventKind.PRESS and rulers.top.holds(event.x, event.y):
-        print("a guide begins at row", view.row(event.y))
-```
-
-While a program shows a part of a large picture drawn small, `corner=(1200.0, 800.0), pixel=4.0`
-keeps the numbers of the large one: the small picture begins at its column 1200 and row 800, and
-each of its pixels is 4 of the large one's.
-
-[`Guides`](image-layers.md#guides) of `images.layers` find what is near such lines, and
-[`lining.byn`](../examples/photo_editor/lining.byn) of the example below does all of it.
-
-### The example photo editor
+## The example photo editor
 
 [`photo_editor`](../examples/photo_editor/main.byn) among the example programs is a larger one, for
 pictures in layers. What it does to a picture is [`images.editing`](image-editing.md), and the program
@@ -368,7 +408,7 @@ is the window around it:
 | Control | What it does |
 | --- | --- |
 | File: New, Ctrl+N | A new picture beside the others, white, black or clear, of up to 100 million pixels |
-| File: Open, Ctrl+O | Opens a PNG, JPEG or BMP file as the lowest layer chosen, with a clear one above it to paint on, or an `.xcf` file, GIMP's own, or a `.psd` or `.psb` file, Photoshop's, with its layers |
+| File: Open, Ctrl+O | Opens a file of any kind that [`Image.open`](images.md#opening-a-file) reads as the lowest layer, which is chosen, with a clear one above it to paint on; the pictures of an animation and the pages of a TIFF file, each as a layer; or an `.xcf` file, GIMP's own, or a `.psd` or `.psb` file, Photoshop's, with its layers |
 | File: Open as layer | Puts the picture of a file on a layer above the chosen one, in the middle, in place of beside this picture |
 | File: Save as, Ctrl+S | Begins with the name of the file that was opened. A name that ends in `.xcf` keeps every layer, for this program and for GIMP, and one in `.psd` or `.psb` for Photoshop. Any other name saves what the window shows. A PNG file keeps all colours, or only greys, or 256, 64 or 16 colours, in which case it has 8 bits a sample and no notes of a camera; the size of the smaller file and its look show before Save, which Enter presses too |
 | File: Close, Picture | Several pictures can be open. The list Picture turns to another, which keeps its layers, steps and place, and Close leaves the one that shows. One with changes since it was saved closes at the second time of asking |
@@ -403,11 +443,11 @@ is the window around it:
 | Layer: Merge down, Flatten | Lay the chosen layer on the one below for good, or make one layer of all |
 | Layer: Scale and turn | Shows a frame with handles round the layer, or round what is selected of it. Pull a corner or a side to scale, inside to move and outside to turn; Shift gives a corner any shape, and a turn steps of 15 degrees. With Control a corner goes anywhere alone, which straightens a wall photographed from below or from the side, and four lines in the frame show what is upright and level. The panel takes numbers, a slant and mirroring too, until Keep or Drop |
 | Mask, or a click on the second small picture, for a layer that has a mask | While it is ticked, the brush, Fill, Clear and the filters change the mask: white shows the layer and black hides it |
-| Filter | 61 filters for the chosen layer: Levels, Curves, Brightness and contrast, Hue and saturation, Colour balance, Blur, Sharpen, Remove specks, Negative, Grey, Edges, Tiles, White balance, Warmth, Old photograph, Reduce noise, Smooth surfaces, Motion blur, Lens blur, Grain, Fine detail, Clear or solid, which leaves no half clear pixels, Ripples, Whirl and pinch, Lens, Ball, Relief, Newsprint, Mosaic, Wind, whose trails go to the left below 0, and Page curl. Negative and Grey act at once; the others show their settings |
+| Filter | 62 filters in nine groups for the chosen layer, among them Levels, Curves, Brightness and contrast, Hue and saturation, Colour balance, Blur, Sharpen, Remove specks, Negative, Grey, Edges, Tiles, White balance, Warmth, Old photograph, Reduce noise, Smooth surfaces, Motion blur, Lens blur, Grain, Fine detail, Clear or solid, which leaves no half clear pixels, Ripples, Whirl and pinch, Lens, Ball, Relief, Newsprint, Mosaic, Wind, whose trails go to the left below 0, and Page curl. Negative and Grey act at once; the others show their settings |
 | A filter's settings | Take the place of the tools. The picture follows them until Keep, or Enter, makes them a step, or Drop, or Escape, puts the layer back. "Show it on the picture" shows the layer as it was. Levels and Curves, for all colours or one, show how many pixels are dark and light, and Auto sets the levels from that. After Pick: Black, Grey or White, a click in the picture makes what is there black, white or without colour, by the levels of red, green and blue; White balance does so for a grey by the light of each colour, as if the lamp had been another. What counts is the mean of 5 by 5 pixels, and a line says why when a place cannot be that. A press on the curve sets a point, dragging pulls it, and a point pulled past the next one goes. In a picture above 1.5 million pixels the filter works on what the window shows, as small as it is shown, until the mouse lets go: a colour change of 24 million pixels then answers in less than a thirtieth of a second instead of up to half a second. Smooth surfaces, Motion blur and Lens blur take up to 13 seconds for that many, so the whole waits for Keep and only the small picture follows. "Split view" has the picture without the filter at the left of a line, which the mouse pulls, and with it at the right. The menu Settings keeps the settings of the filter under a name, for any picture: they are in `baryon/photo_editor/filters.json` in the folder that `XDG_CONFIG_HOME` names, or in `~/.config` |
 | Adjust | Puts a layer above the chosen one that changes the colours of all below it, and none of their pixels: Levels, Curves, Brightness and contrast, Hue and saturation, Exposure, Black and white, One colour, Two shades, Few shades, Negative and Table from a file, which takes a look from a `.cube` file. When something is selected it works only there. Its settings show as those of a filter do |
 | Layer: Settings | In place of Effects while such a layer is the chosen one: opens its settings again. One from a Photoshop file may do more than the panel can show, and is then left as it is |
-| Layer: Effects | A shadow, a glow, an outline and one colour over the layer or the group, each with a colour, a strength and a size. They follow the layer when it is painted on or moved. A `.psd` file keeps them, and so it does adjustments; an `.xcf` file has no room for either |
+| Layer: Effects | A shadow, a glow, an outline, one colour over the layer or the group, a shadow and a glow inside it, a satin and a bevel, each with a colour, a strength and a size. They follow the layer when it is painted on or moved. A `.psd` file keeps them, and adjustments too. An `.xcf` file has no room for adjustments, and of the effects it takes [the first three](image-layers.md#effects-in-an-xcf-file) |
 | Opacity, Blending | How strongly the chosen layer shows, and which of the 33 [blend modes](image-filters.md#laying-one-picture-on-another) mixes it with what is below. A layer with effects has Fill too, which fades the layer and not its effects |
 | More, beside Blending | Fill for any layer; Lies on, for a [knockout](image-layers.md#knockout): all that is below, what is below the group, the lowest layer, or nothing, so that a layer with Fill at 0 makes a hole; and "Mix as Photoshop does", which mixes the numbers of the colours and not their light, with the [gamma](image-layers.md#the-gamma-of-a-layer) that Photoshop gives the edges of texts. An opened `.psd` file has these set |
 | The rulers | Count the picture's columns and rows. A pull out of one puts a guide where the button comes up. With Move a guide goes to another place, and pulled off the picture it is gone. `.xcf` files keep them, as GIMP does |
@@ -432,9 +472,10 @@ Once a part of the picture is selected, a dashed line runs around it, and the br
 Clear and the filters change that part alone. A click with Select ends the selection. The
 line is not saved, and selecting is not a step that Undo takes back.
 
-An `.xcf`, `.psd` or `.psb` file may hold more than the editor can show, such as the guides of a
-Photoshop file. It then says "Opened as plain layers."; save
-such a picture under a new name to keep the file as it was.
+An `.xcf`, `.psd` or `.psb` file may hold more than the editor can keep, such as the texture of a
+bevel. It then says so when the file is opened, and File: Not kept lists what it is. Save such a
+picture under a new name to keep the file as it was.
+
 [`fits_viewer.byn`](../examples/fits_viewer.byn) shows a FITS image and measures its stars
 ([its page](../guide/astronomy-viewer.md)).
 
@@ -447,5 +488,6 @@ such a picture under a new name to keep the file as it was.
   canvases yet.
 - A screen reader is not told about the controls yet. What it needs, each control's role, label,
   value, place and whether it has the keyboard, is in `ui.controls` after the controls were named.
+  The role is a `gui.Role`, such as `gui.Role.BUTTON`.
 - Each turn draws every control again and shows the rows that changed: about 1.5 ms for a window of
   420 by 260 pixels, more for larger ones.
