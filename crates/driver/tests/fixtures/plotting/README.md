@@ -683,3 +683,28 @@ for ax in A:
         low, high = np.nanmin(points, axis=0), np.nanmax(points, axis=0)
         print("  " + " ".join(f"{v:.6g}" for v in (low[0], high[0], low[1], high[1])))
 ```
+
+`matplotlib_groups.txt` holds the heights and edges that matplotlib 3.11.2 gives for histograms of
+several sets of data, then the ranges it shows round them and round lines with markers at some
+points and lines in steps. `groups.byn` prints the same:
+
+```python
+i=np.arange(60.); a=3*np.sin(.7*i); i=np.arange(90.); b=2+np.sin(1.3*i*i); c=.05*np.arange(30.)
+w=[a*a,b*b,c+1]; s=[a,b,c]
+fig,A=plt.subplots(4,4,figsize=(18,16)); A=A.ravel()
+def t(r):
+    for row in r[0]: print("  "+" ".join(f"{v:.6g}" for v in row))
+    print("  "+" ".join(f"{v:.6g}" for v in r[1]))
+t(A[0].hist(s)); t(A[1].hist(s,6,stacked=True,color=["r","0.5","tab:cyan"]))
+t(A[2].hist(s,7,histtype="step",density=True)); t(A[3].hist(s,7,histtype="step",stacked=True,density=True))
+t(A[4].hist(s,7,histtype="stepfilled",stacked=True,alpha=.5)); t(A[5].hist(s,[-3,-1,0,.5,4],orientation="horizontal"))
+t(A[6].hist(s,5,orientation="horizontal",stacked=True,cumulative=True)); t(A[7].hist(s,5,weights=w,density=True,cumulative=True,edgecolor="k"))
+t(A[8].hist(s,5,range=(-1,3),log=True)); t(A[9].hist(s,5,histtype="barstacked",linewidth=2,edgecolor="w"))
+t(A[10].hist(s,5,histtype="step",stacked=True,orientation="horizontal")); t(A[11].hist(s,6,histtype="step",linewidth=2))
+x=np.linspace(0,6,13); y=np.sin(x)
+A[12].plot(x,y,"o-",markevery=3); A[12].plot(x,y+1,"s--",markevery=5,drawstyle="steps-mid",label="mid")
+A[13].plot(x,y,marker="o",drawstyle="steps"); A[13].plot(x,y+1,marker="o",drawstyle="steps-post")
+A[14].step(x,y,"o-",where="mid",label="k"); A[14].step(x,y-1,marker="x",markersize=10)
+A[15].semilogy([1,2,3,4],[1,10,100,50],"o-",markevery=2,drawstyle="steps-pre")
+for q in A: print(" ".join(f"{v:.6g}" for v in (*q.get_xlim(), *q.get_ylim())))
+```

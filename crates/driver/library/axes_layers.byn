@@ -237,6 +237,8 @@ def _draw_lines[R: RendererBase](
             if not limited and artist.marker != "" and artist.markersize > 0.0:
                 rim, face, width = marker_inks(artist)
                 marker, size, edge = pixel_or(artist.marker, artist.markersize, width)
+                if artist.every > 1 or artist.steps != "":
+                    px, py = view.marks(artist)
                 renderer.draw_markers(
                     px, py, marker, size, rim, edge, artist.alpha, True, [], face
                 )

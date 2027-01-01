@@ -111,7 +111,7 @@ moved script is never drawn wrong in silence.
 
 | Method | Does | matplotlib |
 | --- | --- | --- |
-| `ax.plot(x, y, fmt="", color="", linewidth=1.5, linestyle=None, marker="", markersize=6.0, label="", alpha=1.0, *, markerfacecolor="", markeredgecolor="", markeredgewidth=1.0)` | Draws the points `(x[i], y[i])` joined by straight lines, with a marker at each when `marker` is given; [`fmt`](#short-forms) is a short form such as `"r--"` | `Axes.plot(x, y, ...)` |
+| `ax.plot(x, y, fmt="", color="", linewidth=1.5, linestyle=None, marker="", markersize=6.0, label="", alpha=1.0, *, markerfacecolor="", markeredgecolor="", markeredgewidth=1.0, markevery=1, drawstyle="default")` | Draws the points `(x[i], y[i])` joined by straight lines, with a marker at each when `marker` is given; [`fmt`](#short-forms) is a short form such as `"r--"` | `Axes.plot(x, y, ...)` |
 | `ax.plot(y, ...)` | `plot` of `y` against 0, 1, 2 and so on | `Axes.plot(y, ...)` |
 | `ax.loglog(x, y, ...)`, `ax.semilogx(x, y, ...)`, `ax.semilogy(x, y, ...)` | `plot` with both axes, x or y [logarithmic](#logarithmic-axes); they take `plot`'s arguments | `Axes.loglog`, `Axes.semilogx`, `Axes.semilogy` |
 | `ax.scatter(x, y, s=36.0, color="", marker="o", label="", alpha=1.0)` | Draws a marker at each point; `s` is its area in points squared | `Axes.scatter` |
@@ -121,6 +121,7 @@ moved script is never drawn wrong in silence.
 | `ax.plot(x, y, ...)` and others with a `date` or a `datetime` as x, `fig.autofmt_xdate()` | Draws against [dates](plot-dates.md), which name the ticks | The same names |
 | `ax.barh(y, width, ...)`, `ax.bar(x, height, ..., bottom=...)`, `ax.bar_label(bars)`, `ax.stem(x, y, ...)`, `ax.boxplot(x, ...)` | Draws [level bars, bars on top of others, numbers on bars, stems and boxes with whiskers](plot-bars.md) | The same names |
 | `counts, edges = ax.hist(x, bins=10, color="", label="", density=False, alpha=1.0, *, histtype="bar", edgecolor="", linewidth=1.0, orientation="vertical", cumulative=False, weights=..., range=None, log=False)` | Draws the histogram of `x` in `bins` equal bins, from its least to its largest element or over `range=(low, high)`, or between the edges `bins` holds when it is an array or a list, and returns the counts, or with `density` the bars' heights that make their areas add up to 1, and the `bins + 1` edges. NaN elements are left out. `log=True` makes the axis of the counts logarithmic | `Axes.hist`, which also returns the bars |
+| `heights, edges = ax.hist([a, b], bins=10, color=[], label=[], density=False, alpha=1.0, *, stacked=False, histtype="bar", weights=[], ...)` | Counts [several sets of data](#several-sets-in-one-histogram) in the same bins | `Axes.hist` |
 | `counts, xedges, yedges = ax.hist2d(x, y, bins=10, cmap="viridis", vmin=None, vmax=None, alpha=1.0, norm="linear")` | Draws how many points fall in each cell of a [grid of `bins` by `bins`](#points-counted-on-a-grid), or of `bins=(across, up)`, and returns [`stats.histogram2d`](statistics.md#histogram2d)'s counts and edges | `Axes.hist2d`, which also returns the image |
 | `ax.errorbar(x, y, yerr=Array.zeros(0), xerr=Array.zeros(0), fmt="", *, color="", capsize=0.0, label="", ecolor="", alpha=1.0, markersize=6.0, markerfacecolor="", markeredgecolor="", markeredgewidth=None, linewidth=1.5, linestyle=None, marker="", elinewidth=None, capthick=1.0, lolims=False, uplims=False, xlolims=False, xuplims=False)` | Draws the points with an error bar of `yerr[i]` up and down and `xerr[i]` left and right of each; an empty array draws no bars. `ecolor` colors the bars and caps, and `uplims` and its like draw [limits](#error-bars-filled-areas-and-text) as arrows | `Axes.errorbar`, with errors of the data's length |
 | `ax.errorbar(x, y, yerr=[low, high], ...)`, `ax.errorbar(x, y, xerr=[left, right], ...)` | Errors that [differ on the two sides](#error-bars-filled-areas-and-text) of a point, as a list of two arrays or an `Array` of two rows | `Axes.errorbar`, with errors of shape `(2, N)` |
@@ -203,6 +204,11 @@ A bar or a text whose place, height or width is NaN or infinite is left out, as 
 A point with a NaN or infinite coordinate is left out and breaks the line there, as matplotlib
 breaks it, so missing measurements show as gaps; `scatter` leaves such a point out.
 
+`plot(x, y, "o-", markevery=10)` marks every tenth point, the first one among them, and joins them
+all, as for a model with many points. `markevery` is a whole number; matplotlib also takes a list of
+points or a part of the figure. `drawstyle="steps-pre"`, `"steps-mid"` or `"steps-post"` joins the
+points by [level steps](plot-layout.md#steps-bands-and-lines), with the markers at the points.
+
 `hist` counts as `stats.histogram` does, with NumPy's edges and NumPy's rule that the last bin holds
 its right edge; `counts` is an `Array[f64, 1]`, as matplotlib's is, so it can be scaled or plotted
 straight away. Bars and histograms start at 0: the y axis reaches 0 exactly, with no margin below
@@ -227,6 +233,35 @@ def main() -> Raises[None, OSError | ValueError]:
     ax.legend(loc="upper left")
     ax.savefig("histogram.svg")
 ```
+
+### Several sets in one histogram
+
+`hist` of a list of arrays counts them in the same bins, whose range holds them all. The bars of a
+bin stand side by side, or on one another with `stacked=True`:
+
+```python
+from random import default_rng
+
+import byplot as plt
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    rng = default_rng(2)
+    disk = rng.normal(0.0, 25.0, 400)
+    halo = rng.normal(0.0, 110.0, 150)
+    fig = plt.subplots(1, 2, figsize=(10.0, 4.0))
+    fig.axes[0].hist([disk.copy(), halo.copy()], 12, label=["disk", "halo"])
+    fig.axes[0].legend()
+    fig.axes[1].hist([disk.copy(), halo.copy()], 12, label=["disk", "halo"], stacked=True)
+    fig.axes[1].set_xlabel("velocity (km/s)")
+    fig.savefig("velocities.svg")
+```
+
+`color`, `label` and `weights` are lists with one for each set. The heights come back as an array
+with a row for each set, and a stacked row holds those before it too, as matplotlib's do.
+`density=True` makes the area of each set 1, or that of the whole pile. `histtype` takes
+`"barstacked"`, `"step"` and `"stepfilled"` as well. Sets of whole numbers are given as
+`counts.astype(f64)`.
 
 ### Short forms
 
