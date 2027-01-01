@@ -68,7 +68,7 @@ def main() -> Raises[None, OSError | ValueError]:
     let (ran, directory) = run("plotting-shared-forms", program)?;
     assert!(ran.status.success(), "{}", stderr(&ran));
     let shared = fs::read_to_string(directory.join("shared.svg"))?;
-    for label in ["0 km", "20 km", "10 s", "5"] {
+    for label in ["0 km", "20 km", "10 s", "5.0"] {
         assert!(shared.contains(&format!(">{label}</text>")), "{label}");
     }
     assert!(!shared.contains(">5 s</text>"));
