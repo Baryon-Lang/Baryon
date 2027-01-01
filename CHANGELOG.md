@@ -694,6 +694,9 @@ each may carry new features as well as fixes.
   and inner parts of AstroPy, and [the list](docs/reference/astropy-coverage.md) says for each what
   to use instead (roadmap 4.2.11.2).
 ### Fixed
+- The report of endless recursion names the function and lists the calls on a machine that is busy
+  with other programs too, where only the message came, after ten seconds
+  ([#3846](https://github.com/Baryon-Lang/Baryon/issues/3846), found by Claude, roadmap 1.9.2273).
 - One star without an `obstime` that a transform brought into ICRS and that `apply_space_motion`
   then moved stays moved in the next frame: `star.galactic.icrs.apply_space_motion(dt=span).galactic`
   gave its old place, and so did `separation` from there. A star made in ICRS, one with an
