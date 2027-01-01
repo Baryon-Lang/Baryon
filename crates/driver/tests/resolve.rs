@@ -280,7 +280,7 @@ fn a_plain_import_in_a_standard_file_is_not_reexported() {
     let helper = "from byplot import save_axes\n\n\ndef main():\n    label: str = save_axes(1)\n    print(label)\n";
     assert_eq!(
         check_one(helper),
-        "error: `byplot.save_axes` is not in Baryon yet\n --> main.byn:1:20\n  |\n1 | from byplot import save_axes\n  |                    ^^^^^^^^^ not defined there\n  = note: `byplot` has `Axes`, `BoundaryNorm`, `CenteredNorm`, `Circle`, `Ellipse`, `FancyArrowPatch`, `FancyBboxPatch`, `Figure`, `Patch`, `Polygon`, `PowerNorm`, `Rectangle`, `SymLogNorm`, `TwoSlopeNorm`, `axes` and `subplots`"
+        "error: `byplot.save_axes` is not in Baryon yet\n --> main.byn:1:20\n  |\n1 | from byplot import save_axes\n  |                    ^^^^^^^^^ not defined there\n  = note: the language reference lists what `byplot` has; the roadmap's Ideas table is the place to ask for more"
     );
     let standard = "import linalg\nfrom linalg import sqrt\n\n\ndef main():\n    label: str = sqrt(4.0)\n    other: str = linalg.sqrt(4.0)\n    print(label, other)\n";
     assert_eq!(

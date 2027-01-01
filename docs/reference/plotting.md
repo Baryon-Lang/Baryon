@@ -759,6 +759,8 @@ def main() -> Raises[None, OSError | ValueError]:
 
 An empty array takes an axis's ticks away. The range shown widens to hold every tick, as
 matplotlib's does. Grid lines follow the ticks, and a logarithmic axis keeps its minor ones.
+`ax.xaxis.set_major_locator(plt.MultipleLocator(0.5))` places them
+[by a rule](plot-layout.md#ticks-by-rule).
 
 ### Markers
 
@@ -980,7 +982,8 @@ matplotlib's has none unless asked.
 
 | Item | Does | matplotlib |
 | --- | --- | --- |
-| `MaxNLocator(nbins, steps)` | Places ticks at nice steps: `steps` rise from 1 to 10, and at most `nbins` intervals fit | `ticker.MaxNLocator(nbins=..., steps=...)` |
+| `MaxNLocator(nbins=10, steps=[...], integer=False)` | Places ticks at nice steps: `steps` rise from 1 to 10, and at most `nbins` intervals fit | `ticker.MaxNLocator` |
+| `MultipleLocator`, `FixedLocator`, `LinearLocator`, `NullLocator`, `AutoMinorLocator` | Place ticks [by another rule](plot-layout.md#ticks-by-rule) | The same names |
 | `locator.tick_values(vmin, vmax)` | The positions for the range, as a `list[f64]`; the first and last can fall just outside it | `MaxNLocator.tick_values` |
 | `ScalarFormatter(vmin, vmax)` | Labels ticks on an axis showing `vmin` to `vmax` | `ticker.ScalarFormatter()`, which reads the range from its axis |
 | `formatter.format_ticks(values)` | The label of each tick, as a `list[str]` | `ScalarFormatter.format_ticks` |
@@ -1001,8 +1004,7 @@ def main():
 
 The positions are matplotlib's to the last bit, and the labels and offsets its exact text: the
 tests compare both with what matplotlib 3.11 gives for 310 ranges, from `0 10` to ranges a
-millionth wide near `-77380925.9`. Struct fields have no defaults, so both items are built with
-every field, where matplotlib's have keyword arguments with defaults.
+millionth wide near `-77380925.9`.
 
 On a logarithmic axis, `LogLocator` ticks every power of ten, or every second or third when more
 than `numticks` decades show, and puts minor ticks at 2 to 9 times each power when fewer than ten

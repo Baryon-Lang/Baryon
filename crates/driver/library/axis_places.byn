@@ -1,0 +1,126 @@
+"""The `axis_places` library file: the rules a program gives an axis for its ticks, as matplotlib's
+`ax.xaxis.set_major_locator` takes them (decision 0046).
+
+It is internal to the standard library: the files under `byplot` import it, and a program cannot, so
+a program's own `axis_places.byn` is never hidden by it.
+
+An `Axes` holds one `Axis` for x and one for y. They only keep the rules: `axes_draw` asks for the
+places once it knows the range shown. An arm of a `match` here costs nothing in a program that
+never makes its locator.
+"""
+
+from artist import Ticks
+from axis import is_shown
+from symlog import SymLog, scaled
+from tick_marks import between
+from ticker import (
+    AutoMinorLocator, FixedLocator, LinearLocator, MaxNLocator, MultipleLocator, NullLocator,
+)
+
+
+Rule = (
+    AutoMinorLocator | MultipleLocator | FixedLocator | MaxNLocator | LinearLocator | NullLocator
+)
+
+
+class Axis(Struct):
+    """The x axis or the y axis of an `Axes`, `ax.xaxis` and `ax.yaxis`: where its ticks stand when
+    a rule says it."""
+
+    _major: list[Rule] = []  # the rule of the ticks with numbers, or nothing for those
+    # `set_xticks` fixed or the usual ones
+    _minor: list[Rule] = []  # the rule of the shorter ticks between them, or nothing for the usual
+
+    def set_major_locator(
+        self: InOut[Self],
+        locator: Owned[
+            MultipleLocator | FixedLocator | MaxNLocator | LinearLocator | NullLocator
+        ],
+    ) -> None:
+        """Puts the ticks with numbers where `locator` says, as matplotlib's `set_major_locator`,
+        instead of those `set_xticks` or `set_yticks` gave before. The range shown stays as it
+        is."""
+        match locator:
+            case MultipleLocator() as even:
+                self._major = [even.copy()]
+            case FixedLocator() as fixed:
+                self._major = [fixed.copy()]
+            case MaxNLocator() as nice:
+                self._major = [nice.copy()]
+            case LinearLocator() as spread:
+                self._major = [spread.copy()]
+            case NullLocator() as empty:
+                self._major = [empty.copy()]
+
+    def set_minor_locator(
+        self: InOut[Self],
+        locator: Owned[
+            AutoMinorLocator | MultipleLocator | FixedLocator | MaxNLocator | LinearLocator
+            | NullLocator
+        ],
+    ) -> None:
+        """Puts the shorter ticks without numbers where `locator` says, as matplotlib's
+        `set_minor_locator`: none within a hundred-thousandth of the axis's length of a tick with a
+        number."""
+        self._minor = [locator]
+
+    def is_ruled(self: Self) -> bool:
+        """Whether a rule says where its ticks or its minor ticks stand."""
+        return len(self._major) > 0 or len(self._minor) > 0
+
+
+def ruled_ticks(axis: Axis, low: f64, high: f64, names: list[str]) -> Ticks | None:
+    """The ticks `axis` has a rule for on a range from `low` to `high`, or `None`. On an axis of
+    `names`, whose places are the whole numbers from 0, each tick at one of those has its name."""
+    if len(axis._major) == 0:
+        return None
+    found = _places(axis._major[0], [], low, high, False)
+    labels: list[str] = []
+    if len(names) > 0:
+        for place in found:
+            known = place >= 0.0 and place < f64(len(names)) and place == f64(int(place))
+            labels.append(names[int(place)].copy() if known else "")
+    return Ticks(Array(found), labels)
+
+
+def ruled_minor(
+    axis: Axis, majors: list[f64], low: f64, high: f64, log: bool, bent: SymLog
+) -> list[f64] | None:
+    """The minor ticks `axis` has a rule for on a range from `low` to `high` with ticks at `majors`,
+    those at a major tick left out, or `None`. `log` and `bent` are the scale."""
+    if len(axis._minor) == 0:
+        return None
+    found = _places(axis._minor[0], majors, low, high, log)
+    slack = 1e-5 * abs(scaled(high, log, bent) - scaled(low, log, bent))
+    shown: list[f64] = []  # the major ticks as the axis lays them
+    for major in majors:
+        if is_shown(major, low, high, log, bent):
+            shown.append(scaled(major, log, bent))
+    free: list[f64] = []
+    for place in found:
+        if is_shown(place, low, high, log, bent):
+            at = scaled(place, log, bent)
+            covered = False
+            for major in shown:
+                covered = covered or abs(major - at) <= slack
+            if not covered:
+                free.append(place)
+    return free
+
+
+def _places(rule: Rule, majors: list[f64], low: f64, high: f64, log: bool) -> list[f64]:
+    """The ticks of `rule` on a range from `low` to `high`, some of them just outside it. Only
+    `AutoMinorLocator` looks at the `majors`, and it gives none on a logarithmic axis."""
+    match rule:
+        case AutoMinorLocator() as parts:
+            return [] if log else between(majors, low, high, parts._parts)
+        case MultipleLocator() as even:
+            return even.tick_values(low, high)
+        case FixedLocator() as fixed:
+            return fixed.tick_values(low, high)
+        case MaxNLocator() as nice:
+            return nice.tick_values(low, high)
+        case LinearLocator() as spread:
+            return spread.tick_values(low, high)
+        case NullLocator():
+            return []

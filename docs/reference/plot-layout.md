@@ -10,6 +10,7 @@ matplotlib's.
 | `plt.subplots(nrows, ncols, figsize, *, sharex=False, sharey=False, height_ratios=[], width_ratios=[])` | A grid whose axes share x, y or both, all of them or those of a row or column, with rows and columns of the sizes you give | `pyplot.subplots` |
 | `ax.axis("equal")`, `ax.set_aspect("equal")` | Makes a unit of x and of y the same length, by widening a range or by narrowing the box | `Axes.axis`, `Axes.set_aspect` |
 | `ax.tick_params(axis="x", *, rotation=45.0)` or `labelrotation=45.0`, `ax.set_xticks(ticks, labels, *, rotation=45.0, ha="right")`, `ax.set_yticks(...)` | Turns the numbers or names at the ticks | `Axes.tick_params`, `Axes.set_xticks` |
+| `ax.xaxis.set_major_locator(locator)`, `ax.yaxis.set_minor_locator(locator)` | Places the ticks [by a rule](#ticks-by-rule), such as `plt.MultipleLocator(0.5)` | `Axis.set_major_locator`, `Axis.set_minor_locator` |
 | `ax.inset_axes(bounds, inset)`, `ax.indicate_inset_zoom(edgecolor="0.5", alpha=0.5, linewidth=1.0)` | Draws the axes `inset` in a box inside these; frames what the last one shows | `Axes.inset_axes`, `Axes.indicate_inset_zoom` |
 | `ax.axis("off")`, `ax.set_axis_off()` | Hides the box, the ticks and the labels; `ax.axis("on")` shows them | `Axes.axis`, `Axes.set_axis_off` |
 | `ax.spines["top"].set_visible(False)`, `.set_color(c)`, `.set_linewidth(w)`, `.set_position(("outward", 10.0))`, `.set_bounds(low, high)` | Hides, colors or [moves one line of the box](#the-lines-of-the-box) | `Axes.spines`, `spines.Spine` |
@@ -171,6 +172,49 @@ def main() -> Raises[None, OSError | ValueError]:
 makes room for them below the plot. To have the end of a name at its tick, give the ticks and names
 yourself:
 `ax.set_xticks([0, 1, 2], names, rotation=45, ha="right")`.
+
+## Ticks by rule
+
+`ax.xaxis` and `ax.yaxis` take a rule for where the ticks stand, as matplotlib's do. The rule holds
+whatever range is shown, so it suits a plot whose data change, and `set_xticks` a fixed list:
+
+```python
+from math import sin
+
+import byplot as plt
+from ticker import AutoMinorLocator, MaxNLocator
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    hours = Array.linspace(0.0, 72.0, 289)
+    visitors = Array([round(4.0 + 3.0 * sin(hour / 3.82)) for hour in hours]).astype(f64)
+    ax = plt.axes()
+    ax.plot(hours, visitors)
+    ax.xaxis.set_major_locator(plt.MultipleLocator(12.0))
+    ax.xaxis.set_minor_locator(plt.MultipleLocator(3.0))
+    ax.yaxis.set_major_locator(MaxNLocator(integer=True))
+    ax.yaxis.set_minor_locator(AutoMinorLocator(2))
+    ax.set_xlabel("time (h)")
+    ax.set_ylabel("visitors")
+    ax.savefig("visitors.svg")
+```
+
+| Rule | Ticks |
+| --- | --- |
+| `MultipleLocator(base=1.0, offset=0.0)` | At every multiple of `base`, moved by `offset` |
+| `MaxNLocator(nbins=10, steps=[...], integer=False)` | At round numbers with at most `nbins` steps between them; with `integer=True` at whole numbers alone |
+| `FixedLocator(locs, nbins=None)` | At the numbers of a list or an array; the range shown does not widen to hold them, as `set_xticks` has it. `nbins` thins them out |
+| `LinearLocator(numticks=11)` | That many, from one end of the axis to the other |
+| `NullLocator()` | None |
+| `AutoMinorLocator(n=None)` | For `set_minor_locator`: `n` parts to each step between two major ticks, or four or five |
+
+- All are in `ticker`, and all but `AutoMinorLocator` in `byplot` too, as in matplotlib.
+- The last call wins: `set_major_locator` takes the place of `set_xticks` and the other way around,
+  and so do `set_minor_locator` and `minorticks_on`.
+- Axes that [share an axis](plotting.md#grids-of-plots) share its rule. Along names or dates
+  the ticks keep their names or days.
+- A program cannot write a rule of its own yet, and the rules of `matplotlib.dates`, such as
+  `MonthLocator`, and `set_major_formatter` are not offered.
 
 ## The lines of the box
 

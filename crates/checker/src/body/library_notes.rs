@@ -16,7 +16,7 @@ use types::{Callee, Nominal, Parameter, Type, TypeKind};
 fn is_byplot(module: &str) -> bool {
     matches!(
         module,
-        "byplot" | "figure" | "annotation" | "astrobaryon_axes_wcsaxes"
+        "byplot" | "figure" | "annotation" | "axis_places" | "astrobaryon_axes_wcsaxes"
     ) || module.starts_with("axes_")
 }
 

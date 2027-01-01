@@ -1,0 +1,161 @@
+"""The `ticker_rules` library file: locators that place ticks by a rule a program chooses, as
+matplotlib's `ticker.MultipleLocator` and the others do (decision 0046).
+
+It is internal to the standard library: `ticker` passes on its structs, and a program cannot import
+it, so a program's own `ticker_rules.byn` is never hidden by it.
+"""
+
+from math import isfinite
+from ticker_numbers import divmod_floats, is_close, nonsingular
+
+MOST_TICKS: Final = 1e6  # the ticks a rule may ask for, a guard against a step far too small
+
+
+class MultipleLocator(Struct):
+    """Ticks at every multiple of `base`, moved by `offset`, as matplotlib's `MultipleLocator`:
+    `MultipleLocator(0.5)` puts them at 0, 0.5, 1 and so on, whatever range is shown.
+
+    ```python
+    from ticker import MultipleLocator
+
+    def main():
+        print(MultipleLocator(0.5).tick_values(0.0, 1.2))  # [-0.5, 0.0, 0.5, 1.0, 1.5]
+    ```
+    """
+
+    _base: f64  # from one tick to the next
+    _offset: f64  # how far the ticks are from the multiples
+
+    def __init__(self, base: f64 = 1.0, offset: f64 = 0.0) -> None:
+        """The rule with a tick every `base`. Panics unless `base` is above 0, where matplotlib
+        raises `ValueError`, and on an `offset` that is not finite."""
+        assert base > 0.0 and isfinite(base), "'step' must be positive"
+        assert isfinite(offset), f"offset ({offset}) is not a number on an axis"
+        self._base = base
+        self._offset = offset
+
+    def tick_values(self, vmin: f64, vmax: f64) -> list[f64]:
+        """The ticks for the range `vmin` to `vmax`, either way round, with one or two outside it,
+        which an axis does not draw. Costs a few operations a tick, and panics when there would be
+        more than a million."""
+        step = self._base
+        low = min(vmin, vmax) - self._offset
+        high = max(vmin, vmax) - self._offset
+        whole, rest = divmod_floats(low, step)
+        first = (whole if is_close(rest / step, 0.0, step, 0.0) else whole + 1.0) * step
+        count = divmod_floats(high - first + 0.001 * step, step)[0] + 3.0
+        assert count <= MOST_TICKS, f"a tick every {step} from {vmin} to {vmax} is too many"
+        ticks: list[f64] = []
+        k = 0.0
+        while k < count:
+            ticks.append(first - step + k * step + self._offset)
+            k += 1.0
+        return ticks
+
+
+class FixedLocator(Struct):
+    """Ticks at the numbers given, as matplotlib's `FixedLocator`. Unlike `set_xticks` it leaves the
+    range shown as it is. With `nbins` at most about that many are kept, every second, third or
+    later one, and among them the one closest to 0.
+
+    ```python
+    from ticker import FixedLocator
+
+    def main():
+        print(FixedLocator([1, 2, 5, 10]).tick_values(0.0, 20.0))  # [1.0, 2.0, 5.0, 10.0]
+    ```
+    """
+
+    _locs: list[f64]  # where the ticks are
+    _nbins: int  # the most intervals between them, 0 for no limit
+
+    def __init__(self, locs: list[f64], nbins: int | None = None) -> None:
+        """Ticks at the numbers of a list."""
+        self._locs = locs.copy()
+        self._nbins = 0 if nbins is None else max(nbins, 2)
+
+    def __init__(self, locs: Array[f64, 1], nbins: int | None = None) -> None:
+        """Ticks at the numbers of an array."""
+        self._locs = locs.tolist()
+        self._nbins = 0 if nbins is None else max(nbins, 2)
+
+    def tick_values(self, vmin: f64, vmax: f64) -> list[f64]:
+        """The ticks, whatever the range from `vmin` to `vmax` is."""
+        count = len(self._locs)
+        if self._nbins == 0 or count <= self._nbins:
+            return self._locs.copy()
+        step = (count + self._nbins - 1) // self._nbins
+        closest = 0
+        for k in range(count):
+            nearer = abs(self._locs[k]) < abs(self._locs[closest])
+            same = abs(self._locs[k]) == abs(self._locs[closest])
+            if nearer or same and k % step < closest % step:
+                closest = k
+        return [self._locs[k] for k in range(closest % step, count, step)]
+
+
+class LinearLocator(Struct):
+    """A given number of ticks, 11 unless asked, in even steps from one end of the axis to the
+    other, as matplotlib's `LinearLocator`. The steps are seldom round numbers.
+
+    ```python
+    from ticker import LinearLocator
+
+    def main():
+        print(LinearLocator(3).tick_values(0.0, 7.0))  # [0.0, 3.5, 7.0]
+    ```
+    """
+
+    _numticks: int  # how many ticks there are
+
+    def __init__(self, numticks: int = 11) -> None:
+        """The rule with `numticks` ticks. Panics on a number below 0."""
+        assert numticks >= 0, f"numticks ({numticks}) is below 0"
+        self._numticks = numticks
+
+    def tick_values(self, vmin: f64, vmax: f64) -> list[f64]:
+        """The ticks from the lower of `vmin` and `vmax` to the higher."""
+        low, high = nonsingular(vmin, vmax)
+        return Array.linspace(low, high, self._numticks).tolist()
+
+
+class NullLocator(Struct):
+    """No ticks at all, as matplotlib's `NullLocator`.
+
+    ```python
+    from ticker import NullLocator
+
+    def main():
+        print(NullLocator().tick_values(0.0, 1.0))  # []
+    ```
+    """
+
+    def tick_values(self, vmin: f64, vmax: f64) -> list[f64]:
+        """An empty list, whatever the range from `vmin` to `vmax` is."""
+        return []
+
+
+class AutoMinorLocator(Struct):
+    """Minor ticks that cut each step between two major ones into `n` parts, as matplotlib's
+    `AutoMinorLocator`; without `n` into five when the step is 1, 2.5 or 5 times a power of ten, or
+    else four. Its places depend on the major ticks, so `ax.xaxis.set_minor_locator` takes it and it
+    has no `tick_values`. A logarithmic axis gets none from it.
+
+    ```python
+    import byplot as plt
+    from ticker import AutoMinorLocator
+
+    def main() -> Raises[None, OSError | ValueError]:
+        ax = plt.axes()
+        ax.plot([0.0, 1.0], [0.0, 1.0])
+        ax.xaxis.set_minor_locator(AutoMinorLocator(2))
+        ax.savefig("halves.svg")
+    ```
+    """
+
+    _parts: int  # the parts of a step, 0 for four or five
+
+    def __init__(self, n: int | None = None) -> None:
+        """The rule with `n` parts to a step. Panics on an `n` below 1."""
+        assert n is None or n >= 1, "a step is cut into 1 part or more"
+        self._parts = 0 if n is None else n

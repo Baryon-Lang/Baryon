@@ -6,11 +6,18 @@ and `ScalarFormatter.format_ticks` writes them as matplotlib's `ScalarFormatter`
 offset or a power of ten moved into `get_offset` when the numbers are large, small or close
 together. `byplot` uses both for every even axis, and `LogLocator` and `LogFormatterSciNotation`
 for a logarithmic one.
+
+`MultipleLocator`, `FixedLocator`, `LinearLocator`, `NullLocator` and `AutoMinorLocator` place ticks
+by other rules, and `ax.xaxis.set_major_locator` or `set_minor_locator` of `byplot` takes them.
 """
 
 from math import ceil, copysign, floor, fmod, isfinite, log, log10
-
-_TINY: Final = 2.2250738585072014e-308  # the smallest normal f64, NumPy's `finfo(float).tiny`
+from ticker_numbers import divmod_floats, floor_float, is_close, nonsingular, scale_range
+from ticker_rules import AutoMinorLocator as AutoMinorLocator
+from ticker_rules import FixedLocator as FixedLocator
+from ticker_rules import LinearLocator as LinearLocator
+from ticker_rules import MultipleLocator as MultipleLocator
+from ticker_rules import NullLocator as NullLocator
 
 
 class MaxNLocator(Struct):
@@ -30,8 +37,10 @@ class MaxNLocator(Struct):
     ```
     """
 
-    nbins: int  # the most intervals between ticks
-    steps: list[f64]  # the nice steps between 1 and 10, rising
+    nbins: int = 10  # the most intervals between ticks
+    steps: list[f64] = [1.0, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0, 6.0, 8.0, 10.0]  # the nice steps
+    # between 1 and 10, rising
+    integer: bool = False  # whether only whole numbers get a tick, unless fewer than two are shown
 
     def tick_values(self, vmin: f64, vmax: f64) -> list[f64]:
         """The tick positions for the range `vmin` to `vmax`, as matplotlib's `tick_values`.
@@ -44,29 +53,32 @@ class MaxNLocator(Struct):
         Panics with matplotlib's message when the range is wider than the largest `f64`, as
         from -1e308 to 1e308, where matplotlib raises `ValueError` (roadmap 1.9.913).
         """
-        low, high = _nonsingular(vmin, vmax)
+        low, high = nonsingular(vmin, vmax)
         assert isfinite(high - low), "arange: cannot compute length"
-        scale, offset = _scale_range(low, high, self.nbins)
+        scale, offset = scale_range(low, high, self.nbins)
         low -= offset
         high -= offset
-        extended: list[f64] = [0.1 * step for step in self.steps[0 : len(self.steps) - 1]]
+        sizes: list[f64] = [0.1 * step * scale for step in self.steps[0 : len(self.steps) - 1]]
         for step in self.steps:
-            extended.append(step)
-        extended.append(10.0 * self.steps[1])
+            sizes.append(step * scale)
+        sizes.append(10.0 * self.steps[1] * scale)
+        whole_steps = self.integer and floor_float(high) + floor_float(-low) >= 1.0
+        if self.integer:
+            sizes = [step for step in sizes if step < 1.0 or abs(step - f64(round(step))) < 0.001]
         raw_step = (high - low) / f64(self.nbins)
-        largest = len(extended) - 1
-        for k in range(len(extended)):
-            if extended[k] * scale >= raw_step:
+        largest = len(sizes) - 1
+        for k in range(len(sizes)):
+            if sizes[k] >= raw_step:
                 largest = k
                 break
         ticks: list[f64] = []
         for k in range(largest, -1, -1):
-            step = extended[k] * scale
-            base = _divmod(low, step)[0] * step
-            whole, rest = _divmod(low - base, step)
-            first = whole + 1.0 if _close(rest / step, 1.0, step, offset) else whole
-            whole, rest = _divmod(high - base, step)
-            last = whole if _close(rest / step, 0.0, step, offset) else whole + 1.0
+            step = max(1.0, sizes[k]) if whole_steps else sizes[k]
+            base = divmod_floats(low, step)[0] * step
+            whole, rest = divmod_floats(low - base, step)
+            first = whole + 1.0 if is_close(rest / step, 1.0, step, offset) else whole
+            whole, rest = divmod_floats(high - base, step)
+            last = whole if is_close(rest / step, 0.0, step, offset) else whole + 1.0
             ticks = []
             inside = 0
             n = first
@@ -297,67 +309,6 @@ def _close_to_whole(x: f64) -> bool:
     whole = f64(round(x))
     return abs(x - whole) <= 1e-9 * max(abs(x), abs(whole))
 
-def _nonsingular(vmin: f64, vmax: f64) -> tuple[f64, f64]:
-    """`vmin` and `vmax` in order, widened when they are too close for `f64` to put ticks
-    between, as matplotlib's `transforms.nonsingular(expander=1e-13, tiny=1e-14)`."""
-    low = min(vmin, vmax)
-    high = max(vmin, vmax)
-    largest = max(abs(low), abs(high))
-    if largest < 1e6 / 1e-14 * _TINY:
-        return (-1e-13, 1e-13)
-    if high - low <= largest * 1e-14:
-        if high == 0.0 and low == 0.0:
-            return (-1e-13, 1e-13)
-        return (low - 1e-13 * abs(low), high + 1e-13 * abs(high))
-    return (low, high)
-
-
-def _scale_range(low: f64, high: f64, bins: int) -> tuple[f64, f64]:
-    """The power of ten that sizes the steps, and the offset subtracted from the range before
-    stepping when its numbers are large next to its width, as matplotlib's `scale_range`."""
-    width = abs(high - low)
-    middle = high / 2.0 + low / 2.0  # halved first: near 1e308 the sum is infinite
-    offset = 0.0
-    if abs(middle) / width >= 100.0:
-        offset = copysign(10.0 ** _divmod(log10(abs(middle)), 1.0)[0], middle)
-    return (10.0 ** _divmod(log10(width / f64(bins)), 1.0)[0], offset)
-
-
-def _divmod(x: f64, y: f64) -> tuple[f64, f64]:
-    """Python's `divmod(x, y)` of two floats, rounded as CPython rounds it, so ticks land where
-    matplotlib's do to the last bit. `floor(x / y)` differs from it in the last bit."""
-    rest = fmod(x, y)
-    whole = (x - rest) / y
-    if rest != 0.0:
-        if (y < 0.0) != (rest < 0.0):
-            rest += y
-            whole -= 1.0
-    else:
-        rest = copysign(0.0, y)
-    if whole == 0.0:
-        return (copysign(0.0, x / y), rest)
-    nearest = _floor(whole)
-    if whole - nearest > 0.5:
-        nearest += 1.0
-    return (nearest, rest)
-
-
-def _floor(x: f64) -> f64:
-    """`x` rounded down to a whole number, as an `f64`: `math.floor` gives an `int`, which cannot
-    hold the largest floats, and every float from 2**52 up is already whole."""
-    if abs(x) >= 4503599627370496.0:
-        return x
-    return f64(floor(x))
-
-
-def _close(value: f64, edge: f64, step: f64, offset: f64) -> bool:
-    """Whether `value` is within rounding of `edge`, as matplotlib's `_Edge_integer.closeto`,
-    which allows more when the offset is large next to the step."""
-    tolerance = 1e-10
-    if offset != 0.0:
-        tolerance = min(0.4999, max(1e-10, 10.0 ** (log10(abs(offset) / step) - 12.0)))
-    return abs(value - edge) < tolerance
-
 
 def _offset(shown: list[f64]) -> f64:
     """The offset taken out of the ticks shown, as matplotlib's `_compute_offset`: the leading
@@ -373,16 +324,16 @@ def _offset(shown: list[f64]) -> f64:
     sign = copysign(1.0, low)
     top = f64(_ceil_log10(large))
     power = top
-    while _divmod(small, 10.0**power)[0] == _divmod(large, 10.0**power)[0]:
+    while divmod_floats(small, 10.0**power)[0] == divmod_floats(large, 10.0**power)[0]:
         power -= 1.0
     power += 1.0
     if (large - small) / 10.0**power <= 1e-2:
         power = top
-        while _divmod(large, 10.0**power)[0] - _divmod(small, 10.0**power)[0] <= 1.0:
+        while divmod_floats(large, 10.0**power)[0] - divmod_floats(small, 10.0**power)[0] <= 1.0:
             power -= 1.0
         power += 1.0
-    if _divmod(large, 10.0**power)[0] >= 1000.0:
-        return sign * _divmod(large, 10.0**power)[0] * 10.0**power
+    if divmod_floats(large, 10.0**power)[0] >= 1000.0:
+        return sign * divmod_floats(large, 10.0**power)[0] * 10.0**power
     return 0.0
 
 
@@ -426,7 +377,7 @@ def _round_to(x: f64, decimals: int) -> f64:
     rounded half to even, and scaled back."""
     scale = 10.0 ** f64(decimals)
     y = x * scale
-    nearest = _floor(y)
+    nearest = floor_float(y)
     fraction = y - nearest
     if fraction > 0.5 or (fraction == 0.5 and fmod(nearest, 2.0) != 0.0):
         nearest += 1.0

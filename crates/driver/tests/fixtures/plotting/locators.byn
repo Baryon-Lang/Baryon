@@ -1,0 +1,36 @@
+"""Ticks placed by a rule. `plotting_locators.rs` compares what this prints with what matplotlib's
+locators give."""
+
+from ticker import FixedLocator, LinearLocator, MaxNLocator, MultipleLocator
+from ticker import NullLocator
+
+
+def show(ticks: list[f64]) -> None:
+    """Prints how many `ticks` there are, and each to the last bit."""
+    print(len(ticks), " ".join([repr(tick) for tick in ticks]))
+
+
+def main() -> None:
+    """Prints the ticks of each rule over each range."""
+    ranges = [
+        (0.0, 1.0), (-0.5, 10.5), (3.2, 3.9), (10.0, -4.0), (-1e-3, 2.5e-3), (1e5, 1.01e5),
+        (1999.5, 2026.25), (-7.0, -6.999),
+    ]
+    for low, high in ranges:
+        wide = abs(high - low)
+        show(MultipleLocator(wide / 7.0).tick_values(low, high))
+        show(MultipleLocator(0.1 * wide, offset=0.03 * wide).tick_values(low, high))
+        show(LinearLocator().tick_values(low, high))
+        show(LinearLocator(4).tick_values(low, high))
+        show(MaxNLocator().tick_values(low, high))
+        show(MaxNLocator(4).tick_values(low, high))
+        show(MaxNLocator(5, integer=True).tick_values(low, high))
+        show(MaxNLocator(nbins=6, steps=[1.0, 2.0, 5.0, 10.0]).tick_values(low, high))
+    show(MultipleLocator().tick_values(-2.0, 3.0))
+    show(MultipleLocator(0.1).tick_values(0.3, 1.2))
+    marks = [-9.0, -5.5, -2.0, 1.0, 3.0, 8.0, 13.0, 21.0]
+    show(FixedLocator(marks).tick_values(0.0, 1.0))
+    show(FixedLocator(Array(marks), nbins=3).tick_values(0.0, 1.0))
+    show(FixedLocator(marks, 5).tick_values(0.0, 1.0))
+    show(FixedLocator(marks, 1).tick_values(0.0, 1.0))
+    show(NullLocator().tick_values(0.0, 1.0))

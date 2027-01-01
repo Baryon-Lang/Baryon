@@ -800,3 +800,27 @@ a[6].violinplot([gaps, [3.0], [2.0, 2.0]], facecolor="tab:red")
 a[7].violinplot(flat); a[7].violinplot(bent, [2]); a[7].set_xticks([1, 2], ["flat", "bent"])
 for q in a: print("%.6g %.6g %.6g %.6g" % (*q.get_xlim(), *q.get_ylim()))
 ```
+
+`matplotlib_locators.txt` holds the ticks that the locators of matplotlib 3.11.2 give, to the last bit,
+and `locators.byn` prints the same:
+
+```python
+from matplotlib.ticker import *
+def show(t): print(len(t), " ".join(repr(float(v)) for v in t))
+ranges = [(0, 1), (-0.5, 10.5), (3.2, 3.9), (10, -4), (-1e-3, 2.5e-3), (1e5, 1.01e5),
+          (1999.5, 2026.25), (-7, -6.999)]
+for low, high in ranges:
+    w = abs(high - low)
+    for one in (MultipleLocator(w / 7), MultipleLocator(0.1 * w, offset=0.03 * w), LinearLocator(),
+                LinearLocator(4), MaxNLocator(), MaxNLocator(4), MaxNLocator(5, integer=True),
+                MaxNLocator(nbins=6, steps=[1, 2, 5, 10])):
+        show(one.tick_values(low, high))
+show(MultipleLocator().tick_values(-2, 3)); show(MultipleLocator(.1).tick_values(.3, 1.2))
+marks = [-9, -5.5, -2, 1, 3, 8, 13, 21]
+for one in (FixedLocator(marks), FixedLocator(marks, nbins=3), FixedLocator(marks, 5),
+            FixedLocator(marks, 1), NullLocator()):
+    show(one.tick_values(0, 1))
+```
+
+`rules.svg` is the drawing of `rules.byn`, nine axes whose ticks stand by rule, which was laid beside
+matplotlib's drawing of the same calls.

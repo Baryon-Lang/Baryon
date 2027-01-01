@@ -85,9 +85,18 @@ fn each_matplotlib_line_that_stops_names_one_that_works() {
             "write each entry with `ax.text(x, y, words)`",
         ),
         (
-            "ax.xaxis.set_ticks_position(\"top\")",
-            "`ax.set_xticks(places, names)`",
+            "ax.xaxis.set_major_formatter(\"{x} km\")",
+            "give the names with the ticks: `ax.set_xticks(places, names)`",
         ),
+        (
+            "ax.xaxis.set_visible(False)",
+            "`ax.tick_params(axis=\"x\", bottom=False, labelbottom=False)`",
+        ),
+        (
+            "ax.xaxis.tick_top()",
+            "`ax.tick_params(top=True, bottom=False)` moves the ticks",
+        ),
+        ("ax.yaxis.grid(True)", "`ax.grid(axis=\"x\")`"),
         (
             "color = plt.get_cmap(\"viridis\")",
             "`ax.imshow(z, cmap=\"viridis\")`",
@@ -101,8 +110,8 @@ fn each_matplotlib_line_that_stops_names_one_that_works() {
             "`byplot` has one style, matplotlib's default",
         ),
         (
-            "ticks = plt.MultipleLocator(0.5)",
-            "`ax.set_xticks(places, names)`",
+            "ax.xaxis.set_minor_locator(plt.AutoMinorLocator(2))",
+            "`from ticker import AutoMinorLocator`",
         ),
         (
             "ax.add_patch(plt.Polygon([(0.0, 0.0), (1.0, 0.0), (0.5, 1.0)]))",
