@@ -686,6 +686,10 @@ each may carry new features as well as fixes.
   and opened. Saving raises a `ValueError` that names the layer: merge it down, or change the
   picture to 16 bits ([#3853](https://github.com/Baryon-Lang/Baryon/issues/3853), found by Claude,
   roadmap 4.8.282).
+- A stroke below the filters that stay on a layer of an `Editor` keeps only the tiles it changed for
+  `undo`. It kept the whole layer, 96 MB for one of 24 million pixels, so that `undo` reached back
+  no more than 20 strokes ([#3857](https://github.com/Baryon-Lang/Baryon/issues/3857), found by
+  Claude, roadmap 4.8.284).
 - **`Selection.foreground` in small pictures with few marks** could give shares up to 0.31 off, as
   in 1.0.0 ([#3728](https://github.com/Baryon-Lang/Baryon/issues/3728), roadmap 4.8.13.7). It
   searches for longer now, and each step takes less time, so photographs take no longer.

@@ -161,10 +161,11 @@ const BELOW: &str = "\
 5 Replace 1 (0, 0, 90, 60) True True True True True True True True
 0 False
 memory True [  0 255 255]
-left False 0 4
+after three more True 5
+left False 0 7
 back 1 True
-twice (0, 0, 0, 0) 3
-mask (0, 0, 0, 0) 3
+twice (0, 0, 0, 0) 6
+mask (0, 0, 0, 0) 6
 without (0, 0, 0, 0) False
 (10, 15) (20, 10) [  0   0 128 255] True
 (0, 0) (60, 40) [  0   0 128 104] True
