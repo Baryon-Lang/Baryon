@@ -34,9 +34,14 @@ use syntax::SyntaxKind;
 /// A warning for each method in `file`, a file of `package`, that Python would call by itself,
 /// that nothing here calls, and that no file of the package names, in source order.
 ///
+/// [`check_file`](crate::check_file) gives these warnings among the others. They are public on
+/// their own since `baryon run` and `baryon build`, which show no other warning, show them: a
+/// method that never runs gives a wrong result without a word to somebody who only runs programs.
+///
 /// Cost: a comparison per method of the file. A file that defines such a method also costs a
 /// search of the program's files for a call of it.
-pub(crate) fn check(db: &dyn Db, package: Package, file: File) -> Vec<Diagnostic> {
+#[must_use]
+pub fn check(db: &dyn Db, package: Package, file: File) -> Vec<Diagnostic> {
     let (tree, text) = (db.parse(file).tree(), file.source(db).text());
     let outline = outline(db, file);
     outline

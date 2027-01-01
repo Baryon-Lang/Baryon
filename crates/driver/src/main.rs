@@ -93,6 +93,7 @@ mod scratch;
 mod timings;
 mod usage;
 mod users;
+mod warned;
 mod watch;
 
 use arguments::{take_build_errors, take_filter, take_flag, take_program_arguments, take_warnings};
@@ -289,7 +290,10 @@ fn build(root: &Path, output: &Path, options: BuildOptions) -> Result<ExitCode, 
     let files = match compile(root, output, options, |session, directory| {
         session
             .compile_parts(directory, profile, parts(profile))
-            .map(|modules| (modules, Vec::new()))
+            .map(|modules| {
+                warned::show(&warned::warnings(session));
+                (modules, Vec::new())
+            })
     })? {
         Ok((files, _)) => files,
         Err(code) => return Ok(code),
@@ -321,7 +325,9 @@ fn test(
     let scratch = scratch::create("test")?;
     let program = scratch.path().join("tests");
     let built = compile(root, &program, options, |session, directory| {
-        session.compile_tests_parts(directory, profile, parts(profile))
+        session
+            .compile_tests_parts(directory, profile, parts(profile))
+            .inspect(|_| warned::show(&warned::warnings(session)))
     });
     built.and_then(|built| match built {
         Ok((_, tests)) => {

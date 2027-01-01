@@ -318,7 +318,7 @@ The message is a string written out, since it is read when the program is compil
 
 Python calls `__post_init__`, `__setattr__`, `__hash__` and some more methods by itself. Here
 nothing does, so a class that defines one gets a compiler warning that says what to write
-instead. `baryon check` and the editor show it:
+instead. `baryon check`, the editor, and `baryon build`, `run`, `test` and `watch` show it:
 
 ```text
 warning: `__post_init__` is never called
@@ -329,8 +329,10 @@ warning: `__post_init__` is never called
   = note: write `__init__`, which can check and compute: see `__init__` in the reference's page on structs
 ```
 
-- **The program builds and runs as before.** `baryon build` and `baryon run` say nothing;
-  `baryon build -W error` shows the warning and stops, as for
+- **The program builds and runs as before.** The warning goes to standard error, and the output
+  and the exit status stay as they are. `baryon run` shows it on every run, also when it starts the
+  program it kept. Its `-W` filters are for the warnings of the running program, so `-W ignore`
+  does not hide this one. `baryon build -W error` shows it and stops, as for
   [any warning of the compiler](commands.md#baryon-build).
 - **It goes away** when the method is removed or renamed, or when a file of the program calls it by
   its name, `sample.__post_init__()`. A special method of an [enum](structs.md#enums) cannot be

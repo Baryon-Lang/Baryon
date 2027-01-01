@@ -174,10 +174,14 @@ baryon build [--release] [--blas] [--timings] [-W error] <directory> <output>
 Checks the package as `check` does, compiles it, and writes the executable `output`, linked with
 the runtime. On success it prints `built <output> from <n> file(s)` to standard error and exits
 with 0. A package with errors, or that uses a feature the compiler cannot build yet, gets its
-errors printed and exits with 1, with nothing written. Warnings are shown only by `check` today,
-unless `-W error` is given: then any warning, such as a call of a
-[`@deprecated`](warnings.md#deprecations) function, is printed and stops the build with 1, as an
-error does. The program's errors are printed with them.
+errors printed and exits with 1, with nothing written.
+
+Of the compiler's warnings, a build shows one:
+[a method that is never called](warnings.md#methods-that-are-never-called), since the program then
+gives another result than it does in Python. It goes to standard error, and the build succeeds. The
+others are shown only by `check` today, unless `-W error` is given: then any warning, such as a call
+of a [`@deprecated`](warnings.md#deprecations) function, is printed and stops the build with 1, as
+an error does. The program's errors are printed with them.
 
 The folder that `output` lies in must exist, and `output` itself must not be a folder. So
 `baryon build hello hello` fails, since `hello` is the folder of the program, and the message names
@@ -297,7 +301,9 @@ finished program is kept in your cache folder, so the next run of an unchanged p
 once ([The kept program](#the-kept-program)). Once the program has run, `baryon run` exits with the
 program's own status from the table above, so a script can tell a panic (101) from an error (1). A
 package that does not build exits with 1, as `build` does, and nothing runs. Unlike `build`, it
-prints nothing of its own on success, so the program's output is all you see:
+prints nothing of its own on success, so the program's output is all you see. The one exception is
+the warning that [a method is never called](warnings.md#methods-that-are-never-called), on standard
+error before the program starts:
 
 ```text
 $ baryon run hello
