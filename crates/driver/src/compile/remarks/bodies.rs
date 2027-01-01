@@ -16,8 +16,9 @@ use types::{TypeDb, TypeKind};
 pub(super) struct Facts {
     /// The checks left in it, each with its place and what it says to a reader.
     pub(super) checks: Vec<(Span, String)>,
-    /// The functions it calls, each with its place and name, and whether one may raise.
-    pub(super) calls: Vec<(Span, String, bool)>,
+    /// The calls it makes, each with its place, what it does as [`Source::work`] says it, and
+    /// whether it may raise.
+    pub(super) calls: Vec<(Span, (&'static str, String), bool)>,
     /// Whether it can end early, other than by a failed check or an error.
     pub(super) leaves: bool,
     /// The variables that a pass reads as the pass before left them.
@@ -148,8 +149,7 @@ fn read_block(
             let raises = error
                 .as_ref()
                 .is_some_and(|edge| !blocks.contains(&edge.target.index()));
-            let name = source.quoted(source.function(*span).unwrap_or(*span));
-            facts.calls.push((*span, name, raises));
+            facts.calls.push((*span, source.work(*span), raises));
         }
         _ if block != header => {
             facts.leaves |= successors(kind)

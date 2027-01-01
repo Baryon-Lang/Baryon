@@ -83,7 +83,7 @@ baryon: `--remarks` tells how the loops of an optimized program run: add `--rele
 | ``the index in `a[i]` is checked on every pass``, in a `while` loop that counts | A `for` loop over a `range` tests its indices once, before it starts. A loop over 2,000 elements took less than a quarter of the time |
 | ``the divisor in `a[i] // b[i]` is checked on every pass`` | A whole number divided by zero stops the program, so each divisor is looked at |
 | ``the `return` on line 37 may end it early`` | The next pass may run only once this one is known to go on. The same goes for `break` and `raise` |
-| ``it calls `counts.get` on every pass`` | A call that is not put into the loop runs for one element at a time |
+| ``it calls `counts.get` on every pass``, ``it asks for the next item of `file` on every pass``, ``it compares a value with `"yes"` on every pass`` | A call that is not put into the loop runs for one element at a time. Loops over files and comparisons of texts make calls too |
 | `each value is appended to the list` | A list grows by one value after the other. An array made first and filled by a loop has no such call |
 | ``each pass needs the `best` of the pass before`` | The passes form a chain. For a sum use [`simd`](parallel-loops.md#simd); others must run in order |
 | ``it reads `a[i - 1]`, which an earlier pass may have written`` | The same chain, through an array. Writing into a second array breaks it, where the calculation allows that |

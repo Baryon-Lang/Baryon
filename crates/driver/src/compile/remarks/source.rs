@@ -96,19 +96,33 @@ impl<'a> Source<'a> {
         found
     }
 
-    /// The function that the call at `call` names, as `counts.get` in `counts.get(word, 0)`, or
-    /// `None` when no call is written there.
-    pub(super) fn function(self, call: Span) -> Option<Span> {
+    /// What the call at `call` does, as a verb and its object: "calls" and `counts.get` for
+    /// `counts.get(word, 0)`. Loops and operators make calls that no one writes as such: a `for`
+    /// loop asks a file for the next line, and `==` compares two texts, whose call is at the
+    /// operator and what follows it.
+    pub(super) fn work(self, call: Span) -> (&'static str, String) {
         let mut found = None;
         self.visit(self.tree.root(), &mut |node| {
             let span = self.tree.span(node);
-            if span == call && self.tree.kind(node) == SyntaxKind::Call {
-                let function = self.tree.child(node, Role::Function);
-                found = function.map(|function| self.tree.span(function));
+            let (verb, role) = match self.tree.kind(node) {
+                SyntaxKind::Call => ("calls", Role::Function),
+                SyntaxKind::For => ("asks for the next item of", Role::Iterator),
+                _ => ("", Role::Value),
+            };
+            if span == call && !verb.is_empty() {
+                let object = self.tree.child(node, role);
+                found = object.map(|object| (verb, self.quoted(self.tree.span(object))));
             }
             span.start() <= call.start() && call.end() <= span.end()
         });
-        found
+        found.unwrap_or_else(|| {
+            let text = self.quoted(call);
+            let operators = ["==", "!=", "<=", ">=", "<", ">"];
+            match operators.iter().find_map(|it| text.strip_prefix(it)) {
+                Some(other) => ("compares a value with", other.trim_start().to_owned()),
+                None => ("works out", text),
+            }
+        })
     }
 
     /// Calls `look` on `node` and, where it says so, on everything below.
@@ -362,5 +376,26 @@ mod tests {
             source.quoted(source.subscript(index))
         });
         assert_eq!(quoted, "table[index[i]]");
+    }
+
+    #[test]
+    fn a_call_is_told_by_what_the_program_writes() {
+        let text = "def main():\n    for line in file:\n        total += line.strip() == \"a\"\n        \
+                    shown = erf(x) + y\n";
+        let work = |call: &str| {
+            with(text, |source| {
+                let start = text.find(call).unwrap();
+                let place = |at: usize| u32::try_from(at).unwrap();
+                let file = FileId::from_index(0);
+                let (verb, object) =
+                    source.work(Span::new(file, place(start), place(start + call.len())));
+                format!("{verb} {object}")
+            })
+        };
+        let whole = text[text.find("for").unwrap()..].trim_end();
+        assert_eq!(work(whole), "asks for the next item of file");
+        assert_eq!(work("line.strip()"), "calls line.strip");
+        assert_eq!(work("== \"a\""), "compares a value with \"a\"");
+        assert_eq!(work("erf(x) + y"), "works out erf(x) + y");
     }
 }

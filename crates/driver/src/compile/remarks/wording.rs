@@ -126,20 +126,20 @@ impl Loop {
             return Some(format!("{text} is checked on every pass"));
         }
         let mut left = self.facts.calls.iter().zip(calls);
-        if let Some(((_, name, _), _)) =
+        if let Some(((_, (verb, object), _), _)) =
             left.find(|(_, place)| evidence.calls.contains(&at(**place)))
         {
             return Some(
-                if self.written.kind == Kind::Comprehension && name.starts_with('[') {
+                if self.written.kind == Kind::Comprehension && object.starts_with('[') {
                     "each value is appended to the list".to_owned()
                 } else {
-                    format!("it calls `{name}` on every pass")
+                    format!("it {verb} `{object}` on every pass")
                 },
             );
         }
         let mut calls = self.facts.calls.iter();
-        let (_, name, _) = calls.find(|(.., raises)| *raises)?;
-        Some(format!("it ends early when `{name}` raises an error"))
+        let (_, (_, object), _) = calls.find(|(.., raises)| *raises)?;
+        Some(format!("it ends early when `{object}` raises an error"))
     }
 
     /// Why the loop, which has no [`obstacle`](Self::obstacle), takes one element at a time, where
