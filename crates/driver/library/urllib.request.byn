@@ -1,0 +1,214 @@
+"""The `urllib.request` module: fetching pages and files over HTTP and HTTPS, with Python's names
+(roadmap 3.30.6).
+
+    from urllib.request import urlopen
+
+    with urlopen("https://example.org/data.csv", timeout=10) as response:
+        text = response.read().decode()
+
+`urlopen` follows redirects and goes through the proxy that the environment names. Over HTTPS the
+server must prove its name by a certificate that the system trusts; nothing is sent before, and
+there is no way to do without. Encryption is the system's own OpenSSL 3 (decision 0060).
+"""
+
+from urllib.error import HTTPError, URLError
+from urllib_addresses import Address, address, joined, proxy_for
+from urllib_answers import HTTPResponse as HTTPResponse
+from urllib_answers import ask
+from urllib_headers import HTTPMessage as HTTPMessage
+
+# How much of the page that comes with an error is kept.
+_ERROR_PAGE: Final[int] = 1048576
+
+
+class Request(Struct):
+    """What to ask a server for, when an address alone does not say it: headers, data to send or
+    another method."""
+
+    full_url: str  # the address
+    data: Array[u8, 1] | None  # what is sent with it
+    headers: dict[str, str]  # the headers of its own, by name
+    method: str | None  # the method, or `None` for the usual one
+
+    def __init__(
+        self,
+        url: str,
+        data: Array[u8, 1] | None = None,
+        headers: dict[str, str] = {},
+        method: str | None = None,
+    ):
+        """A question to `url`. With `data` it is sent as a form is, by `POST`, and
+        `urllib.parse.urlencode(fields).encode()` writes the data of one."""
+        self.full_url = url.copy()
+        self.data = None if data is None else data.copy()
+        self.headers = headers.copy()
+        self.method = None if method is None else method.copy()
+
+    def add_header(self: InOut[Self], key: str, val: str) -> None:
+        """Sends the header `key` with the value `val`, in place of an earlier one of that name."""
+        for name in list(self.headers.keys()):
+            if name.lower() == key.lower():
+                del self.headers[name]
+        self.headers[key.copy()] = val.copy()
+
+    def get_method(self) -> str:
+        """`GET`, or `POST` with data, unless `method` says another."""
+        named = self.method.copy()
+        if named is not None:
+            return named
+        return "GET" if self.data is None else "POST"
+
+
+def _checked_headers(request: Request) -> Raises[dict[str, str], URLError]:
+    """The headers of `request` by their names in small letters. One with the end of a line in it
+    would be read as two, so it is refused."""
+    checked: dict[str, str] = {}
+    for name, value in request.headers.items():
+        plain = name.replace("-", "").replace("_", "").replace(".", "")
+        if not plain.isascii() or not plain.isalnum():
+            raise URLError(f"{name!r} is no name of a header")
+        for letter in value:
+            if ord(letter) < 32 and letter != "\t" or ord(letter) == 127:
+                raise URLError(f"the header {name!r} has {letter!r} in its value")
+        checked[name.lower()] = value.strip().copy()
+    return checked
+
+
+def _all_headers(
+    own: dict[str, str], wanted: Address, data: Array[u8, 1] | None
+) -> dict[str, str]:
+    """The headers to send: those that every question has, and `own` in place of them, but for the
+    three that say how the two sides talk."""
+    headers = {
+        "accept-encoding": "identity",
+        "host": wanted.place(),
+        "user-agent": "Baryon-urllib",
+    }
+    if data is not None:
+        headers["content-type"] = "application/x-www-form-urlencoded"
+    for name, value in own.items():
+        headers[name.copy()] = value.copy()
+    for name in ["transfer-encoding", "content-length"]:
+        if name in headers:
+            del headers[name]
+    if data is not None:
+        headers["content-length"] = str(len(data))
+    headers["connection"] = "close"
+    return headers
+
+
+def _next_address(
+    response: HTTPResponse, method: str, base: Address
+) -> str | None:
+    """Where the answer sends the question on to, or `None` when it is the answer: as in Python, one
+    that sent data is not sent again elsewhere by 307 and 308."""
+    followed = [301, 302, 303]
+    if method == "GET" or method == "HEAD":
+        followed.extend([307, 308])
+    elif method != "POST":
+        return None
+    if response.status not in followed:
+        return None
+    place = response.getheader("Location")
+    return None if place is None else joined(base, place)
+
+
+def _refused(response: Owned[HTTPResponse], reason: str) -> HTTPError:
+    """The error for an answer that is no success, with as much of its page as came."""
+    try:
+        page = response.read(_ERROR_PAGE)
+    except URLError:
+        page = Array.zeros(0, u8)
+    return HTTPError(
+        url=response.url.copy(),
+        code=response.status,
+        reason=reason.copy(),
+        headers=response.headers.copy(),
+        _body=page,
+    )
+
+
+def urlopen(
+    url: Request,
+    data: Array[u8, 1] | None = None,
+    timeout: float | None = None,
+    *,
+    max_bytes: int | None = None,
+) -> Raises[HTTPResponse, URLError | HTTPError]:
+    """Asks for a page and gives the answer once its headers are there; `read()` fetches the page.
+
+    `data` is sent with the question, in place of that of a `Request`. `timeout` is the longest
+    wait, in seconds, for the connection and then for each part of the answer; without it there is
+    no limit, as in Python. `max_bytes`, which Python has not, is the largest page to take.
+
+    Up to ten redirects are followed, and the variables `http_proxy`, `https_proxy` and `no_proxy`
+    of the environment are heeded, as in Python. A password or a cookie in the headers goes to the
+    host it was meant for and not to another that a redirect names, where Python sends it on.
+
+    # Errors
+
+    `HTTPError` for an answer that is no success, such as 404. `URLError` for everything else: an
+    address that is none, where Python has `ValueError`, a server that cannot be reached, is silent
+    for too long or does not prove its name, and a page larger than `max_bytes`.
+    """
+    sent: Array[u8, 1] | None = None
+    if data is not None:
+        sent = data.copy()
+    else:
+        sent = url.data.copy()
+    method = url.get_method().upper()
+    if url.method is None and sent is not None:
+        method = "POST"
+    if not method.isascii() or not method.isalpha():
+        raise URLError(f"{method!r} is no method")
+    limit = -1.0
+    if timeout is not None:
+        if not timeout > 0.0:
+            raise URLError("a time limit must be more than 0 seconds")
+        limit = timeout
+    most = -1 if max_bytes is None else max(max_bytes, 0)
+    own = _checked_headers(url)
+    wanted = address(url.full_url)
+    if wanted.user != "":
+        raise URLError("an address with a password is not read; send an Authorization header")
+    visited: dict[str, int] = {}
+    while True:
+        headers = _all_headers(own, wanted, sent)
+        proxy = proxy_for(wanted)
+        response = ask(wanted, proxy, method, headers, sent, limit, most)
+        if 200 <= response.status < 300:
+            return response
+        following = _next_address(response, method, wanted)
+        if following is None:
+            reason = response.reason.copy()
+            raise _refused(response, reason)
+        visited[following.copy()] = visited.get(following, 0) + 1
+        if len(visited) > 10 or visited[following] > 4:
+            raise _refused(
+                response,
+                "The HTTP server returned a redirect error that would lead to an infinite loop.\n"
+                + f"The last 30x error message was:\n{response.reason}",
+            )
+        onward = address(following)
+        if onward.origin() != wanted.origin():
+            for name in ["authorization", "cookie", "host"]:
+                if name in own:
+                    del own[name]
+        if method != "HEAD":
+            method = "GET"
+        for name in ["content-type"]:
+            if name in own:
+                del own[name]
+        sent = None
+        wanted = onward
+
+
+def urlopen(
+    url: str,
+    data: Array[u8, 1] | None = None,
+    timeout: float | None = None,
+    *,
+    max_bytes: int | None = None,
+) -> Raises[HTTPResponse, URLError | HTTPError]:
+    """The same for the page at `url`, `http://...` or `https://...`."""
+    return urlopen(Request(url), data, timeout, max_bytes=max_bytes)

@@ -733,6 +733,7 @@ mod unpacked_sizes;
 mod unused_names;
 mod unused_results;
 mod unwind_leaks;
+mod urlopen;
 mod user_iterators;
 mod utf8_text;
 mod variadic;

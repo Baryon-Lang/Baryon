@@ -385,19 +385,19 @@ error: `tempfile.Folder` is not in Baryon yet
     assert_eq!(check_one(program), expected.trim_matches('\n'));
 }
 
-/// Every way Python programs fetch a page is told what does it in the meantime.
+/// Every way Python programs fetch a page is told what does it here.
 #[test]
-fn importing_what_fetches_pages_names_curl() {
+fn importing_what_fetches_pages_names_urllib() {
     let program = "
 import requests
-import urllib.request
+import httpx
 import http.client
 
 
 def main():
     print(1)
 ";
-    let note = r#"nothing here fetches a page yet; the program `curl` does: `subprocess.run(["curl", "-fsS", "https://example.org"], capture_output=True, text=True).stdout`, after `import subprocess`"#;
+    let note = r#"`urllib.request` fetches pages: `from urllib.request import urlopen`, then `urlopen("https://example.org").read().decode()`"#;
     let report = check_one(program);
     assert_eq!(
         report.matches("error: no module named").count(),
@@ -409,9 +409,10 @@ def main():
 
 /// What both notes ask for builds.
 #[test]
-fn a_method_of_every_class_and_curl_are_ways_that_build() {
+fn a_method_of_every_class_and_urlopen_are_ways_that_build() {
     let program = r#"
-import subprocess
+from urllib.error import HTTPError, URLError
+from urllib.request import urlopen
 
 
 class Cow(Struct):
@@ -428,11 +429,11 @@ class Pig(Struct):
         self.names.append("Rosa")
 
 
-def main() -> Raises[None, OSError]:
+def main() -> Raises[None, HTTPError | URLError | ValueError]:
     animals: list[Cow | Pig] = [Cow([]), Pig([])]
     for i in range(len(animals)):
         animals[i].grow()
-    page = subprocess.run(["curl", "-fsS", "https://example.org"], capture_output=True, text=True).stdout
+    page = urlopen("https://example.org").read().decode()
     print(len(page))
 "#;
     assert_eq!(check_one(program), "");

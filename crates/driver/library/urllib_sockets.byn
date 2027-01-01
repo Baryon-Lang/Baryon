@@ -1,0 +1,148 @@
+"""Connections to other computers, plain or encrypted, for `urllib.request` (roadmap 3.30.5). Not a
+module to import.
+
+The runtime holds the connections and gives each a number, declared at the end of this file. An
+encrypted one is trusted only when the server has proved its name by a certificate that the system
+trusts; there is no way to ask for less.
+"""
+
+from urllib.error import URLError
+
+# How many bytes are asked for at once.
+_ROOM: Final[int] = 65536
+
+
+class Connection(Struct):
+    """A connection to one server, which closes when it is dropped, and what has come over it but is
+    not read yet."""
+
+    _number: int  # the runtime's
+    _held: Array[u8, 1]  # room for the bytes that came last
+    _start: int  # where those not read yet begin in `_held`
+    _stop: int  # where they end
+
+    def __del__(self: InOut[Self]) -> None:
+        """Closes the connection."""
+        self.close()
+
+    def close(self: InOut[Self]) -> None:
+        """Closes the connection. A second `close` does nothing."""
+        _close(self._number)
+
+    def _failure(self: InOut[Self]) -> URLError:
+        """What the runtime says went wrong."""
+        words: Array[u8, 1] = Array.zeros(_failure(self._number), u8)
+        _take_failure(self._number, words)
+        try:
+            text = words.decode()
+        except ValueError:
+            text = ""
+        return URLError(text if text != "" else "the connection is closed")
+
+    def secure(self: InOut[Self], name: str) -> Raises[None, URLError]:
+        """Encrypts the connection from here on, once the server has proved that it is `name`."""
+        if self._start != self._stop:
+            raise URLError("the server spoke before the connection was encrypted")
+        if _secure(self._number, name) == 0:
+            raise self._failure()
+
+    def send(self: InOut[Self], data: Array[u8, 1]) -> Raises[None, URLError]:
+        """Sends all of `data`."""
+        if _send(self._number, data) == 0:
+            raise self._failure()
+
+    def _fill(self: InOut[Self]) -> Raises[bool, URLError]:
+        """Waits for the next bytes when all are read, and says whether there are any: `False` once
+        the server has sent its last."""
+        if self._start < self._stop:
+            return True
+        count = _receive(self._number, self._held)
+        if count < 0:
+            raise self._failure()
+        self._start = 0
+        self._stop = count
+        return count > 0
+
+    def some(self: InOut[Self], most: int) -> Raises[Array[u8, 1], URLError]:
+        """The next bytes, `most` or fewer, as they come; empty once the server has sent its last.
+        `most` is 1 or more."""
+        if not self._fill():
+            return Array.zeros(0, u8)
+        start = self._start
+        self._start += min(self._stop - start, most)
+        return self._held[start : self._start].copy()
+
+    def line(self: InOut[Self]) -> Raises[str, URLError]:
+        """The next line without its end, each byte a character of Latin-1, as Python reads the
+        lines around a page. Python's limit holds: 65,536 bytes."""
+        pieces: list[str] = []
+        length = 0
+        while self._fill():
+            start = self._start
+            stop = start
+            while stop < self._stop and self._held[stop] != 10:
+                stop += 1
+            length += stop - start
+            if length > 65536:
+                raise URLError("got more than 65536 bytes when reading header line")
+            pieces.append("".join([chr(int(byte)) for byte in self._held[start:stop]]))
+            self._start = min(stop + 1, self._stop)
+            if stop < self._stop:
+                return "".join(pieces).removesuffix("\r")
+        raise URLError("the server ended the connection before its answer was whole")
+
+
+def connected(host: str, port: int, timeout: f64) -> Raises[Connection, URLError]:
+    """A connection to `port` of the computer `host`. It and every wait later last `timeout` seconds
+    at most; below 0 is no limit."""
+    connection = Connection(
+        _number=_open(host, port, timeout),
+        _held=Array.zeros(_ROOM, u8),
+        _start=0,
+        _stop=0,
+    )
+    if _failure(connection._number) > 0:
+        raise connection._failure()
+    return connection
+
+
+@builtin
+def _open(host: str, port: int, timeout: f64) -> int:
+    """Connects and gives the runtime's number for the connection, also when that failed."""
+    ...
+
+
+@builtin
+def _secure(connection: int, name: str) -> int:
+    """Encrypts a connection to the server `name` and gives 1, or 0 when that failed."""
+    ...
+
+
+@builtin
+def _send(connection: int, data: Array[u8, 1]) -> int:
+    """Sends bytes that lie side by side and gives 1, or 0 when that failed."""
+    ...
+
+
+@builtin
+def _receive(connection: int, data: InOut[Array[u8, 1]]) -> int:
+    """Waits for bytes and gives how many it wrote, 0 after the last and -1 when that failed."""
+    ...
+
+
+@builtin
+def _close(connection: int) -> None:
+    """Closes a connection. A number that no open one has does nothing."""
+    ...
+
+
+@builtin
+def _failure(connection: int) -> int:
+    """How many bytes say what failed, 0 when nothing did."""
+    ...
+
+
+@builtin
+def _take_failure(connection: int, data: InOut[Array[u8, 1]]) -> None:
+    """Writes them into an array of that length, once."""
+    ...

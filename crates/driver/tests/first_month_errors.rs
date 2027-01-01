@@ -160,7 +160,7 @@ error: no module named `urllib`
   |
 7 | import urllib
   |        ^^^^^^ no such module
-  = note: `urllib` only holds other modules, so import the one you need: `import urllib.parse`
+  = note: `urllib` only holds other modules, so import the one you need: `import urllib.request`
 
 error: no module named `xml.etree`
  --> main.byn:8:8
@@ -333,7 +333,7 @@ from xml import dom
 
 
 def main():
-    print(urllib.request.urlopen("x"))
+    print(urllib.robotparser.parse("x"))
     print(urllib)
 "#;
     let expected = r#"
@@ -343,11 +343,11 @@ error: module `xml` has no `dom`
 2 | from xml import dom
   |                 ^^^ not defined there
 
-error: module `urllib` has no `request`
+error: module `urllib` has no `robotparser`
  --> main.byn:6:18
   |
-6 |     print(urllib.request.urlopen("x"))
-  |                  ^^^^^^^ not defined there
+6 |     print(urllib.robotparser.parse("x"))
+  |                  ^^^^^^^^^^^ not defined there
 
 error: the module `urllib` cannot be used as a value
  --> main.byn:7:11

@@ -1,0 +1,77 @@
+# Asks two servers in the ways that `Request` and the arguments of `urlopen` allow, and prints what
+# arrives there: both send the question back.
+import sys
+import urllib.request
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlencode
+from urllib.request import Request, urlopen
+
+
+def ask(question: Request) -> Raises[None, ValueError]:
+    try:
+        with urllib.request.urlopen(question, timeout=5) as response:
+            print(response.read().decode())
+    except HTTPError as error:
+        print("HTTPError:", error)
+    except URLError as error:
+        print("URLError:", error.reason)
+
+
+def main() -> Raises[None, URLError | HTTPError | ValueError]:
+    here, other = sys.argv[1].copy(), sys.argv[2].copy()
+    form = urlencode({"star": "Vega", "band": "V & B"}).encode()
+    print(urlopen(here + "/echo?a=1#part", data=form).read().decode())
+
+    question = Request(here + "/echo", headers={"Accept": "text/csv", "user-agent": "survey/1"})
+    question.add_header("ACCEPT", "text/plain")
+    question.add_header("Authorization", "Basic c2VjcmV0")
+    print(question.get_method(), question.full_url.removeprefix(here))
+    ask(question)
+    ask(Request(here + "/echo", data="{}".encode(), headers={"Content-Type": "application/json"}))
+    ask(Request(here + "/echo", method="DELETE"))
+    ask(Request(here + "/echo", method="HEAD"))
+
+    print("--- redirects")
+    ask(Request(here + "/to-echo", data=form, headers={"Cookie": "a=b"}))
+    ask(Request(here + "/to-echo-again", data=form))
+    ask(Request(here + "/to-echo", method="PUT"))
+    secret = {"Cookie": "a=b", "Authorization": "x", "Accept": "text/csv"}
+    ask(Request(here + "/away?" + other, headers=secret))
+
+    print("--- refused before anything is sent")
+    ask(Request(here + "/echo", headers={"A": "b\r\nC: d"}))
+    ask(Request(here + "/echo", headers={"A b": "c"}))
+    ask(Request(here + "/echo", method="GET /x"))
+    for url in [
+        "example.org",
+        "ftp://example.org/",
+        "http:///x",
+        "http://a b/",
+        "http://é.org/",
+        "http://a:b/",
+        "http://a:70000/",
+        "http://me:word@example.org/",
+        "http://[::1",
+    ]:
+        ask(Request(url))
+    try:
+        urlopen(here + "/echo", timeout=0)
+    except URLError as error:
+        print("URLError:", error.reason)
+
+    print("--- pages in parts")
+    with urlopen(here + "/big") as response:
+        print(response.getheader("X", "none"), response.getheader("X"), response.closed)
+        for amount in [10, 300000, 0, -1, -1, 5]:
+            print(len(response.read(amount)), end=" ")
+        print()
+        response.close()
+        try:
+            response.read()
+        except URLError as error:
+            print("URLError:", error)
+    for url, most in [("/big", 999999), ("/big", 1000000), ("/chunks", 11), ("/chunks", 12)]:
+        try:
+            print(len(urlopen(here + url, max_bytes=most).read()))
+        except URLError as error:
+            print("URLError:", error.reason)

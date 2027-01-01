@@ -701,6 +701,11 @@ each may carry new features as well as fixes.
   does, and keeps its alpha; with `lossless=True` every sample stays, in a file smaller than PNG.
   Both take a colour profile and camera notes, and `Editor.save` and the example photo editor
   write them too ([reference](docs/reference/images.md#saving), roadmap 4.8.112).
+- **`urllib.request` fetches pages and files**, over HTTP and, on Linux, HTTPS, with Python's names:
+  `urlopen("https://example.org/stars.csv", timeout=10).read().decode()`. `Request` holds headers,
+  data and a method, redirects are followed, and the proxies of the environment are heeded. The
+  server's certificate and name are always checked, by the system's own OpenSSL 3. HTTPS on a Mac
+  comes later ([reference](docs/reference/fetching-pages.md), roadmap 3.30.6).
 - **`import secrets`**: random numbers for passwords and keys, straight from the operating system,
   with Python's names: `choice`, `randbelow`, `randbits`, `token_bytes`, `token_hex`,
   `token_urlsafe` and `compare_digest`. A program with a file `secrets.byn` of its own keeps it

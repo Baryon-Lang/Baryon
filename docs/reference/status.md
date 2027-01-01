@@ -116,7 +116,8 @@ checks what it prints.
 | [Parts of a float](array-functions.md#parts-of-a-float) and [points](array-functions.md#distances-and-sums-of-products) in `math`: `frexp`, `ldexp`, `modf`, `ulp`, `nextafter`, `remainder`, `dist`, `sumprod`, and `hypot` of up to four numbers | These for arrays, and passed as functions |
 | [`cmath`](python-modules.md#cmath): `phase`, `polar`, `rect`, `exp`, `log`, `log10`, `sqrt`, the trigonometric and hyperbolic functions and their inverses, `isfinite`, `isinf`, `isnan`, `isclose` and the constants | `infj`, `nanj`; these functions for a complex array |
 | [`heapq`](python-modules.md#heapq): `heappush`, `heappop`, `heapify`, `heappushpop`, `heapreplace`, `nsmallest` and `nlargest`; [`bisect`](python-modules.md#bisect): `bisect`, `bisect_left`, `bisect_right`, `insort`, `insort_left` and `insort_right` | `heapq.merge` |
-| [`urllib.parse`](python-modules.md#urllibparse): `quote`, `quote_plus`, `unquote`, `unquote_plus`, `urlencode`, `parse_qsl` and `parse_qs` | `urlsplit`, `urlparse`, `urljoin`, `doseq=`; `urllib.request` |
+| [`urllib.parse`](python-modules.md#urllibparse): `quote`, `quote_plus`, `unquote`, `unquote_plus`, `urlencode`, `parse_qsl` and `parse_qs` | `urlsplit`, `urlparse`, `urljoin`, `doseq=` |
+| [`urllib.request` and `urllib.error`](fetching-pages.md): `urlopen` over HTTP and, on Linux, HTTPS, `Request`, redirects, time limits, proxies from the environment | HTTPS on macOS, `urlretrieve`, `build_opener`, cookies that are kept |
 | [`io`](python-modules.md#io), roadmap 4.8.61: `BytesIO` with `read`, `write`, `getvalue`, `seek`, `tell` and `truncate`; `Image.open`, `Image.open_all` and `image.save` take one; roadmap 1.7.163: `StringIO`, the same for text, with `readline`, `readlines` and a `for` loop over its lines | `getbuffer`, `readline` of `BytesIO`, `newline=` |
 
 Integer overflow ([decision 0030](../decisions/0030-integer-overflow.md)): a debug build panics

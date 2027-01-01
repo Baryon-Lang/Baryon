@@ -1,0 +1,41 @@
+"""The `urllib.error` module: what `urllib.request.urlopen` raises, with Python's names (roadmap
+3.30.6).
+
+    from urllib.error import HTTPError, URLError
+
+`HTTPError` is an answer that is no success, such as 404, and `URLError` is everything that kept an
+answer from coming. Baryon has no inheritance, so `except URLError` does not catch an `HTTPError` as
+Python's does: name both.
+"""
+
+from urllib_headers import HTTPMessage
+
+
+class URLError(Exception):
+    """The page could not be fetched: a name nobody knows, a server that did not answer in time, a
+    certificate that is not to be trusted, or an answer that stopped in the middle."""
+
+    reason: str  # what went wrong, such as "timed out" or "[Errno 111] Connection refused"
+
+    def __str__(self) -> str:
+        """`<urlopen error timed out>`, as Python writes it."""
+        return f"<urlopen error {self.reason}>"
+
+
+class HTTPError(Exception):
+    """The server answered, and not with success: its status is 300 or more and was not followed."""
+
+    url: str  # the address that gave the answer, after any redirects
+    code: int  # the status, such as 404
+    reason: str  # the server's words for it, such as "Not Found"
+    headers: HTTPMessage  # the headers of the answer
+    _body: Array[u8, 1]  # what came with it, its first 1 MiB at most
+
+    def __str__(self) -> str:
+        """`HTTP Error 404: Not Found`, as Python writes it."""
+        return f"HTTP Error {self.code}: {self.reason}"
+
+    def read(self) -> Array[u8, 1]:
+        """The page that came with the answer, often words on what was wrong; its first 1 MiB when
+        it is longer. Unlike Python's, a second call gives the same."""
+        return self._body.copy()

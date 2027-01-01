@@ -71,6 +71,7 @@ The promise and its limits are [decision 0105](../decisions/0105-what-1-0-0-prom
 | [Arrays larger than memory](scratch.md) | `scratch.allow` and `BARYON_SCRATCH`: arrays that do not fit in memory lie on disk, which ones, where, who can read them, and which loops suit them |
 | [Arrays and loops on a GPU](gpu.md) | The `gpu` module: `DeviceArray`, copies between the host and a graphics card, `prange` loops that run there, `DeviceError`, and what is exact |
 | [Python's everyday modules](python-modules.md) | `itertools`, combinations, products and runs of values, `statistics`, the averages and spread of a list, `cmath`, maths of complex numbers, `string`, named sets of characters, `functools.reduce`, `textwrap`, paragraphs broken into lines, `shutil`, files and folders copied, moved and removed, `tempfile`, folders for a while, `glob` and `fnmatch`, files found by a pattern, `heapq` and `bisect`, lists kept in order, `shlex`, commands split into words, `calendar`, months and years as text, `html.escape`, `secrets`, random numbers for passwords, `getpass`, `colorsys`, and `urllib.parse`, text in web addresses, with Python's names and answers; `io.BytesIO` and `io.StringIO`: files in memory |
+| [Fetching pages and files](fetching-pages.md) | `urllib.request.urlopen` over HTTP and HTTPS, `Request`, the answer and its headers, what each error means, redirects and proxies |
 | [Tests](tests.md) | `@test` functions and how `baryon test` runs and reports them |
 
 ### Arrays

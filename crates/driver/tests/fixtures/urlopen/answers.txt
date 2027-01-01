@@ -1,0 +1,89 @@
+http://127.0.0.1:PORT/another-protocol
+  URLError: the server does not speak HTTP/1.1: 'SSH-2.0-OpenSSH_9'
+http://127.0.0.1:PORT/b/step?x
+  200 'OK' http://127.0.0.1:PORT/caf%C3%A9%20x 7
+  text/plain None
+  'arrived'
+http://127.0.0.1:PORT/big
+  200 'OK' http://127.0.0.1:PORT/big 1000000
+  text/plain None
+  124500000
+http://127.0.0.1:PORT/caf%C3%A9%20x
+  200 'OK' http://127.0.0.1:PORT/caf%C3%A9%20x 7
+  text/plain None
+  'arrived'
+http://127.0.0.1:PORT/chunks
+  200 'OK' http://127.0.0.1:PORT/chunks 12
+  text/plain None
+  'hello, world'
+http://127.0.0.1:PORT/cut
+  URLError: the page is not whole: 5 bytes came, and 899999999999999995 are missing
+http://127.0.0.1:PORT/cut-chunk
+  URLError: the page is not whole: 5 bytes came, and 250 are missing
+http://127.0.0.1:PORT/cut-headers
+  URLError: the server ended the connection before its answer was whole
+http://127.0.0.1:PORT/elsewhere
+  URLError: unknown url type: file
+http://127.0.0.1:PORT/folded
+  200 'OK' http://127.0.0.1:PORT/folded 0
+  text/csv latin-1
+  ''
+http://127.0.0.1:PORT/hints-first
+  200 'OK' http://127.0.0.1:PORT/hints-first 2
+  text/plain None
+  'ok'
+http://127.0.0.1:PORT/huge-chunk
+  URLError: the page has a piece of no known length, 'fffffffffffffffffff'
+http://127.0.0.1:PORT/long-chunk
+  URLError: a piece of the page is longer than the server said
+http://127.0.0.1:PORT/long-line
+  URLError: got more than 65536 bytes when reading header line
+http://127.0.0.1:PORT/many-headers
+  URLError: got more than 100 headers
+http://127.0.0.1:PORT/missing
+  HTTPError: HTTP Error 404: Not Found
+  http://127.0.0.1:PORT/missing 404 12 'no such star'
+http://127.0.0.1:PORT/negative-chunk
+  URLError: the page has a piece of no known length, '-5'
+http://127.0.0.1:PORT/no-content
+  204 'No Content' http://127.0.0.1:PORT/no-content 0
+  text/plain None
+  ''
+http://127.0.0.1:PORT/no-header
+  URLError: the server sent a header that is none, 'hello'
+http://127.0.0.1:PORT/nothing
+  URLError: the server ended the connection before its answer was whole
+http://127.0.0.1:PORT/nowhere
+  HTTPError: HTTP Error 302: Found
+  http://127.0.0.1:PORT/nowhere 302 0 ''
+http://127.0.0.1:PORT/odd-length
+  URLError: the page has no known length, '-1'
+http://127.0.0.1:PORT/odd-status
+  URLError: the server does not speak HTTP/1.1: 'HTTP/1.1 2000 OK'
+http://127.0.0.1:PORT/round
+  HTTPError: HTTP Error 302: The HTTP server returned a redirect error that would lead to an infinite loop.
+The last 30x error message was:
+Found
+  http://127.0.0.1:PORT/round 302 None ''
+http://127.0.0.1:PORT/step
+  200 'OK' http://127.0.0.1:PORT/caf%C3%A9%20x 7
+  text/plain None
+  'arrived'
+http://127.0.0.1:PORT/switch
+  URLError: the server answered 101 Switching, which was not asked for
+http://127.0.0.1:PORT/to-echo
+  200 'OK' http://127.0.0.1:PORT/echo 118
+  text/plain None
+  'GET /echo HTTP/1.1\r\nAccept-Encoding: identity\r\nHost: 127.0.0.1:PORT\r\nUser-Agent: Baryon-urllib\r\nConnection: close\r\n\r\n'
+http://127.0.0.1:PORT/to-echo-again
+  200 'OK' http://127.0.0.1:PORT/echo 118
+  text/plain None
+  'GET /echo HTTP/1.1\r\nAccept-Encoding: identity\r\nHost: 127.0.0.1:PORT\r\nUser-Agent: Baryon-urllib\r\nConnection: close\r\n\r\n'
+http://127.0.0.1:PORT/two-lengths
+  URLError: the page has no known length, '6'
+http://127.0.0.1:PORT/until-the-end
+  200 '' http://127.0.0.1:PORT/until-the-end 9
+  text/csv utf-8
+  'all of it'
+http://127.0.0.1:PORT/zipped
+  URLError: the page is sent in a way not known here, 'gzip, chunked'

@@ -1,0 +1,23 @@
+# Fetches each address that is given and prints what comes.
+import sys
+from urllib.error import HTTPError, URLError
+from urllib.request import urlopen
+
+
+def main() -> Raises[None, ValueError]:
+    for url in sys.argv[1:]:
+        print(url)
+        try:
+            with urlopen(url, timeout=5) as response:
+                page = response.read()
+                print(" ", response.status, repr(response.reason), response.geturl(), len(page))
+                print(" ", response.headers.get_content_type(), response.headers.get_content_charset())
+                if len(page) < 200:
+                    print(" ", repr(page.decode()))
+                else:
+                    print(" ", sum([int(byte) for byte in page]))
+        except HTTPError as error:
+            print("  HTTPError:", error)
+            print(" ", error.url, error.code, error.headers["Content-Length"], repr(error.read().decode()))
+        except URLError as error:
+            print("  URLError:", error.reason)

@@ -220,10 +220,11 @@ pub const BUILTINS: [&str; 84] = [
 /// roadmap 3.29.4's. `io` is roadmap 4.8.61's file in memory. `cmath` is roadmap 1.7.152's maths
 /// of complex numbers. `tempfile` is roadmap 1.7.157's folders for a while. `shlex`, `calendar`,
 /// `html` and `colorsys` are roadmap 1.7.161's. `urllib.parse` is roadmap 1.7.162's text of web
-/// addresses. `scratch` is roadmap 4.8.184's large arrays on disk, and `secrets` roadmap
+/// addresses, and `urllib.request` and `urllib.error` are roadmap 3.30.6's pages over HTTP and
+/// HTTPS. `scratch` is roadmap 4.8.184's large arrays on disk, and `secrets` roadmap
 /// 1.7.177's random numbers for passwords and keys. `getpass` is roadmap 1.7.178's password asked
 /// for at the terminal.
-pub const STANDARD_MODULES: [&str; 140] = [
+pub const STANDARD_MODULES: [&str; 142] = [
     "math",
     "cmath",
     "random",
@@ -358,6 +359,8 @@ pub const STANDARD_MODULES: [&str; 140] = [
     "calendar",
     "html",
     "colorsys",
+    "urllib.request",
+    "urllib.error",
     "urllib.parse",
     "warnings",
     "bytest",

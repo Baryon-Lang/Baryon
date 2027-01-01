@@ -1,0 +1,76 @@
+"""The headers of an answer over HTTP, for `urllib.request` and `urllib.error`. Not a module to
+import: both hand it out."""
+
+
+class HTTPMessage(Struct):
+    """The headers of an answer, in the order they came, with the names of Python's
+    `http.client.HTTPMessage`. A name is found in capital or small letters alike."""
+
+    _names: list[str]  # the names as the server wrote them
+    _values: list[str]  # the value of each, without the spaces around it
+
+    def get(self, name: str) -> str | None:
+        """The value of the first header `name`, or `None` without one."""
+        wanted = name.lower()
+        for held, value in zip(self._names, self._values):
+            if held.lower() == wanted:
+                return value.copy()
+        return None
+
+    def get(self, name: str, failobj: str) -> str:
+        """The same, or `failobj` without one."""
+        value = self.get(name)
+        return failobj.copy() if value is None else value
+
+    def get_all(self, name: str) -> list[str]:
+        """The values of every header `name`, as a server may send several `Set-Cookie`; an empty
+        list without one, where Python gives `None`."""
+        wanted = name.lower()
+        return [
+            value.copy()
+            for held, value in zip(self._names, self._values)
+            if held.lower() == wanted
+        ]
+
+    def __getitem__(self, name: str) -> str | None:
+        """`get(name)`, as `headers["Content-Type"]`."""
+        return self.get(name)
+
+    def __contains__(self, name: str) -> bool:
+        """Whether there is a header `name`."""
+        return self.get(name) is not None
+
+    def __len__(self) -> int:
+        """How many headers there are."""
+        return len(self._names)
+
+    def keys(self) -> list[str]:
+        """Every name."""
+        return self._names.copy()
+
+    def values(self) -> list[str]:
+        """Every value."""
+        return self._values.copy()
+
+    def items(self) -> list[tuple[str, str]]:
+        """Every name with its value."""
+        return [(name.copy(), value.copy()) for name, value in zip(self._names, self._values)]
+
+    def get_content_type(self) -> str:
+        """The kind of the page in small letters, such as `"text/html"`; `"text/plain"` when the
+        server does not say one, as in Python."""
+        kind = self.get("Content-Type", "").split(";")[0].strip().lower()
+        return kind if kind.count("/") == 1 else "text/plain"
+
+    def get_content_charset(self) -> str | None:
+        """The encoding of the page's text in small letters, such as `"utf-8"`, or `None` when the
+        server does not say one. `decode()` reads UTF-8."""
+        for part in self.get("Content-Type", "").split(";")[1:]:
+            name, _, value = part.partition("=")
+            if name.strip().lower() == "charset":
+                return value.strip().strip("\"'").lower()
+        return None
+
+    def __str__(self) -> str:
+        """Each header on a line of its own."""
+        return "".join([f"{name}: {value}\n" for name, value in self.items()])

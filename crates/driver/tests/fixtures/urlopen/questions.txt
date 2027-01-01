@@ -1,0 +1,77 @@
+POST /echo?a=1 HTTP/1.1
+Accept-Encoding: identity
+Host: 127.0.0.1:PORT
+User-Agent: Baryon-urllib
+Content-Type: application/x-www-form-urlencoded
+Content-Length: 22
+Connection: close
+
+star=Vega&band=V+%26+B
+GET /echo
+GET /echo HTTP/1.1
+Accept-Encoding: identity
+Host: 127.0.0.1:PORT
+User-Agent: survey/1
+Accept: text/plain
+Authorization: Basic c2VjcmV0
+Connection: close
+
+
+POST /echo HTTP/1.1
+Accept-Encoding: identity
+Host: 127.0.0.1:PORT
+User-Agent: Baryon-urllib
+Content-Type: application/json
+Content-Length: 2
+Connection: close
+
+{}
+DELETE /echo HTTP/1.1
+Accept-Encoding: identity
+Host: 127.0.0.1:PORT
+User-Agent: Baryon-urllib
+Connection: close
+
+
+
+--- redirects
+GET /echo HTTP/1.1
+Accept-Encoding: identity
+Host: 127.0.0.1:PORT
+User-Agent: Baryon-urllib
+Cookie: a=b
+Connection: close
+
+
+HTTPError: HTTP Error 308: Permanent Redirect
+HTTPError: HTTP Error 302: Found
+GET /echo HTTP/1.1
+Accept-Encoding: identity
+Host: 127.0.0.1:OTHER
+User-Agent: Baryon-urllib
+Accept: text/csv
+Connection: close
+
+
+--- refused before anything is sent
+URLError: the header 'A' has '\r' in its value
+URLError: 'A b' is no name of a header
+URLError: 'GET /X' is no method
+URLError: unknown url type: 'example.org'
+URLError: unknown url type: ftp
+URLError: no host given in 'http:///x'
+URLError: 'http://a b/' has ' ', which `urllib.parse.quote` writes for an address
+URLError: 'http://é.org/' has 'é', which `urllib.parse.quote` writes for an address
+URLError: 'http://a:b/' has the port 'b', and ports go from 1 to 65535
+URLError: 'http://a:70000/' has the port '70000', and ports go from 1 to 65535
+URLError: an address with a password is not read; send an Authorization header
+URLError: no host given in 'http://[::1'
+URLError: a time limit must be more than 0 seconds
+--- pages in parts
+none None False
+10 300000 0 699990 0 0 
+URLError: <urlopen error the answer is closed>
+URLError: the page has more than 999999 bytes
+1000000
+URLError: the page has more than 11 bytes
+12

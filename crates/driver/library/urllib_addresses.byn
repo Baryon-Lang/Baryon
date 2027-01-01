@@ -1,0 +1,176 @@
+"""Web addresses in their parts, and the proxy that the environment names for one, for
+`urllib.request`. Not a module to import."""
+
+import os
+from base64 import b64encode
+from urllib.error import URLError
+from urllib.parse import unquote
+
+
+class Address(Struct):
+    """A web address in the parts that fetching it needs."""
+
+    secure: bool  # whether it is `https`
+    user: str  # `name:password` before an `@`, as written, or ""
+    host: str  # the name or number of the computer, without the brackets of an IPv6 number
+    port: int  # 80 or 443 unless it names another
+    target: str  # the path and the query, "/" at least
+
+    def place(self) -> str:
+        """The host as the `Host` header names it, with a port that is not the usual one."""
+        host = f"[{self.host}]" if ":" in self.host else self.host.copy()
+        return host if self.port == (443 if self.secure else 80) else f"{host}:{self.port}"
+
+    def origin(self) -> str:
+        """Whom a password is for: the kind of connection, the host and the port."""
+        return f"{'https' if self.secure else 'http'}://{self.place()}"
+
+
+def whole(digits: str) -> int:
+    """The whole number that is written in `digits`, 18 of them at most, or -1 for anything else."""
+    if digits == "" or len(digits) > 18:
+        return -1
+    number = 0
+    for letter in digits:
+        digit = "0123456789".find(letter)
+        if digit < 0:
+            return -1
+        number = 10 * number + digit
+    return number
+
+
+def address(url: str) -> Raises[Address, URLError]:
+    """The parts of `url`, which begins with `http://` or `https://`. What follows a `#` is for the
+    reader of the page and is left out."""
+    scheme, mark, rest = url.strip().partition("://")
+    scheme = scheme.lower()
+    if mark == "":
+        raise URLError(f"unknown url type: {url!r}")
+    if scheme != "http" and scheme != "https":
+        raise URLError(f"unknown url type: {scheme}")
+    for letter in rest:
+        if ord(letter) <= 32 or ord(letter) >= 127:
+            raise URLError(
+                f"{url!r} has {letter!r}, which `urllib.parse.quote` writes for an address"
+            )
+    rest = rest.partition("#")[0].copy()
+    end = len(rest)
+    for mark in "/?":
+        found = rest.find(mark)
+        end = found if 0 <= found < end else end
+    user, _, place = rest[:end].rpartition("@")
+    host = place.copy()
+    port = ""
+    if place.startswith("["):
+        host, mark, port = place[1:].partition("]")
+        if mark == "" or port != "" and not port.startswith(":"):
+            raise URLError(f"no host given in {url!r}")
+        port = port.removeprefix(":")
+    elif ":" in place:
+        host, _, port = place.partition(":")
+    if host == "":
+        raise URLError(f"no host given in {url!r}")
+    number = 443 if scheme == "https" else 80
+    if port != "":
+        number = whole(port)
+        if not 1 <= number <= 65535:
+            raise URLError(f"{url!r} has the port {port!r}, and ports go from 1 to 65535")
+    target = rest[end:].copy()
+    return Address(
+        secure=scheme == "https",
+        user=user,
+        host=host.lower(),
+        port=number,
+        target=target if target.startswith("/") else "/" + target,
+    )
+
+
+def _without_dots(path: str) -> str:
+    """`path` with its steps `.` and `..` taken, as RFC 3986, section 5.2.4, has it."""
+    kept: list[str] = []
+    steps = path.split("/")
+    for step in steps:
+        if step == "..":
+            if len(kept) > 1:
+                kept.pop()
+        elif step != ".":
+            kept.append(step.copy())
+    if steps[-1] == "." or steps[-1] == "..":
+        kept.append("")
+    return "/".join(kept)
+
+
+def joined(base: Address, location: str) -> str:
+    """The address that `location` means in an answer from `base`: a whole one, or one that leaves
+    out what stays the same. Characters that an address cannot hold are written with `%`."""
+    # A header's characters are bytes, so each is written as one.
+    place = "".join(
+        [
+            letter.copy() if 32 < ord(letter) < 127 else f"%{ord(letter):02X}"
+            for letter in location.strip()
+        ]
+    )
+    name = place.partition(":")[0].copy()
+    if ":" in place and name.isalnum():
+        return place
+    if place.startswith("//"):
+        return f"{'https' if base.secure else 'http'}:{place}"
+    path = base.target.partition("?")[0].copy()
+    if place == "" or place.startswith("#"):
+        return base.origin() + base.target
+    if place.startswith("?"):
+        return base.origin() + path + place
+    path_end = len(place)
+    for mark in "?#":
+        found = place.find(mark)
+        path_end = found if 0 <= found < path_end else path_end
+    whole = place[:path_end].copy()
+    if not whole.startswith("/"):
+        whole = path[: path.rfind("/") + 1] + whole
+    return base.origin() + _without_dots(whole) + place[path_end:]
+
+
+def _setting(name: str) -> str:
+    """The variable `name` of the environment, in small letters or else in capital ones, or `""`.
+    `HTTP_PROXY` does not count in a program that a web server runs, where `Proxy: ...` in a
+    request would set it."""
+    small = os.getenv(name)
+    if small is not None:
+        return small
+    if name == "http_proxy" and os.getenv("REQUEST_METHOD") is not None:
+        return ""
+    return os.getenv(name.upper(), "")
+
+
+def _goes_directly(wanted: Address) -> bool:
+    """Whether `no_proxy` names the host of `wanted`, or a domain that it is in."""
+    names = _setting("no_proxy")
+    if names.strip() == "*":
+        return True
+    for entry in names.split(","):
+        name = entry.strip().lower().lstrip(".")
+        if name == "":
+            continue
+        for host in [wanted.host.copy(), f"{wanted.host}:{wanted.port}"]:
+            if host == name or host.endswith("." + name):
+                return True
+    return False
+
+
+def proxy_for(wanted: Address) -> Raises[Address | None, URLError]:
+    """The proxy that `http_proxy` or `https_proxy` names for `wanted`, or `None` when it is reached
+    directly."""
+    setting = _setting("https_proxy" if wanted.secure else "http_proxy").strip()
+    if setting == "" or _goes_directly(wanted):
+        return None
+    proxy = address(setting if "://" in setting else "http://" + setting)
+    if proxy.secure:
+        raise URLError("a proxy is reached over http://, not https://")
+    return proxy
+
+
+def credentials(user: str) -> str:
+    """`name:password`, as an address writes it, as the value of a header that proves who asks."""
+    name, _, password = user.partition(":")
+    code = b64encode(f"{unquote(name)}:{unquote(password)}".encode())
+    return "Basic " + "".join([chr(int(byte)) for byte in code])

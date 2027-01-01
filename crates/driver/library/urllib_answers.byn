@@ -1,0 +1,261 @@
+"""One question and its answer over HTTP/1.1, for `urllib.request` (roadmap 3.30.6). Not a module
+to import: `urllib.request` hands `HTTPResponse` out.
+
+Everything a server says is checked against a limit before memory is asked for: a line has at most
+65,536 bytes and an answer 100 headers, as in Python, and a page that claims to be large takes
+memory only as it comes.
+"""
+
+from urllib.error import URLError
+from urllib_addresses import Address, credentials, whole
+from urllib_headers import HTTPMessage
+from urllib_sockets import Connection, connected
+
+# How many bytes of a page memory is asked for at first.
+_FIRST_ROOM: Final[int] = 1048576
+
+
+def _beginning(text: str) -> str:
+    """The first 60 characters of what a server sent, for a message."""
+    return "".join([letter for letter, _ in zip(text, range(60))])
+
+
+class HTTPResponse(Struct):
+    """The answer to `urlopen`: its status and headers, and the page, which comes as it is read.
+    Use it in `with`, which closes the connection at the end of the block."""
+
+    status: int  # the number that says how it went, 200 for success
+    reason: str  # the server's words for it, such as "OK"
+    url: str  # the address of the page, after any redirects
+    headers: HTTPMessage  # what the server says about the page
+    _connection: Connection  # where the page comes from
+    _left: int  # the bytes to come in the page or its piece; -1 to read until the server ends
+    _most: int  # the largest page that the program takes, or -1 for any
+    _count: int  # the bytes read so far
+    closed: bool  # whether `close` has run
+    _chunked: bool  # whether it comes in pieces that each say their length
+
+    def __enter__(self: Owned[Self]) -> Self:
+        """The answer itself, for `with urlopen(url) as response:`."""
+        return self
+
+    def __exit__(self: InOut[Self]) -> None:
+        """Closes the connection."""
+        self.close()
+
+    def close(self: InOut[Self]) -> None:
+        """Closes the connection, also in the middle of a page. A second `close` does nothing."""
+        self._connection.close()
+        self.closed = True
+
+    def getcode(self) -> int:
+        """The status."""
+        return self.status
+
+    def geturl(self) -> str:
+        """The address of the page, after any redirects."""
+        return self.url.copy()
+
+    def getheader(self, name: str) -> str | None:
+        """The value of the header `name`, or `None` without one."""
+        return self.headers.get(name)
+
+    def getheader(self, name: str, default: str) -> str:
+        """The same, or `default` without one."""
+        return self.headers.get(name, default)
+
+    def getheaders(self) -> list[tuple[str, str]]:
+        """Every header with its value."""
+        return self.headers.items()
+
+    def _next_piece(self: InOut[Self]) -> Raises[None, URLError]:
+        """Reads the length of the next piece of a page that comes in pieces, and after the last
+        the lines that may follow it."""
+        if self._count > 0 and self._connection.line() != "":
+            raise URLError("a piece of the page is longer than the server said")
+        words = self._connection.line().partition(";")[0].strip().lower()
+        length = 0
+        for letter in words:
+            digit = "0123456789abcdef".find(letter)
+            if digit < 0 or length >= 1 << 56:
+                length = -1
+                break
+            length = length * 16 + digit
+        if words == "" or length < 0:
+            raise URLError(f"the page has a piece of no known length, {_beginning(words)!r}")
+        self._left = length
+        if length == 0:
+            self._chunked = False
+            read_headers(self._connection)
+
+    def _some(self: InOut[Self], most: int) -> Raises[Array[u8, 1], URLError]:
+        """The next bytes of the page, `most` at most; empty at its end."""
+        if self._chunked and self._left == 0:
+            self._next_piece()
+        if self._left == 0:
+            return Array.zeros(0, u8)
+        block = self._connection.some(most if self._left < 0 else min(most, self._left))
+        if len(block) == 0 and self._left > 0:
+            raise URLError(
+                f"the page is not whole: {self._count} bytes came, and {self._left} are missing"
+            )
+        if self._left > 0:
+            self._left -= len(block)
+        elif len(block) == 0:
+            self._left = 0
+        self._count += len(block)
+        if 0 <= self._most < self._count:
+            raise URLError(f"the page has more than {self._most} bytes")
+        return block
+
+    def read(self: InOut[Self], amt: int = -1) -> Raises[Array[u8, 1], URLError]:
+        """The next `amt` bytes of the page, fewer at its end, or all the rest when `amt` is below
+        0. An empty array at the end. `.decode()` makes a text of them.
+
+        # Errors
+
+        `URLError` when the connection ends before the page does, which Python reports as
+        `http.client.IncompleteRead`, when the server is silent for longer than the time limit,
+        when the page is larger than `max_bytes`, and once the answer is closed.
+        """
+        if self.closed:
+            raise URLError("the answer is closed")
+        wanted = amt
+        if amt < 0:
+            wanted = 9223372036854775807 if self._chunked or self._left < 0 else self._left
+        data: Array[u8, 1] = Array.zeros(min(wanted, _FIRST_ROOM), u8)
+        size = 0
+        while size < wanted:
+            block = self._some(wanted - size)
+            if len(block) == 0:
+                break
+            if size + len(block) > len(data):
+                # Twice the room each time, but never more than the page has.
+                room = max(size + len(block), min(2 * len(data), wanted))
+                larger: Array[u8, 1] = Array.zeros(room, u8)
+                larger[:size] = data[:size]
+                data = larger
+            data[size : size + len(block)] = block
+            size += len(block)
+        return data if size == len(data) else data[:size].copy()
+
+
+def read_headers(connection: InOut[Connection]) -> Raises[HTTPMessage, URLError]:
+    """The headers up to the empty line that ends them."""
+    names: list[str] = []
+    values: list[str] = []
+    while True:
+        line = connection.line()
+        if line == "":
+            return HTTPMessage(_names=names, _values=values)
+        if (line.startswith(" ") or line.startswith("\t")) and len(names) > 0:
+            values[-1] = f"{values[-1]} {line.strip()}".strip()
+            continue
+        name, colon, value = line.partition(":")
+        if colon == "" or name == "" or name != name.strip():
+            raise URLError(f"the server sent a header that is none, {_beginning(line)!r}")
+        if len(names) == 100:
+            raise URLError("got more than 100 headers")
+        names.append(name.copy())
+        values.append(value.strip().copy())
+
+
+def _read_status(connection: InOut[Connection]) -> Raises[tuple[int, str], URLError]:
+    """The status of the answer and the server's words for it."""
+    line = connection.line()
+    version, _, rest = line.partition(" ")
+    number, _, reason = rest.strip().partition(" ")
+    status = whole(number)
+    if not version.startswith("HTTP/1.") or len(number) != 3 or status < 100:
+        raise URLError(f"the server does not speak HTTP/1.1: {_beginning(line)!r}")
+    return (status, reason.strip().copy())
+
+
+def _page_length(method: str, status: int, headers: HTTPMessage) -> Raises[int, URLError]:
+    """How many bytes the page has, -1 until the server ends and -2 in pieces that say it."""
+    if method == "HEAD" or status == 204 or status == 304:
+        return 0
+    coding = headers.get("Transfer-Encoding", "").lower()
+    if coding == "chunked":
+        return -2
+    if coding != "" and coding != "identity":
+        raise URLError(f"the page is sent in a way not known here, {coding!r}")
+    lengths = headers.get_all("Content-Length")
+    for length in lengths:
+        if length != lengths[0] or whole(length) < 0:
+            raise URLError(f"the page has no known length, {length!r}")
+    return whole(lengths[0]) if len(lengths) > 0 else -1
+
+
+def _opened(
+    wanted: Address, proxy: Address | None, timeout: f64
+) -> Raises[Connection, URLError]:
+    """A connection that what is asked can go over: to the server itself, or to the proxy, and
+    through it to a server that speaks TLS."""
+    if proxy is None:
+        connection = connected(wanted.host, wanted.port, timeout)
+    else:
+        connection = connected(proxy.host, proxy.port, timeout)
+        if wanted.secure:
+            host = f"[{wanted.host}]" if ":" in wanted.host else wanted.host.copy()
+            place = f"{host}:{wanted.port}"
+            lines = f"CONNECT {place} HTTP/1.1\r\nHost: {place}\r\n"
+            if proxy.user != "":
+                lines += f"Proxy-Authorization: {credentials(proxy.user)}\r\n"
+            connection.send((lines + "\r\n").encode())
+            status, reason = _read_status(connection)
+            read_headers(connection)
+            if status != 200:
+                raise URLError(f"Tunnel connection failed: {status} {reason}")
+    if wanted.secure:
+        connection.secure(wanted.host)
+    return connection
+
+
+def ask(
+    wanted: Address,
+    proxy: Address | None,
+    method: str,
+    headers: dict[str, str],
+    data: Array[u8, 1] | None,
+    timeout: f64,
+    most: int,
+) -> Raises[HTTPResponse, URLError]:
+    """Asks the server of `wanted` and gives its answer, whatever the status is."""
+    connection = _opened(wanted, proxy, timeout)
+    target = wanted.target.copy()
+    lines = ""
+    if proxy is not None and not wanted.secure:
+        target = wanted.origin() + target
+        if proxy.user != "":
+            lines = f"Proxy-Authorization: {credentials(proxy.user)}\r\n"
+    for name, value in headers.items():
+        lines += f"{name.title()}: {value}\r\n"
+    connection.send(f"{method} {target} HTTP/1.1\r\n{lines}\r\n".encode())
+    if data is not None:
+        connection.send(data)
+    status, reason = _read_status(connection)
+    answer = read_headers(connection)
+    # Answers from 100 to 199 say that the real one is still to come.
+    early = 0
+    while 100 <= status < 200:
+        early += 1
+        if status == 101 or early > 10:
+            raise URLError(f"the server answered {status} {reason}, which was not asked for")
+        status, reason = _read_status(connection)
+        answer = read_headers(connection)
+    length = _page_length(method, status, answer)
+    if 0 <= most < length:
+        raise URLError(f"the page has more than {most} bytes")
+    return HTTPResponse(
+        status=status,
+        reason=reason,
+        url=wanted.origin() + wanted.target,
+        headers=answer,
+        closed=False,
+        _connection=connection,
+        _chunked=length == -2,
+        _left=0 if length == -2 else length,
+        _most=most,
+        _count=0,
+    )

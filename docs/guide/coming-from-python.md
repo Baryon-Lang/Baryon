@@ -775,6 +775,7 @@ it is here:
 | `datetime` | [`datetime`](../reference/datetime.md) |
 | `collections`, `itertools`, `functools` | [`Counter`, `defaultdict` and `deque`](../reference/collection-types.md), [`itertools`](../reference/python-modules.md#itertools), [`reduce`](../reference/python-modules.md#functools) |
 | `string`, `textwrap` | [`string`](../reference/python-modules.md#string), [`textwrap`](../reference/python-modules.md#textwrap) |
+| `urllib.request`, `requests` | [`urllib.request`](../reference/fetching-pages.md): `urlopen(url).read().decode()` |
 | `secrets`, `getpass` | [`secrets`](../reference/python-modules.md#secrets), [`getpass`](../reference/python-modules.md#getpass) |
 | `calendar`, `shlex`, `html`, `colorsys` | [`calendar`](../reference/python-modules.md#calendar), [`shlex`](../reference/python-modules.md#shlex), [`html.escape`](../reference/python-modules.md#html), [`colorsys`](../reference/python-modules.md#colorsys) |
 | `zlib`, `gzip`, `bz2`, `lzma` | [Compression](../reference/compression.md) |

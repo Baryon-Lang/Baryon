@@ -8,7 +8,8 @@ Python has chapters of their own for some:
 [`collections`](collection-types.md#counting-with-counter),
 [`csv`](csv-files.md#rows-as-text-the-csv-module), [`json`](json.md), [`re`](regular-expressions.md), [`os` and
 `sys`](files-and-processes.md), [`subprocess`](subprocess.md), [`time`](time.md),
-[`datetime`](datetime.md), [`argparse`](command-line-tools.md) and [`hashlib`](hashlib.md).
+[`datetime`](datetime.md), [`argparse`](command-line-tools.md),
+[`urllib.request`](fetching-pages.md) and [`hashlib`](hashlib.md).
 
 A program that imports none of these modules is compiled exactly as if they did not exist.
 
@@ -738,5 +739,4 @@ The first line it prints is `https://archive.example.org/cone?RA=10.6847&DEC=41.
 
 With `strict_parsing=True`, a field without `=` raises `ValueError`. `urlencode`'s `doseq=`,
 `quote_from_bytes` and the functions that take an address apart, `urlparse`, `urlsplit` and
-`urljoin`, are not here yet. Nor is `urllib.request`: to fetch an address, run `curl` with
-[`subprocess.run`](subprocess.md).
+`urljoin`, are not here yet. [`urllib.request`](fetching-pages.md) fetches an address.
