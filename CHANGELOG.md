@@ -120,6 +120,9 @@ each may carry new features as well as fixes.
   axes, `borderaxespad` away ([legends](docs/reference/plotting.md#legends)), and an array of text,
   such as `df["species"].unique()`, names the boxes of `boxplot`, the ticks of `set_xticks` and
   `set_yticks`, and the places of `plot` and `scatter` (roadmap 3.15.55).
+- `ax2 = ax.twinx()` is one error, which says what to write, and the lines that use `ax2` are none;
+  the same for any method that returns nothing and is called without its arguments (roadmap
+  3.15.56).
 - `zorder` in `byplot`: `ax.scatter(x, y, zorder=3)` draws the markers over the lines, and most
   methods that draw take it. `ax.set_axisbelow(True)` puts the grid under the bars. The places are
   matplotlib's ([what is drawn over what](docs/reference/plot-layout.md#what-is-drawn-over-what)).

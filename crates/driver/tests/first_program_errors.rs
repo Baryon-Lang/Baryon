@@ -659,8 +659,8 @@ def main() -> Raises[None, ValueError | IndexError]:
 }
 
 /// matplotlib's `top = ax.twiny()` cannot be, since a value has one owner, so the error writes the
-/// form Baryon has, for `twinx` too, and the axes cannot be used once they are attached
-/// (decision 0046).
+/// form Baryon has, for `twinx` too, and says nothing of what is drawn on `top` after it. The axes
+/// cannot be used once they are attached (decision 0046).
 #[test]
 fn matplotlibs_twin_axes_show_how_to_attach_them() {
     let program = r"
@@ -670,7 +670,9 @@ import byplot as plt
 def main():
     ax = plt.axes()
     top = ax.twiny()
+    top.set_xlabel(1)
     right = ax.twinx()
+    right.plot(Array.zeros(3), Array.zeros(3))
 ";
     assert_eq!(
         notes(program),
