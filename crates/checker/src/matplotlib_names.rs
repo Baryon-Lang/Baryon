@@ -103,6 +103,7 @@ pub(crate) fn member_note(class: &str, wanted: &str) -> Option<&'static str> {
         ("Figure", "colorbar") => {
             "the axes draw it, for their last image: `fig.axes[0].colorbar(label=\"counts\")`"
         }
+        ("Axes" | "WCSAxes", "show") => "save it and look at the file: `ax.savefig(\"plot.png\")`",
         ("Figure", "show") => "save it and look at the file: `fig.savefig(\"plot.png\")`",
         ("Figure", "set_tight_layout") => "`fig.tight_layout()` makes room for the labels",
         ("Axes" | "WCSAxes", "set_xticklabels" | "set_yticklabels") => {

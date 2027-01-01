@@ -7,9 +7,11 @@
 use super::Body;
 use super::calls::Arguments;
 use super::overload_notes::Candidate;
+use super::relations;
+use crate::traits::Trait;
 use database::File;
 use syntax::{NodeId, Operator, Role, SyntaxKind};
-use types::{Integer, Primitive, Type, TypeKind};
+use types::{Float, Integer, Primitive, Type, TypeKind};
 
 /// The most characters of the program's own text a note repeats; a longer value is written
 /// `value` in its place.
@@ -144,19 +146,84 @@ impl<'db> Body<'db> {
                     TypeKind::Primitive(Primitive::Float(_))
                 ) =>
             {
-                let value = match self.tree.kind(node) {
-                    // A call that makes the array is better told the type to make.
-                    SyntaxKind::Call => return None,
-                    SyntaxKind::Name | SyntaxKind::Attribute | SyntaxKind::Subscript => value,
-                    _ => format!("({value})"),
-                };
-                Some(format!(
-                    "convert it: `{value}.astype({})`",
-                    self.show(*element)
-                ))
+                self.float_array_note((node, value), *element, *item)
+            }
+            // `xs.extend((2, 3))`: Python takes anything it can loop over.
+            (TypeKind::List(item), TypeKind::Tuple(items))
+                if items
+                    .iter()
+                    .all(|given| relations::compatible(self.db, *item, *given)) =>
+            {
+                Some(self.listed_note(node, &value))
             }
             _ => self.library_conversion_note(&value, wanted, found),
         }
+    }
+
+    /// How the array `node`, written `value`, of numbers of the type `item` becomes one of the
+    /// float type `element`; `None` for a call that is better told the type to make.
+    fn float_array_note(
+        &self,
+        (node, value): (NodeId, String),
+        element: Type<'db>,
+        item: Type<'db>,
+    ) -> Option<String> {
+        if self.complex(item).is_some() {
+            return Some(format!(
+                "it takes real numbers only: `{value}.real` is the real part of each, without the \
+                 imaginary one"
+            ));
+        }
+        let value = match self.tree.kind(node) {
+            // All but `Array([1, 2])`, which has nowhere to say its type.
+            SyntaxKind::Call if !value.starts_with("Array([") => return None,
+            SyntaxKind::Call | SyntaxKind::Name | SyntaxKind::Attribute | SyntaxKind::Subscript => {
+                value
+            }
+            _ => format!("({value})"),
+        };
+        Some(format!(
+            "convert it: `{value}.astype({})`",
+            self.show(element)
+        ))
+    }
+
+    /// How the tuple `node`, written `value`, is written as a list.
+    fn listed_note(&self, node: NodeId, value: &str) -> String {
+        let inside = value
+            .strip_prefix('(')
+            .and_then(|value| value.strip_suffix(')'));
+        match inside {
+            Some(inside) if self.tree.kind(node) == SyntaxKind::Tuple => {
+                format!("write a list: `[{}]`", inside.trim_end_matches(','))
+            }
+            _ => format!("write its items in a list: `[{value}[0], ...]`"),
+        }
+    }
+
+    /// How an argument of whole numbers among `arguments`, of the types `found`, becomes floats
+    /// for a type parameter bound by `Float`; `None` for another bound.
+    pub(super) fn float_note(
+        &self,
+        bound: Trait,
+        arguments: &[(NodeId, usize)],
+        found: &[Option<Type<'db>>],
+    ) -> Option<String> {
+        if bound != Trait::Float {
+            return None;
+        }
+        let f64 = Type::new(self.db, TypeKind::Primitive(Primitive::Float(Float::F64)));
+        arguments.iter().zip(found).find_map(|(&(node, _), ty)| {
+            let ty = (*ty)?;
+            let wanted = match ty.kind(self.db) {
+                TypeKind::Array { rank, .. } => {
+                    let rank = *rank;
+                    Type::new(self.db, TypeKind::Array { element: f64, rank })
+                }
+                _ => f64,
+            };
+            self.conversion_note(node, wanted, ty)
+        })
     }
 
     /// How the list written `value`, whose items are `item`s, becomes an array of `element`s.

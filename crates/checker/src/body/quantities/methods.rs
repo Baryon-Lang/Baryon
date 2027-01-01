@@ -142,7 +142,13 @@ impl<'db> Body<'db> {
         if !self.is_any_array(array) {
             return None;
         }
-        let found = self.check_early(other, Some(base));
+        // Only a vector's type says what `other` is; `dot` of a matrix is refused later.
+        let vector = match array.kind(self.db) {
+            TypeKind::Array { rank, .. } => *rank == 1,
+            TypeKind::Fixed { shape, .. } => shape.rank() == 1,
+            _ => false,
+        };
+        let found = self.check_early(other, vector.then_some(base));
         let (value, other_unit) = self.unit_view(found);
         for unit in [&unit, &other_unit].into_iter().flatten() {
             if let Some(refused) = self.magnitude_refused(node, name, unit) {

@@ -347,3 +347,91 @@ error: `@dataclass` is not needed
   = note: a class with the base `Struct` is one already: `class Star(Struct):`";
     assert_eq!(check_one(program), expected.trim_start());
 }
+
+/// The notes of `program`'s errors, one a line, each after the first line of its error.
+fn notes(program: &str) -> String {
+    check_one(program)
+        .lines()
+        .filter_map(|line| match line.trim_start().strip_prefix("= note") {
+            Some(note) => Some(format!("  = note{note}")),
+            None => line.starts_with("error").then(|| line.to_owned()),
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// Calls of the linear algebra and of the arrays that `NumPy` takes: each has one error, which
+/// says how the same is written, and none is about the inside of the library.
+#[test]
+fn an_array_of_the_wrong_kind_says_what_to_write() {
+    let program = r"
+import linalg
+from linalg import LinAlgError
+
+
+def main() -> Raises[None, LinAlgError]:
+    whole = Array([[2, 0], [0, 3]])
+    print(linalg.eigh(whole))
+    waves = Array([[1j, 0j], [0j, 2j]])
+    print(linalg.eigvals(waves))
+    print(linalg.pinv(waves))
+    print(Array.moveaxis(whole, 0, 1))
+    Array.set_printoptions(precision=3)
+    tall = Array([[1.0, 2.0], [3.0, 4.0]])
+    print(tall.dot(Array([1.0, 1.0])))
+";
+    let expected = r#"
+error: `linalg.eigh` needs `T` to be a `Float`, found `i64`
+  = note: convert it: `whole.astype(f64)`
+error: no overload of `linalg.eigvals` takes these arguments
+  = note: `a` takes `Array[f64, 2]` or `Array[f32, 2]`, found `Array[complex128, 2]`; it takes real numbers only: `waves.real` is the real part of each, without the imaginary one
+error: `a` has type `Array[f64, 2]`, found `Array[complex128, 2]`
+  = note: it takes real numbers only: `waves.real` is the real part of each, without the imaginary one
+error: `Array` has no function `moveaxis`
+  = note: write the axes in their new order, `c.transpose(0, 2, 1)`, or `a.T` for a matrix
+error: `Array` has no function `set_printoptions`
+  = note: say how to write each number where it is written: `f"{x:.3f}"`, or `[f"{x:.3f}" for x in a]` for an array
+error: `dot` needs a vector, found `Array[f64, 2]`
+  = note: for a matrix product, use `@`"#;
+    assert_eq!(notes(program), expected.trim_start());
+}
+
+/// Random numbers, plots and lists: the parameters have the names the documentation gives them.
+#[test]
+fn a_call_as_in_numpy_or_matplotlib_says_what_to_write() {
+    let program = r#"
+import byplot as plt
+from itertools import chain
+from random import default_rng
+
+
+def main() -> Raises[None, ValueError]:
+    rng = default_rng(1)
+    print(rng.normal(0.0, "wide", 3))
+    print(rng.normal(mean=0.0))
+    ax = plt.axes()
+    ax.errorbar(Array([1, 2]), Array([3, 4]), yerr=Array([1, 1]))
+    ax.show()
+    parts = [[1, 2], [3]]
+    print(list(chain.from_iterable(parts)))
+    xs = [1]
+    xs.extend((2, 3))
+    xs += (4,)
+"#;
+    let expected = r#"
+error: no overload of `normal` takes these arguments
+  = note: `scale` takes `f64`, found `str`
+error: no overload of `normal` takes these arguments
+  = note: there is no parameter `mean`; the parameters are `loc`, `scale`, `size`
+error: no overload of `errorbar` takes these arguments
+  = note: `x` takes `Array[f64, 1]`, found `Array[i64, 1]`; convert it: `Array([1, 2]).astype(f64)`
+error: `Axes` has no field or method `show`
+  = note: save it and look at the file: `ax.savefig("plot.png")`
+error: `chain` is a function, not a type
+  = note: join the lists in a comprehension: `[x for part in parts for x in part]`
+error: expected `list[i64]`, found `tuple[i64, i64]`
+  = note: write a list: `[2, 3]`
+error: expected `list[i64]`, found `tuple[i64]`
+  = note: write a list: `[4]`"#;
+    assert_eq!(notes(program), expected.trim_start());
+}

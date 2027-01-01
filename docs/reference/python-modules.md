@@ -61,7 +61,7 @@ def main():
 | Python | Baryon | Why |
 | --- | --- | --- |
 | `product` of four or more iterables, `chain` of five or more, `zip_longest` of three or more | A compile error; nest two calls | Each needs a tuple type of its own |
-| `chain.from_iterable(xss)` | `[x for xs in xss for x in xs]` | A function has no methods |
+| `chain.from_iterable(xss)` | `[x for xs in xss for x in xs]`, as the error says | A function has no methods |
 | `starmap` of longer tuples | Pairs only | As above |
 | `islice(count(), 5)`, a slice of an endless iterator | `[start + i * step for i in range(5)]` | `islice` takes a list |
 | `tee(xs)` | Not provided | A list can be read twice |

@@ -109,15 +109,13 @@ impl<'db> Body<'db> {
                 .map(|(item, signature)| {
                     let count = signature.parameters.len();
                     let positional = self.positional_method_parameters(*item, count);
-                    Candidate {
-                        header: self.method_header(*item),
-                        parameters: signature
-                            .parameters
-                            .get(skip..)
-                            .unwrap_or_default()
-                            .to_vec(),
-                        positional: positional.saturating_sub(skip),
-                    }
+                    let parameters = signature.parameters.get(skip..).unwrap_or_default();
+                    Candidate::new(
+                        self.method_header(*item),
+                        parameters.to_vec(),
+                        positional.saturating_sub(skip),
+                        self.is_library(item.file(self.db)),
+                    )
                 })
                 .collect();
             let hint = self.refused_note(node, &shown, &given, arguments, |index, place, given| {

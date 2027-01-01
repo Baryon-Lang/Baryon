@@ -241,7 +241,7 @@ checked 1 file(s): 1 error(s)
 | `a.sum()`, `a.prod()`, `a.mean()`, `a.std(ddof=1)`, `a.min()`, `a.max()` | the same, with NumPy's bits; integers add and multiply in 64 bits, as in NumPy, so the sum of a `u16` image is a `u64` |
 | `a.sum(axis=0)`, `a.prod(axis=0)`, `a.mean(axis=1)`, `a.sum(axis=(0, 1))` | the same, with NumPy's bits |
 | `a.sum(axis=1, keepdims=True)` | the same, with `keepdims` written `True` or `False` |
-| `a @ b`, `a.dot(b)` | the same |
+| `a @ b`, `a.dot(b)` | the same; `dot` is for two vectors, so write `m @ v` for `m.dot(v)` of a matrix `m` |
 | `np.clip(a, 0.0, 1.0)`, `np.round(a, 2)`, `np.nonzero(a)` | `a.clip(0.0, 1.0)`, `a.round(2)`, `a.nonzero()`, with NumPy's bits |
 | `np.argmax(a)`, `np.argmin(a, axis=0)` | `a.argmax()`, `a.argmin(axis=0)` |
 | `np.unravel_index(i, a.shape)` | `Array.unravel_index(i, a.shape)`, for one, two or three dimensions |

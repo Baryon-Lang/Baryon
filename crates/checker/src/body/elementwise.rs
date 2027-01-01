@@ -296,15 +296,16 @@ impl<'db> Body<'db> {
         element: Type<'db>,
         other: NodeId,
     ) -> Type<'db> {
-        let found = self.expression(other, Some(base));
-        self.expect(other, base, found, "the dot product needs");
         if !matches!(base.kind(self.db), TypeKind::Array { rank: 1, .. })
             && !matches!(base.kind(self.db), TypeKind::Fixed { shape, .. } if shape.rank() == 1)
         {
             let message = format!("`dot` needs a vector, found `{}`", self.show(base));
+            self.expression(other, None);
             let hint = "for a matrix product, use `@`";
             return self.lowerer.error(node, &message, "not rank 1", Some(hint));
         }
+        let found = self.expression(other, Some(base));
+        self.expect(other, base, found, "the dot product needs");
         if matches!(element.kind(self.db), TypeKind::Primitive(Primitive::Bool)) {
             let message = "`dot` needs numbers, found an array of `bool`s";
             let hint = "`(a & b).any()` tells whether both are true anywhere, and \

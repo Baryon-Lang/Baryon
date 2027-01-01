@@ -30,7 +30,31 @@ pub(super) struct Candidate<'db> {
     pub(super) positional: usize,
 }
 
-impl Candidate<'_> {
+impl<'db> Candidate<'db> {
+    /// An overload with the parameters `parameters`, the first `positional` of which may be given
+    /// by position. In a file of the library, `in_library`, a name that no call can write is shown
+    /// as the documentation has it: `loc` for the `_loc` of `rng.normal(0.0, 1.0, 3)`.
+    pub(super) fn new(
+        mut header: String,
+        mut parameters: Vec<Parameter<'db>>,
+        positional: usize,
+        in_library: bool,
+    ) -> Self {
+        if in_library {
+            for parameter in &mut parameters {
+                if let Some(name) = parameter.name.strip_prefix('_') {
+                    header = header.replace(&format!(" _{name}: "), &format!(" {name}: "));
+                    parameter.name = name.to_owned();
+                }
+            }
+        }
+        Self {
+            header,
+            parameters,
+            positional,
+        }
+    }
+
     /// The parameter that the argument at `position`, or named `keyword`, is given for; `None`
     /// when this overload has none.
     fn place(&self, position: usize, keyword: Option<&str>) -> Option<usize> {
@@ -45,6 +69,11 @@ impl Candidate<'_> {
 }
 
 impl<'db> Body<'db> {
+    /// Whether `file` is one of the standard library's own.
+    pub(super) fn is_library(&self, file: File) -> bool {
+        database::library_module(file.source(self.db).name()).is_some()
+    }
+
     /// Reports the call `node` of `callee`, which none of `signatures`, its overloads in `file`,
     /// takes with `arguments`, of the types `given`.
     pub(super) fn no_overload(
@@ -69,10 +98,13 @@ impl<'db> Body<'db> {
         }
         let candidates: Vec<Candidate<'db>> = signatures
             .iter()
-            .map(|(overload, signature)| Candidate {
-                header: self.header(file, *overload),
-                parameters: signature.parameters.clone(),
-                positional: self.positional_parameters(file, *overload, signature),
+            .map(|(overload, signature)| {
+                Candidate::new(
+                    self.header(file, *overload),
+                    signature.parameters.clone(),
+                    self.positional_parameters(file, *overload, signature),
+                    self.is_library(file),
+                )
             })
             .collect();
         let hint = self.refused_note(
