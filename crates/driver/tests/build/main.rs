@@ -257,6 +257,8 @@ mod fstring_forms;
 mod fusion;
 mod generic_instances;
 mod generic_methods;
+#[cfg(target_os = "linux")]
+mod getpass;
 mod gimp_filters;
 mod gimp_images;
 mod gimp_layers;

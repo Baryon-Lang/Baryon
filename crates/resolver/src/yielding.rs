@@ -13,7 +13,7 @@ use diagnostics::{Diagnostic, Severity};
 use syntax::SyntaxTree;
 
 /// The standard modules that give way. A module added in a later release belongs here.
-const YIELDING: [&str; 2] = ["constants", "scratch"];
+const YIELDING: [&str; 4] = ["constants", "getpass", "scratch", "secrets"];
 
 /// The standard library module called `name`, if there is one, whatever files the program has.
 pub(crate) fn standard(name: &str) -> Option<&'static str> {

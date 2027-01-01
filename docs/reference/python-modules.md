@@ -636,6 +636,55 @@ def main():
 
 `unescape` is not here yet.
 
+## `secrets`
+
+Random numbers for passwords, keys and the addresses of private pages (roadmap 1.7.177). Each comes
+straight from the operating system, which makes them so that nobody can work out the next from
+those before. The numbers of [`random`](random-numbers.md) can be worked out so, after a few
+hundred of them, and are for simulations and games.
+
+```python
+import secrets
+import string
+
+
+def main():
+    letters = string.ascii_letters + string.digits
+    print("".join(secrets.choice(letters) for _ in range(12)))    # such as uVx4GbK0qTzP
+    print(secrets.token_hex(8))                                   # such as 9f1c52d0e37ab846
+```
+
+| Function | What it gives |
+| --- | --- |
+| `choice(seq)` | A copy of one value of a list, or one character of a text |
+| `randbelow(exclusive_upper_bound)`, `randbits(k)` | An `int` from 0 up to but not the bound, or of `k` bits, 0 to 63 |
+| `token_bytes(nbytes=None)`, `token_hex(nbytes=None)`, `token_urlsafe(nbytes=None)` | `nbytes` random bytes, by default `DEFAULT_ENTROPY`, 32: as an `Array[u8, 1]`, as two digits for each, and as letters, digits, `-` and `_` |
+| `compare_digest(a, b)` | Whether two keys are the same, both texts or both arrays of bytes, in a time that does not tell where they differ |
+
+An empty list, a bound of 0 and a negative length stop the program, where Python raises, and so does
+an operating system that gives no random numbers. `SystemRandom` is not here. A number takes about
+2 microseconds, some 300 times as long as one of `random`.
+
+## `getpass`
+
+`getpass.getpass(prompt="Password: ")` asks for a password at the terminal, which does not show what
+is typed (roadmap 1.7.178). `getpass.getuser()` is the name of the user.
+
+```python
+import getpass
+
+
+def main() -> Raises[None, EOFError | OSError]:
+    word = getpass.getpass(f"Password of {getpass.getuser()}: ")
+    print(len(word), "characters")
+```
+
+Without a terminal, as in a pipe, the line is read from the input with the warning `Can not control
+echo on the terminal.`, as in Python. The end of the input raises `EOFError`, and `getuser` raises
+`OSError` where neither the environment nor the system has a name. The `stream=` and `echo_char=` of
+Python are not here. The system's `sh` and `stty`, which every Linux and Mac has, switch the echo
+off, and on again after Ctrl-C too.
+
 ## `colorsys`
 
 Colours between red, green and blue and three other sets of coordinates (roadmap 1.7.161):

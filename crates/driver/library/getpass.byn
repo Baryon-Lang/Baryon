@@ -1,0 +1,58 @@
+"""The `getpass` module: a password asked for at the terminal without showing it, and the user's
+name, with Python's names.
+"""
+
+import os
+import subprocess
+import warnings
+from os import ErrorKind
+
+# What switches the terminal's echo off and on again. A shell does it rather than the program, since
+# its `trap` gives the terminal back its echo when Ctrl-C ends both. The text typed comes back
+# through a pipe and stands in no command, which others could see. It exits with 3 where there is no
+# terminal and with 5 when the input ends before a line.
+_ASK: Final[str] = r"""
+(: < /dev/tty) 2> /dev/null || exit 3
+kept=$(stty -g < /dev/tty 2> /dev/null) || exit 3
+trap 'stty "$kept" < /dev/tty' EXIT
+trap 'exit 4' HUP INT TERM
+stty -echo < /dev/tty || exit 3
+printf %s "$1" > /dev/tty
+IFS= read -r line < /dev/tty
+ended=$?
+echo > /dev/tty
+if [ "$ended" -ne 0 ] && [ -z "$line" ]; then exit 5; fi
+printf %s "$line"
+"""
+
+
+def getpass(prompt: str = "Password: ") -> Raises[str, EOFError]:
+    """The line the user types after `prompt`, without its newline; the terminal does not show it.
+
+    Without a terminal, as in a pipe, a warning says so and the line is read like any other.
+    Raises `EOFError` when the input ends before a line."""
+    try:
+        asked = subprocess.run(
+            ["sh", "-c", _ASK.copy(), "getpass", prompt.copy()], capture_output=True, text=True,
+        )
+        if asked.returncode == 0:
+            return asked.stdout.copy()
+        if asked.returncode == 5:
+            raise EOFError()
+    except OSError:
+        pass
+    warnings.warn("Can not control echo on the terminal.", stacklevel=2)
+    return input(prompt)
+
+
+def getuser() -> Raises[str, OSError]:
+    """The user's name: the first of `LOGNAME`, `USER`, `LNAME` and `USERNAME` that the environment
+    has, else the system's. Raises `OSError` when the system has none for the user either."""
+    for name in ["LOGNAME", "USER", "LNAME", "USERNAME"]:
+        value = os.environ.get(name, "")
+        if value != "":
+            return value
+    found = subprocess.run(["id", "-un"], capture_output=True, text=True)
+    if found.returncode != 0:
+        raise OSError(ErrorKind.OTHER, i32(0), "No username set in the environment", "")
+    return found.stdout.strip()

@@ -139,7 +139,9 @@ program names it: after `rng = random.Random(42)`, each is a method of `rng`.
 | `expovariate(lambd=1.0)` | The exponential distribution of mean `1 / lambd` |
 | `triangular(low=0.0, high=1.0, mode=None)`, `betavariate`, `gammavariate`, `lognormvariate`, `paretovariate`, `weibullvariate` | Python's other distributions, with its arguments |
 
-`Random()` takes its seed from the operating system, and `rng.seed(a)` starts again.
+`Random()` takes its seed from the operating system, and `rng.seed(a)` starts again. None of these
+numbers is for a password or a key, since the next can be worked out from those before:
+[`secrets`](python-modules.md#secrets) is.
 
 The whole numbers, picks, orders, `random` and `uniform` are Python's bit for bit. A distribution
 calls `log`, `exp`, `sin` or `cos`, which [round correctly](array-functions.md#math-functions) here

@@ -701,6 +701,12 @@ each may carry new features as well as fixes.
   does, and keeps its alpha; with `lossless=True` every sample stays, in a file smaller than PNG.
   Both take a colour profile and camera notes, and `Editor.save` and the example photo editor
   write them too ([reference](docs/reference/images.md#saving), roadmap 4.8.112).
+- **`import secrets`**: random numbers for passwords and keys, straight from the operating system,
+  with Python's names: `choice`, `randbelow`, `randbits`, `token_bytes`, `token_hex`,
+  `token_urlsafe` and `compare_digest`. A program with a file `secrets.byn` of its own keeps it
+  (roadmap 1.7.177).
+- **`import getpass`**: `getpass.getpass()` asks for a password without showing it, and
+  `getpass.getuser()` is the user's name (roadmap 1.7.178).
 
 ### How much of AstroPy is there
 

@@ -99,6 +99,18 @@ fn web_addresses_are_quoted_as_pythons() {
     .unwrap();
 }
 
+/// `secrets`: the lengths and letters of tokens, bounds, how often each number comes, and keys
+/// compared (roadmap 1.7.177).
+#[test]
+fn secrets_come_from_the_operating_system() {
+    prints(
+        "module-secrets",
+        include_str!("../fixtures/everyday_modules/secrets.byn"),
+        include_str!("../fixtures/everyday_modules/secrets.txt"),
+    )
+    .unwrap();
+}
+
 /// A placeholder that does not fit after the indent of the last line panics, where Python raises
 /// `ValueError`, in place of a line longer than the width.
 #[test]
