@@ -46,6 +46,9 @@ each may carry new features as well as fixes.
   photo editor saving a black and white JPEG takes 0.5 s where it took 1.8 (roadmap 4.8.213).
 
 ### Added
+- **A brush shows the filters above it while it paints** in the example photo editor: a shadow, a
+  blur or Curves follow the stroke, as in GIMP 3, where the layer was shown without them until the
+  button came up. Filters that need all of the picture still wait (roadmap 4.8.220).
 - **XCF files saved while something pasted still floated** above a plain layer open, with
   [that part as a layer of its own](docs/reference/image-layers.md) (roadmap 4.8.218).
 - **A wall photographed from below or from the side is straightened** in the example photo editor:
@@ -1216,6 +1219,7 @@ each may carry new features as well as fixes.
   (roadmap 4.8.116).
 - `Image.open` turns a PNG file upright when a camera's note in it says how it lies, as it does a
   JPEG file. `upright=False` gives it as stored (roadmap 4.8.91).
+
 
 
 ## 1.0.0: programs that keep building
