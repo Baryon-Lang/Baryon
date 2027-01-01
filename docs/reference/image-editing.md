@@ -683,7 +683,9 @@ def main() -> Raises[None, ValueError]:
 ```
 
 `save` keeps effects in a `.psd` file, and in an `.xcf` file as
-[GIMP's Drop Shadow](image-layers.md#effects-in-an-xcf-file) where that can draw them.
+[GIMP's Drop Shadow](image-layers.md#effects-in-an-xcf-file) where that can draw them. Such a file
+has filters then, which `Editor.open` refuses: open it with
+[`open_editor`](image-gimp-filters.md#opening-a-file) of `images.gimp_filters`.
 `merge_down()` draws them into the layer below for good. `ValueError` for an effect with a setting
 out of range, for an adjustment, which has no shape, and for a layer with an older mode of GIMP or
 one composited by `LAYER` or `INTERSECTION`. While a layer has an effect, a change
