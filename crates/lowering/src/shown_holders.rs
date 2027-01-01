@@ -25,6 +25,7 @@
 //! of their fields from the types the checker gives it (`ClassNames::written`, issue #3435).
 
 use crate::builder::Builder;
+use crate::frame_text::Written;
 use crate::frames::erase;
 use mir::{
     Argument, BinaryOperator, Builtin, Callee, Constant, Local, Operand, Piece, Place, Projection,
@@ -161,7 +162,8 @@ impl<'db> Builder<'db> {
             &TypeKind::Optional(inner) => self.optional_text(place, inner, node),
             TypeKind::DataFrame { columns, .. } => {
                 let storage = erase(self.db, ty);
-                let (table, made) = self.table_text(columns, storage, (place, false), node)?;
+                let (table, made) =
+                    self.table_text(columns, storage, (place, Written::Short), node)?;
                 for local in made.into_iter().rev() {
                     self.push(StatementKind::Drop(Place::from(local)), node);
                 }

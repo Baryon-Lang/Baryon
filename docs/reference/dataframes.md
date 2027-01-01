@@ -738,8 +738,8 @@ options:
 - **No rows.** A frame with no rows prints `Empty DataFrame`, then its column names.
 - **Everything.** `df.to_string()` is the text with every row, every column and every character,
   however long or wide that makes it: `print(df.to_string())`. For some of the rows, choose them
-  first, `df.head(100).to_string()`. It takes no arguments. Cost: one text for each cell, all held at
-  once.
+  first, `df.head(100).to_string()`. `df.to_string(index=False)` leaves the row numbers out, as for a
+  table in a report. Cost: one text for each cell, all held at once.
 
 ```text
         a   b

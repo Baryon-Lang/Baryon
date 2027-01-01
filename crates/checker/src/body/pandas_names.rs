@@ -85,9 +85,9 @@ const METHODS: &Notes = &[
     (&["to_numpy", "transpose"], MATRIX),
     (&["set_index", "sort_index", "reindex"], NO_INDEX),
     (
-        &["isna", "isnull", "notna"],
-        "`df.count()` gives how many values each column has; to ask one column, write \
-         `df[\"a\"].isna()`: one of floats, or one that may hold `None`",
+        &["isnull", "notnull"],
+        "write `df.isna()`, or `df.notna()`; `df.isna().sum()` counts what is missing in each \
+         column",
     ),
     (
         &["memory_usage"],

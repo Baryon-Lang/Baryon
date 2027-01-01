@@ -18,6 +18,17 @@ use mir::{Local, TerminatorKind};
 use syntax::{NodeId, Role, SyntaxKind};
 use types::{Column, Float, Item, Primitive, Type, TypeKind};
 
+/// How much of a frame its text shows.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Written {
+    /// What `print` writes: the first and last rows of a long frame, and the columns that fit.
+    Short,
+    /// Every row and column, with the row numbers: `df.to_string()`.
+    Whole,
+    /// Every row and column without the row numbers: `df.to_string(index=False)`.
+    Plain,
+}
+
 impl<'db> Builder<'db> {
     /// The place to read as text where the expression `node`, of type `ty` and borrowed at
     /// `place`, is printed or formatted in an f-string: a frame's table, the elements of an
@@ -148,7 +159,7 @@ impl<'db> Builder<'db> {
     fn column_cells(
         &mut self,
         column: Place,
-        (element, whole): (Type<'db>, &Place),
+        (element, whole, plain): (Type<'db>, &Place, bool),
         made: &mut Vec<Local>,
         node: NodeId,
     ) -> Option<Local> {
@@ -168,6 +179,12 @@ impl<'db> Builder<'db> {
             TypeKind::Struct(_) => {
                 let arguments = vec![column, whole.clone()];
                 return self.object_call(("cells", element), arguments, list, node);
+            }
+            TypeKind::Primitive(Primitive::Float(Float::F64)) if plain => {
+                ("plain_float_cells", Vec::new())
+            }
+            TypeKind::Primitive(Primitive::Float(Float::F32)) if plain => {
+                ("plain_single_cells", Vec::new())
             }
             TypeKind::Primitive(Primitive::Float(Float::F64)) => ("float_cells", Vec::new()),
             TypeKind::Primitive(Primitive::Float(Float::F32)) => ("single_cells", Vec::new()),
@@ -195,7 +212,8 @@ impl<'db> Builder<'db> {
     /// costs the same for a frame of any length.
     fn frame_text(&mut self, node: NodeId, frame: &Place) -> Option<Place> {
         let columns = self.checked_columns(node)?;
-        let (result, made) = self.table_text(columns, self.ty(node), (frame, false), node)?;
+        let (result, made) =
+            self.table_text(columns, self.ty(node), (frame, Written::Short), node)?;
         for local in made {
             self.drop_later(local);
         }
@@ -208,16 +226,16 @@ impl<'db> Builder<'db> {
     /// new `str` the caller owns, with the lists made on the way, which the caller drops
     /// once the text is made. A frame printed alone leaves them to the statement's end; one
     /// inside a list is written in a loop, so each turn drops its own (the `shown_holders`
-    /// module). The flag beside `frame` asks for every row and column, as `to_string` does.
+    /// module). What stands beside `frame` says how much of it is written.
     /// `None` after a report.
     pub(crate) fn table_text(
         &mut self,
         columns: &[Column<'db>],
         storage: Type<'db>,
-        (frame, whole): (&Place, bool),
+        (frame, written): (&Place, Written),
         node: NodeId,
     ) -> Option<(Local, Vec<Local>)> {
-        let whole = Place::from(self.held_flag(whole, node));
+        let whole = Place::from(self.held_flag(written != Written::Short, node));
         let mut made = Vec::new();
         let text = Type::new(self.db, TypeKind::Str);
         let list = Type::new(self.db, TypeKind::List(text));
@@ -248,7 +266,8 @@ impl<'db> Builder<'db> {
             } else {
                 unit
             });
-            let formatted = self.column_cells(stored, (column.element, &whole), &mut made, node)?;
+            let asked = (column.element, &whole, written == Written::Plain);
+            let formatted = self.column_cells(stored, asked, &mut made, node)?;
             cells.push(Operand::Move(Place::from(formatted)));
             names.push(Operand::Constant(Constant {
                 ty: text,
@@ -290,7 +309,12 @@ impl<'db> Builder<'db> {
             Place::from(count),
             whole,
         ];
-        let result = self.frame_call("frame_text", Vec::new(), arguments, text, node)?;
+        let function = if written == Written::Plain {
+            "plain_text"
+        } else {
+            "frame_text"
+        };
+        let result = self.frame_call(function, Vec::new(), arguments, text, node)?;
         Some((result, made))
     }
 

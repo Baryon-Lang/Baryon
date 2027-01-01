@@ -58,7 +58,7 @@ impl<'db> Builder<'db> {
                 return self.walk_groups(place, &method["group_".len()..], frame, node);
             }
             ("dropna", _) => return self.frame_dropna(place, frame, node),
-            ("take" | "round" | "equals" | "to_string", _) => {
+            ("take" | "round" | "equals" | "to_string" | "isna" | "notna", _) => {
                 return self.everyday_method(place, method, (frame, rest), node);
             }
             ("fillna", &[value]) => return self.frame_fillna(place, frame, value, node),

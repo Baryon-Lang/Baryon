@@ -24,6 +24,9 @@ def main():
 
 This prints `3 None 3.0`, then `[False  True False]`.
 
+- **`quotes.isna()` asks every column**: a new frame of `bool`s with the same column names, and
+  `notna()` its opposite. `quotes.isna().sum()` counts what is missing in each column, the first
+  look at a new file. A `NaN` counts, and a column that can hold neither has no missing value.
 - **The schema gives the list its type.** The frame's type says the column `bid` holds
   `f64 | None`, so the items of `Array([1.0, None, 3.0])` are read as that type; with
   `bid: f32 | None` the same list would hold `f32`s.

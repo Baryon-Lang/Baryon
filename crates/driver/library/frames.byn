@@ -193,13 +193,14 @@ def _float(value: f64, scientific: bool) -> str:
     return _signed(f"{value:.6f}")
 
 
-def _floats(values: list[f64], small: bool) -> list[str]:
+def _floats(values: list[f64], small: bool, longest_cell: int = 12) -> list[str]:
     """One cell for each of `values`, formatted together as one column.
 
     Each value is written with 6 decimals, then the zeros every value ends with are removed,
     down to one decimal: 1.5 and 2.25 give `1.50` and `2.25`. The column is written in powers
     of ten instead when `small`, which says a value is under 0.000001 in size and not zero,
-    or when a value is over 1,000,000 in size and the longest cell is over 12 characters.
+    or when a value is over 1,000,000 in size and the longest cell is over `longest_cell`
+    characters.
 
     A column whose every value is NaN has no number to line up with, so its cells are `NaN`
     with no space in front for a sign, as pandas prints it.
@@ -231,7 +232,7 @@ def _floats(values: list[f64], small: bool) -> list[str]:
     for value in values:
         if abs(value) > 1.0e6:
             large = True
-    if small or (large and longest > 12):
+    if small or (large and longest > longest_cell):
         return [_float(value, True) for value in values]
     return cells
 
@@ -264,6 +265,31 @@ def single_cells(column: Array[f32, 1], whole: bool) -> list[str]:
         if abs(value) > f32(0.0) and abs(value) < limit:
             small = True
     return _floats([f64(value) for value in values], small)
+
+
+def plain_float_cells(column: Array[f64, 1], whole: bool) -> list[str]:
+    """`float_cells` for a table without row numbers, `to_string(index=False)`. pandas leaves out
+    the room for a sign before it measures the cells, so a number may have one digit more before the
+    column is written in powers of ten."""
+    values = [column[row] for row in shown(len(column), whole)]
+    small = any([abs(value) > 0.0 and abs(value) < 1.0e-6 for value in values])
+    return _plain_floats(values, small)
+
+
+def plain_single_cells(column: Array[f32, 1], whole: bool) -> list[str]:
+    """`single_cells` for a table without row numbers."""
+    values = [column[row] for row in shown(len(column), whole)]
+    small = any([abs(value) > f32(0.0) and abs(value) < f32(1.0e-6) for value in values])
+    return _plain_floats([f64(value) for value in values], small)
+
+
+def _plain_floats(values: list[f64], small: bool) -> list[str]:
+    """`_floats` with the longest cell measured without its room for a sign."""
+    cells = _floats(values, small, 13)
+    if len(cells) == 0:
+        return cells
+    longest = max([len(cell.removeprefix(" ")) for cell in cells])
+    return _floats(values, small, 12) if longest > 12 else cells
 
 
 def cells[T: Copy](column: Array[T, 1], whole: bool) -> list[str]:
@@ -419,3 +445,27 @@ def frame_text(
     if narrowed or len(table[0]) - lines < count:
         return table_text + f"\n\n[{count} rows x {len(names)} columns]"
     return table_text
+
+
+def plain_text(
+    names: list[str],
+    units: list[str],
+    columns: list[list[str]],
+    text: list[bool],
+    count: int,
+    whole: bool,
+) -> str:
+    """`frame_text` without the row numbers, `to_string(index=False)`, laid out as pandas does: the
+    cells have no room for a sign in front, so a column is as wide as its longest cell or its
+    heading, with a space before the heading of a column that is not of `str`."""
+    if count == 0:
+        return frame_text(names, units, columns, text, count, whole)
+    lines = 1 + int(any([unit != "" for unit in units]))
+    table: list[list[str]] = []
+    for at in range(len(names)):
+        space = "" if text[at] else " "
+        heading = _headings(space + _one_line(names[at]), space + units[at], lines)
+        table.append(_column(heading, [cell.removeprefix(" ") for cell in columns[at]], False, False))
+    return "\n".join(
+        [" ".join([column[row].copy() for column in table]) for row in range(len(table[0]))]
+    )

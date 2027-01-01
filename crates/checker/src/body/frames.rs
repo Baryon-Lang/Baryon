@@ -318,7 +318,7 @@ impl<'db> Body<'db> {
                     "not defined yet",
                     Some(pandas_names::method_note(callee).or_else(|| crate::astropy_names::table_method_note(callee)).unwrap_or(
                         "a `DataFrame` has `copy`, `head`, `tail`, `itertuples`, `assign`, `drop`, \
-                         `rename`, `take`, `round`, `equals`, `to_string`, `sort_values`, \
+                         `rename`, `take`, `round`, `equals`, `to_string`, `isna`, `sort_values`, \
                          `groupby(...).agg(...)`, `merge`, `drop_duplicates`, `dropna`, `fillna` \
                          and `to_csv`, and `sum`, `min`, `max`, `count`, `mean`, `var`, `std`, \
                          `median` and `nunique` of every column, today; the rest of decision \

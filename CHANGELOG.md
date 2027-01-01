@@ -56,6 +56,10 @@ each may carry new features as well as fixes.
   the time, and are the same (roadmap 4.8.243).
 
 ### Added
+- **What a frame misses, and tables without row numbers**: `df.isna()` and `df.notna()` give a frame
+  of `bool`s, so `df.isna().sum()` counts what is missing in each column
+  ([reference](docs/reference/missing-values-in-frames.md)), and `df.to_string(index=False)` leaves
+  the row numbers out ([reference](docs/reference/dataframes.md#printing), roadmap 3.13.92).
 - **Bevel and emboss of a layer**: `Effect.bevel` of `images.layers` slants the edge of a layer
   inwards, outwards or to both sides, with light on one side and shadow on the other, and follows
   the layer. `.psd` files keep it, and those that Photoshop saved look as it shows them. In the
