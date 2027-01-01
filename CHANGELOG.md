@@ -113,6 +113,9 @@ each may carry new features as well as fixes.
   `set_bounds`, `set_color` and `set_linewidth` move and change it, for axes through the origin or a
   third axis beside the second
   ([the lines of the box](docs/reference/plot-layout.md#the-lines-of-the-box), roadmap 3.15.51).
+- **`pcolormesh` over slanted cells** in `byplot`: a grid in polar coordinates, or the sky of a
+  tilted image, with the corners or the middles of its cells
+  ([slanted cells](docs/reference/plot-fields.md#slanted-cells), roadmap 3.15.53).
 - `zorder` in `byplot`: `ax.scatter(x, y, zorder=3)` draws the markers over the lines, and most
   methods that draw take it. `ax.set_axisbelow(True)` puts the grid under the bars. The places are
   matplotlib's ([what is drawn over what](docs/reference/plot-layout.md#what-is-drawn-over-what)).

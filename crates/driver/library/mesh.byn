@@ -86,20 +86,6 @@ def draw_mesh[R: RendererBase](mesh: Image, view: View, renderer: InOut[R]) -> N
     renderer.draw_image(left, top, right - left, bottom - top, pixels, False, True)
 
 
-def line_of(grid: Array[f64, 2], along_rows: bool, name: str) -> Array[f64, 1]:
-    """The one row, when `along_rows` is set, or column that all of `grid` repeats, as
-    `Array.meshgrid` makes them. Panics when they differ: cells that are not rectangles are not
-    built yet."""
-    line = grid[0, :].copy() if along_rows else grid[:, 0].copy()
-    for i in range(grid.shape[0]):
-        for j in range(grid.shape[1]):
-            same = grid[i, j] == (line[j] if along_rows else line[i])
-            assert same, (
-                f"pcolormesh draws straight rows and columns: make {name} with Array.meshgrid"
-            )
-    return line
-
-
 def _edges(at: Array[f64, 1], middles: bool) -> Array[f64, 1]:
     """The edges of the cells at `at`: `at` itself, or, when it holds their `middles`, the points
     halfway between them and one as far beyond each end, as matplotlib's `_interp_grid` places them.

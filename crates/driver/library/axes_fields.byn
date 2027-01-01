@@ -9,7 +9,7 @@ lines, which embeds the `AxesBars` of bars, which embeds the `AxesMarks` of line
 and ticks.
 """
 
-from artist import Colorbar, Image, check_alpha
+from artist import Artist, Colorbar, Image, Kind, check_alpha
 from axes_contours import AxesContours, axes_contours
 from cm import get_cmap, listed
 from colorbar import band_colorbar, curve_colorbar, make_colorbar
@@ -21,8 +21,9 @@ from image import (
     picture_bytes,
 )
 from math import nan
-from mesh import line_of, mesh_image
+from mesh import mesh_image
 from norms import ColorNorm, spread
+from slanted import Slanted, box_of, corners_of, is_straight
 from stats import histogram2d
 from transforms import nonsingular
 
@@ -225,11 +226,27 @@ class AxesFields(Struct):
         cmap: str = "viridis", vmin: f64 | None = None, vmax: f64 | None = None,
         alpha: f64 = 1.0, norm: str = "linear", *, zorder: f64 = nan,
     ) -> None:
-        """`pcolormesh` with `X` and `Y` as `Array.meshgrid` makes them. Panics on a grid whose
-        cells are not rectangles, which matplotlib draws and Baryon does not yet."""
-        across = line_of(X, True, "X")
-        up = line_of(Y, False, "Y")
-        self.pcolormesh(across, up, C, cmap, vmin, vmax, alpha, norm, zorder=zorder)
+        """`pcolormesh` with `X[i, j]` and `Y[i, j]` for each corner or middle of a cell, as
+        `Array.meshgrid` makes them or on any other grid of four-sided cells, such as one in polar
+        coordinates or the sky of a tilted image. Where cells lie over each other the later row
+        shows. Panics when `X` and `Y` are neither the corners nor the middles."""
+        if is_straight(X, Y):
+            self.pcolormesh(
+                X[0, :].copy(), Y[:, 0].copy(), C, cmap, vmin, vmax, alpha, norm, zorder=zorder
+            )
+            return
+        rows, columns = C.shape
+        x, y = corners_of(X, Y, rows, columns)
+        nowhere = (nan, nan, nan, nan)  # the cells say where they are, and the image their colors
+        values = make_image(C, get_cmap(cmap), vmin, vmax, "lower", nowhere, alpha, norm)
+        self.artists.append(
+            Artist(
+                Kind.STREAMS, x.reshape(x.size).copy(), y.reshape(y.size).copy(), box_of(x, y), "",
+                0.0, [], "", 0.0, "", alpha,
+            )
+        )
+        self._extras.append(Slanted(x, y, len(self.images), zorder))
+        self.images.append(values)
 
     def pcolormesh(
         self: InOut[Self], C: Array[f64, 2], cmap: str = "viridis", vmin: f64 | None = None,

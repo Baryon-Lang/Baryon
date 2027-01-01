@@ -386,8 +386,9 @@ fn wrong_fields_panic() {
         (
             "plotting-mesh-slanted",
             "pcolormesh(Array([[0.0, 1.0], [0.5, 1.5]]), Array([[0.0, 0.0], [1.0, 1.0]]), \
-             Array.zeros((2, 2)))",
-            "pcolormesh draws straight rows and columns: make X with Array.meshgrid",
+             Array.zeros((2, 3)))",
+            "pcolormesh needs an X and a Y for each cell of C, or for each corner: C is 2 by 3, X \
+             is 2 by 2 and Y is 2 by 2",
         ),
         (
             "plotting-arrow-sizes",
@@ -443,6 +444,7 @@ fn the_examples_of_the_page_run() {
         "field.png",
         "flow.svg",
         "depth.svg",
+        "disk.png",
         "vectors.svg",
         "key.svg",
         "streams.png",

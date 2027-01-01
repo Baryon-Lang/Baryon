@@ -37,7 +37,8 @@ class Kind(Enum):
     POINTS = 14  # the markers of a `scatter` with sizes or edges of their own, from `points`
     BASED = 15  # bars from bases of their own, from `bar(bottom=)`; `x` and `y` are a corner
     LEVEL = 16  # the same lying on their side, from `barh`
-    STREAMS = 17  # nothing: the points of `streamplot`'s lines, whose grid's box `widths` holds
+    STREAMS = 17  # nothing: the points of `streamplot`'s lines or of slanted cells, whose grid's
+    # box `widths` holds
     STEPS = 13  # the outline of `hist`'s bars together, which hold the range as `BARS` do
     LEVEL_STEPS = 18  # the same lying on its side, whose bars are held as `LEVEL` holds them
 

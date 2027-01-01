@@ -16,6 +16,7 @@ from oval import Oval
 from points import Points
 from quiver import Arrows
 from quiver_key import QuiverKey
+from slanted import Slanted
 from streamplot import Streams
 from tick_marks import TickStyle
 
@@ -59,7 +60,7 @@ class Steps(Struct):
 
 Extra = (
     Nothing | Arrows | Text | Annotation | StyledTicks | Steps | Points | Anchored | Oval
-    | LevelLabels | Streams | Dated | QuiverKey | Limits
+    | LevelLabels | Streams | Dated | QuiverKey | Limits | Slanted
 )
 
 
