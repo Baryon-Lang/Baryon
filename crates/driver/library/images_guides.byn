@@ -8,8 +8,8 @@ from math import inf
 
 
 class Guides(Struct):
-    """Straight lines through a picture to put things in line by. They are no part of it: no file
-    but an `.xcf` keeps them, where GIMP shows them too.
+    """Straight lines through a picture to put things in line by. They are no part of it: only a
+    file with layers keeps them, for GIMP or Photoshop to show.
 
     Column 0 is the picture's left edge and one more than the last column its right one, and rows
     are counted so from the top.

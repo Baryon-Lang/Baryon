@@ -60,8 +60,7 @@ class Painter(Struct):
         if not (self.layers[self.chosen].has_pixels() or self.is_on_mask):
             self._going = Going.NOTHING
             return
-        step = Step(Change.PAINT, self.chosen, look_of(self.layers[self.chosen]))
-        self._record(step, "Stroke")
+        self._begin_change("Stroke")
         self._going = Going.PAINT
         columns, rows = self.size
         if self.is_on_mask:
@@ -159,15 +158,15 @@ class Painter(Struct):
         self._keep(whole)
         self._keep_source(whole, offset)
         made = heal(self._before(whole), chosen, source, target, self._base)
-        self._put(whole, made)
+        changed = self._put(whole, made)
         # Turning the step back needs only what was there before all of it.
         left, top, right, bottom = whole
         if self._mask_base.size > 0:
             before = self._mask_base[top:bottom, left:right].copy()
             self._done[-1].parts = [MaskPart(left, top, before)]
-        else:
+        elif not self._is_lifted:  # and otherwise the step has the whole layer already
             self._done[-1].patches = [Patch(left, top, self._before(whole))]
-        return whole
+        return changed
 
     def dodge(
         self: InOut[Self], start: tuple[f64, f64], end: tuple[f64, f64], brush: Brush,
@@ -371,7 +370,8 @@ class Painter(Struct):
         self: InOut[Self], box: tuple[int, int, int, int], made: Image
     ) -> Raises[tuple[int, int, int, int], ValueError]:
         """Puts `made` into the part `box` of the stroke's layer, or of its mask, keeps what was
-        there for the step, and gives `box`."""
+        there for the step. Gives the part of the picture that changed, larger than `box` when a
+        layer has an effect, such as a shadow."""
         left, top, right, bottom = box
         layer = self._done[-1].layer
         if self._mask_base.size > 0:
@@ -441,7 +441,7 @@ class Painter(Struct):
         if self._area.is_set:
             chooser = chooser * self._area.shares[top:bottom, left:right]
         chosen = self.chosen
-        self._record(Step(Change.PAINT, chosen, look_of(self.layers[chosen])), "Fill")
+        self._begin_change("Fill")
         self._done[-1].parts.append(part_of(self.layers[chosen], box))
         new = shares[top:bottom, left:right].copy()
         made = mixed_mask(self._done[-1].parts[0].before, new, chooser)
@@ -466,7 +466,7 @@ class Painter(Struct):
         """What `replace` does to the mask of the chosen layer, with the part `box` of an image."""
         chosen = self.chosen
         if not (same_step and self._going == Going.REPLACE and self._done[-1].layer == chosen):
-            self._record(Step(Change.PAINT, chosen, look_of(self.layers[chosen])), "Replace")
+            self._begin_change("Replace")
             self._done[-1].parts.append(part_of(self.layers[chosen], box))
         made = shares_from(image)
         if self._area.is_set:

@@ -160,6 +160,58 @@ def main() -> Raises[None, OSError]:
     Ok(())
 }
 
+/// A special method that is never called is told on standard error by the run that builds and by
+/// the one that starts the kept program, and by `baryon build` (roadmap 1.7.180). The output and
+/// the exit status are the program's. Without such a method nothing is said.
+#[test]
+fn a_method_that_is_never_called_is_told_by_each_run() -> io::Result<()> {
+    let text = "\
+class Sample(Struct):
+    mass: float
+
+    def __post_init__(self) -> None:
+        assert self.mass > 0.0
+
+
+def main():
+    print(Sample(-1.0))
+";
+    let run = Run::new("kept-never-called", text)?;
+    let (first, second) = (run.command(&[]).output()?, run.command(&[]).output()?);
+    let told = "warning: `__post_init__` is never called
+ --> main.byn:4:9
+  |
+4 |     def __post_init__(self) -> None:
+  |         ^^^^^^^^^^^^^ Python calls it by itself, Baryon does not
+  = note: write `__init__`, which can check and compute: see `__init__` in the reference's page on \
+                structs
+
+";
+    for ran in [&first, &second] {
+        assert_eq!(ran.stdout, b"Sample(mass=-1.0)\n");
+        assert_eq!(ran.status.code(), Some(0));
+        assert_eq!(String::from_utf8_lossy(&ran.stderr), told);
+    }
+    run.mark()?;
+    let kept = run.command(&[]).output()?;
+    assert_eq!(kept.stdout, b"kept\n");
+    assert_eq!(String::from_utf8_lossy(&kept.stderr), told);
+    let output = run.cache.join("program");
+    let built = Command::new(BARYON)
+        .arg("build")
+        .args([&run.package, &output])
+        .output()?;
+    let report = String::from_utf8_lossy(&built.stderr);
+    assert_eq!(
+        report,
+        format!("{told}built {} from 1 file(s)\n", output.display())
+    );
+    assert_eq!(built.status.code(), Some(0));
+    run.write("main.byn", &text.replace("__post_init__", "check"))?;
+    assert_eq!(run.command(&[]).output()?.stderr, b"");
+    Ok(())
+}
+
 /// A program is kept while it runs, not after: one that is stopped with Ctrl-C is kept too.
 #[test]
 fn a_program_is_kept_while_it_runs() -> io::Result<()> {

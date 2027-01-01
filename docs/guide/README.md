@@ -7,7 +7,7 @@ programmed, start with the book [Baryon Basics](basics/README.md) instead.
 
 Everything here runs today. Every program in this guide is built and run in CI exactly as written,
 and every output shown is what the command printed, so if a step does not work for you, that is a
-bug: please open an issue. The compiler is a prototype and does not build the whole language yet;
+bug: please open an issue. The compiler does not build the whole language yet;
 [What works and what is coming](../reference/status.md) lists what it does.
 
 Before you start, [Install Baryon](install.md) puts `baryon` on your machine in about five
@@ -28,6 +28,7 @@ Baryon. Read the first seven in order; after them, take the ones for the work yo
 | [NumPy's and pandas's beginner guides, line by line](beginner-guides.md) | Each line of "the absolute basics for beginners" and "10 minutes to pandas", with what you type here and what differs |
 | [pandas's getting started tutorials, line by line](pandas-tutorials.md) | The ten tutorials with the Titanic and air-quality tables, the same way |
 | [Data, files and plots](data-files-and-plots.md) | `DataFrame`, files and paths, text tables and `.npy`, NetCDF, HDF5 and FITS, compression, and plots with `byplot` |
+| [Tables and files](tables-and-files.md) | A table from a file and back, in six programs: sales by month, an export with other commas, no headings, a folder of logs, dates in Parquet, FITS and HDF5 |
 | [A worked analysis with DataFrame](dataframes.md) | One pandas analysis written again in Baryon, from a CSV file with missing values to a CSV file, and how fast `DataFrame` runs beside pandas and Polars |
 | [SciPy's user guide, line by line](scipy-guide.md) | Each line of SciPy's user guide, from integration to image processing, with what you type here and what differs |
 | [Special functions](special-functions.md) | `scipy.special`'s functions: probability, elliptic integrals, Bessel functions and Gauss quadrature; moving from SciPy; speed against SciPy |
@@ -41,6 +42,7 @@ Baryon. Read the first seven in order; after them, take the ones for the work yo
 | [Line up and stack a night's frames](astronomy-align.md) | Find the stars in five exposures, match them, move each frame onto the first and stack them, leaving out one of another field |
 | [Calibrated frames, crowded stars and spectra](astronomy-calibration.md) | Turn a raw camera frame into light with an error for every pixel, measure stars that overlap by fitting the shape of a star, fit a galaxy's emission lines with your own model joined to others, and draw a finding chart with sky axes, each beside its AstroPy and Photutils version |
 | [Look at a FITS image and measure a star](astronomy-viewer.md) | A FITS viewer in a window: stretch and limits, zoom, the place in the sky under the mouse, and a star's flux on a click |
+| [Pictures and windows](pictures-and-windows.md) | From one photograph to a small picture editor in a window, in six programs: a picture for the web, a sheet of many, words, a cut-out, an array in a window |
 | [Coming from Pillow](coming-from-pillow.md) | The jobs of Pillow's tutorial as Baryon programs: a folder of thumbnails, cutting and joining, colours, animations, and what is written another way |
 | [Coming from scikit-image](coming-from-scikit-image.md) | The jobs of scikit-image's tutorials as Baryon programs: thresholds, objects found and measured, edges, touching things parted, and dull pictures made clear |
 | [Coming from AstroPy's tables](astropy-tables.md) | AstroPy's guide to data tables section by section: what to write for each thing it does, what works in another way, and what is not here |

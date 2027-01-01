@@ -1,0 +1,128 @@
+"""Filters used again on a layer that moved and in a picture that was cut, as a part of that step
+(roadmap 4.8.281)."""
+
+from images import Image
+from images.brushes import Brush
+from images.editing import Editor, LayerFilter
+from images.filters import gaussian_blur, invert
+from images.layers import Effect, Pattern
+from images.selections import Selection
+
+
+def used(image: Image, filters: list[LayerFilter]) -> Raises[Image, ValueError]:
+    """`image` after `filters`."""
+    made = image.copy()
+    for each in filters:
+        made = gaussian_blur(made, each.settings[0]) if each.name == "Blur" else invert(made)
+    return made
+
+
+def use(
+    editor: InOut[Editor], filters: list[LayerFilter], same_step: bool
+) -> Raises[None, ValueError]:
+    """Uses `filters` on what lies below those of the chosen layer."""
+    editor.change_filters(filters, used(editor.unfiltered(), filters), same_step=same_step)
+
+
+def is_right(editor: Editor) -> Raises[bool, ValueError]:
+    """Whether the chosen layer shows what its filters make."""
+    made = used(editor.unfiltered(), editor.filters()).to_array(u8)
+    return bool((made == editor.pixels().to_array(u8)).all())
+
+
+def shares(editor: Editor) -> Array[f32, 2]:
+    """The mask of the chosen layer."""
+    match editor.mask():
+        case Selection() as mask:
+            return mask.to_array()
+        case None:
+            return Array.zeros((1, 1), f32)
+
+
+def begun(has_mask: bool) -> Raises[Editor, ValueError]:
+    """A picture with a blurred disc at its right edge, on a layer with a pattern."""
+    editor = Editor.from_image(Image.new("RGB", (90, 60), "#506070"))
+    editor.add_layer("Disc")
+    editor.begin()
+    editor.paint((80.0, 30.0), (84.0, 30.0), Brush(24.0), "#f0c020")
+    dots = Image.new("RGB", (7, 5), "white")
+    dots.putpixel((2, 1), (200, 40, 40))
+    editor.change_effects([Effect.pattern_overlay(Pattern(dots), opacity=0.5)])
+    if has_mask:
+        editor.add_mask(Selection.ellipse(editor.size, (60, 20, 90, 60)))
+        editor.edit_mask(False)
+    use(editor, [LayerFilter("Blur", [5.0])], False)
+    return editor
+
+
+def choose_disc(editor: InOut[Editor]) -> Raises[None, ValueError]:
+    """Chooses the layer with the disc again, wherever it lies now."""
+    editor.choose([layer.name.copy() for layer in editor.layers].index("Disc"))
+
+
+def tell(
+    what: str, editor: InOut[Editor], before: Array[u8, 3], was: int
+) -> Raises[None, ValueError]:
+    """Uses the filters of the chosen layer again, and turns all steps since `was` back and makes
+    them again."""
+    cut_off = not is_right(editor)
+    use(editor, editor.filters(), True)
+    after = editor.shown.copy()
+    steps = editor.steps()[was:]
+    right = is_right(editor)
+    while editor.steps_made > was:
+        editor.undo()
+    is_back = editor.shown.shape == before.shape and bool((editor.shown == before).all())
+    choose_disc(editor)
+    is_right_back = is_right(editor)
+    while editor.can_redo:
+        editor.redo()
+    is_again = editor.shown.shape == after.shape and bool((editor.shown == after).all())
+    choose_disc(editor)
+    print(what, steps, cut_off, right, is_back, is_right_back, is_again, is_right(editor))
+
+
+def main() -> Raises[None, ValueError]:
+    for has_mask in [False, True]:
+        editor = begun(has_mask)
+        before, was = editor.shown.copy(), editor.steps_made
+        editor.move_layer((-20, -5))
+        editor.move_layer((-10, 0))
+        tell("moved", editor, before, was)
+
+        # Out of the picture and back in two pulls: the layer, its mask and pattern are the same.
+        editor = begun(has_mask)
+        before, was = editor.shown.copy(), editor.steps_made
+        mask = shares(editor)
+        for way in [(60, 0), (-60, 0)]:
+            editor.settle()
+            editor.move_layer(way)
+            use(editor, editor.filters(), True)
+        print("back", bool((editor.shown == before).all()), bool((shares(editor) == mask).all()))
+        editor.settle()
+        editor.move_layer((-30, 3))
+        tell("moved again", editor, before, was)
+
+        for rim in ["#00000000", "#a04020"]:
+            editor = begun(has_mask)
+            before, was = editor.shown.copy(), editor.steps_made
+            editor.crop((-5, -5, 130, 70), rim=rim)
+            tell("cut", editor, before, was)
+
+        # Other filters in the same step, and a group whose layers are chosen one after another.
+        editor = begun(has_mask)
+        before, was = editor.shown.copy(), editor.steps_made
+        editor.move_layer((-25, 0))
+        use(editor, [LayerFilter("Negative")], True)
+        use(editor, [LayerFilter("Blur", [2.0]), LayerFilter("Negative")], True)
+        tell("other filters", editor, before, was)
+        editor = begun(has_mask)
+        editor.add_group("Group")
+        before, was = editor.shown.copy(), editor.steps_made
+        group = editor.chosen
+        editor.move_layer((-30, 0))
+        choose_disc(editor)
+        tell("in a group", editor, before, was)
+        editor.choose(group)
+        editor.move_layer((4, 0))
+        print(editor.steps()[was:])

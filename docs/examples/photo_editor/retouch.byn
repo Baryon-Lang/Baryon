@@ -84,7 +84,7 @@ class Retouch(Struct):
 
     def begin(
         self: InOut[Self], editor: InOut[Editor], place: tuple[f64, f64], sets: bool
-    ) -> str:
+    ) -> Raises[str, ValueError]:
         """Begins a stroke at `place`, or, when it `sets` that, copies from there from now on. Gives
         what a person has to know, or an empty text once the stroke has begun."""
         if sets and self.copies():
@@ -96,6 +96,7 @@ class Retouch(Struct):
             return "There is nothing on the layer here."
         self.began = place
         self.since = time.perf_counter()
+        editor.lift_filters()
         editor.begin()
         editor.name_step(named(self.kind.name))
         return ""

@@ -53,6 +53,7 @@ from images_gimp_tones import (
     split,
 )
 from images_layer_filters import LayerFilter
+from images_limit import MOST_PIXELS
 from images_local import locally_thresholded
 from images_modes import depth_in
 from images_smooth import Neighborhood, median_blurred
@@ -71,6 +72,54 @@ def used(
     `ValueError` for a filter that is not known, for wrong settings, and when it reaches so far past
     `image` that `_check_room` refuses it."""
     _check(filter)
+    box = _part_of(image, filter)
+    if box is None:
+        return _made(image, filter, most_pixels)
+    # The part is so small that this takes less memory than the layer does.
+    part, across, down = _made(image.crop(box), filter, MOST_PIXELS)
+    times = 6 if filter.name in ["gegl:gaussian-blur", "gegl:dropshadow"] else 2
+    _check_room(image, across, down, times, most_pixels)
+    whole = Image.new(part.mode, (image.width + 2 * across, image.height + 2 * down))
+    whole.paste(part, (box[0], box[1]))
+    return (whole, across, down)
+
+
+def _part_of(image: Image, filter: LayerFilter) -> tuple[int, int, int, int] | None:
+    """The part of `image` outside of which a blur or a shadow gives clear pixels, when it is less
+    than half: letters on a layer as large as the picture. `None` for all of it.
+
+    A recursive blur never ends. It falls by a factor of about 3 with each deviation, so 16 of them
+    away nothing is left of it in 16 bits. In floats something is, so those are blurred whole."""
+    s = filter.settings.copy()
+    reach = 0.0
+    match filter.name:
+        case "gegl:gaussian-blur":
+            reach = 16.0 * max(s[0], s[1])
+        case "gegl:dropshadow":
+            reach = 16.0 * s[2] + abs(s[4]) + max(abs(s[0]), abs(s[1]))
+        case "gegl:box-blur" | "gegl:motion-blur-linear":
+            reach = s[0]
+        case _:
+            return None
+    if depth_in(image.mode) == 32 or not (reach >= 0.0 and reach <= 10000.0):
+        return None  # also for settings that are wrong, which `_made` refuses
+    far = ceil(reach) + 4
+    ink = image.getbbox(alpha_only=False)
+    if ink is None:
+        ink = (0, 0, 1, 1)
+    left, top, right, bottom = ink
+    if 2 * (right - left + 2 * far) * (bottom - top + 2 * far) >= image.width * image.height:
+        return None
+    return (
+        max(left - far, 0), max(top - far, 0), min(right + far, image.width),
+        min(bottom + far, image.height),
+    )
+
+
+def _made(
+    image: Image, filter: LayerFilter, most_pixels: int
+) -> Raises[tuple[Image, int, int], ValueError]:
+    """`used` on all of `image`, for a filter that has the right number of settings."""
     s = filter.settings.copy()
     match filter.name:
         case "gegl:gaussian-blur":

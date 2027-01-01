@@ -2,7 +2,7 @@
 //! roadmap 4.8.163), the `OpenEXR` files that it opens and saves (roadmap 4.8.10.30), and what a
 //! person writes about a picture (roadmap 4.8.10.35).
 
-use super::gui::{BACKGROUND, wait_for};
+use super::gui::{BACKGROUND, first_colors, wait_for};
 use super::photo_editor::EDITOR;
 use super::window::{Screen, build_files};
 use super::{baryon_build, package, stderr};
@@ -28,7 +28,7 @@ fn the_example_photo_editor_saves_few_colours() -> io::Result<()> {
     screen.act("search --sync --onlyvisible --name Baryon windowfocus --sync")?;
     wait_for(&screen, [(305, 440)], [BACKGROUND])?;
     let place = [(500, 300)];
-    let night = screen.colors(place)?;
+    let night = first_colors(&screen, place)?;
     let list = "mousemove 120 58 click 1 sleep 0.2";
     // The name, how to get to the colours in the list, and the kind of pixel in the file.
     let files = [
@@ -150,7 +150,7 @@ fn the_example_photo_editor_writes_a_title() -> io::Result<()> {
     screen.act("search --sync --onlyvisible --name Baryon windowfocus --sync")?;
     wait_for(&screen, [(305, 440)], [BACKGROUND])?;
     let place = [(500, 300)];
-    let night = screen.colors(place)?;
+    let night = first_colors(&screen, place)?;
     screen.act("mousemove 36 22 click 1")?;
     // The menu, then the dialog, before a click or a key is meant for it.
     assert_eq!(wait_for(&screen, [(130, 75)], [WHITE])?, [WHITE]);

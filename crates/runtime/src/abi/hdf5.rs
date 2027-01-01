@@ -18,6 +18,7 @@ use super::array_files::{runs, write_header};
 use super::files::{RaisedError, finish};
 use super::fits::pixel;
 use super::netcdf::{finish_subscript, subscript};
+use super::npy::bytes;
 use super::string_lists::{OwnedList, write_list};
 use super::strings::text;
 use crate::files::fits::Pixel;
@@ -222,8 +223,8 @@ pub unsafe extern "C" fn baryon_rt_hdf5_read(
     let name = unsafe { text(name, name_length) };
     // SAFETY: the caller guarantees `4 * item_count` readable words at `items`.
     let items = unsafe { subscript(items, item_count) };
-    // SAFETY: the caller guarantees a readable rank-1 array of bytes at `inflated`.
-    let inflated = unsafe { gather(inflated, 1) };
+    // SAFETY: the caller guarantees a readable rank-1 array of bytes at `inflated`, and waits.
+    let inflated = unsafe { bytes(inflated) };
     // SAFETY: the caller guarantees a readable rank-1 array of 64-bit integers at `sizes`.
     let sizes = unsafe { chunk_sizes(sizes) };
     let result = hdf5::read_file(path)

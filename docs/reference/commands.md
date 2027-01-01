@@ -2,7 +2,7 @@
 
 `baryon` is the one tool for a Baryon program: it checks, builds, runs, tests and documents a
 package, and serves an editor. This chapter lists every command, what it needs, what it prints and
-the exit status it ends with. It is a prototype (roadmap 1.11): arguments are positional, and the
+the exit status it ends with. A command's directory and output are told apart by their order, and the
 options are `--release`, `--blas`, `--timings`, `-W` for `build`, `run` and `test`, `-k` for `test`
 and `--run` for `watch`.
 
@@ -96,7 +96,12 @@ and exits with 2:
 baryon: usage: baryon run [--release] [--blas] [--timings] [-W <filter>] <directory> [-- <argument>...]
 ```
 
-Called with no arguments, `baryon` prints what `baryon --help` does, there:
+The usage line says what the command takes, not which word was wrong. After `baryon run hello 1 2`,
+it is the [`--` before the program's arguments](#arguments-for-the-program) that is missing.
+
+Called with no arguments, `baryon` prints what `baryon --help` does, there, after `baryon: `. A
+command it does not know gets the same list under a line that names it, such as
+``baryon: there is no command `chekc` ``. The list is:
 
 ```text
 usage: baryon check <directory>
@@ -152,6 +157,10 @@ checked 1 file(s): 0 error(s)
 
 Exit status 0 when there are no errors, even with warnings; 1 when there is an error.
 
+A folder that holds no `.byn` file at any depth is probably not the one you meant, so `check` fails
+with 2 and says so. It does not ask for a `main` either, so a package whose `main` is in another file
+than `main.byn` passes, and `run` then names that file.
+
 `check` is the fastest way to find a mistake, and it accepts the whole of version 0. A package
 that checks may still use a feature `build` cannot compile yet; see
 [What works and what is coming](status.md).
@@ -165,10 +174,19 @@ baryon build [--release] [--blas] [--timings] [-W error] <directory> <output>
 Checks the package as `check` does, compiles it, and writes the executable `output`, linked with
 the runtime. On success it prints `built <output> from <n> file(s)` to standard error and exits
 with 0. A package with errors, or that uses a feature the compiler cannot build yet, gets its
-errors printed and exits with 1, with nothing written. Warnings are shown only by `check` today,
-unless `-W error` is given: then any warning, such as a call of a
-[`@deprecated`](warnings.md#deprecations) function, is printed and stops the build with 1, as an
-error does.
+errors printed and exits with 1, with nothing written.
+
+Of the compiler's warnings, a build shows one:
+[a method that is never called](warnings.md#methods-that-are-never-called), since the program then
+gives another result than it does in Python. It goes to standard error, and the build succeeds. The
+others are shown only by `check` today, unless `-W error` is given: then any warning, such as a call
+of a [`@deprecated`](warnings.md#deprecations) function, is printed and stops the build with 1, as
+an error does. The program's errors are printed with them.
+
+The folder that `output` lies in must exist, and `output` itself must not be a folder. So
+`baryon build hello hello` fails, since `hello` is the folder of the program, and the message names
+`hello/program`. Nor may `output` be a `.byn` file that exists, since the program would replace your
+source.
 
 A debug build is compiled fast and not optimized (`clang -O0`); a release build is optimized
 (`clang -O2`, with loops that sum floats vectorized while still adding in order, so results match
@@ -283,7 +301,9 @@ finished program is kept in your cache folder, so the next run of an unchanged p
 once ([The kept program](#the-kept-program)). Once the program has run, `baryon run` exits with the
 program's own status from the table above, so a script can tell a panic (101) from an error (1). A
 package that does not build exits with 1, as `build` does, and nothing runs. Unlike `build`, it
-prints nothing of its own on success, so the program's output is all you see:
+prints nothing of its own on success, so the program's output is all you see. The one exception is
+the warning that [a method is never called](warnings.md#methods-that-are-never-called), on standard
+error before the program starts:
 
 ```text
 $ baryon run hello

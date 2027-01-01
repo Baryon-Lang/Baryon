@@ -1,7 +1,7 @@
 //! The split view of the example photo editor (`docs/examples/photo_editor`, roadmap 4.8.200): the
 //! picture without a filter at the left of a line and with it at the right.
 
-use super::gui::{BACKGROUND, wait_for};
+use super::gui::{BACKGROUND, first_colors, wait_for};
 use super::photo_editor::EDITOR;
 use super::window::{Screen, build_files};
 use super::{baryon_build, package, stderr};
@@ -58,7 +58,7 @@ fn the_example_photo_editor_splits_the_picture_in_the_window() -> io::Result<()>
     // Narrow enough that the middle of the picture's place lies on the screen. The picture moves up
     // a little then, by ten pixels.
     screen.act("search --onlyvisible --name Baryon windowsize 1000 700")?;
-    let sky = screen.colors([(500, 136)])?;
+    let sky = first_colors(&screen, [(500, 136)])?;
     assert_eq!(wait_for(&screen, [(500, 126)], sky)?, sky);
     // Three places on one stroke of the brush.
     let places = [(410, 300), (500, 300), (590, 300)];

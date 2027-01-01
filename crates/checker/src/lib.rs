@@ -187,6 +187,7 @@ mod lower;
 mod matplotlib_names;
 mod method_overloads;
 mod named_units;
+pub mod never_called;
 mod outline;
 mod packs;
 mod padding;
@@ -470,7 +471,8 @@ pub(crate) fn copy_shaped<'db>(
 /// then the errors that compare classes, such as a struct missing a method of a trait it names
 /// (the `classes` module), then the errors of each class's `__del__` (the `destructors` module,
 /// decision 0063), then the misuses of the `@elementwise` mark (the `elementwise` module,
-/// decision 0073), then a warning for each struct whose fields would take fewer bytes in another
+/// decision 0073), then a warning for each special method that Python calls by itself and nothing
+/// here does (the `never_called` module), then a warning for each struct whose fields would take fewer bytes in another
 /// order (the `padding` module), then the type arguments written in a definition's annotations
 /// that break their parameters' bounds (the `written_bounds` module).
 ///
@@ -502,6 +504,7 @@ pub fn check_file(db: &dyn TypeDb, package: Package, file: File) -> Vec<Diagnost
         .chain(deprecated::check(db, file))
         .chain(destructors::check(db, package, file))
         .chain(elementwise::check(db, package, file))
+        .chain(never_called::check(db, package, file))
         .chain(padding::padding(db, package, file))
         .chain(shown::check(db, package, file))
         .chain(written_bounds::check(db, package, file))

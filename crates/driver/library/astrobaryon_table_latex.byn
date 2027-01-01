@@ -1,0 +1,70 @@
+"""Tables for a paper, written as LaTeX from the columns of a `DataFrame` (roadmap 4.2.6.32,
+decision 0100). A program cannot import this file.
+
+`ecsv_write` of `<std>/astrobaryon_table_ecsv_write.byn`, which the compiler calls for
+`Table.write`, calls `latex_write` for `format="ascii.latex"`, a `tabular` in a `table`, and
+`format="ascii.aastex"`, the `deluxetable` of the AAS journals, with each column's cells as an ECSV
+file has them. Such a file is for people: no program reads it back.
+
+The file is what AstroPy 8.0.3's `Table.write` writes for the same columns, but that a name or a
+text which is not LaTeX itself, having no `$` and no `\\`, gets a `\\` before each character that
+LaTeX would take for one of its own signs: AstroPy writes `NGC_1 & 2` as it is, which LaTeX refuses
+or reads as two columns, and drops the rest of a row after a `%`.
+"""
+
+from astrobaryon_table_text_write import text_of
+
+
+def table_is_latex(format: str) -> bool:
+    """Whether `format`, what the program wrote as `format=`, is one of AstroPy's names for a table
+    in LaTeX that `Table.write` writes."""
+    return format in ["ascii.latex", "latex", "ascii.aastex"]
+
+
+def _in_latex(text: str) -> str:
+    """`text` as LaTeX shows it: as it is when it has a `$` or a `\\`, which says that it is LaTeX
+    already, and otherwise with a `\\` before each of LaTeX's own signs. A line end is a space."""
+    if "$" in text or "\\" in text:
+        return text.replace("\n", " ")
+    shown = text.replace("\n", " ")
+    for sign in ["&", "%", "#", "_", "{", "}"]:
+        shown = shown.replace(sign, "\\" + sign)
+    return shown.replace("~", "\\textasciitilde{}").replace("^", "\\textasciicircum{}")
+
+
+def latex_write(
+    path: str, format: str, names: list[str], datatypes: list[str], units: list[str],
+    columns: list[list[str]], rows: int,
+) -> Raises[None, OSError]:
+    """Writes the LaTeX file `path` in the format `format`: a line of `names`, one of `units`, in
+    LaTeX, when a column has one, then `rows` lines of the cells `columns` holds, a list for each
+    column, as `ecsv_write` takes them. A missing value is an empty cell. Raises `OSError` when the
+    file cannot be written."""
+    journal = format == "ascii.aastex"
+    texts = [datatype == "string" for datatype in datatypes]
+    places = "".join(["c" for _ in names])
+    has_units = any([unit != "" for unit in units])
+    with open(path, "w") as out:
+        if journal:
+            out.write("\\begin{deluxetable}{" + places + "}\n\\tablehead{")
+            out.write(" & ".join(["\\colhead{" + _in_latex(name) + "}" for name in names]))
+            if has_units:
+                shown = [unit.copy() if unit != "" else " " for unit in units]
+                out.write("\\\\ " + " & ".join(["\\colhead{" + unit + "}" for unit in shown]))
+            out.write("}\n\\startdata\n")
+        else:
+            out.write("\\begin{table}\n\\begin{tabular}{" + places + "}\n")
+            out.write(" & ".join([_in_latex(name) for name in names]) + " \\\\\n")
+            if has_units:
+                out.write(" & ".join(units) + " \\\\\n")
+        for row in range(rows):
+            for at in range(len(columns)):
+                cell = text_of(columns[at][row])
+                out.write(" & " if at > 0 else "")
+                out.write(_in_latex(cell) if texts[at] else cell)
+            # The last line of the journals' tables has no `\\`, which would begin an empty row.
+            out.write("\n" if journal and row == rows - 1 else " \\\\\n")
+        if journal:
+            out.write("\\enddata\n\\end{deluxetable}\n")
+        else:
+            out.write("\\end{tabular}\n\\end{table}\n")

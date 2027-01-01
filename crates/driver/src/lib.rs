@@ -263,6 +263,30 @@ impl Session {
         found
     }
 
+    /// The warnings of [`check`](Self::check) that `baryon build` and `baryon run` show too: each
+    /// special method of the package's classes that Python calls by itself and nothing here does
+    /// ([`checker::never_called`]).
+    ///
+    /// ```
+    /// use driver::Session;
+    ///
+    /// let mut session = Session::new();
+    /// let text = "class Cell(Struct):\n    size: int\n\n    def __post_init__(self):\n        pass\n";
+    /// session.add_file("main.byn", text)?;
+    /// let warnings = session.methods_never_called();
+    /// assert_eq!(warnings[0].message(), "`__post_init__` is never called");
+    /// # Ok::<(), source::SourceError>(())
+    /// ```
+    ///
+    /// Cost: a comparison for each method, in files a build has parsed already.
+    #[must_use]
+    pub fn methods_never_called(&self) -> Vec<Diagnostic> {
+        self.files
+            .iter()
+            .flat_map(|&file| checker::never_called::check(&self.database, self.package, file))
+            .collect()
+    }
+
     /// Every problem in the standard library's own files, the ones [`new`](Self::new) puts in
     /// each session. A release has none: a test of this crate calls this, so no build has to
     /// (decision 0038).

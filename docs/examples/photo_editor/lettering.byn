@@ -2,9 +2,9 @@
 between them and find the one under the mouse; and the bold and italic ones of a family of fonts.
 """
 
-import math
-from images.editing import Text
-from images.fonts import Font
+from math import hypot
+
+from images.editing import Text, TextLine
 
 # The letter that a field of one line shows for the end of a line of the text.
 END: Final = "¶"
@@ -16,12 +16,10 @@ _PLAIN: Final = "regular book roman medium"
 class Lettering(Struct):
     """A text as it stands in the picture."""
 
-    lines: list[list[str]]  # the letters of each line
-    lefts: list[f64]  # the column where each line begins
-    top: f64  # the row where the first line begins
-    step: f64  # how far below it the next one does
-    high: f64  # how high the cursor is
-    font: Font
+    lines: list[TextLine]
+    box: tuple[f64, f64, f64, f64] | None  # its sides, for a text in one: left, top, right, bottom
+    cursors: list[tuple[f64, f64, f64, f64]]  # where a cursor before each letter stands
+    is_curved: bool  # whether it stands on a path
 
     def of(text: Text) -> Raises[Lettering, OSError | ValueError]:
         """The lines of `text` where `Editor.add_text` puts them.
@@ -29,64 +27,103 @@ class Lettering(Struct):
         # Errors
 
         As for `Editor.add_text`."""
-        font = Font.default(text.size) if text.font == "" else Font.truetype(text.font, text.size)
-        above, below = font.getmetrics()
-        spacing = text.spacing + (float(math.ceil(below)) if text.as_gimp else 0.0)
-        left, high, _, _ = font.getbbox(text.text, spacing=spacing, align=text.align)
-        begins, top = float(text.at[0]), float(text.at[1])
-        if text.as_gimp:
-            begins -= float(min(left, 0))
-            top -= float(min(high, 0))
-        lines: list[list[str]] = []
-        widths: list[f64] = []
-        for line in text.text.split("\n"):
-            lines.append([letter.copy() for letter in line])
-            widths.append(font.getlength(line))
-        share = {"left": 0.0, "center": 0.5, "right": 1.0}[text.align]
-        lefts = [begins + share * (max(widths) - width) for width in widths]
-        return Lettering(
-            lines, lefts, top, float(math.ceil(above)) + spacing, above + below, font
-        )
+        lines = text.lines()
+        if text.box[0] <= 0:
+            return Lettering(lines, None, text.cursors(), text.path is not None)
+        left, top = float(text.at[0]), float(text.at[1])
+        low = top + float(text.box[1]) if text.box[1] > 0 else lines[-1].bottom
+        box = (left, top, left + float(text.box[0]), low)
+        return Lettering(lines, box, text.cursors(), False)
 
-    def covers(self, at: tuple[f64, f64]) -> Raises[bool, OSError | ValueError]:
-        """Whether `at`, a column and a row of the picture, is in a line or a little beside one,
-        where a click before the first letter or after the last one lands."""
-        row = math.floor((at[1] - self.top) / self.step) if self.step > 0.0 else 0
-        if row == len(self.lines) and at[1] < self.top + float(row - 1) * self.step + self.high:
-            row -= 1
-        if row < 0 or row >= len(self.lines):
-            return False
-        end = self.lefts[row] + self.font.getlength("".join(self.lines[row]))
-        beside = 0.25 * self.high
-        return self.lefts[row] - beside <= at[0] <= end + beside
-
-    def cursor(
-        self, place: int
-    ) -> Raises[tuple[f64, f64, f64, f64], OSError | ValueError]:
-        """The line that stands before the letter `place`, counted from 0 with the ends of lines, as
-        `gui.View.lines` takes it."""
+    def _line_of(self, place: int) -> int:
+        """Which line has the letter `place`, counted from 0 in the whole text."""
         row = 0
-        while row + 1 < len(self.lines) and place > len(self.lines[row]):
-            place -= len(self.lines[row]) + 1
+        while row + 1 < len(self.lines) and self.lines[row + 1].start <= place:
             row += 1
-        along = min(max(place, 0), len(self.lines[row]))
-        x = self.lefts[row] + self.font.getlength("".join(self.lines[row][:along]))
-        y = self.top + float(row) * self.step
-        return x, y, x, y + self.high
+        return row
 
-    def nearest(self, at: tuple[f64, f64]) -> Raises[int, OSError | ValueError]:
+    def cursor(self, place: int) -> tuple[f64, f64, f64, f64]:
+        """The line that stands before the letter `place`, as `gui.View.lines` takes it. At a space
+        where a line breaks it is at the line's end."""
+        return self.cursors[min(max(place, 0), len(self.cursors) - 1)]
+
+    def covers(self, at: tuple[f64, f64]) -> bool:
+        """Whether `at`, a column and a row of the picture, is in the box, or without one in a line
+        or a little beside it, where a click before the first letter or after the last one lands."""
+        box = self.box
+        if box is not None:
+            return box[0] <= at[0] <= box[2] and box[1] <= at[1] <= box[3]
+        if self.is_curved:
+            near = self.cursors[self.nearest(at)]
+            return _away(near, at) <= 0.4 * hypot(near[2] - near[0], near[3] - near[1])
+        for line in self.lines:
+            beside = 0.25 * (line.bottom - line.top)
+            if line.top <= at[1] < line.bottom:
+                if line.places[0] - beside <= at[0] <= line.places[-1] + beside:
+                    return True
+        return False
+
+    def nearest(self, at: tuple[f64, f64]) -> int:
         """The place in the text that is nearest to `at`, a column and a row of the picture."""
-        row = math.floor((at[1] - self.top) / self.step) if self.step > 0.0 else 0
-        row = min(max(row, 0), len(self.lines) - 1)
-        before = 0
-        for k in range(row):
-            before += len(self.lines[k]) + 1
-        best, away = 0, math.inf
-        for along in range(len(self.lines[row]) + 1):
-            x = self.lefts[row] + self.font.getlength("".join(self.lines[row][:along]))
-            if abs(x - at[0]) < away:
-                best, away = along, abs(x - at[0])
-        return before + best
+        if self.is_curved:
+            best = 0
+            for k in range(1, len(self.cursors)):
+                if _away(self.cursors[k], at) < _away(self.cursors[best], at):
+                    best = k
+            return best
+        row = 0
+        while row + 1 < len(self.lines) and self.lines[row + 1].top <= at[1]:
+            row += 1
+        return self._nearest_in(row, at[0])
+
+    def beyond(self, place: int, step: int) -> int:
+        """The place in the line below that of `place`, or above it for a `step` of -1, that is
+        nearest to it. In the last line, or the first, the end of the text or its start."""
+        row = self._line_of(place) + step
+        if row < 0:
+            return 0
+        if row >= len(self.lines):
+            return self.lines[-1].start + len(self.lines[-1].places) - 1
+        line = self._line_of(place)
+        along = min(max(place - self.lines[line].start, 0), len(self.lines[line].places) - 1)
+        return self._nearest_in(row, self.lines[line].places[along])
+
+    def _nearest_in(self, row: int, column: f64) -> int:
+        """The place in line `row` that is nearest to `column`."""
+        best = 0
+        for along in range(len(self.lines[row].places)):
+            away = abs(self.lines[row].places[along] - column)
+            if away < abs(self.lines[row].places[best] - column):
+                best = along
+        return self.lines[row].start + best
+
+
+def _away(line: tuple[f64, f64, f64, f64], at: tuple[f64, f64]) -> f64:
+    """How far `at` is from the nearest place of `line`."""
+    right, down = line[2] - line[0], line[3] - line[1]
+    share = (at[0] - line[0]) * right + (at[1] - line[1]) * down
+    share = min(max(share / max(right * right + down * down, 1e-9), 0.0), 1.0)
+    return hypot(line[0] + share * right - at[0], line[1] + share * down - at[1])
+
+
+def look_at(text: Text, picked: tuple[int, int]) -> tuple[f64, str]:
+    """The size and the font of the first of the `picked` letters of `text`, or, when none are, what
+    the text says of all of them."""
+    size, font = text.size, text.font.copy()
+    if picked[0] < picked[1]:
+        for part in text.parts:
+            if part.start <= picked[0] < part.end:
+                match part.size:
+                    case None:
+                        pass
+                    case own:
+                        size = own
+                match part.font:
+                    case None:
+                        pass
+                    case named:
+                        font = named.copy()
+    return size, font
 
 
 def is_bold(font: str) -> bool:

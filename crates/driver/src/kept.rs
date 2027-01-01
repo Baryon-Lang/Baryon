@@ -7,6 +7,7 @@
 //! ```text
 //! ~/.cache/baryon/run/8f1d03c2a97be645/program    the executable
 //! ~/.cache/baryon/run/8f1d03c2a97be645/inputs     everything it was built from
+//! ~/.cache/baryon/run/8f1d03c2a97be645/warnings   what its build warned about, if anything
 //! ```
 //!
 //! `inputs` holds the text of every source file and everything else the build read ([`Inputs`]). A
@@ -34,7 +35,7 @@ pub(crate) use inputs::{Inputs, stamp};
 
 use crate::users::{self, new_name, stays_in};
 use std::fs::{self, DirBuilder, File, Permissions};
-use std::io;
+use std::io::{self, Write as _};
 use std::os::unix::fs::{DirBuilderExt as _, MetadataExt as _, PermissionsExt as _};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
@@ -54,6 +55,10 @@ pub(crate) const PROGRAM: &str = "program";
 /// The name of the file that says what a program was built from.
 const INPUTS: &str = "inputs";
 
+/// The name of the file with the warnings a build showed ([`warned`](crate::warned)), which a run of
+/// the kept program shows again. A program without any has no such file.
+const WARNINGS: &str = "warnings";
+
 /// The folder of kept programs, found to belong to this user alone.
 pub(crate) struct Programs {
     /// The folder, `baryon/run` in the user's cache folder.
@@ -68,6 +73,8 @@ pub(crate) struct Programs {
 pub(crate) struct Kept {
     /// The executable.
     pub(crate) program: PathBuf,
+    /// The warnings its build showed, to show again, or an empty text.
+    pub(crate) warnings: String,
     /// The open `inputs` file, whose shared lock keeps another run from removing the program.
     _lock: File,
 }
@@ -154,18 +161,25 @@ impl Programs {
         let _ = lock.set_modified(SystemTime::now());
         Some(Kept {
             program,
+            // Most programs have none, and a program runs as well without.
+            warnings: fs::read_to_string(place.join(WARNINGS)).unwrap_or_default(),
             _lock: lock,
         })
     }
 
-    /// Keeps the program `built`, just built from `inputs`, and removes the ones used longest ago
+    /// Keeps the program `built`, just built from `inputs` with `warnings`, and removes the ones used longest ago
     /// when there are too many. It is copied, about 5 ms, so `built` can run and be removed as if
     /// nothing were kept. `as_built` is its [`stamp`] from before it started: one that has put
     /// another file in its own place since is not kept.
-    pub(crate) fn keep(&self, inputs: &Inputs, built: &Path, as_built: Option<&[u8]>) {
+    pub(crate) fn keep(
+        &self,
+        inputs: &Inputs,
+        (built, warnings): (&Path, &str),
+        as_built: Option<&[u8]>,
+    ) {
         let writing = self.folder.join(new_name("writing"));
         let place = self.place(inputs);
-        let kept = self.write(inputs, built, &writing).is_ok()
+        let kept = self.write(inputs, (built, warnings), &writing).is_ok()
             && as_built.is_some()
             && stamp(built).as_deref() == as_built
             // Another run may have kept the same program first. What is there and cannot be used is
@@ -179,14 +193,19 @@ impl Programs {
         self.make_room();
     }
 
-    /// Writes the folder `writing` with the program `built` and its `inputs`, all of it on the disk
+    /// Writes the folder `writing` with the program `built`, its `warnings` and its `inputs`, all of it on the disk
     /// when this returns, so a power cut cannot leave a folder in place whose files are empty.
     ///
     /// # Errors
     ///
     /// Fails when anything cannot be written, when the program alone would take a quarter of the
     /// space there is for all, or when the disk has no locks.
-    fn write(&self, inputs: &Inputs, built: &Path, writing: &Path) -> io::Result<()> {
+    fn write(
+        &self,
+        inputs: &Inputs,
+        (built, warnings): (&Path, &str),
+        writing: &Path,
+    ) -> io::Result<()> {
         if fs::metadata(built)?.len() > self.limit / 4 {
             return Err(io::ErrorKind::FileTooLarge.into());
         }
@@ -196,6 +215,11 @@ impl Programs {
         let lines = built.with_extension("dSYM");
         if lines.is_dir() {
             copy(&lines, &writing.join(PROGRAM).with_extension("dSYM"))?;
+        }
+        if !warnings.is_empty() {
+            let mut file = File::create(writing.join(WARNINGS))?;
+            file.write_all(warnings.as_bytes())?;
+            file.sync_all()?;
         }
         let listed = writing.join(INPUTS);
         fs::write(&listed, inputs.bytes())?;

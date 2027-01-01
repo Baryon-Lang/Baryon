@@ -301,3 +301,20 @@ def quantile_of(values: InOut[Array[f64, 1]], q: f64) -> f64:
         previous = selected(values, n - 1)
         following = previous
     return _between(previous, following, gamma)
+
+
+def quantile_in_order(ordered: Array[f64, 1], q: f64) -> f64:
+    """`quantile_of` for an array that is sorted already, which it only reads: two elements."""
+    last = len(ordered) - 1
+    position = last * q
+    if position < last:
+        below = floor(position)
+        return _between(ordered[below], ordered[below + 1], position - below)
+    return _between(ordered[last], ordered[last], position + 1.0)
+
+
+def sorting_is_faster(count: int, asked: int) -> bool:
+    """Whether to sort `count` elements for `asked` of their quantiles, not find each by itself. A
+    sort takes as long as about a fifth of the cube root of `count` of them: 3 of 2,500 elements, 10
+    of 100,000 and 20 of a million, on one core (roadmap 3.13.81)."""
+    return asked > 3 and (5.0 * asked) ** 3 > f64(count)

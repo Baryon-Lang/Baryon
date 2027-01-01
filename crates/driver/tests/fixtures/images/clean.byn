@@ -4,7 +4,7 @@ to the picture, a picture without strength stays, noise goes and an edge mostly 
 Deinterlace leaves one half of the rows alone.
 """
 
-from images_clean import deinterlaced, quietened, quietened_light, wavelet_planes
+from images_clean import deinterlaced, quieten_samples, quietened, quietened_light, wavelet_planes
 from images_nearer import mean_of_nearer
 from images_tables import no_tables, same, unchanged
 from math import nan
@@ -27,9 +27,37 @@ def main() -> Raises[None, OSError | ValueError]:
     say("neighbours", abs(neighbors_mean(picture, 2) - neighbors).max())
     say("no neighbours", abs(neighbors_mean(picture, 0) - picture).max())
     say("one pixel", abs(quietened(picture[:1, :1, :].copy(), 2, 3.0) - picture[:1, :1, :]).max())
+    row_by_row()
     rows()
     step()
     unfit()
+
+
+def row_by_row() -> None:
+    """Prints how many numbers differ when a picture is worked through in parts, a row at a time
+    (roadmap 4.8.208). The fourth channel stays."""
+    apart, state = 0, 1
+    for size in [(300, 7), (90, 40), (23, 11)]:
+        picture = Array.zeros((size[0], size[1], 4), f32)
+        for row in range(size[0]):
+            for column in range(size[1]):
+                for channel in range(4):
+                    state = state * 48271 % 2147483647
+                    light = 0.5 if row // 20 % 2 == 0 else 0.3
+                    picture[row, column, channel] = f32(light + f64(state) / 1e11)
+        for levels in range(1, 7):
+            whole = quietened_light(picture[:, :, :3].copy(), levels, 2.0)
+            for parts in [1, 3, 8]:
+                made = picture.copy()
+                quieten_samples(made, parts, 3, levels, 2.0, unchanged_light, unchanged_light)
+                apart += int((made[:, :, :3] != whole).sum())
+                apart += int((made[:, :, 3] != picture[:, :, 3]).sum())
+    print("a row at a time:", apart)
+
+
+def unchanged_light(number: f32) -> f32:
+    """The number itself."""
+    return number
 
 
 def parted(picture: Array[f64, 3], levels: int) -> Array[f64, 4]:

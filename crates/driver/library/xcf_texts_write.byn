@@ -7,11 +7,12 @@ from images import Image
 from images.selections import Selection
 from images_layer_filters import Filtered, placed_filters
 from images_layered import Layer, shares_of
-from images_texts import Text
+from images_limit import MOST_PIXELS, past_limit
+from images_texts import Text, copied_text
 from xcf_filters_write import can_keep
 from xcf_texts import MARK, NAME
+from xcf_texts_markup import MARKED, OWN, font_name, fonts_in, markup_of
 
-_OWN: Final = "DejaVuSans"  # whose letters Baryon's own font has, and so what GIMP takes for it
 _LOW: Final = 0.236  # how far the letters of that font hang below the baseline, of its size
 
 # The filters whose outcome at a pixel depends on that pixel alone, and the shadow, which makes room
@@ -26,7 +27,14 @@ _ALIKE: Final = (
 
 def says(layer: Layer) -> bool:
     """Whether a file is to say what `layer` does. With filters that the file cannot hold it is no
-    text there, since its pixels are what they made of the letters."""
+    text there, since its pixels are what they made of the letters. Nor is one on a path, which
+    GIMP does not have."""
+    match layer.text:
+        case None:
+            return False
+        case given:
+            if given.path is not None:
+                return False
     if layer.text is None or len(layer.filtered) > 0 and not can_keep(layer):
         return False
     return layer.image.getbbox() is not None
@@ -61,14 +69,22 @@ def shows_alike(layer: Layer, before: Layer) -> Raises[bool, ValueError]:
 def cornered(layer: Layer) -> Raises[Layer, ValueError]:
     """`layer`, a text, cut to its letters, with its upper left corner where the text has its own:
     there GIMP writes the letters when a person changes them. One with filters has the pixels
-    before them as its image."""
+    before them as its image. One in a box has all of that, as GIMP has it, and raises `ValueError`
+    when that is more than a reader takes: the memory for it may not be there."""
     made = layer.copy()
     whole = _letters(layer)
     if whole is not None:
+        wrong = past_limit(whole[2] - whole[0], whole[3] - whole[1], MOST_PIXELS)
+        if wrong != "":
+            raise ValueError(f"an XCF file has no room for the text \"{layer.name}\": {wrong}")
         made.image = layer.image.crop(whole)
         made.at = (layer.at[0] + whole[0], layer.at[1] + whole[1])
         if layer.mask is not None:
             made.mask = Selection.from_image(Image.fromarray(shares_of(layer)).crop(whole))
+        said = copied_text(layer.text)
+        if said is not None and said.box[0] > 0:
+            said.box = (said.box[0], whole[3] - whole[1])  # a file has no box without an end
+            made.text = said
         if len(made.filtered) > 0:
             size = (whole[2] - whole[0], whole[3] - whole[1])
             filters = placed_filters(made.filtered[0].filters, (-whole[0], -whole[1]), size, True)
@@ -85,18 +101,24 @@ def _letters(layer: Layer) -> tuple[int, int, int, int] | None:
             if box is None:
                 return None
             left, top = min(given.at[0], box[0]), min(given.at[1], box[1])
+            right, low = max(given.at[0] + 1, box[2]), max(given.at[1] + 1, box[3])
+            if given.box[0] > 0:
+                # Another program's letters can lie a little outside of their box. None is cut off.
+                right = max(given.at[0] + given.box[0], box[2])
+                low = max(given.at[1] + max(given.box[1], 1), box[3])
             if given.at == (0, 0) and (left, top) == (0, 0) and layer.at != (0, 0):
                 return None
-            return (left, top, max(given.at[0] + 1, box[2]), max(given.at[1] + 1, box[3]))
+            return (left, top, right, low)
         case None:
             return None
 
 
-def attached(given: Text) -> Raises[list[int], ValueError]:
+def attached(given: Text, density: f64) -> Raises[list[int], ValueError]:
     """The data that GIMP attaches to a layer that says `given`: its name, a 1 for data that is kept
-    in files, its length, and the words with a 0 after them."""
+    in files, its length, and the words with a 0 after them. `density` is how many pixels of the
+    picture are an inch in print."""
     made: list[int] = []
-    for words, is_name in [(NAME, True), (_words_of(given), False)]:
+    for words, is_name in [(NAME, True), (_words_of(given, density), False)]:
         letters = words.encode()
         if not is_name:
             made.extend([0, 0, 0, 1])
@@ -108,24 +130,42 @@ def attached(given: Text) -> Raises[list[int], ValueError]:
     return made
 
 
-def _words_of(given: Text) -> Raises[str, ValueError]:
+def _words_of(given: Text, density: f64) -> Raises[str, ValueError]:
     """The names in brackets, each with its values, that describe `given`."""
     held = ""
     for part in Image.new("RGBA", (1, 1), given.color).getpixel((0, 0)):
         for byte in Array.fill((1,), f32(part) / f32(255)).tobytes():
             held += f"\\{int(byte):03o}"
-    # GIMP finds a font by its PostScript name, which is most often that of its file.
-    name = given.font.split("/")[-1].removesuffix(".ttf").removesuffix(".otf")
-    mark = f"{MARK} {given.font}".strip()
+    words = f"(text {_in_quotes(given.text)})\n"
+    if len(given.parts) > 0:
+        words = f"(text \"\")\n(markup {_in_quotes(markup_of(given, density))}"
+        for k, font in enumerate(fonts_in(given)):
+            held_font = _font_words(font, "")
+            words += f"\n    (markupfont \"{MARKED}{k + 1}\"\n        {held_font})"
+        words += ")\n"
     # Pillow has `spacing` below the baseline, and GIMP below what hangs under it.
     spacing = given.spacing if given.as_gimp else given.spacing - _LOW * given.size
+    apart = "" if given.letter_spacing == 0.0 else f"(letter-spacing {given.letter_spacing:.6f})\n"
+    align, box = given.align.copy(), "(box-mode dynamic)"
+    if given.box[0] > 0:
+        align = "fill" if align == "justify" else align
+        box = (
+            f"(box-mode fixed)\n(box-width {given.box[0]})\n(box-height {max(given.box[1], 1)})\n"
+            "(box-unit pixels)"
+        )
     return (
-        f"(text {_in_quotes(given.text)})\n(font \"GimpFont\"\n    (fullname {_in_quotes(mark)})\n"
-        f"    (psname {_in_quotes(_OWN if name == "" else name)}))\n"
+        f"{words}{_font_words(given.font, " \"GimpFont\"")}\n"
         f"(font-size {given.size:.6f})\n(font-size-unit pixels)\n"
         f"(color\n    (color \"R'G'B'A float\" 16 \"{held}\" 0))\n"
-        f"(justify {given.align})\n(line-spacing {spacing:.6f})\n(box-mode dynamic)\n"
+        f"(justify {align})\n(line-spacing {spacing:.6f})\n{apart}{box}\n"
     )
+
+
+def _font_words(font: str, kind: str) -> str:
+    """What GIMP finds `font` by, as a value of a `kind`, which one in markup has not."""
+    mark, name = f"{MARK} {font}".strip(), font_name(font, OWN)
+    named = f"\n    (fullname {_in_quotes(mark)})\n    (psname {_in_quotes(name)})"
+    return f"(font{kind}{named})"
 
 
 def _in_quotes(given: str) -> str:

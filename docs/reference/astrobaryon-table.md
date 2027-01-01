@@ -344,8 +344,9 @@ the file cannot be read, and `ValueError` when it does not fit the struct.
   written out and its keys are fields. A column's name may be any text, such as one the program's
   user typed.
 - **The file's unit is converted to the field's**, by the number AstroPy's `to` multiplies by.
-- **`format=`** is `"ascii.ecsv"` or `"ecsv"`, `"csv"` or `"ascii.csv"`, `"fits"`, `"votable"`, or
-  one of the formats of text at fixed places: [`"ascii.ipac"` and its
+- **`format=`** is `"ascii.ecsv"` or `"ecsv"`, `"csv"` or `"ascii.csv"`, `"fits"`, `"votable"`,
+  [`"ascii"`](#columns-split-by-spaces) or one of its sisters, for `Table.write` also
+  [`"ascii.latex"` and `"ascii.aastex"`](#tables-for-a-paper), or one of the formats of text at fixed places: [`"ascii.ipac"` and its
   sisters](fixed-width-tables.md), and [`"ascii.cds"` and
   `"ascii.mrt"`](machine-readable-tables.md). It may be left out when the path ends in `.ecsv`, in
   [`.csv`](#plain-csv-files), in `.fits`, `.fit` or `.fts`, or in `.vot` or `.votable`, in small
@@ -443,6 +444,50 @@ def main() -> Raises[None, OSError | ValueError]:
 
 [`DataFrame.read_csv`](csv-files.md) reads the same files, larger ones faster, on every core.
 
+## Columns split by spaces
+
+Most tables that astronomers pass around are plain text whose columns spaces or tabs separate, any
+number of them (roadmap 4.2.6.31). `format=` says that a file is one, and where its names are:
+
+| `format=` | The names of the columns | Example of the first lines |
+| --- | --- | --- |
+| `"ascii"` | In the first line, or, when that has a number in it, in a line above that starts with `#` | either of the next two |
+| `"ascii.basic"` | In the first line | `name mag` |
+| `"ascii.commented_header"` | In a line above the rows that starts with `#`, the first with as many names as a row has fields | `# name mag` |
+| `"ascii.no_header"` | Nowhere: the columns are called `col1`, `col2` and so on | `M31 3.44` |
+
+```python
+from astrobaryon.table import Table
+
+
+class Star(Struct):
+    name: str
+    mag: f64
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    with open("stars.txt", "w") as out:
+        out.write("# name    mag\nVega      0.03\nAltair\t0.76\n")
+    stars: DataFrame[Star] = Table.read("stars.txt", format="ascii")
+    print(stars)
+    Table.write(stars, "again.txt", format="ascii.commented_header", overwrite=True)
+```
+
+- **A line that starts with `#`** is skipped, wherever it is, and so is a blank line.
+- **A text with a space in it** stands in double quotes, `"NGC 253"`, and a double quote inside is
+  written twice. `""` is a missing value.
+- **The rest is as for a CSV file:** the file says nothing of units, times or positions, so a field
+  that has one is a `ValueError`, and `Table.info(path, format="ascii").struct("Star")` writes the
+  class to paste. An ECSV file and one split by commas are errors that name the format that reads
+  them.
+- **`Table.write`** puts one space between the fields and writes AstroPy's bytes, but that a text that
+  starts with `#`, or has a tab in it or a space at an end, stands in quotes, so that it reads back.
+  `"ascii"` writes what `"ascii.basic"` does.
+
+AstroPy's `format="ascii"` tries some forty layouts one after another and takes the first that fits.
+Baryon's takes the two above, and says so when a file has neither, so a table is never read in a way
+nobody asked for.
+
 ## `Table.write`
 
 `Table.write(frame, path, format=, overwrite=, columns=)` writes every column with its type and
@@ -469,6 +514,49 @@ format of telescopes and archives, with units and columns of times (roadmap 4.2.
 `Table.read("stars.vot")` and `Table.write(stars, "stars.vot")` read and write the format of the Gaia
 archive and VizieR, units included (roadmap 4.2.6.6), and columns of times and positions, which AstroPy
 does not write there (roadmap 4.2.6.18). [VOTable files](votable-files.md) says what is read and written.
+
+## Tables for a paper
+
+`format="ascii.latex"` writes a frame as a LaTeX table, and `format="ascii.aastex"` as the
+`deluxetable` of the AAS journals (roadmap 4.2.6.32):
+
+```python
+from astrobaryon import units as u
+from astrobaryon.table import Table
+
+
+class Star(Struct):
+    name: str
+    speed: Quantity[u.km / u.s]
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    stars: DataFrame[Star] = DataFrame({
+        "name": Array(["HD_1", "$\\alpha$ Cen"]), "speed": Array([12.5, 21.4]) * u.km / u.s,
+    })
+    Table.write(stars, "stars.tex", format="ascii.latex", columns={"speed": "$v_r$"})
+```
+
+```latex
+\begin{table}
+\begin{tabular}{cc}
+name & $v_r$ \\
+ & $\mathrm{km\,s^{-1}}$ \\
+HD\_1 & 12.5 \\
+$\alpha$ Cen & 21.4 \\
+\end{tabular}
+\end{table}
+```
+
+- **`columns=`** gives a column a heading in LaTeX. The units stand in a line of their own.
+- **A name or a text with a `$` or a `\`** is taken as LaTeX and written as it is. Any other gets a
+  `\` before each of LaTeX's own signs, `& % # _ { }`, so that it shows as it is. AstroPy leaves
+  these too, so its `NGC_1` stops LaTeX, and the rest of a row after a `%` is lost. All else has
+  AstroPy's bytes.
+- **Numbers have all their digits.** Round a column first, `stars.assign(speed=stars.speed.round(1))`.
+- **A missing value** is an empty cell, and a missing quantity, which is NaN, `nan`.
+- **Such a file is not read back**, and AstroPy's `caption=` and `latexdict=` are not there: write the
+  caption and the label into the paper, around the table.
 
 ## IPAC and fixed-width tables
 
@@ -569,7 +657,8 @@ and 0.10 on four, where 1.0.0 took 0.45 and 0.39 and AstroPy takes 2.07.
 - Stacking or joining positions in a frame that is itself at many times, such as an `AltAz` with a time
   for each row, which stops the program.
 - Grouping and joining by a time, the mean time of each group in `agg`, and times that may be missing.
-- Columns with several values in a row, and complex columns.
+- Columns with several values in a row, and complex columns in files: a frame holds complex numbers,
+  and neither `Table.read` nor `Table.write` takes them.
 - `Table.meta` and the columns' descriptions: a frame does not keep them. `Table.read` skips the
   file's, and `Table.info` gives them.
 
@@ -584,6 +673,8 @@ section. In short:
 | `from astropy.table import Table, QTable` | `from astrobaryon.table import Table` | One `Table`, whose columns with units are quantities, as `QTable`'s are |
 | `t = QTable.read("stars.ecsv")` | `stars: DataFrame[Star] = Table.read("stars.ecsv")` | The program lists the columns it wants; each is converted to its field's unit |
 | `t.write("near.ecsv", overwrite=True)` | `Table.write(near, "near.ecsv", overwrite=True)` | A function, since the table is a frame. `format=` may be left out |
+| `Table.read("stars.txt", format="ascii")` | `stars: DataFrame[Star] = Table.read("stars.txt", format="ascii")` | [Two layouts](#columns-split-by-spaces), where AstroPy tries some forty |
+| `t.write("stars.tex", format="ascii.latex")`, `"ascii.aastex"` | `Table.write(stars, "stars.tex", format="ascii.latex")` | [LaTeX's own signs](#tables-for-a-paper) in a text get a `\`; no `caption=` or `latexdict=` |
 | `t["B-V"]` | `stars.color`, with `columns={"color": "B-V"}` | A field's name is a Baryon name |
 | `t["seen"] = Time(...)`, `t[t["seen"] > t0]` | `seen: Time` in the struct, `t[t.seen > t0]` | The same |
 | `t["place"] = SkyCoord(...)`, `t["place"].galactic` | `place: SkyCoord` in the struct, `t.place.galactic` | The same |

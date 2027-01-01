@@ -2,7 +2,7 @@
 //! 4.6.10.6, 4.6.10.9, 4.8.75, 4.8.78, 4.8.79, 4.8.82 and 4.8.83), used by mouse and keyboard on
 //! a screen of the test's own, as `window.rs` makes one.
 
-use super::gui::{BACKGROUND, wait_for};
+use super::gui::{BACKGROUND, first_colors, wait_for};
 use super::photo_editor_guides::hide_rulers;
 use super::window::{Screen, build_files};
 use std::io;
@@ -163,6 +163,10 @@ pub(super) const EDITOR: &[(&str, &str)] = &[
         "lettering.byn",
         include_str!("../../../../docs/examples/photo_editor/lettering.byn"),
     ),
+    (
+        "live.byn",
+        include_str!("../../../../docs/examples/photo_editor/live.byn"),
+    ),
 ];
 
 /// A stroke that something interrupts: the keyboard, a new size, another window or a dialog. The
@@ -306,7 +310,7 @@ fn the_example_photo_editor_keeps_its_layers() -> io::Result<()> {
         screen.act(action)?;
         assert_eq!(wait_for(&screen, place, expected)?, expected, "{action}");
     }
-    screen.act("key ctrl+s key BackSpace key BackSpace key BackSpace type xcf")?;
+    screen.act("key ctrl+s key End key BackSpace key BackSpace key BackSpace type xcf")?;
     screen.act("key Return")?;
     let saved = directory.join("picture.xcf");
     let mut waits = 0;
@@ -446,7 +450,7 @@ fn the_example_photo_editor_moves_a_layer() -> io::Result<()> {
 }
 
 /// The example editor writes a text of a chosen size on a layer of its own where the button goes
-/// down, pulls it into place, and takes back first the pull and then the text.
+/// down, pulls it into place with a second press, and takes back first the pull and then the text.
 #[test]
 fn the_example_photo_editor_writes_a_text() -> io::Result<()> {
     let (directory, program) = build_files("gui-photo-write", EDITOR)?;
@@ -463,13 +467,13 @@ fn the_example_photo_editor_writes_a_text() -> io::Result<()> {
     // In the stem of the first letter, a T, before it is pulled and after.
     let (first, second) = ((507, 340), (487, 390));
     let yellow = [255, 208, 96];
-    let empty = screen.colors([first, second])?;
+    let empty = first_colors(&screen, [first, second])?;
     // The tool, and a size in place of 48.
     screen.act("mousemove 100 341 click 1 mousemove 100 94 click 1")?;
     screen.act("key End key BackSpace key BackSpace type 300")?;
-    screen.act("mousemove 450 200 mousedown 1")?;
+    screen.act("mousemove 450 200 click 1")?;
     let written = wait_for(&screen, [first, second], [yellow, empty[1]])?;
-    screen.act("mousemove 430 230 mouseup 1")?;
+    screen.act("mousemove 507 330 mousedown 1 mousemove 487 360 mouseup 1")?;
     let pulled = wait_for(&screen, [first, second], [empty[0], yellow])?;
     screen.act("key ctrl+z")?;
     let back = wait_for(&screen, [first, second], written)?;
@@ -500,7 +504,7 @@ fn the_example_photo_editor_cuts_and_pastes() -> io::Result<()> {
     // On the stroke inside the box to be selected, beside it, and below the stroke.
     let places = [(500, 300), (420, 300), (500, 360)];
     let yellow = [255, 208, 96];
-    let night = screen.colors([places[0], places[2]])?;
+    let night = first_colors(&screen, [places[0], places[2]])?;
     screen.act("mousemove 400 300 mousedown 1 mousemove 600 300 mouseup 1")?;
     wait_for(&screen, [places[0]], [yellow])?;
     // A tool's row in the list turns blue once it is chosen, and only then may the mouse draw.
@@ -554,7 +558,7 @@ fn the_example_photo_editor_paints_a_mask() -> io::Result<()> {
     // Two places on the stroke, the first inside the box to be selected.
     let places = [(500, 300), (420, 300)];
     let yellow = [255, 208, 96];
-    let night = screen.colors(places)?;
+    let night = first_colors(&screen, places)?;
     screen.act("mousemove 400 300 mousedown 1 mousemove 600 300 mouseup 1")?;
     assert_eq!(wait_for(&screen, places, [yellow; 2])?, [yellow; 2]);
     let blue = [38, 102, 204];

@@ -614,7 +614,9 @@ Account('Ada', 75.0) [50.0, 25.0] First Baryon
 ```
 
 The fields give the class its `__init__` for free, as `@dataclass` does. A method that changes
-`self` says so with `InOut[Self]`, as a function does for a parameter.
+`self` says so with `InOut[Self]`, as a function does for a parameter. `__post_init__` is never
+called: a class that checks its values or computes one from the others does so in an `__init__` of
+its own ([the methods that are not called](../reference/structs.md#methods-that-python-calls-and-baryon-does-not)).
 
 Python's next step is inheritance, which Baryon does not have. Where a base class exists so that
 several classes can be used alike, write a *trait*, a list of methods a class promises. In Python:

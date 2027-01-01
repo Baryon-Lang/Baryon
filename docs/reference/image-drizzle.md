@@ -6,7 +6,7 @@ between exposures give. It is the method of Fruchter and Hook (2002), made for t
 
 | Name | What it is |
 | --- | --- |
-| [`drizzle(frames, transforms, *, scale=2.0, pixfrac=1.0, shape=None, weights=None, scales=None, offsets=None, color=None, mosaic="RGGB")`](#one-frame-of-many) | The new frame, and how much fell on each of its pixels |
+| [`drizzle(frames, transforms, *, scale=2.0, pixfrac=1.0, shape=None, weights=None, scales=None, offsets=None, color=None, mosaic="RGGB")`](#one-frame-of-many) | A `Drizzled`: the new frame, `image`, and how much fell on each of its pixels, `weight` |
 | `drizzle(paths, transforms, ...)` | The same for files, one in memory at a time |
 
 ## When to use it

@@ -34,7 +34,7 @@
 //! and not while an editor is still writing it (roadmap 2.2.3).
 
 use crate::link::Objects;
-use crate::{BuildOptions, Loaded, compile_loaded, package};
+use crate::{BuildOptions, Loaded, compile_loaded, package, warned};
 use database::File;
 use driver::Session;
 use std::collections::BTreeMap;
@@ -133,6 +133,7 @@ pub(crate) fn watch(
     options: BuildOptions,
     run: bool,
 ) -> Result<ExitCode, String> {
+    package::may_write(output)?;
     let mut stamps = look(root)?;
     let started = Instant::now();
     let mut package = Package::load(root, options.blas)?;
@@ -229,7 +230,10 @@ fn rebuild(
         |session, directory| {
             session
                 .compile_chunks(directory, options.profile)
-                .map(|modules| (modules, Vec::new()))
+                .map(|modules| {
+                    warned::show(&warned::warnings(session));
+                    (modules, Vec::new())
+                })
         },
     )?;
     let took = loaded.load + started.elapsed();

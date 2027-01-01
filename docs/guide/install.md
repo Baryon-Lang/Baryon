@@ -264,4 +264,5 @@ To remove Baryon, run that command and delete the `export PATH=...baryon...` lin
 | ``baryon: hello holds `main.byn.txt` but no `main.byn` `` | The editor added an ending of its own. Rename the file with the command the message shows |
 | ``error: this file is rich text``, or ``error: `“` is a typeset quote`` | The file was written in a word processor, or in TextEdit without **Format > Make Plain Text**. Type the program again in a code editor |
 | ``baryon: main.byn is a file; name the folder that holds it instead: `.` `` | `baryon run` takes the program's folder, not a file. Write `baryon run .` inside the folder |
+| `baryon: hello is a folder; name a file for the program` | The second name after `baryon build` is the program to write, and a folder has that name. Name a file: `baryon build hello hello/program` |
 | `baryon: hello: No such file or directory` | No folder of that name is inside the folder you are in. Run `ls` to see what is |

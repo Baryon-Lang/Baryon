@@ -4,7 +4,7 @@ use super::images::printed;
 use std::io;
 
 /// Dark parts open and light ones are held back as Moroney's paper says, red eyes turn grey, and
-/// neither depth, alpha nor odd numbers get in the way.
+/// neither size, depth, alpha nor odd numbers get in the way.
 #[test]
 fn photographs_are_mended() -> io::Result<()> {
     let found = printed(
@@ -24,6 +24,7 @@ const PHOTOS: &str = "\
 (0.0, 1.0) [ 40  60  40  60 194 211 185] [210 197 173]
 (0.6, 0.3) [ 63  83  56  66 198 218 196] [217 206 185]
 (-1.0, -1.0) [ 13  28  20  51 206 227 212] [228 220 204]
+in parts 0
 RGB;16 RGB;16 True
 RGB;F RGB;F True
 L [ 69  80  59  57 193 202 186]

@@ -120,8 +120,8 @@ $ baryon run quickstart
 | `a[:, newaxis]` | `p[:, None]` | `None` is what `newaxis` stands for in NumPy too |
 | `np.hstack((a[:, newaxis], b[:, newaxis]))` | `Array.hstack((p[:, None], q[:, None]))` | |
 | `np.r_[1:4, 0, 4]` | `Array.concatenate([Array.arange(1, 4), Array([0, 4])])` | |
-| `np.hsplit(a, 3)` | `a[:, :4]`, `a[:, 4:8]`, `a[:, 8:]` | Write each part as a slice |
-| `np.hsplit(a, (3, 4))` | `a[:, :3]`, `a[:, 3:4]`, `a[:, 4:]` | |
+| `np.hsplit(a, 3)` | `Array.hsplit(a, 3)` | A list of new arrays, where NumPy's are views |
+| `np.hsplit(a, (3, 4))` | `a[:, :3]`, `a[:, 3:4]`, `a[:, 4:]` | Write each part as a slice |
 
 ## Copies and views
 
@@ -168,9 +168,8 @@ An array chooses along the first axis. The error for any other choice shows the 
 | `a[:, b2]` | `a.T[b2].T` | |
 | `a[b1, b2]` | `Array([a[r, c] for r, c in zip(b1.nonzero()[0], b2.nonzero()[0])])` | |
 
-The quickstart's picture of the Mandelbrot set needs four changes: the types of its parameters,
-`Array.zeros(C.shape, complex)` for `zeros_like`, `r + 0j` to put a real number in a complex array,
-and a file in place of a window.
+The quickstart's picture of the Mandelbrot set needs three changes: the types of its parameters,
+`r + 0j` to put a real number in a complex array, and a file in place of a window.
 
 File `fractal/main.byn`:
 
@@ -184,7 +183,7 @@ def mandelbrot(h: int, w: int, maxit: int = 20, r: f64 = 2.0) -> Array[int, 2]:
     y = Array.linspace(-1.5, 1.5, 3 * w + 1)
     A, B = Array.meshgrid(x, y)
     C = A + B * 1j
-    z = Array.zeros(C.shape, complex)
+    z = Array.zeros_like(C)
     divtime = maxit + Array.zeros(z.shape, dtype=int)
     for i in range(maxit):
         z = z ** 2 + C
@@ -199,7 +198,7 @@ def main() -> Raises[None, OSError | ValueError]:
     image = mandelbrot(400, 400)
     print(image.shape, image.max())
     ax = plt.axes()
-    ax.imshow(image.astype(f64))
+    ax.imshow(image)
     ax.savefig("fractal.png")
 ```
 
@@ -222,8 +221,8 @@ $ baryon run --release fractal
 | `np.arange(30).reshape((2, -1, 3))` | `Array.arange(30).reshape((2, -1, 3))` | |
 | `np.vstack([x, y])`, `np.hstack([x, y])` | `Array.vstack([x, y])`, `Array.hstack([x, y])` | |
 | `plt.hist(v, bins=50, density=True)` | `ax.hist(v, bins=50, density=True)` | After `import byplot as plt` and `ax = plt.axes()` |
-| `(n, bins) = np.histogram(v, bins=50, density=True)` | `n, bins = histogram(v, bins=50)`, `density = n / (n.sum() * (bins[1] - bins[0]))` | From `stats`, which counts; the division is what `density=True` does |
-| `plt.plot(.5 * (bins[1:] + bins[:-1]), n)` | `ax.plot(0.5 * (bins[1:] + bins[:-1]), density)` | |
+| `(n, bins) = np.histogram(v, bins=50, density=True)` | `n, bins = histogram(v, bins=50, density=True)` | From `stats` |
+| `plt.plot(.5 * (bins[1:] + bins[:-1]), n)` | `ax.plot(0.5 * (bins[1:] + bins[:-1]), n)` | |
 
 ## Where to go next
 
