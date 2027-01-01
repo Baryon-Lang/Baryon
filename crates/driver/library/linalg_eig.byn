@@ -1,14 +1,23 @@
 """Internal file of `linalg` (decision 0040): eigenvalues and eigenvectors of a general
 matrix, `eig` and `eigvals`, by balancing, Hessenberg reduction and the shifted double QR
-iteration (EISPACK's `balanc`, `orthes` and `hqr2`). `linalg` re-exports each (decision 0062); a
-program cannot import this file.
+iteration (EISPACK's `balanc`, `orthes` and `hqr2`), or for a large one by the reduction in panels
+of `linalg_hessenberg` and the iteration with many shifts of `linalg_multishift`. `linalg`
+re-exports each (decision 0062); a program cannot import this file.
 """
 
 from math import fabs, hypot, isfinite, sqrt
 from linalg_common import LinAlgError, epsilon, reflection_power, scaling_power, split_exponent
 from linalg_common import times_power_of_two
-from linalg_schur import schur
+from linalg_hessenberg import hessenberg
+from linalg_multishift import multishift
+from linalg_schur import schur, turn
+from linalg_schur_vectors import eigenvectors
 from linalg_sweep import SMALL
+
+# The rows from which the reduction by panels and many shifts in a sweep are no slower for any kind
+# of matrix measured, among them symmetric, companion, cyclic and tridiagonal ones. Most kinds would
+# gain from 250 rows on.
+MANY: Final = 400
 
 
 def eig(a: Array[f64, 2]) -> Raises[tuple[Array[complex128, 1], Array[complex128, 2]], LinAlgError]:
@@ -19,11 +28,13 @@ def eig(a: Array[f64, 2]) -> Raises[tuple[Array[complex128, 1], Array[complex128
 
     Balancing by swaps and by powers of two (EISPACK's `balanc`), reduction to Hessenberg form
     (`orthes`), then the shifted double QR iteration with back-substitution for the eigenvectors
-    (`hqr2`), as JAMA writes them: about 25n³ multiply-adds. The order of the eigenvalues is the
+    (`hqr2`), as JAMA writes them: about 25n³ multiply-adds. From 400 rows on the reduction goes by
+    panels of columns and the iteration takes many shifts in a sweep, with early deflation: about as
+    many multiply-adds, most of them in products of matrices. The order of the eigenvalues is the
     algorithm's, which can differ from NumPy's. Raises
     `LinAlgError("Array must not contain infs or NaNs")` for such an entry, as NumPy does, and
-    `LinAlgError("Eigenvalues did not converge")` after 100 iterations on one eigenvalue; panics
-    when `a` is not square.
+    `LinAlgError("Eigenvalues did not converge")` after 100 iterations on one eigenvalue, 200 the
+    first time; panics when `a` is not square.
     """
     v, real, imaginary = _eigen_parts(a, True)
     n = a.shape[0]
@@ -151,8 +162,19 @@ def _eigen_parts[T: Float](
     real = Array.zeros(n, T)
     imaginary = Array.zeros(n, T)
     if n > 0:
-        _hessenberg(h, v)
-        schur(h, v, real, imaginary)
+        if n >= MANY:
+            hessenberg(h, v)
+        else:
+            _hessenberg(h, v)
+            # The columns of `v` are its rows from here on, since each step changes two or three.
+            turn(v)
+        norm: T = 0.0
+        for i in range(n):
+            for j in range(max(i - 1, 0), n):
+                norm += fabs(h[i, j])
+        least = multishift(h, v, real, imaginary) if n >= MANY else schur(h, v, real, imaginary)
+        if vectors:
+            eigenvectors(h, v, real, imaginary, norm, least)
     for i in range(n):
         real[i] = times_power_of_two(real[i], power)
         imaginary[i] = times_power_of_two(imaginary[i], power)

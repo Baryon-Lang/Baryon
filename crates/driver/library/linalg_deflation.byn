@@ -1,0 +1,204 @@
+"""Internal file of `linalg` (decision 0040): aggressive early deflation, which finds eigenvalues of
+a large Hessenberg matrix in its last rows before the QR iteration in `linalg_multishift` has
+brought them there. A program cannot import this file.
+
+Braman, Byers and Mathias, "The multishift QR algorithm. Part II: aggressive early deflation"
+(2002): the Schur form of a window, the last rows and columns, leaves of the entry left of the
+window a column, the spike, each entry of which belongs to one eigenvalue. Where that entry is as
+small as rounding, its eigenvalue is found. Eigenvalues whose entry is not go to the top of the
+window, so that the next one can be looked at, and are the shifts of the next sweep.
+"""
+
+from math import fabs, sqrt
+from linalg_common import LinAlgError, epsilon
+from linalg_hessenberg import reflection
+from linalg_reorder import swap_blocks
+from linalg_schur import least_size, schur, split_pair
+
+
+def deflate[T: Float](
+    h: InOut[Array[T, 2]], v: InOut[Array[T, 2]], low: int, high: int, rows: int, least: T,
+    real: InOut[Array[T, 1]], imaginary: InOut[Array[T, 1]],
+) -> Raises[tuple[int, int], LinAlgError]:
+    """Looks for eigenvalues in the last `rows` of the block `low` to `high` of `h`, which stands
+    apart. Returns how many it found, which then stand in the last rows in Schur form, and how many
+    it wrote to `real` and `imaginary`: the eigenvalues of the window that were not found yet, a
+    pair together.
+
+    Cost: about 20 `rows`³ multiply-adds and, when it found any, those of `turn_rest`.
+    """
+    top = high - rows + 1
+    beside: T = h[top, top - 1] if top > low else T(0.0)
+    form, turns = window_form(h, top, high, True)
+    kept = _find(form, turns, beside, least)
+    values = Array.zeros(rows, T)
+    others = Array.zeros(rows, T)
+    nothing = Array.zeros((0, 0), T)
+    copy = form[:kept, :kept].copy()
+    read_values(copy, nothing, values, others, least)
+    for i in range(kept):
+        real[i] = values[i]
+        imaginary[i] = others[i]
+    if kept == rows:
+        return 0, kept
+    if top > low:
+        h[top, top - 1] = _gather(form, turns, beside, kept)
+    h[top : high + 1, top : high + 1] = form
+    turn_rest(h, v, turns, low, high, top)
+    return rows - kept, kept
+
+
+def window_form[T: Float](
+    h: Array[T, 2], top: int, high: int, turned: bool
+) -> Raises[tuple[Array[T, 2], Array[T, 2]], LinAlgError]:
+    """The Schur form of the rows and columns `top` to `high` of the Hessenberg matrix `h`, and the
+    orthogonal matrix that leads to it, a column in each row, or with no entries unless `turned`."""
+    rows = high - top + 1
+    form = Array.zeros((rows, rows), T)
+    for i in range(rows):
+        for j in range(max(i - 1, 0), rows):
+            form[i, j] = h[top + i, top + j]
+    wanted = rows if turned else 0
+    turns = Array.zeros((wanted, wanted), T)
+    for i in range(wanted):
+        turns[i, i] = 1.0
+    real = Array.zeros(rows, T)
+    imaginary = Array.zeros(rows, T)
+    schur(form, turns, real, imaginary)
+    for i in range(1, rows):
+        for j in range(i):
+            if j < i - 1 or imaginary[i] >= 0.0:
+                form[i, j] = 0.0
+    return form, turns
+
+
+def turn_rest[T: Float](
+    h: InOut[Array[T, 2]], v: InOut[Array[T, 2]], turns: InOut[Array[T, 2]], low: int,
+    high: int, top: int,
+):
+    """Applies `turns`, a matrix whose rows are columns of an orthogonal one, to what lies beside
+    the block of `h` that begins at row `top`: the rows right of it, the columns above it, and `v`.
+    A `v` without entries leaves out what only eigenvectors need, all outside `low` to `high`.
+
+    Entries of `turns` far below the rounding of its rows, which are 1 long, become 0 first: their
+    products would leave the range where `T` is fast, as they do in `f32` for a matrix whose entries
+    span many powers of ten, and made that twice as slow.
+
+    Cost: three products of matrices, 6 n m² multiply-adds at most for `turns` of m rows.
+    """
+    precision = epsilon(h[0, 0])
+    tiny = sqrt(least_size(precision)) * precision
+    for i in range(turns.shape[0]):
+        for j in range(turns.shape[1]):
+            turns[i, j] = 0.0 if fabs(turns[i, j]) < tiny else turns[i, j]
+    vectors = v.shape[0] > 0
+    bottom = top + turns.shape[0]
+    first = 0 if vectors else low
+    last = h.shape[1] if vectors else high + 1
+    if bottom < last:
+        h[top:bottom, bottom:last] = turns @ h[top:bottom, bottom:last]
+    if first < top:
+        h[first:top, top:bottom] = h[first:top, top:bottom] @ turns.T
+    if vectors:
+        v[top:bottom, :] = turns @ v[top:bottom, :]
+
+
+def _find[T: Float](
+    form: InOut[Array[T, 2]], turns: InOut[Array[T, 2]], beside: T, least: T
+) -> int:
+    """Brings the eigenvalues of `form` that are found to its end, and returns how many rows the
+    others take. `beside` is the entry left of the window."""
+    precision = epsilon(beside)
+    kept = form.shape[0]
+    settled = 0
+    while settled < kept:
+        last = kept - 1
+        rows = 2 if last > 0 and form[last, last - 1] != 0.0 else 1
+        size = fabs(form[last, last])
+        spike = fabs(beside * turns[last, 0])
+        if rows == 2:
+            size += sqrt(fabs(form[last, last - 1])) * sqrt(fabs(form[last - 1, last]))
+            spike = max(spike, fabs(beside * turns[last - 1, 0]))
+        if size == 0.0:
+            size = fabs(beside)
+        if spike <= max(least, precision * size):
+            kept -= rows
+            continue
+        place = kept - rows
+        while place > settled:
+            above = 2 if place - settled > 1 and form[place - 1, place - 2] != 0.0 else 1
+            if not swap_blocks(form, turns, place - above, above, rows):
+                # It stays below one that it cannot pass, and so do those not looked at.
+                return kept
+            place -= above
+        settled += rows
+    return kept
+
+
+def read_values[T: Float](
+    form: InOut[Array[T, 2]], turns: InOut[Array[T, 2]], real: InOut[Array[T, 1]],
+    imaginary: InOut[Array[T, 1]], least: T,
+):
+    """Writes the eigenvalues of the real Schur form `form` to `real` and `imaginary`. Two rows that
+    belong together by the entry below the diagonal, and hold two real eigenvalues after all, are
+    turned apart, and the rows of `turns` with them."""
+    n = form.shape[0] - 1
+    nothing: T = 0.0
+    while n >= 0:
+        if n == 0 or form[n, n - 1] == 0.0:
+            real[n] = form[n, n]
+            imaginary[n] = 0.0
+            n -= 1
+            continue
+        right = form.shape[1]
+        split_pair(form, turns, real, imaginary, n, nothing, least, right)
+        if imaginary[n] == 0.0:
+            form[n, n - 1] = 0.0
+        n -= 2
+
+
+def _gather[T: Float](
+    form: InOut[Array[T, 2]], turns: InOut[Array[T, 2]], beside: T, kept: int
+) -> T:
+    """Brings the first `kept` rows of `form` back to Hessenberg form together with the spike, whose
+    rest becomes 0, and returns the spike's first entry."""
+    rows = form.shape[0]
+    column = Array.zeros(rows, T)
+    first: T = 0.0
+    for k in range(kept):
+        for i in range(k, kept):
+            column[i] = beside * turns[i, 0] if k == 0 else form[i, k - 1]
+        factor, length = reflection(column, k, kept)
+        if k == 0:
+            first = length
+        else:
+            form[k, k - 1] = length
+            for i in range(k + 1, kept):
+                form[i, k - 1] = 0.0
+        if factor == 0.0:
+            continue
+        _reflect(form, column, factor, k, kept, k)
+        for i in range(kept):
+            total: T = 0.0
+            for j in range(k, kept):
+                total += form[i, j] * column[j]
+            total *= factor
+            for j in range(k, kept):
+                form[i, j] -= total * column[j]
+        _reflect(turns, column, factor, k, kept, 0)
+    return first
+
+
+def _reflect[T: Float](
+    a: InOut[Array[T, 2]], column: Array[T, 1], factor: T, start: int, stop: int, left: int
+):
+    """Applies I − f w wᵀ, with the `factor` f and w in `column`, to the rows `start` to `stop` of
+    `a`, from the column `left` on."""
+    sums = Array.zeros(a.shape[1], T)
+    for i in range(start, stop):
+        for j in range(left, a.shape[1]):
+            sums[j] += column[i] * a[i, j]
+    for i in range(start, stop):
+        multiple = factor * column[i]
+        for j in range(left, a.shape[1]):
+            a[i, j] -= multiple * sums[j]

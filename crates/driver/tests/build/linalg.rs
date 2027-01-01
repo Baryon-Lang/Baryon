@@ -10,6 +10,7 @@ mod complex;
 mod divided;
 mod edges;
 mod least_squares;
+mod many_shifts;
 mod norm;
 mod orthogonal;
 mod tiny;

@@ -7,6 +7,13 @@ each may carry new features as well as fixes.
 
 ## Unreleased
 ### Faster programs
+- **`linalg.eig` and `eigvals` from 400 rows on**, with many shifts in a sweep. On one core `eig`
+  takes 0.6 of the time it did for 400 rows, 0.37 for 1,000 (1.2 s) and for 2,000 (10 s), and
+  `eigvals` 0.65, 0.41 and 0.32. **The last digits change**, and the order of the eigenvalues can:
+  the largest entry of `a @ v − v w` stays at the size of rounding, 6e-16 beside 8e-16 before for
+  1,000 rows. Smaller matrices keep every digit and take as long as before. A program that calls
+  either takes 0.2 to 0.3 s longer to build
+  ([reference](docs/reference/linear-algebra.md#linalgeig-and-linalgeigvals), roadmap 3.10.48).
 - **A matrix times a vector, and `a.T @ a`**, in the processor's widest registers, with the same
   digits. On one core, `m @ v` and `v @ m` of 30 to 300 rows take 0.56 to 0.8 of the time they did
   for `f64` and 0.4 to 0.6 for `f32`, `a.T @ v` 0.2 to 0.6, and `a.T @ a` 0.6 to 0.7 up to 100
@@ -745,6 +752,11 @@ each may carry new features as well as fixes.
   and inner parts of AstroPy, and [the list](docs/reference/astropy-coverage.md) says for each what
   to use instead (roadmap 4.2.11.2).
 ### Fixed
+- **`linalg.eig` and `eigvals` of a matrix of low rank**, such as one whose rows repeat, give its
+  eigenvalues, and so do those of an `f32` matrix whose rows differ by 20 powers of ten or more.
+  From about 60 rows on, and from 30 in `f32`, they could raise "Eigenvalues did not converge";
+  every result they gave before is the same to the last bit
+  ([#4013](https://github.com/Baryon-Lang/Baryon/issues/4013), found by Claude, roadmap 1.9.2282).
 - The report of endless recursion names the function and lists the calls on a machine that is busy
   with other programs too, where only the message came, after ten seconds
   ([#3846](https://github.com/Baryon-Lang/Baryon/issues/3846), found by Claude, roadmap 1.9.2273).

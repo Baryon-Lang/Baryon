@@ -382,11 +382,21 @@ as in `geev`. A matrix whose largest
 entry is past 2^±458 (2^±39 in `f32`) is scaled by a power of two, so the iteration cannot
 overflow: a small one before the balancing, as LAPACK's `geev` does, and a large one after it,
 which keeps the small entries of a matrix graded over 10^±100. An eigenvector whose entries would
-pass the largest number when the balancing is undone is scaled down as a whole. It costs about 25n³
-multiply-adds, and `eigvals` a good third of them; both give the same eigenvalues to the last
-digit. On one core at 2.8 GHz, `eig` of 300 rows takes 90 ms and `eigvals` 42. Raises `LinAlgError("Array must not contain infs or NaNs")` for such an entry, as
-NumPy does, and `LinAlgError("Eigenvalues did not converge")` if the iteration does not converge
-within 100 steps for an eigenvalue; panics when `a` is not square.
+pass the largest number when the balancing is undone is scaled down as a whole.
+
+From 400 rows on, the same steps work on blocks that fit the processor's fast memory. The reduction
+takes 32 columns at a time (Dongarra, Sorensen and Hammarling, 1989). The iteration takes 16 shifts
+in a sweep, 32 from 800 rows on and 64 from 1,200, and before each sweep looks in the last rows for
+eigenvalues that are found already (Braman, Byers and Mathias, "The multishift QR algorithm", parts
+I and II, 2002).
+
+Either way it costs about 25n³ multiply-adds, and `eigvals` a good third of them; both give the same
+eigenvalues to the last digit. On one core at 2.8 GHz, `eig` of 300 rows takes 90 ms and `eigvals`
+42; of 1,000 rows 1.2 s and 0.6, and of 2,000 rows 10 s and 4.3, or 6.4 and 2.7 on four cores.
+Raises `LinAlgError("Array must not contain infs or NaNs")` for such an entry, as NumPy does, and
+`LinAlgError("Eigenvalues did not converge")` if the iteration does not converge within 100 steps
+for an eigenvalue, the first time within 200, or from 400 rows on within 60 sweeps; panics when `a`
+is not square.
 
 Accuracy: the eigenvalues match NumPy's on matrices that break simple eigenvalue codes, among them
 Jordan blocks, a matrix with entries from 10⁻¹⁰ to 10¹⁰, two eigenvalues 10⁻¹² apart and the
@@ -582,7 +592,12 @@ for those working on the library. A panic inside a function names the file it is
 | `linalg_patterns` | `block_diag`, `toeplitz`, `hankel`, `circulant`, `companion`, `hilbert` and `hadamard` |
 | `linalg_spaces` | `orth`, `null_space` and `polar`, by singular values |
 | `linalg_triangular` | `solve_triangular`, `cho_factor`, `cho_solve` and `lu` |
-| `linalg_schur` | The shifted double QR iteration and back-substitution that `eig` ends with |
+| `linalg_hessenberg` | The reduction of a large matrix to Hessenberg form, a panel of columns at a time |
+| `linalg_schur` | The shifted double QR iteration that `eig` ends with, for a small matrix or a small window of a large one |
+| `linalg_multishift` | The same iteration for a large matrix, with many shifts in a sweep |
+| `linalg_deflation` | The early deflation that finds converged eigenvalues of a large matrix, and the next shifts |
+| `linalg_reorder` | The exchange of neighbouring eigenvalues that the deflation needs |
+| `linalg_schur_vectors` | The eigenvectors, by back-substitution |
 | `linalg_sweep` | The reflections of one sweep of that iteration, in windows that fit the fastest memory |
 
 ## `fft`
