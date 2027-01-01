@@ -1,13 +1,14 @@
 //! The writes a `prange` or `simd` loop body makes to its shared variables (the `parallel`
 //! module): which variables a statement or call writes, and whether as a reduction, a write at
-//! the loop variable's elements, or an add into an array listed in `accumulate=`.
+//! the loop variable's elements, or an add into an array listed in `accumulate=`. The finished body
+//! then says which other variables it changes ([`lend_what_changes`]).
 
 use crate::accumulate::Listed;
 use crate::builder::Builder;
 use crate::operators::arithmetic;
 use crate::parallel::Use;
 use database::Definition;
-use mir::{BinaryOperator, ReductionOperator};
+use mir::{Argument, BinaryOperator, Body, Local, LocalKind, ReductionOperator};
 use std::collections::BTreeSet;
 use syntax::{NodeId, Role, SyntaxKind};
 use types::{Mode, TypeKind};
@@ -33,6 +34,34 @@ const CHANGES_RECEIVER: &[&str] = &[
     "Philox.uniform",
     "h5by.create_dataset",
 ];
+
+/// Makes `InOut` each parameter of `body`, the outlined body of a `prange` loop, that the body
+/// changes and its `arguments` lend read-only. The body's parameters after the first take the
+/// arguments in order.
+///
+/// [`Builder::writes`] reads which variables the loop writes from the program's text, which does
+/// not show every change: `-counters[i]` changes `counters` when `__neg__` takes its value
+/// `InOut`. A small value lent read-only reaches the body as a copy, so such a change was lost
+/// (roadmap 1.9.2279, issue #3993). Cost: one walk over the body.
+pub(crate) fn lend_what_changes<'db>(body: &mut Body<'db>, arguments: &mut [Argument<'db>]) {
+    let mut changed: BTreeSet<Local> = BTreeSet::new();
+    for block in &body.blocks {
+        let statements = block.statements.iter();
+        let places = statements.flat_map(|statement| statement.kind.changed());
+        let places = places.chain(block.terminator.kind.changed());
+        changed.extend(places.map(|place| place.local));
+    }
+    let parameters = body.locals.iter_mut().enumerate().skip(2);
+    for (argument, (index, parameter)) in arguments.iter_mut().zip(parameters) {
+        if let Argument::Borrow(place) = argument
+            && let LocalKind::Parameter { mode, .. } = &mut parameter.kind
+            && changed.iter().any(|local| local.index() == index)
+        {
+            *mode = Mode::InOut;
+            *argument = Argument::InOut(place.clone());
+        }
+    }
+}
 
 impl<'db> Builder<'db> {
     /// The variables, by binding, that the statement or call `node` writes, and how: an

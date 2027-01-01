@@ -25,11 +25,12 @@
 //!
 //! The checker proved the body safe to run this way (its `parallel` module): shared arrays are
 //! written only at the loop variable's index, shared scalars only as reductions, and nothing leaves
-//! the loop early. Lowering relies on that and does not check it again. Which variables the body
-//! writes, and how, is the `parallel_writes` module's.
+//! the loop early. The `shared_writes` module checks the finished body's changes once more, as a
+//! second lock. Which variables the body writes, and how, is the `parallel_writes` module's.
 
 use crate::accumulate::{Listed, pass_accumulated};
 use crate::builder::Builder;
+use crate::parallel_writes::lend_what_changes;
 use crate::range_walks::Stride;
 use database::Definition;
 use mir::{
@@ -227,9 +228,8 @@ impl<'db> Builder<'db> {
         nested.accumulated = targets;
         nested.body.chunk_end = last;
         nested.iterations(statement, offset.then_some(step), last);
-        let body = match nested.finish() {
-            Ok(body) => body,
-            Err(diagnostics) => return self.report(diagnostics),
+        let Some(body) = self.parallel_body(nested, statement, &mut arguments) else {
+            return;
         };
         let position = u32::try_from(self.body.outlined.len()).unwrap_or(u32::MAX);
         self.body.outlined.push(body);
@@ -248,6 +248,31 @@ impl<'db> Builder<'db> {
             self.terminate(TerminatorKind::Goto(finished), statement);
             self.dispatch(&edge, &errors, statement);
             self.start(finished);
+        }
+    }
+
+    /// The finished body of `nested`, which holds the loop `statement`, once its changes are
+    /// checked (the `shared_writes` module); its parameters after the first take the loop's
+    /// `arguments`, and each of them that the body changes takes its own `InOut`. `None` after an
+    /// error in the body.
+    fn parallel_body(
+        &mut self,
+        nested: Self,
+        statement: NodeId,
+        arguments: &mut [Argument<'db>],
+    ) -> Option<mir::Body<'db>> {
+        let target = self.tree.child(statement, Role::Target);
+        let variable = target.and_then(|target| nested.target_variable(target));
+        match nested.finish() {
+            Ok(mut body) => {
+                lend_what_changes(&mut body, arguments);
+                self.refuse_shared_writes(&body, variable, arguments.len() + 1);
+                Some(body)
+            }
+            Err(diagnostics) => {
+                self.report(diagnostics);
+                None
+            }
         }
     }
 
