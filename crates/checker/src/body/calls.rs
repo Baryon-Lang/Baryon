@@ -379,24 +379,34 @@ impl<'db> Body<'db> {
         }
     }
 
-    /// Reports the parameters of `callee` with no default that no argument was `given` for.
-    fn missing(&mut self, node: NodeId, callee: &str, parameters: &[Parameter], given: &[bool]) {
+    /// Reports the parameters of `callee` with no default that no argument was `given` for, and
+    /// returns the error's type when there are any.
+    fn missing(
+        &mut self,
+        node: NodeId,
+        callee: &str,
+        parameters: &[Parameter],
+        given: &[bool],
+    ) -> Option<Type<'db>> {
         let missing: Vec<String> = parameters
             .iter()
             .zip(given)
             .filter(|(parameter, given)| !**given && !parameter.default)
             .map(|(parameter, _)| format!("`{}`", parameter.name))
             .collect();
-        if !missing.is_empty() {
-            let plural = if missing.len() == 1 { "" } else { "s" };
-            let message = format!(
-                "`{callee}` is missing the argument{plural} {}",
-                missing.join(", ")
-            );
-            let hint = self.missing_hint(callee, parameters);
-            self.lowerer
-                .error(node, &message, "missing arguments", hint);
+        if missing.is_empty() {
+            return None;
         }
+        let plural = if missing.len() == 1 { "" } else { "s" };
+        let message = format!(
+            "`{callee}` is missing the argument{plural} {}",
+            missing.join(", ")
+        );
+        let hint = self.missing_hint(callee, parameters);
+        Some(
+            self.lowerer
+                .error(node, &message, "missing arguments", hint),
+        )
     }
 
     /// Checks a call's arguments against `signature`, and returns the call's type. A method
@@ -452,7 +462,7 @@ impl<'db> Body<'db> {
             }
         }
         self.passed_the_wrong_way(node, callee, &target, parameters, arguments);
-        self.missing(node, callee, parameters, &given);
+        let refused = self.missing(node, callee, parameters, &given);
         let (returns, found, type_arguments) = if signature.type_parameters.is_empty() {
             let (each, rows) = (self.is_elementwise(&target), self.takes_rows(&target));
             let file = self.callee_file(&target);
@@ -501,7 +511,12 @@ impl<'db> Body<'db> {
             }))
             .collect();
         self.pass(&passed);
-        returns
+        // A method that returns nothing was taken for one that does, as `ax2 = ax.twinx()` is, so
+        // what is done with the result says nothing new.
+        match refused {
+            Some(error) if matches!(returns.kind(self.db), TypeKind::None) => error,
+            _ => returns,
+        }
     }
 
     /// Checks one argument against its parameter, and returns the argument's type. For an
