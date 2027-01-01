@@ -103,7 +103,7 @@ def autoscale(
                         continue
                     first = min(first, first + size)
                     last = max(last, last + size)
-                    if along_x == level:
+                    if along_x == level and artist.under == 0:
                         sticky.append(artist.x[i] if along_x else artist.y[i])
                 if log and first <= 0.0:
                     first = last

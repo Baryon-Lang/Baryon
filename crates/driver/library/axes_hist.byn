@@ -211,6 +211,119 @@ class AxesHist(Struct):
             cumulative=cumulative, weights=given(weights), log=log, zorder=zorder,
         )
 
+    def hist(
+        self: InOut[Self], x: list[Array[f64, 1]], bins: int = 10, color: list[str] = [],
+        label: list[str] = [], density: bool = False, alpha: f64 = 1.0, *, stacked: bool = False,
+        histtype: str = "bar", edgecolor: str = "", linewidth: f64 = 1.0,
+        orientation: str = "vertical", cumulative: bool = False,
+        weights: list[Array[f64, 1]] = [], range: tuple[f64, f64] | None = None,
+        log: bool = False, zorder: f64 = nan,
+    ) -> tuple[Array[f64, 2], Array[f64, 1]]:
+        """Draws a histogram of several sets of data in the same bins, as matplotlib's `hist` of a
+        list: their bars stand side by side in each bin, or with `stacked=True` on one another, in
+        the order of `x`. `color`, `label` and `weights` have one for each set, or are left out.
+        `density=True` makes the area of each set 1, or of all of them when they are stacked.
+        Returns the heights, a row for each set, those before it included when they are stacked, and
+        the edges. The other arguments are those of one set."""
+        together = Array.zeros(sum([len(one) for one in x]))
+        k = 0
+        for one in x:
+            for value in one:
+                together[k] = value
+                k += 1
+        _, edges = counted(together, bins, range)
+        return self.hist(
+            x, edges, color, label, density, alpha, stacked=stacked, histtype=histtype,
+            edgecolor=edgecolor, linewidth=linewidth, orientation=orientation,
+            cumulative=cumulative, weights=weights, log=log, zorder=zorder,
+        )
+
+    def hist(
+        self: InOut[Self], x: list[Array[f64, 1]], bins: list[f64], color: list[str] = [],
+        label: list[str] = [], density: bool = False, alpha: f64 = 1.0, *, stacked: bool = False,
+        histtype: str = "bar", edgecolor: str = "", linewidth: f64 = 1.0,
+        orientation: str = "vertical", cumulative: bool = False,
+        weights: list[Array[f64, 1]] = [], range: tuple[f64, f64] | None = None,
+        log: bool = False, zorder: f64 = nan,
+    ) -> tuple[Array[f64, 2], Array[f64, 1]]:
+        """`hist` of several sets of data between the edges of a list."""
+        edges = Array(bins)
+        return self.hist(
+            x, edges, color, label, density, alpha, stacked=stacked, histtype=histtype,
+            edgecolor=edgecolor, linewidth=linewidth, orientation=orientation,
+            cumulative=cumulative, weights=weights, log=log, zorder=zorder,
+        )
+
+    def hist(
+        self: InOut[Self], x: list[Array[f64, 1]], bins: Array[f64, 1], color: list[str] = [],
+        label: list[str] = [], density: bool = False, alpha: f64 = 1.0, *, stacked: bool = False,
+        histtype: str = "bar", edgecolor: str = "", linewidth: f64 = 1.0,
+        orientation: str = "vertical", cumulative: bool = False,
+        weights: list[Array[f64, 1]] = [], range: tuple[f64, f64] | None = None,
+        log: bool = False, zorder: f64 = nan,
+    ) -> tuple[Array[f64, 2], Array[f64, 1]]:
+        """`hist` of several sets of data between the edges `bins`."""
+        sets = len(x)
+        assert len(color) == 0 or len(color) == sets, (
+            f"hist needs a color for each of {sets} sets, not {len(color)}"
+        )
+        assert len(label) <= sets, f"hist has {len(label)} labels for {sets} sets"
+        assert len(weights) == 0 or len(weights) == sets, (
+            f"hist needs weights for each of {sets} sets, not {len(weights)}"
+        )
+        known = orientation in ["vertical", "horizontal"]
+        assert known, f"{orientation!r} is not an orientation: use 'vertical' or 'horizontal'"
+        known = histtype in ["bar", "barstacked", "step", "stepfilled"]
+        assert known, (
+            f"{histtype!r} is not a histtype: use 'bar', 'barstacked', 'step' or 'stepfilled'"
+        )
+        check_alpha(alpha)
+        piled = stacked or histtype == "barstacked"
+        heights = Array.zeros((sets, len(bins) - 1))
+        for k in counting(sets):
+            if len(weights) > 0:
+                seen = _numbered(x[k], weights[k])
+                heights[k, :] = histogram(x[k][seen], bins, weights=weights[k][seen])[0]
+            else:
+                heights[k, :] = histogram(x[k], bins)[0].astype(f64)
+        _adjust(heights, bins, density, piled, cumulative)
+        level = orientation == "horizontal"
+        if log and level:
+            self.xlog = True
+        elif log:
+            self.ylog = True
+        made: list[Artist] = []
+        for k in counting(sets):
+            hue = self._color(color[k] if len(color) > 0 else "", True)
+            named = label[k].copy() if k < len(label) else ""
+            hue = hue if histtype != "step" or edgecolor == "" else to_hex(edgecolor)
+            low = heights[k - 1, :].copy() if piled and k > 0 else Array.zeros(len(bins) - 1)
+            part = (k, sets) if histtype == "bar" and not piled else (0, 1)
+            bars = _group_bars(low, heights[k, :] - low, bins, part, level, hue, named)
+            if histtype == "step":
+                # Each outline goes down to 0, as those before it in a pile are drawn over it.
+                bars = histogram_bars(heights[k, :].copy(), bins, hue, named)
+                if level:
+                    bars = _level_bars(heights[k, :].copy(), bins, hue, named)
+                bars.kind = Kind.LEVEL_STEPS if level else Kind.STEPS
+            elif edgecolor != "":
+                bars.edge = to_hex(edgecolor)
+            bars.under = k if piled else 0
+            bars.alpha = alpha
+            if histtype == "step" or edgecolor != "":
+                bars.linewidth = drawn_size(linewidth)
+            made.append(bars)
+        if histtype == "step" or histtype == "stepfilled":
+            made.reverse()  # so that the lower of a pile are drawn over the higher
+        first = len(self.artists)
+        for bars in made:
+            if histtype == "step":
+                self._extras.append(Steps(count_of(self.artists, bars.kind), level))
+            self.artists.append(bars.copy())
+        usual = 2.0 if histtype == "step" else nan
+        self._lift(first, zorder if zorder == zorder else usual)
+        return (heights, bins.copy())
+
     def _bins(
         self: InOut[Self], counts: Array[f64, 1], edges: Array[f64, 1], color: str, label: str,
         density: bool, alpha: f64, histtype: str, edgecolor: str, linewidth: f64,
@@ -270,6 +383,11 @@ def axes_hist() -> AxesHist:
     return AxesHist(axes_marks())
 
 
+def counting(count: int) -> list[int]:
+    """The numbers from 0 to before `count`, for the methods whose `range` is matplotlib's."""
+    return [k for k in range(count)]
+
+
 def given(some: Array[f64, 1] | None) -> Array[f64, 1]:
     """The array `some`, or an empty one where a call left it out. A function that takes any kind
     of date cannot have an empty array as its default."""
@@ -290,6 +408,55 @@ def _numbered(x: Array[f64, 1], weights: Array[f64, 1]) -> Array[bool, 1]:
     `ValueError`."""
     assert len(weights) == len(x), "weights should have the same shape as x"
     return x == x
+
+
+def _adjust(
+    heights: InOut[Array[f64, 2]], edges: Array[f64, 1], density: bool, stacked: bool,
+    cumulative: bool,
+) -> None:
+    """Turns the counts of several sets of data, a row for each, into the heights `hist` draws,
+    each on the ones before when `stacked`, in matplotlib's order of steps."""
+    sets, count = heights.shape
+    for k in range(sets):
+        if stacked and k > 0:
+            for i in range(count):
+                heights[k, i] += heights[k - 1, i]
+    total = heights[sets - 1, :].sum() if sets > 0 else 0.0
+    for k in range(sets):
+        if density and not stacked:
+            total = heights[k, :].sum()
+        running = 0.0
+        for i in range(count):
+            wide = edges[i + 1] - edges[i]
+            if density:
+                heights[k, i] = heights[k, i] / wide / total
+            if cumulative:
+                running += heights[k, i] * (wide if density else 1.0)
+                heights[k, i] = running
+
+
+def _group_bars(
+    low: Array[f64, 1], tall: Array[f64, 1], edges: Array[f64, 1], part: tuple[int, int],
+    level: bool, color: str, label: str,
+) -> Artist:
+    """The bars of one set of data, `tall[i]` from `low[i]` on, lying down when `level` is set. With
+    `part` `(k, n)` each takes the place of the `k`th of `n` side by side, which fill four fifths of
+    a bin between them when there is more than one, as matplotlib's do."""
+    k, sets = part
+    full = 0.8 if sets > 1 else 1.0
+    count = len(tall)
+    along = Array.zeros(count)
+    sizes = Array.zeros(2 * count)
+    for i in range(count):
+        wide = edges[i + 1] - edges[i]
+        own = full * wide / f64(sets)
+        along[i] = edges[i] + 0.5 * (1.0 - full) * wide + f64(k) * own
+        sizes[i] = tall[i] if level else own
+        sizes[count + i] = own if level else tall[i]
+    return Artist(
+        Kind.LEVEL if level else Kind.BASED, low.copy() if level else along.copy(),
+        along if level else low.copy(), sizes, color.copy(), 0.0, [], "", 0.0, label.copy(), 1.0,
+    )
 
 
 def _level_bars(heights: Array[f64, 1], edges: Array[f64, 1], color: str, label: str) -> Artist:

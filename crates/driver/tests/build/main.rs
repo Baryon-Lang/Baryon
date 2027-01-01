@@ -520,6 +520,7 @@ mod plotting_fields;
 mod plotting_figures;
 mod plotting_formulas;
 mod plotting_gallery;
+mod plotting_groups;
 mod plotting_hard;
 mod plotting_hexagons;
 mod plotting_images;

@@ -86,6 +86,11 @@ each may carry new features as well as fixes.
   the time, and are the same (roadmap 4.8.243).
 
 ### Added
+- **`ax.hist([a, b])`** draws several sets of data side by side in the same bins, or on one another
+  with `stacked=True`
+  ([Several sets in one histogram](docs/reference/plotting.md#several-sets-in-one-histogram)).
+  **`ax.plot(x, y, "o-", markevery=10)`** marks every tenth point, and `drawstyle="steps-mid"` joins
+  the points by steps (roadmap 3.15.77).
 - **`ax.stackplot`, `ax.stairs`, `ax.axline` and `ax.fill_betweenx`** draw areas on one another, the
   outline of a histogram that is already counted, a line without ends, and an area on its side
   ([Areas and lines without ends](docs/reference/plot-layout.md#areas-and-lines-without-ends),
@@ -808,6 +813,8 @@ each may carry new features as well as fixes.
   and inner parts of AstroPy, and [the list](docs/reference/astropy-coverage.md) says for each what
   to use instead (roadmap 4.2.11.2).
 ### Fixed
+- **`ax.step` with a marker** marked the corners of its steps as well as the points
+  ([#4032](https://github.com/Baryon-Lang/Baryon/issues/4032), roadmap 3.15.77).
 - **A legend at `"best"`** could lie over a line with a gap, a NaN point, where another place was
   free ([#4029](https://github.com/Baryon-Lang/Baryon/issues/4029), roadmap 3.15.76).
 - **Labels of several lines**, `ax.set_ylabel("height\n(km)")`, of axes, ticks, colorbars and

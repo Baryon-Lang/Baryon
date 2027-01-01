@@ -162,53 +162,45 @@ class AxesMarks(Struct):
     def step(
         self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], fmt: str = "", *,
         where: str = "pre", color: str = "", linewidth: f64 = 1.5, linestyle: str | None = None,
-        label: str = "", alpha: f64 = 1.0, zorder: f64 = nan,
+        marker: str = "", markersize: f64 = 6.0, label: str = "", alpha: f64 = 1.0,
+        zorder: f64 = nan,
     ) -> None:
         """Draws `y` as level steps, as matplotlib's `step`: with `where="pre"` the level before
         each `x[i]` is `y[i]`, with `"post"` the level after it, and with `"mid"` the level on both
-        sides, changing halfway between two points. The other arguments are `plot`'s, without
-        markers. Panics as `plot` does, and on any other `where`."""
+        sides, changing halfway between two points. The other arguments are `plot`'s. Panics as
+        `plot` does, and on any other `where`."""
         assert len(x) == len(y), "step needs x and y of the same length"
         known = where == "pre" or where == "post" or where == "mid"
         assert known, f"{where!r} is not a place for a step: use 'pre', 'post' or 'mid'"
-        across: list[f64] = []
-        level: list[f64] = []
-        for i in range(len(x)):
-            if i > 0:
-                at = x[i - 1] if where == "pre" else x[i]
-                if where == "mid":
-                    at = 0.5 * (x[i - 1] + x[i])
-                across.append(at)
-                level.append(y[i - 1])
-                across.append(at)
-                level.append(y[i])
-            across.append(x[i])
-            level.append(y[i])
         self.plot(
-            Array(across), Array(level), fmt, color, linewidth, linestyle, "", 6.0, label, alpha,
-            zorder=zorder,
+            x, y, fmt, color, linewidth, linestyle, marker, markersize, label, alpha,
+            drawstyle="steps-" + where, zorder=zorder,
         )
 
     def step(
         self: InOut[Self], x: Array[datetime, 1], y: Array[f64, 1], fmt: str = "", *,
         where: str = "pre", color: str = "", linewidth: f64 = 1.5, linestyle: str | None = None,
-        label: str = "", alpha: f64 = 1.0, zorder: f64 = nan,
+        marker: str = "", markersize: f64 = 6.0, label: str = "", alpha: f64 = 1.0,
+        zorder: f64 = nan,
     ) -> None:
         """`step` along moments, as of a column of dates."""
         self.step(
-            self._days(x, True), y, fmt, where=where, color=color,
-            linewidth=linewidth, linestyle=linestyle, label=label, alpha=alpha, zorder=zorder,
+            self._days(x, True), y, fmt, where=where, color=color, linewidth=linewidth,
+            linestyle=linestyle, marker=marker, markersize=markersize, label=label, alpha=alpha,
+            zorder=zorder,
         )
 
     def step[D: DateLike](
         self: InOut[Self], x: list[D], y: Array[f64, 1], fmt: str = "", *,
         where: str = "pre", color: str = "", linewidth: f64 = 1.5, linestyle: str | None = None,
-        label: str = "", alpha: f64 = 1.0, zorder: f64 = nan,
+        marker: str = "", markersize: f64 = 6.0, label: str = "", alpha: f64 = 1.0,
+        zorder: f64 = nan,
     ) -> None:
         """`step` along a list of `date` or `datetime`."""
         self.step(
             Array([self._day(one._fields(), True) for one in x]), y, fmt, where=where, color=color,
-            linewidth=linewidth, linestyle=linestyle, label=label, alpha=alpha, zorder=zorder,
+            linewidth=linewidth, linestyle=linestyle, marker=marker, markersize=markersize,
+            label=label, alpha=alpha, zorder=zorder,
         )
 
     def axvspan(

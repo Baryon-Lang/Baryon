@@ -14,7 +14,7 @@ matplotlib's.
 | `ax.axis("off")`, `ax.set_axis_off()` | Hides the box, the ticks and the labels; `ax.axis("on")` shows them | `Axes.axis`, `Axes.set_axis_off` |
 | `ax.spines["top"].set_visible(False)`, `.set_color(c)`, `.set_linewidth(w)`, `.set_position(("outward", 10.0))`, `.set_bounds(low, high)` | Hides, colors or [moves one line of the box](#the-lines-of-the-box) | `Axes.spines`, `spines.Spine` |
 | `zorder=3` of `plot`, `scatter` and the others, `ax.set_axisbelow(True)` | Says [what is drawn over what](#what-is-drawn-over-what); puts the grid under it all | `Artist.set_zorder`, `Axes.set_axisbelow` |
-| `ax.step(x, y, fmt="", *, where="pre", color="", linewidth=1.5, linestyle=None, label="", alpha=1.0)` | Draws level steps | `Axes.step` |
+| `ax.step(x, y, fmt="", *, where="pre", color="", linewidth=1.5, linestyle=None, marker="", markersize=6.0, label="", alpha=1.0)` | Draws level steps, with a marker at each point when `marker` is given | `Axes.step` |
 | `ax.axvspan(xmin, xmax, ymin=0.0, ymax=1.0, color="C0", alpha=1.0, label="")`, `ax.axhspan(ymin, ymax, ...)` | Fills a band up, or across, the axes | `Axes.axvspan`, `Axes.axhspan` |
 | `ax.hlines(y, xmin, xmax, colors="C0", linestyles="solid", label="", *, linewidth=1.5, alpha=1.0)`, `ax.vlines(x, ymin, ymax, ...)` | Draws a line at each value, between two ends | `Axes.hlines`, `Axes.vlines` |
 | `ax.axline(xy1, xy2=None, *, slope=None, color="C0", linewidth=1.5, linestyle="-", label="", alpha=1.0)` | Draws a [line without ends](#areas-and-lines-without-ends) through two points, or through one with a slope | `Axes.axline` |
@@ -346,7 +346,8 @@ def main() -> Raises[None, OSError | ValueError]:
 ```
 
 `where="pre"`, the default, holds each `y[i]` before its `x[i]`, `"post"` after it, and `"mid"` on
-both sides, changing halfway between two points, which suits counts in bins.
+both sides, changing halfway between two points, which suits counts in bins. `ax.plot(x, y,
+drawstyle="steps-mid")` draws the same.
 
 A band crosses the whole axes, whatever range they show, and widens the range only in the direction
 it marks. In matplotlib a band with a `color` also has an edge of that color a point wide; here it
