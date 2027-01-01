@@ -24,12 +24,18 @@ def main():
     print(jvp(-0.3, 1e-80, 7))
     print(yvp(0.0, 1e-160, 3))
     print(yvp(0.0, 1e-160, 4))
+    print(yvp(1.5, 1e-300, 2))
+    print(yvp(2.0, 1e-300, 3))
+    print(yvp(3.044648185045373, 1e-10, 28))
 ";
     let expected = [
         (f64::NEG_INFINITY, 0.0),
         (f64::NEG_INFINITY, 0.0),
         (0.375, 0.0),
         (-0.273_437_5, 0.0),
+        (f64::NEG_INFINITY, 0.0),
+        (f64::INFINITY, 0.0),
+        (f64::NEG_INFINITY, 0.0),
         (f64::NEG_INFINITY, 0.0),
         (f64::INFINITY, 0.0),
         (f64::NEG_INFINITY, 0.0),

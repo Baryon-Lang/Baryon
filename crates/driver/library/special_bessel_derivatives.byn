@@ -87,7 +87,7 @@ def _derivative(kind: int, v: f64, x: f64, n: int) -> f64:
             weight *= TWO_TO_MINUS_600
             total *= TWO_TO_MINUS_600
             shift += 600
-    if not isinf(total):
+    if kind < 2 or not isinf(total):  # of J and Y the last term can have the other sign
         total += weight * _term(kind, v - n + 2.0 * n, x)
     if isnan(total) and kind < 2 and 0.0 < x < 1.0e-8 and n <= 1000 and not isinf(v):
         return small_derivative(kind == 0, v, x, n)
