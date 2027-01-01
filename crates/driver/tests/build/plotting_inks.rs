@@ -1,5 +1,5 @@
 //! The color and size of an axis's label and numbers, the grid lines at minor ticks, and histograms
-//! that lie down, add up or are weighted (roadmap 3.15.34, decision 0046), built and run. The
+//! that lie down, add up or are weighted (roadmap 3.15.36, decision 0046), built and run. The
 //! numbers are matplotlib 3.11.2's.
 
 use super::{baryon_build, package, panic_report, stderr};

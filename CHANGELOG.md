@@ -79,9 +79,9 @@ each may carry new features as well as fixes.
 ### Added
 - **Grids, labels and ticks of a plot in full**: `ax.grid(which="minor")`, a `color`, a `fontsize`
   and a `labelpad` for `set_xlabel` and `set_ylabel`, and `colors`, `labelcolor` and `labelsize` for
-  `tick_params`, beside its `rotation` (roadmap 3.15.34).
+  `tick_params`, beside its `rotation` (roadmap 3.15.36).
 - **`ax.hist(orientation="horizontal")`**, `cumulative=True` and `weights=`; `ax.text(i, j, s)`
-  and turned ticks at whole numbers held in variables (roadmap 3.15.34).
+  and turned ticks at whole numbers held in variables (roadmap 3.15.36).
 - **Numbers on bars**: `bar` and `barh` return their bars and `ax.bar_label` writes on them, as
   matplotlib does; `color` and `label` may be lists, a color and a name for each bar; and a name
   that begins with `_` stays out of a legend (roadmap 3.15.33).
