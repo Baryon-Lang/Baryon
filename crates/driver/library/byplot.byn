@@ -23,8 +23,8 @@ points, colors from the `tab10` cycle, and ticks placed and labelled by `ticker`
 from annotation import FancyArrowPatch as FancyArrowPatch
 from annotation import FancyBboxPatch as FancyBboxPatch
 from artist import check_alpha, filled, takes_label
+from axes_boxes import AxesBoxes, axes_boxes
 from axes_draw import copied_ticks
-from axes_points import AxesPoints, axes_points
 from axes_role import Alone, First, Inset, Role, Second
 from colors import to_hex
 from figure import Figure as Figure
@@ -51,7 +51,7 @@ class Axes(Struct):
     which it embeds.
     """
 
-    base: Embed[AxesPoints]  # what is drawn, and the titles, ranges, scales and ticks
+    base: Embed[AxesBoxes]  # what is drawn, and the titles, ranges, scales and ticks
     _legend: LegendStyle  # where the legend goes and how it looks
     _twins: list[Axes]  # those `twinx`, `twiny` and `inset_axes` attached, in order
     _role: Role  # whether it stands alone, has others attached, or is attached itself
@@ -269,7 +269,7 @@ def axes() -> Axes:
         ax.set_title("empty")
     ```
     """
-    return Axes(axes_points(), LegendStyle(), [], Alone())
+    return Axes(axes_boxes(), LegendStyle(), [], Alone())
 
 
 def _attached(twin: InOut[Axes], on_top: bool) -> None:

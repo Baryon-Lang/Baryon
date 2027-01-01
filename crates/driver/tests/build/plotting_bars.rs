@@ -194,6 +194,7 @@ fn the_examples_of_the_page_run() {
         "fruits.svg",
         "bands.svg",
         "spectrum.svg",
+        "weights.svg",
     ];
     let programs: Vec<&str> = page
         .split("```python\n")

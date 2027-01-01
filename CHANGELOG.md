@@ -77,6 +77,8 @@ each may carry new features as well as fixes.
   the time, and are the same (roadmap 4.8.243).
 
 ### Added
+- **Box plots**: `ax.boxplot` draws a box and whiskers for each list, array or column, with
+  matplotlib's quartiles, whiskers, notches and elements beyond (roadmap 3.15.37).
 - **Grids, labels and ticks of a plot in full**: `ax.grid(which="minor")`, a `color`, a `fontsize`
   and a `labelpad` for `set_xlabel` and `set_ylabel`, and `colors`, `labelcolor` and `labelsize` for
   `tick_params`, beside its `rotation` (roadmap 3.15.36).

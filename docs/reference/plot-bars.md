@@ -1,6 +1,7 @@
-# Bars and stems
+# Bars, stems and boxes
 
-Level bars, bars on top of others, and stems, as matplotlib's `barh`, `bar` and `stem` draw them.
+Level bars, bars on top of others, stems, and boxes with whiskers, as matplotlib's `barh`, `bar`,
+`stem` and `boxplot` draw them.
 This page continues [Plotting](plotting.md), which covers the `byplot` module and plain upright bars
 ([decision 0046](../decisions/0046-plotting.md)).
 
@@ -11,6 +12,7 @@ This page continues [Plotting](plotting.md), which covers the `byplot` module an
 | `ax.bar(x, height, ..., color=["r", "g"], label=["a", "b"])`, `ax.barh(y, width, ..., color=[...])` | [A color and a name for each bar](#a-color-for-each-bar) | The same names |
 | `ax.bar_label(container, labels=[], *, fmt="%g", label_type="edge", padding=0.0, fontsize=10.0, color="k", rotation=0.0)` | [Writes on each bar](#numbers-on-the-bars) of what `bar` or `barh` returned how long it is | `Axes.bar_label` |
 | `ax.stem(x, y, linefmt="C0-", *, markerfmt="o", basefmt="C3-", bottom=0.0, label="")`, `ax.stem(y)` | Draws a line from `bottom` to each point, a marker there and a base line | `Axes.stem` |
+| `ax.boxplot(x, notch=False, sym=None, *, orientation="vertical", whis=1.5, positions=[], widths=None, patch_artist=False, showmeans=False, showcaps=True, showfliers=True, tick_labels=[], label="")` | Draws [a box and whiskers](#boxes-and-whiskers) for each list or array of `x`, for each column of an array of two dimensions, or for one array | `Axes.boxplot` |
 
 ## Level bars
 
@@ -169,6 +171,32 @@ Each format is one of `plot`'s [short forms](plotting.md#short-forms): `linefmt`
 `markerfmt` for the markers, which take the lines' color unless they name one, and `basefmt` for the
 base line; `basefmt=" "` leaves that out.
 
+## Boxes and whiskers
+
+A box plot sets samples side by side: each box reaches from the first quartile to the third, the
+line in it is the median, the whiskers end at the furthest values within 1.5 times the box's length,
+and every value beyond them has a circle:
+
+```python
+import byplot as plt
+from random import default_rng
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    rng = default_rng(7)
+    weights = [rng.normal(mean, 25.0, 80) for mean in [150.0, 210.0, 130.0]]
+    ax = plt.axes()
+    ax.boxplot(weights, tick_labels=["peaches", "oranges", "tomatoes"], patch_artist=True)
+    ax.set_ylabel("fruit weight (g)")
+    ax.savefig("weights.svg")
+```
+
+`whis` changes the 1.5, and `whis=inf` ends the whiskers at the least and the greatest value.
+`notch=True` narrows each box about its median: where the notches of two boxes do not overlap, the
+medians differ. `orientation="horizontal"` lays the boxes on their side, `positions` puts them at
+other places than 1, 2 and 3, and a second call stands its boxes beside the first one's. A list
+literal of arrays takes them over, so write `[a.copy(), b.copy()]` to use them again.
+
 ## What differs from matplotlib
 
 - `left` and `bottom` are named, and hold one number a bar: `Array.fill(len(x), 2.0)` for the same
@@ -182,5 +210,9 @@ base line; `basefmt=" "` leaves that out.
   middle of a bar stands halfway between the bar's ends in the data, where matplotlib takes the
   middle of the part shown, which differs on a log axis or when the range cuts the bar.
 - `stem` stands upright only, and its legend shows the marker without the base line.
+- `boxplot` returns nothing, so the boxes cannot be colored one by one afterwards, and `whis` is not
+  a pair of percentiles. The settings `boxprops`, `medianprops` and their like, `bootstrap`,
+  `meanline` and `showbox` are not built. A box at `1.0` is named `1`, filled boxes lie under the
+  grid, and a legend shows them without their edge.
 - `bar` and `barh` return what `bar_label` needs, and no patches to change afterwards; `stem` and
   `bar_label` return nothing.
