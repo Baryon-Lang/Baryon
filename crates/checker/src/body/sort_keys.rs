@@ -45,7 +45,9 @@ impl<'db> Body<'db> {
         if relations::is_unknown(self.db, element) {
             return result;
         }
-        let found = if self.tree.kind(value) == SyntaxKind::Lambda {
+        let reported = self.lowerer.diagnostics.len();
+        let is_lambda = self.tree.kind(value) == SyntaxKind::Lambda;
+        let found = if is_lambda {
             let found = self.lambda_of(value, (&[element], &[Mode::Borrow]), None);
             self.typed.expressions.insert(Key(value), found);
             found
@@ -99,6 +101,11 @@ impl<'db> Body<'db> {
             _ => (returns, Vec::new()),
         };
         if !self.has_order(key) {
+            if is_lambda {
+                // The lambda's own errors, such as a `list` field that only a copy could give,
+                // ask for repairs that lead here.
+                self.forget_errors(reported);
+            }
             let message = format!(
                 "`key=` of `{callee}` gives `{}`, which cannot be sorted by",
                 self.show(key)

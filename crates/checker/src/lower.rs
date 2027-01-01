@@ -6,6 +6,7 @@
 //! been reported by the resolver: it lowers to [`TypeKind::Unknown`] without a second error.
 
 use crate::body::{Holder, key_error};
+use crate::example_types::hidden_type_note;
 use crate::outline::{Base, Kind, outline};
 use crate::standard_types::named_standard;
 use crate::written_bounds::Bounds;
@@ -244,7 +245,8 @@ impl<'db> Lowerer<'db> {
             }
             Some(Definition::Local(_)) => {
                 let message = format!("`{written}` is a variable, not a type");
-                self.error(node, &message, "expected a type", None)
+                let hint = hidden_type_note(self.tree, self.text, written);
+                self.error(node, &message, "expected a type", hint.as_deref())
             }
             Some(Definition::Module(_)) => {
                 let message = format!("`{written}` is a module, not a type");

@@ -94,8 +94,22 @@ impl<'db> Body<'db> {
                     (Vec::new(), all)
                 }
             }
+            // `if x:` is refused, and what follows is checked as with the test its note gives.
+            SyntaxKind::Name => (self.present(condition), Vec::new()),
             _ => (Vec::new(), Vec::new()),
         }
+    }
+
+    /// The fact that the variable `name`, a `T | None`, holds a `T`; none for any other name.
+    fn present(&self, name: NodeId) -> Facts<'db> {
+        let Some(&database::Definition::Local(binding)) = self.lowerer.definition(name) else {
+            return Vec::new();
+        };
+        let held = self.locals.get(&binding);
+        held.and_then(|&held| self.without_none(held))
+            .map(|value| (binding, value))
+            .into_iter()
+            .collect()
     }
 
     /// The facts of `x is None`, `x is not None`, `x == None` and `x != None`, with `None` on
@@ -124,17 +138,7 @@ impl<'db> Body<'db> {
         ) {
             return nothing;
         }
-        let Some(&database::Definition::Local(binding)) = self.lowerer.definition(name) else {
-            return nothing;
-        };
-        let Some(value) = self
-            .locals
-            .get(&binding)
-            .and_then(|&held| self.without_none(held))
-        else {
-            return nothing;
-        };
-        let fact = vec![(binding, value)];
+        let fact = self.present(name);
         if matches!(operator, Operator::IsNot | Operator::NotEqual) {
             (fact, Vec::new())
         } else {

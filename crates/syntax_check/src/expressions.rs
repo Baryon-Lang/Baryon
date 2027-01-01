@@ -177,17 +177,7 @@ impl Checker<'_> {
                 );
             }
             SyntaxKind::NamedExpression => {
-                let suggestion = match (
-                    self.tree.child(id, Role::Target),
-                    self.tree.child(id, Role::Value),
-                ) {
-                    (Some(target), Some(value)) if !self.text(value).contains('\n') => format!(
-                        "assign on the line before: `{} = {}`",
-                        self.text(target),
-                        self.text(value)
-                    ),
-                    _ => "assign on the line before".to_owned(),
-                };
+                let suggestion = self.assigned_apart(id, context.in_loop_test);
                 self.error(
                     "assignment expressions `:=` are not supported",
                     span,
@@ -223,6 +213,29 @@ impl Checker<'_> {
                 "",
                 &["build the collection with a loop, or join lists with `+`"],
             );
+        }
+    }
+
+    /// What to write for the `name := value` at `id`. In the condition of a `while`, `repeats`,
+    /// the line before the loop would run only once, so the loop tests inside its body instead.
+    fn assigned_apart(&self, id: NodeId, repeats: bool) -> String {
+        let assignment = match (
+            self.tree.child(id, Role::Target),
+            self.tree.child(id, Role::Value),
+        ) {
+            (Some(target), Some(value)) if !self.text(value).contains('\n') => {
+                Some(format!("`{} = {}`", self.text(target), self.text(value)))
+            }
+            _ => None,
+        };
+        match (assignment, repeats) {
+            (Some(assignment), false) => format!("assign on the line before: {assignment}"),
+            (None, false) => "assign on the line before".to_owned(),
+            (assignment, true) => format!(
+                "write `while True:`, begin its body with {}, and leave it with an `if` and \
+                 `break` where the test fails",
+                assignment.as_deref().unwrap_or("the assignment")
+            ),
         }
     }
 

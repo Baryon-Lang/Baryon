@@ -83,6 +83,15 @@ impl Checker<'_> {
     /// `Final` constant for a number or a text, and for a list, a tuple or a `dict`, which
     /// `Final` cannot hold, a function that gives it (roadmap 1.7.143).
     fn constant_advice(&self, name: &str, value: Option<NodeId>) -> String {
+        if let Some(call) = value.filter(|&value| self.calls_at_run_time(value)) {
+            let function = format!("make_{}", name.to_lowercase());
+            return format!(
+                "a `Final` constant cannot hold what this call gives: write a function \
+                 `{function}()` that returns `{}`, and call it where `{name}` is used; in a loop, \
+                 call it once before",
+                self.shortened(call)
+            );
+        }
         let Some(value) = value.filter(|&value| {
             matches!(
                 self.tree.kind(value),
@@ -107,17 +116,48 @@ impl Checker<'_> {
             SyntaxKind::Tuple => "tuple[...]",
             _ => "list[...]",
         });
-        let written = self.text(value);
-        let written = if written.contains('\n') || written.len() > 40 {
-            "..."
-        } else {
-            written
-        };
+        let written = self.shortened(value);
         format!(
             "write a function that gives it, `def {function}() -> {gives}:` with \
              `return {written}`, and call `{function}()` where `{name}` is used; in a loop, \
              call it once before"
         )
+    }
+
+    /// The text of `value` for a note, or `...` for one that is long or written over several lines.
+    fn shortened(&self, value: NodeId) -> &str {
+        let written = self.text(value);
+        if written.contains('\n') || written.len() > 40 {
+            "..."
+        } else {
+            written
+        }
+    }
+
+    /// Whether `value` is a call that a `Final` constant cannot hold, `re.compile("[a-z]+")`: any
+    /// but `math.sqrt` and the number types, `f32(2.0)`.
+    fn calls_at_run_time(&self, value: NodeId) -> bool {
+        const NUMBERS: [&str; 14] = [
+            "int",
+            "float",
+            "bool",
+            "i8",
+            "i16",
+            "i32",
+            "i64",
+            "u8",
+            "u16",
+            "u32",
+            "u64",
+            "f32",
+            "f64",
+            "math.sqrt",
+        ];
+        self.tree.kind(value) == SyntaxKind::Call
+            && self
+                .tree
+                .child(value, Role::Function)
+                .is_some_and(|function| !NUMBERS.contains(&self.text(function)))
     }
 
     /// The type of `value` as far as its text alone says: a number, a text, a `bool`, or a list,

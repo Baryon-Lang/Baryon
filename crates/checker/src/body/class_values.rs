@@ -118,7 +118,14 @@ impl<'db> Body<'db> {
     fn built_in_subscripted(&mut self, node: NodeId) -> Type<'db> {
         let shown = self.tree.text(node, self.text).to_owned();
         let message = format!("the type `{shown}` cannot be used as a value yet");
-        let hint = format!("write it where a type goes, as in `x: {shown}`");
+        let hint = if shown.starts_with("DataFrame[") {
+            format!(
+                "write it where a type goes, and read the file with the plain name: \
+                 `x: {shown} = DataFrame.read_csv(path)`"
+            )
+        } else {
+            format!("write it where a type goes, as in `x: {shown}`")
+        };
         self.lowerer
             .error(node, &message, "a type, not a value", Some(&hint))
     }

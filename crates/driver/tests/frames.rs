@@ -119,7 +119,7 @@ error: `DataFrame` needs type arguments
    |
 19 | def types(a: DataFrame[f64], b: DataFrame[Named], c: DataFrame[Empty], d: DataFrame):
    |                                                                           ^^^^^^^^^ no type arguments
-   = note: for example `DataFrame[Trade]`"
+   = note: name the struct whose fields are the columns, for example `DataFrame[Trade]`"
     );
 }
 

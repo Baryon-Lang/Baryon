@@ -68,7 +68,7 @@ fn an_error_is_imported_from_the_public_module_that_offers_it() {
         assert!(
             found
                 .iter()
-                .any(|note| note.starts_with(&format!("write `{wanted}`, then catch it"))),
+                .any(|note| note.starts_with("write ") && note.contains(&format!("`{wanted}`"))),
             "{found:#?}"
         );
     }

@@ -272,3 +272,132 @@ error: undefined name `dataclass`
   = note: a class with the base `Struct` is a dataclass, with no decorator";
     assert_eq!(check_one(program), expected.trim_start());
 }
+
+/// `Final` was the advice for any value, and then refused the value of a call.
+#[test]
+fn a_call_at_the_top_of_a_file_becomes_a_function() {
+    let program = r#"
+import re
+
+WORD = re.compile("[a-z]+")
+DAY = 24 * 60
+
+
+def main():
+    print(WORD.findall("ab"))
+"#;
+    let expected = r#"
+error: module-level variables are not supported
+ --> main.byn:3:1
+  |
+3 | WORD = re.compile("[a-z]+")
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^ a variable at the top level of a module
+  = note: a module-level variable is shared mutable state, which a parallel loop could race on
+  = note: a `Final` constant cannot hold what this call gives: write a function `make_word()` that returns `re.compile("[a-z]+")`, and call it where `WORD` is used; in a loop, call it once before
+
+error: module-level variables are not supported
+ --> main.byn:4:1
+  |
+4 | DAY = 24 * 60
+  | ^^^^^^^^^^^^^ a variable at the top level of a module
+  = note: a module-level variable is shared mutable state, which a parallel loop could race on
+  = note: mark a constant with `Final`: `DAY: Final = ...`
+"#;
+    assert_eq!(check_one(program), expected.trim_matches('\n'));
+}
+
+/// Names of `abc` and `dataclasses` that a program copied without its first lines uses.
+#[test]
+fn names_of_python_s_classes_show_what_stands_for_them() {
+    let program = "
+class Shape(ABC):
+    def area(self) -> f64:
+        raise NotImplementedError
+
+
+class Cow(Struct):
+    names: list[str] = field(default_factory=list)
+
+
+def main():
+    print(asdict(Cow()))
+";
+    let expected = r#"
+error: undefined name `ABC`
+ --> main.byn:1:13
+  |
+1 | class Shape(ABC):
+  |             ^^^ not defined in this scope
+  = note: a class with the base `Protocol` lists the methods other classes must have
+
+error: undefined name `NotImplementedError`
+ --> main.byn:3:15
+  |
+3 |         raise NotImplementedError
+  |               ^^^^^^^^^^^^^^^^^^^ not defined in this scope
+  = note: a method that other classes must write is a line of a `Protocol`, `def area(self) -> float: ...`, and needs no error (reference, "Generics and traits")
+
+error: undefined name `field`
+ --> main.byn:7:24
+  |
+7 |     names: list[str] = field(default_factory=list)
+  |                        ^^^^^ not defined in this scope
+  = note: a field's default is made anew for each value, so it needs no `default_factory`: `items: list[int] = []`
+
+error: undefined name `asdict`
+  --> main.byn:11:11
+   |
+11 |     print(asdict(Cow()))
+   |           ^^^^^^ not defined in this scope
+   = note: a class prints its fields, `print(star)`, and with the base `json.Record`, `json.dumps(star)` writes them as JSON
+"#;
+    assert_eq!(check_one(program), expected.trim_matches('\n'));
+}
+
+/// `or` chooses no value, and a test for `None` tells of a name, not of a field.
+#[test]
+fn a_field_that_may_be_none_gets_a_name_first() {
+    let program = r#"
+class Loan(Struct):
+    back: i64 | None
+    reader: str | None
+
+    def show(self):
+        print(self.back or 3)
+        print(self.reader or "nobody")
+
+
+def main():
+    Loan(None, None).show()
+"#;
+    let expected = r#"
+error: `or` needs `bool` operands, found `i64 | None`
+ --> main.byn:6:15
+  |
+6 |         print(self.back or 3)
+  |               ^^^^^^^^^ not a `bool`
+  = note: write the test, `self.back is not None`, or choose a value: give it a name first, `found = self.back`, and choose: `found if found is not None else other`
+
+error: `or` needs `bool` operands, found `i64`
+ --> main.byn:6:28
+  |
+6 |         print(self.back or 3)
+  |                            ^ not a `bool`
+  = note: `and` and `or` take `bool`s and give a `bool`, never one of the values
+
+error: `or` needs `bool` operands, found `str | None`
+ --> main.byn:7:15
+  |
+7 |         print(self.reader or "nobody")
+  |               ^^^^^^^^^^^ not a `bool`
+  = note: write the test, `self.reader is not None`, or choose a value: read it where it is, with `match self.reader:`, `case None:` and `case value:`
+
+error: `or` needs `bool` operands, found `str`
+ --> main.byn:7:30
+  |
+7 |         print(self.reader or "nobody")
+  |                              ^^^^^^^^ not a `bool`
+  = note: `and` and `or` take `bool`s and give a `bool`, never one of the values
+"#;
+    assert_eq!(check_one(program), expected.trim_matches('\n'));
+}

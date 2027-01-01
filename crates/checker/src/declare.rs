@@ -2,12 +2,13 @@
 
 use crate::callables::Place;
 use crate::constant::{fits, round_to_f32, to_float};
+use crate::example_types::example_type;
 use crate::lower::Lowerer;
 use crate::outline::{Base, Entry, Kind};
 use crate::traits::{Trait, user_trait};
 use crate::untyped_returns::returns_a_value;
 use diagnostics::Diagnostic;
-use syntax::{NodeId, Role, SyntaxKind, SyntaxTree};
+use syntax::{NodeId, Role, SyntaxKind};
 use types::{
     Checked, Declaration, Field, Float, Integer, Item, Mode, Parameter, Primitive, Signature, Type,
     TypeKind, Value,
@@ -165,7 +166,7 @@ impl<'db> Lowerer<'db> {
                 None => {
                     let message = format!("parameter `{name}` needs a type");
                     let default = self.tree.child(node, Role::Default);
-                    let example = example_type(self.tree, default, &name);
+                    let example = example_type(self.tree, self.text, default, &name);
                     let note = format!("every parameter's type is written: `{name}: {example}`");
                     let ty = self.error(node, &message, "no type annotation", Some(&note));
                     (ty, Mode::Borrow)
@@ -465,33 +466,5 @@ pub(crate) fn finish<'db>(lowerer: Lowerer<'db>, declaration: Declaration<'db>) 
     Checked {
         declaration,
         diagnostics,
-    }
-}
-
-/// The type that something called `name` most likely has, for the note that asks for it: that of
-/// the number, text, `bool`, list or `None` that `value` writes, else the one the name suggests.
-pub(crate) fn example_type(tree: &SyntaxTree, value: Option<NodeId>, name: &str) -> &'static str {
-    match value.map(|value| tree.kind(value)) {
-        Some(SyntaxKind::Integer) => "int",
-        Some(SyntaxKind::StringLiteral | SyntaxKind::FormattedString) => "str",
-        Some(SyntaxKind::True | SyntaxKind::False) => "bool",
-        Some(SyntaxKind::List) => "list[f64]",
-        Some(SyntaxKind::None) => "f64 | None",
-        _ => named_type(name),
-    }
-}
-
-/// The type a value called `name` most often has, for a note's example: a `str` for words that
-/// name a text or a file, an `int` for a count or a place, and `f64` otherwise.
-fn named_type(name: &str) -> &'static str {
-    match name.rsplit('_').next().unwrap_or(name) {
-        "path" | "file" | "filename" | "folder" | "directory" | "name" | "text" | "line"
-        | "word" | "message" | "title" | "label" | "url" | "pattern" | "prefix" | "suffix"
-        | "command" | "prompt" | "key" | "owner" | "tag" | "letter" | "sentence" | "city"
-        | "email" | "password" => "str",
-        "n" | "i" | "j" | "k" | "count" | "index" | "size" | "limit" => "int",
-        "names" | "words" | "lines" | "paths" | "files" => "list[str]",
-        "values" | "numbers" | "data" | "items" => "list[f64]",
-        _ => "f64",
     }
 }

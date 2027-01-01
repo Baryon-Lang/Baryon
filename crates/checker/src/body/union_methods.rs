@@ -58,7 +58,11 @@ impl<'db> Body<'db> {
                     function,
                     &message,
                     "not defined on every member",
-                    Some("a method called on a union must be defined by every member (decision 0032); match on the union to call it on some members"),
+                    Some(if name == "copy" {
+                        "a union has no copy of its own yet: `match` on it, and copy the value in the `case` of each class"
+                    } else {
+                        "a method called on a union must be defined by every member (decision 0032); match on the union to call it on some members"
+                    }),
                 );
             };
             // A property is read, never called, on a union as on each member (roadmap

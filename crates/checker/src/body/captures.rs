@@ -272,12 +272,20 @@ impl<'db> Body<'db> {
         };
         let name = self.tree.text(root, self.text);
         let subject = self.tree.text(subject, self.text);
+        let put_back = if verb == "changed" {
+            format!(
+                "; a change to the copy stays in `{subject}` only if it is put back there after \
+                 the `match`"
+            )
+        } else {
+            String::new()
+        };
         let diagnostic = Diagnostic::error(format!(
             "`{name}` borrows part of `{subject}`, so it cannot be {verb}"
         ))
         .with_primary(self.tree.span(node), format!("{verb} here"))
         .with_note(format!(
-            "a capture borrows from its subject (decision 0032); {}",
+            "a capture borrows from its subject (decision 0032); {}{put_back}",
             self.keep_advice(binding, name, "work on a copy: `")
         ));
         self.lowerer.diagnostics.push(diagnostic);

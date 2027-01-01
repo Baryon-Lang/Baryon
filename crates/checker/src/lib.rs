@@ -173,6 +173,7 @@ mod destructors;
 mod elementwise;
 mod embed;
 mod enum_values;
+mod example_types;
 mod field_defaults;
 mod fields;
 mod fixed_parameters;

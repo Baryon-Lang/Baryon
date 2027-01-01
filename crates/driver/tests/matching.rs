@@ -190,7 +190,8 @@ error: `kept` borrows part of `names`, so it cannot be changed
 14 |             kept.append('x')
    |             ^^^^ changed here
    = note: a capture borrows from its subject (decision 0032); work on a copy: \
-`kept.copy()`"
+`kept.copy()`; a change \
+     to the copy stays in `names` only if it is put back there after the `match`"
     );
 }
 

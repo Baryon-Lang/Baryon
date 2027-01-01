@@ -299,6 +299,12 @@ impl<'db> Body<'db> {
                     format!(
                         "moving a field out of `{root}` after a check for `None` takes the whole value; to keep `{root}`, move a copy: `{name}.copy()`"
                     )
+                } else if self.moves(other.ty) && other.mode == Mode::InOut {
+                    format!(
+                        "a value this call {verb} cannot also be changed through another argument, \
+                         and what it does to a copy would be lost; {}",
+                        self.element_taken_out(claimed.node)
+                    )
                 } else if self.moves(other.ty) {
                     format!(
                         "a value this call {verb} cannot also be read through another argument; pass a copy: `{other_name}.copy()`"
@@ -310,6 +316,29 @@ impl<'db> Body<'db> {
                 });
         self.lowerer.diagnostics.push(diagnostic);
         true
+    }
+
+    /// What to write so that a call can change both the place `node` and the value it is part of:
+    /// take the element of a list out, and put it back after the call. Any other part becomes a
+    /// local variable first.
+    fn element_taken_out(&self, node: NodeId) -> String {
+        let parts = (self.tree.kind(node) == SyntaxKind::Subscript).then(|| {
+            (
+                self.tree.child(node, Role::Value),
+                self.tree.child(node, Role::Index),
+            )
+        });
+        match parts {
+            Some((Some(list), Some(index))) => {
+                let list = self.tree.text(list, self.text);
+                let index = self.tree.text(index, self.text);
+                format!(
+                    "where it is a list, take the element out, `one = {list}.pop({index})`, pass \
+                     `one`, and put it back: `{list}.insert({index}, one)`"
+                )
+            }
+            _ => "change one of them in a function of its own, in a second call".to_owned(),
+        }
     }
 
     /// Records that the place `node` is changed: an assignment target, the target of `+=`,

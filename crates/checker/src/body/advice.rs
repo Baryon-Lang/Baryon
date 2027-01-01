@@ -15,6 +15,10 @@ use types::{Integer, Primitive, Type, TypeKind};
 /// `value` in its place.
 const LONGEST: usize = 40;
 
+/// The note for a list of `None`, `[None for _ in xs]`, where a list of `T | None` is wanted.
+const FILL_IN_A_LOOP: &str = "start with an empty list, `[]`, and add each `None` in a loop, \
+                              `values.append(None)`";
+
 impl<'db> Body<'db> {
     /// The note for one color given as `c`, `ax.scatter(x, y, c="crimson")`, where the overloads
     /// among `candidates` take an array of values by that name and one color as `color`; `None`
@@ -54,6 +58,13 @@ impl<'db> Body<'db> {
     /// not settled.
     fn takes_texts(&self, item: Type<'db>) -> bool {
         matches!(item.kind(self.db), TypeKind::Str) || super::relations::is_open(self.db, item)
+    }
+
+    /// Whether a list whose elements are only ever `None`, `found`, stands where the elements are
+    /// `wanted`, a `T | None`.
+    fn only_none(&self, wanted: Type<'db>, found: Type<'db>) -> bool {
+        matches!(found.kind(self.db), TypeKind::None)
+            && matches!(wanted.kind(self.db), TypeKind::Optional(_))
     }
 
     /// How the value `node`, of type `found`, is written as an `expected`, or `None` when no
@@ -104,8 +115,7 @@ impl<'db> Body<'db> {
                     && items.len() == self.tree.children(node).count()
                     && items.iter().all(|wanted| wanted == item) =>
             {
-                let inside = value.trim_start_matches('[').trim_end_matches(']');
-                Some(format!("write a tuple: `({inside})`"))
+                Some(tuple_note(&value))
             }
             (TypeKind::Array { element, rank: 1 }, TypeKind::OptionalArray(item))
                 if element == item =>
@@ -159,6 +169,9 @@ impl<'db> Body<'db> {
                 if *rank != given =>
             {
                 Some(self.axis_count_note(node, *rank, given))
+            }
+            (TypeKind::List(wanted), TypeKind::List(found)) if self.only_none(*wanted, *found) => {
+                Some(FILL_IN_A_LOOP.to_owned())
             }
             _ => self.library_conversion_note(&value, wanted, found),
         }
@@ -461,6 +474,20 @@ impl<'db> Body<'db> {
         );
         if let Some(error) = self.lowerer.diagnostics.pop() {
             self.lowerer.diagnostics.push(error.with_note(advice));
+        }
+    }
+}
+
+/// The note for a list display, quoted as `value`, where a tuple of its items is wanted: the same
+/// items in round brackets, or an example when the display is too long to be quoted.
+fn tuple_note(value: &str) -> String {
+    match value
+        .strip_prefix('[')
+        .and_then(|rest| rest.strip_suffix(']'))
+    {
+        Some(inside) => format!("write a tuple: `({inside})`"),
+        None => {
+            "write a tuple: the same items in round brackets, `(a, b)`, not square ones".to_owned()
         }
     }
 }

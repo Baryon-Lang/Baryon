@@ -130,7 +130,11 @@ impl<'db> Body<'db> {
             // One call can fail in several ways.
             match places.iter_mut().find(|(node, _)| *node == one.node) {
                 Some((_, label)) => {
-                    let _ = write!(label, " and `{}`", self.show(one.error));
+                    // And one call may fail with one error more than once, `v["a"]["b"]`.
+                    let shown = format!("`{}`", self.show(one.error));
+                    if !label.ends_with(&shown) {
+                        let _ = write!(label, " and {shown}");
+                    }
                 }
                 None => places.push((one.node, one.label.clone())),
             }

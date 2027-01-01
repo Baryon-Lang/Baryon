@@ -16,7 +16,9 @@ impl<'db> Lowerer<'db> {
                 node,
                 "`DataFrame` needs type arguments",
                 "no type arguments",
-                Some("for example `DataFrame[Trade]`"),
+                Some(
+                    "name the struct whose fields are the columns, for example `DataFrame[Trade]`",
+                ),
             );
         };
         let &[schema] = self.arguments(subscript).as_slice() else {

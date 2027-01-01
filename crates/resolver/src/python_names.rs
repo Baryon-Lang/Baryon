@@ -180,6 +180,21 @@ pub(crate) fn built_in_note(name: &str) -> Option<String> {
             "a class inherits from no other class (reference, \"Structs, enums and unions\")"
         }
         "dataclass" => "a class with the base `Struct` is a dataclass, with no decorator",
+        "NotImplementedError" => {
+            "a method that other classes must write is a line of a `Protocol`, \
+             `def area(self) -> float: ...`, and needs no error (reference, \"Generics and traits\")"
+        }
+        "Abstract" | "ABC" | "abstractmethod" => {
+            "a class with the base `Protocol` lists the methods other classes must have"
+        }
+        "asdict" => {
+            "a class prints its fields, `print(star)`, and with the base `json.Record`, \
+             `json.dumps(star)` writes them as JSON"
+        }
+        "field" => {
+            "a field's default is made anew for each value, so it needs no `default_factory`: \
+             `items: list[int] = []`"
+        }
         "ClassVar" => {
             "a class has no variables of its own: a value every instance shares is a constant \
              above the class, `KIND: Final = \"star\"`"

@@ -94,6 +94,7 @@ pub fn check(tree: &SyntaxTree, source: &str) -> Vec<Diagnostic> {
         scope: Scope::Module,
         in_target: false,
         in_index: false,
+        in_loop_test: false,
     };
     checker.children(tree.root(), context);
     // The walk is in preorder, so diagnostics are almost sorted already; a few, such as an
@@ -126,6 +127,9 @@ struct Context {
     /// Whether the node is, or is inside a tuple or list that is, the index of a subscript,
     /// where `*Ts` in a type, `tuple[*Ts]`, is left to the type checker.
     in_index: bool,
+    /// Whether the node is, or is inside, the condition of a `while`, which is computed again
+    /// before each round, so that what it assigns cannot move to the line before the loop.
+    in_loop_test: bool,
 }
 
 /// One run of the check over one tree.
@@ -170,10 +174,16 @@ impl<'a> Checker<'a> {
                 SyntaxKind::Tuple | SyntaxKind::List => context.in_index,
                 _ => false,
             };
+            let in_loop_test = if parent_kind.is_statement() {
+                parent_kind == SyntaxKind::While && role == Role::Condition
+            } else {
+                context.in_loop_test
+            };
             let child_context = Context {
                 scope,
                 in_target,
                 in_index,
+                in_loop_test,
             };
             self.visit(child, parent, previous, child_context);
             if self.tree.kind(child).is_statement() {

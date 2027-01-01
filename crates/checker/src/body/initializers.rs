@@ -18,7 +18,7 @@
 use super::Body;
 use super::calls::Arguments;
 use super::relations;
-use crate::declare::example_type;
+use crate::example_types::example_type;
 use crate::outline::{Base, Kind, outline};
 use database::{Definition, File};
 use syntax::{NodeId, Role, SyntaxKind};
@@ -239,7 +239,7 @@ impl<'db> Body<'db> {
             {
                 self.show(ty)
             }
-            value => example_type(self.tree, value.map(|(node, _)| node), name).to_owned(),
+            value => example_type(self.tree, self.text, value.map(|(node, _)| node), name),
         };
         let hint = format!(
             "the class declares its fields above `__init__`, each on a line with its type: \

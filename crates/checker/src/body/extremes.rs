@@ -7,7 +7,7 @@
 
 use super::calls::Arguments;
 use super::{Body, numbers, relations};
-use syntax::NodeId;
+use syntax::{NodeId, SyntaxKind};
 use types::{Type, TypeKind};
 
 /// What to write where an element has no order of its own.
@@ -57,7 +57,8 @@ impl<'db> Body<'db> {
         let ty = self.extreme_sequence(name, sequence, ty);
         self.lend_to_builtin(name, &[sequence]);
         let key = key.map(|key| (key, self.sort_key(key)));
-        let element = self.extreme_element(name, (sequence, ty), key.is_some());
+        let written_key = key.map(|(value, _)| value);
+        let element = self.extreme_element(name, (sequence, ty), written_key);
         let given = default.map(|value| (value, self.expression(value, element)));
         let Some(element) = element else {
             return self.lowerer.unknown();
@@ -73,14 +74,14 @@ impl<'db> Body<'db> {
     }
 
     /// The type of the elements of `sequence`, of type `ty`, whose smallest or largest `name`
-    /// gives: a list, or without a key, `keyed`, a rank-1 array of numbers. `None` after a
-    /// report.
+    /// gives: a list, or without a `key`, a rank-1 array of numbers. `None` after a report.
     fn extreme_element(
         &mut self,
         name: &str,
         (sequence, ty): (NodeId, Type<'db>),
-        keyed: bool,
+        key: Option<NodeId>,
     ) -> Option<Type<'db>> {
+        let keyed = key.is_some();
         if relations::is_unknown(self.db, ty) || self.maybe_none(sequence, ty) {
             return None;
         }
@@ -116,20 +117,39 @@ impl<'db> Body<'db> {
                 "`{name}` of a `{}` would copy an element that owns memory",
                 self.show(ty)
             );
-            let order = match (keyed, name) {
-                (true, "min") => "key=f",
-                (true, _) => "key=f, reverse=True",
-                (false, "min") => "",
-                (false, _) => "reverse=True",
-            };
-            let hint = format!(
-                "sort the list where it is, `values.sort({order})`, and use its first element"
-            );
+            let hint = self.extreme_place(name, sequence, key);
             self.lowerer
                 .error(sequence, &message, "not copied unasked", Some(&hint));
             return None;
         }
         Some(element)
+    }
+
+    /// What to write for `name(sequence, key=key)` where the element owns memory: with a key, the
+    /// place of the element, which copies nothing, leaves the list in its order and gives the
+    /// first of several equal ones, as Python does; without one, the end of a sorted copy.
+    fn extreme_place(&self, name: &str, sequence: NodeId, key: Option<NodeId>) -> String {
+        let values = match self.tree.kind(sequence) {
+            SyntaxKind::Name | SyntaxKind::Attribute => self.tree.text(sequence, self.text),
+            _ => "values",
+        };
+        let Some(key) = key else {
+            let end = if name == "min" { "0" } else { "-1" };
+            return format!("take it from a sorted copy: `sorted({values})[{end}]`");
+        };
+        let of_place = match self.tree.kind(key) {
+            SyntaxKind::Name => format!("{}({values}[i])", self.tree.text(key, self.text)),
+            _ => "...".to_owned(),
+        };
+        let meaning = if of_place == "..." {
+            format!(", with the key of `{values}[i]` for `...`")
+        } else {
+            String::new()
+        };
+        format!(
+            "find its place, `place = {name}(range(len({values})), key=lambda i: {of_place})`\
+             {meaning}, and read `{values}[place]`"
+        )
     }
 
     /// The type of `name(sequence)`, without a keyword, for elements of type `element` that are
@@ -143,7 +163,7 @@ impl<'db> Body<'db> {
         if relations::is_open(self.db, element) {
             return element;
         }
-        self.extreme_element(name, (sequence, ty), false)
+        self.extreme_element(name, (sequence, ty), None)
             .unwrap_or_else(|| self.lowerer.unknown())
     }
 

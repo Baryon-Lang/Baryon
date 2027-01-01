@@ -451,7 +451,7 @@ def main():
    |
 12 |     print(max(named, key=size).name)
    |               ^^^^^ not copied unasked
-   = note: sort the list where it is, `values.sort(key=f, reverse=True)`, and use its first element
+   = note: find its place, `place = max(range(len(named)), key=lambda i: size(named[i]))`, and read `named[place]`
 
 error: `max(...)` has no parameter `reverse`
   --> main.byn:13:23

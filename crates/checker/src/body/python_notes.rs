@@ -3,6 +3,7 @@
 //! the line has, so that following it gives a program that builds.
 
 use super::Body;
+use super::moves::matched;
 use syntax::{NodeId, Operator, Role, SyntaxKind};
 use types::{Callee, Declaration, Primitive, Type, TypeKind};
 
@@ -39,6 +40,19 @@ impl<'db> Body<'db> {
             return self.truth_note(node, ty);
         };
         let value = self.short_source(node).unwrap_or("x");
+        if self.may_be_none(ty) && self.tree.kind(node) != SyntaxKind::Name {
+            // A test for `None` tells of a name alone, so the value of a field, `loan.back`,
+            // would stay one that may be `None`.
+            let choose = if self.moves(ty) {
+                matched(value)
+            } else {
+                format!(
+                    "give it a name first, `found = {value}`, and choose: `found if found is not \
+                     None else other`"
+                )
+            };
+            return format!("write the test, `{test}`, or choose a value: {choose}");
+        }
         format!("write the test, `{test}`, or choose a value: `{value} if {test} else other`")
     }
 

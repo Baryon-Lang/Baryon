@@ -356,6 +356,10 @@ impl<'db> Body<'db> {
             return None;
         }
         self.consume(value, ty);
+        if !is_file {
+            // The value had its error, and nothing says that it would be a file.
+            return Some(ty);
+        }
         let none = Type::new(self.db, TypeKind::None);
         let closed = self.raises_os_error(statement, none);
         self.fallible_at(

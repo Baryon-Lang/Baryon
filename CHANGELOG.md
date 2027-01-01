@@ -829,6 +829,12 @@ each may carry new features as well as fixes.
 - `import urllib.parse`, `import xml.etree.ElementTree` and `import astrobaryon.units` work in this
   plain form, as in Python, and their names are written in full: `urllib.parse.quote(text)`. They
   were errors without an `as` (roadmap 1.7.179).
+- **Notes that had to be followed twice** now give a line that works the first time. `max(days,
+  key=f)` of elements that own memory shows how to find the place of the largest, where it asked to
+  sort the list; `:=` in a `while` shows a loop that assigns in each round; `WORD = re.compile(...)`
+  at the top of a file shows a function; `date: date` in a class shows the import under another
+  name; a parameter without a type shows the class that has its name, `meadow: Meadow`; and an
+  element changed together with the list that holds it is taken out and put back (roadmap 1.7.182).
 
 ### Speed
 - The first `baryon run` of a program shows its output some milliseconds sooner: the program starts
