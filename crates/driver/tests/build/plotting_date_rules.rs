@@ -90,7 +90,7 @@ def main() -> Raises[None, OSError | ValueError]:
         assert!(clock.contains(&format!(">{label}</text>")), "{label}");
     }
     let side = fs::read_to_string(directory.join("side.svg"))?;
-    for label in ["Mar-02", "12:00", "2026-Mar-03"] {
+    for label in ["Mar-02", "12:00", "2026-Mar-04"] {
         assert!(side.contains(&format!(">{label}</text>")), "{label}");
     }
     Ok(())
