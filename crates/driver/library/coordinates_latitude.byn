@@ -365,6 +365,11 @@ class Latitude[V](Struct):
         return angle_to(self.value, self.unit, "arcsec")
 
     @property
+    def mas(self: Latitude[f64]) -> f64:
+        """The latitude in thousandths of a second of arc."""
+        return angle_to(self.value, self.unit, "mas")
+
+    @property
     def arcsecond(self: Latitude[f64]) -> f64:
         """`arcsec`, by AstroPy's longer name."""
         return self.arcsec
@@ -389,6 +394,11 @@ class Latitude[V](Struct):
     def arcsec(self: Latitude[Array[f64, 1]]) -> Array[f64, 1]:
         """The latitudes in seconds of arc."""
         return angles_to(self.value, self.unit, "arcsec")
+
+    @property
+    def mas(self: Latitude[Array[f64, 1]]) -> Array[f64, 1]:
+        """The latitudes in thousandths of a second of arc."""
+        return angles_to(self.value, self.unit, "mas")
 
     @property
     def arcsecond(self: Latitude[Array[f64, 1]]) -> Array[f64, 1]:

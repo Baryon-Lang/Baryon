@@ -52,9 +52,10 @@ A `with` block closes the file when it ends, so `with f as g:` on a file opened 
   that finds the other kind in the file raises `KeyError` saying which it is.
 - **A dataset's element type and rank come from the context**, as a NetCDF variable's do:
   `temp: Array[f32, 3] = f["run1/temp"][...]`. With no context the result is an
-  `Array[f64, 2]`. Every integer and float type HDF5 stores is read, in either byte order; a
-  float array reads any of them, an integer array those it can hold. Another rank, or values
-  the type cannot hold, raise `OSError` with the kind `INVALID_DATA`.
+  `Array[f64, 2]`. Whole numbers of 1, 2, 4 and 8 bytes and floats of 4 and 8 are read, in
+  either byte order; other types, floats of 2 bytes among them, raise `OSError`. A float array
+  reads any of them, an integer array those it can hold. Another rank, or values the type cannot
+  hold, raise `OSError` with the kind `INVALID_DATA`.
 - **A damaged file raises `OSError`** with the kind `INVALID_DATA`: a shape that needs more bytes
   than the file holds, a chunk where the dataset has none, a structure whose checksum is wrong or
   that is of another kind than its place asks for. So
