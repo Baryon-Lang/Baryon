@@ -21,6 +21,7 @@ _EPSILON: Final = 1.0e-17  # where a series or a quadrature stops
 _STEP: Final = 0.0625  # the step of the double-exponential quadrature
 _CANCEL: Final = 8.0  # the most a series may lose to cancellation: its terms' sum over its own
 _BELOW: Final = -10.0  # from this order down, L comes from its integral where its series cancels
+_DEEP: Final = -1900.0  # from this order down that series can start with a term that is 0
 _FAR: Final = 40.0  # from here the series of H is not tried, and L takes its asymptotic series
 _ROOT_PI: Final = 1.7724538509055159  # √π
 _LOW: Final = -620.0  # a first term of the series of L below e⁻⁶²⁰, 1e-269, may have lost digits
@@ -357,6 +358,8 @@ def _struve(nu: f64, x: f64, modified: bool) -> f64:
         # an ordinary size (roadmap 1.9.2150).
         if nu >= 100.0 and _power_exponent(x / 2.0, nu, 1.0, 1.5) < _LOW:
             return _modified_far_order(nu, x)
+        if nu <= _DEEP and x * x > -nu:
+            return _modified_below(nu, x)
         total, size = _series(nu, x, 1.0)
         # Where x² is below |ν| the terms fall from the first, and its overflow is L's.
         if nu <= _BELOW and x * x > -nu and (isinf(size) or size > _CANCEL * abs(total)):

@@ -54,6 +54,10 @@ each may carry new features as well as fixes.
   photo editor saving a black and white JPEG takes 0.5 s where it took 1.8 (roadmap 4.8.213).
 
 ### Added
+- **`pbdv` and `pbvv` to order ±10,000, and the Bessel functions at any order**: the parabolic
+  cylinder functions were NaN below order -170 and above 160, and `jv`, `yv`, `iv`, `kv` and their
+  relatives mostly NaN past order 2²⁴. The orthogonal polynomials, Legendre and Mathieu functions
+  are measured much further out ([ranges](docs/reference/special-ranges.md), roadmap 3.18.21, 3.18.23, 3.18.26).
 - **What a file held and the editor does not keep is listed**: `Editor.left_out` names each thing
   with its layer ([reference](docs/reference/image-editing.md#files)), and File, Not kept shows them
   in the example photo editor, first those that change how the picture looks. Its filters have
@@ -609,6 +613,12 @@ each may carry new features as well as fixes.
   and inner parts of AstroPy, and [the list](docs/reference/astropy-coverage.md) says for each what
   to use instead (roadmap 4.2.11.2).
 ### Fixed
+- **Spheroidal functions at a large c** could give a number with no right digit:
+  `obl_ang1(0.0, 2.0, 50.0, 0.1)` was 1.37 for -27.46, and `obl_ang1` and `pro_ang1` lost digits
+  from c of about 30 where they are far smaller than their largest value. `pro_rad1` and `pro_rad2`
+  lost digits from c of about 20 and were NaN past 40. All now keep 11 digits and more, tested to
+  c of 400. `modstruve` at an order below about -4,000 was 0.0 where it is infinite
+  ([#3951](https://github.com/Baryon-Lang/Baryon/issues/3951), roadmap 3.18.25).
 - **`hyp2f1` and `hyp1f1` at large parameters** could give a number with no right digit:
   `hyp2f1(-40.0, 33.0, -1.2074766995032669, 0.5337822769238911)` was -12986153.97 for 80.42, and
   `hyp1f1(442.0, -1252.75, 107.09355999783787)` -1.36 for 2.9e-16. Of 4,000 random values of

@@ -2715,8 +2715,7 @@ inward from there along the radial equation by Taylor steps, at 60 digits, so it
 Baryon's. Before the reference value each case holds the size its error is measured against:
 the largest of |R|, |c ∂R/∂c|, |x ∂R/∂x|, the modulus √(R⁽¹⁾² + R⁽²⁾²) of the two kinds, the sum
 of the sizes of the Bessel terms and |R| times the cancellation of the normalizing sum Σ w_r.
-Where that sum cancels by more than 10⁸ the reference is NaN, as Baryon gives. The script
-recorded the cases with mpmath 1.4.1; run it from this directory with `python3 -I`:
+The script recorded the cases with mpmath 1.4.1; run it from this directory with `python3 -I`:
 
 ```python
 """Writes spheroidal_radial.txt: radial spheroidal functions at 60 digits."""
@@ -2956,9 +2955,6 @@ def case(args):
                      mpmath.sqrt(f * f + g * g), terms[0], terms[2] * abs(f)),
                  max(abs(df), abs(pc * (df_up - df_down) / (2 * STEP)), abs(px * second),
                      mpmath.sqrt(df * df + dg * dg), terms[1], terms[2] * abs(df))]
-    if terms[2] > 1e8:
-        # The functions give NaN where Σ w_r cancels by more than 10⁸ (prolate c above about 20).
-        f = df = mpmath.nan
     middle = f" {float(lam)!r}" if given else ""
     return [f"{name}{suffix} {float(m)!r} {float(n)!r} {c!r}{middle} {x!r} {float(size)!r} "
             f"{float(value)!r}" for suffix, value, size in

@@ -39,6 +39,7 @@ The compiler reads this file for `<std>/special.byn`; a program cannot import it
 
 from math import inf, isfinite, nan, pow, sqrt
 from special_common import is_integer
+from special_spheroidal_steps import from_the_end
 
 
 def _matrix(m: f64, parity: int, gamma2: f64, n: int) -> tuple[Array[f64, 1], Array[f64, 1],
@@ -200,10 +201,12 @@ def _legendre(m: f64, top: int, x: f64) -> tuple[Array[f64, 1], Array[f64, 1]]:
     return (value, slope)
 
 
-def _series(m: f64, cv: f64, gamma2: f64, x: f64, odd: bool) -> tuple[f64, f64, f64]:
-    """The power series Σ a_k x^k of the module's documentation, even with a₀ = 1 or odd with
-    a₁ = 1, the sum of the sizes of its terms, and how many terms it took. It converges as x^k
-    does: a few hundred terms at x = 0.9, a few thousand at 0.988, the last x₀ tried."""
+def _series(m: f64, cv: f64, gamma2: f64, x: f64,
+            odd: bool) -> tuple[f64, f64, f64, f64]:
+    """The power series Σ a_k x^k of the module's documentation, even with a₀ = 1 or odd with a₁ =
+    1, the sum of the sizes of its terms, how many terms it took, and its derivative in x. It
+    converges as x^k does: a few hundred terms at x = 0.9, a few thousand at 0.988, the last x₀
+    tried."""
     shift = cv - m * (m + 1.0)
     k = 1.0 if odd else 0.0
     previous = 0.0
@@ -211,6 +214,7 @@ def _series(m: f64, cv: f64, gamma2: f64, x: f64, odd: bool) -> tuple[f64, f64, 
     power = x if odd else 1.0
     total = power
     size = abs(power)
+    slopes = k * power
     for _ in range(20000):
         following = ((k * (k + 2.0 * m + 1.0) - shift) * current + gamma2 * previous) / (
             (k + 1.0) * (k + 2.0))
@@ -221,9 +225,12 @@ def _series(m: f64, cv: f64, gamma2: f64, x: f64, odd: bool) -> tuple[f64, f64, 
         term = current * power
         total += term
         size += abs(term)
+        slopes += k * term
         if k > 10.0 and abs(term) <= 1.0e-17 * size:
             break
-    return (total, size, 0.5 * k)
+    if x == 0.0:
+        return (total, size, 0.5 * k, 1.0 if odd else 0.0)
+    return (total, size, 0.5 * k, slopes / x)
 
 
 def spheroidal_coefficients(m: f64, n: f64, gamma2: f64, cv: f64) -> Array[f64, 1]:
@@ -273,7 +280,7 @@ def spheroidal_coefficients(m: f64, n: f64, gamma2: f64, cv: f64) -> Array[f64, 
         # the Legendre series, times that of the power series and a share of its term count.
         expected = size_of_terms / abs(total)
         if x > 0.0:
-            power, power_size, terms = _series(m, cv, gamma2, x, parity == 1)
+            power, power_size, terms, _ = _series(m, cv, gamma2, x, parity == 1)
             expected *= power_size / abs(power) * (1.0 + terms / 256.0)
             total /= pow((1.0 - x) * (1.0 + x), 0.5 * m) * power
         if not isfinite(expected) or total == 0.0 or not isfinite(total):
@@ -341,9 +348,26 @@ def _angular(m: f64, n: f64, gamma2: f64, cv: f64, x: f64) -> tuple[f64, f64]:
     values, slopes = _legendre(m, int(m) + parity + 2 * (size - 1), x)
     value = 0.0
     slope = 0.0
+    terms = 0.0
     for i in range(size):
-        value += vector[i] * values[parity + 2 * i]
+        term = vector[i] * values[parity + 2 * i]
+        value += term
+        terms += abs(term)
         slope += vector[i] * slopes[parity + 2 * i]
+    if terms > 16.0 * abs(value):
+        # An oblate function at a large c is exponentially smaller about 0 than near ±1, and a
+        # prolate one the other way, and there the Legendre series cancels: at c = 87 it gave
+        # 2.8 times `obl_ang1(3.0, 6.0, c, -0.42)` (roadmap 3.18.25).
+        center, center_slopes = _legendre(m, int(n), 0.0)
+        want = center_slopes[int(n - m)] if parity == 1 else center[int(n - m)]
+        if abs(x) <= 0.9:
+            power, power_size, _, power_slope = _series(m, cv, gamma2, x, parity == 1)
+            if power_size <= 16.0 * abs(power):
+                rest = (1.0 - x) * (1.0 + x)
+                want *= pow(rest, 0.5 * m)
+                return (want * power, want * (power_slope - m * x / rest * power))
+        if gamma2 > 0.0:
+            return from_the_end(m, sqrt(gamma2), cv, x, want, parity == 1)
     return (value, slope)
 
 

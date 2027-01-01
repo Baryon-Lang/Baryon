@@ -1,54 +1,18 @@
 """The Bessel functions of real order far from where `special_bessel_steed`'s recurrences work,
-for `special`: `hankel_ik`, I and K far beyond the order by their large-argument expansions, and
-`far_order_jy` and `far_order_ik`, J, Y, I and K at an order past `MOST_STEPS` (2²⁴, roadmap
-1.9.181). At such an order every recurrence would step through the orders up to ν, but the
-function has under- or overflowed long before, and Debye's exponents say which way. Where they
-cannot tell, the value is NaN, as `SciPy` gives for most such orders. `hankel_jy_slopes` and
-`hankel_up`, J and Y with their slopes from Hankel's expansion far beyond the order, are here
-too, beside `hankel_ik`. And `first_term` and `series_factor`, the series of J and I at an `x`
-so small beside the order that Y and K overflow (`second_overflows`), which the recurrences find
-alongside them, with their slopes (`small_slopes`, `first_slope`, `small_derivative`), and
-`second_slope`, the slope of Y at that edge.
+for `special`: `hankel_ik`, I and K far beyond the order by their large-argument expansions.
+`hankel_jy_slopes` and `hankel_up`, J and Y with their slopes from Hankel's expansion far beyond
+the order, are here too, beside `hankel_ik`. And `first_term` and `series_factor`, the series of J
+and I at an `x` so small beside the order that Y and K overflow (`second_overflows`), which the
+recurrences find alongside them, with their slopes (`small_slopes`, `first_slope`,
+`small_derivative`), and `second_slope`, the slope of Y at that edge.
 
 The compiler reads this file for `<std>/special.byn`; a program cannot import it.
 """
 
-from math import cos, exp, fabs, inf, isinf, log, nan, pi, sin, sqrt
+from math import cos, exp, fabs, inf, isinf, log, pi, sin, sqrt
 from special_common import cospi, half_power, is_integer, log_half, sinpi
 from special_common import times_power_of_two
 from special_gamma import gamma, gammasgn, gammaln, rgamma, stirling
-
-
-def far_order_jy(nu: f64, x: f64) -> tuple[f64, f64, f64, f64]:
-    """J_ν, Y_ν, J′_ν and Y′_ν for an order past `MOST_STEPS`, where every other path would
-    step through the orders up to ν (roadmap 1.9.181): below x = ν, J_ν is about e^(−η) and Y_ν
-    about −e^η, η = ν(atanh s − s) and s = √(1 − (x/ν)²) (Debye's expansion, DLMF 10.19.3), so
-    where η is past 800 they are 0 and −∞, slopes 0 and ∞, as the true values round. Anywhere
-    else, NaN."""
-    if x < nu:
-        ratio = x / nu
-        s = sqrt((1.0 - ratio) * (1.0 + ratio))
-        eta = nu * (0.5 * log((1.0 + s) / (1.0 - s)) - s)
-        if eta > 800.0:
-            return 0.0, -inf, 0.0, inf
-    return nan, nan, nan, nan
-
-
-def far_order_ik(nu: f64, x: f64, scaled: bool) -> tuple[f64, f64, f64, f64]:
-    """I_ν, K_ν, I′_ν and K′_ν for an order past `MOST_STEPS`, as `far_order_jy`: I_ν is
-    about e^g and K_ν about e^(−g), g = ν(√(1 + z²) + log(z/(1 + √(1 + z²)))) and z = x/ν
-    (DLMF 10.41.3), each times e^(∓x) when `scaled`. Where the exponent is past ±800 they are 0
-    and ∞ or ∞ and 0; anywhere else, NaN."""
-    z = x / nu
-    root = sqrt(1.0 + z * z)
-    g = nu * (root + log(z / (1.0 + root)))
-    if scaled:
-        g -= x
-    if g < -800.0:
-        return 0.0, inf, 0.0, -inf
-    if g > 800.0:
-        return inf, 0.0, inf, 0.0
-    return nan, nan, nan, nan
 
 
 def hankel_ik(nu: f64, x: f64) -> tuple[f64, f64, f64, f64]:

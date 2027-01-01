@@ -12,7 +12,8 @@ The compiler reads this file for `<std>/special.byn`; a program cannot import it
 """
 
 from math import cosh, exp, fabs, pi, sinh, sqrt
-from special_bessel_far import far_order_ik, hankel_k
+from special_bessel_far import hankel_k
+from special_bessel_uniform import far_order_ik
 from special_common import EULER, MOST_STEPS, TWO_TO_600, TWO_TO_MINUS_600, exp_minus, log_half
 from special_common import times_power_of_two
 from special_gamma_fitted import rgamma_near_one

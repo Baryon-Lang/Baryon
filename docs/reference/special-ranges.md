@@ -57,14 +57,14 @@ Roadmap 3.18.23.
 
 | Function | Accurate where | Outside |
 | --- | --- | --- |
-| `jv`, `yv`, `iv`, `ive`, `jve`, `yve` | Orders to ±3,500, x from 1e-300 to 1e10; orders past 2²⁴ give the limit 0 or ±∞ | NaN near the turning point at an order past 2²⁴ |
-| `kv`, `kve`, `kn`, `kvp`, `spherical_kn` | Orders to 1.2e7, x to 1e7 and past 3e15 | About 5e-10 off at orders from 1.2e7 to 1.5e7 past x = 1e6. `spherical_kn` gives ∞ within a factor of 2.7 of the largest `f64` |
+| `jv`, `yv`, `iv`, `ive`, `jve`, `yve` | Orders to ±20,000, x from 1e-300 to 1e10; any larger order to within one rounding of x and v, which is about 1e-16 times the order | J and Y lose digits slowly as their recurrences grow longer, 8e-11 at v = x = 1.3e7, to order 2²⁴; past it they are NaN from x of about 1e15, where the rounding of x is a turn of the wave |
+| `kv`, `kve`, `kn`, `kvp`, `spherical_kn` | Orders to 1.2e7, x to 1e7 and past 3e15; past order 2²⁴ to within one rounding of x and v, which is about 1e-16 times the order | About 5e-10 off at orders from 1.2e7 to 1.5e7 past x = 1e6. `spherical_kn` gives ∞ within a factor of 2.7 of the largest `f64` |
 | `spherical_jn`, `spherical_yn`, `spherical_in` | Orders to 2,000, x to 2,500 | `spherical_in` gives ∞, and `spherical_yn` −∞, within a factor of 30 of the largest `f64`, as SciPy does: −∞ at `spherical_yn(1617, 817.76)`, whose value is −1.0e307 |
 | `jvp`, `yvp`, `ivp`, `kvp` | Derivative order to 120 | ±∞ or NaN where the derivative is within 2ⁿ of the largest `f64`, from n of about 140; from n = 2, NaN for Y at an x from 1e-8 up where two terms of the sum overflow with opposite signs, as SciPy gives; with x between 0.4 and 1 times v and n above a tenth to a quarter of v, J and Y can lose digits, 4e-6 at `jvp(134.9, 105.0, 34)`, as in SciPy; NaN past n = 10,000 |
 | `j0`, `j1`, `y0`, `y1`, `i0`, `i1`, `i0e`, `i1e`, `k0`, `k1`, `k0e`, `k1e` | Any x | |
 | `jn`, `yn` | Order to 30, \|x\| to 60 | Not tested further |
 | The Bessel functions of a `complex128` | Orders −18 to 100, \|z\| to 300 | Not tested further; NaN for orders past 1.2e7 where \|z\| is below their square |
-| `struve`, `modstruve` | Orders −60 to 170, any x | From order 170 up the power is formed by its exponent: to about 1,000 ULP (2e-13) off to order 1,000, 3,000 (6e-13) to 3,500 and 5,000 (1.1e-12) to 10,000, and about 1e-11 at an order of 1e6; at orders from −60 to −2,000 both within 5.4e-12, not tested past −4,000 |
+| `struve`, `modstruve` | Orders −60 to 170, any x | From order 170 up the power is formed by its exponent: to about 1,000 ULP (2e-13) off to order 1,000, 3,000 (6e-13) to 3,500 and 5,000 (1.1e-12) to 10,000, and about 1e-11 at an order of 1e6; at orders from −60 to −20,000 both within 5.4e-12 beyond the rounding of their arguments |
 | `ber`, `bei`, `berp`, `beip`, `ker`, `kei`, `kerp`, `keip`, `kelvin` | Any x | |
 | `airy`, `airye` | x from −1e11 to 1e210 | Digits lost slowly below −1e11, 1e-11 of the envelope at −1e14, and NaN below −1e20 |
 
@@ -85,11 +85,11 @@ Roadmap 3.18.25, with 3.18.21 for `pbdv` and `pbvv` at large orders.
 
 | Function | Accurate where | Outside |
 | --- | --- | --- |
-| `pbdv`, `pbvv` | Orders −170 to 160, \|x\| to 100; 0 or ±∞ at any larger \|x\| | NaN at a finite x outside those orders. The derivative within 1e-9 of a whole order is up to 1e-6 off |
-| `pbwa` | a from −6 to 5.5, \|x\| to 5 | NaN past \|x\| = 5 |
-| `mathieu_a`, `mathieu_b`, `mathieu_cem`, `mathieu_sem` | Order to 39, q from −810 to 195 | Not tested further; NaN past \|q\| = 2⁴⁶ |
-| `mathieu_modcem1`, `mathieu_modcem2`, `mathieu_modsem1`, `mathieu_modsem2` | Order to 12, q to 188 | Not tested further |
-| The spheroidal functions (`pro_` and `obl_`) | c to 195 for the prolate and to 250 for the oblate functions, the tests' orders | Not tested past c = 250; NaN past \|c\| = 1e5 |
+| `pbdv`, `pbvv` | Orders −170 to 160, \|x\| to 100; orders to ±10,000 to within a tenth of what one rounding of v and x moves the value by, which is 5e-13 in all at order 4,000; 0 or ±∞ at any larger \|x\| | NaN at a finite x past order 10,000. The derivative within 1e-9 of a whole order is up to 1e-6 off |
+| `pbwa` | a from −5 to 5, \|x\| to 10 | NaN past them |
+| `mathieu_a`, `mathieu_b`, `mathieu_cem`, `mathieu_sem` | Order to 150, \|q\| to 3,000: `mathieu_cem` and `mathieu_sem` to 5e-15 of their largest value over x, which is about 1 | Where they are far smaller than that their digits are fewer, and a value below 5e-15 can have none: `mathieu_sem(4.0, 2569.331416481891, -9.10897519476029)` is 6.7e-17 for -2.0e-33. Not tested further; NaN past \|q\| = 2⁴⁶ |
+| `mathieu_modcem1`, `mathieu_modcem2`, `mathieu_modsem1`, `mathieu_modsem2` | Order to 150, q to 3,000 | With z next to 0 at an order from 80 and a q above 1,000, up to 8e-10 off. Not tested further |
+| The spheroidal functions (`pro_` and `obl_`) | Orders to 120 with c to 400, to 3e-12; the radial ones meet their Wronskian to 1e-13 at orders to 150 with c to 2,000 | The oblate angular ones are NaN from c of about 300 to 720, as n − m is. Not tested further; NaN past \|c\| = 1e5 |
 
 ## Orthogonal polynomials and Legendre functions
 
@@ -97,10 +97,10 @@ Roadmap 3.18.26.
 
 | Function | Accurate where | Outside |
 | --- | --- | --- |
-| `eval_legendre`, `eval_chebyt`, `eval_chebyu`, `eval_gegenbauer`, `eval_jacobi`, `eval_genlaguerre` | Degree to 2,000, x to ±1e300; `eval_gegenbauer` at α above −0.5 | NaN past degree 1e9. `eval_gegenbauer` at α from −0.5 to 0 with x next to ±1, where it hands over to the Jacobi form, is about 2e-13 off, 2e-10 at worst. `eval_gegenbauer` at α below −0.5 can lose all its digits, and give −∞ or NaN at a huge x, as SciPy can. `eval_genlaguerre` at α of −1 or within 1e-6 below it is NaN, as in SciPy. Past degree 1,000 with x within 1e-5 of ±1, `eval_jacobi`, `eval_legendre`, `eval_chebyt` and `eval_chebyu` are 2e-12 to 8e-11 off, within what one ULP of x moves the value |
-| `eval_hermite`, `eval_hermitenorm` | Degree to 400, any x | NaN past degree 1e9 |
-| `eval_laguerre` | Degree to 1,000, any x | NaN past degree 1e9 |
-| `lpmv` | Orders 0 to 200 at a degree up to 120 above the order; negative orders to −150 at a degree up to 80 above; x from −0.95 to 0.95, and the tests' cases up to ±1 | NaN past degree 1e9, for \|x\| above 1, for a degree that is not whole and for a negative order below −degree, as SciPy gives |
+| `eval_legendre`, `eval_chebyt`, `eval_chebyu`, `eval_gegenbauer`, `eval_jacobi`, `eval_genlaguerre` | Degree to 2,000, x to ±1e300; `eval_gegenbauer` at α above −0.5; to degree 30,000, and the first three to 10,000,000, to within what one rounding of x moves the value | One value takes a step for each degree, 5 s at 1e9; NaN past that. `eval_gegenbauer` at α from −0.5 to 0 with x next to ±1, where it hands over to the Jacobi form, is about 2e-13 off, 2e-10 at worst. `eval_gegenbauer` at α below −0.5 keeps its digits too, except within about 0.1 of −1, −1.5, −2 and so on past a degree of −2α, where the polynomial is 0 or far smaller than its terms: there it can lose all of them, and give −∞ or NaN at a huge x, as SciPy can. `eval_genlaguerre` at α of −1 or within 1e-6 below it is NaN, as in SciPy. Past degree 1,000 with x within 1e-5 of ±1, `eval_jacobi`, `eval_legendre`, `eval_chebyt` and `eval_chebyu` are 2e-12 to 8e-11 off, within what one ULP of x moves the value |
+| `eval_hermite`, `eval_hermitenorm` | Degree to 2,000, any x | NaN past degree 1e9 |
+| `eval_laguerre` | Degree to 30,000, any x | NaN past degree 1e9 |
+| `lpmv` | Orders to ±5,000 at any degree to 10,000, x from −1 to 1 | NaN past degree 1e9, for \|x\| above 1, for a degree that is not whole and for a negative order below −degree, as SciPy gives |
 | `sph_harm_y` | Degree to 500 | From degree 500 to 8,000 to about 2e-11 of the value, 2e-10 at worst; NaN past degree 1e9 |
 | `roots_` functions | 150 nodes, 400 for `roots_hermite`, `roots_hermitenorm` and `roots_laguerre`; Gegenbauer and Jacobi weights at α to 171 | Not tested further |
 

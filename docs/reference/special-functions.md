@@ -138,12 +138,11 @@ argument gives NaN where that would take more than 2²⁴ steps: `hyp0f1`, `hyp1
 `hyperu` with a parameter, or `hyp1f1` with x − b, past about 1.7e7, and the Mathieu functions with
 |q| past 2⁴⁶. SciPy gives NaN there too from about 1e12, and between the two it gives a value where
 Baryon gives NaN. A series whose terms cannot start to fall within those steps, as `hyp1f1(50.0,
-60.0, 1e9)`, gives NaN at once; from an x of 1e5 (1 + a²)(1 + b²) up `hyp1f1` has the limit, ±∞. `jv`, `yv`, `iv`, `kv` and their scaled forms at an order past 2²⁴ give the
-limit where the function has under- or overflowed, 0 or ±∞ as Debye's expansion says, where SciPy
-gives NaN, and NaN nearer the turning point. An infinite or zero shape makes the inverse
-distribution functions NaN, as in SciPy, except `chdtri` at the ends 0 and 1. `mathieu_even_coef`
-raises `ValueError` where SciPy's count of coefficients would pass 2²⁴; SciPy tries to allocate
-them.
+60.0, 1e9)`, gives NaN at once; from an x of 1e5 (1 + a²)(1 + b²) up `hyp1f1` has the limit, ±∞.
+`jv`, `yv`, `iv`, `kv` and their scaled forms at an order past 2²⁴ come from expansions in powers
+of 1/v, where SciPy gives NaN. An infinite or zero shape makes the inverse distribution functions
+NaN, as in SciPy, except `chdtri` at the ends 0 and 1. `mathieu_even_coef` raises `ValueError`
+where SciPy's count of coefficients would pass 2²⁴; SciPy tries to allocate them.
 
 `jvp`, `yvp`, `ivp` and `kvp` give ±∞ or NaN where the derivative is within 2ⁿ of the largest
 `f64` though it fits, since a term of their sum overflows first: from n = 180 at v = 1.5 and
@@ -186,8 +185,9 @@ for those working on the library. A panic inside a function names the file it is
 | `special_ndtri` | `ndtri`, `erfinv` and `erfcinv`, and the three rational functions they are made of |
 | `special_bessel_jy` | `j0`, `j1`, `jn`, `y0`, `y1` and `yn` |
 | `special_bessel_ik` | `i0`, `i1`, `i0e`, `i1e`, `k0`, `k1`, `k0e`, `k1e` and `kn` |
-| `special_bessel_far` | `hankel_ik`, I and K far beyond the order, and `far_order_jy` and `far_order_ik`, J, Y, I and K at an order past 2²⁴ from Debye's exponents, and `first_term`, `series_factor` and `second_overflows`, the series of J and I where Y and K overflow, with `leading_jy`, `leading_ik`, `small_slopes` and `first_slope`, the leading terms and the derivatives there |
+| `special_bessel_far` | `hankel_ik`, I and K far beyond the order, and `first_term`, `series_factor` and `second_overflows`, the series of J and I where Y and K overflow, with `leading_jy`, `leading_ik`, `small_slopes` and `first_slope`, the leading terms and the derivatives there |
 | `special_bessel_k` | `bessel_k`, K of real order by itself, and the series, continued fraction and recurrence that `special_bessel_steed` takes K from too |
+| `special_bessel_uniform` | `far_order_jy` and `far_order_ik`, J, Y, I and K at an order past 2²⁴ by Olver's and Debye's expansions |
 | `special_bessel_steed` | `bessel_jy` and `bessel_ik`, the methods behind the functions of real order: Boost.Math's, after Temme and Steed, the power series and Hankel's expansions |
 | `special_bessel_real` | `jv`, `yv`, `iv`, `kv`, `jve`, `yve`, `ive` and `kve`, and the overloads of a complex argument |
 | `special_bessel_derivatives` | `jvp`, `yvp`, `ivp` and `kvp` |
@@ -209,6 +209,7 @@ for those working on the library. A panic inside a function names the file it is
 | `special_hyp2f1_recurrence` | `hyp2f1`'s polynomials by the recurrence between them, where every series loses its digits |
 | `special_hyp2f1_series` | `hyp2f1`'s series in `f64` and in double-double, its parameters as exact sums, and quotients of gamma functions |
 | `special_parabolic` | `pbdv`, `pbvv` and `pbwa` |
+| `special_parabolic_orders` | `pbdv` and `pbvv` below order −170 and above 160, followed along x |
 | `special_incomplete_fractions` | The continued fractions of the incomplete gamma and beta functions |
 | `special_incomplete_gamma` | `gammainc`, `gammaincc`, `gammaincinv` and `gammainccinv` |
 | `special_incomplete_beta` | `betainc`, `betaincc`, `betaincinv` and `betainccinv` |
@@ -226,6 +227,7 @@ for those working on the library. A panic inside a function names the file it is
 | `special_mathieu_radial` | `mathieu_modcem1`, `mathieu_modcem2`, `mathieu_modsem1`, `mathieu_modsem2`, `mathieu_even_coef` and `mathieu_odd_coef` |
 | `special_spheroidal` | `pro_cv`, `obl_cv`, `pro_cv_seq`, `obl_cv_seq`, `pro_ang1`, `obl_ang1`, `pro_ang1_cv` and `obl_ang1_cv` |
 | `special_spheroidal_radial` | `pro_rad1`, `pro_rad2`, `obl_rad1`, `obl_rad2` and their `_cv` forms |
+| `special_spheroidal_steps` | The spheroidal equation followed from point to point by Taylor series, which both of them use |
 | `special_legendre` | `eval_legendre`, `lpmv` and `sph_harm_y` |
 | `special_orthogonal` | `eval_chebyt`, `eval_chebyu`, `eval_hermite`, `eval_hermitenorm`, `eval_laguerre`, `eval_genlaguerre`, `eval_jacobi` and `eval_gegenbauer` |
 | `special_carlson` | `elliprc`, `elliprd`, `elliprf` and `elliprg`, and `carlson_rc`, `carlson_rf`, `carlson_rd` and `carlson_rg`, the same integrals without the checks of their arguments |

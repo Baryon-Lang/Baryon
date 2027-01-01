@@ -175,6 +175,13 @@ V_v(−x) = −sin(πv)/Γ(1 + v) D_v(x) − cos(πv) V_v(x). The derivatives co
 recurrences D_v′ = x/2 D_v − D_{v+1} and V_v′ = V_{v−1} − x/2 V_v (DLMF 12.8.3 and 12.8.9).
 For v within 0.01 of 0, v + 1 rounds v away and D_{v+1} holds terms in proportion to v, so
 D_v′ is v D_{v−1} − x/2 D_v there (DLMF 12.8.2), which has v as a factor.
+
+Below order −170 and above 160, to ±10,000, where `hyperu` and the ₁F₁ lose their digits, the
+equation w″ = (x²/4 + a) w with a = −v − ½ is followed along x by short Taylor series, a step for
+each radian of the phase: V_v outward from its values at 0, and D_v inward from far out, where any
+start falls onto it, to 0, whose value gives the factor. A call takes 0.1 ms at order 400 and
+2 ms at 10,000.
+
 e^(−x²/4) is taken with x² carried as two `f64`s, so that it is rounded once. Past x of about
 54, where it underflows alone, it is applied in steps of e^(−600), so D_v keeps a value as small
 as 10⁻³⁰⁰.
@@ -192,11 +199,11 @@ polynomials. That costs about 8 µs a call, three times SciPy's.
 orders and arguments from −60 to 60. The worst is 10 ULP. SciPy misses 289 of the 1,750 cases
 by more than 64 ULP, some by 10²⁷⁰ times the value or by giving NaN. Sweeps against 300-digit
 values reach orders from −170 to 160 with |x| up to 100 by the same measure. Outside that range
-of orders `pbdv` and `pbvv` give NaN at any finite x, a documented limit: there `hyperu` and the
-₁F₁ lose their digits, and the uniform expansions in the order (DLMF 12.10) that would hold are
-planned after 0.4.0 (roadmap 3.18.21). SciPy gives numbers there: in a sample of 600 values with
-|x| up to 45, 224 are more than 1e-8 off or not finite, and the rest are right. Inside the
-range two derivatives are current limits. The one from `pbdv` within about 1e-9 of a whole
+of orders 1,500 random values to order 10,000 were compared with Arb: each is within a tenth of
+what one rounding of v and x moves it by, and past order 10,000 both give NaN at a finite x. SciPy
+loses more there: in a sample of 600 values with |x| up to 45, 224 are more than 1e-8 off or not
+finite. Inside the range of −170 to 160
+two derivatives are current limits. The one from `pbdv` within about 1e-9 of a whole
 order can be about 1e-8 off, since D_{v+1} cancels against x/2 D_v there: `pbdv(3.9999999967,
 -8.19)` is 3.8e-8 off. The one from `pbvv` within a factor of about 1.6 of the largest `f64`
 can be ∞ where it still fits, as `pbvv(53.0, -60.9)`, −∞ for −1.03e308. `pbwa` rounds
@@ -210,8 +217,8 @@ where it keeps 11 digits of the value.
   with the sign of 1/Γ(−v), or 0 at a whole v from 0 up, and V_v is ∞ with the sign of
   −cos(πv), or 0 where v is a half-odd number; each derivative has the opposite sign. SciPy
   gives NaN at both ends.
-- A NaN or an infinite v gives NaN in both places, as SciPy gives, and so does an order below
-  −170 or above 160 at a finite x (see Accuracy).
+- A NaN or an infinite v gives NaN in both places, as SciPy gives, and so does an order past
+  10,000 in size at a finite x (see Accuracy).
 - `pbwa` gives NaN for |a| above 5 or |x| above 10, its domain, where SciPy gives NaN past 5
   for both. Past |x| = 10 its power series would need more than 30 digits; the asymptotic
   expansions that would take over are not built.
@@ -378,6 +385,12 @@ there: they gather near x = ±1 and are exponentially small at 0, so the sum los
 cancel, and carries it back to 0 with the power series of the solution about 0, which grows
 from 0 to x₀ without cancelling. SciPy sums at 0.
 
+An oblate function at a large c is exponentially smaller near x = 0 than near ±1, and a prolate
+one the other way, so the Legendre series cancels there too. Where its terms add to more than 16
+times its sum the value comes from the power series about 0, or for a prolate function near ±1 from
+the equation followed inward from x = 1. SciPy gives 7e20 for
+`obl_ang1(3, 6, 86.77322082981846, -0.41821850923327375)`, whose value is 1.2e15.
+
 **Accuracy.** mpmath has no spheroidal functions, so the reference values are the same
 eigenvalues and coefficients found at 60 digits, with the precision raised wherever the sum at 0
 cancels, scaled by that sum (the script is in the fixtures' README). The characteristic values
@@ -430,18 +443,17 @@ def main():
     print(slope)    # 0.859163447108363
 ```
 
-**How they work.** Each radial function is a series over the angular coefficients d_r, of
-spherical Bessel functions j (first kind) or y (second kind) of cξ (DLMF 30.11.3 and 30.11.7),
-divided by the normalizing sum Σ d_r (r + 2m)!/r!. The series of j converges everywhere. The
-series of y converges only far enough out, so nearer in Baryon starts from the series at the
-nearest point where it is exact and carries R and R′ inward along the equation by Taylor steps,
-each at most 3/c long and at most half the distance to the nearest singular point (ξ = 1, or ±i
-for oblate spheroids). The series counts as exact at a point only when its terms add to no more
-than 8 times its sum and the pair it gives meets the Wronskian
-R⁽¹⁾ R⁽²⁾′ − R⁽¹⁾′ R⁽²⁾ = 1/(c(ξ² ∓ 1)) to 10⁻¹⁰: below ξ = 1 the oblate series' terms fall
-until the last coefficient kept and only then grow, so at a large c the first test alone passed
-sums that were wrong by 10¹⁰⁰. The module documentation of `special_spheroidal_radial` gives the
-details and the measurements behind the step length.
+**How they work.** The textbook form is a series of spherical Bessel functions over the angular
+coefficients d_r, divided by the sum Σ d_r (r + 2m)!/r! (DLMF 30.11.3). For prolate spheroids
+that sum cancels by about e^c, so that no digit is left past c = 40. Baryon follows the equation
+instead. The first kind is known up to a factor at its inner end: for prolate spheroids
+(ξ² − 1)^(m/2) times a power series in ξ − 1, for oblate ones even or odd in ξ. Taylor steps, each
+at most half the distance to the nearest singular point (ξ = ±1, or ±i for oblate spheroids) and
+three radians of the phase, carry it outward. Far out both kinds have one amplitude and one phase,
+series in 1/ξ²: they give the first kind its factor and the second its value, which is then
+carried inward. In those directions neither falls against the other, so rounding does not grow.
+The module documentation of `special_spheroidal_radial` has the formulas. A call takes about
+20 µs.
 
 **Accuracy.** The reference values are the same series and steps at 60 digits (the script is in
 the fixtures' README). Each case is measured against the largest of |R|, |c ∂R/∂c|, |ξ ∂R/∂ξ|,
@@ -449,8 +461,10 @@ the modulus √(R⁽¹⁾² + R⁽²⁾²) the two kinds oscillate under, the su
 terms, and |R| times the cancellation of the normalizing sum. The tests reach orders to 22, c
 from 0.01 to 50, prolate ξ from 1 + 10⁻⁶ and oblate ξ from 0, both to 30.
 
-The worst error is 54 ULP, for the derivative of `obl_rad2(7, 8, 30.6, 0)`: every inward step rounds
-by about one unit of the modulus. Of the 604 cases with values, SciPy misses 150 by more than 128
+Every case is within 128 ULP. Past those arguments, 500 random values with orders to 120 and c to
+400 agree with Arb to 3e-12, and 2,600 pairs of both kinds with orders to 150 and c to 2,000 meet
+the Wronskian R⁽¹⁾ R⁽²⁾′ − R⁽¹⁾′ R⁽²⁾ = 1/(c(ξ² ∓ 1)) to 1e-13. Of the
+604 cases with values, SciPy misses 150 by more than 128
 ULP: 122 for `obl_rad2`, 24 for `pro_rad2` and 4 for `obl_rad1`. Its second kinds near the spheroid
 are often wrong in the leading digit: `obl_rad2(1, 2, 2.5, 0.5)` is −0.249 against −0.586, and
 `pro_rad2(1, 2, 2.5, 1.05)` is −1.545 against −1.597.
@@ -458,15 +472,7 @@ are often wrong in the leading digit: `obl_rad2(1, 2, 2.5, 0.5)` is −0.249 aga
 ### At the ends of the radial functions
 
 - The m, n and characteristic value are checked as for the angular functions. A c that is not
-  above 0, or not finite, gives NaN: the series are in cξ. So does a prolate ξ at most 1 or an
+  above 0, or not finite, gives NaN. So does a prolate ξ at most 1 or an
   oblate ξ below 0.
-- At ξ = ∞ both kinds and their derivatives are 0. At ξ = 0 the oblate first kind is the limit
-  of its series.
-- A second kind that misses the Wronskian by more than 10⁻⁶ of its products' sizes is NaN, not
-  a wrong number. Prolate n from about 33 within 10⁻³ of ξ = 1 can end there: the first kind
-  falls below 10⁻⁶⁰ and the steps inward lose the last digits it needs.
-- For prolate spheroids the normalizing sum cancels by about e^c: 3.7 × 10³ at c = 10 and
-  6.7 × 10⁷ at c = 20 for low n − m. Where it cancels by more than 10⁸, so that fewer than 8
-  digits would be left, the prolate functions give NaN; in the tests that is
-  `pro_rad1(7, 8, 30.6, 23.4)` and its second kind. SciPy gives a value there. The oblate sum
-  cancels by about 2 at most.
+- At ξ = ∞ both kinds and their derivatives are 0.
+- A second kind past the largest `f64`, as next to ξ = 1 or at a small c, is ±∞.

@@ -5,7 +5,7 @@ The compiler reads this file for `<std>/special.byn`; a program cannot import it
 """
 
 from math import cos, fabs, floor, inf, isinf, isnan, log, nan, pi, sin, sqrt
-from special_bessel_far import far_order_jy
+from special_bessel_uniform import far_order_jy
 from special_common import EULER, MOST_STEPS, log_half
 
 _ONE_OVER_PI: Final = 0.3183098861837907  # 1/π, rounded to f64
@@ -392,8 +392,8 @@ def jn(n: int, x: f64) -> f64:
     if isnan(x):
         return nan
     if n > MOST_STEPS or n < -MOST_STEPS:
-        # Either recurrence would step through every order up to n, for hours; `jv`'s Debye
-        # bound settles it at once. The order is negated as a float, since −n overflows at the
+        # Either recurrence would step through every order up to n, for hours; `jv`'s
+        # expansion gives it at once. The order is negated as a float, since −n overflows at the
         # least `int` (roadmap 1.9.236).
         if isinf(x):
             return 0.0

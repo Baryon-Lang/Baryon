@@ -150,7 +150,11 @@ steps of 1/x, and 1/Γ(v + 1) is taken as (1/Γ(v))/v, since v + 1 can round and
 there to turn that into v ψ(v) ULP.
 
 The orders recorded in the tests reach 250, and the arguments 1e8. A larger order works, at a
-cost of about v + x steps; above about 170 the power series gives way to the recurrence.
+cost of about v + x steps; above about 170 the power series gives way to the recurrence. Past
+order 2²⁴, 1.7e7, the values come from expansions in powers of 1/v instead, at a fixed cost:
+Olver's in Airy functions for J and Y (DLMF 10.20) and Debye's for I and K (DLMF 10.41). One
+rounding of x moves the value by about v times as much there, 1e-7 of it at v = 1e9, and the
+result is within that.
 Past x = 1e6 at an order near 1.5e6, `kv` and the functions built on it keep about ten digits,
 5e-11 off at worst, a current limit.
 

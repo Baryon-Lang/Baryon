@@ -10,7 +10,7 @@ from math import acosh, inf, isinf, isnan, log, nan, pi, sqrt
 from special_bessel_far import small_derivative
 from special_bessel_real import ik_pair, iv, jv, jy_pair, kv, yv
 from special_bessel_reflected import reflected_first_kind, reflects
-from special_common import MOST_STEPS, TWO_TO_600, TWO_TO_MINUS_600, cospi, is_integer
+from special_common import TWO_TO_600, TWO_TO_MINUS_600, cospi, is_integer
 from special_common import is_odd, sinpi, times_power_of_two
 
 _FAINT: Final = 1.0e-290  # a function below this is close to where an `f64` loses digits
@@ -103,7 +103,7 @@ def _takes_equation(kind: int, v: f64, x: f64, n: int) -> bool:
     and `jvp(14324.0, 14352.0, 60)` none. The equation keeps them from x = v up, and below as
     long as n is small beside v; below half of v the sum's largest order rules it, and it keeps
     them too."""
-    if not (0.0 < x < inf and v <= MOST_STEPS):
+    if not 0.0 < x < inf:
         return False
     if v >= 10000.0 and n <= 0.1 * v:
         return True
@@ -134,7 +134,7 @@ def _by_equation(kind: int, v: f64, x: f64, n: int) -> f64:
         first_slope, second_slope = ik_pair(v, x, False, True)
         here = first_kind if kind == 2 else second_kind
         ahead = first_slope if kind == 2 else second_slope
-    if abs(here) < _FAINT and v < _FAR_ORDER:
+    if isnan(here) or isnan(ahead) or (abs(here) < _FAINT and v < _FAR_ORDER):
         return nan
     endless = -inf if (kind == 1) != (kind % 2 == 1 and n % 2 == 1) else inf
     if isinf(here):

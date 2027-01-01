@@ -1,0 +1,117 @@
+"""The Bessel functions at an order ν past `MOST_STEPS` (2²⁴) for `special`: `far_order_jy` gives
+J and Y and `far_order_ik` I and K, each with its derivative (roadmap 3.18.23). Every recurrence
+would step through the orders up to ν (roadmap 1.9.181), while the expansions in powers of 1/ν
+that hold at every argument need one or two terms there: Olver's in Airy functions for J and Y
+(DLMF 10.20.4 and 10.20.7), and Debye's in elementary ones for I and K (DLMF 10.41.3 to
+10.41.6).
+
+At such an order one rounding of x moves the value by about ν times as much, so 1e-9 of it at
+ν = 1e7, and the results are right to within that.
+
+The compiler reads this file for `<std>/special.byn`; a program cannot import it.
+"""
+
+from math import asinh, atan, exp, fabs, inf, log, nan, pi, pow, sqrt
+from special_airy import airy
+
+_MOST_AIRY: Final = 1.0e10  # past this Airy argument no digit of the phase is left
+
+
+def _zeta(nu: f64, x: f64) -> tuple[f64, f64]:
+    """ζ of DLMF 10.20.2 and 10.20.3 at z = x/ν, and t = 1 − z². With s = √t it is
+    (3/2 (atanh s − s))^(2/3), or −(3/2 (S − atan S))^(2/3) with S = √−t past z = 1: t times
+    (3/2 Σ tᵏ/(2k + 3))^(2/3) for both, which keeps ζ's digits next to z = 1."""
+    t = (nu - x) / nu * ((nu + x) / nu)
+    rate = 0.0
+    if fabs(t) < 0.1:
+        power = 1.0
+        for k in range(20):
+            rate += power / (2.0 * k + 3.0)
+            power *= t
+    elif t > 0.0:
+        s = sqrt(t)
+        # atanh s = log((1 + s)/z), for 1 − s is rounded where z is small.
+        rate = (log((1.0 + s) / (x / nu)) - s) / (t * s)
+    else:
+        s = sqrt(-t)
+        rate = (atan(s) - s) / (t * s)
+    return t * pow(1.5 * rate, 2.0 / 3.0), t
+
+
+def far_order_jy(nu: f64, x: f64) -> tuple[f64, f64, f64, f64]:
+    """J_ν, Y_ν, J′_ν and Y′_ν for an order past `MOST_STEPS` and a finite x above 0:
+    J_ν = (4ζ/t)^(1/4) (Ai(a)/ν^(1/3) + B₀ Ai′(a)/ν^(5/3)) at a = ν^(2/3) ζ, and Y_ν the same with
+    −Bi for Ai. The terms left out are 1/ν² of these. NaN past x of about 1e15, where the
+    rounding of x alone is a turn of the phase."""
+    if x == 0.0:
+        return 0.0, -inf, 0.0, inf
+    if x / nu < 1.0e-100:
+        return 0.0, -inf, 0.0, inf
+    zeta, t = _zeta(nu, x)
+    third = pow(nu, 1.0 / 3.0)
+    at = third * third * zeta
+    if at > 200.0:
+        # Ai(200) is below 1e-800.
+        return 0.0, -inf, 0.0, inf
+    if at < -_MOST_AIRY:
+        return nan, nan, nan, nan
+    # B₀ and C₀ of DLMF 10.20.11 and 10.20.12; next to ζ = 0, where their parts cancel, two
+    # terms of their series in t are near enough, for they are multiplied by 1/ν^(4/3) or less.
+    b = 0.01799887214135533 + 0.0056 * t
+    c = 0.1587401051968199 + 0.015874 * t
+    if fabs(t) > 1.0e-3:
+        root = sqrt(fabs(t))
+        side = sqrt(fabs(zeta))
+        if t > 0.0:
+            b = (5.0 / (24.0 * root * t) - 1.0 / (8.0 * root)) / side - 5.0 / (48.0 * zeta * zeta)
+        else:
+            b = (1.0 / (8.0 * root) - 5.0 / (24.0 * root * t)) / side - 5.0 / (48.0 * zeta * zeta)
+        c = 7.0 / (48.0 * zeta) + side * (3.0 / (8.0 * root) - 7.0 / (24.0 * root * t))
+    # (4ζ/t)^(1/4), from 4 (3/2 · 1/3)^(2/3) at t = 0.
+    size = 1.2599210498948732
+    if t != 0.0:
+        size = sqrt(2.0 * sqrt(zeta / t))
+    ai, ai_slope, bi, bi_slope = airy(at)
+    near = size / third
+    far = near * b / (third * nu)
+    steep = 2.0 * nu / (x * size)
+    main = steep / (third * third)
+    rest = main * c / (third * third)
+    return (near * ai + far * ai_slope, -(near * bi + far * bi_slope),
+            -(rest * ai + main * ai_slope), rest * bi + main * bi_slope)
+
+
+def far_order_ik(nu: f64, x: f64, scaled: bool) -> tuple[f64, f64, f64, f64]:
+    """I_ν, K_ν, I′_ν and K′_ν for an order past `MOST_STEPS` and a finite x above 0, I and I′
+    times e^(−x) and K and K′ times eˣ when `scaled`. With z = x/ν, r = √(1 + z²) and p = 1/r,
+    I_ν = e^g √(p/(2πν)) (1 + U₁(p)/ν + U₂(p)/ν²) with g = ν(r − asinh(1/z)), and K_ν is
+    √(πp/(2ν)) e^(−g) with the sign of U₁ turned."""
+    z = x / nu
+    inverse = nu / x
+    if inverse == inf or z < 1.0e-100:
+        return 0.0, inf, 0.0, -inf
+    root = sqrt(1.0 + z * z)
+    lead = root
+    if scaled:
+        # √(1 + z²) − z, which would cancel for x far past the order.
+        lead = 1.0 / (root + z)
+    g = nu * (lead - asinh(inverse))
+    if g < -800.0:
+        return 0.0, inf, 0.0, -inf
+    if g > 800.0:
+        return inf, 0.0, inf, 0.0
+    p = 1.0 / root
+    square = p * p
+    first = p * (3.0 - 5.0 * square) / (24.0 * nu)
+    second = square * (81.0 + square * (385.0 * square - 462.0)) / (1152.0 * nu * nu)
+    first_slope = p * (7.0 * square - 9.0) / (24.0 * nu)
+    second_slope = square * (square * (594.0 - 455.0 * square) - 135.0) / (1152.0 * nu * nu)
+    # e^g in two halves, one on each side, so that a product within the range is not lost.
+    half = exp(0.5 * g)
+    low = sqrt(p / (2.0 * pi * nu))
+    high = sqrt(0.5 * pi * p / nu)
+    steep = root / z
+    return (half * (low * (1.0 + first + second)) * half,
+            high * (1.0 - first + second) / half / half,
+            half * (low * steep * (1.0 + first_slope + second_slope)) * half,
+            -high * steep * (1.0 - first_slope + second_slope) / half / half)

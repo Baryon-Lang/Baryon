@@ -12,259 +12,219 @@ P² R″ + 2ξ P R′ − ((λ − c²ξ²) P − s m²) R = 0, with P = ξ² + 
 for oblate spheroids. The first kind is regular, like the spherical Bessel function j, and the
 second is the other solution, like y; far out they become j_n(cξ) and y_n(cξ).
 
-Each is a series of spherical Bessel functions over the angular function's coefficients d_r
-(DLMF 30.11.3 and 30.11.7, Flammer's 4.1.15 and 4.1.17):
+The textbook form is a series of spherical Bessel functions over the angular function's
+coefficients (DLMF 30.11.3). For prolate spheroids its terms cancel by a factor that grows about
+as e^c, so that no digit is left past c = 40. Here the equation itself is followed instead
+(roadmap 3.18.25):
 
-    R = (P/ξ²)^(m/2) Σ (−1)^((r + m − n)/2) w_r b_{m+r}(cξ) / Σ w_r,  w_r = d_r (r + 2m)!/r!,
-
-with b = j for the first kind and y for the second. The series for j converges at every ξ, by the
-fall of d_r alone. The one for y converges only as (1/ξ)^r once y_{m+r}(cξ) outgrows the fall of
-d_r, which is where m + r passes cξ, and its terms overflow there for small c. So the second kind
-is summed only from a starting point ξ* out. Every y_k(cξ) is still below its envelope 1/(cξ) at
-ξ = (k + 2)/(2c), with k the highest order in the sum, so ξ* is never beyond
-max(2, (k + 2)/(2c)); it starts at (k + 2)/(8c) (and at least 2 for prolate spheroids) and moves
-out by a quarter at a time until the series is exact there: its terms add to no more than 8 times
-its modulus, with 10¹⁶ times its last term counted among them, and the pair meets the Wronskian
-to 10⁻¹⁰ (see `_wronskian_error`). A result that misses the Wronskian by 10⁻⁶ is NaN. Nearer
-in, the equation itself carries R and R′ inward from ξ*, by Taylor series about one point after
-another, each step at most half the distance to the nearest singular point (ξ = ±1, or ±i for
-oblate ones) and at most 3/c.
-Every step rounds by about one unit in the last place of R's modulus, so fewer, longer steps keep
-the error down; measured on the reference values, 3/c does best, where the terms of a step peak
-near e³ times its result before they fall, while steps of 1/(2c), six times as many, lost up to
-eight times as much. Inward the second kind grows toward ξ = 1 as the first falls, so the steps do
-not amplify their rounding there.
+- The first kind is known up to a factor at the inner end: for prolate spheroids it is
+  (ξ² − 1)^(m/2) times a power series in ξ − 1, and for oblate ones it is even or odd in ξ, as
+  n − m is. From there Taylor series about one point after another carry it outward, the
+  direction in which it does not fall against the second kind.
+- Far out both kinds are given by one amplitude and one phase (`_Far`), series in 1/ξ² that hold
+  the whole solution: R⁽¹⁾ = √(y/(cP)) sin θ and R⁽²⁾ = −√(y/(cP)) cos θ with θ′ = 1/y and
+  θ → cξ − nπ/2. The point Ξ where they settle gives the first kind its factor and the second
+  kind its value, and beyond Ξ they are the answer.
+- The second kind is carried inward from Ξ, the direction in which it does not fall against the
+  first.
 
 The compiler reads this file for `<std>/special.byn`; a program cannot import it.
 """
 
-from math import cos, inf, nan, pow, sin, sqrt
-from special_bessel_spherical import spherical_jn
+from math import copysign, cos, inf, isfinite, nan, pow, sin, sqrt
 from special_common import is_integer
-from special_spheroidal import LARGEST_C, obl_cv, pro_cv, spheroidal_coefficients
+from special_spheroidal import LARGEST_C, obl_cv, pro_cv
+from special_spheroidal_steps import from_edge, longest_step, rest_of, step_to
+
+_LARGE: Final = 1.0e150  # a solution followed outward is scaled down past this size
+_MOST: Final = 40  # the most terms of the far series; where they do not settle Ξ moves out
 
 
-def _second_ladder(top: int, z: f64) -> Array[f64, 1]:
-    """y_0(z), y_1(z), …, y_top(z), upward by y_{k+1} = (2k + 1)/z y_k − y_{k−1}, which is stable
-    for y."""
-    ladder = Array.zeros(top + 2, f64)
-    ladder[0] = -cos(z) / z
-    ladder[1] = -cos(z) / (z * z) - sin(z) / z
-    for k in range(1, top + 1):
-        ladder[k + 1] = (2.0 * float(k) + 1.0) / z * ladder[k] - ladder[k - 1]
-    return ladder
+class _Far(Struct):
+    """The amplitude y and the phase θ of the radial functions far out.
+
+    w = √P R solves w″ + Q w = 0 with Q = (c²ξ² − λ)/P + s(m² − 1)/P², and the product of any two
+    solutions solves y‴ + 4Q y′ + 2Q′ y = 0. That has one solution that is a series in 1/ξ²
+    starting at 1/c, and √y sin θ and √y cos θ with θ′ = 1/y are then solutions of the first."""
+
+    amplitude: Array[f64, 1]  # y's coefficients of ξ^(−2k)
+    rate: Array[f64, 1]  # the same of θ′ = 1/y
+
+    def __init__(self, m: f64, c: f64, cv: f64, sign: f64):
+        """Both series, to `_MOST` terms, for the characteristic value `cv`."""
+        q = Array.zeros(_MOST, f64)
+        power = 1.0  # (−s)^j
+        for j in range(_MOST):
+            # c²/(1 + su), −λu/(1 + su) and s(m² − 1)u²/(1 + su)² in powers of u = 1/ξ²; −λ
+            # and c² meet first, since an oblate λ can be near −c².
+            q[j] = c * c * power
+            if j >= 1:
+                q[j] = power * (c * c + sign * cv)
+                q[j] += sign * (m * m - 1.0) * (float(j) - 1.0) * power
+            power *= -sign
+        y = Array.zeros(_MOST, f64)
+        rate = Array.zeros(_MOST, f64)
+        y[0] = 1.0 / c
+        rate[0] = c
+        for k in range(1, _MOST):
+            twice = 2.0 * float(k)
+            total = (twice - 2.0) * (twice - 1.0) * twice * y[k - 1]
+            for j in range(1, k + 1):
+                total += (8.0 * float(k - j) + 4.0 * float(j)) * q[j] * y[k - j]
+            y[k] = -total / (8.0 * c * c * float(k))
+            product = 0.0
+            for j in range(1, k + 1):
+                product += y[j] * rate[k - j]
+            rate[k] = -product * c
+        self.amplitude = y
+        self.rate = rate
+
+    def settled(self, x: f64) -> bool:
+        """Whether both series fall to 1e-17 of their first terms at ξ = `x`."""
+        u = 1.0 / (x * x)
+        power = 1.0
+        small = 0
+        for k in range(1, _MOST):
+            power *= u
+            size = abs(self.amplitude[k] / self.amplitude[0]) + abs(self.rate[k] / self.rate[0])
+            # Past this the sum no longer starts with its largest term.
+            if not size * power <= 0.5:
+                return False
+            # Two small terms in a row: one alone can be a coefficient that passes 0.
+            small = small + 1 if size * power <= 1.0e-17 else 0
+            if small == 2:
+                return True
+        return False
+
+    def at(self, x: f64) -> tuple[f64, f64, f64]:
+        """y, y′ and the part of θ beyond cξ − nπ/2 at ξ = `x`."""
+        u = 1.0 / (x * x)
+        y = self.amplitude[0]
+        slope = 0.0
+        phase = 0.0
+        power = 1.0
+        small = 0
+        for k in range(1, _MOST):
+            power *= u
+            term = self.amplitude[k] * power
+            y += term
+            slope -= 2.0 * float(k) / x * term
+            step = self.rate[k] * power
+            phase -= step * x / (2.0 * float(k) - 1.0)
+            size = abs(term) / self.amplitude[0] + abs(step) / self.rate[0]
+            small = small + 1 if size <= 1.0e-17 else 0
+            if small == 2:
+                break
+        return (y, slope, phase)
 
 
-def _rest(x: f64, sign: f64) -> f64:
-    """P = ξ² + s, as (ξ − 1)(ξ + 1) for prolate spheroids, which keeps its precision near 1."""
-    if sign < 0.0:
-        return (x - 1.0) * (x + 1.0)
-    return x * x + 1.0
+def _turned(n: f64, c: f64, x: f64, phase: f64) -> tuple[f64, f64]:
+    """sin θ and cos θ for θ = cξ − nπ/2 + `phase`, with the quarter turns taken exactly."""
+    main_sine = sin(c * x)
+    main_cosine = cos(c * x)
+    sine = main_sine * cos(phase) + main_cosine * sin(phase)
+    cosine = main_cosine * cos(phase) - main_sine * sin(phase)
+    quarter = int(n % 4.0)
+    if quarter == 1:
+        return (-cosine, sine)
+    if quarter == 2:
+        return (-sine, -cosine)
+    if quarter == 3:
+        return (cosine, -sine)
+    return (sine, cosine)
 
 
-def _bessel(m: f64, n: f64, c: f64, sign: f64, coefficients: Array[f64, 1], x: f64,
-            first: bool) -> tuple[f64, f64, f64]:
-    """R and R′ at ξ = x > 0 by the Bessel series of the module's documentation, or NaN where its
-    normalizing sum Σ w_r cancels by more than 10⁸, which it does for prolate c above about 20,
-    with the series' own error measure: the sum of its terms' sizes, plus 10¹⁶ times its last
-    term so that a series cut off before it converges counts as inexact, over the modulus
-    √(S² + S′²) of the sum S and its derivative in z. It is near 1 where the series is exact.
-
-    The factor ξ^(−m) of (P/ξ²)^(m/2) is carried into the sum, as c^m b_k(z)/z^m with z = cξ, and
-    the derivative uses b_k′ = −b_{k+1} + k b_k/z, so that (b_k/z^m)′ = −b_{k+1}/z^m +
-    (k − m) b_k/z^(m+1): for small z its two parts add, where the plain derivative of the
-    product would cancel."""
-    parity = int(n - m) % 2
-    count = coefficients.shape[0]
-    order = int(m)
-    z = c * x
-    top = order + parity + 2 * count
-    ladder = Array.zeros(1, f64)
+def _from_far(far: _Far, n: f64, c: f64, sign: f64, x: f64, first: bool) -> tuple[f64, f64]:
+    """R and R′ of either kind at ξ = `x` from Ξ out."""
+    y, change, phase = far.at(x)
+    sine, cosine = _turned(n, c, x, phase)
     if not first:
-        ladder = _second_ladder(top, z)
-    weight = 1.0
-    for j in range(1, 2 * order + 1):
-        weight *= float(parity + j)
-    scale = pow(z, -m)
-    total = 0.0
+        sine, cosine = -cosine, sine
+    # w = √(y/c) sin θ, and R = w/√P.
+    size = sqrt(y / c)
+    w = size * sine
+    slope = size * (0.5 * change * sine + cosine) / y
+    rest = rest_of(x, sign)
+    root = sqrt(rest)
+    return (w / root, (slope - w * x / rest) / root)
+
+
+def _followed_out(m: f64, n: f64, c: f64, cv: f64, x: f64, prolate: bool,
+                  far: f64) -> tuple[f64, f64, f64, f64]:
+    """The first kind and its derivative at ξ = `x` and at ξ = `far`, which is beyond it, all
+    four up to one factor."""
+    sign = -1.0 if prolate else 1.0
+    here = 0.0
+    value = 1.0
     slope = 0.0
-    norm = 0.0
-    norm_size = 0.0
-    spread = 0.0
-    last = 0.0
-    for i in range(count):
-        r = parity + 2 * i
-        k = order + r
-        term = coefficients[i] * weight
-        norm += term
-        norm_size += abs(term)
-        if (abs(r + order - int(n)) // 2) % 2 == 1:
-            term = -term
-        here = 0.0
-        above = 0.0
-        if first:
-            here = spherical_jn(k, z)
-            above = spherical_jn(k + 1, z)
-        else:
-            here = ladder[k]
-            above = ladder[k + 1]
-        total += term * here * scale
-        spread += abs(term * here * scale)
-        last = abs(term * here * scale)
-        slope += term * (-above + (float(k) - m) * here / z) * scale
-        weight *= (float(r) + 2.0 * m + 1.0) * (float(r) + 2.0 * m + 2.0) / (
-            (float(r) + 1.0) * (float(r) + 2.0))
-    if norm_size > 1.0e8 * abs(norm):
-        return (nan, nan, nan)
-    rest = _rest(x, sign)
-    factor = pow(rest, 0.5 * m) * pow(c, m)
-    change = 0.0
-    if order > 0:
-        change = m * x * pow(rest, 0.5 * m - 1.0) * pow(c, m)
-    spread = (spread + 1.0e16 * last) / sqrt(total * total + slope * slope)
-    return (factor * total / norm, (change * total + factor * c * slope) / norm, spread)
-
-
-def _at_zero(m: f64, n: f64, c: f64, coefficients: Array[f64, 1]) -> tuple[f64, f64]:
-    """The oblate first kind and its derivative at ξ = 0, the limits of the series: only its
-    lowest term survives, j_k(cξ) → (cξ)^k/(2k + 1)!!, against the factor ξ^(−m)."""
-    parity = int(n - m) % 2
-    order = int(m)
-    weight = 1.0
-    for j in range(1, 2 * order + 1):
-        weight *= float(parity + j)
-    norm = 0.0
-    lowest = coefficients[0] * weight
-    for i in range(coefficients.shape[0]):
-        r = parity + 2 * i
-        norm += coefficients[i] * weight
-        weight *= (float(r) + 2.0 * m + 1.0) * (float(r) + 2.0 * m + 2.0) / (
-            (float(r) + 1.0) * (float(r) + 2.0))
-    if (abs(parity + order - int(n)) // 2) % 2 == 1:
-        lowest = -lowest
-    k = order + parity
-    power = 1.0
-    for j in range(k):
-        power *= c / (2.0 * float(j) + 3.0)
-    value = lowest * power / norm
-    if parity == 0:
-        return (value, 0.0)
-    return (0.0, value)
-
-
-def _step(m: f64, c: f64, cv: f64, sign: f64, start: f64, h: f64, value: f64,
-          slope: f64) -> tuple[f64, f64]:
-    """R and R′ at start + h from their values at `start`, by the Taylor series of the radial
-    equation about `start`. With t = ξ − start the equation's three coefficients are
-    polynomials in t, A of degree 4 multiplying R″, B of degree 3 multiplying R′ and E of degree
-    4 multiplying R, and the series terms v_k = u_k h^k follow from
-    a₀ (N + 2)(N + 1) v_{N+2} = −Σ (a_j h^j (N − j + 2)(N − j + 1) v_{N−j+2}
-    + b_j h^(j+1) (N − j + 1) v_{N−j+1} + e_j h^(j+2) v_{N−j}). Carrying v rather than u keeps
-    them finite near ξ = 1, where a₀ = P² is tiny and u_k grows like a₀^(−k/2)."""
-    p0 = start * start + sign
-    if sign < 0.0:
-        p0 = (start - 1.0) * (start + 1.0)
-    p1 = 2.0 * start
-    q0 = cv - c * c * start * start
-    q1 = -2.0 * c * c * start
-    q2 = -c * c
-    a = [p0 * p0, 2.0 * p0 * p1 * h, (p1 * p1 + 2.0 * p0) * h * h, 2.0 * p1 * h * h * h,
-         h * h * h * h]
-    b = [2.0 * start * p0 * h, (2.0 * start * p1 + 2.0 * p0) * h * h,
-         (2.0 * start + 2.0 * p1) * h * h * h, 2.0 * h * h * h * h]
-    e = [(-q0 * p0 + sign * m * m) * h * h, -(q0 * p1 + q1 * p0) * h * h * h,
-         -(q0 + q1 * p1 + q2 * p0) * h * h * h * h, -(q1 + q2 * p1) * h * h * h * h * h,
-         -q2 * h * h * h * h * h * h]
-    limit = 600
-    v = Array.zeros(limit + 2, f64)
-    v[0] = value
-    v[1] = slope * h
-    total = v[0] + v[1]
-    change = v[1]
-    size = max(abs(v[0]), abs(v[1]))
-    for big_n in range(limit):
-        acc = 0.0
-        for j in range(1, 5):
-            index = big_n - j + 2
-            if index >= 0:
-                acc += a[j] * float(index) * float(index - 1) * v[index]
-        for j in range(4):
-            index = big_n - j + 1
-            if index >= 0:
-                acc += b[j] * float(index) * v[index]
-        for j in range(5):
-            index = big_n - j
-            if index >= 0:
-                acc += e[j] * v[index]
-        k = big_n + 2
-        v[k] = -acc / (a[0] * float(k) * float(k - 1))
-        total += v[k]
-        change += float(k) * v[k]
-        size = max(size, abs(v[k]))
-        # Two small terms in a row: one alone can be a passing zero of the series.
-        if big_n > 6 and abs(v[k]) + abs(v[k - 1]) <= 1.0e-17 * size:
-            break
-    return (total, change / h)
+    wanted = value
+    wanted_slope = slope
+    if prolate:
+        # A point inside the first oscillation, where the power series does not cancel.
+        here = 1.0 + 2.0 / (c * c + abs(cv) + 1.0)
+        value, slope = from_edge(m, c, cv, here - 1.0)
+        rest = rest_of(here, sign)
+        slope += m * here / rest * value
+        if x <= here:
+            wanted, wanted_slope = from_edge(m, c, cv, x - 1.0)
+            inner = rest_of(x, sign)
+            factor = pow(inner / rest, 0.5 * m)
+            wanted_slope = (wanted_slope + m * x / inner * wanted) * factor
+            wanted *= factor
+    elif int(n - m) % 2 == 1:
+        value, slope = 0.0, 1.0
+        wanted, wanted_slope = 0.0, 1.0
+    while here < far:
+        following = min(here + longest_step(m, c, cv, sign, here), far)
+        if here < x:
+            following = min(following, x)
+        value, slope = step_to(m, c, cv, sign, here, following - here, value, slope)
+        here = following
+        if here == x:
+            wanted = value
+            wanted_slope = slope
+        if abs(value) + abs(slope) > _LARGE:
+            value /= _LARGE
+            slope /= _LARGE
+            wanted /= _LARGE
+            wanted_slope /= _LARGE
+    return (wanted, wanted_slope, value, slope)
 
 
 def _radial(m: f64, n: f64, c: f64, cv: f64, x: f64, prolate: bool,
             first: bool) -> tuple[f64, f64]:
-    """R and R′ for checked arguments: the series at x, or for the second kind inside ξ*, the
-    series at ξ* and Taylor steps inward to x. The search for ξ* and the step length are the
-    module documentation's."""
+    """R and R′ for checked arguments, as the module's documentation says."""
     sign = -1.0 if prolate else 1.0
     if x == inf:
         return (0.0, 0.0)
-    coefficients = spheroidal_coefficients(m, n, -sign * c * c, cv)
+    series = _Far(m, c, cv, sign)
+    far = max(2.0, sqrt(abs(cv)) / c)
+    while not series.settled(far):
+        far *= 1.25
+        if not far < 1.0e300:
+            return (nan, nan)
+    if x >= far:
+        return _from_far(series, n, c, sign, x, first)
     if first:
-        if x == 0.0:
-            return _at_zero(m, n, c, coefficients)
-        value, slope, spread = _bessel(m, n, c, sign, coefficients, x, True)
-        return (value, slope)
-    top = int(m) + int(n - m) % 2 + 2 * (coefficients.shape[0] - 1)
-    safe = max(2.0, (float(top) + 2.0) / (2.0 * c))
-    outer = max(x, (float(top) + 2.0) / (8.0 * c))
-    if prolate:
-        outer = max(outer, 2.0)
-    value, slope, spread = _bessel(m, n, c, sign, coefficients, outer, False)
-    while outer < safe and not (spread <= 8.0 and
-                                _wronskian_error(m, n, c, sign, coefficients, outer, value,
-                                                 slope) <= 1.0e-10):
-        outer = min(safe, 1.25 * outer)
-        value, slope, spread = _bessel(m, n, c, sign, coefficients, outer, False)
-    here = outer
+        value, slope, end, end_slope = _followed_out(m, n, c, cv, x, prolate, far)
+        true, true_slope = _from_far(series, n, c, sign, far, True)
+        # Either R or R′ can be 0 at Ξ; R′/c has R's size there.
+        scale = c * c
+        factor = (scale * end * true + end_slope * true_slope) / (
+            scale * end * end + end_slope * end_slope)
+        return (value * factor, slope * factor)
+    value, slope = _from_far(series, n, c, sign, far, False)
+    here = far
     while here > x:
-        reach = here - 1.0
-        if not prolate:
-            reach = sqrt(here * here + 1.0)
-        h = max(-0.5 * reach, -3.0 / c)
-        if here + h <= x:
-            h = x - here
-        value, slope = _step(m, c, cv, sign, here, h, value, slope)
-        here += h
-    if not _wronskian_error(m, n, c, sign, coefficients, x, value, slope) <= 1.0e-6:
-        return (nan, nan)
+        following = max(here - longest_step(m, c, cv, sign, here), x)
+        next_value, next_slope = step_to(m, c, cv, sign, here, following - here, value, slope)
+        if not (isfinite(next_value) and isfinite(next_slope)):
+            # Past the largest `f64` R grows on inward with the signs it has.
+            return (copysign(inf, value), copysign(inf, slope))
+        value = next_value
+        slope = next_slope
+        here = following
     return (value, slope)
-
-
-def _wronskian_error(m: f64, n: f64, c: f64, sign: f64, coefficients: Array[f64, 1], x: f64,
-                     value: f64, slope: f64) -> f64:
-    """How far a second kind R⁽²⁾ = `value`, R⁽²⁾′ = `slope` at ξ = x misses the Wronskian
-    R⁽¹⁾ R⁽²⁾′ − R⁽¹⁾′ R⁽²⁾ = 1/(c P), relative to the larger of it and the products' sizes, which
-    near ξ = 1 cancel as R⁽¹⁾ falls and R⁽²⁾ grows: near 0 for a right pair, and NaN or large
-    where the series of the second kind has not converged or the steps inward have lost it. The
-    series' own measure misses one failure: below ξ = 1 its terms fall at first, as d_r does,
-    and grow again only past the last coefficient kept, so a sum that is wrong by 10¹⁰⁰ can look
-    settled (roadmap 1.9.233). The Wronskian, which needs only the first kind, does not."""
-    first = (0.0, 0.0)
-    if x == 0.0:
-        first = _at_zero(m, n, c, coefficients)
-    else:
-        first_value, first_slope, spread = _bessel(m, n, c, sign, coefficients, x, True)
-        first = (first_value, first_slope)
-    want = 1.0 / (c * _rest(x, sign))
-    size = max(abs(first[0] * slope) + abs(first[1] * value), abs(want))
-    return abs(first[0] * slope - first[1] * value - want) / size
 
 
 def _valid(m: f64, n: f64, c: f64) -> bool:

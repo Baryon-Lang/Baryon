@@ -5,7 +5,7 @@ The compiler reads this file for `<std>/special.byn`; a program cannot import it
 """
 
 from math import exp, fabs, inf, isinf, isnan, nan, pi, sqrt
-from special_bessel_far import far_order_ik
+from special_bessel_uniform import far_order_ik
 from special_common import MOST_STEPS, TWO_TO_600, TWO_TO_MINUS_600, exp_minus
 from special_common import log_half, times_power_of_two
 
@@ -337,8 +337,8 @@ def kn(n: int, x: f64) -> f64:
     ```
     """
     if n > MOST_STEPS or n < -MOST_STEPS:
-        # The recurrence would step through every order up to n; `kv`'s Debye bound settles it
-        # at once. The order is negated as a float, since −n overflows at the least `int`
+        # The recurrence would step through every order up to n; `kv`'s expansion gives it at
+        # once. The order is negated as a float, since −n overflows at the least `int`
         # (roadmap 1.9.236).
         if isnan(x) or x < 0.0:
             return nan

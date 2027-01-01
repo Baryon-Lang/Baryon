@@ -28,11 +28,12 @@ from special_common import cospi, is_integer, sinpi
 from special_gamma import gammaln, gammasgn, rgamma
 from special_hyp1f1 import hyp1f1
 from special_hyperu import hyperu
+from special_parabolic_orders import MOST_ORDER, far_order_pbdv, far_order_pbvv
 
 _SQRT_TWO: Final = 1.4142135623730951  # √2
 _SQRT_TWO_OVER_PI: Final = 0.7978845608028654  # √(2/π)
-# Orders outside these give NaN: past them `hyperu` and the ₁F₁ lose their digits, and the
-# uniform expansions that would hold there are not built (roadmap 1.9.319 and 3.18.21).
+# Past these orders `hyperu` and the ₁F₁ lose their digits (roadmap 1.9.319), and
+# `special_parabolic_orders` takes over (roadmap 3.18.21).
 _LOWEST_ORDER: Final = -170.0
 _HIGHEST_ORDER: Final = 160.0
 _SMALLEST_NORMAL: Final = 2.2250738585072014e-308  # the smallest normal `f64`
@@ -226,7 +227,9 @@ def pbdv(v: f64, x: f64) -> tuple[f64, f64]:
     if isnan(v) or isnan(x) or isinf(v):
         return (nan, nan)
     if not isinf(x) and (v < _LOWEST_ORDER or v > _HIGHEST_ORDER):
-        return (nan, nan)
+        if abs(v) > MOST_ORDER:
+            return (nan, nan)
+        return far_order_pbdv(v, x)
     if x == inf or (x == -inf and is_integer(v)):
         return (0.0, 0.0)
     if x == -inf:
@@ -262,7 +265,9 @@ def pbvv(v: f64, x: f64) -> tuple[f64, f64]:
     if isnan(v) or isnan(x) or isinf(v):
         return (nan, nan)
     if not isinf(x) and (v < _LOWEST_ORDER or v > _HIGHEST_ORDER):
-        return (nan, nan)
+        if abs(v) > MOST_ORDER:
+            return (nan, nan)
+        return far_order_pbvv(v, x)
     if x == inf:
         return (inf, inf)
     if x == -inf:

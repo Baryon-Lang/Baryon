@@ -1,0 +1,285 @@
+"""`pbdv` and `pbvv` of `special` at orders below −170 and above 160 (roadmap 3.18.21), up to
+`MOST_ORDER` in size, where `hyperu` and the ₁F₁ that `special_parabolic` uses nearer 0 lose
+their digits.
+
+D_v and V_v are followed along x by the equation they solve, w″ = (x²/4 + a) w with
+a = −v − ½ (DLMF 12.2.2), one short Taylor series after another, always in the direction in
+which the wanted solution does not fall against the other one:
+
+- V_v(x) from 0 outward, from V(a, 0) and V′(a, 0);
+- D_v(x) for x above 0 from far out inward. Any start falls onto D_v there, up to a factor,
+  and D(a, 0) and D′(a, 0), reached at the end, give the factor.
+
+Below 0 both come from the reflection formulas of `special_parabolic`. One step covers about one
+radian of the solution's phase, so the cost grows as x √|v|. Values at these orders leave the
+`f64` range on the way, D₁₀₀₀(0) being about 1e1284, so each is carried with a power of 2.
+
+The compiler reads this file for `<std>/special.byn`; a program cannot import it.
+"""
+
+from math import exp, f64x2, floor, inf, log, pow, sqrt
+from special_common import cospi, sinpi
+from special_gamma import gammaln, stirling
+
+MOST_ORDER: Final = 10000.0  # past this size of order a value takes over a millisecond
+_LARGE: Final = 1.3407807929942597e154  # 2⁵¹²
+_SMALL: Final = 7.458340731200207e-155  # 2⁻⁵¹²
+_ROOT_TWO_OVER_PI: Final = 0.7978845608028654  # √(2/π)
+_OUT: Final = 800.0  # a logarithm this large is past the `f64` range, subnormal numbers included
+_FALL: Final = 30.0  # how far out D starts: the other solution then counts e⁻⁴⁰ or less
+
+
+class _State(Struct, Copy):
+    """A solution w at one x: w is `value` · 2^`power` and w′ is `slope` · 2^`power`."""
+
+    value: f64
+    slope: f64
+    power: f64
+
+
+def _scaled(value: f64, power: f64) -> f64:
+    """`value` · 2^`power` for a whole `power` of any size, rounded once: the part of the power
+    within the `f64` range is taken first, so a subnormal result is not rounded twice."""
+    if power > 2000.0:
+        return value * inf if value != 0.0 else 0.0
+    if power < -3000.0:
+        return 0.0 * value
+    result = value
+    rest = power
+    while rest > 1000.0:
+        result *= pow(2.0, 1000.0)
+        rest -= 1000.0
+    while rest < -1000.0 and abs(result) > 1.0:
+        result *= pow(2.0, -1000.0)
+        rest += 1000.0
+    if rest < -1000.0:
+        return result * pow(2.0, 0.5 * rest - 0.5 * (rest % 2.0)) * pow(
+            2.0, 0.5 * rest + 0.5 * (rest % 2.0))
+    return result * pow(2.0, rest)
+
+
+def _size(v: f64) -> tuple[f64, f64]:
+    """A(v) = 2^(v/2) Γ((v + 1)/2)/√π for v from 100 up, as a number and the power of 2 it is
+    multiplied by. The values of D_v and V_v at 0 are made of it. By Stirling's formula it is
+    ((v + 1)/e)^y e^S(y)/√y with y = (v + 1)/2, and the power is taken by squaring in `f64x2`,
+    since its logarithm, in the thousands, would cost as many roundings."""
+    y = 0.5 * (v + 1.0)
+    base = f64x2.of(v + 1.0).div(f64x2(2.718281828459045, 1.4456468917292502e-16))  # over e
+    whole = floor(y)
+    left = whole
+    factor = base
+    factor_power = 0.0
+    result = f64x2.of(1.0)
+    power = 0.0
+    while left > 0:
+        if left % 2 == 1:
+            result = result.mul(factor)
+            power += factor_power
+            if result.hi > _LARGE:
+                result = result.mul(f64x2.of(_SMALL))
+                power += 512.0
+        factor = factor.mul(factor)
+        factor_power *= 2.0
+        if factor.hi > _LARGE:
+            factor = factor.mul(f64x2.of(_SMALL))
+            factor_power += 512.0
+        left //= 2
+    rest = pow(base.hi, y - whole) * exp(stirling(y)) / sqrt(y)
+    return (result.to_f64() * rest, power)
+
+
+def _followed(a: f64, start: f64, stop: f64, at: _State) -> _State:
+    """The solution of w″ = (x²/4 + a) w that is `at` at x = `start`, at x = `stop`.
+
+    Each step takes the Taylor series of w about its own start, whose coefficients follow
+    (k + 1)(k + 2) cₖ₊₂ = (x²/4 + a) cₖ + (x/2) cₖ₋₁ + cₖ₋₂/4, until two terms are
+    below 1e-18 of the sum. A step is at most 1/√|x²/4 + a| for the largest of that root on the way, so the terms
+    fall about as 1/k!."""
+    far = max(abs(start), abs(stop))
+    steepest = sqrt(max(abs(a), abs(0.25 * far * far + a)))
+    steps = floor(abs(stop - start) * steepest) + 1
+    value = at.value
+    slope = at.slope
+    power = at.power
+    x = start
+    for step in range(1, steps + 1):
+        following = start + (stop - start) * (float(step) / float(steps))
+        h = following - x
+        # Each name holds a coefficient times its power of h.
+        square = h * h
+        level = (0.25 * x * x + a) * square
+        tilt = 0.5 * x * square * h
+        bend = 0.25 * square * square
+        third = 0.0  # the term three before the one being made
+        second = 0.0
+        first = value
+        term = h * slope
+        total = term
+        slopes = term
+        k = 0.0
+        while k < 60.0:
+            new = (level * first + tilt * second + bend * third) / ((k + 1.0) * (k + 2.0))
+            third = second
+            second = first
+            first = term
+            term = new
+            k += 1.0
+            total += term
+            slopes += (k + 1.0) * term
+            small = abs(term) + abs(first)
+            if small * k <= 1.0e-18 * (abs(value) + abs(h * slope)):
+                break
+        value += total
+        slope = slopes / h
+        x = following
+        if abs(value) + abs(slope) > _LARGE:
+            value *= _SMALL
+            slope *= _SMALL
+            power += 512.0
+    return _State(value, slope, power)
+
+
+def _falling(v: f64, x: f64) -> _State:
+    """D_v and D_v′ at x from 0 up. The start is where e^(−2∫√(x²/4 + a) dx) from x, or from the
+    turning point 2√−a if that is further, has fallen below e⁻⁴⁰. Past the turning point the
+    solution found at 0 is measured against both D(a, 0) = cos(πv/2) A(v) and
+    D′(a, 0) = sin(πv/2) A(v + 1), either of which can be 0; for an order below 0 they are
+    1/A(−v) and −1/A(−v − 1), from Γ's reflection formula."""
+    a = -v - 0.5
+    edge = x
+    if a < 0.0:
+        edge = max(x, 2.0 * sqrt(-a))
+    root = sqrt(0.25 * edge * edge + abs(a))
+    start = edge + pow(_FALL / sqrt(0.5 * edge), 2.0 / 3.0) if a < 0.0 else edge + _FALL / root
+    here = _followed(a, start, x, _State(1.0, -sqrt(0.25 * start * start + a), 0.0))
+    end = here
+    if x > 0.0:
+        end = _followed(a, x, 0.0, here)
+    if v < 0.0:
+        size, power = _size(-v)
+        factor = 1.0 / (size * end.value)
+        return _State(here.value * factor, here.slope * factor, here.power - end.power - power)
+    size, power = _size(v)
+    next_size, next_power = _size(v + 1.0)
+    value = cospi(0.5 * v) * size
+    slope = sinpi(0.5 * v) * next_size * pow(2.0, next_power - power)
+    weight = abs(a)
+    factor = (weight * value * end.value + slope * end.slope) / (
+        weight * end.value * end.value + end.slope * end.slope)
+    # Two steps, for the product of both can pass the largest `f64`.
+    return _State(here.value * factor, here.slope * factor, here.power - end.power + power)
+
+
+def _rising(v: f64, x: f64) -> _State:
+    """Γ(v + 1) V_v and its derivative at x from 0 up for an order above 0, or V_v and its
+    derivative below 0: the solution from 0 outward. At 0 they are −sin(πv/2) A(v) and
+    cos(πv/2) A(v + 1) above, and √(2/π) A(−v − 1) sin²(πv/2) and √(2/π) A(−v) cos²(πv/2)
+    below, which are never of opposite signs, so that nothing cancels."""
+    sine = sinpi(0.5 * v)
+    cosine = cospi(0.5 * v)
+    low, low_power = _size(v if v > 0.0 else -v - 1.0)
+    high, high_power = _size(v + 1.0 if v > 0.0 else -v)
+    high *= pow(2.0, high_power - low_power)
+    at = _State(-sine * low, cosine * high, low_power)
+    if v < 0.0:
+        at = _State(_ROOT_TWO_OVER_PI * low * sine * sine,
+                    _ROOT_TWO_OVER_PI * high * cosine * cosine, low_power)
+    if x == 0.0:
+        return at
+    return _followed(-v - 0.5, 0.0, x, at)
+
+
+def _gamma_of_next(v: f64) -> tuple[f64, f64]:
+    """Γ(v + 1) = √(π/2) A(v) A(v + 1) for v from 100 up, as a number and a power of 2."""
+    low, low_power = _size(v)
+    high, high_power = _size(v + 1.0)
+    return (low * high / _ROOT_TWO_OVER_PI * _SMALL, low_power + high_power + 512.0)
+
+
+def _sum(first: f64, first_power: f64, second: f64, second_power: f64) -> f64:
+    """first · 2^first_power + second · 2^second_power."""
+    top = max(first_power if first != 0.0 else second_power,
+              second_power if second != 0.0 else first_power)
+    return _scaled(_scaled(first, first_power - top) + _scaled(second, second_power - top), top)
+
+
+def _growth(v: f64, x: f64) -> f64:
+    """The logarithm of e^(x²/4) x^(−v−1), the size V_v(x) has at least for x past 2√|v|: the
+    later terms of its expansion (DLMF 12.9.2) are positive."""
+    return 0.25 * x * x - (v + 1.0) * log(x)
+
+
+def far_order_pbdv(v: f64, x: f64) -> tuple[f64, f64]:
+    """`pbdv(v, x)` for |v| from 100 to `MOST_ORDER` and a finite x."""
+    y = abs(x)
+    past = y > 2.0 * sqrt(abs(v)) + 1.0
+    if x >= 0.0:
+        if past and v * log(y) - 0.25 * y * y < -_OUT:
+            # D_v(x) is below x^v e^(−x²/4).
+            return (0.0, 0.0)
+        found = _falling(v, y)
+        return (_scaled(found.value, found.power), _scaled(found.slope, found.power))
+    if v < 0.0:
+        # No reflection is needed: D_v(−y) is itself the solution that grows from D(a, 0).
+        if past and _growth(v, y) - gammaln(-v) > _OUT:
+            return (inf, -inf)
+        size, power = _size(-v)
+        next_size, next_power = _size(-v - 1.0)
+        at = _State(1.0 / size, pow(2.0, power - next_power) / next_size, -power)
+        found = _followed(-v - 0.5, 0.0, y, at)
+        return (_scaled(found.value, found.power), -_scaled(found.slope, found.power))
+    turn = cospi(v)
+    sine = sinpi(v)
+    if sine == 0.0:
+        value, slope = far_order_pbdv(v, y)
+        return (turn * value, -turn * slope)
+    if past and _growth(v, y) + gammaln(v + 1.0) + log(abs(sine)) > _OUT:
+        return (-sine * inf, sine * inf)
+    fall = _falling(v, y)
+    rise = _rising(v, y)
+    value = _sum(turn * fall.value, fall.power, -sine * rise.value, rise.power)
+    slope = _sum(-turn * fall.slope, fall.power, sine * rise.slope, rise.power)
+    return (value, slope)
+
+
+def far_order_pbvv(v: f64, x: f64) -> tuple[f64, f64]:
+    """`pbvv(v, x)` for |v| from 100 to `MOST_ORDER` and a finite x."""
+    y = abs(x)
+    past = y > 2.0 * sqrt(abs(v)) + 1.0
+    turn = cospi(v)
+    sine = sinpi(v)
+    if x >= 0.0 and past and _growth(v, y) > _OUT:
+        return (inf, inf)
+    if x < 0.0 and turn != 0.0 and past and _growth(v, y) + log(abs(turn)) > _OUT:
+        return (-turn * inf, turn * inf)
+    # Above 0 both parts are divided by Γ(v + 1) at the end, so here it multiplies D_v only
+    # below 0: V_v(−y) = −sin(πv)/Γ(1 + v) D_v(y) − cos(πv) V_v(y).
+    size = 1.0
+    power = 0.0
+    if v > 0.0:
+        gamma, gamma_power = _gamma_of_next(v)
+        size = 1.0 / gamma
+        power = -gamma_power
+    if x >= 0.0:
+        found = _rising(v, y)
+        return (_scaled(found.value * size, found.power + power),
+                _scaled(found.slope * size, found.power + power))
+    fall = _State(0.0, 0.0, 0.0)
+    factor = -sine * size
+    factor_power = power
+    if v < 0.0:
+        # 1/Γ(1 + v) = −sin(πv) Γ(−v)/π.
+        gamma, gamma_power = _gamma_of_next(-v - 1.0)
+        factor = sine * sine * gamma * 0.3183098861837907
+        factor_power = gamma_power
+    if sine != 0.0:
+        fall = _falling(v, y)
+    if turn == 0.0:
+        return (_scaled(factor * fall.value, fall.power + factor_power),
+                -_scaled(factor * fall.slope, fall.power + factor_power))
+    rise = _rising(v, y)
+    value = _sum(factor * fall.value, fall.power + factor_power,
+                 -turn * size * rise.value, rise.power + power)
+    slope = _sum(-factor * fall.slope, fall.power + factor_power,
+                 turn * size * rise.slope, rise.power + power)
+    return (value, slope)
