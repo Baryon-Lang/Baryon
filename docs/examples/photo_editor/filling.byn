@@ -12,6 +12,7 @@ from images import Image
 from images.editing import Editor
 from images.fills import Gradient, Shape, Spread, fill
 from images.selections import Selection
+from staying import put_back
 
 
 class Filling(Struct):
@@ -54,8 +55,8 @@ class Filling(Struct):
             return (0, 0, 0, 0)
         shown = Image.fromarray(editor.flat)
         if self.is_apart:
-            return editor.fill(color, Selection.by_color(shown, at, self.threshold))
-        return editor.fill(color, Selection.region(shown, at, self.threshold))
+            return fill_below(editor, color, Selection.by_color(shown, at, self.threshold))
+        return fill_below(editor, color, Selection.region(shown, at, self.threshold))
 
     def pull(
         self: InOut[Self], editor: InOut[Editor], start: tuple[f64, f64], end: tuple[f64, f64],
@@ -67,6 +68,7 @@ class Filling(Struct):
             return (0, 0, 0, 0)
         is_first = self.before is None
         if is_first:
+            editor.lift_filters()  # until the button comes up
             self.before = editor.pixels()
         first = editor.ink(color)
         last = f"{first}00" if self.fades else editor.ink(self.second)
@@ -83,3 +85,14 @@ class Filling(Struct):
     def end(self: InOut[Self]) -> None:
         """Ends the pull, so that the next one is a step of its own."""
         self.before = None
+
+
+def fill_below(
+    editor: InOut[Editor], color: str, area: Selection | None = None
+) -> Raises[tuple[int, int, int, int], RuntimeError | ValueError]:
+    """Lays `color` on `area`, or on what is selected, below the filters of the chosen layer, and
+    gives the part of the picture that changed."""
+    editor.lift_filters()
+    changed = editor.fill(color, area)
+    whole = put_back(editor)
+    return whole if whole[0] < whole[2] else changed

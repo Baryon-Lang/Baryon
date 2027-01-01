@@ -1,5 +1,6 @@
 //! Filters that stay on a layer of an `Editor` (roadmap 4.8.12.6): through steps, moves, cuts,
-//! masks and groups, and through scaling and turning (roadmap 4.8.202).
+//! masks and groups, through scaling and turning (roadmap 4.8.202), and with strokes below them
+//! (roadmap 4.8.12.7).
 
 use super::images::printed;
 use std::io;
@@ -96,4 +97,47 @@ pixels (60, 40) True; True; 6 steps
 images and selection do not match
 a group (40, 40) Blur[1.0] True; Negative[] True; 7 steps
 undone (40, 40) Blur[2.0] True; Negative[] True; 7 steps
+";
+
+/// A stroke, a fill and `replace` after `lift_filters` change the pixels below the filters as they
+/// change a layer without any, in one step that can be taken back and made again.
+#[test]
+fn an_editor_paints_below_the_filters_of_a_layer() -> io::Result<()> {
+    let found = printed(
+        "images-editing-below",
+        include_str!("../fixtures/images/editing_below.byn"),
+        &[],
+    )?;
+    assert_eq!(found, BELOW);
+    Ok(())
+}
+
+/// What `editing_below.byn` prints: for each of six changes in two depths what the step is called,
+/// how many steps it made, the part that lifting the filters changed, and whether each of the
+/// layer, its look, and both after `undo` and `redo` is right. Then a large layer, other steps
+/// between, and a layer with edges of its own.
+const BELOW: &str = "\
+0 Stroke 1 (0, 0, 90, 60) True True True True True True True True
+1 Stroke 1 (0, 0, 90, 60) True True True True True True True True
+2 Stroke 1 (0, 0, 90, 60) True True True True True True True True
+3 Fill 1 (0, 0, 90, 60) True True True True True True True True
+4 Replace 1 (0, 0, 90, 60) True True True True True True True True
+5 Replace 1 (0, 0, 90, 60) True True True True True True True True
+0 False
+0 Stroke 1 (0, 0, 90, 60) True True True True True True True True
+1 Stroke 1 (0, 0, 90, 60) True True True True True True True True
+2 Stroke 1 (0, 0, 90, 60) True True True True True True True True
+3 Fill 1 (0, 0, 90, 60) True True True True True True True True
+4 Replace 1 (0, 0, 90, 60) True True True True True True True True
+5 Replace 1 (0, 0, 90, 60) True True True True True True True True
+0 False
+memory True [  0 255 255]
+left False 0 4
+back 1 True
+twice (0, 0, 0, 0) 3
+mask (0, 0, 0, 0) 3
+without (0, 0, 0, 0) False
+(10, 15) (20, 10) [  0   0 128 255] True
+(0, 0) (60, 40) [  0   0 128 104] True
+(10, 15) (20, 10)
 ";

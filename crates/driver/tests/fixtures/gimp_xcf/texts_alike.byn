@@ -4,6 +4,7 @@ the same, and the words stay where the filters give the same on the letters alon
 from images import Image
 from images.editing import Editor, LayerFilter, Text
 from images.gimp_filters import open_editor, open_filtered, settings_of, use_filters
+from images.selections import Selection
 
 
 def usual(name: str) -> Raises[LayerFilter, ValueError]:
@@ -32,12 +33,19 @@ def main() -> Raises[None, OSError | ValueError]:
     around = usual("gimp:levels")
     around.settings[26] = 0.5  # the least alpha that comes out, so the clear part shows too
     shadow = usual("gegl:dropshadow")
+    # Filters that change a part alone, whose edge runs through the letters. It is a hard one, since
+    # a file keeps a soft one in 256 steps.
+    part = Selection.rectangle((200, 120), (50, 20, 90, 55))
+    part_blur, part_sepia, part_shadow = blur.copy(), usual("gegl:sepia"), shadow.copy()
+    part_blur.mask, part_sepia.mask, part_shadow.mask = part.copy(), part.copy(), part.copy()
     kinds = [
         ("blur", [blur.copy()]), ("hidden blur", [hidden.copy()]), ("shadow", [shadow.copy()]),
         ("shadow and blur", [shadow.copy(), blur.copy()]), ("sepia", [usual("gegl:sepia")]),
         ("levels", [usual("gimp:levels")]), ("levels all around", [around.copy()]),
         ("edges", [usual("gegl:edge")]), ("large pixels", [usual("gegl:pixelize")]),
         ("shadow and sepia", [shadow.copy(), usual("gegl:sepia")]),
+        ("blur of a part", [part_blur.copy()]), ("sepia of a part", [part_sepia.copy()]),
+        ("shadow of a part", [part_shadow.copy()]),
     ]
     for name, filters in kinds:
         editor = Editor.from_image(Image.new("RGB", (200, 120), "white"))
