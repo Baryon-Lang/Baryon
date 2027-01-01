@@ -171,8 +171,8 @@ def _box(
 ) -> tuple[f64, f64, f64, f64]:
     """The axes' box, left, top, right and bottom in points: its `cell` of the figure, less the 20%
     of its width a colorbar takes, then, for the aspect `set_aspect` asks for, narrowed in one
-    direction about its centre so a unit of x and of y have the lengths it says, as matplotlib's
-    `apply_aspect` narrows it."""
+    direction so a unit of x and of y have the lengths it says, as matplotlib's `apply_aspect`
+    narrows it: about its centre, but towards a colorbar beside it, which stays close."""
     left, top, right, bottom = cell
     if len(ax._colorbars) > 0:
         right = right - 0.2 * (right - left)
@@ -181,7 +181,7 @@ def _box(
         down = ax._aspect * (abs(log10(y1) - log10(y0)) if ax.ylog else abs(y1 - y0))
         if (right - left) / across > (bottom - top) / down:
             width = across * (bottom - top) / down
-            left = 0.5 * (left + right - width)
+            left = right - width if len(ax._colorbars) > 0 else 0.5 * (left + right - width)
             right = left + width
         else:
             height = down * (right - left) / across

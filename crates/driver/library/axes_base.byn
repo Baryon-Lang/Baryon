@@ -42,8 +42,8 @@ class AxesBase(Struct):
     ylabel: str  # left of the y axis; "" for none
     xlim: tuple[f64, f64] | None  # the x range shown when fixed, `None` to follow the data
     ylim: tuple[f64, f64] | None  # the y range shown when fixed, `None` to follow the data
-    line_colors: int  # how many colors of the cycle `plot` has taken
-    patch_colors: int  # how many `scatter`, `bar` and `hist` have taken, from their own cycle
+    line_colors: int  # how many colors of the cycle `plot` and `hist` have taken
+    patch_colors: int  # how many `scatter` and `bar` have taken, from their own cycle
     categories: list[str]  # the names given as x, each at its place in the list
     _rows: list[str]  # the names given as y, by `barh`
     grid_x: GridLines | None  # the lines drawn up from the x axis's ticks, `None` for none
@@ -479,8 +479,9 @@ class AxesBase(Struct):
 
     def _color(self: InOut[Self], color: str, line: bool) -> str:
         """The SVG color of `color`, or when it is `""` the next color of the cycle: the lines'
-        cycle or the one `scatter`, `bar` and `hist` share. matplotlib keeps the two apart, so a
-        plot's first line and its first bars are both blue."""
+        cycle, which `hist` takes from too, or the one `scatter` and `bar` share. matplotlib keeps
+        the two apart, so a plot's first line and its first bars are both blue, and a curve drawn
+        over a histogram is orange."""
         if color != "":
             return to_hex(color)
         if line:

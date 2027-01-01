@@ -263,14 +263,15 @@ element, and a value outside them takes the end color, as matplotlib's does. NaN
 left transparent. On a logarithmic axis each cell keeps its place on the scale. Row 0 is at the top,
 so the y axis runs downwards, until `origin="lower"` puts it at the bottom; `extent=(left, right,
 bottom, top)` stretches the image over that rectangle of data instead. With `aspect="equal"`, the
-default, a unit of x and of y have the same length, so the axes narrow about their centre as
-matplotlib's do; `aspect="auto"` lets the image fill them.
+default, a unit of x and of y have the same length, so the axes narrow as matplotlib's do, about
+their centre or, with a colorbar, towards it; `aspect="auto"` lets the image fill them.
 
 `interpolation` says what is drawn between the cells' middles. `"nearest"`, or `"none"`, keeps each
 cell one color with sharp edges. `"bilinear"` blends the four values around each dot and colors the
 result, so a small table looks smooth. `"auto"`, or `"antialiased"`, is the default: sharp cells,
-and blended ones when they are below three pixels in size. matplotlib's other kinds, such as
-`"bicubic"`, are not built and panic with a list of those that are.
+and blended ones when they are below three pixels of the picture in size, so a PNG file with a
+larger `dpi` keeps more images sharp. matplotlib's other kinds, such as `"bicubic"`, are not built
+and panic with a list of those that are.
 
 `cmap` is one of matplotlib's colormaps: `"viridis"`, `"plasma"`, `"inferno"`, `"magma"`,
 `"cividis"`, `"gray"`, `"Greys"`, `"Blues"`, `"Reds"`, `"Greens"`, `"YlOrRd"`, `"Spectral"`,
@@ -347,10 +348,10 @@ def main() -> Raises[None, OSError | ValueError]:
     ax.savefig("saddle.svg")
 ```
 
-The image goes into the SVG file as a PNG with one pixel a cell. When a cell spans three
-pixels or more each way, at matplotlib's 100 dots an inch, the viewer is told to keep cells
-sharp, as matplotlib's `"nearest"` interpolation does; a smaller image is left to the viewer
-to smooth, which is close to matplotlib's antialiasing but not the same pixels.
+The image goes into the SVG file as a PNG with one pixel a cell. When a cell spans three pixels or
+more each way, at matplotlib's 100 dots an inch, or a PNG file's own `dpi`, cells are kept sharp, as
+matplotlib's `"nearest"` interpolation does; a smaller image is smoothed, in an SVG file by its
+viewer, which is close to matplotlib's antialiasing but not the same pixels.
 
 ### Markers colored by a value
 
@@ -685,8 +686,8 @@ def main() -> Raises[None, OSError | ValueError]:
 ```
 
 Left out, or `""`, each line takes the next color of the cycle, as matplotlib's `color=None`
-does. Lines have one cycle, and `scatter`, `bar` and `hist` share another, as in matplotlib: a
-plot's first line and its first bars are both blue.
+does. Lines and `hist` share one cycle, and `scatter` and `bar` another, as in matplotlib: a
+plot's first line and its first bars are both blue, and a curve drawn over a histogram is orange.
 
 `linestyle` is `"-"` or `"solid"`, `"--"` or `"dashed"`, `":"` or `"dotted"`, and `"-."` or
 `"dashdot"`. Dashes are matplotlib's, measured in line widths, so a thicker line has longer

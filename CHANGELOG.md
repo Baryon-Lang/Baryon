@@ -706,6 +706,11 @@ each may carry new features as well as fixes.
   and inner parts of AstroPy, and [the list](docs/reference/astropy-coverage.md) says for each what
   to use instead (roadmap 4.2.11.2).
 ### Fixed
+- **Plots as matplotlib draws them**: a curve over a histogram is orange and no longer the
+  blue of its bars ([#3902](https://github.com/Baryon-Lang/Baryon/issues/3902)); a colorbar stands
+  beside an image that keeps its shape ([#3903](https://github.com/Baryon-Lang/Baryon/issues/3903));
+  a PNG file with a larger `dpi` keeps the cells of an image sharp
+  ([#3904](https://github.com/Baryon-Lang/Baryon/issues/3904)).
 - **`baryon check` names `z *= e` of a complex number that a `prange` loop shares**, which only
   `baryon build` refused ([#3898](https://github.com/Baryon-Lang/Baryon/issues/3898)).
 - **`accumulate=` of an array of complex numbers** builds and runs, as the reference said; the

@@ -19,9 +19,9 @@ def draw_image[R: RendererBase](image: Image, view: View, renderer: InOut[R]) ->
     bottom edge as `image.upper` says, clipped to the axes. Each value is colored as
     matplotlib's `imshow` colors it, through `Normalize(vmin, vmax)` and the colormap, its alpha
     times the image's; a NaN is left transparent. An image whose cells are at least three pixels
-    across each way, at matplotlib's default 100 dots an inch, keeps them sharp, as
-    matplotlib's `"nearest"` interpolation does; a smaller one lets the viewer smooth it, as
-    matplotlib's antialiasing does. An `interpolation` of `"nearest"` or `"bilinear"` settles it,
+    of `renderer` across each way keeps them sharp, as matplotlib's `"nearest"` interpolation does;
+    a smaller one is smoothed, by the viewer of an SVG or PDF file, as matplotlib's antialiasing
+    does. An `interpolation` of `"nearest"` or `"bilinear"` settles it,
     the second by values between the cells' own. Costs a few operations a cell and, in an SVG
     file, from about 0.5 bytes a cell for a smooth field to about 2.3 for noise, as its PNG
     compresses. Draws nothing for an image with no rows or no columns, as matplotlib does, or for
@@ -37,9 +37,9 @@ def draw_image[R: RendererBase](image: Image, view: View, renderer: InOut[R]) ->
     down = view.to_y(Array([first, last]))
     width = abs(across[1] - across[0])
     height = abs(down[1] - down[0])
-    pixels_a_point = 100.0 / 72.0  # matplotlib's default 100 dots an inch, over 72 points
+    pixels_a_point = renderer.dots_a_point()
     if image.interpolation == "bilinear" and image.data.size > 0:
-        # Two values a dot, so that no step shows in a figure saved at twice the dots.
+        # Two values a dot, so that no step shows where a viewer draws the figure at twice the dots.
         fine_rows = int(min(2.0 * pixels_a_point * height, 8192.0))
         fine_columns = int(min(2.0 * pixels_a_point * width, 8192.0))
         if fine_rows > rows and fine_columns > columns:
