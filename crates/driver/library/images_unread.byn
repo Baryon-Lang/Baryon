@@ -1,0 +1,38 @@
+"""Internal file of the image library (roadmap 4.8.291): names the formats that many pictures come
+in and that no reader here takes, so that `Image.open` can say what a file is. A program cannot
+import it.
+
+AVIF and HEIC files are boxes, each a length, a name of four letters and what it holds. The first
+box, `ftyp`, lists the brands the file follows (ISO/IEC 14496-12, section 4.3). A JPEG XL file is
+either its bare code, which starts with `FF 0A`, or boxes that start with one of their own
+(ISO/IEC 18181-2).
+"""
+
+_MOST_BRANDS: Final = 64  # so many of a file's brands are looked at; real files have under ten
+
+
+def unread_format(data: Array[u8, 1]) -> str:
+    """`"AVIF"`, `"HEIC"` or `"JPEG XL"` when `data`, the bytes of a file, starts as such a file
+    does, and `""` otherwise. Nothing but the first bytes is looked at."""
+    if len(data) >= 2 and data[0] == 0xFF and data[1] == 0x0A:
+        return "JPEG XL"
+    if len(data) < 16:
+        return ""
+    if _letters(data, 4) == "JXL " and data[8] == 0x0D and data[9] == 0x0A:
+        return "JPEG XL"
+    if _letters(data, 4) != "ftyp":
+        return ""
+    size = int(data[0]) << 24 | int(data[1]) << 16 | int(data[2]) << 8 | int(data[3])
+    # The brand at byte 8 comes first, then four bytes of its version, then the other brands.
+    for at in range(8, min(size, len(data) - 3, 8 + 4 * _MOST_BRANDS), 4):
+        brand = _letters(data, at)
+        if at != 12 and brand in ["avif", "avis"]:
+            return "AVIF"
+        if at != 12 and brand in ["heic", "heix", "heim", "heis", "hevc", "hevx"]:
+            return "HEIC"
+    return ""
+
+
+def _letters(data: Array[u8, 1], at: int) -> str:
+    """The four bytes at byte `at` as letters, `?` for a byte that is none."""
+    return "".join([chr(int(code)) if 32 <= code < 127 else "?" for code in data[at:at + 4]])

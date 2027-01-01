@@ -158,6 +158,9 @@ needed. The first bytes of the file say what it is, so a wrong extension does no
 | OpenEXR | The picture in floats, in light: [`to_screen`](image-exr.md#a-picture) turns it into sRGB. Every way of packing but five; `page=1` for a second part. Other channels are read by [`images.exr`](image-exr.md#channels) |
 | DDS | The textures of games: BC1 to BC7 (DXT1 to DXT5, ATI1, ATI2, BC6H), and pixels stored plainly in 8 to 32 bits, 16-bit samples or floats of 16 and 32. The first and largest picture, without its smaller copies or the other sides of a cube |
 
+AVIF, HEIC and JPEG XL files are not read. The error names the format, so that you know what to
+convert: `AVIF files are not read: save the picture as PNG or JPEG in another program first`.
+
 - 16-bit samples stay 16-bit, in colour too, and floats stay floats. Samples of 1, 2 or 4 bits
   become 8-bit, 0 to 255.
 - A PNG or TIFF file with a palette opens in mode `"P"` and [keeps it](#palettes). In the older

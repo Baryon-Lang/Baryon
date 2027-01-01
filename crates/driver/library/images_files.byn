@@ -20,6 +20,7 @@ from images_modes import mode_name
 from images_profile_files import check_room, with_profile
 from images_samples import Samples, of_bytes, of_floats, of_indexes, of_words, pixels_of
 from images_turn import Transpose, turned
+from images_unread import unread_format
 from jpeg_read import is_jpeg, read_jpeg
 from jpeg_write import write_jpeg
 from png_read import GREY, GREY_ALPHA, INDEXED, RGB, RGBA, PngImage, bad_png, is_png, read_png
@@ -87,7 +88,11 @@ def samples_in(
         return of_floats(exr_picture(data, page, max_pixels))
     classic = classic_in(data, max_pixels)
     if classic is None:
-        raise _bad_file("cannot identify image file")
+        known = unread_format(data)
+        if known == "":
+            raise _bad_file("cannot identify image file")
+        advice = "save the picture as PNG or JPEG in another program first"
+        raise _bad_file(f"{known} files are not read: {advice}")
     _check_page(page, 1)
     return classic
 
