@@ -142,6 +142,10 @@ class RendererPDF(Struct, RendererBase):
             stroke = f"{_triple(red, green, blue)} RG {number(edgewidth)} w 0 j [] 0 d "
             self._add(f"{stroke}{box}S", clip)
 
+    def dots_a_point(self: Self) -> f64:
+        """How many pixels a point is, at matplotlib's default of 100 an inch."""
+        return 100.0 / 72.0
+
     def draw_image(
         self: InOut[Self],
         x: f64,

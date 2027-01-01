@@ -164,6 +164,10 @@ class RendererAgg(Struct, RendererBase):
             outline_x, outline_y = stroke(around_x, around_y, line, [], False)
             self._fill(outline_x, outline_y, edge, 1.0, clip, True)
 
+    def dots_a_point(self: Self) -> f64:
+        """How many pixels a point is, from the dots an inch asked for."""
+        return self.scale
+
     def draw_image(
         self: InOut[Self],
         x: f64,

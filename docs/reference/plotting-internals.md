@@ -75,6 +75,7 @@ backends to come.
 | `draw_image(image, view, renderer)`, `normalize(value, vmin, vmax)` | Draws an image where a view puts it; maps a value to 0 to 1 | `AxesImage.draw`, `colors.Normalize` |
 | `draw_colorbar(image, left, top, width, height, colorbar, renderer)` | Draws an image's colorbar in a rectangle | `colorbar.Colorbar` |
 | `get_cmap(name)`, `listed(table)`, `cmap.to_rgba_bytes(x)` | A colormap by name, or of a table of colors; the color of `x` as four bytes | `colormaps[name]`, `ListedColormap(table)`, `cmap(x, bytes=True)` |
+| `renderer.dots_a_point()` | How many pixels of the finished picture a point is | `RendererBase.points_to_pixels` |
 | `renderer.draw_image(x, y, width, height, pixels, smooth, clip)` | Draws an `Array[u8, 3]` of RGBA pixels stretched over a rectangle | `RendererSVG.draw_image` |
 | `encode(pixels)` | The bytes of a PNG file of an `Array[u8, 3]` of RGBA pixels, its data uncompressed, as an SVG file embeds it | `_png.write_png` |
 | `write_png(pixels)` | The same PNG, its data compressed with `zlib`, as `savefig` writes it | `_png.write_png` |

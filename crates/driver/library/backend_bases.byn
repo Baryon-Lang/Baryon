@@ -93,6 +93,12 @@ class RendererBase(Protocol):
         """Draws the RGBA image `pixels`, rows from the top, stretched over a rectangle."""
         ...
 
+    def dots_a_point(self: Self) -> f64:
+        """How many pixels of the finished picture a point is, for an image that is drawn otherwise
+        when its cells are small: a PNG file's own, and matplotlib's default of 100 an inch for a
+        file that a viewer draws at any size."""
+        ...
+
     def draw_text(
         self: InOut[Self], x: f64, y: f64, text: str, size: f64, anchor: str, angle: f64,
         color: str,

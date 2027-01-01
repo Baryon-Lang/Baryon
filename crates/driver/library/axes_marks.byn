@@ -290,7 +290,7 @@ class AxesMarks(Struct):
                 heights[k] = heights[k] / (edges[k + 1] - edges[k]) / total
         known = histtype in ["bar", "step", "stepfilled"]
         assert known, f"{histtype!r} is not a histtype: use 'bar', 'step' or 'stepfilled'"
-        hue = self._color(color, False)
+        hue = self._color(color, True)
         edge = "none" if edgecolor == "" else to_hex(edgecolor)
         if histtype != "step":
             bars = histogram_bars(heights, edges, hue, label)
