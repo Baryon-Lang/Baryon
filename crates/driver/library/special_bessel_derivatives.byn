@@ -100,8 +100,9 @@ def _takes_equation(kind: int, v: f64, x: f64, n: int) -> bool:
     """Whether `_by_equation` serves an order of size `v` and an x of size `x`. The sum of
     `_derivative` is slow for an order from 10,000 up, and for J and Y it cancels near x = v,
     where the derivatives are far below the function: `yvp(-1000.5, 1010.0, 12)` had 6 digits
-    and `jvp(14324.0, 14352.0, 60)` none. The equation keeps them from x = v up, and below as long as n is
-    small beside v; below half of v the sum's largest order rules it, and it keeps them too."""
+    and `jvp(14324.0, 14352.0, 60)` none. The equation keeps them from x = v up, and below as
+    long as n is small beside v; below half of v the sum's largest order rules it, and it keeps
+    them too."""
     if not (0.0 < x < inf and v <= MOST_STEPS):
         return False
     if v >= 10000.0 and n <= 0.1 * v:
@@ -114,8 +115,8 @@ def _takes_equation(kind: int, v: f64, x: f64, n: int) -> bool:
 
 
 def _by_equation(kind: int, v: f64, x: f64, n: int) -> f64:
-    """`_derivative` where `_takes_equation` holds, for v and x above 0, from the function and its first
-    derivative: Bessel's equation x² y″ + x y′ + (x² − v²) y = 0, differentiated k times, gives
+    """`_derivative` where `_takes_equation` holds, for v and x above 0, from the function and
+    its first derivative: Bessel's equation x² y″ + x y′ + (x² − v²) y = 0, differentiated k times, gives
     the derivative of order k + 2 from the four below it, with −x² for I and K (DLMF 10.2.1 and
     10.25.1). Both solutions of the equation grow alike from one derivative to the next there,
     and the two other solutions of the recurrence do not grow faster, so rounding stays small.
