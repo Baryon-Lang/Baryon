@@ -266,10 +266,12 @@ impl<'db> Body<'db> {
     /// argument at `node`, must be a whole number, or an error is reported there.
     pub(super) fn round_to_digits(
         &mut self,
-        node: NodeId,
-        value: Type<'db>,
-        digits: Type<'db>,
+        (number, value): (NodeId, Type<'db>),
+        (node, digits): (NodeId, Type<'db>),
     ) -> Type<'db> {
+        if let Some(refused) = self.no_digits_of(number, value) {
+            return refused;
+        }
         let integer = matches!(
             digits.kind(self.db),
             TypeKind::Primitive(Primitive::Integer(_))
@@ -284,5 +286,29 @@ impl<'db> Body<'db> {
                 .error(node, &message, "not an integer", hint.as_deref());
         }
         value
+    }
+
+    /// Reports `round(number, digits)` of a value that is not a number, of type `value`, and
+    /// returns the error type; `None` for a number, and for a type another check judges. An array
+    /// and a frame round as a method, which the note writes out (roadmap 1.7.184).
+    fn no_digits_of(&mut self, number: NodeId, value: Type<'db>) -> Option<Type<'db>> {
+        let method = match value.kind(self.db) {
+            TypeKind::Array { .. } | TypeKind::DataFrame { .. } => true,
+            TypeKind::Str
+            | TypeKind::List(_)
+            | TypeKind::Tuple(_)
+            | TypeKind::Dict { .. }
+            | TypeKind::Struct(_) => false,
+            _ => return None,
+        };
+        let hint = method.then(|| {
+            let source = self.quoted_value(number);
+            format!("it is a method there, `{source}.round(...)`, as in NumPy and pandas")
+        });
+        let message = format!("`round` takes a number, found `{}`", self.show(value));
+        Some(
+            self.lowerer
+                .error(number, &message, "not a number", hint.as_deref()),
+        )
     }
 }

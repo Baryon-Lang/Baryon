@@ -15,8 +15,9 @@ use types::{Float, Primitive, Type, TypeKind};
 
 impl<'db> Body<'db> {
     /// The type of the subscript `node` of `base` when `base` is a data frame
-    /// ([`frame_item`](Self::frame_item)) or a type parameter
-    /// ([`state_index`](Self::state_index)); `None` for any other base.
+    /// ([`frame_item`](Self::frame_item)), a type parameter
+    /// ([`state_index`](Self::state_index)) or a class read by a field's name
+    /// ([`field_by_text`](Self::field_by_text)); `None` for any other base.
     pub(super) fn frame_or_state_item(
         &mut self,
         node: NodeId,
@@ -24,6 +25,7 @@ impl<'db> Body<'db> {
     ) -> Option<Type<'db>> {
         self.frame_item(node, base)
             .or_else(|| self.state_index(node, base))
+            .or_else(|| self.field_by_text(node, base))
     }
 
     /// The type of the subscript `node` of `base` when `base` is a type parameter: `f64` for

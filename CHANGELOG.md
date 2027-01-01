@@ -77,6 +77,9 @@ each may carry new features as well as fixes.
   the time, and are the same (roadmap 4.8.243).
 
 ### Added
+- **Notes for lines that scripts of data analysis bring over**: `t, p = ttest_ind(a, b)` and
+  `found["peak_heights"]` name the result's fields, and `linspace(...)`, `full(...)` and
+  `crosstab(...)` say where their job is done (roadmap 1.7.184).
 - **Gzipped files are written by name**: `fits.writeto("m31.fits.gz", image)`, `hdul.writeto`,
   `Table.write` in every format, `df.to_csv("stars.csv.gz")` and `Array.savetxt` compress on every
   core, and `read_csv` and `Array.loadtxt` read such a file
@@ -724,6 +727,9 @@ each may carry new features as well as fixes.
   and inner parts of AstroPy, and [the list](docs/reference/astropy-coverage.md) says for each what
   to use instead (roadmap 4.2.11.2).
 ### Fixed
+- `round(matrix, 2)` of an array, and of a list or a text, is an error of `baryon check` that names
+  the method, `matrix.round(...)`; the check let it pass and the build stopped
+  ([#3961](https://github.com/Baryon-Lang/Baryon/issues/3961), found by Claude, roadmap 1.7.184).
 - **The `baryon` command says what was wrong**: `baryon build hello hello` and an output in a folder
   that does not exist name the mistake, where they said that there is a bug in `baryon`
   ([#3873](https://github.com/Baryon-Lang/Baryon/issues/3873)). A build no longer writes over a source

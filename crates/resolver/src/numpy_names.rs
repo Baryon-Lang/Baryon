@@ -50,6 +50,29 @@ const TYPES: [(&str, &str); 10] = [
     ("bool_", "bool"),
 ];
 
+/// The functions of `Array` that programs also import by name, `from numpy import linspace`.
+const ARRAY: [&str; 19] = [
+    "arange",
+    "array",
+    "column_stack",
+    "concatenate",
+    "diag",
+    "diff",
+    "eye",
+    "hstack",
+    "linspace",
+    "loadtxt",
+    "logspace",
+    "meshgrid",
+    "ones",
+    "ones_like",
+    "outer",
+    "vstack",
+    "where",
+    "zeros",
+    "zeros_like",
+];
+
 /// The note for `prefix.member` when `prefix` is `np` or `numpy` and nothing defines it; `None`
 /// for another prefix, and without a member.
 ///
@@ -83,6 +106,10 @@ pub(crate) fn numpy_note(prefix: &str, member: Option<&str>) -> Option<String> {
         }
         "ndarray" => "the type is `Array[f64, 1]`: its elements' type and its number of dimensions"
             .to_owned(),
+        "abs" | "absolute" => "it is built in, with no prefix: `abs(a)`".to_owned(),
+        "trapezoid" | "trapz" => "it is in `integrate` here: `from integrate import trapezoid`, \
+                                  then `trapezoid(y, x)`"
+            .to_owned(),
         "newaxis" => "`None` adds a dimension, as `newaxis` does in NumPy: `a[:, None]`".to_owned(),
         _ => format!(
             "arrays are built in, so `Array.` stands for `{prefix}.`: write `Array.{member}`, and \
@@ -91,12 +118,22 @@ pub(crate) fn numpy_note(prefix: &str, member: Option<&str>) -> Option<String> {
     })
 }
 
-/// The note for `name`, which nothing defines, when a standard module has it or is it.
+/// The note for `name`, which nothing defines, when a standard module has it or is it, or when it
+/// is a function of `Array`.
 pub(crate) fn import_note(name: &str) -> Option<String> {
     if let Some(module) = module_of(name).filter(|_| name != "e") {
         return Some(format!(
             "it is in `{module}`: import it first, `from {module} import {name}`"
         ));
+    }
+    if name == "full" {
+        return Some("NumPy's `full` is `fill` here: `Array.fill((2, 3), 7.5)`".to_owned());
+    }
+    if ARRAY.contains(&name) {
+        return Some(match name {
+            "array" => "NumPy's `array` is `Array` here: `Array([1.0, 2.0])`".to_owned(),
+            _ => format!("NumPy's `{name}` is a function of `Array`: `Array.{name}(...)`"),
+        });
     }
     let module = STANDARD_MODULES.iter().find(|module| **module == name)?;
     Some(format!("import it first: `import {module}`"))
@@ -144,6 +181,10 @@ mod tests {
         assert_eq!(
             import_note("stats").as_deref(),
             Some("import it first: `import stats`")
+        );
+        assert_eq!(
+            import_note("linspace").as_deref(),
+            Some("NumPy's `linspace` is a function of `Array`: `Array.linspace(...)`")
         );
         assert_eq!(import_note("e"), None);
         assert_eq!(import_note("velocity"), None);

@@ -55,8 +55,12 @@ impl<'db> Body<'db> {
                     targets.len()
                 );
                 let hint = self.unpacking_hint(ty);
-                self.lowerer
-                    .error(target, &message, "does not match the value", hint);
+                self.lowerer.error(
+                    target,
+                    &message,
+                    "does not match the value",
+                    hint.as_deref(),
+                );
                 vec![self.lowerer.unknown(); targets.len()]
             }
         };
@@ -82,19 +86,20 @@ impl<'db> Body<'db> {
 
     /// What to write in place of unpacking a value of type `ty`, when there is more to say than
     /// that it does not unpack.
-    pub(super) fn unpacking_hint(&self, ty: Type<'db>) -> Option<&'static str> {
-        match ty.kind(self.db) {
+    pub(super) fn unpacking_hint(&self, ty: Type<'db>) -> Option<String> {
+        let note = match ty.kind(self.db) {
             // Only an assignment of the array alone gives each name a row.
             TypeKind::Array { rank, .. } if *rank > 1 => {
-                Some("an array unpacks into its rows on a line of its own: `first, second = grid`")
+                "an array unpacks into its rows on a line of its own: `first, second = grid`"
             }
-            _ if self.show(ty) == "Figure" => Some(
+            _ if self.show(ty) == "Figure" => {
                 "a figure owns its axes: for one set write `ax = plt.axes()`, and for a grid \
                  `fig = plt.subplots(2, 2)`, then `fig.axes[0].plot(x, y)`; \
-                 `plt.subplots(1, 1, figsize=(8.0, 6.0))` sets a size",
-            ),
-            _ => None,
-        }
+                 `plt.subplots(1, 1, figsize=(8.0, 6.0))` sets a size"
+            }
+            _ => return self.fields_to_read(ty),
+        };
+        Some(note.to_owned())
     }
 
     /// What to write in place of a call of `callee` that lacks an argument, when its name is one

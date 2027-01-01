@@ -139,7 +139,7 @@ impl<'db> Body<'db> {
                 self.round_one(all[0], *value, int)
             }
             ("abs", [value]) => *value,
-            ("round", [value, digits]) => self.round_to_digits(all[1], *value, *digits),
+            ("round", [value, digits]) => self.round_to_digits((all[0], *value), (all[1], *digits)),
             ("min" | "max", [first, rest @ ..]) if !rest.is_empty() => {
                 self.several(name, all, *first, rest)
             }

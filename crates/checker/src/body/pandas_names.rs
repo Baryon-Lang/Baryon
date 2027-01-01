@@ -56,8 +56,9 @@ const ATTRIBUTES: &Notes = &[
     (
         &["loc"],
         "rows are chosen by a mask, `df[df[\"a\"] > 1.0]`, columns by a list, \
-         `df[[\"a\", \"b\"]]`, one column of some rows by both, `df[\"b\"][df[\"a\"] > 1.0]`, and \
-         one value by its column and row: `df[\"a\"][0]`",
+         `df[[\"a\", \"b\"]]`, one column of some rows by both, `df[\"b\"][df[\"a\"] > 1.0]`, one \
+         value by its column and row, `df[\"a\"][i]`, and one row as a frame by a slice: \
+         `df[i:i + 1]`",
     ),
     (
         &["iloc"],
