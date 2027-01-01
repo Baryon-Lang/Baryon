@@ -15,8 +15,8 @@ def main():
     print(g[None])
     d = {"a": 1}
     print(d[s])
-    names = Array(["a", "b"])
-    print(names[s])
+    dated = Array(["a", "b"])
+    print(dated[s, s])
     t = (1, 2)
     print(t[s])
     n = 3

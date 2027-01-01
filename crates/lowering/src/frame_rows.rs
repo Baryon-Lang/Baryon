@@ -161,7 +161,7 @@ impl<'db> Builder<'db> {
             };
             return self.each_column(place, value, &source, ("masked", &Place::from(mask)), node);
         }
-        if self.tree.kind(index) != SyntaxKind::Slice {
+        if !self.takes_range(index) {
             let mask = self.borrow(index);
             let chosen = self.length(&mask, self.ty(index), 0, index);
             self.same_length(0, Operand::Copy(Place::from(count)), chosen, index);
@@ -173,8 +173,8 @@ impl<'db> Builder<'db> {
         self.each_column(place, value, &source, ("taken", &Place::from(chosen)), node);
     }
 
-    /// The positions the slice `index` chooses from `count` rows or elements, as Python
-    /// chooses them: an `Array[i64, 1]` the library's `slice_positions` makes, dropped with
+    /// The positions the slice `index`, written or a value of type `slice`, chooses from `count`
+    /// rows or elements, as Python chooses them: an `Array[i64, 1]` the library's `slice_positions` makes, dropped with
     /// the statement's temporaries, so 8 bytes for each position. A step of 0 panics. `None`
     /// after a report.
     pub(crate) fn slice_positions(
@@ -185,38 +185,51 @@ impl<'db> Builder<'db> {
     ) -> Option<Local> {
         let int = self.int_type();
         let boolean = self.boolean_type();
-        let mut arguments = vec![Place::from(count)];
-        let mut given = Vec::with_capacity(2);
-        for (role, default) in [(Role::Lower, 0), (Role::Upper, 0), (Role::Step, 1)] {
-            let bound = self.tree.child(index, role);
-            let operand = match bound {
-                Some(bound) => self.operand_as(bound, int),
-                None => Operand::Constant(Constant::integer(int, default)),
-            };
-            arguments.push(Place::from(self.held(int, operand, index)));
-            given.push(bound.is_some());
-        }
-        let step = arguments[3].clone();
+        let ([start, stop, stride], given) = if self.tree.kind(index) == SyntaxKind::Slice {
+            self.written_parts(index)
+        } else {
+            self.parts_of_value(index)
+        };
         let nonzero = self.temporary(boolean, index);
         let zero = Operand::Constant(Constant::integer(int, 0));
-        let compared = Rvalue::Binary(BinaryOperator::NotEqual, Operand::Copy(step), zero);
+        let compared = Rvalue::Binary(
+            BinaryOperator::NotEqual,
+            Operand::Copy(Place::from(stride)),
+            zero,
+        );
         self.assign(Place::from(nonzero), compared, index);
         self.then(index, |target| TerminatorKind::Assert {
             condition: Operand::Copy(Place::from(nonzero)),
             check: Check::NonZeroStep { slice: true },
             target,
         });
-        for is_given in &given[..2] {
-            let flag = Operand::Constant(Constant {
-                ty: boolean,
-                value: ConstantValue::Bool(*is_given),
-            });
-            arguments.push(Place::from(self.held(boolean, flag, index)));
-        }
+        let [starts, stops] = given.map(|flag| self.held(boolean, flag, index));
+        let arguments = [count, start, stop, stride, starts, stops];
+        let arguments = arguments.map(Place::from).to_vec();
         let positions = self.positions_type();
         let chosen = self.frame_call("slice_positions", Vec::new(), arguments, positions, node)?;
         self.drop_later(chosen);
         Some(chosen)
+    }
+
+    /// The `start`, `stop` and `step` of the range `slice` as written, computed from left to
+    /// right, with 0, 0 and 1 for a part left out, and whether the first two are written.
+    fn written_parts(&mut self, slice: NodeId) -> ([Local; 3], [Operand<'db>; 2]) {
+        let (int, boolean) = (self.int_type(), self.boolean_type());
+        let parts = [(Role::Lower, 0), (Role::Upper, 0), (Role::Step, 1)].map(|(role, default)| {
+            let operand = match self.tree.child(slice, role) {
+                Some(part) => self.operand_as(part, int),
+                None => Operand::Constant(Constant::integer(int, default)),
+            };
+            self.held(int, operand, slice)
+        });
+        let given = [Role::Lower, Role::Upper].map(|role| {
+            Operand::Constant(Constant {
+                ty: boolean,
+                value: ConstantValue::Bool(self.tree.child(slice, role).is_some()),
+            })
+        });
+        (parts, given)
     }
 
     /// A new frame into `place` of the rows of the frame `value`, borrowed at `source`, at

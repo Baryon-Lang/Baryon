@@ -14,7 +14,7 @@
 use crate::builder::Builder;
 use crate::optional_arrays::{VALIDITY, VALUES};
 use mir::{Operand, Place, Projection, Rvalue};
-use syntax::{NodeId, Role, SyntaxKind};
+use syntax::{NodeId, Role};
 use types::{Type, TypeKind};
 
 impl<'db> Builder<'db> {
@@ -22,7 +22,7 @@ impl<'db> Builder<'db> {
     pub(crate) fn is_optional_slice(&self, node: NodeId) -> bool {
         self.tree
             .child(node, Role::Index)
-            .is_some_and(|index| self.tree.kind(index) == SyntaxKind::Slice)
+            .is_some_and(|index| self.takes_range(index))
             && self
                 .tree
                 .child(node, Role::Value)
@@ -59,7 +59,7 @@ impl<'db> Builder<'db> {
         };
         let source = self.borrow(value);
         let length = self.optional_array_length(&source, element, node);
-        let (function, by) = if self.tree.kind(index) == SyntaxKind::Slice {
+        let (function, by) = if self.takes_range(index) {
             let count = self.held(self.int_type(), length, node);
             let Some(positions) = self.slice_positions(count, index, node) else {
                 return;
@@ -156,7 +156,7 @@ impl<'db> Builder<'db> {
         length: Operand<'db>,
         target: NodeId,
     ) -> Option<(Place, bool)> {
-        if self.tree.kind(index) == SyntaxKind::Slice {
+        if self.takes_range(index) {
             let count = self.held(self.int_type(), length, target);
             let positions = self.slice_positions(count, index, target)?;
             return Some((Place::from(positions), false));

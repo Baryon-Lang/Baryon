@@ -65,6 +65,9 @@ each may carry new features as well as fixes.
   `for v in series:`, a comprehension, `enumerate`, `zip` and `reversed` (roadmap 3.34.6).
 - **A `__getitem__` that returns `Borrow[T]` may hand out an element of another class**,
   `return self.rows[i]` (roadmap 3.34.6).
+- **A `slice` value as the index of an array of `str`, an array with missing values or a
+  `DataFrame`**, `frame[slice(-3, None)]`, and as the target of an assignment into a list
+  (roadmap 3.34.6).
 - **Bevel and emboss of a layer**: `Effect.bevel` of `images.layers` slants the edge of a layer
   inwards, outwards or to both sides, with light on one side and shadow on the other, and follows
   the layer. `.psd` files keep it, and those that Photoshop saved look as it shows them. In the

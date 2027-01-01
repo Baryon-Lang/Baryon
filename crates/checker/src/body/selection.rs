@@ -126,7 +126,7 @@ impl<'db> Body<'db> {
             return false;
         }
         let index = self.tree.child(node, Role::Index);
-        let sliced = index.is_some_and(|index| self.tree.kind(index) == SyntaxKind::Slice);
+        let sliced = index.is_some_and(|index| self.takes_range(index));
         let copied = self
             .tree
             .child(node, Role::Value)

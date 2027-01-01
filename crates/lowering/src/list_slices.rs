@@ -82,9 +82,6 @@ impl<'db> Builder<'db> {
         ) else {
             return;
         };
-        if self.tree.kind(slice) != SyntaxKind::Slice {
-            return self.unsupported(target, "assigning into a list at a `slice` value");
-        }
         let ty = self.ty(list);
         let Some(element) = self.list_element(ty, target) else {
             return;
@@ -106,8 +103,13 @@ impl<'db> Builder<'db> {
         else {
             return;
         };
-        let written = self.tree.child(slice, Role::Step);
-        let constant = written.map_or(Some(1), |node| self.signed_constant(node));
+        // The step of a `slice` value is known only at run time.
+        let constant = if self.tree.kind(slice) == SyntaxKind::Slice {
+            let written = self.tree.child(slice, Role::Step);
+            written.map_or(Some(1), |node| self.signed_constant(node))
+        } else {
+            None
+        };
         let lists = (&destination, &source);
         match constant {
             Some(1) => self.plain_slice_store(lists, (start, length), ty, target),

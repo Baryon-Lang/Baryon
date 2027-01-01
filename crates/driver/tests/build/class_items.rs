@@ -159,6 +159,18 @@ fn elements_are_handed_out_through_other_classes() {
     .unwrap();
 }
 
+/// A `slice` value indexes arrays of text, arrays with missing values and frames as the range
+/// written there does, in reads and stores, and a list takes an assignment at one.
+#[test]
+fn slices_index_arrays_of_text_missing_values_and_frames() {
+    prints(
+        "class-items-slice-indices",
+        include_str!("../fixtures/class_items/slice_indices.byn"),
+        include_str!("../fixtures/class_items/slice_indices.expected"),
+    )
+    .unwrap();
+}
+
 /// A `__getitem__` that hands out what it hands out itself names no element: the build stops.
 #[test]
 fn an_element_handed_out_without_end_is_an_error() -> io::Result<()> {

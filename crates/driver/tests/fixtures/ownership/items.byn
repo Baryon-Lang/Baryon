@@ -485,6 +485,22 @@ def item_slice():
     print(a.names[middle], a.text[slice(None, 2)], len(a[2:].names))
 
 
+# site: item_slice_arrays once
+# A `slice` value as the index of an array of texts, one with missing texts and a frame: new values
+# and variables are read, and texts are stored.
+def item_slice_arrays():
+    at = slice(1, None)
+    names = Array([f"name number {i}" for i in range(4)])
+    notes = Array([f"note {i}" if i != 1 else None for i in range(4)])
+    print(names[at][slice(0, 2)], notes[at])
+    names[at] = f"stored{1}"
+    notes[slice(None, None, 2)] = f"stored{2}"
+    print(names, notes)
+    frame = DataFrame({"name": [f"name number {i}" for i in range(4)], "count": [1, 2, 3, 4]})
+    kept = frame[at]
+    print(kept[slice(None, 1)].name, kept.name, frame.name)
+
+
 # site: item_walks
 # A class in a comprehension, and in `enumerate`, `zip` and `reversed`: new values are moved into
 # the list or borrowed and dropped each pass, when a later item raises too, of any sequence.

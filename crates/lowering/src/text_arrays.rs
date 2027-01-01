@@ -264,7 +264,7 @@ impl<'db> Builder<'db> {
         let sliced = self
             .tree
             .child(node, Role::Index)
-            .is_some_and(|index| self.tree.kind(index) == SyntaxKind::Slice);
+            .is_some_and(|index| self.takes_range(index));
         sliced
             && self
                 .tree
@@ -289,7 +289,7 @@ impl<'db> Builder<'db> {
     ) {
         let source = self.borrow(value);
         let length = self.text_array_length(&source, node);
-        let (function, by) = if self.tree.kind(index) == SyntaxKind::Slice {
+        let (function, by) = if self.takes_range(index) {
             let count = self.held(self.int_type(), length, node);
             let Some(positions) = self.slice_positions(count, index, node) else {
                 return;

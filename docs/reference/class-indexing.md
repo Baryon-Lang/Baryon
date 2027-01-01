@@ -80,8 +80,8 @@ class Survey(Struct):
 ## Slices
 
 `x[1:3]` passes a `slice`, a copy type with the fields `start`, `stop` and `step`, each
-`int | None`: `None` for a part left out. A `slice` indexes a list, a `str` or an array too, so a
-class hands it on:
+`int | None`: `None` for a part left out. A `slice` indexes a list, a `str`, an array or
+a frame too, so a class hands it on:
 
 ```python
 class Track(Struct):
@@ -102,7 +102,17 @@ written as one. A single index is unaffected. A class whose indices can be negat
 read by lag, takes `x[slice(-k, k)]`.
 
 A list, a `str` or an array takes from a `slice` value what it takes from the range written there,
-and any negative `start` or `stop` in it counts back from the end. A bound outside then panics.
+and any negative `start` or `stop` in it counts back from the end. A bound outside then panics. An
+array of `str`, an array with missing values and a `DataFrame` take one too, and stop a bound
+outside at the end, as they do for a written range. A `slice` value is also a target:
+
+```python
+middle = slice(1, -1)
+names = Array(["Vega", "Deneb", "Altair"])
+names[middle] = "Mira"            # Vega, Mira, Altair
+counts = [1, 2, 3, 4]
+counts[middle] = [0]              # [1, 0, 4]
+```
 
 An item may be one of several targets, and a loop's target. Each store is a call of `__setitem__`,
 made from left to right once the value is computed:
@@ -254,5 +264,4 @@ Each of these is a compile error that names it:
   loop's body. New values and numbers work.
 - `x[i]` and a loop through a trait whose `__getitem__` returns `Borrow[T]`.
 - Calling a `Borrow` method by name, `x.__getitem__(0)`: write `x[0]`.
-- A `slice` value as the index of an array of `str`, an array with missing values or a
-  `DataFrame`, and as the target of an assignment into a list.
+- `del xs[s]` of a list at a `slice` value: write the range.
