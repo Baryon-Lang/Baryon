@@ -1,7 +1,8 @@
 //! `special` at orders and degrees in the hundreds and thousands, where the value fits an `f64`
 //! but a part of it does not (roadmap 1.9.2150 and 1.9.2152): `struve`, `modstruve` and
 //! `sph_harm_y`; `struve` where its method for them begins (1.9.2240); and the derivatives of the
-//! Bessel functions (3.18.19). Each true value is mpmath's or Arb's at 40 digits or more; each test
+//! Bessel functions (3.18.19); and `hyperu` where 1/Γ(a) and a power of x each leave the range
+//! (3.18.32 and 3.18.33). Each true value is mpmath's or Arb's at 40 digits or more; each test
 //! fails without its fix.
 
 use super::special_sweep::matches;
@@ -268,6 +269,59 @@ def main():
             (0.0, 0.0),
             (f64::NEG_INFINITY, 0.0),
             (0.0, 0.0),
+        ],
+    )
+}
+
+/// `hyperu` at a tiny a below its large b, where the one term that holds 1/Γ(a) is the value: the
+/// sum for large x ended before it and gave 1, and the power beside it overflowed. At b = -923
+/// it was 1/Γ(924) that was 0. The others are places the page of ranges used to name: a b just
+/// below 1, a b next to 0, values near the largest `f64`, and a power that is 0 beside a
+/// polynomial.
+#[test]
+fn hyperu_where_its_factors_leave_the_range() -> io::Result<()> {
+    let program = "\
+from special import hyperu
+
+
+def main():
+    print(hyperu(1e-20, 20.0, 0.1))
+    print(hyperu(1e-20, 20.5, 0.1))
+    print(hyperu(-1e-20, 25.0, 0.1))
+    print(hyperu(1e-20, 10.0, 30.0))
+    print(hyperu(1e-300, 200.0, 1.0))
+    print(hyperu(1.2e-200, 3.0, 2.6e-222))
+    print(hyperu(1e-310, 3.0, 1e-200))
+    print(hyperu(1e-200, 2.5, 1e-210))
+    print(hyperu(-1e-30, 300.0, 0.5))
+    print(hyperu(0.25, -923.0, 0.55))
+    print(hyperu(7.28, 373.28, 21.28))
+    print(hyperu(1.96e-09, 3.197, 3.44e-144))
+    print(hyperu(0.5, 1e-300, 1e-20))
+    print(hyperu(-0.9819888166871485, 0.9999999999999609, 1.0215775811314002e-165))
+    print(hyperu(1.9471621540400639, 0.9999999999998838, 2.1955054102075308e-245))
+    print(hyperu(-284.0, -2.0, 3.2e-162))
+";
+    matches(
+        "special-large-orders-hyperu",
+        program,
+        &[
+            (711_525_945_386_530.2, 1e-14),
+            (9_741_930_731_662_406.0, 1e-14),
+            (-2.869_568_570_956_626_3e26, 1e-14),
+            (1.0, 1e-15),
+            (5.413_760_895_494_399e70, 1e-14),
+            (1.775_147_928_994_083e243, 1e-14),
+            (9.999_999_999_999_97e89, 1e-14),
+            (8.862_269_254_527_58e114, 1e-14),
+            (f64::NEG_INFINITY, 0.0),
+            (0.181_368_306_249_275_33, 1e-12),
+            (1.361_241_774_253_112_1e306, 1e-13),
+            (3.332_981_421_084_459e306, 1e-14),
+            (1.128_379_167_095_512_6, 1e-14),
+            (-7.750_683_304_340_358, 1e-13),
+            (573.972_989_145_905_7, 1e-13),
+            (-5.833_791_930_271_996e89, 1e-13),
         ],
     )
 }
