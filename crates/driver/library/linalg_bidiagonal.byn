@@ -13,7 +13,6 @@ Half the work stays in products of the matrix and a vector, two for each column.
 from math import copysign, fabs, hypot, sqrt
 from linalg_common import reflection_power, split_exponent, times_power_of_two
 from linalg_qr import gathered
-from linalg_vectors import times_vector, vector_times
 
 # The columns and rows whose reflections are applied to the rest of the matrix together.
 PANEL: Final = 32
@@ -58,33 +57,33 @@ def bidiagonal[T: Float](a: Owned[Array[T, 2]]) -> Bidiagonal[T]:
             j = c - first
             column = a[c:, c].copy()
             if j > 0:
-                column -= vector_times(y[:j, c].copy(), v[:j, c:])
-                column -= vector_times(u[:j, c].copy(), x[:j, c:])
+                column -= y[:j, c].copy() @ v[:j, c:]
+                column -= u[:j, c].copy() @ x[:j, c:]
             diagonal[c], column_factors[c] = reflection(column)
             v[j, c:] = column
             a[c:, c] = column
             if c == n - 1:
                 break
             after = c + 1
-            along = vector_times(column, a[c:, after:])
+            along = column @ a[c:, after:]
             if j > 0:
-                along -= vector_times(times_vector(v[:j, c:], column), y[:j, after:])
-                along -= vector_times(times_vector(x[:j, c:], column), u[:j, after:])
+                along -= (v[:j, c:] @ column) @ y[:j, after:]
+                along -= (x[:j, c:] @ column) @ u[:j, after:]
             for i in range(after, n):
                 y[j, i] = along[i - after] * column_factors[c]
             line = a[c, after:].copy()
-            line -= vector_times(v[: j + 1, c].copy(), y[: j + 1, after:])
+            line -= v[: j + 1, c].copy() @ y[: j + 1, after:]
             if j > 0:
-                line -= vector_times(x[:j, c].copy(), u[:j, after:])
+                line -= x[:j, c].copy() @ u[:j, after:]
             above[c], row_factors[c] = reflection(line)
             u[j, after:] = line
             a[c, after:] = line
             if after == m:
                 break
-            down = times_vector(a[after:, after:], line)
-            down -= vector_times(times_vector(y[: j + 1, after:], line), v[: j + 1, after:])
+            down = a[after:, after:] @ line
+            down -= (y[: j + 1, after:] @ line) @ v[: j + 1, after:]
             if j > 0:
-                down -= vector_times(times_vector(u[:j, after:], line), x[:j, after:])
+                down -= (u[:j, after:] @ line) @ x[:j, after:]
             for i in range(after, m):
                 x[j, i] = down[i - after] * row_factors[c]
         if stop < n:

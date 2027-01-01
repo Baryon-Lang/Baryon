@@ -16,7 +16,7 @@ from linalg_join import falling, in_order, product, rising, settled
 from linalg_qr import gathered
 from linalg_secular import solved
 from linalg_tridiagonal import diagonalize
-from linalg_vectors import symmetric_times, times_vector, vector_times
+from linalg_vectors import symmetric_times
 
 # The columns whose reflections are applied to the rest of the matrix together.
 PANEL: Final = 32
@@ -65,8 +65,8 @@ def _reduce[T: Float](
             j = c - first
             column = a[c, c:].copy()
             if j > 0:
-                column -= vector_times(w[:j, c].copy(), v[:j, c:])
-                column -= vector_times(v[:j, c].copy(), w[:j, c:])
+                column -= w[:j, c].copy() @ v[:j, c:]
+                column -= v[:j, c].copy() @ w[:j, c:]
             d[c] = column[0]
             after = c + 1
             line = column[1:].copy()
@@ -75,8 +75,8 @@ def _reduce[T: Float](
             a[after:, c] = line
             image = symmetric_times(a[after:, after:], line)
             if j > 0:
-                image -= vector_times(times_vector(w[:j, after:], line), v[:j, after:])
-                image -= vector_times(times_vector(v[:j, after:], line), w[:j, after:])
+                image -= (w[:j, after:] @ line) @ v[:j, after:]
+                image -= (v[:j, after:] @ line) @ w[:j, after:]
             along: T = 0.0
             for i in range(len(line)):
                 image[i] *= factors[c]

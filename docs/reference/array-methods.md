@@ -710,17 +710,23 @@ When `b` has few columns, up to 24 of `f64` with AVX-512, 12 with AVX and 6 with
 where it lies and not copied first, if its rows are contiguous. A 2000 × 2000 matrix times one of 4
 columns takes 2.1 ms on one core and 1.3 on four.
 
-A matrix and a vector on either side of it, both `f32` or both `f64`, are multiplied with four rows
-of the matrix read together, and a large matrix is shared among the cores: from 200,000 elements up
-for `m @ v`, from 500,000 for `v @ m`. Each entry still adds its products one at a time from the
-first, so the bits are those of the plain loop. For `f64`:
+The product of a matrix with its own transpose, `a.T @ a` as in a least-squares fit or a covariance,
+has the same numbers on both sides of its diagonal, so about half of them are computed and the rest
+copied. With up to 100 columns it takes about as long as in NumPy: 0.33 ms for 1000 × 100 `f64`s on
+one core of a 2.8 GHz Xeon.
+
+A matrix and a vector on either side of it, both `f32` or both `f64`, are multiplied with several rows
+of the matrix read together in the widest registers the machine has, and a large matrix is shared
+among the cores: from 131,072 elements up for `m @ v`, from 500,000 for `v @ m`. Each entry still
+adds its products one at a time from the first, so the bits are those of the plain loop. For `f64`,
+on that Xeon:
 
 | Rows × columns | `m @ v`, one core | four cores | `v @ m`, one core | four cores |
 | --- | --- | --- | --- | --- |
-| 100 × 100 | 2.7 µs | the same | 1.5 µs | the same |
-| 300 × 300 | 23 µs | the same | 13 µs | the same |
-| 1000 × 1000 | 0.34 ms | 0.16 ms | 0.42 ms | 0.19 ms |
-| 4000 × 4000 | 6.7 ms | 1.6 ms | 7.0 ms | 1.9 ms |
+| 100 × 100 | 1.3 µs | the same | 1.0 µs | the same |
+| 300 × 300 | 12 µs | the same | 11 µs | the same |
+| 1000 × 1000 | 0.24 ms | 0.13 ms | 0.24 ms | 0.14 ms |
+| 4000 × 4000 | 8.7 ms | 2.8 ms | 10 ms | 3.4 ms |
 
 `Fixed` matrices, integers and arrays of two element types are multiplied by compiled loops on one
 core.

@@ -69,7 +69,6 @@ const GENERAL: &[(&str, &str)] = library! {
     "arrays_polynomial",
     "arrays_pieces",
     "arrays_positions",
-    "arrays_products",
     "arrays_repeats",
     "arrays_sets",
     "arrays_signals",

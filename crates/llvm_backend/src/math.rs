@@ -24,7 +24,8 @@
 //!
 //! A [`Builtin::MatrixProduct`](mir::Builtin::MatrixProduct) passes each matrix's element
 //! pointer, lengths and strides to the runtime, and in a `--blas` build the address of
-//! `cblas_dgemm` or `cblas_sgemm` before them, which the runtime then calls (decision 0040).
+//! `cblas_dgemm` or `cblas_sgemm` before them, which the runtime then calls (decision 0040). A
+//! vector goes as a matrix of one row on the left and of one column on the right.
 
 use crate::Unsupported;
 use crate::function::{Destination, Function, block_label};
@@ -176,8 +177,8 @@ impl<'db> Function<'_, '_, 'db> {
         self.reduction("dot", &[left, right], destination, target)
     }
 
-    /// Writes `left @ right` of two `f32` or `f64` matrices into `result`, the new array
-    /// lowering made, by the runtime's `baryon_rt_multiply_matrices_<float>`, and goes to `target`
+    /// Writes `left @ right` of `f32` or `f64` arrays, two matrices or a matrix and a vector, into
+    /// `result`, the new array lowering made, by the runtime's `baryon_rt_multiply_matrices_<float>`, and goes to `target`
     /// (roadmap 3.10.15).
     ///
     /// Everything goes by value. An address of a header would let it be read and written
@@ -206,18 +207,36 @@ impl<'db> Function<'_, '_, 'db> {
             _ => return Err(self.types.unsupported(element)),
         };
         let mut values = Vec::with_capacity(11);
-        for array in [left, right, result] {
-            let (address, _) = self.place(array)?;
-            let data = self.emit(&format!("load ptr, ptr {address}"));
+        let mut lengths = Vec::with_capacity(3);
+        for (array, is_left) in [(left, true), (right, false)] {
+            let (data, rank) = self.elements(array)?;
+            // A vector on the left is a matrix of one row, and on the right one of one column.
+            let (strides, sizes) = if rank == 2 {
+                (
+                    [self.stride(array, 0)?, self.stride(array, 1)?],
+                    [self.length(array, 0)?, self.length(array, 1)?],
+                )
+            } else if is_left {
+                let strides = ["0".to_owned(), self.stride(array, 0)?];
+                (strides, ["1".to_owned(), self.length(array, 0)?])
+            } else {
+                let strides = [self.stride(array, 0)?, "0".to_owned()];
+                (strides, [self.length(array, 0)?, "1".to_owned()])
+            };
             values.push(format!("ptr {data}"));
-            values.push(format!("i64 {}", self.stride(array, 0)?));
-            // The result's rows are contiguous.
-            if array != result {
-                values.push(format!("i64 {}", self.stride(array, 1)?));
-            }
+            values.extend(strides.map(|stride| format!("i64 {stride}")));
+            lengths.extend(sizes);
         }
-        for (array, dimension) in [(left, 0), (right, 0), (right, 1)] {
-            values.push(format!("i64 {}", self.length(array, dimension)?));
+        // The result's rows are contiguous, and so is a vector.
+        let (data, rank) = self.elements(result)?;
+        let stride = if rank == 2 {
+            self.stride(result, 0)?
+        } else {
+            "1".to_owned()
+        };
+        values.extend([format!("ptr {data}"), format!("i64 {stride}")]);
+        for length in [&lengths[0], &lengths[2], &lengths[3]] {
+            values.push(format!("i64 {length}"));
         }
         let function = format!("baryon_rt_multiply_matrices_{suffix}");
         self.declare(
@@ -230,6 +249,13 @@ impl<'db> Function<'_, '_, 'db> {
         self.line(&format!("call void @{function}({})", values.join(", ")));
         self.line(&format!("br label %{}", block_label(target)));
         Ok(())
+    }
+
+    /// The address of the first element of an `Array`, and its rank.
+    fn elements(&mut self, array: &Place) -> Result<(String, u32), Unsupported> {
+        let (address, ty) = self.place(array)?;
+        let (_, rank) = self.array(ty)?;
+        Ok((self.emit(&format!("load ptr, ptr {address}")), rank))
     }
 
     /// Writes `left @ right` of two `f32` or `f64` matrices into `result`, the new array
