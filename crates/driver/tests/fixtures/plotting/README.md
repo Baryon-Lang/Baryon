@@ -153,7 +153,9 @@ matplotlib 3.11.2's PNG of the same plots: the same lines, dashes, markers, band
 the same places, with text in DejaVu Sans where matplotlib 3.11 draws its newer default font. The
 tests read both files back and allow a color value to differ by one level, so the last bit of
 `sin` and `cos` may differ between platforms. When a change to drawing is intended, write them
-again from those programs and look at them before committing.
+again from those programs and look at them before committing. All three PNG files were written again
+when a line became one outline instead of a piece for each segment (issue #3974), and compared with
+matplotlib's again: the changed parts of the curves in `waves.png` are now within a few levels of it.
 
 `formulas.png` is `formulas.byn`'s, byte for byte: the figure holds nothing that differs between
 platforms.
