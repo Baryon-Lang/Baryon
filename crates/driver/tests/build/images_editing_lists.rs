@@ -123,6 +123,9 @@ in a group 0
 in a group 0
 ['PATTERN_OVERLAY'] 0
 in a group 0
+effects of a clear layer 0
+of a small one 0
+in a group 0
 ";
 
 /// A clear layer above an adjustment with nothing below it changes the picture, and `undo` and
