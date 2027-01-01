@@ -321,7 +321,7 @@ not provided or not yet built.
 | The ASDF converters (`photutils.converters`) | Baryon has no ASDF reader or writer; they return if an ASDF row is added |
 | `region_to_aperture`, `aperture_to_region`, `to_polygons` | The first two turn an object of the `regions` package into an aperture and back: in Baryon a [region](../reference/regions.md) holds the aperture itself (roadmap 4.7.35). The third hands shapes to `shapely` and `rasterio`, which have no Baryon counterpart |
 | The remote example loaders (`load_spitzer_image`, `load_star_image` and the rest) | No networking before 3.30, and the files' licences do not allow copying; examples use generated images |
-| `make_gwcs` | GWCS is a different standard from FITS WCS |
+| `make_gwcs` | It waits for a GWCS library: GWCS is a different standard from FITS WCS |
 | `use_dblquad=True` in PSF normalisation | Needs a 2-D adaptive quadrature; the default path is ported |
 | Deprecated names | A new library starts without them |
 

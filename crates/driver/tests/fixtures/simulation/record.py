@@ -68,6 +68,17 @@ def noise():
     return [written(image[i]) for i in range(3) for image in (even, uneven, counts)]
 
 
+def shared():
+    """Noise of both kinds of `sigma` and Poisson numbers, one after another from one generator."""
+    shape = (60, 80)
+    rng = np.random.default_rng(5)
+    even = make_gaussian_noise(shape, sigma=2, mean=50, rng=rng)
+    uneven = make_gaussian_noise(shape, sigma=0.1 * even, rng=rng)
+    poisson = apply_poisson_noise(even, rng=rng)
+    lines = [written(image[59, 70:]) for image in (even, uneven, poisson)]
+    return [*lines, str(rng.random())]
+
+
 def galaxies():
     """A galaxy's brightness for each of four indices."""
     lines = []
@@ -240,7 +251,7 @@ def messages():
 
 
 if __name__ == "__main__":
-    lines = draws() + texts() + noise() + galaxies() + systems()
+    lines = draws() + texts() + noise() + shared() + galaxies() + systems()
     (HERE / "draws.txt").write_text("\n".join(lines) + "\n")
     lines = tables() + [f"{name} {written(image.ravel())}" for name, image in images().items()]
     (HERE / "images.txt").write_text("\n".join(lines + random_images()) + "\n")
