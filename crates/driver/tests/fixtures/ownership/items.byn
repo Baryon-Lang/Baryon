@@ -135,6 +135,17 @@ class LentItems[T](Struct):
         self.items[i] = value
 
 
+class ReadItems[T](Struct):
+    items: list[T]
+    stored: int
+
+    def __getitem__(self, i: int) -> Borrow[T]:
+        return self.items[i]
+
+    def __setitem__(self: InOut[Self], i: int, value: T):
+        self.stored += i + 1
+
+
 def item_operators():
     new = NewWords([Words([f"a{1}"]), Words([f"b{1}"])])
     lent = LentItems([Words([f"c{1}"]), Words([f"d{1}"])])
@@ -160,6 +171,14 @@ def item_operators():
             print(e.what)
     print(new.items[0].words, new.items[1].words, lent.items[0].words, lent.items[1].words)
     print(texts.items, lists.items)
+    read = ReadItems([f"m{1}"], 0)
+    read[0] += f"n{1}"
+    reads = ReadItems([Words([f"o{1}"])], 0)
+    try:
+        reads[0] += Words([f"p{1}"])
+    except Oops as e:
+        print(e.what)
+    print(read.items, read.stored, reads.items[0].words, reads.stored)
 
 
 # site: item_raises

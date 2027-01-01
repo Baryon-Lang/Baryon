@@ -104,15 +104,18 @@ impl<'db> Builder<'db> {
             self.evaluated.insert(target, Evaluated::Place(element));
             let result = self.temporary(ty, statement);
             self.call(Place::from(result), statement);
+            self.drop_later(result);
             return result;
         }
         let item = if lent {
             let element = self.borrow(target);
-            if self.is_array(ty) {
+            let copy = if self.is_array(ty) {
                 self.copy_view(element, ty, target)
             } else {
                 self.built_copy_of(element, ty, target).local
-            }
+            };
+            self.drop_later(copy);
+            copy
         } else {
             let item = self.temporary(ty, target);
             self.build_temporary(item, ty, target);
