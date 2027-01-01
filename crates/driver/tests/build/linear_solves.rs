@@ -6,12 +6,12 @@ use super::examples::prints;
 use std::io;
 
 /// One right side gives the digits that the same column has among three, below and above the 16
-/// rows from which the triangles are solved in halves: for every triangle of `solve_triangular`
-/// and for `cho_solve`.
+/// rows from which the triangles are solved in halves: for every triangle of `solve_triangular`,
+/// and for `cho_solve`, `lu_solve` and `solve`.
 #[test]
 fn one_right_side_has_the_digits_of_a_column() -> io::Result<()> {
     let program = "\
-from linalg import LinAlgError, cho_factor, cho_solve, solve_triangular
+from linalg import LinAlgError, cho_factor, cho_solve, lu_factor, lu_solve, solve, solve_triangular
 from random import Philox
 
 
@@ -44,6 +44,10 @@ def solves(n: int) -> Raises[int, LinAlgError]:
                 one = solve_triangular(a, b[:, 1], trans=trans, lower=lower, unit_diagonal=unit)
                 all = solve_triangular(a, b, trans=trans, lower=lower, unit_diagonal=unit)
                 count += differ(one, all[:, 1])
+    lu, piv = lu_factor(a)
+    count += differ(lu_solve(lu, piv, b[:, 1]), lu_solve(lu, piv, b)[:, 1])
+    count += differ(lu_solve(lu, piv, b[:, 1]), lu_solve(lu, piv, b[:, 1:2])[:, 0])
+    count += differ(solve(a, b[:, 1]), solve(a, b)[:, 1])
     square = a @ a.T
     for lower in [False, True]:
         c = cho_factor(square, lower=lower)

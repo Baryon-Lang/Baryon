@@ -56,8 +56,9 @@ with `try` or lists it in its own `Raises`.
 Past 160 rows, `lu_factor`, `solve`, `det`, `inv` and `cholesky` of `f64` and `f32` matrices work
 in halves: they factor the left half of the columns, take its part out of the right half with one
 [matrix product](array-methods.md#the-matrix-product), and go on with the right half. Nearly all of
-the work is then products, which run in the processor's caches and on every core. `inv`, `solve_triangular`,
-`cho_solve`, and `solve` and `lu_solve` of a matrix of right-hand sides, do so from 17 rows up. The halves depend on the
+the work is then products, which run in the processor's caches and on every core. `inv`, and `solve`,
+`lu_solve`, `solve_triangular` and `cho_solve`, which then give a right-hand side the same bits
+alone and as a column among others, do so from 17 rows up. The halves depend on the
 size alone, so the bits do not depend on the machine.
 
 These are milliseconds for `f64` matrices, beside NumPy 2.5 with OpenBLAS, on a 2.3 GHz Xeon with
