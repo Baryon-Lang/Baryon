@@ -11,6 +11,7 @@ from colors import to_hex
 from datetime import datetime
 from datetime_calendar import DateLike
 from image import first_color, make_point_values
+from math import nan
 from norms import ColorNorm, spread
 from points import Points, edge_color, middle_size, point_sizes
 
@@ -24,6 +25,7 @@ class AxesPoints(Struct):
         self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], s: f64 = 36.0, color: str = "",
         marker: str = "o", label: str = "", alpha: f64 = 1.0, c: Array[f64, 1] | None = None,
         cmap: str = "viridis", vmin: f64 | None = None, vmax: f64 | None = None,
+        *, zorder: f64 = nan,
     ) -> None:
         """Draws a marker at each point `(x[i], y[i])`, as matplotlib's `scatter`: `s` is the
         marker's area in points squared, so `s=36.0` is 6 points across, and `color`, `marker`
@@ -50,17 +52,17 @@ class AxesPoints(Struct):
         self.artists.append(
             Artist(
                 Kind.MARKERS, across, y.copy(), Array.zeros(0), hue, 0.0, [], marker.copy(),
-                drawn_size(s) ** 0.5, label.copy(), alpha, mapped,
+                drawn_size(s) ** 0.5, label.copy(), alpha, mapped, zorder=zorder,
             )
         )
 
     def scatter(
         self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], s: f64 = 36.0, *,
         c: Array[f64, 1], norm: str, marker: str = "o", label: str = "", alpha: f64 = 1.0,
-        cmap: str = "viridis", vmin: f64 | None = None, vmax: f64 | None = None,
+        cmap: str = "viridis", vmin: f64 | None = None, vmax: f64 | None = None, zorder: f64 = nan,
     ) -> None:
         """`scatter` colored by `c` through `norm`, `"linear"` or `"log"`, as `imshow` is."""
-        self.scatter(x, y, s, "", marker, label, alpha, c, cmap, vmin, vmax)
+        self.scatter(x, y, s, "", marker, label, alpha, c, cmap, vmin, vmax, zorder=zorder)
         last = len(self.images) - 1
         across = x.copy()
         self.images[last] = make_point_values(across, y, c, cmap, vmin, vmax, alpha, norm)
@@ -71,10 +73,10 @@ class AxesPoints(Struct):
     def scatter[N: ColorNorm](
         self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], s: f64 = 36.0, *,
         c: Array[f64, 1], norm: N, marker: str = "o", label: str = "", alpha: f64 = 1.0,
-        cmap: str = "viridis",
+        cmap: str = "viridis", zorder: f64 = nan,
     ) -> None:
         """`scatter` colored by `c` through a scale of its own, as `imshow` takes one."""
-        self.scatter(x, y, s, "", marker, label, alpha, c, cmap)
+        self.scatter(x, y, s, "", marker, label, alpha, c, cmap, zorder=zorder)
         last = len(self.images) - 1
         spread(norm, self.images[last])
         self.artists[len(self.artists) - 1].color = first_color(self.images[last])
@@ -84,7 +86,7 @@ class AxesPoints(Struct):
         marker: str = "o", label: str = "", alpha: f64 = 1.0, c: Array[f64, 1] | None = None,
         cmap: str = "viridis", vmin: f64 | None = None, vmax: f64 | None = None,
         norm: str = "linear", *, linewidths: f64 | None = None, edgecolors: str = "face",
-        facecolors: str = "",
+        facecolors: str = "", zorder: f64 = nan,
     ) -> None:
         """`scatter` with an area of its own for each marker, `s[i]`, and with edges in one color,
         `edgecolors`, `linewidths` points wide, or 1: `"face"` for the marker's own color, or
@@ -94,7 +96,7 @@ class AxesPoints(Struct):
         Panics when `s` is not one value a point, where matplotlib raises `ValueError`."""
         self._scatter(
             x, y, point_sizes(s, len(x)), color, marker, label, alpha, c, cmap, vmin, vmax, norm,
-            linewidths, edgecolors, facecolors,
+            linewidths, edgecolors, facecolors, zorder,
         )
 
     def scatter(
@@ -102,13 +104,13 @@ class AxesPoints(Struct):
         marker: str = "o", label: str = "", alpha: f64 = 1.0, c: Array[f64, 1] | None = None,
         cmap: str = "viridis", vmin: f64 | None = None, vmax: f64 | None = None,
         norm: str = "linear", *, edgecolors: str, linewidths: f64 | None = None,
-        facecolors: str = "",
+        facecolors: str = "", zorder: f64 = nan,
     ) -> None:
         """`scatter` of markers of one size with edges in a color of their own,
         `edgecolors="k"`, or with none, `edgecolors="none"`."""
         self._scatter(
             x, y, Array([drawn_size(s) ** 0.5]), color, marker, label, alpha, c, cmap, vmin, vmax,
-            norm, linewidths, edgecolors, facecolors,
+            norm, linewidths, edgecolors, facecolors, zorder,
         )
 
     def scatter(
@@ -116,12 +118,12 @@ class AxesPoints(Struct):
         marker: str = "o", label: str = "", alpha: f64 = 1.0, c: Array[f64, 1] | None = None,
         cmap: str = "viridis", vmin: f64 | None = None, vmax: f64 | None = None,
         norm: str = "linear", *, linewidths: f64 | None = None, edgecolors: str = "face",
-        facecolors: str = "",
+        facecolors: str = "", zorder: f64 = nan,
     ) -> None:
         """`scatter` of numbers in lists, with an area for each marker."""
         self.scatter(
             Array(x), Array(y), Array(s), color, marker, label, alpha, c, cmap, vmin, vmax, norm,
-            linewidths=linewidths, edgecolors=edgecolors, facecolors=facecolors,
+            linewidths=linewidths, edgecolors=edgecolors, facecolors=facecolors, zorder=zorder,
         )
 
     def scatter(
@@ -129,19 +131,19 @@ class AxesPoints(Struct):
         marker: str = "o", label: str = "", alpha: f64 = 1.0, c: Array[f64, 1] | None = None,
         cmap: str = "viridis", vmin: f64 | None = None, vmax: f64 | None = None,
         norm: str = "linear", *, edgecolors: str, linewidths: f64 | None = None,
-        facecolors: str = "",
+        facecolors: str = "", zorder: f64 = nan,
     ) -> None:
         """`scatter` of numbers in lists, with edges in a color of their own."""
         self.scatter(
             Array(x), Array(y), s, color, marker, label, alpha, c, cmap, vmin, vmax, norm,
-            edgecolors=edgecolors, linewidths=linewidths, facecolors=facecolors,
+            edgecolors=edgecolors, linewidths=linewidths, facecolors=facecolors, zorder=zorder,
         )
 
     def _scatter(
         self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], sizes: Owned[Array[f64, 1]],
         color: str, marker: str, label: str, alpha: f64, c: Array[f64, 1] | None, cmap: str,
         vmin: f64 | None, vmax: f64 | None, norm: str, linewidth: f64 | None, edgecolors: str,
-        facecolors: str,
+        facecolors: str, zorder: f64,
     ) -> None:
         """`scatter` with markers `sizes` points across, and edges and fills of their own."""
         assert len(x) == len(y), uneven("scatter", "y", len(x), len(y))
@@ -169,7 +171,7 @@ class AxesPoints(Struct):
         self.artists.append(
             Artist(
                 Kind.POINTS, across, y.copy(), Array.zeros(0), hue, drawn_size(width), [],
-                marker.copy(), middle, label.copy(), alpha, mapped, edge=edge,
+                marker.copy(), middle, label.copy(), alpha, mapped, edge=edge, zorder=zorder,
             )
         )
 
@@ -177,138 +179,158 @@ class AxesPoints(Struct):
         self: InOut[Self], x: list[str], y: Array[f64, 1], s: f64 = 36.0, color: str = "",
         marker: str = "o", label: str = "", alpha: f64 = 1.0, c: Array[f64, 1] | None = None,
         cmap: str = "viridis", vmin: f64 | None = None, vmax: f64 | None = None,
+        *, zorder: f64 = nan,
     ) -> None:
         """`scatter` over named categories, as `bar` places them."""
         at = self._places(x, True)
-        self.scatter(at, y, s, color, marker, label, alpha, c, cmap, vmin, vmax)
+        self.scatter(at, y, s, color, marker, label, alpha, c, cmap, vmin, vmax, zorder=zorder)
 
     def scatter(
         self: InOut[Self], x: list[f64], y: list[f64], s: f64 = 36.0, color: str = "",
         marker: str = "o", label: str = "", alpha: f64 = 1.0, c: Array[f64, 1] | None = None,
         cmap: str = "viridis", vmin: f64 | None = None, vmax: f64 | None = None,
+        *, zorder: f64 = nan,
     ) -> None:
         """`scatter` of numbers in lists."""
-        self.scatter(Array(x), Array(y), s, color, marker, label, alpha, c, cmap, vmin, vmax)
+        self.scatter(
+            Array(x), Array(y), s, color, marker, label, alpha, c, cmap, vmin, vmax, zorder=zorder
+        )
 
     def scatter(
         self: InOut[Self], x: Array[i64, 1], y: Array[f64, 1], s: f64 = 36.0, color: str = "",
         marker: str = "o", label: str = "", alpha: f64 = 1.0, c: Array[f64, 1] | None = None,
         cmap: str = "viridis", vmin: f64 | None = None, vmax: f64 | None = None,
+        *, zorder: f64 = nan,
     ) -> None:
         """`scatter` over whole numbers."""
-        self.scatter(x.astype(f64), y, s, color, marker, label, alpha, c, cmap, vmin, vmax)
+        self.scatter(
+            x.astype(f64), y, s, color, marker, label, alpha, c, cmap, vmin, vmax, zorder=zorder
+        )
 
     def scatter(
         self: InOut[Self], x: f64, y: f64, s: f64 = 36.0, color: str = "", marker: str = "o",
-        label: str = "", alpha: f64 = 1.0,
+        label: str = "", alpha: f64 = 1.0, *, zorder: f64 = nan,
     ) -> None:
         """`scatter` of one point, `ax.scatter(0, 0)`."""
-        self.scatter(Array([x]), Array([y]), s, color, marker, label, alpha)
+        self.scatter(Array([x]), Array([y]), s, color, marker, label, alpha, zorder=zorder)
 
     def scatter(
         self: InOut[Self], x: Array[f64, 1], y: Array[i64, 1], s: f64 = 36.0, color: str = "",
         marker: str = "o", label: str = "", alpha: f64 = 1.0, c: Array[f64, 1] | None = None,
         cmap: str = "viridis", vmin: f64 | None = None, vmax: f64 | None = None,
+        *, zorder: f64 = nan,
     ) -> None:
         """`scatter` of whole numbers, such as counts."""
         self.scatter(
             x, y.astype(f64), s, color, marker, label, alpha, c, cmap,
-            vmin, vmax,
+            vmin, vmax, zorder=zorder,
         )
 
     def scatter(
         self: InOut[Self], x: Array[i64, 1], y: Array[i64, 1], s: f64 = 36.0, color: str = "",
         marker: str = "o", label: str = "", alpha: f64 = 1.0, c: Array[f64, 1] | None = None,
         cmap: str = "viridis", vmin: f64 | None = None, vmax: f64 | None = None,
+        *, zorder: f64 = nan,
     ) -> None:
         """`scatter` of whole numbers against whole numbers."""
         self.scatter(
             x.astype(f64), y.astype(f64), s, color, marker, label, alpha, c, cmap,
-            vmin, vmax,
+            vmin, vmax, zorder=zorder,
         )
 
     def scatter(
         self: InOut[Self], x: list[int], y: list[int], s: f64 = 36.0, color: str = "",
         marker: str = "o", label: str = "", alpha: f64 = 1.0, c: Array[f64, 1] | None = None,
         cmap: str = "viridis", vmin: f64 | None = None, vmax: f64 | None = None,
+        *, zorder: f64 = nan,
     ) -> None:
         """`scatter` of whole numbers in lists."""
         self.scatter(
             Array(x).astype(f64), Array(y).astype(f64), s, color, marker, label, alpha, c, cmap,
-            vmin, vmax,
+            vmin, vmax, zorder=zorder,
         )
 
     def scatter(
         self: InOut[Self], x: list[int], y: list[f64], s: f64 = 36.0, color: str = "",
         marker: str = "o", label: str = "", alpha: f64 = 1.0, c: Array[f64, 1] | None = None,
         cmap: str = "viridis", vmin: f64 | None = None, vmax: f64 | None = None,
+        *, zorder: f64 = nan,
     ) -> None:
         """`scatter` of numbers in a list over whole numbers in one."""
         self.scatter(
             Array(x).astype(f64), Array(y), s, color, marker, label, alpha, c, cmap,
-            vmin, vmax,
+            vmin, vmax, zorder=zorder,
         )
 
     def scatter(
         self: InOut[Self], x: list[f64], y: list[int], s: f64 = 36.0, color: str = "",
         marker: str = "o", label: str = "", alpha: f64 = 1.0, c: Array[f64, 1] | None = None,
         cmap: str = "viridis", vmin: f64 | None = None, vmax: f64 | None = None,
+        *, zorder: f64 = nan,
     ) -> None:
         """`scatter` of whole numbers in a list."""
         self.scatter(
             Array(x), Array(y).astype(f64), s, color, marker, label, alpha, c, cmap,
-            vmin, vmax,
+            vmin, vmax, zorder=zorder,
         )
 
     def scatter(
         self: InOut[Self], x: Array[datetime, 1], y: Array[f64, 1], s: f64 = 36.0, color: str = "",
         marker: str = "o", label: str = "", alpha: f64 = 1.0, c: Array[f64, 1] | None = None,
         cmap: str = "viridis", vmin: f64 | None = None, vmax: f64 | None = None,
+        *, zorder: f64 = nan,
     ) -> None:
         """`scatter` at moments, as of a column of dates, as `plot` places them."""
         self.scatter(
             self._days(x, True), y, s, color, marker, label,
-            alpha, c, cmap, vmin, vmax,
+            alpha, c, cmap, vmin, vmax, zorder=zorder,
         )
 
     def scatter[D: DateLike](
         self: InOut[Self], x: list[D], y: Array[f64, 1], s: f64 = 36.0, color: str = "",
         marker: str = "o", label: str = "", alpha: f64 = 1.0, c: Array[f64, 1] | None = None,
         cmap: str = "viridis", vmin: f64 | None = None, vmax: f64 | None = None,
+        *, zorder: f64 = nan,
     ) -> None:
         """`scatter` at each `date` or `datetime` of a list."""
         self.scatter(
             Array([self._day(one._fields(), True) for one in x]), y, s, color, marker, label,
-            alpha, c, cmap, vmin, vmax,
+            alpha, c, cmap, vmin, vmax, zorder=zorder,
         )
 
     def scatter[D: DateLike](
         self: InOut[Self], x: list[D], y: list[f64], s: f64 = 36.0, color: str = "",
         marker: str = "o", label: str = "", alpha: f64 = 1.0, c: Array[f64, 1] | None = None,
         cmap: str = "viridis", vmin: f64 | None = None, vmax: f64 | None = None,
+        *, zorder: f64 = nan,
     ) -> None:
         """`scatter` of numbers in a list at each `date` or `datetime` of one."""
         self.scatter(
             Array([self._day(one._fields(), True) for one in x]), Array(y), s, color, marker, label,
-            alpha, c, cmap, vmin, vmax,
+            alpha, c, cmap, vmin, vmax, zorder=zorder,
         )
 
     def scatter(
         self: InOut[Self], x: Array[f64, 1], y: Array[datetime, 1], s: f64 = 36.0, color: str = "",
         marker: str = "o", label: str = "", alpha: f64 = 1.0, c: Array[f64, 1] | None = None,
         cmap: str = "viridis", vmin: f64 | None = None, vmax: f64 | None = None,
+        *, zorder: f64 = nan,
     ) -> None:
         """`scatter` at moments up the axes, as of a column of dates."""
-        self.scatter(x, self._days(y, False), s, color, marker, label, alpha, c, cmap, vmin, vmax)
+        self.scatter(
+            x, self._days(y, False), s, color, marker, label, alpha, c, cmap, vmin, vmax,
+            zorder=zorder,
+        )
 
     def scatter[D: DateLike](
         self: InOut[Self], x: Array[f64, 1], y: list[D], s: f64 = 36.0, color: str = "",
         marker: str = "o", label: str = "", alpha: f64 = 1.0, c: Array[f64, 1] | None = None,
         cmap: str = "viridis", vmin: f64 | None = None, vmax: f64 | None = None,
+        *, zorder: f64 = nan,
     ) -> None:
         """`scatter` at each `date` or `datetime` of a list up the axes."""
         up = Array([self._day(one._fields(), False) for one in y])
-        self.scatter(x, up, s, color, marker, label, alpha, c, cmap, vmin, vmax)
+        self.scatter(x, up, s, color, marker, label, alpha, c, cmap, vmin, vmax, zorder=zorder)
 
 
 def axes_points() -> AxesPoints:

@@ -11,6 +11,7 @@ from axes_hist import given, given_list
 from axes_levels import AxesLevels, axes_levels, part
 from datetime import datetime
 from datetime_calendar import DateLike
+from math import nan
 
 
 class AxesBars(Struct):
@@ -23,7 +24,7 @@ class AxesBars(Struct):
         color: str = "", label: str = "", alpha: f64 = 1.0, *,
         bottom: Array[f64, 1] = Array.zeros(0), align: str = "center",
         yerr: Array[f64, 1] = Array.zeros(0), capsize: f64 = 0.0, ecolor: str = "black",
-        edgecolor: str = "", linewidth: f64 = 1.0,
+        edgecolor: str = "", linewidth: f64 = 1.0, zorder: f64 = nan,
     ) -> BarContainer:
         """Draws a bar from 0 to `height[i]` centred on each `x[i]`, `width` wide, as
         matplotlib's `bar`, at opacity `alpha`; a negative height hangs below 0. `bottom[i]` is
@@ -43,6 +44,7 @@ class AxesBars(Struct):
         middle = x.copy() if align == "center" else x + 0.5 * width
         start = bottom.copy() if len(bottom) > 0 else Array.zeros(len(x))
         wide = abs(width)
+        first = len(self.artists)
         if len(bottom) > 0:
             self._based(
                 Kind.BASED, middle - 0.5 * wide, bottom, Array.fill(len(x), wide), height, color,
@@ -54,7 +56,8 @@ class AxesBars(Struct):
             )
         bars = BarContainer(height.copy(), "vertical", middle, start, start + height)
         if len(yerr) > 0:
-            return self._with_errors(bars, yerr, yerr, capsize, ecolor)
+            bars = self._with_errors(bars, yerr, yerr, capsize, ecolor)
+        self._lift(first, zorder)
         return bars
 
     def bar(
@@ -62,7 +65,7 @@ class AxesBars(Struct):
         color: str = "", label: str = "", alpha: f64 = 1.0, *,
         bottom: Array[f64, 1] = Array.zeros(0), align: str = "center",
         yerr: Array[f64, 1] = Array.zeros(0), capsize: f64 = 0.0, ecolor: str = "black",
-        edgecolor: str = "", linewidth: f64 = 1.0,
+        edgecolor: str = "", linewidth: f64 = 1.0, zorder: f64 = nan,
     ) -> BarContainer:
         """`bar` over named categories, as matplotlib draws them: the first name at 0, the next
         at 1 and so on, each written under its bar. A name used in an earlier call on these axes
@@ -70,7 +73,7 @@ class AxesBars(Struct):
         return self.bar(
             self._places(x, True), height, width, color, label, alpha, bottom=bottom,
             align=align, yerr=yerr, capsize=capsize, ecolor=ecolor, edgecolor=edgecolor,
-            linewidth=linewidth,
+            linewidth=linewidth, zorder=zorder,
         )
 
     def bar(
@@ -78,13 +81,13 @@ class AxesBars(Struct):
         color: str = "", label: str = "", alpha: f64 = 1.0, *,
         bottom: Array[f64, 1] = Array.zeros(0), align: str = "center",
         yerr: Array[f64, 1] = Array.zeros(0), capsize: f64 = 0.0, ecolor: str = "black",
-        edgecolor: str = "", linewidth: f64 = 1.0,
+        edgecolor: str = "", linewidth: f64 = 1.0, zorder: f64 = nan,
     ) -> BarContainer:
         """`bar` over the names in a column of text, as `bar` of a list of names draws them."""
         return self.bar(
             [name.copy() for name in x], height, width, color, label, alpha, bottom=bottom,
             align=align, yerr=yerr, capsize=capsize, ecolor=ecolor, edgecolor=edgecolor,
-            linewidth=linewidth,
+            linewidth=linewidth, zorder=zorder,
         )
 
     def bar(
@@ -92,13 +95,13 @@ class AxesBars(Struct):
         color: str = "", label: str = "", alpha: f64 = 1.0, *,
         bottom: list[f64] = [], align: str = "center",
         yerr: list[f64] = [], capsize: f64 = 0.0, ecolor: str = "black",
-        edgecolor: str = "", linewidth: f64 = 1.0,
+        edgecolor: str = "", linewidth: f64 = 1.0, zorder: f64 = nan,
     ) -> BarContainer:
         """`bar` of numbers in a list over named categories."""
         return self.bar(
             x, Array(height), width, color, label, alpha, bottom=Array(bottom),
             align=align, yerr=Array(yerr), capsize=capsize, ecolor=ecolor, edgecolor=edgecolor,
-            linewidth=linewidth,
+            linewidth=linewidth, zorder=zorder,
         )
 
     def bar(
@@ -106,13 +109,13 @@ class AxesBars(Struct):
         color: str = "", label: str = "", alpha: f64 = 1.0, *,
         bottom: Array[f64, 1] = Array.zeros(0), align: str = "center",
         yerr: Array[f64, 1] = Array.zeros(0), capsize: f64 = 0.0, ecolor: str = "black",
-        edgecolor: str = "", linewidth: f64 = 1.0,
+        edgecolor: str = "", linewidth: f64 = 1.0, zorder: f64 = nan,
     ) -> BarContainer:
         """`bar` of whole numbers, such as counts, over named categories."""
         return self.bar(
             x, height.astype(f64), width, color, label, alpha, bottom=bottom,
             align=align, yerr=yerr, capsize=capsize, ecolor=ecolor, edgecolor=edgecolor,
-            linewidth=linewidth,
+            linewidth=linewidth, zorder=zorder,
         )
 
     def bar(
@@ -120,13 +123,13 @@ class AxesBars(Struct):
         color: str = "", label: str = "", alpha: f64 = 1.0, *,
         bottom: list[f64] = [], align: str = "center",
         yerr: list[f64] = [], capsize: f64 = 0.0, ecolor: str = "black",
-        edgecolor: str = "", linewidth: f64 = 1.0,
+        edgecolor: str = "", linewidth: f64 = 1.0, zorder: f64 = nan,
     ) -> BarContainer:
         """`bar` of whole numbers in a list over named categories."""
         return self.bar(
             x, Array(height).astype(f64), width, color, label, alpha, bottom=Array(bottom),
             align=align, yerr=Array(yerr), capsize=capsize, ecolor=ecolor, edgecolor=edgecolor,
-            linewidth=linewidth,
+            linewidth=linewidth, zorder=zorder,
         )
 
     def bar(
@@ -134,13 +137,13 @@ class AxesBars(Struct):
         color: str = "", label: str = "", alpha: f64 = 1.0, *,
         bottom: list[f64] = [], align: str = "center",
         yerr: list[f64] = [], capsize: f64 = 0.0, ecolor: str = "black",
-        edgecolor: str = "", linewidth: f64 = 1.0,
+        edgecolor: str = "", linewidth: f64 = 1.0, zorder: f64 = nan,
     ) -> BarContainer:
         """`bar` of numbers in lists."""
         return self.bar(
             Array(x), Array(height), width, color, label, alpha, bottom=Array(bottom),
             align=align, yerr=Array(yerr), capsize=capsize, ecolor=ecolor, edgecolor=edgecolor,
-            linewidth=linewidth,
+            linewidth=linewidth, zorder=zorder,
         )
 
     def bar(
@@ -148,13 +151,13 @@ class AxesBars(Struct):
         color: str = "", label: str = "", alpha: f64 = 1.0, *,
         bottom: list[f64] = [], align: str = "center",
         yerr: list[f64] = [], capsize: f64 = 0.0, ecolor: str = "black",
-        edgecolor: str = "", linewidth: f64 = 1.0,
+        edgecolor: str = "", linewidth: f64 = 1.0, zorder: f64 = nan,
     ) -> BarContainer:
         """`bar` of numbers in a list over whole numbers in one, such as years."""
         return self.bar(
             Array(x).astype(f64), Array(height), width, color, label, alpha, bottom=Array(bottom),
             align=align, yerr=Array(yerr), capsize=capsize, ecolor=ecolor, edgecolor=edgecolor,
-            linewidth=linewidth,
+            linewidth=linewidth, zorder=zorder,
         )
 
     def bar(
@@ -162,13 +165,13 @@ class AxesBars(Struct):
         color: str = "", label: str = "", alpha: f64 = 1.0, *,
         bottom: list[f64] = [], align: str = "center",
         yerr: list[f64] = [], capsize: f64 = 0.0, ecolor: str = "black",
-        edgecolor: str = "", linewidth: f64 = 1.0,
+        edgecolor: str = "", linewidth: f64 = 1.0, zorder: f64 = nan,
     ) -> BarContainer:
         """`bar` of whole numbers in lists."""
         return self.bar(
             Array(x).astype(f64), Array(height).astype(f64), width, color, label, alpha,
             bottom=Array(bottom), align=align, yerr=Array(yerr), capsize=capsize, ecolor=ecolor,
-            edgecolor=edgecolor, linewidth=linewidth,
+            edgecolor=edgecolor, linewidth=linewidth, zorder=zorder,
         )
 
     def bar(
@@ -176,13 +179,13 @@ class AxesBars(Struct):
         color: str = "", label: str = "", alpha: f64 = 1.0, *,
         bottom: Array[f64, 1] = Array.zeros(0), align: str = "center",
         yerr: Array[f64, 1] = Array.zeros(0), capsize: f64 = 0.0, ecolor: str = "black",
-        edgecolor: str = "", linewidth: f64 = 1.0,
+        edgecolor: str = "", linewidth: f64 = 1.0, zorder: f64 = nan,
     ) -> BarContainer:
         """`bar` over whole numbers."""
         return self.bar(
             x.astype(f64), height, width, color, label, alpha, bottom=bottom,
             align=align, yerr=yerr, capsize=capsize, ecolor=ecolor, edgecolor=edgecolor,
-            linewidth=linewidth,
+            linewidth=linewidth, zorder=zorder,
         )
 
     def bar(
@@ -190,13 +193,13 @@ class AxesBars(Struct):
         color: str = "", label: str = "", alpha: f64 = 1.0, *,
         bottom: Array[f64, 1] = Array.zeros(0), align: str = "center",
         yerr: Array[f64, 1] = Array.zeros(0), capsize: f64 = 0.0, ecolor: str = "black",
-        edgecolor: str = "", linewidth: f64 = 1.0,
+        edgecolor: str = "", linewidth: f64 = 1.0, zorder: f64 = nan,
     ) -> BarContainer:
         """`bar` of whole numbers over whole numbers."""
         return self.bar(
             x.astype(f64), height.astype(f64), width, color, label, alpha, bottom=bottom,
             align=align, yerr=yerr, capsize=capsize, ecolor=ecolor, edgecolor=edgecolor,
-            linewidth=linewidth,
+            linewidth=linewidth, zorder=zorder,
         )
 
     def bar(
@@ -204,7 +207,7 @@ class AxesBars(Struct):
         color: list[str], label: list[str] = [], alpha: f64 = 1.0,
         bottom: Array[f64, 1] = Array.zeros(0), align: str = "center",
         yerr: Array[f64, 1] = Array.zeros(0), capsize: f64 = 0.0, ecolor: str = "black",
-        edgecolor: str = "", linewidth: f64 = 1.0,
+        edgecolor: str = "", linewidth: f64 = 1.0, zorder: f64 = nan,
     ) -> BarContainer:
         """`bar` with a color for each bar, `color=["r", "g", "b"]`, which begin again when there
         are fewer than bars, and with `label` a name for each in the legend, as in matplotlib; a
@@ -222,7 +225,7 @@ class AxesBars(Struct):
                 "" if len(label) == 0 else label[i], alpha,
                 bottom=part(bottom, i, len(x), "bottom"), align=align,
                 yerr=part(yerr, i, len(x), "yerr"), capsize=capsize, ecolor=ecolor,
-                edgecolor=edgecolor, linewidth=linewidth,
+                edgecolor=edgecolor, linewidth=linewidth, zorder=zorder,
             )
             middle[i] = one._middle[0]
             start[i] = one._start[0]
@@ -234,13 +237,13 @@ class AxesBars(Struct):
         color: list[str], label: list[str] = [], alpha: f64 = 1.0,
         bottom: Array[f64, 1] = Array.zeros(0), align: str = "center",
         yerr: Array[f64, 1] = Array.zeros(0), capsize: f64 = 0.0, ecolor: str = "black",
-        edgecolor: str = "", linewidth: f64 = 1.0,
+        edgecolor: str = "", linewidth: f64 = 1.0, zorder: f64 = nan,
     ) -> BarContainer:
         """`bar` over named categories with a color for each bar."""
         return self.bar(
             self._places(x, True), height, width, color=color, label=label,
             alpha=alpha, bottom=bottom, align=align, yerr=yerr, capsize=capsize, ecolor=ecolor,
-            edgecolor=edgecolor, linewidth=linewidth,
+            edgecolor=edgecolor, linewidth=linewidth, zorder=zorder,
         )
 
     def bar(
@@ -248,13 +251,13 @@ class AxesBars(Struct):
         color: list[str], label: list[str] = [], alpha: f64 = 1.0,
         bottom: list[f64] = [], align: str = "center",
         yerr: list[f64] = [], capsize: f64 = 0.0, ecolor: str = "black",
-        edgecolor: str = "", linewidth: f64 = 1.0,
+        edgecolor: str = "", linewidth: f64 = 1.0, zorder: f64 = nan,
     ) -> BarContainer:
         """`bar` of numbers in a list over named categories with a color for each bar."""
         return self.bar(
             self._places(x, True), Array(height), width, color=color, label=label,
             alpha=alpha, bottom=Array(bottom), align=align, yerr=Array(yerr), capsize=capsize,
-            ecolor=ecolor, edgecolor=edgecolor, linewidth=linewidth,
+            ecolor=ecolor, edgecolor=edgecolor, linewidth=linewidth, zorder=zorder,
         )
 
     def bar(
@@ -262,13 +265,13 @@ class AxesBars(Struct):
         color: list[str], label: list[str] = [], alpha: f64 = 1.0,
         bottom: list[f64] = [], align: str = "center",
         yerr: list[f64] = [], capsize: f64 = 0.0, ecolor: str = "black",
-        edgecolor: str = "", linewidth: f64 = 1.0,
+        edgecolor: str = "", linewidth: f64 = 1.0, zorder: f64 = nan,
     ) -> BarContainer:
         """`bar` of whole numbers in a list over named categories with a color for each bar."""
         return self.bar(
             self._places(x, True), Array(height).astype(f64), width, color=color, label=label,
             alpha=alpha, bottom=Array(bottom), align=align, yerr=Array(yerr), capsize=capsize,
-            ecolor=ecolor, edgecolor=edgecolor, linewidth=linewidth,
+            ecolor=ecolor, edgecolor=edgecolor, linewidth=linewidth, zorder=zorder,
         )
 
     def bar(
@@ -276,13 +279,13 @@ class AxesBars(Struct):
         color: list[str], label: list[str] = [], alpha: f64 = 1.0,
         bottom: Array[f64, 1] = Array.zeros(0), align: str = "center",
         yerr: Array[f64, 1] = Array.zeros(0), capsize: f64 = 0.0, ecolor: str = "black",
-        edgecolor: str = "", linewidth: f64 = 1.0,
+        edgecolor: str = "", linewidth: f64 = 1.0, zorder: f64 = nan,
     ) -> BarContainer:
         """`bar` of whole numbers over named categories with a color for each bar."""
         return self.bar(
             self._places(x, True), height.astype(f64), width, color=color, label=label,
             alpha=alpha, bottom=bottom, align=align, yerr=yerr, capsize=capsize, ecolor=ecolor,
-            edgecolor=edgecolor, linewidth=linewidth,
+            edgecolor=edgecolor, linewidth=linewidth, zorder=zorder,
         )
 
     def bar(
@@ -290,14 +293,14 @@ class AxesBars(Struct):
         color: str = "", label: str = "", alpha: f64 = 1.0, *,
         bottom: Array[f64, 1] = Array.zeros(0), align: str = "center",
         yerr: Array[f64, 1] = Array.zeros(0), capsize: f64 = 0.0, ecolor: str = "black",
-        edgecolor: str = "", linewidth: f64 = 1.0,
+        edgecolor: str = "", linewidth: f64 = 1.0, zorder: f64 = nan,
     ) -> BarContainer:
         """`bar` at moments, as of a column of dates; `width` is in days."""
         at = self._days(x, True)
         return self.bar(
             at, height, width, color, label, alpha, bottom=bottom,
             align=align, yerr=yerr, capsize=capsize, ecolor=ecolor, edgecolor=edgecolor,
-            linewidth=linewidth,
+            linewidth=linewidth, zorder=zorder,
         )
 
     def bar[D: DateLike](
@@ -305,14 +308,14 @@ class AxesBars(Struct):
         color: str = "", label: str = "", alpha: f64 = 1.0, *,
         bottom: Array[f64, 1] | None = None, align: str = "center",
         yerr: Array[f64, 1] | None = None, capsize: f64 = 0.0, ecolor: str = "black",
-        edgecolor: str = "", linewidth: f64 = 1.0,
+        edgecolor: str = "", linewidth: f64 = 1.0, zorder: f64 = nan,
     ) -> BarContainer:
         """`bar` at each `date` or `datetime` of a list; `width` is in days."""
         at = Array([self._day(one._fields(), True) for one in x])
         return self.bar(
             at, height, width, color, label, alpha, bottom=given(bottom),
             align=align, yerr=given(yerr), capsize=capsize, ecolor=ecolor, edgecolor=edgecolor,
-            linewidth=linewidth,
+            linewidth=linewidth, zorder=zorder,
         )
 
     def bar[D: DateLike](
@@ -320,14 +323,14 @@ class AxesBars(Struct):
         color: str = "", label: str = "", alpha: f64 = 1.0, *,
         bottom: list[f64] | None = None, align: str = "center",
         yerr: list[f64] | None = None, capsize: f64 = 0.0, ecolor: str = "black",
-        edgecolor: str = "", linewidth: f64 = 1.0,
+        edgecolor: str = "", linewidth: f64 = 1.0, zorder: f64 = nan,
     ) -> BarContainer:
         """`bar` of numbers in a list at each `date` or `datetime` of one."""
         at = Array([self._day(one._fields(), True) for one in x])
         return self.bar(
             at, Array(height), width, color, label, alpha, bottom=given_list(bottom),
             align=align, yerr=given_list(yerr), capsize=capsize, ecolor=ecolor, edgecolor=edgecolor,
-            linewidth=linewidth,
+            linewidth=linewidth, zorder=zorder,
         )
 
     def bar[D: DateLike](
@@ -335,28 +338,28 @@ class AxesBars(Struct):
         color: str = "", label: str = "", alpha: f64 = 1.0, *,
         bottom: list[f64] | None = None, align: str = "center",
         yerr: list[f64] | None = None, capsize: f64 = 0.0, ecolor: str = "black",
-        edgecolor: str = "", linewidth: f64 = 1.0,
+        edgecolor: str = "", linewidth: f64 = 1.0, zorder: f64 = nan,
     ) -> BarContainer:
         """`bar` of whole numbers in a list, such as counts, at each `date` or `datetime` of one."""
         at = Array([self._day(one._fields(), True) for one in x])
         return self.bar(
             at, Array(height).astype(f64), width, color, label, alpha, bottom=given_list(bottom),
             align=align, yerr=given_list(yerr), capsize=capsize, ecolor=ecolor, edgecolor=edgecolor,
-            linewidth=linewidth,
+            linewidth=linewidth, zorder=zorder,
         )
 
     def bar(
         self: InOut[Self], x: Array[f64, 1], height: Array[f64, 1], width: f64 = 0.8,
         color: str = "", label: str = "", alpha: f64 = 1.0, *, yerr: Array[f64, 2],
         bottom: Array[f64, 1] = Array.zeros(0), align: str = "center", capsize: f64 = 0.0,
-        ecolor: str = "black", edgecolor: str = "", linewidth: f64 = 1.0,
+        ecolor: str = "black", edgecolor: str = "", linewidth: f64 = 1.0, zorder: f64 = nan,
     ) -> BarContainer:
         """`bar` with errors that differ below the end of a bar, the first row of `yerr`, and
         above it, the second, as matplotlib takes them. Panics on any other number of rows."""
         assert yerr.shape[0] == 2, f"bar needs two rows of errors, not {yerr.shape[0]}"
         bars = self.bar(
             x, height, width, color, label, alpha, bottom=bottom, align=align,
-            edgecolor=edgecolor, linewidth=linewidth,
+            edgecolor=edgecolor, linewidth=linewidth, zorder=zorder,
         )
         return self._with_errors(bars, yerr[0].copy(), yerr[1].copy(), capsize, ecolor)
 
@@ -364,14 +367,14 @@ class AxesBars(Struct):
         self: InOut[Self], x: Array[f64, 1], height: Array[f64, 1], width: f64 = 0.8,
         color: str = "", label: str = "", alpha: f64 = 1.0, *, yerr: list[Array[f64, 1]],
         bottom: Array[f64, 1] = Array.zeros(0), align: str = "center", capsize: f64 = 0.0,
-        ecolor: str = "black", edgecolor: str = "", linewidth: f64 = 1.0,
+        ecolor: str = "black", edgecolor: str = "", linewidth: f64 = 1.0, zorder: f64 = nan,
     ) -> BarContainer:
         """`bar` with the errors below the end of each bar and those above, `yerr=[lower, upper]`.
         Panics on any other number of them."""
         assert len(yerr) == 2, f"bar needs errors below and above, not {len(yerr)} of them"
         bars = self.bar(
             x, height, width, color, label, alpha, bottom=bottom, align=align,
-            edgecolor=edgecolor, linewidth=linewidth,
+            edgecolor=edgecolor, linewidth=linewidth, zorder=zorder,
         )
         return self._with_errors(bars, yerr[0], yerr[1], capsize, ecolor)
 
@@ -379,24 +382,26 @@ class AxesBars(Struct):
         self: InOut[Self], x: list[str], height: Array[f64, 1], width: f64 = 0.8,
         color: str = "", label: str = "", alpha: f64 = 1.0, *, yerr: Array[f64, 2],
         bottom: Array[f64, 1] = Array.zeros(0), align: str = "center", capsize: f64 = 0.0,
-        ecolor: str = "black", edgecolor: str = "", linewidth: f64 = 1.0,
+        ecolor: str = "black", edgecolor: str = "", linewidth: f64 = 1.0, zorder: f64 = nan,
     ) -> BarContainer:
         """`bar` over named categories with errors that differ below and above."""
         return self.bar(
             self._places(x, True), height, width, color, label, alpha, bottom=bottom, align=align,
             yerr=yerr, capsize=capsize, ecolor=ecolor, edgecolor=edgecolor, linewidth=linewidth,
+            zorder=zorder,
         )
 
     def bar(
         self: InOut[Self], x: list[str], height: Array[f64, 1], width: f64 = 0.8,
         color: str = "", label: str = "", alpha: f64 = 1.0, *, yerr: list[Array[f64, 1]],
         bottom: Array[f64, 1] = Array.zeros(0), align: str = "center", capsize: f64 = 0.0,
-        ecolor: str = "black", edgecolor: str = "", linewidth: f64 = 1.0,
+        ecolor: str = "black", edgecolor: str = "", linewidth: f64 = 1.0, zorder: f64 = nan,
     ) -> BarContainer:
         """`bar` over named categories with `yerr=[lower, upper]`."""
         return self.bar(
             self._places(x, True), height, width, color, label, alpha, bottom=bottom, align=align,
             yerr=yerr, capsize=capsize, ecolor=ecolor, edgecolor=edgecolor, linewidth=linewidth,
+            zorder=zorder,
         )
 
     def stem(

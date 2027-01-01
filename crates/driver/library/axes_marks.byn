@@ -158,7 +158,7 @@ class AxesMarks(Struct):
     def step(
         self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], fmt: str = "", *,
         where: str = "pre", color: str = "", linewidth: f64 = 1.5, linestyle: str | None = None,
-        label: str = "", alpha: f64 = 1.0,
+        label: str = "", alpha: f64 = 1.0, zorder: f64 = nan,
     ) -> None:
         """Draws `y` as level steps, as matplotlib's `step`: with `where="pre"` the level before
         each `x[i]` is `y[i]`, with `"post"` the level after it, and with `"mid"` the level on both
@@ -181,34 +181,35 @@ class AxesMarks(Struct):
             across.append(x[i])
             level.append(y[i])
         self.plot(
-            Array(across), Array(level), fmt, color, linewidth, linestyle, "", 6.0, label, alpha
+            Array(across), Array(level), fmt, color, linewidth, linestyle, "", 6.0, label, alpha,
+            zorder=zorder,
         )
 
     def step(
         self: InOut[Self], x: Array[datetime, 1], y: Array[f64, 1], fmt: str = "", *,
         where: str = "pre", color: str = "", linewidth: f64 = 1.5, linestyle: str | None = None,
-        label: str = "", alpha: f64 = 1.0,
+        label: str = "", alpha: f64 = 1.0, zorder: f64 = nan,
     ) -> None:
         """`step` along moments, as of a column of dates."""
         self.step(
             self._days(x, True), y, fmt, where=where, color=color,
-            linewidth=linewidth, linestyle=linestyle, label=label, alpha=alpha,
+            linewidth=linewidth, linestyle=linestyle, label=label, alpha=alpha, zorder=zorder,
         )
 
     def step[D: DateLike](
         self: InOut[Self], x: list[D], y: Array[f64, 1], fmt: str = "", *,
         where: str = "pre", color: str = "", linewidth: f64 = 1.5, linestyle: str | None = None,
-        label: str = "", alpha: f64 = 1.0,
+        label: str = "", alpha: f64 = 1.0, zorder: f64 = nan,
     ) -> None:
         """`step` along a list of `date` or `datetime`."""
         self.step(
             Array([self._day(one._fields(), True) for one in x]), y, fmt, where=where, color=color,
-            linewidth=linewidth, linestyle=linestyle, label=label, alpha=alpha,
+            linewidth=linewidth, linestyle=linestyle, label=label, alpha=alpha, zorder=zorder,
         )
 
     def axvspan(
         self: InOut[Self], xmin: f64, xmax: f64, ymin: f64 = 0.0, ymax: f64 = 1.0,
-        color: str = "C0", alpha: f64 = 1.0, label: str = "",
+        color: str = "C0", alpha: f64 = 1.0, label: str = "", *, zorder: f64 = nan,
     ) -> None:
         """Fills the band from `xmin` to `xmax` over the whole height of the axes, or from `ymin` to
         `ymax` of it, 0 at the bottom edge and 1 at the top, as matplotlib's `axvspan`. The x range
@@ -217,39 +218,41 @@ class AxesMarks(Struct):
         x = Array([xmin, xmax, xmax, xmin])
         y = Array([ymin, ymin, ymax, ymax])
         self.artists.append(_band(Kind.COLUMN, x, y, color, alpha, label))
+        self._lift(len(self.artists) - 1, zorder)
 
     def axvspan[D: DateLike](
         self: InOut[Self], xmin: D, xmax: D, ymin: f64 = 0.0, ymax: f64 = 1.0,
-        color: str = "C0", alpha: f64 = 1.0, label: str = "",
+        color: str = "C0", alpha: f64 = 1.0, label: str = "", *, zorder: f64 = nan,
     ) -> None:
         """`axvspan` from one `date` or `datetime` to another."""
         first = self._day(xmin._fields(), True)
         last = self._day(xmax._fields(), True)
-        self.axvspan(first, last, ymin, ymax, color, alpha, label)
+        self.axvspan(first, last, ymin, ymax, color, alpha, label, zorder=zorder)
 
     def axhspan(
         self: InOut[Self], ymin: f64, ymax: f64, xmin: f64 = 0.0, xmax: f64 = 1.0,
-        color: str = "C0", alpha: f64 = 1.0, label: str = "",
+        color: str = "C0", alpha: f64 = 1.0, label: str = "", *, zorder: f64 = nan,
     ) -> None:
         """Fills the band from `ymin` to `ymax` over the whole width of the axes, or from `xmin` to
         `xmax` of it, as `axvspan` fills one up."""
         x = Array([xmin, xmax, xmax, xmin])
         y = Array([ymin, ymin, ymax, ymax])
         self.artists.append(_band(Kind.ROW, x, y, color, alpha, label))
+        self._lift(len(self.artists) - 1, zorder)
 
     def axhspan[D: DateLike](
         self: InOut[Self], ymin: D, ymax: D, xmin: f64 = 0.0, xmax: f64 = 1.0,
-        color: str = "C0", alpha: f64 = 1.0, label: str = "",
+        color: str = "C0", alpha: f64 = 1.0, label: str = "", *, zorder: f64 = nan,
     ) -> None:
         """`axhspan` from one `date` or `datetime` to another."""
         first = self._day(ymin._fields(), False)
         last = self._day(ymax._fields(), False)
-        self.axhspan(first, last, xmin, xmax, color, alpha, label)
+        self.axhspan(first, last, xmin, xmax, color, alpha, label, zorder=zorder)
 
     def hlines(
         self: InOut[Self], y: Array[f64, 1], xmin: Array[f64, 1], xmax: Array[f64, 1],
         colors: str = "C0", linestyles: str = "solid", label: str = "", *, linewidth: f64 = 1.5,
-        alpha: f64 = 1.0,
+        alpha: f64 = 1.0, zorder: f64 = nan,
     ) -> None:
         """Draws a level line at each `y[i]` from `xmin[i]` to `xmax[i]`, as matplotlib's
         `hlines`; `axhline` draws one across the whole axes. `colors` is one color for them all,
@@ -259,28 +262,37 @@ class AxesMarks(Struct):
         self.artists.append(
             _segments(xmin, y, xmax, y, colors, linestyles, linewidth, label, alpha)
         )
+        self._lift(len(self.artists) - 1, zorder)
 
     def hlines(
         self: InOut[Self], y: Array[f64, 1], xmin: f64, xmax: f64, colors: str = "C0",
         linestyles: str = "solid", label: str = "", *, linewidth: f64 = 1.5, alpha: f64 = 1.0,
+        zorder: f64 = nan,
     ) -> None:
         """`hlines` from the same `xmin` to the same `xmax`."""
         first = Array.fill(len(y), xmin)
         last = Array.fill(len(y), xmax)
-        self.hlines(y, first, last, colors, linestyles, label, linewidth=linewidth, alpha=alpha)
+        self.hlines(
+            y, first, last, colors, linestyles, label, linewidth=linewidth, alpha=alpha,
+            zorder=zorder,
+        )
 
     def hlines(
         self: InOut[Self], y: f64, xmin: f64, xmax: f64, colors: str = "C0",
         linestyles: str = "solid", label: str = "", *, linewidth: f64 = 1.5, alpha: f64 = 1.0,
+        zorder: f64 = nan,
     ) -> None:
         """`hlines` of one line."""
         at = Array([y])
-        self.hlines(at, xmin, xmax, colors, linestyles, label, linewidth=linewidth, alpha=alpha)
+        self.hlines(
+            at, xmin, xmax, colors, linestyles, label, linewidth=linewidth, alpha=alpha,
+            zorder=zorder,
+        )
 
     def vlines(
         self: InOut[Self], x: Array[f64, 1], ymin: Array[f64, 1], ymax: Array[f64, 1],
         colors: str = "C0", linestyles: str = "solid", label: str = "", *, linewidth: f64 = 1.5,
-        alpha: f64 = 1.0,
+        alpha: f64 = 1.0, zorder: f64 = nan,
     ) -> None:
         """Draws an upright line at each `x[i]` from `ymin[i]` to `ymax[i]`, as `hlines` draws level
         ones."""
@@ -288,23 +300,32 @@ class AxesMarks(Struct):
         self.artists.append(
             _segments(x, ymin, x, ymax, colors, linestyles, linewidth, label, alpha)
         )
+        self._lift(len(self.artists) - 1, zorder)
 
     def vlines(
         self: InOut[Self], x: Array[f64, 1], ymin: f64, ymax: f64, colors: str = "C0",
         linestyles: str = "solid", label: str = "", *, linewidth: f64 = 1.5, alpha: f64 = 1.0,
+        zorder: f64 = nan,
     ) -> None:
         """`vlines` from the same `ymin` to the same `ymax`."""
         first = Array.fill(len(x), ymin)
         last = Array.fill(len(x), ymax)
-        self.vlines(x, first, last, colors, linestyles, label, linewidth=linewidth, alpha=alpha)
+        self.vlines(
+            x, first, last, colors, linestyles, label, linewidth=linewidth, alpha=alpha,
+            zorder=zorder,
+        )
 
     def vlines(
         self: InOut[Self], x: f64, ymin: f64, ymax: f64, colors: str = "C0",
         linestyles: str = "solid", label: str = "", *, linewidth: f64 = 1.5, alpha: f64 = 1.0,
+        zorder: f64 = nan,
     ) -> None:
         """`vlines` of one line."""
         at = Array([x])
-        self.vlines(at, ymin, ymax, colors, linestyles, label, linewidth=linewidth, alpha=alpha)
+        self.vlines(
+            at, ymin, ymax, colors, linestyles, label, linewidth=linewidth, alpha=alpha,
+            zorder=zorder,
+        )
 
 
 def axes_marks() -> AxesMarks:

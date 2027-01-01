@@ -1,0 +1,220 @@
+"""The `axes_layers` library file: draws the images, the marks and the grid of an axes, one over the
+other in matplotlib's order, which `zorder` changes (decision 0046).
+
+It is internal to the standard library: `axes_draw` imports it, and a program cannot, so a program's
+own `axes_layers.byn` is never hidden by it.
+
+Everything has a place in that order, a number, and what has a lower one is drawn first: images 0,
+markers, bars and areas 1, the grid 1.5, lines and error bars 2. Things with the same number are
+drawn by kind, in the order `_draw_level` names them.
+"""
+
+from artist import (
+    Artist, Image, Kind, View, is_area, is_based, is_line, marker_inks, order_of, pixel_or,
+    place_of, scatter_edge,
+)
+from axes_extras import Extra, Steps, StyledTicks, field_of_arrows
+from axes_grid import draw_grid, draw_minor_grid
+from axes_ranges import keeps
+from axis import XAxis, YAxis
+from backend_bases import RendererBase
+from bars import draw_bars
+from byplot import Axes
+from contour_labels import LevelLabels, draw_broken_lines
+from error_limits import Limits, draw_limits
+from image import draw_image, point_colors
+from math import inf, isfinite
+from mesh import draw_mesh, draw_warped
+from points import Points, draw_points
+from quiver import Arrows, draw_arrows
+from quiver_key import QuiverKey, draw_key
+from steps import draw_steps
+from streamplot import Streams, draw_streams
+
+
+def draw_layers[R: RendererBase](
+    ax: Axes, span: tuple[f64, f64], view: View, xaxis: XAxis, yaxis: YAxis, renderer: InOut[R]
+) -> None:
+    """Draws what `ax` holds whose place in the order is above `span[0]` and not above `span[1]`,
+    from the lowest to the highest. Goes over all it holds once for each place in use."""
+    level = _next_order(ax, span[0])
+    while level <= span[1] and level < inf:
+        _draw_level(ax, level, view, renderer)
+        if level == ax._grid_order and not ax._hidden:
+            _draw_grids(ax, view, xaxis, yaxis, renderer)
+        _draw_lines(ax, level, view, renderer)
+        level = _next_order(ax, level)
+
+
+def _next_order(ax: Axes, past: f64) -> f64:
+    """The lowest place above `past` that something in `ax` has, or infinity."""
+    found = ax._grid_order if ax._grid_order > past else inf
+    for image in ax.images:
+        order = _image_order(image)
+        if order > past:
+            found = min(found, order)
+    for artist in ax.artists:
+        order = order_of(artist)
+        if order > past:
+            found = min(found, order)
+    for extra in ax._extras:
+        order = _extra_order(extra, ax.artists)
+        if order > past:
+            found = min(found, order)
+    return found
+
+
+def _image_order(image: Image) -> f64:
+    """The place of `image` in the order of drawing: its `zorder`, or 0."""
+    return image.zorder if image.zorder == image.zorder else 0.0
+
+
+def _extra_order(extra: Extra, artists: list[Artist]) -> f64:
+    """The place of `extra` in the order of drawing: that of the artist it draws, or matplotlib's
+    for its kind; infinity for one that `axes_draw` draws itself."""
+    match extra:
+        case Arrows():
+            return 1.0
+        case QuiverKey():
+            return 1.0
+        case Steps() as steps:
+            kind = Kind.LEVEL_STEPS if steps.level else Kind.STEPS
+            return order_of(artists[place_of(artists, kind, steps.which)])
+        case Points() as points:
+            return order_of(artists[place_of(artists, Kind.POINTS, points.which)])
+        case Limits() as limits:
+            return order_of(artists[place_of(artists, Kind.ERRORS, limits.which)])
+        case LevelLabels() as labels:
+            return order_of(labels.lines[0]) if len(labels.lines) > 0 else 2.0
+        case Streams():
+            return 2.0
+        case _:
+            return inf
+
+
+def _draw_level[R: RendererBase](
+    ax: Axes, level: f64, view: View, renderer: InOut[R]
+) -> None:
+    """Draws what lies under the grid of one place of the order, `level`: images, then bars,
+    markers, areas and the edges of patches, then arrows, outlines and markers of many sizes."""
+    for image in ax.images:
+        if _image_order(image) != level:
+            continue
+        if len(image.across) > 0:
+            draw_mesh(image, view, renderer)
+        elif view.log_x or view.log_y:
+            draw_warped(image, view, renderer)
+        else:
+            draw_image(image, view, renderer)
+    for artist in ax.artists:
+        if order_of(artist) != level:
+            continue
+        px, py = view.points(artist)
+        if artist.kind == Kind.BARS:
+            base = view.end_y(Array([0.0]))[0]
+            ends = view.end_x(artist.x + artist.widths)
+            for i in range(len(px)):
+                width = ends[i] - px[i]
+                height = base - py[i]
+                if not (isfinite(px[i]) and isfinite(width) and isfinite(height)):
+                    continue  # a bar with a NaN or infinite side draws nothing, as in matplotlib
+                renderer.draw_rectangle(
+                    px[i], py[i], width, height, artist.color, artist.alpha, artist.edge,
+                    artist.linewidth, True,
+                )
+        elif artist.kind == Kind.MARKERS and artist.markersize > 0.0:
+            marker, size, edge = pixel_or(
+                artist.marker, artist.markersize, scatter_edge(artist.marker)
+            )
+            colors: list[str] = []
+            if artist.mapped >= 0:
+                colors = point_colors(ax.images[artist.mapped])
+            renderer.draw_markers(
+                px, py, marker, size, artist.color, edge, artist.alpha, True, colors, ""
+            )
+        elif is_based(artist.kind):
+            draw_bars(artist, view, renderer)
+        elif is_area(artist.kind) or artist.kind == Kind.FILLED:
+            renderer.draw_polygon(px, py, artist.color, artist.alpha, True)
+        elif artist.kind == Kind.PATCH:
+            renderer.draw_path(px, py, artist.color, artist.linewidth, [], "butt", 1.0, True)
+    for extra in ax._extras:
+        if _extra_order(extra, ax.artists) != level:
+            continue
+        match extra:
+            case Arrows() as arrows:
+                draw_arrows(arrows, ax.images, view, renderer)
+            case QuiverKey() as key:
+                field = field_of_arrows(ax._extras, key.which)
+                if field is not None:
+                    draw_key(key, field, view, renderer)
+            case Steps() as steps:
+                kind = Kind.LEVEL_STEPS if steps.level else Kind.STEPS
+                place = place_of(ax.artists, kind, steps.which)
+                draw_steps(ax.artists[place], steps.level, view, renderer)
+            case Points() as points:
+                place = place_of(ax.artists, Kind.POINTS, points.which)
+                draw_points(points, ax.artists[place], ax.images, view, renderer)
+            case _:
+                pass
+
+
+def _draw_grids[R: RendererBase](
+    ax: Axes, view: View, xaxis: XAxis, yaxis: YAxis, renderer: InOut[R]
+) -> None:
+    """Draws the grid at the major ticks and the one at the minor ticks."""
+    draw_grid(
+        ax.grid_x if keeps(ax, True) else None, xaxis.get_majorticklocs(), True, view, renderer
+    )
+    draw_grid(
+        ax.grid_y if keeps(ax, False) else None, yaxis.get_majorticklocs(), False, view,
+        renderer,
+    )
+    for extra in ax._extras:
+        match extra:
+            case StyledTicks() as ticks:
+                across, up = (keeps(ax, True), keeps(ax, False))
+                draw_minor_grid(ticks, (across, up), xaxis, yaxis, view, renderer)
+            case _:
+                pass
+
+
+def _draw_lines[R: RendererBase](
+    ax: Axes, level: f64, view: View, renderer: InOut[R]
+) -> None:
+    """Draws the lines of one place of the order, `level`: arrows of limits, labelled contours and
+    streamlines, then lines with their markers and error bars."""
+    for extra in ax._extras:
+        if _extra_order(extra, ax.artists) != level:
+            continue
+        match extra:
+            case Limits() as limits:
+                draw_limits(
+                    ax.artists[place_of(ax.artists, Kind.ERRORS, limits.which)], view, renderer
+                )
+            case LevelLabels() as labels:
+                draw_broken_lines(labels, view, renderer)
+            case Streams() as streams:
+                draw_streams(streams, ax.images, view, renderer)
+            case _:
+                pass
+    for artist in ax.artists:
+        if order_of(artist) != level:
+            continue
+        joined = is_line(artist.kind)
+        if joined or artist.kind == Kind.ERRORS or artist.kind == Kind.CONTOUR:
+            px, py = view.points(artist)
+            solid = joined and len(artist.dashes) == 0
+            cap = "projecting" if solid else "butt"  # matplotlib's dash_capstyle is "butt"
+            if artist.linewidth > 0.0:
+                width = artist.linewidth
+                renderer.draw_path(
+                    px, py, artist.color, width, artist.dashes, cap, artist.alpha, True
+                )
+            limited = artist.kind == Kind.ERRORS and len(artist.widths) > 0  # drawn as `Limits`
+            if not limited and artist.marker != "" and artist.markersize > 0.0:
+                rim, face, width = marker_inks(artist)
+                marker, size, edge = pixel_or(artist.marker, artist.markersize, width)
+                renderer.draw_markers(
+                    px, py, marker, size, rim, edge, artist.alpha, True, [], face
+                )

@@ -11,6 +11,7 @@ from axes_marks import AxesMarks, axes_marks
 from colors import to_hex
 from datetime import datetime
 from datetime_calendar import DateLike
+from math import nan
 from stats_histogram import counted, histogram
 
 
@@ -24,7 +25,7 @@ class AxesHist(Struct):
         density: bool = False, alpha: f64 = 1.0, *,
         histtype: str = "bar", edgecolor: str = "", linewidth: f64 = 1.0,
         orientation: str = "vertical", cumulative: bool = False,
-        weights: Array[f64, 1] = Array.zeros(0),
+        weights: Array[f64, 1] = Array.zeros(0), zorder: f64 = nan,
     ) -> tuple[Array[f64, 1], Array[f64, 1]]:
         """Draws the histogram of `x` in `bins` equal bins from its smallest to its largest
         element, as matplotlib's `hist`, and returns the counts and the `bins + 1` edges, which
@@ -42,13 +43,13 @@ class AxesHist(Struct):
             sums, places = histogram(x[known], bins, weights=weights[known])
             return self._bins(
                 sums, places, color, label, density, alpha, histtype, edgecolor, linewidth,
-                orientation, cumulative,
+                orientation, cumulative, zorder,
             )
         whole, edges = counted(x, bins)
         counts = whole.astype(f64)
         return self._bins(
             counts, edges, color, label, density, alpha, histtype, edgecolor, linewidth,
-            orientation, cumulative,
+            orientation, cumulative, zorder,
         )
 
     def hist(
@@ -56,7 +57,7 @@ class AxesHist(Struct):
         label: str = "", density: bool = False, alpha: f64 = 1.0, *,
         histtype: str = "bar", edgecolor: str = "", linewidth: f64 = 1.0,
         orientation: str = "vertical", cumulative: bool = False,
-        weights: Array[f64, 1] = Array.zeros(0),
+        weights: Array[f64, 1] = Array.zeros(0), zorder: f64 = nan,
     ) -> tuple[Array[f64, 1], Array[f64, 1]]:
         """`hist` in the bins between the edges `bins`, which need not be of one width. An element
         outside them all is not counted, and does not count for `density` either. Panics on edges
@@ -66,13 +67,13 @@ class AxesHist(Struct):
             sums, places = histogram(x[known], bins, weights=weights[known])
             return self._bins(
                 sums, places, color, label, density, alpha, histtype, edgecolor, linewidth,
-                orientation, cumulative,
+                orientation, cumulative, zorder,
             )
         whole, edges = histogram(x, bins)
         counts = whole.astype(f64)
         return self._bins(
             counts, edges, color, label, density, alpha, histtype, edgecolor, linewidth,
-            orientation, cumulative,
+            orientation, cumulative, zorder,
         )
 
     def hist(
@@ -80,13 +81,13 @@ class AxesHist(Struct):
         density: bool = False, alpha: f64 = 1.0, *,
         histtype: str = "bar", edgecolor: str = "", linewidth: f64 = 1.0,
         orientation: str = "vertical", cumulative: bool = False,
-        weights: Array[f64, 1] = Array.zeros(0),
+        weights: Array[f64, 1] = Array.zeros(0), zorder: f64 = nan,
     ) -> tuple[Array[f64, 1], Array[f64, 1]]:
         """`hist` of whole numbers."""
         return self.hist(
             x.astype(f64), bins, color, label, density, alpha, histtype=histtype,
             edgecolor=edgecolor, linewidth=linewidth, orientation=orientation,
-            cumulative=cumulative, weights=weights,
+            cumulative=cumulative, weights=weights, zorder=zorder,
         )
 
     def hist(
@@ -94,13 +95,13 @@ class AxesHist(Struct):
         density: bool = False, alpha: f64 = 1.0, *,
         histtype: str = "bar", edgecolor: str = "", linewidth: f64 = 1.0,
         orientation: str = "vertical", cumulative: bool = False,
-        weights: Array[f64, 1] = Array.zeros(0),
+        weights: Array[f64, 1] = Array.zeros(0), zorder: f64 = nan,
     ) -> tuple[Array[f64, 1], Array[f64, 1]]:
         """`hist` of numbers in a list."""
         return self.hist(
             Array(x), bins, color, label, density, alpha, histtype=histtype,
             edgecolor=edgecolor, linewidth=linewidth, orientation=orientation,
-            cumulative=cumulative, weights=weights,
+            cumulative=cumulative, weights=weights, zorder=zorder,
         )
 
     def hist(
@@ -108,13 +109,13 @@ class AxesHist(Struct):
         density: bool = False, alpha: f64 = 1.0, *,
         histtype: str = "bar", edgecolor: str = "", linewidth: f64 = 1.0,
         orientation: str = "vertical", cumulative: bool = False,
-        weights: Array[f64, 1] = Array.zeros(0),
+        weights: Array[f64, 1] = Array.zeros(0), zorder: f64 = nan,
     ) -> tuple[Array[f64, 1], Array[f64, 1]]:
         """`hist` of whole numbers in a list."""
         return self.hist(
             Array(x).astype(f64), bins, color, label, density, alpha, histtype=histtype,
             edgecolor=edgecolor, linewidth=linewidth, orientation=orientation,
-            cumulative=cumulative, weights=weights,
+            cumulative=cumulative, weights=weights, zorder=zorder,
         )
 
     def hist(
@@ -122,13 +123,13 @@ class AxesHist(Struct):
         density: bool = False, alpha: f64 = 1.0, *,
         histtype: str = "bar", edgecolor: str = "", linewidth: f64 = 1.0,
         orientation: str = "vertical", cumulative: bool = False,
-        weights: Array[f64, 1] = Array.zeros(0),
+        weights: Array[f64, 1] = Array.zeros(0), zorder: f64 = nan,
     ) -> tuple[Array[f64, 1], Array[f64, 1]]:
         """`hist` between the edges of a list, as in `bins=[0, 1, 2, 5]`."""
         return self.hist(
             x, Array(bins), color, label, density, alpha, histtype=histtype,
             edgecolor=edgecolor, linewidth=linewidth, orientation=orientation,
-            cumulative=cumulative, weights=weights,
+            cumulative=cumulative, weights=weights, zorder=zorder,
         )
 
     def hist(
@@ -137,7 +138,7 @@ class AxesHist(Struct):
         density: bool = False, alpha: f64 = 1.0, *,
         histtype: str = "bar", edgecolor: str = "", linewidth: f64 = 1.0,
         orientation: str = "vertical", cumulative: bool = False,
-        weights: Array[f64, 1] = Array.zeros(0),
+        weights: Array[f64, 1] = Array.zeros(0), zorder: f64 = nan,
     ) -> tuple[Array[f64, 1], Array[f64, 1]]:
         """`hist` of moments, as of a column of dates. The edges it returns are days since 1970."""
         along_x = orientation != "horizontal"
@@ -145,7 +146,7 @@ class AxesHist(Struct):
         return self.hist(
             at, bins, color, label, density, alpha, histtype=histtype,
             edgecolor=edgecolor, linewidth=linewidth, orientation=orientation,
-            cumulative=cumulative, weights=weights,
+            cumulative=cumulative, weights=weights, zorder=zorder,
         )
 
     def hist[D: DateLike](
@@ -154,7 +155,7 @@ class AxesHist(Struct):
         density: bool = False, alpha: f64 = 1.0, *,
         histtype: str = "bar", edgecolor: str = "", linewidth: f64 = 1.0,
         orientation: str = "vertical", cumulative: bool = False,
-        weights: Array[f64, 1] | None = None,
+        weights: Array[f64, 1] | None = None, zorder: f64 = nan,
     ) -> tuple[Array[f64, 1], Array[f64, 1]]:
         """`hist` of a list of `date` or `datetime`."""
         along_x = orientation != "horizontal"
@@ -162,7 +163,7 @@ class AxesHist(Struct):
         return self.hist(
             at, bins, color, label, density, alpha, histtype=histtype,
             edgecolor=edgecolor, linewidth=linewidth, orientation=orientation,
-            cumulative=cumulative, weights=given(weights),
+            cumulative=cumulative, weights=given(weights), zorder=zorder,
         )
 
     def hist[D: DateLike](
@@ -171,7 +172,7 @@ class AxesHist(Struct):
         density: bool = False, alpha: f64 = 1.0, *,
         histtype: str = "bar", edgecolor: str = "", linewidth: f64 = 1.0,
         orientation: str = "vertical", cumulative: bool = False,
-        weights: Array[f64, 1] | None = None,
+        weights: Array[f64, 1] | None = None, zorder: f64 = nan,
     ) -> tuple[Array[f64, 1], Array[f64, 1]]:
         """`hist` of moments between the days or moments of a list, such as the first of each
         month."""
@@ -181,7 +182,7 @@ class AxesHist(Struct):
         return self.hist(
             at, edges, color, label, density, alpha, histtype=histtype,
             edgecolor=edgecolor, linewidth=linewidth, orientation=orientation,
-            cumulative=cumulative, weights=given(weights),
+            cumulative=cumulative, weights=given(weights), zorder=zorder,
         )
 
     def hist[D: DateLike](
@@ -190,7 +191,7 @@ class AxesHist(Struct):
         density: bool = False, alpha: f64 = 1.0, *,
         histtype: str = "bar", edgecolor: str = "", linewidth: f64 = 1.0,
         orientation: str = "vertical", cumulative: bool = False,
-        weights: Array[f64, 1] | None = None,
+        weights: Array[f64, 1] | None = None, zorder: f64 = nan,
     ) -> tuple[Array[f64, 1], Array[f64, 1]]:
         """`hist` of a list of `date` or `datetime` between those of another."""
         along_x = orientation != "horizontal"
@@ -199,13 +200,13 @@ class AxesHist(Struct):
         return self.hist(
             at, edges, color, label, density, alpha, histtype=histtype,
             edgecolor=edgecolor, linewidth=linewidth, orientation=orientation,
-            cumulative=cumulative, weights=given(weights),
+            cumulative=cumulative, weights=given(weights), zorder=zorder,
         )
 
     def _bins(
         self: InOut[Self], counts: Array[f64, 1], edges: Array[f64, 1], color: str, label: str,
         density: bool, alpha: f64, histtype: str, edgecolor: str, linewidth: f64,
-        orientation: str, cumulative: bool,
+        orientation: str, cumulative: bool, zorder: f64,
     ) -> tuple[Array[f64, 1], Array[f64, 1]]:
         """Draws the bars of a histogram and returns their heights and edges, as `hist` does."""
         check_alpha(alpha)
@@ -226,6 +227,7 @@ class AxesHist(Struct):
         assert known, f"{histtype!r} is not a histtype: use 'bar', 'step' or 'stepfilled'"
         hue = self._color(color, True)
         edge = "none" if edgecolor == "" else to_hex(edgecolor)
+        first = len(self.artists)
         if histtype != "step":
             bars = histogram_bars(heights, edges, hue, label)
             if level:
@@ -246,6 +248,8 @@ class AxesHist(Struct):
             outline.linewidth = drawn_size(linewidth)
             self._extras.append(Steps(count_of(self.artists, outline.kind), level))
             self.artists.append(outline)
+        usual = 2.0 if histtype == "step" else nan  # an outline alone is drawn with the lines
+        self._lift(first, zorder if zorder == zorder else usual)
         return (heights, edges.copy())
 
 

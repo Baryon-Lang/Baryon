@@ -73,6 +73,7 @@ class Artist(Struct):
     rim: str = ""  # the color of the edge of its markers, or `"none"`; "" for `color`
     edge: str = "none"  # the color of a bar's or a point's edge, `linewidth` wide, or `"none"`;
     # for error bars, what the arrows of their limits are filled with
+    zorder: f64 = nan  # its place in the order of drawing, lowest first; NaN for `order_of`'s
 
 
 def histogram_bars(heights: Array[f64, 1], edges: Array[f64, 1], color: str, label: str) -> Artist:
@@ -115,6 +116,7 @@ class Image(Struct):
     pixels: Array[u8, 3] = Array.zeros((0, 0, 0))  # for a picture with colors of its own, those as
     # red, green, blue and alpha, rows by columns, and no `data`; else none
     interpolation: str = "auto"  # `imshow`'s: `"nearest"`, `"bilinear"` or `"auto"`
+    zorder: f64 = nan  # its place in the order of drawing, as an `Artist`'s; NaN for 0
 
     def grid(self: Self) -> tuple[int, int]:
         """How many rows and columns of cells the image has."""
@@ -299,6 +301,17 @@ def is_bars(kind: Kind) -> bool:
 def is_area(kind: Kind) -> bool:
     """Whether `kind` is a filled area from `fill_between`, `axvspan` or `axhspan`."""
     return kind == Kind.FILL or kind == Kind.COLUMN or kind == Kind.ROW
+
+
+def order_of(artist: Artist) -> f64:
+    """The place of `artist` in the order of drawing: its `zorder`, or matplotlib's for its kind, 2
+    for lines and error bars and 1 for markers, bars, areas and the edges of patches."""
+    if artist.zorder == artist.zorder:
+        return artist.zorder
+    kind = artist.kind
+    if is_line(kind) or kind == Kind.ERRORS or kind == Kind.CONTOUR:
+        return 2.0
+    return 1.0
 
 
 def pixel_or(marker: str, size: f64, edge: f64) -> tuple[str, f64, f64]:

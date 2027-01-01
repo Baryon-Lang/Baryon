@@ -10,6 +10,7 @@ from axes_bar_parts import AxesBarParts, BarContainer, axes_bar_parts, check_nam
 from axes_hist import given, given_list
 from datetime import datetime
 from datetime_calendar import DateLike
+from math import nan
 
 
 class AxesLevels(Struct):
@@ -21,6 +22,7 @@ class AxesLevels(Struct):
         self: InOut[Self], y: Array[f64, 1], width: Array[f64, 1], height: f64 = 0.8,
         color: str = "", label: str = "", alpha: f64 = 1.0, *,
         left: Array[f64, 1] = Array.zeros(0), edgecolor: str = "", linewidth: f64 = 1.0,
+        zorder: f64 = nan,
     ) -> BarContainer:
         """Draws a level bar from 0 to `width[i]` centred on each `y[i]`, `height` tall, as
         matplotlib's `barh`, or from `left[i]` to `left[i] + width[i]`. The colors, the edges and
@@ -32,80 +34,85 @@ class AxesLevels(Struct):
             Kind.LEVEL, start, y - 0.5 * height, width, Array.fill(len(y), height), color, label,
             alpha, edgecolor, linewidth,
         )
+        self._lift(len(self.artists) - 1, zorder)
         return BarContainer(width.copy(), "horizontal", y.copy(), start, start + width)
 
     def barh(
         self: InOut[Self], y: list[str], width: Array[f64, 1], height: f64 = 0.8,
         color: str = "", label: str = "", alpha: f64 = 1.0, *,
         left: Array[f64, 1] = Array.zeros(0), edgecolor: str = "", linewidth: f64 = 1.0,
+        zorder: f64 = nan,
     ) -> BarContainer:
         """`barh` beside named categories, as matplotlib draws them: the first name at 0, the next
         above it at 1 and so on; `invert_yaxis` puts the first on top. A name used in an earlier
         call on these axes keeps its place."""
         return self.barh(
             self._places(y, False), width, height, color, label, alpha, left=left,
-            edgecolor=edgecolor, linewidth=linewidth,
+            edgecolor=edgecolor, linewidth=linewidth, zorder=zorder,
         )
 
     def barh(
         self: InOut[Self], y: list[str], width: list[f64], height: f64 = 0.8,
         color: str = "", label: str = "", alpha: f64 = 1.0, *,
-        left: list[f64] = [], edgecolor: str = "", linewidth: f64 = 1.0,
+        left: list[f64] = [], edgecolor: str = "", linewidth: f64 = 1.0, zorder: f64 = nan,
     ) -> BarContainer:
         """`barh` of numbers in lists beside named categories."""
         return self.barh(
             y, Array(width), height, color, label, alpha, left=Array(left), edgecolor=edgecolor,
-            linewidth=linewidth,
+            linewidth=linewidth, zorder=zorder,
         )
 
     def barh(
         self: InOut[Self], y: list[str], width: Array[i64, 1], height: f64 = 0.8,
         color: str = "", label: str = "", alpha: f64 = 1.0, *,
         left: Array[f64, 1] = Array.zeros(0), edgecolor: str = "", linewidth: f64 = 1.0,
+        zorder: f64 = nan,
     ) -> BarContainer:
         """`barh` of whole numbers, such as counts, beside named categories."""
         return self.barh(
             y, width.astype(f64), height, color, label, alpha, left=left, edgecolor=edgecolor,
-            linewidth=linewidth,
+            linewidth=linewidth, zorder=zorder,
         )
 
     def barh(
         self: InOut[Self], y: list[str], width: list[int], height: f64 = 0.8,
         color: str = "", label: str = "", alpha: f64 = 1.0, *,
-        left: list[f64] = [], edgecolor: str = "", linewidth: f64 = 1.0,
+        left: list[f64] = [], edgecolor: str = "", linewidth: f64 = 1.0, zorder: f64 = nan,
     ) -> BarContainer:
         """`barh` of whole numbers in a list beside named categories."""
         return self.barh(
             y, Array(width).astype(f64), height, color, label, alpha, left=Array(left),
-            edgecolor=edgecolor, linewidth=linewidth,
+            edgecolor=edgecolor, linewidth=linewidth, zorder=zorder,
         )
 
     def barh(
         self: InOut[Self], y: list[f64], width: list[f64], height: f64 = 0.8,
         color: str = "", label: str = "", alpha: f64 = 1.0, *,
-        left: list[f64] = [], edgecolor: str = "", linewidth: f64 = 1.0,
+        left: list[f64] = [], edgecolor: str = "", linewidth: f64 = 1.0, zorder: f64 = nan,
     ) -> BarContainer:
         """`barh` of numbers in lists."""
         return self.barh(
             Array(y), Array(width), height, color, label, alpha, left=Array(left),
-            edgecolor=edgecolor, linewidth=linewidth,
+            edgecolor=edgecolor, linewidth=linewidth, zorder=zorder,
         )
 
     def barh(
         self: InOut[Self], y: Array[str, 1], width: Array[f64, 1], height: f64 = 0.8,
         color: str = "", label: str = "", alpha: f64 = 1.0, *,
         left: Array[f64, 1] = Array.zeros(0), edgecolor: str = "", linewidth: f64 = 1.0,
+        zorder: f64 = nan,
     ) -> BarContainer:
         """`barh` beside the names in a column of text."""
         return self.barh(
             [name.copy() for name in y], width, height, color, label, alpha, left=left,
-            edgecolor=edgecolor, linewidth=linewidth,
+            edgecolor=edgecolor, linewidth=linewidth, zorder=zorder,
         )
 
     def barh(
         self: InOut[Self], y: Array[f64, 1], width: Array[f64, 1], height: f64 = 0.8, *,
         color: list[str], label: list[str] = [], alpha: f64 = 1.0,
         left: Array[f64, 1] = Array.zeros(0), edgecolor: str = "", linewidth: f64 = 1.0,
+        zorder: f64 = nan,
     ) -> BarContainer:
         """`barh` with a color, and with `label` a name, for each bar, as `bar` takes them."""
         assert len(y) == len(width), uneven("barh", "width", len(y), len(width))
@@ -114,103 +121,107 @@ class AxesLevels(Struct):
             self.barh(
                 y[i : i + 1], width[i : i + 1], height, color[i % len(color)],
                 "" if len(label) == 0 else label[i], alpha, left=part(left, i, len(y), "left"),
-                edgecolor=edgecolor, linewidth=linewidth,
+                edgecolor=edgecolor, linewidth=linewidth, zorder=zorder,
             )
         start = left.copy() if len(left) > 0 else Array.zeros(len(y))
+        self._lift(len(self.artists) - 1, zorder)
         return BarContainer(width.copy(), "horizontal", y.copy(), start, start + width)
 
     def barh(
         self: InOut[Self], y: list[str], width: Array[f64, 1], height: f64 = 0.8, *,
         color: list[str], label: list[str] = [], alpha: f64 = 1.0,
         left: Array[f64, 1] = Array.zeros(0), edgecolor: str = "", linewidth: f64 = 1.0,
+        zorder: f64 = nan,
     ) -> BarContainer:
         """`barh` beside named categories with a color for each bar."""
         return self.barh(
             self._places(y, False), width, height, color=color, label=label,
-            alpha=alpha, left=left, edgecolor=edgecolor, linewidth=linewidth,
+            alpha=alpha, left=left, edgecolor=edgecolor, linewidth=linewidth, zorder=zorder,
         )
 
     def barh(
         self: InOut[Self], y: list[str], width: list[f64], height: f64 = 0.8, *,
         color: list[str], label: list[str] = [], alpha: f64 = 1.0,
-        left: list[f64] = [], edgecolor: str = "", linewidth: f64 = 1.0,
+        left: list[f64] = [], edgecolor: str = "", linewidth: f64 = 1.0, zorder: f64 = nan,
     ) -> BarContainer:
         """`barh` of numbers in a list beside named categories with a color for each bar."""
         return self.barh(
             self._places(y, False), Array(width), height, color=color, label=label,
-            alpha=alpha, left=Array(left), edgecolor=edgecolor, linewidth=linewidth,
+            alpha=alpha, left=Array(left), edgecolor=edgecolor, linewidth=linewidth, zorder=zorder,
         )
 
     def barh(
         self: InOut[Self], y: list[str], width: list[int], height: f64 = 0.8, *,
         color: list[str], label: list[str] = [], alpha: f64 = 1.0,
-        left: list[f64] = [], edgecolor: str = "", linewidth: f64 = 1.0,
+        left: list[f64] = [], edgecolor: str = "", linewidth: f64 = 1.0, zorder: f64 = nan,
     ) -> BarContainer:
         """`barh` of whole numbers in a list beside named categories with a color for each bar."""
         return self.barh(
             self._places(y, False), Array(width).astype(f64), height, color=color, label=label,
-            alpha=alpha, left=Array(left), edgecolor=edgecolor, linewidth=linewidth,
+            alpha=alpha, left=Array(left), edgecolor=edgecolor, linewidth=linewidth, zorder=zorder,
         )
 
     def barh(
         self: InOut[Self], y: Array[datetime, 1], width: Array[f64, 1], height: f64 = 0.8,
         color: str = "", label: str = "", alpha: f64 = 1.0, *,
         left: Array[f64, 1] = Array.zeros(0), edgecolor: str = "", linewidth: f64 = 1.0,
+        zorder: f64 = nan,
     ) -> BarContainer:
         """`barh` beside moments, as of a column of dates; `height` is in days."""
         at = self._days(y, False)
         return self.barh(
             at, width, height, color, label, alpha, left=left,
-            edgecolor=edgecolor, linewidth=linewidth,
+            edgecolor=edgecolor, linewidth=linewidth, zorder=zorder,
         )
 
     def barh[D: DateLike](
         self: InOut[Self], y: list[D], width: Array[f64, 1], height: f64 = 0.8,
         color: str = "", label: str = "", alpha: f64 = 1.0, *,
         left: Array[f64, 1] | None = None, edgecolor: str = "", linewidth: f64 = 1.0,
+        zorder: f64 = nan,
     ) -> BarContainer:
         """`barh` beside each `date` or `datetime` of a list; `height` is in days."""
         at = Array([self._day(one._fields(), False) for one in y])
         return self.barh(
             at, width, height, color, label, alpha, left=given(left),
-            edgecolor=edgecolor, linewidth=linewidth,
+            edgecolor=edgecolor, linewidth=linewidth, zorder=zorder,
         )
 
     def barh[D: DateLike](
         self: InOut[Self], y: list[D], width: list[f64], height: f64 = 0.8,
         color: str = "", label: str = "", alpha: f64 = 1.0, *,
-        left: list[f64] | None = None, edgecolor: str = "", linewidth: f64 = 1.0,
+        left: list[f64] | None = None, edgecolor: str = "", linewidth: f64 = 1.0, zorder: f64 = nan,
     ) -> BarContainer:
         """`barh` of numbers in a list beside each `date` or `datetime` of one."""
         at = Array([self._day(one._fields(), False) for one in y])
         return self.barh(
             at, Array(width), height, color, label, alpha, left=given_list(left),
-            edgecolor=edgecolor, linewidth=linewidth,
+            edgecolor=edgecolor, linewidth=linewidth, zorder=zorder,
         )
 
     def barh[D: DateLike](
         self: InOut[Self], y: list[D], width: list[int], height: f64 = 0.8,
         color: str = "", label: str = "", alpha: f64 = 1.0, *,
-        left: list[f64] | None = None, edgecolor: str = "", linewidth: f64 = 1.0,
+        left: list[f64] | None = None, edgecolor: str = "", linewidth: f64 = 1.0, zorder: f64 = nan,
     ) -> BarContainer:
         """`barh` of whole numbers in a list beside each `date` or `datetime` of one."""
         at = Array([self._day(one._fields(), False) for one in y])
         return self.barh(
             at, Array(width).astype(f64), height, color, label, alpha, left=given_list(left),
-            edgecolor=edgecolor, linewidth=linewidth,
+            edgecolor=edgecolor, linewidth=linewidth, zorder=zorder,
         )
 
     def barh(
         self: InOut[Self], y: Array[f64, 1], width: Array[f64, 1], height: f64 = 0.8,
         color: str = "", label: str = "", alpha: f64 = 1.0, *, xerr: Array[f64, 1],
         capsize: f64 = 0.0, ecolor: str = "black", left: Array[f64, 1] = Array.zeros(0),
-        edgecolor: str = "", linewidth: f64 = 1.0,
+        edgecolor: str = "", linewidth: f64 = 1.0, zorder: f64 = nan,
     ) -> BarContainer:
         """`barh` with a line in `ecolor` over the end of each bar, `xerr[i]` to each side of it,
         with caps `capsize` points long. Panics when an error is missing or below 0."""
         bars = self.barh(
             y, width, height, color, label, alpha, left=left, edgecolor=edgecolor,
-            linewidth=linewidth,
+            linewidth=linewidth, zorder=zorder,
         )
         return self._with_errors(bars, xerr, xerr, capsize, ecolor)
 
@@ -218,12 +229,12 @@ class AxesLevels(Struct):
         self: InOut[Self], y: list[str], width: Array[f64, 1], height: f64 = 0.8,
         color: str = "", label: str = "", alpha: f64 = 1.0, *, xerr: Array[f64, 1],
         capsize: f64 = 0.0, ecolor: str = "black", left: Array[f64, 1] = Array.zeros(0),
-        edgecolor: str = "", linewidth: f64 = 1.0,
+        edgecolor: str = "", linewidth: f64 = 1.0, zorder: f64 = nan,
     ) -> BarContainer:
         """`barh` beside named categories with an error for each bar."""
         bars = self.barh(
             self._places(y, False), width, height, color, label, alpha, left=left,
-            edgecolor=edgecolor, linewidth=linewidth,
+            edgecolor=edgecolor, linewidth=linewidth, zorder=zorder,
         )
         return self._with_errors(bars, xerr, xerr, capsize, ecolor)
 
@@ -231,12 +242,12 @@ class AxesLevels(Struct):
         self: InOut[Self], y: list[str], width: list[f64], height: f64 = 0.8,
         color: str = "", label: str = "", alpha: f64 = 1.0, *, xerr: list[f64],
         capsize: f64 = 0.0, ecolor: str = "black", left: list[f64] = [],
-        edgecolor: str = "", linewidth: f64 = 1.0,
+        edgecolor: str = "", linewidth: f64 = 1.0, zorder: f64 = nan,
     ) -> BarContainer:
         """`barh` of numbers in lists beside named categories with an error for each bar."""
         bars = self.barh(
             self._places(y, False), Array(width), height, color, label, alpha, left=Array(left),
-            edgecolor=edgecolor, linewidth=linewidth,
+            edgecolor=edgecolor, linewidth=linewidth, zorder=zorder,
         )
         errors = Array(xerr)
         return self._with_errors(bars, errors, errors, capsize, ecolor)

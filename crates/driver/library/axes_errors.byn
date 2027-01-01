@@ -15,6 +15,7 @@ from colors import named_ink, to_hex
 from datetime import datetime
 from datetime_calendar import DateLike
 from error_limits import Limits, error_bars, limits_of
+from math import nan
 
 
 class AxesErrors(Struct):
@@ -29,7 +30,7 @@ class AxesErrors(Struct):
         markerfacecolor: str = "", markeredgecolor: str = "", markeredgewidth: f64 | None = None,
         linewidth: f64 = 1.5, linestyle: str | None = None, marker: str = "",
         elinewidth: f64 | None = None, capthick: f64 = 1.0, lolims: bool = False,
-        uplims: bool = False, xlolims: bool = False, xuplims: bool = False,
+        uplims: bool = False, xlolims: bool = False, xuplims: bool = False, zorder: f64 = nan,
     ) -> None:
         """Draws the points `(x[i], y[i])` with an error bar from `y[i] - yerr[i]` to `y[i] +
         yerr[i]` and one from `x[i] - xerr[i]` to `x[i] + xerr[i]`, as matplotlib's `errorbar` does
@@ -56,7 +57,7 @@ class AxesErrors(Struct):
             x, y, yerr, yerr, xerr, xerr, limits_of(len(x), lolims, uplims),
             limits_of(len(x), xlolims, xuplims), fmt, color, capsize, label, ecolor, alpha,
             markersize, markerfacecolor, markeredgecolor, markeredgewidth, linewidth, linestyle,
-            marker, elinewidth, capthick,
+            marker, elinewidth, capthick, zorder,
         )
 
     def errorbar(
@@ -66,7 +67,7 @@ class AxesErrors(Struct):
         markeredgecolor: str = "", markeredgewidth: f64 | None = None, linewidth: f64 = 1.5,
         linestyle: str | None = None, marker: str = "", elinewidth: f64 | None = None,
         capthick: f64 = 1.0, lolims: bool = False, uplims: bool = False, xlolims: bool = False,
-        xuplims: bool = False,
+        xuplims: bool = False, zorder: f64 = nan,
     ) -> None:
         """`errorbar` with the same error at every point, as matplotlib's with a number. An error
         of 0 draws no bars."""
@@ -76,7 +77,7 @@ class AxesErrors(Struct):
             x, y, above, above, beside, beside, limits_of(len(x), lolims, uplims),
             limits_of(len(x), xlolims, xuplims), fmt, color, capsize, label, ecolor, alpha,
             markersize, markerfacecolor, markeredgecolor, markeredgewidth, linewidth, linestyle,
-            marker, elinewidth, capthick,
+            marker, elinewidth, capthick, zorder,
         )
 
     def errorbar(
@@ -86,7 +87,7 @@ class AxesErrors(Struct):
         markeredgecolor: str = "", markeredgewidth: f64 | None = None, linewidth: f64 = 1.5,
         linestyle: str | None = None, marker: str = "", elinewidth: f64 | None = None,
         capthick: f64 = 1.0, lolims: bool = False, uplims: bool = False, xlolims: bool = False,
-        xuplims: bool = False,
+        xuplims: bool = False, zorder: f64 = nan,
     ) -> None:
         """`errorbar` with the same error across at every point."""
         beside = Array.fill(len(x) if xerr != 0.0 else 0, xerr)
@@ -94,7 +95,7 @@ class AxesErrors(Struct):
             x, y, yerr, yerr, beside, beside, limits_of(len(x), lolims, uplims),
             limits_of(len(x), xlolims, xuplims), fmt, color, capsize, label, ecolor, alpha,
             markersize, markerfacecolor, markeredgecolor, markeredgewidth, linewidth, linestyle,
-            marker, elinewidth, capthick,
+            marker, elinewidth, capthick, zorder,
         )
 
     def errorbar(
@@ -104,7 +105,7 @@ class AxesErrors(Struct):
         markeredgecolor: str = "", markeredgewidth: f64 | None = None, linewidth: f64 = 1.5,
         linestyle: str | None = None, marker: str = "", elinewidth: f64 | None = None,
         capthick: f64 = 1.0, lolims: bool = False, uplims: bool = False, xlolims: bool = False,
-        xuplims: bool = False,
+        xuplims: bool = False, zorder: f64 = nan,
     ) -> None:
         """`errorbar` with the same error up and down at every point, and errors across."""
         above = Array.fill(len(x) if yerr != 0.0 else 0, yerr)
@@ -112,7 +113,7 @@ class AxesErrors(Struct):
             x, y, above, above, xerr, xerr, limits_of(len(x), lolims, uplims),
             limits_of(len(x), xlolims, xuplims), fmt, color, capsize, label, ecolor, alpha,
             markersize, markerfacecolor, markeredgecolor, markeredgewidth, linewidth, linestyle,
-            marker, elinewidth, capthick,
+            marker, elinewidth, capthick, zorder,
         )
 
     def errorbar(
@@ -122,7 +123,7 @@ class AxesErrors(Struct):
         markerfacecolor: str = "", markeredgecolor: str = "", markeredgewidth: f64 | None = None,
         linewidth: f64 = 1.5, linestyle: str | None = None, marker: str = "",
         elinewidth: f64 | None = None, capthick: f64 = 1.0, lolims: bool = False,
-        uplims: bool = False, xlolims: bool = False, xuplims: bool = False,
+        uplims: bool = False, xlolims: bool = False, xuplims: bool = False, zorder: f64 = nan,
     ) -> None:
         """`errorbar` with errors that differ below and above: `yerr=[low, high]` draws each bar
         from `y[i] - low[i]` to `y[i] + high[i]`, as in matplotlib. Panics unless there are two
@@ -132,7 +133,7 @@ class AxesErrors(Struct):
             x, y, yerr[0], yerr[1], xerr, xerr, limits_of(len(x), lolims, uplims),
             limits_of(len(x), xlolims, xuplims), fmt, color, capsize, label, ecolor, alpha,
             markersize, markerfacecolor, markeredgecolor, markeredgewidth, linewidth, linestyle,
-            marker, elinewidth, capthick,
+            marker, elinewidth, capthick, zorder,
         )
 
     def errorbar(
@@ -142,7 +143,7 @@ class AxesErrors(Struct):
         markerfacecolor: str = "", markeredgecolor: str = "", markeredgewidth: f64 | None = None,
         linewidth: f64 = 1.5, linestyle: str | None = None, marker: str = "",
         elinewidth: f64 | None = None, capthick: f64 = 1.0, lolims: bool = False,
-        uplims: bool = False, xlolims: bool = False, xuplims: bool = False,
+        uplims: bool = False, xlolims: bool = False, xuplims: bool = False, zorder: f64 = nan,
     ) -> None:
         """The same with the errors below in row 0 of `yerr` and those above in row 1."""
         _check_pair("yerr", yerr.shape[0])
@@ -150,7 +151,7 @@ class AxesErrors(Struct):
             x, y, yerr[0], yerr[1], xerr, xerr, limits_of(len(x), lolims, uplims),
             limits_of(len(x), xlolims, xuplims), fmt, color, capsize, label, ecolor, alpha,
             markersize, markerfacecolor, markeredgecolor, markeredgewidth, linewidth, linestyle,
-            marker, elinewidth, capthick,
+            marker, elinewidth, capthick, zorder,
         )
 
     def errorbar(
@@ -160,7 +161,7 @@ class AxesErrors(Struct):
         markerfacecolor: str = "", markeredgecolor: str = "", markeredgewidth: f64 | None = None,
         linewidth: f64 = 1.5, linestyle: str | None = None, marker: str = "",
         elinewidth: f64 | None = None, capthick: f64 = 1.0, lolims: bool = False,
-        uplims: bool = False, xlolims: bool = False, xuplims: bool = False,
+        uplims: bool = False, xlolims: bool = False, xuplims: bool = False, zorder: f64 = nan,
     ) -> None:
         """`errorbar` with errors that differ to the left and to the right, `xerr=[left, right]`."""
         _check_pair("xerr", len(xerr))
@@ -168,7 +169,7 @@ class AxesErrors(Struct):
             x, y, yerr, yerr, xerr[0], xerr[1], limits_of(len(x), lolims, uplims),
             limits_of(len(x), xlolims, xuplims), fmt, color, capsize, label, ecolor, alpha,
             markersize, markerfacecolor, markeredgecolor, markeredgewidth, linewidth, linestyle,
-            marker, elinewidth, capthick,
+            marker, elinewidth, capthick, zorder,
         )
 
     def errorbar(
@@ -178,7 +179,7 @@ class AxesErrors(Struct):
         markeredgecolor: str = "", markeredgewidth: f64 | None = None, linewidth: f64 = 1.5,
         linestyle: str | None = None, marker: str = "", elinewidth: f64 | None = None,
         capthick: f64 = 1.0, lolims: bool = False, uplims: bool = False, xlolims: bool = False,
-        xuplims: bool = False,
+        xuplims: bool = False, zorder: f64 = nan,
     ) -> None:
         """The same with the errors to the left in row 0 of `xerr` and those to the right in row
         1."""
@@ -187,7 +188,7 @@ class AxesErrors(Struct):
             x, y, yerr, yerr, xerr[0], xerr[1], limits_of(len(x), lolims, uplims),
             limits_of(len(x), xlolims, xuplims), fmt, color, capsize, label, ecolor, alpha,
             markersize, markerfacecolor, markeredgecolor, markeredgewidth, linewidth, linestyle,
-            marker, elinewidth, capthick,
+            marker, elinewidth, capthick, zorder,
         )
 
     def errorbar(
@@ -197,7 +198,7 @@ class AxesErrors(Struct):
         markerfacecolor: str = "", markeredgecolor: str = "", markeredgewidth: f64 | None = None,
         linewidth: f64 = 1.5, linestyle: str | None = None, marker: str = "",
         elinewidth: f64 | None = None, capthick: f64 = 1.0, lolims: bool = False,
-        uplims: bool = False, xlolims: bool = False, xuplims: bool = False,
+        uplims: bool = False, xlolims: bool = False, xuplims: bool = False, zorder: f64 = nan,
     ) -> None:
         """`errorbar` with errors that differ on all four sides of a point."""
         _check_pair("yerr", len(yerr))
@@ -206,7 +207,7 @@ class AxesErrors(Struct):
             x, y, yerr[0], yerr[1], xerr[0], xerr[1], limits_of(len(x), lolims, uplims),
             limits_of(len(x), xlolims, xuplims), fmt, color, capsize, label, ecolor, alpha,
             markersize, markerfacecolor, markeredgecolor, markeredgewidth, linewidth, linestyle,
-            marker, elinewidth, capthick,
+            marker, elinewidth, capthick, zorder,
         )
 
     def errorbar(
@@ -217,6 +218,7 @@ class AxesErrors(Struct):
         linewidth: f64 = 1.5, linestyle: str | None = None, marker: str = "",
         elinewidth: f64 | None = None, capthick: f64 = 1.0, uplims: Array[bool, 1],
         lolims: Array[bool, 1] = Array.fill(0, False), xlolims: bool = False, xuplims: bool = False,
+        zorder: f64 = nan,
     ) -> None:
         """`errorbar` with a limit at some of the points only, those where `uplims`, or `lolims`, is
         True, as in matplotlib. Panics when either has another length than the data; `lolims` may be
@@ -225,7 +227,7 @@ class AxesErrors(Struct):
             x, y, yerr, yerr, xerr, xerr, limits_of(len(x), lolims, uplims),
             limits_of(len(x), xlolims, xuplims), fmt, color, capsize, label, ecolor, alpha,
             markersize, markerfacecolor, markeredgecolor, markeredgewidth, linewidth, linestyle,
-            marker, elinewidth, capthick,
+            marker, elinewidth, capthick, zorder,
         )
 
     def errorbar(
@@ -235,14 +237,14 @@ class AxesErrors(Struct):
         markerfacecolor: str = "", markeredgecolor: str = "", markeredgewidth: f64 | None = None,
         linewidth: f64 = 1.5, linestyle: str | None = None, marker: str = "",
         elinewidth: f64 | None = None, capthick: f64 = 1.0, lolims: Array[bool, 1],
-        xlolims: bool = False, xuplims: bool = False,
+        xlolims: bool = False, xuplims: bool = False, zorder: f64 = nan,
     ) -> None:
         """The same with lower limits only."""
         self._errors(
             x, y, yerr, yerr, xerr, xerr, limits_of(len(x), lolims, Array.fill(0, False)),
             limits_of(len(x), xlolims, xuplims), fmt, color, capsize, label, ecolor, alpha,
             markersize, markerfacecolor, markeredgecolor, markeredgewidth, linewidth, linestyle,
-            marker, elinewidth, capthick,
+            marker, elinewidth, capthick, zorder,
         )
 
     def errorbar(
@@ -252,7 +254,7 @@ class AxesErrors(Struct):
         markeredgecolor: str = "", markeredgewidth: f64 | None = None, linewidth: f64 = 1.5,
         linestyle: str | None = None, marker: str = "", elinewidth: f64 | None = None,
         capthick: f64 = 1.0, uplims: Array[bool, 1], lolims: Array[bool, 1] = Array.fill(0, False),
-        xlolims: bool = False, xuplims: bool = False,
+        xlolims: bool = False, xuplims: bool = False, zorder: f64 = nan,
     ) -> None:
         """The same with one error for every point, which is the length of each arrow too."""
         above = Array.fill(len(x) if yerr != 0.0 else 0, yerr)
@@ -261,7 +263,7 @@ class AxesErrors(Struct):
             x, y, above, above, beside, beside, limits_of(len(x), lolims, uplims),
             limits_of(len(x), xlolims, xuplims), fmt, color, capsize, label, ecolor, alpha,
             markersize, markerfacecolor, markeredgecolor, markeredgewidth, linewidth, linestyle,
-            marker, elinewidth, capthick,
+            marker, elinewidth, capthick, zorder,
         )
 
     def errorbar(
@@ -271,6 +273,7 @@ class AxesErrors(Struct):
         markeredgecolor: str = "", markeredgewidth: f64 | None = None, linewidth: f64 = 1.5,
         linestyle: str | None = None, marker: str = "", elinewidth: f64 | None = None,
         capthick: f64 = 1.0, lolims: Array[bool, 1], xlolims: bool = False, xuplims: bool = False,
+        zorder: f64 = nan,
     ) -> None:
         """The same with one error for every point and lower limits only."""
         above = Array.fill(len(x) if yerr != 0.0 else 0, yerr)
@@ -279,7 +282,7 @@ class AxesErrors(Struct):
             x, y, above, above, beside, beside, limits_of(len(x), lolims, Array.fill(0, False)),
             limits_of(len(x), xlolims, xuplims), fmt, color, capsize, label, ecolor, alpha,
             markersize, markerfacecolor, markeredgecolor, markeredgewidth, linewidth, linestyle,
-            marker, elinewidth, capthick,
+            marker, elinewidth, capthick, zorder,
         )
 
     def errorbar(
@@ -289,7 +292,7 @@ class AxesErrors(Struct):
         markeredgecolor: str = "", markeredgewidth: f64 | None = None, linewidth: f64 = 1.5,
         linestyle: str | None = None, marker: str = "", elinewidth: f64 | None = None,
         capthick: f64 = 1.0, lolims: bool = False, uplims: bool = False, xuplims: Array[bool, 1],
-        xlolims: Array[bool, 1] = Array.fill(0, False),
+        xlolims: Array[bool, 1] = Array.fill(0, False), zorder: f64 = nan,
     ) -> None:
         """`errorbar` with a limit across at some of the points only, those where `xuplims`, or
         `xlolims`, is True."""
@@ -297,7 +300,7 @@ class AxesErrors(Struct):
             x, y, yerr, yerr, xerr, xerr, limits_of(len(x), lolims, uplims),
             limits_of(len(x), xlolims, xuplims), fmt, color, capsize, label, ecolor, alpha,
             markersize, markerfacecolor, markeredgecolor, markeredgewidth, linewidth, linestyle,
-            marker, elinewidth, capthick,
+            marker, elinewidth, capthick, zorder,
         )
 
     def errorbar(
@@ -307,13 +310,14 @@ class AxesErrors(Struct):
         markeredgecolor: str = "", markeredgewidth: f64 | None = None, linewidth: f64 = 1.5,
         linestyle: str | None = None, marker: str = "", elinewidth: f64 | None = None,
         capthick: f64 = 1.0, lolims: bool = False, uplims: bool = False, xlolims: Array[bool, 1],
+        zorder: f64 = nan,
     ) -> None:
         """The same with lower limits only."""
         self._errors(
             x, y, yerr, yerr, xerr, xerr, limits_of(len(x), lolims, uplims),
             limits_of(len(x), xlolims, Array.fill(0, False)), fmt, color, capsize, label, ecolor,
             alpha, markersize, markerfacecolor, markeredgecolor, markeredgewidth, linewidth,
-            linestyle, marker, elinewidth, capthick,
+            linestyle, marker, elinewidth, capthick, zorder,
         )
 
     def errorbar(
@@ -322,7 +326,7 @@ class AxesErrors(Struct):
         alpha: f64 = 1.0, markersize: f64 = 6.0, markerfacecolor: str = "",
         markeredgecolor: str = "", markeredgewidth: f64 | None = None, linewidth: f64 = 1.5,
         linestyle: str | None = None, marker: str = "", elinewidth: f64 | None = None,
-        capthick: f64 = 1.0, lolims: bool = False, uplims: bool = False,
+        capthick: f64 = 1.0, lolims: bool = False, uplims: bool = False, zorder: f64 = nan,
     ) -> None:
         """`errorbar` at moments, as of a column of dates, with errors up and down."""
         self.errorbar(
@@ -330,7 +334,7 @@ class AxesErrors(Struct):
             ecolor=ecolor, alpha=alpha, markersize=markersize, markerfacecolor=markerfacecolor,
             markeredgecolor=markeredgecolor, markeredgewidth=markeredgewidth, linewidth=linewidth,
             linestyle=linestyle, marker=marker, elinewidth=elinewidth, capthick=capthick,
-            lolims=lolims, uplims=uplims,
+            lolims=lolims, uplims=uplims, zorder=zorder,
         )
 
     def errorbar(
@@ -340,6 +344,7 @@ class AxesErrors(Struct):
         markeredgecolor: str = "", markeredgewidth: f64 | None = None, linewidth: f64 = 1.5,
         linestyle: str | None = None, marker: str = "", elinewidth: f64 | None = None,
         capthick: f64 = 1.0, uplims: Array[bool, 1], lolims: Array[bool, 1] = Array.fill(0, False),
+        zorder: f64 = nan,
     ) -> None:
         """The same with a limit at some of the moments only."""
         self.errorbar(
@@ -347,7 +352,7 @@ class AxesErrors(Struct):
             ecolor=ecolor, alpha=alpha, markersize=markersize, markerfacecolor=markerfacecolor,
             markeredgecolor=markeredgecolor, markeredgewidth=markeredgewidth, linewidth=linewidth,
             linestyle=linestyle, marker=marker, elinewidth=elinewidth, capthick=capthick,
-            lolims=lolims, uplims=uplims,
+            lolims=lolims, uplims=uplims, zorder=zorder,
         )
 
     def errorbar[D: DateLike](
@@ -356,7 +361,7 @@ class AxesErrors(Struct):
         markersize: f64 = 6.0, markerfacecolor: str = "", markeredgecolor: str = "",
         markeredgewidth: f64 | None = None, linewidth: f64 = 1.5, linestyle: str | None = None,
         marker: str = "", elinewidth: f64 | None = None, capthick: f64 = 1.0, lolims: bool = False,
-        uplims: bool = False,
+        uplims: bool = False, zorder: f64 = nan,
     ) -> None:
         """`errorbar` at each `date` or `datetime` of a list, with errors up and down."""
         self.errorbar(
@@ -365,6 +370,7 @@ class AxesErrors(Struct):
             markerfacecolor=markerfacecolor, markeredgecolor=markeredgecolor,
             markeredgewidth=markeredgewidth, linewidth=linewidth, linestyle=linestyle,
             marker=marker, elinewidth=elinewidth, capthick=capthick, lolims=lolims, uplims=uplims,
+            zorder=zorder,
         )
 
     def errorbar[D: DateLike](
@@ -373,7 +379,7 @@ class AxesErrors(Struct):
         markersize: f64 = 6.0, markerfacecolor: str = "", markeredgecolor: str = "",
         markeredgewidth: f64 | None = None, linewidth: f64 = 1.5, linestyle: str | None = None,
         marker: str = "", elinewidth: f64 | None = None, capthick: f64 = 1.0, lolims: bool = False,
-        uplims: bool = False,
+        uplims: bool = False, zorder: f64 = nan,
     ) -> None:
         """`errorbar` at each `date` or `datetime` of a list, with the same error at every point."""
         self.errorbar(
@@ -382,6 +388,7 @@ class AxesErrors(Struct):
             markerfacecolor=markerfacecolor, markeredgecolor=markeredgecolor,
             markeredgewidth=markeredgewidth, linewidth=linewidth, linestyle=linestyle,
             marker=marker, elinewidth=elinewidth, capthick=capthick, lolims=lolims, uplims=uplims,
+            zorder=zorder,
         )
 
     def _errors(
@@ -390,7 +397,7 @@ class AxesErrors(Struct):
         sideways: Array[int, 1], fmt: str, color: str, capsize: f64, label: str, ecolor: str,
         alpha: f64, markersize: f64, markerfacecolor: str, markeredgecolor: str,
         markeredgewidth: f64 | None, linewidth: f64, linestyle: str | None, marker: str,
-        elinewidth: f64 | None, capthick: f64,
+        elinewidth: f64 | None, capthick: f64, zorder: f64,
     ) -> None:
         """Draws the points and their bars for every `errorbar`, with the errors on each side of a
         point; two empty arrays draw no bars in that direction. `limits` and `sideways` say which
@@ -404,6 +411,7 @@ class AxesErrors(Struct):
         bars = hue.copy() if ecolor == "" else to_hex(ecolor)
         wide = drawn_size(linewidth if elinewidth is None else elinewidth)
         thick = drawn_size(capthick if markeredgewidth is None else markeredgewidth)
+        first = len(self.artists)
         for across in [True, False]:
             low = left.copy() if across else below.copy()
             high = right.copy() if across else above.copy()
@@ -432,6 +440,7 @@ class AxesErrors(Struct):
                 face=named_ink(markerfacecolor), rim=named_ink(markeredgecolor),
             )
         )
+        self._lift(first, zorder)
 
 
 def _check_pair(name: str, count: int) -> None:

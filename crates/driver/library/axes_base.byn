@@ -18,7 +18,7 @@ from date_ticks import days_since_1970
 from datetime import datetime
 from datetime_calendar import DateLike, Fields
 from figure import is_log
-from math import inf, isfinite
+from math import inf, isfinite, nan
 from patches import Patch, add_patch_artists
 from spines import Spine, make_spines
 from transforms import fixed_limits
@@ -63,6 +63,7 @@ class AxesBase(Struct):
     _linked_y: bool  # whether the y range is
     _lowest: bool  # whether these axes are in the last row of their figure
     _leftmost: bool  # whether they are in its first column
+    _grid_order: f64  # the place of the grid in the order of drawing, as an artist's `zorder`
     spines: dict[str, Spine]  # the lines of the box: `"left"`, `"right"`, `"bottom"` and `"top"`
 
     def add_patch(self: InOut[Self], p: Patch) -> None:
@@ -71,9 +72,15 @@ class AxesBase(Struct):
         lines, and inside the data range the axes follow."""
         add_patch_artists(self.artists, p)
 
+    def _lift(self: InOut[Self], first: int, zorder: f64) -> None:
+        """Gives the artists from place `first` on their `zorder`, NaN for that of their kind."""
+        for k in range(first, len(self.artists)):
+            self.artists[k].zorder = zorder
+
     def axhline(
         self: InOut[Self], y: f64 = 0.0, xmin: f64 = 0.0, xmax: f64 = 1.0, color: str = "C0",
         linewidth: f64 = 1.5, linestyle: str = "-", label: str = "", alpha: f64 = 1.0,
+        *, zorder: f64 = nan,
     ) -> None:
         """Draws a line across the axes at `y`, from `xmin` to `xmax`, which are 0 at the left
         edge and 1 at the right whatever range is shown, as matplotlib's `axhline`. The y range
@@ -85,18 +92,21 @@ class AxesBase(Struct):
         self.artists.append(
             _straight(Kind.ACROSS, ends, level, color, linewidth, linestyle, label, alpha)
         )
+        self._lift(len(self.artists) - 1, zorder)
 
     def axhline[D: DateLike](
         self: InOut[Self], y: D, xmin: f64 = 0.0, xmax: f64 = 1.0, color: str = "C0",
         linewidth: f64 = 1.5, linestyle: str = "-", label: str = "", alpha: f64 = 1.0,
+        *, zorder: f64 = nan,
     ) -> None:
         """`axhline` at a `date` or a `datetime`."""
         at = self._day(y._fields(), False)
-        self.axhline(at, xmin, xmax, color, linewidth, linestyle, label, alpha)
+        self.axhline(at, xmin, xmax, color, linewidth, linestyle, label, alpha, zorder=zorder)
 
     def axvline(
         self: InOut[Self], x: f64 = 0.0, ymin: f64 = 0.0, ymax: f64 = 1.0, color: str = "C0",
         linewidth: f64 = 1.5, linestyle: str = "-", label: str = "", alpha: f64 = 1.0,
+        *, zorder: f64 = nan,
     ) -> None:
         """Draws a line up the axes at `x`, from `ymin` to `ymax`, 0 at the bottom edge and 1 at
         the top, as `axhline` draws one across."""
@@ -105,14 +115,16 @@ class AxesBase(Struct):
         self.artists.append(
             _straight(Kind.UPRIGHT, place, ends, color, linewidth, linestyle, label, alpha)
         )
+        self._lift(len(self.artists) - 1, zorder)
 
     def axvline[D: DateLike](
         self: InOut[Self], x: D, ymin: f64 = 0.0, ymax: f64 = 1.0, color: str = "C0",
         linewidth: f64 = 1.5, linestyle: str = "-", label: str = "", alpha: f64 = 1.0,
+        *, zorder: f64 = nan,
     ) -> None:
         """`axvline` at a `date` or a `datetime`."""
         at = self._day(x._fields(), True)
-        self.axvline(at, ymin, ymax, color, linewidth, linestyle, label, alpha)
+        self.axvline(at, ymin, ymax, color, linewidth, linestyle, label, alpha, zorder=zorder)
 
     def set_title(self: InOut[Self], label: str, fontsize: f64 = 12.0) -> None:
         """Sets the title, centred above the axes, `fontsize` points tall."""
@@ -313,7 +325,7 @@ def axes_base() -> AxesBase:
     return AxesBase(
         [], [], "", 12.0, "", "", None, None, 0, 0, [], [], None, None, None, None, 0.0,
         ((1.0, 1.0), (1.0, 1.0)), Slant(), Slant(), AxisInk(), AxisInk(), False, False, False,
-        False, True, False, False, False, False, False, True, True,
+        False, True, False, False, False, False, False, True, True, 1.5,
         make_spines(),
     )
 

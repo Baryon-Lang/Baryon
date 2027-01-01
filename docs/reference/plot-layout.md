@@ -12,6 +12,7 @@ legends in columns. This page continues [Plotting](plotting.md), which covers th
 | `ax.inset_axes(bounds, inset)`, `ax.indicate_inset_zoom(edgecolor="0.5", alpha=0.5, linewidth=1.0)` | Draws the axes `inset` in a box inside these; frames what the last one shows | `Axes.inset_axes`, `Axes.indicate_inset_zoom` |
 | `ax.axis("off")`, `ax.set_axis_off()` | Hides the box, the ticks and the labels; `ax.axis("on")` shows them | `Axes.axis`, `Axes.set_axis_off` |
 | `ax.spines["top"].set_visible(False)`, `.set_color(c)`, `.set_linewidth(w)`, `.set_position(("outward", 10.0))`, `.set_bounds(low, high)` | Hides, colors or [moves one line of the box](#the-lines-of-the-box) | `Axes.spines`, `spines.Spine` |
+| `zorder=3` of `plot`, `scatter` and the others, `ax.set_axisbelow(True)` | Says [what is drawn over what](#what-is-drawn-over-what); puts the grid under it all | `Artist.set_zorder`, `Axes.set_axisbelow` |
 | `ax.step(x, y, fmt="", *, where="pre", color="", linewidth=1.5, linestyle=None, label="", alpha=1.0)` | Draws level steps | `Axes.step` |
 | `ax.axvspan(xmin, xmax, ymin=0.0, ymax=1.0, color="C0", alpha=1.0, label="")`, `ax.axhspan(ymin, ymax, ...)` | Fills a band up, or across, the axes | `Axes.axvspan`, `Axes.axhspan` |
 | `ax.hlines(y, xmin, xmax, colors="C0", linestyles="solid", label="", *, linewidth=1.5, alpha=1.0)`, `ax.vlines(x, ymin, ymax, ...)` | Draws a line at each value, between two ends | `Axes.hlines`, `Axes.vlines` |
@@ -210,6 +211,48 @@ the lines are 0.8 points wide until `set_linewidth` says otherwise. For a third 
 second, move the right line of another `twinx` outwards. matplotlib also takes a list of names,
 `ax.spines[["top", "right"]]`, writes `ax.spines.top`, and changes the lines in a loop over
 `ax.spines.values()`: here a loop over the names does all three.
+
+## What is drawn over what
+
+Each thing on a plot has a place in the order of drawing, a number, and what has a higher one covers
+what has a lower one. The numbers are matplotlib's:
+
+| `zorder` | What |
+| --- | --- |
+| 0 | Images of `imshow` and `pcolormesh` |
+| 1 | Markers of `scatter`, bars, filled areas and bands, patches, arrows |
+| 1.5 | The grid |
+| 2 | Lines, error bars, contour lines, streamlines |
+| 2.5 | The box, with its ticks and their numbers |
+| 3 | Text and annotations |
+| 5 | The legend |
+
+`zorder` gives a thing another place. Markers of `scatter` go over a line with any number above 2:
+
+```python
+import byplot as plt
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    ax = plt.axes()
+    epochs = Array.linspace(0.0, 10.0, 11)
+    flux = 2.0 + 0.3 * epochs
+    ax.bar(epochs, flux, width=0.6, color="0.85")
+    ax.plot(epochs, flux, color="k", linewidth=3.0)
+    ax.scatter(epochs, flux, s=80.0, color="tab:orange", edgecolors="k", zorder=3)
+    ax.grid(axis="y")
+    ax.set_axisbelow(True)
+    ax.savefig("order.svg")
+```
+
+`ax.set_axisbelow(True)` puts the grid at 0.5, under the bars here, `False` at 2.5, over the lines,
+and `"line"` back at 1.5. The ticks stay where they are, where matplotlib moves them too.
+
+These take `zorder`: `plot` and its logarithmic forms, `scatter`, `errorbar`, `bar`, `barh`, `hist`,
+`hist2d`, `fill_between`, `step`, `axhline`, `axvline`, `axhspan`, `axvspan`, `hlines`, `vlines`,
+`imshow`, `pcolormesh`, `contour` and `contourf`. Two things with the same number are drawn by kind:
+images, bars with areas and markers, then lines, each in the order of the calls. matplotlib goes by
+the order of the calls alone, so give them different numbers where they overlap.
 
 ## Insets
 

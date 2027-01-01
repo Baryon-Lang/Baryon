@@ -46,6 +46,7 @@ backends to come.
 | `axes_lines()`, `AxesLines` | An empty `AxesLines`, between `AxesTicks` and `AxesBase`, with `plot`, `loglog`, `semilogx` and `semilogy` | `axes._axes.Axes` |
 | `axes_ticks()`, `AxesTicks` | An empty `AxesTicks`, between `AxesMarks` and `AxesLines`, with the methods that place, name and style ticks, and `grid` | `axes._axes.Axes` |
 | `AxisInk(label, label_size, label_pad, major, minor)`, `TickInk(mark, name, size, length, width, pad)` | The colors and sizes of an axis's label, of its ticks and of their numbers | `Axis.set_tick_params`, `Axis.label` |
+| `draw_layers(ax, span, view, xaxis, yaxis, renderer)` | Of `axes_layers`: draws the images, the marks and the grid of an axes whose place in the order of drawing is within `span` | `Axes.draw` |
 | `draw_grid(lines, ticks, along_x, view, renderer)`, `draw_minor_grid(ticks, wanted, xaxis, yaxis, view, renderer)` | Draws the grid lines at one axis's ticks; those at the minor ticks of both | `Axis.grid` |
 | `widened(ax, shown, ratio)` | The range shown, with one direction widened for `axis("equal")` | `Axes.apply_aspect` |
 | `Layout`, `Linked`, `make_linked(grid, sharex, sharey, heights, widths)`, `linked_axes(grid, ncols, layout)` | Whether a figure's axes share anything; the axes of a grid as they share it | `sharex`, `GridSpec` |
