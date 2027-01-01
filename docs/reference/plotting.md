@@ -14,7 +14,7 @@ They are internal, so a program's own `colors.byn` or `image.byn` is never hidde
 | `colors`, `css_colors`, `cm`, `cm_linear` | Read color names; hold the CSS names; hold the colormaps, and those that run evenly between a few colors |
 | `axes_base`, `artist`, `contour`, `transforms`, `axes_ranges` | Hold an axes's titles, ranges, scales and ticks; hold what it draws; find contour lines and bands; find the ranges an axes shows |
 | `axes_lines`, `date_ticks` | Hold the methods that draw lines; place and name the ticks of an axis of dates |
-| `axes_ticks`, `axes_points` | Hold the methods that place and style ticks, and that draw markers and error bars |
+| `axes_ticks`, `axes_points`, `axes_errors`, `error_limits` | Hold the methods that place and style ticks, and that draw markers and error bars |
 | `axes_marks`, `axes_hist`, `axes_levels`, `axes_bars`, `axes_groups`, `bars`, `aspect` | Hold the methods that draw steps and bands, histograms, level bars, upright bars and stems, and bars in groups; draw bars that start anywhere; widen a range so units have one length |
 | `axes_fields`, `axes_arrows`, `norms`, `symlog_ticks`, `axes_contours`, `axes_streams`, `contour_labels`, `insets`, `mesh`, `quiver`, `quiver_key`, `streamplot`, `axes_extras` | Hold the methods that draw values over a plane and arrows; scale the colors, and place the ticks of one scale; draw contour lines and streamlines; place the labels on those; frame what an inset shows; lay out a mesh's cells; work out arrows; follow a flow; list what only some programs draw |
 | `figure`, `figure_links`, `axes_draw`, `axes_role`, `axis`, `legend`, `image`, `colorbar` | Lay a grid of axes out; share ranges and size rows and columns; draw one axes and those attached to it; say which is attached to which; draw an axis's ticks and labels, a legend, an image and a colorbar |
@@ -94,7 +94,7 @@ A matplotlib script changes in these places:
 | `ax.hist(x, facecolor="g")`, `ax.axis([0, 6, 0, 20])` | `color="g"`; `ax.axis((0, 6, 0, 20))` | One name again; four limits are a tuple |
 | `arrowprops=dict(...)` in `ax.annotate`, `bbox=dict(...)` | `arrowprops=plt.FancyArrowPatch(...)`, `bbox=plt.FancyBboxPatch(...)` | The keys are [arguments](plot-annotations.md), so a wrong one is a compile error |
 | `ax.set_xlabel(r"$\lambda$ [$\mu$m]")` | The same | [Formulas](plot-formulas.md) are laid out as matplotlib lays them; `\mathbf` and a few others raise |
-| `ax.errorbar(x, y, yerr=None)`, `ax.errorbar(x, y, xerr=0.1)` | leave `yerr` out; `ax.errorbar(x, y, 0.0, 0.1)` | An array argument that may be absent is an empty array by default |
+| `ax.errorbar(x, y, yerr=None)` | leave `yerr` out | An array argument that may be absent is an empty array by default |
 | `ax.imshow(z, cmap=ListedColormap(table))` | `ax.imshow(z, cmap=table)` | The table of colors is the colormap |
 | `ax.imshow(z, norm=LogNorm(1, 1000))` | `ax.imshow(z, norm="log", vmin=1, vmax=1000)` | matplotlib takes this form too |
 | `im = ax.imshow(z)`, `fig.colorbar(im)` | `ax.imshow(z)`, `ax.colorbar()` | The colorbar belongs to the axes and shows its last image or `scatter` with `c`, as there is no `fig` to ask |
@@ -121,9 +121,9 @@ moved script is never drawn wrong in silence.
 | `ax.barh(y, width, ...)`, `ax.bar(x, height, ..., bottom=...)`, `ax.bar_label(bars)`, `ax.stem(x, y, ...)`, `ax.boxplot(x, ...)` | Draws [level bars, bars on top of others, numbers on bars, stems and boxes with whiskers](plot-bars.md) | The same names |
 | `counts, edges = ax.hist(x, bins=10, color="", label="", density=False, alpha=1.0, *, histtype="bar", edgecolor="", linewidth=1.0, orientation="vertical", cumulative=False, weights=...)` | Draws the histogram of `x` in `bins` equal bins, or between the edges `bins` holds when it is an array or a list, and returns the counts, or with `density` the bars' heights that make their areas add up to 1, and the `bins + 1` edges. NaN elements are left out | `Axes.hist`, which also returns the bars |
 | `counts, xedges, yedges = ax.hist2d(x, y, bins=10, cmap="viridis", vmin=None, vmax=None, alpha=1.0, norm="linear")` | Draws how many points fall in each cell of a [grid of `bins` by `bins`](#points-counted-on-a-grid), or of `bins=(across, up)`, and returns [`stats.histogram2d`](statistics.md#histogram2d)'s counts and edges | `Axes.hist2d`, which also returns the image |
-| `ax.errorbar(x, y, yerr=Array.zeros(0), xerr=Array.zeros(0), fmt="", *, color="", capsize=0.0, label="", ecolor="", alpha=1.0, markersize=6.0)` | Draws the points with an error bar of `yerr[i]` up and down and `xerr[i]` left and right of each; an empty array draws no bars. `ecolor` colors the bars and caps | `Axes.errorbar`, with errors of the data's length |
+| `ax.errorbar(x, y, yerr=Array.zeros(0), xerr=Array.zeros(0), fmt="", *, color="", capsize=0.0, label="", ecolor="", alpha=1.0, markersize=6.0, linewidth=1.5, linestyle=None, marker="", elinewidth=None, capthick=1.0, lolims=False, uplims=False, xlolims=False, xuplims=False)` | Draws the points with an error bar of `yerr[i]` up and down and `xerr[i]` left and right of each; an empty array draws no bars. `ecolor` colors the bars and caps, and `uplims` and its like draw [limits](#error-bars-filled-areas-and-text) as arrows | `Axes.errorbar`, with errors of the data's length |
 | `ax.errorbar(x, y, yerr=[low, high], ...)`, `ax.errorbar(x, y, xerr=[left, right], ...)` | Errors that [differ on the two sides](#error-bars-filled-areas-and-text) of a point, as a list of two arrays or an `Array` of two rows | `Axes.errorbar`, with errors of shape `(2, N)` |
-| `ax.errorbar(x, y, yerr, xerr=0.0, ...)` with numbers | The same error at every point; 0 draws no bars. To give `xerr` alone, write `yerr=0.0` too | `Axes.errorbar`, with numbers |
+| `ax.errorbar(x, y, yerr, xerr=0.0, ...)` with numbers | The same error at every point; 0 draws no bars. Either may be a number beside an array for the other, or stand alone, as in `ax.errorbar(x, y, xerr=0.1)` | `Axes.errorbar`, with numbers |
 | `ax.axhline(y=0.0, xmin=0.0, xmax=1.0, color="C0", linewidth=1.5, linestyle="-", label="", alpha=1.0)` | Draws a line across the axes at `y`, from `xmin` to `xmax` of its width | `Axes.axhline` |
 | `ax.axvline(x=0.0, ymin=0.0, ymax=1.0, ...)` | Draws a line up the axes at `x`, from `ymin` to `ymax` of its height | `Axes.axvline` |
 | `ax.fill_between(x, y1, y2=Array.zeros(0), color="", alpha=1.0, label="", where=...)` | Fills the area between the curves `y1` and `y2`, or down to 0 when `y2` is left out; `y2`, or both, may be a number, and `where` chooses the parts to fill | `Axes.fill_between` |
@@ -478,7 +478,33 @@ one value a point, or one number for them all. Errors that differ below and abov
 its arrays over, so write `low.copy()` to keep one. `capsize` puts a cap across each end of each
 bar, `capsize` points long on each side; the default, 0, draws none, as matplotlib's default does.
 The range shown covers the ends of the bars. An error below 0 panics, with matplotlib's words. A
-legend shows the bars, caps and points together.
+legend shows the bars, caps and points together. `elinewidth` is how wide the bars are, the line's
+`linewidth` when it is left out, and `capthick` how wide the caps' lines are; `marker` and
+`linestyle` say the same as `fmt` in words, as in `marker="o", linestyle="none"`.
+
+A value that is only a limit, such as the brightness of a star too faint to be seen, gets an arrow
+in place of its bar. `uplims=True` marks upper limits: each arrow points down and is `yerr` long.
+`lolims` marks lower limits with an arrow up, and `xuplims` and `xlolims` do the same across, for
+`xerr`. An array of `True` and `False` marks some of the points only. With a `capsize` the arrows
+are as wide as the caps, and a cap stands at the point. On an axis that is turned around, as one of
+magnitudes, an arrow still points to the smaller values for an upper limit; matplotlib does so only
+when the axis was turned before `errorbar` was called.
+
+```python
+import byplot as plt
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    days = Array([1.0, 2.0, 3.0, 4.0, 5.0, 6.0])
+    flux = Array([9.1, 6.0, 4.2, 2.6, 1.5, 1.5])
+    error = Array([0.6, 0.5, 0.5, 0.4, 0.5, 0.5])
+    unseen = Array([False, False, False, False, True, True])
+    ax = plt.axes()
+    ax.errorbar(days, flux, yerr=error, uplims=unseen, fmt="o", capsize=3.0)
+    ax.set_xlabel("days since the burst")
+    ax.set_ylabel("flux (mJy)")
+    ax.savefig("afterglow.svg")
+```
 
 `fill_between` fills the polygon that runs along `y1` and back along `y2`, with no edge, in the
 next color of the cycle bars take from, as matplotlib's does; `alpha` from 0 to 1 sets its

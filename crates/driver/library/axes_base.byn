@@ -9,7 +9,7 @@ adds the methods that draw other data.
 """
 
 from artist import (
-    Artist, AxisInk, Kind, Slant, Ticks, check_alpha, dashes, drawn_size,
+    Artist, AxisInk, Kind, Slant, Ticks, check_alpha, dashes, drawn_size, is_unseen,
 )
 from axes_extras import Dated, Extra, GridLines
 from axis import make_ticks
@@ -329,7 +329,7 @@ def _straight(
     """The artist of `axhline`, `kind` `Kind.ACROSS`, or `axvline`, `Kind.UPRIGHT`, between the
     two points `x` and `y`."""
     check_alpha(alpha)
-    width = 0.0 if linestyle == "" or linestyle == "None" else drawn_size(linewidth)
+    width = 0.0 if is_unseen(linestyle) else drawn_size(linewidth)
     pattern: list[f64] = []
     if width > 0.0:
         pattern = dashes(linestyle, width)

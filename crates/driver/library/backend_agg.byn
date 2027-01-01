@@ -16,11 +16,11 @@ from math import floor, isfinite, nan
 from backend_bases import RendererBase, Turn, turned
 from colors import to_rgb
 from font import Font, load
-from markers import corners
+from markers import polygons
 from mathtext import Reader, is_math, line_box, plain_text, reader
 from mathtext_layout import Formula
 from png import write_png
-from raster import bounds, circle, clip_lines, coverage, snap, stroke, union, whole_pixel
+from raster import bounds, clip_lines, coverage, snap, stroke, union, whole_pixel
 
 
 class RendererAgg(Struct, RendererBase):
@@ -88,15 +88,29 @@ class RendererAgg(Struct, RendererBase):
         opacity: f64,
         clip: bool,
         colors: list[str],
+        fill: str,
     ) -> None:
         """Draws the marker at each finite point, as `RendererSVG.draw_markers` describes. The
         marker is drawn once, centred on a pixel's centre, and copied onto the pixel each point
         falls in, as matplotlib's Agg copies it, in that point's color."""
-        shape_x, shape_y, lines_x, lines_y = _marker(marker, size * self.scale)
+        shape_x, shape_y, lines_x, lines_y = polygons(marker, size * self.scale)
         outline_x, outline_y = stroke(lines_x, lines_y, edgewidth * self.scale, [], False)
+        if fill != "":
+            if fill != "none":
+                self._stamp(x, y, shape_x, shape_y, fill, opacity, clip, [])
+            self._stamp(x, y, outline_x, outline_y, color, opacity, clip, colors)
+            return
         for k in range(len(outline_x)):
             shape_x.append(outline_x[k])
             shape_y.append(outline_y[k])
+        self._stamp(x, y, shape_x, shape_y, color, opacity, clip, colors)
+
+    def _stamp(
+        self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], shape_x: InOut[list[f64]],
+        shape_y: InOut[list[f64]], color: str, opacity: f64, clip: bool, colors: list[str],
+    ) -> None:
+        """Fills the polygons `shape_x` and `shape_y`, in pixels about 0, 0, at each finite point,
+        in `color` or each in its own of `colors`. Moves the polygons."""
         x0, x1, y0, y1 = bounds(shape_x, shape_y)
         if x0 > x1:
             return  # no finite corner: a size of NaN or infinity (roadmap 1.9.1260)
@@ -438,46 +452,3 @@ def _sample(pixels: Array[u8, 3], u: f64, v: f64, smooth: bool) -> tuple[f64, f6
         lower += a * float(pixels[bottom, right, channel])
         values.append(((1.0 - b) * upper + b * lower) / 255.0)
     return (values[0], values[1], values[2], values[3])
-
-
-def _marker(marker: str, size: f64) -> tuple[list[f64], list[f64], list[f64], list[f64]]:
-    """The polygons filled for `marker` centred on 0, 0 and `size` pixels across, and the lines
-    edged around it, as `RendererSVG` shapes it: a filled marker is edged along its outline, and
-    `"+"`, `"x"`, `"_"` and `"|"` are lines only. Panics on a marker it does not know."""
-    half = 0.5 * size
-    fill_x: list[f64] = []
-    fill_y: list[f64] = []
-    if marker == "o" or marker == ".":
-        circle(0.0, 0.0, half if marker == "o" else 0.5 * half, fill_x, fill_y)
-    elif marker == "s":
-        fill_x = [-half, half, half, -half, nan]
-        fill_y = [-half, -half, half, half, nan]
-    elif marker == "^":
-        fill_x = [0.0, half, -half, nan]
-        fill_y = [-half, half, half, nan]
-    elif marker == "v":
-        fill_x = [0.0, half, -half, nan]
-        fill_y = [half, -half, -half, nan]
-    elif marker not in ["+", "_", "|", "x"]:
-        fill_x, fill_y = corners(marker, half)
-        fill_x.append(nan)
-        fill_y.append(nan)
-    if len(fill_x) > 0:
-        edge_x: list[f64] = []
-        edge_y: list[f64] = []
-        start = 0
-        for k in range(len(fill_x)):
-            if not isfinite(fill_x[k]):
-                edge_x.append(fill_x[start])
-                edge_y.append(fill_y[start])
-                start = k + 1
-            edge_x.append(fill_x[k])
-            edge_y.append(fill_y[k])
-        return (fill_x, fill_y, edge_x, edge_y)
-    if marker == "+":
-        return ([], [], [-half, half, nan, 0.0, 0.0], [0.0, 0.0, nan, -half, half])
-    if marker == "_":
-        return ([], [], [half, -half], [0.0, 0.0])
-    if marker == "|":
-        return ([], [], [0.0, 0.0], [-half, half])
-    return ([], [], [-half, half, nan, -half, half], [-half, half, nan, half, -half])

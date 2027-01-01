@@ -6,7 +6,7 @@ It is internal to the standard library: `byplot` and the files under it import i
 cannot, so a program's own `axes_ticks.byn` is never hidden by it.
 """
 
-from artist import TickInk, check_alpha, dashes, drawn_size
+from artist import TickInk, check_alpha, dashes, drawn_size, is_unseen
 from axes_extras import GridLines, StyledTicks
 from axes_lines import AxesLines, axes_lines
 from axis import make_slant, make_ticks
@@ -213,7 +213,7 @@ class AxesTicks(Struct):
         known = which in ["both", "major", "minor"]
         assert known, "grid's which must be 'major', 'minor' or 'both'"
         check_alpha(alpha)
-        width = 0.0 if linestyle == "" or linestyle == "None" else drawn_size(linewidth)
+        width = 0.0 if is_unseen(linestyle) else drawn_size(linewidth)
         pattern: list[f64] = []
         if width > 0.0:
             pattern = dashes(linestyle, width)

@@ -9,9 +9,10 @@ ways to call `barh`, embeds it.
 """
 
 from arrays_formats import format_number
-from artist import Artist, Kind, check_alpha, drawn_size, error_bars
+from artist import Artist, Kind, check_alpha, drawn_size
 from axes_hist import AxesHist, axes_hist
 from colors import to_hex
+from error_limits import error_bars
 from math import isnan
 
 

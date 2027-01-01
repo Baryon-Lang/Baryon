@@ -522,6 +522,7 @@ mod plotting_hard;
 mod plotting_images;
 mod plotting_inks;
 mod plotting_layout;
+mod plotting_limits;
 mod plotting_lists;
 mod plotting_log;
 mod plotting_norms;
