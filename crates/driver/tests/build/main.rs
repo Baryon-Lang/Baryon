@@ -483,6 +483,7 @@ mod photo_editor_lettering;
 mod photo_editor_picking;
 mod photo_editor_playing;
 mod photo_editor_presets;
+mod photo_editor_proofing;
 mod photo_editor_pulling;
 mod photo_editor_retouch;
 mod photo_editor_selecting;

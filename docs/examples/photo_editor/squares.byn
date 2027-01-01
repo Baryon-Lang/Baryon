@@ -3,6 +3,7 @@ are in the window alone: neither the picture nor a file has them.
 """
 
 import math
+from images import Image
 from images.editing import Editor
 
 _LIGHT: Final = 153.0  # of the two greys
@@ -15,10 +16,12 @@ class Squares(Struct):
     seen: Array[u8, 3]  # `shown` of the editor with squares, or nothing when all is solid
     alpha: Array[u8, 2]  # how solid each pixel is, as large as `seen`
     wide: int  # how many pixels of the picture a square is wide
+    black: Array[u8, 1]  # what black looks like, which a picture in print has lighter
 
     def first() -> Squares:
         """None, as in a photograph."""
-        return Squares(Array.zeros((0, 0, 3), dtype=u8), Array.zeros((0, 0), dtype=u8), 0)
+        none = Array.zeros((0, 0), dtype=u8)
+        return Squares(Array.zeros((0, 0, 3), dtype=u8), none, 0, Array.zeros(3, dtype=u8))
 
     def are_there(self) -> bool:
         """Whether `seen` is to show, and not the editor's own picture."""
@@ -55,6 +58,8 @@ class Squares(Struct):
         if wide != self.wide:
             self.wide = wide
             everything = True
+        if everything:
+            self.black = _black_of(editor)
         self._lay(editor, whole if everything else box, corner, step)
         return everything
 
@@ -66,12 +71,16 @@ class Squares(Struct):
         what is selected stays as it is."""
         left, top, right, bottom = box
         wide = self.wide
-        is_plain = editor.profile is None  # and what differs from `flat` is that line
+        # Then what differs from `flat` is that line.
+        is_plain = editor.profile is None and editor.proof is None
         for row in prange(top, bottom):
             for column in range(left, right):
                 clear = 255 - int(self.alpha[row, column])
                 if is_plain and editor.shown[row, column, 0] != editor.flat[row, column, 0]:
                     clear = 0
+                off = int(editor.shown[row, column, 0]) - int(self.black[0])
+                if clear == 255 and abs(off) > 1:
+                    clear = 0  # nothing but that line shows there
                 if clear == 0:
                     for channel in range(3):
                         self.seen[row, column, channel] = editor.shown[row, column, channel]
@@ -79,7 +88,8 @@ class Squares(Struct):
                 grey = _grey_at(corner[0] + column * step, corner[1] + row * step, wide)
                 for channel in range(3):
                     sample = editor.shown[row, column, channel]
-                    self.seen[row, column, channel] = _over(sample, clear, grey)
+                    black = self.black[channel]
+                    self.seen[row, column, channel] = _over(sample, clear, grey, black)
 
 
 def squares_for(zoom: f64, scale: f64) -> int:
@@ -109,16 +119,27 @@ def lay_squares(shown: InOut[Array[u8, 3]], alpha: Array[u8, 2] | None, wide: in
                             shown[row, column, channel] = _over(sample, clear, grey)
 
 
+def _black_of(editor: Editor) -> Raises[Array[u8, 1], ValueError]:
+    """What black looks like in the window: in print it can be a dark grey."""
+    match editor.proof:
+        case None:
+            return Array.zeros(3, dtype=u8)
+        case proof:
+            shown = proof.shown(Image.new("RGB", (1, 1)), editor.profile)
+            return shown.to_array(u8)[0, 0, :].copy()
+
+
 def _grey_at(column: int, row: int, wide: int) -> f64:
     """The grey of the square of `wide` pixels that this one lies in."""
     return _LIGHT if (column // wide + row // wide) % 2 == 0 else _DARK
 
 
-def _over(sample: u8, clear: int, grey: f64) -> u8:
-    """A `sample` that was mixed with black, on `grey`, which shows through `clear` of 255 parts.
+def _over(sample: u8, clear: int, grey: f64, black: u8 = 0) -> u8:
+    """A `sample` that was mixed with `black`, on `grey`, which shows through `clear` of 255 parts.
     Light is mixed as if a sample were its root, which is close and quick."""
-    seen = float(int(sample))
-    return u8(int(min(math.sqrt(seen * seen + grey * grey * float(clear) / 255.0) + 0.5, 255.0)))
+    seen, dark = float(int(sample)), float(int(black))
+    light = seen * seen + (grey * grey - dark * dark) * float(clear) / 255.0
+    return u8(int(min(math.sqrt(max(light, 0.0)) + 0.5, 255.0)))
 
 
 def _put(

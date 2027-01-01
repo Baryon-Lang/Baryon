@@ -1,0 +1,132 @@
+"""How the picture looks in print, in the photo editor's window: duller, on paper that is not quite
+white. The picture and its files stay as they are.
+
+The colour profile of a printer and its paper says how. The program brings none, as they belong to
+those who made them: it lists the ones that the computer has, and opens the one of a print shop.
+"""
+
+from pathlib import Path
+
+import gui
+from images.editing import Editor
+from images.profiles import Intent, Proof
+
+_MOST: Final = 300  # of the files with profiles that are looked at
+
+
+class Proofing(Struct):
+    """What a person chose to see the picture in print by. It stays for the next time."""
+
+    paths: list[str]  # of the printers' profiles that were found or opened
+    names: list[str]  # of the same, as the list shows them
+    is_searched: bool  # whether the folders were gone through
+    chosen: int
+    intent: int
+    keeps_black: bool
+    shows_paper: bool
+    marks: bool
+
+    def first() -> Proofing:
+        """The usual way to look at a photograph for a print shop."""
+        return Proofing([], [], False, 0, Intent.RELATIVE.value, True, True, False)
+
+    def ask(
+        self: InOut[Self], ui: InOut[gui.Ui], editor: InOut[Editor]
+    ) -> Raises[None, ValueError]:
+        """Asks for the printer and shows the picture of `editor` as that prints it."""
+        if not self.is_searched:
+            self._search()
+        said = ""
+        ui.skip_turn()
+        while ui.frame():
+            leaves = False
+            agrees = False
+            for event in ui.events:
+                if event.kind == gui.EventKind.KEY_PRESS:
+                    agrees = agrees or event.key == "enter"
+                    leaves = leaves or event.key == "escape"
+            has_some = len(self.names) > 0
+            ui.text("Your print shop has the profile of its printer and paper.")
+            if has_some:
+                self.chosen = max(ui.drop_down("Printer and paper", self.names, self.chosen), 0)
+            else:
+                ui.text("This computer has none yet: open theirs.")
+            self.intent = max(ui.drop_down("What ink cannot make", [
+                "Draws all colours closer together", "Becomes the nearest colour",
+                "Stays vivid, for charts", "Nearest, on paper made to look white",
+            ], self.intent), 0)
+            self.keeps_black = ui.check_box("Keep dark greys apart", self.keeps_black)
+            self.shows_paper = ui.check_box("Show the paper and its black", self.shows_paper)
+            self.marks = ui.check_box("Mark what ink cannot make", self.marks)
+            if said != "":
+                ui.text(said)
+            opens = ui.button("Open a profile...")
+            ui.beside()
+            agrees = has_some and (ui.button("Show") or agrees)
+            ui.beside()
+            leaves = ui.button("Cancel") or leaves
+            if opens:
+                self._open(ui)
+                said = ""
+                ui.again()
+                continue
+            if leaves:
+                break
+            if agrees:
+                said = self._show(editor)
+                if said == "":
+                    break
+                ui.again()
+        ui.skip_turn()
+
+    def _show(self, editor: InOut[Editor]) -> Raises[str, ValueError]:
+        """Shows the picture of `editor` in print. Gives why it does not, or nothing."""
+        intents = [Intent.PERCEPTUAL, Intent.RELATIVE, Intent.SATURATION, Intent.ABSOLUTE]
+        try:
+            proof = Proof.from_bytes(
+                Array.fromfile(self.paths[self.chosen], u8), intents[self.intent],
+                self.keeps_black, self.shows_paper, "#ff00ff" if self.marks else None,
+            )
+            editor.assign_proof(proof)
+        except (OSError, ValueError) as error:
+            return "That file is no printer's profile that can be read."
+        return ""
+
+    def _open(self: InOut[Self], ui: InOut[gui.Ui]) -> Raises[None, ValueError]:
+        """Asks for a file and puts it into the list."""
+        path = gui.open_file(ui, "Open a printer's colour profile", endings=[".icc", ".icm"])
+        if path is not None:
+            self.paths.append(path.copy())
+            self.names.append(Path(path).stem)
+            self.chosen = len(self.paths) - 1
+
+    def _search(self: InOut[Self]) -> None:
+        """Finds the printers' profiles that the computer has, by the start of each file, those that
+        the person put there first."""
+        self.is_searched = True
+        folders = [
+            "~/.local/share/icc", "~/Library/ColorSync/Profiles", "/usr/share/color/icc",
+            "/Library/ColorSync/Profiles",
+        ]
+        looked = 0
+        for folder in folders:
+            try:
+                for path in Path(folder).expanduser().rglob("*.ic[cm]"):
+                    looked += 1
+                    if looked <= _MOST and _is_of_printer(path):
+                        self.paths.append(str(path))
+                        self.names.append(path.stem)
+            except OSError as error:
+                continue  # that folder is not there, or not to be read
+
+
+def _is_of_printer(path: Path) -> bool:
+    """Whether the profile at `path` says that it is a printer's, and one of colours."""
+    try:
+        data = path.read_bytes()
+        if len(data) < 132:
+            return False
+        kind = [int(data[k]) for k in range(12, 20)]
+        return kind[:4] == [112, 114, 116, 114] and kind[4:] != [71, 82, 65, 89]  # "prtr", "GRAY"
+    except OSError as error:
+        return False

@@ -191,6 +191,41 @@ marked
 and so do 8 or 16 bits. It works each pixel out by itself, which takes 1 to 2 seconds for 12 million
 on four cores, by the size of the profile's tables.
 
+An [`Editor`](image-editing.md) shows its picture in print while you work on it, with every stroke,
+after `assign_proof(proof)`, and as a screen shows it after `assign_proof(None)`. `editor.proof` is
+the one in use. The layers, `flat`, the steps of undo and what is saved are the same with it and
+without.
+
+```python
+from images import Image
+from images.editing import Editor
+from images.profiles import Proof
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    editor = Editor.from_image(Image.new("RGB", (60, 40), "#a09080"))
+    editor.assign_proof(Proof.from_bytes(Array.fromfile("printer.icc", u8), paper=True))
+    print("shown:", editor.shown[20, 10, :])
+    editor.fill("#0000ff")
+    print("shown:", editor.shown[20, 10, :], "kept:", editor.flat[20, 10, :])
+    editor.assign_proof(None)
+    print("shown:", editor.shown[20, 10, :])
+```
+
+```text
+$ baryon run main.byn
+shown: [154 141 120]
+shown: [109  39  93] kept: [  0   0 255]
+shown: [  0   0 255]
+```
+
+So that a brush stays quick, `shown` of an editor takes the colours from a grid of 52 steps along
+red, green and blue, and mixes those between. It takes about a tenth of a second for 12 million
+pixels on four cores, and the grid itself 12 to 31 ms. **A single colour can be off by a few steps
+there**: of a million random ones 99 of 100 are within 2 of 255 of what `Proof.shown` gives, and the
+worst, at the edge of what ink can do, 16 off. To judge one colour, take `Proof.shown`, which works
+each pixel out exactly.
+
 ## What is read
 
 Profiles of versions 2 and 4 (ICC.1:2022) that say three primaries and a curve for each, or a grey

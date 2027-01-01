@@ -1,0 +1,53 @@
+"""An `Editor` that shows its picture as it looks in print (roadmap 4.8.279): the colours against
+`Proof.shown`, a brush, undo, a profile of the picture, clear parts and files."""
+
+from random import default_rng
+
+from images import Image
+from images.editing import Editor
+from images.profiles import Intent, Profile, Proof
+
+
+def far(editor: Editor, proof: Proof) -> Raises[str, ValueError]:
+    """How far `shown` is from what `proof` makes of the picture: the most, and for how many of 100
+    samples it is above 2 of 255."""
+    exact = proof.shown(Image.fromarray(editor.flat), editor.profile).to_array(u8).astype(i32)
+    off = abs(editor.shown.astype(i32) - exact)
+    above = (off > 2).astype(f64).mean() * 100.0
+    return f"{off.max() <= 16} {above < 1.0}"
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    """All of them."""
+    data = Array.fromfile("printer.icc", u8)
+    samples = default_rng(279).integers(0, 256, (120, 160, 3)).astype(u8)
+    before = samples.astype(i32)
+    editor = Editor.from_image(Image.fromarray(samples))
+    print("at first:", editor.proof is None, abs(editor.shown.astype(i32) - before).max())
+    proof = Proof.from_bytes(data, paper=True)
+    editor.assign_proof(proof)
+    match editor.proof:
+        case None:
+            print("none")
+        case given:
+            print(given.name)
+    print("in print:", far(editor, proof), "steps:", editor.can_undo)
+    print("the samples:", abs(editor.flat.astype(i32) - before).max())
+    editor.fill("#0000ff")
+    print("blue:", editor.shown[60, 80, :], far(editor, proof))
+    editor.undo()
+    print("undone:", far(editor, proof), editor.proof is not None)
+    editor.assign_profile(Profile.display_p3())
+    print("vivid:", far(editor, proof))
+    editor.assign_profile(None)
+    editor.save("proofed.png")
+    print("file:", abs(Image.open("proofed.png").to_array(u8).astype(i32) - before).max())
+    editor.assign_proof(Proof.from_bytes(data, Intent.PERCEPTUAL, mark="#ff00ff"))
+    editor.fill("#0000ff")
+    print("marked:", editor.shown[60, 80, :])
+    editor.fill("#808080")
+    print("fine:", editor.shown[60, 80, 0] != 255)
+    editor.undo()
+    editor.undo()
+    editor.assign_proof(None)
+    print("on the screen:", editor.proof is None, abs(editor.shown.astype(i32) - before).max())

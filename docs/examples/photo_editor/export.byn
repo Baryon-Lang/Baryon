@@ -306,9 +306,12 @@ def _on(image: Owned[Image], color: str) -> Raises[Image, ValueError]:
 
 
 def _whole(editor: Editor, wide: int) -> Raises[Array[u8, 3], ValueError]:
-    """The picture of `editor` as the window shows it, with squares of `wide` pixels where it is
-    clear."""
-    shown = editor.shown.copy()
+    """The picture of `editor` on a screen, with squares of `wide` pixels where it is clear."""
+    # A file has the colours of a screen, also while the window shows the picture in print.
+    if editor.proof is None:
+        shown = editor.shown.copy()
+    else:
+        shown = editor.to_screen(Image.fromarray(editor.flat)).to_array(u8)
     lay_squares(shown, editor.alpha(), wide)
     return shown
 

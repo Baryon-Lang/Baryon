@@ -103,6 +103,7 @@ The list [`../../build/images.rs`](../../build/images.rs) checks `images` agains
 | `profiles.npy`, `profiles_in.npy`, `profiles_to.npy`, `profiles_from.npy` | 36 colour profiles made for the test, a small picture, and what Little CMS 2.19 makes of it, into sRGB and out of it |
 | `record_profiles.py` | The script that makes those profiles and writes the four files with Pillow's Little CMS |
 | `proofs.byn` | The program that compares `Proof` with the `proofs*.npy` files, and checks the mark, damaged bytes and what is refused |
+| `editing_proofs.byn` | The program that holds what an `Editor` shows in print against `Proof.shown`, and checks that samples and files stay |
 | `proofs.npy`, `proofs_in.npy`, `proofs_to.npy`, `printer.icc` | Five profiles of made-up printers, one for each kind of table, a small picture, how it looks printed by Little CMS 2.19, and the first of the profiles for the reference page |
 | `record_proofs.py` | The script that makes those profiles and writes the files with Pillow's Little CMS |
 | `editing_profiles.byn`, `editing_clear.byn`, `editing_merges.byn` | Programs that print what an `Editor` does with a colour profile, clear parts of a picture and merged layers |
