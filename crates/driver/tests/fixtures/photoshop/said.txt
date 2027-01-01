@@ -70,18 +70,8 @@ resized: True
 same pixels: True
 same words: [True, True, True, True, True, True, True]
 damaged: True True
-3004
-3004
-3004
-12004
-12004
-12004
-many runs: True
-no text
-no text
-no text
-no text
-no text
-no text
-many runs: True
+same 3004
+same 12004
+normal no text
+normal no text
 crowded: True

@@ -1,7 +1,7 @@
 """What the text layers of a Photoshop file say (roadmap 4.8.227): the settings of each `Text`,
 those that stay pixels, a change of the words in an editor, a file for GIMP, and damaged ones."""
 
-from time import perf_counter
+import sys
 
 from images.editing import Editor, Text
 from images.layers import Layer, merge_layers, open_layers, save_layers
@@ -115,23 +115,17 @@ def resized(made: Owned[Array[u8, 1]], data: Array[u8, 1]) -> Array[u8, 1]:
     return made
 
 
-def many_runs(run: str) -> Raises[None, OSError | ValueError]:
-    """Four times the runs take about four times as long, and not sixteen."""
-    times: list[f64] = []
+def many_runs(name: str, run: str) -> Raises[None, OSError | ValueError]:
+    """Writes the files of 3,000 and of 12,000 runs that the test opens once more, each alone, to
+    count the work, and opens them."""
     for count in [3000, 12000]:
-        grown(count, run).tofile("grown.psd")
-        least = 1e9
-        for _ in range(3):
-            start = perf_counter()
-            picture = open_layers("grown.psd")
-            least = min(least, perf_counter() - start)
-            match picture.layers[0].text:
-                case Text() as said:
-                    print(len(said.text))
-                case None:
-                    print("no text")
-        times.append(least)
-    print("many runs:", times[1] < 9.0 * times[0])
+        file = f"{name}-{count}.psd"
+        grown(count, run).tofile(file)
+        match open_layers(file).layers[0].text:
+            case Text() as said:
+                print(name, len(said.text))
+            case None:
+                print(name, "no text")
 
 
 def crowded() -> Raises[None, OSError | ValueError]:
@@ -145,7 +139,11 @@ def crowded() -> Raises[None, OSError | ValueError]:
     print("crowded:", open_layers("crowded.psd").layers[0].text is None)
 
 
-def main() -> Raises[None, OSError | ValueError]:
+def main() -> Raises[None, OSError | ValueError | IndexError]:
+    if len(sys.argv) > 1:  # the file to open, or "nothing"
+        if sys.argv[1] != "nothing":
+            print(len(open_layers(sys.argv[1]).layers))
+        return
     for name in ["texts.psd", "artboard-duplicate.psd"]:
         picture = open_layers(name)
         told(picture.layers)
@@ -154,6 +152,6 @@ def main() -> Raises[None, OSError | ValueError]:
     in_an_editor()
     in_a_file_for_gimp()
     damaged()
-    many_runs("<< /StyleSheet << /StyleSheetData << /Font 0\n/FontSize 20.0\n>>\n>>\n>> ")
-    many_runs("<< >> ")  # in the normal sheet, unlike the last run
+    many_runs("same", "<< /StyleSheet << /StyleSheetData << /Font 0\n/FontSize 20.0\n>>\n>>\n>> ")
+    many_runs("normal", "<< >> ")  # in the normal sheet, unlike the last run
     crowded()

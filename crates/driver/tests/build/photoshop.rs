@@ -2,6 +2,7 @@
 //! which Photoshop and GIMP saved, and compare the pictures with what those show; write files with
 //! every blend mode, group and mask, whose pictures psd-tools shows the same; and open damaged ones.
 
+use super::instructions::{Limit, compare_parts};
 use super::{Scratch, baryon_build, package, program_command, stderr};
 use std::fs;
 use std::io;
@@ -148,8 +149,23 @@ fn texts_and_artboards_look_as_in_photoshop() -> io::Result<()> {
 fn texts_of_photoshop_files_say_what_they_say() -> io::Result<()> {
     let main = include_str!("../fixtures/photoshop/say.byn");
     let expected = include_str!("../fixtures/photoshop/said.txt");
-    run("photoshop-say", main, false, expected)?;
-    Ok(())
+    let directory = run("photoshop-say", main, false, expected)?;
+    // Four times the runs take about four times the work, and not sixteen.
+    compare_parts(
+        &directory.join("program"),
+        &[
+            Limit {
+                usual: "same-3000.psd",
+                tested: "same-12000.psd",
+                times: 6.0,
+            },
+            Limit {
+                usual: "normal-3000.psd",
+                tested: "normal-12000.psd",
+                times: 6.0,
+            },
+        ],
+    )
 }
 
 /// A file cut short or changed anywhere is refused, or read as a stack that makes a picture.
