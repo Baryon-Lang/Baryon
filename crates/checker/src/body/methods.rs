@@ -237,9 +237,7 @@ impl<'db> Body<'db> {
                     ),
                     [only] => only.clone(),
                     [(item, _), ..]
-                        if self
-                            .refused_settings(item.file(self.db), arguments)
-                            .is_some() =>
+                        if self.refused_unchosen(item.file(self.db), &callee, arguments) =>
                     {
                         return self.lowerer.unknown();
                     }

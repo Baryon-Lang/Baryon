@@ -118,10 +118,14 @@ impl<'db> Body<'db> {
                     )
                 })
                 .collect();
-            let hint = self.refused_note(node, &shown, &given, arguments, |index, place, given| {
-                let parameter = shown[index].parameters[place].ty;
-                self.parameter_ranks(candidates[index].0, skip + place, parameter, given)
-                    .is_some()
+            let count = arguments.positional.len();
+            let way = file.and_then(|file| self.library_position_note(file, callee, count));
+            let hint = way.unwrap_or_else(|| {
+                self.refused_note(node, &shown, &given, arguments, |index, place, given| {
+                    let parameter = shown[index].parameters[place].ty;
+                    self.parameter_ranks(candidates[index].0, skip + place, parameter, given)
+                        .is_some()
+                })
             });
             let message = format!("no overload of `{callee}` takes these arguments");
             return Err(self

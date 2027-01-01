@@ -108,6 +108,11 @@ Everything else keeps matplotlib's names: the methods, their keyword arguments a
 line style names. A script that uses `plt.plot` fails to compile with the missing name, so a
 moved script is never drawn wrong in silence.
 
+The error names what to write instead wherever `byplot` has a way to the same plot: `ax.spy(matrix)`
+is answered with the `imshow` that draws it, `mfc=` with `markerfacecolor=`, and the list of corners
+of a `plt.Polygon` with the array it becomes. What there is no way to yet, such as hatching, says
+so.
+
 ## `Axes`
 
 | Method | Does | matplotlib |
