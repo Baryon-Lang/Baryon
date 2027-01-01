@@ -160,6 +160,77 @@ def main() -> Raises[None, OSError | ValueError]:
     Ok(())
 }
 
+/// The scales of color put values where matplotlib 3.11.2's do: `SymLogNorm` and `PowerNorm` also
+/// past their ends, `TwoSlopeNorm` with the end that the data do not give; a value that is not
+/// finite has no place. Their colorbars have matplotlib's ticks and names, also where all values
+/// are one.
+#[test]
+fn scales_of_color_follow_matplotlib() -> io::Result<()> {
+    let program = r#"
+import byplot as plt
+
+
+def places(ax: plt.Axes) -> str:
+    return "[" + ", ".join([f"{part:.6f}" for part in ax.images[0].data.flatten()]) + "]"
+
+
+def bar(ax: InOut[plt.Axes], ticks: Array[f64, 1] = Array.zeros(0)) -> Raises[None, OSError]:
+    ax.colorbar(ticks=ticks)
+    print([round(tick, 3) for tick in ax._colorbars[0].ticks])
+    names = ax._colorbars[0].ticklabels.copy()
+    print([name.replace("$\\mathdefault{", "").replace("}$", "") for name in names])
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    values = Array([[VALUES, float("nan")]])
+    ax = plt.axes()
+    ax.imshow(values, norm=plt.SymLogNorm(0.03, 0.5, vmin=-50, vmax=50, base=10))
+    print(places(ax))
+    bar(ax)
+    ax = plt.axes()
+    ax.pcolormesh(values, norm=plt.PowerNorm(0.5, vmin=-1, vmax=50))
+    print(places(ax))
+    ax = plt.axes()
+    ax.imshow(values[:, 1:10], norm=plt.TwoSlopeNorm(vcenter=-1))
+    print(places(ax))
+
+    x = Array([0.0, 1.0, 4.0])
+    ax = plt.axes()
+    ax.scatter(x, x, c=x, norm=plt.TwoSlopeNorm(-1))
+    print(places(ax))
+    ax = plt.axes()
+    ax.scatter(x, x, c=x * 25.0, norm=plt.PowerNorm(0.5))
+    bar(ax)
+    ax = plt.axes()
+    ax.scatter(x, x, c=x / 10.0 - 0.1, norm=plt.SymLogNorm(linthresh=0.5))
+    bar(ax)
+    ax = plt.axes()
+    counts, xedges, yedges = ax.hist2d(x, x, 2, norm=plt.PowerNorm(0.5))
+    bar(ax, Array([-1.0, 1.0, 2.0]))
+
+    same = plt.axes()
+    same.imshow(Array.fill((2, 2), 3.0), norm=plt.SymLogNorm(0.5))
+    bar(same)
+    same.savefig("plot.svg")
+"#
+    .replace(
+        "VALUES",
+        "-60.0, -50.0, -1.0, -0.03, -0.01, 0.0, 0.02, 0.03, 0.5, 50.0, 70.0",
+    );
+    let (ran, plot) = run("plot-norms-scales", &program)?;
+    assert!(ran.status.success(), "{}", stderr(&ran));
+    let printed = String::from_utf8_lossy(&ran.stdout).into_owned();
+    assert_eq!(
+        printed,
+        include_str!("../fixtures/plotting/matplotlib_scales.txt")
+    );
+    assert!(
+        !plot.contains(">0.2<"),
+        "the colorbar shows parts, not values"
+    );
+    Ok(())
+}
+
 /// What matplotlib raises `ValueError` for panics with what works.
 #[test]
 fn wrong_norms_and_sizes_panic() -> io::Result<()> {
@@ -173,6 +244,31 @@ fn wrong_norms_and_sizes_panic() -> io::Result<()> {
             "limits",
             "ax.imshow(Array.zeros((2, 2)), norm=\"log\", vmin=0)",
             "Invalid vmin or vmax: norm='log' needs limits above 0",
+        ),
+        (
+            "ends",
+            "ax.imshow(Array.zeros((2, 2)), norm=plt.PowerNorm(0.5, vmin=2, vmax=1))",
+            "vmin must be less or equal to vmax",
+        ),
+        (
+            "power",
+            "ax.imshow(Array.zeros((2, 2)), norm=plt.PowerNorm(0))",
+            "gamma must be above 0, not 0.0",
+        ),
+        (
+            "even",
+            "ax.imshow(Array.zeros((2, 2)), norm=plt.SymLogNorm(linthresh=0))",
+            "'linthresh' must be positive",
+        ),
+        (
+            "base",
+            "ax.imshow(Array.zeros((2, 2)), norm=plt.SymLogNorm(0.1, base=2))",
+            "base=2 is not built: SymLogNorm goes by powers of 10",
+        ),
+        (
+            "middle",
+            "ax.imshow(Array.zeros((2, 2)), norm=plt.TwoSlopeNorm(vcenter=5, vmin=6))",
+            "vmin, vcenter, and vmax must be in ascending order",
         ),
         (
             "sizes",

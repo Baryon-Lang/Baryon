@@ -104,6 +104,7 @@ class Image(Struct):
     up: Array[f64, 1] = Array.zeros(0)  # its row edges in y, one more than `data` has rows
     curve: Array[f64, 1] = Array.zeros(0)  # for `data` that a stretch made: the values that its
     # evenly spaced numbers from `vmin` to `vmax` stand for, rising; else none
+    linthresh: f64 = 0.0  # `SymLogNorm`'s, which places the ticks of its colorbar; else 0
     under: str = ""  # the color of values below the lowest, which a colorbar shows as a point
     over: str = ""  # and of those above the highest; "" for no point
     pixels: Array[u8, 3] = Array.zeros((0, 0, 0))  # for a picture with colors of its own, those as

@@ -61,7 +61,8 @@ pub(crate) fn module_note(path: &str) -> Option<String> {
         }
         "matplotlib" if rest == "colors" => {
             "`byplot` takes a norm by its name: `import byplot as plt`, then \
-             `ax.imshow(data, norm=\"log\", vmin=1, vmax=1000)` for `norm=LogNorm(1, 1000)`"
+             `ax.imshow(data, norm=\"log\", vmin=1, vmax=1000)` for `norm=LogNorm(1, 1000)`; \
+             `plt.PowerNorm`, `plt.SymLogNorm` and `plt.TwoSlopeNorm` are classes, as there"
         }
         "matplotlib" => {
             "`byplot` draws with matplotlib's names: `import byplot as plt`, then \

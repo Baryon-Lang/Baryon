@@ -386,3 +386,16 @@ for name,u,kw in calls:
         out.append(f"{name} {len(p)} {ends}")
 open("matplotlib_streams.txt","w").write("\n".join(out)+"\n")
 ```
+
+`matplotlib_scales.txt` holds what matplotlib 3.11.2 makes of a few values under `SymLogNorm`,
+`PowerNorm` and `TwoSlopeNorm`, and the ticks and their names on the colorbars, in the order in which
+`scales_of_color_follow_matplotlib` prints them: six digits of `norm(values)`, and for a bar
+
+```python
+fig.canvas.draw()
+shown = [v for v in cb.ax.get_yticks() if cb.vmin <= v <= cb.vmax]
+print([round(float(cb.norm(v)), 3) for v in shown])
+print([label.get_text() for label in cb.ax.get_yticklabels()])  # without "$\mathdefault{" and "}$"
+```
+
+A bar with no tick in view is written as one below it, `[-1.0]`, without a name.

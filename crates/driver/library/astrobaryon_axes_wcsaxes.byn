@@ -27,6 +27,7 @@ from axis import make_ticks
 from byplot import Axes, axes
 from coordinates_frames import frame_code
 from coordinates_sky import SkyCoord
+from norms import ColorNorm
 from oval import Oval, OvalTick
 
 
@@ -105,6 +106,14 @@ class WCSAxes(Struct):
         `"lower"`; any other panics with AstroPy's message, where AstroPy raises `ValueError`."""
         assert origin == "lower", "Cannot use images with origin='upper' in WCSAxes."
         self.axes.imshow(X, cmap, vmin, vmax, "lower", aspect, None, alpha, norm)
+
+    def imshow[N: ColorNorm](
+        self: InOut[Self], X: Array[f64, 2], cmap: str = "viridis", *, norm: N,
+        aspect: str = "equal", alpha: f64 = 1.0, origin: str = "lower",
+    ) -> None:
+        """`imshow` colored through a scale of its own, such as `norm=plt.PowerNorm(0.5)`."""
+        assert origin == "lower", "Cannot use images with origin='upper' in WCSAxes."
+        self.axes.imshow(X, cmap, norm=norm, origin="lower", aspect=aspect, alpha=alpha)
 
     def grid(
         self: InOut[Self], draw_grid: bool = True, *, color: str = "#b0b0b0",

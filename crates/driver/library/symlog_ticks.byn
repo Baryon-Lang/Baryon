@@ -1,0 +1,72 @@
+"""The `symlog_ticks` library file: the ticks of a colorbar whose colors go by logarithms on both
+sides of 0, as matplotlib's `ticker.SymmetricalLogLocator` places them (decision 0046).
+
+It is internal to the standard library: `byplot` and the files under it import it, and a program
+cannot, so a program's own `symlog_ticks.byn` is never hidden by it.
+"""
+
+from math import ceil, floor, log10
+from ticker import LogFormatterSciNotation
+
+MOST: Final = 14  # the intervals between ticks, above which powers of ten are left out
+
+
+def symlog_ticks(vmin: f64, vmax: f64, linthresh: f64) -> list[f64]:
+    """The ticks from `vmin` to `vmax`, `vmin` being the smaller: 0 and the powers of ten that are
+    further from it than `linthresh`, all or every second, third and so on, or where there are none
+    the two ends and 0. Some can lie past the ends."""
+    if -linthresh <= vmin and vmax <= linthresh:
+        ends = [vmin]
+        if vmin < 0.0 and vmax > 0.0:
+            ends.append(0.0)
+        ends.append(vmax)
+        return ends
+    below = (0, 0)
+    above = (0, 0)
+    if vmin < -linthresh:
+        below = _powers(-min(-linthresh, vmax), 1.0 - vmin)
+    if vmax > linthresh:
+        above = _powers(max(linthresh, vmin), vmax + 1.0)
+    middle = vmin < linthresh and vmax > -linthresh
+    count = below[1] - below[0] + above[1] - above[0] + int(middle)
+    stride = max(count // MOST, 1)
+    ticks = [-(10.0 ** f64(power)) for power in range(below[0], below[1], stride)]
+    ticks.reverse()
+    if middle:
+        ticks.append(0.0)
+    for power in range(above[0], above[1], stride):
+        ticks.append(10.0 ** f64(power))
+    return ticks
+
+
+def _powers(low: f64, high: f64) -> tuple[int, int]:
+    """The powers of ten from the one at or below `low` to before the one at or above `high`."""
+    return (floor(log10(low)), ceil(log10(high)))
+
+
+def symlog_labels(ticks: list[f64], vmin: f64, vmax: f64, linthresh: f64) -> list[str]:
+    """The label of each of `ticks` on a scale from `vmin` to `vmax`, as matplotlib's
+    `LogFormatterSciNotation` writes them: powers of ten, and multiples of them where the scale
+    beyond `linthresh` spans few."""
+    decades = 0.0
+    powers = 0
+    if vmin < -linthresh:
+        near = -min(vmax, -linthresh)
+        decades += log10(-vmin / near)
+        powers += _between(near, -vmin)
+    if vmax > linthresh:
+        near = max(vmin, linthresh)
+        decades += log10(vmax / near)
+        powers += _between(near, vmax)
+    # A range above 0 in which the formatter of plain logarithms writes the same multiples.
+    alike = 100.0 if powers > 1 else (9.0 if decades > 0.4 else 2.0)
+    labels = LogFormatterSciNotation(1.0, alike).format_ticks(ticks)
+    for k in range(len(ticks)):
+        if ticks[k] == 0.0:
+            labels[k] = "$\\mathdefault{0}$"
+    return labels
+
+
+def _between(low: f64, high: f64) -> int:
+    """How many powers of ten there are from `low` to `high`, both included."""
+    return floor(log10(high)) - ceil(log10(low)) + 1
