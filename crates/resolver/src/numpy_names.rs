@@ -51,9 +51,8 @@ const TYPES: [(&str, &str); 10] = [
 ];
 
 /// The functions of `Array` that programs also import by name, `from numpy import linspace`.
-const ARRAY: [&str; 19] = [
+const ARRAY: [&str; 18] = [
     "arange",
-    "array",
     "column_stack",
     "concatenate",
     "diag",
@@ -119,21 +118,31 @@ pub(crate) fn numpy_note(prefix: &str, member: Option<&str>) -> Option<String> {
 }
 
 /// The note for `name`, which nothing defines, when a standard module has it or is it, or when it
-/// is a function of `Array`.
+/// is a function of `Array` or pandas's `crosstab`.
 pub(crate) fn import_note(name: &str) -> Option<String> {
     if let Some(module) = module_of(name).filter(|_| name != "e") {
         return Some(format!(
             "it is in `{module}`: import it first, `from {module} import {name}`"
         ));
     }
-    if name == "full" {
-        return Some("NumPy's `full` is `fill` here: `Array.fill((2, 3), 7.5)`".to_owned());
-    }
-    if ARRAY.contains(&name) {
-        return Some(match name {
-            "array" => "NumPy's `array` is `Array` here: `Array([1.0, 2.0])`".to_owned(),
-            _ => format!("NumPy's `{name}` is a function of `Array`: `Array.{name}(...)`"),
-        });
+    match name {
+        "array" => return Some("NumPy's `array` is `Array` here: `Array([1.0, 2.0])`".to_owned()),
+        "full" => {
+            return Some("NumPy's `full` is `fill` here: `Array.fill((2, 3), 7.5)`".to_owned());
+        }
+        "crosstab" => {
+            return Some(
+                "count the rows of each pair: `df.groupby([\"a\", \"b\"]).size()`, one row for \
+                 each pair"
+                    .to_owned(),
+            );
+        }
+        _ if ARRAY.contains(&name) => {
+            return Some(format!(
+                "NumPy's `{name}` is a function of `Array`: `Array.{name}(...)`"
+            ));
+        }
+        _ => {}
     }
     let module = STANDARD_MODULES.iter().find(|module| **module == name)?;
     Some(format!("import it first: `import {module}`"))
