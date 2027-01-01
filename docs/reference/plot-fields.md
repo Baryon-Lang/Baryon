@@ -249,8 +249,9 @@ with ticks at round ones, or for `SymLogNorm` at 0 and at powers of ten.
 - `ax.colorbar()` shows what was drawn last when it is called, and goes on showing it.
 - `norm` is `"linear"`, `"log"` for `LogNorm`, `plt.PowerNorm`, `plt.SymLogNorm` or
   `plt.TwoSlopeNorm`, without their `clip`; `SymLogNorm` goes by powers of 10 alone. `BoundaryNorm`
-  and `CenteredNorm` are not built yet. A scale of these goes with a number in `s`, and not with dates, lists of points or
-  edges of their own; `contourf`, `quiver` and `streamplot` take none.
+  and `CenteredNorm` are not built yet. In `scatter` a scale of these goes with one size `s` and
+  arrays of numbers, and not with edges of their own, and in `pcolormesh` not with dates;
+  `contourf`, `quiver` and `streamplot` take none.
 - `streamplot`'s lines are drawn below those of `plot`, whichever was drawn first. Its `norm`,
   `transform`, `zorder` and the two `integration_max_..._scale` are not built. The range shown
   holds the lines and not the heads of the arrows, which matters on a grid far narrower than 1, and

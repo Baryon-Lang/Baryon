@@ -162,7 +162,8 @@ def main() -> Raises[None, OSError | ValueError]:
 
 /// The scales of color put values where matplotlib 3.11.2's do: `SymLogNorm` and `PowerNorm` also
 /// past their ends, `TwoSlopeNorm` with the end that the data do not give; a value that is not
-/// finite has no place. Their colorbars have matplotlib's ticks and names, also where all values are one.
+/// finite has no place. Their colorbars have matplotlib's ticks and names, also where all values
+/// are one.
 #[test]
 fn scales_of_color_follow_matplotlib() -> io::Result<()> {
     let program = r#"
