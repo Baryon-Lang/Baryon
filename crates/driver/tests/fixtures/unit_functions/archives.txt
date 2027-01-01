@@ -1,0 +1,162 @@
+m
+km
+Angstrom
+um
+kpc
+AU
+lyr
+min
+h
+d
+7d
+yr
+Myr
+MHz
+deg
+arcmin
+arcsec
+mas
+10-6arcsec
+sr
+g
+solMass
+Lsun
+J
+erg
+keV
+N
+Pa
+bar
+mJy
+uJy
+K
+G
+T
+C
+Ohm
+ct
+ph
+pix
+mag
+Ry
+barn
+15deg
+3.7x10+10s-1
+dyn
+g.cm-1.s-1
+cm+2.s-1
+Gal
+kyr
+daN
+R
+s-1
+---
+erg.s-1.cm-2
+erg.Angstrom-1.s-1.cm-2
+km.Mpc-1.s-1
+mas.yr-1
+m+2.kg.s-2
+m+3.kg-1.s-2
+Jy.km.s-1
+bar.s-1
+W.Hz-1.m-2
+solMass.yr-1
+ph.s-1.cm-2
+7d.s-1
+mag.arcsec-2
+ph.keV-1.s-1.cm-2
+erg.g-1
+s-1
+Gyr
+10-17erg.s-1.cm-2
+km.s-1.Mpc-2
+kpc-3
+Ohm.m
+mag.h-1
+1000m
+mJy.pix-1
+m
+km
+angstrom
+um
+kpc
+AU
+lyr
+min
+h
+d
+7 d
+yr
+1e+06 yr
+MHz
+deg
+arcmin
+arcsec
+0.001 arcsec
+1e-06 arcsec
+sr
+g
+J
+erg
+keV
+N
+Pa
+100000 Pa
+mJy
+uJy
+K
+G
+T
+C
+ohm
+count
+photon
+none
+none
+pixel
+none
+mag
+none
+none
+none
+barn
+15 deg
+voxel
+bin
+3.7e+10 / s
+cm g / s**2
+g / (cm s)
+cm**2 / s
+cm / s**2
+1000 yr
+daN
+chan
+1 / s
+
+erg / (s cm**2)
+erg / (angstrom s cm**2)
+km / (Mpc s)
+none
+m**(1/2)
+none
+0.001 arcsec / yr
+m**2 kg / s**2
+m**3 / (kg s**2)
+Jy km / s
+100000 Pa / s
+W / (Hz m**2)
+photon / (s cm**2)
+pc**(1/4)
+7 d / s
+mag / arcsec**2
+photon / (keV s cm**2)
+erg / g
+1 / s
+1e+09 yr
+1e-17 erg / (s cm**2)
+km / (s Mpc**2)
+1 / kpc**3
+ohm m
+mag / h
+1000 m
+mJy / pixel

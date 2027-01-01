@@ -54,6 +54,11 @@ each may carry new features as well as fixes.
   photo editor saving a black and white JPEG takes 0.5 s where it took 1.8 (roadmap 4.8.213).
 
 ### Added
+- **Units for catalogs and X-ray spectra**: `unit.to_string("cds")` writes `erg.s-1.cm-2` and
+  `unit.to_string("ogip")` `erg / (s cm**2)`, with every digit of a number in front
+  ([reference](docs/reference/quantity-functions.md#units-and-quantities-as-text), roadmap 3.35.7).
+- **An array with a unit that the caller lent** can be returned where the function names another unit
+  of its kind: `return lengths`, where `return lengths.to(u.m)` was needed (roadmap 3.35.7).
 - **Texts of Photoshop files** that can still be changed: `open_layers` and `Editor.open` read the
   words, font, size, colour, alignment and box of a text layer in a `.psd` or `.psb` file, which
   keeps Photoshop's pixels until then, and an `.xcf` file saved from it has them for GIMP. Texts

@@ -240,6 +240,7 @@ pub(super) const ASTRONOMY: &[(&str, &str)] = library! {
     "astrobaryon_units_fits",
     "astrobaryon_units_logarithm",
     "astrobaryon_units_names",
+    "astrobaryon_units_ogip",
     "astrobaryon_units_parts",
     "astrobaryon_units_physical",
     "astrobaryon_units_shown",

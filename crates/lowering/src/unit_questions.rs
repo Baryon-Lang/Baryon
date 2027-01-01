@@ -14,8 +14,8 @@ use mir::{Callee, Constant, ConstantValue, Operand, Piece, Place, Rvalue};
 use syntax::NodeId;
 use types::{FormatClass, FormatSpec, Type, TypeKind, Unit};
 
-/// The library file whose `physical_kind`, `in_latex`, `unit_in_header` and `unit_in_votable` the
-/// questions are lowered to.
+/// The library file whose `physical_kind`, `in_latex`, `unit_in_header` and the other functions of
+/// the formats of files the questions are lowered to.
 const LIBRARY_FILE: &str = "astrobaryon_units_shown";
 
 /// The library file whose `equivalent_units` lists the units of one kind.
@@ -82,6 +82,8 @@ impl<'db> Builder<'db> {
                 let refusing = match format {
                     Some("fits") => Some("unit_in_header"),
                     Some("vounit") => Some("unit_in_votable"),
+                    Some("cds") => Some("unit_in_catalog"),
+                    Some("ogip") => Some("unit_in_spectrum"),
                     _ => None,
                 };
                 if let Some(function) = refusing {
