@@ -165,7 +165,7 @@ The reference is [Fourier transforms](../reference/fourier-transforms.md).
 | `zi = signal.lfiltic(b, a, y=[2.])` | `zi = signal.lfiltic(b, a, y=Array([2.0]))` | |
 | `out, zf = signal.lfilter(b, a, x, zi=zi)` | `out, zf = signal.lfilter(b, a, impulse, zi=zi)` | |
 | `signal.tf2zpk(b, a)` | `signal.tf2zpk(b, a)` | |
-| `signal.iirfilter(4, Wn=0.2, rp=5, rs=60, btype='lowpass', ftype='ellip')` | `signal.iirfilter(4, Wn=0.2, rp=5.0, rs=60.0, btype="lowpass", ftype="ellip")` | `rp` and `rs` are written with a point |
+| `signal.iirfilter(4, Wn=0.2, rp=5, rs=60, btype='lowpass', ftype='ellip')` | `signal.iirfilter(4, Wn=0.2, rp=5, rs=60, btype="lowpass", ftype="ellip")` | |
 | `signal.firwin(101, 2500, fs=16000)` | `signal.firwin(101, 2500, fs=16000.0)` | |
 | `w, h = signal.freqz(b, a)` | `w, response = signal.freqz(b, a)` | |
 | `signal.iirdesign(wp=100, ws=200, gpass=2.0, gstop=40., analog=True)` | `signal.iirdesign(wp=100, ws=200, gpass=2.0, gstop=40.0, analog=True)` | |
@@ -247,10 +247,11 @@ The reference is [Image processing](../reference/ndimage.md).
 | `la, v = linalg.eig(A)` | `la, v = eig(A2)` | |
 | `U, s, Vh = linalg.svd(A)` | `U, s, Vh = svd(B)` | |
 | `Q, R = linalg.qr(A)` | `Q, R1 = qr(A)` | |
+| `p, l, u = linalg.lu(A)` | `p, l, u = lu(A)` | |
 | `c, resid, rank, sigma = linalg.lstsq(A, zi)` | `c, residuals, rank, sigma = lstsq(curves, yi)` | `residuals` is an array, as NumPy's; `cond` is `rcond` |
 | `linalg.pinv(A)` | `pinv(curves)` | |
 | `linalg.expm(A)` | `expm(Array([[0.0, 1.0], [-1.0, 0.0]]))` | |
 
-`linalg.lu`, `linalg.schur` and the chapters on sparse matrices are not here yet; `lu_factor` and
-`lu_solve` do the work of the first, and [`solve_banded`](../reference/banded-matrices.md) solves a
-matrix of a few diagonals. The reference is [Linear algebra](../reference/linear-algebra.md).
+`linalg.schur` and the chapters on sparse matrices are not here yet;
+[`solve_banded`](../reference/banded-matrices.md) solves a matrix of a few diagonals. The reference
+is [Linear algebra](../reference/linear-algebra.md).

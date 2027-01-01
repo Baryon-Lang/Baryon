@@ -52,6 +52,42 @@ so the checksums can be compared digit for digit:
 
 ## Results
 
+The newest run, 2026-12-31: Linux x86-64, a shared cloud machine with 4 cores and 15 GB of memory,
+pandas 3.1.2 on NumPy 2.6.0, Polars 2.2.0, `baryon build --release`. Seconds, fastest of 3.
+
+```text
+operation     Baryon    pandas    Polars  checksum
+filter         0.026     0.088     0.015  identical
+assign         0.019     0.050     0.025  identical
+groupby        0.024     0.144     0.094  identical
+sort           0.242     1.092     0.363  identical
+merge          0.084     0.162     0.054  identical
+missing        0.044     0.113     0.018  identical
+counts         0.059     1.411    absent  identical
+write          1.811    19.296    absent  identical
+read           0.352     0.214    absent  identical
+```
+
+The same held to one core with `taskset -c 1`, fastest of 2:
+
+```text
+operation     Baryon    pandas    Polars  checksum
+filter         0.052     0.092     0.039  identical
+assign         0.021     0.050     0.025  identical
+groupby        0.090     0.148     0.346  identical
+sort           0.692     1.065     0.672  identical
+merge          0.108     0.158     0.171  identical
+missing        0.095     0.110     0.034  identical
+counts         0.181     1.462    absent  identical
+write          3.301    19.465    absent  identical
+read           1.098     0.784    absent  identical
+```
+
+Every operation of Baryon but `assign`, an expression on whole columns, is faster on four cores. The
+runs below are older and say where each gain came from.
+
+### The run of 2026-11-21
+
 Linux x86-64, a shared cloud machine with 4 cores (Intel Xeon, 2.1 GHz) and 15 GB of memory,
 2026-11-21: pandas 3.0.5 on NumPy 2.5.3, `baryon build --release`. Seconds, fastest of 3. Your
 numbers will differ. Polars was not installed on this machine, so its column is `absent`; its
@@ -409,7 +445,7 @@ alone with `time.perf_counter`, after the table is built.
 
 Known asymmetries:
 
-- Baryon and pandas run on one core. Polars uses all of them.
+- Baryon and Polars use every core, Baryon not for `assign`. pandas runs on one, but for `read`.
 - The pandas sort asks for `kind="stable"` and the Polars sort for `maintain_order=True`,
   because Baryon's `sort_values` is always stable.
 - The pandas table with gaps uses the nullable `Float64` type, pandas's closest match to

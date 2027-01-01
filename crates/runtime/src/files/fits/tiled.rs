@@ -10,6 +10,8 @@
 //! [`read_image`](super::read_image) converts the numbers of an image in the file, so a
 //! compressed image reads as the same image stored plainly would.
 
+use super::image::on_every_core;
+use super::numbers::reversed;
 use super::{BUFFER, ErrorKind, Hdu, OsFailure, Pixel, converted, describe, fitting, value};
 
 impl Hdu {
@@ -96,24 +98,23 @@ pub(crate) fn read_decoded(
     let invalid = |message: String| OsFailure::new(ErrorKind::InvalidData, message, path);
     let width = fitting(image, pixel).map_err(invalid)?;
     check_decoded(path, image, decoded)?;
-    // A chunk at a time, each number turned big-endian as a file stores it, then converted
-    // as a plain read converts it.
-    let mut stored = vec![0_u8; BUFFER - BUFFER % width];
-    let per_chunk = stored.len() / width * pixel.size();
-    for (elements, numbers) in memory
-        .chunks_mut(per_chunk)
-        .zip(decoded.chunks(stored.len()))
-    {
-        let stored = &mut stored[..numbers.len()];
-        stored.copy_from_slice(numbers);
+    // A piece at a time, on every core, each number turned big-endian as a file stores it, then
+    // converted as a plain read converts it. A piece fits the processor's cache.
+    let numbers = BUFFER / width;
+    let turn = |index: usize, elements: &mut [u8]| {
+        let from = index * numbers * width;
+        let decoded = &decoded[from..from + elements.len() / pixel.size() * width];
         if cfg!(target_endian = "little") {
-            for number in stored.chunks_exact_mut(width) {
-                number.reverse();
-            }
+            let mut stored = vec![0_u8; decoded.len()];
+            reversed(decoded, width, &mut stored);
+            converted(&stored, width, image, pixel, elements);
+        } else {
+            converted(decoded, width, image, pixel, elements);
         }
-        converted(stored, width, image, pixel, elements);
-    }
-    Ok(())
+        Ok(())
+    };
+    on_every_core(memory, numbers * pixel.size(), &turn)
+        .map_err(|error| OsFailure::from_io(&error, path))
 }
 
 #[cfg(test)]

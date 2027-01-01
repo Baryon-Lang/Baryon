@@ -209,10 +209,11 @@ def _padded(headings: list[str], columns: list[list[str]]) -> list[str]:
 def _ecsv_info(
     path: str, format: str
 ) -> Raises[tuple[TableColumns, int, list[int]], OSError | ValueError]:
-    """What the ECSV or CSV file `path` holds: its columns, how many rows it has and how many empty
-    cells each column has. The types of a CSV file's columns are what its cells read as."""
+    """What the ECSV or plain file `path` holds: its columns, how many rows it has and how many
+    empty cells each column has. The types of a plain file's columns are what its cells read as."""
     file = ecsv_open(path, format)
     width = len(file.columns.names)
+    untyped = [kind == "" for kind in file.columns.types]
     missing = [0 for _ in range(width)]
     rows = 0
     bounds: list[int] = []
@@ -221,13 +222,12 @@ def _ecsv_info(
         for at in range(width):
             if bounds[2 * at] == bounds[2 * at + 1]:
                 missing[at] += 1
-            elif file.plain:
+            elif untyped[at]:
                 text = file.data[bounds[2 * at] : bounds[2 * at + 1]].decode()
                 file.columns.types[at] = csv_type(file.columns.types[at], text)
-    if file.plain:
-        for at in range(width):
-            if file.columns.types[at] == "":
-                file.columns.types[at] = "string"
+    for at in range(width):
+        if file.columns.types[at] == "":
+            file.columns.types[at] = "string"
     return (file.columns, rows, missing)
 
 

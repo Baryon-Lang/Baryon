@@ -1,0 +1,48 @@
+"""The numbers of every column of two tables, each against AstroPy's in `arrays.txt`, and what
+`array` refuses."""
+
+import fits
+
+
+def shown(path: str, ext: int) -> Raises[None, OSError | ValueError | KeyError]:
+    hdul = fits.open(path)
+    columns = hdul[ext].columns
+    for name in columns.names:
+        try:
+            rows = columns[name].array
+            count, across = rows.shape
+            print(name, count, across, " ".join([f"{value}" for value in rows.reshape(rows.size)]))
+        except ValueError as error:
+            print(error.message)
+
+
+def main() -> Raises[None, OSError | ValueError | KeyError | fits.VerifyError]:
+    shown("columns.fits", 1)
+    shown("columns.fits", 2)
+    shown("columns.fits", 3)
+    shown("scaled.fits", 1)
+    shown("refused.fits", 1)
+    # A column the program makes, before it is in a file.
+    made = fits.Column(name="FLUX", format="2E", array=Array([[1.0, 2.5], [0.1, 4.0]]))
+    print(made.array)
+    # A file cut short after it was opened is found before memory is made for its cells.
+    raw = Array.fromfile("columns.fits", u8)
+    raw.tofile("short.fits")
+    columns = fits.open("short.fits")[2].columns
+    raw[:11520].copy().tofile("short.fits")
+    try:
+        print(columns["vector"].array)
+    except OSError as error:
+        print(error)
+    # The number that stands for a missing one is a whole number, not the nearest `f64`.
+    low = -9223372036854775807
+    marked = fits.Column(name="N", format="K", null=low - 1, array=Array([low, low - 1, 3]))
+    fits.BinTableHDU.from_columns([marked]).writeto("marked.fits", overwrite=True)
+    print(fits.open("marked.fits")[1].columns["N"].array)
+    # A format that claims more than a row holds.
+    for format in ["300E", "3J", "30000000000E"]:
+        fits.setval("marked.fits", "TFORM1", value=format, ext=1)
+        try:
+            print(fits.open("marked.fits")[1].columns["N"].array)
+        except ValueError as error:
+            print(error)

@@ -114,8 +114,9 @@ class Filtering(Struct):
         filters back.
 
         With `same_step`, a call that follows another on the same layer is part of its step, as
-        while a person pulls a slider. It is part of a step with `keep_filters` too, there for each
-        layer that kept some, and of what was changed since `lift_filters`.
+        while a person pulls a slider. It is part of a step with `keep_filters`, of `move_layer` and
+        of `crop` too, there for each layer that kept some, and of what was changed since
+        `lift_filters`.
 
         # Errors
 
@@ -142,9 +143,17 @@ class Filtering(Struct):
             self._is_lifted = False
             self._going = Going.FILTER
         if same_step and self._has_fitted():
+            is_move = self._going == Going.MOVE and self._done[-1].change == Change.PAINT
+            if is_move and len(self._done[-1].filters) == 0:
+                self._done[-1].filters = self.layers[chosen].filtered[0].filters.copy()
             self._put_filters(filters)
             changed = self._part_with(made)
-            self._swap_image(made, False)
+            if is_move and changed[0] >= changed[2]:
+                return changed  # all of it left the picture, and the next move brings it back
+            if self._going == Going.MOVE:
+                self._going = Going.MOVED
+            # The step of a layer that moved has only the parts of it that changed so far.
+            self._swap_image(made, is_move)
             self.layers[chosen].text = said
             return self._refresh(changed)
         is_first = not (
@@ -181,10 +190,11 @@ class Filtering(Struct):
         self.layers[self.chosen].filtered[0].filters = kept
 
     def _has_fitted(self) -> bool:
-        """Whether the newest step scaled or turned the chosen layer and kept its filters."""
+        """Whether the newest step scaled, turned or moved the chosen layer, or cut the picture, and
+        kept its filters."""
         if len(self.layers[self.chosen].filtered) == 0:
             return False
-        if self._going != Going.TRANSFORM:
+        if self._going not in [Going.TRANSFORM, Going.MOVE, Going.MOVED]:
             return self._going == Going.FIT
         first = self._done[-1].layer
         count = self._done[-1].count if self._done[-1].change == Change.MERGE else 1

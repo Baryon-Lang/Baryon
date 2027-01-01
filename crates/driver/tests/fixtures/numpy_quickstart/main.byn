@@ -19,7 +19,7 @@ def mandelbrot(h: int, w: int, maxit: int = 20, r: f64 = 2.0) -> Array[int, 2]:
     y = Array.linspace(-1.5, 1.5, 3 * w + 1)
     A, B = Array.meshgrid(x, y)
     C = A + B * 1j
-    z = Array.zeros(C.shape, complex)
+    z = Array.zeros_like(C)
     divtime = maxit + Array.zeros(z.shape, dtype=int)
     for i in range(maxit):
         z = z ** 2 + C
@@ -59,7 +59,7 @@ def operations() -> Raises[None, ValueError]:
     n = rg.random((2, 3))
     m *= 3
     n += m
-    print(m, n, n.min(), n.max())
+    print(m, n, n.sum(), n.min(), n.max())
     m += n.astype(int)
     print(m)
     angles = Array.ones(3, dtype=i32) + Array.linspace(0, pi, 3)
@@ -105,7 +105,8 @@ def shapes() -> Raises[None, ValueError]:
     print(Array.hstack((p[:, None], q[:, None])))
     print(Array.concatenate([Array.arange(1, 4), Array([0, 4])]))
     a = Array.arange(24).reshape(2, 12)
-    print(a[:, :4], a[:, 4:8], a[:, 8:])
+    for part in Array.hsplit(a, 3):
+        print(part)
     print(a[:, :3], a[:, 3:4], a[:, 4:])
 
 
@@ -179,12 +180,12 @@ def tricks() -> Raises[None, OSError | ValueError]:
     print(Array.vstack([x, y]), Array.hstack([x, y]))
     rg = default_rng(1)
     v = rg.normal(2, 0.5, 10000)
-    n, bins = histogram(v, bins=50)
-    density = n / (n.sum() * (bins[1] - bins[0]))
-    print(n, density.shape, abs((density * Array.diff(bins)).sum() - 1.0) < 1e-12)
+    n, bins = histogram(v, bins=50, density=True)
+    counts, edges = histogram(v, bins=50)
+    print(counts, n.shape, abs((n * Array.diff(bins)).sum() - 1.0) < 1e-12)
     ax = plt.axes()
     ax.hist(v, bins=50, density=True)
-    ax.plot(0.5 * (bins[1:] + bins[:-1]), density)
+    ax.plot(0.5 * (bins[1:] + bins[:-1]), n)
     ax.savefig("histogram.png")
     fractal = plt.axes()
     fractal.imshow(mandelbrot(40, 40).astype(f64))

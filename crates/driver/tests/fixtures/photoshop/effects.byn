@@ -176,6 +176,27 @@ def in_numbers(layers: InOut[list[Layer]]) -> None:
         in_numbers(layers[i].layers)
 
 
+def soft_ends() -> Raises[None, OSError | ValueError]:
+    """A line, a glow and a bevel round a layer with a soft mask lie where they do once a file has
+    kept the mask in 8 bits. The mask ends in shares far below one step of them (roadmap 4.8.293).
+    """
+    mask = Selection.rectangle((60, 60), (20, 20, 40, 40)).feather(5.0)
+    disc = Image.new("RGBA", (60, 60), "#4080c0")
+    disc.putalpha(Selection.ellipse((60, 60), (4, 4, 56, 56)).to_image())
+    effects = [Effect.outer_glow(size=6.0), Effect.stroke("red", 4.0), Effect.bevel(size=5.0)]
+    for effect in effects:
+        ground = Layer(Image.new("RGB", (60, 60), "#c0c0a0"))
+        layer = Layer(disc.copy(), mask=mask.copy())
+        layer.effects = [effect.copy()]
+        layers = [ground.copy(), layer.copy()]
+        in_numbers(layers)
+        save_layers("soft.psd", layers, (60, 60))
+        again = open_layers("soft.psd")
+        ours = merge_layers(layers, (60, 60)).to_array(u8).astype(int)
+        theirs = merge_layers(again.layers, (60, 60)).to_array(u8).astype(int)
+        print("soft ends of", effect.kind.name, abs(ours - theirs).max() <= 2)
+
+
 def edited() -> Raises[None, OSError | ValueError]:
     """In an editor the effects are a part of a layer, which its copies and its files have too, and
     painting on it draws them again."""
@@ -293,5 +314,6 @@ def main() -> Raises[None, OSError | ValueError]:
     one_of_each()
     stacked()
     edited()
+    soft_ends()
     refused_in_editor()
     refused()

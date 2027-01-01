@@ -15,7 +15,7 @@
 
 use super::array_files::{runs, write_header};
 use super::files::{RaisedError, finish};
-use super::hdf5::gather;
+use super::npy::bytes;
 use super::print_array::{
     ELEMENT_F32, ELEMENT_F64, ELEMENT_I8, ELEMENT_I16, ELEMENT_I32, ELEMENT_I64, ELEMENT_U8,
     ELEMENT_U16, ELEMENT_U32, ELEMENT_U64,
@@ -131,8 +131,8 @@ pub unsafe extern "C" fn baryon_rt_fits_read(
     let pixel = pixel(element);
     // SAFETY: the caller guarantees `length` readable bytes of UTF-8 at `path`.
     let path = unsafe { text(path, length) };
-    // SAFETY: the caller guarantees a readable array of bytes at `decoded`.
-    let decoded = unsafe { gather(decoded, 1) };
+    // SAFETY: the caller guarantees a readable array of bytes at `decoded`, and waits.
+    let decoded = unsafe { bytes(decoded) };
     // The file is looked into only where the pixels given start as a FITS file does.
     let unzipped = decoded.starts_with(b"SIMPLE  =") && fits::gzipped(path);
     let result = if unzipped {
