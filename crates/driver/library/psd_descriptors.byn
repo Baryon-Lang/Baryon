@@ -49,7 +49,9 @@ def walked(data: Array[u8, 1], at: int) -> Raises[Walk, OSError]:
 
 
 def child(nodes: list[Node], holder: int, key: str) -> int:
-    """Which node `holder` holds as `key`, or -1."""
+    """Which node `holder` holds as `key`, or -1, as also for a `holder` of -1."""
+    if holder < 0:
+        return -1
     for i in range(holder + 1, len(nodes)):
         if nodes[i].holder < holder:
             break  # past all that it holds

@@ -2,6 +2,7 @@
 move together."""
 
 from math import inf
+from time import perf_counter
 
 from images import Image
 from images.editing import Editor, Text
@@ -54,3 +55,22 @@ def main() -> Raises[None, OSError | ValueError]:
         editor.add_text(text)
     except ValueError as error:
         print(error)
+    print()
+    long_words()
+
+
+def long_words() -> Raises[None, OSError | ValueError]:
+    """The letters of a word of any length move together as in a short one, and four times as many
+    letters without a space, as a line of Chinese has them, take about four times as long."""
+    places = Text("AVATo" * 60, 60.0, "black", "").lines()[0].places.copy()
+    steps = [places[k + 5] - places[k] for k in range(5, 290)]
+    print(round(places[-1], 1), max(steps) - min(steps) < 0.001)
+    times: list[f64] = []
+    for count in [2000, 8000]:
+        least = 1e9
+        for _ in range(3):
+            start = perf_counter()
+            count_of = len(Text("x" * count, 20.0, "black", "").lines()[0].places)
+            least = min(least, perf_counter() - start)
+        times.append(least)
+    print("long words:", times[1] < 9.0 * times[0])
