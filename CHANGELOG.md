@@ -7,6 +7,8 @@ each may carry new features as well as fixes.
 
 ## Unreleased
 ### Faster programs
+- **`ax.contour` and `ax.contourf` of large grids**: 20 levels of an image of 1000 × 1000 take
+  0.06 s where they took 1.3, and filled ones 0.10 where they took 5.5 (roadmap 3.15.68).
 - **Expressions on arrays with short rows**, such as positions of shape `(n, 3)`, run as one loop
   over all the elements where the arrays lie in one piece. With rows of three numbers, arithmetic
   takes 0.4 of the time it did and `exp` 0.3 (roadmap 2.76).
@@ -783,6 +785,8 @@ each may carry new features as well as fixes.
   and inner parts of AstroPy, and [the list](docs/reference/astropy-coverage.md) says for each what
   to use instead (roadmap 4.2.11.2).
 ### Fixed
+- **Filled contours** have no pale lines between their bands, and with `extend="min"` and a
+  transparent color the values at the first level are no longer colored twice (roadmap 3.15.68).
 - `fig.tight_layout()` no longer shrinks a plot whose title or axis label is longer than its axis;
   matplotlib leaves that length out too (#3917).
 - **Plots as matplotlib draws them**: a curve over a histogram is orange and no longer the

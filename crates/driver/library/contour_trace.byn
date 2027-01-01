@@ -1,0 +1,359 @@
+"""The `contour_trace` library file: the lines where a grid of values crosses some levels, and the
+outlines of what lies above each, found by marching squares (decision 0046). `contour` and
+`contour_fill` draw them.
+
+It is internal to the standard library: `byplot` and the files under it import it, and a program
+cannot, so a program's own `contour_trace.byn` is never hidden by it.
+
+The grid is `z[i, j]` at `(x[i, j], y[i, j])`. Each cell between four neighbouring points is looked
+at alone: a level crosses an edge of the cell where the values at its ends lie on either side of the
+level, at the point a straight line between them reaches it, and the crossings are joined across the
+cell. A cell whose corners alternate above and below a level, a saddle, is resolved by the mean of
+its four corners, as matplotlib's default `mpl2014` algorithm resolves it. A cell with a NaN or
+infinite corner is left out.
+
+One pass over the grid, in `cross_levels`, lists the cells each level crosses. What follows looks
+at those cells alone, so that a level costs as much as its line is long, however large the grid.
+
+The edges of a cell are numbered counterclockwise from the bottom one, and so are its corners from
+the one at the smallest row and column: edge `slot` goes from corner `slot` to the next. The edges
+of the grid are numbered too, as `_cell_edge` says. A point of an outline, a node, is a point of the
+grid, counted row by row, or after all of those the crossing of an edge.
+"""
+
+from math import inf, isfinite, nan, nextafter
+
+
+class Crossed(Struct):
+    """Which cells of a grid each of some levels crosses, as `cross_levels` finds them."""
+
+    levels: Array[f64, 1]  # the levels, rising
+    cuts: Array[f64, 1]  # a value is above level `k` when it is greater than `cuts[k]`
+    below: Array[i64, 2]  # how many levels each value is above, or -1 where it is not finite
+    cells: Array[i64, 1]  # the cells level 0 crosses, row by row, then those of level 1, and so on
+    firsts: Array[i64, 1]  # where each level's cells start in `cells`, and after the last their end
+
+
+def cross_levels(z: Array[f64, 2], levels: Array[f64, 1], closed: int) -> Crossed:
+    """The cells of the grid `z` that each of the rising `levels` crosses. A value is above a level
+    when it is greater, and at level number `closed` also when it is equal, as the lowest band of
+    `contourf` holds its lowest level; -1 is no level. Costs one pass over `z` on every core, and
+    one over its cells."""
+    rows = z.shape[0]
+    columns = z.shape[1]
+    count = len(levels)
+    cuts = levels.copy()
+    if closed >= 0:
+        cuts[closed] = nextafter(cuts[closed], -inf)
+    below: Array[i64, 2] = Array.zeros(z.shape)
+    for i in prange(rows):
+        for j in range(columns):
+            value = z[i, j]
+            low = 0
+            high = count
+            while low < high:  # the first cut that is not below the value is from low to high
+                middle = (low + high) // 2
+                if cuts[middle] < value:
+                    low = middle + 1
+                else:
+                    high = middle
+            below[i, j] = low if isfinite(value) else -1
+    firsts: Array[i64, 1] = Array.zeros(count + 1)
+    for i in range(rows - 1):
+        for j in range(columns - 1):
+            least, most = _reach(below, i, j)
+            for k in range(least, most):
+                firsts[k + 1] += 1
+    for k in range(count):
+        firsts[k + 1] += firsts[k]
+    cells: Array[i64, 1] = Array.zeros(firsts[count])
+    filled = firsts.copy()
+    for i in range(rows - 1):
+        for j in range(columns - 1):
+            least, most = _reach(below, i, j)
+            for k in range(least, most):
+                cells[filled[k]] = i * columns + j
+                filled[k] += 1
+    return Crossed(levels.copy(), cuts, below, cells, firsts)
+
+
+def _reach(below: Array[i64, 2], i: int, j: int) -> tuple[int, int]:
+    """The levels that cross the cell at row `i` and column `j`: from the first number up to and
+    without the second. None, two equal numbers, where a corner is not finite."""
+    a = below[i, j]
+    b = below[i, j + 1]
+    c = below[i + 1, j]
+    d = below[i + 1, j + 1]
+    least = min(min(a, b), min(c, d))
+    return (0, 0) if least < 0 else (least, max(max(a, b), max(c, d)))
+
+
+def trace_lines(
+    x: Array[f64, 2], y: Array[f64, 2], z: Array[f64, 2], crossed: Crossed
+) -> list[tuple[Array[f64, 1], Array[f64, 1]]]:
+    """For each level the lines where `z` crosses it, as the x and y of their points, a NaN after
+    each line; a closed line ends at its first point. Each cell's crossings are joined into
+    segments, and segments that share an edge of the grid are joined into one line.
+
+    Lines run and start as matplotlib's do, which its dashes and `clabel` follow: with the higher
+    values on their left, those with two ends first, row by row from the cell they start in, then
+    the closed ones, each from the right edge of the first cell it goes through."""
+    count = _edge_count(z.shape[0], z.shape[1])
+    leaving: Array[i64, 1] = Array.fill(count, -1)  # the segment that starts from each edge, or -1
+    entered: Array[bool, 1] = Array.zeros(count)  # whether a segment ends on each edge
+    traced: list[tuple[Array[f64, 1], Array[f64, 1]]] = []
+    for k in range(len(crossed.levels)):
+        first, second, slots = _segments(z, crossed, k)
+        for s in range(len(first)):
+            leaving[first[s]] = s
+            entered[second[s]] = True
+        traced.append(_join(x, y, z, crossed.levels[k], first, second, slots, leaving, entered))
+        for s in range(len(first)):
+            leaving[first[s]] = -1
+            entered[second[s]] = False
+    return traced
+
+
+def _segments(
+    z: Array[f64, 2], crossed: Crossed, k: int
+) -> tuple[list[int], list[int], list[int]]:
+    """The segments of level `k` across the cells, row by row, with the higher values on their left:
+    the grid edge each starts from, the one it ends on, and which of its cell's edges the first is.
+    Those of a saddle come in the order matplotlib follows them."""
+    rows = z.shape[0]
+    columns = z.shape[1]
+    first: list[int] = []
+    second: list[int] = []
+    slots: list[int] = []
+    for at in range(crossed.firsts[k], crossed.firsts[k + 1]):
+        i = crossed.cells[at] // columns
+        j = crossed.cells[at] % columns
+        above = 0  # bit `slot`, and bit `slot + 4` again, says whether that corner is above
+        if crossed.below[i, j] > k:
+            above += 17
+        if crossed.below[i, j + 1] > k:
+            above += 34
+        if crossed.below[i + 1, j + 1] > k:
+            above += 68
+        if crossed.below[i + 1, j] > k:
+            above += 136
+        apart = False  # whether the corners above are cut off one by one, in a saddle
+        if above == 85 or above == 170:
+            total = z[i, j] + z[i, j + 1] + z[i + 1, j + 1] + z[i + 1, j]
+            apart = not 0.25 * total > crossed.cuts[k]
+        for turn in range(4):
+            start = (4 - turn) % 4
+            if (above >> start) & 3 != 1:  # the edge does not go from a corner above to one below
+                continue
+            end = start + 1  # the next edge that goes to a corner above
+            while (above >> (end % 4)) & 3 != 2:
+                end += 1
+            if apart:
+                end = start + 3
+            first.append(_cell_edge(i, j, start, rows, columns))
+            second.append(_cell_edge(i, j, end % 4, rows, columns))
+            slots.append(start)
+    return (first, second, slots)
+
+
+def _join(
+    x: Array[f64, 2], y: Array[f64, 2], z: Array[f64, 2], level: f64, first: list[int],
+    second: list[int], slots: list[int], leaving: Array[i64, 1], entered: Array[bool, 1],
+) -> tuple[Array[f64, 1], Array[f64, 1]]:
+    """The lines of one level, as `trace_lines` gives them, from its segments: `leaving` holds the
+    segment that starts from each edge of the grid, or -1, and `entered` whether one ends there."""
+    used: list[bool] = [False for _ in first]
+    across: list[f64] = []
+    up: list[f64] = []
+    for closed in [False, True]:
+        for s in range(len(first)):
+            if used[s] or (not closed and entered[first[s]]):
+                continue
+            current = leaving[second[s]] if closed and slots[s] != 1 else s
+            point = _crossing(x, y, z, first[current], level)
+            across.append(point[0])
+            up.append(point[1])
+            while current >= 0 and not used[current]:
+                used[current] = True
+                point = _crossing(x, y, z, second[current], level)
+                across.append(point[0])
+                up.append(point[1])
+                current = leaving[second[current]]
+            across.append(nan)
+            up.append(nan)
+    return (Array(across), Array(up))
+
+
+def trace_regions(
+    x: Array[f64, 2], y: Array[f64, 2], z: Array[f64, 2], crossed: Crossed
+) -> list[tuple[Array[f64, 1], Array[f64, 1]]]:
+    """For each level the outlines of where `z` is above it, as the x and y of their corners, a NaN
+    after each. An outline runs counterclockwise round what is above and clockwise round a hole, so
+    that the region fills with SVG's nonzero rule, and `without` takes another out of it. A point
+    between two others on a line along an axis is left out."""
+    count = z.shape[0] * z.shape[1]
+    border = _border(crossed.below)
+    nodes = count + _edge_count(z.shape[0], z.shape[1])
+    following: Array[i64, 1] = Array.fill(nodes, -1)  # the node after each on its outline, or -1
+    another: dict[int, int] = {}  # a second one, where two outlines touch at a point of the grid
+    traced: list[tuple[Array[f64, 1], Array[f64, 1]]] = []
+    for k in range(len(crossed.levels)):
+        first, second, _slots = _segments(z, crossed, k)
+        begins: list[int] = []
+        for s in range(len(first)):
+            following[count + first[s]] = count + second[s]
+            begins.append(count + first[s])
+        for start, end, edge in border:
+            high = _is_above(crossed.below, start, k)
+            ends_high = _is_above(crossed.below, end, k)
+            if not high and not ends_high:
+                continue
+            node = start if high else count + edge
+            if following[node] >= 0:
+                another[node] = following[node]
+            following[node] = end if ends_high else count + edge
+            begins.append(node)
+        outline = Outline([], [])
+        for begin in begins:
+            while following[begin] >= 0:
+                node = begin
+                for _ in range(len(begins)):
+                    if node < count:
+                        i = node // z.shape[1]
+                        outline.add(x[i, node % z.shape[1]], y[i, node % z.shape[1]])
+                    else:
+                        point = _crossing(x, y, z, node - count, crossed.levels[k])
+                        outline.add(point[0], point[1])
+                    after = following[node]
+                    following[node] = another.pop(node, -1)
+                    node = after
+                    if node == begin:
+                        break
+                outline.end()
+        traced.append((Array(outline.across), Array(outline.up)))
+    return traced
+
+
+class Outline(Struct):
+    """The corners of outlines, a NaN after each, as `trace_regions` adds them."""
+
+    across: list[f64]  # the x of each
+    up: list[f64]  # the y of each
+
+    def add(self: InOut[Self], x: f64, y: f64) -> None:
+        """Adds the corner at `(x, y)`, in place of the last one where that lies between it and the
+        one before on a line along an axis."""
+        last = len(self.across) - 1
+        if last > 0:
+            left = self.across[last - 1]
+            low = self.up[last - 1]
+            on_row = y == low and y == self.up[last] and (self.across[last] - left) * (
+                x - self.across[last]
+            ) > 0.0
+            on_column = x == left and x == self.across[last] and (self.up[last] - low) * (
+                y - self.up[last]
+            ) > 0.0
+            if on_row or on_column:
+                self.across[last] = x
+                self.up[last] = y
+                return
+        self.across.append(x)
+        self.up.append(y)
+
+    def end(self: InOut[Self]) -> None:
+        """Ends the outline of the corners added last."""
+        self.across.append(nan)
+        self.up.append(nan)
+
+
+def without(
+    outline: tuple[Array[f64, 1], Array[f64, 1]], more: tuple[Array[f64, 1], Array[f64, 1]]
+) -> tuple[Array[f64, 1], Array[f64, 1]]:
+    """The outlines of the region in `outline` less the one in `more`, which lies within it: the
+    first, and after them the others turned round."""
+    size = len(outline[0])
+    count = len(more[0])
+    across = Array.zeros(size + count)
+    up = Array.zeros(size + count)
+    across[:size] = outline[0]
+    up[:size] = outline[1]
+    for k in range(count - 1):  # the NaN that ends the last outline stays at the end
+        across[size + k] = more[0][count - 2 - k]
+        up[size + k] = more[1][count - 2 - k]
+    if count > 0:
+        across[size + count - 1] = nan
+        up[size + count - 1] = nan
+    return (across, up)
+
+
+def _border(below: Array[i64, 2]) -> list[tuple[int, int, int]]:
+    """The edges of the grid with a cell of finite corners on one side alone: the point of the grid
+    each starts from, counterclockwise round that cell, the one it ends at, and its number."""
+    rows = below.shape[0]
+    columns = below.shape[1]
+    border: list[tuple[int, int, int]] = []
+    for i in range(rows - 1):
+        for j in range(columns - 1):
+            if not _is_whole(below, i, j):
+                continue
+            row = i * columns + j
+            top = row + columns
+            if not _is_whole(below, i - 1, j):
+                border.append((row, row + 1, _cell_edge(i, j, 0, rows, columns)))
+            if not _is_whole(below, i, j + 1):
+                border.append((row + 1, top + 1, _cell_edge(i, j, 1, rows, columns)))
+            if not _is_whole(below, i + 1, j):
+                border.append((top + 1, top, _cell_edge(i, j, 2, rows, columns)))
+            if not _is_whole(below, i, j - 1):
+                border.append((top, row, _cell_edge(i, j, 3, rows, columns)))
+    return border
+
+
+def _is_whole(below: Array[i64, 2], i: int, j: int) -> bool:
+    """Whether there is a cell at row `i` and column `j` and its corners are finite."""
+    if i < 0 or j < 0 or i >= below.shape[0] - 1 or j >= below.shape[1] - 1:
+        return False
+    return min(min(below[i, j], below[i, j + 1]), min(below[i + 1, j], below[i + 1, j + 1])) >= 0
+
+
+def _is_above(below: Array[i64, 2], point: int, k: int) -> bool:
+    """Whether the value at the grid's point number `point` is above level `k`."""
+    return below[point // below.shape[1], point % below.shape[1]] > k
+
+
+def _cell_edge(i: int, j: int, slot: int, rows: int, columns: int) -> int:
+    """The grid's number for edge `slot` of the cell at row `i` and column `j`: the edges along rows
+    first, `rows * (columns - 1)` of them, then those along columns."""
+    if slot == 0:
+        return i * (columns - 1) + j
+    if slot == 2:
+        return (i + 1) * (columns - 1) + j
+    along = rows * (columns - 1)
+    return along + i * columns + j + (1 if slot == 1 else 0)
+
+
+def _edge_count(rows: int, columns: int) -> int:
+    """How many edges a grid of `rows` by `columns` points has."""
+    return rows * (columns - 1) + (rows - 1) * columns
+
+
+def _crossing(
+    x: Array[f64, 2], y: Array[f64, 2], z: Array[f64, 2], edge: int, level: f64
+) -> tuple[f64, f64]:
+    """Where `level` crosses the grid edge `edge`, interpolated linearly from the edge's first
+    point, the one at the smaller row and column, so both cells beside the edge get the same
+    point to the last bit."""
+    rows = z.shape[0]
+    columns = z.shape[1]
+    along = rows * (columns - 1)
+    if edge < along:
+        i = edge // (columns - 1)
+        j = edge % (columns - 1)
+        t = (level - z[i, j]) / (z[i, j + 1] - z[i, j])
+        across = x[i, j] + t * (x[i, j + 1] - x[i, j])
+        return (across, y[i, j] + t * (y[i, j + 1] - y[i, j]))
+    i = (edge - along) // columns
+    j = (edge - along) % columns
+    t = (level - z[i, j]) / (z[i + 1, j] - z[i, j])
+    across = x[i, j] + t * (x[i + 1, j] - x[i, j])
+    return (across, y[i, j] + t * (y[i + 1, j] - y[i, j]))

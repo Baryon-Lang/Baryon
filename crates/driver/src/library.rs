@@ -135,6 +135,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "contour",
     "contour_fill",
     "contour_labels",
+    "contour_trace",
     "coordinates_altaz_blocks",
     "coordinates_angle",
     "coordinates_angle_many",

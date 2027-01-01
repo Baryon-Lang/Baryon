@@ -515,8 +515,8 @@ open("matplotlib_hexagons.txt", "w").write("\n".join(out) + "\n")
 ```
 
 `matplotlib_bands.txt` holds what matplotlib 3.11.2's `contourf` makes of two fields through scales
-of color: the color of each band, then of what is below the first level and above the last, and
-below it where the ticks of the colorbar are, as parts of its height. `bands_follow_matplotlib`
+of color: the color of each band, what is below the first level and above the last among them, and
+in the line after it where the ticks of the colorbar are, as parts of its height. `bands_follow_matplotlib`
 prints the same:
 
 ```python
@@ -528,11 +528,7 @@ out = []
 def case(values, *levels, **more):
     fig, ax = plt.subplots()
     bands = ax.contourf(x, x, values, *levels, **more)
-    hues = [to_hex(c)[1:] for c in bands.get_facecolor()]
-    extend = more.get("extend", "neither")
-    below = [hues.pop(0)] if extend in ("min", "both") else []
-    above = [hues.pop()] if extend in ("max", "both") else []
-    out.append(" ".join(hues + below + above))
+    out.append(" ".join([to_hex(c)[1:] for c in bands.get_facecolor()]))
     cb = fig.colorbar(bands); fig.canvas.draw()
     low, high = cb.ax.get_ylim()
     near = 1e-9 * abs(high - low)
