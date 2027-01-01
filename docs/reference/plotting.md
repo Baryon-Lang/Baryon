@@ -17,7 +17,7 @@ They are internal, so a program's own `colors.byn` or `image.byn` is never hidde
 | `axes_areas` | Holds the methods that draw areas on their side and on one another, outlines of steps, and lines without ends |
 | `axes_ticks`, `spines`, `axes_points`, `axes_errors`, `error_limits` | Hold the methods that place and style ticks, the lines of the box, and those that draw markers and error bars |
 | `axes_marks`, `axes_hist`, `axes_levels`, `axes_bars`, `axes_groups`, `bars`, `aspect` | Hold the methods that draw steps and bands, histograms, level bars, upright bars and stems, and bars in groups; draw bars that start anywhere; widen a range so units have one length |
-| `axes_fields`, `axes_bands`, `axes_arrows`, `norms`, `symlog_ticks`, `axes_contours`, `axes_streams`, `contour_labels`, `insets`, `mesh`, `slanted`, `axes_hexagons`, `hexagons`, `quiver`, `quiver_key`, `streamplot`, `axes_extras` | Hold the methods that draw values over a plane and arrows; scale the colors, and place the ticks of one scale; draw contour lines and streamlines; place the labels on those; frame what an inset shows; lay out a mesh's cells; count points in a honeycomb; work out arrows; follow a flow; list what only some programs draw |
+| `axes_fields`, `axes_bands`, `axes_arrows`, `norms`, `symlog`, `symlog_ticks`, `axes_contours`, `axes_streams`, `contour_labels`, `insets`, `mesh`, `slanted`, `axes_hexagons`, `hexagons`, `quiver`, `quiver_key`, `streamplot`, `axes_extras` | Hold the methods that draw values over a plane and arrows; scale the colors, and lay an axis out on both sides of 0, and place its ticks; draw contour lines and streamlines; place the labels on those; frame what an inset shows; lay out a mesh's cells; count points in a honeycomb; work out arrows; follow a flow; list what only some programs draw |
 | `figure`, `figure_links`, `figure_saving`, `axes_draw`, `axes_layers`, `axes_role`, `axis`, `legend`, `image`, `colorbar` | Lay a grid of axes out; share ranges and size rows and columns; draw one axes and those attached to it; draw what it holds in order; say which is attached to which; draw an axis's ticks and labels, a legend, an image and a colorbar |
 | `round_box` | Gives the outline of the box with round corners around a legend or a text |
 | `backend_bases` | Lists the calls every renderer takes |
@@ -158,7 +158,7 @@ moved script is never drawn wrong in silence.
 | `ax.axis("equal")`, `ax.axis("off")`, `ax.set_aspect(aspect, adjustable="box")` | Gives x and y [units of one length](plot-layout.md#units-of-one-length), or hides the box | `Axes.axis`, `Axes.set_aspect` |
 | `ax.tick_params(axis="both", *, which="major", direction="", ...)`, `ax.minorticks_on()` | Points the ticks inwards, puts them on every edge, leaves out the numbers, colors, sizes or turns them, or adds [minor ticks](plot-layout.md#ticks) | `Axes.tick_params`, `Axes.minorticks_on` |
 | `ax.set_xticks(ticks, labels=[])`, `ax.set_yticks(ticks, labels=[])` | Puts an axis's ticks at the given values, none for an empty array, named by `labels`, a list or an array of text, or by their numbers; the range widens to hold them | `Axes.set_xticks`, `Axes.set_yticks` |
-| `ax.set_xscale(value)`, `ax.set_yscale(value)` | Lays an axis out evenly, `"linear"`, or by the logarithm of the value, `"log"` | `Axes.set_xscale`, `Axes.set_yscale` |
+| `ax.set_xscale(value, *, linthresh=2.0, linscale=1.0)`, `ax.set_yscale(value, ...)` | Lays an axis out evenly, `"linear"`, by the logarithm of the value, `"log"`, or by [logarithms on both sides of 0](#logarithms-on-both-sides-of-0), `"symlog"` | `Axes.set_xscale`, `Axes.set_yscale` |
 | `ax.twiny(top)`, `ax.twinx(right)` | Draws the axes `top` or `right` over these, with an x axis of their own [along the top](plot-second-axes.md) or a y axis of their own along the right | `top = Axes.twiny()`, `right = Axes.twinx()` |
 | `fig.suptitle(t, fontsize=12.0)` | Sets the title of a [grid of plots](#grids-of-plots), centred at the top of the figure | `Figure.suptitle` |
 | `ax.savefig(fname, dpi=100.0, *, bbox_inches=None, pad_inches=0.1, transparent=False)` | Writes a figure holding the axes; the extension picks the format, `.svg`, [`.png`](plot-files.md#png-files) or [`.pdf`](plot-files.md#pdf-files), and `dpi` a PNG's dots an inch; [`bbox_inches="tight"`](plot-files.md#the-page) cuts the page to the plot | `Figure.savefig` |
@@ -934,8 +934,37 @@ def main() -> Raises[None, OSError | ValueError]:
     ax.savefig("response.svg")
 ```
 
-`set_xscale` panics on any scale but `"linear"` and `"log"`, where matplotlib raises
-`ValueError`; `"symlog"` and `"logit"` are not offered.
+`set_xscale` panics on any scale but `"linear"`, `"log"` and `"symlog"`, where matplotlib raises
+`ValueError`; `"logit"` is not offered.
+
+### Logarithms on both sides of 0
+
+`"symlog"` is for values that span many powers of ten and change sign, such as a charge or the
+residuals of a fit. The axis goes evenly from `-linthresh` to `linthresh`, as 0 has no logarithm,
+and by the logarithm of the distance from 0 beyond:
+
+```python
+from math import exp, sin
+
+import byplot as plt
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    time = Array.linspace(0.0, 30.0, 600)
+    signal = Array([1000.0 * exp(-0.4 * t) * sin(2.0 * t) for t in time])
+    ax = plt.axes()
+    ax.plot(time, signal)
+    ax.set_yscale("symlog", linthresh=0.1)
+    ax.set_xlabel("time (s)")
+    ax.grid()
+    ax.savefig("ringing.svg")
+```
+
+Choose `linthresh` near the smallest size that means something, such as the noise. Each half of the
+even part takes as much room as `linscale` powers of ten. Ticks fall at 0 and at powers of ten, and
+every value has a place, so bars, error bars and areas work as on an even axis. matplotlib's
+`base=` and `subs=` are not taken: the axis goes by powers of ten and has no minor ticks, as
+matplotlib's has none unless asked.
 
 ## `ticker`
 

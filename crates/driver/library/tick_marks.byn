@@ -116,6 +116,7 @@ def draw_tick_marks[R: RendererBase](
     for along_x in [True, False]:
         style = styles[0] if along_x else styles[1]
         log = view.log_x if along_x else view.log_y
+        bent = view.bent_x if along_x else view.bent_y
         low, high = (view.x0, view.x1) if along_x else (view.y0, view.y1)
         majors = xaxis.get_majorticklocs() if along_x else yaxis.get_majorticklocs()
         usual = xaxis.get_minorticklocs() if along_x else yaxis.get_minorticklocs()
@@ -125,7 +126,7 @@ def draw_tick_marks[R: RendererBase](
         for k in range(len(majors) + len(minors)):
             major = k < len(majors)
             value = majors[k] if major else minors[k - len(majors)]
-            if not is_shown(value, low, high, log):
+            if not is_shown(value, low, high, log, bent):
                 continue
             marks = style.major if major else style.minor
             one = ink.major.copy() if major else ink.minor.copy()

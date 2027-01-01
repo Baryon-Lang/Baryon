@@ -23,7 +23,7 @@ def draw_grid[R: RendererBase](
     low, high, log = (view.x0, view.x1, view.log_x) if along_x else (view.y0, view.y1, view.log_y)
     cap = "projecting" if len(lines.dashes) == 0 else "butt"  # matplotlib's cap styles
     for tick in ticks:
-        if not is_shown(tick, low, high, log):
+        if not is_shown(tick, low, high, log, view.bent_x if along_x else view.bent_y):
             continue
         at = view.to_x(Array([tick]))[0] if along_x else view.to_y(Array([tick]))[0]
         across = Array([at, at]) if along_x else Array([view.left, view.right])

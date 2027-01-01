@@ -130,8 +130,8 @@ def main() -> Raises[None, OSError | ValueError]:
     }
 }
 
-/// A scale other than `"linear"` and `"log"` panics at `set_xscale`, where matplotlib raises
-/// `ValueError`.
+/// A scale other than `"linear"`, `"log"` and `"symlog"` panics at `set_xscale`, where
+/// matplotlib raises `ValueError`.
 #[test]
 fn unknown_scales_panic() {
     let program = "\
@@ -140,12 +140,12 @@ import byplot as plt
 
 def main():
     ax = plt.axes()
-    ax.set_xscale(\"symlog\")
+    ax.set_xscale(\"logit\")
 ";
     let (ran, _directory) = run("plotting-scale", program).unwrap();
     assert_eq!(ran.status.code(), Some(101));
     assert!(
-        panic_report(&ran).starts_with("panic: assertion failed: 'symlog' is not a scale"),
+        panic_report(&ran).starts_with("panic: assertion failed: 'logit' is not a scale"),
         "{}",
         panic_report(&ran)
     );

@@ -708,3 +708,36 @@ A[14].step(x,y,"o-",where="mid",label="k"); A[14].step(x,y-1,marker="x",markersi
 A[15].semilogy([1,2,3,4],[1,10,100,50],"o-",markevery=2,drawstyle="steps-pre")
 for q in A: print(" ".join(f"{v:.6g}" for v in (*q.get_xlim(), *q.get_ylim())))
 ```
+
+`matplotlib_symlog.txt` holds the ranges that matplotlib 3.11.2 shows on twelve axes with the scale
+`"symlog"`, then the ticks of the first eleven: the axis, how far across or down the page the tick is,
+in points, and its label without the markup. `symlog.byn` prints the ranges and draws the ticks:
+
+```python
+x=np.linspace(-5,5,101); y=np.sign(x)*abs(x)**5; s=.01*np.sin(3*x)*np.exp(abs(x))
+fig,A=plt.subplots(3,4,figsize=(18,12)); A=A.ravel()
+A[0].plot(x,y); A[0].set_yscale("symlog"); A[0].grid()
+A[1].plot(x,s,"o-",markersize=3); A[1].set_yscale("symlog",linthresh=.01); A[1].axhline(0,color="k")
+A[2].plot(y,x); A[2].set_xscale("symlog",linthresh=.5,linscale=.3)
+A[3].plot(y,y*1000); A[3].set_xscale("symlog"); A[3].set_yscale("symlog",linthresh=10,linscale=2)
+A[4].plot(x,.2*x); A[4].set_yscale("symlog")
+A[5].bar([0,1,2,3],[5,-300,40,20000]); A[5].set_yscale("symlog",linthresh=10)
+A[6].plot(x,y*1e12); A[6].set_yscale("symlog",linthresh=1e-3)
+A[7].plot(x,y); A[7].set_yscale("symlog",linthresh=1); A[7].set_ylim(-50,1e6); A[7].invert_yaxis()
+A[8].scatter(y,s); A[8].set_xscale("symlog",linthresh=1); A[8].set_xlim(0,3000); A[8].fill_between(y,s,.5,alpha=.3)
+A[9].plot(x,3+abs(y)); A[9].set_yscale("symlog")
+A[10].plot(x,y); A[10].set_yscale("symlog",linthresh=5); A[10].set_aspect("equal")
+A[11].plot(y,y); A[11].set_xscale("symlog",linthresh=5); A[11].axline((0,0),(10,100),color="r"); A[11].semilogy(y,abs(y)+1)
+for q in A: print(" ".join(f"{v:.6g}" for v in (*q.get_xlim(),*q.get_ylim())))
+fig.canvas.draw()
+for q in A[:11]:
+    for axis, up in ((q.xaxis, False), (q.yaxis, True)):
+        if axis.get_scale() == "symlog":
+            low, top = sorted(axis.get_view_interval())
+            for at, text in zip(axis.get_majorticklocs(), axis.get_majorticklabels()):
+                if low <= at <= top:
+                    x, y = q.transData.transform((q.get_xlim()[0], at) if up else (at, q.get_ylim()[0]))
+                    label = re.sub(r"[^-0-9. ×]", "", text.get_text().replace(r"\times", "×"))
+                    place = 864 - y * 0.72 if up else x * 0.72
+                    print("xy"[up], f"{place:.3f}", label.replace("-", "−").replace(" ", ""))
+```

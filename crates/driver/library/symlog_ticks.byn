@@ -1,5 +1,5 @@
-"""The `symlog_ticks` library file: the ticks of a colorbar whose colors go by logarithms on both
-sides of 0, as matplotlib's `ticker.SymmetricalLogLocator` places them (decision 0046).
+"""The `symlog_ticks` library file: the ticks of an axis or a colorbar that goes by logarithms on
+both sides of 0, as matplotlib's `ticker.SymmetricalLogLocator` places them (decision 0046).
 
 It is internal to the standard library: `byplot` and the files under it import it, and a program
 cannot, so a program's own `symlog_ticks.byn` is never hidden by it.

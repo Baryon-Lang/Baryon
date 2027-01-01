@@ -9,6 +9,7 @@ from artist import Artist, Image, Ticks
 from axes_extras import Dated
 from axes_role import First, Second
 from byplot import Axes
+from symlog import SymLog
 from transforms import autoscale
 
 
@@ -29,7 +30,7 @@ def shown_range(ax: Axes, along_x: bool) -> tuple[f64, f64]:
             case _:
                 shown = autoscale(
                     ax.artists, ax.images, along_x, log, is_dated(ax, along_x),
-                    _margin(ax, along_x),
+                    _margin(ax, along_x), ax._bent_x if along_x else ax._bent_y,
                 )
         if ax._turned_x if along_x else ax._turned_y:
             shown = (shown[1], shown[0])
@@ -65,7 +66,19 @@ def joint_range(
     for k in members:
         _gather(grid[k], along_x, artists, images)
         dated = dated or is_dated(grid[k], along_x)
-    return autoscale(artists, images, along_x, log, dated, _margin(grid[members[0]], along_x))
+    margin = _margin(grid[members[0]], along_x)
+    bent = joint_bend(grid, members, along_x)
+    return autoscale(artists, images, along_x, log, dated, margin, bent)
+
+
+def joint_bend(grid: list[Axes], members: list[int], along_x: bool) -> SymLog:
+    """The `"symlog"` scale of the first of the axes of `grid` that `members` numbers and that has
+    one, or `SymLog()`."""
+    for k in members:
+        bent = grid[k]._bent_x if along_x else grid[k]._bent_y
+        if bent.is_used():
+            return bent
+    return SymLog()
 
 
 def _joint_range(ax: Axes, along_x: bool) -> tuple[f64, f64]:
@@ -75,7 +88,8 @@ def _joint_range(ax: Axes, along_x: bool) -> tuple[f64, f64]:
     _gather(ax, along_x, artists, images)
     log = ax.xlog if along_x else ax.ylog
     dated = is_dated(ax, along_x)
-    return autoscale(artists, images, along_x, log, dated, _margin(ax, along_x))
+    bent = ax._bent_x if along_x else ax._bent_y
+    return autoscale(artists, images, along_x, log, dated, _margin(ax, along_x), bent)
 
 
 def _margin(ax: Axes, along_x: bool) -> f64:

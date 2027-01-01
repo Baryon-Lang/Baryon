@@ -543,6 +543,7 @@ mod plotting_slanted;
 mod plotting_slanted_cells;
 mod plotting_spines;
 mod plotting_streams;
+mod plotting_symlog;
 mod plotting_tight;
 mod plotting_touches;
 mod plotting_tutorial;

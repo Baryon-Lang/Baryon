@@ -193,7 +193,9 @@ class AxesAreas(Struct):
             x.append(xy2[0])
             y.append(xy2[1])
         elif slope is not None:
-            assert not (self.xlog or self.ylog), "'slope' cannot be used with non-linear scales"
+            bent = self._bent_x.is_used() or self._bent_y.is_used()
+            even = not (self.xlog or self.ylog or bent)
+            assert even, "'slope' cannot be used with non-linear scales"
             rise = Array([slope])
         else:
             assert False, "axline needs 'xy2' or 'slope'"
