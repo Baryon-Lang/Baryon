@@ -149,6 +149,15 @@ two settings that Xlib and C keep for the whole process: a request the X server 
 ends the program, and `LC_CTYPE`, the language of typed text, is the person's.
 `crates/runtime/src/window/x11.rs` documents both.
 
+**Proposed 2027-01-01** (roadmap 3.30.5), for the chief designer to accept. Connections to other
+computers add a table of their own, in the same form as that of windows and for the same reason:
+the open connections by number, behind a lock, in `crates/runtime/src/net/open.rs`, with a lock for
+each connection, so that a thread that waits for one holds up no other. Beside it lies the system's
+OpenSSL ([0060](0060-tls-from-the-operating-system.md)) with the authorities
+it trusts, opened when a program makes its first encrypted connection and never before, as the GPU
+driver is, because reading some hundred certificates takes about ten milliseconds.
+`crates/runtime/src/net/openssl.rs` documents it, and why its `unsafe` blocks are sound.
+
 **Amended 2026-12-24** (roadmap 1.9.2177 and 1.9.2178). The C `main` calls `baryon_rt_start()`
 first, which installs the runtime's one signal handler, for the fault that ends a full stack. It
 reports calls that went too deep as a panic does, and leaves every other fault to the system. For
