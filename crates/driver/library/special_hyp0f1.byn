@@ -12,7 +12,8 @@ The compiler reads this file for `<std>/special.byn`; a program cannot import it
 """
 
 from math import cos, exp, fabs, floor, fma, inf, isinf, isnan, nan, pi, pow, sin, sqrt
-from special_bessel_real import ive, jv, jvp
+from special_bessel_derivatives import jvp
+from special_bessel_real import ive, jv
 from special_bessel_steed import bessel_ik_parts
 from special_common import MOST_STEPS, TWO_TO_600, TWO_TO_MINUS_600, exp_minus, is_integer
 from special_common import series_tail, sinpi, times_power_of_two
