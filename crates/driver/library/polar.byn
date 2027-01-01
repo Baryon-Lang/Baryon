@@ -1,0 +1,461 @@
+"""The `polar` library file: plots over an angle and a radius, as matplotlib's `PolarAxes` (decision
+0046, proposed amendment).
+
+It is internal to the standard library: `byplot` exports its `PolarAxes`, and a program cannot
+import it, so a program's own `polar.byn` is never hidden by it.
+
+A `PolarAxes` holds plain `Axes` whose x is the angle and whose y is the radius. When it is written,
+what they hold is laid out in a plane, where the centre is at 0 and the circle has the radius 1, and
+`polar_dial` draws the circle around it. So `Axes` and the renderers know nothing of it, and a
+program without polar axes holds none of this.
+"""
+
+from annotation import Annotation
+from artist import Artist, Image, Kind, Text, check_alpha, dashes, drawn_size, is_unseen
+from axes_extras import Extra, GridLines, Nothing
+from axes_ranges import shown_range
+from axis import copied_ticks, make_ticks, names_of
+from byplot import Axes, axes
+from colors import to_hex
+from contour_labels import LevelLabels
+from math import ceil, cos, degrees, isfinite, isnan, nan, pi, radians, sin
+from points import Points
+from polar_dial import Dial
+from quiver import Arrows
+from slanted import Slanted
+
+ARC: Final = pi / 180.0  # the angle one straight side of a bar's arc covers, at most
+
+
+class PolarAxes(Struct):
+    """A plot over an angle and a radius: the angle runs around the circle, in radians,
+    anticlockwise from the right, and the radius outwards from the centre, as matplotlib's
+    `PolarAxes`, which `plt.axes(projection="polar")` makes there.
+
+    It has the methods of `Axes`, which take the angle for `x` and the radius for `y`: `plot`,
+    `scatter`, `bar`, `fill_between`, `errorbar`, `pcolormesh`, `contour`, `contourf`, `text`,
+    `annotate`, `legend`, `colorbar`, `set_title` and the rest. Those here say how the circle is
+    laid out. The radii start at 0 unless the data go below it or a program says so.
+
+    ```python
+    import byplot as plt
+    from math import cos, pi
+
+    def main() -> Raises[None, OSError | ValueError]:
+        angle = Array.linspace(0.0, 2.0 * pi, 181)
+        ax = plt.PolarAxes()
+        ax.plot(angle, abs(cos(angle)))
+        ax.set_title("a dipole")
+        ax.savefig("dipole.svg")
+    ```
+    """
+
+    axes: Embed[Axes]  # what is drawn, over the angle and the radius
+    _low: f64  # the least radius when a program sets it, else NaN
+    _high: f64  # the greatest, else NaN
+    _origin: f64  # the radius at the centre, else NaN for the least one
+    _offset: f64  # where the angle 0 is on the page, in radians anticlockwise from the right
+    _way: f64  # 1 for angles that grow anticlockwise, -1 for clockwise
+    _beside: f64  # the angle along which the radii are written, in degrees
+    _rings: GridLines  # how the circles at the radii are drawn
+    _spokes: GridLines  # how the lines at the angles are
+
+    def __init__(self) -> None:
+        """An empty plot: a circle with angles every 45 degrees and a grid, as matplotlib's."""
+        self.axes = axes()
+        self._low = nan
+        self._high = nan
+        self._origin = nan
+        self._offset = 0.0
+        self._way = 1.0
+        self._beside = 22.5
+        self._rings = GridLines("#b0b0b0", 0.8, [], 1.0)
+        self._spokes = GridLines("#b0b0b0", 0.8, [], 1.0)
+
+    def set_theta_offset(self: InOut[Self], offset: f64) -> None:
+        """Puts the angle 0 at `offset` radians anticlockwise from the right."""
+        assert isfinite(offset), f"offset ({offset}) is not an angle"
+        self._offset = offset
+
+    def set_theta_zero_location(self: InOut[Self], loc: str, offset: f64 = 0.0) -> None:
+        """Puts the angle 0 at a point of the compass, `"N"` at the top, `"NW"`, `"W"`, `"SW"`,
+        `"S"`, `"SE"`, `"E"` at the right, or `"NE"`, and `offset` degrees anticlockwise from it.
+        Panics on another `loc`, where matplotlib raises `KeyError`."""
+        points = ["E", "NE", "N", "NW", "W", "SW", "S", "SE"]
+        for k in range(len(points)):
+            if points[k] == loc:
+                self.set_theta_offset(f64(k) * pi / 4.0 + radians(offset))
+                return
+        assert False, f"{loc!r} is not a point of the compass such as 'N' or 'SW'"
+
+    def set_theta_direction(self: InOut[Self], direction: int) -> None:
+        """Lets the angles grow anticlockwise, 1, or clockwise, -1. Panics on any other number,
+        where matplotlib raises `ValueError`."""
+        known = direction == 1 or direction == -1
+        assert known, "direction must be 1, -1, 'clockwise' or 'counterclockwise'"
+        self._way = f64(direction)
+
+    def set_theta_direction(self: InOut[Self], direction: str) -> None:
+        """`set_theta_direction` by name, `"clockwise"` or `"counterclockwise"`, or
+        `"anticlockwise"`."""
+        if direction == "clockwise":
+            self._way = -1.0
+            return
+        known = direction == "counterclockwise" or direction == "anticlockwise"
+        assert known, "direction must be 1, -1, 'clockwise' or 'counterclockwise'"
+        self._way = 1.0
+
+    def set_rmax(self: InOut[Self], rmax: f64) -> None:
+        """Puts the radius `rmax` at the circle."""
+        self._high = rmax
+
+    def set_rmin(self: InOut[Self], rmin: f64) -> None:
+        """Puts the radius `rmin` at the centre, or at the inner edge after `set_rorigin`. What lies
+        below it is not drawn."""
+        self._low = rmin
+
+    def set_rlim(self: InOut[Self], bottom: f64, top: f64) -> None:
+        """Shows the radii from `bottom` to `top`, as `set_rlim(-30.0, 0.0)` for decibels."""
+        self._low = bottom
+        self._high = top
+
+    def set_rorigin(self: InOut[Self], rorigin: f64) -> None:
+        """Puts the radius `rorigin` at the centre, which leaves a hole up to the least radius
+        shown."""
+        self._origin = rorigin
+
+    def set_rlabel_position(self: InOut[Self], value: f64) -> None:
+        """Writes the radii along the angle `value`, in degrees."""
+        assert isfinite(value), f"value ({value}) is not an angle"
+        self._beside = value
+
+    def set_rticks(self: InOut[Self], ticks: list[f64], labels: list[str] = []) -> None:
+        """Rules a circle at each radius of `ticks` and writes it there, or its text of
+        `labels`."""
+        self.axes.set_yticks(ticks, labels)
+
+    def set_rgrids(
+        self: InOut[Self], radii: list[f64], labels: list[str] = [], angle: f64 | None = None,
+    ) -> None:
+        """`set_rticks`, with the radii written along `angle`, in degrees, when it is given."""
+        self.axes.set_yticks(radii, labels)
+        if angle is not None:
+            self.set_rlabel_position(angle)
+
+    def set_thetagrids(self: InOut[Self], angles: list[f64], labels: list[str] = []) -> None:
+        """Rules a line at each of `angles`, in degrees, and writes it there, or its text of
+        `labels`."""
+        turns = Array([radians(angle) for angle in angles])
+        self.axes.xticks = make_ticks(turns, labels)
+
+    def grid(
+        self: InOut[Self], visible: bool = True, *, axis: str = "both", color: str = "#b0b0b0",
+        linestyle: str = "-", linewidth: f64 = 0.8, alpha: f64 = 1.0,
+    ) -> None:
+        """Draws the circles and the lines at the angles, or leaves them out, as matplotlib's
+        `grid`; polar axes have both unless told. `axis` is `"both"`, `"x"` for the lines at the
+        angles or `"y"` for the circles, and the rest is as for `Axes.grid`."""
+        assert axis in ["both", "x", "y"], "grid's axis must be 'x', 'y' or 'both'"
+        check_alpha(alpha)
+        width = 0.0 if is_unseen(linestyle) or not visible else drawn_size(linewidth)
+        pattern: list[f64] = []
+        if width > 0.0:
+            pattern = dashes(linestyle, width)
+        if axis != "y":
+            self._spokes = GridLines(to_hex(color), width, pattern.copy(), alpha)
+        if axis != "x":
+            self._rings = GridLines(to_hex(color), width, pattern, alpha)
+
+    def savefig(self, fname: str, dpi: f64 = 100.0) -> Raises[None, OSError | ValueError]:
+        """Writes the plot to the file `fname`, as `Axes.savefig`. Panics as `finished` does."""
+        self.copy().finished().savefig(fname, dpi)
+
+    def finished(self: Owned[Self]) -> Axes:
+        """The plot as plain `Axes`, to put in a figure of several:
+        `fig.axes[1] = ax.finished()`. Costs a copy of what is drawn. Panics on what polar axes do
+        not draw yet: pictures, streamlines, limits and caps of `errorbar`, the outline of
+        `hist(histtype="step")`, second axes, labels of the axes and logarithmic radii."""
+        assert len(self.axes._twins) == 0, "polar axes have no second axes yet"
+        assert self.axes.xlabel == "" and self.axes.ylabel == "", (
+            "polar axes have no labels beside them yet: use set_title or text"
+        )
+        assert not self.axes.xlog and not self.axes.ylog, "polar axes have no logarithmic scale yet"
+        low, high = _shown_radii(self.axes)
+        low = low if isnan(self._low) else self._low
+        high = high if isnan(self._high) else self._high
+        origin = low if isnan(self._origin) else self._origin
+        assert low < high and origin <= low, (
+            f"radii must rise outwards: {origin} is at the centre, and {low} to {high} are shown"
+        )
+        plane = _Plane(low, high, origin, self._offset, self._way)
+        names = names_of(self.axes.xticks)
+        turns = [f64(k) * pi / 4.0 for k in range(8)]
+        fixed = copied_ticks(self.axes.xticks)
+        if fixed is not None:
+            turns = [turn for turn in fixed.at]
+        if len(names) == 0:
+            names = [f"{degrees(turn):.0f}°" for turn in turns]
+        dial = Dial(
+            low, high, origin, copied_ticks(self.axes.yticks), [plane.turn(turn) for turn in turns],
+            names, plane.turn(radians(self._beside)), self._rings.copy(), self._spokes.copy(),
+            self.axes._grid_order, self.axes._ink_x.copy(), self.axes._ink_y.copy(),
+            self.axes.title.copy(), self.axes.title_size,
+        )
+        flat = self.axes
+        artists: list[Artist] = []
+        for artist in flat.artists:
+            plane.lay(artist, artists)
+        extras: list[Extra] = []
+        if not flat._hidden:
+            extras.append(dial)
+        for extra in flat._extras:
+            extras.append(plane.lay_extra(extra))
+        for k in range(len(flat.images)):
+            if not isnan(flat.images[k].extent[0]):
+                extras.append(plane.cells(flat.images[k], k))
+                flat.images[k].extent = (nan, nan, nan, nan)
+                flat.images[k].across = Array.zeros(0)
+        flat.artists = artists
+        flat._extras = extras
+        flat.title = ""
+        flat.xticks = None
+        flat.yticks = None
+        flat.set_xlim(-1.0, 1.0)
+        flat.set_ylim(-1.0, 1.0)
+        flat.set_aspect("equal")
+        flat._hidden = True
+        return flat
+
+
+def _shown_radii(flat: Axes) -> tuple[f64, f64]:
+    """The least and the greatest radius that `flat` shows, as matplotlib's `RadialLocator` has
+    them: the range of any axis, but from 0 when all is above it and to 0 when all is below.
+    Contours alone are fitted exactly."""
+    low, high = shown_range(flat, False)
+    if flat.ylim is not None:
+        return (low, high)
+    if len(flat.artists) == 0 and len(flat.images) == 0:
+        return (0.0, 1.0)
+    fitted = False
+    for artist in flat.artists:
+        fitted = fitted or artist.kind == Kind.CONTOUR or artist.kind == Kind.FILLED
+    # The margins beside the data, a 22nd of the range each, do not pass 0.
+    margin = (high - low) / 21.999
+    if low < 0.0 and low + margin >= 0.0 and not _is_edge(flat, low):
+        low = 0.0
+    elif high > 0.0 and high - margin <= 0.0:
+        high = 0.0
+    if not fitted:
+        low = min(low, 0.0)
+    return (low, high)
+
+
+def _is_edge(flat: Axes, low: f64) -> bool:
+    """Whether the cells of a `pcolormesh` start at `low`, so that it has no margin."""
+    for image in flat.images:
+        for edge in image.up:
+            if edge == low:
+                return True
+    return False
+
+
+class _Plane(Struct):
+    """How angles and radii fall in the plane where the circle has the radius 1."""
+
+    low: f64  # the least radius shown
+    high: f64  # the greatest, at the circle
+    origin: f64  # the radius at the centre
+    offset: f64  # where the angle 0 is, in radians
+    way: f64  # 1 when angles grow anticlockwise, -1 when clockwise
+
+    def turn(self: Self, angle: f64) -> f64:
+        """The angle `angle` on the page, in radians anticlockwise from the right."""
+        return self.way * angle + self.offset
+
+    def share(self: Self, radius: f64) -> f64:
+        """How far from the centre `radius` is, in radii of the circle."""
+        return (radius - self.origin) / (self.high - self.origin)
+
+    def at(
+        self: Self, angles: Array[f64, 1], shares: Array[f64, 1], held: bool
+    ) -> tuple[Array[f64, 1], Array[f64, 1]]:
+        """The points at `angles` and `shares` of the circle's radius. One below the centre is
+        nowhere, as in matplotlib, or at the centre when it is `held`, as a corner of an area."""
+        across = Array.zeros(len(angles))
+        up = Array.zeros(len(angles))
+        for k in range(len(angles)):
+            share = shares[k]
+            if share < 0.0:
+                share = 0.0 if held else nan
+            turn = self.turn(angles[k])
+            across[k] = share * cos(turn)
+            up[k] = share * sin(turn)
+        return (across, up)
+
+    def point(self: Self, angle: f64, radius: f64) -> tuple[f64, f64]:
+        """The point at `angle` and `radius`."""
+        across, up = self.at(Array([angle]), Array([self.share(radius)]), False)
+        return (across[0], up[0])
+
+    def shares(self: Self, radii: Array[f64, 1]) -> Array[f64, 1]:
+        """`share` of each of `radii`."""
+        return (radii - self.origin) / (self.high - self.origin)
+
+    def lay(self: Self, artist: Artist, artists: InOut[list[Artist]]) -> None:
+        """Adds `artist` to `artists`, laid in the plane. A bar or a band becomes a piece of a ring,
+        and the edge of bars an artist of its own."""
+        kind = artist.kind
+        assert kind != Kind.STEPS and kind != Kind.LEVEL_STEPS, (
+            "polar axes do not draw hist(histtype='step') yet"
+        )
+        limited = kind == Kind.ERRORS and (artist.markersize > 0.0 or len(artist.widths) > 0)
+        assert not limited, "polar axes do not draw the caps or the limits of errorbar yet"
+        laid = artist.copy()
+        laid.zorder = _under_dial(artist.zorder)
+        if kind == Kind.ACROSS or kind == Kind.UPRIGHT:
+            self._lay_line(laid, kind == Kind.ACROSS)
+            artists.append(laid)
+            return
+        sides = self._sides(artist)
+        if len(sides) > 0:
+            self._lay_rings(laid, sides, artists)
+            return
+        area = kind == Kind.FILL or kind == Kind.FILLED or kind == Kind.PATCH
+        across, up = self.at(artist.x, self.shares(artist.y), area)
+        laid.x = across
+        laid.y = up
+        artists.append(laid)
+
+    def _lay_line(self: Self, line: InOut[Artist], around: bool) -> None:
+        """Lays what `axhline` draws, a circle `around` the centre, or `axvline`, a line
+        outwards."""
+        line.kind = Kind.LINE
+        if not around:
+            line.x, line.y = self.at(line.x.copy(), line.y.copy(), False)
+            return
+        start = 2.0 * pi * line.x[0]
+        end = 2.0 * pi * line.x[1]
+        angles = Array.linspace(start, end, 361)
+        line.x, line.y = self.at(angles, Array.fill(361, self.share(line.y[0])), False)
+
+    def _sides(self: Self, artist: Artist) -> list[tuple[f64, f64, f64, f64]]:
+        """For each bar or band of `artist`, the angles and the shares of the circle's radius that
+        it lies between; none for anything else."""
+        sides: list[tuple[f64, f64, f64, f64]] = []
+        count = len(artist.x)
+        if artist.kind == Kind.BARS:
+            for k in range(count):
+                end = artist.x[k] + artist.widths[k]
+                sides.append((artist.x[k], end, self.share(0.0), self.share(artist.y[k])))
+        elif artist.kind == Kind.BASED or artist.kind == Kind.LEVEL:
+            for k in range(count):
+                end = artist.x[k] + artist.widths[k]
+                top = self.share(artist.y[k] + artist.widths[count + k])
+                sides.append((artist.x[k], end, self.share(artist.y[k]), top))
+        elif artist.kind == Kind.COLUMN:
+            sides.append((artist.x[0], artist.x[1], artist.y[0], artist.y[2]))
+        elif artist.kind == Kind.ROW:
+            low = self.share(artist.y[0])
+            high = self.share(artist.y[2])
+            sides.append((2.0 * pi * artist.x[0], 2.0 * pi * artist.x[1], low, high))
+        return sides
+
+    def _lay_rings(
+        self: Self, laid: Owned[Artist], sides: list[tuple[f64, f64, f64, f64]],
+        artists: InOut[list[Artist]],
+    ) -> None:
+        """Adds `laid` as pieces of rings between `sides`, and their edges when they have a
+        color."""
+        angles: list[f64] = []
+        shares: list[f64] = []
+        for start, end, low, high in sides:
+            if not (isfinite(start) and isfinite(end) and isfinite(low) and isfinite(high)):
+                continue
+            steps = max(1, int(ceil(abs(end - start) / ARC)))
+            for k in range(steps + 1):
+                angles.append(start + (end - start) * f64(k) / f64(steps))
+                shares.append(high)
+            for k in range(steps + 1):
+                angles.append(end - (end - start) * f64(k) / f64(steps))
+                shares.append(low)
+            angles.append(start)
+            shares.append(high)
+            angles.append(nan)
+            shares.append(nan)
+        across, up = self.at(Array(angles), Array(shares), True)
+        laid.kind = Kind.FILL
+        laid.widths = Array.zeros(0)
+        edged = laid.edge != "none" and laid.linewidth > 0.0
+        if edged:
+            edge = Artist(
+                Kind.PATCH, across.copy(), up.copy(), Array.zeros(0), laid.edge.copy(),
+                laid.linewidth, [], "", 0.0, "", 1.0, zorder=laid.zorder,
+            )
+            laid.x = across
+            laid.y = up
+            artists.append(laid)
+            artists.append(edge)
+            return
+        laid.x = across
+        laid.y = up
+        artists.append(laid)
+
+    def cells(self: Self, image: Image, which: int) -> Slanted:
+        """The cells of `image`, the one at place `which`, from `pcolormesh` or `hist2d`."""
+        assert len(image.across) > 0, "polar axes do not draw imshow: use pcolormesh"
+        rows = len(image.up)
+        columns = len(image.across)
+        x = Array.zeros((rows, columns))
+        y = Array.zeros((rows, columns))
+        for i in range(rows):
+            for j in range(columns):
+                x[i, j], y[i, j] = self.point(image.across[j], image.up[i])
+        return Slanted(x, y, which, _under_dial(image.zorder))
+
+    def lay_extra(self: Self, extra: Extra) -> Extra:
+        """`extra` laid in the plane. Panics on what polar axes do not draw yet."""
+        match extra:
+            case Text() as text:
+                laid = text.copy()
+                laid.x, laid.y = self.point(text.x, text.y)
+                return laid
+            case Annotation() as note:
+                moved = note.copy()
+                if note.textcoords == "data":
+                    moved.text.x, moved.text.y = self.point(note.text.x, note.text.y)
+                if note.xycoords == "data":
+                    moved.xy = self.point(note.xy[0], note.xy[1])
+                return moved
+            case Points() as points:
+                return points.copy()
+            case Slanted() as cells:
+                slanted = cells.copy()
+                slanted.zorder = _under_dial(cells.zorder)
+                for i in range(cells.x.shape[0]):
+                    for j in range(cells.x.shape[1]):
+                        across, up = self.point(cells.x[i, j], cells.y[i, j])
+                        slanted.x[i, j] = across
+                        slanted.y[i, j] = up
+                return slanted
+            case Arrows() as arrows:
+                assert not arrows.along_data, "polar axes need quiver(angles='uv')"
+                field = arrows.copy()
+                field.x, field.y = self.at(arrows.x, self.shares(arrows.y), False)
+                return field
+            case LevelLabels() as labels:
+                named = labels.copy()
+                lines: list[Artist] = []
+                for line in labels.lines:
+                    self.lay(line, lines)
+                named.lines = lines
+                return named
+            case _:
+                pass
+        assert False, "polar axes do not draw streamplot, quiverkey, dates or minor ticks yet"
+        return Nothing()
+
+
+def _under_dial(zorder: f64) -> f64:
+    """`zorder`, pressed below 3 when it is above 2.5, in the same order: the circle and the white
+    around it are drawn with the texts, at 3, and cover what lies outside it."""
+    return 3.0 - 0.5 / (zorder - 1.5) if zorder > 2.5 else zorder

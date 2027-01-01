@@ -161,6 +161,7 @@ file, one short program each.
 | [Laying plots out](plot-layout.md) | Axes that share a range, a plot over its residuals, units of one length, steps, bands and lines, and legends with a title and columns |
 | [Plotting values over a plane](plot-fields.md) | Contours at levels you choose, colored cells with `pcolormesh`, arrows with `quiver` and the lines of a flow with `streamplot`, over 1-D axes or a grid, and their colorbars |
 | [Second axes](plot-second-axes.md) | A second x or y axis on a plot with `ax.twiny(top)` and `ax.twinx(right)`, what the two axes share, and how they differ from matplotlib's |
+| [Polar plots](plot-polar.md) | Plots over an angle and a radius with `plt.PolarAxes()`: patterns, wind roses and round mirrors, how the circle is laid out, and a polar plot in a figure of several |
 | [Text with an arrow or a box](plot-annotations.md) | `ax.annotate` and `bbox=`: arrow and box styles, places in data, in the axes or beside a point, and how they differ from matplotlib's |
 | [Formulas in labels](plot-formulas.md) | What a label may hold between dollar signs: powers, fractions, roots, Greek letters, signs and brackets, and how they differ from matplotlib's |
 | [Bars, stems and boxes](plot-bars.md) | Level bars with `barh`, bars on top of others with `bottom`, numbers on bars with `bar_label`, stem plots and box plots |

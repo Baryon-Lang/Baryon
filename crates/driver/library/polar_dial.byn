@@ -1,0 +1,184 @@
+"""The `polar_dial` library file: the circle around a plot in polar coordinates, its rings and
+spokes, and the angles and radii written on them, as matplotlib's `PolarAxes` draws them (decision
+0046). `polar` makes it.
+
+It is internal to the standard library: the files under `byplot` import it, and a program cannot,
+so a program's own `polar_dial.byn` is never hidden by it.
+
+The plot itself lies in a square from -1 to 1 whose middle is the centre of the circle. What lies
+outside the circle is covered with the page's white rather than clipped, as `oval` does it, which
+looks the same and asks nothing of the renderers.
+"""
+
+from artist import AxisInk, Text, Ticks, View
+from axes_extras import GridLines
+from axis import YAxis, copied_ticks, names_of
+from backend_bases import RendererBase
+from math import cos, nan, pi, sin
+from text_box import draw_lines, text_box
+from ticker import ScalarFormatter
+
+SIDES: Final = 180  # the straight sides a whole circle is drawn as
+LINE_WIDTH: Final = 0.8  # of the circle, in points
+ANGLE_PAD: Final = 7.0  # from the ticks of the angles to the middle of their text, in points, which
+# matplotlib adds to what `tick_params` sets
+TITLE_PAD: Final = 6.0  # from the highest angle's text to the title's baseline
+
+
+class Dial(Struct):
+    """The circle of one plot, and what is written and ruled on it."""
+
+    low: f64  # the radius at the inner edge
+    high: f64  # the radius at the circle
+    origin: f64  # the radius at the centre, `low` unless a program sets another
+    radii: Ticks | None  # the radii ruled and written when a program fixed them
+    angles: list[f64]  # the angles ruled and written, on the page, in radians
+    names: list[str]  # what is written at each
+    beside: f64  # the angle on the page along which the radii are written, in radians
+    rings: GridLines  # the circles at the radii
+    spokes: GridLines  # the lines at the angles
+    order: f64  # the place of both in the order of drawing
+    ink_x: AxisInk  # the colors and sizes of the angles' text
+    ink_y: AxisInk  # those of the radii's
+    title: str  # written above it all; "" for none
+    title_size: f64  # its font size, in points
+
+    def share(self: Self, radius: f64) -> f64:
+        """How far from the centre `radius` is, as a part of the circle's own radius."""
+        return (radius - self.origin) / (self.high - self.origin)
+
+
+def circle(
+    view: View, share: f64, start: f64, end: f64
+) -> tuple[Array[f64, 1], Array[f64, 1]]:
+    """The points on the page of the arc from the angle `start` to `end`, `share` of the way from
+    the centre of `view` to its edge."""
+    sides = max(1, int(abs(end - start) / (2.0 * pi) * f64(SIDES) + 0.999))
+    across = Array.zeros(sides + 1)
+    down = Array.zeros(sides + 1)
+    for k in range(sides + 1):
+        turn = start + (end - start) * f64(k) / f64(sides)
+        across[k], down[k] = _place(view, share, turn)
+    return (across, down)
+
+
+def _place(view: View, share: f64, turn: f64) -> tuple[f64, f64]:
+    """The point on the page at the angle `turn`, `share` of the way from the centre to the edge."""
+    wide = 0.5 * (view.right - view.left)
+    high = 0.5 * (view.bottom - view.top)
+    return (view.left + wide + share * wide * cos(turn), view.top + high - share * high * sin(turn))
+
+
+def _radii(dial: Dial, view: View) -> tuple[list[f64], list[str]]:
+    """The radii ruled, all between the inner edge and the circle, and what is written at each."""
+    axis = YAxis(
+        dial.low, dial.high, view.bottom, view.top, 0.0, copied_ticks(dial.radii), False,
+        ink=dial.ink_y.copy(),
+    )
+    places = axis.get_majorticklocs()
+    texts = names_of(dial.radii)
+    if len(texts) == 0:
+        texts = ScalarFormatter(dial.low, dial.high).format_ticks(places)
+    at: list[f64] = []
+    names: list[str] = []
+    slack = 1e-10 * (dial.high - dial.low)
+    for k in range(len(places)):
+        # matplotlib writes nothing at the centre, not even a program's own tick.
+        if places[k] <= dial.origin:
+            continue
+        if places[k] >= dial.low - slack and places[k] <= dial.high + slack:
+            at.append(places[k])
+            names.append(texts[k].copy())
+    return (at, names)
+
+
+def draw_rings[R: RendererBase](dial: Dial, view: View, renderer: InOut[R]) -> None:
+    """Draws the spokes of `dial`, then its rings."""
+    inner = dial.share(dial.low)
+    for turn in dial.angles:
+        x0, y0 = _place(view, inner, turn)
+        x1, y1 = _place(view, 1.0, turn)
+        _rule(dial.spokes, Array([x0, x1]), Array([y0, y1]), renderer)
+    at, _ = _radii(dial, view)
+    for radius in at:
+        across, down = circle(view, dial.share(radius), 0.0, 2.0 * pi)
+        _rule(dial.rings, across, down, renderer)
+
+
+def _rule[R: RendererBase](
+    lines: GridLines, across: Array[f64, 1], down: Array[f64, 1], renderer: InOut[R]
+) -> None:
+    """Draws one line of the grid as `lines` says."""
+    if lines.linewidth > 0.0:
+        cap = "projecting" if len(lines.dashes) == 0 else "butt"
+        renderer.draw_path(
+            across, down, lines.color, lines.linewidth, lines.dashes, cap, lines.alpha, True
+        )
+
+
+def draw_dial[R: RendererBase](dial: Dial, view: View, renderer: InOut[R]) -> None:
+    """Covers what `view` shows outside the circle of `dial` and inside its inner edge, and draws
+    both, the angles around it, the radii, and the title."""
+    across, down = circle(view, 1.0, 0.0, 2.0 * pi)
+    left, right = (view.left - 1.0, view.right + 1.0)
+    top, bottom = (view.top - 1.0, view.bottom + 1.0)
+    renderer.draw_polygon(
+        _joined(Array([left, right, right, left, left]), across),
+        _joined(Array([top, top, bottom, bottom, top]), down), "#ffffff", 1.0, False,
+    )
+    renderer.draw_path(across, down, "#000000", LINE_WIDTH, [], "projecting", 1.0, False)
+    inner = dial.share(dial.low)
+    if inner > 0.0:
+        across, down = circle(view, inner, 0.0, 2.0 * pi)
+        renderer.draw_polygon(across, down, "#ffffff", 1.0, False)
+        renderer.draw_path(across, down, "#000000", LINE_WIDTH, [], "projecting", 1.0, False)
+    above = view.top
+    ink = dial.ink_x.major.copy()
+    gap = ink.length + ink.pad + ANGLE_PAD
+    for k in range(len(dial.angles)):
+        x, y = _place(view, 1.0, dial.angles[k])
+        x += gap * cos(dial.angles[k])
+        y -= gap * sin(dial.angles[k])
+        above = min(
+            above, _write(dial.names[k], x, y, ("center", "center"), ink.size, ink.name, renderer)
+        )
+    at, names = _radii(dial, view)
+    ink = dial.ink_y.major.copy()
+    for k in range(len(at)):
+        x, y = _place(view, dial.share(at[k]), dial.beside)
+        _ = _write(names[k], x, y, ("left", "bottom"), ink.size, ink.name, renderer)
+    if dial.radii is None:
+        power = ScalarFormatter(dial.low, dial.high).get_offset(at)
+        if power != "":
+            x = view.left
+            _ = _write(power, x, view.top, ("left", "bottom"), ink.size, ink.name, renderer)
+    if dial.title != "":
+        middle = 0.5 * (view.left + view.right)
+        _ = _write(
+            dial.title, middle, above - TITLE_PAD, ("center", "baseline"), dial.title_size,
+            "#000000", renderer,
+        )
+
+
+def _write[R: RendererBase](
+    name: str, x: f64, y: f64, sides: tuple[str, str], size: f64, color: str, renderer: InOut[R]
+) -> f64:
+    """Writes `name` with its `sides`, as `Text` has `ha` and `va`, at `(x, y)` on the page, and
+    returns how far up it reaches."""
+    text = Text(x, y, name.copy(), size, sides[0].copy(), sides[1].copy(), color.copy(), 0.0)
+    box = text_box(text, x, y, renderer)
+    draw_lines(text, box, renderer)
+    return box.top
+
+
+def _joined(corners: Array[f64, 1], loop: Array[f64, 1]) -> Array[f64, 1]:
+    """The `corners`, clockwise on the page, then a NaN and the `loop`, anticlockwise: an outline
+    with a hole."""
+    count = len(corners)
+    out = Array.zeros(count + 1 + len(loop))
+    for k in range(count):
+        out[k] = corners[k]
+    out[count] = nan
+    for k in range(len(loop)):
+        out[count + 1 + k] = loop[k]
+    return out

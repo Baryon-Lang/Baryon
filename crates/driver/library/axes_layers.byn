@@ -26,6 +26,7 @@ from image import draw_image, point_colors
 from math import inf, isfinite
 from mesh import draw_mesh, draw_warped
 from points import Points, draw_points
+from polar_dial import Dial, draw_rings
 from quiver import Arrows, draw_arrows
 from quiver_key import QuiverKey, draw_key
 from slanted import Slanted, draw_slanted
@@ -91,6 +92,8 @@ def _extra_order(extra: Extra, artists: list[Artist]) -> f64:
             return order_of(labels.lines[0]) if len(labels.lines) > 0 else 2.0
         case Streams():
             return 2.0
+        case Dial() as dial:
+            return dial.order
         case _:
             return inf
 
@@ -194,6 +197,8 @@ def _draw_lines[R: RendererBase](
         if _extra_order(extra, ax.artists) != level:
             continue
         match extra:
+            case Dial() as dial:
+                draw_rings(dial, view, renderer)
             case Limits() as limits:
                 draw_limits(
                     ax.artists[place_of(ax.artists, Kind.ERRORS, limits.which)], view, renderer

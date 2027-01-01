@@ -184,3 +184,27 @@ A program with no second axis does not pay for this. Whether an axes stands alon
 attached or is attached itself is a union of three structs (`axes_role.byn`), and the compiler
 leaves out the arm of a `match` for a struct that the program never makes, so the code that draws a
 second axis is compiled only into programs that call `twinx` or `twiny`.
+
+## Proposed amendment, 2027-01-01: polar axes are a class of their own
+
+Proposed. The chief designer has not accepted this amendment yet.
+
+Point 9 leaves polar axes out of scope. They come into it, in the form the sky axes took: a class
+built around an `Axes`, which a program makes by its name.
+
+```python
+ax = plt.PolarAxes()
+ax.plot(angle, gain)
+ax.set_theta_zero_location("N")
+ax.savefig("pattern.svg")
+```
+
+`PolarAxes` has matplotlib's name and its methods, and [Polar plots](../reference/plot-polar.md)
+lists them. Only `finished()` is not matplotlib's: it gives the plot as plain `Axes`, to put in a
+figure of several, as it does for `WCSAxes`. matplotlib's line, `plt.axes(projection="polar")`, is
+left out, because a function returns one type and a word in quotes cannot choose another; a compile
+error names `plt.PolarAxes()`. It can be added later without breaking a program.
+
+`Axes` and the renderers know nothing of angles: when a polar plot is written, its points are laid
+out in a plane, and the circle is drawn around them. A program without polar axes
+builds in the same time and is 8 to 18 KB larger, of 7.7 MB.

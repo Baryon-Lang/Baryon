@@ -44,8 +44,9 @@ pub(crate) fn parameter_note(
              `fig.axes[0]`"
         }
         ("axes" | "subplots", "projection" | "subplot_kw") => {
-            "an image with sky coordinates has its own axes: `from \
-             astrobaryon.visualization.wcsaxes import WCSAxes`, then `ax = WCSAxes(wcs)`"
+            "axes of another kind are classes of their own: `ax = plt.PolarAxes()` for an angle \
+             and a radius, or `from astrobaryon.visualization.wcsaxes import WCSAxes`, then \
+             `ax = WCSAxes(wcs)`, for an image with sky coordinates"
         }
         ("subplots", "gridspec_kw") => {
             "write the ratios on their own, `plt.subplots(2, 1, height_ratios=[3, 1])`, and the \
@@ -141,6 +142,10 @@ pub(crate) fn module_note(member: &str) -> Option<String> {
             "the figure is made with its grid of axes: `fig = plt.subplots(2, 1)`, then \
              `fig.axes[0].plot(x, y)`; for an image with sky coordinates, `ax = WCSAxes(wcs)`, \
              from `astrobaryon.visualization.wcsaxes`"
+        }
+        "polar" => {
+            "make the axes, which keep what is drawn: `ax = plt.PolarAxes()`, then \
+             `ax.plot(theta, r)`"
         }
         "gca" | "gcf" => {
             "there are no current axes: keep the ones you make, `ax = plt.axes()`, and draw on them"

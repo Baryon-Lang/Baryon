@@ -116,6 +116,9 @@ each may carry new features as well as fixes.
 - **`pcolormesh` over slanted cells** in `byplot`: a grid in polar coordinates, or the sky of a
   tilted image, with the corners or the middles of its cells
   ([slanted cells](docs/reference/plot-fields.md#slanted-cells), roadmap 3.15.53).
+- **Polar plots** in `byplot`: `ax = plt.PolarAxes()` draws lines, bars, markers, areas, cells and
+  contours over an angle and a radius, as matplotlib's `projection="polar"`
+  ([polar plots](docs/reference/plot-polar.md), roadmap 3.15.54).
 - `zorder` in `byplot`: `ax.scatter(x, y, zorder=3)` draws the markers over the lines, and most
   methods that draw take it. `ax.set_axisbelow(True)` puts the grid under the bars. The places are
   matplotlib's ([what is drawn over what](docs/reference/plot-layout.md#what-is-drawn-over-what)).

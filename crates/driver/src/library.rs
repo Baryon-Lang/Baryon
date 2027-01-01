@@ -1002,6 +1002,8 @@ const GENERAL: &[(&str, &str)] = library! {
     "pnm_read",
     "pnm_write",
     "points",
+    "polar",
+    "polar_dial",
     "psd_adjustments",
     "psd_artboards",
     "psd_color_tables",
