@@ -12,6 +12,7 @@ from annotation import Annotation
 from artist import Text
 from contour_labels import LevelLabels
 from error_limits import Limits
+from hexagons import Hexagons
 from oval import Oval
 from points import Points
 from quiver import Arrows
@@ -60,7 +61,7 @@ class Steps(Struct):
 
 Extra = (
     Nothing | Arrows | Text | Annotation | StyledTicks | Steps | Points | Anchored | Oval
-    | LevelLabels | Streams | Dated | QuiverKey | Limits | Slanted
+    | LevelLabels | Streams | Dated | QuiverKey | Limits | Slanted | Hexagons
 )
 
 

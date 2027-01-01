@@ -25,7 +25,9 @@ backends to come.
 | `Text(x, y, text, size, ha, va)` | A piece of text as an axes keeps it | `text.Text` |
 | `axes_fields()`, `AxesFields` | An empty `AxesFields`, which embeds an `AxesBase` and holds the images and colorbars, with the methods that draw values over a plane | `axes._axes.Axes` |
 | `axes_streams()`, `AxesStreams` | An empty `AxesStreams`, between `AxesPoints` and `AxesArrows`, with the methods that draw streamlines | `axes._axes.Axes` |
-| `axes_arrows()`, `AxesArrows` | An empty `AxesArrows`, between `AxesStreams` and `AxesFields`, with the methods that draw arrows and their key | `axes._axes.Axes` |
+| `axes_arrows()`, `AxesArrows` | An empty `AxesArrows`, between `AxesStreams` and `AxesHexagons`, with the methods that draw arrows and their key | `axes._axes.Axes` |
+| `axes_hexagons()`, `AxesHexagons` | An empty `AxesHexagons`, between `AxesArrows` and `AxesFields`, with `hexbin` | `axes._axes.Axes` |
+| `make_honeycomb(x, y, gridsize, extent)`, `count_cells(comb, x, y, least)`, `reduce_cells(comb, x, y, c, made_of, least)`, `draw_hexagons(cells, image, view, renderer)` | Of `hexagons`: the two grids over the points, how many points or what of their values each cell has, and the cells on the page | `Axes.hexbin`, `collections.PolyCollection` |
 | `ColorNorm`, `spread(norm, image)` | The trait of `PowerNorm`, `BoundaryNorm` and the other scales, which a new one implements; for those whose colors change little by little, turns the values of an `Image` into parts of such a scale, with the values its colorbar shows | `colors.Normalize` |
 | `symlog_ticks(vmin, vmax, linthresh)`, `symlog_labels(ticks, vmin, vmax, linthresh)` | The ticks of a colorbar of `SymLogNorm`; their labels | `ticker.SymmetricalLogLocator`, `ticker.LogFormatterSciNotation` |
 | `axes_boxes()`, `AxesBoxes` | An empty `AxesBoxes`, between `Axes` and `AxesPoints`, with the method that draws boxes and whiskers | `axes._axes.Axes` |

@@ -4,12 +4,12 @@ matplotlib's `quiver` and `quiverkey` do (decision 0046).
 It is internal to the standard library: `byplot` and the files under it import it, and a program
 cannot, so a program's own `axes_arrows.byn` is never hidden by it.
 
-`axes_streams`'s `AxesStreams` embeds an `AxesArrows`, which embeds the `AxesFields` of images and
-all the rest."""
+`axes_streams`'s `AxesStreams` embeds an `AxesArrows`, which embeds the `AxesHexagons` of
+honeycombs and all the rest."""
 
 from artist import Artist, Kind
 from axes_extras import count_fields
-from axes_fields import AxesFields, axes_fields
+from axes_hexagons import AxesHexagons, axes_hexagons
 from colors import to_hex
 from contour import plane
 from image import make_point_values
@@ -19,9 +19,9 @@ from quiver_key import Quiver, make_key
 
 
 class AxesArrows(Struct):
-    """An `AxesFields` with fields of arrows. Make an empty one with `axes_arrows()`."""
+    """An `AxesHexagons` with fields of arrows. Make an empty one with `axes_arrows()`."""
 
-    base: Embed[AxesFields]  # images, their colorbars and all that is drawn otherwise
+    base: Embed[AxesHexagons]  # cells of a honeycomb, images and all that is drawn otherwise
 
     def quiver(
         self: InOut[Self], X: Array[f64, 1], Y: Array[f64, 1], U: Array[f64, 1],
@@ -135,4 +135,4 @@ class AxesArrows(Struct):
 
 def axes_arrows() -> AxesArrows:
     """An axes with nothing drawn on it."""
-    return AxesArrows(axes_fields())
+    return AxesArrows(axes_hexagons())
