@@ -48,8 +48,8 @@ def main():
 
 /// `hyp1f1` at a large b: x − b past the least `int` stopped the program (roadmap 1.9.2038,
 /// issue #1939); ∞ came back for 0.995, 1.3 for 1.3975, and 5.7 times the value where b − a
-/// rounds a away (roadmap 1.9.2039, issue #1940). Where M's size is lost at a smaller b the
-/// answer is NaN.
+/// rounds a away (roadmap 1.9.2039, issue #1940). The last is 0, eˣ times
+/// a polynomial that overflows, and was NaN (roadmap 3.18.36).
 #[test]
 fn hyp1f1_at_a_large_b() -> io::Result<()> {
     let program = "\
@@ -79,7 +79,7 @@ def main():
             (0.999_999_999_85, 1e-14),
             (1.004_987_562_112_089, 1e-14),
             (887_736.701_694_242_7, 1e-13),
-            (f64::NAN, 0.0),
+            (0.0, 0.0),
         ],
     )
 }

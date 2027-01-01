@@ -126,7 +126,13 @@ method's own derivative for n = 1 and the sum 2⁻ⁿ Σ (−1)ᵏ C(n, k) Jᵥ�
 as SciPy does, with each weight carrying its 2⁻ⁿ (rescaled by powers of 2 past n = 1,000), so
 C(n, k) does not overflow. Where a term of the sum overflows, which happens where the derivative
 is within 2ⁿ of the largest `f64` (from n = 180 at v = 1.5, x = 2.5, where the derivative is
-about 1e258), the result is ±∞ or NaN, as in SciPy. A term of `jvp` or `ivp` whose order
+about 1e258), the result is ±∞ or NaN, as in SciPy. For J and Y with x near v or above it, and
+for all four at an order of 10,000 or more, Bessel's equation x² y″ + x y′ + (x² − v²) y = 0,
+differentiated k times, gives each derivative from the four below it instead. Near x = v the
+derivatives are far smaller than the function, and the terms of the sum cancel: at
+`yvp(-1000.5, 1010.0, 12)` SciPy has 6 digits right and Baryon 14. At an order of millions each
+term of the sum takes as many steps as its order, and the equation needs the function and its first
+derivative alone. A term of `jvp` or `ivp` whose order
 v − n + 2k is below 0 is reflected with the sine and cosine of vπ itself, since the
 subtraction rounds away a v next to a whole number and Y and K are up to 1e30 times J and I
 there; SciPy gives NaN for a v within 1e-9 of 0 at n = 20. The spherical functions are

@@ -19,7 +19,8 @@ from math import exp, f64x2, fabs, floor, inf, isinf, isnan, log, log1p, nan, po
 from special_common import MOST_STEPS, TWO_TO_600, TWO_TO_MINUS_600, exp_minus, is_integer
 from special_common import is_odd, series_scaled, series_tail, series_tail_wide
 from special_common import times_power_of_two
-from special_gamma import gamma, gammaln, gammasgn, rgamma
+from special_gamma import gamma, gammaln, gammasgn
+from special_hyp1f1_far import at_infinity, far_out
 from special_hyp1f1_poles import beside, factorial_times_power, lost_digits, near_pole, ratio
 from special_hyp1f1_poles import factorial_over, vanishes
 
@@ -333,7 +334,7 @@ def _up_a(a: f64, b: f64, x: f64) -> tuple[f64, int]:
     return here, shift
 
 
-def _positive_parts(a: f64, b: f64, x: f64) -> tuple[f64, int]:
+def positive_parts(a: f64, b: f64, x: f64) -> tuple[f64, int]:
     """M(a, b, x) for x above 0, by the first method that keeps its digits, as an `f64` and the
     power of 2 it is carried under: M can be past the `f64` range where eˣ M, which `_kummer`
     wants, is not (roadmap 1.9.297)."""
@@ -376,24 +377,8 @@ def _positive_parts(a: f64, b: f64, x: f64) -> tuple[f64, int]:
 
 def _positive(a: f64, b: f64, x: f64) -> f64:
     """M(a, b, x) for x above 0."""
-    value, power = _positive_parts(a, b, x)
+    value, power = positive_parts(a, b, x)
     return times_power_of_two(value, power)
-
-
-def _infinite(a: f64, b: f64, x: f64) -> f64:
-    """M(a, b, ±∞): for a whole a = −n, a polynomial of degree n, whose leading term
-    (−1)ⁿ xⁿ/(b)ₙ sets the sign; otherwise eˣ x^(a−b) Γ(b)/Γ(a) at +∞, and at −∞
-    Γ(b)/Γ(b − a) |x|⁻ᵃ, which is 0 for a above 0 or where 1/Γ(b − a) is 0."""
-    if is_integer(a) and a < 0.0:
-        sign = gammasgn(b) * gammasgn(b - a)
-        if x > 0.0 and is_odd(a):
-            sign = -sign
-        return sign * inf
-    if x > 0.0:
-        return gammasgn(b) * gammasgn(a) * inf
-    if a > 0.0 or rgamma(b - a) == 0.0:
-        return 0.0
-    return gammasgn(b) * gammasgn(b - a) * inf
 
 
 @elementwise
@@ -424,7 +409,11 @@ def hyp1f1(a: f64, b: f64, x: f64) -> f64:
     if isinf(b) or a == 0.0 or x == 0.0:
         return 1.0
     if isinf(x):
-        return _infinite(a, b, x)
+        return at_infinity(a, b, x)
+    if fabs(x) > 1.0e5 * (1.0 + a * a) * (1.0 + b * b):
+        value = far_out(a, b, x)
+        if not isnan(value):
+            return value
     if b > 1.0e6 and x < b:
         near = x / (b - x)
         spread = (fabs(a) + 2.0) * (fabs(a) + 2.0) * max(fabs(near), near * near)
@@ -474,11 +463,11 @@ def _kummer(a: f64, b: f64, x: f64) -> f64:
     `hyp1f1(2.0, 1e-12, -50.0)` was 0.01% off (roadmap 1.9.2061 and 1.9.2062), and
     `hyp1f1(3.0, 0.999999999999999, -50.0)` 1% (roadmap 1.9.1399)."""
     moved = b - a
-    value, power = _positive_parts(moved, b, -x)
+    value, power = positive_parts(moved, b, -x)
     lost = lost_digits(a, b)
     if lost != 0.0 and not isnan(value) and (near_pole(b) or near_pole(moved)):
-        above, above_power = _positive_parts(moved + _NUDGE, b, -x)
-        below, below_power = _positive_parts(moved - _NUDGE, b, -x)
+        above, above_power = positive_parts(moved + _NUDGE, b, -x)
+        below, below_power = positive_parts(moved - _NUDGE, b, -x)
         # Under the largest of the three powers: next to a polynomial M grows as eʸ (1.9.1397).
         common = max(power, above_power, below_power)
         above = times_power_of_two(above, above_power - common)
