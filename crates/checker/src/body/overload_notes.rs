@@ -389,8 +389,8 @@ impl<'db> Body<'db> {
         }
         let name = near.first().map_or("", |parameter| &parameter.name);
         // `arange(0, n, 0.5)` is not meant for whole numbers: no advice to drop its fraction.
-        let advice = near
-            .iter()
+        let advice = self
+            .floats_first(near)
             .filter(|parameter| !self.loses_fraction(parameter.ty, found))
             .find_map(|parameter| self.conversion_note(node, parameter.ty, found))
             .or_else(|| {
@@ -407,6 +407,20 @@ impl<'db> Body<'db> {
             Some(advice) => (format!("{refusal}; {advice}"), true),
             None => (refusal, false),
         }
+    }
+
+    /// `parameters` with the complex numbers last: a number becomes a float before it becomes a
+    /// complex number, whichever overload is written first.
+    fn floats_first<'a>(
+        &self,
+        parameters: &'a [&'a Parameter<'db>],
+    ) -> impl Iterator<Item = &'a Parameter<'db>> {
+        let (complex, others): (Vec<&Parameter<'db>>, Vec<&Parameter<'db>>) =
+            parameters.iter().partition(|parameter| {
+                let kind = parameter.ty.kind(self.db);
+                matches!(kind, TypeKind::Primitive(Primitive::Complex(_)))
+            });
+        others.into_iter().chain(complex)
     }
 
     /// The note for a function that takes more values than any overload's `Callable`, where those
