@@ -97,7 +97,8 @@ and the grid in `lining.byn`, the histogram in `counting.byn`, the clipboard in 
 happens to the layers themselves in `arranging.byn`, questions about sizes, prints, turns and what
 is written about a picture in `sizing.byn`, `printing.byn`, `straighten.byn` and `captions.byn`, the
 lists at the right in `listing.byn`, a pulled layer in `pulling.byn`, the squares where the picture
-is clear in `squares.byn`, and the other open pictures in `pictures.byn`.
+is clear in `squares.byn`, and the other open pictures in `pictures.byn`. Closing
+the window while one of them is not saved asks first, by `leaving.byn`.
 
 What it does to a picture is `Editor` of `images.editing`; this program is the window around it.
 Painting stays quick on a photograph of 24 million pixels, because each touch of the brush puts
@@ -123,6 +124,7 @@ from handles import Handles
 from images.editing import Editor
 from images.transforms import Transform
 from live import Live
+from leaving import editor_window, turns
 from lining import Lining, show_small, show_whole
 from listing import WIDTH, Listing, list_steps, named
 from pictures import (
@@ -145,11 +147,14 @@ from tracing import Tracing
 from trial import Trial
 from writing import Writing
 
+# The least zoom that the mouse wheel gives.
+_LEAST_ZOOM: Final = 0.01
+
 
 def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError]:
     editor = opened(sys.argv[1]) if len(sys.argv) > 1 else Editor.from_image(night())
     said = said_of(editor)
-    ui = gui.open("Baryon photo editor", 1425, 720)
+    ui = editor_window()
     view = gui.view()
     tips = Brushes.first()
     color = "#ffd060"
@@ -190,7 +195,7 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
     snapping = [Tool.PAINT, Tool.ERASE, Tool.SELECT, Tool.GRADIENT]  # to the guides
     last: tuple[f64, f64] | None = None  # where the brush was, while it is on the picture
     start = 0.0  # where the picture begins in the window, once it has shown
-    while ui.frame():
+    while turns(ui, pictures):
         scale = ui.view.scale
         size = editor.size
         made = editor.steps_made
@@ -305,11 +310,16 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
             ui.again()
         # All the movements of a turn make one line of the brush.
         if last is not None and tip is not None:
-            if tool == Tool.RETOUCH:
-                changed = retouch.pull(editor, last, tip, tips.tip(), lifted)
-            elif tool == Tool.PAINT or tool == Tool.ERASE:
-                ink = editor.ink(color) if tool == Tool.PAINT else "#00000000"
-                changed = tips.pull(editor, last, tip, ink)
+            if tool in [Tool.RETOUCH, Tool.PAINT, Tool.ERASE]:
+                try:
+                    if tool == Tool.RETOUCH:
+                        changed = retouch.pull(editor, last, tip, tips.tip(), lifted)
+                    else:
+                        ink = editor.ink(color) if tool == Tool.PAINT else "#00000000"
+                        changed = tips.pull(editor, last, tip, ink)
+                except ValueError as error:  # it is too long for one stroke
+                    said = "The stroke is too long."
+                    lifted = True
             elif tool == Tool.PICK:
                 color = seen_at(editor, int(tip[0]), int(tip[1]))
             elif tool == Tool.WRITE and writing.stretches:
@@ -661,6 +671,8 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
         elif tool == Tool.GRADIENT and last is not None:
             view.lines = [(began[0], began[1], last[0], last[1])]
         view.marks = lining.marks(editor, view)
+        if view.zoom < _LEAST_ZOOM:
+            view.fit()  # the window was too narrow for the picture, and may be wider now
         if listing.waiting is not None or pulling.waits():
             move_view(ui, editor, view)
             if stand_in is None or not stand_in.fits(view):

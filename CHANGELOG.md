@@ -701,6 +701,10 @@ each may carry new features as well as fixes.
   and inner parts of AstroPy, and [the list](docs/reference/astropy-coverage.md) says for each what
   to use instead (roadmap 4.2.11.2).
 ### Fixed
+- **The example photo editor** asks before its window closes with pictures that are not saved. A
+  picture made while the window was too narrow to show it could end the program at the next stroke,
+  and so could one very long stroke; neither does now
+  ([#4042](https://github.com/Baryon-Lang/Baryon/issues/4042), roadmap 4.8.295).
 - A program that `baryon run` kept is free to be removed as soon as nothing runs it. Its lock could
   stay on for a moment while another thread of the same process started a program
   ([#3862](https://github.com/Baryon-Lang/Baryon/issues/3862), found by Claude, roadmap 0.9.9).
