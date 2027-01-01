@@ -42,7 +42,7 @@ def asking(trades: DataFrame[Trade], shots: DataFrame[Shot]):
     c = trades.round(1.5)
     d = trades.equals(shots)
     e = shots.equals(shots)
-    f = trades.to_string(index=False)
+    f = trades.to_string(header=False)
     g: int = trades.take([1]).round(2).to_string()
 ";
     assert_eq!(
@@ -82,9 +82,9 @@ error: `equals` cannot compare the column `seen`, which holds `Time[f64]`, yet
 error: `to_string` of a `DataFrame` takes other arguments
   --> main.byn:18:9
    |
-18 |     f = trades.to_string(index=False)
-   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ wrong arguments
-   = note: write `df.to_string()`, the text of every row; `df.head(10).to_string()` is that of the first ten
+18 |     f = trades.to_string(header=False)
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ wrong arguments
+   = note: write `df.to_string()`, the text of every row, or `df.to_string(index=False)`, without the row numbers; `df.head(10).to_string()` is that of the first ten
 
 error: expected `i64`, found `str`
   --> main.byn:19:14

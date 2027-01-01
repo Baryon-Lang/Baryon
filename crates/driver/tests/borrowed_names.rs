@@ -441,7 +441,7 @@ fn pandas_groups_get_their_own_notes() {
 def main() -> None:
     df = DataFrame({"a": Array([1.0, 2.0]), "b": Array(["x", "y"]), "n": Array([1, 2])})
     print(df.groupby("b").apply(len), df.groupby("b")["a"].rolling(3).mean())
-    print(df.groupby("b").agg({"a": ["sum", "mean"]}), df.isna(), df.sample(2))
+    print(df.groupby("b").agg({"a": ["sum", "mean"]}), df.isnull(), df.sample(2))
 "#;
     assert_eq!(
         check_one(program),
@@ -462,22 +462,22 @@ error: `rolling` of the groups of a `DataFrame` is not built yet
 error: a reduction of `agg` is written as a string literal
  --> main.byn:4:37
   |
-4 |     print(df.groupby("b").agg({"a": ["sum", "mean"]}), df.isna(), df.sample(2))
+4 |     print(df.groupby("b").agg({"a": ["sum", "mean"]}), df.isnull(), df.sample(2))
   |                                     ^^^^^^^^^^^^^^^ not a string literal
   = note: for several, name each column of the result: `df.groupby("b").agg(low=("a", "min"), high=("a", "max"))`
 
-error: a `DataFrame` has no method `isna` yet
+error: a `DataFrame` has no method `isnull` yet
  --> main.byn:4:56
   |
-4 |     print(df.groupby("b").agg({"a": ["sum", "mean"]}), df.isna(), df.sample(2))
-  |                                                        ^^^^^^^^^ not defined yet
-  = note: `df.count()` gives how many values each column has; to ask one column, write `df["a"].isna()`: one of floats, or one that may hold `None`
+4 |     print(df.groupby("b").agg({"a": ["sum", "mean"]}), df.isnull(), df.sample(2))
+  |                                                        ^^^^^^^^^^^ not defined yet
+  = note: write `df.isna()`, or `df.notna()`; `df.isna().sum()` counts what is missing in each column
 
 error: a `DataFrame` has no method `sample` yet
- --> main.byn:4:67
+ --> main.byn:4:69
   |
-4 |     print(df.groupby("b").agg({"a": ["sum", "mean"]}), df.isna(), df.sample(2))
-  |                                                                   ^^^^^^^^^^^^ not defined yet
+4 |     print(df.groupby("b").agg({"a": ["sum", "mean"]}), df.isnull(), df.sample(2))
+  |                                                                     ^^^^^^^^^^^^ not defined yet
   = note: take rows by their numbers, drawn with `random`: `df.take([4, 0, 2])`"#
     );
 }

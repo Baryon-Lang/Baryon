@@ -1,15 +1,16 @@
 //! `df.take(rows)`, `df.round(decimals)`, `df.equals(other)` and `df.to_string()` (roadmap
-//! 4.2.6.21), the loops of `take` and `equals` in the library, `<std>/frame_everyday.byn`.
+//! 4.2.6.21), and `df.isna()` and `df.notna()` (roadmap 3.13.92), the loops of `take` and `equals` in the library, `<std>/frame_everyday.byn`.
 
 use crate::builder::Builder;
+use crate::frame_text::Written;
 use crate::frames::erase;
 use crate::optional_arrays::{VALIDITY, VALUES};
 use mir::{BinaryOperator, Constant, ConstantValue, Operand, Place, Projection, Rvalue};
-use syntax::NodeId;
+use syntax::{NodeId, SyntaxKind};
 use types::{Primitive, Type, TypeKind};
 
 impl<'db> Builder<'db> {
-    /// The call `node` of `method`, one of the four above, on the frame `frame` with the
+    /// The call `node` of `method`, one of those above, on the frame `frame` with the
     /// arguments `rest`, into `place`.
     pub(crate) fn everyday_method(
         &mut self,
@@ -20,7 +21,11 @@ impl<'db> Builder<'db> {
     ) {
         let given = rest.first().map(|&given| self.keyword_value(given));
         match (method, given) {
-            ("to_string", _) => self.frame_whole_text(place, frame, node),
+            ("to_string", index) => {
+                let plain = index.is_some_and(|index| self.tree.kind(index) == SyntaxKind::False);
+                self.frame_whole_text(place, (frame, plain), node);
+            }
+            ("isna" | "notna", _) => self.frame_masks(place, frame, method == "isna", node),
             ("round", decimals) => self.frame_round(place, frame, decimals, node),
             ("take", Some(rows)) => self.frame_take(place, frame, rows, node),
             ("equals", Some(other)) => self.frame_equals(place, [frame, other], node),
@@ -28,22 +33,69 @@ impl<'db> Builder<'db> {
         }
     }
 
-    /// `df.to_string()`: the table as `print` writes it, with every row and column.
+    /// `df.to_string()`: the table as `print` writes it, with every row and column, and without
+    /// the row numbers when `plain`, `index=False`.
     ///
     /// Cost: one text for each cell, and the table, held at once.
-    fn frame_whole_text(&mut self, place: Place, frame: NodeId, node: NodeId) {
+    fn frame_whole_text(&mut self, place: Place, (frame, plain): (NodeId, bool), node: NodeId) {
         let Some(columns) = self.checked_columns(frame) else {
             return self.unsupported(node, "this frame as text");
         };
         let source = self.borrow(frame);
         let storage = self.ty(frame);
-        let Some((text, made)) = self.table_text(columns, storage, (&source, true), node) else {
+        let written = if plain {
+            Written::Plain
+        } else {
+            Written::Whole
+        };
+        let Some((text, made)) = self.table_text(columns, storage, (&source, written), node) else {
             return;
         };
         for local in made {
             self.drop_later(local);
         }
         self.assign(place, Rvalue::Use(Operand::Move(Place::from(text))), node);
+    }
+
+    /// `df.isna()`, when `missing`, or `df.notna()`: a new frame of `bool`s with the names of
+    /// `frame`'s columns. A NaN counts as missing, and a column that can hold neither NaN nor
+    /// `None` has no missing value.
+    ///
+    /// Cost: one pass over each column that may hold what is missing, and a byte for each cell.
+    fn frame_masks(&mut self, place: Place, frame: NodeId, missing: bool, node: NodeId) {
+        let Some(columns) = self.frame_columns(frame) else {
+            return self.unsupported(node, "`isna` of this frame");
+        };
+        let boolean = self.boolean_type();
+        let source = self.borrow(frame);
+        let count = self.counted_rows(frame, &source, node);
+        let mut made = Vec::with_capacity(columns.len());
+        for (position, column) in (0_u32..).zip(columns) {
+            let from = source.clone().project(Projection::Field(position));
+            let mask = if let Some(floats) = self.floats_at(&from, column.element) {
+                self.number_mask(&floats, missing, node)
+            } else if let TypeKind::Optional(_) = column.element.kind(self.db) {
+                let bits = from.project(Projection::Field(VALIDITY));
+                let count = Operand::Copy(Place::from(count));
+                self.validity_mask(bits, count, missing, node)
+            } else if let TypeKind::Primitive(Primitive::Complex(_)) = column.element.kind(self.db)
+            {
+                let wanted = Place::from(self.held_flag(missing, node));
+                let masks = self.array_of(boolean);
+                let arguments = vec![from, wanted];
+                self.frame_call("not_numbers", vec![column.element], arguments, masks, node)
+            } else {
+                let flag = Place::from(self.held_flag(!missing, node));
+                let arguments = vec![Place::from(count), flag];
+                let masks = self.array_of(boolean);
+                self.frame_call("repeated", vec![boolean], arguments, masks, node)
+            };
+            let Some(mask) = mask else {
+                return;
+            };
+            made.push(Operand::Move(Place::from(mask)));
+        }
+        self.assign(place, Rvalue::Aggregate(self.ty(node), made), node);
     }
 
     /// `df.take(rows)`: a new frame of the rows at the positions `rows`, a list or an array,

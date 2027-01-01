@@ -1,5 +1,7 @@
-//! `take`, `round`, `equals` and `to_string` of a frame, built and run (roadmap 4.2.6.21). The tables
-//! without units are the ones pandas 3 prints; it printed 180 random ones alike.
+//! `take`, `round`, `equals` and `to_string` of a frame, built and run (roadmap 4.2.6.21), and
+//! `isna` and `to_string(index=False)` (roadmap 3.13.92). The tables
+//! without units are the ones pandas 3 prints; it printed 180 random ones alike, and 60 without row
+//! numbers.
 
 use super::time_columns;
 use super::{baryon_build, package, panic_report};
@@ -163,5 +165,58 @@ def main():
         "c", "l"
     );
     assert_eq!(printed, expected);
+    Ok(())
+}
+
+/// What a frame misses in each column, a NaN and a `None` alike, and tables without row numbers:
+/// numbers and text of every width, headings of their own room, a number that keeps its digits
+/// where the table with row numbers would need powers of ten, and a frame without a row.
+#[test]
+fn frames_show_what_is_missing_and_print_without_row_numbers() -> io::Result<()> {
+    let program = r#"
+from math import nan
+
+
+def main():
+    some: Array[i64 | None, 1] = Array([1, None])
+    frame = DataFrame({"region": ["N", "South"], "a": [1.5, nan], "n": [1, -22], "b": [True, False]})
+    print(frame.isna())
+    print(frame.isna().sum(), frame.copy().assign(k=some).notna().sum().to_string(index=False))
+    complexes = DataFrame({"z": Array([1.0 + 2.0j, 1.0 + nan * 1j]), "t": ["x", "y"]})
+    print(complexes.isna().z)
+    again = DataFrame({"region": ["N", "South"], "a": [1.5, nan], "n": [1, -22], "b": [True, False]})
+    for whole in [True, False]:
+        print((again if whole else again.head(0)).to_string(index=False))
+    print(again[["n"]].to_string(index=False))
+    print(DataFrame({
+        "large": [1234567.1234, 2.5], "larger": [123456789.25, 0.5], "tab": ["\tx", " y"],
+    }).to_string(index=False))
+    print(DataFrame({"f": Array([f32(1234567.5), f32(0.25)]), "z": [nan, nan]}).to_string(index=False))
+"#;
+    let printed = "   region      a      n      b
+0   False  False  False  False
+1   False   True  False  False
+   region  a  n  b
+0       0  1  0  0  region  a  n  b  k
+      2  1  2  2  1
+[False  True]
+region   a   n     b
+     N 1.5   1  True
+ South NaN -22 False
+Empty DataFrame
+Columns: [region, a, n, b]
+Index: []
+  n
+  1
+-22
+       large       larger tab
+1234567.1234 123456789.25 \\tx
+      2.5000         0.50   y
+         f   z
+1234567.50 NaN
+      0.25 NaN
+";
+    let (found, _) = time_columns::run("frame-missing", program, &[], &[])?;
+    assert_eq!(found, printed);
     Ok(())
 }
