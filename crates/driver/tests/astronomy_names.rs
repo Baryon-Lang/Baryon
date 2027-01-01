@@ -139,7 +139,6 @@ fn figures_and_colour_bars_have_another_form() {
         "ax = fig.axes[0]",
         "picture = fig.axes[0].imshow(Array.zeros((2, 2)))",
         "fig.axes[0].colorbar(picture)",
-        "fig.axes[0].set(xlabel=\"x\")",
         "fig.colorbar(picture)",
         "ax.set_xticklabels([\"a\", \"b\"])",
     ];
@@ -149,11 +148,26 @@ fn figures_and_colour_bars_have_another_form() {
             "`ax = plt.axes()` is a figure with one set of axes, and `fig = plt.subplots(1, 1, figsize=(8.0, 6.0))` one of another size, drawn on with `fig.axes[0].plot(x, y)`",
             "the figure keeps its axes: draw on them there, `fig.axes[0].plot(x, y)`",
             "`ax.colorbar(label=\"counts\")` shows the last image drawn on the axes, so it needs no picture",
-            "write a call for each: `ax.set_xlabel(\"time\")`, `ax.set_ylabel(\"flux\")` and `ax.set_title(\"M31\")`",
             "the axes draw it, for their last image: `fig.axes[0].colorbar(label=\"counts\")`",
             "give the labels with the ticks, `ax.set_xticks(places, names)`, or leave the numbers out with `ax.tick_params(labelbottom=False, labelleft=False)`",
         ]
     );
+}
+
+/// `set` is a method of the axes of a sky image too, which hold byplot's.
+#[test]
+fn axes_take_several_settings_at_once() {
+    let body = [
+        "sky = WCSAxes(WCS())",
+        "sky.set(xlabel=\"x\")",
+        "ax = plt.axes()",
+        "ax.set(xlabel=\"x\", xlim=(0, 1), xticks=[0, 1])",
+    ];
+    let imports = format!(
+        "{PLOTS}\nfrom astrobaryon.visualization.wcsaxes import WCSAxes\n\
+         from astrobaryon.wcs import WCS"
+    );
+    assert!(notes(&imports, &body).is_empty());
 }
 
 /// The methods and attributes of `AstroPy`'s `Table` that a frame has under another name.

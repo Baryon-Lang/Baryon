@@ -92,6 +92,7 @@ each may carry new features as well as fixes.
   `framealpha` sets its opacity (roadmap 3.15.43).
 - `ax.grouped_bar({"2025": [...], "2026": [...]}, tick_labels=[...])` draws sets of bars side by
   side, and `ax.label_outer()` leaves out the labels inside a grid of plots (roadmap 3.15.44).
+- `ax.set(xlabel="time", yscale="log", xlim=(0, 5))` sets several things at once (roadmap 3.15.45).
 - **Box plots**: `ax.boxplot` draws a box and whiskers for each list, array or column, with
   matplotlib's quartiles, whiskers, notches and elements beyond (roadmap 3.15.37).
 - **Grids, labels and ticks of a plot in full**: `ax.grid(which="minor")`, a `color`, a `fontsize`

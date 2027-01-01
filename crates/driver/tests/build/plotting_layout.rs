@@ -311,6 +311,51 @@ fn layouts_that_make_no_sense_panic() {
     }
 }
 
+/// `set` draws what the methods it stands for draw, leaves alone what it is not given, and panics
+/// on names without places (roadmap 3.15.45).
+#[test]
+fn several_settings_are_the_single_ones() {
+    let program = "\
+import byplot as plt
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    one = plt.axes()
+    one.plot([1, 2, 3], [1, 10, 100])
+    one.set_title(\"kept\")
+    one.set(xlabel=\"x\", ylabel=\"y\", xlim=(0, 4), ylim=(1, 200), yscale=\"log\")
+    one.set(xticks=[1, 2, 3], xticklabels=[\"a\", \"b\", \"c\"])
+    one.savefig(\"one.svg\")
+    each = plt.axes()
+    each.plot([1, 2, 3], [1, 10, 100])
+    each.set_title(\"kept\")
+    each.set_xlabel(\"x\")
+    each.set_ylabel(\"y\")
+    each.set_xlim(0, 4)
+    each.set_ylim(1, 200)
+    each.set_yscale(\"log\")
+    each.set_xticks([1, 2, 3], [\"a\", \"b\", \"c\"])
+    each.savefig(\"each.svg\")
+    bare = plt.axes()
+    bare.set(title=\"t\", xscale=\"log\", yticks=[], aspect=\"equal\")
+    print(bare.title, bare.xlog, bare._aspect)
+    bare.set(xticklabels=[\"a\"])
+";
+    let (ran, directory) = run("plotting-several-settings", program).unwrap();
+    assert!(
+        stderr(&ran).contains("set needs xticks beside xticklabels"),
+        "{}",
+        stderr(&ran)
+    );
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), "t True 1.0\n");
+    let [one, each] =
+        ["one.svg", "each.svg"].map(|name| fs::read_to_string(directory.join(name)).unwrap());
+    assert!(
+        one == each,
+        "one call draws something else than single ones"
+    );
+}
+
 /// A legend's box has corners round by a fifth of its letters' size, 2 points here, and lets a
 /// fifth of what it covers through, as matplotlib 3.11.2 has both; `fancybox=False` leaves four
 /// corners and `framealpha` is its opacity (roadmap 3.15.43).
