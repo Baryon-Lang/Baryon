@@ -7,6 +7,7 @@ An `Effect` is only settings, so that a file can keep it and a program can show 
 layer and with what lies below.
 """
 
+from images_bevels import Bevel, BevelStyle, check_bevel
 from images_blend import Blend
 from images_checks import check_finite, check_radius, check_share
 from images_contours import Contour, check_contour
@@ -32,6 +33,7 @@ class EffectKind(Enum):
     INNER_SHADOW = 6
     INNER_GLOW = 7
     SATIN = 8
+    BEVEL = 9
 
 
 class StrokeSide(Enum):
@@ -106,8 +108,8 @@ class Effect(Struct):
     shares from 0 to 1.
 
     The order in a list does not count: shadows lie lowest, then glows and strokes outside, then
-    the layer with patterns, gradients, colours, satins, glows, shadows and strokes inside on it. Of
-    two of a kind the first covers.
+    the layer with patterns, gradients, colours, satins, glows, shadows and strokes inside on it,
+    and a bevel over all. Of two of a kind the first covers.
 
     ```python
     from images import Image
@@ -131,7 +133,8 @@ class Effect(Struct):
     reach: f64  # for a blurred glow, from which share on it is solid: 0.5 is half
     ramp: Ramp | None  # for a gradient, and for a stroke or a glow that is not of one colour
     pattern: Pattern | None  # the same for a pattern and a stroke
-    contour: Contour | None  # how a shadow, a glow or a satin fades, `None` for as it is
+    contour: Contour | None  # how a shadow, a glow or a satin fades, or a bevel shines
+    edge: Bevel | None  # what only a bevel has, whose lit side is `color`
     kind: EffectKind
     mode: Blend  # how it mixes with what is below it
     side: StrokeSide
@@ -230,6 +233,32 @@ class Effect(Struct):
         check_effect(made)
         return made
 
+    def bevel(
+        style: BevelStyle = BevelStyle.INNER, *, size: f64 = 5.0, depth: f64 = 1.0,
+        angle: f64 = 120.0, altitude: f64 = 30.0, soften: f64 = 0.0, is_down: bool = False,
+        is_chiselled: bool = False, light: str = "white", shadow: str = "black",
+        opacity: f64 = 0.75, shadow_opacity: f64 = 0.75, mode: Blend = Blend.SCREEN,
+        shadow_mode: Blend = Blend.MULTIPLY, contour: Owned[Contour | None] = None,
+    ) -> Raises[Effect, ValueError]:
+        """A slanted edge, `size` pixels wide, in light that comes from `angle`, at `altitude`
+        degrees above the horizon: the side towards it gets the colour `light` and the other one
+        `shadow`. `BevelStyle` says where the edge lies. `depth` is how steep it is, `soften` blurs
+        the light, and `is_down` presses the layer in. A `contour` changes how it shines.
+
+        # Errors
+
+        `ValueError` when a setting is out of range or a colour cannot be read."""
+        made = _plain(EffectKind.BEVEL, light, mode, opacity)
+        dark = _plain(EffectKind.BEVEL, shadow, shadow_mode, shadow_opacity)
+        made.size, made.angle = size, angle
+        made.contour = contour
+        made.edge = Bevel(
+            depth, altitude, soften, dark.color, dark.opacity, shadow_mode, style, is_down,
+            is_chiselled,
+        )
+        check_effect(made)
+        return made
+
     def stroke(
         color: str = "black", size: f64 = 3.0, side: StrokeSide = StrokeSide.OUTSIDE, *,
         opacity: f64 = 1.0, mode: Blend = Blend.NORMAL, ramp: Owned[Ramp | None] = None,
@@ -297,8 +326,8 @@ def _plain(
     rgb = (f64(given[0]) / full, f64(given[1]) / full, f64(given[2]) / full)
     share = opacity * f64(given[3]) / full
     return Effect(
-        rgb, share, 0.0, 0.0, 0.0, 120.0, 0.5, None, None, None, kind, mode, StrokeSide.OUTSIDE,
-        False, True, False, True,
+        rgb, share, 0.0, 0.0, 0.0, 120.0, 0.5, None, None, None, None, kind, mode,
+        StrokeSide.OUTSIDE, False, True, False, True,
     )
 
 
@@ -323,6 +352,11 @@ def is_colored(effect: Effect) -> bool:
     """Whether `effect` shows in a colour that is no grey."""
     if not effect.visible:
         return False
+    match effect.edge:
+        case Bevel() as bevel:
+            return not _is_grey(effect.color) or not _is_grey(bevel.shadow)
+        case None:
+            pass
     match effect.pattern:
         case Pattern() as pattern:
             return solid_mode(pattern.tile).startswith("RGB")
@@ -361,6 +395,12 @@ def check_effect(effect: Effect) -> Raises[None, ValueError]:
         case None:
             if effect.kind == EffectKind.GRADIENT_OVERLAY:
                 raise ValueError("a gradient overlay needs a ramp")
+    match effect.edge:
+        case Bevel() as bevel:
+            check_bevel(bevel)
+        case None:
+            if effect.kind == EffectKind.BEVEL:
+                raise ValueError("a bevel needs its settings")
     match effect.contour:
         case Contour() as contour:
             check_contour(contour)

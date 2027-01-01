@@ -56,6 +56,11 @@ each may carry new features as well as fixes.
   the time, and are the same (roadmap 4.8.243).
 
 ### Added
+- **Bevel and emboss of a layer**: `Effect.bevel` of `images.layers` slants the edge of a layer
+  inwards, outwards or to both sides, with light on one side and shadow on the other, and follows
+  the layer. `.psd` files keep it, and those that Photoshop saved look as it shows them. In the
+  example photo editor it is in Effects
+  ([reference](docs/reference/image-layers.md#a-bevel), roadmap 4.8.242).
 - **Shadows and glows inside of a layer, satins and contours**: `Effect.inner_shadow`,
   `Effect.inner_glow` and `Effect.satin` of `images.layers`, a `ramp` for the colours of a glow, and
   `Contour`, a curve for how a shadow, a glow or a satin fades. `.psd` files keep all of them, and

@@ -3,6 +3,7 @@ Photoshop file, for `psd_write`. A program cannot import this file. `psd_effects
 says how they are kept.
 """
 
+from images_bevels import Bevel, BevelStyle
 from images_blend import Blend
 from images_effects import Effect, EffectKind, Ramp, RampMix, Rgb, StrokeSide
 from images_tiles import Pattern
@@ -18,8 +19,8 @@ def put_effects(out: InOut[Out], effects: list[Effect]) -> Raises[None, ValueErr
 
     # Errors
 
-    `ValueError` for a mode that Photoshop has not, and for two outer or inner glows, two satins or
-    two pattern overlays."""
+    `ValueError` for a mode that Photoshop has not, and for two outer or inner glows, two satins,
+    two bevels or two pattern overlays."""
     if len(effects) == 0:
         return
     kinds = [
@@ -28,7 +29,7 @@ def put_effects(out: InOut[Out], effects: list[Effect]) -> Raises[None, ValueErr
         (EffectKind.GRADIENT_OVERLAY, "gradientFillMulti"),
         (EffectKind.PATTERN_OVERLAY, "patternFill"), (EffectKind.STROKE, "frameFXMulti"),
         (EffectKind.INNER_SHADOW, "innerShadowMulti"), (EffectKind.INNER_GLOW, "IrGl"),
-        (EffectKind.SATIN, "ChFX"),
+        (EffectKind.SATIN, "ChFX"), (EffectKind.BEVEL, "ebbl"),
     ]
     keys = 2
     for kind, _ in kinds:
@@ -71,6 +72,11 @@ def _is_many(effects: list[Effect]) -> bool:
 def _put_effect(out: InOut[Out], effect: Effect) -> Raises[None, ValueError]:
     """Writes one effect."""
     kind = effect.kind
+    match effect.edge:
+        case Bevel() as bevel:
+            return _put_bevel(out, effect, bevel)
+        case None:
+            pass
     if kind == EffectKind.DROP_SHADOW or kind == EffectKind.INNER_SHADOW:
         is_behind = kind == EffectKind.DROP_SHADOW
         _put_start(out, "DrSh" if is_behind else "IrSh", 15 if is_behind else 14, effect)
@@ -135,6 +141,39 @@ def _put_effect(out: InOut[Out], effect: Effect) -> Raises[None, ValueError]:
             _put_color(out, effect.color)
 
 
+def _put_bevel(
+    out: InOut[Out], effect: Effect, bevel: Bevel
+) -> Raises[None, ValueError]:
+    """Writes a bevel."""
+    put_tree(out, "ebbl", 22)
+    _put_switches(out, effect)
+    put_choice(out, "hglM", "BlnM", _name_of(effect.mode))
+    _put_color(out, effect.color, "hglC")
+    put_float(out, "hglO", "#Prc", 100.0 * effect.opacity)
+    put_choice(out, "sdwM", "BlnM", _name_of(bevel.shadow_mode))
+    _put_color(out, bevel.shadow, "sdwC")
+    put_float(out, "sdwO", "#Prc", 100.0 * bevel.shadow_opacity)
+    put_choice(out, "bvlT", "bvlT", "PrBL" if bevel.is_chiselled else "SfBL")
+    names = [
+        (BevelStyle.INNER, "InrB"), (BevelStyle.OUTER, "OtrB"), (BevelStyle.EMBOSS, "Embs"),
+        (BevelStyle.PILLOW, "PlEb"),
+    ]
+    for style, name in names:
+        if style == bevel.style:
+            put_choice(out, "bvlS", "BESl", name)
+    put_switch(out, "uglg", False)
+    put_float(out, "lagl", "#Ang", effect.angle)
+    put_float(out, "Lald", "#Ang", bevel.altitude)
+    put_float(out, "srgR", "#Prc", 100.0 * bevel.depth)
+    put_float(out, "blur", "#Pxl", effect.size)
+    put_choice(out, "bvlD", "BESs", "Out " if bevel.is_down else "In  ")
+    put_contour(out, "TrnS", effect.contour)
+    put_switch(out, "antialiasGloss", False)
+    put_float(out, "Sftn", "#Pxl", bevel.soften)
+    put_switch(out, "useShape", False)
+    put_switch(out, "useTexture", False)
+
+
 def _put_pattern(
     out: InOut[Out], given: Pattern | None, is_stroke: bool
 ) -> Raises[None, ValueError]:
@@ -151,19 +190,24 @@ def _put_start(
 ) -> Raises[None, ValueError]:
     """Writes the start of an effect with `count` keys, and the five that all have."""
     put_tree(out, kind, count)
+    _put_switches(out, effect)
+    put_choice(out, "Md  ", "BlnM", _name_of(effect.mode))
+    put_float(out, "Opct", "#Prc", 100.0 * effect.opacity)
+
+
+def _put_switches(out: InOut[Out], effect: Effect) -> None:
+    """Writes the three keys that every effect starts with."""
     put_switch(out, "enab", effect.visible)
     put_switch(out, "present", True)
     put_switch(out, "showInDialog", True)
-    name = ""
-    for _, newer, mode in descriptor_modes():
-        if mode == effect.mode or (
-            mode == Blend.LCH_LIGHTNESS and effect.mode == Blend.LUMINANCE
-        ):
-            name = newer.copy()
-    if name == "":
-        raise ValueError(f"an effect in a Photoshop file has no {effect.mode}")
-    put_choice(out, "Md  ", "BlnM", name)
-    put_float(out, "Opct", "#Prc", 100.0 * effect.opacity)
+
+
+def _name_of(mode: Blend) -> Raises[str, ValueError]:
+    """What Photoshop calls `mode`."""
+    for _, newer, own in descriptor_modes():
+        if own == mode or (own == Blend.LCH_LIGHTNESS and mode == Blend.LUMINANCE):
+            return newer.copy()
+    raise ValueError(f"an effect in a Photoshop file has no {mode}")
 
 
 def _put_blur(out: InOut[Out], effect: Effect) -> None:
@@ -173,9 +217,9 @@ def _put_blur(out: InOut[Out], effect: Effect) -> None:
     put_float(out, "Nose", "#Prc", 0.0)
 
 
-def _put_color(out: InOut[Out], color: Rgb) -> None:
-    """Writes a colour."""
-    put_key(out, "Clr ")
+def _put_color(out: InOut[Out], color: Rgb, key: str = "Clr ") -> None:
+    """Writes a colour under the name `key`."""
+    put_key(out, key)
     put_letters(out, "Objc")
     put_tree(out, "RGBC", 3)
     put_float(out, "Rd  ", "", 255.0 * color[0])
