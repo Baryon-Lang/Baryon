@@ -5,7 +5,7 @@
 from math import ceil
 
 from images import Image
-from images_effect_sheets import moved_by
+from images_effect_covers import moved_by
 from images_effects import Effect
 from images_layered import Layer
 from images_tables import from_byte, from_float, from_word, to_byte, to_float, to_word

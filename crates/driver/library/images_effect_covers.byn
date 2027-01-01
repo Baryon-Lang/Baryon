@@ -1,0 +1,122 @@
+"""Internal file of the image library (roadmap 4.8.241): how much of a shadow, a glow or a satin
+covers each pixel of a region, for `images_effect_sheets`. A program cannot import this file.
+
+An effect inside of a layer is drawn from what the layer leaves free, as one outside is from what it
+covers. Everything beyond the picture counts as free. The rules were read off pictures that
+Photoshop saved, which `tests/fixtures/photoshop/README.md` of the driver measures.
+"""
+
+from math import cos, floor, radians, sin
+
+from images_contours import follow
+from images_effect_shapes import blurred, distances, edge_of, grown, part_of
+from images_effects import Effect, EffectKind
+from images_ramps import Box
+
+_HALF: Final = 0.5 + 1e-9  # rounds up a half that a cosine misses by its last digit
+
+
+def moved_by(effect: Effect) -> tuple[int, int]:
+    """How far a shadow, or one of the two copies of a satin, is moved to the right and down, in
+    whole pixels, or nothing for any other `effect`."""
+    if effect.kind not in [EffectKind.DROP_SHADOW, EffectKind.INNER_SHADOW, EffectKind.SATIN]:
+        return (0, 0)
+    turn = radians(effect.angle)
+    right = int(floor(-cos(turn) * effect.distance + _HALF))
+    down = int(floor(sin(turn) * effect.distance + _HALF))
+    return (right, down)
+
+
+def fall_of(effect: Effect) -> tuple[int, int]:
+    """Over how many whole pixels a shadow or a glow that is not even stays solid, and over how many
+    it is then blurred."""
+    solid = int(floor(effect.size * effect.spread + 0.5))
+    return (solid, int(floor(effect.size + 0.5)) - solid)
+
+
+def shadow_cover(
+    shape: Array[f32, 2], at: tuple[int, int], region: Box, effect: Effect
+) -> Array[f32, 2]:
+    """How much of a drop shadow or an inner shadow covers each pixel of `region`. It starts from
+    what the layer, whose `shape` lies `at` a place of the picture, covers or leaves free as far
+    back towards the light."""
+    right, down = moved_by(effect)
+    seen = part_of(shape, at, _moved(region, (-right, -down)))
+    made = _soft(seen, effect, effect.kind == EffectKind.INNER_SHADOW)
+    follow(effect.contour, made)
+    return made
+
+
+def glow_cover(shape: Array[f32, 2], effect: Effect) -> Array[f32, 2]:
+    """How much of an outer or an inner glow covers each pixel."""
+    is_inside = effect.kind == EffectKind.INNER_GLOW
+    made = _even(shape, effect, is_inside) if effect.is_even else _soft(shape, effect, is_inside)
+    if not effect.is_even:
+        rows, columns = made.shape
+        for row in prange(rows):
+            for column in range(columns):
+                made[row, column] = f32(min(1.0, f64(made[row, column]) / effect.reach))
+    if is_inside and effect.is_inverted:
+        _invert(made)
+    follow(effect.contour, made)
+    return made
+
+
+def satin_cover(
+    shape: Array[f32, 2], at: tuple[int, int], region: Box, effect: Effect
+) -> Array[f32, 2]:
+    """How much of a satin covers each pixel of `region`: how far two blurred copies of the shape
+    differ, one moved away from the light and one towards it."""
+    right, down = moved_by(effect)
+    width = int(floor(effect.size + 0.5))
+    made = blurred(part_of(shape, at, _moved(region, (-right, -down))), width)
+    other = blurred(part_of(shape, at, _moved(region, (right, down))), width)
+    rows, columns = made.shape
+    for row in prange(rows):
+        for column in range(columns):
+            made[row, column] = abs(made[row, column] - other[row, column])
+    follow(effect.contour, made)
+    if effect.is_inverted:
+        _invert(made)
+    return made
+
+
+def _moved(region: Box, by: tuple[int, int]) -> Box:
+    """`region`, so many pixels further to the right and down."""
+    return (region[0] + by[0], region[1] + by[1], region[2] + by[0], region[3] + by[1])
+
+
+def _soft(shape: Array[f32, 2], effect: Effect, is_inside: bool) -> Array[f32, 2]:
+    """`shape`, or what it leaves free when `is_inside`, made larger by the solid part of the size
+    of `effect` and blurred over the rest."""
+    solid, width = fall_of(effect)
+    if not is_inside:
+        return blurred(grown(shape, f64(solid)), width)
+    # A blur sees nothing beyond its array, and there all is free. So it blurs what stays covered.
+    made = edge_of(shape, f64(solid))
+    _invert(made)
+    made = blurred(made, width)
+    _invert(made)
+    return made
+
+
+def _even(shape: Array[f32, 2], effect: Effect, is_inside: bool) -> Array[f32, 2]:
+    """A glow that is solid up to the solid part of its size, and then fades evenly with the
+    distance from `shape`, or from what it leaves free when `is_inside`."""
+    made = distances(shape, not is_inside)
+    rows, columns = made.shape
+    wide = effect.size + 1.0
+    solid = effect.size * effect.spread
+    for row in prange(rows):
+        for column in range(columns):
+            share = (wide - f64(made[row, column])) / (wide - solid)
+            made[row, column] = f32(max(0.0, min(1.0, share)))
+    return made
+
+
+def _invert(cover: InOut[Array[f32, 2]]) -> None:
+    """Swaps what is covered and what is free."""
+    rows, columns = cover.shape
+    for row in prange(rows):
+        for column in range(columns):
+            cover[row, column] = f32(1.0) - cover[row, column]

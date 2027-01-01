@@ -1,0 +1,120 @@
+"""Internal file of the image library (roadmap 4.8.241): the contour of a layer effect, a curve that
+changes how strong a shadow, a glow or a satin is where it fades. A program cannot import this file;
+`images.layers` re-exports `Contour`.
+
+A round contour is the natural cubic spline through its points, whose bend is 0 at both ends, as the
+curves of `Adjustment.curves` are. At a corner one such curve ends and the next one starts. That
+Photoshop does so was read off a picture that it saved: `tests/fixtures/photoshop/README.md` of the
+driver has the measurement.
+"""
+
+from images_checks import check_share
+
+_STEPS: Final = 4096  # how many parts of 0 to 1 the table of a contour has
+_MOST_POINTS: Final = 1000  # Photoshop allows fewer
+
+
+class Contour(Struct):
+    """How strong an effect becomes, as a curve over how strong it was: `Contour.through` makes
+    one. Without one an effect stays as it is, which is the straight line from 0 to 1."""
+
+    points: list[tuple[f64, f64]]  # how strong it was and becomes, 0 to 1, the first in order
+    corners: list[bool]  # for each point, whether the curve has a corner there
+
+    def through(
+        points: list[tuple[f64, f64]], *, is_round: bool = True
+    ) -> Raises[Contour, ValueError]:
+        """A curve through `points`, pairs of numbers from 0 to 1 whose first ones grow, or straight
+        lines between them when it is not `is_round`. Before the first point and after the last one
+        the strength stays as it is there.
+
+        # Errors
+
+        `ValueError` when there is no point or more than 1000, one is out of range, or one does not
+        lie to the right of the one before it."""
+        made = Contour(points.copy(), [not is_round for _ in points])
+        check_contour(made)
+        return made
+
+
+def check_contour(contour: Contour) -> Raises[None, ValueError]:
+    """Raises what `Contour.through` lists."""
+    count = len(contour.points)
+    if count == 0 or count > _MOST_POINTS:
+        raise ValueError(f"a contour has 1 to {_MOST_POINTS} points, not {count}")
+    if len(contour.corners) != count:
+        raise ValueError(f"a contour of {count} points says so often whether there is a corner")
+    before = -1.0
+    for was, becomes in contour.points:
+        check_share("a point of a contour", was)
+        check_share("a point of a contour", becomes)
+        if was <= before:
+            raise ValueError("the points of a contour must be in order")
+        before = was
+
+
+def follow(contour: Contour | None, cover: InOut[Array[f32, 2]]) -> None:
+    """Changes how strong an effect is in each pixel of `cover`, 0 to 1, as `contour` says."""
+    match contour:
+        case Contour() as curve:
+            table = contour_table(curve)
+            rows, columns = cover.shape
+            for row in prange(rows):
+                for column in range(columns):
+                    cover[row, column] = f32(bent(table, f64(cover[row, column])))
+        case None:
+            pass
+
+
+def bent(table: Array[f64, 1], strength: f64) -> f64:
+    """What the curve of a `table` of `contour_table` makes of a `strength`."""
+    place = max(0.0, min(1.0, strength)) * f64(_STEPS)
+    i = min(int(place), _STEPS - 1)
+    part = place - f64(i)
+    return table[i] + part * (table[i + 1] - table[i])
+
+
+def contour_table(contour: Contour) -> Array[f64, 1]:
+    """The curve at even steps from 0 to 1, both of them included."""
+    table: Array[f64, 1] = Array.zeros(_STEPS + 1, f64)
+    bends = _bends(contour)
+    last = len(contour.points) - 1
+    i = 0
+    for step in range(_STEPS + 1):
+        x = f64(step) / f64(_STEPS)
+        while i < last and contour.points[i + 1][0] < x:
+            i += 1
+        if x <= contour.points[0][0]:
+            table[step] = contour.points[0][1]
+        elif i == last:
+            table[step] = contour.points[last][1]
+        else:
+            low, high = contour.points[i], contour.points[i + 1]
+            width = high[0] - low[0]
+            after = (x - low[0]) / width
+            before = 1.0 - after
+            pull = (before ** 3 - before) * bends[i] + (after ** 3 - after) * bends[i + 1]
+            made = before * low[1] + after * high[1] + pull * width * width / 6.0
+            table[step] = max(0.0, min(1.0, made))
+    return table
+
+
+def _bends(contour: Contour) -> list[f64]:
+    """The second derivatives of the curve at each point, which are 0 at an end and at a corner. At
+    any other point the slopes on both sides agree, which gives one equation with the bends of its
+    two neighbours in it. All are solved from left to right and back."""
+    points, count = contour.points.copy(), len(contour.points)
+    bends = [0.0 for _ in range(count)]
+    shares = [0.0 for _ in range(count)]
+    for i in range(1, count - 1):
+        if contour.corners[i]:
+            continue
+        x, y = points[i]
+        before, after = x - points[i - 1][0], points[i + 1][0] - x
+        turn = (points[i + 1][1] - y) / after - (y - points[i - 1][1]) / before
+        whole = 2.0 * (before + after) - before * shares[i - 1]
+        shares[i] = after / whole
+        bends[i] = (6.0 * turn - before * bends[i - 1]) / whole
+    for i in range(count - 2, 0, -1):
+        bends[i] -= shares[i] * bends[i + 1]
+    return bends
