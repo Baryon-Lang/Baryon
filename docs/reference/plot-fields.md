@@ -172,6 +172,7 @@ def main() -> Raises[None, OSError | ValueError]:
   function of your own that makes one number of them: `def total(values: Array[f64, 1]) -> f64`.
 - `gridsize=(across, up)` sets both directions. `extent=(left, right, bottom, top)` counts only what
   is inside.
+- Points, bars and lines lie on top of the cells, whichever was drawn first; `zorder` changes that.
 - `xscale="log"` and `yscale="log"` set logarithmic axes, on which the honeycomb is even; `extent`
   then holds logarithms.
 
