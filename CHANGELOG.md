@@ -718,6 +718,8 @@ each may carry new features as well as fixes.
   and inner parts of AstroPy, and [the list](docs/reference/astropy-coverage.md) says for each what
   to use instead (roadmap 4.2.11.2).
 ### Fixed
+- `fig.tight_layout()` no longer shrinks a plot whose title or axis label is longer than its axis;
+  matplotlib leaves that length out too (#3917).
 - **Plots as matplotlib draws them**: a curve over a histogram is orange and no longer the
   blue of its bars ([#3902](https://github.com/Baryon-Lang/Baryon/issues/3902)); a colorbar stands
   beside an image that keeps its shape ([#3903](https://github.com/Baryon-Lang/Baryon/issues/3903));

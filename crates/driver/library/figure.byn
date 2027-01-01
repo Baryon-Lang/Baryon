@@ -276,10 +276,23 @@ def _clear[R: RendererBase](
     )
 
 
+def _names(ax: Axes) -> list[str]:
+    """The titles and axis labels of `ax`, of its colorbars and of the axes attached to it."""
+    names = [ax.xlabel.copy(), ax.ylabel.copy()]
+    for line in ax.title.split("\n"):
+        names.append(line.copy())
+    for colorbar in ax._colorbars:
+        names.append(colorbar.label.copy())
+    for twin in ax._twins:
+        for name in _names(twin):
+            names.append(name.copy())
+    return names
+
+
 def _overhang(ax: Axes, cell: tuple[f64, f64, f64, f64]) -> Overhang:
     """How far the labels of `ax` reach past its `cell`."""
     left, top, right, bottom = cell
-    drawn = extent()
+    drawn = extent(_names(ax))
     draw_axes(ax, cell, drawn)
     return Overhang(left - drawn.left, top - drawn.top, drawn.right - right, drawn.bottom - bottom)
 

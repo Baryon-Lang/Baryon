@@ -57,6 +57,55 @@ def main() -> Raises[None, ValueError]:
     .unwrap();
 }
 
+/// A title or an axis label longer than its axis is not counted along its length, as in
+/// matplotlib: no place of the axes would make it fit, so they keep the room. The same for the
+/// label of a colorbar and of a second axis.
+#[test]
+fn labels_longer_than_their_axis_take_no_room() {
+    let program = "\
+import byplot as plt
+
+
+def show(fig: plt.Figure, known: tuple[f64, f64, f64, f64, f64, f64]):
+    p = fig.subplotpars
+    edges = max(abs(p.left - known[0]), abs(p.right - known[1]))
+    edges = max(edges, abs(p.bottom - known[2]), abs(p.top - known[3]))
+    gaps = max(abs(p.wspace - known[4]), abs(p.hspace - known[5]))
+    print(edges < 0.008, gaps < 0.02)
+
+
+def main() -> Raises[None, ValueError]:
+    t = Array.linspace(0.0, 5.0, 50)
+    fig = plt.subplots(2, 1, figsize=(3.4, 2.8))
+    for k in range(2):
+        fig.axes[k].plot(t, t)
+    fig.axes[0].set_ylabel(r\"velocity of the gas (km s$^{-1}$)\")
+    fig.axes[0].set_title(\"a title much longer than the plot that it stands over in this figure\")
+    fig.axes[1].set_xlabel(\"time since the first observation of the night, in atomic seconds\")
+    fig.tight_layout()
+    show(fig, (0.1636, 0.9559, 0.2089, 0.8702, 0.2, 0.5269))
+    two = plt.subplots(figsize=(3.0, 1.6))
+    two.axes[0].plot(t, t)
+    right = plt.axes()
+    right.plot(t, 2.0 * t)
+    right.set_ylabel(\"brightness of the lamp in candela\")
+    two.axes[0].twinx(right)
+    two.tight_layout()
+    show(two, (0.1124, 0.7913, 0.2413, 0.9062, 0.2, 0.2))
+    image = plt.subplots(figsize=(3.0, 1.6))
+    image.axes[0].imshow(Array.arange(0.0, 50.0).reshape(5, 10), aspect=\"auto\")
+    image.axes[0].colorbar(label=\"counts a second in each pixel\")
+    image.tight_layout()
+    show(image, (0.1124, 0.887, 0.2413, 0.9062, 0.2, 0.2))
+";
+    prints(
+        "plotting-tight-long",
+        program,
+        "True True\nTrue True\nTrue True\n",
+    )
+    .unwrap();
+}
+
 /// Nine axes in one square inch have no room for their tick labels: the grid stays where it was,
 /// and the warning is matplotlib's.
 #[test]
