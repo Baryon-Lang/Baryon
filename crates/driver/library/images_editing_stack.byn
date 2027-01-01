@@ -43,6 +43,7 @@ class Going(Enum):
     ADJUST = 6  # a try of `change_adjustment`
     FILTER = 7  # a try of `change_filters`
     FIT = 8  # another size of the picture, whose layers kept their filters
+    MOVED = 9  # a move that is over, while filters are used again on what it brought in
 
 
 class Stack(Struct):
@@ -132,10 +133,17 @@ class Stack(Struct):
             raise ValueError(f"there is no layer {layer}: there are {len(self.layers)}")
         if layer != self.chosen:
             self._is_settled = True
-            if self._going == Going.MOVE or self._going == Going.TEXT:
+            if self._is_of_group():
+                self._going = Going.MOVED  # its layers can still use their filters again
+            elif self._going in [Going.MOVE, Going.MOVED, Going.TEXT]:
                 self._going = Going.NOTHING
             self.is_on_mask = False
         self.chosen = layer
+
+    def _is_of_group(self) -> bool:
+        """Whether the newest step moved a group, and nothing came after it."""
+        is_move = self._going == Going.MOVE or self._going == Going.MOVED
+        return is_move and self._done[-1].change == Change.MERGE
 
     def look(self) -> Look:
         """How the chosen layer shows."""
