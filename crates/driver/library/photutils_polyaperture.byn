@@ -19,7 +19,7 @@ from photutils_plot import plot_shapes
 from photutils_polygon import Polygon, centroid, corner_column, corner_rows, side_lengths
 from photutils_polygon import signed_area, simple_polygon
 from photutils_regular import is_regular, regular, regular_corners
-from photutils_shown import aperture_brief, aperture_text
+from photutils_shown import aperture_brief, aperture_text, corners_brief, pairs_text
 from photutils_sizes import checked_positions, listed_positions, one_position
 from photutils_skypolygon import SkyPolygonAperture, polygon_to_sky
 
@@ -315,7 +315,7 @@ class PolygonAperture(Struct, PixelAperture):
 
     def _words(self) -> list[tuple[str, str]]:
         """The sizes that are printed, and their texts."""
-        return [("vertex_offsets", f"{self.vertex_offsets}")]
+        return [("vertex_offsets", pairs_text(self.vertex_offsets, len("vertex_offsets: ")))]
 
     def __str__(self) -> str:
         """What `print` writes, Photutils' text."""
@@ -323,7 +323,8 @@ class PolygonAperture(Struct, PixelAperture):
 
     def __repr__(self) -> str:
         """What a list of them or `f"{x!r}"` writes, Photutils' text."""
-        return aperture_brief("PolygonAperture", self.positions, self._words())
+        start = aperture_brief("PolygonAperture", self.positions, [("vertex_offsets", "")])
+        return corners_brief(start, self.vertex_offsets, "")
 
 
 def _listed(vertex_offsets: list[tuple[f64, f64]]) -> Raises[Array[f64, 2], ValueError]:

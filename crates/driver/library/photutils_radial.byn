@@ -14,7 +14,7 @@ from photutils_photometry import Shape, circle_shape
 from photutils_profile import Measured, checked_setup, copied_image, measured, normalization
 from photutils_profile_plots import draw_errors, draw_profile
 from photutils_radial_fits import fitted_gaussian, fitted_moffat
-from photutils_shown import brief_text
+from photutils_shown import summary_text
 from photutils_sizes import as_floats, position_pair, positive_size
 
 
@@ -256,7 +256,7 @@ class RadialProfile(Struct):
             ("n_radii", f"{len(self.radii)}"),
             ("normalized", f"{self.normalization_value != 1.0}"),
         ]
-        return brief_text("RadialProfile", words)
+        return summary_text("RadialProfile", words)
 
 
 def _differenced_errors(sums: Measured) -> Array[f64, 1]:

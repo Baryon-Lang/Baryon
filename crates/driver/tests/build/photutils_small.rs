@@ -1,5 +1,5 @@
 //! Small members of Photutils-Baryon that a check of every public member added (roadmap 4.7.46),
-//! and how its classes print (4.7.62), against what Photutils 3.1.1 printed in
+//! and how its classes print (4.7.62), against what Photutils 3.1.1 and 3.2.0 printed in
 //! `tests/fixtures/photutils_small/` and `photutils_prints/`; the faults of 3.1.1 that Photutils
 //! 3.2.0 fixes, against what 3.2.0 printed in `tests/fixtures/photutils_later/`; the angles of pixel
 //! apertures, in `tests/fixtures/photutils_angles/` (roadmap 4.7.71); measures of a large image, in

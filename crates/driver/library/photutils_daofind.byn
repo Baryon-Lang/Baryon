@@ -307,7 +307,7 @@ class DAOStarFinder(Struct):
 
     def __str__(self) -> str:
         """What `print` writes, Photutils' text."""
-        return long_text("photutils.detection.daofinder.DAOStarFinder", self._words())
+        return long_text("photutils.detection.DAOStarFinder", self._words())
 
     def __repr__(self) -> str:
         """What a list of them or `f"{x!r}"` writes, Photutils' text."""

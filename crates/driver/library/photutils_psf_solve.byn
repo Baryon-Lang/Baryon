@@ -143,6 +143,21 @@ def clips(fitter: Fitter) -> bool:
             return False
 
 
+def fitter_text(fitter: Fitter) -> str:
+    """How a photometry shows its fitter, Photutils' text: the class in angle brackets."""
+    if clips(fitter):
+        return "<LevMarLSQFitter>"
+    return "<TRFLSQFitter>"
+
+
+def bounds_text(bounds: tuple[f64 | None, f64 | None]) -> str:
+    """How a photometry shows `xy_bounds`, Photutils' text: `None` when a star is free along both
+    axes."""
+    if bounds[0] is None and bounds[1] is None:
+        return "None"
+    return f"[{bounds[0]}, {bounds[1]}]"
+
+
 def group_limits(
     shared: Limits, starts: Array[f64, 2], group: list[int], plan: FitPlan
 ) -> Limits:

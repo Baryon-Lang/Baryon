@@ -22,13 +22,13 @@ from photutils_psf_groupers import SourceGrouper
 from photutils_psf_profile import PSFModel
 from photutils_psf_results import FitRecord, free_places, place_of
 from photutils_psf_sky import SkyFits, check_celestial, no_sky, sky_fits
-from photutils_psf_solve import FitPlan, Fitter, clips
+from photutils_psf_solve import FitPlan, Fitter, bounds_text, clips, fitter_text
 from photutils_psf_start import (
     Finder, Measures, PSFFinder, PSFInitParams, found_by, found_by_own, parameter_places,
     start_of,
 )
 from photutils_psf_table import PSFSource, copied_row, table_of
-from photutils_shown import brief_text
+from photutils_shown import brief_text, long_text, pair_text
 
 
 class PSFPhotometry[M: PSFModel](Struct):
@@ -359,20 +359,28 @@ class PSFPhotometry[M: PSFModel](Struct):
         )
         return data - model
 
-    def __repr__(self) -> str:
-        """What a list of them or `f"{x!r}"` writes, Photutils' text."""
-        words = [
+    def _words(self) -> list[tuple[str, str]]:
+        """What is printed: the names and their texts."""
+        return [
             ("psf_model", f"{self.psf_model!r}"),
-            ("fit_shape", f"{self.fit_shape!r}"),
+            ("fit_shape", pair_text(self.fit_shape)),
             ("finder", f"{self.finder!r}"),
             ("grouper", f"{self.grouper!r}"),
+            ("fitter", fitter_text(self.fitter)),
             ("fitter_maxiters", f"{self.fitter_maxiters!r}"),
-            ("xy_bounds", f"{self.xy_bounds!r}"),
+            ("xy_bounds", bounds_text(self.xy_bounds)),
             ("aperture_radius", f"{self.aperture_radius!r}"),
             ("local_bkg_estimator", f"{self.local_bkg_estimator!r}"),
             ("group_warning_threshold", f"{self.group_warning_threshold!r}"),
         ]
-        return brief_text("PSFPhotometry", words)
+
+    def __str__(self) -> str:
+        """What `print` writes, Photutils' text."""
+        return long_text("photutils.psf.PSFPhotometry", self._words())
+
+    def __repr__(self) -> str:
+        """What a list of them or `f"{x!r}"` writes, Photutils' text."""
+        return brief_text("PSFPhotometry", self._words())
 
 
 def _empty_record[M: PSFModel](model: M) -> FitRecord:

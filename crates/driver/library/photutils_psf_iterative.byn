@@ -18,14 +18,14 @@ from photutils_psf_groupers import SourceGrouper
 from photutils_psf_photometry import PSFPhotometry, masked_pixels
 from photutils_psf_profile import PSFModel
 from photutils_psf_results import FitRecord, chosen, init_from, place_of, stacked
-from photutils_psf_solve import Fitter
+from photutils_psf_solve import Fitter, bounds_text, fitter_text
 from photutils_psf_start import (
     Finder, Measures, PSFFinder, PSFInitParams, found_by, found_by_own, parameter_places,
     start_of,
 )
 from photutils_psf_sky import SkyFits, check_celestial, no_sky, sky_fits
 from photutils_psf_table import PSFSource
-from photutils_shown import brief_text
+from photutils_shown import brief_text, long_text, pair_text, shape_text
 
 
 class NoFinder(Struct, PSFFinder):
@@ -374,23 +374,31 @@ class IterativePSFPhotometry[M: PSFModel](Struct):
         self.iter_detected = [self.iter_detected[k] for k in kept]
         return start
 
-    def __repr__(self) -> str:
-        """What a list of them or `f"{x!r}"` writes, Photutils' text."""
-        words = [
+    def _words(self) -> list[tuple[str, str]]:
+        """What is printed: the names and their texts."""
+        return [
             ("psf_model", f"{self.photometry.psf_model!r}"),
-            ("fit_shape", f"{self.photometry.fit_shape!r}"),
+            ("fit_shape", pair_text(self.photometry.fit_shape)),
             ("finder", f"{self.photometry.finder!r}"),
             ("grouper", f"{self.photometry.grouper!r}"),
+            ("fitter", fitter_text(self.photometry.fitter)),
             ("fitter_maxiters", f"{self.photometry.fitter_maxiters!r}"),
-            ("xy_bounds", f"{self.photometry.xy_bounds!r}"),
+            ("xy_bounds", bounds_text(self.photometry.xy_bounds)),
             ("maxiters", f"{self.maxiters!r}"),
             ("mode", f"{self.mode!r}"),
             ("local_bkg_estimator", f"{self.photometry.local_bkg_estimator!r}"),
             ("aperture_radius", f"{self.photometry.aperture_radius!r}"),
             ("group_warning_threshold", f"{self.photometry.group_warning_threshold!r}"),
-            ("sub_shape", f"{self.sub_shape!r}"),
+            ("sub_shape", shape_text(self.sub_shape)),
         ]
-        return brief_text("IterativePSFPhotometry", words)
+
+    def __str__(self) -> str:
+        """What `print` writes, Photutils' text."""
+        return long_text("photutils.psf.IterativePSFPhotometry", self._words())
+
+    def __repr__(self) -> str:
+        """What a list of them or `f"{x!r}"` writes, Photutils' text."""
+        return brief_text("IterativePSFPhotometry", self._words())
 
 
 def _shown_once(log: list[warnings.WarningMessage]) -> None:

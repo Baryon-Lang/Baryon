@@ -10,7 +10,7 @@ from byplot import Axes
 
 from photutils_psf_files import library_of
 from photutils_psf_plots import plot_grid
-from photutils_shown import long_text
+from photutils_shown import long_text, pair_text, summary_text
 
 
 class STDPSFGrid(Struct):
@@ -82,8 +82,12 @@ class STDPSFGrid(Struct):
             ("PSF shape (oversampled pixels)", f"({self.data.shape[1]}, {self.data.shape[2]})"),
             ("Oversampling", f"{self.oversampling}"),
         ])
-        return long_text("photutils.psf.gridded_models.STDPSFGrid", words)
+        return long_text("photutils.psf.STDPSFGrid", words)
 
     def __repr__(self) -> str:
         """What a list of them or `f"{x!r}"` writes, Photutils' text."""
-        return f"{self}"
+        return summary_text("STDPSFGrid", [
+            ("grid_shape", f"{self.grid_shape}"),
+            ("psf_shape", f"({self.data.shape[1]}, {self.data.shape[2]})"),
+            ("oversampling", pair_text(self.oversampling)),
+        ])
