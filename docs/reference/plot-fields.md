@@ -206,8 +206,8 @@ and square root among them, draw with
 
 ## Other scales of color
 
-`norm` also takes a scale of its own, which holds `vmin` and `vmax`. They default to the smallest and
-largest value:
+`norm` also takes a scale of its own, which holds `vmin` and `vmax`. They default to the smallest
+and largest value:
 
 | Scale | Shows | matplotlib |
 | --- | --- | --- |
@@ -235,8 +235,8 @@ def main() -> Raises[None, OSError | ValueError]:
     fig.savefig("scales.png")
 ```
 
-`imshow`, `pcolormesh`, `hist2d` and `scatter` with `c` take them. The colorbar shows the values, with
-ticks at round ones, or for `SymLogNorm` at 0 and at powers of ten.
+`imshow`, `pcolormesh`, `hist2d` and `scatter` with `c` take them. The colorbar shows the values,
+with ticks at round ones, or for `SymLogNorm` at 0 and at powers of ten.
 
 ## What differs from matplotlib
 
@@ -247,9 +247,9 @@ ticks at round ones, or for `SymLogNorm` at 0 and at powers of ten.
   Where several stretches of a line are equally straight, it can pick another than matplotlib.
 - `pcolormesh` draws straight rows and columns. A slanted or polar grid panics; `contourf` draws it.
 - `ax.colorbar()` shows what was drawn last when it is called, and goes on showing it.
-- `norm` is `"linear"`, `"log"` for `LogNorm`, `plt.PowerNorm`, `plt.SymLogNorm` or `plt.TwoSlopeNorm`,
-  without their `clip`; `SymLogNorm` goes by powers of 10 alone. `BoundaryNorm` and `CenteredNorm` are
-  not built yet. A scale of these goes with a number in `s`, and not with dates, lists of points or
+- `norm` is `"linear"`, `"log"` for `LogNorm`, `plt.PowerNorm`, `plt.SymLogNorm` or
+  `plt.TwoSlopeNorm`, without their `clip`; `SymLogNorm` goes by powers of 10 alone. `BoundaryNorm`
+  and `CenteredNorm` are not built yet. A scale of these goes with a number in `s`, and not with dates, lists of points or
   edges of their own; `contourf`, `quiver` and `streamplot` take none.
 - `streamplot`'s lines are drawn below those of `plot`, whichever was drawn first. Its `norm`,
   `transform`, `zorder` and the two `integration_max_..._scale` are not built. The range shown

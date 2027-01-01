@@ -160,9 +160,9 @@ def main() -> Raises[None, OSError | ValueError]:
     Ok(())
 }
 
-/// The scales of color put values where matplotlib 3.11.2's do: `SymLogNorm` and `PowerNorm` also past
-/// their ends, `TwoSlopeNorm` with the end that the data do not give; a value that is not finite has
-/// no place. Their colorbars have matplotlib's ticks and names, also where all values are one.
+/// The scales of color put values where matplotlib 3.11.2's do: `SymLogNorm` and `PowerNorm` also
+/// past their ends, `TwoSlopeNorm` with the end that the data do not give; a value that is not
+/// finite has no place. Their colorbars have matplotlib's ticks and names, also where all values are one.
 #[test]
 fn scales_of_color_follow_matplotlib() -> io::Result<()> {
     let program = r#"
@@ -212,12 +212,21 @@ def main() -> Raises[None, OSError | ValueError]:
     bar(same)
     same.savefig("plot.svg")
 "#
-    .replace("VALUES", "-60.0, -50.0, -1.0, -0.03, -0.01, 0.0, 0.02, 0.03, 0.5, 50.0, 70.0");
+    .replace(
+        "VALUES",
+        "-60.0, -50.0, -1.0, -0.03, -0.01, 0.0, 0.02, 0.03, 0.5, 50.0, 70.0",
+    );
     let (ran, plot) = run("plot-norms-scales", &program)?;
     assert!(ran.status.success(), "{}", stderr(&ran));
     let printed = String::from_utf8_lossy(&ran.stdout).into_owned();
-    assert_eq!(printed, include_str!("../fixtures/plotting/matplotlib_scales.txt"));
-    assert!(!plot.contains(">0.2<"), "the colorbar shows parts, not values");
+    assert_eq!(
+        printed,
+        include_str!("../fixtures/plotting/matplotlib_scales.txt")
+    );
+    assert!(
+        !plot.contains(">0.2<"),
+        "the colorbar shows parts, not values"
+    );
     Ok(())
 }
 

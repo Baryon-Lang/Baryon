@@ -66,7 +66,8 @@ def curve_colorbar(
     image: Image, label: str, ticks: Array[f64, 1], ticklabels: list[str], place: int
 ) -> Colorbar:
     """`make_colorbar` of `image`, which a stretch or a scale of colors made, so that its bar's
-    evenly spaced places from the bottom, 0, to the top, 1, stand for the values `curve`: its ticks at the values `ticks`, or,
+    evenly spaced places from the bottom, 0, to the top, 1, stand for the values of its `curve`:
+    its ticks at the values `ticks`, or,
     where that is empty, at those `ticker` chooses, as matplotlib's colorbar of an image drawn
     through a norm with an `inverse` has them. A tick past an end is left out."""
     curve = image.curve.copy()
