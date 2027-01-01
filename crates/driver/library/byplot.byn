@@ -22,8 +22,8 @@ points, colors from the `tab10` cycle, and ticks placed and labelled by `ticker`
 
 from annotation import FancyArrowPatch as FancyArrowPatch
 from annotation import FancyBboxPatch as FancyBboxPatch
-from artist import check_alpha, filled, takes_label
-from axes_boxes import AxesBoxes, axes_boxes
+from artist import check_alpha, filled, kept, takes_label
+from axes_areas import AxesAreas, axes_areas
 from axes_ranges import shown_range
 from axes_role import Alone, First, Inset, Role, Second
 from axis import copied_ticks
@@ -59,7 +59,7 @@ class Axes(Struct):
     which it embeds.
     """
 
-    base: Embed[AxesBoxes]  # what is drawn, and the titles, ranges, scales and ticks
+    base: Embed[AxesAreas]  # what is drawn, and the titles, ranges, scales and ticks
     _legend: LegendStyle  # where the legend goes and how it looks
     _twins: list[Axes]  # those `twinx`, `twiny` and `inset_axes` attached, in order
     _role: Role  # whether it stands alone, has others attached, or is attached itself
@@ -72,12 +72,13 @@ class Axes(Struct):
         color: str = "",
         alpha: f64 = 1.0,
         label: str = "",
-        *, zorder: f64 = nan,
+        *, where: Array[bool, 1] | None = None, zorder: f64 = nan,
     ) -> None:
         """Fills the area between the curves `(x[i], y1[i])` and `(x[i], y2[i])`, or down to 0
         when `y2` is left out or empty, as matplotlib's `fill_between`, in `color` or the next
         color of the cycle `bar` takes from, at opacity `alpha` from 0 to 1. A point with a NaN
-        or infinite value splits the area in two there. Panics when the lengths differ, on a
+        or infinite value splits the area in two there, and with `where` only the stretches
+        between points where it is true are filled. Panics when the lengths differ, on a
         `color` that is not a color, or an `alpha` outside 0 to 1, where matplotlib raises
         `ValueError`."""
         base = Array.zeros(len(x))
@@ -86,34 +87,37 @@ class Axes(Struct):
         same = len(x) == len(y1) and len(x) == len(base)
         assert same, "fill_between needs x, y1 and y2 of the same length"
         check_alpha(alpha)
-        area = filled(x, y1, base, self._color(color, False), alpha)
+        area = filled(kept(x, where), y1, base, self._color(color, False), alpha)
         area.label = label.copy()
         area.zorder = zorder
         self.artists.append(area)
 
     def fill_between(
         self: InOut[Self], x: Array[f64, 1], y1: Array[f64, 1], y2: f64, color: str = "",
-        alpha: f64 = 1.0, label: str = "", *, zorder: f64 = nan,
+        alpha: f64 = 1.0, label: str = "", *, where: Array[bool, 1] | None = None,
+        zorder: f64 = nan,
     ) -> None:
         """`fill_between` down, or up, to the height `y2`."""
-        self.fill_between(x, y1, Array.fill(len(x), y2), color, alpha, label, zorder=zorder)
+        level = Array.fill(len(x), y2)
+        self.fill_between(x, y1, level, color, alpha, label, where=where, zorder=zorder)
 
     def fill_between(
         self: InOut[Self], x: Array[_datetime, 1], y1: Array[f64, 1],
         y2: Array[f64, 1] = Array.zeros(0), color: str = "", alpha: f64 = 1.0, label: str = "",
-        *, zorder: f64 = nan,
+        *, where: Array[bool, 1] | None = None, zorder: f64 = nan,
     ) -> None:
         """`fill_between` along moments, as of a column of dates."""
-        self.fill_between(self._days(x, True), y1, y2, color, alpha, label, zorder=zorder)
+        at = self._days(x, True)
+        self.fill_between(at, y1, y2, color, alpha, label, where=where, zorder=zorder)
 
     def fill_between[D: _DateLike](
         self: InOut[Self], x: list[D], y1: Array[f64, 1],
         y2: Array[f64, 1] = Array.zeros(0), color: str = "", alpha: f64 = 1.0, label: str = "",
-        *, zorder: f64 = nan,
+        *, where: Array[bool, 1] | None = None, zorder: f64 = nan,
     ) -> None:
         """`fill_between` along a list of `date` or `datetime`."""
         at = Array([self._day(one._fields(), True) for one in x])
-        self.fill_between(at, y1, y2, color, alpha, label, zorder=zorder)
+        self.fill_between(at, y1, y2, color, alpha, label, where=where, zorder=zorder)
 
     def legend(
         self: InOut[Self], loc: str = "best", *, title: str = "", ncols: int = 1,
@@ -393,7 +397,7 @@ def axes() -> Axes:
         ax.set_title("empty")
     ```
     """
-    return Axes(axes_boxes(), LegendStyle(), [], Alone())
+    return Axes(axes_areas(), LegendStyle(), [], Alone())
 
 
 def _attached(twin: InOut[Axes], on_top: bool) -> None:

@@ -1,0 +1,287 @@
+"""The `axes_areas` library file: the methods of `byplot`'s `Axes` that fill areas lying on their
+side or on one another, draw the steps of a histogram, and draw lines without ends, as
+matplotlib's do (decision 0046).
+
+It is internal to the standard library: `byplot` imports it, and a program cannot, so a program's
+own `axes_areas.byn` is never hidden by it.
+
+`AxesAreas` embeds the `AxesBoxes` it draws on, and `byplot`'s `Axes` embeds an `AxesAreas`.
+"""
+
+from artist import Artist, Kind, check_alpha, dashes, drawn_size, filled, is_unseen, kept
+from axes_boxes import AxesBoxes, axes_boxes
+from colors import to_hex
+from datetime import datetime
+from math import inf, isfinite, nan
+
+
+class AxesAreas(Struct):
+    """An `AxesBoxes` with more areas, and lines through points. Make an empty one with
+    `axes_areas()`."""
+
+    base: Embed[AxesBoxes]  # boxes, markers, error bars, and all that `AxesPoints` holds
+
+    def fill_betweenx(
+        self: InOut[Self], y: Array[f64, 1], x1: Array[f64, 1],
+        x2: Array[f64, 1] = Array.zeros(0), color: str = "", alpha: f64 = 1.0, label: str = "", *,
+        where: Array[bool, 1] | None = None, zorder: f64 = nan,
+    ) -> None:
+        """Fills the area between the curves `(x1[i], y[i])` and `(x2[i], y[i])`, or across to 0
+        when `x2` is left out or empty, as matplotlib's `fill_betweenx`: `fill_between` with the
+        axes changed over, whose arguments it takes."""
+        base = Array.zeros(len(y))
+        if len(x2) > 0:
+            base = x2.copy()
+        same = len(y) == len(x1) and len(y) == len(base)
+        assert same, "fill_betweenx needs y, x1 and x2 of the same length"
+        check_alpha(alpha)
+        area = filled(kept(y, where), x1, base, self._color(color, False), alpha)
+        across = area.y.copy()
+        area.y = area.x.copy()
+        area.x = across
+        area.label = label.copy()
+        area.zorder = zorder
+        self.artists.append(area)
+
+    def fill_betweenx(
+        self: InOut[Self], y: Array[f64, 1], x1: Array[f64, 1], x2: f64, color: str = "",
+        alpha: f64 = 1.0, label: str = "", *, where: Array[bool, 1] | None = None,
+        zorder: f64 = nan,
+    ) -> None:
+        """`fill_betweenx` across to the place `x2`."""
+        self.fill_betweenx(
+            y, x1, Array.fill(len(y), x2), color, alpha, label, where=where, zorder=zorder
+        )
+
+    def stackplot(
+        self: InOut[Self], x: Array[f64, 1], y: Array[f64, 2], *, labels: list[str] = [],
+        colors: list[str] = [], alpha: f64 = 1.0, baseline: str = "zero", zorder: f64 = nan,
+    ) -> None:
+        """Fills an area for each row of `y`, which has an element for each of `x`, each standing on
+        the one before, as matplotlib's `stackplot`. `labels` names them for the legend, and
+        `colors` are theirs, used again from the first when they run out, or the next ones of the
+        cycle `plot` takes from.
+
+        `baseline` says where the lowest area starts: at 0; with `"sym"` so that the whole lies
+        evenly about 0; and with `"wiggle"` or `"weighted_wiggle"` so that the edges, or those of the
+        larger areas, slope as little as they can. Panics on another word, and when a row has not
+        the length of `x`, where matplotlib raises `ValueError`."""
+        rows, columns = y.shape
+        assert columns == len(x), f"stackplot needs rows of {len(x)} elements, not {columns}"
+        check_alpha(alpha)
+        low = _first_line(y, baseline)
+        for row in range(rows):
+            named = row < len(labels)
+            hue = colors[row % len(colors)].copy() if len(colors) > 0 else ""
+            high = low + y[row, :]
+            area = filled(x, low, high, self._color(hue, len(colors) == 0), alpha)
+            area.label = labels[row].copy() if named else ""
+            area.zorder = zorder
+            if row == 0 and len(area.x) > 0:
+                self._stop_at(area.x[0], area.y[0], 0.0, True)
+            self.artists.append(area)
+            low = high
+
+    def stackplot(
+        self: InOut[Self], x: Array[f64, 1], y: list[Array[f64, 1]], *, labels: list[str] = [],
+        colors: list[str] = [], alpha: f64 = 1.0, baseline: str = "zero", zorder: f64 = nan,
+    ) -> None:
+        """`stackplot` of a list of curves."""
+        self.stackplot(
+            x, _rows(y, len(x)), labels=labels, colors=colors, alpha=alpha, baseline=baseline,
+            zorder=zorder,
+        )
+
+    def stackplot(
+        self: InOut[Self], x: Array[datetime, 1], y: list[Array[f64, 1]], *,
+        labels: list[str] = [], colors: list[str] = [], alpha: f64 = 1.0, baseline: str = "zero",
+        zorder: f64 = nan,
+    ) -> None:
+        """`stackplot` of a list of curves along moments, as of a column of dates."""
+        self.stackplot(
+            self._days(x, True), _rows(y, len(x)), labels=labels, colors=colors, alpha=alpha,
+            baseline=baseline, zorder=zorder,
+        )
+
+    def stairs(
+        self: InOut[Self], values: Array[f64, 1], edges: Array[f64, 1] | None = None, *,
+        orientation: str = "vertical", baseline: f64 | None = 0.0, fill: bool = False,
+        color: str = "", linewidth: f64 = 1.0, linestyle: str = "-", label: str = "",
+        alpha: f64 = 1.0, zorder: f64 = nan,
+    ) -> None:
+        """Draws the outline of steps `values[i]` high from `edges[i]` to `edges[i + 1]`, which are
+        the whole numbers from 0 when left out, as matplotlib's `stairs`: for counts that are
+        already made, as `counts, edges = np.histogram(x)` makes them.
+
+        The outline goes down to `baseline` at both ends and beside a value of NaN, or nowhere when
+        it is `None`. `fill=True` fills it instead, and `orientation="horizontal"` lays the steps on
+        their side. The color is the next of the cycle `plot` takes from. Panics unless there is one
+        edge more than values, and on an edge of NaN, where matplotlib raises `ValueError`."""
+        places = Array([f64(i) for i in range(len(values) + 1)])
+        if edges is not None:
+            places = edges.copy()
+        count = len(places)
+        assert count == len(values) + 1, (
+            f"stairs needs one edge more than values: {len(values) + 1}, not {count}"
+        )
+        for place in places:
+            assert place == place, "stairs needs edges that are numbers"
+        upright = orientation == "vertical"
+        assert upright or orientation == "horizontal", (
+            f"{orientation!r} is not an orientation: use 'vertical' or 'horizontal'"
+        )
+        check_alpha(alpha)
+        along, level = _outline(values, places, baseline)
+        width = 0.0 if fill or is_unseen(linestyle) else drawn_size(linewidth)
+        pattern: list[f64] = []
+        if width > 0.0:
+            pattern = dashes(linestyle, width)
+        if baseline is not None and len(along) > 0:
+            first = along[0] if upright else level[0]
+            second = level[0] if upright else along[0]
+            self._stop_at(first, second, baseline, upright)
+        x = along.copy() if upright else level.copy()
+        y = level if upright else along
+        self.artists.append(Artist(
+            Kind.FILL if fill else Kind.LINE, x, y, Array.zeros(0), self._color(color, True),
+            width, pattern, "", 0.0, label.copy(), alpha, zorder=1.0 if zorder != zorder else zorder,
+        ))
+
+    def stairs(
+        self: InOut[Self], values: Array[i64, 1], edges: Array[f64, 1] | None = None, *,
+        orientation: str = "vertical", baseline: f64 | None = 0.0, fill: bool = False,
+        color: str = "", linewidth: f64 = 1.0, linestyle: str = "-", label: str = "",
+        alpha: f64 = 1.0, zorder: f64 = nan,
+    ) -> None:
+        """`stairs` of whole numbers, such as counts."""
+        self.stairs(
+            values.astype(f64), edges, orientation=orientation, baseline=baseline, fill=fill,
+            color=color, linewidth=linewidth, linestyle=linestyle, label=label, alpha=alpha,
+            zorder=zorder,
+        )
+
+    def stairs(
+        self: InOut[Self], values: list[f64], edges: list[f64], *, orientation: str = "vertical",
+        baseline: f64 | None = 0.0, fill: bool = False, color: str = "", linewidth: f64 = 1.0,
+        linestyle: str = "-", label: str = "", alpha: f64 = 1.0, zorder: f64 = nan,
+    ) -> None:
+        """`stairs` of numbers in lists."""
+        self.stairs(
+            Array(values), Array(edges), orientation=orientation, baseline=baseline, fill=fill,
+            color=color, linewidth=linewidth, linestyle=linestyle, label=label, alpha=alpha,
+            zorder=zorder,
+        )
+
+    def axline(
+        self: InOut[Self], xy1: tuple[f64, f64], xy2: tuple[f64, f64] | None = None, *,
+        slope: f64 | None = None, color: str = "C0", linewidth: f64 = 1.5, linestyle: str = "-",
+        label: str = "", alpha: f64 = 1.0, zorder: f64 = nan,
+    ) -> None:
+        """Draws a line without ends through the points `xy1` and `xy2`, or through `xy1` rising by
+        `slope` for each 1 along x, as matplotlib's `axline`: whatever range is shown, it goes from
+        edge to edge. The range holds the points given. On a logarithmic axis the line through two
+        points is straight on the page. The other arguments are `axhline`'s.
+
+        Panics unless exactly one of `xy2` and `slope` is given, when the points are the same, and
+        for a `slope` on a logarithmic axis, where matplotlib raises."""
+        x = [xy1[0]]
+        y = [xy1[1]]
+        rise = Array.zeros(0)
+        if xy2 is not None:
+            assert slope is None, "axline takes 'xy2' or 'slope', not both"
+            assert xy2 != xy1, f"cannot draw a line through two identical points ({xy1})"
+            x.append(xy2[0])
+            y.append(xy2[1])
+        elif slope is not None:
+            assert not (self.xlog or self.ylog), "'slope' cannot be used with non-linear scales"
+            rise = Array([slope])
+        else:
+            assert False, "axline needs 'xy2' or 'slope'"
+        check_alpha(alpha)
+        width = 0.0 if is_unseen(linestyle) else drawn_size(linewidth)
+        pattern: list[f64] = []
+        if width > 0.0:
+            pattern = dashes(linestyle, width)
+        self.artists.append(Artist(
+            Kind.THROUGH, Array(x), Array(y), rise, to_hex(color), width, pattern, "", 0.0,
+            label.copy(), alpha, zorder=zorder,
+        ))
+
+    def _stop_at(self: InOut[Self], x: f64, y: f64, edge: f64, upright: bool) -> None:
+        """Keeps the free margin beside the data from passing `edge`, on the y axis when `upright`,
+        as matplotlib's sticky edges do. `(x, y)` is a point that is drawn."""
+        box = Array([nan, nan, edge, edge]) if upright else Array([edge, edge, nan, nan])
+        self.artists.append(
+            Artist(
+                Kind.STREAMS, Array([x]), Array([y]), box, "", 0.0, [], "", 0.0, "", 1.0
+            )
+        )
+
+
+def _rows(curves: list[Array[f64, 1]], count: int) -> Array[f64, 2]:
+    """The `curves` as the rows of an array; panics unless each has `count` elements."""
+    rows = Array.zeros((len(curves), count))
+    for row in range(len(curves)):
+        given = len(curves[row])
+        assert given == count, f"stackplot needs curves of {count} elements, not {given}"
+        for column in range(count):
+            rows[row, column] = curves[row][column]
+    return rows
+
+
+def _first_line(y: Array[f64, 2], baseline: str) -> Array[f64, 1]:
+    """Where the lowest area of a `stackplot` of the rows of `y` starts, as matplotlib's `stackplot`
+    finds it for `baseline`, after Byron and Wattenberg, "Stacked graphs" (2008)."""
+    rows, columns = y.shape
+    line = Array.zeros(columns)
+    if baseline == "zero":
+        return line
+    if baseline == "sym":
+        for column in range(columns):
+            line[column] = -0.5 * y[:, column].sum()
+        return line
+    if baseline == "wiggle":
+        for column in range(columns):
+            for row in range(rows):
+                line[column] -= y[row, column] * (f64(rows - row) - 0.5) / f64(rows)
+        return line
+    assert baseline == "weighted_wiggle", (
+        f"{baseline!r} is not a baseline: use 'zero', 'sym', 'wiggle' or 'weighted_wiggle'"
+    )
+    center = 0.0
+    for column in range(columns):
+        total = y[:, column].sum()
+        under = 0.0  # the areas up to and with this one
+        for row in range(rows):
+            under += y[row, column]
+            part = (total - under + 0.5 * y[row, column]) / total if total > 0.0 else 0.0
+            if column > 0:
+                center += (part - 0.5) * (y[row, column] - y[row, column - 1])
+        line[column] = center - 0.5 * total
+    return line
+
+
+def _outline(
+    values: Array[f64, 1], edges: Array[f64, 1], baseline: f64 | None
+) -> tuple[Array[f64, 1], Array[f64, 1]]:
+    """The points of the outline of `stairs`, along the steps and across them, with a NaN point
+    after each run of values that are numbers."""
+    along: list[f64] = []
+    level: list[f64] = []
+    for i in range(len(values)):
+        if values[i] != values[i]:
+            continue
+        if i == 0 or values[i - 1] != values[i - 1]:
+            along.append(edges[i])
+            level.append(values[i] if baseline is None else baseline)
+        along.extend([edges[i], edges[i + 1]])
+        level.extend([values[i], values[i]])
+        if i == len(values) - 1 or values[i + 1] != values[i + 1]:
+            along.extend([edges[i + 1], nan])
+            level.extend([values[i] if baseline is None else baseline, nan])
+    return (Array(along), Array(level))
+
+
+def axes_areas() -> AxesAreas:
+    """An axes with nothing drawn on it."""
+    return AxesAreas(axes_boxes())
