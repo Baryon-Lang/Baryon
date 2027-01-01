@@ -1,5 +1,5 @@
 //! Sums of complex numbers in `prange` loops (roadmap 1.9.2252), and in the arrays of `accumulate=`
-//! (roadmap 1.14.69).
+//! (roadmap 1.14.73).
 
 use super::prints;
 use std::io;

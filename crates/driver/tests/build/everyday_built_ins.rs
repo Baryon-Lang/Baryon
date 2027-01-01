@@ -312,7 +312,7 @@ def main():
 }
 
 /// `list`, `sorted`, `min`, `max`, `fsum` and `join` take a generator, whose values they list first
-/// (roadmap 1.7.121.1, 1.14.69). A generator inside a generator, and one inside a `sum`'s, keep their
+/// (roadmap 1.7.121.1, 1.14.73). A generator inside a generator, and one inside a `sum`'s, keep their
 /// own loops.
 #[test]
 fn generators_given_to_calls_that_list_their_values() {
