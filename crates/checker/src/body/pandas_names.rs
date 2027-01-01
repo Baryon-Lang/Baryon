@@ -198,15 +198,19 @@ const FUNCTIONS: &Notes = &[
 /// convert a column.
 const CONVERTERS: &Notes = &[
     (
-        &["to_datetime", "date_range", "Timestamp"],
-        "a date is a `datetime` of the module `datetime`: \
-         `Array([datetime.fromisoformat(day) for day in days])`, or `when: datetime` in the struct \
-         that `read_csv` reads",
+        &["date_range", "Timestamp"],
+        "a date is a `datetime` of the module `datetime`: `datetime(2026, 1, 15)`, and \
+         `Array([first + timedelta(days=i) for i in range(n)])` is `n` days",
+    ),
+    (
+        &["to_datetime"],
+        "it is built in, with no prefix: `to_datetime(df[\"day\"])`; `read_csv` does it for a \
+         field of the type `datetime`",
     ),
     (
         &["to_numeric"],
-        "read each text as a number: `Array([float(text) for text in texts])`; `read_csv` does it \
-         for a field of a number type",
+        "it is built in, with no prefix: `to_numeric(df[\"price\"])`; `read_csv` does it for a \
+         field of a number type",
     ),
     (
         &["cut", "qcut"],

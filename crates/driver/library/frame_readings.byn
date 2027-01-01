@@ -1,0 +1,135 @@
+"""Columns of text read as numbers and as dates, with pandas's names (roadmap 3.13.91).
+
+`builtins` re-exports `to_numeric` and `to_datetime`, so a program uses them without an import, and
+the compiler calls `as_floats` and `as_integers` for `column.astype(float)` and
+`column.astype(int)`. A program cannot import this file.
+"""
+
+from datetime import datetime
+from math import nan
+
+
+def _number(text: str) -> f64 | None:
+    """The number `text` holds as `pandas.to_numeric` reads it: NaN for a text without a character,
+    and `None` for what is no number. Python's `float` also takes `_` between digits, digits of
+    other scripts and the word `nan`, which pandas refuses."""
+    if text == "":
+        return nan
+    if "_" in text or not text.isascii():
+        return None
+    try:
+        value = float(text)
+    except ValueError:
+        return None
+    return value if value == value else None
+
+
+def to_numeric(arg: Array[str, 1]) -> Raises[Array[f64, 1], ValueError]:
+    """Each text of `arg` as a number, as `pandas.to_numeric`; NaN for an empty text. Raises
+    `ValueError` for the first that is none. The result is always of `f64`, where pandas gives whole
+    numbers when every text is one; `arg.astype(int)` gives those."""
+    result = Array.zeros(len(arg))
+    for i in range(len(arg)):
+        value = _number(arg[i])
+        if value is None:
+            raise ValueError(f"Unable to parse string {_quoted(arg[i])} at position {i}")
+        result[i] = value
+    return result
+
+
+def to_numeric(arg: Array[str, 1], errors: Literal["raise"]) -> Raises[
+    Array[f64, 1], ValueError
+]:
+    """The same: to raise is what happens without `errors`."""
+    return to_numeric(arg)
+
+
+def to_numeric(arg: Array[str, 1], errors: Literal["coerce"]) -> Array[f64 | None, 1]:
+    """Each text of `arg` as a number, and `None` for one that holds none."""
+    return Array([_kept(text) for text in arg])
+
+
+def to_numeric(arg: Array[str | None, 1]) -> Raises[Array[f64 | None, 1], ValueError]:
+    """Each text as a number, and `None` where there is none. Raises `ValueError` for a text that is
+    no number."""
+    found: list[f64 | None] = []
+    for i in range(len(arg)):
+        text = arg[i]
+        if text is None:
+            found.append(None)
+            continue
+        value = _number(text)
+        if value is None:
+            raise ValueError(f"Unable to parse string {_quoted(text)} at position {i}")
+        found.append(value if value == value else None)
+    return Array(found)
+
+
+def to_numeric(arg: Array[str | None, 1], errors: Literal["raise"]) -> Raises[
+    Array[f64 | None, 1], ValueError
+]:
+    """The same: to raise is what happens without `errors`."""
+    return to_numeric(arg)
+
+
+def to_numeric(arg: Array[str | None, 1], errors: Literal["coerce"]) -> Array[f64 | None, 1]:
+    """Each text as a number, and `None` where there is no text or no number in it."""
+    return Array([None if text is None else _kept(text) for text in arg])
+
+
+def _kept(text: str) -> f64 | None:
+    """The number `text` holds, or `None` for none and for NaN."""
+    value = _number(text)
+    if value is None:
+        return None
+    return value if value == value else None
+
+
+def _quoted(text: str) -> str:
+    """`text` between double quotes, as pandas's messages show it."""
+    return '"' + text + '"'
+
+
+def as_floats(column: Array[str, 1]) -> Raises[Array[f64, 1], ValueError]:
+    """`column.astype(float)`: `float(text)` of each text, so `ValueError` for one that is none."""
+    return Array([float(text) for text in column])
+
+
+def as_floats(column: Array[str | None, 1]) -> Raises[Array[f64 | None, 1], ValueError]:
+    """The same, and `None` where there is no text."""
+    return Array([None if text is None else float(text) for text in column])
+
+
+def as_integers(column: Array[str, 1]) -> Raises[Array[i64, 1], ValueError]:
+    """`column.astype(int)`: `int(text)` of each text, so `ValueError` for `2.5` too."""
+    return Array([int(text) for text in column])
+
+
+def as_integers(column: Array[str | None, 1]) -> Raises[Array[i64 | None, 1], ValueError]:
+    """The same, and `None` where there is no text."""
+    return Array([None if text is None else int(text) for text in column])
+
+
+def to_datetime(arg: Array[str, 1], format: str | None = None) -> Raises[
+    Array[datetime, 1], ValueError
+]:
+    """Each text of `arg` as a `datetime`, as `pandas.to_datetime`: in any form of ISO 8601,
+    `2026-12-24 18:30`, or in the form `format` says, `"%d/%m/%Y"`. Raises `ValueError` for the
+    first text in another form, where pandas without a format guesses one and takes `01/02/2026`
+    for the second of January."""
+    moments: list[datetime] = []
+    for i in range(len(arg)):
+        text = arg[i].strip()
+        try:
+            if format is None:
+                moments.append(datetime.fromisoformat(text))
+            else:
+                moments.append(datetime.strptime(text, format))
+        except ValueError as problem:
+            if format is None:
+                raise ValueError(
+                    f"{_quoted(text)} at position {i} is no date such as 2026-12-24; for another "
+                    f"form say which, such as format=\"%d/%m/%Y\""
+                )
+            raise ValueError(f"{problem}, at position {i}")
+    return Array(moments)

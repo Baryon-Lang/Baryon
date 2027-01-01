@@ -302,14 +302,14 @@ error: `dt` is not built for an array of `str` yet
    |
 20 |     print(visits.who.dt.month)
    |           ^^^^^^^^^^^^^ an array of `str`
-   = note: this is text: read the column as dates, with `when: datetime` in the frame's struct, or make it so, `Array([datetime.fromisoformat(day) for day in days])`
+   = note: this is text: read the column as dates, with `when: datetime` in the frame's struct, or make it so, `to_datetime(days)`
 
 error: `DataFrame` has no function `to_datetime`
   --> main.byn:21:11
    |
 21 |     print(DataFrame.to_datetime(visits.who))
    |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ not defined
-   = note: a date is a `datetime` of the module `datetime`: `Array([datetime.fromisoformat(day) for day in days])`, or `when: datetime` in the struct that `read_csv` reads
+   = note: it is built in, with no prefix: `to_datetime(df["day"])`; `read_csv` does it for a field of the type `datetime`
 
 error: a `DataFrame` has no method `resample` yet
   --> main.byn:22:11

@@ -1,0 +1,49 @@
+"""Columns of text read as numbers and as dates (roadmap 3.13.91). Python with pandas 3.0.5 gives
+the same numbers and refuses the same texts."""
+
+
+def refusals() -> Raises[None, ValueError]:
+    """What each reader says of a text it cannot read."""
+    for text in ["nan", "  ", "1_000", "0x1F", "True", "1,000", "٣", "NA"]:
+        try:
+            print(to_numeric(Array(["7", text.copy()])))
+        except ValueError as problem:
+            print(problem)
+    for text in ["2.5", "", "7e3"]:
+        try:
+            print(Array(["7", text.copy()]).astype(int))
+        except ValueError as problem:
+            print(problem)
+    try:
+        print(Array(["7", "seven"]).astype(float))
+    except ValueError as problem:
+        print(problem)
+    try:
+        print(to_datetime(Array(["2026-01-15", "15/01/2026"])))
+    except ValueError as problem:
+        print(problem)
+    try:
+        print(to_datetime(Array(["15/01/2026", "2026-01-15"]), format="%d/%m/%Y"))
+    except ValueError as problem:
+        print(problem)
+
+
+def main() -> Raises[None, ValueError]:
+    good = Array(["1", "2.5", " 3 ", "1e3", "-Infinity", "+5", "1.", ""])
+    print(to_numeric(good), to_numeric(good[:2], errors="raise"))
+    some = to_numeric(Array(["4", "n/a", "nan", "", "-0.5"]), errors="coerce")
+    print(some, some.mean(), some.count())
+    gaps: Array[str | None, 1] = Array(["1", None, "2.5"])
+    print(to_numeric(gaps), to_numeric(gaps, "raise"), to_numeric(gaps, errors="coerce"))
+    print(gaps.astype(float), gaps[:2].astype(int), Array(["12", "-3"]).astype(dtype=int))
+    print(Array(["nan", "1_000"]).astype(float), to_numeric(Array(["1"])[:0]).shape)
+    days = to_datetime(Array(["2026-01-15", "2026-02-01 14:30", " 20260301 "]))
+    print(days, days.dt.month, days.max() - days.min())
+    print(to_datetime(Array(["15/01/2026", "1/2/2026"]), format="%d/%m/%Y"))
+    orders = DataFrame({"price": ["$1,234.50", "$7"], "number": ["3", "4"]})
+    priced = orders.assign(
+        price=orders["price"].str.replace("$", "").str.replace(",", "").astype(float),
+        number=orders["number"].astype(int),
+    )
+    print(priced, priced["price"].sum())
+    refusals()

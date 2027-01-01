@@ -87,7 +87,7 @@ The promise and its limits are [decision 0105](../decisions/0105-what-1-0-0-prom
 | [NumPy's functions of arrays](numpy-functions.md) | `Array.eye`, `diag`, `zeros_like`, `roll`, `gradient`, `outer`, `kron`, `bincount`, `isclose`, `sign`, `roots` and others |
 | [Random numbers](random-numbers.md) | `default_rng(seed)` with NumPy's numbers for a seed: uniform, normal, exponential and Poisson numbers, whole numbers, orders and picks; `Random(seed)` with Python's own; and `Philox`, one stream for each chunk of a parallel loop |
 | [Ranges and conversions of arrays](array-ranges.md) | `Array.arange` and `Array.linspace` with NumPy's bits, `Array.logspace`, `a.astype(dtype)`, and `Array.concatenate` and `Array.stack` |
-| [Arrays of text](text-arrays.md) | `Array[str, 1]`: an array of strings stored end to end as Arrow stores text, built from a list, read by borrowing, looped over and copied |
+| [Arrays of text](text-arrays.md) | `Array[str, 1]`: an array of strings stored end to end as Arrow stores text, built from a list, read by borrowing, looped over and copied; `to_numeric`, `to_datetime` and `astype(float)`, which read it as numbers and dates |
 | [Missing values](missing-values.md) | `Array[f64 \| None, 1]`: an array whose elements may be `None`, stored as its values and one validity bit each as Arrow stores a nullable column, built from a list, read as `T \| None`, copied, with `isna` and `notna` |
 | [Comparing missing values](missing-comparisons.md) | `bids > 2.0` on an array with missing values: a mask that is `None` where the array is, as pandas compares, combined with `&`, `\|` and `~`, and used to choose rows and elements |
 

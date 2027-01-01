@@ -127,7 +127,7 @@ error: `+` is not built for an array of `str` yet
    |
 14 |     joined = names + other
    |              ^^^^^^^^^^^^^ an array of `str`
-   = note: an array of `str` has `len`, `shape`, `size`, `ndim`, indexing, slices, masks, comparisons, `in`, `for` loops, `print`, `str` and the methods `copy`, `unique`, `nunique`, `isin`, `between`, `tolist`, `argsort`, `min` and `max`; for any other work, go through the elements: `Array([name.upper() for name in names])`
+   = note: an array of `str` has `len`, `shape`, `size`, `ndim`, indexing, slices, masks, comparisons, `in`, `for` loops, `print`, `str` and the methods `copy`, `unique`, `nunique`, `isin`, `between`, `tolist`, `argsort`, `min`, `max` and `astype`; for any other work, go through the elements: `Array([name.upper() for name in names])`
 
 error: `==` cannot compare `Array[str, 1]` and `Array[i64, 1]`
   --> main.byn:15:17
@@ -148,21 +148,21 @@ error: the method `sum` is not built for an array of `str` yet
    |
 17 |     total = names.sum()
    |             ^^^^^^^^^^^ an array of `str`
-   = note: an array of `str` has `len`, `shape`, `size`, `ndim`, indexing, slices, masks, comparisons, `in`, `for` loops, `print`, `str` and the methods `copy`, `unique`, `nunique`, `isin`, `between`, `tolist`, `argsort`, `min` and `max`; for any other work, go through the elements: `Array([name.upper() for name in names])`
+   = note: an array of `str` has `len`, `shape`, `size`, `ndim`, indexing, slices, masks, comparisons, `in`, `for` loops, `print`, `str` and the methods `copy`, `unique`, `nunique`, `isin`, `between`, `tolist`, `argsort`, `min`, `max` and `astype`; for any other work, go through the elements: `Array([name.upper() for name in names])`
 
 error: `T` is not built for an array of `str` yet
   --> main.byn:18:14
    |
 18 |     turned = names.T
    |              ^^^^^^^ an array of `str`
-   = note: an array of `str` has `len`, `shape`, `size`, `ndim`, indexing, slices, masks, comparisons, `in`, `for` loops, `print`, `str` and the methods `copy`, `unique`, `nunique`, `isin`, `between`, `tolist`, `argsort`, `min` and `max`; for any other work, go through the elements: `Array([name.upper() for name in names])`
+   = note: an array of `str` has `len`, `shape`, `size`, `ndim`, indexing, slices, masks, comparisons, `in`, `for` loops, `print`, `str` and the methods `copy`, `unique`, `nunique`, `isin`, `between`, `tolist`, `argsort`, `min`, `max` and `astype`; for any other work, go through the elements: `Array([name.upper() for name in names])`
 
 error: `min` is not built for an array of `str` yet
   --> main.byn:19:17
    |
 19 |     least = min(names)
    |                 ^^^^^ an array of `str`
-   = note: an array of `str` has `len`, `shape`, `size`, `ndim`, indexing, slices, masks, comparisons, `in`, `for` loops, `print`, `str` and the methods `copy`, `unique`, `nunique`, `isin`, `between`, `tolist`, `argsort`, `min` and `max`; for any other work, go through the elements: `Array([name.upper() for name in names])`
+   = note: an array of `str` has `len`, `shape`, `size`, `ndim`, indexing, slices, masks, comparisons, `in`, `for` loops, `print`, `str` and the methods `copy`, `unique`, `nunique`, `isin`, `between`, `tolist`, `argsort`, `min`, `max` and `astype`; for any other work, go through the elements: `Array([name.upper() for name in names])`
 
 error: a value that holds an array of `str` cannot be shown yet
   --> main.byn:20:11
@@ -262,5 +262,48 @@ error: elements of an array of `str` can only be set by a plain `=`
 6 |     words[words == \"world\"] += \"!\"
   |     ^^^^^^^^^^^^^^^^^^^^^^^ changed here
   = note: give each its whole text in a statement of its own, `names[0] = names[0] + \"!\"` or `names[mask] = \"x\"`"
+    );
+}
+
+/// `astype` of text takes `float` and `int`, each of which can fail, and `to_numeric` the two
+/// ways of pandas to meet a text that is no number.
+#[test]
+fn reading_text_as_numbers_names_what_it_takes() {
+    let program = r#"
+def main():
+    texts = Array(["1", "25"])
+    print(texts.astype(float))
+    print(texts.astype(f32), texts.astype())
+    print(to_numeric(texts, errors="ignore"))
+"#;
+    assert_eq!(
+        check_one(program),
+        r#"error: `texts.astype` can fail with `ValueError`, which is not handled here
+ --> main.byn:3:11
+  |
+3 |     print(texts.astype(float))
+  |           ^^^^^^^^^^^^^^^^^^^ can fail with `ValueError`
+  = note: catch it with `try:` and `except ValueError:`, or let it pass on by declaring `-> Raises[None, ValueError]`
+
+error: `astype` reads text as `float` or as `int`
+ --> main.byn:4:11
+  |
+4 |     print(texts.astype(f32), texts.astype())
+  |           ^^^^^^^^^^^^^^^^^ another type
+  = note: for example `texts.astype(float)`; for dates write `to_datetime(texts)`, and for a narrower number convert once more, `texts.astype(float).astype(f32)`
+
+error: `astype` reads text as `float` or as `int`
+ --> main.byn:4:30
+  |
+4 |     print(texts.astype(f32), texts.astype())
+  |                              ^^^^^^^^^^^^^^ another type
+  = note: for example `texts.astype(float)`; for dates write `to_datetime(texts)`, and for a narrower number convert once more, `texts.astype(float).astype(f32)`
+
+error: `"ignore"` is not a `errors` that `to_numeric` takes
+ --> main.byn:5:36
+  |
+5 |     print(to_numeric(texts, errors="ignore"))
+  |                                    ^^^^^^^^ not one of the listed values
+  = note: `errors` takes "raise", "coerce""#
     );
 }

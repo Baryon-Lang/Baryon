@@ -69,6 +69,6 @@ error: `dt` is not built for an array of `str` yet
   |
 4 |     print(df["day"].dt.month)
   |           ^^^^^^^^^^^^ an array of `str`
-  = note: this is text: read the column as dates, with `when: datetime` in the frame's struct, or make it so, `Array([datetime.fromisoformat(day) for day in days])`"#
+  = note: this is text: read the column as dates, with `when: datetime` in the frame's struct, or make it so, `to_datetime(days)`"#
     );
 }

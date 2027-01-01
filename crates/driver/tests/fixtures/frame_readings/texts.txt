@@ -1,0 +1,24 @@
+[   1.     2.5    3.  1000.    -inf    5.     1.     nan] [1.  2.5]
+[4.0 None None None -0.5] 1.75 2
+[1.0 None 2.5] [1.0 None 2.5] [1.0 None 2.5]
+[1.0 None 2.5] [1 None] [12 -3]
+[  nan 1000.] (0,)
+['2026-01-15 00:00:00' '2026-02-01 14:30:00' '2026-03-01 00:00:00'] [1 2 3] 45 days, 0:00:00
+['2026-01-15' '2026-02-01']
+    price  number
+0  1234.5       3
+1     7.0       4 1241.5
+Unable to parse string "nan" at position 1
+Unable to parse string "  " at position 1
+Unable to parse string "1_000" at position 1
+Unable to parse string "0x1F" at position 1
+Unable to parse string "True" at position 1
+Unable to parse string "1,000" at position 1
+Unable to parse string "٣" at position 1
+Unable to parse string "NA" at position 1
+invalid literal for int() with base 10: '2.5'
+invalid literal for int() with base 10: ''
+invalid literal for int() with base 10: '7e3'
+could not convert string to float: 'seven'
+"15/01/2026" at position 1 is no date such as 2026-12-24; for another form say which, such as format="%d/%m/%Y"
+time data '2026-01-15' does not match format '%d/%m/%Y', at position 1

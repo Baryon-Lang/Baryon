@@ -320,6 +320,47 @@ def main():
 - **Cost:** one pass over the text and the new array; where the result is text, one `str` for each
   element on the way.
 
+### Numbers and dates from text
+
+A column that came as text becomes one of numbers or of dates, under pandas's names. Each gives a new
+array and leaves the text as it is, and none needs an import:
+
+```python
+def main() -> Raises[None, ValueError]:
+    prices = Array(["$1,234.50", "$7"])
+    print(prices.str.replace("$", "").str.replace(",", "").astype(float))
+    measured = to_numeric(Array(["4", "broken", "-0.5"]), errors="coerce")
+    print(measured, measured.mean())
+    days = to_datetime(Array(["15/01/2026", "01/02/2026"]), format="%d/%m/%Y")
+    print(days, days.dt.month)
+```
+
+```text
+[1234.5    7. ]
+[4.0 None -0.5] 1.75
+['2026-01-15' '2026-02-01'] [1 2]
+```
+
+| Call | Each element of the result |
+| --- | --- |
+| `texts.astype(float)` | `float(text)`, an `f64` |
+| `texts.astype(int)` | `int(text)`, an `i64` |
+| `to_numeric(texts)` | The number as pandas reads it, always an `f64`; NaN for an empty text |
+| `to_numeric(texts, errors="coerce")` | The same, and `None` for a text that holds no number: an `Array[f64 \| None, 1]` |
+| `to_datetime(texts)` | The [`datetime`](datetime.md) in any ISO 8601 form, `2026-01-15` or `2026-01-15 14:30` |
+| `to_datetime(texts, format="%d/%m/%Y")` | The `datetime` in that form, with the letters of [`strptime`](datetime.md) |
+
+- **A text that cannot be read is a `ValueError`** that quotes the first one, but for
+  `errors="coerce"`, which cannot fail.
+- **A missing element stays missing**: the numbers of an [array that may hold
+  `None`](missing-values.md) may hold `None` too, where pandas has NaN. `to_datetime` takes an array
+  without missing elements.
+- **`to_numeric` is stricter than `float`**, as in pandas: it refuses `1_000`, which `float` reads,
+  and the word `nan`. Whole numbers come out as `f64` too, where pandas gives a column of integers
+  when every text is one: `texts.astype(int)` gives those.
+- **No form of a date is guessed.** pandas reads `01/02/2026` as the second of January. Here
+  `format=` says what it is.
+
 ### Replacing whole elements
 
 `names.replace(old, new)` gives a new array with `new` where an element is the whole of `old`, and
@@ -417,7 +458,7 @@ Each of these is a compile error, and roadmap idea I.60 unless it says otherwise
   text, `names[0] = names[0] + "!"` ([Setting elements](#setting-elements)).
 - **Arithmetic operators**: `names + other`.
 - **Methods and attributes** other than `copy`, `unique`, `nunique`, `isin`, `replace`, `argsort`,
-  `min`, `max` and those of [`names.str`](#work-on-every-element): `shape`, `size` and the rest.
+  `min`, `max`, `astype` and those of [`names.str`](#work-on-every-element): `shape`, `size` and the rest.
 - **Built-in functions** other than `len`, `enumerate`, `zip` and `reversed`: `sorted`, `min`,
   `max`, `list`.
 - **Showing a list or tuple that holds a text array.** `print(names)`, `str(names)` and

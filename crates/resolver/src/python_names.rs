@@ -182,12 +182,10 @@ pub(crate) fn built_in_note(name: &str) -> Option<String> {
         "Series" => "a column is an array: `Array([1.0, 2.0])`",
         "read_csv" => "write `DataFrame.read_csv(path)`",
         "read_parquet" => "write `DataFrame.read_parquet(path)`",
-        "to_datetime" | "date_range" => {
+        "date_range" => {
             "a date is a `datetime` of the module `datetime`: \
-             `Array([datetime.fromisoformat(day) for day in days])`, or `when: datetime` in the \
-             struct that `read_csv` reads"
+             `Array([first + timedelta(days=i) for i in range(n)])` is `n` days"
         }
-        "to_numeric" => "read each text as a number: `Array([float(text) for text in texts])`",
         "get_dummies" => "write one column for each value: `df.assign(is_x=df[\"b\"] == \"x\")`",
         "frozenset" => {
             "use a `set`: a function that takes one cannot change it, unless its parameter is \

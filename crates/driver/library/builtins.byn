@@ -3,6 +3,7 @@
 The rest, such as `print`, `len` and `Exception`, are built into the compiler.
 """
 
+from frame_readings import to_datetime as to_datetime, to_numeric as to_numeric
 from os import ErrorKind
 
 

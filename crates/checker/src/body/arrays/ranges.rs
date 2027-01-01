@@ -41,7 +41,7 @@ impl<'db> Body<'db> {
 
     /// The call `node` checked as a call of `function` of the library file `<std>/{module}.byn`,
     /// named `callee` in messages.
-    pub(super) fn array_library_in(
+    pub(in crate::body) fn array_library_in(
         &mut self,
         node: NodeId,
         (module, function): (&str, &str),

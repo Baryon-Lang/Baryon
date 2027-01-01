@@ -5,13 +5,13 @@
 use super::Body;
 use super::calls::Arguments;
 use syntax::{NodeId, Operator, Role, SyntaxKind};
-use types::{Integer, Primitive, Type, TypeKind};
+use types::{Float, Integer, Primitive, Type, TypeKind};
 
 /// What an array of `str` can do, for messages.
 const BUILT: &str = "an array of `str` has `len`, `shape`, `size`, `ndim`, indexing, slices, \
                      masks, comparisons, `in`, `for` loops, `print`, `str` and the methods \
-                     `copy`, `unique`, `nunique`, `isin`, `between`, `tolist`, `argsort`, `min` \
-                     and `max`; for any other work, go through the elements: \
+                     `copy`, `unique`, `nunique`, `isin`, `between`, `tolist`, `argsort`, `min`, \
+                     `max` and `astype`; for any other work, go through the elements: \
                      `Array([name.upper() for name in names])`";
 
 impl<'db> Body<'db> {
@@ -58,7 +58,7 @@ impl<'db> Body<'db> {
             // pandas's `dates.dt.month`.
             "`dt`" => {
                 "this is text: read the column as dates, with `when: datetime` in the frame's \
-                 struct, or make it so, `Array([datetime.fromisoformat(day) for day in days])`"
+                 struct, or make it so, `to_datetime(days)`"
             }
             "the method `apply`" => {
                 "call the function for each element, `Array([f(name) for name in names])`; for what a \
@@ -103,8 +103,66 @@ impl<'db> Body<'db> {
         if let Some(walked) = self.column_walk(node, base, name, arguments) {
             return walked;
         }
+        if name == "astype" {
+            return self.text_astype(node, base, arguments);
+        }
         self.untyped(arguments);
         self.text_array_unbuilt(node, &format!("the method `{name}`"))
+    }
+
+    /// `texts.astype(float)` and `texts.astype(int)`, the call `node` on `base`, an array of text
+    /// with or without missing values: a call of the library's function that reads each text as
+    /// `float(text)` and `int(text)` do, and raises their `ValueError` (roadmap 3.13.91).
+    pub(super) fn text_astype(
+        &mut self,
+        node: NodeId,
+        base: Type<'db>,
+        arguments: &Arguments,
+    ) -> Type<'db> {
+        let dtype = match (
+            arguments.positional.as_slice(),
+            arguments.keywords.as_slice(),
+        ) {
+            (&[dtype], []) => Some(dtype),
+            (&[], &[(name, dtype)]) if self.tree.text(name, self.text) == "dtype" => Some(dtype),
+            _ => None,
+        };
+        let column = self
+            .tree
+            .child(node, Role::Function)
+            .and_then(|function| self.tree.child(function, Role::Value));
+        let read = dtype.map(|dtype| self.lowerer.lower(dtype));
+        let function = match read.map(|ty| ty.kind(self.db)) {
+            Some(TypeKind::Primitive(Primitive::Float(Float::F64))) => "as_floats",
+            Some(TypeKind::Primitive(Primitive::Integer(Integer::I64))) => "as_integers",
+            Some(TypeKind::Unknown) => return self.lowerer.unknown(),
+            _ => {
+                if dtype.is_none() {
+                    self.untyped(arguments);
+                }
+                return self.lowerer.error(
+                    node,
+                    "`astype` reads text as `float` or as `int`",
+                    "another type",
+                    Some(
+                        "for example `texts.astype(float)`; for dates write \
+                         `to_datetime(texts)`, and for a narrower number convert once more, \
+                         `texts.astype(float).astype(f32)`",
+                    ),
+                );
+            }
+        };
+        let Some(column) = column else {
+            return self.lowerer.unknown();
+        };
+        let given = Arguments {
+            positional: vec![column],
+            keywords: Vec::new(),
+        };
+        self.checked_early.insert(column, base);
+        let read = self.array_library_in(node, ("frame_readings", function), "astype", &given);
+        self.forget_early(&[column]);
+        read
     }
 
     /// Reports a value that holds a text array, such as a list of them, shown by `print`
