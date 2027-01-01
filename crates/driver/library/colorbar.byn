@@ -11,6 +11,8 @@ space on the right of the axes, and `draw_colorbar` draws it there.
 from artist import Colorbar, Image
 from axis import YAxis
 from backend_bases import RendererBase
+from cm import Colormap
+from contour import is_even
 from image import colormap_strip
 from symlog_ticks import symlog_labels, symlog_ticks
 from ticker import MaxNLocator, ScalarFormatter
@@ -34,9 +36,9 @@ def make_colorbar(
 def band_colorbar(
     image: Image, label: str, ticks: Array[f64, 1], ticklabels: list[str], place: int
 ) -> Colorbar:
-    """`make_colorbar` of the bands of `contourf` that `image` holds: with ticks at the levels, or
-    at every second, third and so on when there are more than ten, as matplotlib's colorbar has
-    them, where `ticks` is empty."""
+    """`make_colorbar` of the bands of `contourf` or the classes of `BoundaryNorm` in `image`:
+    with ticks at the levels, or at every second, third and so on when there are more than ten,
+    as matplotlib's colorbar has them, where `ticks` is empty."""
     levels = image.levels.copy()
     chosen = ticks.copy()
     if len(ticks) == 0:
@@ -47,7 +49,8 @@ def band_colorbar(
                 first = start
         chosen = levels[first::step].copy()
     names = ticklabels.copy()
-    if image.vmin == levels[0] and image.vmax == levels[len(levels) - 1]:
+    alike = image.cmap.colors.shape[0] == len(levels) - 1 and is_even(levels)
+    if alike and image.vmin == levels[0] and image.vmax == levels[len(levels) - 1]:
         return make_colorbar(label, chosen, names, place)
     places = Array.zeros(len(chosen))
     for k in range(len(chosen)):
@@ -113,6 +116,18 @@ def _nearest_zero(levels: Array[f64, 1], start: int, step: int) -> f64:
     return least
 
 
+def bar_of(image: Image) -> tuple[Colormap, f64, f64]:
+    """The colors of the bar of `image` and the numbers at its two ends: those of `image` itself,
+    less the classes that a `BoundaryNorm` has past its ends, which are not on the bar."""
+    bands = len(image.levels) - 1
+    if bands < 1 or image.cmap.colors.shape[0] == bands:
+        return (image.cmap.copy(), image.vmin, image.vmax)
+    first = int(-image.vmin)
+    colors = image.cmap.colors[first : first + bands, :].copy()
+    nearest = image.cmap.nearest[first : first + bands, :].copy()
+    return (Colormap("", colors, nearest), 0.0, f64(bands))
+
+
 def draw_colorbar[R: RendererBase](
     image: Image,
     left: f64,
@@ -144,7 +159,8 @@ def draw_colorbar[R: RendererBase](
     if upper > 0.0:
         tip = Array([first + lap, first, top, first, first + lap])
         renderer.draw_polygon(base, tip, image.over, image.alpha, False)
-    strip = colormap_strip(image.cmap, image.alpha)
+    colors, start, end = bar_of(image)
+    strip = colormap_strip(colors, image.alpha)
     renderer.draw_image(left, first, width, inside, strip, False, False)
     if lower == 0.0 and upper == 0.0:
         renderer.draw_rectangle(left, top, width, height, "none", 1.0, "#000000", 0.8, False)
@@ -152,8 +168,8 @@ def draw_colorbar[R: RendererBase](
         around = Array([left, middle, right, right, middle, left, left])
         along = Array([bottom, top + height, bottom, first, top, first, bottom])
         renderer.draw_path(around, along, "#000000", 0.8, [], "projecting", 1.0, False)
-    low = 10.0 ** image.vmin if image.log else image.vmin
-    high = 10.0 ** image.vmax if image.log else image.vmax
+    low = 10.0 ** start if image.log else start
+    high = 10.0 ** end if image.log else end
     axis = YAxis(low, high, bottom, first, right, None, image.log)
     beyond = axis.draw_right(renderer, colorbar.ticks, colorbar.ticklabels)
     if colorbar.label != "":

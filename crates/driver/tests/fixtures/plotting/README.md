@@ -449,3 +449,36 @@ print([label.get_text() for label in cb.ax.get_yticklabels()])  # without "$\mat
 ```
 
 A bar with no tick in view is written as one below it, `[-1.0]`, without a name.
+
+`matplotlib_classes.txt` holds the colors that matplotlib 3.11.2 gives nine values under scales of
+`BoundaryNorm`, the parts of the scale it gives them under `CenteredNorm`, and after each where the
+ticks of the colorbar are, as parts of its height, with their names.
+`classes_of_color_follow_matplotlib` prints the same:
+
+```python
+values = np.array([-2, 0, 0.5, 4, 4.5, 5, 6.9, 7, 30])
+many = np.arange(13.0) * 0.5 - 2
+out = []
+def bar(ax, mapped):
+    cb = ax.figure.colorbar(mapped, ax=ax); ax.figure.canvas.draw()
+    low, high = cb.ax.get_ylim()
+    inside = [low <= v <= high for v in cb.ax.get_yticks()]
+    shown = cb.ax.get_yticks()[inside]
+    out.append(str([round(float(cb.ax.transAxes.inverted().transform(cb.ax.transData.transform((0, v)))[1]), 3) for v in shown]))
+    out.append(str([t.get_text() for t, a in zip(cb.ax.get_yticklabels(), inside) if a]))
+for b, n, e in [([0, 4, 5, 7], 256, "neither"), ([0, 4, 5, 7], 256, "min"), ([0, 4, 5, 7], 256, "max"),
+                ([0, 4, 5, 7], 200, "both"), ([0, 4, 5, 7], 3, "neither"), ([0, 7], 256, "neither"),
+                ([0, 7], 256, "max"), (many, 256, "neither"), ([0, 2.5, 2.7, 3], 256, "min"), ([0, 1, 2, 3, 4], 256, "neither")]:
+    norm = BoundaryNorm(b, n, extend=e)
+    fig, ax = plt.subplots()
+    m = ax.imshow(values[None, :], norm=norm)
+    out.append(" ".join("%02x%02x%02x" % tuple(c[:3]) for c in m.to_rgba(values, bytes=True)))
+    bar(ax, m)
+for norm in [CenteredNorm(), CenteredNorm(5), CenteredNorm(1, 10), CenteredNorm(1, -10)]:
+    fig, ax = plt.subplots()
+    m = ax.imshow(values[None, :], norm=norm)
+    out.append("[" + ", ".join("%.6f" % v for v in norm(values)) + "]")
+    bar(ax, m)
+text = "\n".join(out).replace("$\\mathdefault{", "").replace("}$", "")
+open("matplotlib_classes.txt", "w").write(text + "\n")
+```

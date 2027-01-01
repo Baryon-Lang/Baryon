@@ -12,7 +12,7 @@ from datetime import datetime
 from datetime_calendar import DateLike
 from image import first_color, make_point_values
 from math import nan
-from norms import ColorNorm, spread
+from norms import ColorNorm
 from points import Points, edge_color, middle_size, point_sizes
 
 
@@ -78,7 +78,7 @@ class AxesPoints(Struct):
         """`scatter` colored by `c` through a scale of its own, as `imshow` takes one."""
         self.scatter(x, y, s, "", marker, label, alpha, c, cmap, zorder=zorder)
         last = len(self.images) - 1
-        spread(norm, self.images[last])
+        norm._color(self.images[last])
         self.artists[len(self.artists) - 1].color = first_color(self.images[last])
 
     def scatter(

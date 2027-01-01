@@ -34,6 +34,8 @@ from figure import save_axes
 from figure import subplots as subplots
 from legend import LegendStyle, location_code
 from math import inf, isfinite, nan
+from norms import BoundaryNorm as BoundaryNorm
+from norms import CenteredNorm as CenteredNorm
 from norms import PowerNorm as PowerNorm
 from norms import SymLogNorm as SymLogNorm
 from norms import TwoSlopeNorm as TwoSlopeNorm

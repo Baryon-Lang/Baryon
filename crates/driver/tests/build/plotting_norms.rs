@@ -10,6 +10,9 @@ use std::io;
 use std::path::Path;
 use std::process::{Command, Output};
 
+/// What matplotlib 3.11.2 makes of the scales in `classes_of_color_follow_matplotlib`.
+const CLASSES: &str = include_str!("../fixtures/plotting/matplotlib_classes.txt");
+
 /// Builds `program` as the package `name`, runs it there, and returns what it printed and the
 /// file `plot.svg` it wrote, empty when it wrote none.
 ///
@@ -231,6 +234,81 @@ def main() -> Raises[None, OSError | ValueError]:
     Ok(())
 }
 
+/// `BoundaryNorm` gives each class the color matplotlib 3.11.2 gives it, with and without classes
+/// past the ends and with one class, `CenteredNorm` the same part of its scale, and the ticks of
+/// their colorbars are where matplotlib's are. A value that is not a number stays clear.
+#[test]
+fn classes_of_color_follow_matplotlib() -> io::Result<()> {
+    let program = r#"
+import byplot as plt
+
+
+def bar(ax: InOut[plt.Axes]) -> Raises[None, OSError]:
+    ax.colorbar()
+    classes = len(ax.images[0].levels) - 1
+    height = f64(classes) if classes > 0 else 1.0
+    print([round(tick / height, 3) for tick in ax._colorbars[0].ticks])
+    names = ax._colorbars[0].ticklabels.copy()
+    print([name.replace("$\mathdefault{", "").replace("}$", "") for name in names])
+
+
+def classes(bounds: list[f64], ncolors: int, extend: str) -> Raises[None, OSError]:
+    ax = plt.axes()
+    ax.imshow(Array([VALUES]), norm=plt.BoundaryNorm(bounds, ncolors, extend=extend))
+    shown = ax.images[0].copy()
+    colors: list[str] = []
+    for place in shown.data.flatten():
+        row = int(place - shown.vmin)
+        red, green = (int(shown.cmap.colors[row, 0]), int(shown.cmap.colors[row, 1]))
+        colors.append(f"{red:02x}{green:02x}{int(shown.cmap.colors[row, 2]):02x}")
+    print(" ".join(colors))
+    bar(ax)
+
+
+def centered(norm: plt.CenteredNorm) -> Raises[None, OSError]:
+    ax = plt.axes()
+    ax.imshow(Array([VALUES]), norm=norm)
+    print("[" + ", ".join([f"{part:.6f}" for part in ax.images[0].data.flatten()]) + "]")
+    bar(ax)
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    classes([0, 4, 5, 7], 256, "neither")
+    classes([0, 4, 5, 7], 256, "min")
+    classes([0, 4, 5, 7], 256, "max")
+    classes([0, 4, 5, 7], 200, "both")
+    classes([0, 4, 5, 7], 3, "neither")
+    classes([0, 7], 256, "neither")
+    classes([0, 7], 256, "max")
+    classes([f64(k) * 0.5 - 2.0 for k in range(13)], 256, "neither")
+    classes([0, 2.5, 2.7, 3], 256, "min")
+    classes([0, 1, 2, 3, 4], 256, "neither")
+    centered(plt.CenteredNorm())
+    centered(plt.CenteredNorm(5))
+    centered(plt.CenteredNorm(1, 10))
+    centered(plt.CenteredNorm(1, -10))
+
+    ax = plt.axes()
+    absent = Array([[float("nan"), 1.0], [float("inf"), 2.0]])
+    ax.pcolormesh(absent, norm=plt.BoundaryNorm(Array([0.0, 1.5, 9.0]), 256))
+    print(ax.images[0].data.flatten())
+    ax = plt.axes()
+    x = Array([1.0, 2.0])
+    ax.scatter(x, x, c=x, norm=plt.BoundaryNorm([0, 1.5, 9], 256, extend="both"))
+    ax.colorbar()
+    ax.savefig("plot.svg")
+"#
+    .replace("VALUES", "[-2, 0, 0.5, 4, 4.5, 5, 6.9, 7, 30.0]");
+    let (ran, plot) = run("plot-norms-classes", &program)?;
+    assert!(ran.status.success(), "{}", stderr(&ran));
+    let printed = String::from_utf8_lossy(&ran.stdout).into_owned();
+    let (same, rest) = printed.split_at(printed.len().min(CLASSES.len()));
+    assert_eq!(same, CLASSES);
+    assert_eq!(rest, "[nan 0.5 inf 1.5]\n");
+    assert!(plot.contains(">1.5<"), "the boundary is missing: {plot}");
+    Ok(())
+}
+
 /// What matplotlib raises `ValueError` for panics with what works.
 #[test]
 fn wrong_norms_and_sizes_panic() -> io::Result<()> {
@@ -269,6 +347,26 @@ fn wrong_norms_and_sizes_panic() -> io::Result<()> {
             "middle",
             "ax.imshow(Array.zeros((2, 2)), norm=plt.TwoSlopeNorm(vcenter=5, vmin=6))",
             "vmin, vcenter, and vmax must be in ascending order",
+        ),
+        (
+            "bounds",
+            "ax.imshow(Array.zeros((2, 2)), norm=plt.BoundaryNorm([1], 256))",
+            "You must provide at least 2 boundaries (1 region), not 1",
+        ),
+        (
+            "rising",
+            "ax.imshow(Array.zeros((2, 2)), norm=plt.BoundaryNorm([1, 3, 2], 256))",
+            "the boundaries of BoundaryNorm must rise",
+        ),
+        (
+            "many",
+            "ax.imshow(Array.zeros((2, 2)), norm=plt.BoundaryNorm([1, 2, 3], 2, extend=\"max\"))",
+            "There are 3 color bins including extensions, but ncolors = 2;",
+        ),
+        (
+            "extend",
+            "ax.imshow(Array.zeros((2, 2)), norm=plt.BoundaryNorm([1, 2], 256, extend=\"all\"))",
+            "extend must be 'neither', 'min', 'max' or 'both', not 'all'",
         ),
         (
             "sizes",
