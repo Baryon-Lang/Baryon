@@ -1,7 +1,7 @@
 """Bessel functions of real order and real argument for `special` (roadmap 3.18.5): `jv`, `yv`,
-`iv`, `kv`, the scaled `jve`, `yve`, `ive` and `kve`, and the derivatives `jvp`, `yvp`, `ivp`
-and `kvp`; and, as overloads (decision 0067), `jv`, `yv`, `iv`, `kv` and their scaled forms of
-a complex argument (roadmap 3.18.6), which `special_bessel_hankel` computes.
+`iv`, `kv` and the scaled `jve`, `yve`, `ive` and `kve`; and, as overloads (decision 0067), `jv`,
+`yv`, `iv`, `kv` and their scaled forms of a complex argument (roadmap 3.18.6), which
+`special_bessel_hankel` computes. The derivatives are in `special_bessel_derivatives`.
 
 Each real one is computed for an order of 0 or more by `special_bessel_steed`, and for a
 negative order by the reflection formulas J₋ᵥ = cos(νπ) Jᵥ − sin(νπ) Yᵥ,
@@ -15,16 +15,13 @@ from math import exp, inf, isinf, isnan, nan, pi
 from special_bessel_hankel import bessel_i_complex, bessel_j_complex, bessel_k_complex
 from special_bessel_hankel import bessel_y_complex
 from special_bessel_far import at_zero, first_slope, first_term, leading_ik, leading_jy
-from special_bessel_far import leading_terms, second_overflows, series_factor, small_derivative
-from special_bessel_far import small_slopes
-from special_bessel_reflected import reflected_first_kind, reflects
+from special_bessel_far import leading_terms, second_overflows, series_factor, small_slopes
 from special_bessel_k import bessel_k
 from special_bessel_steed import bessel_ik, bessel_jy, scaled_reflected_i
-from special_common import TWO_TO_600, TWO_TO_MINUS_600, cospi, is_integer, is_odd, sinpi
-from special_common import times_power_of_two
+from special_common import cospi, is_integer, is_odd, sinpi
 
 
-def _jy(v: f64, x: f64, derivative: bool) -> tuple[f64, f64]:
+def jy_pair(v: f64, x: f64, derivative: bool) -> tuple[f64, f64]:
     """Jᵥ(x) and Yᵥ(x), or their derivatives when `derivative`, for a finite order `v` of
     either sign and `x` above 0. The reflection formulas hold for the derivatives too. An
     order below 1e-300 in size is taken as 0, which it equals to far below a ULP: Temme's
@@ -89,7 +86,7 @@ def jv(v: f64, x: f64) -> f64:
         return 0.0
     if v >= 0.0 and (x < 1.0e-100 or second_overflows(v, x, 690.0)):
         return first_term(v, x) * series_factor(v, x, -1.0)
-    j, y = _jy(v, x, False)
+    j, y = jy_pair(v, x, False)
     return j
 
 
@@ -121,7 +118,7 @@ def yv(v: f64, x: f64) -> f64:
         return inf
     if isinf(x):
         return 0.0
-    j, y = _jy(v, x, False)
+    j, y = jy_pair(v, x, False)
     return y
 
 
@@ -153,10 +150,10 @@ def yve(v: f64, x: f64) -> f64:
     return yv(v, x)
 
 
-def _ik(v: f64, x: f64, scaled: bool, derivative: bool) -> tuple[f64, f64]:
+def ik_pair(v: f64, x: f64, scaled: bool, derivative: bool) -> tuple[f64, f64]:
     """Iᵥ(x) and Kᵥ(x), or Iᵥ(x) e⁻ˣ and Kᵥ(x) eˣ when `scaled`, or their derivatives when
     `derivative`, for a finite order `v` of either sign and `x` above 0. An order below 1e-300
-    in size is taken as 0, as in `_jy` (roadmap 1.9.241)."""
+    in size is taken as 0, as in `jy_pair` (roadmap 1.9.241)."""
     if abs(v) < 1.0e-300:
         v = 0.0
     mu = abs(v)
@@ -210,7 +207,7 @@ def _modified(v: f64, x: f64, scaled: bool) -> f64:
         return value
     if scaled and v < 0.0 and not is_integer(v) and x >= 1.0:
         return scaled_reflected_i(-v, x)
-    i, k = _ik(v, x, scaled, False)
+    i, k = ik_pair(v, x, scaled, False)
     return i
 
 
@@ -288,131 +285,6 @@ def kv(v: f64, x: f64) -> f64:
     ```
     """
     return _second(v, x, False)
-
-
-def _check(n: int):
-    """Panics, with SciPy's message, when the derivative's order `n` is negative."""
-    assert n >= 0, "n must be a non-negative integer"
-
-
-def _direct(v: f64, x: f64, n: int) -> bool:
-    """Whether a first derivative comes straight from the method's own derivative, for a
-    finite order and `x` above 0 and finite. The sum of `jvp` would take orders v ± 1, and
-    v + 1 can round: K changes by ln(2v/x) of itself for each unit of order, so at v = 32 and
-    x = 0.01 that rounding alone costs 300 ULP."""
-    return n == 1 and x > 0.0 and not isinf(x) and not isnan(v) and not isinf(v)
-
-
-def _term(kind: int, order: f64, x: f64) -> f64:
-    """Jᵥ(x), Yᵥ(x), Iᵥ(x) or Kᵥ(x) of order `order`, for `kind` 0 to 3."""
-    if kind == 0:
-        return jv(order, x)
-    if kind == 1:
-        return yv(order, x)
-    if kind == 2:
-        return iv(order, x)
-    return kv(order, x)
-
-
-def _derivative(kind: int, v: f64, x: f64, n: int) -> f64:
-    """2⁻ⁿ Σₖ wₖ Zᵥ₋ₙ₊₂ₖ(x) with wₖ = (−1)ᵏ C(n, k) for J (`kind` 0) and Y (1), and C(n, k) for
-    I (2) and K (3, then times (−1)ⁿ). C(n, k) overflows from n = 1,030 and, times a large
-    term, from about 180, so the weight starts at 2⁻ⁿ, or 2⁻¹⁰⁰⁰ past n = 1,000, with the rest of
-    2⁻ⁿ applied last, and the weight and the sum are scaled down by 2⁻⁶⁰⁰ whenever the weight
-    passes 2⁶⁰⁰ (roadmap 1.9.265, 1.9.266). NaN past n = 10,000: the time grows as n² (1.9.382)."""
-    if n > 10000:
-        return nan
-    total = 0.0
-    shift = min(n, 1000)
-    weight = times_power_of_two(1.0, -shift)
-    turned = kind % 2 == 0 and x > 0.0 and not isinf(x) and not isinf(v) and not isnan(v)
-    for k in range(n):
-        if turned and reflects(v, n - 2 * k, x):
-            total += reflected_first_kind(kind == 0, v, n - 2 * k, x, weight)
-            if isinf(total) and x * x < n:  # the first order is the largest
-                return total
-        else:
-            total += weight * _term(kind, v - n + 2.0 * k, x)
-        weight *= (n - k) / (k + 1.0) * (-1.0 if kind < 2 else 1.0)
-        if abs(weight) > TWO_TO_600:
-            weight *= TWO_TO_MINUS_600
-            total *= TWO_TO_MINUS_600
-            shift += 600
-    total += weight * _term(kind, v - n + 2.0 * n, x)
-    if isnan(total) and kind < 2 and 0.0 < x < 1.0e-8 and n <= 1000 and not isinf(v):
-        return small_derivative(kind == 0, v, x, n)
-    if kind == 3 and n % 2 == 1:
-        total = -total
-    return times_power_of_two(total, shift - n)
-
-
-def jvp(v: f64, x: f64, n: int = 1) -> f64:
-    """The `n`-th derivative of Jᵥ(x) with respect to `x`, as `scipy.special.jvp` for a real
-    `x`: 2⁻ⁿ Σₖ (−1)ᵏ C(n, k) Jᵥ₋ₙ₊₂ₖ(x) (DLMF 10.6.7). Panics when `n` is negative, where
-    SciPy raises ValueError.
-
-    ```python
-    from special import jvp
-
-    print(jvp(2.5, 3.0))  # 0.13379318824566183
-    ```
-    """
-    _check(n)
-    if _direct(v, x, n):
-        j, y = _jy(v, x, True)
-        return j
-    return _derivative(0, v, x, n)
-
-
-def yvp(v: f64, x: f64, n: int = 1) -> f64:
-    """The `n`-th derivative of Yᵥ(x), as `scipy.special.yvp` for a real `x`, by the same sum
-    as `jvp`. Panics when `n` is negative.
-
-    ```python
-    from special import yvp
-
-    print(yvp(2.5, 3.0))  # 0.3945420324490002
-    ```
-    """
-    _check(n)
-    if _direct(v, x, n):
-        j, y = _jy(v, x, True)
-        return y
-    return _derivative(1, v, x, n)
-
-
-def ivp(v: f64, x: f64, n: int = 1) -> f64:
-    """The `n`-th derivative of Iᵥ(x), as `scipy.special.ivp` for a real `x`:
-    2⁻ⁿ Σₖ C(n, k) Iᵥ₋ₙ₊₂ₖ(x) (DLMF 10.29.5). Panics when `n` is negative.
-
-    ```python
-    from special import ivp
-
-    print(ivp(2.5, 3.0))  # 1.836700584490665
-    ```
-    """
-    _check(n)
-    if _direct(v, x, n):
-        value, other = _ik(v, x, False, True)
-        return value
-    return _derivative(2, v, x, n)
-
-
-def kvp(v: f64, x: f64, n: int = 1) -> f64:
-    """The `n`-th derivative of Kᵥ(x), as `scipy.special.kvp` for a real `x`:
-    (−2)⁻ⁿ Σₖ C(n, k) Kᵥ₋ₙ₊₂ₖ(x) (DLMF 10.29.5). Panics when `n` is negative.
-
-    ```python
-    from special import kvp
-
-    print(kvp(2.5, 3.0))  # -0.11808517348745054
-    ```
-    """
-    _check(n)
-    if _direct(v, x, n):
-        other, value = _ik(v, x, False, True)
-        return value
-    return _derivative(3, v, x, n)
 
 
 @elementwise
