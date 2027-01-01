@@ -1236,6 +1236,10 @@ each may carry new features as well as fixes.
   bit for bit, only to within rounding, which is what the reference promises: compare the two with a
   tolerance. The last digits of `svd`, `svdvals` and `eigh` of large matrices, and of `eigvalsh` past
   800 rows, differ from 1.0.0's, and a vector can come out with the other sign (roadmap 3.10.22).
+- Photutils' classes print the text of Photutils 3.2.0, where they printed 3.1.1's:
+  `<photutils.aperture.CircularAperture>` for `Aperture: CircularAperture`, for one. Only a program
+  that reads or compares printed text notices
+  ([how the classes print](docs/reference/photutils-printing.md), roadmap 4.7.103).
 
 
 - `Editor.save` of `images.editing` gives a picture that is clear in part an alpha in PNG, TIFF,

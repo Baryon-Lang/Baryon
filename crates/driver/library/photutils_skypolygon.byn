@@ -26,7 +26,9 @@ from photutils_placing import Placed, SkyAperture
 from photutils_polygon import Polygon, corner_column, corner_rows, numpy_sum, side_lengths
 from photutils_polygon import simple_polygon
 from photutils_regular import is_regular, regular, regular_corners, wrapped
-from photutils_shown import sky_aperture_brief, sky_aperture_text
+from photutils_shown import (
+    corners_brief, pairs_text, sky_aperture_brief, sky_aperture_text,
+)
 from photutils_skysizes import some_positions
 from photutils_to_sky import sky_positions
 from photutils_skywcs import ARCSEC_IN_RADIANS, ARCSEC_PER_RADIAN, DEGREES_TO_RADIANS
@@ -252,7 +254,8 @@ class SkyPolygonAperture(Struct, SkyAperture):
 
     def _words(self) -> list[tuple[str, str]]:
         """The sizes that are printed, and their texts."""
-        return [("vertex_offsets", f"{self.vertex_offsets} arcsec")]
+        corners = pairs_text(self.vertex_offsets, len("vertex_offsets: "))
+        return [("vertex_offsets", corners + " arcsec")]
 
     def __str__(self) -> str:
         """What `print` writes, Photutils' text."""
@@ -260,7 +263,10 @@ class SkyPolygonAperture(Struct, SkyAperture):
 
     def __repr__(self) -> str:
         """What a list of them or `f"{x!r}"` writes, Photutils' text."""
-        return sky_aperture_brief("SkyPolygonAperture", self._places, self._words())
+        start = sky_aperture_brief(
+            "SkyPolygonAperture", self._places, [("vertex_offsets", "")],
+        )
+        return corners_brief(start, self.vertex_offsets, " arcsec")
 
 
 def polygon_to_sky(

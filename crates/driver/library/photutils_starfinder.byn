@@ -227,7 +227,7 @@ class StarFinder(Struct):
 
     def __str__(self) -> str:
         """What `print` writes, Photutils' text."""
-        return long_text("photutils.detection.starfinder.StarFinder", self._words())
+        return long_text("photutils.detection.StarFinder", self._words())
 
     def __repr__(self) -> str:
         """What a list of them or `f"{x!r}"` writes, Photutils' text."""

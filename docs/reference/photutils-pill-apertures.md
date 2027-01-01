@@ -58,12 +58,12 @@ It prints
 
 ```text
 sky 5.000, trail 6345.97
-Aperture: PillAperture
+<photutils.aperture.PillAperture>
 positions: [[40., 30.]]
 length: 42.0
 width: 12.0
 theta: 0.5 rad
-<PillAnnulus([[40., 30.]], length_in=46.0, length_out=58.0, width_in=16.0, theta=0.5 rad)>
+PillAnnulus([[40., 30.]], length_in=46.0, length_out=58.0, width_in=16.0, theta=0.5 rad)
 ```
 
 The star's whole flux is 6346.78: a pill 6 pixels to each side of a trail 1.5 pixels wide holds

@@ -1,4 +1,4 @@
-"""Writes `prints.txt`: what Photutils 3.1.1 prints for the values `prints.byn` makes.
+"""Writes `prints.txt`: what Photutils 3.2.0 prints for the values `prints.byn` makes.
 
     python3 record.py > prints.txt
 
@@ -34,12 +34,9 @@ def SourceGroups(x, y, groups):
 
 # The options of Photutils' classes that Baryon's do not have, or do not keep once they are used.
 LEFT_OUT = [
-    r"n_threads=1", r"n_processes=1", r"progress_bar=\w+", r"fitter=<[^>]*>",
+    r"n_threads=1", r"n_processes=1", r"progress_bar=\w+",
 ]
-LEFT_OUT_LINES = [
-    "n_threads", "mask", "coverage_mask", "sigma_clip", "bkg_estimator", "bkg_rms_estimator",
-    "interpolator",
-]
+LEFT_OUT_LINES = ["mask", "coverage_mask", "n_threads", "n_processes", "progress_bar"]
 
 
 def in_python(program):
@@ -57,13 +54,13 @@ def in_baryon(text):
     text = re.sub(r"^(%s): .*\n" % "|".join(LEFT_OUT_LINES), "", text, flags=re.M)
     for option in LEFT_OUT:
         text = re.sub(r", " + option, "", text)
-    background = r"(filter_threshold=None), sigma_clip=.*?clip=True\)"
-    text = re.sub(background, r"\1", text)
+    background = (
+        r"(filter_threshold(?:=|: )None)\W+sigma_clip.*?bkg_rms_estimator.*?\)(?=\)?\]?$)"
+    )
+    text = re.sub(background, r"\1", text, flags=re.S | re.M)
     text = text.replace(", mask=None, coverage_mask=None", "")
-    text = re.sub(r"array\(\[(\d+), (\d+)\]\)", r"(\1, \2)", text)
-    text = text.replace("xy_bounds=None", "xy_bounds=(None, None)")
-    text = text.replace("mask_pad=0,", "mask_pad=0.0,")
-    return text.replace("(position=(20, 20)", "(position=(20.0, 20.0)")
+    text = text.replace("mask_pad: 0\n", "mask_pad: 0.0\n")
+    return re.sub(r"position(=|: )\(20, 20\)", r"position\1(20.0, 20.0)", text)
 
 
 if __name__ == "__main__":
