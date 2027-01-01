@@ -342,9 +342,10 @@ def main():
     )
 }
 
-/// The series' early exit gives NaN where the documentation says so, as `hyp1f1` at x = 1e20,
-/// keeps the infinities the subnormal parameters always gave, and does not fire on ordinary
-/// calls next to them: the last three are mpmath's values.
+/// The series' early exit gives NaN where the documentation says so, as `hyp1f1` at x = 1e9,
+/// gives the infinity that `hyp1f1` has further out (roadmap 3.18.36), keeps the infinities the
+/// subnormal parameters always gave, and does not fire on ordinary calls next to them: the last
+/// three are mpmath's values.
 #[test]
 fn series_exit_early_only_where_they_cannot_settle() -> io::Result<()> {
     let program = "\
@@ -352,6 +353,7 @@ from special import hyp0f1, hyp1f1, hyp2f1
 
 
 def main():
+    print(hyp1f1(50.0, 60.0, 1e9))
     print(hyp1f1(0.5, -1.5, 1e20))
     print(hyp1f1(0.5, 5e-324, 1e20))
     print(hyp1f1(1e20, 0.5, 0.5))
@@ -366,7 +368,8 @@ def main():
         program,
         &[
             (f64::NAN, 0.0),
-            (f64::NAN, 0.0),
+            (f64::INFINITY, 0.0),
+            (f64::INFINITY, 0.0),
             (f64::NAN, 0.0),
             (f64::NEG_INFINITY, 0.0),
             (f64::NEG_INFINITY, 0.0),

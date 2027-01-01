@@ -17,11 +17,11 @@ The compiler reads this file for `<std>/special.byn`; a program cannot import it
 
 from math import fabs, floor, inf, isinf, isnan, log, nan, pow
 from special_beta import poch
-from special_common import MOST_STEPS, is_integer, is_odd
+from special_common import MOST_STEPS, is_integer, is_odd, times_power_of_two
 from special_gamma import factorial, gamma, gammaln, gammasgn, psi, rgamma
-from special_hyp1f1 import hyp1f1
+from special_hyp1f1 import hyp1f1, positive_parts
 from special_hyperu_integral import HIGH, SMALL, SMALLEST_X, below_one, by_logarithms
-from special_hyperu_integral import by_quadrature, times_power, unscale
+from special_hyperu_integral import by_quadrature, times, times_power, unscale
 
 _EPSILON: Final = 1.0e-17  # where a series or the expansion stops
 _TERMS: Final = 5000  # the most terms a series takes
@@ -33,7 +33,9 @@ _LOG_LARGEST: Final = 709.782712893384  # log of the largest `f64`
 
 def _asymptotic(a: f64, b: f64, x: f64) -> f64:
     """U ~ x⁻ᵃ Σ (a)ₛ (a − b + 1)ₛ / s! (−x)⁻ˢ (DLMF 13.7.3), or NaN where the terms start to
-    grow before they reach 1e-17 of the sum."""
+    grow before they reach 1e-17 of the sum. Every term but the first has the factor a, so at an a
+    of 1e-20 they start below that while later ones, and U, are huge: the sum does not end while
+    the factor a − b + 1 + s is still further below 0 than x (roadmap 3.18.32)."""
     term = 1.0
     total = 1.0
     last = inf
@@ -43,7 +45,7 @@ def _asymptotic(a: f64, b: f64, x: f64) -> f64:
             return nan
         last = fabs(term)
         total += term
-        if fabs(term) <= _EPSILON * fabs(total):
+        if fabs(term) <= _EPSILON * fabs(total) and b - a - 1.0 - s <= x:
             return pow(x, -a) * total
     return nan
 
@@ -90,7 +92,9 @@ def _polynomial(m: int, b: f64, x: f64, scale: f64, given: bool) -> tuple[f64, f
 
 def _whole_b(a: f64, n: int, x: f64) -> tuple[f64, f64]:
     """U(a, n + 1, x) for a whole n from 0 by the series with a logarithm (DLMF 13.2.9), and
-    how much its terms cancel."""
+    how much its terms cancel, ∞ where another form is the better one."""
+    if a >= 1.0 and n > 100:
+        return nan, inf  # 1/Γ(a) can be subnormal, and the quadrature serves these
     sign = 1.0
     if n % 2 == 0:
         sign = -1.0
@@ -102,9 +106,18 @@ def _whole_b(a: f64, n: int, x: f64) -> tuple[f64, f64]:
         for j in range(1, n + 1):
             reciprocal *= a - j
     lead = sign * reciprocal / factorial(n + 0.0)
+    if n > 100:
+        # Both parts of that quotient leave the `f64` range from n = 171.
+        lead = sign * rgamma(a)
+        for j in range(1, n + 1):
+            lead *= (a - j) / j
     total = 0.0
     size = 0.0
-    if lead != 0.0:
+    if fabs(a) < 1.0e-290 and x < 500.0:
+        # 1, from ψ(a) = −1/a, which leaves the `f64` range here, and nothing else that counts.
+        total = 1.0
+        size = 1.0
+    elif lead != 0.0:
         term = 1.0
         logarithm = log(x)
         for k in range(_TERMS):
@@ -118,14 +131,38 @@ def _whole_b(a: f64, n: int, x: f64) -> tuple[f64, f64]:
                 break
         total *= lead
         size *= fabs(lead)
-    inverse = rgamma(a)
-    if inverse != 0.0:
-        for k in range(1, n + 1):
-            piece = inverse * factorial(k - 1.0) * poch(1.0 - a + k, n - k + 0.0)
-            piece = piece / factorial(n - k + 0.0) * pow(x, -k + 0.0)
-            total += piece
-            size += fabs(piece)
+    if n == 0 or (a <= 0.0 and is_integer(a)):
+        return total, size / fabs(total)
+    # The terms from k = n down: inverse (k − 1)! (1 − a + k)ₙ₋ₖ / (n − k)! x⁻ᵏ, of one sign.
+    regular = total
+    piece, count = _steepest(a, n + 0.0, x)
+    largest = unscale(piece, count)
+    for j in range(n):
+        k = n - j
+        value = unscale(piece, count)
+        total += value
+        size += fabs(value)
+        if fabs(value) < _EPSILON * fabs(largest) and fabs(value) < _EPSILON * fabs(total):
+            break
+        if k > 1:
+            piece, count = times(piece, count, (k - a) * x / ((k - 1.0) * (j + 1.0)))
+    if isinf(total) and not isinf(regular):
+        return total, 1.0
     return total, size / fabs(total)
+
+
+def _steepest(a: f64, n: f64, x: f64) -> tuple[f64, int]:
+    """Γ(n)/Γ(a) x⁻ⁿ for n above 0, what U(a, n + 1, x) is next to x = 0 (DLMF 13.2.16), as a
+    fraction and a count of powers of 2⁴⁰⁰: 1/Γ(a) of a tiny a, Γ(n) from n = 171 and x⁻ⁿ each
+    leave the `f64` range where the product stays in it, as at `hyperu(1.2e-200, 3.0, 2.6e-222)`,
+    1.77e243, and `hyperu(1e-300, 200.0, 1.0)`, 5.4e70 (roadmap 3.18.33)."""
+    result, count = times(1.0, 0, rgamma(a))
+    level = n
+    while level > 100.0:
+        level -= 1.0
+        result, count = times(result, count, level / x)
+    result, count = times(result, count, gamma(level))
+    return times_power(result, count, x, -level)
 
 
 def _kummer(a: f64, b: f64, x: f64) -> f64:
@@ -134,6 +171,20 @@ def _kummer(a: f64, b: f64, x: f64) -> f64:
     as Γ(b)/(b − 1), which form no argument near a pole), or NaN where the two cancel by more
     than a factor of 4."""
     first = hyp1f1(a, b, x) / poch(1.0 - b, a)
+    if b > 1.0 and (b > 100.0 or fabs(a) < 1.0e-10):
+        part, count = _steepest(a, b - 1.0, x)
+        other = hyp1f1(a - b + 1.0, 2.0 - b, x)
+        lift = 0
+        if isinf(other):
+            other, lift = positive_parts(a - b + 1.0, 2.0 - b, x)
+        if fabs(other) > HIGH:
+            part, count = times(part, count + 1, other * SMALL)
+        else:
+            part, count = times(part, count, other)
+        second = times_power_of_two(part, 400 * count + lift)
+        if isinf(second) and fabs(a) < 1.0 and fabs(first) < 1.0e300:
+            return second
+        return _kept_sum(first, second)
     second = gamma(b) / (b - 1.0) * rgamma(a)
     other = hyp1f1(a - b + 1.0, 2.0 - b, x)
     power = pow(x, 1.0 - b)
@@ -142,7 +193,12 @@ def _kummer(a: f64, b: f64, x: f64) -> f64:
         # `hyperu(-21.54, 132.16, 455.98)` (roadmap 3.18.24).
         power = pow(x, 0.5 * (1.0 - b))
         second *= power
-    second = second * power * other
+    return _kept_sum(first, second * power * other)
+
+
+def _kept_sum(first: f64, second: f64) -> f64:
+    """The sum of the two parts of `_kummer`, or NaN where it is not finite or where they cancel
+    by more than a factor of 4."""
     total = first + second
     if total == 0.0 or isinf(total) or isnan(total):
         return nan
@@ -180,13 +236,15 @@ def _whole_a(a: f64, b: f64, x: f64) -> f64:
     if whole <= 0.0 and a - whole + 1.0 <= 0.0 and fabs(b - whole) < _NEAR_ZERO:
         power = pow(x, 1.0 - whole)
         value = power * hyperu(a - whole + 1.0, 2.0 - whole, x)
-        if not isinf(value) and not isnan(value):
+        if value != 0.0 and not isinf(value) and not isnan(value):
             return value
-        # That U alone can pass the largest `f64`: (2 − b)ₙ M(−n, 2 − b, x) in halves (1.9.2106).
+        # That U alone can pass the largest `f64` (1.9.2106), and the power can be 0 beside it, as
+        # at `hyperu(-284.0, -2.0, 3.2e-162)`, −5.9e89: (2 − b)ₙ x^(1−b) M(−n, 2 − b, x) in parts.
         n = whole - a - 1.0
-        half = floor(0.5 * n) + 0.0
-        value = poch(2.0 - whole, half) * power * hyp1f1(-n, 2.0 - whole, x)
-        value *= poch(2.0 - whole + half, n - half)
+        part, count = times_power(hyp1f1(-n, 2.0 - whole, x), 0, x, 1.0 - whole)
+        for k in range(int(n)):
+            part, count = times(part, count, 2.0 - whole + k)
+        value = unscale(part, count)
         return -value if is_odd(n) else value
     return nan
 
@@ -234,6 +292,8 @@ def hyperu(a: f64, b: f64, x: f64) -> f64:
         value = _whole_a(a, b, x)
         if not isnan(value):
             return value
+    if fabs(b) < _NEAR_ZERO and not is_integer(a):
+        b = 0.0  # no digit of U sees it, and the forms for a b that is not whole divide by it
     mirror = a - b + 1.0
     # Whole only if exact: a − b + 1 rounded a tiny a away, and the polynomial of a = 0 gave 1
     # where `hyperu(1.85e-15, 137.0, 17.42)` is 3.5e54 (roadmap 1.9.416).
@@ -294,12 +354,16 @@ def hyperu(a: f64, b: f64, x: f64) -> f64:
             # there, which lost digits from x = 1e-12 and gave ∞ from 1e-16 (roadmap 1.9.260),
             # and up to 8e-8 off with b near 1 from 1e-6 (roadmap 1.9.406).
             return by_logarithms(a, b, x)
+        if x < SMALLEST_X and b > 0.5:
+            return pow(x, 1.0 - b) * hyperu(a - b + 1.0, 2.0 - b, x)
         return by_quadrature(a, b, x, 0.0)
     if is_integer(b):
         if b >= 1.0:
             value, ratio = _whole_b(a, int(b) - 1, x)
         else:
             value, ratio = _whole_b(a - b + 1.0, int(1.0 - b), x)
+            if isinf(value):
+                ratio = inf  # the power beside it is 0, or next to it
             value *= pow(x, 1.0 - b)
         if ratio <= 64.0:
             return value
@@ -307,6 +371,10 @@ def hyperu(a: f64, b: f64, x: f64) -> f64:
         value = _kummer(a, b, x)
         if not isnan(value):
             return value
+        if x < SMALLEST_X and 0.5 < b < 1.0:
+            # Next to b = 1 the quadrature below lost digits at a tiny x, as it does above for b
+            # from 1, and U(a − b + 1, 2 − b, x) is on that side (DLMF 13.2.40).
+            return pow(x, 1.0 - b) * hyperu(a - b + 1.0, 2.0 - b, x)
     if a - b + 1.0 >= 1.0:
         return by_quadrature(a - b + 1.0, 2.0 - b, x, 1.0 - b)
     return below_one(a, b, x)

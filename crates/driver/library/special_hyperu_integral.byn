@@ -8,7 +8,7 @@ The compiler reads this file for `<std>/special_hyperu.byn`; a program cannot im
 
 from math import exp, fabs, floor, inf, isinf, log, log1p, nan, pi, pow, sqrt
 from special_common import MOST_STEPS
-from special_gamma import rgamma
+from special_gamma import rgamma, stirling
 
 _EPSILON: Final = 1.0e-17  # where the quadrature stops
 _STEP: Final = 0.0625  # the widest quadrature step
@@ -40,7 +40,7 @@ def times_power(result: f64, count: int, base: f64, power: f64) -> tuple[f64, in
     it there would make about 2^(log₂ of its size) calls (roadmap 1.9.181)."""
     value = pow(base, power)
     far = fabs(power * log(fabs(base))) > 1.0e6
-    if (fabs(value) > _BIG or fabs(value) < SMALL) and fabs(power) > 1.0 and not far:
+    if (fabs(value) > _BIG or fabs(value) < SMALL) and fabs(power) > 0.25 and not far:
         result, count = times_power(result, count, base, power / 2.0)
         return times_power(result, count, base, power / 2.0)
     return times(result, count, value)
@@ -102,13 +102,7 @@ def by_quadrature(a: f64, b: f64, x: f64, lift: f64) -> f64:
         result, count = times_power(result, count, peak, a)
         result, count = times_power(result, count, 1.0 + peak, power)
     result, count = times_power(result, count, exp(-1.0), rate)
-    if a < 150.0:
-        result, count = times(result, count, rgamma(a))
-    else:
-        result, count = times(result, count, sqrt(pi))
-        result, count = times_power(result, count, 2.0, 1.0 - a)
-        result, count = times(result, count, rgamma(a / 2.0))
-        result, count = times(result, count, rgamma((a + 1.0) / 2.0))
+    result, count = _gamma_scaled(result, count, a)
     if lift != 0.0:
         result, count = times_power(result, count, x, lift)
     return unscale(result, count)
@@ -166,13 +160,18 @@ def by_logarithms(a: f64, b: f64, x: f64) -> f64:
 
 
 def _gamma_scaled(result: f64, count: int, a: f64) -> tuple[f64, int]:
-    """result / Γ(a) as `times` keeps it, in halves of Γ past a = 150."""
-    if a < 150.0:
-        return times(result, count, rgamma(a))
-    result, count = times(result, count, sqrt(pi))
-    result, count = times_power(result, count, 2.0, 1.0 - a)
-    result, count = times(result, count, rgamma(a / 2.0))
-    return times(result, count, rgamma((a + 1.0) / 2.0))
+    """result / Γ(a) as `times` keeps it: by Γ(a) = (a − 1) Γ(a − 1) down to 120, where 1/Γ(a)
+    beside the smallest fraction is no subnormal, or past 10,000 by Stirling's formula. In halves
+    of Γ it was 0 from a of about 340, and so was `hyperu(0.25, -923.0, 0.55)`, 0.18 (roadmap
+    3.18.33)."""
+    if a > 10000.0:
+        result, count = times(result, count, sqrt(0.5 / pi) * exp(-stirling(a)))
+        result, count = times_power(result, count, a, 0.5 - a)
+        return times_power(result, count, exp(1.0), a)
+    while a >= 120.0:
+        a -= 1.0
+        result, count = times(result, count, 1.0 / a)
+    return times(result, count, rgamma(a))
 
 
 def _down(a: f64, b: f64, x: f64) -> tuple[f64, f64, int]:
