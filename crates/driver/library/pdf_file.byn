@@ -18,6 +18,7 @@ from dejavu_sans import unicodes
 from dejavu_sans_math import unicodes as math_unicodes
 from font import UNITS, Font, curves
 from zlib import compress
+from zlib_pieces import compressed
 
 
 def code(place: int) -> int:
@@ -266,10 +267,10 @@ def _image(
         out,
         starts,
         f"{size}/ColorSpace /DeviceRGB {blend}/SMask {mask} 0 R ",
-        compress(colors),
+        compressed(colors),
         bytes_of,
     )
-    _stream(out, starts, f"{size}/ColorSpace /DeviceGray {blend}", compress(alphas), bytes_of)
+    _stream(out, starts, f"{size}/ColorSpace /DeviceGray {blend}", compressed(alphas), bytes_of)
 
 
 def _object(

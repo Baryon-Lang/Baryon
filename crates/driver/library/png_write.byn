@@ -6,9 +6,8 @@ third edition, 2025). A program cannot import this file.
 written without interlacing, which makes a file larger.
 """
 
-from zlib import adler32, crc32
-from zlib_codes import Writer
-from zlib_deflate import deflate
+from zlib import crc32
+from zlib_pieces import compressed
 
 from png_read import (
     GREY,
@@ -23,7 +22,6 @@ from png_read import (
     channels_of,
 )
 
-PIECE: Final = 1048576  # the bytes compressed as one piece, large enough to lose almost nothing
 LARGEST: Final = 0x7FFFFFFF  # the bytes a chunk may hold (section 5.3)
 
 
@@ -105,7 +103,7 @@ def write_png(image: PngImage, level: int = 6, largest: int = LARGEST) -> Array[
     else:
         assert len(image.transparency) == 0, "an image with alpha names no transparent colour"
     plain = image.layout == INDEXED or image.depth < 8
-    data = _compressed(_filtered(image, row_size, max(bits // 8, 1), plain), level, not plain)
+    data = compressed(_filtered(image, row_size, max(bits // 8, 1), plain), level, not plain)
     parts = (len(data) + largest - 1) // largest
     size = 45 + 12 * parts + len(data) + 24 + len(image.palette) + len(image.transparency)
     for extra in image.extras:
@@ -170,41 +168,6 @@ def _chunk(out: InOut[Array[u8, 1]], at: int, kind: int, data: Array[u8, 1]) -> 
     out[at + 8 : end] = data
     _put32(out, end, crc32(out[at + 4 : end]))
     return end + 4
-
-
-def _compressed(raw: Array[u8, 1], level: int, filtered: bool) -> Array[u8, 1]:
-    """`raw` as a zlib stream (RFC 1950) with a window of 32 KiB, compressed at `level` with
-    `deflate`'s `filtered`, which `zlib.compress` does not offer. On a photograph's filtered
-    rows it takes a tenth off the size, and libpng compresses them the same way.
-
-    Pieces of `PIECE` bytes are compressed on every core at once, each with the 32 KiB before it
-    to match against, so cutting costs a few dozen bytes a piece. The pieces do not
-    depend on how many cores there are, and neither does the file."""
-    count = max((len(raw) + PIECE - 1) // PIECE, 1)
-    # A piece that does not shrink is stored, at five bytes more for each block.
-    room = min(len(raw), PIECE) + PIECE // 1024 + 64
-    packed: Array[u8, 2] = Array.zeros((count, room), u8)
-    sizes = Array.zeros(count, int)
-    for i in prange(count):
-        start = i * PIECE
-        before = min(start, 32768)
-        piece = raw[start - before : min(start + PIECE, len(raw))].copy()
-        writer = Writer(Array.zeros(room, u8), 0, 0, 0)
-        deflate(piece, level, 15, writer, filtered, start=before, last=i == count - 1)
-        packed[i, : writer.length] = writer.data[: writer.length]
-        sizes[i] = writer.length
-    out: Array[u8, 1] = Array.zeros(int(sizes.sum()) + 6, u8)
-    flags = 0 if level < 2 else (1 if level < 6 else (2 if level == 6 else 3))
-    header = 0x7800 | (flags << 6)
-    header += 31 - header % 31
-    out[0] = u8(header >> 8)
-    out[1] = u8(header & 255)
-    at = 2
-    for i in range(count):
-        out[at : at + sizes[i]] = packed[i, : sizes[i]]
-        at += sizes[i]
-    _put32(out, at, adler32(raw))
-    return out
 
 
 def _filtered(image: PngImage, row_size: int, step: int, plain: bool) -> Array[u8, 1]:
