@@ -1,0 +1,128 @@
+"""The `figure_saving` library file: writes drawn axes to a file in the format its name picks, whole
+or cut to what is drawn, as matplotlib's `savefig` does (decision 0046).
+
+It is internal to the standard library: `byplot` and `figure` import it, and a program cannot, so a
+program's own `figure_saving.byn` is never hidden by it.
+
+`save_axes` is `Axes.savefig`. `Figure.savefig` takes the same steps for its grid: `is_tight` and
+`trimmed` find the part of the page to write, and `write_pixels`, `write_page` and `write_drawing`
+end a PNG, a PDF and an SVG file.
+"""
+
+from axes_draw import draw_axes
+from backend_agg import RendererAgg, renderer_agg
+from backend_bases import Paper, whole
+from backend_pdf import RendererPDF, renderer_pdf
+from backend_svg import RendererSVG, renderer_svg
+from byplot import Axes
+from figure import subplot_box
+from math import inf
+from tight_layout import Extent, default_params, extent
+
+WIDTH: Final = 460.8  # the width in points of the figure of lone axes: 6.4 inches
+HEIGHT: Final = 345.6  # its height in points: 4.8 inches
+
+
+def save_axes(
+    ax: Axes, fname: str, dpi: f64, bbox_inches: str | None, pad_inches: f64, transparent: bool,
+) -> Raises[None, OSError | ValueError]:
+    """Writes a figure holding only `ax` to `fname`, as `Axes.savefig` describes."""
+    kind = check_format(fname)
+    check_dpi(dpi)
+    cell = subplot_box((0, 0), (1, 1), default_params(), WIDTH, HEIGHT)
+    paper = whole(WIDTH, HEIGHT)
+    if is_tight(bbox_inches):
+        drawn = extent([])
+        draw_axes(ax, cell, drawn)
+        paper = trimmed(drawn, paper, pad_inches)
+    paper.transparent = transparent
+    if kind == "png":
+        pixels = renderer_agg(paper, dpi)
+        draw_axes(ax, cell, pixels)
+        write_pixels(pixels, fname)
+    elif kind == "pdf":
+        page = renderer_pdf(paper)
+        draw_axes(ax, cell, page)
+        write_page(page, fname)
+    else:
+        renderer = renderer_svg(paper)
+        draw_axes(ax, cell, renderer)
+        write_drawing(renderer, fname)
+
+
+def write_pixels(pixels: InOut[RendererAgg], fname: str) -> Raises[None, OSError | ValueError]:
+    """Writes the finished image `pixels` to the PNG file `fname`; raises `ValueError` for a
+    formula that could not be read."""
+    pixels.formulas.check()
+    pixels.print_png().tofile(fname)
+
+
+def write_page(page: InOut[RendererPDF], fname: str) -> Raises[None, OSError | ValueError]:
+    """Writes the finished `page` to the PDF file `fname`, as `write_pixels` does."""
+    page.formulas.check()
+    page.print_pdf().tofile(fname)
+
+
+def write_drawing(
+    drawing: InOut[RendererSVG], fname: str
+) -> Raises[None, OSError | ValueError]:
+    """Writes the finished `drawing` to the SVG file `fname`, as `write_pixels` does."""
+    drawing.formulas.check()
+    with open(fname, "w") as file:
+        file.write(drawing.tostring())
+
+
+def is_tight(bbox_inches: str | None) -> bool:
+    """Whether `bbox_inches` is `"tight"`, which cuts the page to what is drawn; panics on another
+    word."""
+    if bbox_inches is None:
+        return False
+    assert bbox_inches == "tight", f"{bbox_inches!r} is not a page: use 'tight' or leave it out"
+    return True
+
+
+def trimmed(drawn: Extent, paper: Paper, pad_inches: f64) -> Paper:
+    """`paper` cut, or widened, to what is `drawn` and `pad_inches` around it, as matplotlib's
+    `get_tightbbox` finds it; `paper` itself when nothing is drawn."""
+    assert -inf < pad_inches < inf, f"pad_inches must be a finite number, not {pad_inches}"
+    if drawn.left > drawn.right:
+        return paper
+    pad = 72.0 * pad_inches
+    found = Paper(
+        paper.width, paper.height, round(drawn.left - pad, 3), round(drawn.top - pad, 3),
+        round(drawn.right + pad, 3), round(drawn.bottom + pad, 3), False,
+    )
+    wide, tall = found.size()
+    assert wide > 0.0 and tall > 0.0, f"pad_inches={pad_inches} leaves nothing of the figure"
+    return found
+
+
+def check_format(fname: str) -> Raises[str, ValueError]:
+    """The format the extension of `fname` names, `"svg"`, `"png"` or `"pdf"`, in lower case;
+    raises matplotlib's `ValueError` for any other."""
+    dot = _last_dot(fname)
+    extension = fname[dot + 1 :].lower() if dot >= 0 else ""
+    if extension != "svg" and extension != "png" and extension != "pdf":
+        raise ValueError(
+            f"Format '{extension}' is not supported (supported formats: pdf, png, svg)"
+        )
+    return extension
+
+
+def check_dpi(dpi: f64) -> None:
+    """Panics unless `dpi` is a positive number, where matplotlib raises `ValueError`."""
+    assert 0.0 < dpi < inf, f"dpi must be positive, not {dpi}"
+
+
+def _last_dot(path: str) -> int:
+    """The position of the dot that starts the file name's extension in `path`, or -1 when the
+    name has none: a dot in a directory's name, `runs.d/plot`, does not count."""
+    found = -1
+    position = 0
+    for character in path:
+        if character == ".":
+            found = position
+        elif character == "/":
+            found = -1
+        position += 1
+    return found

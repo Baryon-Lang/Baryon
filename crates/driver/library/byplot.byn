@@ -31,8 +31,8 @@ from colors import to_hex
 from datetime import datetime as _datetime
 from datetime_calendar import DateLike as _DateLike
 from figure import Figure as Figure
-from figure import save_axes
 from figure import subplots as subplots
+from figure_saving import save_axes
 from legend import LegendStyle, location_code
 from math import inf, isfinite, nan
 from norms import BoundaryNorm as BoundaryNorm
@@ -357,12 +357,18 @@ class Axes(Struct):
         return shown_range(self, False)
 
     def savefig(
-        self: Self, fname: str, dpi: f64 = 100.0
+        self: Self, fname: str, dpi: f64 = 100.0, *, bbox_inches: str | None = None,
+        pad_inches: f64 = 0.1, transparent: bool = False,
     ) -> Raises[None, OSError | ValueError]:
         """Writes a figure holding these axes to the file `fname`, as matplotlib's
         `Figure.savefig`; the extension picks the format. `dpi` is a PNG file's dots an inch: 100
         makes 640 by 480 pixels and 300 makes 1920 by 1440, and an SVG or PDF file is the same at
-        any. Panics when `dpi` is not positive.
+        any.
+
+        `bbox_inches="tight"` cuts the page to what is drawn, or widens it for labels that reach
+        past it, with `pad_inches` around; it costs a pass over what is drawn outside the axes.
+        `transparent=True` leaves out the white behind the axes, so a slide shows through. Panics
+        when `dpi` is not positive, and on another word for `bbox_inches`.
 
         The SVG's text is left as text, as matplotlib's `svg.fonttype = "none"` leaves it, so
         the viewer draws it in DejaVu Sans or the nearest font it has. The file holds every
@@ -373,7 +379,7 @@ class Axes(Struct):
         `ValueError` when the extension is not `.svg`, `.png` or `.pdf`, with matplotlib's
         message; `OSError` when the file cannot be written.
         """
-        save_axes(self, fname, dpi)
+        save_axes(self, fname, dpi, bbox_inches, pad_inches, transparent)
 
 
 def axes() -> Axes:

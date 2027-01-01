@@ -59,23 +59,33 @@ def _ticks(ax: Axes, along_x: bool, low: f64, high: f64) -> Ticks | None:
 def _box(
     ax: Axes, cell: tuple[f64, f64, f64, f64], x0: f64, x1: f64, y0: f64, y1: f64
 ) -> tuple[f64, f64, f64, f64]:
-    """The axes' box, left, top, right and bottom in points: its `cell` of the figure, less the 20%
-    of its width a colorbar takes, then, for the aspect `set_aspect` asks for, narrowed in one
-    direction so a unit of x and of y have the lengths it says, as matplotlib's `apply_aspect`
-    narrows it: about its centre, but towards a colorbar beside it, which stays close."""
+    """The axes' box, left, top, right and bottom in points: its `cell` of the figure, less what a
+    colorbar takes, 20% of its width unless asked otherwise, then, for the aspect `set_aspect` asks
+    for, narrowed in one direction so a unit of x and of y have the lengths it says, as
+    matplotlib's `apply_aspect` narrows it: about its centre, but towards a colorbar beside or under
+    it, which stays close."""
     left, top, right, bottom = cell
+    beside = False  # whether a colorbar stands on the right, and whether one lies below
+    under = False
     if len(ax._colorbars) > 0:
-        right = right - 0.2 * (right - left)
+        last = len(ax._colorbars) - 1
+        taken = ax._colorbars[last].fraction + ax._colorbars[last].pad
+        under = ax._colorbars[last].level
+        beside = not under
+        if under:
+            bottom = bottom - taken * (bottom - top)
+        else:
+            right = right - taken * (right - left)
     if ax._aspect > 0.0 and ax._fit_box:
         across = abs(log10(x1) - log10(x0)) if ax.xlog else abs(x1 - x0)
         down = ax._aspect * (abs(log10(y1) - log10(y0)) if ax.ylog else abs(y1 - y0))
         if (right - left) / across > (bottom - top) / down:
             width = across * (bottom - top) / down
-            left = right - width if len(ax._colorbars) > 0 else 0.5 * (left + right - width)
+            left = right - width if beside else 0.5 * (left + right - width)
             right = left + width
         else:
             height = down * (right - left) / across
-            top = 0.5 * (top + bottom - height)
+            top = bottom - height if under else 0.5 * (top + bottom - height)
             bottom = top + height
     return (left, top, right, bottom)
 
@@ -133,8 +143,8 @@ def _draw_inset[R: RendererBase](
             px, py, inset.edge, inset.linewidth, [], "butt", inset.alpha, False
         )
     renderer.draw_rectangle(
-        view.left, view.top, view.right - view.left, view.bottom - view.top, "#ffffff", 1.0,
-        "none", 0.0, False,
+        view.left, view.top, view.right - view.left, view.bottom - view.top,
+        renderer.background(), 1.0, "none", 0.0, False,
     )
     _draw_one(ax, view, cell, renderer)
 
@@ -213,7 +223,7 @@ def _draw_one[R: RendererBase](
     renderer.set_clip(left, top, right - left, bottom - top)
     xaxis = XAxis(
         x0, x1, left, right, ax.spines["bottom"].at(view), _ticks(ax, True, x0, x1), view.log_x,
-        ax._bare_x, ax._outward[0], ax._slant_x.copy(), ax._ink_x.copy(),
+        bare=ax._bare_x, outward=ax._outward[0], slant=ax._slant_x.copy(), ink=ax._ink_x.copy(),
     )
     yaxis = YAxis(
         y0, y1, bottom, top, ax.spines["left"].at(view), _ticks(ax, False, y0, y1), view.log_y,
@@ -258,19 +268,9 @@ def _draw_one[R: RendererBase](
         draw_legend(ax.artists, ax._legend, view, renderer)
     draw_layers(ax, (5.0, inf), view, xaxis, yaxis, renderer)
     if len(ax._colorbars) > 0:
-        cell_left, cell_top, cell_right, cell_bottom = cell
-        slot = cell_right - 0.15 * (cell_right - cell_left)
-        height = cell_bottom - cell_top
         last = len(ax._colorbars) - 1
-        draw_colorbar(
-            ax.images[ax._colorbars[last].image],
-            slot,
-            cell_top,
-            height / 20.0,
-            height,
-            ax._colorbars[last],
-            renderer,
-        )
+        image = ax._colorbars[last].image
+        draw_colorbar(ax.images[image], cell, ax._colorbars[last], renderer)
     return above
 
 

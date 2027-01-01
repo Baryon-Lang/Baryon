@@ -13,7 +13,7 @@ sharp. `print_png` gives the PNG file's bytes.
 """
 
 from math import floor, isfinite, nan
-from backend_bases import RendererBase, Turn, turned
+from backend_bases import Paper, RendererBase, Turn, turned
 from colors import to_rgb
 from font import Font, load
 from line_points import thinned
@@ -49,19 +49,23 @@ class RendererAgg(Struct, RendererBase):
     font: Font  # DejaVu Sans, read once
     formulas: Reader  # what reads the formulas in labels
     scale: f64  # pixels a point, `dpi / 72`
+    left: f64  # how far right of the figure's left side the image starts, in points
+    top: f64  # how far below its top
     clip_left: int  # the clip rectangle's first column
     clip_top: int  # its first row
     clip_right: int  # one past its last column
     clip_bottom: int  # one past its last row
+    paper: Paper  # the figure's size, and whether the image is transparent
+    bare: Array[f64, 2]  # how much of each transparent pixel nothing covers; empty for white paper
     stamps: dict[str, Stamp]  # the markers drawn so far, by their shape, size and edge
 
     def set_clip(self: InOut[Self], x: f64, y: f64, width: f64, height: f64) -> None:
         """Sets the rectangle that calls with `clip` true are cut off at, rounded to whole
         pixels, as matplotlib's Agg rounds a clip rectangle."""
-        self.clip_left = whole_pixel(x * self.scale + 0.5)
-        self.clip_top = whole_pixel(y * self.scale + 0.5)
-        self.clip_right = whole_pixel((x + width) * self.scale + 0.5)
-        self.clip_bottom = whole_pixel((y + height) * self.scale + 0.5)
+        self.clip_left = whole_pixel((x - self.left) * self.scale + 0.5)
+        self.clip_top = whole_pixel((y - self.top) * self.scale + 0.5)
+        self.clip_right = whole_pixel((x + width - self.left) * self.scale + 0.5)
+        self.clip_bottom = whole_pixel((y + height - self.top) * self.scale + 0.5)
 
     def draw_path(
         self: InOut[Self],
@@ -149,8 +153,8 @@ class RendererAgg(Struct, RendererBase):
             # image, not drawn once whole (roadmap 1.9.911).
             for k in range(len(x)):
                 if isfinite(x[k]) and isfinite(y[k]):
-                    across = float(whole_pixel(x[k] * self.scale)) + 0.5
-                    down = float(whole_pixel(y[k] * self.scale)) + 0.5
+                    across = float(whole_pixel((x[k] - self.left) * self.scale)) + 0.5
+                    down = float(whole_pixel((y[k] - self.top) * self.scale)) + 0.5
                     moved_x = [across + shape for shape in shape_x]
                     moved_y = [down + shape for shape in shape_y]
                     hue = color.copy() if len(colors) == 0 else colors[k].copy()
@@ -173,8 +177,8 @@ class RendererAgg(Struct, RendererBase):
         side = 2 * stamp.reach + 1
         for k in range(len(x)):
             if isfinite(x[k]) and isfinite(y[k]):
-                left = whole_pixel(x[k] * self.scale) - stamp.reach
-                top = whole_pixel(y[k] * self.scale) - stamp.reach
+                left = whole_pixel((x[k] - self.left) * self.scale) - stamp.reach
+                top = whole_pixel((y[k] - self.top) * self.scale) - stamp.reach
                 red, green, blue = color if len(colors) == 0 else to_rgb(colors[k])
                 self._blend(stamp.cover, left, top, side, side, red, green, blue, opacity, clip)
 
@@ -193,10 +197,10 @@ class RendererAgg(Struct, RendererBase):
         """Draws the rectangle as `RendererSVG.draw_rectangle` describes, its corners moved onto
         the pixel grid."""
         line = edgewidth * self.scale if edge != "none" else 0.0
-        x0 = snap(min(x, x + width) * self.scale, line)
-        x1 = snap(max(x, x + width) * self.scale, line)
-        y0 = snap(min(y, y + height) * self.scale, line)
-        y1 = snap(max(y, y + height) * self.scale, line)
+        x0 = snap((min(x, x + width) - self.left) * self.scale, line)
+        x1 = snap((max(x, x + width) - self.left) * self.scale, line)
+        y0 = snap((min(y, y + height) - self.top) * self.scale, line)
+        y1 = snap((max(y, y + height) - self.top) * self.scale, line)
         xs = [x0, x1, x1, x0]
         ys = [y0, y0, y1, y1]
         if fill != "none":
@@ -208,9 +212,12 @@ class RendererAgg(Struct, RendererBase):
             self._fill(outline_x, outline_y, edge, 1.0, clip, True)
 
     def page_size(self: Self) -> tuple[f64, f64]:
-        """The width and the height of the image, in points."""
-        rows, columns, _ = self.pixels.shape
-        return (f64(columns) / self.scale, f64(rows) / self.scale)
+        """The width and the height of the figure, in points."""
+        return (self.paper.width, self.paper.height)
+
+    def background(self: Self) -> str:
+        """The color behind the axes, `"none"` on transparent paper."""
+        return self.paper.color()
 
     def dots_a_point(self: Self) -> f64:
         """How many pixels a point is, from the dots an inch asked for."""
@@ -232,8 +239,8 @@ class RendererAgg(Struct, RendererBase):
         steps a pixel of the rectangle."""
         rows = pixels.shape[0]
         columns = pixels.shape[1]
-        left = x * self.scale
-        top = y * self.scale
+        left = (x - self.left) * self.scale
+        top = (y - self.top) * self.scale
         across = width * self.scale
         down = height * self.scale
         cover = Array.ones(1)
@@ -280,7 +287,7 @@ class RendererAgg(Struct, RendererBase):
 
     def print_png(self: Self) -> Raises[Array[u8, 1], OSError]:
         """The bytes of a PNG file of the image, each colour rounded to the nearest of 256
-        levels and fully opaque, compressed with `zlib`.
+        levels, compressed with `zlib`. It is opaque, but for transparent paper.
 
         # Errors
 
@@ -291,10 +298,14 @@ class RendererAgg(Struct, RendererBase):
         out: Array[u8, 3] = Array.zeros((rows, columns, 4))
         for row in range(rows):
             for column in range(columns):
+                shown = 1.0 if len(self.bare) == 0 else 1.0 - self.bare[row, column]
+                out[row, column, 3] = u8(floor(shown * 255.0 + 0.5))
                 for channel in range(3):
-                    level = floor(self.pixels[row, column, channel] * 255.0 + 0.5)
+                    if shown <= 0.0:
+                        out[row, column, channel] = u8(255)
+                        continue
+                    level = floor(self.pixels[row, column, channel] / shown * 255.0 + 0.5)
                     out[row, column, channel] = u8(min(max(level, 0), 255))
-                out[row, column, 3] = u8(255)
         return write_png(out)
 
     def _points(
@@ -309,8 +320,8 @@ class RendererAgg(Struct, RendererBase):
         xs: list[f64] = []
         ys: list[f64] = []
         for k in range(len(x)):
-            px = x[k] * self.scale
-            py = y[k] * self.scale
+            px = (x[k] - self.left) * self.scale
+            py = (y[k] - self.top) * self.scale
             if straight and isfinite(px) and isfinite(py):
                 px = snap(px, line)
                 py = snap(py, line)
@@ -352,7 +363,9 @@ class RendererAgg(Struct, RendererBase):
         self: InOut[Self], x: f64, y: f64, text: str, size: f64, turn: Turn, color: str
     ) -> None:
         """Fills `text`'s outline in `color`, its baseline starting at `(x, y)` in points."""
-        xs, ys = self.font.outline(text, size * self.scale, x * self.scale, y * self.scale, turn)
+        across = (x - self.left) * self.scale
+        down = (y - self.top) * self.scale
+        xs, ys = self.font.outline(text, size * self.scale, across, down, turn)
         self._fill(xs, ys, color, 1.0, False, False)
 
     def _formula(
@@ -366,8 +379,8 @@ class RendererAgg(Struct, RendererBase):
         ys: list[f64] = []
         for k in range(len(line.x)):
             along = line.x[k] - shift
-            left = s * (x + turn.across(along, line.y[k]))
-            base = s * (y + turn.down(along, line.y[k]))
+            left = s * (x - self.left + turn.across(along, line.y[k]))
+            base = s * (y - self.top + turn.down(along, line.y[k]))
             across, down = (self.formulas.math if line.math[k] else self.font).letter_outline(
                 line.places[k], s * line.size[k], line.tall[k], left, base, turn
             )
@@ -380,8 +393,8 @@ class RendererAgg(Struct, RendererBase):
             for along, up in [
                 (left, base), (left + wide, base), (left + wide, base + high), (left, base + high)
             ]:
-                xs.append(s * (x + turn.across(along, up)))
-                ys.append(s * (y + turn.down(along, up)))
+                xs.append(s * (x - self.left + turn.across(along, up)))
+                ys.append(s * (y - self.top + turn.down(along, up)))
             xs.append(nan)
             ys.append(nan)
         self._fill(xs, ys, color, 1.0, False, False)
@@ -430,16 +443,34 @@ class RendererAgg(Struct, RendererBase):
                     self.pixels[row, column, 1] = pixel * keep + green * weight
                     pixel = self.pixels[row, column, 2]
                     self.pixels[row, column, 2] = pixel * keep + blue * weight
+        if len(self.bare) > 0:
+            for row in range(y0, y1):
+                for column in range(x0, x1):
+                    weight = cover[(row - top) * width + column - left] * opacity
+                    if weight > 0.0:
+                        self.bare[row, column] *= 1.0 - weight
 
 
-def renderer_agg(width: f64, height: f64, dpi: f64) -> RendererAgg:
-    """A white image `width` by `height` points at `dpi` dots an inch, as `savefig` makes one:
-    matplotlib's default figure, 460.8 by 345.6 points at 100 dpi, is 640 by 480 pixels."""
+def renderer_agg(paper: Paper, dpi: f64) -> RendererAgg:
+    """An image of `paper` at `dpi` dots an inch, as `savefig` makes one: matplotlib's default
+    figure, 460.8 by 345.6 points at 100 dpi, is 640 by 480 pixels. A part of a figure loses the
+    part of a pixel it ends in, at its top and on its right, as matplotlib's does."""
     scale = dpi / 72.0
+    width, height = paper.size()
     columns = floor(width * scale + 0.5)
     rows = floor(height * scale + 0.5)
+    top = 0.0
+    if width != paper.width or height != paper.height:
+        columns = max(floor(width * scale), 1)
+        rows = max(floor(height * scale), 1)
+        top = paper.bottom - f64(rows) / scale
+    pixels: Array[f64, 3] = Array.ones((rows, columns, 3))
+    bare: Array[f64, 2] = Array.zeros((0, 0))
+    if paper.transparent:  # each color is then kept times the part of the pixel it covers
+        pixels = Array.zeros((rows, columns, 3))
+        bare = Array.ones((rows, columns))
     return RendererAgg(
-        Array.ones((rows, columns, 3)), load(), reader(), scale, 0, 0, columns, rows, {}
+        pixels, load(), reader(), scale, paper.left, top, 0, 0, columns, rows, paper, bare, {}
     )
 
 

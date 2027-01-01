@@ -116,6 +116,10 @@ class Extent(Struct, RendererBase):
         """NaN: it has no page."""
         return (nan, nan)
 
+    def background(self: Self) -> str:
+        """White, so that axes drawn on a background of their own count."""
+        return "#ffffff"
+
     def dots_a_point(self: Self) -> f64:
         """How many pixels a point is, at matplotlib's default of 100 an inch."""
         return 100.0 / 72.0

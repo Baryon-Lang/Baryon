@@ -86,6 +86,11 @@ each may carry new features as well as fixes.
   the time, and are the same (roadmap 4.8.243).
 
 ### Added
+- **`ax.colorbar(orientation="horizontal")`** lays a colorbar under the axes, and `shrink=`, `pad=`,
+  `fraction=` and `aspect=` say how long and how far from them it is
+  ([Colorbars](docs/reference/plotting.md#colorbars)). **`savefig(bbox_inches="tight")`** cuts the
+  page to the plot, and `transparent=True` leaves out the white behind it
+  ([The page](docs/reference/plot-files.md#the-page)) (roadmap 3.15.74).
 - **`ax.set_ylim(bottom=0)`** and `ax.set_xlim(left=0)` fix one end of an axis and leave the other
   where it is, `ax.margins(x=0)` sets how much is left free beside the data, and `ax.hist` takes
   `range=(low, high)` and `log=True`

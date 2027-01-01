@@ -15,6 +15,33 @@ straight to that renderer's method.
 from math import cos, radians, sin
 
 
+class Paper(Struct, Copy):
+    """The sheet a figure is drawn on, in points from the figure's top left corner: the part of it
+    that is written, which can reach past the figure, and whether it is white. `whole` makes the
+    usual one."""
+
+    width: f64  # the figure's width
+    height: f64  # the figure's height
+    left: f64  # the left side of the part written
+    top: f64  # its top
+    right: f64  # its right side
+    bottom: f64  # its bottom
+    transparent: bool  # whether nothing is painted behind the axes
+
+    def size(self: Self) -> tuple[f64, f64]:
+        """The width and the height of the part written."""
+        return (self.right - self.left, self.bottom - self.top)
+
+    def color(self: Self) -> str:
+        """The color behind the axes, `"none"` where nothing is."""
+        return "none" if self.transparent else "#ffffff"
+
+
+def whole(width: f64, height: f64) -> Paper:
+    """White paper of the size of a figure `width` by `height` points."""
+    return Paper(width, height, 0.0, 0.0, width, height, False)
+
+
 class RendererBase(Protocol):
     """What a renderer must do for `byplot` to draw through it. Every coordinate and length is
     in points, 1/72 of an inch, from the drawing's top left corner, y growing downwards; colors
@@ -99,6 +126,10 @@ class RendererBase(Protocol):
     def page_size(self: Self) -> tuple[f64, f64]:
         """The width and the height of the whole drawing, in points, or NaN for a renderer that only
         measures what is drawn."""
+        ...
+
+    def background(self: Self) -> str:
+        """The color behind the axes: white, or `"none"` where the drawing is transparent."""
         ...
 
     def dots_a_point(self: Self) -> f64:
