@@ -98,7 +98,10 @@ fn every_kernel_gives_the_bits_of_three_loops() {
 /// of every tile, more than one pass deep, more than one block of rows, and shared among the cores.
 #[test]
 fn a_matrix_times_its_transpose_gives_the_bits_of_three_loops() {
-    for [rows, columns] in [[5, 7], [40, 31], [33, 32], [300, 97], [530, 130], [97, 300]] {
+    let shapes = [[5, 7], [40, 31], [33, 32], [300, 97], [530, 130], [97, 300]];
+    // One that is read where it lies, of whole tiles and not, and one just too wide for it.
+    let others = [[300, 24], [257, 48], [70, 256], [20, 257]];
+    for [rows, columns] in shapes.into_iter().chain(others) {
         let values = numbers(rows * columns, 7);
         let matrix = Matrix {
             data: values.as_ptr(),
@@ -214,4 +217,91 @@ fn values_that_are_not_finite_stay_in_their_entries() {
     let empty = multiply(64, of(&left, 0), of(&right, 10), [2, 0, 2]);
     assert_eq!(empty, [0.0; 4]);
     assert!(multiply(64, of(&left, 3), of(&right, 0), [2, 3, 0]).is_empty());
+}
+
+/// `left @ right` of a matrix of `shape` and a vector whose elements are `step` apart, with the
+/// widest registers of at most `most` bytes.
+#[allow(unsafe_code, reason = "calls the product as compiled code does")]
+fn apply<T: Element + From<f32>>(
+    most: usize,
+    left: Matrix<T>,
+    (right, step): (*const T, isize),
+    shape: [usize; 2],
+) -> Vec<T> {
+    let mut result = vec![T::from(-7.0); shape[0]];
+    let to = result.as_mut_ptr();
+    // SAFETY: the tests' operands hold their shape's elements and the result its rows.
+    unsafe { vector::product_with(T::lines(most), left, right, step, to, shape) };
+    result
+}
+
+/// Every remainder of rows and of columns, and sizes that the cores share, for a matrix whose rows
+/// are contiguous, for its transpose, and for one that skips elements both ways or runs backwards.
+#[test]
+fn a_matrix_times_a_vector_gives_the_bits_of_two_loops() {
+    /// Whether all kernels give the bits of the loops for elements of type `T`.
+    fn same<T: Element + From<f32> + PartialEq + std::ops::AddAssign>(
+        numbers: &[T],
+        [rows, inner]: [usize; 2],
+    ) -> bool {
+        let wide = (2 * inner + 3).cast_signed();
+        let tall = (2 * rows + 3).cast_signed();
+        let middle = numbers.len() / 2;
+        let matrices = [
+            (wide, 1),
+            (1, tall),
+            (wide, -1),
+            (wide, 2),
+            (-wide, 1),
+            (1, -tall),
+            (wide, -2),
+        ];
+        matrices.into_iter().all(|(row_stride, column_stride)| {
+            let left = Matrix {
+                data: numbers[middle..].as_ptr(),
+                row_stride,
+                column_stride,
+            };
+            let element = |row: usize, column: usize| {
+                let offset = row.cast_signed() * row_stride + column.cast_signed() * column_stride;
+                numbers[middle.checked_add_signed(offset).unwrap_or(usize::MAX)]
+            };
+            [(1, 0), (3, 0), (-2, 2 * inner)]
+                .into_iter()
+                .all(|(step, first)| {
+                    let vector = |place: usize, _| {
+                        let at = first.cast_signed() + place.cast_signed() * step;
+                        numbers[at.cast_unsigned()]
+                    };
+                    let expected = textbook(element, vector, [rows, inner, 1]);
+                    [16, 32, 64].into_iter().all(|most| {
+                        let right = (numbers[first..].as_ptr(), step);
+                        apply(most, left, right, [rows, inner]) == expected
+                    })
+                })
+        })
+    }
+    let mut shapes = vec![
+        [1, 140_000],
+        [13, 11_000],
+        [70, 2000],
+        [300, 451],
+        [2001, 260],
+    ];
+    shapes.extend((1..36).flat_map(|rows| [1, 2, 3, 7, 8, 9, 13].map(|inner| [rows, inner])));
+    for shape in shapes {
+        let [rows, inner] = shape;
+        let count = 2 * (2 * rows + 3) * (2 * inner + 3) + 2;
+        let double = numbers(count, 5);
+        #[allow(
+            clippy::cast_possible_truncation,
+            reason = "any numbers whose products do not overflow"
+        )]
+        let single: Vec<f32> = double
+            .iter()
+            .map(|&number| (number * 1e-15) as f32)
+            .collect();
+        assert!(same(&double, shape), "{shape:?} of f64");
+        assert!(same(&single, shape), "{shape:?} of f32");
+    }
 }

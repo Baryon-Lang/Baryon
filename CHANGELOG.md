@@ -7,6 +7,12 @@ each may carry new features as well as fixes.
 
 ## Unreleased
 ### Faster programs
+- **A matrix times a vector, and `a.T @ a`**, in the processor's widest registers, with the same
+  digits. On one core, `m @ v` and `v @ m` of 30 to 300 rows take 0.56 to 0.8 of the time they did
+  for `f64` and 0.4 to 0.6 for `f32`, `a.T @ v` 0.2 to 0.6, and `a.T @ a` 0.6 to 0.7 up to 100
+  columns, about NumPy's time. `svd` of 300 rows takes 0.87 and `lu_solve` 0.75. `v @ m` of fewer
+  than 121 elements takes up to 0.04 µs longer
+  ([reference](docs/reference/array-methods.md#the-matrix-product), roadmap 3.10.47).
 - **`solve` and `lu_factor` of complex matrices** with 12 rows or more take 0.56 to 0.7 of the time
   they did on one core, with the same digits, and with them `solve_ivp` by "Radau" 0.75 for a
   system of 100 or 300 equations ([reference](docs/reference/linear-algebra.md), roadmap 3.10.45).

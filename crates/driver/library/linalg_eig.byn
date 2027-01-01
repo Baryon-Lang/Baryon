@@ -9,7 +9,6 @@ from linalg_common import LinAlgError, epsilon, reflection_power, scaling_power,
 from linalg_common import times_power_of_two
 from linalg_schur import schur
 from linalg_sweep import SMALL
-from linalg_vectors import times_vector, vector_times
 
 
 def eig(a: Array[f64, 2]) -> Raises[tuple[Array[complex128, 1], Array[complex128, 2]], LinAlgError]:
@@ -341,6 +340,17 @@ def _reflect[T: Float](h: InOut[Array[T, 2]], reflector: Array[T, 1], total: T, 
             h[i, j] -= f * reflector[j]
 
 
+def _take_out[T: Float](
+    h: InOut[Array[T, 2]], sums: Array[T, 1], reflector: Array[T, 1], total: T, m: int
+):
+    """Takes `sums / total` times the reflector from the columns of `h` from `m` on. In a function
+    of its own, where LLVM takes several columns at a time."""
+    for i in range(h.shape[0]):
+        f = sums[i] / total
+        for j in range(m, h.shape[1]):
+            h[i, j] -= f * reflector[j]
+
+
 def _hessenberg[T: Float](h: InOut[Array[T, 2]], v: InOut[Array[T, 2]]):
     """Reduces `h` to upper Hessenberg form by Householder reflections and sets `v`, which is all
     zeros, to the orthogonal matrix that does it, or leaves it alone when it has no entries:
@@ -380,18 +390,15 @@ def _hessenberg[T: Float](h: InOut[Array[T, 2]], v: InOut[Array[T, 2]]):
         else:
             for i in range(m, n):
                 reflector[n + high - i] = reflector[i]
-            below = vector_times(reflector[n : 2 * n - m], h[m:, m:][::-1, :])
+            below = reflector[n : 2 * n - m] @ h[m:, m:][::-1, :]
             for j in range(n - m):
                 below[j] /= total
             for i in range(m, n):
                 f = reflector[i]
                 for j in range(m, n):
                     h[i, j] -= f * below[j - m]
-            right = times_vector(h[:, m:][:, ::-1], reflector[n : 2 * n - m])
-            for i in range(n):
-                f = right[i] / total
-                for j in range(m, n):
-                    h[i, j] -= f * reflector[j]
+            right = h[:, m:][:, ::-1] @ reflector[n : 2 * n - m]
+            _take_out(h, right, reflector, total, m)
         reflector[m] *= scale
         h[m, m - 1] = scale * g
     if v.shape[0] == 0:
@@ -414,7 +421,7 @@ def _hessenberg[T: Float](h: InOut[Array[T, 2]], v: InOut[Array[T, 2]]):
                 for i in range(m, n):
                     v[i, j] += f * reflector[i]
         else:
-            sums = vector_times(reflector[m:n], v[m:, m:])
+            sums = reflector[m:n] @ v[m:, m:]
             for j in range(n - m):
                 sums[j] = (sums[j] / reflector[m]) / h[m, m - 1]
             for i in range(m, n):

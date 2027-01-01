@@ -12,7 +12,6 @@ from linalg_common import LinAlgError, scaling_power, times_power_of_two
 from linalg_divide import bidiagonal_svd
 from linalg_qr import reflections
 from linalg_svd import SMALL, svd
-from linalg_vectors import times_vector
 
 # How many times its columns a matrix must have in rows to be cut into blocks of rows.
 TALL: Final = 8
@@ -143,7 +142,7 @@ def _turn(rows: InOut[Array[f64, 2]], vector: Owned[Array[f64, 1]], factor: f64,
     """Each of the `rows` takes, from place `first` on, the reflection with this `vector`, whose
     first entry is 1 whatever it holds, and this `factor`."""
     vector[0] = 1.0
-    along = times_vector(rows[:, first:], vector)
+    along = rows[:, first:] @ vector
     for i in range(rows.shape[0]):
         share = factor * along[i]
         for j in range(len(vector)):

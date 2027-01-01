@@ -1,6 +1,6 @@
-//! `matrix @ vector` and `vector @ matrix`, whose rows are read eight or four together and which
-//! the cores share when they are large (roadmap 3.10.23 and 3.10.44), beside the products added one
-//! at a time.
+//! `matrix @ vector` and `vector @ matrix`, whose rows the runtime reads several together and
+//! the cores share when the matrix is large (roadmap 3.10.23, 3.10.44 and 3.10.47), beside the
+//! products added one at a time.
 
 use super::examples::prints;
 use std::io;

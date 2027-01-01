@@ -23,11 +23,10 @@
 //! package built with `--blas` (decision 0040, roadmap 3.10.2) every such product calls the
 //! system BLAS, which does not keep that order, so the last bits can differ.
 //!
-//! An `Array` matrix and a vector of the same float type, on either side, call `matrix_vector` or
-//! `vector_matrix` of `<std>/arrays_products.byn` when they take [`LEAST_GROUPED`] products or
-//! more. They read several rows together and share a large matrix among the cores, with the bits of
-//! the loops (roadmap 3.10.19 and 3.10.23). `Fixed` arrays, integers and mixed element types keep
-//! the loops.
+//! An `Array` matrix and a vector of the same float type, on either side, go to the same builtin
+//! when they take [`LEAST_GROUPED`] products or more, in every package: the runtime reads several
+//! rows together and shares a large matrix among the cores, with the bits of the loops (roadmap
+//! 3.10.47). `Fixed` arrays, integers and mixed element types keep the loops.
 
 use crate::builder::Builder;
 use mir::{
@@ -46,8 +45,8 @@ const LEAST_PRODUCTS: i128 = 1728;
 const LEAST_LENGTH: i128 = 4;
 
 /// The products of a matrix and a vector from which reading several rows together is worth a call:
-/// those of an 8 × 8 matrix.
-const LEAST_GROUPED: i128 = 64;
+/// those of an 11 × 11 matrix.
+const LEAST_GROUPED: i128 = 121;
 
 impl<'db> Builder<'db> {
     /// Whether `node` is the binary operation `a @ b`.
@@ -102,27 +101,16 @@ impl<'db> Builder<'db> {
         };
         self.assign(Place::from(result), start, node);
         let float = self.is_float(element) || self.is_float_parameter(element);
+        let blas = *self.package.blas(self.db);
         let arrays = [left_type, right_type]
             .iter()
             .all(|ty| matches!(ty.kind(self.db), TypeKind::Array { .. }));
         let alike = float && arrays && (left_element, right_element) == (element, element);
-        let callable = alike && (left_rank, right_rank) == (2, 2);
-        let grouped = match (left_rank, right_rank) {
-            (2, 1) if alike => self.library_function("arrays_products", "matrix_vector"),
-            (1, 2) if alike => self.library_function("arrays_products", "vector_matrix"),
-            _ => None,
-        };
-        let blas = *self.package.blas(self.db);
+        let matrices = (left_rank, right_rank) == (2, 2);
         let multiply = |builder: &mut Self, call: bool| {
             if call {
-                let callee =
-                    grouped.map_or(Callee::Builtin(Builtin::MatrixProduct { blas }), |item| {
-                        Callee::Function {
-                            item,
-                            type_arguments: vec![element],
-                        }
-                    });
-                builder.multiply_call(callee, &left, &right, result, node);
+                let blas = blas && matrices;
+                builder.multiply_call(Builtin::MatrixProduct { blas }, &left, &right, result, node);
             } else {
                 builder.loops(
                     &left,
@@ -135,25 +123,24 @@ impl<'db> Builder<'db> {
                 );
             }
         };
-        if grouped.is_some() {
+        if alike && !matrices {
             let products = self.product_count(&[&lengths[0], &inner], node);
             let large = self.at_least(products, LEAST_GROUPED, node);
             self.choose(large, node, multiply);
-        } else if callable && !blas {
+        } else if alike && !blas {
             let large = self.many_products([&lengths[0], &inner, &lengths[1]], node);
             self.choose(large, node, multiply);
         } else {
-            multiply(self, callable);
+            multiply(self, alike);
         }
         let moved = self.take(Place::from(result), ty);
         self.assign(place, Rvalue::Use(moved), node);
     }
 
-    /// `result = left @ right` by a call of `callee`, a [`Builtin::MatrixProduct`] or the library's
-    /// function for a matrix and a vector.
+    /// `result = left @ right` by a call of `builtin`, a [`Builtin::MatrixProduct`].
     fn multiply_call(
         &mut self,
-        callee: Callee<'db>,
+        builtin: Builtin,
         left: &Place,
         right: &Place,
         result: Local,
@@ -161,7 +148,7 @@ impl<'db> Builder<'db> {
     ) {
         let nothing = self.temporary(Type::new(self.db, TypeKind::None), node);
         self.then(node, |target| TerminatorKind::Call {
-            callee,
+            callee: Callee::Builtin(builtin),
             arguments: vec![
                 Argument::Borrow(left.clone()),
                 Argument::Borrow(right.clone()),

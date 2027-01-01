@@ -1,5 +1,6 @@
 //! The matrix product `left @ right` of two `f32` or `f64` matrices, for programs built without
-//! `--blas` (decision 0040, roadmap 3.10.15).
+//! `--blas` (decision 0040, roadmap 3.10.15), and of a matrix and a [vector] in every program
+//! (roadmap 3.10.47).
 //!
 //! # The bits
 //!
@@ -23,20 +24,27 @@
 //!   for the copy, so there the kernel reads the rows of `left` where they lie.
 //! - The tiles of a large product are shared among the cores.
 //!
-//! The copies also make a transposed or strided operand cost what a contiguous one does.
+//! The copies also make a transposed or strided operand cost what a contiguous one does. Where the
+//! elements that a kernel reads in one step lie side by side already, and one step's near the last
+//! one's, as in `a.T @ a` of a matrix of few columns, nothing is copied.
 //!
 //! The product of a matrix with its own transpose, as in the normal equations of a fit, is the
 //! same on both sides of its diagonal, bits included: entry `(i, j)` adds the products of entry
-//! `(j, i)` with their factors exchanged. Only the tiles that reach the diagonal or lie right of it
-//! are computed, and the rest is copied from them.
+//! `(j, i)` with their factors exchanged. Only the registers that reach the diagonal or lie right of
+//! it are computed, and the rest is copied from them.
 
 mod kernels;
+mod lines;
+mod pack;
 #[cfg(test)]
 mod tests;
+mod vector;
 
 use crate::parallel::{Apart, Chunk, run};
 pub(crate) use kernels::Element;
-use kernels::{Kernel, Left, MOST_TILE};
+use kernels::{Kernel, Left, MOST_TILE, Right};
+use pack::{in_place, pack, room};
+use std::mem::MaybeUninit;
 
 /// How many rows of `right`, and columns of `left`, one pass takes: a panel of them fits the
 /// first cache beside the tile. 256 and 384 measured the same.
@@ -92,6 +100,8 @@ impl<T> Matrix<T> {
 struct Pass<'pack, T> {
     /// The left operand.
     left: Matrix<T>,
+    /// The right operand, where its whole panels are read where they lie.
+    right: Option<Matrix<T>>,
     /// The first element of the result.
     result: *mut T,
     /// The elements from one row of the result to the next.
@@ -100,11 +110,11 @@ struct Pass<'pack, T> {
     shape: [usize; 2],
     /// The first of the rows of `right` this pass takes, and how many.
     inner: [usize; 2],
-    /// Those rows, as [`pack`] writes them.
-    packed: &'pack [T],
+    /// Those rows, as [`pack()`] writes them, but for panels read where they lie.
+    packed: &'pack [MaybeUninit<T>],
     /// The kernel for this processor.
     kernel: Kernel<T>,
-    /// Whether the tiles left of the diagonal are left out.
+    /// Whether what lies left of the diagonal is left out.
     half: bool,
 }
 
@@ -112,49 +122,6 @@ struct Pass<'pack, T> {
 // SAFETY: cores write through `result` only the entries of their
 // own block of rows and panels, which no other core touches ([`product`]'s promise).
 unsafe impl<T: Sync> Sync for Pass<'_, T> {}
-
-/// Copies `count` columns of `from`, `first` and on, of its rows `inner[0]` and the `inner[1]`
-/// after it, into `panel`: the columns of one row side by side, `width` of them, with zeros after
-/// the last, then the next row.
-///
-/// # Safety
-///
-/// `from` holds those elements, and nothing writes them meanwhile.
-#[allow(unsafe_code, reason = "reads a matrix compiled code points to")]
-unsafe fn pack<T: Element>(
-    from: Matrix<T>,
-    inner: [usize; 2],
-    [first, count]: [usize; 2],
-    width: usize,
-    panel: &mut [T],
-) {
-    /// How many rows are copied at a time, so that a matrix whose columns are contiguous is read
-    /// along them: a cache line of `f64`.
-    const LINE: usize = 8;
-    for (group, rows) in panel.chunks_mut(LINE * width).enumerate() {
-        let top = inner[0] + group * LINE;
-        if from.column_stride == 1 {
-            for (row, line) in rows.chunks_exact_mut(width).enumerate() {
-                // SAFETY: the caller promised these `count` elements, which are contiguous.
-                let source =
-                    unsafe { std::slice::from_raw_parts(from.at(top + row, first), count) };
-                line[..count].copy_from_slice(source);
-                line[count..].fill(T::default());
-            }
-            continue;
-        }
-        for column in 0..width {
-            for (row, line) in rows.chunks_exact_mut(width).enumerate() {
-                line[column] = if column < count {
-                    // SAFETY: the caller promised this element.
-                    unsafe { *from.at(top + row, first + column) }
-                } else {
-                    T::default()
-                };
-            }
-        }
-    }
-}
 
 impl<T: Element> Pass<'_, T> {
     /// Adds this pass's products to `count` rows of the result, `top` and on, over the panels
@@ -180,30 +147,77 @@ impl<T: Element> Pass<'_, T> {
         if self.half && (panels[1] * columns).min(self.shape[1]) <= top {
             return;
         }
-        let mut left = vec![T::default(); count.div_ceil(rows) * rows * depth];
-        for (tile, panel) in left.chunks_exact_mut(rows * depth).enumerate() {
-            let first = tile * rows;
+        // Rows of `left` side by side in memory, a whole tile of them, are read there.
+        let lies = in_place(&self.left.transposed());
+        let first_copied = if lies { count / rows } else { 0 };
+        let tiles = count.div_ceil(rows);
+        let mut copies = room((tiles - first_copied) * rows * depth);
+        for (copy, panel) in copies.chunks_exact_mut(rows * depth).enumerate() {
+            let first = (first_copied + copy) * rows;
             let part = [top + first, rows.min(count - first)];
             // SAFETY: the caller promised every element of `left`.
             unsafe { pack(self.left.transposed(), self.inner, part, rows, panel) };
         }
         for panel in panels[0]..panels[1] {
             let first = panel * columns;
-            let width = columns.min(self.shape[1] - first);
-            let across = width.div_ceil(self.kernel.lanes);
-            let right = &self.packed[first * depth..][..across * self.kernel.lanes * depth];
-            for (tile, left) in left.chunks_exact(rows * depth).enumerate() {
-                let row = tile * rows;
-                if self.half && first + width <= top + row {
+            let right = self.right(first);
+            for tile in 0..tiles {
+                let row = top + tile * rows;
+                // The registers that end left of the diagonal.
+                let left_out = if self.half {
+                    row.saturating_sub(first) / self.kernel.lanes
+                } else {
+                    0
+                };
+                if left_out >= right.across {
                     break;
                 }
-                let height = rows.min(count - row);
-                let at = self.result.wrapping_add((top + row) * self.stride + first);
-                let left = Left::Packed(left.as_ptr());
+                let skipped = left_out * self.kernel.lanes;
+                let right = Right {
+                    data: right.data.wrapping_add(skipped),
+                    across: right.across - left_out,
+                    ..right
+                };
+                let first = first + skipped;
+                let left = if tile < first_copied {
+                    let next = self.left.column_stride.cast_unsigned();
+                    Left::Lines(self.left.at(row, self.inner[0]), next)
+                } else {
+                    let copy = &copies[(tile - first_copied) * rows * depth..];
+                    Left::Lines(copy.as_ptr().cast(), rows)
+                };
+                let width = (right.across * self.kernel.lanes).min(self.shape[1] - first);
+                let height = rows.min(top + count - row);
+                let at = self.result.wrapping_add(row * self.stride + first);
                 // SAFETY: the tile lies inside the result, in rows and panels of this block, and
                 // `left` holds `rows` elements for each step.
-                unsafe { self.tile(left, right, across, at, [height, width]) };
+                unsafe { self.tile(left, right, at, [height, width]) };
             }
+        }
+    }
+
+    /// The panel of `right` whose first column is `first`: where it lies, if its lines do so side
+    /// by side and fill their registers, or else its copy.
+    fn right(&self, first: usize) -> Right<T> {
+        let (width, steps) = (self.kernel.columns(), self.inner[1]);
+        let count = width.min(self.shape[1] - first);
+        let across = count.div_ceil(self.kernel.lanes);
+        let whole = count == across * self.kernel.lanes;
+        let (data, next) = match self.right {
+            Some(right) if whole => {
+                let next = right.row_stride.cast_unsigned();
+                (right.at(self.inner[0], first), next)
+            }
+            _ => {
+                let copy = &self.packed[first * steps..];
+                (copy.as_ptr().cast(), across * self.kernel.lanes)
+            }
+        };
+        Right {
+            data,
+            next,
+            across,
+            steps,
         }
     }
 
@@ -221,34 +235,33 @@ impl<T: Element> Pass<'_, T> {
     )]
     unsafe fn narrow(&self, [top, count]: [usize; 2], stride: usize) {
         let (rows, depth, width) = (self.kernel.rows, self.inner[1], self.shape[1]);
-        let across = width.div_ceil(self.kernel.lanes);
-        let right = &self.packed[..across * self.kernel.lanes * depth];
+        let right = self.right(0);
         for first in (0..count).step_by(rows) {
             let height = rows.min(count - first);
             let at = self.result.wrapping_add((top + first) * self.stride);
-            let mut copy = Vec::new();
+            let mut copy;
             let left = if height == rows {
                 Left::InPlace(self.left.at(top + first, self.inner[0]), stride)
             } else {
-                copy.resize(rows * depth, T::default());
+                copy = room(rows * depth);
                 let part = [top + first, height];
                 // SAFETY: the caller promised every element of `left`.
                 unsafe { pack(self.left.transposed(), self.inner, part, rows, &mut copy) };
-                Left::Packed(copy.as_ptr())
+                Left::Lines(copy.as_ptr().cast(), rows)
             };
             // SAFETY: the tile lies inside the result, in rows of this block, and `left` holds
             // `rows` elements for each of the `depth` steps.
-            unsafe { self.tile(left, right, across, at, [height, width]) };
+            unsafe { self.tile(left, right, at, [height, width]) };
         }
     }
 
     /// Adds this pass's products to the tile of the result at `at`, `shape` rows and columns of
-    /// it, from `left` and one packed panel of `right`, `across` registers wide.
+    /// it, from `left` and one panel of `right`.
     ///
     /// # Safety
     ///
-    /// The tile's entries are this thread's to read and write, and `left` holds an element for
-    /// each row of a whole tile at each step of `right`.
+    /// The tile's entries are this thread's to read and write, and `left` and `right` hold the
+    /// elements of a whole tile at each step.
     #[allow(
         unsafe_code,
         clippy::inline_always,
@@ -256,19 +269,12 @@ impl<T: Element> Pass<'_, T> {
                   by 32 matrices 6% of its time"
     )]
     #[inline(always)]
-    unsafe fn tile(
-        &self,
-        left: Left<T>,
-        right: &[T],
-        across: usize,
-        at: *mut T,
-        shape: [usize; 2],
-    ) {
-        let columns = across * self.kernel.lanes;
+    unsafe fn tile(&self, left: Left<T>, right: Right<T>, at: *mut T, shape: [usize; 2]) {
+        let columns = right.across * self.kernel.lanes;
         let start = self.inner[0] == 0;
         if shape == [self.kernel.rows, columns] {
             // SAFETY: the tile is whole, so the kernel stays inside it.
-            return unsafe { self.kernel.run(left, right, across, at, self.stride, start) };
+            return unsafe { self.kernel.run(left, right, at, self.stride, start) };
         }
         // Part of a tile is computed whole beside the result, and its part copied there.
         let mut whole = [T::default(); MOST_TILE];
@@ -282,7 +288,7 @@ impl<T: Element> Pass<'_, T> {
         // SAFETY: `whole` holds the largest tile, its rows `columns` apart.
         unsafe {
             self.kernel
-                .run(left, right, across, whole.as_mut_ptr(), columns, start);
+                .run(left, right, whole.as_mut_ptr(), columns, start);
         };
         for row in 0..height {
             let entries = &whole[row * columns..][..width];
@@ -342,6 +348,21 @@ unsafe fn product_with<T: Element>(
     if rows == 0 || columns == 0 {
         return;
     }
+    if inner > 0 && columns == 1 && stride == 1 {
+        // SAFETY: the caller's promise; the result is one contiguous column.
+        unsafe {
+            vector::product(left, right.data, right.row_stride, result, [rows, inner]);
+        }
+        return;
+    }
+    if inner > 0 && rows == 1 {
+        let (matrix, step) = (right.transposed(), left.column_stride);
+        // SAFETY: the caller's promise; the result is one row, which is contiguous.
+        unsafe {
+            vector::product(matrix, left.data, step, result, [columns, inner]);
+        }
+        return;
+    }
     if inner == 0 {
         for row in 0..rows {
             // SAFETY: the row starts inside the result.
@@ -358,15 +379,23 @@ unsafe fn product_with<T: Element>(
     let shared = rows.saturating_mul(inner).saturating_mul(columns) >= SHARED;
     let width = kernel.columns();
     let panels = columns.div_ceil(width);
-    let mut packed = vec![T::default(); panels * width * DEPTH.min(inner)];
+    // Each panel is copied as many registers wide as its columns need. Of a `right` that is read
+    // where it lies, the last one is copied too if its columns leave part of one empty.
+    let last = (columns - (panels - 1) * width).div_ceil(kernel.lanes) * kernel.lanes;
+    let filled = (panels - 1) * width + last;
+    let lies = in_place(&right);
+    let copied = if lies && filled == columns { 0 } else { filled };
+    let mut packed = room(copied * DEPTH.min(inner));
     for first in (0..inner).step_by(DEPTH) {
         let depth = DEPTH.min(inner - first);
         let to = Apart::new(packed.as_mut_ptr());
         let pack_right = |panel: usize| {
             let column = panel * width;
             let count = width.min(columns - column);
-            // The last panel is only as many registers wide as its columns need.
             let width = count.div_ceil(kernel.lanes) * kernel.lanes;
+            if lies && count == width {
+                return;
+            }
             let to = to.address().wrapping_add(column * depth);
             // SAFETY: panel `panel` is this call's alone, and `packed` has room for all of them.
             let to = unsafe { std::slice::from_raw_parts_mut(to, width * depth) };
@@ -378,6 +407,7 @@ unsafe fn product_with<T: Element>(
         });
         let pass = Pass {
             left,
+            right: lies.then_some(right),
             result,
             stride,
             shape: [rows, columns],
