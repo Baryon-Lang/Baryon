@@ -1,5 +1,5 @@
 """The `contour_fill` library file: the levels, the colors and the bands of filled contours, as
-matplotlib's `contourf` has them (decision 0046). `contour` finds the outline of each band.
+matplotlib's `contourf` has them (decision 0046). `contour_trace` finds the outline of each band.
 
 It is internal to the standard library: `byplot` and the files under it import it, and a program
 cannot, so a program's own `contour_fill.byn` is never hidden by it.
@@ -10,7 +10,8 @@ where colors go by logarithms. The levels, and not the data, give the scale of c
 
 from artist import Artist, Image, Kind
 from cm import Colormap, get_cmap
-from contour import contour_bands, contour_levels, finite_ends, grid_box, is_even, trimmed_ticks
+from contour import contour_levels, finite_ends, grid_box, is_even, trimmed_ticks
+from contour_trace import cross_levels, trace_regions, without
 from image import end_colors, make_image, normalize
 from math import log10, nan, sqrt
 from ticker import LogLocator
@@ -64,29 +65,50 @@ def fill_bands(
     alpha: f64, extend: str, artists: InOut[list[Artist]],
 ) -> Image:
     """Adds to `artists` one `FILLED` artist for each band between two neighbouring `levels`, in the
-    color `shade` gives it, then one for what lies at or below the first level, for `extend`
-    `"min"` or `"both"`, in the first color, and one for what lies above the last, for `"max"` or
-    `"both"`, in the last. Each artist's `widths` holds the box of the grid. Where colors go by
-    logarithms, values at or below 0 are left out. Returns the `Image` a colorbar shows."""
+    color `shade` gives it, before them one for what lies at or below the first level, for `extend`
+    `"min"` or `"both"`, in the first color, and after them one for what lies above the last, for
+    `"max"` or `"both"`, in the last. Each artist's `widths` holds the box of the grid. Where colors
+    go by logarithms, values at or below 0 are left out. Returns the `Image` a colorbar shows.
+
+    An opaque band reaches halfway under the one above it, so that no light shows between the two
+    where each covers a part of a pixel, and no further, so that it does not show past the rim of a
+    gap in the grid. One that lets light through ends where the next begins."""
     box = grid_box(x, y, z, levels)
     values = _above_zero(z) if shade.log else z.copy()
-    for k in range(len(levels) - 1):
-        hue = shade.cmap.to_hex(normalize(shade.data[0, k], shade.vmin, shade.vmax))
-        across, up = contour_bands(x, y, values, levels[k], levels[k + 1], k == 0)
-        artists.append(
-            Artist(Kind.FILLED, across, up, box.copy(), hue, 0.0, [], "", 0.0, "", alpha)
-        )
     image = _bar_image(levels, shade, alpha)
     image.under, image.over = end_colors(shade.cmap, extend)
-    for end in range(2):
-        hue = image.under.copy() if end == 0 else image.over.copy()
-        low = -BEYOND if end == 0 else levels[len(levels) - 1]
-        high = levels[0] if end == 0 else BEYOND
-        if hue != "":
-            across, up = contour_bands(x, y, values, low, high, False)
-            artists.append(
-                Artist(Kind.FILLED, across, up, box.copy(), hue, 0.0, [], "", 0.0, "", alpha)
+    floors = levels.copy()
+    hues: list[str] = []
+    if image.under != "":
+        floors = Array([-BEYOND] + [level for level in levels])
+        hues.append(image.under.copy())
+    for k in range(len(levels) - 1):
+        hues.append(shade.cmap.to_hex(normalize(shade.data[0, k], shade.vmin, shade.vmax)))
+    if image.over != "":
+        hues.append(image.over.copy())
+    last = len(floors) - 1
+    limits: list[f64] = []  # the floors, and the halves of the bands where others end
+    starts: list[int] = []  # where each floor is in `limits`
+    for k in range(last + 1):
+        starts.append(len(limits))
+        limits.append(floors[k])
+        if alpha == 1.0 and 0 < k and k < last:
+            limits.append(0.5 * (floors[k] + floors[k + 1]))
+    closed = 0 if image.under == "" else -1
+    regions = trace_regions(x, y, values, cross_levels(values, Array(limits), closed))
+    for k in range(len(hues)):
+        across = regions[starts[k]][0].copy()
+        up = regions[starts[k]][1].copy()
+        if k < last and (alpha < 1.0 or k + 1 < last or image.over == ""):
+            end = starts[k + 1]
+            if alpha == 1.0 and k + 1 < last:
+                end += 1
+            across, up = without(regions[starts[k]], regions[end])
+        artists.append(
+            Artist(
+                Kind.FILLED, across, up, box.copy(), hues[k].copy(), 0.0, [], "", 0.0, "", alpha
             )
+        )
     return image
 
 

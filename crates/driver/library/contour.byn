@@ -1,23 +1,15 @@
-"""The `contour` library file: contour lines and filled contours of a grid of values, found by
-marching squares, as matplotlib's `contour` and `contourf` draw them (decision 0046).
+"""The `contour` library file: the levels and the lines of contours of a grid of values, as
+matplotlib's `contour` draws them (decision 0046). `contour_trace` finds the lines.
 
 It is internal to the standard library: `byplot` and the files under it import it, and a
 program cannot, so a program's own `contour.byn` is never hidden by it.
-
-The grid is `z[i, j]` at `(x[i, j], y[i, j])`. Each cell between four neighbouring points is looked
-at alone: a level crosses an edge of the cell where the values at its ends lie on either side of the
-level, at the point a straight line between them reaches it, and the crossings are joined across the
-cell. A cell whose corners alternate above and below a level, a saddle, is resolved by the mean of
-its four corners, as matplotlib's default `mpl2014` algorithm resolves it. A cell with a NaN or
-infinite corner is left out. Lines are joined from cell to cell into one path per level. A filled
-band is found piece by piece, cell by cell, and the pieces are merged into the band's outlines, so
-the band is one path with no seams inside it, as matplotlib's is. The cost is a few operations a
-cell for each level. """
+"""
 
 from artist import Artist, Kind, dashes, drawn_size
 from cm import get_cmap
+from contour_trace import cross_levels, trace_lines
 from image import normalize
-from math import inf, isfinite, nan
+from math import inf, isfinite
 from ticker import MaxNLocator
 
 
@@ -41,14 +33,17 @@ def contour_set(
     last = chosen[len(chosen) - 1]
     colormap = get_cmap(cmap)
     width = drawn_size(linewidth)
-    for level in chosen:
+    traced = trace_lines(x, y, z, cross_levels(z, chosen, -1))
+    for k in range(len(chosen)):
+        level = chosen[k]
         hue = colors.copy()
         pattern: list[f64] = []
         if colors == "":
             hue = colormap.to_hex(normalize(level, first, last))
         elif level < 0.0:
             pattern = dashes("dashed", width)
-        across, up = contour_lines(x, y, z, level)
+        across = traced[k][0].copy()
+        up = traced[k][1].copy()
         artists.append(
             Artist(Kind.CONTOUR, across, up, box.copy(), hue, width, pattern, "", 0.0, "", 1.0)
         )
@@ -143,296 +138,6 @@ def counted(z: Array[f64, 2]) -> tuple[Array[f64, 1], Array[f64, 1]]:
     """The numbers of the columns and of the rows of `z`, where `contour(Z)` places them."""
     columns = Array([f64(j) for j in range(z.shape[1])])
     return (columns, Array([f64(i) for i in range(z.shape[0])]))
-
-
-def contour_lines(
-    x: Array[f64, 2], y: Array[f64, 2], z: Array[f64, 2], level: f64
-) -> tuple[Array[f64, 1], Array[f64, 1]]:
-    """The lines where `z` crosses `level`, as the x and y of their points, a NaN after each
-    line; a closed line ends at its first point. Each cell's crossings are joined into
-    segments, and segments that share an edge of the grid are joined into one line.
-
-    Lines run and start as matplotlib's do, which its dashes and `clabel` follow: with the higher
-    values on their left, those with two ends first, row by row from the cell they start in, then
-    the closed ones, each from the right edge of the first cell it goes through."""
-    columns = z.shape[1]
-    first: list[int] = []  # the grid edge each segment starts from
-    second: list[int] = []  # the grid edge it ends on
-    slots: list[int] = []  # which of its cell's edges it starts from, as `_cell_edges` lists them
-    count = _edge_count(z.shape[0], columns)
-    leaving: list[int] = [-1 for _ in range(count)]  # the segment that starts from each edge, or -1
-    entered: list[bool] = [False for _ in range(count)]  # whether a segment ends on each edge
-    for i in range(z.shape[0] - 1):
-        for j in range(columns - 1):
-            corners = _corners(z, i, j)
-            if not _finite(corners):
-                continue
-            above = [_above(value, level, False) for value in corners]
-            middle = 0.25 * (corners[0] + corners[1] + corners[2] + corners[3])
-            pairs = _pairs(above, _above(middle, level, False))
-            edges = _cell_edges(i, j, z.shape[0], columns)
-            for slot in [0, 3, 2, 1]:
-                for k in range(len(pairs)):
-                    if pairs[k] == slot and above[slot]:
-                        end = edges[pairs[k + 1 if k % 2 == 0 else k - 1]]
-                        leaving[edges[slot]] = len(first)
-                        entered[end] = True
-                        first.append(edges[slot])
-                        second.append(end)
-                        slots.append(slot)
-    used: list[bool] = [False for _ in first]
-    across: list[f64] = []
-    up: list[f64] = []
-    for closed in [False, True]:
-        for s in range(len(first)):
-            if used[s] or (not closed and entered[first[s]]):
-                continue
-            current = leaving[second[s]] if closed and slots[s] != 1 else s
-            point = _crossing(x, y, z, first[current], level)
-            across.append(point[0])
-            up.append(point[1])
-            while current >= 0 and not used[current]:
-                used[current] = True
-                point = _crossing(x, y, z, second[current], level)
-                across.append(point[0])
-                up.append(point[1])
-                current = leaving[second[current]]
-            across.append(nan)
-            up.append(nan)
-    return (Array(across), Array(up))
-
-
-def contour_bands(
-    x: Array[f64, 2], y: Array[f64, 2], z: Array[f64, 2], lower: f64, upper: f64, lowest: bool
-) -> tuple[Array[f64, 1], Array[f64, 1]]:
-    """The outlines of the region where `lower < z <= upper`, or `lower <= z <= upper` for the
-    `lowest` band, as matplotlib's `contourf` fills it, as the x and y of their corners, a NaN
-    after each; a hole is an outline that runs the other way round, so the region fills with
-    SVG's nonzero rule. Each cell's piece of the band is found by `_cell_band`; an edge two
-    pieces share runs both ways and is dropped, so only the outline is left, with no seams
-    inside it. Costs a dictionary entry for each edge of a piece."""
-    rows = z.shape[0]
-    columns = z.shape[1]
-    corners_count = rows * columns
-    nodes = corners_count + 2 * _edge_count(rows, columns)
-    edges: dict[int, bool] = {}  # each kept edge `start * nodes + end`, in the order found
-    for i in range(rows - 1):
-        for j in range(columns - 1):
-            corners = _corners(z, i, j)
-            if not _finite(corners):
-                continue
-            pieces = _cell_band(z, i, j, lower, upper, lowest)
-            first = 0
-            for k in range(len(pieces)):
-                if pieces[k] >= 0:
-                    continue
-                for m in range(first, k):
-                    start = pieces[m]
-                    end = pieces[m + 1] if m + 1 < k else pieces[first]
-                    if end * nodes + start in edges:
-                        del edges[end * nodes + start]
-                    else:
-                        edges[start * nodes + end] = True
-                first = k + 1
-    following: dict[int, list[int]] = {}  # the ends of the kept edges from each node
-    for key in edges:
-        start = key // nodes
-        if start not in following:
-            following[start] = []
-        following[start].append(key % nodes)
-    limits = [lower, upper]
-    across: list[f64] = []
-    up: list[f64] = []
-    for key in edges:
-        begin = key // nodes
-        while len(following[begin]) > 0:
-            node = begin
-            for _ in range(len(edges)):
-                point = _node(x, y, z, node, limits)
-                across.append(point[0])
-                up.append(point[1])
-                node = following[node].pop()
-                if node == begin:
-                    break
-            across.append(nan)
-            up.append(nan)
-    return (Array(across), Array(up))
-
-
-def _node(
-    x: Array[f64, 2], y: Array[f64, 2], z: Array[f64, 2], node: int, limits: list[f64]
-) -> tuple[f64, f64]:
-    """Where the outline point `node` lies: the grid point `node` when it is below
-    `rows * columns`, counted row by row, else the crossing of `limits[level]` on grid edge
-    `edge`, numbered `rows * columns + 2 * edge + level`."""
-    count = z.shape[0] * z.shape[1]
-    if node < count:
-        i = node // z.shape[1]
-        j = node % z.shape[1]
-        return (x[i, j], y[i, j])
-    crossing = node - count
-    return _crossing(x, y, z, crossing // 2, limits[crossing % 2])
-
-
-def _cell_band(
-    z: Array[f64, 2], i: int, j: int, lower: f64, upper: f64, lowest: bool
-) -> list[int]:
-    """The pieces of the band from `lower` to `upper` inside the cell at row `i` and column
-    `j`, as `_node` numbers, -1 after each piece. The walk goes round the cell counterclockwise
-    through its corners inside the band and the crossings of both levels on its edges; where
-    the edge leaves the band at a crossing it follows that level's segment across the cell to
-    the crossing it is paired with, which enters the band again. A cell wholly inside is one
-    piece, its four corners."""
-    rows = z.shape[0]
-    columns = z.shape[1]
-    corners = _corners(z, i, j)
-    edges = _cell_edges(i, j, rows, columns)
-    row = i * columns + j
-    points = [row, row + 1, row + columns + 1, row + columns]
-    middle = 0.25 * (corners[0] + corners[1] + corners[2] + corners[3])
-    limits = [lower, upper]
-    partners: list[int] = [-1, -1, -1, -1, -1, -1, -1, -1]  # slot paired with each level's slot
-    for which in range(2):
-        closed = lowest and which == 0
-        above = [_above(value, limits[which], closed) for value in corners]
-        slots = _pairs(above, _above(middle, limits[which], closed))
-        for k in range(0, len(slots), 2):
-            partners[4 * which + slots[k]] = slots[k + 1]
-            partners[4 * which + slots[k + 1]] = slots[k]
-    kinds: list[int] = []  # -1 - slot for a corner, else 4 * level + slot of a crossing
-    inside: list[bool] = []  # a corner inside the band, or a crossing that leaves it
-    for slot in range(4):
-        value = corners[slot]
-        kinds.append(-1 - slot)
-        inside.append(_above(value, lower, lowest) and not _above(value, upper, False))
-        after = corners[(slot + 1) % 4]
-        crossings: list[tuple[f64, int]] = []
-        for which in range(2):
-            if partners[4 * which + slot] >= 0:
-                fraction = (limits[which] - value) / (after - value)
-                crossings.append((fraction, which))
-        if len(crossings) == 2 and crossings[1][0] < crossings[0][0]:
-            crossings = [crossings[1], crossings[0]]
-        for crossing in crossings:
-            which = crossing[1]
-            kinds.append(4 * which + slot)
-            leaves = _above(after, upper, False) if which == 1 else not _above(after, lower, lowest)
-            inside.append(leaves)
-    count = len(kinds)
-    numbers: list[int] = []  # the `_node` number of each point round the cell
-    for kind in kinds:
-        if kind < 0:
-            numbers.append(points[-1 - kind])
-        else:
-            numbers.append(rows * columns + 2 * edges[kind % 4] + kind // 4)
-    visited: list[bool] = [False for _ in kinds]
-    pieces: list[int] = []
-    for start in range(count):
-        if visited[start] or (kinds[start] < 0 and not inside[start]) or (
-            kinds[start] >= 0 and inside[start]
-        ):
-            continue
-        k = start
-        for _ in range(2 * count):
-            pieces.append(numbers[k])
-            visited[k] = True
-            if kinds[k] >= 0 and inside[k]:
-                target = 4 * (kinds[k] // 4) + partners[kinds[k]]
-                partner = _position(kinds, target)
-                if partner == start:
-                    break
-                pieces.append(numbers[partner])
-                visited[partner] = True
-                k = (partner + 1) % count
-            else:
-                k = (k + 1) % count
-            if k == start:
-                break
-        pieces.append(-1)
-    return pieces
-
-
-def _position(values: list[int], value: int) -> int:
-    """Where `value` first is in `values`, or -1."""
-    for k in range(len(values)):
-        if values[k] == value:
-            return k
-    return -1
-
-
-def _corners(z: Array[f64, 2], i: int, j: int) -> list[f64]:
-    """The values at the corners of the cell at row `i` and column `j`, counterclockwise from
-    `z[i, j]`: `z[i, j]`, `z[i, j + 1]`, `z[i + 1, j + 1]` and `z[i + 1, j]`."""
-    return [z[i, j], z[i, j + 1], z[i + 1, j + 1], z[i + 1, j]]
-
-
-def _finite(values: list[f64]) -> bool:
-    """Whether every one of `values` is finite."""
-    for value in values:
-        if not isfinite(value):
-            return False
-    return True
-
-
-def _above(value: f64, level: f64, closed: bool) -> bool:
-    """Whether `value` is above `level`, or at it too when `closed` is set, as the lowest band
-    of `contourf` holds the lowest level."""
-    return value > level or (closed and value == level)
-
-
-def _pairs(above: list[bool], center: bool) -> list[int]:
-    """The edges of a cell a level crosses, paired into the segments that join the crossings,
-    as edge slots 0 to 3 counterclockwise from the bottom edge: none, one pair, or two pairs
-    in a saddle, where the corners on the other side from the cell's `center` are cut off."""
-    slots = [k for k in range(4) if above[k] != above[(k + 1) % 4]]
-    if len(slots) != 4:
-        return slots
-    cut: list[int] = []
-    for k in range(4):
-        if above[k] != center:
-            cut.append((k + 3) % 4)
-            cut.append(k)
-    return cut
-
-
-def _cell_edges(i: int, j: int, rows: int, columns: int) -> list[int]:
-    """The grid's numbers for the bottom, right, top and left edges of the cell at row `i` and
-    column `j`: the edges along rows first, `rows * (columns - 1)` of them, then those along
-    columns."""
-    along = rows * (columns - 1)
-    return [
-        i * (columns - 1) + j,
-        along + i * columns + j + 1,
-        (i + 1) * (columns - 1) + j,
-        along + i * columns + j,
-    ]
-
-
-def _edge_count(rows: int, columns: int) -> int:
-    """How many edges a grid of `rows` by `columns` points has."""
-    return rows * (columns - 1) + (rows - 1) * columns
-
-
-def _crossing(
-    x: Array[f64, 2], y: Array[f64, 2], z: Array[f64, 2], edge: int, level: f64
-) -> tuple[f64, f64]:
-    """Where `level` crosses the grid edge `edge`, interpolated linearly from the edge's first
-    point, the one at the smaller row and column, so both cells beside the edge get the same
-    point to the last bit."""
-    rows = z.shape[0]
-    columns = z.shape[1]
-    along = rows * (columns - 1)
-    if edge < along:
-        i = edge // (columns - 1)
-        j = edge % (columns - 1)
-        t = (level - z[i, j]) / (z[i, j + 1] - z[i, j])
-        across = x[i, j] + t * (x[i, j + 1] - x[i, j])
-        return (across, y[i, j] + t * (y[i, j + 1] - y[i, j]))
-    i = (edge - along) // columns
-    j = (edge - along) % columns
-    t = (level - z[i, j]) / (z[i + 1, j] - z[i, j])
-    across = x[i, j] + t * (x[i + 1, j] - x[i, j])
-    return (across, y[i, j] + t * (y[i + 1, j] - y[i, j]))
 
 
 def _least(values: Array[f64, 2]) -> f64:

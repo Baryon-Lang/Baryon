@@ -12,7 +12,7 @@ They are internal, so a program's own `colors.byn` or `image.byn` is never hidde
 | Internal files | What they do |
 | --- | --- |
 | `colors`, `css_colors`, `cm`, `cm_linear` | Read color names; hold the CSS names; hold the colormaps, and those that run evenly between a few colors |
-| `axes_base`, `artist`, `contour`, `contour_fill`, `transforms`, `axes_ranges` | Hold an axes's titles, ranges, scales and ticks; hold what it draws; find contour lines and bands; color the bands; find the ranges an axes shows |
+| `axes_base`, `artist`, `contour`, `contour_trace`, `contour_fill`, `transforms`, `axes_ranges` | Hold an axes's titles, ranges, scales and ticks; hold what it draws; find contour lines and bands; color the bands; find the ranges an axes shows |
 | `axes_lines`, `date_ticks` | Hold the methods that draw lines; place and name the ticks of an axis of dates |
 | `axes_ticks`, `spines`, `axes_points`, `axes_errors`, `error_limits` | Hold the methods that place and style ticks, the lines of the box, and those that draw markers and error bars |
 | `axes_marks`, `axes_hist`, `axes_levels`, `axes_bars`, `axes_groups`, `bars`, `aspect` | Hold the methods that draw steps and bands, histograms, level bars, upright bars and stems, and bars in groups; draw bars that start anywhere; widen a range so units have one length |
@@ -582,8 +582,9 @@ def main() -> Raises[None, OSError | ValueError]:
 a number of levels, the colorbar of `contourf`, colored cells with `pcolormesh`, arrows with
 `quiver`, a flow's lines with `streamplot`, the level written on each line with `clabel`, and bands
 past the last level.
-A file holds one path a level: about 15 bytes a point of a line, and up to 60 a cell a filled
-band covers in part; whole cells in a row are merged into one rectangle.
+A file holds one path a level: about 15 bytes a point of a line, and a filled band has such a line
+on each side. Bands that are not transparent reach halfway under the one above, so that no pale
+line shows between two of them.
 
 ### Patches
 

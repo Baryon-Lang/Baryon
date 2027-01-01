@@ -132,7 +132,10 @@ def main():
 "#;
     let ran = run("plot-bands-clear", clear)?;
     assert!(ran.status.success(), "{}", stderr(&ran));
-    assert_eq!(String::from_utf8_lossy(&ran.stdout), "True\nTrue\nTrue\nFalse\n");
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout),
+        "True\nTrue\nTrue\nFalse\n"
+    );
     let cases = [
         (
             "plot-bands-zero",
@@ -151,5 +154,45 @@ def main():
         assert_eq!(ran.status.code(), Some(101), "{name}");
         assert!(stderr(&ran).contains(message), "{name}: {}", stderr(&ran));
     }
+    Ok(())
+}
+
+/// Two bands meet without a line of the page between them: bands of one color are one area in a PNG
+/// file. What equals the first level belongs to what lies below where `extend` draws that, and
+/// is not colored twice.
+#[test]
+fn bands_meet_without_a_pale_line() -> io::Result<()> {
+    let program = r#"
+import byplot as plt
+from images import Image
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    z = Array([[f64(i) + 0.37 * f64(j) for j in range(9)] for i in range(9)])
+    ax = plt.axes()
+    ax.contourf(z, 12, norm=plt.BoundaryNorm([-100, 100], 256))
+    ax.savefig("plot.png")
+    picture = Image.open("plot.png").convert("RGB")
+    width, height = picture.size
+    first = picture.getpixel((width // 2, height // 2))
+    others = 0
+    for y in range(height // 4, height * 3 // 4):
+        for x in range(width // 4, width * 3 // 4):
+            if picture.getpixel((x, y)) != first:
+                others += 1
+    print(len(ax.artists), others)
+
+    ax = plt.axes()
+    level = Array([[1.0, 1.0, 1.0], [1.0, 1.0, 1.0], [3.0, 3.0, 3.0]])
+    ax.contourf(level, [1, 2, 3], extend="min", alpha=0.5)
+    ax.savefig("plot.png")
+    print(Image.open("plot.png").convert("RGB").getpixel((width // 2, height * 3 // 4)))
+"#;
+    let ran = run("plot-bands-seams", program)?;
+    assert!(ran.status.success(), "{}", stderr(&ran));
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout),
+        "11 0\n[162, 128, 170]\n"
+    );
     Ok(())
 }
