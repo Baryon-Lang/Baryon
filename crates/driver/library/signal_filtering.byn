@@ -9,9 +9,12 @@ from signal_lines import along_rows, check_axis, each_line
 
 
 def _run(
-    b: Array[f64, 1], a: Array[f64, 1], x: Array[f64, 1], state: InOut[Array[f64, 1]]
-) -> Array[f64, 1]:
-    """The output of the filter `(b, a)` for `x`, from `state`, which is left as the filter ends."""
+    b: Array[f64, 1], a: Array[f64, 1], y: InOut[Array[f64, 1]], state: InOut[Array[f64, 1]],
+    backward: bool = False,
+):
+    """Replaces the signal `y` by the output of the filter `(b, a)` for it, from `state`, which is
+    left as the filter ends: from the first value to the last, or `backward` from the last to the
+    first. In place, because new memory for a long signal costs as much time as half a filter."""
     assert len(b) > 0 and len(a) > 0, "a filter needs at least one coefficient in `b` and in `a`"
     assert a[0] != 0.0, "The first filter coefficient in a must be non-zero"
     order = max(len(a), len(b)) - 1
@@ -20,27 +23,29 @@ def _run(
     bottom = Array.zeros(order + 1)
     top[0 : len(b)] = b / a[0]
     bottom[0 : len(a)] = a / a[0]
-    y = Array.zeros(len(x))
+    last = len(y) - 1
     if order == 0:
-        y[:] = top[0] * x
-        return y
+        for n in range(len(y)):
+            y[n] = top[0] * y[n]
+        return
     if len(a) == 1:
-        # Without feedback a NaN or an infinity in `x` spoils only the values it reaches.
-        for n in range(len(x)):
-            value = x[n]
-            y[n] = state[0] + top[0] * value
+        # Without feedback a NaN or an infinity in the signal spoils only the values it reaches.
+        for n in range(len(y)):
+            at = last - n if backward else n
+            value = y[at]
+            y[at] = state[0] + top[0] * value
             for k in range(order - 1):
                 state[k] = state[k + 1] + top[k + 1] * value
             state[order - 1] = top[order] * value
-        return y
-    for n in range(len(x)):
-        value = x[n]
+        return
+    for n in range(len(y)):
+        at = last - n if backward else n
+        value = y[at]
         out = state[0] + top[0] * value
         for k in range(order - 1):
             state[k] = state[k + 1] + top[k + 1] * value - bottom[k + 1] * out
         state[order - 1] = top[order] * value - bottom[order] * out
-        y[n] = out
-    return y
+        y[at] = out
 
 
 def lfilter(
@@ -51,7 +56,9 @@ def lfilter(
     starts at rest. Costs a multiply and an add for each coefficient and value."""
     check_axis(axis)
     state = Array.zeros(max(len(a), len(b)) - 1)
-    return _run(b, a, x, state)
+    y = x.copy()
+    _run(b, a, y, state)
+    return y
 
 
 def lfilter(
@@ -61,15 +68,33 @@ def lfilter(
     to filter a long signal piece by piece."""
     check_axis(axis)
     state = zi.copy()
-    y = _run(b, a, x, state)
+    y = x.copy()
+    _run(b, a, y, state)
     return y, state
 
 
 def lfilter(
     b: Array[f64, 1], a: Array[f64, 1], x: Array[f64, 2], axis: int = -1
 ) -> Array[f64, 2]:
-    """`lfilter` of each row of `x`, or with `axis=0` of each column."""
-    return each_line(x, axis, lambda line: lfilter(b, a, line))
+    """`lfilter` of each row of `x`, or with `axis=0` of each column, a large matrix on every
+    core."""
+    rows = along_rows(axis)
+    order = max(len(a), len(b)) - 1
+    y = x.copy() if rows else x.T.copy()
+    if y.size * (order + 1) < _SHARED:
+        for i in range(y.shape[0]):
+            state = Array.zeros(order)
+            _run(b, a, y[i, :], state)
+    else:
+        for i in prange(y.shape[0]):
+            state = Array.zeros(order)
+            _run(b, a, y[i, :], state)
+    return y if rows else y.T.copy()
+
+
+_SHARED: Final = 200000
+"""The products from which the signals of a matrix are shared among the cores: about 200
+microseconds of work on one, where starting the threads takes 15."""
 
 
 def lfilter(
@@ -85,7 +110,8 @@ def lfilter(
     states = zi.copy()
     for i in range(count):
         state = zi[i, :].copy() if rows else zi[:, i].copy()
-        line = _run(b, a, x[i, :].copy() if rows else x[:, i].copy(), state)
+        line = x[i, :].copy() if rows else x[:, i].copy()
+        _run(b, a, line, state)
         if rows:
             y[i, :] = line
             states[i, :] = state
@@ -189,12 +215,6 @@ def _padded(x: Array[f64, 1], padtype: str, edge: int) -> Array[f64, 1]:
     return longer
 
 
-def _middle(turned: Array[f64, 1], edge: int) -> Array[f64, 1]:
-    """`turned` from its last value to its first, without `edge` values at each end."""
-    n = len(turned) - 2 * edge
-    return Array([turned[len(turned) - 1 - edge - k] for k in range(n)])
-
-
 def filtfilt(
     b: Array[f64, 1],
     a: Array[f64, 1],
@@ -215,10 +235,10 @@ def filtfilt(
     longer = _padded(x, padtype, edge)
     steady = lfilter_zi(b, a)
     state = steady * longer[0]
-    forward = _run(b, a, longer, state)
-    state = steady * forward[len(forward) - 1]
-    backward = _run(b, a, forward[::-1].copy(), state)
-    return _middle(backward, edge)
+    _run(b, a, longer, state)
+    state = steady * longer[len(longer) - 1]
+    _run(b, a, longer, state, True)
+    return longer[edge : len(longer) - edge].copy()
 
 
 def filtfilt(
@@ -258,30 +278,46 @@ def filtfilt(
 
 
 def _run_sections(
-    sos: Array[f64, 2], x: Array[f64, 1], state: InOut[Array[f64, 2]]
-) -> Array[f64, 1]:
-    """The output of second-order sections for `x`, from `state`, which is left as they end."""
+    sos: Array[f64, 2], y: InOut[Array[f64, 1]], state: InOut[Array[f64, 2]],
+    backward: bool = False,
+):
+    """Replaces the signal `y` by the output of second-order sections for it, from `state`, which
+    is left as they end: from the first value to the last, or `backward` from the last to the first.
+
+    Each value goes through every section before the next one comes. A section's next step waits
+    for its last one, a chain of four operations, but not for the other sections', so the processor
+    works on several of them at once. One section after the other took 2.5 times as long for four.
+    """
     assert sos.shape[1] == 6, "sos array must be shape (n_sections, 6)"
     assert state.shape == (sos.shape[0], 2), "Invalid zi shape: it must be (n_sections, 2)"
-    y = x.copy()
     for section in range(sos.shape[0]):
         assert sos[section, 3] == 1.0, "sos[:, 3] should be all ones"
-        b0 = sos[section, 0]
-        b1 = sos[section, 1]
-        b2 = sos[section, 2]
-        a1 = sos[section, 4]
-        a2 = sos[section, 5]
-        first = state[section, 0]
-        second = state[section, 1]
+    last = len(y) - 1
+    if sos.shape[0] == 1:
+        # One section has no other to wait beside, and is faster without the trips to memory.
+        first = state[0, 0]
+        second = state[0, 1]
         for n in range(len(y)):
-            value = y[n]
-            out = b0 * value + first
-            first = b1 * value - a1 * out + second
-            second = b2 * value - a2 * out
-            y[n] = out
-        state[section, 0] = first
-        state[section, 1] = second
-    return y
+            at = last - n if backward else n
+            value = y[at]
+            out = sos[0, 0] * value + first
+            first = sos[0, 1] * value - sos[0, 4] * out + second
+            second = sos[0, 2] * value - sos[0, 5] * out
+            y[at] = out
+        state[0, 0] = first
+        state[0, 1] = second
+        return
+    for n in range(len(y)):
+        at = last - n if backward else n
+        value = y[at]
+        for section in range(sos.shape[0]):
+            out = sos[section, 0] * value + state[section, 0]
+            state[section, 0] = (
+                sos[section, 1] * value - sos[section, 4] * out + state[section, 1]
+            )
+            state[section, 1] = sos[section, 2] * value - sos[section, 5] * out
+            value = out
+        y[at] = value
 
 
 def sosfilt(sos: Array[f64, 2], x: Array[f64, 1], axis: int = -1) -> Array[f64, 1]:
@@ -289,7 +325,9 @@ def sosfilt(sos: Array[f64, 2], x: Array[f64, 1], axis: int = -1) -> Array[f64, 
     where `lfilter` with the same filter as `(b, a)` loses them, from an order of about 8."""
     check_axis(axis)
     state = Array.zeros((sos.shape[0], 2))
-    return _run_sections(sos, x, state)
+    y = x.copy()
+    _run_sections(sos, y, state)
+    return y
 
 
 def sosfilt(
@@ -299,13 +337,25 @@ def sosfilt(
     in."""
     check_axis(axis)
     state = zi.copy()
-    y = _run_sections(sos, x, state)
+    y = x.copy()
+    _run_sections(sos, y, state)
     return y, state
 
 
 def sosfilt(sos: Array[f64, 2], x: Array[f64, 2], axis: int = -1) -> Array[f64, 2]:
-    """`sosfilt` of each row of `x`, or with `axis=0` of each column."""
-    return each_line(x, axis, lambda line: sosfilt(sos, line))
+    """`sosfilt` of each row of `x`, or with `axis=0` of each column, a large matrix on every
+    core."""
+    rows = along_rows(axis)
+    y = x.copy() if rows else x.T.copy()
+    if 5 * y.size * sos.shape[0] < _SHARED:
+        for i in range(y.shape[0]):
+            state = Array.zeros((sos.shape[0], 2))
+            _run_sections(sos, y[i, :], state)
+    else:
+        for i in prange(y.shape[0]):
+            state = Array.zeros((sos.shape[0], 2))
+            _run_sections(sos, y[i, :], state)
+    return y if rows else y.T.copy()
 
 
 def sosfilt_zi(sos: Array[f64, 2]) -> Array[f64, 2]:
@@ -340,10 +390,10 @@ def sosfiltfilt(
     longer = _padded(x, padtype, edge)
     steady = sosfilt_zi(sos)
     state = steady * longer[0]
-    forward = _run_sections(sos, longer, state)
-    state = steady * forward[len(forward) - 1]
-    backward = _run_sections(sos, forward[::-1].copy(), state)
-    return _middle(backward, edge)
+    _run_sections(sos, longer, state)
+    state = steady * longer[len(longer) - 1]
+    _run_sections(sos, longer, state, True)
+    return longer[edge : len(longer) - edge].copy()
 
 
 def sosfiltfilt(

@@ -142,18 +142,37 @@ def spectra(
     x: Array[f64, 1], segments: Segments, onesided: bool
 ) -> Array[complex128, 2]:
     """The transform of each segment of `x`, a column for each segment and a row for each
-    frequency."""
+    frequency, those of a long signal on every core."""
     count = segments.count(len(x))
     half = segments.transform // 2 + 1
     rows = half if onesided else segments.transform
-    result = Array.fill((rows, count), complex(0.0, 0.0))
-    for segment in range(count):
-        values = segments.transformed(x, segment)
+    # A transform is written as a row first: a column of the result has each value in a place of
+    # memory of its own, and a long signal has thousands of columns.
+    lines = Array.zeros((count, half), complex128)
+    if count * segments.transform < _SHARED:
+        for segment in range(count):
+            lines[segment, :] = segments.transformed(x, segment)
+    else:
+        for segment in prange(count):
+            lines[segment, :] = segments.transformed(x, segment)
+    result = Array.zeros((rows, count), complex128)
+    for first in range(0, count, _TURNED):
+        stop = min(first + _TURNED, count)
         for k in range(half):
-            result[k, segment] = values[k]
+            for segment in range(first, stop):
+                result[k, segment] = lines[segment, k]
         for k in range(half, rows):
-            result[k, segment] = _shown(values[segments.transform - k])
+            for segment in range(first, stop):
+                result[k, segment] = _shown(lines[segment, segments.transform - k])
     return result
+
+
+_SHARED: Final = 16384
+"""The values to transform from which the cores share them: about 200 microseconds of work on one,
+where starting the threads takes 15."""
+_TURNED: Final = 16
+"""How many transforms are turned into columns at a time: as many as the processor's first cache
+holds."""
 
 
 def averaged(

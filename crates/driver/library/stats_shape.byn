@@ -268,7 +268,7 @@ def trim_mean(
         return nan
     assert proportiontocut >= 0.0 and proportiontocut <= 0.5, "Proportion too big."
     cut = int(proportiontocut * f64(n))
-    ordered = a[a.argsort()]
+    ordered = Array.sort(a)
     if isnan(ordered[n - 1]):
         return nan  # it sorts last, so the cut would hide it
     return ordered[cut : n - cut].mean()

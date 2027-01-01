@@ -2,7 +2,7 @@
 An internal file: a program imports from `spatial.distance`.
 """
 
-from math import inf, sqrt
+from math import inf, nan, sqrt
 
 from spatial_measures import Measure, check_weights, measure_kind, weighted
 
@@ -17,6 +17,14 @@ _SMALL: Final = 20000
 _FEW: Final = 8
 """Weighted distances to fewer points than this are measured one by one: side by side they gain less
 than their coordinates cost to turn, and three points of 1,000 coordinates took twice as long."""
+
+
+_SQUARE: Final = 32
+"""The rows and columns of a table that are turned at a time."""
+_COSINE: Final = 5
+"""The `kind` of "cosine"."""
+_CORRELATION: Final = 6
+"""The `kind` of "correlation"."""
 
 
 def cdist(
@@ -61,6 +69,8 @@ def cdist(
         for k in range(count):
             variance[k] = _variance(XA[:, k], XB[:, k])
     measure = _measure(metric, p, variance, VI)
+    if measure.kind == _COSINE or measure.kind == _CORRELATION:
+        return _angles(XA, XB, measure.kind == _CORRELATION)
     columns = _columns(XB)
     result = Array.zeros((XA.shape[0], XB.shape[0]))
     if XA.shape[0] * XB.shape[0] * count < _SMALL:
@@ -148,11 +158,23 @@ def squareform(X: Array[f64, 1]) -> Array[f64, 2]:
     assert n * (n - 1) // 2 == len(X), message
     table = Array.zeros((n, n))
     place = 0
+    if n <= _SQUARE:
+        for i in range(n):
+            for j in range(i + 1, n):
+                table[i, j] = X[place]
+                table[j, i] = X[place]
+                place += 1
+        return table
     for i in range(n):
-        for j in range(i + 1, n):
-            table[i, j] = X[place]
-            table[j, i] = X[place]
-            place += 1
+        table[i, i + 1 :] = X[place : place + n - 1 - i]
+        place += n - 1 - i
+    # The other half in squares that fit the processor's first cache: a column has each value in a
+    # place of memory of its own.
+    for top in range(0, n, _SQUARE):
+        for left in range(0, top + 1, _SQUARE):
+            for i in range(top, min(top + _SQUARE, n)):
+                for j in range(left, min(left + _SQUARE, i)):
+                    table[i, j] = table[j, i]
     return table
 
 
@@ -237,6 +259,65 @@ def _columns(points: Array[f64, 2]) -> Array[f64, 2]:
         for k in range(points.shape[1]):
             turned[k, i] = points[i, k]
     return turned
+
+
+def _angles(one: Array[f64, 2], other: Array[f64, 2], centered: bool) -> Array[f64, 2]:
+    """`cdist` by "cosine", or `centered` by "correlation", where each point is seen from the mean
+    of its coordinates.
+
+    The length of each point is found once, and a point meets all of the others side by side, four
+    coordinates at a time. The sums are taken in the order of `Measure.between`, so the bits are
+    those of the measure of each pair."""
+    first = _from_centers(one) if centered else one.copy()
+    second = _columns(_from_centers(other) if centered else other)
+    squares = Array.zeros(other.shape[0])
+    for k in range(second.shape[0]):
+        for j in range(len(squares)):
+            squares[j] += second[k, j] * second[k, j]
+    result = Array.zeros((one.shape[0], other.shape[0]))
+    if one.size * other.shape[0] < _SMALL:
+        for i in range(one.shape[0]):
+            _fill_angles(result[i, :], first[i, :], second, squares)
+    else:
+        for i in prange(one.shape[0]):
+            _fill_angles(result[i, :], first[i, :], second, squares)
+    return result
+
+
+def _from_centers(points: Array[f64, 2]) -> Array[f64, 2]:
+    """Each row less its mean."""
+    moved = points.copy()
+    for i in range(points.shape[0]):
+        center = points[i, :].mean()
+        for k in range(points.shape[1]):
+            moved[i, k] -= center
+    return moved
+
+
+def _fill_angles(
+    out: InOut[Array[f64, 1]], u: Array[f64, 1], columns: Array[f64, 2], squares: Array[f64, 1]
+):
+    """1 less the cosine of the angle between `u` and each point of `columns`, whose lengths have
+    the squares `squares`."""
+    count = len(u)
+    fours = count // 4 * 4
+    for k in range(0, fours, 4):
+        for j in range(len(out)):
+            total = out[j] + u[k] * columns[k, j]
+            total += u[k + 1] * columns[k + 1, j]
+            total += u[k + 2] * columns[k + 2, j]
+            out[j] = total + u[k + 3] * columns[k + 3, j]
+    for k in range(fours, count):
+        for j in range(len(out)):
+            out[j] += u[k] * columns[k, j]
+    square = 0.0
+    for k in range(count):
+        square += u[k] * u[k]
+    for j in range(len(out)):
+        if square == 0.0 or squares[j] == 0.0:
+            out[j] = nan
+        else:
+            out[j] = min(max(1.0 - out[j] / sqrt(square * squares[j]), 0.0), 2.0)
 
 
 def _fill(

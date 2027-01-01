@@ -125,16 +125,31 @@ def upfirdn(h: Array[f64, 1], x: Array[f64, 1], up: int = 1, down: int = 1) -> A
     `scipy.signal.upfirdn`, computing only what is kept."""
     assert up >= 1 and down >= 1, "Both up and down must be >= 1"
     assert len(h) > 0 and len(x) > 0, "`h` and `x` must have at least one value"
+    # The weights that meet samples at one remainder of a place by `up`, from the earliest sample
+    # to the latest: side by side, where in `h` they lie `up` apart.
+    most = (len(h) + up - 1) // up
+    weights = Array.zeros((up, most))
+    for place in range(len(h)):
+        weights[place % up, most - 1 - place // up] = h[place]
+    # Past this remainder there is one weight fewer, and the place of the earliest is left empty.
+    full = (len(h) - 1) % up
+    whole = down // up
+    part = down % up
     result = Array.zeros(((len(x) - 1) * up + len(h) - 1) // down + 1)
+    # The place `i * down` is `newest * up + remainder`, followed without a division for each.
+    newest = 0
+    remainder = 0
     for i in range(len(result)):
-        place = i * down
-        # The samples whose zeros and all lie under the filter.
-        first = max((place - len(h) + up) // up, 0)
-        last = min(place // up, len(x) - 1)
+        oldest = newest - most + 1
         total = 0.0
-        for k in range(first, last + 1):
-            total += h[place - k * up] * x[k]
+        for k in range(max(int(remainder > full), -oldest), min(most, len(x) - oldest)):
+            total += weights[remainder, k] * x[oldest + k]
         result[i] = total
+        newest += whole
+        remainder += part
+        if remainder >= up:
+            remainder -= up
+            newest += 1
     return result
 
 
