@@ -10,7 +10,9 @@ struct of its own, and not a flag, for the sake of programs that share nothing: 
 out the arm of a `match` for a struct that nothing makes, and all it calls.
 """
 
-from axes_draw import copied_ticks, joint_range
+from axes_extras import Dated
+from axes_ranges import joint_range
+from axis import copied_ticks
 from byplot import Axes
 from math import inf
 
@@ -95,6 +97,26 @@ def linked_axes(grid: list[Axes], ncols: int, layout: Linked) -> list[Axes]:
     return out
 
 
+def _share_dates(grid: InOut[list[Axes]], along_x: bool) -> None:
+    """Makes an axis of dates of every axes' axis along x, or along y, when one of them is, on the
+    clock of the first that is.
+
+    Copies the `Dated` it finds, and never makes one, so that the compiler still leaves out all that
+    dates need in a program that draws none."""
+    found: list[Dated] = []
+    for ax in grid:
+        for extra in ax._extras:
+            match extra:
+                case Dated() as dated:
+                    if dated.along_x == along_x:
+                        found.append(dated.copy())
+                case _:
+                    pass
+    if len(found) > 0:
+        for k in range(len(grid)):
+            grid[k]._extras.insert(0, found[0].copy())
+
+
 def _share(grid: InOut[list[Axes]], along_x: bool) -> None:
     """Gives every axes of `grid` one scale, one range and one set of ticks along x, or along y."""
     log = False
@@ -106,6 +128,7 @@ def _share(grid: InOut[list[Axes]], along_x: bool) -> None:
         if (grid[k].xticks if along_x else grid[k].yticks) is not None:
             chosen = k
     limits = joint_range(grid, along_x, log)
+    _share_dates(grid, along_x)
     if turned:
         limits = (limits[1], limits[0])
     for k in range(len(grid)):

@@ -1,0 +1,148 @@
+"""The `date_ticks` library file: where an axis of dates puts its ticks and how it names them, as
+matplotlib's `dates.AutoDateLocator` and `AutoDateFormatter` do (decision 0046).
+
+It is internal to the standard library: `byplot` and the files under it import it, and a program
+cannot, so a program's own `date_ticks.byn` is never hidden by it.
+
+On such an axis a moment is the days since January 1, 1970 began in UTC, matplotlib's `date2num`.
+Inside this file it is a whole number of microseconds, so that midnight is midnight.
+"""
+
+from artist import Ticks
+from datetime_calendar import EPOCH, Fields, days_in_month, from_ordinal, to_ordinal
+from datetime_writing import strftime
+
+SECOND: Final = 1000000  # microseconds in a second
+DAY: Final = 86400000000  # microseconds in a day
+LEAST: Final = 5  # the fewest whole units, such as months, that a range must have to be cut in them
+FIRST_DAY: Final = -719162.0  # January 1 of year 1, in days since 1970
+LAST_DAY: Final = 2932896.0  # December 31, 9999
+
+
+def days_since_1970(moment: Fields) -> f64:
+    """Where `moment` is on an axis of dates, matplotlib's `date2num`: the days since 1970 began in
+    UTC. One with no distance from UTC counts as if it were UTC."""
+    seconds = (to_ordinal(moment.year, moment.month, moment.day) - EPOCH) * 86400
+    seconds += moment.hour * 3600 + moment.minute * 60 + moment.second
+    ahead = moment.offset // SECOND
+    return (f64(seconds - ahead) + f64(moment.microsecond) / 1e6) / 86400.0
+
+
+def date_ticks(low: f64, high: f64, ahead: int) -> Ticks:
+    """The ticks of an axis that shows the days `low` to `high`, either way round, each with its
+    text, on a clock `ahead` microseconds ahead of UTC.
+
+    The unit is the largest of years, months, days, hours, minutes, seconds and microseconds of
+    which the range holds at least five, and the step the smallest of a few that reads well and
+    gives no more than about a dozen ticks. What lies outside the years 1 to 9999 gets none, where
+    matplotlib raises `ValueError`.
+    """
+    start = _moment(max(min(low, high), FIRST_DAY)) + ahead
+    end = _moment(min(max(low, high), LAST_DAY)) + ahead
+    span = end - start
+    months = _whole_months(start, end)
+    if months // 12 >= LEAST:
+        years = _step(months // 12, [1, 2, 4, 5, 10, 20, 40, 50, 100, 200, 400, 500, 1000], 11)
+        return _named(_months(start, end, 12 * years), ahead, "%Y")
+    if months >= LEAST:
+        return _named(_months(start, end, _step(months, [1, 2, 3, 4, 6], 12)), ahead, "%Y-%m")
+    if span // DAY >= LEAST:
+        step = _step(span // DAY, [1, 2, 4, 7, 14], 11)
+        return _named(_days(start, end, step), ahead, "%Y-%m-%d")
+    hour = 3600 * SECOND
+    if span // hour >= LEAST:
+        step = _step(span // hour, [1, 2, 3, 4, 6, 12], 12)
+        return _named(_even(start, end, step * hour), ahead, "%m-%d %H")
+    minute = 60 * SECOND
+    if span // minute >= LEAST:
+        step = _step(span // minute, [1, 5, 10, 15, 30], 11)
+        return _named(_even(start, end, step * minute), ahead, "%d %H:%M")
+    if span // SECOND >= LEAST:
+        step = _step(span // SECOND, [1, 5, 10, 15, 30], 11)
+        return _named(_even(start, end, step * SECOND), ahead, "%H:%M:%S")
+    steps = [1, 2, 5]
+    for k in range(3, 19):
+        steps.append(10 * steps[k - 3])
+    return _named(_even(start, end, _step(span, steps, 8)), ahead, "%M:%S.%f")
+
+
+def _moment(days: f64) -> int:
+    """The microsecond nearest to `days`, as matplotlib's `num2date` rounds it: far from 1970 an
+    `f64` holds a time to about 20 microseconds, so there it is a multiple of 20."""
+    whole = int(round(days * 86400.0 * 1e6))
+    if abs(days) <= 70.0 * 365.0:
+        return whole
+    return int(round(f64(whole) / 20.0)) * 20
+
+
+def _step(count: int, steps: list[int], most: int) -> int:
+    """The smallest of `steps` that cuts `count` units into fewer than `most` pieces, or the
+    last."""
+    for step in steps:
+        if count <= step * (most - 1):
+            return step
+    return steps[len(steps) - 1]
+
+
+def _whole_months(start: int, end: int) -> int:
+    """How many whole months lie between two moments: as many as can be added to the first, on the
+    same day or the last of a shorter month, without passing the second."""
+    year, month, day = from_ordinal(start // DAY + EPOCH)
+    last_year, last_month, _ = from_ordinal(end // DAY + EPOCH)
+    count = 12 * (last_year - year) + last_month - month
+    kept = min(day, days_in_month(last_year, last_month))
+    if to_ordinal(last_year, last_month, kept) * DAY + start % DAY > end + EPOCH * DAY:
+        count -= 1
+    return count
+
+
+def _months(start: int, end: int, step: int) -> list[int]:
+    """The first of every `step`th month from `start` to `end`, counted from January of year 0."""
+    year, month, _ = from_ordinal(start // DAY + EPOCH)
+    at = (12 * year + month - 1) // step * step
+    found: list[int] = []
+    while at // 12 <= 9999:
+        if at >= 12:
+            moment = (to_ordinal(at // 12, at % 12 + 1, 1) - EPOCH) * DAY
+            if moment > end:
+                break
+            if moment >= start:
+                found.append(moment)
+        at += step
+    return found
+
+
+def _days(start: int, end: int, step: int) -> list[int]:
+    """Midnight of every `step`th day from `start` to `end`, counted anew from the first of each
+    month; a step of 7 or 14 leaves out the last one or two, which would stand too close to the next
+    first."""
+    found: list[int] = []
+    for ordinal in range(start // DAY + EPOCH, end // DAY + EPOCH + 1):
+        _, _, day = from_ordinal(ordinal)
+        latest = 22 if step == 7 else 15 if step == 14 else 31
+        moment = (ordinal - EPOCH) * DAY
+        if (day - 1) % step == 0 and day <= latest and moment >= start:
+            found.append(moment)
+    return found
+
+
+def _even(start: int, end: int, step: int) -> list[int]:
+    """The multiples of `step` from `start` to `end`."""
+    return [step * k for k in range(-(-start // step), end // step + 1)]
+
+
+def _named(moments: list[int], ahead: int, form: str) -> Ticks:
+    """Ticks at `moments` of a clock `ahead` of UTC, each written as `form` says."""
+    at = Array.zeros(len(moments))
+    labels: list[str] = []
+    for k in range(len(moments)):
+        days, rest = divmod(moments[k], DAY)
+        year, month, day = from_ordinal(days + EPOCH)
+        seconds, microsecond = divmod(rest, SECOND)
+        fields = Fields(
+            year, month, day, seconds // 3600, seconds // 60 % 60, seconds % 60, microsecond, 0,
+            False,
+        )
+        labels.append(strftime(fields, form))
+        at[k] = f64(moments[k] - ahead) / f64(DAY)
+    return Ticks(at, labels)

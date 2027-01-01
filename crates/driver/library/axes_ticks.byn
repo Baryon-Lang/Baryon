@@ -7,8 +7,8 @@ cannot, so a program's own `axes_ticks.byn` is never hidden by it.
 """
 
 from artist import TickInk, check_alpha, dashes, drawn_size
-from axes_base import AxesBase, axes_base
 from axes_extras import GridLines, StyledTicks
+from axes_lines import AxesLines, axes_lines
 from axis import make_slant, make_ticks
 from colors import to_hex
 from math import isfinite
@@ -16,10 +16,10 @@ from tick_marks import restyled, tick_style
 
 
 class AxesTicks(Struct):
-    """An `AxesBase` with the methods that change its ticks. Make an empty one with
+    """An `AxesLines` with the methods that change its ticks. Make an empty one with
     `axes_ticks()`."""
 
-    base: Embed[AxesBase]  # the lines, titles, ranges and scales
+    base: Embed[AxesLines]  # the lines, titles, ranges and scales
 
     def set_xticks(self: InOut[Self], ticks: Array[f64, 1], labels: list[str] = []) -> None:
         """Puts the x axis's ticks at `ticks`, none when it is empty, as matplotlib's
@@ -121,7 +121,7 @@ class AxesTicks(Struct):
         bottom: bool | None = None, top: bool | None = None, left: bool | None = None,
         right: bool | None = None, labelbottom: bool | None = None, labelleft: bool | None = None,
         color: str = "", labelcolor: str = "", colors: str = "", labelsize: f64 | None = None,
-        rotation: f64 | None = None,
+        rotation: f64 | None = None, labelrotation: f64 | None = None,
     ) -> None:
         """Changes how the ticks are drawn, as matplotlib's `tick_params`: `direction` points them
         `"in"`, `"out"` or `"inout"`; `bottom`, `top`, `left` and `right` say which edges have them,
@@ -130,6 +130,7 @@ class AxesTicks(Struct):
         those are, in points: a larger size leaves room for fewer ticks. `rotation` turns them by so
         many degrees anticlockwise, so that names too long to stand side by side fit. Each stays
         centred on its tick; `set_xticks(..., rotation=45, ha="right")` puts its end there instead.
+        `labelrotation` is another name of `rotation`.
 
         `which` is `"major"`, `"minor"` or `"both"`, and `axis` `"x"`, `"y"` or `"both"`; `rotation`
         turns every label of the axis. What is left out stays as it is. Panics on any other text, on
@@ -160,11 +161,12 @@ class AxesTicks(Struct):
             self._bare_x = not labelbottom
         if labelleft is not None and axis != "x":
             self._bare_y = not labelleft
-        if rotation is not None:
+        angle = labelrotation if rotation is None else rotation
+        if angle is not None:
             if axis != "y":
-                self._slant_x = make_slant(rotation, self._slant_x.side)
+                self._slant_x = make_slant(angle, self._slant_x.side)
             if axis != "x":
-                self._slant_y = make_slant(rotation, self._slant_y.side)
+                self._slant_y = make_slant(angle, self._slant_y.side)
 
     def grid(
         self: InOut[Self], visible: bool = True, *, which: str = "major", axis: str = "both",
@@ -262,4 +264,4 @@ def _inked(ink: TickInk, mark: str, name: str, size: f64 | None) -> TickInk:
 
 def axes_ticks() -> AxesTicks:
     """An axes with nothing drawn on it."""
-    return AxesTicks(axes_base())
+    return AxesTicks(axes_lines())

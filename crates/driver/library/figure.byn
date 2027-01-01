@@ -9,6 +9,7 @@ program cannot, so a program's own `figure.byn` is never hidden by it.
 """
 
 from axes_draw import draw_axes, draw_heading
+from axis import make_slant
 from backend_agg import renderer_agg
 from backend_bases import RendererBase
 from backend_pdf import renderer_pdf
@@ -96,6 +97,22 @@ class Figure(Struct):
         assert params.left < params.right, "left cannot be >= right"
         assert params.bottom < params.top, "bottom cannot be >= top"
         self.subplotpars = params
+
+    def autofmt_xdate(
+        self: InOut[Self], bottom: f64 = 0.2, rotation: f64 = 30.0, ha: str = "right"
+    ) -> None:
+        """Turns the names at the ticks of the x axis, which dates fill quickly, by `rotation`
+        degrees with the side `ha` at each tick, and puts the lower edge of the axes at `bottom`, a
+        part of the figure's height, as matplotlib's `autofmt_xdate`. In a figure with several rows
+        only the lowest keeps its names and its label."""
+        slant = make_slant(rotation, ha)
+        for k in range(len(self.axes)):
+            if k // self.ncols == self.nrows - 1:
+                self.axes[k]._slant_x = slant.copy()
+            else:
+                self.axes[k]._bare_x = True
+                self.axes[k].xlabel = ""
+        self.subplots_adjust(bottom=bottom)
 
     def _size(self: Self) -> tuple[f64, f64]:
         """The figure's width and height in points, rounded, since 4.8 inches times 72 is

@@ -4,8 +4,8 @@
 It is internal to the standard library: `figure` and the files under `byplot` import it, and a
 program cannot, so a program's own `axes_draw.byn` is never hidden by it.
 
-`draw_axes` finds the ranges an axes shows, places its box in its cell, and draws everything in it
-through the renderer.
+`draw_axes` takes the ranges an axes shows from `axes_ranges`, places its box in its cell, and draws
+everything in it through the renderer.
 
 What only a second axis needs is in the `First` and `Second` arms of a `match` on `Axes._role`. The
 compiler leaves an arm out of a program that never makes its struct, and only `twinx` and `twiny`
@@ -15,19 +15,20 @@ make these two, so a program that calls neither does not pay for them.
 from anchored import Anchored, draw_anchored
 from annotation import Annotation, draw_annotation
 from artist import (
-    Artist, Image, Kind, Text, Ticks, View, is_area, is_based, is_line, pixel_or, place_of,
-    scatter_edge,
+    Kind, Text, Ticks, View, is_area, is_based, is_line, pixel_or, place_of, scatter_edge,
 )
-from axes_extras import Steps, StyledTicks
+from axes_extras import Dated, Steps, StyledTicks
 from axes_grid import draw_grid, draw_minor_grid
+from axes_ranges import keeps, shares, shown_range
 from axes_role import First, Inset, Second
 from aspect import widened
-from axis import XAxis, YAxis, names_of
+from axis import XAxis, YAxis, copied_ticks, names_of
 from backend_bases import RendererBase
 from bars import draw_bars
 from byplot import Axes
 from colorbar import draw_colorbar
 from contour_labels import LevelLabels, draw_broken_lines, draw_level_labels
+from date_ticks import date_ticks
 from image import draw_image, point_colors
 from insets import zoom_frame
 from legend import draw_legend
@@ -40,128 +41,25 @@ from steps import draw_steps
 from streamplot import Streams, draw_streams
 from text_box import draw_lines, text_box
 from tick_marks import draw_tick_marks
-from transforms import autoscale
 
 TITLE_PAD: Final = 6.0  # the gap between the axes and the title's baseline
 LINE_SPACING: Final = 1.2  # from one line of a title to the next, in font sizes
 
 
-def shown_range(ax: Axes, along_x: bool) -> tuple[f64, f64]:
-    """The range one axis of `ax` shows: the limits `set_xlim` or `set_ylim` fixed, or else the
-    data's, as `transforms.autoscale` finds them. On a logarithmic axis a fixed limit at or below 0
-    is the data's, since matplotlib ignores such a limit."""
-    fixed = ax.xlim if along_x else ax.ylim
-    log = ax.xlog if along_x else ax.ylog
-    shown = (0.0, 0.0)
+def _ticks(ax: Axes, along_x: bool, low: f64, high: f64) -> Ticks | None:
+    """The ticks a program fixed on one axis of `ax`, or on an axis of dates those of the range
+    `low` to `high`; `None` leaves them to `ticker`."""
+    fixed = copied_ticks(ax.xticks if along_x else ax.yticks)
     if fixed is not None:
-        shown = fixed
-    if fixed is None or (log and min(shown[0], shown[1]) <= 0.0):
-        given = shown
-        match ax._role:
-            case First():
-                shown = _joint_range(ax, along_x)
+        return fixed
+    for extra in ax._extras:
+        match extra:
+            case Dated() as dated:
+                if dated.along_x == along_x:
+                    return date_ticks(low, high, dated.ahead)
             case _:
-                shown = autoscale(ax.artists, ax.images, along_x, log)
-        if ax._turned_x if along_x else ax._turned_y:
-            shown = (shown[1], shown[0])
-        if fixed is not None:
-            shown = _above_zero(given, shown)
-    if along_x:
-        return _holding(shown, ax.xticks, log)
-    return _holding(shown, ax.yticks, log)
-
-
-def _above_zero(given: tuple[f64, f64], free: tuple[f64, f64]) -> tuple[f64, f64]:
-    """The limits `given` to a logarithmic axis, one or both of them at or below 0, with the lower
-    end of the data's range `free` in place of the lower one, or a tenth of the upper one when the
-    data are all above that; `free` when both are."""
-    high = max(given[0], given[1])
-    if high <= 0.0:
-        return free
-    low = min(free[0], free[1])
-    if low >= high:
-        low = 0.1 * high
-    return (high, low) if given[0] > given[1] else (low, high)
-
-
-def joint_range(grid: list[Axes], along_x: bool, log: bool) -> tuple[f64, f64]:
-    """The range that holds the data of every axes of `grid`, and of the axes attached to them that
-    share this axis, as `transforms.autoscale` finds it, on a logarithmic axis when `log` is set.
-    Copies the data."""
-    artists: list[Artist] = []
-    images: list[Image] = []
-    for ax in grid:
-        _gather(ax, along_x, artists, images)
-    return autoscale(artists, images, along_x, log)
-
-
-def _joint_range(ax: Axes, along_x: bool) -> tuple[f64, f64]:
-    """`joint_range` of `ax` alone."""
-    artists: list[Artist] = []
-    images: list[Image] = []
-    _gather(ax, along_x, artists, images)
-    return autoscale(artists, images, along_x, ax.xlog if along_x else ax.ylog)
-
-
-def _gather(
-    ax: Axes, along_x: bool, artists: InOut[list[Artist]], images: InOut[list[Image]]
-) -> None:
-    """Adds copies of what `ax` holds to `artists` and `images`, and of what the axes attached to it
-    that share this axis do: those attached along the other direction."""
-    for artist in ax.artists:
-        artists.append(artist.copy())
-    for image in ax.images:
-        images.append(image.copy())
-    for twin in ax._twins:
-        if _shares(twin, along_x):
-            for artist in twin.artists:
-                artists.append(artist.copy())
-            for image in twin.images:
-                images.append(image.copy())
-
-
-def _keeps(ax: Axes, along_x: bool) -> bool:
-    """Whether `ax` draws its own axis in this direction: attached axes draw only the one they do
-    not share, and any others both."""
-    match ax._role:
-        case Second() as second:
-            return second.on_top == along_x
-        case _:
-            return True
-
-
-def _shares(twin: Axes, along_x: bool) -> bool:
-    """Whether the attached axes `twin` share this axis of those they are attached to."""
-    match twin._role:
-        case Second() as second:
-            return second.on_top != along_x
-        case _:
-            return False
-
-
-def _holding(shown: tuple[f64, f64], ticks: Ticks | None, log: bool) -> tuple[f64, f64]:
-    """The range `shown`, either way round, widened to hold `ticks`, as matplotlib's `set_ticks`
-    widens it. A tick at or below 0 has no place on a logarithmic axis, `log`."""
-    low, high = shown
-    if ticks is None:
-        return shown
-    for tick in ticks.at:
-        if log and tick <= 0.0:
-            continue
-        if low <= high:
-            low = min(low, tick)
-            high = max(high, tick)
-        else:
-            low = max(low, tick)
-            high = min(high, tick)
-    return (low, high)
-
-
-def copied_ticks(ticks: Ticks | None) -> Ticks | None:
-    """A copy of `ticks`."""
-    if ticks is None:
-        return None
-    return Ticks(ticks.at.copy(), ticks.labels.copy())
+                pass
+    return None
 
 
 def _box(
@@ -199,7 +97,7 @@ def draw_axes[R: RendererBase](
     match ax._role:
         case First():
             for twin in ax._twins:
-                if _shares(twin, True) or _shares(twin, False):
+                if shares(twin, True) or shares(twin, False):
                     above = min(above, _draw_one(twin, _twin_view(twin, view), cell, renderer))
             # The titles go over an axis along the top, so they waited for it.
             _draw_title(ax, view, above, renderer)
@@ -250,7 +148,7 @@ def _draw_inset[R: RendererBase](
 def _twin_view(twin: Axes, view: View) -> View:
     """How the attached axes `twin` lay their data in the box of `view`, whose axes they are
     attached to: with their own range along the edge they are at, and the shared one across."""
-    if _keeps(twin, True):
+    if keeps(twin, True):
         x0, x1 = shown_range(twin, True)
         return View(
             view.left, view.top, view.right, view.bottom, x0, x1, view.y0, view.y1, twin.xlog,
@@ -273,7 +171,7 @@ def _draw_title[R: RendererBase](ax: Axes, view: View, above: f64, renderer: InO
 def _draw_top[R: RendererBase](twin: Axes, view: View, renderer: InOut[R]) -> f64:
     """Draws the x axis of axes attached along the top edge, and its label over it; returns how
     far up they reach, in points."""
-    ticks = copied_ticks(twin.xticks)
+    ticks = _ticks(twin, True, view.x0, view.x1)
     axis = XAxis(
         view.x0, view.x1, view.left, view.right, view.top, ticks, view.log_x,
         ink=twin._ink_x.copy(),
@@ -292,7 +190,7 @@ def _draw_top[R: RendererBase](twin: Axes, view: View, renderer: InOut[R]) -> f6
 def _draw_right[R: RendererBase](twin: Axes, view: View, renderer: InOut[R]) -> None:
     """Draws the y axis of axes attached along the right edge, and its label beside it, reading
     upwards."""
-    ticks = copied_ticks(twin.yticks)
+    ticks = _ticks(twin, False, view.y0, view.y1)
     axis = YAxis(
         view.y0, view.y1, view.bottom, view.top, view.right, ticks, view.log_y,
         ink=twin._ink_y.copy(),
@@ -368,26 +266,26 @@ def _draw_one[R: RendererBase](
             case _:
                 pass
     xaxis = XAxis(
-        x0, x1, left, right, bottom, copied_ticks(ax.xticks), view.log_x, ax._bare_x,
+        x0, x1, left, right, bottom, _ticks(ax, True, x0, x1), view.log_x, ax._bare_x,
         ax._outward[0], ax._slant_x.copy(), ax._ink_x.copy(),
     )
     yaxis = YAxis(
-        y0, y1, bottom, top, left, copied_ticks(ax.yticks), view.log_y, ax._bare_y,
+        y0, y1, bottom, top, left, _ticks(ax, False, y0, y1), view.log_y, ax._bare_y,
         ax._outward[1], ax._slant_y.copy(), ax._ink_y.copy(),
     )
     if not ax._hidden:
         draw_grid(
-            ax.grid_x if _keeps(ax, True) else None, xaxis.get_majorticklocs(), True, view, renderer
+            ax.grid_x if keeps(ax, True) else None, xaxis.get_majorticklocs(), True, view, renderer
         )
         draw_grid(
-            ax.grid_y if _keeps(ax, False) else None, yaxis.get_majorticklocs(), False, view,
+            ax.grid_y if keeps(ax, False) else None, yaxis.get_majorticklocs(), False, view,
             renderer,
         )
     for extra in ax._extras:
         match extra:
             case StyledTicks() as ticks:
                 if not ax._hidden:
-                    across, up = (_keeps(ax, True), _keeps(ax, False))
+                    across, up = (keeps(ax, True), keeps(ax, False))
                     draw_minor_grid(ticks, (across, up), xaxis, yaxis, view, renderer)
             case LevelLabels() as labels:
                 draw_broken_lines(labels, view, renderer)

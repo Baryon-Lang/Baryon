@@ -22,7 +22,7 @@ from astrobaryon_axes_ticks import (
 from astrobaryon_axes_shapes import WCSWorld2PixelTransform
 from astrobaryon_wcs_prm import setup
 from astrobaryon_wcs_wcs import WCS
-from axes_draw import shown_range
+from axes_ranges import shown_range
 from axis import make_ticks
 from byplot import Axes, axes
 from coordinates_frames import frame_code

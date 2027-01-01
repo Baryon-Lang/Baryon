@@ -512,6 +512,7 @@ mod plotting_boxes;
 mod plotting_clabel;
 mod plotting_colors;
 mod plotting_contour;
+mod plotting_dates;
 mod plotting_edges;
 mod plotting_fields;
 mod plotting_figures;

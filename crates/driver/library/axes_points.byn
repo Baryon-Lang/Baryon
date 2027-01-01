@@ -11,6 +11,8 @@ from artist import (
 )
 from axes_streams import AxesStreams, axes_streams
 from colors import to_hex
+from datetime import datetime
+from datetime_calendar import DateLike
 from image import first_color, make_point_values
 from points import Points, edge_color, middle_size, point_sizes
 
@@ -247,6 +249,39 @@ class AxesPoints(Struct):
         self.scatter(
             Array(x), Array(y).astype(f64), s, color, marker, label, alpha, c, cmap,
             vmin, vmax,
+        )
+
+    def scatter(
+        self: InOut[Self], x: Array[datetime, 1], y: Array[f64, 1], s: f64 = 36.0, color: str = "",
+        marker: str = "o", label: str = "", alpha: f64 = 1.0, c: Array[f64, 1] | None = None,
+        cmap: str = "viridis", vmin: f64 | None = None, vmax: f64 | None = None,
+    ) -> None:
+        """`scatter` at moments, as of a column of dates, as `plot` places them."""
+        self.scatter(
+            self._days(x, True), y, s, color, marker, label,
+            alpha, c, cmap, vmin, vmax,
+        )
+
+    def scatter[D: DateLike](
+        self: InOut[Self], x: list[D], y: Array[f64, 1], s: f64 = 36.0, color: str = "",
+        marker: str = "o", label: str = "", alpha: f64 = 1.0, c: Array[f64, 1] | None = None,
+        cmap: str = "viridis", vmin: f64 | None = None, vmax: f64 | None = None,
+    ) -> None:
+        """`scatter` at each `date` or `datetime` of a list."""
+        self.scatter(
+            Array([self._day(one._fields(), True) for one in x]), y, s, color, marker, label,
+            alpha, c, cmap, vmin, vmax,
+        )
+
+    def scatter[D: DateLike](
+        self: InOut[Self], x: list[D], y: list[f64], s: f64 = 36.0, color: str = "",
+        marker: str = "o", label: str = "", alpha: f64 = 1.0, c: Array[f64, 1] | None = None,
+        cmap: str = "viridis", vmin: f64 | None = None, vmax: f64 | None = None,
+    ) -> None:
+        """`scatter` of numbers in a list at each `date` or `datetime` of one."""
+        self.scatter(
+            Array([self._day(one._fields(), True) for one in x]), Array(y), s, color, marker, label,
+            alpha, c, cmap, vmin, vmax,
         )
 
     def errorbar(

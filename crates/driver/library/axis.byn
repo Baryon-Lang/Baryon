@@ -264,6 +264,13 @@ def make_slant(rotation: f64, ha: str) -> Slant:
     return Slant(rotation, ha.copy())
 
 
+def copied_ticks(ticks: Ticks | None) -> Ticks | None:
+    """A copy of `ticks`."""
+    if ticks is None:
+        return None
+    return Ticks(ticks.at.copy(), ticks.labels.copy())
+
+
 def names_of(ticks: Ticks | None) -> list[str]:
     """The labels a program fixed, or none."""
     if ticks is not None:
