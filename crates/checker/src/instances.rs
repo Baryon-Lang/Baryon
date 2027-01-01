@@ -265,7 +265,9 @@ impl<'db> Judge<'db> {
         let file = item.file(db);
         let parameters = in_scope(db, file, outline(db, file).get(item.name(db))?);
         let (tree, typed) = (db.parse(file).tree(), db.body(item));
-        typed.calls.iter().find_map(|(node, call)| {
+        let stores = typed.item_stores.iter();
+        let calls = (typed.calls.iter()).chain(stores.map(|(node, store)| (node, &store.call)));
+        calls.into_iter().find_map(|(node, call)| {
             let (callee, given) = instance(db, (tree, typed), node.0, call)?;
             if !given.iter().any(|&ty| relations::is_open(db, ty)) {
                 return None;

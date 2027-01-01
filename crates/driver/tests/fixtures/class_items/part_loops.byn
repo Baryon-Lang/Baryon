@@ -1,0 +1,63 @@
+# Loops and starred targets that store items of a class, with a store that raises (roadmap
+# 3.34.6).
+
+
+class Row(Struct):
+    items: list[str]
+    log: list[int]
+
+    def __setitem__(self: InOut[Self], i: int, v: Owned[str]) -> Raises[None, KeyError]:
+        if i > 1:
+            raise KeyError(f"no {i}")
+        self.items[i] = v
+        self.log.append(i)
+
+    def __setitem__(self: InOut[Self], name: str, v: int):
+        self.log.append(len(name) * 100 + v)
+
+
+class Grid(Struct):
+    xs: list[float]
+
+    def __getitem__(self, i: int) -> float:
+        return self.xs[i]
+
+    def __setitem__(self: InOut[Self], i: int, v: float):
+        self.xs[i] = v
+
+
+class Seen(Struct):
+    total: int
+
+    def __setitem__(self: InOut[Self], i: int, word: str):
+        self.total += len(word) + i
+
+
+class Count(Struct):
+    n: int
+
+    def __next__(self: InOut[Self]) -> Raises[str, StopIteration]:
+        if self.n == 0:
+            raise StopIteration()
+        self.n -= 1
+        return f"c{self.n}"
+
+
+def main():
+    r = Row([f"a{0}", f"b{0}"], [])
+    s = Seen(0)
+    d = {"k": 1, "kk": 2}
+    try:
+        for r[1] in Count(3):
+            print(r.items)
+        for r[0] in "xyz":
+            pass
+        for r[0] in Count(3):
+            r[2], y = f"e{1}", 2
+    except KeyError as e:
+        print(e, r.items)
+    for k, n in d.items():
+        s[n], m = f"{k}!", n
+        print(s.total, m)
+    s[0], *rest = [f"w{1}", f"w{2}"]
+    print(s.total, rest)

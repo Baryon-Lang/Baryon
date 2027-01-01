@@ -216,7 +216,7 @@ impl<'db> Body<'db> {
     /// union has no `copy` method, and a file or a value that holds one has no copy (the
     /// [`copies`](crate::copies) module). A struct that defines `copy` itself has one, whatever
     /// its shape.
-    fn copy_built(&self, ty: Type<'db>) -> bool {
+    pub(super) fn copy_built(&self, ty: Type<'db>) -> bool {
         match ty.kind(self.db) {
             TypeKind::Union(_) => !self.moves(ty),
             TypeKind::Unpacked(_) => false,
