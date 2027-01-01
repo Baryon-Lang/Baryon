@@ -682,6 +682,10 @@ each may carry new features as well as fixes.
   filters are used again now, and `change_filters` of an `Editor` with `same_step=True` is part of
   the step of a `move_layer` or `crop` before it
   ([#3851](https://github.com/Baryon-Lang/Baryon/issues/3851), found by Claude, roadmap 4.8.281).
+- An adjustment layer in a picture of 32 bits was gone once the picture was saved as a `.psd` file
+  and opened. Saving raises a `ValueError` that names the layer: merge it down, or change the
+  picture to 16 bits ([#3853](https://github.com/Baryon-Lang/Baryon/issues/3853), found by Claude,
+  roadmap 4.8.282).
 - **`Selection.foreground` in small pictures with few marks** could give shares up to 0.31 off, as
   in 1.0.0 ([#3728](https://github.com/Baryon-Lang/Baryon/issues/3728), roadmap 4.8.13.7). It
   searches for longer now, and each step takes less time, so photographs take no longer.
