@@ -7,6 +7,9 @@ each may carry new features as well as fixes.
 
 ## Unreleased
 ### Faster programs
+- **`shadows_highlights` of `images.filters`** for 8-bit pictures, with the same samples: a
+  photograph of 24 million pixels takes 0.44 s on four cores where it took 0.78, and 1.5 on one
+  where it took 2.9 (roadmap 4.8.207).
 - **Peaks and labels in [`images.analysis`](docs/reference/image-analysis.md)**, with the same
   results. For a picture of 1000 × 1000 on four cores, `local_maxima` takes 5 ms where it took 60,
   `adapted_rand_error` 18 and `variation_of_information` 14 where they took 91, and
