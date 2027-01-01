@@ -37,6 +37,8 @@ _FAR: Final = -2.0  # below this the series in 1/x goes before those in x/(x −
 _MANY: Final = 100.0  # past this c the two parts of a series in 1/x nearly always cancel
 _JOINED: Final = 1.0e3  # past this cancelling `_near_whole` is weighed against `_near_one`
 _LITTLE: Final = 1.0e4  # how far a series in 1 − x may cancel before the other forms are asked
+_LARGE: Final = 170.0  # past this Γ leaves the range of an `f64`
+_ROUGH: Final = 1.0e3  # how many times more a logarithm of Γ rounds than Γ itself
 _LOST: Final = 1.0e7  # past this cancelling a series in 1 − x has fewer than 8 digits
 _MOST: Final = 169  # the largest whole part of c − a − b whose factorial is an `f64`
 _CLEAR: Final = 0.05  # how far c − a − b must be from a whole number for DLMF 15.8.4 as it is
@@ -171,13 +173,18 @@ def _transformed(a: f64x2, b: f64x2, c: f64x2, beyond: f64x2, most: f64) -> f64:
     """F at x = 1 − `beyond` by its series in that, w: DLMF 15.8.10 for a whole s = c − a − b,
     15.8.4 for s `_CLEAR` from a whole number, and `_near_whole` between, after Euler's
     transformation (1 − x)^s F(c − a, c − b; c; x) where s is below 0. NaN where the parts cancel by
-    more than `most`, so that no value without a right digit passes for one (roadmap 1.9.2108)."""
+    more than `most`, so that no value without a right digit passes for one (roadmap 1.9.2108).
+    Before the other forms are asked it is less by `_ROUGH` where a Γ may leave the range of an
+    `f64`, since logarithms then stand in for it, with 13 digits (roadmap 3.18.18)."""
     w = beyond.hi
     s = shifted(c, a.neg().sub(b), 0.0)
     left = shifted(c, a.neg(), 0.0)
     right = shifted(c, b.neg(), 0.0)
     if fabs(s.hi) > MOST_STEPS:  # every path below sums about |s| terms (roadmap 1.9.180)
         return nan
+    limit = most
+    if most == _LITTLE and max(fabs(a.hi), fabs(b.hi), fabs(c.hi), fabs(s.hi)) > _LARGE:
+        limit = _LITTLE / _ROUGH
     m = floor(s.hi + 0.5)
     e = step(s, 0.0 - m)
     if e == 0.0:
@@ -186,10 +193,10 @@ def _transformed(a: f64x2, b: f64x2, c: f64x2, beyond: f64x2, most: f64) -> f64:
         else:
             value, lost = _near_one_whole(left, right, c, w, int(-m))
             value *= pow(w, m)
-        return value if lost <= most or value == 0.0 or isinf(value) else nan
+        return value if lost <= limit or value == 0.0 or isinf(value) else nan
     if fabs(e) >= _CLEAR:
         value, lost = _near_one(a, b, c, beyond)
-        return value if lost <= most or value == 0.0 or isinf(value) else nan
+        return value if lost <= limit or value == 0.0 or isinf(value) else nan
     if m >= 0.0:
         value, lost = _near_whole(a, b, c, w, int(m), e)
     else:
@@ -197,7 +204,7 @@ def _transformed(a: f64x2, b: f64x2, c: f64x2, beyond: f64x2, most: f64) -> f64:
         value *= pow(w, s.hi)
     if isnan(value) or isinf(value):
         value, lost = _near_one(a, b, c, beyond)
-        return value if lost <= most or value == 0.0 or isinf(value) else nan
+        return value if lost <= limit or value == 0.0 or isinf(value) else nan
     # `_near_one` sums in double-double, and can keep more (roadmap 1.9.2103), next to the pole
     # too, since its Γ(s) and Γ(−s) keep e (roadmap 1.9.2108).
     if lost > _JOINED:
@@ -205,7 +212,7 @@ def _transformed(a: f64x2, b: f64x2, c: f64x2, beyond: f64x2, most: f64) -> f64:
         if least < lost:
             value = apart
             lost = least
-    return value if lost <= most or value == 0.0 else nan
+    return value if lost <= limit or value == 0.0 else nan
 
 
 def _reflected(a: f64x2, b: f64x2, c: f64x2, x: f64) -> f64:

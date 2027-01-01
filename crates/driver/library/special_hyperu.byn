@@ -173,7 +173,8 @@ def _kummer(a: f64, b: f64, x: f64) -> f64:
     M(a − b + 1, 2 − b, x) (DLMF 13.2.42, with Γ(1 − b)/Γ(a − b + 1) as 1/(1 − b)ₐ and Γ(b − 1)
     as Γ(b)/(b − 1), which form no argument near a pole), or NaN where the two cancel by more
     than a factor of 4."""
-    first = hyp1f1(a, b, x) / poch(1.0 - b, a)
+    below = poch(1.0 - b, a)
+    first = hyp1f1(a, b, x) / below
     if b > 1.0 and (b > 100.0 or fabs(a) < 1.0e-10):
         part, count = _steepest(a, b - 1.0, x)
         other = hyp1f1(a - b + 1.0, 2.0 - b, x)
@@ -187,6 +188,9 @@ def _kummer(a: f64, b: f64, x: f64) -> f64:
         second = times_power_of_two(part, 400 * count + lift)
         if isinf(second) and fabs(a) < 1.0 and fabs(first) < 1.0e300:
             return second
+        if fabs(below) < _NORMAL and fabs(first) > 1.0e-13 * fabs(second):
+            # A subnormal (1 − b)ₐ has few digits, 3% off at `hyperu(-116.12, 547.79, 490.09)`.
+            return nan
         return _kept_sum(first, second)
     second = gamma(b) / (b - 1.0) * rgamma(a)
     other = hyp1f1(a - b + 1.0, 2.0 - b, x)

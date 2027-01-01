@@ -43,16 +43,18 @@ def _stepped(a: f64, b: f64, c: f64, x: f64) -> f64:
     value = beta_mean(lower, c, x, -upper)
     slope = upper * (beta_mean(lower, c, x, -(upper + 1.0)) - value)
     while first_steps + second_steps > 0.0:
-        # Each parameter is formed afresh, so that its rounding is not added up.
+        # Each parameter is formed afresh, so that its rounding is not added up. What F changes by
+        # is formed alone: as a or b goes to 0 it does too, while F goes to 1.
+        change = (1.0 - x) * slope
         if first_steps > 0.0 and (second_steps <= 0.0 or upper >= lower):
-            below = ((1.0 - x) * slope + (c - upper - lower * x) * value) / (c - upper)
+            change = (change - lower * x * value) / (c - upper)
             first_steps -= 1.0
             upper = a + first_steps
-            slope = upper * (value - below)
+            slope = -upper * change
         else:
-            below = ((1.0 - x) * slope + (c - lower - upper * x) * value) / (c - lower)
+            change = (change - upper * x * value) / (c - lower)
             second_steps -= 1.0
             lower = b + second_steps
-            slope = lower * (value - below)
-        value = below
+            slope = -lower * change
+        value += change
     return value

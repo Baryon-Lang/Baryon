@@ -4,7 +4,7 @@ of two `f64`s (roadmap 3.18.8).
 The compiler reads this file for `<std>/special_hyp2f1.byn`; a program cannot import it.
 """
 
-from math import exp, f64x2, fabs, floor, inf, isinf, isnan, log, log1p, nan
+from math import copysign, exp, f64x2, fabs, floor, inf, isinf, isnan, log, log1p, nan
 from special_common import is_odd, series_tail, series_tail_wide
 from special_gamma import factorial, gamma, gammaln, gammasgn, psi, rgamma
 from special_hyp2f1_ends import is_whole
@@ -71,11 +71,20 @@ def rgamma_at(p: f64x2) -> f64:
 
 
 def _log_gamma(p: f64x2) -> f64:
-    """ln |Γ(p)| to first order in `p.lo`, as `gamma_at`."""
+    """ln |Γ(p)| to first order in `p.lo`, as `gamma_at`, and as `rgamma_at` at a pole."""
+    if p.hi <= 0.0 and is_whole(p.hi):
+        return -gammaln(1.0 - p.hi) - log(fabs(p.lo))
     apart = _beside_pole(p)
     if apart != 0.0:
         return gammaln(p.hi) + log1p((psi(p.hi) + 1.0 / apart) * p.lo) - log1p(p.lo / apart)
     return gammaln(p.hi) + log1p(psi(p.hi) * p.lo)
+
+
+def _sign(p: f64x2) -> f64:
+    """The sign of Γ(p), which at hi = −n is that of (−1)ⁿ lo."""
+    if p.hi <= 0.0 and is_whole(p.hi):
+        return copysign(1.0, -p.lo if is_odd(p.hi) else p.lo)
+    return gammasgn(p.hi)
 
 
 def _log_gamma_ratio(p: f64x2, r: f64x2) -> f64:
@@ -124,7 +133,7 @@ def gamma_quotient(p: f64x2, q: f64x2, r: f64x2, s: f64x2, base: f64, power: f64
         size += _log_gamma_ratio(p, s) + _log_gamma_ratio(q, r)
     else:
         size += _log_gamma_ratio(p, r) + _log_gamma_ratio(q, s)
-    return gammasgn(p.hi) * gammasgn(q.hi) * gammasgn(r.hi) * gammasgn(s.hi) * exp(size)
+    return _sign(p) * _sign(q) * _sign(r) * _sign(s) * exp(size)
 
 
 def _settled(a: f64x2, b: f64x2, c: f64x2, x: f64, k: int) -> bool:

@@ -449,3 +449,45 @@ fn hyperu_far_below_with_b_away_from_one() -> io::Result<()> {
         ],
     )
 }
+
+/// Large parameters beside tiny ones (roadmap 3.18.18): forms that sum logarithms of Γ, or step
+/// from a tiny parameter, kept few digits though another form had them all, `hyp2f1` was NaN beside
+/// a pole of Γ, and `hyperu` was 3% off beside a subnormal factor. The values are Arb's.
+#[test]
+fn large_parameters_beside_tiny_ones() -> io::Result<()> {
+    corners_hold(
+        "special-large-beside-tiny",
+        &[
+            (
+                "hyp2f1(161.0, 0.5, -1.01e-23, -125.39)",
+                1.970_421_997_199_137_7e20,
+                1e-13,
+            ),
+            (
+                "hyp2f1(613.71, 49.5, 909.27, 0.9435)",
+                5.025_206_395_052_643e22,
+                1e-13,
+            ),
+            (
+                "hyp2f1(2.4423752832911656e-07, 160.0, 173.1315470957684, 0.9305510365640717)",
+                1.000_000_482_283_889_7,
+                1e-15,
+            ),
+            (
+                "hyp2f1(-6.854736518627253e-122, -236.470649564278, 193.0, -629.3421715301533)",
+                f64::NEG_INFINITY,
+                0.0,
+            ),
+            (
+                "hyp2f1(-368.3038, 2e-55, 386.416, -12.2753645)",
+                1.851_981_738_478_646_8e144,
+                1e-13,
+            ),
+            (
+                "hyperu(-116.11793294915674, 547.7879624300642, 490.08629695253876)",
+                2.615_573_777_666_95e256,
+                1e-13,
+            ),
+        ],
+    )
+}
