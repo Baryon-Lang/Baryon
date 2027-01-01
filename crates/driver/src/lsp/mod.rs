@@ -29,11 +29,14 @@
 //!   of a module, an enum or a struct value ([`Session::complete`]). A dot asks for completion
 //!   without a keystroke.
 //!
+//! - **On `textDocument/signatureHelp`**, it shows what the call being written takes, with the
+//!   parameter that comes next ([`Session::signatures`]). An opening parenthesis and a comma
+//!   ask for it without a keystroke.
 //! - **On `textDocument/codeAction`**, it offers the fix of each diagnostic at the cursor: the
 //!   edits that do what the diagnostic's note says ([`diagnostics::Fix`]). The editor makes them
 //!   only when the user picks one.
 //!
-//! Each of the four reads the session's cached query results, so it answers from the same
+//! Each of these reads the session's cached query results, so it answers from the same
 //! check that published the diagnostics.
 //!
 //! # Example
@@ -196,7 +199,10 @@ impl Server {
             )),
             (
                 Phase::Running,
-                "textDocument/hover" | "textDocument/definition" | "textDocument/completion",
+                "textDocument/hover"
+                | "textDocument/definition"
+                | "textDocument/completion"
+                | "textDocument/signatureHelp",
             ) => self.query(method, params),
             (Phase::Running, "textDocument/inlayHint") => self.inlay_hints(params),
             (Phase::Running, "textDocument/codeAction") => self.code_actions(params),
@@ -261,6 +267,7 @@ impl Server {
                 "hoverProvider": true,
                 "definitionProvider": true,
                 "completionProvider": {"triggerCharacters": ["."]},
+                "signatureHelpProvider": {"triggerCharacters": ["(", ","]},
                 "inlayHintProvider": true,
                 "renameProvider": true,
                 "codeActionProvider": {"codeActionKinds": ["quickfix"]},

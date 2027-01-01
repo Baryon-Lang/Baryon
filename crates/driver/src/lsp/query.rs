@@ -1,6 +1,6 @@
-//! The requests about a place in a document: hover, go to definition and completion, each a
-//! translation of the [`Session`](driver::Session) query of the same name into the protocol;
-//! and those about a document or a part of it: inlay hints, rename, fixes and tests.
+//! The requests about a place in a document: hover, go to definition, signature help and
+//! completion, each a translation of a [`Session`](driver::Session) query into the protocol; and
+//! those about a document or a part of it: inlay hints, rename, fixes and tests.
 
 use super::{Server, convert};
 use serde_json::{Value, json};
@@ -14,9 +14,9 @@ const INVALID_PARAMS: i64 = -32602;
 const REQUEST_FAILED: i64 = -32803;
 
 impl Server {
-    /// Answers a question about a place in a document: hover, go to definition or completion.
-    /// A document the server does not know gets an empty answer, as one with nothing at the
-    /// place would.
+    /// Answers a question about a place in a document: hover, go to definition, signature help or
+    /// completion. A document the server does not know gets an empty answer, as one with
+    /// nothing at the place would.
     pub(super) fn query(&self, method: &str, params: &Value) -> Result<Value, (i64, String)> {
         let malformed = || {
             (
@@ -56,6 +56,9 @@ impl Server {
                             "range": convert::range(&self.session, span),
                         })
                     })
+            }
+            "textDocument/signatureHelp" => {
+                convert::signature_help(&self.session.signatures(file, offset))
             }
             _ => Value::Array(
                 self.session

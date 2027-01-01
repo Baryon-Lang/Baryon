@@ -1,6 +1,7 @@
 //! What an editor asks about a place in the code: what the name under the cursor is
 //! ([`Session::hover`]), where it is defined ([`Session::definition`]), and what could be typed
-//! there ([`Session::complete`]); for a whole file, the inferred types of its variables
+//! there ([`Session::complete`]); what the call being written takes ([`Session::signatures`]);
+//! for a whole file, the inferred types of its variables
 //! ([`Session::inlay_hints`]); and every place a name is used, to rename it
 //! ([`Session::rename`]).
 //!
@@ -36,6 +37,7 @@
 //! # Ok::<(), source::SourceError>(())
 //! ```
 
+mod calls;
 mod complete;
 mod hints;
 mod hover;
@@ -43,6 +45,7 @@ mod lenses;
 mod outline;
 mod rename;
 
+pub use calls::CallSignature;
 pub use complete::{Completion, CompletionKind};
 pub use hints::InlayHint;
 pub use hover::Hover;

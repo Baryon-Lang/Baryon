@@ -5,7 +5,7 @@ use crate::Session;
 use database::{Db, File};
 use source::Span;
 use syntax::{Role, SyntaxKind};
-use types::{Declaration, Item, Mode, Signature, TypeDb, Value};
+use types::{Declaration, Item, Mode, Parameter, Signature, TypeDb, Value};
 
 /// What [`Session::hover`] shows for a name.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -121,9 +121,29 @@ pub(super) fn signature(db: &dyn TypeDb, item: Item<'_>) -> String {
     }
 }
 
-/// A function's signature as a program writes it: `def scale[T](x: T, factor: f64 = ...) -> T`.
-/// A parameter's mode wraps its type, and `self` is written bare.
+/// A function's signature as a program writes it: `def scale[T](x: T, factor: f64 = ...) -> T`,
+/// with `self` written bare.
 fn function(db: &dyn TypeDb, name: &str, signature: &Signature<'_>) -> String {
+    let (head, tail) = around_parameters(db, name, signature);
+    let parameters: Vec<String> = signature
+        .parameters
+        .iter()
+        .enumerate()
+        .map(|(index, one)| match one.name.as_str() {
+            "self" if index == 0 => one.name.clone(),
+            _ => parameter(db, one),
+        })
+        .collect();
+    format!("{head}{}{tail}", parameters.join(", "))
+}
+
+/// What a function's signature says before its parameters and after them: `def scale[T](` and
+/// `) -> T`.
+pub(super) fn around_parameters(
+    db: &dyn TypeDb,
+    name: &str,
+    signature: &Signature<'_>,
+) -> (String, String) {
     let mut type_parameters = String::new();
     if !signature.type_parameters.is_empty() {
         let parameters: Vec<String> = signature
@@ -133,29 +153,22 @@ fn function(db: &dyn TypeDb, name: &str, signature: &Signature<'_>) -> String {
             .collect();
         type_parameters = format!("[{}]", parameters.join(", "));
     }
-    let parameters: Vec<String> = signature
-        .parameters
-        .iter()
-        .enumerate()
-        .map(|(index, parameter)| {
-            if index == 0 && parameter.name == "self" {
-                return parameter.name.clone();
-            }
-            let ty = parameter.ty.display(db);
-            let ty = match parameter.mode {
-                Mode::Borrow => ty.to_string(),
-                Mode::InOut => format!("InOut[{ty}]"),
-                Mode::Owned => format!("Owned[{ty}]"),
-            };
-            let default = if parameter.default { " = ..." } else { "" };
-            format!("{}: {ty}{default}", parameter.name)
-        })
-        .collect();
-    format!(
-        "def {name}{type_parameters}({}) -> {}",
-        parameters.join(", "),
-        signature.returns.display(db)
+    (
+        format!("def {name}{type_parameters}("),
+        format!(") -> {}", signature.returns.display(db)),
     )
+}
+
+/// A parameter as a program writes it, `factor: f64 = ...`. Its mode wraps its type.
+pub(super) fn parameter(db: &dyn TypeDb, parameter: &Parameter<'_>) -> String {
+    let ty = parameter.ty.display(db);
+    let ty = match parameter.mode {
+        Mode::Borrow => ty.to_string(),
+        Mode::InOut => format!("InOut[{ty}]"),
+        Mode::Owned => format!("Owned[{ty}]"),
+    };
+    let default = if parameter.default { " = ..." } else { "" };
+    format!("{}: {ty}{default}", parameter.name)
 }
 
 /// What the member `name` of `class` is, as one line of code: a field and its type, a method's
@@ -193,7 +206,7 @@ pub(super) fn member_signature(db: &dyn TypeDb, class: Item<'_>, name: &str) -> 
 }
 
 /// The documentation string of a top-level definition or a method.
-fn item_documentation(db: &dyn Db, item: Item<'_>) -> Option<String> {
+pub(super) fn item_documentation(db: &dyn Db, item: Item<'_>) -> Option<String> {
     let file = item.file(db);
     let tree = db.parse(file).tree();
     let text = file.source(db).text();

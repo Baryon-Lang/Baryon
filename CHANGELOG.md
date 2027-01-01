@@ -77,6 +77,10 @@ each may carry new features as well as fixes.
   the time, and are the same (roadmap 4.8.243).
 
 ### Added
+- **What a call takes, while you write it**: after `step(` and after each comma, the editor shows
+  the function's signature with the parameter that comes next marked, and each overload of a
+  function that has several ([`baryon lsp`](docs/reference/commands.md#baryon-lsp), roadmap
+  1.16.6).
 - **Quick fixes in the editor**: where a message says exactly what to write, `baryon lsp` offers to
   write it: a `.copy()`, a `Raises`, a missing import, `sqrt` for `np.sqrt`, the nearest name after
   a module of yours and a dot, `==` for `is`, and the keyboard's character for a typeset quote

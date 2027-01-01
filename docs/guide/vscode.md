@@ -182,7 +182,7 @@ The period, in seconds, of a pendulum `length` metres long released at `angle` r
 ...
 ```
 
-The editor answers five more questions about the code:
+The editor answers six more questions about the code:
 
 - **What type is this?** Hover over `swing`: the box shows `swing: f64`, the type the compiler
   worked out, although the program never wrote one. The same type is shown, greyed, right after
@@ -196,6 +196,9 @@ The editor answers five more questions about the code:
   signature. After a struct value and a dot it offers the struct's fields and methods, after an
   enum's name its members, and anywhere else every name in scope. Delete the line again before
   going on.
+- **What does this function take?** Type `period.simulated(` on a new line inside the loop: the
+  editor shows the signature with `length: f64` marked, and after each comma the next parameter.
+  Delete the line again before going on.
 - **Can I rename this?** Put the cursor on a variable or a function and press `F2`: every place
   the program names it changes, in every file, and nothing else does. A new name already in use
   there is refused with a message.

@@ -2,6 +2,7 @@
 //! through the wire format, compared in full.
 
 mod fixes;
+mod signatures;
 
 use super::*;
 use std::fs;
@@ -60,6 +61,7 @@ fn initialized_reply() -> Value {
                 "hoverProvider": true,
                 "definitionProvider": true,
                 "completionProvider": {"triggerCharacters": ["."]},
+                "signatureHelpProvider": {"triggerCharacters": ["(", ","]},
                 "inlayHintProvider": true,
                 "renameProvider": true,
                 "codeActionProvider": {"codeActionKinds": ["quickfix"]},

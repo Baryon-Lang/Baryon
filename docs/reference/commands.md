@@ -469,7 +469,7 @@ Runs the language server: an editor starts it and talks to it over standard inpu
 the Language Server Protocol, version 3.17
 ([decision 0019](../decisions/0019-language-server-protocol.md)). It loads every `.byn` file under
 the editor's workspace root as one package and reports the same errors and warnings as
-`baryon check`, updated as you type. It also answers three questions about the place the cursor
+`baryon check`, updated as you type. It also answers four questions about the place the cursor
 is, and offers inlay hints, renames, quick fixes and test lenses, from the same checked package:
 
 - **Hover**: what the name under the cursor is, as one line of code, and the documentation string
@@ -485,6 +485,12 @@ is, and offers inlay hints, renames, quick fixes and test lenses, from the same 
   the module's definitions and imports, and the language's names. A dot asks for completion by
   itself. Names starting with `_` are offered only inside their own module. Methods of arrays,
   lists and `str` are not offered yet.
+- **Signature help**: inside the parentheses of a call, what it takes, with the parameter that
+  comes next marked, as `def step(dt: f64, count: i64 = ...) -> f64`. An opening parenthesis and
+  a comma ask for it by themselves, and a call without its closing parenthesis has it too. A
+  function with overloads shows each of them, those that take one more argument first; a class
+  shows its `__init__`, or else its fields. Functions built into the language, such as `print`
+  and `math.sqrt`, and methods of arrays, lists and `str` show nothing yet.
 - **Inlay hints**: after the first assignment of each variable that has no annotation, the type
   the compiler inferred for it, as `energy: f64` where the code says `energy = …`; loop variables
   and the names a tuple is unpacked into get one too. Parameters and variables written
