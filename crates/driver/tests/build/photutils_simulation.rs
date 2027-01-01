@@ -96,10 +96,33 @@ def main():
     )
 }
 
-/// The reference page's example runs and prints what the page shows.
+/// The functions with one form in 1.0.0 are still values by their bare names, as decision 0105
+/// promises: a second form would stop such a program from building.
 #[test]
-fn the_simulation_page_s_example_runs() -> io::Result<()> {
+fn functions_of_one_form_are_still_values() -> io::Result<()> {
+    prints(
+        "photutils-simulation-values",
+        "\
+from photutils.simulation import apply_poisson_noise, make_galaxy_sources
+
+
+def main() -> Raises[None, ValueError]:
+    noisy = apply_poisson_noise
+    galaxies = make_galaxy_sources
+    print(noisy(Array.zeros((2, 3))).sum())
+    print(len(galaxies(4)[\"flux\"]))
+",
+        "0.0\n4\n",
+    )
+}
+
+/// The reference page's two examples run and print what the page shows.
+#[test]
+fn the_simulation_page_s_examples_run() -> io::Result<()> {
     let page = include_str!("../../../../docs/reference/photutils-simulation.md");
     let (program, shown) = example_of(page);
-    prints("photutils-simulation-page", program, shown)
+    prints("photutils-simulation-page", program, shown)?;
+    let random_numbers = page.find("### Random numbers").expect("the page's section");
+    let (program, shown) = example_of(&page[random_numbers..]);
+    prints("photutils-simulation-shared", program, shown)
 }

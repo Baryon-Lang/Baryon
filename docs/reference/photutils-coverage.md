@@ -192,7 +192,7 @@ warning, and Photutils-Baryon the same answers as for the image in another unit:
 | `load_star_image` | Not provided | Downloads remote example files, whose licences do not allow copying; use the generated images |
 | `make_100gaussians_image` | Mapped | [`make_100gaussians_image`](photutils-datasets.md) |
 | `make_4gaussians_image` | Mapped | [`make_4gaussians_image`](photutils-datasets.md) |
-| `make_gwcs` | Not provided | GWCS is a different standard from FITS WCS |
+| `make_gwcs` | Not provided | It waits for a GWCS library: GWCS is a different standard from FITS WCS (roadmap 4.7.66) |
 | `make_model_image` | Mapped | [`make_model_image`](photutils-datasets.md#simulated-images); a box for each source as `model_shapes=` |
 | `make_model_params` | Mapped | [`make_model_params`](photutils-datasets.md#simulated-images); ranges in a `dict` |
 | `make_noise_image` | Mapped | [`make_noise_image`](photutils-datasets.md) |

@@ -52,6 +52,18 @@ def _noise() -> Raises[None, ValueError]:
         _written(counts[i, :].copy())
 
 
+def _shared() -> Raises[None, ValueError]:
+    """Noise of both kinds of `sigma` and Poisson numbers, one after another from one generator."""
+    shape = (60, 80)
+    rng = default_rng(5)
+    even = make_gaussian_noise(shape, sigma=2.0, mean=50.0, rng=rng)
+    uneven = make_gaussian_noise(shape, sigma=0.1 * even, rng=rng)
+    poisson = rng.poisson(even).astype(f64)
+    for image in [even, uneven, poisson]:
+        _written(image[59, 70:].copy())
+    print(rng.random())
+
+
 def _galaxies():
     """A galaxy's brightness for each of four indices."""
     for n in [0.5, 1.0, 2.5, 4.0]:
@@ -93,5 +105,6 @@ def main() -> Raises[None, ValueError]:
     print(Normal(1.0, 2.0, lower=0.0))
     print(PowerLaw(1.0, 10.0, index=-2.0))
     _noise()
+    _shared()
     _galaxies()
     _systems()
