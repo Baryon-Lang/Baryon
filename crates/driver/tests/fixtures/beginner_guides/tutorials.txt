@@ -163,3 +163,6 @@ dtypes: f64(1), f64 | None(1), i64(2), str(2), str | None(1)
 0         0       2  Rothes, the Countess of  female  33.0  86.5   B77
 Rothes, the Countess of
 ['M' 'F' 'F' 'F' 'M' 'F']
+['2019-05-07 02:00:00' '2019-06-01 00:00:00']
+[4.  nan 7.5]
+[4.0 None 7.5]
