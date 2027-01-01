@@ -1,0 +1,103 @@
+group not locked: 
+  transparency_locked in group: alpha
+transparency_locked copy: alpha
+position_locked copy: place
+all_locked copy: pixels, place, alpha
+position_locked & transparency_locked copy: place, alpha
+group all_locked: pixels, place, alpha
+  subgroup all_locked: pixels, place, alpha
+    subgroup layer position_locked: place
+  group layer not locked: 
+not locked: 
+position_locked & transparency_locked: place, alpha
+position_locked & composite_locked: pixels, place
+transparency_locked: alpha
+composite_locked: pixels
+position_locked: place
+all_locked: pixels, place, alpha
+left out: 0
+again.psd
+  group not locked: 
+    transparency_locked in group: alpha
+  transparency_locked copy: alpha
+  position_locked copy: place
+  all_locked copy: pixels, place, alpha
+  position_locked & transparency_locked copy: place, alpha
+  group all_locked: pixels, place, alpha
+    subgroup all_locked: pixels, place, alpha
+      subgroup layer position_locked: place
+    group layer not locked: 
+  not locked: 
+  position_locked & transparency_locked: place, alpha
+  position_locked & composite_locked: pixels, place
+  transparency_locked: alpha
+  composite_locked: pixels
+  position_locked: place
+  all_locked: pixels, place, alpha
+  left out: 0
+again.xcf
+  group not locked: 
+    transparency_locked in group: alpha
+  transparency_locked copy: alpha
+  position_locked copy: place
+  all_locked copy: pixels, place, alpha
+  position_locked & transparency_locked copy: place, alpha
+  group all_locked: pixels, place, alpha
+    subgroup all_locked: pixels, place, alpha
+      subgroup layer position_locked: place
+    group layer not locked: 
+  not locked: 
+  position_locked & transparency_locked: place, alpha
+  position_locked & composite_locked: pixels, place
+  transparency_locked: alpha
+  composite_locked: pixels
+  position_locked: place
+  all_locked: pixels, place, alpha
+  left out: 0
+made.psd
+  Tagged: ColorTag.RED
+  Tagged: ColorTag.ORANGE
+  Tagged: ColorTag.YELLOW
+  Tagged: ColorTag.GREEN
+  Tagged: ColorTag.BLUE
+  Tagged: ColorTag.VIOLET
+  Tagged: ColorTag.GRAY
+  Tagged: ColorTag.ORANGE
+  Group: pixels, place, alpha, ColorTag.VIOLET
+    Group: pixels, place, alpha, ColorTag.VIOLET
+    Clipped: ColorTag.RED
+  Inverted: pixels
+  left out: 0
+made.xcf
+  Tagged: ColorTag.RED
+  Tagged: ColorTag.ORANGE
+  Tagged: ColorTag.YELLOW
+  Tagged: ColorTag.GREEN
+  Tagged: ColorTag.BLUE
+  Tagged: ColorTag.VIOLET
+  Tagged: ColorTag.GRAY
+  Tagged: visibility, ColorTag.BROWN
+  Group: place, ColorTag.VIOLET
+    Base: pixels, place, alpha, ColorTag.GREEN
+    Clipped: ColorTag.RED
+  left out: 0
+changed: alpha, visibility, ColorTag.BLUE
+undone: alpha
+edited.psd
+  group not locked: 
+    transparency_locked in group: alpha, ColorTag.BLUE
+  transparency_locked copy: alpha
+  position_locked copy: place
+  all_locked copy: pixels, place, alpha
+  position_locked & transparency_locked copy: place, alpha
+  group all_locked: pixels, place, alpha
+    subgroup all_locked: pixels, place, alpha
+      subgroup layer position_locked: place
+    group layer not locked: 
+  not locked: 
+  position_locked & transparency_locked: place, alpha
+  position_locked & composite_locked: pixels, place
+  transparency_locked: alpha
+  composite_locked: pixels
+  position_locked: place
+  all_locked: pixels, place, alpha

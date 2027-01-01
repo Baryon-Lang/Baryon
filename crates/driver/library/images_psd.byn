@@ -46,6 +46,7 @@ from psd_extras import (
 )
 from psd_guides import guides_in
 from psd_masks import follow_outline, is_too_far, mask_of, off_mask
+from psd_locks import locks_of, tag_of
 from psd_parts import DENSEST, Plane, bad_psd, take_room
 from psd_patterns import take_tile
 from psd_planes import full_plane, is_soft, joined, selection_of, shares_in
@@ -182,7 +183,11 @@ def _stack(
             made.pass_through = False
             if not is_clipping[-1]:
                 base = waiting[-1].pop()
-                waiting[-1].append(_clip(file, file.layers[bases[-1]], base, left_out))
+                locks, tag = base.locks, base.tag  # the layer and the group around it have them
+                around = _clip(file, file.layers[bases[-1]], base, left_out)
+                around.locks = locks
+                around.tag = tag
+                waiting[-1].append(around)
                 is_clipping[-1] = True
             if not waiting[-1][-1].pass_through:
                 made.composite = Composite.BACKDROP
@@ -384,6 +389,8 @@ def _set_look(
     made.opacity = f64(given.opacity) / 255.0
     made.fill = f64(given.fill) / 255.0
     made.alpha_fills = given.is_whole
+    made.locks = locks_of(file, given)
+    made.tag = tag_of(file, given)
     if is_text(given) and made.in_numbers:
         made.gamma = TEXT_GAMMA
     if made.adjustment is None:

@@ -67,6 +67,8 @@ from images_knockout import Knockout as Knockout
 from images_layered import Layer as Layer
 from images_layered import check, deepest, layered
 from images_limit import MOST_PIXELS
+from images_locks import ColorTag as ColorTag
+from images_locks import Locks as Locks
 from images_mixed import How, mixed
 from images_modes import mode_name
 from images_notes_layers import attached_notes, resources_of
