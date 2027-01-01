@@ -204,6 +204,10 @@ This prints:
 
 - **`labels=False` must be written.** pandas's default gives a column of ordered categories, named
   after the intervals, which Baryon has no type for. `map` with a dict names the numbers, as above.
+- **Names sort by their letters**, `adult` before `child` above, where pandas keeps the order of the
+  intervals. To keep it, group by the numbers and name the groups afterwards:
+  `means = groups.groupby("who")["fare"].mean()` of a column `who` of numbers, then
+  `means.assign(who=means["who"].map({0: "child", 1: "adult", 2: "senior"}))`.
 - **`bins`** is a list or an array of edges, or a number of intervals of one width between the
   smallest and the largest value. An interval holds its upper edge, and with `right=False` its lower
   one. `include_lowest=True` puts the first edge in the first interval.
