@@ -4,20 +4,20 @@ matplotlib's `streamplot` does (decision 0046).
 It is internal to the standard library: `byplot` and the files under it import it, and a program
 cannot, so a program's own `axes_streams.byn` is never hidden by it.
 
-`byplot`'s `Axes` embeds an `AxesStreams`, which embeds the `AxesFields` of images and all the
-rest."""
+`byplot`'s `Axes` embeds an `AxesStreams`, which embeds the `AxesArrows` of arrows, images and all
+the rest."""
 
 from artist import Artist, Image, Kind
-from axes_fields import AxesFields, axes_fields
+from axes_arrows import AxesArrows, axes_arrows
 from streamplot import (
     Tracing, across_of, make_streams, no_grid, stream_paths, up_of, value_image,
 )
 
 
 class AxesStreams(Struct):
-    """An `AxesFields` with flows. Make an empty one with `axes_streams()`."""
+    """An `AxesArrows` with flows. Make an empty one with `axes_streams()`."""
 
-    base: Embed[AxesFields]  # images, their colorbars and all that is drawn otherwise
+    base: Embed[AxesArrows]  # arrows, images, their colorbars and all that is drawn otherwise
 
     def streamplot(
         self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], u: Array[f64, 2],
@@ -251,4 +251,4 @@ class AxesStreams(Struct):
 
 def axes_streams() -> AxesStreams:
     """An `AxesStreams` with nothing drawn."""
-    return AxesStreams(axes_fields())
+    return AxesStreams(axes_arrows())

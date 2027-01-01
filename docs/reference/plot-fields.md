@@ -204,6 +204,40 @@ value at or below 0 has no logarithm and is left clear. For the stretches astron
 and square root among them, draw with
 [`imshow_norm`](astrobaryon-visualization.md#normalizing-and-drawing), whose colorbar shows the values too.
 
+## Other scales of color
+
+`norm` also takes a scale of its own, which holds `vmin` and `vmax`. They default to the smallest and
+largest value:
+
+| Scale | Shows | matplotlib |
+| --- | --- | --- |
+| `plt.PowerNorm(gamma, vmin=None, vmax=None)` | More of the small values with a `gamma` below 1, as `0.5`, the square root, and more of the large ones above 1 | `colors.PowerNorm` |
+| `plt.SymLogNorm(linthresh, linscale=1.0, vmin=None, vmax=None, *, base=10)` | Values of both signs over many powers of ten: even steps from `-linthresh` to `linthresh`, and logarithms beyond. Each half of the even part takes as much of the scale as `linscale` powers of ten | `colors.SymLogNorm` |
+| `plt.TwoSlopeNorm(vcenter, vmin=None, vmax=None)` | `vcenter` in the middle color, where the values reach further on one side of it | `colors.TwoSlopeNorm` |
+
+Heights and depths reach unequally far from sea level, and a charge changes sign near strong peaks:
+
+```python
+import byplot as plt
+from math import exp
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    x = Array.linspace(-3.0, 3.0, 61)
+    height = Array([[4000.0 * exp(-a * a - b * b) - 300.0 for a in x] for b in x])
+    charge = Array([[a * 100.0 * exp(-3.0 * (a * a + b * b)) for a in x] for b in x])
+    fig = plt.subplots(1, 2, figsize=(11.0, 4.5))
+    fig.axes[0].pcolormesh(x, x, height, cmap="RdBu_r", norm=plt.TwoSlopeNorm(vcenter=0))
+    fig.axes[0].colorbar(label="height (m)")
+    scale = plt.SymLogNorm(linthresh=0.01, vmin=-50, vmax=50)
+    fig.axes[1].pcolormesh(x, x, charge, cmap="RdBu_r", norm=scale)
+    fig.axes[1].colorbar(label="charge")
+    fig.savefig("scales.png")
+```
+
+`imshow`, `pcolormesh`, `hist2d` and `scatter` with `c` take them. The colorbar shows the values, with
+ticks at round ones, or for `SymLogNorm` at 0 and at powers of ten.
+
 ## What differs from matplotlib
 
 - `contour` returns its lines, for `clabel`; the others return nothing:
@@ -213,7 +247,10 @@ and square root among them, draw with
   Where several stretches of a line are equally straight, it can pick another than matplotlib.
 - `pcolormesh` draws straight rows and columns. A slanted or polar grid panics; `contourf` draws it.
 - `ax.colorbar()` shows what was drawn last when it is called, and goes on showing it.
-- `norm` is `"linear"` or `"log"`; `SymLogNorm`, `PowerNorm` and `BoundaryNorm` are not built yet.
+- `norm` is `"linear"`, `"log"` for `LogNorm`, `plt.PowerNorm`, `plt.SymLogNorm` or `plt.TwoSlopeNorm`,
+  without their `clip`; `SymLogNorm` goes by powers of 10 alone. `BoundaryNorm` and `CenteredNorm` are
+  not built yet. A scale of these goes with a number in `s`, and not with dates, lists of points or
+  edges of their own; `contourf`, `quiver` and `streamplot` take none.
 - `streamplot`'s lines are drawn below those of `plot`, whichever was drawn first. Its `norm`,
   `transform`, `zorder` and the two `integration_max_..._scale` are not built. The range shown
   holds the lines and not the heads of the arrows, which matters on a grid far narrower than 1, and

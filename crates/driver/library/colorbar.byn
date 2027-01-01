@@ -12,6 +12,7 @@ from artist import Colorbar, Image
 from axis import YAxis
 from backend_bases import RendererBase
 from image import colormap_strip
+from symlog_ticks import symlog_labels, symlog_ticks
 from ticker import MaxNLocator, ScalarFormatter
 
 FONT_SIZE: Final = 10.0  # the label, in points
@@ -62,19 +63,25 @@ def band_colorbar(
 
 
 def curve_colorbar(
-    curve: Array[f64, 1], label: str, ticks: Array[f64, 1], ticklabels: list[str], place: int
+    image: Image, label: str, ticks: Array[f64, 1], ticklabels: list[str], place: int
 ) -> Colorbar:
-    """`make_colorbar` of an image that a stretch made, whose bar's evenly spaced places from the
-    bottom, 0, to the top, 1, stand for the values `curve`: its ticks at the values `ticks`, or,
+    """`make_colorbar` of `image`, which a stretch or a scale of colors made, so that its bar's
+    evenly spaced places from the bottom, 0, to the top, 1, stand for the values `curve`: its ticks at the values `ticks`, or,
     where that is empty, at those `ticker` chooses, as matplotlib's colorbar of an image drawn
     through a norm with an `inverse` has them. A tick past an end is left out."""
+    curve = image.curve.copy()
     last = len(curve) - 1
+    by_powers = image.linthresh > 0.0
     wanted = [tick for tick in ticks]
-    if len(ticks) == 0:
+    if len(ticks) == 0 and by_powers:
+        wanted = symlog_ticks(curve[0], curve[last], image.linthresh)
+    elif len(ticks) == 0:
         wanted = MaxNLocator(9, [1.0, 2.0, 2.5, 5.0, 10.0]).tick_values(curve[0], curve[last])
     shown = ScalarFormatter(curve[0], curve[last])
-    whole = shown.get_offset(wanted) == ""
+    whole = by_powers or shown.get_offset(wanted) == ""
     written = shown.format_ticks(wanted)
+    if by_powers:
+        written = symlog_labels(wanted, curve[0], curve[last], image.linthresh)
     places: list[f64] = []
     names: list[str] = []
     for k in range(len(wanted)):
@@ -91,6 +98,9 @@ def curve_colorbar(
             names.append(ticklabels[k].copy())
         else:
             names.append(written[k].copy() if whole else f"{value:g}")
+    if len(places) == 0:  # one below the bar, since none at all would leave them to `ticker`
+        places = [-1.0]
+        names = [""]
     return make_colorbar(label, Array(places), names, place)
 
 

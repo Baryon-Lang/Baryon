@@ -96,6 +96,9 @@ each may carry new features as well as fixes.
 - `ax.set(xlabel="time", yscale="log", xlim=(0, 5))` sets several things at once (roadmap 3.15.45).
 - `plt.subplots(2, 3, sharex="col", sharey="row")` shares an axis within each column or row (roadmap
   3.15.46).
+- `norm=plt.SymLogNorm(linthresh=0.01)`, `plt.PowerNorm(0.5)` and `plt.TwoSlopeNorm(vcenter=0)` color
+  an image, a mesh, a `hist2d` or a `scatter` for values of both signs, for small values, and about
+  a middle value, and their colorbars show the values (roadmap 3.15.47).
 - **Box plots**: `ax.boxplot` draws a box and whiskers for each list, array or column, with
   matplotlib's quartiles, whiskers, notches and elements beyond (roadmap 3.15.37).
 - **Grids, labels and ticks of a plot in full**: `ax.grid(which="minor")`, a `color`, a `fontsize`

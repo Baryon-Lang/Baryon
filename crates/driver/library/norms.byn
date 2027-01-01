@@ -1,0 +1,259 @@
+"""The `norms` library file: scales that say which value gets which color, where neither even steps
+nor logarithms show what matters, as matplotlib's `colors` has them (decision 0046).
+
+It is internal to the standard library: `byplot` and the files under it import it, and a program
+cannot, so a program's own `norms.byn` is never hidden by it. `byplot` hands the scales on, so a
+program writes `plt.PowerNorm(0.5)`.
+
+A method of `Axes` that colors values draws them in even steps first, and `spread` then turns the
+recorded `Image` into one whose values are parts of the scale, from 0 to 1, with the `curve` of the
+values they stand for, which the colorbar reads.
+"""
+
+from artist import Image
+from math import inf, isfinite, log10, nan
+from transforms import nonsingular
+
+STEPS: Final = 1024  # the even parts of a colorbar whose values are kept
+
+
+class ColorNorm(Protocol):
+    """A scale of colors, for the methods of `Axes` that take one as `norm`."""
+
+    def _ends(self: Self, lowest: f64, highest: f64) -> tuple[f64, f64]:
+        """The values of the first and the last color, for data from `lowest` to `highest`."""
+        ...
+
+    def _forward(self: Self, value: f64, low: f64, high: f64) -> f64:
+        """How far along the scale `value` is, where `low` and `high` are its ends, in any unit."""
+        ...
+
+    def _backward(self: Self, along: f64, low: f64, high: f64) -> f64:
+        """The value that `_forward` puts at `along`."""
+        ...
+
+    def _linthresh(self: Self) -> f64:
+        """How far from 0 a scale that goes by powers of ten on both sides goes evenly; 0 for
+        another scale."""
+        ...
+
+
+class PowerNorm(Struct, ColorNorm):
+    """Colors by a power of how far a value is from `vmin` to `vmax`, as matplotlib's
+    `PowerNorm(gamma)`: a `gamma` below 1 shows more of the small values, as `0.5`, the square root,
+    does for counts, and one above 1 more of the large. Values below `vmin` and above `vmax` get the
+    first and the last color. The limits default to the smallest and largest value drawn.
+
+    ```python
+    import byplot as plt
+
+    def main() -> Raises[None, OSError | ValueError]:
+        counts = Array([[0.0, 1.0, 4.0], [9.0, 50.0, 400.0]])
+        ax = plt.axes()
+        ax.imshow(counts, norm=plt.PowerNorm(0.5))
+        ax.colorbar(label="counts")
+        ax.savefig("counts.svg")
+    ```
+
+    Panics on a `gamma` that is not above 0, which has no colorbar, and when it is drawn with a
+    `vmin` above `vmax`, where matplotlib raises `ValueError`.
+    """
+
+    gamma: f64  # the power
+    vmin: f64 | None  # the value of the first color, or None for the smallest
+    vmax: f64 | None  # the value of the last color, or None for the largest
+
+    def __init__(self, gamma: f64, vmin: f64 | None = None, vmax: f64 | None = None) -> None:
+        """The scale with these fields."""
+        assert gamma > 0.0 and isfinite(gamma), f"gamma must be above 0, not {gamma}"
+        self.gamma = gamma
+        self.vmin = vmin
+        self.vmax = vmax
+
+    def _ends(self: Self, lowest: f64, highest: f64) -> tuple[f64, f64]:
+        """The limits given, or else those of the data."""
+        return _limits(self.vmin, self.vmax, lowest, highest)
+
+    def _forward(self: Self, value: f64, low: f64, high: f64) -> f64:
+        """The power of the part of the way from `low` to `high`, and below `low` the part."""
+        part = (value - low) / (high - low)
+        return part ** self.gamma if part > 0.0 else part
+
+    def _backward(self: Self, along: f64, low: f64, high: f64) -> f64:
+        """The value whose part of the way has the power `along`."""
+        part = along ** (1.0 / self.gamma) if along > 0.0 else along
+        return low + part * (high - low)
+
+    def _linthresh(self: Self) -> f64:
+        """0: this scale does not go by powers of ten."""
+        return 0.0
+
+
+class SymLogNorm(Struct, ColorNorm):
+    """Colors by logarithms on both sides of 0, as matplotlib's `SymLogNorm(linthresh)`, for values
+    that span many powers of ten and change sign: from `-linthresh` to `linthresh` the colors go in
+    even steps, since 0 has no logarithm, and beyond by the logarithm of the distance from 0. Each
+    half of that middle part takes as much of the scale as `linscale` powers of ten. The limits
+    default to the smallest and largest value drawn; give `vmin=-5, vmax=5` to put 0 at the middle
+    color. The colorbar has a tick at 0 and at powers of ten.
+
+    ```python
+    import byplot as plt
+
+    def main() -> Raises[None, OSError | ValueError]:
+        charge = Array([[-100.0, -1.0, 0.0], [0.01, 2.0, 100.0]])
+        ax = plt.axes()
+        ax.imshow(charge, "RdBu", norm=plt.SymLogNorm(linthresh=0.1, vmin=-100, vmax=100))
+        ax.colorbar(label="charge")
+        ax.savefig("charge.svg")
+    ```
+
+    Panics when `linthresh` or `linscale` is not above 0, or `base` is another than 10, and when it
+    is drawn with a `vmin` above `vmax`; matplotlib raises `ValueError` for all but the `base`.
+    """
+
+    linthresh: f64  # how far from 0 the even steps go
+    linscale: f64  # how much of the scale each half of them takes, in powers of ten
+    vmin: f64 | None  # the value of the first color, or None for the smallest
+    vmax: f64 | None  # the value of the last color, or None for the largest
+
+    def __init__(
+        self, linthresh: f64, linscale: f64 = 1.0, vmin: f64 | None = None,
+        vmax: f64 | None = None, *, base: f64 = 10.0,
+    ) -> None:
+        """The scale with these fields. `base` is there because programs for matplotlib name it."""
+        assert linthresh > 0.0 and isfinite(linthresh), "'linthresh' must be positive"
+        assert linscale > 0.0 and isfinite(linscale), "'linscale' must be positive"
+        assert base == 10.0, f"base={base:g} is not built: SymLogNorm goes by powers of 10"
+        self.linthresh = linthresh
+        self.linscale = linscale
+        self.vmin = vmin
+        self.vmax = vmax
+
+    def _ends(self: Self, lowest: f64, highest: f64) -> tuple[f64, f64]:
+        """The limits given, or else those of the data."""
+        return _limits(self.vmin, self.vmax, lowest, highest)
+
+    def _forward(self: Self, value: f64, low: f64, high: f64) -> f64:
+        """The powers of ten from 0, where the even steps stretch over `linscale / 0.9`, as in
+        matplotlib's `SymmetricalLogTransform`."""
+        even = self.linscale / 0.9
+        size = abs(value) / self.linthresh
+        along = size * even if size <= 1.0 else even + log10(size)
+        return -along if value < 0.0 else along
+
+    def _backward(self: Self, along: f64, low: f64, high: f64) -> f64:
+        """The value `along` powers of ten from 0."""
+        even = self.linscale / 0.9
+        far = abs(along)
+        size = far / even if far <= even else 10.0 ** (far - even)
+        return -size * self.linthresh if along < 0.0 else size * self.linthresh
+
+    def _linthresh(self: Self) -> f64:
+        """How far the even steps go."""
+        return self.linthresh
+
+
+class TwoSlopeNorm(Struct, ColorNorm):
+    """Colors with `vcenter` at the middle of the colormap, as matplotlib's `TwoSlopeNorm(vcenter)`,
+    for data that reach further on one side of it than on the other, such as depths and heights
+    about sea level: even steps below it, and even steps of another size above. Without `vmin` or
+    `vmax` that limit is the smallest or largest value drawn, and where no value lies on that side,
+    as far from `vcenter` as the other limit.
+
+    ```python
+    import byplot as plt
+
+    def main() -> Raises[None, OSError | ValueError]:
+        heights = Array([[-200.0, -50.0, 0.0], [500.0, 2000.0, 4000.0]])
+        ax = plt.axes()
+        ax.imshow(heights, "RdBu", norm=plt.TwoSlopeNorm(vcenter=0))
+        ax.colorbar(label="height (m)")
+        ax.savefig("heights.svg")
+    ```
+
+    Panics unless `vmin`, `vcenter` and `vmax` rise, where matplotlib raises `ValueError`.
+    """
+
+    vcenter: f64  # the value of the middle color
+    vmin: f64 | None  # the value of the first color, or None for the smallest
+    vmax: f64 | None  # the value of the last color, or None for the largest
+
+    def __init__(self, vcenter: f64, vmin: f64 | None = None, vmax: f64 | None = None) -> None:
+        """The scale with these fields."""
+        low = -inf if vmin is None else vmin
+        high = inf if vmax is None else vmax
+        rising = low < vcenter and vcenter < high
+        assert rising, "vmin, vcenter, and vmax must be in ascending order"
+        self.vcenter = vcenter
+        self.vmin = vmin
+        self.vmax = vmax
+
+    def _ends(self: Self, lowest: f64, highest: f64) -> tuple[f64, f64]:
+        """The limits given, or else those of the data, moved out to have `vcenter` between."""
+        low, high = _limits(self.vmin, self.vmax, lowest, highest)
+        if low >= self.vcenter:
+            low = self.vcenter - (high - self.vcenter)
+        if high <= self.vcenter:
+            high = self.vcenter + (self.vcenter - low)
+        return (low, high)
+
+    def _forward(self: Self, value: f64, low: f64, high: f64) -> f64:
+        """The way from `low` to `vcenter` is the first half, and the rest the second."""
+        if value < self.vcenter:
+            return 0.5 * (value - low) / (self.vcenter - low)
+        return 0.5 + 0.5 * (value - self.vcenter) / (high - self.vcenter)
+
+    def _backward(self: Self, along: f64, low: f64, high: f64) -> f64:
+        """The value `along` the way."""
+        if along < 0.5:
+            return low + 2.0 * along * (self.vcenter - low)
+        return self.vcenter + (2.0 * along - 1.0) * (high - self.vcenter)
+
+    def _linthresh(self: Self) -> f64:
+        """0: this scale does not go by powers of ten."""
+        return 0.0
+
+
+def _limits(
+    vmin: f64 | None, vmax: f64 | None, lowest: f64, highest: f64
+) -> tuple[f64, f64]:
+    """`vmin` and `vmax`, where each is given, or else `lowest` and `highest`."""
+    return (lowest if vmin is None else vmin, highest if vmax is None else vmax)
+
+
+def spread[N: ColorNorm](norm: N, image: InOut[Image]) -> None:
+    """Gives the values of `image`, which hold no scale of their own yet, their places on the scale
+    `norm`. A value that is not finite stays clear. When all values are one, they get the first
+    color, until a colorbar widens the scale about them, as matplotlib's does. Costs two passes, and
+    a power or a logarithm a value. Panics on a `vmin` above `vmax`."""
+    lowest = inf
+    highest = -inf
+    for value in image.data.flatten():
+        if isfinite(value):
+            lowest = min(lowest, value)
+            highest = max(highest, value)
+    if lowest > highest:
+        lowest = 0.0
+        highest = 1.0
+    bottom, top = norm._ends(lowest, highest)
+    assert bottom <= top, "vmin must be less or equal to vmax"
+    low, high = nonsingular(bottom, top, 0.1, 1e-15)
+    first = norm._forward(low, low, high)
+    length = norm._forward(high, low, high) - first
+    for i in range(image.data.shape[0]):
+        for j in range(image.data.shape[1]):
+            value = image.data[i, j]
+            part = nan
+            if isfinite(value):
+                part = (norm._forward(value, low, high) - first) / length
+            image.data[i, j] = part
+    curve = Array.zeros(STEPS + 1)
+    for k in range(STEPS + 1):
+        curve[k] = norm._backward(first + f64(k) / f64(STEPS) * length, low, high)
+    curve[0] = low  # without the last digit that the way there and back can change
+    curve[STEPS] = high
+    image.curve = curve
+    image.linthresh = norm._linthresh()
+    image.vmin = 0.0
+    image.vmax = 1.0 if bottom < top else 0.0

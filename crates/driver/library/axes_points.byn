@@ -14,6 +14,7 @@ from colors import to_hex
 from datetime import datetime
 from datetime_calendar import DateLike
 from image import first_color, make_point_values
+from norms import ColorNorm, spread
 from points import Points, edge_color, middle_size, point_sizes
 
 
@@ -69,6 +70,17 @@ class AxesPoints(Struct):
         drawn = len(self.artists) - 1
         self.artists[drawn].x = across
         self.artists[drawn].color = first_color(self.images[last])
+
+    def scatter[N: ColorNorm](
+        self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], s: f64 = 36.0, *,
+        c: Array[f64, 1], norm: N, marker: str = "o", label: str = "", alpha: f64 = 1.0,
+        cmap: str = "viridis",
+    ) -> None:
+        """`scatter` colored by `c` through a scale of its own, as `imshow` takes one."""
+        self.scatter(x, y, s, "", marker, label, alpha, c, cmap)
+        last = len(self.images) - 1
+        spread(norm, self.images[last])
+        self.artists[len(self.artists) - 1].color = first_color(self.images[last])
 
     def scatter(
         self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], s: Array[f64, 1], color: str = "",
