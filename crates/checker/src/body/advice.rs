@@ -11,7 +11,7 @@ use super::relations;
 use crate::traits::Trait;
 use database::File;
 use syntax::{NodeId, Operator, Role, SyntaxKind};
-use types::{Float, Integer, Primitive, Type, TypeKind};
+use types::{Complex, Float, Integer, Primitive, Type, TypeKind};
 
 /// The most characters of the program's own text a note repeats; a longer value is written
 /// `value` in its place.
@@ -126,6 +126,10 @@ impl<'db> Body<'db> {
                 TypeKind::Primitive(Primitive::Float(_)),
                 TypeKind::Primitive(Primitive::Integer(_)),
             ) => Some(format!("convert it: `{}({value})`", self.show(wanted))),
+            (
+                TypeKind::Primitive(Primitive::Complex(Complex::C128)),
+                TypeKind::Primitive(Primitive::Float(_) | Primitive::Integer(_)),
+            ) => Some(format!("convert it: `complex({value})`")),
             // `n: int = 3.0`: Python keeps the float under an `int` annotation without a word.
             (
                 TypeKind::Primitive(Primitive::Integer(Integer::I64)),

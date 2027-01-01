@@ -257,6 +257,10 @@ def main() -> Raises[None, LinAlgError]:
         print(block)
     for block in Array.hsplit(m, Array([1, 3])):
         print(block)
+    for block in Array.hsplit(m, (1, 3)):
+        print(block)
+    for piece in Array.split(a, (1, 2)):
+        print(piece)
     for third in Array.vsplit(f, 3):
         print(third)
     print(Array.tri(3), Array.tri(2, 4, 1, dtype=int), Array.tri(3, k=-1, dtype=bool))

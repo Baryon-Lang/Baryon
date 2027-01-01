@@ -79,12 +79,6 @@ error: an array cannot hold `list[i64] | None` yet
   |                  ^^^^^^^^^^^^^^^^ not a number, a `bool` or `str`, or `None`
   = note: an array with missing values holds numbers, `bool`s or `str` today, such as `Array[f64 | None, 1]`
 
-error: an array's elements must be a copy type, found `list[i64]`
- --> main.byn:9:47
-  |
-9 |     texts: Array[list[i64] | None, 1] = Array([[1]])
-  |                                               ^^^^^ not a copy type
-
 error: list items must share one type, found `f64` and `None`
   --> main.byn:10:40
    |

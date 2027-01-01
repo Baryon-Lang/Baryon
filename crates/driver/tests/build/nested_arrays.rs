@@ -122,6 +122,9 @@ def main() -> None:
     row = [1, 2]
     b = Array([row.copy(), [3, 4], row])
     print(b)
+    first = [1.0, 2.0]
+    second = [3.0, 4.0]
+    print(Array([first, second]).T)
     cube = [[[1, 2], [3, 4]], [[5, 6], [7, 8]]]
     c = Array(cube)
     print(c.shape, c[1, 0, 1])
@@ -142,6 +145,8 @@ def main() -> None:
 [[1 2]
  [3 4]
  [1 2]]
+[[1. 3.]
+ [2. 4.]]
 (2, 2, 2) 6
 (0, 0)
 (2, 0)

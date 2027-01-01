@@ -94,8 +94,12 @@ impl<'db> Body<'db> {
             return Some(element);
         }
         if self.complex(element).is_some() && !matches!(ty.kind(self.db), TypeKind::List(_)) {
-            let message = "`sum` of an array of complex numbers is not built yet";
-            let hint = "add them in a loop: `total += z`";
+            let is_line = matches!(ty.kind(self.db), TypeKind::Array { rank: 1, .. });
+            if is_line && types.len() == 1 && arguments.keywords.is_empty() {
+                return Some(self.complex_line_sum(node, sequence, element));
+            }
+            let message = "`sum` of these complex numbers is not built yet";
+            let hint = "add the start to the sum of the array: `start + z.sum()`";
             return Some(
                 self.lowerer
                     .error(sequence, message, "complex numbers", Some(hint)),

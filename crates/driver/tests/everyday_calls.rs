@@ -49,7 +49,7 @@ def main():
    |
 10 |     print(all(x > 1 for x in xs), len(x for x in xs))
    |                                       ^^^^^^^^^^^^^
-   = note: `sum`, `any`, `all`, `next`, `list`, `sorted`, `set`, `dict`, `min`, `max` and `join` take one, as their first argument
+   = note: `sum`, `any`, `all`, `next`, `list`, `sorted`, `set`, `dict`, `min`, `max`, `fsum` and `join` take one, as their first argument
    = note: write a list comprehension instead: `[x for x in xs]`
 
 error: generator expressions are not supported
@@ -57,7 +57,7 @@ error: generator expressions are not supported
    |
 12 |     xs.extend(x for x in [1, 2] if x not in xs)
    |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-   = note: `sum`, `any`, `all`, `next`, `list`, `sorted`, `set`, `dict`, `min`, `max` and `join` take one, as their first argument
+   = note: `sum`, `any`, `all`, `next`, `list`, `sorted`, `set`, `dict`, `min`, `max`, `fsum` and `join` take one, as their first argument
    = note: write a loop with `append` instead, since `extend` adds each value before the next is made
 
 error: `any` needs `bool`s, found `list[i64]`

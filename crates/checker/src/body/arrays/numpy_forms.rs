@@ -158,6 +158,10 @@ impl<'db> Body<'db> {
         };
         let places = arguments.positional.get(1).copied();
         let places = places.or_else(|| self.keyword_value(arguments, "indices_or_sections"));
+        // NumPy takes the places as a tuple too, `(3, 4)`: it is read as the list of them.
+        if let Some(places) = places {
+            self.list_tuples(places);
+        }
         let form = places.and_then(|value| self.trial_type(value));
         let cut = match form.map(|ty| ty.kind(self.db)) {
             Some(TypeKind::Array { .. }) => "_at",

@@ -39,7 +39,7 @@ number, `complex128` included.
 | `Array.count_nonzero(a)`, `Array.count_nonzero(m, axis=k)` | How many elements are not zero, or not `False`: in all, or in each column or row |
 | `Array.flatnonzero(a)`, `Array.argwhere(a)` | Where they are: positions in one line, or a row with the position of each |
 | `Array.array_equal(a, b, equal_nan=True)` | Whether two arrays have one shape and equal elements; with `equal_nan` a NaN equals a NaN |
-| `Array.split(a, n, axis=k)`, `Array.split(a, places)` | A `list` of `n` arrays of one size, or cut before the elements at `places`, a list or an array; of a line, or of the rows or columns of a matrix |
+| `Array.split(a, n, axis=k)`, `Array.split(a, places)` | A `list` of `n` arrays of one size, or cut before the elements at `places`, a tuple, a list or an array; of a line, or of the rows or columns of a matrix |
 | `Array.array_split(a, n)`, `Array.hsplit(m, n)`, `Array.vsplit(m, n)` | The same with parts whose sizes differ by at most one; of columns; of rows |
 | `Array.rot90(m, k)` | A matrix turned by `k` quarters of a turn, against the clock |
 | `Array.tri(N, M, k, dtype=T)`, `Array.vander(x, N, increasing=True)` | Ones on diagonal `k` and below it; the powers of each number of `x`, a row for each |

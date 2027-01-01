@@ -96,34 +96,34 @@ def matrix_total64(z: Array[complex64, 2]) -> complex64:
 
 
 def average(z: Array[complex128, 1]) -> complex128:
-    """`z.mean()`: see `_share`."""
-    return _share(total(z), len(z))
+    """`z.mean()`: see `share`."""
+    return share(total(z), len(z))
 
 
 def average64(z: Array[complex64, 1]) -> complex64:
-    """`z.mean()` of `complex64`s: see `_share64`."""
-    return _share64(total64(z), len(z))
+    """`z.mean()` of `complex64`s: see `share64`."""
+    return share64(total64(z), len(z))
 
 
 def matrix_average(z: Array[complex128, 2]) -> complex128:
-    """`z.mean()` of a matrix: see `_share`."""
-    return _share(matrix_total(z), z.size)
+    """`z.mean()` of a matrix: see `share`."""
+    return share(matrix_total(z), z.size)
 
 
 def matrix_average64(z: Array[complex64, 2]) -> complex64:
-    """`z.mean()` of a matrix of `complex64`s: see `_share64`."""
-    return _share64(matrix_total64(z), z.size)
+    """`z.mean()` of a matrix of `complex64`s: see `share64`."""
+    return share64(matrix_total64(z), z.size)
 
 
-def _share(whole: complex128, count: int) -> complex128:
+def share(whole: complex128, count: int) -> complex128:
     """`whole / count` as NumPy's `mean` computes it: each part times `1 / count`. NaN in both parts
     when `count` is 0."""
     share = 1.0 / f64(count)
     return complex128(whole.real * share, whole.imag * share)
 
 
-def _share64(whole: complex64, count: int) -> complex64:
-    """`_share` of a `complex64`, computed in `f64` and rounded once, as NumPy computes it."""
+def share64(whole: complex64, count: int) -> complex64:
+    """`share` of a `complex64`, computed in `f64` and rounded once, as NumPy computes it."""
     share = 1.0 / f64(count)
     return complex64(f32(f64(whole.real) * share), f32(f64(whole.imag) * share))
 
@@ -146,8 +146,12 @@ def _tree64(z: Array[complex64, 1]) -> complex64:
 
 def _matrix_tree(z: Array[complex128, 2], start: int, count: int) -> complex128:
     """`_tree` of the `count` numbers of `z` from number `start`, counted row after row: only a
-    block is copied, never the matrix."""
+    block that crosses the end of a row is copied."""
     if count <= BLOCK:
+        columns = z.shape[1]
+        if count > 0 and start % columns + count <= columns:
+            first = start % columns
+            return _tree(z[start // columns, first : first + count])
         run = Array.zeros(count, dtype=complex128)
         for i in range(count):
             run[i] = z[(start + i) // z.shape[1], (start + i) % z.shape[1]]
@@ -159,6 +163,10 @@ def _matrix_tree(z: Array[complex128, 2], start: int, count: int) -> complex128:
 def _matrix_tree64(z: Array[complex64, 2], start: int, count: int) -> complex64:
     """`_matrix_tree` of `complex64`s."""
     if count <= BLOCK:
+        columns = z.shape[1]
+        if count > 0 and start % columns + count <= columns:
+            first = start % columns
+            return _tree64(z[start // columns, first : first + count])
         run = Array.zeros(count, dtype=complex64)
         for i in range(count):
             run[i] = z[(start + i) // z.shape[1], (start + i) % z.shape[1]]

@@ -355,3 +355,34 @@ error: no overload of `show` takes these arguments
         )
     );
 }
+
+/// A whole number where overloads take a complex number or a float is told to become a float,
+/// whichever overload is written first.
+#[test]
+fn a_whole_number_is_told_to_become_a_float_before_a_complex_number() {
+    let program = "
+class Meter(Struct):
+    width: int
+
+    def show(self, x: complex, y: f64) -> str:
+        return \"complex\"
+
+    def show(self, x: f64, y: f64) -> f64:
+        return x + y
+
+
+def main():
+    n = 2
+    Meter(1).show(n, 1.0)
+";
+    assert_eq!(
+        check(program),
+        "\
+error: no overload of `show` takes these arguments
+  --> main.byn:13:5
+   |
+13 |     Meter(1).show(n, 1.0)
+   |     ^^^^^^^^^^^^^^^^^^^^^ no overload fits
+   = note: `x` takes `complex128` or `f64`, found `i64`; convert it: `f64(n)`"
+    );
+}

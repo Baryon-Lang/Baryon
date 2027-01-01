@@ -94,10 +94,9 @@ impl<'db> Body<'db> {
             TypeKind::List(element) if matches!(element.kind(self.db), TypeKind::Str) => {
                 Type::new(self.db, TypeKind::TextArray)
             }
-            TypeKind::List(element)
-                if matches!(element.kind(self.db), TypeKind::List(_))
-                    && !self.is_list_display(*values) =>
-            {
+            // A list of lists held in a variable, or lists in variables written out as its rows,
+            // `Array([row, other])`: lowering checks the lengths when the program runs.
+            TypeKind::List(element) if matches!(element.kind(self.db), TypeKind::List(_)) => {
                 self.nested_type(*values, found)
             }
             TypeKind::List(element) => {
@@ -153,7 +152,7 @@ impl<'db> Body<'db> {
 
     /// Marks the tuple display `node`, and those among its items, or among the items of the list
     /// display `node`, as read as lists, at every depth.
-    fn list_tuples(&mut self, node: NodeId) {
+    pub(super) fn list_tuples(&mut self, node: NodeId) {
         if !self.written_out(node) {
             return;
         }
