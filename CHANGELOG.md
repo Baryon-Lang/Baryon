@@ -706,6 +706,10 @@ each may carry new features as well as fixes.
   From about 60 rows on, and from 30 in `f32`, they could raise "Eigenvalues did not converge";
   every result they gave before is the same to the last bit
   ([#4013](https://github.com/Baryon-Lang/Baryon/issues/4013), found by Claude, roadmap 1.9.2282).
+- **The example photo editor** asks before its window closes with pictures that are not saved. A
+  picture made while the window was too narrow to show it could end the program at the next stroke,
+  and so could one very long stroke; neither does now
+  ([#4042](https://github.com/Baryon-Lang/Baryon/issues/4042), roadmap 4.8.295).
 - A program that `baryon run` kept is free to be removed as soon as nothing runs it. Its lock could
   stay on for a moment while another thread of the same process started a program
   ([#3862](https://github.com/Baryon-Lang/Baryon/issues/3862), found by Claude, roadmap 0.9.9).
