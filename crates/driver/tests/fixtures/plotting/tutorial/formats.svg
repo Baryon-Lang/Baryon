@@ -33,13 +33,14 @@
 <text x="50.600" y="118.702" font-family="DejaVu Sans, Bitstream Vera Sans, Arial, Helvetica, sans-serif" font-size="10.0" text-anchor="end" fill="#000000">80</text>
 <path d="M57.600 69.757L54.100 69.757" fill="none" stroke="#000000" stroke-width="0.8" stroke-linecap="butt" stroke-linejoin="round"/>
 <text x="50.600" y="73.556" font-family="DejaVu Sans, Bitstream Vera Sans, Arial, Helvetica, sans-serif" font-size="10.0" text-anchor="end" fill="#000000">100</text>
-<rect x="62.600" y="46.472" width="72.000" height="48.000" fill="#ffffff" fill-opacity="0.8" stroke="#cccccc" stroke-width="1.0" stroke-linejoin="miter"/>
+<path d="M62.280 48.440L62.311 47.971L62.405 47.565L62.561 47.221L62.780 46.940L63.061 46.721L63.405 46.565L63.811 46.471L64.280 46.440L132.280 46.440L132.749 46.471L133.155 46.565L133.499 46.721L133.780 46.940L133.999 47.221L134.155 47.565L134.249 47.971L134.280 48.440L134.280 92.680L134.249 93.149L134.155 93.555L133.999 93.899L133.780 94.180L133.499 94.399L133.155 94.555L132.749 94.649L132.280 94.680L64.280 94.680L63.811 94.649L63.405 94.555L63.061 94.399L62.780 94.180L62.561 93.899L62.405 93.555L62.311 93.149L62.280 92.680Z" fill="#ffffff" fill-opacity="0.8"/>
+<path d="M62.280 48.440L62.311 47.971L62.405 47.565L62.561 47.221L62.780 46.940L63.061 46.721L63.405 46.565L63.811 46.471L64.280 46.440L132.280 46.440L132.749 46.471L133.155 46.565L133.499 46.721L133.780 46.940L133.999 47.221L134.155 47.565L134.249 47.971L134.280 48.440L134.280 92.680L134.249 93.149L134.155 93.555L133.999 93.899L133.780 94.180L133.499 94.399L133.155 94.555L132.749 94.649L132.280 94.680L64.280 94.680L63.811 94.649L63.405 94.555L63.061 94.399L62.780 94.180L62.561 93.899L62.405 93.555L62.311 93.149L62.280 92.680L62.280 48.440L62.311 47.971" fill="none" stroke="#cccccc" stroke-width="1.0" stroke-linecap="butt" stroke-linejoin="round" stroke-opacity="0.8"/>
 <path d="M66.600 55.472L86.600 55.472" fill="none" stroke="#ff0000" stroke-width="1.5" stroke-linecap="butt" stroke-linejoin="round" stroke-dasharray="5.550,2.400"/>
 <text x="94.600" y="58.070" font-family="DejaVu Sans, Bitstream Vera Sans, Arial, Helvetica, sans-serif" font-size="10.0" text-anchor="start" fill="#000000">line</text>
-<defs><path id="marker35" d="M-3.000 -3.000H3.000V3.000H-3.000Z" fill="#0000ff" stroke="#0000ff" stroke-width="1.0"/></defs>
-<g><use href="#marker35" x="76.600" y="70.472"/></g>
+<defs><path id="marker36" d="M-3.000 -3.000H3.000V3.000H-3.000Z" fill="#0000ff" stroke="#0000ff" stroke-width="1.0"/></defs>
+<g><use href="#marker36" x="76.600" y="70.472"/></g>
 <text x="94.600" y="73.070" font-family="DejaVu Sans, Bitstream Vera Sans, Arial, Helvetica, sans-serif" font-size="10.0" text-anchor="start" fill="#000000">square</text>
-<defs><path id="marker38" d="M0 -3.000L3.000 3.000H-3.000Z" fill="#008000" stroke="#008000" stroke-width="1.0"/></defs>
-<g><use href="#marker38" x="76.600" y="85.472"/></g>
+<defs><path id="marker39" d="M0 -3.000L3.000 3.000H-3.000Z" fill="#008000" stroke="#008000" stroke-width="1.0"/></defs>
+<g><use href="#marker39" x="76.600" y="85.472"/></g>
 <text x="94.600" y="88.070" font-family="DejaVu Sans, Bitstream Vera Sans, Arial, Helvetica, sans-serif" font-size="10.0" text-anchor="start" fill="#000000">cube</text>
 </svg>

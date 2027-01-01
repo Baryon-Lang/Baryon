@@ -311,6 +311,36 @@ fn layouts_that_make_no_sense_panic() {
     }
 }
 
+/// A legend's box has corners round by a fifth of its letters' size, 2 points here, and lets a
+/// fifth of what it covers through, as matplotlib 3.11.2 has both; `fancybox=False` leaves four
+/// corners and `framealpha` is its opacity (roadmap 3.15.43).
+#[test]
+fn a_legends_box_is_round_or_square() {
+    let program = "\
+import byplot as plt
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    for name, fancy, alpha in [(\"round\", True, 0.8), (\"square\", False, 1.0)]:
+        ax = plt.axes()
+        ax.plot([1, 2], [1, 2], label=\"a\")
+        ax.legend(loc=\"upper left\", fancybox=fancy, framealpha=alpha)
+        ax.savefig(name + \".svg\")
+";
+    let (ran, directory) = run("plotting-legend-box", program).unwrap();
+    assert_eq!(stderr(&ran), "");
+    for (name, points, opacity) in [("round", 36, Some("0.8")), ("square", 4, None)] {
+        let svg = fs::read_to_string(directory.join(format!("{name}.svg"))).unwrap();
+        let fill = svg
+            .lines()
+            .find(|line| line.starts_with("<path") && line.contains("fill=\"#ffffff\""))
+            .unwrap();
+        assert_eq!(fill.matches(['M', 'L']).count(), points, "{fill}");
+        let shown = fill.split("fill-opacity=\"").nth(1);
+        assert_eq!(shown.and_then(|rest| rest.split('"').next()), opacity);
+    }
+}
+
 /// The examples of the page on layouts build, run and write their pictures.
 #[test]
 fn the_examples_of_the_page_run() {

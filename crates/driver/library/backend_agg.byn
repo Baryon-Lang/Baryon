@@ -20,7 +20,7 @@ from markers import corners
 from mathtext import Reader, is_math, line_box, plain_text, reader
 from mathtext_layout import Formula
 from png import write_png
-from raster import bounds, circle, clip_lines, coverage, stroke, union, whole_pixel
+from raster import bounds, circle, clip_lines, coverage, snap, stroke, union, whole_pixel
 
 
 class RendererAgg(Struct, RendererBase):
@@ -150,10 +150,10 @@ class RendererAgg(Struct, RendererBase):
         """Draws the rectangle as `RendererSVG.draw_rectangle` describes, its corners moved onto
         the pixel grid."""
         line = edgewidth * self.scale if edge != "none" else 0.0
-        x0 = _snap(min(x, x + width) * self.scale, line)
-        x1 = _snap(max(x, x + width) * self.scale, line)
-        y0 = _snap(min(y, y + height) * self.scale, line)
-        y1 = _snap(max(y, y + height) * self.scale, line)
+        x0 = snap(min(x, x + width) * self.scale, line)
+        x1 = snap(max(x, x + width) * self.scale, line)
+        y0 = snap(min(y, y + height) * self.scale, line)
+        y1 = snap(max(y, y + height) * self.scale, line)
         xs = [x0, x1, x1, x0]
         ys = [y0, y0, y1, y1]
         if fill != "none":
@@ -252,7 +252,7 @@ class RendererAgg(Struct, RendererBase):
     def _points(
         self: Self, x: Array[f64, 1], y: Array[f64, 1], line: f64
     ) -> tuple[list[f64], list[f64]]:
-        """The points in pixels; on the pixel grid, as `_snap` puts them, when every segment
+        """The points in pixels; on the pixel grid, as `snap` puts them, when every segment
         runs straight across or down, as matplotlib's automatic snapping does."""
         straight = True
         for k in range(1, len(x)):
@@ -264,8 +264,8 @@ class RendererAgg(Struct, RendererBase):
             px = x[k] * self.scale
             py = y[k] * self.scale
             if straight and isfinite(px) and isfinite(py):
-                px = _snap(px, line)
-                py = _snap(py, line)
+                px = snap(px, line)
+                py = snap(py, line)
             xs.append(px)
             ys.append(py)
         return (xs, ys)
@@ -391,18 +391,6 @@ def renderer_agg(width: f64, height: f64, dpi: f64) -> RendererAgg:
     columns = floor(width * scale + 0.5)
     rows = floor(height * scale + 0.5)
     return RendererAgg(Array.ones((rows, columns, 3)), load(), reader(), scale, 0, 0, columns, rows)
-
-
-def _snap(value: f64, line: f64) -> f64:
-    """`value`, in pixels, moved onto the pixel grid as matplotlib's `PathSnapper` moves it: to
-    a pixel's centre for a line an odd number of pixels wide, so the line covers whole pixels,
-    and to a pixel's edge for an even one or a fill. A value that is not finite, or too large to
-    have a fraction, is left as it is (roadmap 1.9.912)."""
-    if not (abs(value) < 4503599627370496.0):
-        return value
-    if whole_pixel(line + 0.5) % 2 == 1:
-        return float(floor(value)) + 0.5
-    return float(floor(value + 0.5))
 
 
 def _shift(anchor: str, width: f64) -> f64:

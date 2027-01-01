@@ -107,28 +107,34 @@ class Axes(Struct):
 
     def legend(
         self: InOut[Self], loc: str = "best", *, title: str = "", ncols: int = 1,
-        frameon: bool = True, fontsize: f64 = 10.0,
+        frameon: bool = True, fontsize: f64 = 10.0, fancybox: bool = True, framealpha: f64 = 0.8,
     ) -> None:
         """Shows a legend of every artist with a label, as matplotlib's `legend`: a sample of
         each beside its label, in the order drawn, but what `bar` and `errorbar` drew after the
         rest, in a white box inside the axes. `title` is written over the labels, and `ncols` lays
         them out in that many columns, each filled before the next. `frameon=False` leaves out the
-        box, and `fontsize` sets the size of the labels.
+        box, and `fontsize` sets the size of the labels. `fancybox=False` gives the box square
+        corners, and `framealpha` is its opacity, 1 to hide what it covers.
 
         `loc` is matplotlib's: `"upper right"`, `"upper left"`, `"lower left"`,
         `"lower right"`, `"right"`, `"center left"`, `"center right"`, `"lower center"`,
         `"upper center"` or `"center"`, or `"best"`, which takes the first of those, in that
         order, that covers the fewest data points, as matplotlib's `"best"` does. Panics on any
-        other `loc`, when `ncols` is below 1, or on a `fontsize` that is not positive and finite.
+        other `loc`, when `ncols` is below 1, on a `fontsize` that is not positive and finite, or
+        on a `framealpha` outside 0 to 1.
         """
         assert location_code(loc) >= 0, "legend's loc must be 'best' or one of matplotlib's places"
         assert ncols >= 1, f"legend needs at least one column, not {ncols}"
         assert 0.0 < fontsize < inf, f"fontsize ({fontsize}) is not a size"
-        self._legend = LegendStyle(loc.copy(), title.copy(), ncols, frameon, fontsize)
+        check_alpha(framealpha)
+        self._legend = LegendStyle(
+            loc.copy(), title.copy(), ncols, frameon, fancybox, framealpha, fontsize
+        )
 
     def legend(
         self: InOut[Self], labels: list[str], loc: str = "best", *, title: str = "",
-        ncols: int = 1, frameon: bool = True, fontsize: f64 = 10.0,
+        ncols: int = 1, frameon: bool = True, fontsize: f64 = 10.0, fancybox: bool = True,
+        framealpha: f64 = 0.8,
     ) -> None:
         """`legend` naming what is drawn so far by `labels`, in the legend's order, as matplotlib's
         `legend(labels)`: the first label for the first line, set of markers, set of bars or
@@ -139,7 +145,10 @@ class Axes(Struct):
                 if takes_label(self.artists[i].kind) and self.artists[i].turn == turn:
                     self.artists[i].label = labels[k].copy() if k < len(labels) else ""
                     k += 1
-        self.legend(loc, title=title, ncols=ncols, frameon=frameon, fontsize=fontsize)
+        self.legend(
+            loc, title=title, ncols=ncols, frameon=frameon, fontsize=fontsize, fancybox=fancybox,
+            framealpha=framealpha,
+        )
 
     def twiny(self: InOut[Self], top: Owned[Axes]) -> None:
         """Attaches `top`, axes that are already drawn, over these: they keep their own x axis,

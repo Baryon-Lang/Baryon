@@ -1053,6 +1053,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "regions_ds9_shapes",
     "regions_ds9_write",
     "regions_region",
+    "round_box",
     "scratch",
     "sgi_files",
     "shlex",

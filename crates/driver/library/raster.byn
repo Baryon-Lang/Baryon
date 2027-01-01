@@ -405,3 +405,15 @@ def _line(
             area[start + last] += signed * far
         x = following
         row += 1
+
+
+def snap(value: f64, line: f64) -> f64:
+    """`value`, in pixels, moved onto the pixel grid as matplotlib's `PathSnapper` moves it: to
+    a pixel's centre for a line an odd number of pixels wide, so the line covers whole pixels,
+    and to a pixel's edge for an even one or a fill. A value that is not finite, or too large to
+    have a fraction, is left as it is (roadmap 1.9.912)."""
+    if not (abs(value) < 4503599627370496.0):
+        return value
+    if whole_pixel(line + 0.5) % 2 == 1:
+        return float(floor(value)) + 0.5
+    return float(floor(value + 0.5))

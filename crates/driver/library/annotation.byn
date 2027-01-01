@@ -18,12 +18,12 @@ from artist import Text, View, check_alpha, drawn_size
 from backend_bases import RendererBase
 from colors import to_hex
 from math import hypot, isfinite, sqrt
+from round_box import round_box
 from style_text import check_settings, style_name, style_setting
 from text_box import TextBox, draw_lines, text_box
 
 TEXT_PAD: Final = 2.0  # the gap kept around a text with no box, in points
 PIXEL: Final = 0.72  # one dot of matplotlib's default 100 an inch, in points
-CORNER_SIDES: Final = 8  # the straight sides a rounded corner is drawn with
 
 
 class FancyArrowPatch(Struct):
@@ -236,13 +236,7 @@ def _draw_box[R: RendererBase](
     xs = [left, right, right, left]
     ys = [top, top, bottom, bottom]
     if corner != 0.0:
-        xs = []
-        ys = []
-        # Each corner is a quadratic Bézier curve, as matplotlib's are, drawn clockwise.
-        _round_corner(left, top + corner, left, top, left + corner, top, xs, ys)
-        _round_corner(right - corner, top, right, top, right, top + corner, xs, ys)
-        _round_corner(right, bottom - corner, right, bottom, right - corner, bottom, xs, ys)
-        _round_corner(left + corner, bottom, left, bottom, left, bottom - corner, xs, ys)
+        xs, ys = round_box(left, top, right, bottom, corner)
     for k in range(len(xs)):
         x, y = layout.place(xs[k], -ys[k])
         xs[k] = x
@@ -250,18 +244,6 @@ def _draw_box[R: RendererBase](
     edge = _painted(box.color, box.edgecolor)
     fill = _painted(box.color, box.facecolor)
     draw_shape(xs, ys, edge, fill, drawn_size(box.linewidth), box.alpha, False, renderer)
-
-
-def _round_corner(
-    x0: f64, y0: f64, x1: f64, y1: f64, x2: f64, y2: f64, xs: InOut[list[f64]],
-    ys: InOut[list[f64]],
-) -> None:
-    """Appends the corner from `(x0, y0)` to `(x2, y2)` round `(x1, y1)`."""
-    path = Curve(x0, y0, x1, y1, x2, y2)
-    for k in range(CORNER_SIDES + 1):
-        x, y = path.at(f64(k) / f64(CORNER_SIDES))
-        xs.append(x)
-        ys.append(y)
 
 
 def _draw_arrow[R: RendererBase](

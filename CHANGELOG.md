@@ -88,6 +88,8 @@ each may carry new features as well as fixes.
   differ below and above, `barh` takes `xerr`, `hist(histtype="step")` lies on its side with
   `orientation="horizontal"`, and `boxplot(whis=(5, 95))` ends the whiskers at percentiles (roadmap
   3.15.42).
+- A legend's box has round corners, as matplotlib's has; `fancybox=False` leaves them square, and
+  `framealpha` sets its opacity (roadmap 3.15.43).
 - **Box plots**: `ax.boxplot` draws a box and whiskers for each list, array or column, with
   matplotlib's quartiles, whiskers, notches and elements beyond (roadmap 3.15.37).
 - **Grids, labels and ticks of a plot in full**: `ax.grid(which="minor")`, a `color`, a `fontsize`
