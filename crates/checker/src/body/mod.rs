@@ -176,6 +176,7 @@ mod named_set_methods;
 mod nearness;
 mod netcdf;
 mod netcdf_writing;
+mod new_column;
 mod next_value;
 mod npy;
 mod npz;
