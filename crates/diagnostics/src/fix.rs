@@ -24,7 +24,7 @@ use source::Span;
 ///     .with_note("to keep both, move a copy: `b = a.copy()`")
 ///     .with_fix("Move a copy of `a`", [(value, "a.copy()")]);
 ///
-/// let fix = &diagnostic.fixes()[0];
+/// let fix = diagnostic.fix().expect("a fix was set");
 /// assert_eq!(fix.title(), "Move a copy of `a`");
 /// assert_eq!((fix.edits()[0].span(), fix.edits()[0].text()), (value, "a.copy()"));
 /// ```

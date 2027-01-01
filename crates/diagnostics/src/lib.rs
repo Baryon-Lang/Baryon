@@ -124,15 +124,17 @@ pub struct Diagnostic {
     /// How serious the diagnostic is.
     severity: Severity,
     /// The one-line summary shown first.
-    message: String,
+    message: Box<str>,
     /// The main location of the problem, marked with `^` when rendered.
     primary: Option<Label>,
     /// Related locations, marked with `-` when rendered.
     secondary: Vec<Label>,
     /// Extra explanation shown after the source excerpts.
     notes: Vec<String>,
-    /// Changes to the program that an editor offers to make. Not rendered.
-    fixes: Vec<Fix>,
+    /// A change to the program that an editor offers to make. Not rendered. Boxed, and
+    /// the message kept without spare room, since a `Result` that may hold a diagnostic is as
+    /// large as one even when nothing is wrong.
+    fix: Option<Box<Fix>>,
 }
 
 impl Diagnostic {
@@ -152,11 +154,11 @@ impl Diagnostic {
     pub fn new(severity: Severity, message: impl Into<String>) -> Self {
         Self {
             severity,
-            message: message.into(),
+            message: message.into().into_boxed_str(),
             primary: None,
             secondary: Vec::new(),
             notes: Vec::new(),
-            fixes: Vec::new(),
+            fix: None,
         }
     }
 
@@ -254,9 +256,9 @@ impl Diagnostic {
         self
     }
 
-    /// Adds a change that an editor can make to answer the diagnostic: what the change does, and
-    /// each text with the span it takes the place of. [`Fix`] says which advice may be one. It is
-    /// not rendered, so the advice also belongs in a note.
+    /// Sets the change that an editor can make to answer the diagnostic, replacing any earlier
+    /// one: what the change does, and each text with the span it takes the place of. [`Fix`] says
+    /// which advice may be one. It is not rendered, so the advice also belongs in a note.
     ///
     /// ```
     /// use diagnostics::{Diagnostic, render};
@@ -269,7 +271,7 @@ impl Diagnostic {
     ///     .with_primary(name, "not defined in this scope")
     ///     .with_fix("Change to `sqrt`", [(name, "sqrt")]);
     ///
-    /// assert_eq!(diagnostic.fixes().len(), 1);
+    /// assert_eq!(diagnostic.fix().map(|fix| fix.title()), Some("Change to `sqrt`"));
     /// assert!(!render(&diagnostic, &sources).to_string().contains("sqrt"));
     /// # Ok::<(), source::SourceError>(())
     /// ```
@@ -283,7 +285,7 @@ impl Diagnostic {
         title: impl Into<String>,
         edits: impl IntoIterator<Item = (Span, T)>,
     ) -> Self {
-        self.fixes.push(Fix::new(title, edits));
+        self.fix = Some(Box::new(Fix::new(title, edits)));
         self
     }
 
@@ -317,9 +319,9 @@ impl Diagnostic {
         &self.notes
     }
 
-    /// The changes an editor can offer, the best first.
+    /// The change an editor can offer to make, if the diagnostic has one.
     #[must_use]
-    pub fn fixes(&self) -> &[Fix] {
-        &self.fixes
+    pub fn fix(&self) -> Option<&Fix> {
+        self.fix.as_deref()
     }
 }

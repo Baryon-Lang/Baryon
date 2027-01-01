@@ -84,7 +84,7 @@ they end, and prints them before the error ([`main`](reference/errors.md#main)):
 | Crate | Kind | Purpose |
 | --- | --- | --- |
 | [`source`](../crates/source) | `foundation` | Source files, file ids, byte spans, line and column lookup |
-| [`diagnostics`](../crates/diagnostics) | `foundation` | Compiler messages, the fixes they suggest, and their plain-text rendering |
+| [`diagnostics`](../crates/diagnostics) | `foundation` | Compiler messages, the fix each may suggest, and their plain-text rendering |
 | [`syntax`](../crates/syntax) | `interface` | The flat syntax tree: 16-byte nodes in preorder, their kinds, roles, operators and flags |
 | [`database`](../crates/database) | `interface` | The incremental query database: source files and packages as inputs, module names and the module map, and the `Db` trait each stage's result is read through ([0016](decisions/0016-salsa-query-engine.md)) |
 | [`types`](../crates/types) | `interface` | The type representation: interned types, number primitives including complex numbers, `Fixed` shapes, memory layouts, and physical units reduced to base units; each definition's declaration, each function's typed body, and the `TypeDb` queries that read them |
