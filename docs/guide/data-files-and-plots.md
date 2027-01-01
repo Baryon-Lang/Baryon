@@ -10,6 +10,9 @@ program here builds and runs today, as CI checks. It assumes you have read the
 | Python library | Baryon | Reference |
 | --- | --- | --- |
 | pandas | `DataFrame`, built in | [DataFrames](../reference/dataframes.md) |
+| `pandas.read_csv`, `pandas.read_parquet` | `DataFrame.read_csv`, `DataFrame.read_parquet` | [CSV files](../reference/csv-files.md), [Parquet files](../reference/parquet-files.md) |
+| `csv` | `csv` | [Rows as text](../reference/csv-files.md#rows-as-text-the-csv-module) |
+| `datetime` | `datetime` | [Dates and times](../reference/datetime.md) |
 | `open`, `os`, `pathlib`, `sys`, `subprocess` | the same names | [Files and processes](../reference/files-and-processes.md) |
 | `numpy.loadtxt`, `numpy.save` and the rest | `Array.loadtxt`, `Array.save` | [Data files](../reference/data-files.md) |
 | `astropy.io.fits` | `fits` | [FITS files](../reference/data-files.md#fits-files) |
@@ -102,6 +105,9 @@ The calls and the printed tables are pandas's. What differs:
 - A value that may be missing is declared, as `magnitude: f64 | None`, and is `None`, never
   `NaN`. [A worked analysis with DataFrame](dataframes.md) uses one.
 
+A table mostly comes from a file: `DataFrame.read_csv(path)` and `DataFrame.read_parquet(path)` read
+one, `df.to_csv(path)` and `df.to_parquet(path)` write one. [Tables and files](tables-and-files.md)
+has a short program for each kind of file.
 [DataFrames](../reference/dataframes.md) and
 [Sorting, grouping and joining](../reference/dataframe-operations.md) list every operation.
 
@@ -143,10 +149,10 @@ def main() -> Raises[None, OSError | ValueError]:
     print(len(packed) < len(raw), crc32(decompress(packed)) == crc32(raw))
 
     # A text file, written and read back one line at a time.
-    with open(str(out / "notes.txt"), "w") as notes:
+    with open(out / "notes.txt", "w") as notes:
         notes.write(f"samples: {n}\n")
         notes.write(f"peak: {back[:, 1].max():.4f}\n")
-    with open(str(out / "notes.txt")) as notes:
+    with open(out / "notes.txt") as notes:
         for line in notes:
             print(line.strip())
     print(sorted(os.listdir(out)))
@@ -164,7 +170,8 @@ peak: 0.7988
 - **Reading and writing can fail**, so `main` declares `OSError`, and `ValueError` for a table
   that holds something other than numbers.
 - **`Array.savetxt` and `Array.save` write NumPy's bytes**, so `numpy.loadtxt` and `numpy.load`
-  read these files back, and the other way round.
+  read these files back, and the other way round. They take the path as text, `str(path)`, where
+  `open` takes a `Path` too.
 - **Compression works on byte arrays**, `Array[u8, 1]`, since there is no `bytes` type yet.
   `zlib`, `gzip`, `bz2`, `lzma` and `compression.zstd` compress and decompress.
   `with gzip.open(path) as f:` reads a large `.gz` file a block at a time with `f.read(size)`.
