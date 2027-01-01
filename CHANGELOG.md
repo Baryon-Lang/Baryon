@@ -56,6 +56,10 @@ each may carry new features as well as fixes.
   the time, and are the same (roadmap 4.8.243).
 
 ### Added
+- **Statistics of a matrix**: `quantile` of `stats` takes a list, and `axis=` for a matrix; `cov` and
+  `corrcoef` compare the rows of a matrix, or its columns with `rowvar=False`; and
+  `chi2_contingency` takes whole-number counts
+  ([reference](docs/reference/statistics.md#cov-and-corrcoef), roadmap 3.16.4).
 - **Percentiles along an axis**: `percentile` of `stats` takes `axis=` for a matrix, for one value or
   a list, so `low, high = percentile(curves, [2.5, 97.5], axis=0)` is the band of many curves; and
   `chisquare` takes whole-number counts

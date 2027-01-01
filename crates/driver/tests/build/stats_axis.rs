@@ -18,8 +18,8 @@ fn missing_values_and_matrices_match_scipy() -> io::Result<()> {
     )
 }
 
-/// Percentiles along each axis, one and several, with NaN and on every core, and `chisquare` of
-/// whole-number counts.
+/// Percentiles and quantiles along each axis, one and several, with NaN and on every core, the
+/// covariances and correlations of rows and of columns, and the tests of whole-number counts.
 #[test]
 fn statistics_of_matrices_match_numpy() -> io::Result<()> {
     matches_scipy(
@@ -41,6 +41,7 @@ fn wrong_percentiles_of_matrices_are_refused() -> io::Result<()> {
         ("axis", "axis 2 is out of bounds for array of dimension 2"),
         ("share", "percentile needs q from 0 to 100"),
         ("shares", "percentile needs q from 0 to 100"),
+        ("quantile", "quantile needs q from 0 to 1"),
         ("empty", "quantile of an empty array"),
     ] {
         let run = Command::new(&executable).arg(case).output()?;
@@ -52,10 +53,10 @@ fn wrong_percentiles_of_matrices_are_refused() -> io::Result<()> {
     Ok(())
 }
 
-/// Calls of `percentile` along an axis that stop, one for each argument.
+/// Calls of `percentile` and `quantile` along an axis that stop, one for each argument.
 const PERCENTILES: &str = r#"import sys
 
-from stats import percentile
+from stats import percentile, quantile
 
 
 def main():
@@ -67,6 +68,8 @@ def main():
         print(percentile(table, 101.0, axis=0))
     elif case == "shares":
         print(percentile(table, [50.0, -1.0], axis=0))
+    elif case == "quantile":
+        print(quantile(table, 1.5, axis=1))
     elif case == "empty":
         print(percentile(table[:0, :], 50.0, axis=0))
 "#;

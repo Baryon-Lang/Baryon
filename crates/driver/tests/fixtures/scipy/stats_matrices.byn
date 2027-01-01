@@ -1,15 +1,16 @@
-"""Percentiles along an axis of a matrix, and `chisquare` of whole numbers."""
+"""Percentiles and quantiles along an axis of a matrix, the covariances and correlations of its rows
+and columns, and the tests of counts on whole numbers."""
 
 from math import nan
 from random import default_rng
-from stats import chisquare, percentile
+from stats import chi2_contingency, chisquare, corrcoef, cov, percentile, quantile
 
 
 def along(a: Array[f64, 2], axis: int):
-    """One and several percentiles of each line of `a`."""
+    """One and several percentiles and quantiles of each line of `a`."""
     print(percentile(a, 97.5, axis).tolist())
     print(percentile(a, [2.5, 50.0, 97.5], axis=axis).flatten().tolist())
-    print(percentile(a, [0.0, 100.0], axis=axis).shape)
+    print(quantile(a, 0.3, axis).tolist(), quantile(a, [0.0, 1.0], axis=axis).shape)
 
 
 def main() -> Raises[None, ValueError]:
@@ -27,6 +28,17 @@ def main() -> Raises[None, ValueError]:
     large[70, 50] = nan
     along(large, 0)
     along(large, 1)
+    print(quantile(large[3, :], [0.25, 0.5, 0.75]).tolist())
+    observed = rng.random((12, 3))
+    for by_row in [True, False]:
+        print(cov(observed, rowvar=by_row).flatten().tolist())
+        print(corrcoef(observed, rowvar=by_row).flatten().tolist())
+    constant = Array([[1.0, 1.0, 1.0], [1.0, 2.0, 4.0]])
+    print(corrcoef(constant).flatten().tolist())
+    counts = Array([[363, 37], [354, 66]])
+    found = chi2_contingency(counts)
+    print(found.statistic, found.pvalue, found.dof, found.expected_freq.flatten().tolist())
+    print(chi2_contingency(counts, correction=False).pvalue)
     even = chisquare(Array([10, 12, 30]))
     print(even.statistic, even.pvalue)
     print(chisquare(Array([10, 12, 30]), Array([17.0, 17.0, 18.0]), ddof=1).pvalue)
