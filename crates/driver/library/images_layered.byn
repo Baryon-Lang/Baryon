@@ -38,6 +38,7 @@ from images_blend import (
     usual_composite,
 )
 from images_colors import linear
+from images_effect_shapes import settled
 from images_effect_sheets import has_effects, sheets_of
 from images_effected import Manner, lay_effected
 from images_effects import Effect, check_effect
@@ -511,9 +512,9 @@ def _lay_effects(
     for row in prange(high):
         for column in range(wide):
             if is_masked:
-                shape[row, column] = shares[row, column]
+                shape[row, column] = settled(shares[row, column])
             if channels == 4 and not alpha_fills:
-                shape[row, column] *= light[row, column, 3]
+                shape[row, column] *= settled(light[row, column, 3])
     sheets = sheets_of(layer.effects, shape, (left, top), (columns, rows), not in_numbers)
     mode = Blend.NORMAL if is_lowest or layer.pass_through else layer.mode
     manner = Manner(
