@@ -45,6 +45,12 @@ def creation() -> None:
     print(f[25], Array.arange(24).reshape(2, 3, 4), Array.arange(10000).reshape(100, 100))
 
 
+def decimals() -> None:
+    """Numbers written with three decimals."""
+    a = sin(Array([0.0, 1.0, 2.0]))
+    print([f"{x:.3f}" for x in a])
+
+
 def operations() -> Raises[None, ValueError]:
     """Basic operations and universal functions."""
     a = Array([20, 30, 40, 50])
@@ -194,6 +200,7 @@ def tricks() -> Raises[None, OSError | ValueError]:
 
 def main() -> Raises[None, OSError | ValueError]:
     creation()
+    decimals()
     operations()
     indexing()
     shapes()
