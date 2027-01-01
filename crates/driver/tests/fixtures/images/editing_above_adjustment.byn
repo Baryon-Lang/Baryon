@@ -1,0 +1,25 @@
+"""A clear layer put above an adjustment that is the lowest layer: it is then the lowest with
+pixels, so the layers above it mix with it (issue #3751)."""
+
+from images import Image
+from images.editing import Editor
+from images.layers import Adjustment, Blend, Layer
+
+
+def same(editor: Editor) -> Raises[bool, ValueError]:
+    """Whether the picture is what its layers make."""
+    copies = [layer.copy() for layer in editor.layers]
+    return bool((Editor.from_layers(copies, editor.size).flat == editor.flat).all())
+
+
+def main() -> Raises[None, ValueError]:
+    picture = Layer(Image.new("RGBA", (4, 3), "#804020"), Blend.SOFT_LIGHT)
+    editor = Editor.from_layers([Layer.adjust(Adjustment.invert()), picture], (4, 3))
+    editor.choose(0)
+    print(same(editor), editor.flat[0, 0, :])
+    editor.add_layer("Clear")
+    print(same(editor), editor.flat[0, 0, :])
+    editor.undo()
+    print(same(editor), editor.flat[0, 0, :])
+    editor.redo()
+    print(same(editor), editor.flat[0, 0, :])
