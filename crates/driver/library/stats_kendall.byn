@@ -60,6 +60,16 @@ def _merge(
     right = middle
     place = low
     swaps = 0
+    if middle >= high or values[middle - 1] <= values[middle]:  # in order as they are
+        for k in range(low, high):
+            merged[k] = values[k]
+        return 0
+    if values[high - 1] < values[low]:  # the wrong way round
+        for k in range(middle, high):
+            merged[low + k - middle] = values[k]
+        for k in range(low, middle):
+            merged[high - middle + k] = values[k]
+        return (middle - low) * (high - middle)
     # Which run gives the next value is as good as random, so nothing here waits for the answer: a
     # wrong guess of the processor costs as much as several values.
     while left < middle and right < high:
