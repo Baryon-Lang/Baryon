@@ -1,18 +1,20 @@
-"""The product of a matrix and a vector, `m @ v` and `v @ m`, four rows of the matrix together, and
-on every core for a large one (roadmap 3.10.19 and 3.10.23).
+"""The product of a matrix and a vector, `m @ v` and `v @ m`, eight or four rows of the matrix
+together, and on every core for a large one (roadmap 3.10.19, 3.10.23 and 3.10.44).
 
 The compiler calls this module; a program cannot import it. It writes the loops of a very small
 product where the product stands, and calls `matrix_vector` or `vector_matrix` for the others.
 
-Of four rows read together, each number of the vector is fetched once for four products, and four
+Of rows read together, each number of the vector is fetched once for all their products, and their
 sums go on at the same time where one would wait for its own last addition. Every entry still adds
 its products one at a time from the first, as the compiler's own loops do, so the result has the
 same bits, on any number of cores.
 """
 
-# The products of `m @ v` from which the rows are shared among the cores: about 50 microseconds of
-# work on one, where starting the threads takes 15.
-SHARED: Final = 200000
+# The products of `m @ v` from which the rows are shared among the cores: about 25 microseconds of
+# work on one, where starting the threads takes 10 to 15.
+SHARED: Final = 131072
+# The rows of `m @ v` that are summed together.
+TOGETHER: Final = 8
 # The products of `v @ m` from which the columns are: 45 microseconds for `f32`, 130 for `f64`.
 SHARED_COLUMNS: Final = 500000
 # The rows and the columns from which a core takes four rows of a large matrix. With fewer rows not
@@ -30,37 +32,38 @@ def matrix_vector[T: Float](
     """Sets each entry of `result` to the sum of the products of a row of `matrix` with `vector`,
     whose lengths the caller has compared."""
     rows = len(result)
-    fours = rows // 4
     if rows * len(vector) < SHARED:
-        for four in range(fours):
-            first, second, third, fourth = _four_sums(matrix, vector, 4 * four)
-            result[4 * four] = first
-            result[4 * four + 1] = second
-            result[4 * four + 2] = third
-            result[4 * four + 3] = fourth
-    elif rows < LEAST or len(vector) < LEAST:
+        full = rows // TOGETHER * TOGETHER
+        for row in range(0, full, TOGETHER):
+            _eight_sums(matrix, vector, row, result, row)
+        if full + 4 <= rows:
+            first, second, third, fourth = _four_sums(matrix, vector, full)
+            result[full] = first
+            result[full + 1] = second
+            result[full + 2] = third
+            result[full + 3] = fourth
+            full += 4
+        for row in range(full, rows):
+            total = T(0.0)
+            for column in range(len(vector)):
+                total += matrix[row, column] * vector[column]
+            result[row] = total
+        return
+    if rows < LEAST or len(vector) < LEAST:
         for row in prange(rows):
             total = T(0.0)
             for column in range(len(vector)):
                 total += matrix[row, column] * vector[column]
             result[row] = total
         return
-    else:
-        sums = Array.zeros((fours, 4), T)
-        for four in prange(fours):
-            first, second, third, fourth = _four_sums(matrix, vector, 4 * four)
-            sums[four, 0] = first
-            sums[four, 1] = second
-            sums[four, 2] = third
-            sums[four, 3] = fourth
-        for four in range(fours):
-            for i in range(4):
-                result[4 * four + i] = sums[four, i]
-    for row in range(4 * fours, rows):
-        total = T(0.0)
-        for column in range(len(vector)):
-            total += matrix[row, column] * vector[column]
-        result[row] = total
+    # Of fewer rows than this not every core would get eight.
+    together = TOGETHER if rows >= 4 * TOGETHER else 4
+    sums = Array.zeros(((rows + together - 1) // together, together), T)
+    for block in prange(sums.shape[0]):
+        start = block * together
+        _row_sums(matrix, vector, start, min(together, rows - start), sums[block, :], 0)
+    for row in range(rows):
+        result[row] = sums[row // together, row % together]
 
 
 def vector_matrix[T: Float](
@@ -85,6 +88,73 @@ def vector_matrix[T: Float](
         strips[strip, : stop - start] = sums
     for column in range(columns):
         result[column] = strips[column // width, column % width]
+
+
+def _row_sums[T: Float](
+    matrix: Array[T, 2], vector: Array[T, 1], first: int, count: int, sums: InOut[Array[T, 1]],
+    at: int,
+) -> None:
+    """Puts the entries of `matrix @ vector` for the `count` rows from `first` on into `sums`, from
+    `at` on. `count` is `TOGETHER` or less."""
+    if count == TOGETHER:
+        _eight_sums(matrix, vector, first, sums, at)
+        return
+    done = 0
+    if count >= 4:
+        sums[at], sums[at + 1], sums[at + 2], sums[at + 3] = _four_sums(matrix, vector, first)
+        done = 4
+    for row in range(done, count):
+        total = T(0.0)
+        for column in range(len(vector)):
+            total += matrix[first + row, column] * vector[column]
+        sums[at + row] = total
+
+
+def _eight_sums[T: Float](
+    matrix: Array[T, 2], vector: Array[T, 1], row: int, sums: InOut[Array[T, 1]], at: int,
+) -> None:
+    """Puts the entries of `matrix @ vector` for the eight rows from `row` on into `sums`, from `at`
+    on. Two columns a step: the processor then works on the sums of two rows in one register."""
+    first = T(0.0)
+    second = T(0.0)
+    third = T(0.0)
+    fourth = T(0.0)
+    fifth = T(0.0)
+    sixth = T(0.0)
+    seventh = T(0.0)
+    eighth = T(0.0)
+    for pair in range(len(vector) // 2):
+        i = 2 * pair
+        j = i + 1
+        value = vector[i]
+        after = vector[j]
+        first = first + matrix[row, i] * value + matrix[row, j] * after
+        second = second + matrix[row + 1, i] * value + matrix[row + 1, j] * after
+        third = third + matrix[row + 2, i] * value + matrix[row + 2, j] * after
+        fourth = fourth + matrix[row + 3, i] * value + matrix[row + 3, j] * after
+        fifth = fifth + matrix[row + 4, i] * value + matrix[row + 4, j] * after
+        sixth = sixth + matrix[row + 5, i] * value + matrix[row + 5, j] * after
+        seventh = seventh + matrix[row + 6, i] * value + matrix[row + 6, j] * after
+        eighth = eighth + matrix[row + 7, i] * value + matrix[row + 7, j] * after
+    if len(vector) % 2 == 1:
+        i = len(vector) - 1
+        value = vector[i]
+        first += matrix[row, i] * value
+        second += matrix[row + 1, i] * value
+        third += matrix[row + 2, i] * value
+        fourth += matrix[row + 3, i] * value
+        fifth += matrix[row + 4, i] * value
+        sixth += matrix[row + 5, i] * value
+        seventh += matrix[row + 6, i] * value
+        eighth += matrix[row + 7, i] * value
+    sums[at] = first
+    sums[at + 1] = second
+    sums[at + 2] = third
+    sums[at + 3] = fourth
+    sums[at + 4] = fifth
+    sums[at + 5] = sixth
+    sums[at + 6] = seventh
+    sums[at + 7] = eighth
 
 
 def _four_sums[T: Float](

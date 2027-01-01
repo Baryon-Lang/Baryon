@@ -10,6 +10,9 @@ from optimize_lbfgsb_blas import cholesky_upper, triangular_solve_upper_block_tr
 from optimize_lbfgsb_blas import triangular_solve_upper_vector, vector_copy
 from optimize_lbfgsb_matrix import LbfgsbState, apply_compact_middle
 
+# The variables that `subspace_minimization` updates together.
+_TOGETHER: Final = 128
+
 
 def partition_free_variables(state: InOut[LbfgsbState]):
     """SciPy `_lbfgsb.freev`: partitions coordinates into free `[0:nfree)` (`iwhere <= 0`)
@@ -120,6 +123,22 @@ def _fill_wn1_entry(state: InOut[LbfgsbState], r: int, c: int):
         state.wn1[m + r, c] = sy_act
 
 
+def _fill_last_when_all_free(state: InOut[LbfgsbState], last: int):
+    """`_fill_wn1_entry` for the last row and column when no variable is fixed: the sums over the
+    fixed ones are 0, and the others are two products with the whole history, which lies by rows,
+    with the same bits."""
+    m = state.m
+    newest = state.wy[:, (state.head + last) % m].copy()
+    yy = newest @ state.wy[:, : last + 1]
+    sy = newest @ state.ws[:, : last + 1]
+    for k in range(last + 1):
+        ptr = (state.head + k) % m
+        state.wn1[last, k] = yy[ptr]
+        state.wn1[m + last, m + k] = 0.0
+        state.wn1[m + last, k] = 0.0
+        state.wn1[m + k, last] = sy[ptr]
+
+
 def assemble_k_matrix(state: InOut[LbfgsbState]) -> int:
     """SciPy `_lbfgsb.formk`: updates `state.wn1` (`Y_Fᵀ Y_F`, `S_Fᵀ Y_F`, `S_Aᵀ Y_A`, `S_Aᵀ S_A`),
     builds the upper triangle of the `2*col x 2*col` matrix `state.wn` and computes its block
@@ -144,10 +163,13 @@ def assemble_k_matrix(state: InOut[LbfgsbState]) -> int:
                 left_var = state.scratch_index[k]
                 _accumulate_wn1_variable(state, left_var, old_col, False)
         last = col - 1
-        for k in range(col):
-            _fill_wn1_entry(state, last, k)
-            if k < last:
-                _fill_wn1_entry(state, k, last)
+        if state.nfree == n:
+            _fill_last_when_all_free(state, last)
+        else:
+            for k in range(col):
+                _fill_wn1_entry(state, last, k)
+                if k < last:
+                    _fill_wn1_entry(state, k, last)
     else:
         for r in range(col):
             for c in range(col):
@@ -215,6 +237,30 @@ def reduced_gradient(state: InOut[LbfgsbState], x: Array[f64, 1], g: Array[f64, 
     return 0
 
 
+def _add_history(state: InOut[LbfgsbState], nfree: int, col: int):
+    """Adds to each free variable's `state.r` its row of the history times `state.v`: some
+    variables at a time, whose rows stay in the fastest memory for all the columns, which each
+    variable adds in the order of `_lbfgsb.subsm`."""
+    m = state.m
+    theta = state.theta
+    numbers = Array.zeros(_TOGETHER)
+    for start in range(0, nfree, _TOGETHER):
+        count = min(_TOGETHER, nfree - start)
+        sums = state.r[start : start + count].copy()
+        for j in range(2 * col):
+            ptr = (state.head + j % col) % m
+            factor = state.v[j]
+            if j < col:
+                for k in range(count):
+                    numbers[k] = state.wy[state.index[start + k], ptr]
+                for k in range(count):
+                    sums[k] += (numbers[k] * factor) / theta
+            else:
+                for k in range(count):
+                    sums[k] += state.ws[state.index[start + k], ptr] * factor
+        state.r[start : start + count] = sums
+
+
 def subspace_minimization(
     state: InOut[LbfgsbState],
     lower: Array[f64, 1],
@@ -233,7 +279,15 @@ def subspace_minimization(
         return 0
 
     two_col = 2 * col
-    for j in range(col):
+    if nfree == state.n:
+        # The free variables are all of them, in their order, so these are plain products.
+        dots_wy = state.r[:nfree] @ state.wy[:, :col]
+        dots_ws = state.r[:nfree] @ state.ws[:, :col]
+        for j in range(col):
+            ptr = (state.head + j) % m
+            state.v[j] = dots_wy[ptr]
+            state.v[col + j] = state.theta * dots_ws[ptr]
+    for j in range(col if nfree < state.n else 0):
         ptr = (state.head + j) % m
         temp1 = 0.0
         temp2 = 0.0
@@ -257,18 +311,7 @@ def subspace_minimization(
         return info
 
     inv_theta = 1.0 / state.theta
-    for j in range(col):
-        ptr = (state.head + j) % m
-        vj = state.v[j]
-        for k in range(nfree):
-            idx = state.index[k]
-            state.r[k] += (state.wy[idx, ptr] * vj) / state.theta
-    for j in range(col):
-        ptr = (state.head + j) % m
-        vcj = state.v[col + j]
-        for k in range(nfree):
-            idx = state.index[k]
-            state.r[k] += state.ws[idx, ptr] * vcj
+    _add_history(state, nfree, col)
     for k in range(nfree):
         state.r[k] = inv_theta * state.r[k]
 

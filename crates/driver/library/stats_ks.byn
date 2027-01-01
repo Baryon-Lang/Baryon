@@ -43,7 +43,7 @@ def ks_1samp(
     n = len(x)
     if n == 0 or isnan(x.sum() * 0.0) and isnan(x[x.argsort()[n - 1]]):
         return KstestResult(nan, nan, nan, 1)
-    ordered = x[x.argsort()]
+    ordered = Array.sort(x)
     above = -1.0
     below = -1.0
     above_at = 0
@@ -151,8 +151,8 @@ def ks_2samp(
     n1 = len(data1)
     n2 = len(data2)
     assert min(n1, n2) > 0, "Data passed to ks_2samp must not be empty"
-    first = data1[data1.argsort()]
-    second = data2[data2.argsort()]
+    first = Array.sort(data1)
+    second = Array.sort(data2)
     if isnan(first[n1 - 1]) or isnan(second[n2 - 1]):
         return KstestResult(nan, nan, nan, 1)
     i = 0
@@ -206,32 +206,31 @@ def _paths(steps: int, n1: int, n2: int, both: bool) -> f64:
     """The probability that a random order of `n1` values of one sample and `n2` of the other takes
     the distribution functions at least `steps / (n1 * n2)` apart, the first above the second or,
     with `both`, either way. Each order is a path on a grid from corner to corner. The fraction of
-    the paths to each point that have been that far apart is computed row by row."""
+    the paths to each point that have been that far apart is computed row by row, and only for the
+    points between the limits: it is 1 at the others."""
     if steps == 0:
         return 1.0
     m = max(n1, n2)
     n = min(n1, n2)
-    # The chance that a path to the point (i, j) has touched the limit on its way.
+    # The sides with a limit: the larger sample's function above the other's, and below it.
+    ahead = both or n1 >= n2
+    behind = both or n1 < n2
+    # The chance that a path to the point (i, j) has touched a limit on its way.
     touched = Array.zeros(n + 1)
-    for j in range(n + 1):
-        far = _far(0, j, m, n, steps, both, n1 >= n2)
-        touched[j] = 1.0 if far or j > 0 and touched[j - 1] == 1.0 else 0.0
+    for j in range((steps + m - 1) // m if behind else n + 1, n + 1):
+        touched[j] = 1.0
+    filled = 0
     for i in range(1, m + 1):
-        if _far(i, 0, m, n, steps, both, n1 >= n2):
-            touched[0] = 1.0
-        for j in range(1, n + 1):
-            if _far(i, j, m, n, steps, both, n1 >= n2):
-                touched[j] = 1.0
-            else:
-                share = f64(i) / f64(i + j)  # of the paths to (i, j), those from (i - 1, j)
-                touched[j] = touched[j] * share + touched[j - 1] * (1.0 - share)
+        # The points (i, j) whose functions are less than `steps` apart, `i * n - j * m`, have `j`
+        # from `first` up to `stop`, without it.
+        first = min(max((i * n - steps) // m + 1, 0), n + 1) if ahead else 0
+        stop = min((i * n + steps + m - 1) // m, n + 1) if behind else n + 1
+        for j in range(filled, first):
+            touched[j] = 1.0
+        filled = first
+        before = touched[max(first, 1) - 1]
+        for j in range(max(first, 1), stop):
+            share = f64(i) / f64(i + j)  # of the paths to (i, j), those from (i - 1, j)
+            before = touched[j] * share + before * (1.0 - share)
+            touched[j] = before
     return min(touched[n], 1.0)
-
-
-def _far(i: int, j: int, m: int, n: int, steps: int, both: bool, kept: bool) -> bool:
-    """Whether after `i` values of the larger sample and `j` of the smaller the two functions are
-    `steps` apart; `kept` where the larger is the first sample."""
-    distance = i * n - j * m
-    if both:
-        return abs(distance) >= steps
-    return (distance if kept else -distance) >= steps

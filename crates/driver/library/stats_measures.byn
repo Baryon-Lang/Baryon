@@ -203,8 +203,8 @@ def _distance(
     """The area between the two cumulative distributions."""
     u_sums = _shares(u_values, u_weights)
     v_sums = _shares(v_values, v_weights)
-    u = u_values[u_values.argsort()]
-    v = v_values[v_values.argsort()]
+    u = Array.sort(u_values)
+    v = Array.sort(v_values)
     assert not isnan(u[len(u) - 1]) and not isnan(v[len(v) - 1]), "the values must not be NaN"
     i = 0
     j = 0

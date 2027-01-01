@@ -238,7 +238,7 @@ def mode(
         return mode(kept(a, nan_policy))
     if len(a) == 0:
         return ModeResult(nan, 0)
-    ordered = a[a.argsort()]
+    ordered = Array.sort(a)
     best = ModeResult(ordered[0], 0)
     start = 0
     for i in range(len(ordered)):

@@ -7,6 +7,12 @@ each may carry new features as well as fixes.
 
 ## Unreleased
 ### Faster programs
+- **Minimizers, rank tests and a matrix times a vector**, with the same digits. On one core,
+  `minimize` with "L-BFGS-B" takes 0.42 of the time it did for 10,000 variables and 0.74 for 100,
+  `ks_2samp` of 1,000 values with its exact chance 0.21, `kendalltau` 0.7 to 0.9, `shapiro`,
+  `wilcoxon` and `kruskal` 0.6 to 0.85, `integrate` of a spline over 1,000 pieces 0.29 and
+  `matrix @ vector` from 100 rows on 0.75 to 0.83. On more cores a matrix of 131,072 elements or
+  more shares its rows, where it was 200,000 (roadmap 3.10.44).
 - **Linear algebra along the rows of a matrix**, with the same digits except as said here. On one
   core, `solve_triangular` and `cho_solve` with one right side take 0.10 to 0.34 of the time they
   did, `eigvals` of 300 rows 0.23, `eig` 0.5, `a.T @ a` of 300 rows 0.6 and `nnls` with 50 columns
