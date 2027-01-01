@@ -81,7 +81,7 @@ mod text_array;
 mod union;
 mod unit;
 
-pub use body::{Call, Callee, Key, TypedBody, UnitStep};
+pub use body::{Call, Callee, ItemStore, Key, TypedBody, UnitStep};
 pub use callable::{borrowing_callable, spliced_callable};
 pub use declaration::{
     Checked, Declaration, Field, MemberValue, Mode, Parameter, Signature, TypeDb, Value,

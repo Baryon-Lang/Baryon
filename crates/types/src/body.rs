@@ -35,6 +35,7 @@ use syntax::NodeId;
 /// assert!(!body.borrows_in_place(node));
 /// assert_eq!(body.expression(node), None);
 /// assert!(body.errors(node).is_empty());
+/// assert!(body.item_store(node).is_none());
 /// # Ok::<(), source::SourceError>(())
 /// ```
 #[derive(Clone, Debug, Default, PartialEq, Eq, salsa::SalsaValue)]
@@ -61,6 +62,11 @@ pub struct TypedBody<'db> {
     /// the callee's `Raises` writes them. That position is the error's index in the
     /// mid-level IR. A bare `raise` lists the errors its `except` caught.
     pub errors: BTreeMap<Key, Vec<Type<'db>>>,
+    /// For each statement `x[i] += v` on an item of a class, and the other in-place operators,
+    /// the write of the new item, `x.__setitem__(i, item)` (decision 0101, point 1). The
+    /// statement's entries in [`calls`](Self::calls) and [`errors`](Self::errors) are the
+    /// operator's, where it is a method of a struct, so one statement holds two calls.
+    pub item_stores: BTreeMap<Key, ItemStore<'db>>,
     /// For each `case` pattern that names an enum member, the member's position in its enum,
     /// counting from zero in declaration order.
     pub patterns: BTreeMap<Key, u32>,
@@ -138,6 +144,13 @@ impl<'db> TypedBody<'db> {
         self.errors.get(&Key(node)).map_or(&[], Vec::as_slice)
     }
 
+    /// The write that ends the in-place operator `node` on an item of a class; `None` for any
+    /// other node.
+    #[must_use]
+    pub fn item_store(&self, node: NodeId) -> Option<&ItemStore<'db>> {
+        self.item_stores.get(&Key(node))
+    }
+
     /// The position in its enum of the member the `case` pattern `node` names.
     #[must_use]
     pub fn pattern(&self, node: NodeId) -> Option<u32> {
@@ -201,6 +214,18 @@ pub struct Call<'db> {
     /// [`Callee::Builtin`] or [`Callee::Conversion`] has no signature: its arguments are as
     /// written, the receiver first, then the positional arguments, then the keyword ones.
     pub arguments: Vec<Option<Key>>,
+}
+
+/// The write that ends an in-place operator on an item of a class, `x[i] += v`: the call
+/// `x.__setitem__(i, item)`, made once the operator has given the new item.
+#[derive(Clone, Debug, PartialEq, Eq, salsa::SalsaValue)]
+pub struct ItemStore<'db> {
+    /// The call. Its arguments are `x`, `i` and the target `x[i]`, which stands for the new
+    /// item.
+    pub call: Call<'db>,
+    /// The error types the call can fail with, in the order `__setitem__` declares them; empty
+    /// when it cannot fail.
+    pub errors: Vec<Type<'db>>,
 }
 
 /// What a call calls.
