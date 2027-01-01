@@ -84,9 +84,9 @@ each may carry new features as well as fixes.
   and turned ticks at whole numbers held in variables (roadmap 3.15.36).
 - **Numbers on bars**: `bar` and `barh` return their bars and `ax.bar_label` writes on them, as
   matplotlib does; `color` and `label` may be lists, a color and a name for each bar; and a name
-  that begins with `_` stays out of a legend (roadmap 3.15.33).
+  that begins with `_` stays out of a legend (roadmap 3.15.35).
 - **`ax.errorbar` with errors that differ** below and above, `yerr=[low, high]`, or to the left and
-  the right (roadmap 3.15.33).
+  the right (roadmap 3.15.35).
 - **`baryon` names the word that is wrong in a command**, where it gave the usage line alone or the
   system's words: an option that does not exist, with the one that is close; an option before the
   command; a program's arguments without `--`; a folder or a command that is misspelled; a folder
@@ -95,13 +95,13 @@ each may carry new features as well as fixes.
 - **More of what NumPy does with arrays**: `sum` and `mean` of an array of complex numbers along an
   axis and of rank 3, with NumPy's bits, and the built-in `sum` of a line of them;
   `Array([row, other])` of lists held in variables; places in a tuple, `Array.hsplit(m, (3, 4))`;
-  `math.fsum` of a generator (roadmap 1.14.69).
+  `math.fsum` of a generator (roadmap 1.14.73).
 - **`simpson`, `romb` and `cumulative_trapezoid` of a matrix**, with `axis=` as `trapezoid` has it
   and SciPy's bits (roadmap 3.19.13).
 - `ax.bar` takes `align="edge"`, `yerr=` with `capsize=` and `ecolor=`, and `color="none"` for open
   bars. `ax.imshow` draws RGB and RGBA pictures and takes `interpolation="nearest"`, `"bilinear"`
   and `"none"`. `plot`, `scatter`, `bar`, `barh`, `hist`, `set_xticks` and `set_yticks` take a
-  `list[int]` held in a variable (roadmap 3.15.31).
+  `list[int]` held in a variable (roadmap 3.15.33).
 - **The slips of a first hour are named once**, and the rest of the file is still read: `print "hi"`
   gets the call to write, `if x = 5:` the `==`, tabs mixed with spaces the first line that differs,
   and `Path`, `deprecated`, `datetime.now()` and other names pasted without their import get the
