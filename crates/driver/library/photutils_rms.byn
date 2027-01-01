@@ -15,6 +15,7 @@ from astrobaryon_stats_biweight import deviation, midvariance
 from astrobaryon_stats_bounds import MAD_TO_STD
 from astrobaryon_stats_nan import nan_std
 from photutils_calc import LineEstimator, along, check_line_axis, default_clip, prepared
+from photutils_shown import long_text
 
 
 class StdBackgroundRMS(Struct, LineEstimator):
@@ -69,6 +70,11 @@ class StdBackgroundRMS(Struct, LineEstimator):
         """The estimate of the clipped `values`, summed one after another with `running`."""
         return nan_std(values, 0, running)
 
+    def __str__(self) -> str:
+        """What `print` writes, Photutils' text."""
+        words = [("sigma_clip", f"{self.sigma_clip!r}")]
+        return long_text("photutils.background.StdBackgroundRMS", words)
+
 
 class MADStdBackgroundRMS(Struct, LineEstimator):
     """The background noise as `mad_std`, the median absolute deviation scaled to a standard
@@ -122,6 +128,11 @@ class MADStdBackgroundRMS(Struct, LineEstimator):
     def _line(self, values: Array[f64, 1], running: bool) -> f64:
         """The estimate of the clipped `values`, summed one after another with `running`."""
         return deviation(values, True) * MAD_TO_STD
+
+    def __str__(self) -> str:
+        """What `print` writes, Photutils' text."""
+        words = [("sigma_clip", f"{self.sigma_clip!r}")]
+        return long_text("photutils.background.MADStdBackgroundRMS", words)
 
 
 class BiweightScaleBackgroundRMS(Struct, LineEstimator):
@@ -184,6 +195,15 @@ class BiweightScaleBackgroundRMS(Struct, LineEstimator):
     def _line(self, values: Array[f64, 1], running: bool) -> f64:
         """The estimate of the clipped `values`, summed one after another with `running`."""
         return sqrt(midvariance(values, self.c, self.M, False, True, running))
+
+    def __str__(self) -> str:
+        """What `print` writes, Photutils' text."""
+        words = [
+            ("c", f"{self.c!r}"),
+            ("M", f"{self.M!r}"),
+            ("sigma_clip", f"{self.sigma_clip!r}"),
+        ]
+        return long_text("photutils.background.BiweightScaleBackgroundRMS", words)
 
 
 RMSEstimator = StdBackgroundRMS | MADStdBackgroundRMS | BiweightScaleBackgroundRMS

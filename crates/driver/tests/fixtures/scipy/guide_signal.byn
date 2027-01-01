@@ -24,7 +24,7 @@ def main() -> Raises[None, ValueError]:
     print(out, zf)
     z, p, k = signal.tf2zpk(b, a)
     print(z.real, p.real, k)
-    b, a = signal.iirfilter(4, Wn=0.2, rp=5.0, rs=60.0, btype="lowpass", ftype="ellip")
+    b, a = signal.iirfilter(4, Wn=0.2, rp=5, rs=60, btype="lowpass", ftype="ellip")
     w, response = signal.freqz(b, a)
     print(b, a)
     print(abs(response)[::64])

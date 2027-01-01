@@ -1,7 +1,7 @@
 //! Retouching with a brush in the window of the example photo editor (`docs/examples/photo_editor`,
 //! roadmap 4.8.85 and 4.8.170).
 
-use super::gui::{BACKGROUND, wait_for};
+use super::gui::{BACKGROUND, first_colors, wait_for};
 use super::photo_editor::EDITOR;
 use super::window::{Screen, build_files};
 use std::io;
@@ -23,7 +23,7 @@ fn the_example_photo_editor_retouches() -> io::Result<()> {
     wait_for(&screen, [(2, 2)], [BACKGROUND])?;
     // In a yellow box, and where a copy of it goes.
     let places = [(480, 350), (580, 330)];
-    let night = screen.colors(places)?;
+    let night = first_colors(&screen, places)?;
     let yellow = [255, 208, 96];
     let blue = [38, 102, 204];
     screen.act("mousemove 60 269 click 1")?;
@@ -76,7 +76,7 @@ fn the_example_photo_editor_warps() -> io::Result<()> {
     wait_for(&screen, [(2, 2)], [BACKGROUND])?;
     // On the line, beside it, and where the line is pushed to.
     let places = [(500, 300), (500, 315), (500, 330)];
-    let [top, middle, low] = screen.colors(places)?;
+    let [top, middle, low] = first_colors(&screen, places)?;
     let yellow = [255, 208, 96];
     let drawn = [yellow, middle, low];
     let steps = [

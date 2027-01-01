@@ -12,7 +12,7 @@ from images.layers import Blend, Layer, merge_layers
 from images.paths import Path
 from images.selections import Selection
 from images_editing_starts import Start, start_at, starts_of
-from images_effect_sheets import reach_of
+from images_effect_sheets import has_rim, reach_of
 from images_effects import Effect, moved
 from images_editing_depth import clear_image, fill_box, mode_of
 from images_editing_masks import (
@@ -26,6 +26,7 @@ from images_knockout import Knockout
 from images_layered import deepest, shares_of
 from images_tables import byte_tables
 from images_layer_filters import Filtered, LayerFilter, moved_filtered
+from images_locks import ColorTag, Locks
 from images_texts import Text, around, copied_text, moved_text, text_name
 
 
@@ -66,6 +67,8 @@ class Look(Struct, Copy):
     knockout: Knockout = Knockout.NONE  # what it mixes with, instead of all that lies below
     gamma: f64 = 0.0  # at which it mixes when `in_numbers`, as texts do, or 0 for the numbers
     mask_is_off: bool = False  # whether all of it shows, as if it had no mask
+    tag: ColorTag = ColorTag.NONE  # its colour in the list of layers, which changes no pixel
+    locks: Locks = Locks()  # what of it a window should not let a person change
 
 
 class Patch(Struct):
@@ -95,7 +98,8 @@ class Step(Struct):
     filtered: list[Filtered] = []  # the layer's filters before, when `ends_filters`
     ends_filters: int = 0  # 1 when `filtered` is what the layer had instead, one or none, and 0
     #                        when the step left that alone; a `bool` would take as much room
-    filters: list[LayerFilter] = []  # those before, when only they changed, not what they work on
+    filters: list[LayerFilter] = []  # those before, when the layer has as many pixels below them
+    below: list[Patch] = []  # with them, the parts of what they work on that were otherwise
     held: list[Layer] = []  # for `REMOVE`, the layer itself, for `SIZE` and `DEPTH` all, and for
     #                        `MERGE` those that lay there before
     count: int = 1  # for `MERGE`, how many layers took their place, and for `RAISE`, how many moved
@@ -171,6 +175,7 @@ def turn_back(
         return (back, (0, 0, columns, rows))
     elif change == Change.SIZE or change == Change.DEPTH:
         exchange(layers, step.held)
+        layer += len(step.held) - len(layers)  # a coloured rim is a layer below the chosen one
     elif change == Change.MERGE:
         count = len(step.held)
         taken: list[Layer] = []
@@ -229,7 +234,9 @@ def shift_filtered(layer: InOut[Layer], by: tuple[int, int]) -> None:
         layer.filtered[k].at = (right + by[0], down + by[1])
 
 
-def _turn_back_filters(layer: InOut[Layer], step: InOut[Step], back: InOut[Step]) -> None:
+def _turn_back_filters(
+    layer: InOut[Layer], step: InOut[Step], back: InOut[Step]
+) -> Raises[None, ValueError]:
     """What `turn_back` does to the filters that stay on a `layer`."""
     if step.ends_filters == 1:
         swap_filtered(layer, step)
@@ -242,6 +249,11 @@ def _turn_back_filters(layer: InOut[Layer], step: InOut[Step], back: InOut[Step]
     if len(step.filters) > 0:
         back.filters = layer.filtered[0].filters.copy()
         layer.filtered[0].filters = step.filters.copy()
+        while len(step.below) > 0:
+            patch = step.below.pop()
+            now = layer.filtered[0].before.crop(patch.box())
+            back.below.append(Patch(patch.left, patch.top, now))
+            put_patch(layer.filtered[0].before, patch, (0, 0))
 
 
 def _say(layer: InOut[Layer], text: Text | None) -> None:
@@ -292,7 +304,7 @@ def look_of(layer: Layer) -> Look:
     return Look(
         layer.opacity, layer.mode, layer.visible, layer.is_older, layer.pass_through,
         layer.in_numbers, layer.fill, layer.alpha_fills, layer.knockout,
-        layer.gamma, layer.mask_is_off,
+        layer.gamma, layer.mask_is_off, layer.tag, layer.locks,
     )
 
 
@@ -308,6 +320,8 @@ def show_as(layer: InOut[Layer], look: Look) -> None:
     layer.knockout = look.knockout
     layer.gamma = look.gamma
     layer.mask_is_off = look.mask_is_off
+    layer.tag = look.tag
+    layer.locks = look.locks
     layer.pass_through = look.pass_through and layer.is_group
 
 
@@ -412,15 +426,15 @@ def picture_of(layers: list[Layer], first: int, last: int) -> Raises[Image, Valu
 
 def reach_in(layers: list[Layer]) -> int | None:
     """How many pixels away the effects of `layers` can change others when one changes, 0 without
-    effects. `None` is anywhere, as with a gradient, which runs over all of its layer, or a
-    pattern, which starts at the layer's corner. A group's effects follow what the effects in it
-    make, so their ways add up."""
+    effects. `None` is anywhere, as with a gradient, which runs over all of its layer, a pattern,
+    which starts at the layer's corner, or what `has_rim`. A group's effects follow what the effects
+    in it make, so their ways add up."""
     deepest_group = max([layer.depth for layer in layers])
     ways: Array[int, 1] = Array.zeros(deepest_group + 1, int)
     for layer in layers:
         for effect in layer.effects:
             if effect.visible:
-                if effect.ramp is not None or effect.pattern is not None:
+                if effect.ramp is not None or effect.pattern is not None or has_rim(effect):
                     return None
                 ways[layer.depth] = max(ways[layer.depth], reach_of(effect))
     return int(ways.sum())

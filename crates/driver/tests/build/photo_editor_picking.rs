@@ -1,7 +1,8 @@
 //! The black, the grey and the white that a person picks in the picture of the example photo editor
-//! (`docs/examples/photo_editor`, roadmap 4.8.201), for its filters Levels and White balance.
+//! (`docs/examples/photo_editor`, roadmap 4.8.201), for its filters Levels and White
+//! balance, and the exact colour that a person types (roadmap 4.8.224).
 
-use super::gui::{BACKGROUND, wait_for};
+use super::gui::{BACKGROUND, first_colors, wait_for};
 use super::photo_editor::EDITOR;
 use super::window::{Screen, build_files};
 use super::{baryon_build, package, stderr};
@@ -115,7 +116,7 @@ fn the_example_photo_editor_picks_a_grey_in_the_window() -> io::Result<()> {
     wait_for(&screen, [(2, 2)], [BACKGROUND])?;
     // Beside the letters that say what to do, the paper of the chart, and a place in the sky.
     let places = [(60, 126), (500, 300)];
-    let sky = screen.colors(places)?[1];
+    let sky = first_colors(&screen, places)?[1];
     let chart = [250; 3];
     // The picture's own layer, below the clear one.
     screen.act("key Next")?;
@@ -126,6 +127,53 @@ fn the_example_photo_editor_picks_a_grey_in_the_window() -> io::Result<()> {
     assert_eq!(wait_for(&screen, places, [chart, grey])?, [chart, grey]);
     screen.act("key Escape")?;
     assert_eq!(wait_for(&screen, [places[1]], [sky])?, [sky]);
+    running.kill()?;
+    running.wait()?;
+    Ok(())
+}
+
+/// A click on the chosen colour takes an exact one: a name is refused until it is one, Red changes
+/// what the name says, and Cancel keeps the colour.
+#[test]
+fn the_example_photo_editor_takes_an_exact_colour() -> io::Result<()> {
+    let (directory, program) = build_files("gui-photo-exact", EDITOR)?;
+    let Some(screen) = Screen::start(&directory)? else {
+        return Ok(());
+    };
+    let mut running = Command::new(program)
+        .current_dir(&*directory)
+        .env("DISPLAY", &screen.name)
+        .spawn()?;
+    screen.act("search --sync --onlyvisible --name Baryon windowfocus --sync")?;
+    wait_for(&screen, [(2, 2)], [BACKGROUND])?;
+    // The chosen colour, what is typed, and the colour in the dialog, whose first field is Colour.
+    let shown = [(80, 210)];
+    screen.act("mousemove 272 125 click 1")?;
+    wait_for(&screen, shown, [[255, 208, 96]])?;
+    screen.act("mousemove 160 58 click 1 key ctrl+a key e key 0 key 4 key 0 key 6")?;
+    // Five digits are no colour: Enter leaves the dialog open, and the sixth makes one.
+    screen.act("key Return key 0")?;
+    assert_eq!(
+        wait_for(&screen, shown, [[0xE0, 0x40, 0x60]])?,
+        [[0xE0, 0x40, 0x60]]
+    );
+    // Red, 224, one more.
+    screen.act("mousemove 212 94 click 1")?;
+    let red = [[0xE1, 0x40, 0x60]];
+    assert_eq!(wait_for(&screen, shown, red)?, red);
+    screen.act("key Return")?;
+    assert_eq!(wait_for(&screen, [(272, 125)], red)?, red);
+    // The second colour, white, to orange, which Escape takes back.
+    let white = [[255, 255, 255]];
+    screen.act("mousemove 290 155 click 1")?;
+    assert_eq!(wait_for(&screen, shown, white)?, white);
+    screen.act("mousemove 160 58 click 1 key ctrl+a type orange")?;
+    let orange = [[255, 165, 0]];
+    assert_eq!(wait_for(&screen, shown, orange)?, orange);
+    screen.act("key Escape")?;
+    assert_eq!(wait_for(&screen, [(290, 155)], white)?, white);
+    screen.act("mousemove 450 250 click 1")?;
+    assert_eq!(wait_for(&screen, [(450, 250)], red)?, red);
     running.kill()?;
     running.wait()?;
     Ok(())

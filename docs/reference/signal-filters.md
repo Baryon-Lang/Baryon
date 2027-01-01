@@ -42,7 +42,7 @@ def main():
 | Filter as the samples come in | `sosfilt(sos, x, zi=state)`, which returns the state to go on from. `sosfilt_zi(sos)` is the state after a long run of ones |
 | Fall off faster than Butterworth's filter | `cheby1`, `cheby2` or `ellip`, which ripple by as many decibels as you allow. `ellip` needs `rs` above `rp` |
 | Find the order from what the filter must do | `iirdesign(wp, ws, gpass, gstop)`, or `buttord`, `cheb1ord`, `cheb2ord` and `ellipord` |
-| Delay every frequency by the same time | `firwin(numtaps, cutoff)` or `firwin2(numtaps, freq, gain)`, then `lfilter(taps, 1.0, x)`. `kaiserord(ripple, width)` gives the number of coefficients |
+| Delay every frequency by the same time | `firwin(numtaps, cutoff)` or `firwin2(numtaps, freq, gain)`, then `lfilter(taps, 1.0, x)`. `kaiserord(ripple, width)` gives the number of coefficients and the `beta` of Kaiser's window, `kaiser_atten(numtaps, width)` the attenuation such a filter reaches, and `kaiser_beta(attenuation)` its `beta` |
 | Take out one tone, or pass it alone | `iirnotch(w0, Q, fs=rate)` or `iirpeak`, for a band `w0 / Q` wide around `w0`, and `iircomb(w0, Q, "notch", rate)` for all its multiples too |
 | Run a filter given as `b` and `a` | `lfilter(b, a, x)` or `filtfilt(b, a, x)`; `lfilter_zi` and `lfiltic` give a state to start from. A NaN in `x` spoils every later value, but with one number in `a`, as for `firwin`, only the next `len(b)` |
 | See what a filter does to each frequency | `freqz(b, a, fs=rate)` or `freqz_sos(sos)`, and `freqs(b, a)` for one of continuous time |

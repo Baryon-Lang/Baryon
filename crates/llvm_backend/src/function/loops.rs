@@ -34,7 +34,7 @@ impl Function<'_, '_, '_> {
 
     /// What to write after the load or store of the element `place` in the block being written:
     /// the access group of its loop, when that is an independent one (the `independent` module).
-    pub(super) fn group(&mut self, place: &Place) -> String {
+    pub(crate) fn group(&mut self, place: &Place) -> String {
         let Some(header) = self.independent.header(self.block, place) else {
             return String::new();
         };

@@ -1,9 +1,9 @@
-"""How Photutils-Baryon's classes print (roadmap 4.7.62): the text of Photutils 3.1.1's `str` and
+"""How Photutils-Baryon's classes print (roadmap 4.7.62): the text of Photutils 3.2.0's `str` and
 `repr`, for `print(aperture)`, `f"{finder!r}"` and a list of either.
 
-    long_text("photutils.aperture.stats.ApertureStats", [("Length", "2")])
-    # <photutils.aperture.stats.ApertureStats>
-    # Length: 2
+    long_text("photutils.aperture.ApertureStats", [("n_positions", "2")])
+    # <photutils.aperture.ApertureStats>
+    # n_positions: 2
 
 A class gives the names and the texts of what it shows, and one of these functions lays them out.
 Nothing here depends on how large an image is: an array of labels or positions past the length NumPy
@@ -29,6 +29,8 @@ def _joined(words: list[tuple[str, str]], between: str, separator: str) -> str:
 
 def long_text(name: str, words: list[tuple[str, str]]) -> str:
     """What `print` writes for most classes: `name` in angle brackets, then a line for each."""
+    if len(words) == 0:
+        return f"<{name}>"
     return f"<{name}>\n" + _joined(words, ": ", "\n")
 
 
@@ -37,9 +39,28 @@ def brief_text(name: str, words: list[tuple[str, str]]) -> str:
     return name + "(" + _joined(words, "=", ", ") + ")"
 
 
-def _positions_text(positions: Array[f64, 2], indent: int) -> str:
-    """`positions` as `np.array2string(positions, separator=", ")` writes them after `indent`
-    characters: a row a line, the numbers' points under one another, both ends of many."""
+def summary_text(name: str, words: list[tuple[str, str]]) -> str:
+    """What `repr` writes for a class whose words are not the arguments that make it: the same in
+    angle brackets."""
+    return "<" + brief_text(name, words) + ">"
+
+
+def pair_text(pair: tuple[int, int]) -> str:
+    """A size along each axis, as Photutils shows the array it keeps: `[5, 7]`."""
+    return f"[{pair[0]}, {pair[1]}]"
+
+
+def shape_text(shape: tuple[int, int] | None) -> str:
+    """`pair_text` of a size that may be left out, or `None`."""
+    if shape is None:
+        return "None"
+    return pair_text(shape)
+
+
+def pairs_text(positions: Array[f64, 2], indent: int) -> str:
+    """The rows `(x, y)` of `positions` as `np.array2string(positions, separator=", ")` writes them
+    after `indent` characters: a row a line, the numbers' points under one another, both ends of
+    many."""
     count = positions.shape[0]
     rows = [row for row in range(count)]
     left_out = 2 * count > SHOWN_WHOLE
@@ -60,14 +81,14 @@ def _positions_text(positions: Array[f64, 2], indent: int) -> str:
 
 def aperture_text(name: str, positions: Array[f64, 2], words: list[tuple[str, str]]) -> str:
     """What `print` writes for apertures on pixels: the class, the positions, then the sizes."""
-    where = _positions_text(positions, len("positions: "))
-    return f"Aperture: {name}\npositions: {where}\n" + _joined(words, ": ", "\n")
+    where = pairs_text(positions, len("positions: "))
+    return f"<photutils.aperture.{name}>\npositions: {where}\n" + _joined(words, ": ", "\n")
 
 
 def aperture_brief(name: str, positions: Array[f64, 2], words: list[tuple[str, str]]) -> str:
-    """What `repr` writes for apertures on pixels, `<CircularAperture([[1., 2.]], r=3.0)>`."""
-    where = _positions_text(positions, len(name))
-    return f"<{name}({where}, " + _joined(words, "=", ", ") + ")>"
+    """What `repr` writes for apertures on pixels, `CircularAperture([[1., 2.]], r=3.0)`."""
+    where = pairs_text(positions, len(name) + 1)
+    return f"{name}({where}, " + _joined(words, "=", ", ") + ")"
 
 
 def _places_text(places: SkyCoord[Array[f64, 1]]) -> str:
@@ -82,7 +103,7 @@ def sky_aperture_text(
 ) -> str:
     """What `print` writes for apertures on the sky."""
     where = _places_text(places)
-    return f"Aperture: {name}\npositions: {where}\n" + _joined(words, ": ", "\n")
+    return f"<photutils.aperture.{name}>\npositions: {where}\n" + _joined(words, ": ", "\n")
 
 
 def sky_aperture_brief(
@@ -90,7 +111,15 @@ def sky_aperture_brief(
 ) -> str:
     """What `repr` writes for apertures on the sky."""
     where = _places_text(places)
-    return f"<{name}({where}, " + _joined(words, "=", ", ") + ")>"
+    return f"{name}({where}, " + _joined(words, "=", ", ") + ")"
+
+
+def corners_brief(start: str, offsets: Array[f64, 2], unit: str) -> str:
+    """What `repr` writes for a polygon: `start`, the call up to its corners and the closing
+    parenthesis, with the corners' `offsets` and their `unit` put in before that."""
+    opening = start.removesuffix(")")
+    last = opening.split("\n")[-1].copy()
+    return opening + pairs_text(offsets, len(last)) + unit + ")"
 
 
 def model_brief(
@@ -100,7 +129,7 @@ def model_brief(
     to eight digits after the point, then `others`."""
     words = [(names[index].copy(), shown_number(values[index])) for index in range(len(names))]
     words.extend(others.copy())
-    return "<" + brief_text(name, words) + ">"
+    return summary_text(name, words)
 
 
 def labels_text(labels: Array[int, 1]) -> str:
@@ -121,7 +150,7 @@ def labels_text(labels: Array[int, 1]) -> str:
 
 def array_text(rows: int, columns: int) -> str:
     """What stands for an image or a list of positions of `rows` by `columns`."""
-    return f"'<array; shape=({rows}, {columns})>'"
+    return f"<array; shape=({rows}, {columns})>"
 
 
 def given_text(given: Array[f64, 2] | None, otherwise: str) -> str:

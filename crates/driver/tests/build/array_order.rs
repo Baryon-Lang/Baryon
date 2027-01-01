@@ -253,8 +253,8 @@ def main() -> None:
 /// last, equal ones as they came, at the lengths where the sort changes its method, and
 /// `Array.sort` gives the numbers at those positions to the bit. The arrays are numbers spread
 /// evenly, of very different sizes and signs, already in order, close together but for a few far
-/// away, which takes every pass, with both zeros, falling, falling in pairs of equal numbers
-/// (roadmap 1.14.51), and with NaN and infinities. The length before the last is divided into four
+/// away, which takes every pass, with both zeros, falling, falling by threes of equal numbers
+/// (roadmap 1.14.51), in order but for one NaN, and with NaN and infinities. The length before the last is divided into four
 /// parts (roadmap 1.14.68), and the numbers far away are outside the sample's dividers. The last is
 /// shared among the cores by the runtime's sort of `f64`s too (roadmap 2.72).
 #[test]
@@ -301,7 +301,9 @@ def made(kind: int, count: int, draws: InOut[Philox]) -> Array[f64, 1]:
         elif kind == 5:
             a[at] = -0.5 * f64(at)
         elif kind == 6:
-            a[at] = -f64(at // 2)
+            a[at] = -f64(at // 3)
+        elif kind == 7:
+            a[at] = nan if at == 70000 else f64(at)
         else:
             a[at] = nan if draw < 0.1 else (inf if draw < 0.2 else (-inf if draw < 0.3 else draw))
     return a
@@ -311,7 +313,7 @@ def main():
     draws = Philox(3)
     for count in [0, 1, 2, 32, 33, 300, 5000, 100000, 200001, 300001]:
         wrong = 0
-        for kind in range(8):
+        for kind in range(9):
             wrong += abs(misplaced(made(kind, count, draws)))
         whole = Array.zeros(count, i64)
         for at in range(count):

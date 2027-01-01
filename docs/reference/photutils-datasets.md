@@ -229,7 +229,7 @@ When no more sources fit, the table has fewer than asked, with an `AstropyUserWa
 | `params_table_to_models(table, model)` | `params_table_to_models(params_table, model)` | A `name` column is not read |
 | `make_psf_model_image(shape, model, n, flux=(100, 500))` of `photutils.psf` | `make_psf_model_image(shape, model, n, {"flux": (100.0, 500.0)})` | As for `make_model_params` |
 | `load_spitzer_image`, `load_star_image` and the other loaders, `get_path` | Not provided | They download files whose licences do not allow copying; use the generated images |
-| `make_gwcs` | Not provided | GWCS is a different standard from FITS WCS |
+| `make_gwcs` | Not provided | It waits for a GWCS library: GWCS is a different standard from FITS WCS (roadmap 4.7.66) |
 
 **A seed gives Photutils' own numbers.** The noise, the random sources and their separations are
 drawn by NumPy's `default_rng(seed)`, as in Photutils ([random numbers](random-numbers.md)), so a

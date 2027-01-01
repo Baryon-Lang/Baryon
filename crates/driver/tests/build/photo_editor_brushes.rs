@@ -1,7 +1,7 @@
 //! The tips and the brush files in the window of the example photo editor
 //! (`docs/examples/photo_editor`, roadmap 4.8.134).
 
-use super::gui::{BACKGROUND, wait_for};
+use super::gui::{BACKGROUND, first_colors, wait_for};
 use super::photo_editor::EDITOR;
 use super::window::{Screen, build_files};
 use std::io;
@@ -49,7 +49,7 @@ fn the_example_photo_editor_paints_with_a_brush_file() -> io::Result<()> {
         (410, 390),
         (420, 390),
     ];
-    let sky = screen.colors(places)?;
+    let sky = first_colors(&screen, places)?;
     // The list opens a dialog, which covers the picture.
     let white = [255; 3];
     for file in ["none.gbr", "ring.gbr"] {
@@ -94,7 +94,7 @@ fn the_example_photo_editor_shows_how_large_its_brush_is() -> io::Result<()> {
     screen.act("search --sync --onlyvisible --name Baryon windowfocus --sync")?;
     wait_for(&screen, [(2, 2)], [BACKGROUND])?;
     let places = [(420, 300), (415, 300), (412, 300), (408, 300)];
-    let sky = screen.colors(places)?;
+    let sky = first_colors(&screen, places)?;
     // The light line in the middle of the rim, not quite white where it is slanted.
     let (small, large) = ([0xF8; 3], [0xF0, 0xF0, 0xF1]);
     screen.act("mousemove 420 300")?;
@@ -131,7 +131,7 @@ fn the_example_photo_editor_has_a_nib_and_tips_for_retouch() -> io::Result<()> {
     wait_for(&screen, [(2, 2)], [BACKGROUND])?;
     // The middle of a dot, up to the right in it, and up to the left beside it.
     let nib = [(450, 300), (458, 292), (442, 292)];
-    let night = screen.colors(nib)?;
+    let night = first_colors(&screen, nib)?;
     let yellow = [255, 208, 96];
     // Tip, Nib, and a wide brush.
     screen.act("mousemove 150 186 click 1 mousemove 110 285 click 1 mousemove 150 58 click 1")?;

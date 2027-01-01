@@ -1,0 +1,170 @@
+"""Internal file of the image library (roadmap 4.8.212): texts of an `Editor` of `images.editing`
+that are written anew when the picture or their layer is scaled. A program cannot import this file.
+
+Letters that are scaled as pixels turn soft, and nobody can change what they say. So where a text
+gets another size, alike in both ways, its font does, and the letters are as sharp as any others.
+What a font cannot do, a turn, a slant or a mirror, makes the text pixels.
+"""
+
+from math import sqrt
+
+from images import Image
+from images.layers import Layer
+from images.transforms import Transform
+from images_editing_starts import transformed_start
+from images_texts import Text, copied_text, letters_of
+from images_editing_depth import clear_image
+
+# How far, in pixels and in heights of the font's em, the letters of a layer may lie from where its
+# text puts them. A file can hold letters that its program laid out in another way.
+_NEAR: Final = 2.0
+_NEAR_EM: Final = 0.1
+
+
+class Scaling(Struct, Copy):
+    """How a picture or a layer is scaled, and where it goes: each place of it, counted from the
+    corner of a pixel, times the factor of its direction, and so far to the right and down."""
+
+    size: f64  # what the font is multiplied with, or 0 when a text cannot be written anew
+    across: f64  # the factor from left to right
+    down: f64  # from top to bottom
+    right: f64 = 0.0
+    lower: f64 = 0.0
+
+
+class Written(Struct):
+    """A text and its letters in a clear picture."""
+
+    text: Text
+    image: Image
+
+
+def scaling_between(size: tuple[int, int], new: tuple[int, int]) -> Scaling:
+    """What scaling a picture of `size` to the size `new` does to its texts. Its shape stays when
+    each side is less than a pixel from where one factor for both puts it."""
+    across, down = f64(new[0]) / f64(size[0]), f64(new[1]) / f64(size[1])
+    scale = sqrt(across * down)
+    is_even = abs(f64(size[0]) * scale - f64(new[0])) < 1.0
+    is_even = is_even and abs(f64(size[1]) * scale - f64(new[1])) < 1.0
+    return Scaling(scale if is_even else 0.0, across, down)
+
+
+def scaling_of(transform: Transform) -> Scaling:
+    """What `transform` of a layer does to a text on it."""
+    matrix = transform.matrix
+    scale = matrix[0, 0] / matrix[2, 2]
+    # Far less than a pixel at the end of any picture.
+    least = 1e-9 * abs(matrix[2, 2])
+    is_even = scale > 0.0 and abs(matrix[1, 1] / matrix[2, 2] - scale) < 1e-6 * scale
+    is_even = is_even and abs(matrix[0, 1]) < least and abs(matrix[1, 0]) < least
+    is_even = is_even and abs(matrix[2, 0]) < 1e-3 * least and abs(matrix[2, 1]) < 1e-3 * least
+    right, lower = transformed_start((0.0, 0.0), transform)
+    return Scaling(scale if is_even else 0.0, scale, scale, right, lower)
+
+
+def written_anew(
+    text: Text | None, letters: Image, scaling: Scaling, size: tuple[int, int], mode: str
+) -> Raises[Written | None, ValueError]:
+    """`text`, whose `letters` are on a layer, after `scaling`, in a picture of `size` whose layers
+    have `mode`. `None` when there is no text, or it has to be scaled as pixels: when it cannot be
+    written in the new size, its lines would break elsewhere, or its letters were laid out in
+    another way than here."""
+    given = copied_text(text)
+    if given is None or scaling.size == 0.0:
+        return None
+    made = given.copy()
+    made.size *= scaling.size
+    made.spacing *= scaling.size
+    made.letter_spacing *= scaling.size
+    for i in range(len(made.parts)):
+        own = made.parts[i].size
+        if own is not None:
+            made.parts[i].size = own * scaling.size
+    made.path_start *= scaling.size
+    made.at = (
+        round(f64(given.at[0]) * scaling.across + scaling.right),
+        round(f64(given.at[1]) * scaling.down + scaling.lower),
+    )
+    try:
+        match given.path:
+            case None:
+                pass
+            case path:
+                by = scaling.size
+                made.path = path.transform((by, 0.0, 0.0, 0.0, by, 0.0))
+        if not _is_as_written(given, letters):
+            return None
+        if given.box[0] > 0 and not _fits(given, made, scaling):
+            return None
+        return Written(made.copy(), _lettered(made, size, mode))
+    except (OSError, ValueError):
+        return None
+
+
+def rewrite(
+    layer: InOut[Layer], text: Text | None, letters: Image, scaling: Scaling
+) -> Raises[None, ValueError]:
+    """Writes `text` on `layer`, on which its `letters` were before `scaling`, below the filters
+    that it kept. When that cannot be, `layer` stays as it is, with pixels."""
+    match written_anew(text, letters, scaling, layer.image.size, layer.image.mode):
+        case Written() as written:
+            layer.text = copied_text(written.text)
+            if len(layer.filtered) > 0:
+                layer.filtered[0].before = written.image.copy()
+            else:
+                layer.image = written.image.copy()
+        case None:
+            pass
+
+
+def rewrite_as(
+    layer: InOut[Layer], before: Layer, scaling: Scaling
+) -> Raises[None, ValueError]:
+    """The same for the text of `before`, which is `layer` as it was."""
+    if before.text is None or len(before.filtered) != len(layer.filtered):
+        return  # no text, or what its filters made is what shows now
+    if len(before.filtered) == 0:
+        rewrite(layer, before.text, before.image, scaling)
+    else:
+        letters = before.filtered[0].pixels(before.image.size, before.image.mode)
+        rewrite(layer, before.text, letters, scaling)
+
+
+def _lettered(text: Text, size: tuple[int, int], mode: str) -> Raises[Image, OSError | ValueError]:
+    """`text` in a clear picture of `size`."""
+    made = clear_image(size, mode)
+    letters = letters_of(text, size)
+    if letters.box[0] < letters.box[2]:
+        made.paste(letters.image, letters.box)
+    return made
+
+
+def _is_as_written(text: Text, letters: Image) -> Raises[bool, OSError | ValueError]:
+    """Whether `letters` lie where `text` puts them."""
+    now = letters_of(text, letters.size)
+    drawn = letters.getbbox()
+    inner = now.image.getbbox()
+    if now.box[0] >= now.box[2] or inner is None or drawn is None:
+        return drawn is None
+    near = max(_NEAR, _NEAR_EM * text.size)
+    left, top = now.box[0], now.box[1]
+    sides = [left + inner[0], top + inner[1], left + inner[2], top + inner[3]]
+    found = [drawn[0], drawn[1], drawn[2], drawn[3]]
+    return all([f64(abs(side - other)) <= near for side, other in zip(sides, found)])
+
+
+def _fits(
+    given: Text, made: InOut[Text], scaling: Scaling
+) -> Raises[bool, OSError | ValueError]:
+    """Gives `made` the box of `given` after `scaling`, a pixel wider or narrower if it takes that,
+    and whether its lines break where they did."""
+    before = [line.text.copy() for line in given.lines()]
+    width = round(f64(given.box[0]) * scaling.across)
+    height = 0
+    if given.box[1] > 0:
+        height = max(round(f64(given.box[1]) * scaling.down), 1)
+    for more in [0, 1, -1]:
+        made.box = (max(width + more, 1), height)
+        if [line.text.copy() for line in made.lines()] == before:
+            return True
+    return False

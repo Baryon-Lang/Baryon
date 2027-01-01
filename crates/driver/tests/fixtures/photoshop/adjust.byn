@@ -311,6 +311,22 @@ def say(make: Callable[[], Raises[Adjustment, ValueError]]) -> None:
         print(error.message)
 
 
+def beside_floats() -> Raises[None, OSError | ValueError]:
+    """A file of 32 bits, where Photoshop adjusts light: an adjustment is refused, in a group too,
+    until the picture has 16 bits."""
+    editor = Editor.from_image(Image.new("RGB;F", (4, 3), "gold"))
+    editor.add_adjustment(Adjustment.invert(), "Negative")
+    for _ in range(2):
+        try:
+            editor.save("floats.psd")
+        except ValueError as error:
+            print(error.message)
+        editor.add_group("Group")
+    editor.convert("RGBA;16")
+    editor.save("floats.psd")
+    print([layer.adjustment is not None for layer in Editor.open("floats.psd").layers])
+
+
 def main() -> Raises[None, OSError | ValueError]:
     as_photoshop()
     one_of_each()
@@ -320,3 +336,4 @@ def main() -> Raises[None, OSError | ValueError]:
     grey_file()
     edited()
     refused()
+    beside_floats()
