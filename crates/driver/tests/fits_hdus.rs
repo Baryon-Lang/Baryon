@@ -273,33 +273,27 @@ error: a version follows an HDU's name
    |                                             ^ no name before it
    = note: write `"SCI", 2`, a name and then its version
 
-error: `fits.update` can fail with `KeyError`, which is not handled here
+error: `main` can fail with `KeyError`, `IndexError` and `ValueError`, which it neither handles nor declares
   --> main.byn:12:5
    |
 12 |     fits.update("a.fits", image, header, "SCI")
-   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ can fail with `KeyError`
-   = note: catch it with `try:` and `except KeyError:`, or let it pass on by declaring `-> Raises[None, OSError | VerifyError | KeyError | IndexError | ValueError]`
-
-error: `fits.update` can fail with `IndexError`, which is not handled here
-  --> main.byn:13:5
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `fits.update` can fail with `KeyError`
+  ::: main.byn:13:5
    |
 13 |     fits.update("a.fits", image, ext=1)
-   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ can fail with `IndexError`
-   = note: catch it with `try:` and `except IndexError:`, or let it pass on by declaring `-> Raises[None, OSError | VerifyError | KeyError | IndexError | ValueError]`
+   |     ----------------------------------- `fits.update` can fail with `IndexError`
+  ::: main.byn:16:5
+   |
+16 |     hdul[0].data = image
+   |     ------------ setting an HDU's `data` can fail with `ValueError`
+   = note: let them pass on, `def main() -> Raises[None, OSError | VerifyError | KeyError | IndexError | ValueError]:`, or catch them where they happen with `try:` and `except`
 
 error: an HDU's `data` takes an `Array` of integers or floats, found `list[f64]`
   --> main.byn:15:20
    |
 15 |     hdul[0].data = [1.0]
    |                    ^^^^^ cannot be a FITS image
-   = note: a FITS image holds integers or floats, such as `Array[f32, 2]`
-
-error: setting an HDU's `data` can fail with `ValueError`, which is not handled here
-  --> main.byn:16:5
-   |
-16 |     hdul[0].data = image
-   |     ^^^^^^^^^^^^ can fail with `ValueError`
-   = note: catch it with `try:` and `except ValueError:`, or let it pass on by declaring `-> Raises[None, OSError | VerifyError | KeyError | IndexError | ValueError]`"#
+   = note: a FITS image holds integers or floats, such as `Array[f32, 2]`"#
     );
 }
 
@@ -340,19 +334,12 @@ error: no overload of `fits.BinTableHDU.from_columns` takes these arguments
   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no overload fits
   = note: the overloads are `def from_columns(columns: list[Column], header: Header | None = None, name: str | None = None, *, ver: int | None = None) -> Raises[HDU, OSError | ValueError]`, `def from_columns(columns: ColDefs, header: Header | None = None, name: str | None = None, *, ver: int | None = None) -> Raises[HDU, OSError | ValueError]`
 
-error: `fits.Column` can fail with `ValueError`, which is not handled here
+error: `main` can fail with `ValueError` and `VerifyError`, which it neither handles nor declares
  --> main.byn:8:31
   |
 8 |     BinTableHDU.from_columns([fits.Column("x", "D")])
-  |                               ^^^^^^^^^^^^^^^^^^^^^ can fail with `ValueError`
-  = note: catch it with `try:` and `except ValueError:`, or let it pass on by declaring `-> Raises[None, OSError | ValueError | VerifyError]`
-
-error: `fits.Column` can fail with `VerifyError`, which is not handled here
- --> main.byn:8:31
-  |
-8 |     BinTableHDU.from_columns([fits.Column("x", "D")])
-  |                               ^^^^^^^^^^^^^^^^^^^^^ can fail with `VerifyError`
-  = note: write `from fits import VerifyError`, then catch it with `try:` and `except VerifyError:`, or let it pass on by declaring `-> Raises[None, OSError | ValueError | VerifyError]`"#
+  |                               ^^^^^^^^^^^^^^^^^^^^^ `fits.Column` can fail with `ValueError` and `VerifyError`
+  = note: write `from fits import VerifyError`, then let them pass on, `def main() -> Raises[None, OSError | ValueError | VerifyError]:`, or catch them where they happen with `try:` and `except`"#
     );
 }
 

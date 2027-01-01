@@ -226,19 +226,16 @@ error: expected `bool`, found `i64`
 9 |     path.mkdir(exist_ok=1)
   |                         ^ `exist_ok` is `bool`
 
-error: `path.mkdir` can fail with `OSError`, which is not handled here
+error: `unhandled` can fail with `OSError`, which it neither handles nor declares
   --> main.byn:13:5
    |
 13 |     path.mkdir()
-   |     ^^^^^^^^^^^^ can fail with `OSError`
-   = note: catch it with `try:` and `except OSError:`, or let it pass on by declaring `-> Raises[None, OSError]`
-
-error: `path.glob` can fail with `OSError`, which is not handled here
-  --> main.byn:14:18
+   |     ^^^^^^^^^^^^ `path.mkdir` can fail with `OSError`
+  ::: main.byn:14:18
    |
 14 |     for found in path.glob("*.fits"):
-   |                  ^^^^^^^^^^^^^^^^^^^ can fail with `OSError`
-   = note: catch it with `try:` and `except OSError:`, or let it pass on by declaring `-> Raises[None, OSError]`"#
+   |                  ------------------- `path.glob` can fail with `OSError`
+   = note: let them pass on, `def unhandled(path: Path) -> Raises[None, OSError]:`, or catch them where they happen with `try:` and `except`"#
     );
 }
 
@@ -277,25 +274,26 @@ def bad():
 15 |     os.listdir(3)
    |                ^ a path is a `Path` or a `str`
 
-error: `os.listdir` can fail with `OSError`, which is not handled here
+error: `bad` can fail with `OSError`, which it neither handles nor declares
   --> main.byn:15:5
    |
 15 |     os.listdir(3)
-   |     ^^^^^^^^^^^^^ can fail with `OSError`
-   = note: catch it with `try:` and `except OSError:`, or let it pass on by declaring `-> Raises[None, OSError]`
+   |     ^^^^^^^^^^^^^ `os.listdir` can fail with `OSError`
+  ::: main.byn:16:5
+   |
+16 |     os.makedirs("a", exist_ok=1)
+   |     ---------------------------- `os.makedirs` can fail with `OSError`
+  ::: main.byn:20:5
+   |
+20 |     os.mkdir("x")
+   |     ------------- `os.mkdir` can fail with `OSError`
+   = note: let them pass on, `def bad() -> Raises[None, OSError]:`, or catch them where they happen with `try:` and `except`
 
 error: expected `bool`, found `i64`
   --> main.byn:16:31
    |
 16 |     os.makedirs("a", exist_ok=1)
    |                               ^ `exist_ok` is `bool`
-
-error: `os.makedirs` can fail with `OSError`, which is not handled here
-  --> main.byn:16:5
-   |
-16 |     os.makedirs("a", exist_ok=1)
-   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ can fail with `OSError`
-   = note: catch it with `try:` and `except OSError:`, or let it pass on by declaring `-> Raises[None, OSError]`
 
 error: `os.makedirs` does not take these arguments
   --> main.byn:17:5
@@ -317,13 +315,6 @@ error: `os.rename` does not take these arguments
 19 |     os.rename("a")
    |     ^^^^^^^^^^^^^^ wrong arguments
    = note: for example `os.rename("out.tmp", "out.csv")`
-
-error: `os.mkdir` can fail with `OSError`, which is not handled here
-  --> main.byn:20:5
-   |
-20 |     os.mkdir("x")
-   |     ^^^^^^^^^^^^^ can fail with `OSError`
-   = note: catch it with `try:` and `except OSError:`, or let it pass on by declaring `-> Raises[None, OSError]`
 
 error: `os.chdir` is not in Baryon yet
   --> main.byn:21:5
@@ -362,12 +353,16 @@ def bad():
 10 |     os.path.getsize(3)
    |                     ^ a path is a `Path` or a `str`
 
-error: `os.path.getsize` can fail with `OSError`, which is not handled here
+error: `bad` can fail with `OSError`, which it neither handles nor declares
   --> main.byn:10:5
    |
 10 |     os.path.getsize(3)
-   |     ^^^^^^^^^^^^^^^^^^ can fail with `OSError`
-   = note: catch it with `try:` and `except OSError:`, or let it pass on by declaring `-> Raises[None, OSError]`
+   |     ^^^^^^^^^^^^^^^^^^ `os.path.getsize` can fail with `OSError`
+  ::: main.byn:13:17
+   |
+13 |     text: str = os.path.getsize("a")
+   |                 -------------------- `os.path.getsize` can fail with `OSError`
+   = note: let them pass on, `def bad() -> Raises[None, OSError]:`, or catch them where they happen with `try:` and `except`
 
 error: `os.path.getsize` does not take these arguments
   --> main.byn:11:5
@@ -382,13 +377,6 @@ error: `os.path.getsize` does not take these arguments
 12 |     os.path.getsize("a", follow=True)
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ wrong arguments
    = note: for example `os.path.getsize("out.csv")`
-
-error: `os.path.getsize` can fail with `OSError`, which is not handled here
-  --> main.byn:13:17
-   |
-13 |     text: str = os.path.getsize("a")
-   |                 ^^^^^^^^^^^^^^^^^^^^ can fail with `OSError`
-   = note: catch it with `try:` and `except OSError:`, or let it pass on by declaring `-> Raises[None, OSError]`
 
 error: expected `str`, found `i64`
   --> main.byn:13:17

@@ -10,6 +10,7 @@ under the message, is the first thing to read.
 | --- | --- | --- |
 | a condition must be a `bool` | You wrote `if count:`. Ask a question: `if count > 0:` | 5 |
 | `a` can fail with `ValueError`, which is not handled here | Something in the line may fail. Catch it with `try`, or add it to the function's `Raises` | 12 |
+| `main` can fail with `OSError` and `ValueError`, which it neither handles nor declares | Several lines may fail. The note has the function's new first line, which settles all of them | 12 |
 | `a` cannot be changed while a loop goes over it | The loop changes its own list. Make a new list | 11 |
 | `a` has type `i64`, so it cannot hold `str` | A name got a value of another type. Use a second name | 3 |
 | `a` is a read-only parameter, so it cannot be changed | A function changes what it borrowed. Say `InOut[...]` in its first line | 11 |

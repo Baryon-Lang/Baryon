@@ -27,21 +27,62 @@ fn notes(text: &str) -> Vec<String> {
         .collect()
 }
 
-/// Every unhandled error of a function names the one `Raises` that lets them all pass on.
+/// The calls of a function that can fail are one error, whose note is the one line to change.
 #[test]
-fn unhandled_errors_share_one_signature() {
+fn unhandled_errors_are_one_error() {
     let program = r#"
 def main():
     text = open("n.txt").read()
     print(int(text))
 "#;
-    let whole = "or let it pass on by declaring `-> Raises[None, OSError | ValueError]`";
+    assert_eq!(
+        check_one(program),
+        r#"error: `main` can fail with `OSError` and `ValueError`, which it neither handles nor declares
+ --> main.byn:2:12
+  |
+2 |     text = open("n.txt").read()
+  |            ^^^^^^^^^^^^^ `open` can fail with `OSError`
+ ::: main.byn:2:12
+  |
+2 |     text = open("n.txt").read()
+  |            -------------------- `open("n.txt").read` can fail with `OSError`
+ ::: main.byn:3:11
+  |
+3 |     print(int(text))
+  |           --------- `int` can fail with `ValueError`
+  = note: let them pass on, `def main() -> Raises[None, OSError | ValueError]:`, or catch them where they happen with `try:` and `except`"#
+    );
+}
+
+/// Three places are shown and the others counted; a method's first line and one that is long or
+/// goes over several lines are told as well.
+#[test]
+fn many_places_that_can_fail_are_counted() {
+    let program = r"
+class Reader(Struct):
+    path: str
+
+    def all(self, a: str, b: str, c: str, d: str) -> f64:
+        return float(a) + float(b) + float(c) + float(d)
+
+    def more(
+        self, a: str, b: str
+    ) -> f64:
+        return float(a) + float(b) + float(a) + float(b) + float(a)
+
+
+def main():
+    pass
+";
     assert_eq!(
         notes(program),
         [
-            format!("catch it with `try:` and `except OSError:`, {whole}"),
-            format!("catch it with `try:` and `except OSError:`, {whole}"),
-            format!("catch it with `try:` and `except ValueError:`, {whole}"),
+            "one more place below can fail",
+            "let them pass on, `def all(self, a: str, b: str, c: str, d: str) -> Raises[f64, \
+             ValueError]:`, or catch them where they happen with `try:` and `except`",
+            "2 more places below can fail",
+            "let them pass on, `-> Raises[f64, ValueError]`, or catch them where they happen with \
+             `try:` and `except`",
         ]
     );
 }
@@ -451,16 +492,19 @@ def table(path: str):
 def main():
     pass
 ";
-    let whole = "catch it with `try:` and `except OSError:`, or let it pass on by declaring";
+    let catch = "or catch them where they happen with `try:` and `except`";
     assert_eq!(
         notes(program),
         [
-            format!("{whole} `-> Raises[list[str], OSError]`"),
-            format!("{whole} `-> Raises[list[str], OSError]`"),
+            format!(
+                "let them pass on, `def lines(path: str) -> Raises[list[str], OSError]:`, {catch}"
+            ),
             "declare what it returns: `-> list[str]`".to_owned(),
             "for example `counts: dict[str, i64] = {}`".to_owned(),
-            format!("{whole} `-> Raises[T, OSError]`, with what the function returns for `T`"),
-            format!("{whole} `-> Raises[T, OSError]`, with what the function returns for `T`"),
+            format!(
+                "let them pass on, `def table(path: str) -> Raises[T, OSError]:`, with what the \
+                 function returns for `T`, {catch}"
+            ),
         ]
     );
 }

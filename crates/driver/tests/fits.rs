@@ -217,26 +217,16 @@ def main() -> None:
   |           ^^^^^^^^^^ type not known
   = note: give it a type, such as `exposure: float = card.value`; a card holds a `str`, an `int`, a `float` or a `bool` (decision 0044)
 
-error: reading a header value can fail with `KeyError`, which is not handled here
+error: `main` can fail with `KeyError` and `IndexError`, which it neither handles nor declares
  --> main.byn:7:23
   |
 7 |     exposure: float = card.value
-  |                       ^^^^^^^^^^ can fail with `KeyError`
-  = note: catch it with `try:` and `except KeyError:`, or let it pass on by declaring `-> Raises[None, KeyError | IndexError]`
-
-error: reading a header value can fail with `IndexError`, which is not handled here
- --> main.byn:9:18
+  |                       ^^^^^^^^^^ reading a header value can fail with `KeyError`
+ ::: main.byn:9:18
   |
 9 |     first: int = header[0]
-  |                  ^^^^^^^^^ can fail with `IndexError`
-  = note: catch it with `try:` and `except IndexError:`, or let it pass on by declaring `-> Raises[None, KeyError | IndexError]`
-
-error: reading a header value can fail with `KeyError`, which is not handled here
- --> main.byn:9:18
-  |
-9 |     first: int = header[0]
-  |                  ^^^^^^^^^ can fail with `KeyError`
-  = note: catch it with `try:` and `except KeyError:`, or let it pass on by declaring `-> Raises[None, KeyError | IndexError]`"
+  |                  --------- reading a header value can fail with `IndexError` and `KeyError`
+  = note: let them pass on, `def main() -> Raises[None, KeyError | IndexError]:`, or catch them where they happen with `try:` and `except`"
     );
 }
 

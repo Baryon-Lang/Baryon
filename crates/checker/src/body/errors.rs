@@ -394,7 +394,7 @@ impl<'db> Body<'db> {
             if self.field_default_fails(node, &message, &shown) {
                 continue;
             }
-            self.unhandled_error(node, &message, error);
+            self.unhandled_error(node, what, error);
         }
     }
 

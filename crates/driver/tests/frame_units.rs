@@ -288,19 +288,12 @@ error: `Table.write` does not take `delimiter`
    |                                                   ^^^^^^^^^ not a keyword it has
    = note: it takes the frame, the path, `format=`, `overwrite=` and `columns=`
 
-error: `Table.write` can fail with `OSError`, which is not handled here
+error: `forgets` can fail with `OSError` and `ValueError`, which it neither handles nor declares
   --> main.byn:34:5
    |
 34 |     Table.write(stars, "a.ecsv")
-   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ can fail with `OSError`
-   = note: catch it with `try:` and `except OSError:`, or let it pass on by declaring `-> Raises[None, OSError | ValueError]`
-
-error: `Table.write` can fail with `ValueError`, which is not handled here
-  --> main.byn:34:5
-   |
-34 |     Table.write(stars, "a.ecsv")
-   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ can fail with `ValueError`
-   = note: catch it with `try:` and `except ValueError:`, or let it pass on by declaring `-> Raises[None, OSError | ValueError]`"#;
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `Table.write` can fail with `OSError` and `ValueError`
+   = note: let them pass on, `def forgets(stars: DataFrame[Star]) -> Raises[None, OSError | ValueError]:`, or catch them where they happen with `try:` and `except`"#;
 
 /// Each mistake is named: no type from the context, missing arguments, keywords and names that do
 /// not exist, a column's type, and errors that are not handled.
@@ -359,19 +352,12 @@ error: `TimeSeries.read` does not take `time_column`
    |                                                                         ^^^^^^^^^^^ not a keyword it has
    = note: it takes the path, `format=` and `columns=`
 
-error: `TimeSeries.read` can fail with `OSError`, which is not handled here
+error: `forgets` can fail with `OSError` and `ValueError`, which it neither handles nor declares
   --> main.byn:17:31
    |
 17 |     curve: DataFrame[Light] = TimeSeries.read("a.fits", format="tess.fits")
-   |                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ can fail with `OSError`
-   = note: catch it with `try:` and `except OSError:`, or let it pass on by declaring `-> Raises[None, OSError | ValueError]`
-
-error: `TimeSeries.read` can fail with `ValueError`, which is not handled here
-  --> main.byn:17:31
-   |
-17 |     curve: DataFrame[Light] = TimeSeries.read("a.fits", format="tess.fits")
-   |                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ can fail with `ValueError`
-   = note: catch it with `try:` and `except ValueError:`, or let it pass on by declaring `-> Raises[None, OSError | ValueError]`"#;
+   |                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `TimeSeries.read` can fail with `OSError` and `ValueError`
+   = note: let them pass on, `def forgets() -> Raises[None, OSError | ValueError]:`, or catch them where they happen with `try:` and `except`"#;
 
 /// `TimeSeries.read` is checked as `Table.read` is, and needs its `format=` too (roadmap
 /// 4.2.6.10).

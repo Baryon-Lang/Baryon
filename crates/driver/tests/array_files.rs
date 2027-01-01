@@ -170,18 +170,15 @@ error: expected `str`, found `i64`
 10 |     grid.tofile(7)
    |                 ^ a path is `str`
 
-error: `Array.fromfile` can fail with `OSError`, which is not handled here
+error: `quiet` can fail with `OSError`, which it neither handles nor declares
   --> main.byn:14:12
    |
 14 |     grid = Array.fromfile("g.bin")
-   |            ^^^^^^^^^^^^^^^^^^^^^^^ can fail with `OSError`
-   = note: catch it with `try:` and `except OSError:`, or let it pass on by declaring `-> Raises[None, OSError]`
-
-error: `grid.tofile` can fail with `OSError`, which is not handled here
-  --> main.byn:15:5
+   |            ^^^^^^^^^^^^^^^^^^^^^^^ `Array.fromfile` can fail with `OSError`
+  ::: main.byn:15:5
    |
 15 |     grid.tofile("h.bin")
-   |     ^^^^^^^^^^^^^^^^^^^^ can fail with `OSError`
-   = note: catch it with `try:` and `except OSError:`, or let it pass on by declaring `-> Raises[None, OSError]`"#
+   |     -------------------- `grid.tofile` can fail with `OSError`
+   = note: let them pass on, `def quiet() -> Raises[None, OSError]:`, or catch them where they happen with `try:` and `except`"#
     );
 }

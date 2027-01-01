@@ -124,19 +124,16 @@ error: `log` is a read-only parameter, so it cannot be changed
    |                     ^^^ changed here
    = note: take it as `InOut[File]` to use the caller's
 
-error: `print` can fail with `OSError`, which is not handled here
+error: `quiet` can fail with `OSError`, which it neither handles nor declares
   --> main.byn:17:5
    |
 17 |     print("x", file=log)
-   |     ^^^^^^^^^^^^^^^^^^^^ can fail with `OSError`
-   = note: catch it with `try:` and `except OSError:`, or let it pass on by declaring `-> Raises[None, OSError]`
-
-error: `print` can fail with `OSError`, which is not handled here
-  --> main.byn:19:5
+   |     ^^^^^^^^^^^^^^^^^^^^ `print` can fail with `OSError`
+  ::: main.byn:19:5
    |
 19 |     print("x", file=out)
-   |     ^^^^^^^^^^^^^^^^^^^^ can fail with `OSError`
-   = note: catch it with `try:` and `except OSError:`, or let it pass on by declaring `-> Raises[None, OSError]`"#
+   |     -------------------- `print` can fail with `OSError`
+   = note: let them pass on, `def quiet(log: InOut[File]) -> Raises[None, OSError]:`, or catch them where they happen with `try:` and `except`"#
     );
 }
 

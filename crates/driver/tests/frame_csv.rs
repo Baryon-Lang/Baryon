@@ -124,19 +124,12 @@ error: `DataFrame` has no function `read_table`
    |                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ not defined
    = note: say what separates the values: `DataFrame.read_csv(path, sep="\t")`
 
-error: `DataFrame.read_csv` can fail with `OSError`, which is not handled here
+error: `unhandled` can fail with `OSError` and `ValueError`, which it neither handles nor declares
   --> main.byn:21:32
    |
 21 |     trades: DataFrame[Trade] = DataFrame.read_csv("trades.csv")
-   |                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ can fail with `OSError`
-   = note: catch it with `try:` and `except OSError:`, or let it pass on by declaring `-> Raises[None, OSError | ValueError]`
-
-error: `DataFrame.read_csv` can fail with `ValueError`, which is not handled here
-  --> main.byn:21:32
-   |
-21 |     trades: DataFrame[Trade] = DataFrame.read_csv("trades.csv")
-   |                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ can fail with `ValueError`
-   = note: catch it with `try:` and `except ValueError:`, or let it pass on by declaring `-> Raises[None, OSError | ValueError]`"#;
+   |                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `DataFrame.read_csv` can fail with `OSError` and `ValueError`
+   = note: let them pass on, `def unhandled() -> Raises[None, OSError | ValueError]:`, or catch them where they happen with `try:` and `except`"#;
     assert_eq!(check_one(program), expected);
 }
 

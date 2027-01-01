@@ -112,19 +112,12 @@ error: `Array.savetxt` needs the array to write
    |     ^^^^^^^^^^^^^^^^^^^^^^ no array
    = note: for example `Array.savetxt("out.txt", table)`
 
-error: `Array.loadtxt` can fail with `OSError`, which is not handled here
+error: `careless` can fail with `OSError` and `ValueError`, which it neither handles nor declares
   --> main.byn:14:13
    |
 14 |     table = Array.loadtxt("t.txt")
-   |             ^^^^^^^^^^^^^^^^^^^^^^ can fail with `OSError`
-   = note: catch it with `try:` and `except OSError:`, or let it pass on by declaring `-> Raises[None, OSError | ValueError]`
-
-error: `Array.loadtxt` can fail with `ValueError`, which is not handled here
-  --> main.byn:14:13
-   |
-14 |     table = Array.loadtxt("t.txt")
-   |             ^^^^^^^^^^^^^^^^^^^^^^ can fail with `ValueError`
-   = note: catch it with `try:` and `except ValueError:`, or let it pass on by declaring `-> Raises[None, OSError | ValueError]`"##
+   |             ^^^^^^^^^^^^^^^^^^^^^^ `Array.loadtxt` can fail with `OSError` and `ValueError`
+   = note: let them pass on, `def careless() -> Raises[None, OSError | ValueError]:`, or catch them where they happen with `try:` and `except`"##
     );
 }
 

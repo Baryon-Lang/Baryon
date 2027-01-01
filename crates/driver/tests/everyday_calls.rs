@@ -236,19 +236,16 @@ error: `default` has type `list[str]`, found `i64`
 18 |     print(next(rows, 0))
    |                      ^ type `i64`
 
-error: `next` can fail with `StopIteration`, which is not handled here
+error: `main` can fail with `StopIteration` and `ValueError`, which it neither handles nor declares
   --> main.byn:19:11
    |
 19 |     print(next(rows))
-   |           ^^^^^^^^^^ can fail with `StopIteration`
-   = note: catch it with `try:` and `except StopIteration:`, or let it pass on by declaring `-> Raises[None, OSError | StopIteration | ValueError]`
-
-error: `next` can fail with `ValueError`, which is not handled here
-  --> main.byn:21:11
+   |           ^^^^^^^^^^ `next` can fail with `StopIteration`
+  ::: main.byn:21:11
    |
 21 |     print(next(down, "none"))
-   |           ^^^^^^^^^^^^^^^^^^ can fail with `ValueError`
-   = note: catch it with `try:` and `except ValueError:`, or let it pass on by declaring `-> Raises[None, OSError | StopIteration | ValueError]`
+   |           ------------------ `next` can fail with `ValueError`
+   = note: let them pass on, `def main() -> Raises[None, OSError | StopIteration | ValueError]:`, or catch them where they happen with `try:` and `except`
 
 error: `next` cannot take a value from `list[i64]`
   --> main.byn:22:16

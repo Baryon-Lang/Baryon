@@ -112,19 +112,16 @@ error: `__iter__` returns `i64`, which has no `__next__`
    |              ^^^^^^ not an iterator
    = note: `__iter__` returns an iterator: a class with `def __next__(self: InOut[Self]) -> Raises[T, StopIteration]` (decision 0053)
 
-error: `__next__` can fail with `Broken`, which is not handled here
+error: `main` can fail with `Broken`, which it neither handles nor declares
   --> main.byn:45:22
    |
 45 |     squares = [n * n for n in Fragile(3)]
-   |                      ^^^^^^^^^^^^^^^^^^^ can fail with `Broken`
-   = note: catch it with `try:` and `except Broken:`, or let it pass on by declaring `-> Raises[None, Broken]`
-
-error: `__next__` can fail with `Broken`, which is not handled here
-  --> main.byn:46:5
+   |                      ^^^^^^^^^^^^^^^^^^^ `__next__` can fail with `Broken`
+  ::: main.byn:46:5
    |
 46 |     for n in Fragile(2):
-   |     ^^^^^^^^^^^^^^^^^^^^ can fail with `Broken`
-   = note: catch it with `try:` and `except Broken:`, or let it pass on by declaring `-> Raises[None, Broken]`"
+   |     -------------------- `__next__` can fail with `Broken`
+   = note: let them pass on, `def main() -> Raises[None, Broken]:`, or catch them where they happen with `try:` and `except`"
     );
 }
 

@@ -112,19 +112,16 @@ error: `f64` is not an error type
    |            ^^^ expected an error type
    = note: an error type is a class with the base `Exception`
 
-error: `solve` can fail with `ConvergenceError`, which is not handled here
+error: `careless` can fail with `ConvergenceError`, which it neither handles nor declares
   --> main.byn:15:13
    |
 15 |         x = solve(n)
-   |             ^^^^^^^^ can fail with `ConvergenceError`
-   = note: catch it with `try:` and `except ConvergenceError:`, or let it pass on by declaring `-> Raises[f64, ShapeError | ConvergenceError]`
-
-error: this `raise` fails with `ConvergenceError`, which is not handled here
-  --> main.byn:19:15
+   |             ^^^^^^^^ `solve` can fail with `ConvergenceError`
+  ::: main.byn:19:15
    |
 19 |         raise ConvergenceError(n)
-   |               ^^^^^^^^^^^^^^^^^^^ can fail with `ConvergenceError`
-   = note: catch it with `try:` and `except ConvergenceError:`, or let it pass on by declaring `-> Raises[f64, ShapeError | ConvergenceError]`
+   |               ------------------- this `raise` fails with `ConvergenceError`
+   = note: let them pass on, `def careless(n: i64) -> Raises[f64, ShapeError | ConvergenceError]:`, or catch them where they happen with `try:` and `except`
 
 error: `raise` needs an error, found `i64`
   --> main.byn:24:11

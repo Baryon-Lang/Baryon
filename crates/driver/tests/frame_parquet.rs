@@ -120,19 +120,12 @@ error: expected `str`, found `i64`
 16 |     number: DataFrame[Trade] = DataFrame.read_parquet(3)
    |                                                       ^ a path is `str`
 
-error: `DataFrame.read_parquet` can fail with `OSError`, which is not handled here
+error: `unhandled` can fail with `OSError` and `ValueError`, which it neither handles nor declares
   --> main.byn:20:32
    |
 20 |     trades: DataFrame[Trade] = DataFrame.read_parquet("trades.parquet")
-   |                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ can fail with `OSError`
-   = note: catch it with `try:` and `except OSError:`, or let it pass on by declaring `-> Raises[None, OSError | ValueError]`
-
-error: `DataFrame.read_parquet` can fail with `ValueError`, which is not handled here
-  --> main.byn:20:32
-   |
-20 |     trades: DataFrame[Trade] = DataFrame.read_parquet("trades.parquet")
-   |                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ can fail with `ValueError`
-   = note: catch it with `try:` and `except ValueError:`, or let it pass on by declaring `-> Raises[None, OSError | ValueError]`"#;
+   |                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `DataFrame.read_parquet` can fail with `OSError` and `ValueError`
+   = note: let them pass on, `def unhandled() -> Raises[None, OSError | ValueError]:`, or catch them where they happen with `try:` and `except`"#;
     assert_eq!(check_one(program), expected);
 }
 

@@ -364,6 +364,7 @@ plots](data-files-and-plots.md#3-climate-simulation-and-astronomy-files) has a p
 | `the cell is empty, and the column's type has no None` | Write the field as `T \| None`, or read the column as text |
 | `` `sales` was moved `` | `assign`, `drop` or `concat` took the table over. Call it on `sales.copy()`, or go on with the new table |
 | `` can fail with `OSError`, which is not handled here `` | A file may be missing. Add the errors the compiler names to `Raises[...]` |
+| `` `main` can fail with `OSError` and `ValueError`, which it neither handles nor declares `` | The same for several lines at once. Copy the first line that the note shows |
 
 ## Where to go next
 

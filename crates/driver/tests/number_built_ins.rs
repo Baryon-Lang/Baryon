@@ -237,16 +237,13 @@ error: `text` has type `str`, found `i64`
 11 |     print(int(3, 16))
    |               ^ type `i64`
 
-error: `int` can fail with `ValueError`, which is not handled here
+error: `main` can fail with `ValueError`, which it neither handles nor declares
   --> main.byn:11:11
    |
 11 |     print(int(3, 16))
-   |           ^^^^^^^^^^ can fail with `ValueError`
-   = note: catch it with `try:` and `except ValueError:`, or let it pass on by declaring `-> Raises[None, ValueError]`
-
-error: `int` can fail with `ValueError`, which is not handled here
-  --> main.byn:12:11
+   |           ^^^^^^^^^^ `int` can fail with `ValueError`
+  ::: main.byn:12:11
    |
 12 |     print(int(\"ff\", 16))
-   |           ^^^^^^^^^^^^^ can fail with `ValueError`
-   = note: catch it with `try:` and `except ValueError:`, or let it pass on by declaring `-> Raises[None, ValueError]`";
+   |           ------------- `int` can fail with `ValueError`
+   = note: let them pass on, `def main() -> Raises[None, ValueError]:`, or catch them where they happen with `try:` and `except`";
