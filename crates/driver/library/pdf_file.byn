@@ -52,8 +52,7 @@ def number(value: f64) -> str:
 
 
 def write_pdf(
-    width: f64,
-    height: f64,
+    box: tuple[f64, f64, f64, f64],
     operators: str,
     images: list[Array[u8, 3]],
     smooth: list[bool],
@@ -63,7 +62,8 @@ def write_pdf(
     math: Font,
     signs: list[int],
 ) -> Raises[Array[u8, 1], OSError]:
-    """The bytes of a one-page PDF file `width` by `height` points that draws `operators`,
+    """The bytes of a PDF file of one page with the sides `box`, left, bottom, right and top in
+    points, that draws `operators`,
     whose images `/I0`, `/I1` and so on are `images`, each stretched smoothly when `smooth`
     says so, whose fill opacities `/A0`, `/A1` and so on are `opacities`, and whose font `/F1`
     is `font`, of which the file holds the outlines at the places `used`. `/F2` is `math`, the font
@@ -73,6 +73,7 @@ def write_pdf(
 
     `OSError` only if `zlib.compress` fails, which it never does.
     """
+    sides = " ".join([number(box[0]), number(box[1]), number(box[2]), number(box[3])])
     bytes_of = _ascii_table()
     out: list[u8] = []
     starts: list[int] = []
@@ -93,7 +94,7 @@ def write_pdf(
     _object(
         out,
         starts,
-        f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {number(width)} {number(height)}] "
+        f"<< /Type /Page /Parent 2 0 R /MediaBox [{sides}] "
         + f"/Contents 4 0 R /Resources << /Font << /F1 5 0 R{second} >> "
         + f"/XObject << {' '.join(names)} >> /ExtGState << {' '.join(states)} >> >> >>",
         bytes_of,

@@ -311,6 +311,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "fields_texts",
     "figure",
     "figure_links",
+    "figure_saving",
     "fits",
     "fits_ascii",
     "fits_ascii_write",

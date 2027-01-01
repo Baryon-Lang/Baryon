@@ -6,7 +6,7 @@ backends to come.
 
 | Item | Does | matplotlib |
 | --- | --- | --- |
-| `XAxis(vmin, vmax, left, right, bottom, ticks, log, bare)` | The axis along the bottom of an axes, laid from `left` to `right` points at `bottom`, by the logarithm of the value when `log` is set, with the `Ticks` a program fixed or `None`, and without numbers when `bare` is set | `axis.XAxis` |
+| `XAxis(vmin, vmax, left, right, bottom, ticks, log, bare, between)` | The axis along the bottom of an axes, laid from `left` to `right` points at `bottom`, by the logarithm of the value when `log` is set, with the `Ticks` a program fixed or `None`, without numbers when `bare` is set, and without minor ticks unless `between` is | `axis.XAxis` |
 | `axes_base()`, `AxesBase` | An empty `AxesBase`: the artists, titles, ranges, scales, ticks and named categories, and the methods that set them. `Axes` embeds one | `axes._base._AxesBase` |
 | `plot_format(fmt)`, `find_color(c)` | The line style, marker and color of a short form such as `"r--"`; a color's `#rrggbb`, or `""` for no color | `axes._base._process_plot_format`, `colors.is_color_like` |
 | `view.points(artist)` | Where an artist's points fall on the page, those of `axhline` and `axvline` by fractions of the axes | `Artist.get_transform` |
@@ -15,7 +15,8 @@ backends to come.
 | `axis.draw(renderer)` | Draws the ticks, minor ticks shorter and thinner, their labels and the offset text; returns where the axis label goes | `Axis.draw` |
 | `xaxis.draw_top(renderer)`, `yaxis.draw_right(renderer)` | The same along the top or the right edge, for attached axes | `XAxis.tick_top`, `YAxis.tick_right` |
 | `RendererBase` | The trait every renderer has: the drawing calls below and `get_text_width_height_descent`. The drawing functions are generic over it, `[R: RendererBase]`, so `byplot` lays a figure out once for every format | `backend_bases.RendererBase` |
-| `renderer_svg(width, height)` | An empty SVG drawing, sizes in points, with no clip rectangle yet; `renderer.set_clip(x, y, width, height)` sets the next, one for each axes | `backend_svg.RendererSVG` |
+| `Paper(width, height, left, top, right, bottom, transparent)`, `whole(width, height)` | The figure's size, the part of it a file shows, and whether anything is painted behind the axes; the usual one, white and uncut | `_tight_bbox.adjust_bbox` |
+| `renderer_svg(paper)` | An empty SVG drawing on a `Paper`, with no clip rectangle yet; `renderer.set_clip(x, y, width, height)` sets the next, one for each axes | `backend_svg.RendererSVG` |
 | `renderer.draw_path`, `draw_markers`, `draw_rectangle`, `draw_polygon`, `draw_text` | Draw lines, markers, in one color or each in its own, filled or not, rectangles, filled polygons and text, in points from the top left corner; `draw_text` draws a formula between dollar signs as `mathtext` lays it out | The renderer methods of the same names, `draw_path_collection` for polygons |
 | `renderer.get_text_width_height_descent(text, size)` | About how wide a text is, and the height and depth of its line | `RendererBase.get_text_width_height_descent` |
 | `renderer.tostring()` | The SVG file's text | What `savefig` writes |
@@ -86,9 +87,10 @@ backends to come.
 | `Dated(along_x, ahead)`, `is_dated(ax, along_x)` | Marks an axis as one of dates, among an axes's extras; whether one is | `Axis.axis_date` |
 | `shown_range(ax, along_x)` | The range an axes shows, which holds the data of the attached axes that share it | `Axes.get_xlim`, `Axes.get_ylim` |
 | `check_format(fname)` | The format the file's extension names, `"svg"`, `"png"` or `"pdf"`; raises `savefig`'s `ValueError` for any other | `FigureCanvasBase.savefig`'s check |
-| `save_axes(ax, fname)` | Writes a figure of one axes in the format the name picks | `Axes.savefig` |
-| `renderer_pdf(width, height)` | An empty page `width` by `height` points, which takes the same calls as `RendererSVG`; `renderer.print_pdf()` gives its PDF file | `backend_pdf.RendererPdf` |
-| `write_pdf(width, height, operators, images, smooth, opacities, font, used, math, signs)`, `code(place)`, `text_string(letter, value)`, `number(value)` | A one-page PDF file of drawing operators, images and the fonts; a character's code in the font; a character inside a PDF string; a number as PDF writes it | `backend_pdf.PdfFile` |
+| `save_axes(ax, fname, dpi, bbox_inches, pad_inches, transparent)`, `write_pixels(pixels, fname)`, `write_page(page, fname)`, `write_drawing(drawing, fname)` | Of `figure_saving`: writes a figure of one axes in the format the name picks; write a finished PNG, PDF or SVG drawing | `Axes.savefig` |
+| `is_tight(bbox_inches)`, `trimmed(drawn, paper, pad_inches)` | Whether the page is to be cut; the page cut to what an `Extent` holds | `Figure.get_tightbbox` |
+| `renderer_pdf(paper)` | An empty page for a `Paper`, which takes the same calls as `RendererSVG`; `renderer.print_pdf()` gives its PDF file | `backend_pdf.RendererPdf` |
+| `write_pdf(box, operators, images, smooth, opacities, font, used, math, signs)`, `code(place)`, `text_string(letter, value)`, `number(value)` | A one-page PDF file of drawing operators, images and the fonts; a character's code in the font; a character inside a PDF string; a number as PDF writes it | `backend_pdf.PdfFile` |
 | `curves(glyph)` | A glyph's outline as lines and quadratic curves, for the PNG and PDF renderers | `ft2font`'s outline decomposition |
 | `to_rgb(c)` | A color's red, green and blue, each from 0 to 1 | `colors.to_rgb` |
 | `css_color(name)` | The `rrggbb` of a CSS color name, or `""`; `images` reads its names here too | `colors.CSS4_COLORS` |
@@ -98,14 +100,15 @@ backends to come.
 | `Image(data, cmap, vmin, vmax, extent, upper, log, alpha)`, `Colorbar(label, ticks, ticklabels, image)` | An image, and a colorbar, as an axes keeps it | `image.AxesImage`, `colorbar.Colorbar` |
 | `make_point_values(x, y, c, cmap, vmin, vmax, alpha, norm)`, `point_colors(image)`, `first_color(image)` | The values that color a `scatter`, kept as an image of one row with no place on the axes, which an artist's `mapped` names; each point's color; the color of the first drawn | `Collection.set_array`, `ScalarMappable.to_rgba` |
 | `draw_image(image, view, renderer)`, `normalize(value, vmin, vmax)` | Draws an image where a view puts it; maps a value to 0 to 1 | `AxesImage.draw`, `colors.Normalize` |
-| `draw_colorbar(image, left, top, width, height, colorbar, renderer)` | Draws an image's colorbar in a rectangle | `colorbar.Colorbar` |
+| `draw_colorbar(image, cell, colorbar, renderer)` | Draws an image's colorbar on the right of the room of its axes or at the bottom of it, where `colorbar` says | `colorbar.make_axes`, `colorbar.Colorbar` |
 | `get_cmap(name)`, `listed(table)`, `cmap.to_rgba_bytes(x)` | A colormap by name, or of a table of colors; the color of `x` as four bytes | `colormaps[name]`, `ListedColormap(table)`, `cmap(x, bytes=True)` |
 | `renderer.page_size()` | The width and the height of the drawing, or NaN for one that only measures | `Figure.get_size_inches` |
+| `renderer.background()` | The color behind the axes, `"none"` on transparent paper | `Axes.patch` |
 | `renderer.dots_a_point()` | How many pixels of the finished picture a point is | `RendererBase.points_to_pixels` |
 | `renderer.draw_image(x, y, width, height, pixels, smooth, clip)` | Draws an `Array[u8, 3]` of RGBA pixels stretched over a rectangle | `RendererSVG.draw_image` |
 | `encode(pixels)` | The bytes of a PNG file of an `Array[u8, 3]` of RGBA pixels, its data uncompressed, as an SVG file embeds it | `_png.write_png` |
 | `write_png(pixels)` | The same PNG, as `savefig` writes it. Both pack their data with `compressed` of `zlib_pieces`, in pieces on every core | `_png.write_png` |
-| `renderer_agg(width, height, dpi)` | A white image `width` by `height` points at `dpi` dots an inch, which takes the same calls as `RendererSVG`; `renderer.print_png()` gives its PNG file | `backend_agg.RendererAgg` |
+| `renderer_agg(paper, dpi)` | An image of a `Paper` at `dpi` dots an inch, which takes the same calls as `RendererSVG`; `renderer.print_png()` gives its PNG file | `backend_agg.RendererAgg` |
 | `thinned(x, y)` | Of `line_points`: a dense line without the points that do not show in pixels | `Path.cleaned(simplify=True)` |
 | `coverage(x, y, left, top, width, height)`, `stroke(x, y, width, dashes, projecting)`, `circle(cx, cy, radius, xs, ys)`, `bounds(x, y)`, `snap(value, line)` | How much of each pixel of a box polygons cover, exactly; the pieces that cover a line; a circle as a polygon; the box around points; a place moved onto the pixel grid | The Anti-Grain Geometry rasterizer and its `vcgen_stroke` |
 | `load()`, `font.width(text)`, `font.outline(text, size, x, y, rotate)` | DejaVu Sans read from `dejavu_sans`; how wide a text is, with kerning; its outline as polygons | `ft2font.FT2Font`, `set_text`, `draw_glyphs_to_bitmap` |

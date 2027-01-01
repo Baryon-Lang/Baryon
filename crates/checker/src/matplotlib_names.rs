@@ -56,9 +56,8 @@ pub(crate) fn parameter_note(
              axes, 0 to 1 each way"
         }
         ("legend", "ncol") => "write the name in full: `ncols=`",
-        ("savefig", "bbox_inches" | "pad_inches") => {
-            "leave it out: `fig.tight_layout()`, on a figure from `plt.subplots`, makes room for \
-             the labels"
+        ("savefig", "facecolor" | "edgecolor") => {
+            "leave it out: the page is white, or has no color with `transparent=True`"
         }
         ("colorbar", "ax" | "cax" | "mappable") => {
             "leave it out: `ax.colorbar(label=\"counts\")` belongs to the axes it is called on, \

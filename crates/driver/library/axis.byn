@@ -34,6 +34,7 @@ class XAxis(Struct):
     ticks: Ticks | None  # the ticks a program fixed, or `None` for `ticker`'s
     log: bool  # whether the scale is logarithmic, as `set_xscale("log")` makes it
     bare: bool = False  # whether the ticks have no labels, as inside a grid that shares them
+    between: bool = True  # whether there are minor ticks, which the bar of `contourf` has not
     outward: tuple[f64, f64] = (1.0, 1.0)  # the parts of major and minor ticks outside the axes
     slant: Slant = Slant()  # how the labels are turned
     ink: AxisInk = AxisInk()  # the colors and sizes of the ticks and labels
@@ -50,7 +51,9 @@ class XAxis(Struct):
     def get_minorticklocs(self: Self) -> list[f64]:
         """The minor tick positions, as matplotlib's `get_minorticklocs`: none on an even
         axis, and `LogLocator`'s with `"auto"` multiples on a logarithmic one, less any at a
-        major tick."""
+        major tick, and none without `between`."""
+        if not self.between:
+            return []
         spacing = 3.0 * self.ink.major.size
         return _minor(self.ticks, self.vmin, self.vmax, self.right - self.left, spacing, self.log)
 

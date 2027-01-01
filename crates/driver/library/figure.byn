@@ -11,16 +11,17 @@ program cannot, so a program's own `figure.byn` is never hidden by it.
 from axes_draw import draw_axes, draw_heading
 from axis import make_slant
 from backend_agg import renderer_agg
-from backend_bases import RendererBase
+from backend_bases import Paper, RendererBase, whole
 from backend_pdf import renderer_pdf
 from backend_svg import renderer_svg
 from math import inf
 from byplot import Axes, axes
 from figure_links import Apart, Layout, Linked, linked_axes, make_linked
+from figure_saving import (
+    check_dpi, check_format, is_tight, trimmed, write_drawing, write_page, write_pixels,
+)
 from tight_layout import Overhang, SubplotParams, default_params, extent, tight_edges
 
-WIDTH: Final = 460.8  # the figure's width in points: 6.4 inches
-HEIGHT: Final = 345.6  # the figure's height in points: 4.8 inches
 INCH: Final = 72.0  # points in an inch
 LINE_SPACING: Final = 1.2  # from one line of a title to the next, in font sizes
 
@@ -132,11 +133,12 @@ class Figure(Struct):
                 return cell
 
     def savefig(
-        self: Self, fname: str, dpi: f64 = 100.0
+        self: Self, fname: str, dpi: f64 = 100.0, *, bbox_inches: str | None = None,
+        pad_inches: f64 = 0.1, transparent: bool = False,
     ) -> Raises[None, OSError | ValueError]:
         """Writes the figure to the file `fname`, each axes in its place in the grid, as
-        matplotlib's `Figure.savefig`; the extension picks the format, and `dpi` is a PNG file's
-        dots an inch, as `Axes.savefig` says.
+        matplotlib's `Figure.savefig`; the extension picks the format, and `dpi`, `bbox_inches`,
+        `pad_inches` and `transparent` are as `Axes.savefig` says.
 
         # Errors
 
@@ -146,31 +148,34 @@ class Figure(Struct):
         kind = check_format(fname)
         check_dpi(dpi)
         width, height = self._size()
+        paper = whole(width, height)
+        if is_tight(bbox_inches):
+            drawn = extent([])
+            self._draw(drawn, paper)
+            paper = trimmed(drawn, paper, pad_inches)
+        paper.transparent = transparent
         if kind == "png":
-            pixels = renderer_agg(width, height, dpi)
-            self._draw(pixels, width, height)
-            pixels.formulas.check()
-            pixels.print_png().tofile(fname)
-            return
-        if kind == "pdf":
-            page = renderer_pdf(width, height)
-            self._draw(page, width, height)
-            page.formulas.check()
-            page.print_pdf().tofile(fname)
-            return
-        renderer = renderer_svg(width, height)
-        self._draw(renderer, width, height)
-        renderer.formulas.check()
-        with open(fname, "w") as file:
-            file.write(renderer.tostring())
+            pixels = renderer_agg(paper, dpi)
+            self._draw(pixels, paper)
+            write_pixels(pixels, fname)
+        elif kind == "pdf":
+            page = renderer_pdf(paper)
+            self._draw(page, paper)
+            write_page(page, fname)
+        else:
+            renderer = renderer_svg(paper)
+            self._draw(renderer, paper)
+            write_drawing(renderer, fname)
 
     def _draw[R: RendererBase](
-        self: Self, renderer: InOut[R], width: f64, height: f64
+        self: Self, renderer: InOut[R], paper: Paper
     ) -> None:
-        """Draws each axes in its cell of the grid, `width` by `height` points, through
-        `renderer`. Axes closer than labels need have a white background, which covers the labels
-        of those before that reach into them, as matplotlib's has."""
+        """Draws each axes in its cell of the grid on `paper`, through `renderer`. Axes closer than
+        labels need have a white background, which covers the labels of those before that reach into
+        them, as matplotlib's has, unless the paper is transparent."""
         touching = min(self.subplotpars.wspace, self.subplotpars.hspace) < 0.1
+        if renderer.background() == "none":
+            touching = False
         match self._layout:
             case Linked() as linked:
                 together = linked_axes(self.axes, self.ncols, linked)
@@ -187,8 +192,8 @@ class Figure(Struct):
             parts = self.title.split("\n")
             _, line, descent = renderer.get_text_width_height_descent(parts[0], self.title_size)
             lines = f64(len(parts) - 1)
-            last = 0.02 * height + line - descent + lines * LINE_SPACING * self.title_size
-            draw_heading(renderer, self.title, self.title_size, 0.5 * width, last)
+            last = 0.02 * paper.height + line - descent + lines * LINE_SPACING * self.title_size
+            draw_heading(renderer, self.title, self.title_size, 0.5 * paper.width, last)
 
 
 def subplots(
@@ -365,61 +370,6 @@ def _overhang(ax: Axes, cell: tuple[f64, f64, f64, f64]) -> Overhang:
     drawn = extent(_names(ax))
     draw_axes(ax, cell, drawn)
     return Overhang(left - drawn.left, top - drawn.top, drawn.right - right, drawn.bottom - bottom)
-
-
-def save_axes(ax: Axes, fname: str, dpi: f64) -> Raises[None, OSError | ValueError]:
-    """Writes a figure holding only `ax` to `fname`, as `Axes.savefig` describes."""
-    kind = check_format(fname)
-    check_dpi(dpi)
-    cell = subplot_box((0, 0), (1, 1), default_params(), WIDTH, HEIGHT)
-    if kind == "png":
-        pixels = renderer_agg(WIDTH, HEIGHT, dpi)
-        draw_axes(ax, cell, pixels)
-        pixels.formulas.check()
-        pixels.print_png().tofile(fname)
-        return
-    if kind == "pdf":
-        page = renderer_pdf(WIDTH, HEIGHT)
-        draw_axes(ax, cell, page)
-        page.formulas.check()
-        page.print_pdf().tofile(fname)
-        return
-    renderer = renderer_svg(WIDTH, HEIGHT)
-    draw_axes(ax, cell, renderer)
-    renderer.formulas.check()
-    with open(fname, "w") as file:
-        file.write(renderer.tostring())
-
-
-def check_format(fname: str) -> Raises[str, ValueError]:
-    """The format the extension of `fname` names, `"svg"`, `"png"` or `"pdf"`, in lower case;
-    raises matplotlib's `ValueError` for any other."""
-    dot = _last_dot(fname)
-    extension = fname[dot + 1 :].lower() if dot >= 0 else ""
-    if extension != "svg" and extension != "png" and extension != "pdf":
-        raise ValueError(
-            f"Format '{extension}' is not supported (supported formats: pdf, png, svg)"
-        )
-    return extension
-
-
-def check_dpi(dpi: f64) -> None:
-    """Panics unless `dpi` is a positive number, where matplotlib raises `ValueError`."""
-    assert 0.0 < dpi < inf, f"dpi must be positive, not {dpi}"
-
-
-def _last_dot(path: str) -> int:
-    """The position of the dot that starts the file name's extension in `path`, or -1 when the
-    name has none: a dot in a directory's name, `runs.d/plot`, does not count."""
-    found = -1
-    position = 0
-    for character in path:
-        if character == ".":
-            found = position
-        elif character == "/":
-            found = -1
-        position += 1
-    return found
 
 
 def subplot_box(

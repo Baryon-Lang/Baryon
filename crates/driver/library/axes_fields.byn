@@ -19,7 +19,7 @@ from image import (
     check_interpolation, end_colors, equal_aspect, first_color, make_image, make_picture,
     picture_bytes,
 )
-from math import nan
+from math import inf, nan
 from mesh import mesh_image
 from norms import ColorNorm
 from slanted import Slanted, box_of, corners_of, is_straight
@@ -288,7 +288,8 @@ class AxesFields(Struct):
 
     def colorbar(
         self: InOut[Self], label: str = "", ticks: Array[f64, 1] = Array.zeros(0),
-        ticklabels: list[str] = [], *, extend: str = "",
+        ticklabels: list[str] = [], *, extend: str = "", orientation: str = "vertical",
+        fraction: f64 = 0.15, shrink: f64 = 1.0, aspect: f64 = 20.0, pad: f64 | None = None,
     ) -> None:
         """Draws a colorbar of the last image so far, mesh, `contourf`, or `scatter` or `quiver`
         with `c`, beside the axes, as matplotlib's `Figure.colorbar(im, ax=ax)`: it takes 15% of the
@@ -297,9 +298,16 @@ class AxesFields(Struct):
         whose `vmin` equals its `vmax`, as when its values are all the same, gets a range a tenth
         wider on each side, so the bar has ticks. `extend` puts a point at the ends it
         names, `"min"`, `"max"` or `"both"`, in the color of the values past that end of the range
-        shown, to say that there are some; after `contourf`, give it to that instead. Panics when
-        there is neither yet, `ticklabels` is not one per tick, or `extend` is another name but
-        `"neither"`, where matplotlib raises."""
+        shown, to say that there are some; after `contourf`, give it to that instead.
+
+        `orientation="horizontal"` lays the bar under the axes. `fraction` is the part of the axes'
+        room it takes, `pad` the gap before it, 0.05, or 0.15 under the axes, where the numbers of
+        the x axis are, `shrink` how long it is beside them, and `aspect` how many times as long as
+        thick.
+
+        Panics when there is neither yet, `ticklabels` is not one per tick, `extend` is another name
+        but `"neither"`, `orientation` is another name, or the bar leaves the axes no room, where
+        matplotlib raises."""
         assert len(self.images) > 0, (
             "colorbar needs an image: call imshow first, or pcolormesh, contourf or scatter with c"
         )
@@ -326,6 +334,22 @@ class AxesFields(Struct):
             under, over = end_colors(self.images[last].cmap, extend)
             self.images[last].under = under
             self.images[last].over = over
+        level = orientation == "horizontal"
+        assert level or orientation == "vertical", (
+            f"{orientation!r} is not an orientation: use 'vertical' or 'horizontal'"
+        )
+        gap = 0.15 if level else 0.05
+        if pad is not None:
+            gap = pad
+        fits = fraction > 0.0 and gap >= 0.0 and fraction + gap < 1.0
+        assert fits, f"a colorbar of fraction {fraction} and pad {gap} leaves the axes no room"
+        assert 0.0 < shrink < inf and 0.0 < aspect < inf, "shrink and aspect must be above 0"
+        k = len(self._colorbars) - 1
+        self._colorbars[k].level = level
+        self._colorbars[k].fraction = fraction
+        self._colorbars[k].shrink = shrink
+        self._colorbars[k].aspect = aspect
+        self._colorbars[k].pad = gap
 
 
 def axes_fields() -> AxesFields:

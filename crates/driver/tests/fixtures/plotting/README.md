@@ -611,3 +611,44 @@ ax = new(); n, edges, _ = ax.hist(y, bins=3, range=(0, 9), weights=x, orientatio
 ax = new(); n, edges, _ = ax.hist(y, [0, 4, 30], range=(0, 1), log=True, histtype="step"); counts(n); show(ax)
 ax = new(); n, edges, _ = ax.hist([1, 2, 2, 3], 2, range=(0, 4)); counts(n); show(ax)
 ```
+
+`matplotlib_places.txt` holds where matplotlib 3.11.2 puts six axes and their colorbars, left, top,
+width and height in points, then the sizes of pages saved with `bbox_inches="tight"`.
+`places.byn` draws the same:
+
+```python
+x = np.linspace(-3, 3, 61)
+z = np.exp(-x[None] ** 2 - x[:, None] ** 2) * 1000 + 1
+fig, axs = plt.subplots(2, 3, figsize=(13, 8))
+a = axs.ravel()
+def bar(k, drawn, **kw):
+    made = fig.colorbar(drawn, ax=a[k], **kw)
+    fig.canvas.draw()
+    for box in (a[k].get_position(), made.ax.get_position()):
+        out.append(" ".join(f"{v:.2f}" for v in (box.x0 * 936, 576 - box.y1 * 576, box.width * 936, box.height * 576)))
+bar(0, a[0].imshow(z), orientation="horizontal", label="counts")
+bar(1, a[1].imshow(z, aspect="auto", norm="log"), orientation="horizontal", shrink=0.7, pad=0.2)
+bar(2, a[2].imshow(z), shrink=0.6, pad=0.02, label="c")
+bar(3, a[3].contourf(x, x, z, [1, 10, 100, 200, 500]), orientation="horizontal", label="lev", aspect=30, fraction=0.1)
+bar(4, a[4].pcolormesh(x, x, z), orientation="horizontal", ticks=[0, 500, 1000])
+bar(5, a[5].imshow(z, norm=colors.PowerNorm(0.5)), orientation="horizontal", aspect=5)
+def size(name):
+    text = open(name, "rb").read().decode("latin-1")
+    found = re.search(r'width="([\d.]+)pt" height="([\d.]+)pt"|MediaBox \[ 0 0 ([\d.]+) ([\d.]+)', text)
+    out.append(" ".join(f"{float(v):.2f}" for v in found.groups() if v))
+fig, ax = plt.subplots()
+ax.plot([0, 1, 2], [1, 3, 2], label="a")
+ax.set_xlabel("time")
+ax.set_title("A title that is much longer than the axes are wide, " * 2)
+ax.legend(loc="upper left", bbox_to_anchor=(1.02, 1))
+fig.savefig("wide.svg", bbox_inches="tight"); size("wide.svg")
+fig.savefig("wide.pdf", bbox_inches="tight", pad_inches=0.3); size("wide.pdf")
+fig, a = plt.subplots(1, 2, figsize=(7, 3))
+a[0].scatter([1, 2], [3, 4], alpha=0.5); a[0].axis("off")
+fig.colorbar(a[1].imshow([[1, 2], [3, 4]]), ax=a[1], label="counts", orientation="horizontal")
+a[1].inset_axes([0.5, 0.5, 0.4, 0.4]); fig.suptitle("both")
+fig.savefig("small.svg", bbox_inches="tight"); size("small.svg")
+fig.savefig("small.png", dpi=150, bbox_inches="tight", transparent=True)
+out.append("%d %d" % plt.imread("small.png").shape[1::-1])
+open("matplotlib_places.txt", "w").write("\n".join(out) + "\n")
+```

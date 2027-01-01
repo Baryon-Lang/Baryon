@@ -4,6 +4,32 @@ What `savefig` writes for each kind of file, and what it costs. This page contin
 [Plotting](plotting.md), which covers the `byplot` module that draws the plots
 ([decision 0046](../decisions/0046-plotting.md)).
 
+## The page
+
+Every kind of file shows the whole figure on white unless told otherwise. A figure for a paper or a
+slide is mostly saved without its empty edges:
+
+```python
+import byplot as plt
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    ax = plt.axes()
+    ax.plot([0.0, 1.0, 2.0], [1.0, 3.0, 2.0], label="model")
+    ax.legend(loc="upper left", bbox_to_anchor=(1.02, 1.0))
+    ax.savefig("model.pdf", bbox_inches="tight")
+    ax.savefig("slide.png", bbox_inches="tight", transparent=True)
+```
+
+- `bbox_inches="tight"` cuts the page to what is drawn with `pad_inches` around it, 0.1 unless
+  given. Where a title, a label or a legend reaches past the figure, as the one beside the axes
+  here, the page grows to hold it. The plot keeps its size;
+  [`fig.tight_layout()`](plotting.md#grids-of-plots) keeps the page and changes the axes. The sizes
+  are matplotlib's; those of a PNG file can differ by a few pixels, since matplotlib rounds the
+  width of each letter to pixels there.
+- `transparent=True` leaves out the white behind the figure and the axes, so that a slide's own
+  color shows through. A PDF file never has any.
+
 ## SVG files
 
 A figure is 460.8 by 345.6 points, 6.4 by 4.8 inches, with the axes in matplotlib's default box.
@@ -40,7 +66,8 @@ a file takes grow with the square of `dpi`. An SVG or PDF file is drawn in point
 `dpi` changes nothing there. A `dpi` that is not positive panics, where matplotlib raises
 `ValueError`.
 
-A PNG has white behind it and every pixel fully opaque. It is drawn with anti-aliasing: each edge
+A PNG has white behind it and every pixel fully opaque, unless it is
+[transparent](#the-page). It is drawn with anti-aliasing: each edge
 pixel takes the color by the share of it the shape covers, worked out exactly. Lines and
 rectangles whose sides all run straight across or down, such as the axes' frame, ticks and grid
 lines, are moved onto the pixel grid first, as matplotlib's snapping moves them, so they stay

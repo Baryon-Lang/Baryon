@@ -10,7 +10,7 @@ piece to a `RendererSVG`; `tostring` then gives the file's text. `RendererSVG` h
 take too, so `byplot` lays a figure out once for every format.
 """
 
-from backend_bases import RendererBase, turned
+from backend_bases import Paper, RendererBase, turned
 from font import UNITS, Font, approximate_width, curves, empty_font, load
 from math import isfinite
 from markers import corners
@@ -28,8 +28,7 @@ class RendererSVG(Struct, RendererBase):
     of a path, and about 60 a marker.
     """
 
-    width: f64  # the drawing's width in points
-    height: f64  # the drawing's height in points
+    paper: Paper  # the figure's size, and the part of it the file shows
     elements: list[str]  # the SVG elements drawn so far, in order
     clips: int  # how many clip rectangles `set_clip` has set; the last one is in force
     font: Font  # DejaVu Sans, read when the first formula is drawn
@@ -195,7 +194,11 @@ class RendererSVG(Struct, RendererBase):
 
     def page_size(self: Self) -> tuple[f64, f64]:
         """The width and the height of the drawing, in points."""
-        return (self.width, self.height)
+        return (self.paper.width, self.paper.height)
+
+    def background(self: Self) -> str:
+        """The color behind the axes, `"none"` on transparent paper."""
+        return self.paper.color()
 
     def dots_a_point(self: Self) -> f64:
         """How many pixels a point is, at matplotlib's default of 100 an inch."""
@@ -338,20 +341,25 @@ class RendererSVG(Struct, RendererBase):
             self.elements.append(f"<g {start}>{shapes}</g>")
 
     def tostring(self: Self) -> str:
-        """The whole SVG file: its header, a white background, and every element in the order
-        drawn."""
+        """The whole SVG file: its header, a white background unless the paper is transparent, and
+        every element in the order drawn."""
+        width, height = self.paper.size()
+        cut = self.paper.left != 0.0 or self.paper.top != 0.0
+        corner = f"{_number(self.paper.left)} {_number(self.paper.top)}" if cut else "0 0"
         head = [
             '<?xml version="1.0" encoding="utf-8" standalone="no"?>',
-            f'<svg xmlns="http://www.w3.org/2000/svg" width="{self.width}pt" '
-            + f'height="{self.height}pt" viewBox="0 0 {self.width} {self.height}" version="1.1">',
-            f'<rect width="{self.width}" height="{self.height}" fill="#ffffff"/>',
+            f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}pt" height="{height}pt" '
+            + f'viewBox="{corner} {width} {height}" version="1.1">',
         ]
+        if not self.paper.transparent:
+            at = f'x="{_number(self.paper.left)}" y="{_number(self.paper.top)}" ' if cut else ""
+            head.append(f'<rect {at}width="{width}" height="{height}" fill="#ffffff"/>')
         return "\n".join(head) + "\n" + "\n".join(self.elements) + "\n</svg>\n"
 
 
-def renderer_svg(width: f64, height: f64) -> RendererSVG:
-    """An empty drawing `width` by `height` points."""
-    return RendererSVG(width, height, [], 0, empty_font(), reader())
+def renderer_svg(paper: Paper) -> RendererSVG:
+    """An empty drawing on `paper`."""
+    return RendererSVG(paper, [], 0, empty_font(), reader())
 
 
 def _shift(anchor: str, width: f64) -> f64:

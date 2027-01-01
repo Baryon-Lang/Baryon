@@ -5,11 +5,11 @@ It is internal to the standard library: `byplot` and the files under it import i
 program cannot, so a program's own `colorbar.byn` is never hidden by it.
 
 `byplot`'s `Axes.colorbar` asks for one; when the figure is drawn, it takes a slice of the
-space on the right of the axes, and `draw_colorbar` draws it there.
+space on the right of the axes, or under them, and `draw_colorbar` draws it there.
 """
 
-from artist import Colorbar, Image
-from axis import YAxis
+from artist import Colorbar, Image, Ticks
+from axis import XAxis, YAxis
 from backend_bases import RendererBase
 from cm import Colormap
 from contour import is_even
@@ -131,21 +131,100 @@ def bar_of(image: Image) -> tuple[Colormap, f64, f64]:
 
 
 def draw_colorbar[R: RendererBase](
-    image: Image,
-    left: f64,
-    top: f64,
-    width: f64,
-    height: f64,
-    colorbar: Colorbar,
+    image: Image, cell: tuple[f64, f64, f64, f64], colorbar: Colorbar, renderer: InOut[R]
+) -> None:
+    """Draws the colorbar of `image` in the part of `cell`, the room of the axes, that `colorbar`
+    asks for, standing on the right of the axes or lying under them: the colormap's colors from
+    `vmin` at the bottom or on the left to `vmax`, a black outline, ticks and their labels on the
+    far side, those `colorbar` names or else placed and written as `ticker` places and writes them,
+    and its label beyond them, reading along the bar. An end past which there are values,
+    `image.under` or `image.over`, has a point in their color, and the bar is that much shorter.
+    """
+    left, top, width, height = _place(cell, colorbar)
+    if colorbar.level:
+        _draw_lying(image, left, top, width, height, colorbar, renderer)
+    else:
+        _draw_standing(image, left, top, width, height, colorbar, renderer)
+
+
+def _place(
+    cell: tuple[f64, f64, f64, f64], colorbar: Colorbar
+) -> tuple[f64, f64, f64, f64]:
+    """The left, the top, the width and the height of `colorbar` in `cell`, as matplotlib's
+    `make_axes` places it: in the middle of its side of the cell, as near to the axes as its room
+    goes, and no thicker than that room."""
+    left, top, right, bottom = cell
+    room = bottom - top if colorbar.level else right - left
+    length = colorbar.shrink * (right - left if colorbar.level else bottom - top)
+    thick = length / colorbar.aspect
+    if thick > colorbar.fraction * room:
+        thick = colorbar.fraction * room
+        length = thick * colorbar.aspect
+    if colorbar.level:
+        across = left + 0.5 * (right - left - length)
+        return (across, bottom - colorbar.fraction * room, length, thick)
+    down = top + 0.5 * (bottom - top - length)
+    return (right - colorbar.fraction * room, down, thick, length)
+
+
+def _draw_lying[R: RendererBase](
+    image: Image, left: f64, top: f64, width: f64, height: f64, colorbar: Colorbar,
     renderer: InOut[R],
 ) -> None:
-    """Draws the colorbar of `image` in the rectangle with its top left corner at `(left, top)`,
-    `width` by `height` points: the colormap's colors from `vmin` at the bottom to `vmax` at
-    the top, a black outline, ticks and their labels on the right, those `colorbar` names or
-    else placed and written as `ticker` places and writes them, and its label beside them,
-    reading upwards. An end past which there are values, `image.under` or `image.over`, has a point
-    in their color, and the bar is that much shorter.
-    """
+    """Draws `colorbar` from left to right in the rectangle with its top left corner at
+    `(left, top)`, `width` by `height` points."""
+    under = top + height
+    middle = top + 0.5 * height
+    lower = POINT if image.under != "" else 0.0
+    upper = POINT if image.over != "" else 0.0
+    inside = width / (1.0 + lower + upper)
+    first = left + lower * inside  # the left end of the bar between the points
+    last = first + inside
+    lap = 1.0 if image.alpha == 1.0 else 0.0  # points reach under the bar, so no seam shows
+    side = Array([top, top, middle, under, under])
+    if lower > 0.0:
+        tip = Array([first + lap, first, left, first, first + lap])
+        renderer.draw_polygon(tip, side, image.under, image.alpha, False)
+    if upper > 0.0:
+        tip = Array([last - lap, last, left + width, last, last - lap])
+        renderer.draw_polygon(tip, side, image.over, image.alpha, False)
+    colors, start, end = bar_of(image)
+    standing = colormap_strip(colors, image.alpha)
+    count = standing.shape[0]
+    strip: Array[u8, 3] = Array.zeros((1, count, 4))
+    for k in range(count):
+        for channel in range(4):
+            strip[0, k, channel] = standing[count - 1 - k, 0, channel]
+    renderer.draw_image(first, top, inside, height, strip, False, False)
+    if lower == 0.0 and upper == 0.0:
+        renderer.draw_rectangle(left, top, width, height, "none", 1.0, "#000000", 0.8, False)
+    else:
+        around = Array([under, middle, top, top, middle, under, under])
+        along = Array([first, left, first, last, left + width, last, first])
+        renderer.draw_path(along, around, "#000000", 0.8, [], "projecting", 1.0, False)
+    low = 10.0 ** start if image.log else start
+    high = 10.0 ** end if image.log else end
+    ticks: Ticks | None = None
+    if len(colorbar.ticks) > 0:
+        ticks = Ticks(colorbar.ticks.copy(), colorbar.ticklabels.copy())
+    between = len(image.levels) == 0
+    axis = XAxis(low, high, first, last, under, ticks, image.log, between=between)
+    below = axis.draw(renderer)
+    if colorbar.label != "":
+        _, line, descent = renderer.get_text_width_height_descent(colorbar.label, FONT_SIZE)
+        center = first + 0.5 * inside
+        baseline = below + LABEL_PAD + line - descent
+        renderer.draw_text(
+            center, baseline, colorbar.label, FONT_SIZE, "middle", 0.0, "#000000"
+        )
+
+
+def _draw_standing[R: RendererBase](
+    image: Image, left: f64, top: f64, width: f64, height: f64, colorbar: Colorbar,
+    renderer: InOut[R],
+) -> None:
+    """Draws `colorbar` from the bottom up in the rectangle with its top left corner at
+    `(left, top)`, `width` by `height` points."""
     right = left + width
     middle = left + 0.5 * width
     lower = POINT if image.under != "" else 0.0

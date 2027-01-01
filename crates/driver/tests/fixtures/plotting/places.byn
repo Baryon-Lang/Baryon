@@ -1,0 +1,68 @@
+"""Colorbars under and beside the axes, and pages cut to what is drawn. `plotting_places.rs`
+compares where things lie with where matplotlib puts them."""
+
+from math import exp
+
+import byplot as plt
+from images import Image
+
+
+def bars() -> Raises[None, OSError | ValueError]:
+    """Writes six plots with colorbars of every shape as `bars.svg`."""
+    x = Array.linspace(-3.0, 3.0, 61)
+    z = Array([[exp(-a * a - b * b) * 1000.0 + 1.0 for a in x] for b in x])
+    fig = plt.subplots(2, 3, figsize=(13.0, 8.0))
+    fig.axes[0].imshow(z)
+    fig.axes[0].colorbar(orientation="horizontal", label="counts")
+    fig.axes[1].imshow(z, aspect="auto", norm="log")
+    fig.axes[1].colorbar(orientation="horizontal", shrink=0.7, pad=0.2)
+    fig.axes[2].imshow(z)
+    fig.axes[2].colorbar(shrink=0.6, pad=0.02, label="c")
+    fig.axes[3].contourf(x, x, z, [1, 10, 100, 200, 500])
+    fig.axes[3].colorbar(orientation="horizontal", label="lev", aspect=30, fraction=0.1)
+    fig.axes[4].pcolormesh(x, x, z)
+    fig.axes[4].colorbar(orientation="horizontal", ticks=Array([0.0, 500.0, 1000.0]))
+    fig.axes[5].imshow(z, norm=plt.PowerNorm(0.5))
+    fig.axes[5].colorbar(orientation="horizontal", aspect=5)
+    fig.savefig("bars.svg")
+
+
+def pages() -> Raises[None, OSError | ValueError]:
+    """Writes pages wider than the figure, for a long title and a legend beside the axes, and one
+    smaller than it."""
+    ax = plt.axes()
+    ax.plot([0.0, 1.0, 2.0], [1.0, 3.0, 2.0], label="a")
+    ax.set_xlabel("time")
+    ax.set_title("A title that is much longer than the axes are wide, " * 2)
+    ax.legend(loc="upper left", bbox_to_anchor=(1.02, 1.0))
+    ax.savefig("wide.svg", bbox_inches="tight")
+    ax.savefig("wide.pdf", bbox_inches="tight", pad_inches=0.3)
+    fig = plt.subplots(1, 2, figsize=(7.0, 3.0))
+    fig.axes[0].scatter([1.0, 2.0], [3.0, 4.0], alpha=0.5)
+    fig.axes[0].axis("off")
+    fig.axes[1].imshow(Array([[1.0, 2.0], [3.0, 4.0]]))
+    fig.axes[1].colorbar(label="counts", orientation="horizontal")
+    fig.axes[1].inset_axes([0.5, 0.5, 0.4, 0.4], plt.axes())
+    fig.suptitle("both")
+    fig.savefig("small.svg", bbox_inches="tight")
+    fig.savefig("small.png", dpi=150, bbox_inches="tight", transparent=True)
+
+
+def clear() -> Raises[None, OSError | ValueError]:
+    """Prints the colors of the corner and of a half clear bar, on white and on nothing."""
+    ax = plt.axes()
+    ax.bar(Array([0.0]), Array([1.0]), color="red", alpha=0.5)
+    for transparent in [False, True]:
+        ax.savefig("clear.png", transparent=transparent)
+        pixels = Image.open("clear.png").to_array(u8)
+        print(pixels[0, 0, :], pixels[240, 320, :])
+    ax.savefig("clear.svg", transparent=True)
+    with open("clear.svg") as file:
+        print("#ffffff" in file.read())
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    """Writes every picture."""
+    bars()
+    pages()
+    clear()

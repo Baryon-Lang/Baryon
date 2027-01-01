@@ -14,7 +14,7 @@ images together into the file.
 """
 
 from math import isfinite
-from backend_bases import RendererBase, Turn, turned
+from backend_bases import Paper, RendererBase, Turn, turned
 from colors import to_rgb
 from font import Font, load
 from markers import corners
@@ -34,8 +34,7 @@ class RendererPDF(Struct, RendererBase):
     and about 60 a marker, before the page is compressed.
     """
 
-    width: f64  # the page's width in points
-    height: f64  # the page's height in points
+    paper: Paper  # the figure's size, and the part of it the page shows
     operators: list[str]  # the page's drawing operators, a call at a time
     images: list[Array[u8, 3]]  # each image drawn, as RGBA pixels, rows from the top
     opacities: list[f64]  # each opacity below 1 a fill has used, by its `/A` number
@@ -48,7 +47,7 @@ class RendererPDF(Struct, RendererBase):
 
     def set_clip(self: InOut[Self], x: f64, y: f64, width: f64, height: f64) -> None:
         """Sets the rectangle that calls with `clip` true are cut off at."""
-        bottom = self.height - y - height
+        bottom = self.paper.height - y - height
         self.clip = f"{number(x)} {number(bottom)} {number(width)} {number(height)} re W n "
 
     def draw_path(
@@ -117,7 +116,7 @@ class RendererPDF(Struct, RendererBase):
         ]
         for k in range(len(x)):
             if isfinite(x[k]) and isfinite(y[k]):
-                place = f"{number(x[k])} {number(self.height - y[k])}"
+                place = f"{number(x[k])} {number(self.paper.height - y[k])}"
                 if len(colors) > 0:
                     red, green, blue = to_rgb(colors[k])
                     parts.append(f"{_triple(red, green, blue)} rg {_triple(red, green, blue)} RG ")
@@ -140,7 +139,7 @@ class RendererPDF(Struct, RendererBase):
         """Draws the rectangle as `RendererSVG.draw_rectangle` describes, with mitred
         corners."""
         left = min(x, x + width)
-        bottom = self.height - max(y, y + height)
+        bottom = self.paper.height - max(y, y + height)
         box = f"{number(left)} {number(bottom)} {number(abs(width))} {number(abs(height))} re "
         if fill != "none":
             red, green, blue = to_rgb(fill)
@@ -152,7 +151,11 @@ class RendererPDF(Struct, RendererBase):
 
     def page_size(self: Self) -> tuple[f64, f64]:
         """The width and the height of the drawing, in points."""
-        return (self.width, self.height)
+        return (self.paper.width, self.paper.height)
+
+    def background(self: Self) -> str:
+        """The color behind the axes, `"none"` on transparent paper."""
+        return self.paper.color()
 
     def dots_a_point(self: Self) -> f64:
         """How many pixels a point is, at matplotlib's default of 100 an inch."""
@@ -170,7 +173,7 @@ class RendererPDF(Struct, RendererBase):
     ) -> None:
         """Draws the RGBA image as `RendererSVG.draw_image` describes, embedded once as an
         image the reader stretches, blending neighbouring pixels only when `smooth`."""
-        bottom = self.height - y - height
+        bottom = self.paper.height - y - height
         name = f"/I{len(self.images)}"
         self.images.append(pixels.copy())
         self.smooth.append(smooth)
@@ -212,8 +215,7 @@ class RendererPDF(Struct, RendererBase):
         `OSError` only if `zlib` fails, which it never does for a valid page.
         """
         return write_pdf(
-            self.width,
-            self.height,
+            self._box(),
             "\n".join(self.operators),
             self.images,
             self.smooth,
@@ -223,6 +225,12 @@ class RendererPDF(Struct, RendererBase):
             self.formulas.math,
             _places(self.signs),
         )
+
+    def _box(self: Self) -> tuple[f64, f64, f64, f64]:
+        """The sides of the page in PDF's coordinates: left, bottom, right and top. PDF paints
+        nothing behind a page, so transparent paper is as any other."""
+        tall = self.paper.height
+        return (self.paper.left, tall - self.paper.bottom, self.paper.right, tall - self.paper.top)
 
     def _add(self: InOut[Self], operators: str, clip: bool) -> None:
         """Adds `operators` to the page inside their own graphics state, so their colors,
@@ -250,7 +258,7 @@ class RendererPDF(Struct, RendererBase):
         for k in range(len(x)):
             if isfinite(x[k]) and isfinite(y[k]):
                 command = "l" if pen_down else "m"
-                parts.append(f"{number(x[k])} {number(self.height - y[k])} {command} ")
+                parts.append(f"{number(x[k])} {number(self.paper.height - y[k])} {command} ")
                 pen_down = True
             else:
                 if pen_down and close:
@@ -278,7 +286,7 @@ class RendererPDF(Struct, RendererBase):
             run.append(text_string(letter, code(place)))
             last = place
         pieces.append(f"({''.join(run)})")
-        base = self.height - y
+        base = self.paper.height - y
         matrix = _matrix(turn, 1.0)
         matrix = f"{matrix} {number(x)} {number(base)}"
         shown = "".join(pieces)
@@ -298,7 +306,7 @@ class RendererPDF(Struct, RendererBase):
             place = line.places[k]
             along = line.x[k] - shift
             left = x + turn.across(along, line.y[k])
-            base = self.height - (y + turn.down(along, line.y[k]))
+            base = self.paper.height - (y + turn.down(along, line.y[k]))
             matrix = _matrix(turn, line.tall[k])
             name = "/F1"
             if line.math[k]:
@@ -320,18 +328,19 @@ class RendererPDF(Struct, RendererBase):
                 (left, low), (left + wide, low), (left + wide, low + high), (left, low + high)
             ]:
                 across = number(x + turn.across(along, up))
-                parts.append(f" {across} {number(self.height - y - turn.down(along, up))} {verb}")
+                height = number(self.paper.height - y - turn.down(along, up))
+                parts.append(f" {across} {height} {verb}")
                 verb = "l"
             parts.append(" h f")
         self._add("".join(parts), False)
 
 
-def renderer_pdf(width: f64, height: f64) -> RendererPDF:
-    """An empty page `width` by `height` points, as `savefig` makes one: matplotlib's default
+def renderer_pdf(paper: Paper) -> RendererPDF:
+    """An empty page for `paper`, as `savefig` makes one: matplotlib's default
     figure is 460.8 by 345.6 points, 6.4 by 4.8 inches."""
     font = load()
     written = [False for _ in font.glyphs]
-    return RendererPDF(width, height, [], [], [], font, "", [], written, reader(), [])
+    return RendererPDF(paper, [], [], [], font, "", [], written, reader(), [])
 
 
 def _places(written: list[bool]) -> list[int]:
