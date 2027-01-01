@@ -98,6 +98,37 @@ def files() -> Raises[None, OSError | ValueError]:
     data.tofile("beside.xcf")
     opened = open_layers("beside.xcf")
     print(said(opened.guides), opened.left_out, Editor.open("beside.xcf").is_simplified)
+    photoshop(editor)
+
+
+def photoshop(editor: InOut[Editor]) -> Raises[None, OSError | ValueError]:
+    """The same guides in a `.psd` file, and what is read of one that lies elsewhere."""
+    for name in ["lines.psd", "lines.psb"]:
+        editor.save(name)
+        opened = Editor.open(name)
+        print(name, said(opened.guides), opened.is_simplified)
+    try:
+        save_layers("bare.psd", editor.layers, editor.size, guides=Guides([-1], []))
+    except ValueError as error:
+        print(error)
+    data = Array.fromfile("lines.psd", u8)
+    # The resource 1032: its name is empty, and 16 bytes come before the first guide.
+    first = 0
+    for i in range(len(data) - 6):
+        if data[i] == 77 and data[i + 1] == 4 and data[i + 2] == 8:
+            first = i + 9 + 16
+    print(data[first - 25 : first + 20])
+    changed = data.copy()
+    changed[first + 3] = 47  # 1 and 15 of 32 parts of a pixel
+    changed[first + 7] = 146  # for 37: 1171 pixels, outside
+    changed[first + 19] = 2  # neither upright nor level
+    changed.tofile("moved.psd")
+    moved = open_layers("moved.psd")
+    print(said(moved.guides), moved.left_out)
+    data[first - 1] = 9  # five more than there are
+    data.tofile("cut.psd")
+    cut = open_layers("cut.psd")
+    print(said(cut.guides), cut.left_out)
 
 
 def main() -> Raises[None, OSError | ValueError]:

@@ -103,8 +103,10 @@ fn the_example_photo_editor_lists_what_is_not_kept() -> io::Result<()> {
         .spawn()?;
     screen.act("search --sync --onlyvisible --name Baryon windowfocus --sync")?;
     wait_for(&screen, [(2, 2)], [BACKGROUND])?;
+    // The menu can be on the screen before the picture is.
     let place = [(420, 300)];
-    let picture = screen.colors(place)?;
+    let picture = [[102; 3]];
+    assert_eq!(wait_for(&screen, place, picture)?, picture);
     // The first row, once it is chosen, is blue before its words.
     screen.act("mousemove 33 22 click 1 key End key Return")?;
     let list = wait_for(&screen, place, [[255; 3]])?;
@@ -115,7 +117,6 @@ fn the_example_photo_editor_lists_what_is_not_kept() -> io::Result<()> {
     let back = wait_for(&screen, place, picture)?;
     running.kill()?;
     running.wait()?;
-    assert_ne!(picture, [[255; 3]]);
     assert_eq!((list, row, back), ([[255; 3]], blue, picture));
     Ok(())
 }
@@ -173,7 +174,8 @@ broken.gif ['Picture 1', 'Paint 1'] [255   0   0]
 picture.png
 Some looks different: see File. True 1 the blend mode Dissolve, read as Normal, which changes how it \
          looks, of layer \"dissolve\"
-Some is not kept: see File. True 3 the guides
+Some is not kept: see File. True 2 the fill, which is kept as pixels, of layer \"Gradient \
+         Fill 1\"
 "
     );
     Ok(())

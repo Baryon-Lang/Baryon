@@ -181,7 +181,9 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
     small_squares = Squares.first()  # those of a stand-in
     split = Split.first()
     presets = Presets.first()
-    rows_of_file = ["New", "Open", "Save as", "Title and author", "Close", "Open as layer", "Not kept"]
+    rows_of_file = [
+        "New", "Open", "Save as", "Title and author", "Close", "Open as layer", "Not kept",
+    ]
     exchange = Exchange.first()  # what was cut or copied last, here or in another program
     brushes = [Tool.PAINT, Tool.ERASE, Tool.RETOUCH, Tool.FILL, Tool.GRADIENT]  # change pixels
     snapping = [Tool.PAINT, Tool.ERASE, Tool.SELECT, Tool.GRADIENT]  # to the guides

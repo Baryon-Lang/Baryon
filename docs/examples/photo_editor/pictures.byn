@@ -145,7 +145,8 @@ def show_left_out(ui: InOut[gui.Ui], editor: Editor) -> Raises[None, ValueError]
         if len(rows) == 0:
             ui.text("All that the file held is kept.")
         else:
-            ui.text(f"Not kept: {len(rows)}. First those that change how the picture looks: {looks}.")
+            first = f"First those that change how the picture looks: {looks}."
+            ui.text(f"Not kept: {len(rows)}. {first}")
             room = ui.room()
             high = max(room.height - 40.0 * ui.view.scale, 80.0 * ui.view.scale)
             wide = float(ui.view.width) - 16.0 * ui.view.scale

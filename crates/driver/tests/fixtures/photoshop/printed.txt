@@ -87,7 +87,6 @@ clipping-mask4: RGBA 1 True True
       Rectangle 1: 24x24 at 4,4 EXCLUSION 1.00
   Layer 0: 32x32 at -16,0 NORMAL 1.00
   left out: the metadata, such as Exif
-  left out: the guides
   left out: the colour profile: colours are read as sRGB
   left out: the shape, which is kept as pixels, of layer "Rectangle 1"
   left out: the shape, which is kept as pixels, of layer "Rectangle 2"
@@ -141,7 +140,6 @@ adjustment_clipping: RGBA 0 True True
     Gradient Fill 2: 96x96 at 52,52 NORMAL 1.00 masked
   Gradient Fill 1: 200x200 at 0,0 NORMAL 1.00 masked
   left out: the metadata, such as Exif
-  left out: the guides
   left out: the fill, which is kept as pixels, of layer "Gradient Fill 1"
   left out: the fill, which is kept as pixels, of layer "Gradient Fill 2"
 passthrough_clipping_mask_adjustment: RGBA 0 True True
@@ -157,7 +155,6 @@ passthrough_clipping_mask_adjustment: RGBA 0 True True
   path Work Path 1
   left out: the adjustment layer "Exposure 1", which does nothing under clipped layers, and is hidden
   left out: the metadata, such as Exif
-  left out: the guides
   left out: the colour profile: colours are read as sRGB
   left out: the fill, which is kept as pixels, of layer "Color Fill 1"
 selectivecolor_rgb: RGBA 0 True True
@@ -466,7 +463,6 @@ extras.psb: RGBA True
   Below: 9x7 at 0,0 NORMAL 1.00
   channel Saved
   path Line 1
-  left out: the guides
   left out: the colour profile: colours are read as sRGB
   left out: the colour tag of layer "Below"
 0 65: XCF file: it does not start as one

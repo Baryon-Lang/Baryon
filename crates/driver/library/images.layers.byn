@@ -72,6 +72,7 @@ from images_psd import PhotoshopPicture, photoshop_picture
 from images_texts import Text as Text
 from images_tiles import Pattern as Pattern
 from images_xcf import GimpPicture, gimp_picture, no_filters
+from psd_guides import GUIDES, guides_resource
 from psd_read import is_psd
 from psd_write import photoshop_file
 from xcf_write import written
@@ -233,9 +234,8 @@ def _from_photoshop(found: Owned[PhotoshopPicture]) -> LayeredImage:
     """What `open_layers` gives for a file of Photoshop."""
     size = (found.width, found.height)
     mode, left_out = found.mode.copy(), found.left_out.copy()
-    no_guides = Guides([], [])  # `left_out` names them
     return LayeredImage(
-        found.layers, found.channels, found.paths, no_guides, size, mode, left_out
+        found.layers, found.channels, found.paths, found.guides, size, mode, left_out
     )
 
 
@@ -250,7 +250,7 @@ def save_layers(
     the width and height of the picture. The file has colours when a layer has, and the depth of the
     deepest layer. `channels` are selections kept beside the layers under a name, which GIMP lists
     under Channels, `paths` are lines and shapes it lists under Paths, and `guides` lines to put
-    things in line by, which only an XCF file keeps. `icc_profile` holds the bytes of the colour
+    things in line by. `icc_profile` holds the bytes of the colour
     profile that the samples have, `Profile.data` of `images.profiles`, `exif` the notes of a
     camera, `Exif.data` of `images.exif`, and `xmp` a caption, `Caption.to_xmp()` of
     `images.captions`: they go in as they are, the place too. `dpi` says how many pixels are an
@@ -304,6 +304,8 @@ def _write(
         resources = resources_of(notes, xmp)
         if dpi is not None:
             resources.append((PRINT, print_resource(dpi)))
+        if guides is not None:
+            resources.append((GUIDES, guides_resource(guides, size)))
         photoshop_file(
             layers, size[0], size[1], is_large, channels, paths, icc_profile, resources
         ).tofile(path)

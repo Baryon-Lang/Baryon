@@ -983,6 +983,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "psd_effects",
     "psd_effects_out",
     "psd_extras",
+    "psd_guides",
     "psd_knockouts_out",
     "psd_masks",
     "psd_out",
