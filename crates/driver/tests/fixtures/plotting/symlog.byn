@@ -1,0 +1,58 @@
+"""Axes that go by logarithms on both sides of 0. `plotting_symlog.rs` compares what this prints
+with what matplotlib shows."""
+
+from math import exp, sin
+
+import byplot as plt
+
+
+def show(ax: plt.Axes) -> None:
+    """Prints the ends of both axes."""
+    x0, x1 = ax.get_xlim()
+    y0, y1 = ax.get_ylim()
+    print(f"{x0:.6g} {x1:.6g} {y0:.6g} {y1:.6g}")
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    """Draws twelve axes, prints what each shows, and writes them as `symlog.svg`."""
+    x = Array.linspace(-5.0, 5.0, 101)
+    y = Array([v ** 5.0 if v > 0.0 else -((-v) ** 5.0) for v in x])
+    small = Array([0.01 * sin(3.0 * v) * exp(abs(v)) for v in x])
+    fig = plt.subplots(3, 4, figsize=(18.0, 12.0))
+    fig.axes[0].plot(x, y)
+    fig.axes[0].set_yscale("symlog")
+    fig.axes[0].grid()
+    fig.axes[1].plot(x, small, "o-", markersize=3)
+    fig.axes[1].set_yscale("symlog", linthresh=0.01)
+    fig.axes[1].axhline(0.0, color="k")
+    fig.axes[2].plot(y, x)
+    fig.axes[2].set_xscale("symlog", linthresh=0.5, linscale=0.3)
+    fig.axes[3].plot(y, y * 1000.0)
+    fig.axes[3].set_xscale("symlog")
+    fig.axes[3].set_yscale("symlog", linthresh=10.0, linscale=2.0)
+    fig.axes[4].plot(x, 0.2 * x)
+    fig.axes[4].set_yscale("symlog")
+    fig.axes[5].bar([0, 1, 2, 3], [5, -300, 40, 20000])
+    fig.axes[5].set_yscale("symlog", linthresh=10.0)
+    fig.axes[6].plot(x, y * 1e12)
+    fig.axes[6].set_yscale("symlog", linthresh=1e-3)
+    fig.axes[7].plot(x, y)
+    fig.axes[7].set_yscale("symlog", linthresh=1.0)
+    fig.axes[7].set_ylim(-50, 1e6)
+    fig.axes[7].invert_yaxis()
+    fig.axes[8].scatter(y, small)
+    fig.axes[8].set_xscale("symlog", linthresh=1.0)
+    fig.axes[8].set_xlim(0, 3000)
+    fig.axes[8].fill_between(y, small, 0.5, alpha=0.3)
+    fig.axes[9].plot(x, 3.0 + abs(y))
+    fig.axes[9].set_yscale("symlog")
+    fig.axes[10].plot(x, y)
+    fig.axes[10].set_yscale("symlog", linthresh=5.0)
+    fig.axes[10].set_aspect("equal")
+    fig.axes[11].plot(y, y)
+    fig.axes[11].set_xscale("symlog", linthresh=5.0)
+    fig.axes[11].axline((0.0, 0.0), (10.0, 100.0), color="r")
+    fig.axes[11].semilogy(y, abs(y) + 1.0)
+    for ax in fig.axes:
+        show(ax)
+    fig.savefig("symlog.svg")

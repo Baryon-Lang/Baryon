@@ -28,9 +28,10 @@ from contour_labels import LevelLabels, draw_level_labels
 from date_ticks import date_ticks, day_ticks
 from insets import zoom_frame
 from legend import draw_legend
-from math import inf, log10
+from math import inf
 from oval import Oval, draw_oval
 from spines import draw_spines
+from symlog import scaled
 from text_box import draw_at_point, draw_label
 from tick_marks import draw_tick_marks
 
@@ -77,8 +78,10 @@ def _box(
         else:
             right = right - taken * (right - left)
     if ax._aspect > 0.0 and ax._fit_box:
-        across = abs(log10(x1) - log10(x0)) if ax.xlog else abs(x1 - x0)
-        down = ax._aspect * (abs(log10(y1) - log10(y0)) if ax.ylog else abs(y1 - y0))
+        across = abs(scaled(x1, ax.xlog, ax._bent_x) - scaled(x0, ax.xlog, ax._bent_x))
+        down = ax._aspect * abs(
+            scaled(y1, ax.ylog, ax._bent_y) - scaled(y0, ax.ylog, ax._bent_y)
+        )
         if (right - left) / across > (bottom - top) / down:
             width = across * (bottom - top) / down
             left = right - width if beside else 0.5 * (left + right - width)
@@ -123,7 +126,9 @@ def _view_of(ax: Axes, cell: tuple[f64, f64, f64, f64]) -> View:
     if ax._aspect > 0.0 and not ax._fit_box:
         ratio = (bottom - top) / (right - left) / ax._aspect
         x0, x1, y0, y1 = widened(ax, (x0, x1, y0, y1), ratio)
-    return View(left, top, right, bottom, x0, x1, y0, y1, ax.xlog, ax.ylog)
+    return View(
+        left, top, right, bottom, x0, x1, y0, y1, ax.xlog, ax.ylog, ax._bent_x, ax._bent_y
+    )
 
 
 def _draw_inset[R: RendererBase](
@@ -156,12 +161,12 @@ def _twin_view(twin: Axes, view: View) -> View:
         x0, x1 = shown_range(twin, True)
         return View(
             view.left, view.top, view.right, view.bottom, x0, x1, view.y0, view.y1, twin.xlog,
-            view.log_y,
+            view.log_y, twin._bent_x, view.bent_y,
         )
     y0, y1 = shown_range(twin, False)
     return View(
         view.left, view.top, view.right, view.bottom, view.x0, view.x1, y0, y1, view.log_x,
-        twin.ylog,
+        twin.ylog, view.bent_x, twin._bent_y,
     )
 
 
@@ -178,7 +183,7 @@ def _draw_top[R: RendererBase](twin: Axes, view: View, renderer: InOut[R]) -> f6
     ticks = _ticks(twin, True, view.x0, view.x1)
     axis = XAxis(
         view.x0, view.x1, view.left, view.right, twin.spines["top"].at(view), ticks, view.log_x,
-        ink=twin._ink_x.copy(),
+        ink=twin._ink_x.copy(), bent=view.bent_x,
     )
     over, above = axis.draw_top(renderer)
     if twin.xlabel != "":
@@ -198,7 +203,7 @@ def _draw_right[R: RendererBase](twin: Axes, view: View, renderer: InOut[R]) -> 
     ticks = _ticks(twin, False, view.y0, view.y1)
     axis = YAxis(
         view.y0, view.y1, view.bottom, view.top, twin.spines["right"].at(view), ticks, view.log_y,
-        ink=twin._ink_y.copy(),
+        ink=twin._ink_y.copy(), bent=view.bent_y,
     )
     beside = axis.draw_right(renderer, Array.zeros(0), names_of(twin.yticks))
     if twin.ylabel != "":
@@ -224,10 +229,12 @@ def _draw_one[R: RendererBase](
     xaxis = XAxis(
         x0, x1, left, right, ax.spines["bottom"].at(view), _ticks(ax, True, x0, x1), view.log_x,
         bare=ax._bare_x, outward=ax._outward[0], slant=ax._slant_x.copy(), ink=ax._ink_x.copy(),
+        bent=view.bent_x,
     )
     yaxis = YAxis(
         y0, y1, bottom, top, ax.spines["left"].at(view), _ticks(ax, False, y0, y1), view.log_y,
         bare=ax._bare_y, outward=ax._outward[1], slant=ax._slant_y.copy(), ink=ax._ink_y.copy(),
+        bent=view.bent_y,
     )
     draw_layers(ax, (-inf, 2.5), view, xaxis, yaxis, renderer)
     if not ax._hidden:

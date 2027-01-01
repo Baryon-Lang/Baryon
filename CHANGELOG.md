@@ -86,6 +86,9 @@ each may carry new features as well as fixes.
   the time, and are the same (roadmap 4.8.243).
 
 ### Added
+- **`ax.set_yscale("symlog", linthresh=0.1)`** lays an axis out by logarithms on both sides of 0
+  ([Logarithms on both sides of 0](docs/reference/plotting.md#logarithms-on-both-sides-of-0),
+  roadmap 3.15.78).
 - **`ax.hist([a, b])`** draws several sets of data side by side in the same bins, or on one another
   with `stacked=True`
   ([Several sets in one histogram](docs/reference/plotting.md#several-sets-in-one-histogram)).

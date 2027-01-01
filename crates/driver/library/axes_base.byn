@@ -21,6 +21,7 @@ from figure import is_log
 from math import inf, isfinite, nan
 from patches import Patch, add_patch_artists
 from spines import Spine, make_spines
+from symlog import SymLog, make_symlog
 from transforms import fixed_limits
 
 
@@ -48,6 +49,8 @@ class AxesBase(Struct):
     _outward: tuple[tuple[f64, f64], tuple[f64, f64]]  # how much of a major and of a minor tick is
     # outside the axes, for the x axis and for the y axis
     _margins: tuple[f64, f64]  # the part of the data's range left free beside it, along x and y
+    _bent_x: SymLog  # the x axis's scale when `set_xscale("symlog")` set it and `xlog` is false
+    _bent_y: SymLog  # the y axis's, as `_bent_x`
     _slant_x: Slant  # how the x axis's numbers or names are turned
     _slant_y: Slant  # how the y axis's are
     _ink_x: AxisInk  # the colors and sizes of the x axis's label and ticks
@@ -219,17 +222,30 @@ class AxesBase(Struct):
             self.ylim = (shown[1], shown[0])
             self._kept_y = (self._kept_y[1], self._kept_y[0])
 
-    def set_xscale(self: InOut[Self], value: str) -> None:
+    def set_xscale(
+        self: InOut[Self], value: str, *, linthresh: f64 = 2.0, linscale: f64 = 1.0,
+    ) -> None:
         """Lays the x axis out evenly, `"linear"`, or by the logarithm of x, `"log"`, as
         matplotlib's `set_xscale`. A log axis is ticked at powers of ten labelled `10³`, with
         minor ticks between, and has no place for a value at or below 0: a marker there is left
-        out, a line or a bar leaves the axes, a limit there is ignored. Panics on any other scale,
-        where matplotlib raises `ValueError`."""
-        self.xlog = is_log(value)
+        out, a line or a bar leaves the axes, a limit there is ignored.
 
-    def set_yscale(self: InOut[Self], value: str) -> None:
-        """Lays the y axis out evenly or by the logarithm of y, as `set_xscale` does x."""
-        self.ylog = is_log(value)
+        `"symlog"` is for values on both sides of 0 that span many powers of ten: it goes evenly
+        from `-linthresh` to `linthresh`, and by logarithms of the distance from 0 beyond. Each half
+        of the even part takes as much room as `linscale` powers of ten. Panics on any other scale,
+        or when either is not above 0, where matplotlib raises `ValueError`."""
+        bent = make_symlog(linthresh, linscale)
+        self._bent_x = bent if value == "symlog" else SymLog()
+        self.xlog = value != "symlog" and is_log(value)
+
+    def set_yscale(
+        self: InOut[Self], value: str, *, linthresh: f64 = 2.0, linscale: f64 = 1.0,
+    ) -> None:
+        """Lays the y axis out evenly, by the logarithm of y, or by `"symlog"`, as `set_xscale` does
+        x."""
+        bent = make_symlog(linthresh, linscale)
+        self._bent_y = bent if value == "symlog" else SymLog()
+        self.ylog = value != "symlog" and is_log(value)
 
     def axis(self: InOut[Self], limits: tuple[f64, f64, f64, f64]) -> None:
         """Shows x from `limits[0]` to `limits[1]` and y from `limits[2]` to `limits[3]`, as
@@ -352,7 +368,8 @@ def axes_base() -> AxesBase:
     """An axes with nothing drawn, no titles, and ranges that follow the data."""
     return AxesBase(
         [], [], "", 12.0, "", "", None, None, 0, 0, [], [], None, None, None, None, 0.0,
-        ((1.0, 1.0), (1.0, 1.0)), (0.05, 0.05), Slant(), Slant(), AxisInk(), AxisInk(),
+        ((1.0, 1.0), (1.0, 1.0)), (0.05, 0.05), SymLog(), SymLog(), Slant(), Slant(),
+        AxisInk(), AxisInk(),
         (False, False), (False, False), False, False, False, False, True, False, False, False,
         False, False, True, True, 1.5,
         make_spines(),

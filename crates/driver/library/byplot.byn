@@ -236,6 +236,8 @@ class Axes(Struct):
             self.invert_yaxis()
         if top.ylog:
             self.ylog = True
+        if top._bent_y.is_used():
+            self._bent_y = top._bent_y
         if top.yticks is not None:
             self.yticks = copied_ticks(top.yticks)
         self._role = First()
@@ -275,6 +277,8 @@ class Axes(Struct):
             self.invert_xaxis()
         if right.xlog:
             self.xlog = True
+        if right._bent_x.is_used():
+            self._bent_x = right._bent_x
         if right.xticks is not None:
             self.xticks = copied_ticks(right.xticks)
         self._role = First()

@@ -10,6 +10,7 @@ others from the data with `autoscale` when a figure is drawn.
 
 from artist import Artist, Image, Kind, is_based
 from math import ceil, floor, inf, isfinite, isnan, log10
+from symlog import SymLog, scaled, unscaled
 
 LARGEST: Final = 1.7976931348623157e308  # the largest f64, which a logarithmic margin may pass
 SMALLEST: Final = 5e-324  # the least f64 above 0, below which a logarithmic margin may reach
@@ -43,7 +44,7 @@ def fixed_limits(first: f64, second: f64) -> tuple[f64, f64]:
 
 def autoscale(
     artists: list[Artist], images: list[Image], along_x: bool, log: bool,
-    dated: bool, free: f64 = 0.05,
+    dated: bool, free: f64 = 0.05, bent: SymLog = SymLog(),
 ) -> tuple[f64, f64]:
     """The range one axis of an axes holding `artists` and `images` shows when its limits are
     not fixed, as matplotlib's `autoscale_view` finds it: the finite data, bars from their base at
@@ -56,7 +57,8 @@ def autoscale(
     margin is a part of the range's logarithm, as matplotlib takes it in the axis's own scale, and
     with no data the range is 1 to 10 and the margin. A margin that would pass the largest `f64`, or
     reach 0 below the least one, stops there, where matplotlib shows 1 to 10 and none of the data. A
-    bar of NaN or infinite width does not count. An axis of dates, `dated`, whose data are all at
+    bar of NaN or infinite width does not count. On an axis of the scale `bent` the margin is a part
+    of the range's length there. An axis of dates, `dated`, whose data are all at
     one moment shows two years on each side of it. Costs one pass over the data.
     """
     low = inf
@@ -160,9 +162,9 @@ def autoscale(
             low -= 730.0
             high += 730.0
         low, high = nonsingular(low, high, 0.05, 1e-15)
-        margin = free * (high - low)
-        bottom = low - margin
-        top = high + margin
+        margin = free * (scaled(high, False, bent) - scaled(low, False, bent))
+        bottom = unscaled(scaled(low, False, bent) - margin, False, bent)
+        top = unscaled(scaled(high, False, bent) + margin, False, bent)
     for edge in sticky:
         if edge <= low and edge > bottom:
             bottom = edge

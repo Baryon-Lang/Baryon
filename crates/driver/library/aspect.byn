@@ -8,7 +8,8 @@ program's own `aspect.byn` is never hidden by it.
 
 from artist import Kind
 from byplot import Axes
-from math import inf, isfinite, log10
+from math import inf, isfinite
+from symlog import scaled, unscaled
 
 
 def widened(
@@ -23,10 +24,10 @@ def widened(
     assert not (ax._linked_x and ax._linked_y), (
         "axis('equal') and adjustable='datalim' are not allowed when both axes are shared"
     )
-    x0 = log10(shown[0]) if ax.xlog else shown[0]
-    x1 = log10(shown[1]) if ax.xlog else shown[1]
-    y0 = log10(shown[2]) if ax.ylog else shown[2]
-    y1 = log10(shown[3]) if ax.ylog else shown[3]
+    x0 = scaled(shown[0], ax.xlog, ax._bent_x)
+    x1 = scaled(shown[1], ax.xlog, ax._bent_x)
+    y0 = scaled(shown[2], ax.ylog, ax._bent_y)
+    y1 = scaled(shown[3], ax.ylog, ax._bent_y)
     wide = max(abs(x1 - x0), 1e-30)
     tall = max(abs(y1 - y0), 1e-30)
     growth = ratio * wide / tall - 1.0
@@ -45,16 +46,17 @@ def widened(
         middle = 0.5 * (y0 + y1)
         low = middle - half
         high = middle + half
-        if ax.ylog:
-            return (shown[0], shown[1], 10.0**low, 10.0**high)
-        return (shown[0], shown[1], low, high)
+        return (
+            shown[0], shown[1], unscaled(low, ax.ylog, ax._bent_y),
+            unscaled(high, ax.ylog, ax._bent_y),
+        )
     half = 0.5 * tall / ratio * (1.0 if x1 >= x0 else -1.0)
     middle = 0.5 * (x0 + x1)
     low = middle - half
     high = middle + half
-    if ax.xlog:
-        return (10.0**low, 10.0**high, shown[2], shown[3])
-    return (low, high, shown[2], shown[3])
+    return (
+        unscaled(low, ax.xlog, ax._bent_x), unscaled(high, ax.xlog, ax._bent_x), shown[2], shown[3]
+    )
 
 
 def _data_length(ax: Axes, along_x: bool) -> f64:
@@ -64,6 +66,7 @@ def _data_length(ax: Axes, along_x: bool) -> f64:
     low = inf
     high = -inf
     log = ax.xlog if along_x else ax.ylog
+    bent = ax._bent_x if along_x else ax._bent_y
     for artist in ax.artists:
         across = artist.kind == Kind.ACROSS or artist.kind == Kind.ROW
         upright = artist.kind == Kind.UPRIGHT or artist.kind == Kind.COLUMN
@@ -73,13 +76,13 @@ def _data_length(ax: Axes, along_x: bool) -> f64:
             if isfinite(artist.x[i]) and isfinite(artist.y[i]):
                 value = artist.x[i] if along_x else artist.y[i]
                 if not log or value > 0.0:
-                    low = min(low, log10(value) if log else value)
-                    high = max(high, log10(value) if log else value)
+                    low = min(low, scaled(value, log, bent))
+                    high = max(high, scaled(value, log, bent))
     for image in ax.images:
         left, right, bottom, top = image.extent
         first = left if along_x else bottom
         last = right if along_x else top
         if isfinite(first) and isfinite(last) and not log:
-            low = min(low, first, last)
-            high = max(high, first, last)
+            low = min(low, scaled(first, False, bent), scaled(last, False, bent))
+            high = max(high, scaled(first, False, bent), scaled(last, False, bent))
     return max(high - low, 0.0)

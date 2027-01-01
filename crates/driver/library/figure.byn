@@ -392,9 +392,10 @@ def subplot_box(
 
 
 def is_log(value: str) -> bool:
-    """Whether the scale `value` is `"log"`; panics unless it is that or `"linear"`."""
+    """Whether the scale `value` is `"log"`; panics unless it is that or `"linear"`.
+    The caller has looked for `"symlog"`, which only an axis has."""
     known = value == "linear" or value == "log"
-    assert known, f"{value!r} is not a scale: use 'linear' or 'log'"
+    assert known, f"{value!r} is not a scale: use 'linear', 'log' or 'symlog'"
     return value == "log"
 
 

@@ -1,0 +1,68 @@
+"""The `symlog` library file: a scale that goes by logarithms on both sides of 0 and evenly near it,
+as matplotlib's `SymmetricalLogScale` lays an axis out (decision 0046).
+
+It is internal to the standard library: the files under `byplot` import it, and a program cannot, so
+a program's own `symlog.byn` is never hidden by it.
+"""
+
+from math import log10
+
+
+class SymLog(Struct, Copy):
+    """How an axis of `set_xscale("symlog", linthresh=, linscale=)` is laid out. `SymLog()` stands
+    for an axis of any other scale, and its methods are then not called."""
+
+    linthresh: f64 = 0.0  # how far from 0 the even part goes; 0 for an axis of another scale
+    linscale: f64 = 1.0  # how much of the axis each half of that part takes, in powers of ten
+
+    def is_used(self: Self) -> bool:
+        """Whether the axis has this scale."""
+        return self.linthresh > 0.0
+
+    def place(self: Self, value: f64) -> f64:
+        """How far along the axis `value` lies from 0, as matplotlib's `SymmetricalLogTransform` has
+        it: a power of ten takes `linthresh`, and each half of the even part `linscale / 0.9` of
+        that."""
+        even = self.linscale / 0.9
+        size = abs(value) / self.linthresh
+        along = size * even if size <= 1.0 else even + log10(size)
+        if value != value:
+            return value
+        return -along * self.linthresh if value < 0.0 else along * self.linthresh
+
+    def value(self: Self, place: f64) -> f64:
+        """The value that lies `place` along the axis."""
+        even = self.linscale / 0.9
+        far = abs(place) / self.linthresh
+        size = far / even if far <= even else 10.0 ** (far - even)
+        return -size * self.linthresh if place < 0.0 else size * self.linthresh
+
+    def places(self: Self, values: Array[f64, 1]) -> Array[f64, 1]:
+        """`place` of each of `values`."""
+        along = Array.zeros(len(values))
+        for i in range(len(values)):
+            along[i] = self.place(values[i])
+        return along
+
+
+def make_symlog(linthresh: f64, linscale: f64) -> SymLog:
+    """The scale with these parts. Panics unless both are above 0, where matplotlib raises
+    `ValueError`."""
+    assert linthresh > 0.0, f"'linthresh' must be positive, not {linthresh}"
+    assert linscale > 0.0, f"'linscale' must be positive, not {linscale}"
+    return SymLog(linthresh, linscale)
+
+
+def scaled(value: f64, log: bool, bent: SymLog) -> f64:
+    """Where `value` falls along an axis before it is stretched to its length: on a logarithmic one,
+    `log`, its logarithm, on one of the scale `bent` its place there, and else itself."""
+    if log:
+        return log10(value)
+    return bent.place(value) if bent.is_used() else value
+
+
+def unscaled(place: f64, log: bool, bent: SymLog) -> f64:
+    """The value that `scaled` puts at `place`."""
+    if log:
+        return 10.0**place
+    return bent.value(place) if bent.is_used() else place

@@ -115,7 +115,7 @@ def _draw_level[R: RendererBase](
             continue
         if len(image.across) > 0:
             draw_mesh(image, view, renderer)
-        elif view.log_x or view.log_y:
+        elif view.log_x or view.log_y or view.bent_x.is_used() or view.bent_y.is_used():
             draw_warped(image, view, renderer)
         else:
             draw_image(image, view, renderer)

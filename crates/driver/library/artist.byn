@@ -13,6 +13,7 @@ artists to draw a legend.
 from cm import Colormap
 from colors import find_color
 from math import inf, isfinite, log10, nan
+from symlog import SymLog
 
 BELOW: Final = 1e5  # points past the axes for a value a logarithmic axis cannot show, near
 # matplotlib's 1,000 decades: a line there looks upright, and any viewer can still place it
@@ -213,6 +214,8 @@ class View(Struct):
     `y0` larger than `y1`, turns that axis around. With `log_x` or `log_y` set, that axis is
     laid out by the logarithm of the value, as matplotlib's `"log"` scale lays it; a value at
     or below 0 then maps to no point, or for lines, areas and bars to one far past the low end.
+    `bent_x` and `bent_y` lay an axis out as its `"symlog"` scale does, where every value has a
+    place.
     """
 
     left: f64  # the box's left edge, in points
@@ -225,6 +228,8 @@ class View(Struct):
     y1: f64  # the y shown at the top edge
     log_x: bool  # whether x is laid out by its logarithm
     log_y: bool  # whether y is laid out by its logarithm
+    bent_x: SymLog = SymLog()  # how x is laid out when it goes by `"symlog"`
+    bent_y: SymLog = SymLog()  # how y is when it does
 
     def points(self: Self, artist: Artist) -> tuple[Array[f64, 1], Array[f64, 1]]:
         """Where the points of `artist` fall on the page, in points: across, then down. Markers
@@ -275,8 +280,8 @@ class View(Struct):
         """Where the line without ends of `artist` enters the box and leaves it, as matplotlib's
         `AxLine` finds them: the middle two of the four places where it meets the lines its sides
         lie on."""
-        x = self.to_x(artist.x)
-        y = self.to_y(artist.y)
+        x = self.end_x(artist.x)
+        y = self.end_y(artist.y)
         across = 0.0
         down = -1.0
         if len(x) > 1:
@@ -322,6 +327,10 @@ class View(Struct):
             low = log10(self.x0)
             scale = (self.right - self.left) / (log10(self.x1) - low)
             return self.left + (_log10(x) - low) * scale
+        if self.bent_x.is_used():
+            low = self.bent_x.place(self.x0)
+            scale = (self.right - self.left) / (self.bent_x.place(self.x1) - low)
+            return self.left + (self.bent_x.places(x) - low) * scale
         return self.left + (x - self.x0) * ((self.right - self.left) / (self.x1 - self.x0))
 
     def to_y(self: Self, y: Array[f64, 1]) -> Array[f64, 1]:
@@ -330,6 +339,10 @@ class View(Struct):
             low = log10(self.y0)
             scale = (self.bottom - self.top) / (log10(self.y1) - low)
             return self.bottom - (_log10(y) - low) * scale
+        if self.bent_y.is_used():
+            low = self.bent_y.place(self.y0)
+            scale = (self.bottom - self.top) / (self.bent_y.place(self.y1) - low)
+            return self.bottom - (self.bent_y.places(y) - low) * scale
         return self.bottom - (y - self.y0) * ((self.bottom - self.top) / (self.y1 - self.y0))
 
 
