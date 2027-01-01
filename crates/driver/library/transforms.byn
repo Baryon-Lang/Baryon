@@ -43,16 +43,16 @@ def fixed_limits(first: f64, second: f64) -> tuple[f64, f64]:
 
 def autoscale(
     artists: list[Artist], images: list[Image], along_x: bool, log: bool,
-    dated: bool,
+    dated: bool, free: f64 = 0.05,
 ) -> tuple[f64, f64]:
     """The range one axis of an axes holding `artists` and `images` shows when its limits are
     not fixed, as matplotlib's `autoscale_view` finds it: the finite data, bars from their base at
-    0, and images and contours to the edges of their grids, with a margin of 5% on each side that
-    stops at a sticky edge, a bar's base or the edge of an image or a contour's grid, as
+    0, and images and contours to the edges of their grids, with a margin on each side, the part
+    `free` of the range, that stops at a sticky edge, a bar's base or the edge of an image or a contour's grid, as
     matplotlib's sticky edges stop it; 0 to 1 with no data. The last image's extent turns an axis
     around when it runs backwards, as the default extent of an image with row 0 at the top runs y
     downwards. Data without one finite point show -0.055 to 0.055. On a logarithmic axis, `log`,
-    only values above 0 count, for a bar its top where its base is 0, the margin is 5% of the
+    only values above 0 count, for a bar its top where its base is 0, the margin is a part of the
     range's logarithm, as matplotlib takes it in the axis's own scale, and with no data the range
     is 1 to 10 and the margin. A margin that would pass the largest `f64`, or reach 0 below the
     least one, stops there, where matplotlib shows 1 to 10 and none of the data. A bar of NaN or
@@ -152,7 +152,7 @@ def autoscale(
         if low == high:
             low = max(10.0 ** f64(ceil(log10(low)) - 1), SMALLEST)
             high = min(10.0 ** f64(floor(log10(high)) + 1), LARGEST)
-        margin = 0.05 * (log10(high) - log10(low))
+        margin = free * (log10(high) - log10(low))
         bottom = max(10.0 ** (log10(low) - margin), SMALLEST)
         top = min(10.0 ** (log10(high) + margin), LARGEST)
     else:
@@ -160,7 +160,7 @@ def autoscale(
             low -= 730.0
             high += 730.0
         low, high = nonsingular(low, high, 0.05, 1e-15)
-        margin = 0.05 * (high - low)
+        margin = free * (high - low)
         bottom = low - margin
         top = high + margin
     for edge in sticky:

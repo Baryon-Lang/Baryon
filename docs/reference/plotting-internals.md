@@ -116,7 +116,7 @@ backends to come.
 | `Formula` | A line laid out: the place, font, size and stretch of each letter, and each rule; its methods place letters, scripts, limits, brackets and roots | `_mathtext.Output`, `_mathtext.Hlist` |
 | `symbol(name)`, `is_function(name)`, `is_relation(sign)`, `is_spaced(sign)` | The sign a command names; which commands and signs stand apart | `_mathtext_data.tex2uni` |
 | `letter_style(name)`, `space_width(name)`, `accent_mark(name)`, `is_digit(letter)` | The style, the space in quads and the accent a command stands for; whether a letter is a digit | `_mathtext.Parser` |
-| `nonsingular(low, high, expander, tiny)`, `fixed_limits(first, second)`, `autoscale(artists, images, along_x, log, dated)` | Widen a range too narrow to show; keep limits as `set_xlim` does; the range data needs | `transforms.nonsingular`, `Axes.set_xlim`, `Axes.autoscale_view` |
+| `nonsingular(low, high, expander, tiny)`, `fixed_limits(first, second)`, `autoscale(artists, images, along_x, log, dated, free)` | Widen a range too narrow to show; keep limits as `set_xlim` does; the range data needs | `transforms.nonsingular`, `Axes.set_xlim`, `Axes.autoscale_view` |
 
 Coordinates are in points from the figure's top left corner, y growing downwards, as SVG has
 them, and every renderer takes the same calls.

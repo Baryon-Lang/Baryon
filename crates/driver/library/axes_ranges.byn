@@ -28,7 +28,8 @@ def shown_range(ax: Axes, along_x: bool) -> tuple[f64, f64]:
                 shown = _joint_range(ax, along_x)
             case _:
                 shown = autoscale(
-                    ax.artists, ax.images, along_x, log, is_dated(ax, along_x)
+                    ax.artists, ax.images, along_x, log, is_dated(ax, along_x),
+                    _margin(ax, along_x),
                 )
         if ax._turned_x if along_x else ax._turned_y:
             shown = (shown[1], shown[0])
@@ -57,14 +58,14 @@ def joint_range(
 ) -> tuple[f64, f64]:
     """The range that holds the data of the axes of `grid` that `members` numbers, and of the axes
     attached to them that share this axis, as `transforms.autoscale` finds it, on a logarithmic
-    axis when `log` is set. Copies the data."""
+    axis when `log` is set, with the margin of the first of them. Copies the data."""
     artists: list[Artist] = []
     images: list[Image] = []
     dated = False
     for k in members:
         _gather(grid[k], along_x, artists, images)
         dated = dated or is_dated(grid[k], along_x)
-    return autoscale(artists, images, along_x, log, dated)
+    return autoscale(artists, images, along_x, log, dated, _margin(grid[members[0]], along_x))
 
 
 def _joint_range(ax: Axes, along_x: bool) -> tuple[f64, f64]:
@@ -73,7 +74,13 @@ def _joint_range(ax: Axes, along_x: bool) -> tuple[f64, f64]:
     images: list[Image] = []
     _gather(ax, along_x, artists, images)
     log = ax.xlog if along_x else ax.ylog
-    return autoscale(artists, images, along_x, log, is_dated(ax, along_x))
+    dated = is_dated(ax, along_x)
+    return autoscale(artists, images, along_x, log, dated, _margin(ax, along_x))
+
+
+def _margin(ax: Axes, along_x: bool) -> f64:
+    """The part of the data's range that one axis of `ax` leaves free on each side."""
+    return ax._margins[0] if along_x else ax._margins[1]
 
 
 def _gather(

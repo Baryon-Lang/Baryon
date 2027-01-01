@@ -119,7 +119,7 @@ moved script is never drawn wrong in silence.
 | `ax.bar(x, height, width=0.8, color="", label="", alpha=1.0, *, align="center", yerr=..., edgecolor="", linewidth=1.0)` | Draws a bar from 0 to `height[i]` centred on each `x[i]`, or [beginning there](plot-bars.md#where-a-bar-stands), with an edge when `edgecolor` is given and an [error bar](plot-bars.md#error-bars) of `yerr[i]`; `x` may be names, a list or a column of `str`, each written under its bar | `Axes.bar` |
 | `ax.plot(x, y, ...)` and others with a `date` or a `datetime` as x, `fig.autofmt_xdate()` | Draws against [dates](plot-dates.md), which name the ticks | The same names |
 | `ax.barh(y, width, ...)`, `ax.bar(x, height, ..., bottom=...)`, `ax.bar_label(bars)`, `ax.stem(x, y, ...)`, `ax.boxplot(x, ...)` | Draws [level bars, bars on top of others, numbers on bars, stems and boxes with whiskers](plot-bars.md) | The same names |
-| `counts, edges = ax.hist(x, bins=10, color="", label="", density=False, alpha=1.0, *, histtype="bar", edgecolor="", linewidth=1.0, orientation="vertical", cumulative=False, weights=...)` | Draws the histogram of `x` in `bins` equal bins, or between the edges `bins` holds when it is an array or a list, and returns the counts, or with `density` the bars' heights that make their areas add up to 1, and the `bins + 1` edges. NaN elements are left out | `Axes.hist`, which also returns the bars |
+| `counts, edges = ax.hist(x, bins=10, color="", label="", density=False, alpha=1.0, *, histtype="bar", edgecolor="", linewidth=1.0, orientation="vertical", cumulative=False, weights=..., range=None, log=False)` | Draws the histogram of `x` in `bins` equal bins, from its least to its largest element or over `range=(low, high)`, or between the edges `bins` holds when it is an array or a list, and returns the counts, or with `density` the bars' heights that make their areas add up to 1, and the `bins + 1` edges. NaN elements are left out. `log=True` makes the axis of the counts logarithmic | `Axes.hist`, which also returns the bars |
 | `counts, xedges, yedges = ax.hist2d(x, y, bins=10, cmap="viridis", vmin=None, vmax=None, alpha=1.0, norm="linear")` | Draws how many points fall in each cell of a [grid of `bins` by `bins`](#points-counted-on-a-grid), or of `bins=(across, up)`, and returns [`stats.histogram2d`](statistics.md#histogram2d)'s counts and edges | `Axes.hist2d`, which also returns the image |
 | `ax.errorbar(x, y, yerr=Array.zeros(0), xerr=Array.zeros(0), fmt="", *, color="", capsize=0.0, label="", ecolor="", alpha=1.0, markersize=6.0, markerfacecolor="", markeredgecolor="", markeredgewidth=None, linewidth=1.5, linestyle=None, marker="", elinewidth=None, capthick=1.0, lolims=False, uplims=False, xlolims=False, xuplims=False)` | Draws the points with an error bar of `yerr[i]` up and down and `xerr[i]` left and right of each; an empty array draws no bars. `ecolor` colors the bars and caps, and `uplims` and its like draw [limits](#error-bars-filled-areas-and-text) as arrows | `Axes.errorbar`, with errors of the data's length |
 | `ax.errorbar(x, y, yerr=[low, high], ...)`, `ax.errorbar(x, y, xerr=[left, right], ...)` | Errors that [differ on the two sides](#error-bars-filled-areas-and-text) of a point, as a list of two arrays or an `Array` of two rows | `Axes.errorbar`, with errors of shape `(2, N)` |
@@ -147,7 +147,8 @@ moved script is never drawn wrong in silence.
 | `ax.set_title(label, fontsize=12.0)` | Sets the title, centred above the axes | `Axes.set_title` |
 | `ax.set_xlabel(xlabel, *, fontsize=10.0, color="k", labelpad=4.0)`, `ax.set_ylabel(...)` | Sets the label under the x axis, or left of the y axis, `labelpad` points from the numbers | `Axes.set_xlabel`, `Axes.set_ylabel` |
 | `ax.set(title=..., xlabel=..., ylabel=..., xlim=..., ylim=..., xscale=..., yscale=..., xticks=..., xticklabels=..., yticks=..., yticklabels=..., aspect=...)` | Sets [several of these](#several-settings-at-once) in one call | `Axes.set` |
-| `ax.set_xlim(left, right)`, `ax.set_ylim(bottom, top)` | Fixes the range shown; a first value larger than the second turns the axis around | `Axes.set_xlim`, `Axes.set_ylim` |
+| `ax.set_xlim(left=None, right=None)`, `ax.set_ylim(bottom=None, top=None)` | Fixes the range shown; a first value larger than the second turns the axis around, and an end left out [stays where it is](#ranges-and-ticks) | `Axes.set_xlim`, `Axes.set_ylim` |
+| `ax.margins(m)`, `ax.margins(mx, my)`, `ax.margins(*, x=None, y=None)`, `ax.set_xmargin(m)`, `ax.set_ymargin(m)` | Sets the part of the data's range left free on each side of it, 0.05 unless set | The same names |
 | `left, right = ax.get_xlim()`, `bottom, top = ax.get_ylim()` | The range shown now, as for a line from edge to edge. It follows what is drawn later, unless the range is fixed | `Axes.get_xlim`, `Axes.get_ylim` |
 | `ax.invert_xaxis()`, `ax.invert_yaxis()` | Turns the axis around, so x grows to the left or y downwards, as a [colour-magnitude diagram](#turning-an-axis-around) is drawn; the range goes on following the data | `Axes.invert_xaxis`, `Axes.invert_yaxis` |
 | `ax.axis((xmin, xmax, ymin, ymax))` | Fixes both ranges in one call | `Axes.axis` |
@@ -800,12 +801,17 @@ dashes.
 ### Ranges and ticks
 
 Each axis shows the finite data with a margin of 5% of its spread on each side, as matplotlib's
-default, until `set_xlim` or `set_ylim` fixes it. With nothing drawn an axis shows 0 to 1, with no
+default, until `set_xlim` or `set_ylim` fixes it. `margins(x=0)` takes the margin off one axis, and
+`margins(0.1)` makes both a tenth. With nothing drawn an axis shows 0 to 1, with no
 finite point in what is drawn -0.055 to 0.055, as matplotlib's does, and a line whose values are all
 equal is widened by 5% of its value. Fixed limits too close to tell apart are widened by 5% each
 way, as matplotlib widens them, and a NaN or infinite limit panics with matplotlib's message, `Axis
 limits cannot be NaN or Inf`. An axis can reach the largest `f64`, about 1.8e308, where matplotlib
 fails with `OverflowError`; a range wider than that panics.
+
+`ax.set_ylim(bottom=0)` after the data are drawn starts the axis at 0 and leaves its top where it
+is. What is drawn after that no longer moves it, as in matplotlib, so call it last. In a figure
+whose axes share the axis, the end left out holds the data of them all.
 
 Ticks fall at multiples of a step of 1, 2, 2.5 or 5 times a power of ten, chosen so at most 9
 intervals fit, which is what matplotlib's `AutoLocator` chooses at the default figure size. Their

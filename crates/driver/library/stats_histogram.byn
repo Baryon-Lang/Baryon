@@ -121,22 +121,24 @@ def histogram(
     return (_density(totals, bins) if density else totals), bins.copy()
 
 
-def counted(x: Array[f64, 1], bins: int) -> tuple[Array[int, 1], Array[f64, 1]]:
-    """`histogram(x, bins)` of the elements that are not NaN, which matplotlib's `hist` leaves
+def counted(
+    x: Array[f64, 1], bins: int, range: tuple[f64, f64] | None = None
+) -> tuple[Array[int, 1], Array[f64, 1]]:
+    """`histogram(x, bins, range)` of the elements that are not NaN, which matplotlib's `hist` leaves
     out. Costs one more pass over `x`, and a copy when one is NaN."""
     missing = 0
     for value in x:
         if isnan(value):
             missing += 1
     if missing == 0:
-        return histogram(x, bins)
+        return histogram(x, bins, range)
     kept = Array.zeros(len(x) - missing)
     k = 0
     for value in x:
         if not isnan(value):
             kept[k] = value
             k += 1
-    return histogram(kept, bins)
+    return histogram(kept, bins, range)
 
 
 def _span_of(a: Array[f64, 1], given: tuple[f64, f64] | None) -> tuple[f64, f64]:

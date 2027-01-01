@@ -356,9 +356,9 @@ class AxesTicks(Struct):
         if yticks is not None:
             self.set_yticks(yticks, _names(yticklabels))
         if xlim is not None:
-            self.set_xlim(xlim[0], xlim[1])
+            self._fix(xlim[0], xlim[1], True, (False, False))
         if ylim is not None:
-            self.set_ylim(ylim[0], ylim[1])
+            self._fix(ylim[0], ylim[1], False, (False, False))
         if aspect is not None:
             self.set_aspect(aspect)
 

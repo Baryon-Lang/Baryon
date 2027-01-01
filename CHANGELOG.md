@@ -86,6 +86,10 @@ each may carry new features as well as fixes.
   the time, and are the same (roadmap 4.8.243).
 
 ### Added
+- **`ax.set_ylim(bottom=0)`** and `ax.set_xlim(left=0)` fix one end of an axis and leave the other
+  where it is, `ax.margins(x=0)` sets how much is left free beside the data, and `ax.hist` takes
+  `range=(low, high)` and `log=True` ([Ranges and ticks](docs/reference/plotting.md#ranges-and-ticks),
+  roadmap 3.15.73).
 - **`ax.contour(x, y, Z, norm="log")`** colors its lines by logarithms, at powers of ten, and takes
   `vmin`, `vmax` and the other scales of color as `contourf` does, `linestyles="--"` and `alpha`
   (roadmap 3.15.72).
