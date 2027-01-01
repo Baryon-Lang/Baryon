@@ -6,7 +6,7 @@ It is internal to the standard library: `byplot` and the files under it import i
 cannot, so a program's own `axes_ticks.byn` is never hidden by it.
 """
 
-from artist import TickInk, check_alpha, dashes, drawn_size, is_unseen
+from artist import TickInk, Ticks, check_alpha, dashes, drawn_size, is_unseen
 from axes_extras import GridLines, StyledTicks
 from axes_lines import AxesLines, axes_lines
 from axis import make_slant, make_ticks
@@ -26,19 +26,19 @@ class AxesTicks(Struct):
         """Puts the x axis's ticks at `ticks`, none when it is empty, as matplotlib's
         `set_xticks`: named by `labels`, or by their numbers when it is empty. The range shown
         widens to hold them. Panics when `labels` is not one per tick or a tick is not finite."""
-        self.xticks = make_ticks(ticks, labels)
+        self._place_x(make_ticks(ticks, labels))
 
     def set_xticks(self: InOut[Self], ticks: list[f64], labels: list[str] = []) -> None:
         """`set_xticks` at the numbers of a list."""
-        self.xticks = make_ticks(Array(ticks), labels)
+        self._place_x(make_ticks(Array(ticks), labels))
 
     def set_xticks(self: InOut[Self], ticks: Array[i64, 1], labels: list[str] = []) -> None:
         """`set_xticks` at whole numbers."""
-        self.xticks = make_ticks(ticks.astype(f64), labels)
+        self._place_x(make_ticks(ticks.astype(f64), labels))
 
     def set_xticks(self: InOut[Self], ticks: list[int], labels: list[str] = []) -> None:
         """`set_xticks` at the whole numbers of a list."""
-        self.xticks = make_ticks(Array(ticks).astype(f64), labels)
+        self._place_x(make_ticks(Array(ticks).astype(f64), labels))
 
     def set_xticks[D: DateLike](
         self: InOut[Self], ticks: list[D], labels: list[str] | None = None, *,
@@ -52,19 +52,19 @@ class AxesTicks(Struct):
 
     def set_yticks(self: InOut[Self], ticks: Array[f64, 1], labels: list[str] = []) -> None:
         """Puts the y axis's ticks at `ticks`, as `set_xticks` does the x axis's."""
-        self.yticks = make_ticks(ticks, labels)
+        self._place_y(make_ticks(ticks, labels))
 
     def set_yticks(self: InOut[Self], ticks: list[f64], labels: list[str] = []) -> None:
         """`set_yticks` at the numbers of a list."""
-        self.yticks = make_ticks(Array(ticks), labels)
+        self._place_y(make_ticks(Array(ticks), labels))
 
     def set_yticks(self: InOut[Self], ticks: Array[i64, 1], labels: list[str] = []) -> None:
         """`set_yticks` at whole numbers."""
-        self.yticks = make_ticks(ticks.astype(f64), labels)
+        self._place_y(make_ticks(ticks.astype(f64), labels))
 
     def set_yticks(self: InOut[Self], ticks: list[int], labels: list[str] = []) -> None:
         """`set_yticks` at the whole numbers of a list."""
-        self.yticks = make_ticks(Array(ticks).astype(f64), labels)
+        self._place_y(make_ticks(Array(ticks).astype(f64), labels))
 
     def set_yticks[D: DateLike](
         self: InOut[Self], ticks: list[D], labels: list[str] | None = None, *,
@@ -83,7 +83,7 @@ class AxesTicks(Struct):
         """`set_xticks` with the labels turned by `rotation` degrees anticlockwise, and the side
         `ha`, `"left"`, `"center"` or `"right"`, of each at its tick: `"right"` suits slanted
         names."""
-        self.xticks = make_ticks(ticks, labels)
+        self._place_x(make_ticks(ticks, labels))
         self._slant_x = make_slant(rotation, ha)
 
     def set_xticks(
@@ -112,7 +112,7 @@ class AxesTicks(Struct):
         ha: str = "",
     ) -> None:
         """`set_xticks` named by an array of text, such as a column's `unique()`."""
-        self.xticks = make_ticks(ticks, labels.tolist())
+        self._place_x(make_ticks(ticks, labels.tolist()))
         if not isnan(rotation) or ha != "":
             self._slant_x = make_slant(0.0 if isnan(rotation) else rotation, ha)
 
@@ -143,7 +143,7 @@ class AxesTicks(Struct):
     ) -> None:
         """`set_yticks` with the labels turned by `rotation` degrees anticlockwise, and the side
         `ha`, `"left"`, `"center"` or `"right"`, of each at its tick."""
-        self.yticks = make_ticks(ticks, labels)
+        self._place_y(make_ticks(ticks, labels))
         self._slant_y = make_slant(rotation, ha)
 
     def set_yticks(
@@ -172,7 +172,7 @@ class AxesTicks(Struct):
         ha: str = "",
     ) -> None:
         """`set_yticks` named by an array of text, such as a column's `unique()`."""
-        self.yticks = make_ticks(ticks, labels.tolist())
+        self._place_y(make_ticks(ticks, labels.tolist()))
         if not isnan(rotation) or ha != "":
             self._slant_y = make_slant(0.0 if isnan(rotation) else rotation, ha)
 
@@ -302,6 +302,16 @@ class AxesTicks(Struct):
         assert b == "line", f"set_axisbelow takes True, False or 'line', not {b!r}"
         self._grid_order = 1.5
 
+    def _place_x(self: InOut[Self], ticks: Owned[Ticks]) -> None:
+        """Has the x axis show `ticks`, and no longer those of a rule."""
+        self.xticks = ticks
+        self.xaxis._major = []
+
+    def _place_y(self: InOut[Self], ticks: Owned[Ticks]) -> None:
+        """Has the y axis show `ticks`, and no longer those of a rule."""
+        self.yticks = ticks
+        self.yaxis._major = []
+
     def minorticks_on(self: InOut[Self]) -> None:
         """Draws minor ticks on even axes too, four or three between two numbers, as matplotlib's
         `minorticks_on`. A logarithmic axis always has them."""
@@ -309,6 +319,8 @@ class AxesTicks(Struct):
         ticks.x.divided = True
         ticks.y.divided = True
         self._style(ticks)
+        self.xaxis._minor = []
+        self.yaxis._minor = []
 
     def _stand(
         self: InOut[Self], axis: str, which: str, direction: str, sides: list[bool | None]

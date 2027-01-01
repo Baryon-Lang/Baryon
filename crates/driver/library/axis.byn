@@ -41,6 +41,7 @@ class XAxis(Struct):
     slant: Slant = Slant()  # how the labels are turned
     ink: AxisInk = AxisInk()  # the colors and sizes of the ticks and labels
     bent: SymLog = SymLog()  # the scale of an axis that goes by `"symlog"`
+    minor: list[f64] | None = None  # the minor ticks a program's rule gave, `None` for the usual
 
     def get_majorticklocs(self: Self) -> list[f64]:
         """The tick positions, as matplotlib's `get_majorticklocs`: those a
@@ -56,6 +57,8 @@ class XAxis(Struct):
         """The minor tick positions, as matplotlib's `get_minorticklocs`: none on an even
         axis, and `LogLocator`'s with `"auto"` multiples on a logarithmic one, less any at a
         major tick, and none without `between`."""
+        if self.minor is not None:
+            return _given(self.minor)
         if not self.between:
             return []
         spacing = 3.0 * self.ink.major.size
@@ -87,8 +90,7 @@ class XAxis(Struct):
         labels = names.copy()
         if not named:
             labels = _labels(self.vmin, self.vmax, ticks, self.log, self.bent)
-        for label in _labels(self.vmin, self.vmax, minor, self.log, self.bent):
-            labels.append(label.copy())
+        labels.extend(_minor_labels(self.vmin, self.vmax, minor, self.log))
         _, height, descent = renderer.get_text_width_height_descent("0", self.ink.major.size)
         usual = self.ink.major.copy()
         reach = self.bottom + down * (usual.length * self.outward[0] + usual.pad + height)
@@ -154,6 +156,7 @@ class YAxis(Struct):
     slant: Slant = Slant()  # how the labels are turned
     ink: AxisInk = AxisInk()  # the colors and sizes of the ticks and labels
     bent: SymLog = SymLog()  # the scale of an axis that goes by `"symlog"`
+    minor: list[f64] | None = None  # the minor ticks a program's rule gave, `None` for the usual
 
     def get_majorticklocs(self: Self) -> list[f64]:
         """The tick positions, as `XAxis.get_majorticklocs`, with one interval per two font
@@ -164,6 +167,8 @@ class YAxis(Struct):
 
     def get_minorticklocs(self: Self) -> list[f64]:
         """The minor tick positions, as `XAxis.get_minorticklocs`, and none without `between`."""
+        if self.minor is not None:
+            return _given(self.minor)
         if not self.between:
             return []
         spacing = 2.0 * self.ink.major.size
@@ -199,8 +204,7 @@ class YAxis(Struct):
         labels = ticklabels.copy()
         if not named:
             labels = _labels(self.vmin, self.vmax, ticks, self.log, self.bent)
-        for label in _labels(self.vmin, self.vmax, minor, self.log, self.bent):
-            labels.append(label.copy())
+        labels.extend(_minor_labels(self.vmin, self.vmax, minor, self.log))
         anchor = "end" if outward < 0.0 else "start"
         low = scaled(self.vmin, self.log, self.bent)
         scale = (self.bottom - self.top) / (scaled(self.vmax, self.log, self.bent) - low)
@@ -338,6 +342,19 @@ def _labels(
     if bent.is_used():
         return symlog_labels(ticks, min(vmin, vmax), max(vmin, vmax), bent.linthresh)
     return ScalarFormatter(vmin, vmax).format_ticks(ticks)
+
+
+def _given(minor: list[f64] | None) -> list[f64]:
+    """The minor ticks a program's rule gave, or none."""
+    return [] if minor is None else minor.copy()
+
+
+def _minor_labels(vmin: f64, vmax: f64, minor: list[f64], log: bool) -> list[str]:
+    """The labels of the `minor` ticks: `LogFormatterSciNotation`'s on a logarithmic axis, which has
+    some when it shows less than a power of ten, and `""` for each on any other."""
+    if log:
+        return LogFormatterSciNotation(vmin, vmax).format_ticks(minor)
+    return ["" for _ in minor]
 
 
 def is_shown(value: f64, vmin: f64, vmax: f64, log: bool, bent: SymLog) -> bool:

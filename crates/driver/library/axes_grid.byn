@@ -40,14 +40,16 @@ def draw_minor_grid[R: RendererBase](
     """Draws the lines at the minor ticks of `xaxis` and `yaxis` that `ticks` has; `wanted` says for
     each axis whether these axes draw its lines at all."""
     if ticks.grid_x is not None and wanted[0]:
-        places = minor_places(
-            ticks.x, xaxis.get_majorticklocs(), xaxis.get_minorticklocs(), view.x0, view.x1,
-            view.log_x,
-        )
+        places = xaxis.get_minorticklocs()
+        if xaxis.minor is None:
+            places = minor_places(
+                ticks.x, xaxis.get_majorticklocs(), places, view.x0, view.x1, view.log_x
+            )
         draw_grid(ticks.grid_x, places, True, view, renderer)
     if ticks.grid_y is not None and wanted[1]:
-        places = minor_places(
-            ticks.y, yaxis.get_majorticklocs(), yaxis.get_minorticklocs(), view.y0, view.y1,
-            view.log_y,
-        )
+        places = yaxis.get_minorticklocs()
+        if yaxis.minor is None:
+            places = minor_places(
+                ticks.y, yaxis.get_majorticklocs(), places, view.y0, view.y1, view.log_y
+            )
         draw_grid(ticks.grid_y, places, False, view, renderer)

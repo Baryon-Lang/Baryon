@@ -13,6 +13,7 @@ from artist import (
 )
 from axes_extras import Dated, Extra, GridLines
 from axis import make_ticks
+from axis_places import Axis
 from colors import to_hex
 from date_ticks import days_since_1970
 from datetime import datetime
@@ -71,6 +72,8 @@ class AxesBase(Struct):
     _leftmost: bool  # whether they are in its first column
     _grid_order: f64  # the place of the grid in the order of drawing, as an artist's `zorder`
     spines: dict[str, Spine]  # the lines of the box: `"left"`, `"right"`, `"bottom"` and `"top"`
+    xaxis: Axis  # the rules of the x axis's ticks, when a program gives any
+    yaxis: Axis  # those of the y axis's
 
     def add_patch(self: InOut[Self], p: Patch) -> None:
         """Draws the patch `p`, a `Circle`, `Ellipse`, `Rectangle` or `Polygon`, in data
@@ -372,7 +375,7 @@ def axes_base() -> AxesBase:
         AxisInk(), AxisInk(),
         (False, False), (False, False), False, False, False, False, True, False, False, False,
         False, False, True, True, 1.5,
-        make_spines(),
+        make_spines(), Axis(), Axis(),
     )
 
 

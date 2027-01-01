@@ -531,6 +531,7 @@ mod plotting_layout;
 mod plotting_legend_places;
 mod plotting_limits;
 mod plotting_lists;
+mod plotting_locators;
 mod plotting_log;
 mod plotting_margins;
 mod plotting_norms;

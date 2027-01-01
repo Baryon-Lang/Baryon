@@ -112,6 +112,22 @@ pub(crate) fn member_note(class: &str, wanted: &str) -> Option<&'static str> {
             "give the labels with the ticks, `ax.set_xticks(places, names)`, or leave the numbers \
              out with `ax.tick_params(labelbottom=False, labelleft=False)`"
         }
+        ("Axis", "set_major_formatter" | "set_ticklabels" | "set_ticks") => {
+            "give the names with the ticks: `ax.set_xticks(places, names)`, or `ax.set_yticks`"
+        }
+        ("Axis", "set_visible") => {
+            "leave out the ticks and the numbers: `ax.tick_params(axis=\"x\", bottom=False, \
+             labelbottom=False)`"
+        }
+        ("Axis", "tick_top" | "tick_right" | "set_ticks_position" | "set_label_position") => {
+            "`ax.tick_params(top=True, bottom=False)` moves the ticks, but the numbers stay where \
+             they are"
+        }
+        ("Axis", "set_tick_params") => "the axes have it: `ax.tick_params(axis=\"x\", ...)`",
+        ("Axis", "grid") => "the axes have it: `ax.grid(axis=\"x\")`",
+        ("Axis", "set_inverted") => {
+            "`ax.invert_xaxis()` and `ax.invert_yaxis()` turn an axis around"
+        }
         ("Axes" | "WCSAxes", _) => return plot_note(wanted),
         _ => return None,
     };
@@ -158,10 +174,6 @@ fn plot_note(wanted: &str) -> Option<&'static str> {
         "table" => {
             "`byplot` draws no tables: write each entry with `ax.text(x, y, words)`, or print a \
              `DataFrame`"
-        }
-        "xaxis" | "yaxis" => {
-            "ticks and their names are given to the axes: `ax.set_xticks(places, names)`, and \
-             `ax.minorticks_on()` for those between"
         }
         _ => return None,
     })
@@ -244,9 +256,11 @@ pub(crate) fn module_note(member: &str) -> Option<String> {
             "`byplot` has one style, matplotlib's default: give colors and sizes where they are \
              used"
         }
-        "MultipleLocator" | "FixedLocator" | "MaxNLocator" | "NullLocator" | "AutoMinorLocator"
-        | "FuncFormatter" | "FormatStrFormatter" | "NullFormatter" => {
-            "ticks and their names are given to the axes: `ax.set_xticks(places, names)`"
+        "AutoMinorLocator" => {
+            "`ticker` has it, as in matplotlib: `from ticker import AutoMinorLocator`"
+        }
+        "FuncFormatter" | "FormatStrFormatter" | "StrMethodFormatter" | "NullFormatter" => {
+            "names are given with the ticks: `ax.set_xticks(places, names)`"
         }
         "LogNorm" => {
             "name it: `ax.imshow(data, norm=\"log\", vmin=1, vmax=1000)` spreads the colors as \

@@ -86,6 +86,9 @@ each may carry new features as well as fixes.
   the time, and are the same (roadmap 4.8.243).
 
 ### Added
+- **`ax.xaxis.set_major_locator(plt.MultipleLocator(0.5))`** and `set_minor_locator`, on `ax.yaxis`
+  too, place ticks by a rule, as matplotlib's do: at multiples, at whole numbers, at a list, or none
+  ([Ticks by rule](docs/reference/plot-layout.md#ticks-by-rule), roadmap 3.15.85).
 - **`ax.fill(x, y, "r")`** fills the polygon whose corners are the points, as matplotlib's does
   ([Areas and lines without ends](docs/reference/plot-layout.md#areas-and-lines-without-ends),
   roadmap 3.15.84).

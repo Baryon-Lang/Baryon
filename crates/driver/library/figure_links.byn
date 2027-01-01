@@ -142,6 +142,8 @@ def _share(grid: InOut[list[Axes]], members: list[int], along_x: bool) -> None:
         turned = turned or (grid[k]._turned_x if along_x else grid[k]._turned_y)
         if (grid[k].xticks if along_x else grid[k].yticks) is not None:
             chosen = k
+        if (grid[k].xaxis if along_x else grid[k].yaxis).is_ruled():
+            chosen = k
     limits = joint_range(grid, members, along_x, log)
     bent = joint_bend(grid, members, along_x)
     _share_dates(grid, members, along_x)
@@ -160,6 +162,7 @@ def _share(grid: InOut[list[Axes]], members: list[int], along_x: bool) -> None:
             grid[k]._bent_x = bent
             if chosen >= 0:
                 grid[k].xticks = copied_ticks(grid[chosen].xticks)
+                grid[k].xaxis = grid[chosen].xaxis.copy()
         else:
             grid[k]._linked_y = len(members) > 1
             grid[k].ylim = limits
@@ -167,3 +170,4 @@ def _share(grid: InOut[list[Axes]], members: list[int], along_x: bool) -> None:
             grid[k]._bent_y = bent
             if chosen >= 0:
                 grid[k].yticks = copied_ticks(grid[chosen].yticks)
+                grid[k].yaxis = grid[chosen].yaxis.copy()
