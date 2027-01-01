@@ -54,6 +54,8 @@ from images_light import image_of, light_of, numbers_of
 from images_numbers import has_own_fill, laid_over_as_numbers, laid_over_numbers
 from images_shapes import check_place
 from images_layer_filters import Filtered
+from images_locks import ColorTag, Locks
+from images_tables import both_ways_tables
 from images_texts import Text
 
 
@@ -88,11 +90,13 @@ class Layer(Struct):
     text: Text | None  # what `image` says, for a layer that `Editor` can still write anew
     filtered: list[Filtered]  # the filters that made `image`, for a layer of an `Editor` that has
     # some: one entry with all of them, or none
-    kept: Array[u8, 1]  # what an XCF file says of it that changes no pixel, such as a lock, as
-    # `xcf_kept` has it, for the next file
+    kept: Array[u8, 1]  # the data that plug-ins of GIMP attached to it, as `xcf_kept` has it, for
+    # the next XCF file
     depth: int  # how many groups it lies in, in the list of an `Editor`, and 0 anywhere else
     alpha_fills: bool  # whether these modes take what is half clear in it as `fill` too
     knockout: Knockout  # what it mixes with, instead of all that lies below
+    tag: ColorTag  # its colour in the list of layers, for people; it changes nothing
+    locks: Locks  # what of it an editor should not change; nothing here obeys them
     mode: Blend  # how its colours mix with what is below
     visible: bool  # False for a layer that is kept but not shown
     composite: Composite | None  # what is kept where one of the two is clear; None as is usual
@@ -133,6 +137,8 @@ class Layer(Struct):
         self.depth = 0
         self.in_numbers = False
         self.knockout = Knockout.NONE
+        self.tag = ColorTag.NONE
+        self.locks = Locks()
         self.adjustment = None
 
     def adjust(
@@ -450,6 +456,7 @@ def _lay(
     clears = composite == Composite.LAYER or composite == Composite.INTERSECTION
     shares = shown_shares(layer)
     is_masked = shares.shape[0] > 0
+    tables = both_ways_tables(light.size if is_older and mode == Blend.NORMAL else 0)
     for row in prange(rows):
         for column in range(columns):
             y, x = row - top, column - left
@@ -479,7 +486,7 @@ def _lay(
                     below, above, mode, share, composite, fill, alpha_fills, layer.gamma
                 )
             elif is_older:
-                made = laid_over_older(below, above, mode, share)
+                made = laid_over_older(below, above, mode, share, tables)
             else:
                 made = laid_over(below, above, mode, share, composite)
             picture[row, column, 0] = f32(made[0])

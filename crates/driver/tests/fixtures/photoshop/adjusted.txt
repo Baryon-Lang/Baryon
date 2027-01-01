@@ -86,3 +86,6 @@ a table of colours has 2 to 255 along each side, not 2 by 1 by 2
 a colour has 3 channels, not 4
 a setting must be finite
 inks has nine parts, not 0
+layer "Negative": a Photoshop file of 32 bits has no room for an adjustment: merge it down, or change the picture to 16 bits
+layer "Negative": a Photoshop file of 32 bits has no room for an adjustment: merge it down, or change the picture to 16 bits
+[False, False, True, False, False]

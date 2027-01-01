@@ -1,7 +1,7 @@
 //! The tool Path of the example photo editor (`docs/examples/photo_editor`, roadmap 4.8.153):
 //! curves that a person draws, to select inside them or to paint along them.
 
-use super::gui::{BACKGROUND, wait_for};
+use super::gui::{BACKGROUND, first_colors, wait_for};
 use super::photo_editor::EDITOR;
 use super::window::{Screen, build_files};
 use std::io;
@@ -24,7 +24,7 @@ fn the_example_photo_editor_draws_paths() -> io::Result<()> {
     wait_for(&screen, [(305, 440)], [BACKGROUND])?;
     // Beside the curve's upper and its lower line, where a wide brush reaches, and in the middle.
     let places = [(460, 266), (540, 441), (500, 350)];
-    let [above, below, middle] = screen.colors(places)?;
+    let [above, below, middle] = first_colors(&screen, places)?;
     let yellow = [255, 208, 96];
     let night = [above, below, middle];
     let along = "mousemove 180 202 click 1";
@@ -92,7 +92,7 @@ fn the_example_photo_editor_finds_edges() -> io::Result<()> {
     wait_for(&screen, [(305, 440)], [BACKGROUND])?;
     // In the ellipse but not between straight lines from point to point, and right beside it.
     let places = [(562, 371), (396, 325)];
-    let night = screen.colors(places)?;
+    let night = first_colors(&screen, places)?;
     let yellow = [255, 208, 96];
     let white = [255, 255, 255];
     let fill = "mousemove 118 22 click 1 mousemove 118 169 click 1";

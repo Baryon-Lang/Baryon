@@ -163,6 +163,11 @@ def _flatten_light(
 
 def on_black(sample: u8, alpha: u8, tables: Tables) -> u8:
     """What one channel of a pixel shows on black, mixed as light."""
+    # Nearly every pixel of a drawing is clear or solid, and nothing has to be worked out.
+    if alpha == 0 or sample == 0:
+        return 0
+    if alpha == 255:
+        return sample
     return store_byte(load_byte(sample, tables) * f64(alpha) / 255.0, tables)
 
 

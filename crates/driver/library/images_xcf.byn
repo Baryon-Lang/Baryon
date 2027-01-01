@@ -24,7 +24,7 @@ from images_layered import Layer
 from xcf_floating import check_floating
 from xcf_guides import guides_of, has_outside
 from xcf_paths import own_name, paths_of
-from xcf_kept import is_free, is_whole, kept_of, pieces_of
+from xcf_kept import is_free, is_whole, kept_of, locks_in, pieces_of, tag_in
 from xcf_read import (
     APPLY_MASK,
     BLEND_SPACE,
@@ -160,7 +160,9 @@ def _layer(
             shares = _spread(shares_in(file, given.mask), given, file.height, file.width)
             made.mask = _selection(shares)
     else:
-        made = Layer(_image(file, given.pixels), mode, at=(given.left, given.top))
+        # A layer copies the picture it is made with, but not one that it is given later.
+        made = Layer(Image._of(Array.zeros((1, 1, 1), u8)), mode, at=(given.left, given.top))
+        made.image = _image(file, given.pixels)
         if len(given.mask.data) > 0:
             made.mask = _selection(shares_in(file, given.mask))
     if len(given.effects) > 0:
@@ -172,6 +174,8 @@ def _layer(
     made.mask_is_off = setting(file.data, given.properties, APPLY_MASK, 1) == 0
     made.mask_is_off = made.mask_is_off and made.mask is not None
     made.kept = kept_of(file.data, given.properties)
+    made.locks = locks_in(file.data, given.properties)
+    made.tag = tag_in(file.data, given.properties)
     made.name = given.name.copy()
     made.is_older = is_older
     made.in_numbers = _is_in_numbers(file, given)
@@ -330,13 +334,7 @@ def _read(file: Xcf, pixels: Pixels) -> Raises[Image, OSError | ValueError]:
     if file.base == INDEXED:
         return Image.fromarray(_colored(file.palette, pixels))
     if file.precision == 150:
-        samples = Array.zeros((rows, columns, channels), u8)
-        for row in prange(rows):
-            for column in range(columns):
-                for channel in range(channels):
-                    at = (row * columns + column) * channels + channel
-                    samples[row, column, channel] = pixels.data[at]
-        return Image.fromarray(samples)
+        return Image._of(pixels.data.copy().reshape(rows, columns, channels))
     if file.precision == 250:
         words = Array.frombuffer(pixels.data, u16, byteorder=">")
         deep = Array.zeros((rows, columns, channels), u16)

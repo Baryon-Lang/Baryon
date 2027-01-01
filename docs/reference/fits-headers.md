@@ -41,6 +41,7 @@ as AstroPy writes it.
 | `header.set(keyword, value=None, comment=None, before=None, after=None)` | sets a card, or adds one: without a `value` or a `comment` the card keeps its own; `before` or `after`, a keyword, puts a new card there, or moves one that is there already |
 | `del header[key]` | takes out every card with the keyword `key`, every one a wildcard such as `"CR*"` fits, or the card at an index |
 | `header.pop(key)`, `header.pop(key, default)` | the value, typed as `header[key]` and `header.get` are, and every card `key` taken out. `exposure: float = header.pop("EXPTIME")` |
+| `header + other` | a new header with the cards of both, as `copy` and `extend` make it, such as a primary header before that of an extension. Raises `ValueError` for a card that cannot be read |
 | `header.extend(cards, strip=True, unique=False, update=False, update_first=False, useblanks=True, bottom=False, end=False)` | appends the cards of a header or a `list[fits.Card]`, without those `strip()` takes out; with `unique`, only those whose keyword is new; with `update`, a keyword that is there gets the value and comment instead; a `COMMENT` or `HISTORY` that is there already is then left out. `useblanks`, `bottom` and `end` place them as `append` does |
 | `header.clear()` | takes out every card |
 | `for keyword in header:` | goes over the keyword of each card, in order |

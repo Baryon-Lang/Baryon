@@ -7,6 +7,27 @@ each may carry new features as well as fixes.
 
 ## Unreleased
 ### Faster programs
+- **Expressions on arrays with short rows**, such as positions of shape `(n, 3)`, run as one loop
+  over all the elements where the arrays lie in one piece. With rows of three numbers, arithmetic
+  takes 0.4 of the time it did and `exp` 0.3 (roadmap 2.76).
+- **`a.astype(float) / 2.0` and `a.copy() * b`** of arrays of floats of two or more dimensions,
+  where `a` is a variable or a field: the expression reads `a` and makes no copy of it. For 9
+  million numbers `a.copy() / 2.5` takes 25 ms on one core where it took 37 (roadmap 3.1.34).
+- **`WCS.world_to_pixel` of many positions** in the frame of the image, with the same bits: 3.2
+  million take 0.23 s on one core where they took 0.30. `block_reduce` with a function of your own
+  makes no new array for each block (roadmap 4.2.4.18).
+- **Compressed images and variables of FITS, HDF5 and netCDF files** are no longer copied once more
+  after they are unpacked: 78 MB less for an image of 39 million pixels of 16 bits, and 3 to 5
+  hundredths of the time to open it (roadmap 4.2.5.23).
+- **Tile-compressed FITS images**, with the same pixels: one of 39 million pixels coded `RICE_1`, as
+  sky surveys publish them, opens in 0.38 s on one core where it took 0.66 (roadmap 4.2.5.22).
+- **`Background2D` and `LocalBackground` of `photutils.background`**, with the same results: an
+  image of 2048 × 2048 in boxes of 50 takes 0.21 s on one core where it took 0.35 (roadmap 4.7.105).
+- **`ccdproc.cosmicray_lacosmic`**, with the same results: a frame of 2048 × 2048 takes 0.36 s on
+  one core where it took 1.1, and 0.28 on four where it took 0.7 (roadmap 4.2.15.14).
+- **Loops that make masks**, arrays of `bool`, in release builds: `p & q` of a million elements
+  takes 0.10 ms on one core where it took 0.36, `~p` 0.06 where it took 0.31, and comparing bytes
+  with a number a fourteenth of the time (roadmap 2.75).
 - **`rotate` and `transform` of `Image` with `BICUBIC`** for 8-bit pictures in colour, with the same
   samples: a tenth less time (roadmap 4.8.209).
 - **`noise_reduction` of `images.filters`** for large pictures, with the same samples: a photograph
@@ -56,11 +77,48 @@ each may carry new features as well as fixes.
   the time, and are the same (roadmap 4.8.243).
 
 ### Added
+- **What eighteen everyday jobs of an astronomer missed**: `radial_velocity_correction` at many times
+  without `kind=`, `fill_between(where=...)`, `errorbar(linewidth=..., elinewidth=...)`, the sum of
+  two FITS headers and `angle.mas`. A frame indexed by an array of row numbers is now told of
+  `take`, and a function or `None` chosen by a condition no longer gets a note that is refused in
+  turn (roadmap 4.2.19.43).
+- **Tables with a spectrum in each row**: `hdu.columns["FLUX"].array` of `fits.open` gives the numbers
+  of a column whose cells are arrays, as in Hubble's `x1d` files
+  ([reference](docs/reference/fits-tables.md#a-spectrum-in-each-row), roadmap 4.2.5.21).
+- **Tables for a paper**: `Table.write(stars, "stars.tex", format="ascii.latex")` of
+  `astrobaryon.table` writes a frame as a LaTeX table with its units, and `"ascii.aastex"` as the
+  `deluxetable` of the AAS journals
+  ([reference](docs/reference/astrobaryon-table.md#tables-for-a-paper), roadmap 4.2.6.32).
+- **Tables whose columns spaces or tabs separate**: `Table.read("stars.txt", format="ascii")` and
+  `Table.write` of `astrobaryon.table` take the plain text files that astronomers pass around, with
+  the names in the first line or in a line that starts with `#`, or without names
+  ([reference](docs/reference/astrobaryon-table.md#columns-split-by-spaces), roadmap 4.2.6.31).
+- **Locks and colour tags of layers**: `layer.locks` and `layer.tag` of `images.layers` say which
+  layers a person locked and how they marked them. `.psd` and `.xcf` files both keep them, also from
+  one to the other; until now a Photoshop file lost them
+  ([reference](docs/reference/image-layers.md#locks-and-colour-tags), roadmap 4.8.245).
 - **Bevel and emboss of a layer**: `Effect.bevel` of `images.layers` slants the edge of a layer
   inwards, outwards or to both sides, with light on one side and shadow on the other, and follows
   the layer. `.psd` files keep it, and those that Photoshop saved look as it shows them. In the
   example photo editor it is in Effects
   ([reference](docs/reference/image-layers.md#a-bevel), roadmap 4.8.242).
+- A guide page, [Pictures and windows](docs/guide/pictures-and-windows.md), leads from one photograph
+  to a small picture editor in a window of its own, in six programs. The reference has its chapters
+  on pictures and windows together, in the order they are needed, and [the chapter on
+  controls](docs/reference/gui.md#functions-and-dialogs-of-your-own) says how to write functions and
+  dialogs of your own (roadmap 4.8.285).
+- A guide page, [Tables and files](docs/guide/tables-and-files.md), reads a table from each kind of
+  file and writes it back, in six programs: sales by month, an export with other commas, a file
+  without headings, a folder of logs, dates in Parquet, FITS and HDF5. The
+  [list of the reference's chapters](docs/reference/README.md) has the pages on astronomy together,
+  under headings of their own (roadmap 3.14.14).
+- [Data, files and plots](docs/guide/data-files-and-plots.md) fits a curve to measurements and draws
+  what is left over, and [Sharing a program](docs/guide/sharing-programs.md) says which other Linux
+  systems a built program runs on. The pages that set NumPy's, SciPy's and pandas's guides beside
+  Baryon, and the list of what is coming, no longer call things missing that work (roadmap 0.8.47).
+- The pages on astronomy no longer call things missing that work, such as a column of positions, a
+  copy of an image with its uncertainty, and a logarithmic scale of colours in a plot
+  (roadmap 0.8.48).
 - **Shadows and glows inside of a layer, satins and contours**: `Effect.inner_shadow`,
   `Effect.inner_glow` and `Effect.satin` of `images.layers`, a `ramp` for the colours of a glow, and
   `Contour`, a curve for how a shadow, a glow or a satin fades. `.psd` files keep all of them, and
@@ -189,10 +247,10 @@ each may carry new features as well as fixes.
   `look()`, show all of the layer and keep the mask, and the files of GIMP and Photoshop hold both
   (roadmap 4.8.10.40). Until now a mask that was turned off in such a file was lost. The example
   photo editor has it in its Layer menu.
-- **GIMP's locks, colour tags and data of plug-ins stay in `.xcf` files**: a layer keeps them as
-  [`layer.kept`](docs/reference/image-layers.md#locks-colour-tags-and-data-of-plug-ins), an `Editor`
-  also what is attached to the picture, and both are written back (roadmap 4.8.18.8). Until now they
-  were lost, and `is_simplified` was `True` for such a file.
+- **The data of GIMP's plug-ins stays in `.xcf` files**: a layer keeps it as
+  [`layer.kept`](docs/reference/image-layers.md#data-of-plug-ins), an `Editor` also what is attached
+  to the picture, and both are written back (roadmap 4.8.18.8). Until now they were lost, and
+  `is_simplified` was `True` for such a file.
 - **Size in print in the example photo editor**: its Edit menu asks how many pixels are an inch, or
   how wide the picture is on paper, and the saved file says so (roadmap 4.8.10.39).
 - **The size in print stays**: an `Editor` keeps how many pixels of a picture are an inch on paper,
@@ -643,6 +701,28 @@ each may carry new features as well as fixes.
   and inner parts of AstroPy, and [the list](docs/reference/astropy-coverage.md) says for each what
   to use instead (roadmap 4.2.11.2).
 ### Fixed
+- A program that `baryon run` kept is free to be removed as soon as nothing runs it. Its lock could
+  stay on for a moment while another thread of the same process started a program
+  ([#3862](https://github.com/Baryon-Lang/Baryon/issues/3862), found by Claude, roadmap 0.9.9).
+- The report of endless recursion names the function and lists the calls on a machine that is busy
+  with other programs too, where only the message came, after ten seconds
+  ([#3846](https://github.com/Baryon-Lang/Baryon/issues/3846), found by Claude, roadmap 1.9.2273).
+- **The `baryon` command says what was wrong**: `baryon build hello hello` and an output in a folder
+  that does not exist name the mistake, where they said that there is a bug in `baryon`
+  ([#3873](https://github.com/Baryon-Lang/Baryon/issues/3873)). A build no longer writes over a source
+  file ([#3874](https://github.com/Baryon-Lang/Baryon/issues/3874)). `baryon check` of a folder without
+  a `.byn` file **now fails with status 2**, where it reported success: a script that checks such a
+  folder on purpose has to leave it out ([#3875](https://github.com/Baryon-Lang/Baryon/issues/3875)).
+  A `main` with a parameter gets one error and not two
+  ([#3876](https://github.com/Baryon-Lang/Baryon/issues/3876)), and `baryon build -W error` shows the
+  program's errors beside its warnings ([#3877](https://github.com/Baryon-Lang/Baryon/issues/3877);
+  found by Claude, roadmap 1.11.10).
+- One star without an `obstime` that a transform brought into ICRS and that `apply_space_motion`
+  then moved stays moved in the next frame:
+  `star.galactic.icrs.apply_space_motion(dt=span).galactic` gave its old place, and so did
+  `separation` from there. A star made in ICRS, one with an
+  `obstime`, and many in one `SkyCoord` were right
+  ([#3954](https://github.com/Baryon-Lang/Baryon/issues/3954), found by Claude, roadmap 1.9.2277).
 - `scatter` of `byplot` drew diamonds with an edge, `marker="D"` with `edgecolors`, 0.71 times as
   large as matplotlib ([#3968](https://github.com/Baryon-Lang/Baryon/issues/3968), found by Claude,
   roadmap 3.15.57).
@@ -652,9 +732,31 @@ each may carry new features as well as fixes.
 - XCF files that GIMP saved before version 2 open when a name in them has a letter such as "é", where
   "a text is not UTF-8" was raised ([#3762](https://github.com/Baryon-Lang/Baryon/issues/3762),
   roadmap 4.8.218).
+- `heal` and `warp` of an `Editor` give all of the picture that they changed beside a layer with a
+  shadow, a glow or another effect. A window kept an old rim of it on the screen
+  ([#3850](https://github.com/Baryon-Lang/Baryon/issues/3850), found by Claude, roadmap 4.8.280).
+- A layer with a filter that stays, such as Drop Shadow, showed a cut-off shadow in the example
+  photo editor after it was moved, or in a picture made larger, until its file was opened again. The
+  filters are used again now, and `change_filters` of an `Editor` with `same_step=True` is part of
+  the step of a `move_layer` or `crop` before it
+  ([#3851](https://github.com/Baryon-Lang/Baryon/issues/3851), found by Claude, roadmap 4.8.281).
+- An adjustment layer in a picture of 32 bits was gone once the picture was saved as a `.psd` file
+  and opened. Saving raises a `ValueError` that names the layer: merge it down, or change the
+  picture to 16 bits ([#3853](https://github.com/Baryon-Lang/Baryon/issues/3853), found by Claude,
+  roadmap 4.8.282).
+- A stroke below the filters that stay on a layer of an `Editor` keeps only the tiles it changed for
+  `undo`. It kept the whole layer, 96 MB for one of 24 million pixels, so that `undo` reached back
+  no more than 20 strokes ([#3857](https://github.com/Baryon-Lang/Baryon/issues/3857), found by
+  Claude, roadmap 4.8.284).
 - **`Selection.foreground` in small pictures with few marks** could give shares up to 0.31 off, as
   in 1.0.0 ([#3728](https://github.com/Baryon-Lang/Baryon/issues/3728), roadmap 4.8.13.7). It
   searches for longer now, and each step takes less time, so photographs take no longer.
+- `for name in f.attrs.keys():` builds, over the attributes of an HDF5 file, group or dataset, and
+  so do a comprehension and `sorted` over them; the checker said that the object has no `attrs`
+  ([#3750](https://github.com/Baryon-Lang/Baryon/issues/3750), roadmap 1.9.2272).
+- **Animated GIF files with clear pixels** written by `Image.save_all` showed a solid frame through
+  the clear part of the one after it, in 1.0.0 too. Files that 1.0.0 wrote stay wrong: save them
+  again ([#3752](https://github.com/Baryon-Lang/Baryon/issues/3752), roadmap 4.8.10.41).
 - `median_blur` of a picture with an alpha channel ended the program at a radius from 817 to 1000
   ([#3705](https://github.com/Baryon-Lang/Baryon/issues/3705), found by Claude).
 - `LinearLSQFitter(calc_uncertainties=True)` stopped the program for a model whose parameters are
@@ -965,7 +1067,10 @@ each may carry new features as well as fixes.
   without a sort: `astrobaryon.stats.histogram(x, "scott")` of a million values takes 6 ms on one
   core where it took 55, and 3 on four. `HistEqStretch` of an image takes a fifth less time on one
   core and a third less on four
-  ([Cost](docs/reference/astrobaryon-blocks.md#cost), roadmap 4.2.9.11).
+  ([Cost](docs/reference/astrobaryon-blocks.md#cost), roadmap 4.2.9.11). Several percentiles asked
+  for together, `percentile(x, [16.0, 50.0, 84.0])`, take half the time for 100,000 values on one
+  core and a third for a million; from four on they sort the values once where that is faster, so
+  100 percentiles of 100,000 values take 1.1 ms in place of 39.
 - `deblend_sources` takes four fifths of the time on one core and three fifths on four, with the same
   labels ([benchmark](bench/photutils/README.md), roadmap 4.7.85).
 - **Photometry in exact rectangles, rectangular rings and polygons takes about half to two thirds of
@@ -1260,6 +1365,9 @@ each may carry new features as well as fixes.
   small selection what is selected (roadmap 4.8.89).
 - FITS headers with many cards: writing 2,000 cards and reading them back takes 0.12 s where 1.0.0
   took 0.69, and making a `WCS` from a header takes a fifth of the time.
+- **Files of GIMP 2.8 and drawings with clear parts**, with the same samples: an `.xcf` file with 11
+  layers of a million pixels opens in an `Editor` in 0.3 s where it took 0.6, and a change to a
+  clear layer of 2000 × 2000 is shown in two thirds of the time (roadmap 4.8.238).
 
 ### What may need a change in your program
 

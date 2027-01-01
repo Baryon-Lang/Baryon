@@ -11,6 +11,7 @@ from images_effects import Effect, EffectKind
 from images_knockout import Knockout
 from psd_effects import effects_in
 from psd_guides import guides_in
+from psd_locks import has_other_locks, has_other_tag
 from psd_parts import Plane, bad_psd, letters, number, signed, wide_text
 from psd_read import (
     INDEXED,
@@ -218,12 +219,10 @@ def _left_out_of_layer(file: Psd, layer: PsdLayer) -> Raises[list[str], OSError]
         "idiv", "lbrn", "div ", "lddg", "vLit", "lLit", "diff", "hMix",
     ]:
         found.append("the clear parts, which count as solid and change how it looks,")
-    for name, what in [("lspf", "the locks"), ("lclr", "the colour tag")]:
-        i = find(layer.parts, name)
-        if i >= 0 and layer.parts[i].length >= 4:
-            at = layer.parts[i].start
-            if number(file.data, at, 2 if name == "lclr" else 4) != 0:
-                found.append(what.copy())
+    if has_other_locks(file, layer):
+        found.append("a lock other than those of its clear parts, its pixels and its place,")
+    if has_other_tag(file, layer):
+        found.append("the colour tag, which is none of the seven,")
     i = find(layer.parts, "brst")
     if i >= 0 and layer.parts[i].length >= 4:
         found.append("the channels it leaves alone, which changes how it looks,")

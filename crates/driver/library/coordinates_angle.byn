@@ -482,6 +482,11 @@ class Angle[V](Struct):
         return angle_to(self.value, self.unit, "arcsec")
 
     @property
+    def mas(self: Angle[f64]) -> f64:
+        """The angle in thousandths of a second of arc."""
+        return angle_to(self.value, self.unit, "mas")
+
+    @property
     def arcsecond(self: Angle[f64]) -> f64:
         """`arcsec`, by AstroPy's longer name."""
         return self.arcsec
@@ -506,6 +511,11 @@ class Angle[V](Struct):
     def arcsec(self: Angle[Array[f64, 1]]) -> Array[f64, 1]:
         """The angles in seconds of arc."""
         return angles_to(self.value, self.unit, "arcsec")
+
+    @property
+    def mas(self: Angle[Array[f64, 1]]) -> Array[f64, 1]:
+        """The angles in thousandths of a second of arc."""
+        return angles_to(self.value, self.unit, "mas")
 
     @property
     def arcsecond(self: Angle[Array[f64, 1]]) -> Array[f64, 1]:
@@ -1467,6 +1477,11 @@ class Longitude[V](Struct):
         return angle_to(self.value, self.unit, "arcsec")
 
     @property
+    def mas(self: Longitude[f64]) -> f64:
+        """The longitude in thousandths of a second of arc."""
+        return angle_to(self.value, self.unit, "mas")
+
+    @property
     def arcsecond(self: Longitude[f64]) -> f64:
         """`arcsec`, by AstroPy's longer name."""
         return self.arcsec
@@ -1491,6 +1506,11 @@ class Longitude[V](Struct):
     def arcsec(self: Longitude[Array[f64, 1]]) -> Array[f64, 1]:
         """The longitudes in seconds of arc."""
         return angles_to(self.value, self.unit, "arcsec")
+
+    @property
+    def mas(self: Longitude[Array[f64, 1]]) -> Array[f64, 1]:
+        """The longitudes in thousandths of a second of arc."""
+        return angles_to(self.value, self.unit, "mas")
 
     @property
     def arcsecond(self: Longitude[Array[f64, 1]]) -> Array[f64, 1]:
