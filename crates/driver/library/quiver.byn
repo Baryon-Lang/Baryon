@@ -34,6 +34,7 @@ class Arrows(Struct):
     color: str  # the arrows' color, `#rrggbb`
     alpha: f64  # their opacity, from 0 to 1
     mapped: int  # the place in the axes' images of the `Image` that colors each arrow, or -1
+    zorder: f64 = nan  # their place in the order of drawing, as an `Artist`'s; NaN for 1
 
 
 def check_arrows(arrows: Arrows) -> None:

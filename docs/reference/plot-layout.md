@@ -250,9 +250,11 @@ and `"line"` back at 1.5. The ticks stay where they are, where matplotlib moves 
 
 These take `zorder`: `plot` and its logarithmic forms, `scatter`, `errorbar`, `bar`, `barh`, `hist`,
 `hist2d`, `fill_between`, `step`, `axhline`, `axvline`, `axhspan`, `axvspan`, `hlines`, `vlines`,
-`imshow`, `pcolormesh`, `contour` and `contourf`. Two things with the same number are drawn by kind:
-images, bars with areas and markers, then lines, each in the order of the calls. matplotlib goes by
-the order of the calls alone, so give them different numbers where they overlap.
+`imshow`, `pcolormesh`, `contour`, `contourf`, `text`, `annotate`, `quiver`, `streamplot` and
+`boxplot`, whose median goes 0.1 higher than the box. A patch takes its own:
+`ax.add_patch(plt.Circle((2.0, 3.0), 0.5, zorder=3))`. Two things with the same number are drawn by
+kind: images, bars with areas and markers, lines, then text, each in the order of the calls.
+matplotlib goes by the order of the calls alone, so give them different numbers where they overlap.
 
 ## Insets
 

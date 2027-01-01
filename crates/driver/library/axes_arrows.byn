@@ -13,6 +13,7 @@ from axes_fields import AxesFields, axes_fields
 from colors import to_hex
 from contour import plane
 from image import make_point_values
+from math import nan
 from quiver import Arrows, check_arrows, points_along
 from quiver_key import Quiver, make_key
 
@@ -27,6 +28,7 @@ class AxesArrows(Struct):
         V: Array[f64, 1], C: Array[f64, 1] | None = None, *, angles: str = "uv",
         scale: f64 | None = None, scale_units: str = "width", width: f64 | None = None,
         pivot: str = "tail", color: str = "k", cmap: str = "viridis", alpha: f64 = 1.0,
+        zorder: f64 = nan,
     ) -> Quiver:
         """Draws an arrow from each point `(X[i], Y[i])` along `(U[i], V[i])`, as matplotlib's
         `quiver`, black unless `color` says otherwise, or colored by the values `C` through
@@ -51,7 +53,7 @@ class AxesArrows(Struct):
         arrows = Arrows(
             X.copy(), Y.copy(), U.copy(), V.copy(), 0.0 if scale is None else scale,
             scale_units.copy(), points_along(angles), 0.0 if width is None else width,
-            pivot.copy(), to_hex(color), alpha, mapped,
+            pivot.copy(), to_hex(color), alpha, mapped, zorder,
         )
         check_arrows(arrows)
         self.artists.append(
@@ -68,12 +70,14 @@ class AxesArrows(Struct):
         V: Array[f64, 2], C: Array[f64, 2] | None = None, *, angles: str = "uv",
         scale: f64 | None = None, scale_units: str = "width", width: f64 | None = None,
         pivot: str = "tail", color: str = "k", cmap: str = "viridis", alpha: f64 = 1.0,
+        zorder: f64 = nan,
     ) -> Quiver:
         """`quiver` over a grid, as `Array.meshgrid` makes `X` and `Y`."""
         values: Array[f64, 1] | None = None if C is None else C.flatten()
         return self.quiver(
             X.flatten(), Y.flatten(), U.flatten(), V.flatten(), values, angles=angles, scale=scale,
             scale_units=scale_units, width=width, pivot=pivot, color=color, cmap=cmap, alpha=alpha,
+            zorder=zorder,
         )
 
     def quiver(
@@ -81,23 +85,25 @@ class AxesArrows(Struct):
         V: Array[f64, 2], C: Array[f64, 2] | None = None, *, angles: str = "uv",
         scale: f64 | None = None, scale_units: str = "width", width: f64 | None = None,
         pivot: str = "tail", color: str = "k", cmap: str = "viridis", alpha: f64 = 1.0,
+        zorder: f64 = nan,
     ) -> Quiver:
         """`quiver` over a grid whose columns are at `X` and whose rows are at `Y`."""
         across, up = plane(X, Y, U)
         return self.quiver(
             across, up, U, V, C, angles=angles, scale=scale, scale_units=scale_units,
-            width=width, pivot=pivot, color=color, cmap=cmap, alpha=alpha,
+            width=width, pivot=pivot, color=color, cmap=cmap, alpha=alpha, zorder=zorder,
         )
 
     def quiver(
         self: InOut[Self], X: f64, Y: f64, U: f64, V: f64, *, angles: str = "uv",
         scale: f64 | None = None, scale_units: str = "width", width: f64 | None = None,
-        pivot: str = "tail", color: str = "k", alpha: f64 = 1.0,
+        pivot: str = "tail", color: str = "k", alpha: f64 = 1.0, zorder: f64 = nan,
     ) -> Quiver:
         """`quiver` of one arrow, as for a vector from the origin."""
         return self.quiver(
             Array([X]), Array([Y]), Array([U]), Array([V]), None, angles=angles, scale=scale,
             scale_units=scale_units, width=width, pivot=pivot, color=color, alpha=alpha,
+            zorder=zorder,
         )
 
     def quiverkey(

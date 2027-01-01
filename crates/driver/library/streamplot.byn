@@ -31,6 +31,7 @@ class Streams(Struct):
     arrows: list[int]  # the points that arrows start at, each one's tip halfway to the next
     style: str  # the arrows' style, as `FancyArrowPatch` takes it
     scale: f64  # the size their heads are measured in, in points
+    zorder: f64 = nan  # their place in the order of drawing, as an `Artist`'s; NaN for 2
 
 
 class Tracing(Struct):

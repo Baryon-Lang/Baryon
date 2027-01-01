@@ -25,7 +25,7 @@ class AxesMarks(Struct):
 
     def text(
         self: InOut[Self], x: f64, y: f64, s: str, fontsize: f64 = 10.0, ha: str = "left",
-        va: str = "baseline", color: str = "k", *, rotation: f64 = 0.0,
+        va: str = "baseline", color: str = "k", *, rotation: f64 = 0.0, zorder: f64 = nan,
     ) -> None:
         """Writes `s` at the data point `(x, y)`, `fontsize` points tall, as matplotlib's `text`:
         `ha` puts its `"left"`, `"center"` or `"right"` side at `x`, and `va` puts its
@@ -35,32 +35,35 @@ class AxesMarks(Struct):
         draws nothing, as in matplotlib. `rotation` turns it by so many degrees
         anticlockwise, 90 to read upwards, and `ha` and `va` then place the upright box around it.
         Panics on any other `ha` or `va`, or a NaN or infinite `fontsize` or `rotation`."""
-        self._extras.append(checked_text(x, y, s, fontsize, ha, va, color, rotation))
+        said = checked_text(x, y, s, fontsize, ha, va, color, rotation)
+        said.zorder = zorder
+        self._extras.append(said)
 
     def text(
         self: InOut[Self], x: int, y: int, s: str, fontsize: f64 = 10.0, ha: str = "left",
-        va: str = "baseline", color: str = "k", *, rotation: f64 = 0.0,
+        va: str = "baseline", color: str = "k", *, rotation: f64 = 0.0, zorder: f64 = nan,
     ) -> None:
         """`text` at a place in whole numbers, as in a loop over the cells of a table."""
-        self.text(f64(x), f64(y), s, fontsize, ha, va, color, rotation=rotation)
+        self.text(f64(x), f64(y), s, fontsize, ha, va, color, rotation=rotation, zorder=zorder)
 
     def text(
         self: InOut[Self], x: int, y: f64, s: str, fontsize: f64 = 10.0, ha: str = "left",
-        va: str = "baseline", color: str = "k", *, rotation: f64 = 0.0,
+        va: str = "baseline", color: str = "k", *, rotation: f64 = 0.0, zorder: f64 = nan,
     ) -> None:
         """`text` at a whole number across, as over the bars of `bar`."""
-        self.text(f64(x), y, s, fontsize, ha, va, color, rotation=rotation)
+        self.text(f64(x), y, s, fontsize, ha, va, color, rotation=rotation, zorder=zorder)
 
     def text(
         self: InOut[Self], x: f64, y: int, s: str, fontsize: f64 = 10.0, ha: str = "left",
-        va: str = "baseline", color: str = "k", *, rotation: f64 = 0.0,
+        va: str = "baseline", color: str = "k", *, rotation: f64 = 0.0, zorder: f64 = nan,
     ) -> None:
         """`text` at a whole number up."""
-        self.text(x, f64(y), s, fontsize, ha, va, color, rotation=rotation)
+        self.text(x, f64(y), s, fontsize, ha, va, color, rotation=rotation, zorder=zorder)
 
     def text(
         self: InOut[Self], x: f64, y: f64, s: str, fontsize: f64 = 10.0, ha: str = "left",
         va: str = "baseline", color: str = "k", *, bbox: FancyBboxPatch, rotation: f64 = 0.0,
+        zorder: f64 = nan,
     ) -> None:
         """`text` in a box, matplotlib's `bbox=dict(...)`:
         `ax.text(1.0, 2.0, "M31", bbox=plt.FancyBboxPatch(boxstyle="round", facecolor="w"))`. The
@@ -68,31 +71,31 @@ class AxesMarks(Struct):
         otherwise."""
         self.annotate(
             s, (x, y), annotation_clip=False, fontsize=fontsize, ha=ha, va=va, color=color,
-            bbox=bbox.copy(), rotation=rotation,
+            bbox=bbox.copy(), rotation=rotation, zorder=zorder,
         )
 
     def text[D: DateLike](
         self: InOut[Self], x: D, y: f64, s: str, fontsize: f64 = 10.0, ha: str = "left",
-        va: str = "baseline", color: str = "k", *, rotation: f64 = 0.0,
+        va: str = "baseline", color: str = "k", *, rotation: f64 = 0.0, zorder: f64 = nan,
     ) -> None:
         """`text` at a `date` or a `datetime`."""
         at = self._day(x._fields(), True)
-        self.text(at, y, s, fontsize, ha, va, color, rotation=rotation)
+        self.text(at, y, s, fontsize, ha, va, color, rotation=rotation, zorder=zorder)
 
     def text[D: DateLike](
         self: InOut[Self], x: f64, y: D, s: str, fontsize: f64 = 10.0, ha: str = "left",
-        va: str = "baseline", color: str = "k", *, rotation: f64 = 0.0,
+        va: str = "baseline", color: str = "k", *, rotation: f64 = 0.0, zorder: f64 = nan,
     ) -> None:
         """`text` at a `date` or a `datetime` up the axes."""
         at = self._day(y._fields(), False)
-        self.text(x, at, s, fontsize, ha, va, color, rotation=rotation)
+        self.text(x, at, s, fontsize, ha, va, color, rotation=rotation, zorder=zorder)
 
     def annotate(
         self: InOut[Self], text: str, xy: tuple[f64, f64], xytext: tuple[f64, f64] | None = None,
         xycoords: str = "data", textcoords: str | None = None,
         arrowprops: FancyArrowPatch | None = None, annotation_clip: bool | None = None, *,
         fontsize: f64 = 10.0, ha: str = "left", va: str = "baseline", color: str = "k",
-        bbox: FancyBboxPatch | None = None, rotation: f64 = 0.0,
+        bbox: FancyBboxPatch | None = None, rotation: f64 = 0.0, zorder: f64 = nan,
     ) -> None:
         """Writes `text` about the point `xy`, as matplotlib's `annotate`: at `xytext`, or at the
         point itself without one, and with `arrowprops` an arrow from the text to the point.
@@ -111,6 +114,7 @@ class AxesMarks(Struct):
         `ValueError` for, and on an arrow or box style that `byplot` lacks."""
         place = xy if xytext is None else xytext
         said = checked_text(place[0], place[1], text, fontsize, ha, va, color, rotation)
+        said.zorder = zorder
         arrow: FancyArrowPatch | None = None
         if arrowprops is not None:
             arrow = arrowprops.copy()
@@ -130,14 +134,14 @@ class AxesMarks(Struct):
         xycoords: str = "data", textcoords: str | None = None,
         arrowprops: FancyArrowPatch | None = None, annotation_clip: bool | None = None, *,
         fontsize: f64 = 10.0, ha: str = "left", va: str = "baseline", color: str = "k",
-        bbox: FancyBboxPatch | None = None, rotation: f64 = 0.0,
+        bbox: FancyBboxPatch | None = None, rotation: f64 = 0.0, zorder: f64 = nan,
     ) -> None:
         """`annotate` of a point at a `date` or a `datetime`, with the text at another."""
         at = (self._day(xy[0]._fields(), True), xy[1])
         place = (self._day(xytext[0]._fields(), True), xytext[1])
         self.annotate(
             text, at, place, xycoords, textcoords, arrowprops, annotation_clip, fontsize=fontsize,
-            ha=ha, va=va, color=color, bbox=bbox, rotation=rotation,
+            ha=ha, va=va, color=color, bbox=bbox, rotation=rotation, zorder=zorder,
         )
 
     def annotate[D: DateLike](
@@ -145,14 +149,14 @@ class AxesMarks(Struct):
         xycoords: str = "data", textcoords: str | None = None,
         arrowprops: FancyArrowPatch | None = None, annotation_clip: bool | None = None, *,
         fontsize: f64 = 10.0, ha: str = "left", va: str = "baseline", color: str = "k",
-        bbox: FancyBboxPatch | None = None, rotation: f64 = 0.0,
+        bbox: FancyBboxPatch | None = None, rotation: f64 = 0.0, zorder: f64 = nan,
     ) -> None:
         """`annotate` of a point at a `date` or a `datetime`, with the text there or, as with
         `textcoords="offset points"`, at a place in other coordinates."""
         at = (self._day(xy[0]._fields(), True), xy[1])
         self.annotate(
             text, at, xytext, xycoords, textcoords, arrowprops, annotation_clip, fontsize=fontsize,
-            ha=ha, va=va, color=color, bbox=bbox, rotation=rotation,
+            ha=ha, va=va, color=color, bbox=bbox, rotation=rotation, zorder=zorder,
         )
 
     def step(

@@ -302,7 +302,7 @@ with ticks at round ones, or for `SymLogNorm` at 0 and at powers of ten.
   arrays of numbers, and not with edges of their own, and in `pcolormesh` not with dates;
   `contourf`, `quiver` and `streamplot` take none.
 - `streamplot`'s lines are drawn below those of `plot`, whichever was drawn first. Its `norm`,
-  `transform`, `zorder` and the two `integration_max_..._scale` are not built. The range shown
+  `transform` and the two `integration_max_..._scale` are not built. The range shown
   holds the lines and not the heads of the arrows, which matters on a grid far narrower than 1, and
   `legend(loc="best")` does not steer clear of the lines.
 - `shading="gouraud"`, `quiverkey`'s `fontproperties`, and `quiver`'s `units` and head sizes are not
