@@ -130,6 +130,51 @@ def solve_upper[T: Float](upper: Array[T, 2], x: InOut[Array[T, 2]]):
     solve_upper(upper[:half, :half], x[:half, :])
 
 
+def solve_lower_vector[T: Float](a: Array[T, 2], x: InOut[Array[T, 1]], unit: bool, turned: bool):
+    """`solve_lower` for one right-hand side, with its bits: the products are those of a matrix
+    and a vector, where one of two matrices would read `a` a number at a time for its one column.
+
+    `lower` is the lower triangle of `a`, or with `turned` that of `a.T`, which is the upper one of
+    `a` read along its rows.
+    """
+    n = len(x)
+    if n <= LEAF:
+        for i in range(n):
+            total = x[i]
+            for k in range(i):
+                total -= (a[k, i] if turned else a[i, k]) * x[k]
+            x[i] = total if unit else total / a[i, i]
+        return
+    half = n // 2
+    solve_lower_vector(a[:half, :half], x[:half], unit, turned)
+    if turned:
+        x[half:] -= x[:half] @ a[:half, half:]
+    else:
+        x[half:] -= a[half:, :half] @ x[:half]
+    solve_lower_vector(a[half:, half:], x[half:], unit, turned)
+
+
+def solve_upper_vector[T: Float](a: Array[T, 2], x: InOut[Array[T, 1]], turned: bool):
+    """`solve_upper` for one right-hand side, with its bits. `upper` is the upper triangle of `a`,
+    or with `turned` that of `a.T`, which is the lower one of `a` read along its rows.
+    """
+    n = len(x)
+    if n <= LEAF:
+        for k in range(n - 1, -1, -1):
+            total = x[k]
+            for i in range(k + 1, n):
+                total -= (a[i, k] if turned else a[k, i]) * x[i]
+            x[k] = total / a[k, k]
+        return
+    half = n // 2
+    solve_upper_vector(a[half:, half:], x[half:], turned)
+    if turned:
+        x[:half] -= x[half:] @ a[half:, :half]
+    else:
+        x[:half] -= a[:half, half:] @ x[half:]
+    solve_upper_vector(a[:half, :half], x[:half], turned)
+
+
 def factor_small[T: Float](a: Array[T, 2]) -> Raises[Array[T, 2], LinAlgError]:
     """The Cholesky factor of the symmetric positive definite `a`, by the plain loops of LAPACK's
     `potf2`, reading only the lower triangle.

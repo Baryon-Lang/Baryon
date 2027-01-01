@@ -24,6 +24,11 @@
 //! - The tiles of a large product are shared among the cores.
 //!
 //! The copies also make a transposed or strided operand cost what a contiguous one does.
+//!
+//! The product of a matrix with its own transpose, as in the normal equations of a fit, is the
+//! same on both sides of its diagonal, bits included: entry `(i, j)` adds the products of entry
+//! `(j, i)` with their factors exchanged. Only the tiles that reach the diagonal or lie right of it
+//! are computed, and the rest is copied from them.
 
 mod kernels;
 #[cfg(test)]
@@ -99,6 +104,8 @@ struct Pass<'pack, T> {
     packed: &'pack [T],
     /// The kernel for this processor.
     kernel: Kernel<T>,
+    /// Whether the tiles left of the diagonal are left out.
+    half: bool,
 }
 
 #[allow(unsafe_code, reason = "raw pointers make `Pass` `!Sync` by default")]
@@ -170,6 +177,9 @@ impl<T: Element> Pass<'_, T> {
             // SAFETY: the caller's promise.
             return unsafe { self.narrow([top, count], stride) };
         }
+        if self.half && (panels[1] * columns).min(self.shape[1]) <= top {
+            return;
+        }
         let mut left = vec![T::default(); count.div_ceil(rows) * rows * depth];
         for (tile, panel) in left.chunks_exact_mut(rows * depth).enumerate() {
             let first = tile * rows;
@@ -184,6 +194,9 @@ impl<T: Element> Pass<'_, T> {
             let right = &self.packed[first * depth..][..across * self.kernel.lanes * depth];
             for (tile, left) in left.chunks_exact(rows * depth).enumerate() {
                 let row = tile * rows;
+                if self.half && first + width <= top + row {
+                    break;
+                }
                 let height = rows.min(count - row);
                 let at = self.result.wrapping_add((top + row) * self.stride + first);
                 let left = Left::Packed(left.as_ptr());
@@ -338,6 +351,10 @@ unsafe fn product_with<T: Element>(
         }
         return;
     }
+    let half = rows == columns
+        && std::ptr::eq(left.data, right.data)
+        && left.row_stride == right.column_stride
+        && left.column_stride == right.row_stride;
     let shared = rows.saturating_mul(inner).saturating_mul(columns) >= SHARED;
     let width = kernel.columns();
     let panels = columns.div_ceil(width);
@@ -367,6 +384,7 @@ unsafe fn product_with<T: Element>(
             inner: [first, depth],
             packed: &packed,
             kernel,
+            half,
         };
         // Few rows are cut into smaller blocks, so that every core gets some.
         let height = if shared {
@@ -381,6 +399,39 @@ unsafe fn product_with<T: Element>(
             // SAFETY: the caller's promise, and each block has its own rows and panels.
             unsafe { pass.block([top, height.min(rows - top)], across) };
         });
+    }
+    if half {
+        // SAFETY: the result's entries are the caller's, and all on and right of the diagonal hold
+        // their sums by now.
+        unsafe { mirror(result, stride, rows) };
+    }
+}
+
+/// Copies every entry right of the diagonal of a square matrix of `size` rows, `stride` elements
+/// apart, to its place left of it, in squares that fit the first cache.
+///
+/// # Safety
+///
+/// The entries are the caller's to read and write, and those right of the diagonal hold values.
+#[allow(unsafe_code, reason = "writes a matrix compiled code points to")]
+unsafe fn mirror<T: Copy>(matrix: *mut T, stride: usize, size: usize) {
+    /// The rows and columns of a square.
+    const SQUARE: usize = 32;
+    for top in (0..size).step_by(SQUARE) {
+        for left in (0..=top).step_by(SQUARE) {
+            for row in top..size.min(top + SQUARE) {
+                for column in left..row.min(left + SQUARE) {
+                    // SAFETY: the entry lies in the matrix, right of the diagonal.
+                    let there = unsafe { matrix.add(column * stride + row) };
+                    // SAFETY: the other holds a value, and both are the caller's.
+                    let value = unsafe { there.read() };
+                    // SAFETY: its place on the other side lies in the matrix too.
+                    let here = unsafe { matrix.add(row * stride + column) };
+                    // SAFETY: that place is the caller's to write.
+                    unsafe { here.write(value) };
+                }
+            }
+        }
     }
 }
 

@@ -7,6 +7,11 @@ each may carry new features as well as fixes.
 
 ## Unreleased
 ### Faster programs
+- **Linear algebra along the rows of a matrix**, with the same digits. On one
+  core, `solve_triangular` and `cho_solve` with one right side take 0.10 to 0.34 of the time they
+  did, `eigvals` of 300 rows 0.23, `eig` 0.5, `a.T @ a` of 300 rows 0.6 and `nnls` with 50 columns
+  or more 0.62. `eig` of 2 or 3 rows takes up to 0.08 µs longer
+  ([reference](docs/reference/linear-algebra.md#linalgeig-and-linalgeigvals), roadmap 3.10.43).
 - **Filters, peaks and distances**, with the same digits. On one core, `sosfilt` with four sections
   takes 0.4 of the time it did, `decimate` 0.4, `filtfilt` of a million samples 0.63,
   `resample_poly` 0.73, `find_peaks` 0.5 to 0.7, `KDTree.query_pairs` 0.35, `cdist` with "cosine" or

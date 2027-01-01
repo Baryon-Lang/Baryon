@@ -94,6 +94,32 @@ fn every_kernel_gives_the_bits_of_three_loops() {
     }
 }
 
+/// A matrix times its own transpose, of which one half is computed: on either side, for remainders
+/// of every tile, more than one pass deep, more than one block of rows, and shared among the cores.
+#[test]
+fn a_matrix_times_its_transpose_gives_the_bits_of_three_loops() {
+    for [rows, columns] in [[5, 7], [40, 31], [33, 32], [300, 97], [530, 130], [97, 300]] {
+        let values = numbers(rows * columns, 7);
+        let matrix = Matrix {
+            data: values.as_ptr(),
+            row_stride: columns.cast_signed(),
+            column_stride: 1,
+        };
+        let bits = |values: Vec<f64>| values.into_iter().map(f64::to_bits).collect::<Vec<_>>();
+        let at = |row: usize, column: usize| values[row * columns + column];
+        let down = [columns, rows, columns];
+        let across = [rows, columns, rows];
+        let of_columns = bits(textbook(|i, step| at(step, i), at, down));
+        let of_rows = bits(textbook(at, |step, j| at(j, step), across));
+        for most in [16, 32, 64] {
+            let product = multiply(most, matrix.transposed(), matrix, down);
+            assert_eq!(bits(product), of_columns, "{down:?} in {most} bytes");
+            let product = multiply(most, matrix, matrix.transposed(), across);
+            assert_eq!(bits(product), of_rows, "{across:?} in {most} bytes");
+        }
+    }
+}
+
 /// A result of few columns, for which the kernel reads `left` where it lies: rows with room between
 /// them, enough of them to be shared, and more than one pass deep. The last row of `left` ends
 /// with its list, so a memory checker sees a read past it.

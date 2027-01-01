@@ -3144,6 +3144,7 @@ other characteristic.
 | --- | --- |
 | [`crates/driver/library/linalg_eig.byn`](crates/driver/library/linalg_eig.byn) | `balanc`, `orthes` and `ortran` |
 | [`crates/driver/library/linalg_schur.byn`](crates/driver/library/linalg_schur.byn) | `hqr2` |
+| [`crates/driver/library/linalg_sweep.byn`](crates/driver/library/linalg_sweep.byn) | The double QR step of `hqr2` |
 | [`crates/driver/library/linalg_symmetric.byn`](crates/driver/library/linalg_symmetric.byn) | The use of `tred2` and `tql2` |
 | [`crates/driver/library/linalg_tridiagonal.byn`](crates/driver/library/linalg_tridiagonal.byn) | `tred2` and `tql2` |
 

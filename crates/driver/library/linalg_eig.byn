@@ -8,6 +8,8 @@ from math import fabs, hypot, isfinite, sqrt
 from linalg_common import LinAlgError, epsilon, reflection_power, scaling_power, split_exponent
 from linalg_common import times_power_of_two
 from linalg_schur import schur
+from linalg_sweep import SMALL
+from linalg_vectors import times_vector, vector_times
 
 
 def eig(a: Array[f64, 2]) -> Raises[tuple[Array[complex128, 1], Array[complex128, 2]], LinAlgError]:
@@ -24,7 +26,7 @@ def eig(a: Array[f64, 2]) -> Raises[tuple[Array[complex128, 1], Array[complex128
     `LinAlgError("Eigenvalues did not converge")` after 100 iterations on one eigenvalue; panics
     when `a` is not square.
     """
-    v, real, imaginary = _eigen_parts(a)
+    v, real, imaginary = _eigen_parts(a, True)
     n = a.shape[0]
     values = Array.zeros(n, complex128)
     vectors = Array.zeros((n, n), complex128)
@@ -40,14 +42,16 @@ def eig(a: Array[f64, 2]) -> Raises[tuple[Array[complex128, 1], Array[complex128
     for j in range(n):
         length = 0.0
         largest = 0
+        most = abs(vectors[0, j])
         for i in range(n):
             size = abs(vectors[i, j])
             length = hypot(length, size)
-            if size > abs(vectors[largest, j]):
+            if size > most:
                 largest = i
+                most = size
         if length == 0.0:
             continue
-        turn = vectors[largest, j].conjugate() / abs(vectors[largest, j]) / length
+        turn = vectors[largest, j].conjugate() / most / length
         if imaginary[j] == 0.0:
             turn = complex(1.0 / length, 0.0)
         for i in range(n):
@@ -62,7 +66,7 @@ def eig(a: Array[f32, 2]) -> Raises[tuple[Array[complex64, 1], Array[complex64, 
     as NumPy does for `float32`: the same algorithm and normalization as the `f64` form, which
     stops at `f32`'s machine epsilon.
     """
-    v, real, imaginary = _eigen_parts(a)
+    v, real, imaginary = _eigen_parts(a, True)
     n = a.shape[0]
     values = Array.zeros(n, complex64)
     vectors = Array.zeros((n, n), complex64)
@@ -78,14 +82,16 @@ def eig(a: Array[f32, 2]) -> Raises[tuple[Array[complex64, 1], Array[complex64, 
     for j in range(n):
         length: f32 = 0.0
         largest = 0
+        most = abs(vectors[0, j])
         for i in range(n):
             size = abs(vectors[i, j])
             length = hypot(length, size)
-            if size > abs(vectors[largest, j]):
+            if size > most:
                 largest = i
+                most = size
         if length == 0.0:
             continue
-        turn = vectors[largest, j].conjugate() / abs(vectors[largest, j]) / length
+        turn = vectors[largest, j].conjugate() / most / length
         if imaginary[j] == 0.0:
             turn = complex64(1.0 / length, 0.0)
         for i in range(n):
@@ -97,26 +103,27 @@ def eig(a: Array[f32, 2]) -> Raises[tuple[Array[complex64, 1], Array[complex64, 
 
 def eigvals(a: Array[f64, 2]) -> Raises[Array[complex128, 1], LinAlgError]:
     """The eigenvalues of a square matrix `a`, as `numpy.linalg.eigvals(a)`: the `w` of `eig(a)`,
-    at the same cost.
+    to the last bit, for about a third of its work.
     """
-    w, _ = eig(a)
-    return w
+    _, real, imaginary = _eigen_parts(a, False)
+    return Array([complex(real[j], imaginary[j]) for j in range(len(real))])
 
 
 def eigvals(a: Array[f32, 2]) -> Raises[Array[complex64, 1], LinAlgError]:
     """`eigvals` of an `f32` matrix: the `complex64` `w` of `eig(a)`."""
-    w, _ = eig(a)
-    return w
+    _, real, imaginary = _eigen_parts(a, False)
+    return Array([complex64(real[j], imaginary[j]) for j in range(len(real))])
 
 
 def _eigen_parts[T: Float](
-    a: Array[T, 2],
+    a: Array[T, 2], vectors: bool,
 ) -> Raises[tuple[Array[T, 2], Array[T, 1], Array[T, 1]], LinAlgError]:
     """The real work of `eig` in `a`'s float type: the eigenvector columns `v`, whose lengths
     `eig` makes 1, and the eigenvalues' `real` and `imaginary` parts as `schur` leaves them, a
-    complex pair's eigenvector being two columns of `v`. The overloads of `eig` turn these into
-    complex arrays of their own width. Raises `LinAlgError` for an entry that is infinite or NaN
-    and when the iteration does not converge; panics when `a` is not square.
+    complex pair's eigenvector being two columns of `v`. Without `vectors` `v` has no entries. The
+    overloads of `eig` turn these into complex arrays of their own width. Raises `LinAlgError` for
+    an entry that is infinite or NaN and when the iteration does not converge; panics when `a` is
+    not square.
     """
     n = a.shape[0]
     assert a.shape[1] == n, "eig needs a square matrix"
@@ -140,7 +147,8 @@ def _eigen_parts[T: Float](
     rest = scaling_power(h, 458, 39)
     _divide_by_power(h, rest)
     power += rest
-    v = Array.zeros((n, n), T)
+    wanted = n if vectors else 0
+    v = Array.zeros((wanted, wanted), T)
     real = Array.zeros(n, T)
     imaginary = Array.zeros(n, T)
     if n > 0:
@@ -149,8 +157,9 @@ def _eigen_parts[T: Float](
     for i in range(n):
         real[i] = times_power_of_two(real[i], power)
         imaginary[i] = times_power_of_two(imaginary[i], power)
-    _scale_back(v, powers, imaginary)
-    _swap_back(v, swaps, low, high)
+    if vectors:
+        _scale_back(v, powers, imaginary)
+        _swap_back(v, swaps, low, high)
     return v, real, imaginary
 
 
@@ -312,13 +321,36 @@ def _balance[T: Float](a: InOut[Array[T, 2]], low: int, high: int) -> Array[int,
     return powers
 
 
+def _reflect[T: Float](h: InOut[Array[T, 2]], reflector: Array[T, 1], total: T, m: int):
+    """Applies the reflection `m` of `_hessenberg` to both sides of a small `h`, a column and then
+    a row at a time, which makes no arrays."""
+    n = h.shape[0]
+    for j in range(m, n):
+        f: T = 0.0
+        for i in range(n - 1, m - 1, -1):
+            f += reflector[i] * h[i, j]
+        f /= total
+        for i in range(m, n):
+            h[i, j] -= f * reflector[i]
+    for i in range(n):
+        f = 0.0
+        for j in range(n - 1, m - 1, -1):
+            f += reflector[j] * h[i, j]
+        f /= total
+        for j in range(m, n):
+            h[i, j] -= f * reflector[j]
+
+
 def _hessenberg[T: Float](h: InOut[Array[T, 2]], v: InOut[Array[T, 2]]):
-    """Reduces `h` to upper Hessenberg form by Householder reflections and sets `v` to the
-    orthogonal matrix that does it: EISPACK's `orthes` and `ortran` as JAMA writes them.
+    """Reduces `h` to upper Hessenberg form by Householder reflections and sets `v`, which is all
+    zeros, to the orthogonal matrix that does it, or leaves it alone when it has no entries:
+    EISPACK's `orthes` and `ortran` as JAMA writes them, but along the rows, as they lie in
+    memory. What stands left of the entry below the diagonal is left over and means nothing.
     """
     n = h.shape[0]
     high = n - 1
-    reflector = Array.zeros(n, T)
+    # Each reflector, and from `n` on the same backwards.
+    reflector = Array.zeros(2 * n, T)
     lifts = Array.zeros(n, int)
     for m in range(1, high):
         scale: T = 0.0
@@ -342,36 +374,51 @@ def _hessenberg[T: Float](h: InOut[Array[T, 2]], v: InOut[Array[T, 2]]):
             g = -g
         total -= reflector[m] * g
         reflector[m] -= g
-        for j in range(m, n):
-            f: T = 0.0
-            for i in range(high, m - 1, -1):
-                f += reflector[i] * h[i, j]
-            f /= total
-            for i in range(m, high + 1):
-                h[i, j] -= f * reflector[i]
-        for i in range(high + 1):
-            f = 0.0
-            for j in range(high, m - 1, -1):
-                f += reflector[j] * h[i, j]
-            f /= total
-            for j in range(m, high + 1):
-                h[i, j] -= f * reflector[j]
+        # The sums run from the last entry to the first, as `orthes` has them.
+        if n <= SMALL:
+            _reflect(h, reflector, total, m)
+        else:
+            for i in range(m, n):
+                reflector[n + high - i] = reflector[i]
+            below = vector_times(reflector[n : 2 * n - m], h[m:, m:][::-1, :])
+            for j in range(n - m):
+                below[j] /= total
+            for i in range(m, n):
+                f = reflector[i]
+                for j in range(m, n):
+                    h[i, j] -= f * below[j - m]
+            right = times_vector(h[:, m:][:, ::-1], reflector[n : 2 * n - m])
+            for i in range(n):
+                f = right[i] / total
+                for j in range(m, n):
+                    h[i, j] -= f * reflector[j]
         reflector[m] *= scale
         h[m, m - 1] = scale * g
+    if v.shape[0] == 0:
+        for m in range(1, high):
+            h[m, m - 1] = times_power_of_two(h[m, m - 1], lifts[m])
+        return
     for i in range(n):
-        for j in range(n):
-            v[i, j] = 0.0
         v[i, i] = 1.0
     for m in range(high - 1, 0, -1):
         if h[m, m - 1] == 0.0:
             continue
         for i in range(m + 1, high + 1):
             reflector[i] = h[i, m - 1]
-        for j in range(m, high + 1):
-            g = 0.0
-            for i in range(m, high + 1):
-                g += reflector[i] * v[i, j]
-            g = (g / reflector[m]) / h[m, m - 1]
-            for i in range(m, high + 1):
-                v[i, j] += g * reflector[i]
+        if n <= SMALL:
+            for j in range(m, n):
+                f = 0.0
+                for i in range(m, n):
+                    f += reflector[i] * v[i, j]
+                f = (f / reflector[m]) / h[m, m - 1]
+                for i in range(m, n):
+                    v[i, j] += f * reflector[i]
+        else:
+            sums = vector_times(reflector[m:n], v[m:, m:])
+            for j in range(n - m):
+                sums[j] = (sums[j] / reflector[m]) / h[m, m - 1]
+            for i in range(m, n):
+                f = reflector[i]
+                for j in range(m, n):
+                    v[i, j] += f * sums[j - m]
         h[m, m - 1] = times_power_of_two(h[m, m - 1], lifts[m])

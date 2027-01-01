@@ -3,7 +3,7 @@
 program cannot import this file.
 """
 
-from linalg_blocks import solve_lower, solve_upper
+from linalg_blocks import solve_lower, solve_lower_vector, solve_upper, solve_upper_vector
 from linalg_common import LinAlgError
 from linalg_factor import cholesky
 
@@ -21,9 +21,15 @@ def solve_triangular(
     `trans` is another number, where SciPy raises `ValueError`.
     """
     assert len(b) == a.shape[0], "shapes of a and b are incompatible"
-    x = b[:, None].copy()
-    _solve_in_place(a, x, trans, lower, unit_diagonal)
-    return x[:, 0].copy()
+    _check(a, trans, unit_diagonal)
+    x = b.copy()
+    if lower == (trans == 0):
+        solve_lower_vector(a, x, unit_diagonal, trans != 0)
+    elif unit_diagonal:
+        solve_upper_vector(_with_ones(a), x, trans != 0)
+    else:
+        solve_upper_vector(a, x, trans != 0)
+    return x
 
 
 def solve_triangular(
@@ -64,26 +70,37 @@ def _solve_in_place(
 ) -> Raises[None, LinAlgError]:
     """Replaces the right-hand sides `x`, one a column, by their solutions; the arguments are
     `solve_triangular`'s."""
-    n = a.shape[0]
-    assert a.shape[1] == n, "expected square matrix"
-    assert trans >= 0 and trans <= 2, "trans must be 'N', 'T', 'C', 0, 1 or 2"
-    if not unit:
-        for k in range(n):
-            if a[k, k] == 0.0:
-                raise LinAlgError(f"singular matrix: resolution failed at diagonal {k}")
+    _check(a, trans, unit)
     if lower and trans == 0:
         solve_lower(a, x, unit)
     elif not lower and trans != 0:
         solve_lower(a.T, x, unit)
     elif unit:
-        ones = a.copy() if trans == 0 else a.T.copy()
-        for k in range(n):
-            ones[k, k] = 1.0
-        solve_upper(ones, x)
+        ones = _with_ones(a)
+        solve_upper(ones if trans == 0 else ones.T, x)
     elif trans == 0:
         solve_upper(a, x)
     else:
         solve_upper(a.T, x)
+
+
+def _check(a: Array[f64, 2], trans: int, unit: bool) -> Raises[None, LinAlgError]:
+    """Raises `LinAlgError` for a 0 on the diagonal, unless it counts as ones, and panics for a
+    matrix that is not square and another `trans`."""
+    assert a.shape[1] == a.shape[0], "expected square matrix"
+    assert trans >= 0 and trans <= 2, "trans must be 'N', 'T', 'C', 0, 1 or 2"
+    if not unit:
+        for k in range(a.shape[0]):
+            if a[k, k] == 0.0:
+                raise LinAlgError(f"singular matrix: resolution failed at diagonal {k}")
+
+
+def _with_ones(a: Array[f64, 2]) -> Array[f64, 2]:
+    """`a` with ones on its diagonal."""
+    result = a.copy()
+    for k in range(a.shape[0]):
+        result[k, k] = 1.0
+    return result
 
 
 def cho_factor(
@@ -107,8 +124,14 @@ def cho_solve(c_and_lower: tuple[Array[f64, 2], bool], b: Array[f64, 1]) -> Arra
     """The vector `x` with `a @ x == b`, from what `cho_factor(a)` gives, as
     `scipy.linalg.cho_solve`: `cho_solve(cho_factor(a), b)`. About n² multiply-adds, so factor once
     to solve many times. Panics when `b` is not as long as `a`."""
-    x = b[:, None].copy()
-    return cho_solve(c_and_lower, x)[:, 0].copy()
+    n = c_and_lower[0].shape[0]
+    assert c_and_lower[0].shape[1] == n, "The factored matrix c is not square."
+    assert len(b) == n, "incompatible dimensions of the factor and b"
+    x = b.copy()
+    lower = c_and_lower[1]
+    solve_lower_vector(c_and_lower[0], x, False, not lower)
+    solve_upper_vector(c_and_lower[0], x, lower)
+    return x
 
 
 def cho_solve(c_and_lower: tuple[Array[f64, 2], bool], b: Array[f64, 2]) -> Array[f64, 2]:

@@ -874,6 +874,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "linalg_solution",
     "linalg_spaces",
     "linalg_svd",
+    "linalg_sweep",
     "linalg_symmetric",
     "linalg_triangular",
     "linalg_tridiagonal",

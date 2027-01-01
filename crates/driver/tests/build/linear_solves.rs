@@ -1,0 +1,126 @@
+//! Linear algebra whose loops go along the rows of a matrix (roadmap 3.10.43), with the digits it had
+//! when they went down the columns: one right side beside a matrix of them, the eigenvalues of a
+//! matrix that need not be symmetric, and least squares without negative values.
+
+use super::examples::prints;
+use std::io;
+
+/// One right side gives the digits that the same column has among three, below and above the 16
+/// rows from which the triangles are solved in halves: for every triangle of `solve_triangular`
+/// and for `cho_solve`.
+#[test]
+fn one_right_side_has_the_digits_of_a_column() -> io::Result<()> {
+    let program = "\
+from linalg import LinAlgError, cho_factor, cho_solve, solve_triangular
+from random import Philox
+
+
+def filled(rows: int, columns: int) -> Array[f64, 2]:
+    rng = Philox(rows * 1000 + columns)
+    a = Array.zeros((rows, columns))
+    for i in range(rows):
+        for j in range(columns):
+            a[i, j] = rng.uniform() - 0.5
+        if i < columns:
+            a[i, i] += rng.uniform() + 2.0
+    return a
+
+
+def differ(one: Array[f64, 1], other: Array[f64, 1]) -> int:
+    count = abs(len(one) - len(other))
+    for i in range(len(one)):
+        count += int(one[i] != other[i])
+    return count
+
+
+def solves(n: int) -> Raises[int, LinAlgError]:
+    \"\"\"How many numbers of a right side alone are not those of a column among three.\"\"\"
+    a = filled(n, n)
+    b = filled(n, 3)
+    count = 0
+    for trans in [0, 1]:
+        for lower in [False, True]:
+            for unit in [False, True]:
+                one = solve_triangular(a, b[:, 1], trans=trans, lower=lower, unit_diagonal=unit)
+                all = solve_triangular(a, b, trans=trans, lower=lower, unit_diagonal=unit)
+                count += differ(one, all[:, 1])
+    square = a @ a.T
+    for lower in [False, True]:
+        c = cho_factor(square, lower=lower)
+        count += differ(cho_solve(c, b[:, 1]), cho_solve(c, b)[:, 1])
+    return count
+
+
+def main() -> Raises[None, LinAlgError]:
+    for n in [1, 2, 5, 16, 17, 33, 100]:
+        print(solves(n), end=\" \")
+";
+    prints("linear-solves-one-side", program, "0 0 0 0 0 0 0 ")
+}
+
+/// `eigvals` gives the digits of `eig`, below and above the 40 rows from which a sweep goes window
+/// by window and for short columns of zeros and ones; the vectors fit, and a mix of all digits is
+/// what it was. So it is for `nnls`, whose columns also leave again.
+#[test]
+fn eigenvalues_and_nnls_keep_their_digits() -> io::Result<()> {
+    let program = "\
+from linalg import LinAlgError, eig, eigvals
+from optimize import nnls
+from random import Philox
+
+
+def filled(rows: int, columns: int) -> Array[f64, 2]:
+    rng = Philox(rows * 1000 + columns)
+    a = Array.zeros((rows, columns))
+    for i in range(rows):
+        for j in range(columns):
+            a[i, j] = rng.uniform() - 0.5
+        if i < columns:
+            a[i, i] += rng.uniform() + 2.0
+    return a
+
+
+def mixed(values: Array[f64, 1]) -> f64:
+    \"\"\"One number that changes when a digit of any of `values` does.\"\"\"
+    total = 0.0
+    for value in values:
+        total = 0.999 * total + value
+    return total
+
+
+def main() -> Raises[None, LinAlgError | RuntimeError]:
+    for n in [3, 40, 41, 97, 150]:
+        a = filled(n, n)
+        if n == 97:
+            for i in range(n):
+                for j in range(n):
+                    a[i, j] = f64((i + j) % 2)
+        w, v = eig(a)
+        alone = eigvals(a)
+        count = 0
+        worst = 0.0
+        for j in range(n):
+            count += int(w[j] != alone[j])
+            for i in range(n):
+                total = complex(0.0, 0.0)
+                for k in range(n):
+                    total += a[i, k] * v[k, j]
+                worst = max(worst, abs(total - w[j] * v[i, j]))
+        print(n, count, worst < 1e-13 * f64(n), repr(mixed(w.real) + mixed(v.imag.flatten())))
+    for n in [1, 4, 30, 60]:
+        x, residual = nnls(filled(2 * n, n) @ filled(n, n), filled(2 * n, 1)[:, 0])
+        print(n, repr(mixed(x)), repr(residual))
+";
+    let expected = "\
+3 0 True 6.77586937647264
+40 0 True 97.94425045677697
+41 0 True 102.65310659324129
+97 0 True -0.044152381099826825
+150 0 True 343.54424625136585
+1 0.6186266325254329 8.673617379884035e-19
+4 0.452125057489142 1.6135782749266663
+30 0.9710319713185284 2.1881348618823284
+60 1.1443512042069854 3.7608074291521674
+";
+    prints("linear-solves-digits", program, expected)
+}
