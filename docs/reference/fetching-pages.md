@@ -34,7 +34,7 @@ Python.
 | --- | --- |
 | `url` | An address that begins with `http://` or `https://`, or a `Request` |
 | `data` | Bytes to send, as a form is sent: `urlencode({"name": "M 31"}).encode()`, with `urlencode` of [`urllib.parse`](python-modules.md#urllibparse) |
-| `timeout` | The longest wait in seconds, for the connection and then for each part of the answer. Looking up the name of the host has the system's own limit |
+| `timeout` | The longest wait in seconds, for the connection and then for each part of the answer, so a server that sends a little at a time may take longer in all. Looking up the name of the host has the system's own limit |
 | `max_bytes` | The largest page to take; a larger one is a `URLError`. Python has no such argument |
 
 A `Request` holds what an address cannot say:
@@ -108,7 +108,8 @@ encrypted connection, so its repairs reach your programs with the system's updat
 ## Redirects and proxies
 
 Up to ten redirects are followed, as in Python: after 301, 302 and 303 the page is asked for by
-`GET`, and 307 and 308 are followed for a question without data.
+`GET`, and 307 and 308 are followed for a question without data. A redirect may also lead from
+`https://` to `http://`, where nothing is encrypted: `response.url` says where the page came from.
 
 The environment names a proxy as for Python and `curl`: `http_proxy` and `https_proxy`, such as
 `http://proxy.example.org:3128`, and in `no_proxy` the hosts that are reached directly, with commas

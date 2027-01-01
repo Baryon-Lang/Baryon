@@ -18,6 +18,10 @@ http://127.0.0.1:PORT/chunks
   'hello, world'
 http://127.0.0.1:PORT/cut
   URLError: the page is not whole: 5 bytes came, and 899999999999999995 are missing
+http://127.0.0.1:PORT/cut-after-the-page
+  200 'OK' http://127.0.0.1:PORT/cut-after-the-page 5
+  text/plain None
+  'whole'
 http://127.0.0.1:PORT/cut-chunk
   URLError: the page is not whole: 5 bytes came, and 250 are missing
 http://127.0.0.1:PORT/cut-headers
@@ -38,6 +42,8 @@ http://127.0.0.1:PORT/long-chunk
   URLError: a piece of the page is longer than the server said
 http://127.0.0.1:PORT/long-line
   URLError: got more than 65536 bytes when reading header line
+http://127.0.0.1:PORT/many-folds
+  URLError: got more than 100 headers
 http://127.0.0.1:PORT/many-headers
   URLError: got more than 100 headers
 http://127.0.0.1:PORT/missing
@@ -65,6 +71,10 @@ http://127.0.0.1:PORT/round
 The last 30x error message was:
 Found
   http://127.0.0.1:PORT/round 302 None ''
+http://127.0.0.1:PORT/spaced
+  200 'OK' http://127.0.0.1:PORT/spaced 5
+  text/csv None
+  'right'
 http://127.0.0.1:PORT/step
   200 'OK' http://127.0.0.1:PORT/caf%C3%A9%20x 7
   text/plain None

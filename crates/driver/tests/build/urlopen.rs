@@ -36,6 +36,8 @@ fn answers() -> Answers {
         ("/long-chunk", "200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2\r\nhello\r\n0\r\n\r\n"),
         ("/cut-chunk", "200 OK\r\nTransfer-Encoding: chunked\r\n\r\nff\r\nhello"),
         ("/cut", "200 OK\r\nContent-Length: 900000000000000000\r\n\r\nhello"),
+        ("/cut-after-the-page", "200 OK\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nwhole\r\n0\r\nT"),
+        ("/spaced", "200 OK\r\nContent-Type : text/csv\r\nContent-Length : 5\r\n\r\nright, and more"),
         ("/cut-headers", "200 OK\r\nContent-Le"),
         ("/two-lengths", "200 OK\r\nContent-Length: 5\r\nContent-Length: 6\r\n\r\nhello"),
         ("/odd-length", "200 OK\r\nContent-Length: -1\r\n\r\nhello"),
@@ -56,6 +58,9 @@ fn answers() -> Answers {
     answers.insert("/long-line", large("HTTP/1.1 200 OK\r\nX: ", &line));
     let many = b"X: a\r\n".repeat(101);
     answers.insert("/many-headers", large("HTTP/1.1 200 OK\r\n", &many));
+    // One header that goes on over more lines than there may be headers.
+    let folds = [b"X: a".as_slice(), &b"\r\n b".repeat(100)].concat();
+    answers.insert("/many-folds", large("HTTP/1.1 200 OK\r\n", &folds));
     answers.insert("/another-protocol", b"SSH-2.0-OpenSSH_9\r\n\r\n".to_vec());
     answers.insert("/nothing", Vec::new());
     let page: Vec<u8> = (0..=249).cycle().take(1_000_000).collect();

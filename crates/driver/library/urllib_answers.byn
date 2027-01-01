@@ -86,7 +86,10 @@ class HTTPResponse(Struct):
         self._left = length
         if length == 0:
             self._chunked = False
-            read_headers(self._connection)
+            try:
+                read_headers(self._connection)
+            except URLError:
+                pass  # The page is whole, whatever becomes of the lines after it.
 
     def _some(self: InOut[Self], most: int) -> Raises[Array[u8, 1], URLError]:
         """The next bytes of the page, `most` at most; empty at its end."""
@@ -141,21 +144,26 @@ class HTTPResponse(Struct):
 
 
 def read_headers(connection: InOut[Connection]) -> Raises[HTTPMessage, URLError]:
-    """The headers up to the empty line that ends them."""
+    """The headers up to the empty line that ends them. A line that goes on with the header before
+    counts as one of the 100, as in Python, so that no header is endless."""
     names: list[str] = []
     values: list[str] = []
+    count = 0
     while True:
         line = connection.line()
         if line == "":
             return HTTPMessage(_names=names, _values=values)
+        count += 1
+        if count > 100:
+            raise URLError("got more than 100 headers")
         if (line.startswith(" ") or line.startswith("\t")) and len(names) > 0:
             values[-1] = f"{values[-1]} {line.strip()}".strip()
             continue
         name, colon, value = line.partition(":")
+        # RFC 9112, section 5.1: a space before the colon is an error of the server, to be left out.
+        name = name.rstrip()
         if colon == "" or name == "" or name != name.strip():
             raise URLError(f"the server sent a header that is none, {_beginning(line)!r}")
-        if len(names) == 100:
-            raise URLError("got more than 100 headers")
         names.append(name.copy())
         values.append(value.strip().copy())
 
