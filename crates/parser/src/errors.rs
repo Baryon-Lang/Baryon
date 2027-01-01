@@ -61,6 +61,7 @@ fn parse_error(file: FileId, error: &ParseError) -> Diagnostic {
         {
             Diagnostic::error(format!("`{tok}` is {name}, which a program cannot use"))
                 .with_primary(span, format!("write `{plain}`"))
+                .with_fix(format!("Write `{plain}`"), [(span, plain)])
                 .with_note(
                     "word processors, web pages and chat programs put these in place of the \
                      characters on the keyboard; write programs in a code editor",

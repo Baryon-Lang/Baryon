@@ -154,5 +154,6 @@ impl Body<'_> {
              `{kept_name}.copy()`"
         ));
         self.lowerer.diagnostics.push(diagnostic);
+        self.offer_copy(kept);
     }
 }

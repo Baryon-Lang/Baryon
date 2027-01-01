@@ -168,6 +168,7 @@ impl Body<'_> {
              to keep `{root}`, move a copy: `{name}.copy()`"
         ));
         self.lowerer.diagnostics.push(diagnostic);
+        self.offer_copy(argument);
     }
 
     /// Reports a key or index of the statement's target that reads a narrowed variable the
@@ -340,6 +341,7 @@ impl Body<'_> {
                  to keep `{root}`, move a copy: `{name}.copy()`"
             ));
             self.lowerer.diagnostics.push(diagnostic);
+            self.offer_copy(node);
             return true;
         }
         false

@@ -1,5 +1,6 @@
 //! Resolving imports: finding the module, package or definition an import names.
 
+use crate::failure::{At, Failure};
 use crate::items::{Binding, Import, ImportTarget, ModuleItems, module_items};
 use crate::python_names::module_note;
 use crate::yielding::standard;
@@ -62,19 +63,17 @@ impl<'a> Importer<'a> {
         tree: &SyntaxTree,
         import: &Import,
     ) -> Result<Definition, Diagnostic> {
-        self.resolve_target(&import.target, 0).map_err(|failure| {
-            let node = match (&import.target, failure.at) {
-                (ImportTarget::Member { module_node, .. }, At::Module) => *module_node,
-                (ImportTarget::Member { member_node, .. }, At::Member) => *member_node,
-                _ => import.node,
-            };
-            let mut diagnostic =
-                Diagnostic::error(failure.message).with_primary(tree.span(node), failure.label);
-            if let Some(text) = failure.note {
-                diagnostic = diagnostic.with_note(text);
-            }
-            diagnostic
-        })
+        self.resolve_target(&import.target, 0)
+            .map_err(|mut failure| {
+                // The uses of the name would need the change too, so the import gets no fix.
+                failure.near = None;
+                let node = match (&import.target, failure.place) {
+                    (ImportTarget::Member { module_node, .. }, At::Module) => *module_node,
+                    (ImportTarget::Member { member_node, .. }, At::Member) => *member_node,
+                    _ => import.node,
+                };
+                failure.at(tree.span(node))
+            })
     }
 
     /// What `target` refers to, after passing through `depth` imports already.
@@ -93,7 +92,8 @@ impl<'a> Importer<'a> {
                      `from physics.nbody import step`"
                         .to_owned(),
                 ),
-                at: At::Whole,
+                near: None,
+                place: At::Whole,
             }),
         }
     }
@@ -129,7 +129,8 @@ impl<'a> Importer<'a> {
                 message: format!("no module named `{path}`"),
                 label: "no such module",
                 note: module_note(path),
-                at,
+                near: None,
+                place: at,
             })
     }
 
@@ -185,7 +186,8 @@ impl<'a> Importer<'a> {
                 note: Some(
                     "a name starting with `_` can only be used in its own module".to_owned(),
                 ),
-                at: At::Member,
+                near: None,
+                place: At::Member,
             });
         }
         if let Some(submodule) = ModuleName::from_dotted(&format!("{module}.{member}"))
@@ -198,13 +200,16 @@ impl<'a> Importer<'a> {
             let public = names
                 .map(|(name, _)| name)
                 .filter(|name| !name.starts_with('_'));
+            let replaced = self.replaced_member_note(module, member);
+            let near = nearest(member, public).filter(|_| replaced.is_none());
             Failure {
                 message: format!("module `{module}` has no `{member}`"),
                 label: "not defined there",
-                note: self.replaced_member_note(module, member).or_else(|| {
-                    nearest(member, public).map(|name| format!("did you mean `{name}`?"))
-                }),
-                at: At::Member,
+                note: near
+                    .map(|name| format!("did you mean `{name}`?"))
+                    .or(replaced),
+                near: near.map(str::to_owned),
+                place: At::Member,
             }
         };
         let file = self.modules.get(&name).ok_or_else(|| missing(None))?;
@@ -242,14 +247,7 @@ impl<'a> Importer<'a> {
         node: NodeId,
     ) -> Result<Definition, Diagnostic> {
         self.member(&module.to_string(), member, 0)
-            .map_err(|failure| {
-                let diagnostic =
-                    Diagnostic::error(failure.message).with_primary(tree.span(node), failure.label);
-                match failure.note {
-                    Some(text) => diagnostic.with_note(text),
-                    None => diagnostic,
-                }
-            })
+            .map_err(|failure| failure.at(tree.span(node)))
     }
 
     /// Checks that the program has no module of its own named as the standard module
@@ -277,7 +275,8 @@ impl<'a> Importer<'a> {
             note: Some(format!(
                 "an import of `{module}` always finds the standard module; rename the file"
             )),
-            at,
+            near: None,
+            place: at,
         })
     }
 
@@ -449,39 +448,4 @@ fn is_reexport(import: &Import) -> bool {
         ImportTarget::Member { member, member_node, .. }
             if *member_node != import.node && *member == import.name
     )
-}
-
-/// Where in an import an error points.
-#[derive(Clone, Copy)]
-enum At {
-    /// The module path after `from`, or the dotted path after `import`.
-    Module,
-    /// The imported member's name.
-    Member,
-    /// The bound name: for an error about the import as a whole.
-    Whole,
-}
-
-/// Why an import failed, before it is placed in the source.
-struct Failure {
-    /// The diagnostic's message.
-    message: String,
-    /// The label under the source text.
-    label: &'static str,
-    /// An optional note on how to fix it.
-    note: Option<String>,
-    /// Which part of the import the error points at.
-    at: At,
-}
-
-impl Failure {
-    /// A failure with no note.
-    fn new(message: String, label: &'static str, at: At) -> Self {
-        Self {
-            message,
-            label,
-            note: None,
-            at,
-        }
-    }
 }

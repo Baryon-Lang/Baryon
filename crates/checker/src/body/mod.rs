@@ -96,6 +96,7 @@ mod fits_section;
 mod fits_stream;
 mod fits_table;
 mod fits_update;
+mod fixes;
 mod float_bits;
 mod flow;
 mod formatted;
