@@ -56,6 +56,7 @@ The methods, with NumPy's names, defaults and order of arguments:
 | `uniform(low=0.0, high=1.0, size)` | A number from `low` up to `high` |
 | `standard_normal(size)`, `normal(loc=0.0, scale=1.0, size)` | The normal distribution of mean `loc` and standard deviation `scale` |
 | `standard_exponential(size)`, `exponential(scale=1.0, size)` | The exponential distribution of mean `scale` |
+| `multivariate_normal(mean, cov, size, *, method="cholesky")` | `len(mean)` normal numbers that vary together with the covariance matrix `cov`: one draw, or `size` of them, one to a row ([below](#numbers-that-vary-together)) |
 | `poisson(lam=1.0, size)` | An `int` of the Poisson distribution of mean `lam` |
 | `poisson(image)` | One `int` for each mean in an array of rank 1 or 2: photon counts from the counts expected |
 | `integers(low, high, size, *, endpoint=False)` | An `int` from `low` up to but not `high`, or from 0 up to but not `low` where `high` is left out; `endpoint=True` takes the upper end too |
@@ -67,10 +68,35 @@ The methods, with NumPy's names, defaults and order of arguments:
 method gives one number. A bad argument, such as a negative `scale`, is a `ValueError` with NumPy's
 message.
 
+### Numbers that vary together
+
+`multivariate_normal` draws points whose coordinates have the means `mean` and the covariances
+`cov`, such as the parameters of a fit with the covariance matrix the fit gives:
+
+```python
+from random import default_rng
+
+
+def main() -> Raises[None, ValueError]:
+    rng = default_rng(5)
+    best = Array([1.0, -2.0])  # a slope and an intercept
+    cov = Array([[0.04, -0.03], [-0.03, 0.09]])
+    lines = rng.multivariate_normal(best, cov, size=1000, method="cholesky")
+    x = 3.0
+    heights = lines[:, 0] * x + lines[:, 1]
+    print(f"{heights.mean():.3f} {heights.std():.3f}")  # 1.016 0.508
+```
+
+`method="cholesky"` has to be written. NumPy's default, `"svd"`, multiplies by singular vectors,
+whose signs are free, so the same seed gives other numbers with another linear algebra library.
+The triangular factor of Cholesky's method is the same everywhere, and NumPy with
+`method="cholesky"` gives Baryon's numbers to the last digit or two. A `cov` that is not positive
+definite, as that of two coordinates of which one decides the other, is a `ValueError`.
+
 ### How close to NumPy
 
 The numbers are NumPy 2.5's bit for bit, for single numbers and arrays, whatever the order of the
-calls: 60 million draws of `random`, `standard_normal` and `standard_exponential` and 4 million of
+calls, but for the last digits of `multivariate_normal`: 60 million draws of `random`, `standard_normal` and `standard_exponential` and 4 million of
 `poisson` were compared, with none different. The generator is PCG64, seeded through NumPy's
 `SeedSequence`, and the normal and exponential numbers come from NumPy's ziggurat tables.
 

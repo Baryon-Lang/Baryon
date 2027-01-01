@@ -22,6 +22,7 @@ from random_checks import check_mean, check_not_negative, check_range, integer_e
 from random_choice import mixed, permuted, picked
 from random_exponential import Exponential, exponential_tables
 from random_mersenne import Random as Random
+from random_multivariate import check_shapes, spread_together
 from random_normal import Normal, normal_tables
 from random_poisson import Poisson
 from random_seed import fresh, words
@@ -251,6 +252,21 @@ class Generator(Struct):
         """A cube of them, of shape `size`."""
         check_not_negative(scale, "scale")
         return self._drawn(size, Law.NORMAL, loc, scale)
+
+    def multivariate_normal(
+        self: InOut[Self], mean: Array[f64, 1], cov: Array[f64, 2], *, method: Literal["cholesky"]
+    ) -> Raises[Array[f64, 1], ValueError]:
+        """One draw of `len(mean)` normal numbers of covariance `cov`."""
+        return self.multivariate_normal(mean, cov, 1, method="cholesky")[0, :].copy()
+
+    def multivariate_normal(
+        self: InOut[Self], mean: Array[f64, 1], cov: Array[f64, 2], size: int, *,
+        method: Literal["cholesky"],
+    ) -> Raises[Array[f64, 2], ValueError]:
+        """`size` of them, one to a row. Raises `ValueError` where `cov` does not fit `mean` or is
+        not positive definite."""
+        check_shapes(mean, cov)
+        return spread_together(self.standard_normal((size, len(mean))), mean, cov)
 
     def exponential(self: InOut[Self], scale: f64 = 1.0) -> Raises[f64, ValueError]:
         """The next number of the exponential distribution of mean `scale`. Raises `ValueError`

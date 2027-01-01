@@ -56,6 +56,9 @@ each may carry new features as well as fixes.
   the time, and are the same (roadmap 4.8.243).
 
 ### Added
+- **Normal numbers that vary together**: `rng.multivariate_normal(mean, cov, size=1000,
+  method="cholesky")` of `default_rng` draws NumPy's numbers by that method
+  ([reference](docs/reference/random-numbers.md#numbers-that-vary-together), roadmap 1.14.76).
 - **Bevel and emboss of a layer**: `Effect.bevel` of `images.layers` slants the edge of a layer
   inwards, outwards or to both sides, with light on one side and shadow on the other, and follows
   the layer. `.psd` files keep it, and those that Photoshop saved look as it shows them. In the

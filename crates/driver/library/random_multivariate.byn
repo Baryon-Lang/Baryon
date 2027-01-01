@@ -1,0 +1,28 @@
+"""Several normal numbers that vary together, for `Generator.multivariate_normal` of the `random`
+module (roadmap 1.14.76). Internal to the standard library; a program cannot import this file.
+"""
+
+from linalg_common import LinAlgError
+from linalg_factor import cholesky
+
+
+def spread_together(
+    drawn: Array[f64, 2], mean: Array[f64, 1], cov: Array[f64, 2]
+) -> Raises[Array[f64, 2], ValueError]:
+    """The rows of independent normal numbers `drawn`, turned into rows of mean `mean` and
+    covariance `cov` as NumPy's `method="cholesky"` turns them: times the transpose of the lower
+    triangular factor of `cov`, plus `mean`. Raises `ValueError` where `cov` is not positive
+    definite."""
+    try:
+        factor = cholesky(cov)
+    except LinAlgError:
+        raise ValueError("Matrix is not positive definite")
+    return drawn @ factor.T + mean
+
+
+def check_shapes(mean: Array[f64, 1], cov: Array[f64, 2]) -> Raises[None, ValueError]:
+    """`ValueError` in NumPy's words where `cov` is not a row and a column for each of `mean`."""
+    if cov.shape[0] != cov.shape[1]:
+        raise ValueError("cov must be 2 dimensional and square")
+    if len(mean) != len(cov):
+        raise ValueError("mean and cov must have same length")
