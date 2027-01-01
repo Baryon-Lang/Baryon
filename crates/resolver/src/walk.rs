@@ -368,9 +368,9 @@ impl<'a> Walker<'a> {
         }
     }
 
-    /// Resolves a name that is read, reporting it if it refers to nothing. `member` is what is read
-    /// from it, `isnan` in `np.isnan(a)`, which says what to write for a name of `NumPy`'s.
-    fn read(&mut self, node: NodeId, member: Option<&str>) -> Option<Definition> {
+    /// Resolves a name that is read, reporting it if it refers to nothing. `member` names what is
+    /// read from it, `isnan` in `np.isnan(a)`, which says what to write for a name of `NumPy`'s.
+    fn read(&mut self, node: NodeId, member: Option<NodeId>) -> Option<Definition> {
         let name = self.name(node);
         if name == UNUSED {
             self.diagnostics.push(
@@ -395,8 +395,9 @@ impl<'a> Walker<'a> {
             let mut undefined = Diagnostic::error(format!("undefined name `{name}`"))
                 .with_primary(self.tree.span(node), "not defined in this scope");
             let known = built_in_note(name).or_else(|| import_note(name));
-            if let Some(note) = numpy_note(name, member).or(known) {
-                undefined = undefined.with_note(note);
+            let member_name = member.map(|member| self.name(member));
+            if let Some(note) = numpy_note(name, member_name).or(known) {
+                undefined = self.with_import(undefined.with_note(note), node, member);
             }
             self.diagnostics.push(undefined);
             return None;
@@ -411,7 +412,7 @@ impl<'a> Walker<'a> {
         let value = self.tree.child(node, Role::Value);
         let attribute = self.tree.child(node, Role::Attribute);
         let base = value.and_then(|value| match self.tree.kind(value) {
-            SyntaxKind::Name => self.read(value, attribute.map(|name| self.name(name))),
+            SyntaxKind::Name => self.read(value, attribute),
             _ => self.expression(value),
         });
         let attribute = attribute?;

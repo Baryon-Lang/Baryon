@@ -309,6 +309,11 @@ impl<'db> Body<'db> {
                     )
                 });
         self.lowerer.diagnostics.push(diagnostic);
+        if whole && other.mode == Mode::InOut {
+            self.offer_copy(claimed.node);
+        } else if self.moves(other.ty) && !self.stands_in_lambda(other.node) {
+            self.offer_copy(other.node);
+        }
         true
     }
 

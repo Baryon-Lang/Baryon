@@ -1,8 +1,9 @@
 //! What an editor asks about a place in the code: what the name under the cursor is
 //! ([`Session::hover`]), where it is defined ([`Session::definition`]), and what could be typed
-//! there ([`Session::complete`]); for a whole file, the inferred types of its variables
-//! ([`Session::inlay_hints`]); and every place a name is used, to rename it
-//! ([`Session::rename`]).
+//! there ([`Session::complete`]); what the call being written takes ([`Session::signatures`]);
+//! for a whole file, the inferred types of its variables
+//! ([`Session::inlay_hints`]); and every place a name is used ([`Session::references`]), to
+//! rename it ([`Session::rename`]).
 //!
 //! Each answer is read from the queries `baryon check` already runs, so it costs a lookup in
 //! cached results after the first check: the parser's tree for where the cursor is, the
@@ -36,13 +37,16 @@
 //! # Ok::<(), source::SourceError>(())
 //! ```
 
+mod calls;
 mod complete;
 mod hints;
 mod hover;
 mod lenses;
 mod outline;
+mod references;
 mod rename;
 
+pub use calls::CallSignature;
 pub use complete::{Completion, CompletionKind};
 pub use hints::InlayHint;
 pub use hover::Hover;
@@ -57,7 +61,7 @@ use types::{Item, Type, TypeDb, TypeKind};
 impl Session {
     /// Where the name under the cursor at byte `offset` of `file` is defined: the name of a
     /// definition, of a variable's first assignment or parameter, or of a field, method or enum
-    /// member, in whichever module defines it. A module imported from the package goes to the
+    /// member, its keyword in a call included, in whichever module defines it. A module imported from the package goes to the
     /// start of its file. `None` when the cursor is not on a name, or on one the language or
     /// the standard library provides, which has no source.
     ///
@@ -81,8 +85,10 @@ impl Session {
     #[must_use]
     pub fn definition(&self, file: File, offset: u32) -> Option<Span> {
         let cursor = Cursor::new(&self.database, self.package, file, offset);
-        let (_, target) = cursor.target()?;
-        target.definition(&cursor)
+        cursor
+            .target()
+            .and_then(|(_, target)| target.definition(&cursor))
+            .or_else(|| cursor.defined_elsewhere())
     }
 
     /// The context the questions about `file` share.
@@ -330,6 +336,11 @@ impl<'db> Cursor<'db> {
             _ => return None,
         };
         match self.resolution.definition(name)? {
+            // `self` has no type of its own in `__init__`, which is still making the value.
+            Definition::Local(binding) if self.tree.text(*binding, self.text) == "self" => {
+                let class = self.tree.child(self.class?, Role::Name)?;
+                Some(Item::new(self.db, self.package, self.file, class))
+            }
             Definition::Item(file, class) => {
                 let tree = self.db.parse(*file).tree();
                 let statement = outline::statement_of(tree, *class)?;

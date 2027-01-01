@@ -66,6 +66,9 @@ impl<'db> Body<'db> {
                 returned => self.show(returned),
             },
         };
+        // A type the file must import first takes a second change, which the note names.
+        let declared =
+            returned != "T" && errors.iter().all(|&error| self.import_of(error).is_none());
         for unhandled in std::mem::take(&mut self.unhandled) {
             let first = self
                 .import_of(unhandled.error)
@@ -81,7 +84,11 @@ impl<'db> Body<'db> {
             };
             if let Some(diagnostic) = self.lowerer.diagnostics.get_mut(unhandled.diagnostic) {
                 let bare = std::mem::replace(diagnostic, Diagnostic::error(""));
-                *diagnostic = bare.with_note(note);
+                let mut advised = bare.with_note(note);
+                if declared {
+                    advised = self.offer_raises(advised, &returned, &listed.join(" | "));
+                }
+                self.lowerer.diagnostics[unhandled.diagnostic] = advised;
             }
         }
     }

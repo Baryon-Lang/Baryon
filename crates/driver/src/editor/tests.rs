@@ -5,6 +5,10 @@ use crate::{Completion, CompletionKind, Hover, Session};
 use database::File;
 use source::Sources;
 
+mod references;
+mod rename;
+mod signatures;
+
 /// A module of physical constants that other modules import.
 const UNITS: &str = "\"\"\"Physical constants in SI units.\"\"\"\n\
                      \n\
@@ -391,4 +395,11 @@ fn the_vscode_guide_shows_what_the_editor_answers() {
         labels(&session.complete(main, offset)),
         ["G", "PI", "simulated", "small_angle"]
     );
+
+    let typed = format!("{PENDULUM}        period.simulated(\n");
+    let main = session.add_file("called/main.byn", typed.clone()).unwrap();
+    let offset = u32::try_from(typed.len() - 1).unwrap();
+    let signature = session.signatures(main, offset).remove(0);
+    let first = signature.parameters[signature.active.unwrap()].clone();
+    assert_eq!(&signature.label[first], "length: f64");
 }

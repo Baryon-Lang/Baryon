@@ -77,6 +77,20 @@ each may carry new features as well as fixes.
   the time, and are the same (roadmap 4.8.243).
 
 ### Added
+- **Every use of a name, and renaming more than variables**: the editor lists each place a package
+  names a variable, a parameter, a definition, a field, a method or an enum member, and renames
+  any of them, where it could rename only variables and top-level definitions. It follows
+  `body.mass`, `Body(mass=2.0)`, a `case` pattern and an embedded struct by their types, and says
+  why when it cannot be sure ([`baryon lsp`](docs/reference/commands.md#baryon-lsp), roadmap
+  1.16.7).
+- **What a call takes, while you write it**: after `step(` and after each comma, the editor shows
+  the function's signature with the parameter that comes next marked, and each overload of a
+  function that has several ([`baryon lsp`](docs/reference/commands.md#baryon-lsp), roadmap
+  1.16.6).
+- **Quick fixes in the editor**: where a message says exactly what to write, `baryon lsp` offers to
+  write it: a `.copy()`, a `Raises`, a missing import, `sqrt` for `np.sqrt`, the nearest name after
+  a module of yours and a dot, `==` for `is`, and the keyboard's character for a typeset quote
+  ([`baryon lsp`](docs/reference/commands.md#baryon-lsp), roadmap 1.16.5).
 - **What eighteen everyday jobs of an astronomer missed**: `radial_velocity_correction` at many times
   without `kind=`, `fill_between(where=...)`, `errorbar(linewidth=..., elinewidth=...)`, the sum of
   two FITS headers and `angle.mas`. A frame indexed by an array of row numbers is now told of

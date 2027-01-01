@@ -29,8 +29,17 @@
 //!   of a module, an enum or a struct value ([`Session::complete`]). A dot asks for completion
 //!   without a keystroke.
 //!
-//! Each of the three reads the session's cached query results, so it answers from the same
-//! check that published the diagnostics. Fixes are a later roadmap item (1.16).
+//! - **On `textDocument/references`**, it lists every place the package names what the cursor is
+//!   on ([`Session::references`]).
+//! - **On `textDocument/signatureHelp`**, it shows what the call being written takes, with the
+//!   parameter that comes next ([`Session::signatures`]). An opening parenthesis and a comma
+//!   ask for it without a keystroke.
+//! - **On `textDocument/codeAction`**, it offers the fix of each diagnostic at the cursor: the
+//!   edits that do what the diagnostic's note says ([`diagnostics::Fix`]). The editor makes them
+//!   only when the user picks one.
+//!
+//! Each of these reads the session's cached query results, so it answers from the same
+//! check that published the diagnostics.
 //!
 //! # Example
 //!
@@ -192,9 +201,14 @@ impl Server {
             )),
             (
                 Phase::Running,
-                "textDocument/hover" | "textDocument/definition" | "textDocument/completion",
+                "textDocument/hover"
+                | "textDocument/definition"
+                | "textDocument/references"
+                | "textDocument/completion"
+                | "textDocument/signatureHelp",
             ) => self.query(method, params),
             (Phase::Running, "textDocument/inlayHint") => self.inlay_hints(params),
+            (Phase::Running, "textDocument/codeAction") => self.code_actions(params),
             (Phase::Running, "textDocument/rename") => self.rename(params),
             (Phase::Running, "textDocument/codeLens") => self.test_lenses(params),
             (Phase::Running, _) => Err((METHOD_NOT_FOUND, format!("`{method}` is not supported"))),
@@ -256,8 +270,11 @@ impl Server {
                 "hoverProvider": true,
                 "definitionProvider": true,
                 "completionProvider": {"triggerCharacters": ["."]},
+                "signatureHelpProvider": {"triggerCharacters": ["(", ","]},
                 "inlayHintProvider": true,
+                "referencesProvider": true,
                 "renameProvider": true,
+                "codeActionProvider": {"codeActionKinds": ["quickfix"]},
                 "codeLensProvider": {},
             },
             "serverInfo": {"name": "baryon", "version": env!("CARGO_PKG_VERSION")},

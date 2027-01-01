@@ -469,15 +469,15 @@ Runs the language server: an editor starts it and talks to it over standard inpu
 the Language Server Protocol, version 3.17
 ([decision 0019](../decisions/0019-language-server-protocol.md)). It loads every `.byn` file under
 the editor's workspace root as one package and reports the same errors and warnings as
-`baryon check`, updated as you type. It also answers three questions about the place the cursor
-is, shows inlay hints, renames and test lenses, from the same checked package:
+`baryon check`, updated as you type. It also answers five questions about the place the cursor
+is, and offers inlay hints, renames, quick fixes and test lenses, from the same checked package:
 
 - **Hover**: what the name under the cursor is, as one line of code, and the documentation string
   of what it names, as `baryon doc` writes it. A variable shows the type the compiler inferred for
   it (`energy: f64`), a function its signature (`def step(dt: f64) -> None`), a constant its type
   and value (`G: Final[f64] = 9.81`), and a field, method or enum member what its class declares.
-- **Go to definition**: the definition of a variable, function, class, constant, field, method or
-  enum member, in whichever file of the package it is; a module goes to the start of its file.
+- **Go to definition**: the definition of a variable, parameter, function, class, constant, field,
+  method or enum member, in whichever file of the package it is; a module goes to the start of its file.
   Names the language and the standard library provide have no source to go to.
 - **Completion**: after `m.`, a module's public definitions and, for a package, its modules;
   after a struct value and a dot, its fields and methods; after an enum's name and a dot, its
@@ -485,25 +485,53 @@ is, shows inlay hints, renames and test lenses, from the same checked package:
   the module's definitions and imports, and the language's names. A dot asks for completion by
   itself. Names starting with `_` are offered only inside their own module. Methods of arrays,
   lists and `str` are not offered yet.
+- **Signature help**: inside the parentheses of a call, what it takes, with the parameter that
+  comes next marked, as `def step(dt: f64, count: i64 = ...) -> f64`. An opening parenthesis and
+  a comma ask for it by themselves, and a call without its closing parenthesis has it too. A
+  function with overloads shows each of them, those that take one more argument first; a class
+  shows its `__init__`, or else its fields. Functions built into the language, such as `print`
+  and `math.sqrt`, and methods of arrays, lists and `str` show nothing yet.
 - **Inlay hints**: after the first assignment of each variable that has no annotation, the type
   the compiler inferred for it, as `energy: f64` where the code says `energy = …`; loop variables
   and the names a tuple is unpacked into get one too. Parameters and variables written
   `x: T = …` already say their type and get none.
-- **Rename**: a variable within its function, or a function, class, constant or type alias
-  defined at the top of a module everywhere the package names it, imports and `module.name`
-  included. The resolver says what each name refers to, so a different thing with the same name
-  is never touched. Parameters (a call may name one as a keyword argument), fields, methods,
-  enum members and modules cannot be renamed yet, and the editor says so. A new name that is
-  already taken where the rename reaches is refused too, since it would join two variables or
-  hide a builtin, an import or another definition: a builtin such as `print`, any name the
-  variable's function uses, or any name in a module the definition is defined or named in.
+- **Find references**: every place the package names the thing under the cursor, its definition
+  included: a variable, a parameter with the calls that name it, a definition with its imports, a
+  field, method or enum member wherever a value of its class is used, or a name of the language or
+  the standard library, such as `math.sqrt`. The resolver and the checker say what each name
+  refers to, so a different thing with the same name is never listed. A trait's method and the
+  methods that implement it are listed apart. A name whose type the checker cannot find, in code
+  that does not check yet, is left out.
+- **Rename**: the same places, changed together, for anything the package itself defines but a
+  module. The editor says why when it refuses:
+  - a place may mean the same thing and nothing says so, such as the attribute of a value of
+    unknown type; or a string is the name of the field, as a key may be;
+  - the field gives a data frame a column, a trait asks for the method, a union's classes share
+    it, or the language calls it by itself, as `__len__`;
+  - the new name is taken where the rename reaches, so it would join two things or hide one: a
+    builtin such as `print`, any name the variable's function uses, any name in a module the
+    definition is defined or named in, a name the class uses from its module, or a
+    member of the class or of one it embeds or is embedded in;
+  - the new name starts with `_`, and another module uses the definition.
+
+  A name given by `import name as other` stays as it is.
+- **Quick fixes**: where a message says exactly what to write, the editor offers to write it, and
+  changes nothing until you pick one:
+  - a copy of a value that cannot be moved, or is used after it was: `b = a.copy()`, or
+    `for value in values.copy():` for a loop that changes its own list;
+  - the `Raises` of a function that lets an error pass on, `-> Raises[float, ValueError]`;
+  - the import of a name that `math`, `stats` or another standard module has, and the name
+    without its prefix for `np.sqrt`;
+  - the nearest name for a misspelled one after a module of yours and a dot;
+  - `==` for an `is` between two values, and the keyboard's character for a typeset quote or dash.
+
+  Advice that leaves you something to choose, such as a name, stays in the message alone.
 - **Test lenses**: a **Run test** link above each top-level function decorated `@test`, which
   asks the editor to run the command `baryon.runTest` with the test's full name. The VS Code
   extension runs it as `baryon test -k <name>`; another editor can bind the command itself.
 
 Answers come from the parts of the file that parse and check, so code half typed still gets them
-where it can, and gets nothing rather than an error where it cannot. Fixes come later (roadmap
-1.16).
+where it can, and gets nothing rather than an error where it cannot.
 
 To use it, point your editor's Language Server Protocol client at `baryon lsp` for `.byn` files.
 In VS Code, the [Baryon extension](../../editors/vscode/README.md) does this for you. It exits

@@ -38,7 +38,7 @@ mod library;
 mod lowered;
 mod records;
 
-pub use editor::{Completion, CompletionKind, Hover, InlayHint, TestLens};
+pub use editor::{CallSignature, Completion, CompletionKind, Hover, InlayHint, TestLens};
 
 use database::{Db, File, Package, ParsedFile, Resolution};
 use diagnostics::Diagnostic;

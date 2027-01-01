@@ -226,6 +226,7 @@ impl<'db> Body<'db> {
             );
             self.lowerer
                 .error(site, &message, "moved here, inside a loop", Some(&hint));
+            self.offer_copy(site);
         }
     }
 
