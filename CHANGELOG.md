@@ -116,6 +116,10 @@ each may carry new features as well as fixes.
 - **`pcolormesh` over slanted cells** in `byplot`: a grid in polar coordinates, or the sky of a
   tilted image, with the corners or the middles of its cells
   ([slanted cells](docs/reference/plot-fields.md#slanted-cells), roadmap 3.15.53).
+- `legend(loc="upper left", bbox_to_anchor=(1, 1))` of `byplot` puts the legend beside or above the
+  axes, `borderaxespad` away ([legends](docs/reference/plotting.md#legends)), and an array of text,
+  such as `df["species"].unique()`, names the boxes of `boxplot`, the ticks of `set_xticks` and
+  `set_yticks`, and the places of `plot` and `scatter` (roadmap 3.15.55).
 - `zorder` in `byplot`: `ax.scatter(x, y, zorder=3)` draws the markers over the lines, and most
   methods that draw take it. `ax.set_axisbelow(True)` puts the grid under the bars. The places are
   matplotlib's ([what is drawn over what](docs/reference/plot-layout.md#what-is-drawn-over-what)).

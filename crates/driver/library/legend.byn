@@ -14,7 +14,7 @@ from artist import (
 from bars import bar_sides
 from backend_bases import RendererBase
 from error_limits import has_arrow, has_cap
-from math import isfinite
+from math import isfinite, isnan, nan
 from raster import snap
 from round_box import round_box
 
@@ -56,6 +56,8 @@ class LegendStyle(Struct):
     rounded: bool = True  # whether that box has round corners
     alpha: f64 = 0.8  # the box's opacity
     size: f64 = FONT_SIZE  # the labels' font size, in points, which the spacing grows with
+    anchor: tuple[f64, f64] = (nan, nan)  # the point it stands at, or NaN for inside the axes
+    pad: f64 = 0.5  # how far from there or from the axes' edge it stays, in font sizes
 
 
 def draw_legend[R: RendererBase](
@@ -64,10 +66,10 @@ def draw_legend[R: RendererBase](
     """Draws a legend of the `artists` with a label at `style.loc`, inside the axes `view` shows, as
     matplotlib's `Legend` draws one with its default spacing: 4 points of padding, a 20 point
     sample of each artist, 8 points before its label and 5 between rows, 5 points in from the
-    axes' edge, in a white box at 80% opacity with a light gray edge. `style` holds its title,
-    centred over the rest, how many columns the labels stand in, 20 points apart, each filled before
-    the next, whether it has the box, and the labels' size, which all of these lengths grow with.
-    Draws nothing when no artist has a label.
+    axes' edge, or from the point `style.anchor`, in a white box at 80% opacity with a light gray
+    edge. `style` holds its title, centred over the rest, how many columns the labels stand in, 20
+    points apart, each filled before the next, whether it has the box, and the labels' size, which
+    all of these lengths grow with. Draws nothing when no artist has a label.
 
     `style.loc` is `"best"` or one of the places `location_code` knows; `"best"` costs ten passes
     over every point drawn.
@@ -111,9 +113,15 @@ def draw_legend[R: RendererBase](
     width = 2.0 * 4.0 * em + max(inside, heading)
     height = 2.0 * 4.0 * em + over + tallest
     code = location_code(style.loc)
+    held = view.copy()  # the box it stands in: that of the axes, or the anchor alone
+    if not isnan(style.anchor[0]):
+        held.left += style.anchor[0] * (view.right - view.left)
+        held.top = view.bottom - style.anchor[1] * (view.bottom - view.top)
+        held.right = held.left
+        held.bottom = held.top
     if code == 0:
-        code = _best(artists, view, width, height)
-    left, top = corner_of(code, view, width, height, 5.0 * em)
+        code = _best(artists, view, held, width, height, style.pad * size)
+    left, top = corner_of(code, held, width, height, style.pad * size)
     if style.framed:
         _draw_box(left, top, width, height, size, style, renderer)
     above = top + 4.0 * em
@@ -273,16 +281,18 @@ def corner_of(
     return (left, top)
 
 
-def _best(artists: list[Artist], view: View, width: f64, height: f64) -> int:
-    """matplotlib's `"best"` location: the first of the ten places, in `legend`'s order, whose
-    box holds the fewest points of lines, markers, error bar caps and filled areas' outlines,
-    overlaps the fewest bars, and crosses the fewest lines and outlines. Error bars without caps
-    and contours do not count, as matplotlib's do not; text does not count yet, though
-    matplotlib's does. Costs ten passes over every point drawn."""
+def _best(
+    artists: list[Artist], view: View, held: View, width: f64, height: f64, pad: f64
+) -> int:
+    """matplotlib's `"best"` location: the first of the ten places, in `legend`'s order, `pad`
+    points inside `held`, whose box holds the fewest points of lines, markers, error bar caps and
+    filled areas' outlines, overlaps the fewest bars, and crosses the fewest lines and outlines.
+    Error bars without caps and contours do not count, as matplotlib's do not; text does not count
+    yet, though matplotlib's does. Costs ten passes over every point drawn."""
     best = 1
     least = -1
     for code in range(1, 11):
-        left, top = corner_of(code, view, width, height)
+        left, top = corner_of(code, held, width, height, pad)
         right = left + width
         bottom = top + height
         badness = 0

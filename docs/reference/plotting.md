@@ -138,7 +138,7 @@ moved script is never drawn wrong in silence.
 | `ax.quiver(X, Y, U, V, ...)` | Draws an [arrow](plot-fields.md#arrows) at each point | `Axes.quiver` |
 | `ax.quiverkey(Q, X, Y, U, label, ...)` | Draws an arrow that says [how long `U` is](plot-fields.md#arrows) | `Axes.quiverkey` |
 | `ax.streamplot(x, y, u, v, ...)` | Draws the [lines a flow follows](plot-fields.md#streamlines) | `Axes.streamplot` |
-| `ax.legend(loc="best", *, title="", ncols=1, frameon=True, fontsize=10.0, fancybox=True, framealpha=0.8)` | Draws a legend of every labelled line, set of markers, set of bars, set of error bars and filled area | `Axes.legend` |
+| `ax.legend(loc="best", *, title="", ncols=1, frameon=True, fontsize=10.0, fancybox=True, framealpha=0.8, bbox_to_anchor=None, borderaxespad=0.5)` | Draws a legend of every labelled line, set of markers, set of bars, set of error bars and filled area | `Axes.legend` |
 | `ax.legend(labels, loc="best", *, title="", ncols=1, ...)` | Names what is drawn so far, in the legend's order, by the `list[str]` `labels`, then draws the legend | `Axes.legend(labels)` |
 | `ax.grid(visible=True, *, which="major", axis="both", color="#b0b0b0", linestyle="-", linewidth=0.8, alpha=1.0)` | Draws lines across the axes at every tick, or stops drawing them; `axis="x"` or `"y"` for the ticks of one axis, and `which="minor"` or `"both"` for the [minor ticks](plot-layout.md#ticks) | `Axes.grid` |
 | `ax.imshow(X, cmap="viridis", vmin=None, vmax=None, origin="upper", aspect="equal", extent=None, alpha=1.0, norm="linear", *, interpolation="auto")` | Draws the `Array[f64, 2]` `X` as an image, one colored cell per element; `cmap` is a name or a table of colors, and [`norm="log"`](plot-fields.md#logarithmic-colors) spreads them over the logarithms, and [other scales](plot-fields.md#other-scales-of-color) show both signs or small values | `Axes.imshow` |
@@ -152,7 +152,7 @@ moved script is never drawn wrong in silence.
 | `ax.axis((xmin, xmax, ymin, ymax))` | Fixes both ranges in one call | `Axes.axis` |
 | `ax.axis("equal")`, `ax.axis("off")`, `ax.set_aspect(aspect, adjustable="box")` | Gives x and y [units of one length](plot-layout.md#units-of-one-length), or hides the box | `Axes.axis`, `Axes.set_aspect` |
 | `ax.tick_params(axis="both", *, which="major", direction="", ...)`, `ax.minorticks_on()` | Points the ticks inwards, puts them on every edge, leaves out the numbers, colors, sizes or turns them, or adds [minor ticks](plot-layout.md#ticks) | `Axes.tick_params`, `Axes.minorticks_on` |
-| `ax.set_xticks(ticks, labels=[])`, `ax.set_yticks(ticks, labels=[])` | Puts an axis's ticks at the given values, none for an empty array, named by `labels` or by their numbers; the range widens to hold them | `Axes.set_xticks`, `Axes.set_yticks` |
+| `ax.set_xticks(ticks, labels=[])`, `ax.set_yticks(ticks, labels=[])` | Puts an axis's ticks at the given values, none for an empty array, named by `labels`, a list or an array of text, or by their numbers; the range widens to hold them | `Axes.set_xticks`, `Axes.set_yticks` |
 | `ax.set_xscale(value)`, `ax.set_yscale(value)` | Lays an axis out evenly, `"linear"`, or by the logarithm of the value, `"log"` | `Axes.set_xscale`, `Axes.set_yscale` |
 | `ax.twiny(top)`, `ax.twinx(right)` | Draws the axes `top` or `right` over these, with an x axis of their own [along the top](plot-second-axes.md) or a y axis of their own along the right | `top = Axes.twiny()`, `right = Axes.twinx()` |
 | `fig.suptitle(t, fontsize=12.0)` | Sets the title of a [grid of plots](#grids-of-plots), centred at the top of the figure | `Figure.suptitle` |
@@ -262,9 +262,10 @@ widen the range only in the direction they mark, as matplotlib's do.
 
 ### Categories
 
-A `list[str]` as x names categories. `bar`, `scatter` and `plot` put the first name at 0, the next
-at 1 and so on, and write each name under its place. A name given again on the same axes keeps its
-place, so bars, markers and lines over the same names line up:
+A `list[str]` or an array of text, such as a column of a table, as x names categories. `bar`,
+`scatter` and `plot` put the first name at 0, the next at 1 and so on, and write each name under its
+place. A name given again on the same axes keeps its place, so bars, markers and lines over the same
+names line up:
 
 ```python
 import byplot as plt
@@ -729,6 +730,28 @@ left"`, `"lower right"`, `"right"`, `"center left"`, `"center right"`, `"lower c
 center"` and `"center"`. `"best"` tries the ten places matplotlib tries, in its order, and takes the
 first that covers the fewest data points, bars and line segments, as matplotlib does. Calling
 `legend` before or after drawing gives the same legend, since it is laid out when the plot is saved.
+
+`bbox_to_anchor` puts the legend outside the axes, where it covers nothing. It is a point, 0 to 1
+over the axes each way, and the corner or side of the legend that `loc` names stands there.
+`borderaxespad` is the gap between them, in font sizes. `tight_layout` makes room for the legend:
+
+```python
+import byplot as plt
+from math import exp
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    time = Array.linspace(0.0, 5.0, 101)
+    fig = plt.subplots(1, 1, figsize=(7.0, 4.0))
+    for rate in [0.5, 1.0, 2.0, 4.0]:
+        fig.axes[0].plot(time, exp(-rate * time), label=f"{rate} per second")
+    fig.axes[0].legend(loc="upper left", bbox_to_anchor=(1.0, 1.0), title="decay")
+    fig.tight_layout()
+    fig.savefig("decays.png")
+```
+
+`loc="lower center", bbox_to_anchor=(0.5, 1.0), ncols=4` puts it above the axes in one row. The box
+of four numbers that matplotlib also takes is not built.
 
 ### Colors and line styles
 

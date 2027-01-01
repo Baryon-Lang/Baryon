@@ -231,6 +231,7 @@ def main() -> Raises[None, OSError | ValueError]:
     ax.savefig("weights.svg")
 ```
 
+`tick_labels` takes a list, or an array of text such as `df["fruit"].unique()`.
 `whis` changes the 1.5. A pair of percentiles ends the whiskers at the furthest values between them:
 `whis=(5, 95)`, or `whis=(0, 100)` for the least and the greatest value.
 `notch=True` narrows each box about its median: where the notches of two boxes do not overlap, the
