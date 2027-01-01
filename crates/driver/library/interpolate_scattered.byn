@@ -126,29 +126,16 @@ class NearestNDInterpolator(Struct):
                 if not isfinite(xi[i, k]):
                     raise ValueError("xi must hold finite numbers")
         places = _moved(xi, self.shift, self.scale)
-        blocks = (xi.shape[0] + BLOCK - 1) // BLOCK
-        table = Array.zeros((blocks, BLOCK))
-        for block in prange(blocks):
-            _nearest(table[block, :], self.tree, self.values, places, block * BLOCK)
-        return unblocked(table, xi.shape[0])
+        _, index = self.tree.query(places)
+        found = Array.zeros(xi.shape[0])
+        for i in range(xi.shape[0]):
+            # No points, or all so far away that the distance overflows: none is the nearest.
+            found[i] = self.values[index[i, 0]] if index[i, 0] < len(self.values) else nan
+        return found
 
     def __call__(self, x: Array[f64, 2], y: Array[f64, 2]) -> Raises[Array[f64, 2], ValueError]:
         """The same at each place of a grid, such as `meshgrid` gives."""
         return self(_places(x, y)).reshape(x.shape[0], x.shape[1]).copy()
-
-
-def _nearest(
-    out: InOut[Array[f64, 1]], tree: KDTree, values: Array[f64, 1], places: Array[f64, 2],
-    start: int,
-):
-    """The values nearest up to `BLOCK` rows of `places` from `start` on, all finite."""
-    for i in range(min(BLOCK, places.shape[0] - start)):
-        try:
-            _, index = tree.query(places[start + i, :])
-            # No points, or all so far away that the distance overflows: none is the nearest.
-            out[i] = values[index[0]] if index[0] < len(values) else nan
-        except ValueError:
-            out[i] = nan  # no place that is not finite gets here
 
 
 def _moved(x: Array[f64, 2], shift: Array[f64, 1], scale: Array[f64, 1]) -> Array[f64, 2]:

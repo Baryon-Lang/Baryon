@@ -283,6 +283,7 @@ mod h5by_groups;
 mod hashlib;
 mod hoisting;
 mod holding_itself;
+mod hulls_and_nearest;
 mod iers;
 mod image_colors;
 mod image_drizzle;

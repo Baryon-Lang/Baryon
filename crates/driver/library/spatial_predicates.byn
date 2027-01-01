@@ -13,7 +13,7 @@ Internal to the standard library: `spatial_mesh` and `spatial_hull` use it.
 
 from math import fma
 
-_LINE_ERROR: Final = 3.3306690738754716e-16
+LINE_ERROR: Final = 3.3306690738754716e-16
 """The most the first answer of `turn` can be off, as a part of the sum of its terms' sizes."""
 _CIRCLE_ERROR: Final = 1.1102230246251577e-15
 """The same for `within`."""
@@ -25,7 +25,7 @@ def turn(ax: f64, ay: f64, bx: f64, by: f64, cx: f64, cy: f64) -> f64:
     left = (ax - cx) * (by - cy)
     right = (ay - cy) * (bx - cx)
     found = left - right
-    if abs(found) > _LINE_ERROR * (abs(left) + abs(right)):
+    if abs(found) > LINE_ERROR * (abs(left) + abs(right)):
         return found
     if left == 0.0 and right == 0.0 and (ax == cx or by == cy) and (ay == cy or bx == cx):
         return 0.0

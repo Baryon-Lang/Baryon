@@ -128,3 +128,68 @@ def main() -> Raises[None, LinAlgError | RuntimeError]:
 ";
     prints("linear-solves-digits", program, expected)
 }
+
+/// A complex matrix has the factors and the swaps of the plain loops, to the sign of each zero,
+/// below and above the 12 rows from which its rows are taken four together (roadmap 3.10.45), and
+/// one without an inverse is refused on both sides.
+#[test]
+fn complex_factors_have_the_digits_of_the_plain_loops() -> io::Result<()> {
+    let program = "\
+from linalg import LinAlgError, lu_factor, solve
+from random import Philox
+
+
+def plain_lu(a: Array[complex128, 2]) -> tuple[Array[complex128, 2], list[int]]:
+    \"\"\"One row at a time, with the largest `|re| + |im|` of a column as its pivot.\"\"\"
+    lu = a.copy()
+    n = lu.shape[0]
+    swaps: list[int] = []
+    for k in range(n):
+        pivot = k
+        for i in range(k + 1, n):
+            size = abs(lu[i, k].real) + abs(lu[i, k].imag)
+            if size > abs(lu[pivot, k].real) + abs(lu[pivot, k].imag):
+                pivot = i
+        swaps.append(pivot)
+        for j in range(n):
+            value = lu[k, j]
+            lu[k, j] = lu[pivot, j]
+            lu[pivot, j] = value
+        for i in range(k + 1, n):
+            lu[i, k] = lu[i, k] / lu[k, k]
+            for j in range(k + 1, n):
+                lu[i, j] -= lu[i, k] * lu[k, j]
+    return lu, swaps
+
+
+def main() -> Raises[None, LinAlgError]:
+    count = 0
+    for n in [1, 2, 11, 12, 13, 14, 15, 16, 17, 33, 60]:
+        rng = Philox(n)
+        a = Array.zeros((n, n), complex128)
+        for i in range(n):
+            for j in range(n):
+                if rng.uniform() < 0.9:
+                    a[i, j] = complex(rng.uniform() - 0.5, rng.uniform() - 0.5)
+        lu, piv = lu_factor(a)
+        plain, swaps = plain_lu(a)
+        for i in range(n):
+            count += int(piv[i] != swaps[i])
+            for j in range(n):
+                count += int(repr(lu[i, j]) != repr(plain[i, j]))
+    print(count)
+    for n in [5, 20]:
+        a = Array.zeros((n, n), complex128)
+        for i in range(n - 1):
+            a[i, i] = 1j
+        try:
+            solve(a, Array.zeros(n, complex128))
+        except LinAlgError as error:
+            print(n, error)
+";
+    prints(
+        "complex-factors",
+        program,
+        "0\n5 Singular matrix\n20 Singular matrix\n",
+    )
+}
