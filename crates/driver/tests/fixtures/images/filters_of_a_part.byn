@@ -1,0 +1,75 @@
+"""Blurs and shadows of a few pixels on a large clear layer show what they do on all of it. A dot
+that can hardly be seen in two corners of a layer makes a filter work on the whole."""
+
+from images import Image, ImageChops
+from images.editing import Editor
+from images.gimp_filters import LayerFilter, with_filters
+from images.layers import Text, merge_layers
+
+WIDE: Final = 420
+HIGH: Final = 340
+
+
+def on_grey(image: Image) -> Raises[Image, ValueError]:
+    """What `image` shows, without its corners."""
+    sheet = Image.new("RGBA", image.size, "#808080")
+    sheet.alpha_composite(image.convert("RGBA"))
+    return sheet.crop((8, 8, image.width - 8, image.height - 8))
+
+
+def alike(first: Image, second: Image) -> Raises[bool, ValueError]:
+    """Whether two images show the same but for the corners."""
+    return ImageChops.difference(on_grey(first), on_grey(second)).getbbox(alpha_only=False) is None
+
+
+def is_whole(editor: Editor) -> Raises[bool, ValueError]:
+    """Whether the picture is what its layers make when they are put together anew."""
+    anew = merge_layers(editor.layers, editor.size).convert("RGB")
+    return ImageChops.difference(anew, editor.picture()).getbbox() is None
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    soft = LayerFilter("gegl:gaussian-blur", [2.5, 4.0, 0.0, 0.0, 0.0])
+    grown = LayerFilter("gegl:gaussian-blur", [4.0, 0.0, 1.0, 1.0, 1.0])
+    box = LayerFilter("gegl:box-blur", [9.0])
+    pulled = LayerFilter("gegl:motion-blur-linear", [31.0, 25.0])
+    color = [2.0, 0.6, 0.1, 0.1, 1.0, 0.8]
+    shadow = LayerFilter("gegl:dropshadow", [9.5, -7.25, 3.0, 1.0] + color)
+    filters = [soft, grown, box.copy(), pulled, shadow.copy()]
+    for mode in ["RGBA", "RGBA;16", "LA"]:
+        few = Image.new(mode, (WIDE, HIGH))
+        few.paste(Image.new(mode, (30, 18), "#30c06090"), (190, 150))
+        few.paste(Image.new(mode, (9, 40), "white"), (205, 140))
+        whole = few.copy()
+        for place in [(0, 0), (WIDE - 1, HIGH - 1)]:
+            whole.paste(Image.new(mode, (1, 1), "#ffffff01"), place)
+        for filter in filters:
+            part = with_filters(few, [filter.copy()])
+            print(mode, filter.name, alike(part, with_filters(whole, [filter.copy()])))
+    # Nothing at all, pixels at the edges, and a blur that is refused on a part as on the whole.
+    print(with_filters(Image.new("RGBA", (WIDE, HIGH)), [shadow.copy()]).getbbox() is None)
+    corner = Image.new("RGBA", (WIDE, HIGH))
+    corner.paste(Image.new("RGBA", (20, 10), "red"), (0, 330))
+    print(with_filters(corner, [box.copy()]).getbbox())
+    try:
+        with_filters(corner, [LayerFilter("gegl:box-blur", [-1.0])])
+    except ValueError as error:
+        print(error)
+    typed([shadow.copy()])
+
+
+def typed(filters: list[LayerFilter]) -> Raises[None, OSError | ValueError]:
+    """Types in a text with `filters`: only the part around the letters is put together again."""
+    editor = Editor.from_image(Image.new("RGB", (600, 400), "#405060"))
+    text = Text("Moo", size=40.0, at=(200, 150))
+    editor.add_text(text)
+    editor.change_filters(filters, with_filters(editor.unfiltered(), filters))
+    for words in ["Moon", "Mo", ""]:
+        text.text = words.copy()
+        left, top, right, bottom = editor.change_text(
+            text, with_filters(editor.written(text), filters)
+        )
+        print(words, 190 < left, 130 < top, right < 330, bottom < 220, is_whole(editor))
+    print(editor.change_text(text, with_filters(editor.written(text), filters)))
+    editor.undo()
+    print(is_whole(editor))
