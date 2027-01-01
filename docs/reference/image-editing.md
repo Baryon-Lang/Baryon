@@ -8,7 +8,8 @@ and forms.
 
 Use it for a window of your own, as the example program
 [`photo_editor`](../examples/photo_editor/main.byn) is one, or for a program that tries changes and
-takes some back. A program that changes pictures one way, without going back, needs only
+takes some back. [Pictures and windows](../guide/pictures-and-windows.md#a-small-editor) has a whole
+small one. A program that changes pictures one way, without going back, needs only
 [`images`](images.md) and [`images.filters`](image-filters.md).
 
 | Name | What it does |
