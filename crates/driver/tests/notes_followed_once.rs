@@ -358,7 +358,7 @@ error: `cow` borrows part of `animal`, so it cannot be changed
    |
 12 |             cow.names.append("Berta")
    |             ^^^^^^^^^ changed here
-   = note: a capture borrows from its subject (decision 0032); work on a copy: `cow.copy()`; a change to the copy stays in `animal` only if it is put back there after the `match`
+   = note: a capture borrows from its subject (decision 0032); work on a copy: `cow.copy()`; a change to the copy stays in `animal` only if it is put back there after the `match`; or give every class of `animal` the same method with `self: InOut[Self]`, `def grow(self: InOut[Self])`: `animal.grow()` changes it in place
 "#;
     assert_eq!(check_one(program), expected.trim_matches('\n'));
 }
@@ -383,4 +383,57 @@ error: `tempfile.Folder` is not in Baryon yet
   = note: the language reference lists what `tempfile` has; the roadmap's Ideas table is the place to ask for more
 ";
     assert_eq!(check_one(program), expected.trim_matches('\n'));
+}
+
+/// Every way Python programs fetch a page is told what does it in the meantime.
+#[test]
+fn importing_what_fetches_pages_names_curl() {
+    let program = "
+import requests
+import urllib.request
+import http.client
+
+
+def main():
+    print(1)
+";
+    let note = r#"nothing here fetches a page yet; the program `curl` does: `subprocess.run(["curl", "-fsS", "https://example.org"], capture_output=True, text=True).stdout`, after `import subprocess`"#;
+    let report = check_one(program);
+    assert_eq!(
+        report.matches("error: no module named").count(),
+        3,
+        "{report}"
+    );
+    assert_eq!(report.matches(note).count(), 3, "{report}");
+}
+
+/// What both notes ask for builds.
+#[test]
+fn a_method_of_every_class_and_curl_are_ways_that_build() {
+    let program = r#"
+import subprocess
+
+
+class Cow(Struct):
+    names: list[str]
+
+    def grow(self: InOut[Self]):
+        self.names.append("Berta")
+
+
+class Pig(Struct):
+    names: list[str]
+
+    def grow(self: InOut[Self]):
+        self.names.append("Rosa")
+
+
+def main() -> Raises[None, OSError]:
+    animals: list[Cow | Pig] = [Cow([]), Pig([])]
+    for i in range(len(animals)):
+        animals[i].grow()
+    page = subprocess.run(["curl", "-fsS", "https://example.org"], capture_output=True, text=True).stdout
+    print(len(page))
+"#;
+    assert_eq!(check_one(program), "");
 }

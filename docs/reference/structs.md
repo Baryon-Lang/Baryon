@@ -589,7 +589,9 @@ branch on the member the union holds, never a table of functions:
 
 - **A shared method.** `x.m(...)` on a union compiles when every member defines `m` with the same
   parameters, modes, defaults written alike and return type, `Raises` included, and it runs the
-  member's `m`. A member without `m`, or with a different one, is an error that names it.
+  member's `m`. A member without `m`, or with a different one, is an error that names it. With
+  `self: InOut[Self]` it changes the value where it is, also an element of a list, `xs[i].m()`,
+  which a capture of a `match` cannot.
 - **A shared trait.** A union satisfies a bound `[T: Body]` when every member names `Body` as a
   base and no method of `Body`, or of a trait `Body` requires, takes `Self` past its receiver or
   returns it, since that `Self` could be another member. The function is compiled once for the

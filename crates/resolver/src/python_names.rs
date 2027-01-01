@@ -99,6 +99,9 @@ pub(crate) fn module_note(path: &str) -> Option<String> {
             "`re.findall` finds the parts of a page: \
              `re.findall(r'href=\"([^\"]*)\"', page)` gives its links, after `import re`"
         }
+        "requests" | "httpx" | "urllib3" => return Some(fetch_note()),
+        "http" if rest == "client" => return Some(fetch_note()),
+        "urllib" if matches!(rest, "request" | "error") => return Some(fetch_note()),
         "pickle" => {
             "`json.dump` keeps a value in a file and `json.load` reads it back, a class that names \
              `json.Record` too (reference, \"JSON\")"
@@ -128,6 +131,15 @@ pub(crate) fn package_note(path: &str) -> Option<String> {
     Some(format!(
         "`{path}` only holds other modules, so import the one you need: `import {module}`"
     ))
+}
+
+/// The note for a module that fetches pages, which the standard library cannot do yet (roadmap
+/// 3.30): the program that does it in the meantime.
+fn fetch_note() -> String {
+    "nothing here fetches a page yet; the program `curl` does: \
+     `subprocess.run([\"curl\", \"-fsS\", \"https://example.org\"], capture_output=True, text=True).stdout`, after \
+     `import subprocess`"
+        .to_owned()
 }
 
 /// The note for a module `AstroPy` has at `astropy.<rest>`.

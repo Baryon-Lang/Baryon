@@ -18,7 +18,7 @@ use database::Definition;
 use diagnostics::Diagnostic;
 use std::collections::BTreeMap;
 use syntax::{NodeId, SyntaxKind};
-use types::{Key, Type};
+use types::{Key, Type, TypeKind};
 
 impl<'db> Body<'db> {
     /// Records the capture `name`, of type `ty`, as a borrow of the `match` subject when `ty`
@@ -267,11 +267,12 @@ impl<'db> Body<'db> {
             return false;
         };
         let name = self.tree.text(root, self.text);
+        let in_place = self.changed_by_a_method(subject);
         let subject = self.tree.text(subject, self.text);
         let put_back = if verb == "changed" {
             format!(
                 "; a change to the copy stays in `{subject}` only if it is put back there after \
-                 the `match`"
+                 the `match`{in_place}"
             )
         } else {
             String::new()
@@ -286,5 +287,25 @@ impl<'db> Body<'db> {
         ));
         self.lowerer.diagnostics.push(diagnostic);
         true
+    }
+
+    /// The way to change the `match` subject `subject` where it is, when it is a variable, a
+    /// field or an element that holds one of several classes: a method every one of them has may
+    /// take `self: InOut[Self]` (language reference, "Unions of structs"). Empty otherwise.
+    fn changed_by_a_method(&self, subject: NodeId) -> String {
+        let held = self.typed.expression(subject).map(|ty| ty.kind(self.db));
+        let Some(TypeKind::Union(members)) = held else {
+            return String::new();
+        };
+        let classes =
+            (members.iter()).all(|member| matches!(member.kind(self.db), TypeKind::Struct(_)));
+        if !classes || self.place(subject).is_none() {
+            return String::new();
+        }
+        let subject = self.tree.text(subject, self.text);
+        format!(
+            "; or give every class of `{subject}` the same method with `self: InOut[Self]`, \
+             `def grow(self: InOut[Self])`: `{subject}.grow()` changes it in place"
+        )
     }
 }
