@@ -25,7 +25,8 @@ backends to come.
 | `Text(x, y, text, size, ha, va)` | A piece of text as an axes keeps it | `text.Text` |
 | `axes_fields()`, `AxesFields` | An empty `AxesFields`, which embeds an `AxesBase` and holds the images and colorbars, with the methods that draw values over a plane | `axes._axes.Axes` |
 | `axes_streams()`, `AxesStreams` | An empty `AxesStreams`, between `AxesPoints` and `AxesFields`, with the methods that draw streamlines | `axes._axes.Axes` |
-| `axes_points()`, `AxesPoints` | An empty `AxesPoints`, between `Axes` and `AxesStreams`, with the methods that draw markers and error bars | `axes._axes.Axes` |
+| `axes_boxes()`, `AxesBoxes` | An empty `AxesBoxes`, between `Axes` and `AxesPoints`, with the method that draws boxes and whiskers | `axes._axes.Axes` |
+| `axes_points()`, `AxesPoints` | An empty `AxesPoints`, between `AxesBoxes` and `AxesStreams`, with the methods that draw markers and error bars | `axes._axes.Axes` |
 | `axes_contours()`, `AxesContours`, `ContourSet(levels, _first)` | An empty `AxesContours`, between `AxesFields` and `AxesMarks`, with the methods that draw contour lines and write on them; the lines of one `contour` | `axes._axes.Axes`, `contour.ContourSet` |
 | `axes_bars()`, `AxesBars` | An empty `AxesBars`, between `AxesContours` and `AxesBarParts`, with the methods that draw bars and stems | `axes._axes.Axes` |
 | `axes_bar_parts()`, `AxesBarParts`, `BarContainer(datavalues, orientation, _middle, _start, _ends)`, `check_names(colors, labels, count)` | An empty `AxesBarParts`, between `AxesBars` and `AxesMarks`, which adds bars and writes on them; the bars of one `bar` or `barh`; the check of a list of colors and names | `axes._axes.Axes`, `container.BarContainer` |

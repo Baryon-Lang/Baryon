@@ -508,6 +508,7 @@ mod plotting;
 mod plotting_annotate;
 mod plotting_bar_labels;
 mod plotting_bars;
+mod plotting_boxes;
 mod plotting_clabel;
 mod plotting_colors;
 mod plotting_contour;
