@@ -115,7 +115,7 @@ error: a value of type `Star` cannot be indexed
     );
 }
 
-/// A function that NumPy's users import by name, and pandas's `crosstab` and `loc`, say where
+/// A function that `NumPy`'s users import by name, and pandas's `crosstab` and `loc`, say where
 /// their job is done.
 #[test]
 fn a_name_says_where_its_job_is_done() {
