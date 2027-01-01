@@ -21,13 +21,13 @@ def draw_image[R: RendererBase](image: Image, view: View, renderer: InOut[R]) ->
     times the image's; a NaN is left transparent. An image whose cells are at least three pixels
     across each way, at matplotlib's default 100 dots an inch, keeps them sharp, as
     matplotlib's `"nearest"` interpolation does; a smaller one lets the viewer smooth it, as
-    matplotlib's antialiasing does. Costs a few operations a cell and, in an SVG file, from
-    about 0.5 bytes a cell for a smooth field to about 2.3 for noise, as its PNG compresses.
-    Draws nothing for an image with no rows or no columns, as matplotlib does, or for the values
-    of a scatter, which have no extent.
+    matplotlib's antialiasing does. An `interpolation` of `"nearest"` or `"bilinear"` settles it,
+    the second by values between the cells' own. Costs a few operations a cell and, in an SVG
+    file, from about 0.5 bytes a cell for a smooth field to about 2.3 for noise, as its PNG
+    compresses. Draws nothing for an image with no rows or no columns, as matplotlib does, or for
+    the values of a scatter, which have no extent.
     """
-    rows = image.data.shape[0]
-    columns = image.data.shape[1]
+    rows, columns = image.grid()
     left_edge, right_edge, bottom_edge, top_edge = image.extent
     if rows == 0 or columns == 0 or isnan(left_edge):
         return
@@ -35,6 +35,19 @@ def draw_image[R: RendererBase](image: Image, view: View, renderer: InOut[R]) ->
     last = bottom_edge if image.upper else top_edge
     across = view.to_x(Array([left_edge, right_edge]))
     down = view.to_y(Array([first, last]))
+    width = abs(across[1] - across[0])
+    height = abs(down[1] - down[0])
+    pixels_a_point = 100.0 / 72.0  # matplotlib's default 100 dots an inch, over 72 points
+    if image.interpolation == "bilinear" and image.data.size > 0:
+        # Two values a dot, so that no step shows in a figure saved at twice the dots.
+        fine_rows = int(min(2.0 * pixels_a_point * height, 8192.0))
+        fine_columns = int(min(2.0 * pixels_a_point * width, 8192.0))
+        if fine_rows > rows and fine_columns > columns:
+            fine = image.copy()
+            fine.data = _between(image.data, fine_rows, fine_columns)
+            fine.interpolation = "nearest"
+            draw_image(fine, view, renderer)
+            return
     flip_rows = down[0] > down[1]
     flip_columns = across[0] > across[1]
     pixels: Array[u8, 3] = Array.zeros((rows, columns, 4))
@@ -42,20 +55,55 @@ def draw_image[R: RendererBase](image: Image, view: View, renderer: InOut[R]) ->
         for j in range(columns):
             source_i = rows - 1 - i if flip_rows else i
             source_j = columns - 1 - j if flip_columns else j
-            value = normalize(image.data[source_i, source_j], image.vmin, image.vmax)
-            red, green, blue, alpha = image.cmap.to_rgba_bytes(value)
+            red, green, blue, alpha = cell_color(image, source_i, source_j)
             pixels[i, j, 0] = red
             pixels[i, j, 1] = green
             pixels[i, j, 2] = blue
-            pixels[i, j, 3] = faded(alpha, image.alpha)
-    width = abs(across[1] - across[0])
-    height = abs(down[1] - down[0])
-    pixels_a_point = 100.0 / 72.0  # matplotlib's default 100 dots an inch, over 72 points
+            pixels[i, j, 3] = alpha
     wide = width * pixels_a_point >= 3.0 * f64(columns)
     tall = height * pixels_a_point >= 3.0 * f64(rows)
     left = min(across[0], across[1])
     top = min(down[0], down[1])
-    renderer.draw_image(left, top, width, height, pixels, not (wide and tall), True)
+    smooth = not (wide and tall) if image.interpolation == "auto" else (
+        image.interpolation == "bilinear"
+    )
+    renderer.draw_image(left, top, width, height, pixels, smooth, True)
+
+
+def _between(data: Array[f64, 2], rows: int, columns: int) -> Array[f64, 2]:
+    """`data` at `rows` by `columns` places spread evenly over its cells, each a mean of the four
+    values around it by how near they are, as matplotlib's `"bilinear"` interpolation takes it
+    before it colors: beyond the middle of the last cell its value holds, and a NaN spreads to the
+    places next to it."""
+    fine = Array.zeros((rows, columns))
+    for i in range(rows):
+        up, down, low = _around((f64(i) + 0.5) / f64(rows) * f64(data.shape[0]), data.shape[0])
+        for j in range(columns):
+            at = (f64(j) + 0.5) / f64(columns) * f64(data.shape[1])
+            left, right, far = _around(at, data.shape[1])
+            above = data[up, left] * (1.0 - far) + data[up, right] * far
+            below = data[down, left] * (1.0 - far) + data[down, right] * far
+            fine[i, j] = above * (1.0 - low) + below * low
+    return fine
+
+
+def _around(at: f64, count: int) -> tuple[int, int, f64]:
+    """The two of `count` cells whose middles lie before and after `at`, counted in cells from the
+    first one's edge, and how far from the first to the second it is, from 0 to 1."""
+    place = min(max(at - 0.5, 0.0), f64(count - 1))
+    before = int(place)
+    return (before, min(before + 1, count - 1), place - f64(before))
+
+
+def cell_color(image: Image, i: int, j: int) -> tuple[u8, u8, u8, u8]:
+    """The color of the cell in row `i` and column `j` of `image`, as red, green, blue and alpha:
+    its own in a picture, else that of its value, and the alpha times the image's."""
+    if image.pixels.size > 0:
+        red, green, blue = (image.pixels[i, j, 0], image.pixels[i, j, 1], image.pixels[i, j, 2])
+        return (red, green, blue, faded(image.pixels[i, j, 3], image.alpha))
+    value = normalize(image.data[i, j], image.vmin, image.vmax)
+    shown = image.cmap.to_rgba_bytes(value)
+    return (shown[0], shown[1], shown[2], faded(shown[3], image.alpha))
 
 
 def make_image(
@@ -76,9 +124,7 @@ def make_image(
     which colors by the logarithm. Costs one pass over `X`, or two for the logarithms."""
     if norm != "linear":
         return _log_image(X, cmap, vmin, vmax, origin, extent, alpha, norm)
-    assert origin == "upper" or origin == "lower", "imshow's origin is 'upper' or 'lower'"
-    assert alpha >= 0.0 and alpha <= 1.0, "alpha must be between 0 and 1, inclusive"
-    upper = origin == "upper"
+    upper = _is_upper(origin, alpha)
     low = inf
     high = -inf
     for i in range(X.shape[0]):
@@ -91,12 +137,83 @@ def make_image(
         high = 1.0
     bottom = low if vmin is None else vmin
     top = high if vmax is None else vmax
-    right = f64(X.shape[1]) - 0.5
-    down = f64(X.shape[0]) - 0.5
-    edges = (-0.5, right, down, -0.5) if upper else (-0.5, right, -0.5, down)
-    if extent is not None:
-        edges = extent
+    edges = _edges(X.shape[0], X.shape[1], upper, extent)
     return Image(X.copy(), cmap, bottom, top, edges, upper, False, alpha)
+
+
+def _is_upper(origin: str, alpha: f64) -> bool:
+    """Whether `origin` puts row 0 at the top. Panics on another name than `"upper"` and
+    `"lower"`, and on an `alpha` outside 0 to 1."""
+    assert origin == "upper" or origin == "lower", "imshow's origin is 'upper' or 'lower'"
+    assert alpha >= 0.0 and alpha <= 1.0, "alpha must be between 0 and 1, inclusive"
+    return origin == "upper"
+
+
+def _edges(
+    rows: int, columns: int, upper: bool, extent: tuple[f64, f64, f64, f64] | None
+) -> tuple[f64, f64, f64, f64]:
+    """The left, right, bottom and top of an image: `extent`, or cells centred on whole numbers."""
+    if extent is not None:
+        return extent
+    right = f64(columns) - 0.5
+    down = f64(rows) - 0.5
+    return (-0.5, right, down, -0.5) if upper else (-0.5, right, -0.5, down)
+
+
+def make_picture(
+    X: Array[u8, 3], origin: str, extent: tuple[f64, f64, f64, f64] | None, alpha: f64
+) -> Image:
+    """The `Image` of a picture with colors of its own: `X[i, j]` is red, green, blue and perhaps
+    alpha. A colorbar of it shows `"viridis"` from 0 to 1, as matplotlib's does. Copies `X`. Panics
+    as `make_image`, and when `X` has not 3 or 4 numbers a pixel, where matplotlib raises
+    `TypeError`."""
+    upper = _is_upper(origin, alpha)
+    rows, columns, channels = X.shape
+    assert channels == 3 or channels == 4, (
+        f"Invalid shape ({rows}, {columns}, {channels}) for image data"
+    )
+    pixels: Array[u8, 3] = Array.fill((rows, columns, 4), 255)
+    for i in range(rows):
+        for j in range(columns):
+            for channel in range(channels):
+                pixels[i, j, channel] = X[i, j, channel]
+    edges = _edges(rows, columns, upper, extent)
+    none = Array.zeros((0, 0))
+    return Image(none, get_cmap("viridis"), 0.0, 1.0, edges, upper, False, alpha, pixels=pixels)
+
+
+def picture_bytes(X: Array[f64, 3]) -> Array[u8, 3]:
+    """The colors `X`, from 0 to 1, as bytes, as matplotlib's `imshow` makes them: a number outside
+    is taken as the nearest end, `x` becomes the whole part of `255 * x`, and a pixel with a NaN
+    is clear. Panics when `X` has not 3 or 4 numbers a pixel."""
+    rows, columns, channels = X.shape
+    assert channels == 3 or channels == 4, (
+        f"Invalid shape ({rows}, {columns}, {channels}) for image data"
+    )
+    pixels: Array[u8, 3] = Array.fill((rows, columns, 4), 255)
+    for i in range(rows):
+        for j in range(columns):
+            for channel in range(channels):
+                value = X[i, j, channel]
+                if isnan(value):
+                    pixels[i, j, 3] = 0
+                    break
+                pixels[i, j, channel] = u8(int(255.0 * min(max(value, 0.0), 1.0)))
+    return pixels
+
+
+def check_interpolation(interpolation: str) -> str:
+    """The `Image.interpolation` that `imshow`'s argument asks for. Panics on a kind of blending
+    that is not built."""
+    if interpolation == "nearest" or interpolation == "none":
+        return "nearest"
+    if interpolation == "auto" or interpolation == "antialiased":
+        return "auto"
+    assert interpolation == "bilinear", (
+        f"interpolation={interpolation!r} is not built: use 'auto', 'antialiased', 'nearest', "
+        + "'none' or 'bilinear'"
+    )
+    return "bilinear"
 
 
 def _log_image(

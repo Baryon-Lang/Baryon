@@ -11,7 +11,7 @@ through the axes' own scale, over a fine even grid. """
 from artist import Image, View
 from backend_bases import RendererBase
 from cm import get_cmap
-from image import faded, make_image, normalize
+from image import cell_color, make_image
 from math import isnan
 
 FINE: Final = 1200  # the pixels that rows or columns of unequal sizes are laid out on
@@ -57,10 +57,11 @@ def draw_warped[R: RendererBase](image: Image, view: View, renderer: InOut[R]) -
     if isnan(left):
         return
     mesh = image.copy()
+    rows, columns = image.grid()
     first = top if image.upper else bottom
     last = bottom if image.upper else top
-    mesh.across = Array.linspace(left, right, image.data.shape[1] + 1)
-    mesh.up = Array.linspace(first, last, image.data.shape[0] + 1)
+    mesh.across = Array.linspace(left, right, columns + 1)
+    mesh.up = Array.linspace(first, last, rows + 1)
     draw_mesh(mesh, view, renderer)
 
 
@@ -77,12 +78,11 @@ def draw_mesh[R: RendererBase](mesh: Image, view: View, renderer: InOut[R]) -> N
     pixels: Array[u8, 3] = Array.zeros((len(rows), len(columns), 4))
     for i in range(len(rows)):
         for j in range(len(columns)):
-            value = normalize(mesh.data[rows[i], columns[j]], mesh.vmin, mesh.vmax)
-            red, green, blue, alpha = mesh.cmap.to_rgba_bytes(value)
+            red, green, blue, alpha = cell_color(mesh, rows[i], columns[j])
             pixels[i, j, 0] = red
             pixels[i, j, 1] = green
             pixels[i, j, 2] = blue
-            pixels[i, j, 3] = faded(alpha, mesh.alpha)
+            pixels[i, j, 3] = alpha
     renderer.draw_image(left, top, right - left, bottom - top, pixels, False, True)
 
 

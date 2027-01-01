@@ -30,7 +30,8 @@ fn draw_the_same(name: &str, pairs: &[(&str, &str)]) -> Result<(), String> {
     let mut program = String::from(
         "import byplot as plt\n\n\ndef main() -> Raises[None, OSError | ValueError]:\n    \
          x = Array([1.0, 2.0, 4.0])\n    y = Array([10.0, 30.0, 20.0])\n    \
-         years = Array([1, 2, 4])\n    counts = Array([10, 30, 20])\n",
+         years = Array([1, 2, 4])\n    counts = Array([10, 30, 20])\n    \
+         ones = [1, 2, 4]\n    tens = [10, 30, 20]\n    halves = [1.0, 2.0, 4.0]\n",
     );
     for (index, (given, same)) in pairs.iter().enumerate() {
         for (call, file) in [(given, "given"), (same, "same")] {
@@ -94,6 +95,79 @@ fn lines_and_points_take_lists_and_whole_numbers() {
         ("set_yticks(counts)", "set_yticks(y)"),
     ];
     assert_eq!(draw_the_same("plotting-lists-lines", &pairs), Ok(()));
+}
+
+/// Lists of whole numbers held in variables, and whole numbers against whole numbers
+/// (roadmap 3.15.33).
+#[test]
+fn held_lists_of_whole_numbers_are_drawn() {
+    let names = "[\"a\", \"b\", \"c\"]";
+    let (upright, same_upright) = (format!("bar({names}, tens)"), format!("bar({names}, y)"));
+    let (level, same_level) = (format!("barh({names}, tens)"), format!("barh({names}, y)"));
+    let pairs = [
+        ("plot(ones, tens, \"o\")", "plot(x, y, \"o\")"),
+        ("plot(ones, halves)", "plot(x, x)"),
+        ("plot(halves, tens)", "plot(x, y)"),
+        ("plot(tens)", "plot(y)"),
+        ("plot(years, counts)", "plot(x, y)"),
+        ("scatter(ones, tens)", "scatter(x, y)"),
+        ("scatter(ones, halves)", "scatter(x, x)"),
+        ("scatter(halves, tens)", "scatter(x, y)"),
+        ("scatter(years, counts)", "scatter(x, y)"),
+        ("scatter(x, counts)", "scatter(x, y)"),
+        ("bar(ones, tens)", "bar(x, y)"),
+        ("bar(ones, halves)", "bar(x, x)"),
+        ("bar(years, counts)", "bar(x, y)"),
+        (&upright, &same_upright),
+        (&level, &same_level),
+        ("hist(tens, bins=4)", "hist(y, bins=4)"),
+        ("set_xticks(ones)", "set_xticks(x)"),
+        ("set_yticks(tens)", "set_yticks(y)"),
+    ];
+    assert_eq!(draw_the_same("plotting-lists-held", &pairs), Ok(()));
+}
+
+/// Bars that start or end at their place, that are open, and that have error bars, and pictures
+/// with colors of their own: each is drawn as the same made of other calls (roadmap 3.15.33).
+#[test]
+fn bars_and_pictures_are_drawn_as_other_calls_draw_them() {
+    let gray = "imshow(Array([[0.0, 1.0], [1.0, 0.0]]), cmap=\"gray\")";
+    let pairs = [
+        ("bar(x, y, 0.5, align=\"edge\")", "bar(x + 0.25, y, 0.5)"),
+        ("bar(x, y, -0.5, align=\"edge\")", "bar(x - 0.25, y, 0.5)"),
+        (
+            "bar(x, y, bottom=x, align=\"edge\")",
+            "bar(x + 0.4, y, bottom=x)",
+        ),
+        (
+            "bar(x, y, yerr=x)",
+            "bar(x, y)\n    ax.vlines(x, y - x, y + x, \"k\")",
+        ),
+        (
+            "bar(ones, tens, bottom=[1, 1, 1], yerr=[1, 2, 4], ecolor=\"red\")",
+            "bar(x, y, bottom=Array.ones(3))\n    ax.vlines(x, y + 1.0 - x, y + 1.0 + x, \"red\")",
+        ),
+        (
+            "imshow(Array([[[0.0, 0.0, 0.0], [1.0, 1.0, 1.0]], \
+             [[1.0, 1.0, 1.0], [0.0, 0.0, 0.0]]]))",
+            gray,
+        ),
+        (
+            "imshow(Array([[[0.0, 0.0, 0.0, 1.0], [2.0, 1.5, 1.0, 9.0]], \
+             [[1.0, 1.0, 1.0, 1.0], [-1.0, 0.0, -0.5, 1.0]]]))",
+            gray,
+        ),
+        (
+            "imshow(Array([[[0, 0, 0], [255, 255, 255]], \
+             [[255, 255, 255], [0, 0, 0]]]).astype(u8))",
+            gray,
+        ),
+        (
+            "imshow(Array([[1.0, 2.0]]), interpolation=\"none\")",
+            "imshow(Array([[1.0, 2.0]]))",
+        ),
+    ];
+    assert_eq!(draw_the_same("plotting-bars-pictures", &pairs), Ok(()));
 }
 
 /// Bars, histograms and images of lists and whole numbers.
