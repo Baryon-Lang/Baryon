@@ -23,7 +23,6 @@ mod hdf5;
 mod lanes;
 mod matrix;
 mod memory;
-mod net;
 mod netcdf;
 mod npy;
 mod numbers;
@@ -50,6 +49,7 @@ mod sum;
 mod text;
 mod text_growth;
 mod trail;
+mod urllib_sockets;
 mod utf8;
 mod warnings;
 mod window;
@@ -108,12 +108,6 @@ pub use matrix::{baryon_rt_multiply_matrices_f32, baryon_rt_multiply_matrices_f6
 pub use memory::{
     baryon_rt_allocate, baryon_rt_allocate_array, baryon_rt_allocate_zeroed_array,
     baryon_rt_deallocate,
-};
-pub use net::{
-    NetReceived, NetSent, NetText, baryon_rt_urllib_sockets_close,
-    baryon_rt_urllib_sockets_failure, baryon_rt_urllib_sockets_open,
-    baryon_rt_urllib_sockets_receive, baryon_rt_urllib_sockets_secure,
-    baryon_rt_urllib_sockets_send, baryon_rt_urllib_sockets_take_failure,
 };
 pub use netcdf::{
     baryon_rt_netcdf_chunks, baryon_rt_netcdf_define, baryon_rt_netcdf_open, baryon_rt_netcdf_read,
@@ -205,6 +199,12 @@ pub use text::{
 pub use text_growth::baryon_rt_text_append;
 pub use trail::{
     baryon_rt_error_passed, baryon_rt_error_raised, baryon_rt_error_started, baryon_rt_error_trail,
+};
+pub use urllib_sockets::{
+    NetReceived, NetSent, NetText, baryon_rt_urllib_sockets_close,
+    baryon_rt_urllib_sockets_failure, baryon_rt_urllib_sockets_open,
+    baryon_rt_urllib_sockets_receive, baryon_rt_urllib_sockets_secure,
+    baryon_rt_urllib_sockets_send, baryon_rt_urllib_sockets_take_failure,
 };
 pub use utf8::{baryon_rt_array_decode, baryon_rt_str_encode};
 pub use warnings::{
