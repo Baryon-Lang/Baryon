@@ -22,7 +22,7 @@ from image import (
 )
 from math import nan
 from mesh import mesh_image
-from norms import ColorNorm, spread
+from norms import ColorNorm
 from slanted import Slanted, box_of, corners_of, is_straight
 from stats import histogram2d
 from transforms import nonsingular
@@ -202,7 +202,7 @@ class AxesFields(Struct):
     ) -> None:
         """`pcolormesh` colored through a scale of its own, as `imshow` takes one."""
         self.pcolormesh(X, Y, C, cmap, alpha=alpha, zorder=zorder)
-        spread(norm, self.images[len(self.images) - 1])
+        norm._color(self.images[len(self.images) - 1])
 
     def pcolormesh[N: ColorNorm](
         self: InOut[Self], X: Array[f64, 2], Y: Array[f64, 2], C: Array[f64, 2],
@@ -211,7 +211,7 @@ class AxesFields(Struct):
         """`pcolormesh` over a grid as `Array.meshgrid` makes it, colored through a scale of its
         own."""
         self.pcolormesh(X, Y, C, cmap, alpha=alpha, zorder=zorder)
-        spread(norm, self.images[len(self.images) - 1])
+        norm._color(self.images[len(self.images) - 1])
 
     def pcolormesh[N: ColorNorm](
         self: InOut[Self], C: Array[f64, 2], cmap: str = "viridis", *, norm: N, alpha: f64 = 1.0,
@@ -219,7 +219,7 @@ class AxesFields(Struct):
     ) -> None:
         """`pcolormesh(C)` colored through a scale of its own."""
         self.pcolormesh(C, cmap, alpha=alpha, zorder=zorder)
-        spread(norm, self.images[len(self.images) - 1])
+        norm._color(self.images[len(self.images) - 1])
 
     def pcolormesh(
         self: InOut[Self], X: Array[f64, 2], Y: Array[f64, 2], C: Array[f64, 2],
@@ -312,7 +312,7 @@ class AxesFields(Struct):
     ) -> tuple[Array[f64, 2], Array[f64, 1], Array[f64, 1]]:
         """`hist2d` colored through a scale of its own, as `imshow` takes one."""
         counts, xedges, yedges = self.hist2d(x, y, (bins, bins), cmap, alpha=alpha, zorder=zorder)
-        spread(norm, self.images[len(self.images) - 1])
+        norm._color(self.images[len(self.images) - 1])
         return counts, xedges, yedges
 
     def hist2d(
@@ -368,7 +368,7 @@ class AxesFields(Struct):
             X, cmap, None, None, origin, aspect, extent, alpha, interpolation=interpolation,
             zorder=zorder,
         )
-        spread(norm, self.images[len(self.images) - 1])
+        norm._color(self.images[len(self.images) - 1])
 
     def imshow(
         self: InOut[Self], X: Array[f64, 2], cmap: Array[f64, 2], vmin: f64 | None = None,

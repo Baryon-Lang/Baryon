@@ -450,6 +450,7 @@ fn the_examples_of_the_page_run() {
         "streams.png",
         "galaxy.png",
         "scales.png",
+        "classes.png",
     ];
     let programs: Vec<&str> = page
         .split("```python\n")

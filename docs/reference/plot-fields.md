@@ -261,6 +261,8 @@ and largest value:
 | `plt.PowerNorm(gamma, vmin=None, vmax=None)` | More of the small values with a `gamma` below 1, as `0.5`, the square root, and more of the large ones above 1 | `colors.PowerNorm` |
 | `plt.SymLogNorm(linthresh, linscale=1.0, vmin=None, vmax=None, *, base=10)` | Values of both signs over many powers of ten: even steps from `-linthresh` to `linthresh`, and logarithms beyond. Each half of the even part takes as much of the scale as `linscale` powers of ten | `colors.SymLogNorm` |
 | `plt.TwoSlopeNorm(vcenter, vmin=None, vmax=None)` | `vcenter` in the middle color, where the values reach further on one side of it | `colors.TwoSlopeNorm` |
+| `plt.CenteredNorm(vcenter=0.0, halfrange=None)` | `vcenter` in the middle color and the same steps on both sides, `halfrange` far, or as far as the value furthest from it. It has no `vmin` and `vmax` | `colors.CenteredNorm` |
+| `plt.BoundaryNorm(boundaries, ncolors, *, extend="neither")` | One color for all values from each boundary up to the next. `ncolors` is how many colors the colormap has, 256 for one with a name; `extend`, `"min"`, `"max"` or `"both"`, gives the values past the ends colors of their own | `colors.BoundaryNorm` |
 
 Heights and depths reach unequally far from sea level, and a charge changes sign near strong peaks:
 
@@ -283,7 +285,29 @@ def main() -> Raises[None, OSError | ValueError]:
 ```
 
 `imshow`, `pcolormesh`, `hist2d` and `scatter` with `c` take them. The colorbar shows the values,
-with ticks at round ones, or for `SymLogNorm` at 0 and at powers of ten.
+with ticks at round ones, for `SymLogNorm` at 0 and at powers of ten, and for `BoundaryNorm` at the
+boundaries, with classes of one height.
+
+What a fit leaves over is as likely above 0 as below, and the quality of a measurement comes in
+classes:
+
+```python
+import byplot as plt
+from math import cos, sin
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    x = Array.linspace(0.0, 6.0, 61)
+    left = Array([[sin(a) * cos(b) + 0.3 * a - 0.9 for a in x] for b in x])
+    noise = Array([[1.0 + 4.0 * abs(cos(0.5 * a) * sin(0.4 * b)) for a in x] for b in x])
+    fig = plt.subplots(1, 2, figsize=(11.0, 4.5))
+    fig.axes[0].pcolormesh(x, x, left, cmap="RdBu_r", norm=plt.CenteredNorm())
+    fig.axes[0].colorbar(label="data - model")
+    grades = plt.BoundaryNorm([1, 1.5, 2, 3, 4], 256, extend="max")
+    fig.axes[1].pcolormesh(x, x, noise, cmap="viridis", norm=grades)
+    fig.axes[1].colorbar(label="noise (mJy)")
+    fig.savefig("classes.png")
+```
 
 ## What differs from matplotlib
 
@@ -296,9 +320,9 @@ with ticks at round ones, or for `SymLogNorm` at 0 and at powers of ten.
 - `pcolormesh` has no `shading="gouraud"` and no `edgecolors`. Slanted cells are painted on 1,200 by
   1,200 pixels in every format, where matplotlib writes a path a cell to SVG and PDF files.
 - `ax.colorbar()` shows what was drawn last when it is called, and goes on showing it.
-- `norm` is `"linear"`, `"log"` for `LogNorm`, `plt.PowerNorm`, `plt.SymLogNorm` or
-  `plt.TwoSlopeNorm`, without their `clip`; `SymLogNorm` goes by powers of 10 alone. `BoundaryNorm`
-  and `CenteredNorm` are not built yet. In `scatter` a scale of these goes with one size `s` and
+- `norm` is `"linear"`, `"log"` for `LogNorm`, or one of the scales
+  [above](#other-scales-of-color), without their `clip`; `SymLogNorm` goes by powers of 10 alone.
+  In `scatter` a scale of these goes with one size `s` and
   arrays of numbers, and not with edges of their own, and in `pcolormesh` not with dates;
   `contourf`, `quiver` and `streamplot` take none.
 - `streamplot`'s lines are drawn below those of `plot`, whichever was drawn first. Its `norm`,

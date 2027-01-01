@@ -77,6 +77,9 @@ each may carry new features as well as fixes.
   the time, and are the same (roadmap 4.8.243).
 
 ### Added
+- **`plt.BoundaryNorm` and `plt.CenteredNorm`**, matplotlib's scales of one color a class and of
+  colors around a middle value, for `imshow`, `pcolormesh`, `hist2d` and `scatter`
+  ([Other scales of color](docs/reference/plot-fields.md#other-scales-of-color), roadmap 3.15.63).
 - **`zorder` for texts, arrows, boxes and patches**: `text`, `annotate`, `quiver`, `streamplot`,
   `boxplot` and the patches of `byplot` take it, to go under or over the rest of a plot
   ([reference](docs/reference/plot-layout.md#what-is-drawn-over-what), roadmap 3.15.62).

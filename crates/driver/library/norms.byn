@@ -5,12 +5,15 @@ It is internal to the standard library: `byplot` and the files under it import i
 cannot, so a program's own `norms.byn` is never hidden by it. `byplot` hands the scales on, so a
 program writes `plt.PowerNorm(0.5)`.
 
-A method of `Axes` that colors values draws them in even steps first, and `spread` then turns the
-recorded `Image` into one whose values are parts of the scale, from 0 to 1, with the `curve` of the
-values they stand for, which the colorbar reads.
+A method of `Axes` that colors values draws them in even steps first, and the scale's `_color` then
+changes the recorded `Image`: `BoundaryNorm` into one of a few colors, and for the others `spread`
+into one whose values are parts of the scale, from 0 to 1, with the `curve` of the values they stand
+for, which the colorbar reads.
 """
 
 from artist import Image
+from cm import Colormap
+from image import end_colors
 from math import inf, isfinite, log10, nan
 from transforms import nonsingular
 
@@ -19,6 +22,15 @@ STEPS: Final = 1024  # the even parts of a colorbar whose values are kept
 
 class ColorNorm(Protocol):
     """A scale of colors, for the methods of `Axes` that take one as `norm`."""
+
+    def _color(self: Self, image: InOut[Image]) -> None:
+        """Gives the values of `image`, which hold no scale of their own yet, their places on this
+        one."""
+        ...
+
+
+class SmoothNorm(Protocol):
+    """A scale whose colors change little by little, which `spread` puts on an image."""
 
     def _ends(self: Self, lowest: f64, highest: f64) -> tuple[f64, f64]:
         """The values of the first and the last color, for data from `lowest` to `highest`."""
@@ -38,7 +50,7 @@ class ColorNorm(Protocol):
         ...
 
 
-class PowerNorm(Struct, ColorNorm):
+class PowerNorm(Struct, ColorNorm, SmoothNorm):
     """Colors by a power of how far a value is from `vmin` to `vmax`, as matplotlib's
     `PowerNorm(gamma)`: a `gamma` below 1 shows more of the small values, as `0.5`, the square root,
     does for counts, and one above 1 more of the large. Values below `vmin` and above `vmax` get the
@@ -70,6 +82,10 @@ class PowerNorm(Struct, ColorNorm):
         self.vmin = vmin
         self.vmax = vmax
 
+    def _color(self: Self, image: InOut[Image]) -> None:
+        """Spreads the values of `image` over this scale."""
+        spread(self, image)
+
     def _ends(self: Self, lowest: f64, highest: f64) -> tuple[f64, f64]:
         """The limits given, or else those of the data."""
         return _limits(self.vmin, self.vmax, lowest, highest)
@@ -89,7 +105,7 @@ class PowerNorm(Struct, ColorNorm):
         return 0.0
 
 
-class SymLogNorm(Struct, ColorNorm):
+class SymLogNorm(Struct, ColorNorm, SmoothNorm):
     """Colors by logarithms on both sides of 0, as matplotlib's `SymLogNorm(linthresh)`, for values
     that span many powers of ten and change sign: from `-linthresh` to `linthresh` the colors go in
     even steps, since 0 has no logarithm, and beyond by the logarithm of the distance from 0. Each
@@ -130,6 +146,10 @@ class SymLogNorm(Struct, ColorNorm):
         self.vmin = vmin
         self.vmax = vmax
 
+    def _color(self: Self, image: InOut[Image]) -> None:
+        """Spreads the values of `image` over this scale."""
+        spread(self, image)
+
     def _ends(self: Self, lowest: f64, highest: f64) -> tuple[f64, f64]:
         """The limits given, or else those of the data."""
         return _limits(self.vmin, self.vmax, lowest, highest)
@@ -154,7 +174,7 @@ class SymLogNorm(Struct, ColorNorm):
         return self.linthresh
 
 
-class TwoSlopeNorm(Struct, ColorNorm):
+class TwoSlopeNorm(Struct, ColorNorm, SmoothNorm):
     """Colors with `vcenter` at the middle of the colormap, as matplotlib's `TwoSlopeNorm(vcenter)`,
     for data that reach further on one side of it than on the other, such as depths and heights
     about sea level: even steps below it, and even steps of another size above. Without `vmin` or
@@ -189,6 +209,10 @@ class TwoSlopeNorm(Struct, ColorNorm):
         self.vmin = vmin
         self.vmax = vmax
 
+    def _color(self: Self, image: InOut[Image]) -> None:
+        """Spreads the values of `image` over this scale."""
+        spread(self, image)
+
     def _ends(self: Self, lowest: f64, highest: f64) -> tuple[f64, f64]:
         """The limits given, or else those of the data, moved out to have `vcenter` between."""
         low, high = _limits(self.vmin, self.vmax, lowest, highest)
@@ -215,6 +239,169 @@ class TwoSlopeNorm(Struct, ColorNorm):
         return 0.0
 
 
+class CenteredNorm(Struct, ColorNorm, SmoothNorm):
+    """Colors in even steps with `vcenter` at the middle of the colormap, as matplotlib's
+    `CenteredNorm`, for values about 0 or another center, such as differences: the colors reach
+    `halfrange` to both sides, or without one as far as the value furthest from the center.
+
+    ```python
+    import byplot as plt
+
+    def main() -> Raises[None, OSError | ValueError]:
+        residuals = Array([[-2.0, -0.5, 0.0], [0.5, 1.0, 4.0]])
+        ax = plt.axes()
+        ax.imshow(residuals, "RdBu", norm=plt.CenteredNorm())
+        ax.colorbar(label="data - model")
+        ax.savefig("residuals.svg")
+    ```
+    """
+
+    vcenter: f64 = 0.0  # the value of the middle color
+    halfrange: f64 | None = None  # how far the colors reach, or None for what the values need
+
+    def _color(self: Self, image: InOut[Image]) -> None:
+        """Spreads the values of `image` over this scale."""
+        spread(self, image)
+
+    def _ends(self: Self, lowest: f64, highest: f64) -> tuple[f64, f64]:
+        """As far below the center as above it."""
+        far = max(self.vcenter - lowest, highest - self.vcenter)
+        match self.halfrange:
+            case None:
+                pass
+            case given:
+                far = abs(given)
+        return (self.vcenter - far, self.vcenter + far)
+
+    def _forward(self: Self, value: f64, low: f64, high: f64) -> f64:
+        """The part of the way from `low` to `high`."""
+        return (value - low) / (high - low)
+
+    def _backward(self: Self, along: f64, low: f64, high: f64) -> f64:
+        """The value `along` the way."""
+        return low + along * (high - low)
+
+    def _linthresh(self: Self) -> f64:
+        """0: this scale does not go by powers of ten."""
+        return 0.0
+
+
+class BoundaryNorm(Struct, ColorNorm):
+    """One color for all values from each of `boundaries` up to the next, as matplotlib's
+    `BoundaryNorm(boundaries, ncolors)`, for classes such as the grades of a warning. The colors are
+    spread over the first `ncolors` of the colormap, whose own number, 256 for one with a name, is
+    the one to give: the first class gets the first color and the last class the last. A value below
+    the first boundary gets the first color, and one at the last boundary or above it the color
+    after those, or the colormap's last.
+
+    `extend="min"`, `"max"` or `"both"` counts what lies below, above or on both sides of the
+    boundaries as classes of their own, with colors of their own, and the colorbar has a point for
+    each. Its classes are all of one height, with ticks at the boundaries.
+
+    ```python
+    import byplot as plt
+
+    def main() -> Raises[None, OSError | ValueError]:
+        magnitude = Array([[1.5, 3.0, 4.2], [5.1, 6.4, 7.9]])
+        ax = plt.axes()
+        ax.imshow(magnitude, "YlOrRd", norm=plt.BoundaryNorm([0, 4, 5, 7], 256, extend="max"))
+        ax.colorbar(label="magnitude")
+        ax.savefig("quakes.svg")
+    ```
+
+    Panics on fewer than 2 `boundaries`, on ones that do not rise, on more classes than `ncolors`,
+    and on another `extend`, where matplotlib raises `ValueError` for all but the second.
+    """
+
+    boundaries: Array[f64, 1]  # where a class ends and the next begins, rising
+    ncolors: int  # how many colors of the colormap to spread the classes over
+    extend: str  # the ends past which there is a class: `"neither"`, `"min"`, `"max"` or `"both"`
+
+    def __init__(
+        self, boundaries: Array[f64, 1], ncolors: int, *, extend: str = "neither"
+    ) -> None:
+        """The scale with these fields."""
+        _check_classes(boundaries, ncolors, extend)
+        self.boundaries = boundaries.copy()
+        self.ncolors = ncolors
+        self.extend = extend.copy()
+
+    def __init__(
+        self, boundaries: list[f64], ncolors: int, *, extend: str = "neither"
+    ) -> None:
+        """The scale with these fields, its boundaries from a list."""
+        self.boundaries = Array(boundaries)
+        self.ncolors = ncolors
+        self.extend = extend.copy()
+        _check_classes(self.boundaries, ncolors, extend)
+
+    def _color(self: Self, image: InOut[Image]) -> None:
+        """Gives each value of `image` the number of its class, and a half, with a colormap of one
+        color a class. The classes inside are 0 and up; the colormap starts at -1, with the color of
+        what is below them, and ends with that of what is above, which `bar_of` in `colorbar` leaves
+        out of the bar."""
+        inside = len(self.boundaries) - 1
+        below = self.extend == "min" or self.extend == "both"
+        above = self.extend == "max" or self.extend == "both"
+        classes = inside + int(below) + int(above)
+        last = self.ncolors - 1
+        nearest: Array[u8, 2] = Array.zeros((inside + 2, 4))
+        colors: Array[u8, 2] = Array.zeros((inside + 2, 4))
+        for k in range(inside + 2):
+            index = self.ncolors  # above: as matplotlib, the color after those that are spread
+            if k == 0:
+                index = 0
+            elif k <= inside:
+                place = k - 1 + int(below)
+                index = last // 2
+                if classes > 1:
+                    index = int(f64(last) / f64(classes - 1) * f64(place))
+            index = min(index, image.cmap.colors.shape[0] - 1)
+            for channel in range(4):
+                colors[k, channel] = image.cmap.colors[index, channel]
+                nearest[k, channel] = image.cmap.nearest[index, channel]
+        for i in range(image.data.shape[0]):
+            for j in range(image.data.shape[1]):
+                value = image.data[i, j]
+                if isfinite(value):
+                    image.data[i, j] = f64(_class_of(value, self.boundaries)) + 0.5
+        image.cmap = Colormap("", colors, nearest)
+        image.vmin = -1.0
+        image.vmax = f64(inside + 1)
+        image.levels = self.boundaries.copy()
+        image.under, image.over = end_colors(image.cmap, self.extend)
+
+
+def _check_classes(boundaries: Array[f64, 1], ncolors: int, extend: str) -> None:
+    """Panics when a `BoundaryNorm` cannot be made of these."""
+    count = len(boundaries)
+    assert count >= 2, f"You must provide at least 2 boundaries (1 region), not {count}"
+    for k in range(1, count):
+        rising = boundaries[k] > boundaries[k - 1]
+        assert rising, "the boundaries of BoundaryNorm must rise"
+    known = extend in ["neither", "min", "max", "both"]
+    assert known, f"extend must be 'neither', 'min', 'max' or 'both', not {extend!r}"
+    classes = count - 1 + (0 if extend == "neither" else 2 if extend == "both" else 1)
+    assert classes <= ncolors, (
+        f"There are {classes} color bins including extensions, but ncolors = {ncolors}; "
+        "ncolors must equal or exceed the number of bins"
+    )
+
+
+def _class_of(value: f64, boundaries: Array[f64, 1]) -> int:
+    """Which of the classes between `boundaries` holds `value`, counted from 0: -1 below the first,
+    and from the last boundary on as many as there are."""
+    low = 0
+    high = len(boundaries)
+    while low < high:
+        middle = (low + high) // 2
+        if boundaries[middle] <= value:
+            low = middle + 1
+        else:
+            high = middle
+    return low - 1
+
+
 def _limits(
     vmin: f64 | None, vmax: f64 | None, lowest: f64, highest: f64
 ) -> tuple[f64, f64]:
@@ -222,7 +409,7 @@ def _limits(
     return (lowest if vmin is None else vmin, highest if vmax is None else vmax)
 
 
-def spread[N: ColorNorm](norm: N, image: InOut[Image]) -> None:
+def spread[N: SmoothNorm](norm: N, image: InOut[Image]) -> None:
     """Gives the values of `image`, which hold no scale of their own yet, their places on the scale
     `norm`. A value that is not finite stays clear. When all values are one, they get the first
     color, until a colorbar widens the scale about them, as matplotlib's does. Costs two passes, and

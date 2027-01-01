@@ -26,7 +26,7 @@ backends to come.
 | `axes_fields()`, `AxesFields` | An empty `AxesFields`, which embeds an `AxesBase` and holds the images and colorbars, with the methods that draw values over a plane | `axes._axes.Axes` |
 | `axes_streams()`, `AxesStreams` | An empty `AxesStreams`, between `AxesPoints` and `AxesArrows`, with the methods that draw streamlines | `axes._axes.Axes` |
 | `axes_arrows()`, `AxesArrows` | An empty `AxesArrows`, between `AxesStreams` and `AxesFields`, with the methods that draw arrows and their key | `axes._axes.Axes` |
-| `ColorNorm`, `spread(norm, image)` | The trait of `PowerNorm`, `SymLogNorm` and `TwoSlopeNorm`, which a new scale implements; turns the values of an `Image` into parts of such a scale, with the values its colorbar shows | `colors.Normalize` |
+| `ColorNorm`, `spread(norm, image)` | The trait of `PowerNorm`, `BoundaryNorm` and the other scales, which a new one implements; for those whose colors change little by little, turns the values of an `Image` into parts of such a scale, with the values its colorbar shows | `colors.Normalize` |
 | `symlog_ticks(vmin, vmax, linthresh)`, `symlog_labels(ticks, vmin, vmax, linthresh)` | The ticks of a colorbar of `SymLogNorm`; their labels | `ticker.SymmetricalLogLocator`, `ticker.LogFormatterSciNotation` |
 | `axes_boxes()`, `AxesBoxes` | An empty `AxesBoxes`, between `Axes` and `AxesPoints`, with the method that draws boxes and whiskers | `axes._axes.Axes` |
 | `axes_points()`, `AxesPoints` | An empty `AxesPoints`, between `AxesBoxes` and `AxesErrors`, with the methods that draw markers | `axes._axes.Axes` |
