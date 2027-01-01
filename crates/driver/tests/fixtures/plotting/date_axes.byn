@@ -1,0 +1,40 @@
+"""Six plots whose ticks follow rules for dates, one of them upside down and one of numbers."""
+
+import byplot as plt
+from byplot.dates import (
+    MO, AutoDateLocator, ConciseDateFormatter, DateFormatter, DayLocator, HourLocator, MonthLocator,
+    WeekdayLocator,
+)
+from datetime import datetime, timedelta
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    """Draws six axes, one of them without dates."""
+    days = [datetime(2026, 1, 20) + timedelta(days=k) for k in range(130)]
+    y = [f64((7 * k) % 31) for k in range(130)]
+    fig = plt.subplots(3, 2, figsize=(12.0, 9.0))
+    fig.axes[0].plot(days, y)
+    fig.axes[0].xaxis.set_major_locator(MonthLocator())
+    fig.axes[0].xaxis.set_major_formatter(DateFormatter("%b %d"))
+    fig.axes[0].xaxis.set_minor_locator(WeekdayLocator(MO))
+    fig.axes[1].plot(days, y)
+    locator = AutoDateLocator()
+    fig.axes[1].xaxis.set_major_formatter(ConciseDateFormatter(locator))
+    fig.axes[1].xaxis.set_major_locator(locator)
+    fig.axes[2].plot(days[:40].copy(), y[:40].copy())
+    fig.axes[2].xaxis.set_major_locator(DayLocator([1, 10, 20]))
+    fig.axes[2].xaxis.set_minor_locator(DayLocator())
+    fig.axes[2].xaxis.set_minor_formatter(DateFormatter("%d"))
+    hours = [datetime(2026, 1, 20, 18) + timedelta(hours=k) for k in range(40)]
+    fig.axes[3].plot(hours, y[:40].copy())
+    fig.axes[3].xaxis.set_major_locator(HourLocator(interval=12))
+    fig.axes[3].xaxis.set_minor_locator(HourLocator(interval=3))
+    fig.axes[4].plot(hours, y[:40].copy())
+    fine = AutoDateLocator()
+    fig.axes[4].xaxis.set_major_formatter(ConciseDateFormatter(fine))
+    fig.axes[4].xaxis.set_major_locator(fine)
+    fig.axes[4].invert_xaxis()
+    fig.axes[5].plot(Array.linspace(0.0, 100.0, 11), Array.linspace(0.0, 100.0, 11))
+    fig.axes[5].xaxis.set_major_locator(MonthLocator())
+    fig.axes[5].yaxis.set_major_formatter(DateFormatter("%d.%m."))
+    fig.savefig("date_axes.svg")

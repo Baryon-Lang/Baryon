@@ -97,6 +97,52 @@ its data at one moment reaches two years to each side of it. Names of whole days
 stand side by side at the usual size, in matplotlib too: call `fig.autofmt_xdate()`, or
 `ax.tick_params(axis="x", labelrotation=30)` for a plot from `plt.axes()`.
 
+## Ticks of your own
+
+The module `byplot.dates` has the names of `matplotlib.dates`. A locator says where the ticks
+stand, a formatter how they are named:
+
+```python
+import byplot as plt
+from byplot.dates import MO, DateFormatter, MonthLocator, WeekdayLocator
+from datetime import date, timedelta
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    days = [date(2026, 4, 10) + timedelta(days=k) for k in range(150)]
+    height = [0.02 * f64(k * (300 - k)) ** 0.8 for k in range(150)]
+    ax = plt.axes()
+    ax.plot(days, height)
+    ax.xaxis.set_major_locator(MonthLocator())
+    ax.xaxis.set_major_formatter(DateFormatter("%b %Y"))
+    ax.xaxis.set_minor_locator(WeekdayLocator(MO))
+    ax.set_ylabel("height of the wheat (cm)")
+    ax.savefig("harvest.svg")
+```
+
+| Locator | A tick at |
+| --- | --- |
+| `YearLocator(base=1, month=1, day=1)` | That day in every year that is a multiple of `base` |
+| `MonthLocator(bymonth=None, bymonthday=1, interval=1)` | That day of every month, or of the months `bymonth`; -1 is the last day |
+| `WeekdayLocator(byweekday=1, interval=1)` | Every Tuesday, or each weekday in `byweekday`: `MO`, `TU`, `WE`, `TH`, `FR`, `SA` and `SU` |
+| `DayLocator(bymonthday=None, interval=1)` | Every day, or those days of each month |
+| `HourLocator(byhour=None, interval=1)` | Every hour, or those hours of each day |
+| `MinuteLocator(byminute=None, interval=1)`, `SecondLocator(bysecond=None, interval=1)` | Every minute or second, or those of each hour or minute |
+| `AutoDateLocator(minticks=5, maxticks=None)` | What [the axis chooses by itself](#where-the-ticks-go), with fewer or more ticks |
+
+| Formatter | Writes |
+| --- | --- |
+| `DateFormatter("%d %b")` | Each tick with the letters of [`strftime`](datetime.md): `24 Dec` |
+| `ConciseDateFormatter(locator, show_offset=True)` | What changes from tick to tick, such as `15`, `Feb`, `15`, `Mar`, and once at the end of the axis what the ticks have in common, `2026-Mar` |
+
+- Each `by...` takes one number or a list: `HourLocator([0, 6, 12, 18])`.
+- `interval=2` looks at every second month, day or hour, and the others get no tick. It counts from
+  as far before the range shown as that range is long, as in matplotlib, so the ticks move when the
+  range does. To hold them still, give the numbers in a list.
+- A locator without a formatter names its ticks by its unit, as `2026-04` for months.
+- Two other forms of `set_major_formatter`, `"{x:.0f}"` and the structs of `ticker`, write the days
+  since 1970.
+
 ## Numbers that are dates
 
 On an axis of dates a moment is the number of days since January 1, 1970 began in UTC, matplotlib's
@@ -124,8 +170,11 @@ first one drawn. One without is placed as if it were UTC.
 
 - One call takes dates along one axis. To draw dates against dates, give the days since 1970 for
   one of them and call `ax.xaxis_date()` or `ax.yaxis_date()`.
-- The `matplotlib.dates` module is not offered: no locators or formatters of your own, and no
-  `ax.xaxis`. Put other ticks with `ax.set_xticks(days, names)`.
+- The rules of `byplot.dates` and its formatters go by the clock the axis shows, where
+  `matplotlib.dates` goes by UTC unless a `tz` is given; there is no `tz`.
+- `YearLocator` to `SecondLocator` are functions that make a `DateLocator`, no classes of their own.
+  `MicrosecondLocator`, `RRuleLocator`, `date2num` and the texts of your own for a
+  `ConciseDateFormatter` are not offered.
 - `stem`, `imshow`, `loglog` and the two others with a log axis, `hlines` and `vlines` take numbers
   alone, and so do `step`, `errorbar`, `fill_between` and `annotate` for a y.
 - Far from 1970 a tick is named by its own moment. matplotlib names it by the nearest number it can

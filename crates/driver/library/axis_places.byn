@@ -12,6 +12,10 @@ program that never makes its locator or formatter.
 from artist import Ticks
 from axis import XAxis, YAxis, is_shown
 from symlog import SymLog, scaled
+from date_rules import (
+    AutoDateLocator, ConciseDateFormatter, DateFormatter, DateLocator, auto_ticks, concise_offset,
+    concise_texts, date_texts, rule_form, rule_places,
+)
 from tick_marks import between
 from ticker import (
     AutoMinorLocator, EngFormatter, FixedFormatter, FixedLocator, FormatStrFormatter, LinearLocator,
@@ -22,10 +26,11 @@ from ticker_forms import percent_ticks
 
 Rule = (
     AutoMinorLocator | MultipleLocator | FixedLocator | MaxNLocator | LinearLocator | NullLocator
+    | DateLocator | AutoDateLocator
 )
 Form = (
     StrMethodFormatter | FormatStrFormatter | FixedFormatter | NullFormatter | PercentFormatter
-    | EngFormatter
+    | EngFormatter | DateFormatter | ConciseDateFormatter
 )
 
 
@@ -43,6 +48,7 @@ class Axis(Struct):
         self: InOut[Self],
         locator: Owned[
             MultipleLocator | FixedLocator | MaxNLocator | LinearLocator | NullLocator
+            | DateLocator | AutoDateLocator
         ],
     ) -> None:
         """Puts the ticks with numbers where `locator` says, as matplotlib's `set_major_locator`,
@@ -59,12 +65,16 @@ class Axis(Struct):
                 self._major = [spread.copy()]
             case NullLocator() as empty:
                 self._major = [empty.copy()]
+            case DateLocator() as dates:
+                self._major = [dates.copy()]
+            case AutoDateLocator() as chosen:
+                self._major = [chosen.copy()]
 
     def set_minor_locator(
         self: InOut[Self],
         locator: Owned[
             AutoMinorLocator | MultipleLocator | FixedLocator | MaxNLocator | LinearLocator
-            | NullLocator
+            | NullLocator | DateLocator | AutoDateLocator
         ],
     ) -> None:
         """Puts the shorter ticks without numbers where `locator` says, as matplotlib's
@@ -83,7 +93,7 @@ class Axis(Struct):
         self: InOut[Self],
         formatter: Owned[
             StrMethodFormatter | FormatStrFormatter | FixedFormatter | NullFormatter
-            | PercentFormatter | EngFormatter
+            | PercentFormatter | EngFormatter | DateFormatter | ConciseDateFormatter
         ],
     ) -> None:
         """Writes the ticks with numbers as a formatter of `ticker` does."""
@@ -99,7 +109,7 @@ class Axis(Struct):
         self: InOut[Self],
         formatter: Owned[
             StrMethodFormatter | FormatStrFormatter | FixedFormatter | NullFormatter
-            | PercentFormatter | EngFormatter
+            | PercentFormatter | EngFormatter | DateFormatter | ConciseDateFormatter
         ],
     ) -> None:
         """Writes the shorter ticks as a formatter of `ticker` does."""
@@ -125,13 +135,26 @@ class Axis(Struct):
             self._minor_form = other._minor_form.copy()
 
 
-def ruled_ticks(axis: Axis, low: f64, high: f64, names: list[str]) -> Ticks | None:
+def ruled_ticks(
+    axis: Axis, low: f64, high: f64, names: list[str], clock: int | None
+) -> Ticks | None:
     """The ticks `axis` has a rule for on a range from `low` to `high`, or `None`. On an axis of
-    `names`, whose places are the whole numbers from 0, each tick at one of those has its name."""
+    `names`, whose places are the whole numbers from 0, each tick at one of those has its name; on
+    one of dates, whose `clock` is so many microseconds ahead of UTC, a rule for dates names its
+    own."""
     if len(axis._major) == 0:
         return None
-    found = _places(axis._major[0], [], low, high, False)
+    ahead = 0 if clock is None else clock
+    found = _places(axis._major[0], [], low, high, False, ahead)
     labels: list[str] = []
+    if clock is not None:
+        match axis._major[0]:
+            case DateLocator() as dates:
+                labels = date_texts(DateFormatter(rule_form(dates)), found, ahead)
+            case AutoDateLocator() as chosen:
+                return auto_ticks(chosen, low, high, ahead)
+            case _:
+                pass
     if len(names) > 0:
         for place in found:
             known = place >= 0.0 and place < f64(len(names)) and place == f64(int(place))
@@ -140,13 +163,14 @@ def ruled_ticks(axis: Axis, low: f64, high: f64, names: list[str]) -> Ticks | No
 
 
 def ruled_minor(
-    axis: Axis, majors: list[f64], low: f64, high: f64, log: bool, bent: SymLog
+    axis: Axis, majors: list[f64], low: f64, high: f64, log: bool, bent: SymLog, ahead: int
 ) -> list[f64] | None:
     """The minor ticks `axis` has a rule for on a range from `low` to `high` with ticks at `majors`,
-    those at a major tick left out, or `None`. `log` and `bent` are the scale."""
+    those at a major tick left out, or `None`. `log` and `bent` are the scale, and `ahead` how
+    far the clock of an axis of dates is ahead of UTC, in microseconds."""
     if len(axis._minor) == 0:
         return None
-    found = _places(axis._minor[0], majors, low, high, log)
+    found = _places(axis._minor[0], majors, low, high, log, ahead)
     slack = 1e-5 * abs(scaled(high, log, bent) - scaled(low, log, bent))
     shown: list[f64] = []  # the major ticks as the axis lays them
     for major in majors:
@@ -164,33 +188,46 @@ def ruled_minor(
     return free
 
 
-def write_x(axis: Axis, drawn: InOut[XAxis]) -> None:
-    """Gives the ticks of `drawn` the texts the formatters of `axis` write, where it has any."""
+def write_x(axis: Axis, drawn: InOut[XAxis], ahead: int) -> None:
+    """Gives the ticks of `drawn` the texts the formatters of `axis` write, where it has any, on a
+    clock `ahead` of UTC when it shows dates."""
     low = drawn.vmin
     high = drawn.vmax
     if len(axis._major_form) > 0:
         majors = drawn.get_majorticklocs()
-        drawn.ticks = Ticks(Array(majors), _texts(axis._major_form[0], majors, low, high))
+        drawn.offset = _offset(axis._major_form[0], majors, ahead, high < low)
+        drawn.ticks = Ticks(Array(majors), _texts(axis._major_form[0], majors, low, high, ahead))
     if len(axis._minor_form) > 0:
         minors = drawn.get_minorticklocs()
-        drawn.minor_names = _texts(axis._minor_form[0], minors, low, high)
+        drawn.minor_names = _texts(axis._minor_form[0], minors, low, high, ahead)
         drawn.minor = minors
 
 
-def write_y(axis: Axis, drawn: InOut[YAxis]) -> None:
+def write_y(axis: Axis, drawn: InOut[YAxis], ahead: int) -> None:
     """`write_x` for a y axis."""
     low = drawn.vmin
     high = drawn.vmax
     if len(axis._major_form) > 0:
         majors = drawn.get_majorticklocs()
-        drawn.ticks = Ticks(Array(majors), _texts(axis._major_form[0], majors, low, high))
+        drawn.offset = _offset(axis._major_form[0], majors, ahead, high < low)
+        drawn.ticks = Ticks(Array(majors), _texts(axis._major_form[0], majors, low, high, ahead))
     if len(axis._minor_form) > 0:
         minors = drawn.get_minorticklocs()
-        drawn.minor_names = _texts(axis._minor_form[0], minors, low, high)
+        drawn.minor_names = _texts(axis._minor_form[0], minors, low, high, ahead)
         drawn.minor = minors
 
 
-def _texts(form: Form, places: list[f64], low: f64, high: f64) -> list[str]:
+def _offset(form: Form, places: list[f64], ahead: int, turned: bool) -> str:
+    """What `form` writes once at the end of an axis with ticks at `places`, `turned` around or
+    not."""
+    match form:
+        case ConciseDateFormatter() as short:
+            return concise_offset(short, places, ahead, turned)
+        case _:
+            return ""
+
+
+def _texts(form: Form, places: list[f64], low: f64, high: f64, ahead: int) -> list[str]:
     """What `form` writes at each of `places` on an axis from `low` to `high`."""
     match form:
         case StrMethodFormatter() as pattern:
@@ -205,9 +242,15 @@ def _texts(form: Form, places: list[f64], low: f64, high: f64) -> list[str]:
             return percent_ticks(percent, places, low, high)
         case EngFormatter() as prefixed:
             return prefixed.format_ticks(places)
+        case DateFormatter() as dated:
+            return date_texts(dated, places, ahead)
+        case ConciseDateFormatter():
+            return concise_texts(places, ahead)
 
 
-def _places(rule: Rule, majors: list[f64], low: f64, high: f64, log: bool) -> list[f64]:
+def _places(
+    rule: Rule, majors: list[f64], low: f64, high: f64, log: bool, ahead: int
+) -> list[f64]:
     """The ticks of `rule` on a range from `low` to `high`, some of them just outside it. Only
     `AutoMinorLocator` looks at the `majors`, and it gives none on a logarithmic axis."""
     match rule:
@@ -223,3 +266,7 @@ def _places(rule: Rule, majors: list[f64], low: f64, high: f64, log: bool) -> li
             return spread.tick_values(low, high)
         case NullLocator():
             return []
+        case DateLocator() as dates:
+            return rule_places(dates, low, high, ahead)
+        case AutoDateLocator() as chosen:
+            return auto_ticks(chosen, low, high, ahead).at.tolist()

@@ -44,22 +44,49 @@ def _ticks(ax: Axes, along_x: bool, low: f64, high: f64) -> Ticks | None:
     """The ticks a program fixed on one axis of `ax`, or those of the rule it gave, named by
     their days on an axis of dates unless it named them, or on such an axis those of the range `low`
     to `high`; `None` leaves them to `ticker`."""
-    fixed = ruled_ticks(
-        ax.xaxis if along_x else ax.yaxis, low, high, ax.categories if along_x else ax._rows
-    )
-    if fixed is None:
-        fixed = copied_ticks(ax.xticks if along_x else ax.yticks)
+    # Dates are written out only in this arm, so a program without them does not carry the code.
     for extra in ax._extras:
         match extra:
             case Dated() as dated:
                 if dated.along_x == along_x:
-                    if fixed is None:
-                        return date_ticks(low, high, dated.ahead)
-                    if len(fixed.labels) == 0:
-                        return day_ticks(fixed.at, dated.ahead)
+                    return _dated_ticks(ax, along_x, low, high, dated.ahead)
             case _:
                 pass
+    return _fixed(ax, along_x, low, high, None)
+
+
+def _fixed(ax: Axes, along_x: bool, low: f64, high: f64, clock: int | None) -> Ticks | None:
+    """The ticks of the rule a program gave one axis of `ax`, or those it fixed, or `None`. `clock`
+    is how far the clock of an axis of dates is ahead of UTC, in microseconds."""
+    ruled = ruled_ticks(
+        ax.xaxis if along_x else ax.yaxis, low, high, ax.categories if along_x else ax._rows, clock
+    )
+    if ruled is not None:
+        return ruled
+    return copied_ticks(ax.xticks if along_x else ax.yticks)
+
+
+def _dated_ticks(ax: Axes, along_x: bool, low: f64, high: f64, ahead: int) -> Ticks | None:
+    """`_ticks` for an axis of dates whose clock is `ahead` of UTC."""
+    fixed = _fixed(ax, along_x, low, high, ahead)
+    if fixed is None:
+        return date_ticks(low, high, ahead)
+    if len(fixed.labels) == 0:
+        return day_ticks(fixed.at, ahead)
     return fixed
+
+
+def _ahead(ax: Axes, along_x: bool) -> int:
+    """How far the clock of an axis of dates of `ax` is ahead of UTC, in microseconds; 0 on an axis
+    without dates."""
+    for extra in ax._extras:
+        match extra:
+            case Dated() as dated:
+                if dated.along_x == along_x:
+                    return dated.ahead
+            case _:
+                pass
+    return 0
 
 
 def _box(
@@ -190,10 +217,12 @@ def _draw_top[R: RendererBase](twin: Axes, view: View, renderer: InOut[R]) -> f6
         view.x0, view.x1, view.left, view.right, twin.spines["top"].at(view), ticks, view.log_x,
         ink=twin._ink_x.copy(), bent=view.bent_x,
     )
+    ahead = _ahead(twin, True)
     axis.minor = ruled_minor(
-        twin.xaxis, axis.get_majorticklocs(), view.x0, view.x1, view.log_x, view.bent_x
+        twin.xaxis, axis.get_majorticklocs(), view.x0, view.x1, view.log_x, view.bent_x,
+        ahead,
     )
-    write_x(twin.xaxis, axis)
+    write_x(twin.xaxis, axis, ahead)
     over, above = axis.draw_top(renderer)
     if twin.xlabel != "":
         ink = twin._ink_x.copy()
@@ -214,10 +243,12 @@ def _draw_right[R: RendererBase](twin: Axes, view: View, renderer: InOut[R]) -> 
         view.y0, view.y1, view.bottom, view.top, twin.spines["right"].at(view), ticks, view.log_y,
         ink=twin._ink_y.copy(), bent=view.bent_y,
     )
+    ahead = _ahead(twin, False)
     axis.minor = ruled_minor(
-        twin.yaxis, axis.get_majorticklocs(), view.y0, view.y1, view.log_y, view.bent_y
+        twin.yaxis, axis.get_majorticklocs(), view.y0, view.y1, view.log_y, view.bent_y,
+        ahead,
     )
-    write_y(twin.yaxis, axis)
+    write_y(twin.yaxis, axis, ahead)
     beside = axis.draw_right(renderer, Array.zeros(0), names_of(axis.ticks))
     if twin.ylabel != "":
         ink = twin._ink_y.copy()
@@ -249,14 +280,16 @@ def _draw_one[R: RendererBase](
         bare=ax._bare_y, outward=ax._outward[1], slant=ax._slant_y.copy(), ink=ax._ink_y.copy(),
         bent=view.bent_y,
     )
+    ahead_x = _ahead(ax, True)
+    ahead_y = _ahead(ax, False)
     xaxis.minor = ruled_minor(
-        ax.xaxis, xaxis.get_majorticklocs(), x0, x1, view.log_x, view.bent_x
+        ax.xaxis, xaxis.get_majorticklocs(), x0, x1, view.log_x, view.bent_x, ahead_x
     )
     yaxis.minor = ruled_minor(
-        ax.yaxis, yaxis.get_majorticklocs(), y0, y1, view.log_y, view.bent_y
+        ax.yaxis, yaxis.get_majorticklocs(), y0, y1, view.log_y, view.bent_y, ahead_y
     )
-    write_x(ax.xaxis, xaxis)
-    write_y(ax.yaxis, yaxis)
+    write_x(ax.xaxis, xaxis, ahead_x)
+    write_y(ax.yaxis, yaxis, ahead_y)
     draw_layers(ax, (-inf, 2.5), view, xaxis, yaxis, renderer)
     if not ax._hidden:
         draw_spines(ax.spines, view, renderer)

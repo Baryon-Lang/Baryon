@@ -90,7 +90,8 @@ backends to come.
 | `tight_edges(overhangs, grid, figure, outside, pads)` | The `SubplotParams` that leave room for every axes' `Overhang` and for the title and labels of the figure, whose sizes are `outside`, or `None` with a warning | `_tight_layout._auto_adjust_subplotpars` |
 | `draw_axes(ax, cell, renderer)` | Finds an axes' ranges, places its box in its cell and draws all of it, then the axes attached to it over it | `Figure.draw`, `Axes.draw` |
 | `joint_range(grid, members, along_x, log)` | The range that holds the data of several axes of a grid | `Axes.autoscale_view` of shared axes |
-| `date_ticks(low, high, ahead)`, `days_since_1970(moment)` | The ticks of an axis of dates and their names, on a clock `ahead` of UTC; where a moment is on it | `dates.AutoDateLocator`, `dates.AutoDateFormatter`, `dates.date2num` |
+| `date_ticks(low, high, ahead, least, most)`, `days_since_1970(moment)` | The ticks of an axis of dates and their names, on a clock `ahead` of UTC; where a moment is on it | `dates.AutoDateLocator`, `dates.AutoDateFormatter`, `dates.date2num` |
+| `rule_places(rule, low, high, ahead)`, `date_texts(form, places, ahead)`, `concise_texts(places, ahead)` | Of `date_rules`: the ticks of a `DateLocator`, and the texts of the two formatters of `byplot.dates`, on such a clock | `dates.RRuleLocator.tick_values`, `dates.DateFormatter`, `dates.ConciseDateFormatter` |
 | `Dated(along_x, ahead)`, `is_dated(ax, along_x)` | Marks an axis as one of dates, among an axes's extras; whether one is | `Axis.axis_date` |
 | `shown_range(ax, along_x)` | The range an axes shows, which holds the data of the attached axes that share it | `Axes.get_xlim`, `Axes.get_ylim` |
 | `check_format(fname)` | The format the file's extension names, `"svg"`, `"png"` or `"pdf"`; raises `savefig`'s `ValueError` for any other | `FigureCanvasBase.savefig`'s check |

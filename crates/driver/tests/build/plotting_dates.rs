@@ -355,7 +355,13 @@ fn the_examples_of_the_page_run() {
         .skip(1)
         .filter_map(|rest| rest.split("```").next())
         .collect();
-    let pictures = ["price.svg", "galaxies.svg", "visits.svg", "night.svg"];
+    let pictures = [
+        "price.svg",
+        "galaxies.svg",
+        "visits.svg",
+        "harvest.svg",
+        "night.svg",
+    ];
     assert_eq!(programs.len(), pictures.len());
     for (program, picture) in programs.iter().zip(pictures) {
         let (ran, directory) = run(&format!("plotting-page-{picture}"), program).unwrap();

@@ -86,6 +86,10 @@ each may carry new features as well as fixes.
   the time, and are the same (roadmap 4.8.243).
 
 ### Added
+- **`byplot.dates`**, `matplotlib.dates`' rules for an axis of dates: ticks at months, weekdays,
+  days or hours with `MonthLocator`, `WeekdayLocator`, `DayLocator`, `HourLocator` and four
+  others, and their names by `DateFormatter` and `ConciseDateFormatter`
+  ([Ticks of your own](docs/reference/plot-dates.md#ticks-of-your-own), roadmap 3.15.87).
 - **`ax.xaxis.set_major_formatter("{x:.1f} km")`** and `set_minor_formatter`, on `ax.yaxis` too:
   numbers with a unit, as percentages with `PercentFormatter` and with SI prefixes with
   `EngFormatter` of `ticker`, and the texts of three others
