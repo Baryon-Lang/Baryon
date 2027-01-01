@@ -161,6 +161,7 @@ impl<'db> Body<'db> {
                 self.copy_advice(site, "to keep both, move a copy")
             ));
         self.lowerer.diagnostics.push(diagnostic);
+        self.offer_copy(site);
     }
 
     /// A bare `raise`, `statement`, in the `except` block `handler`, which names no variable:

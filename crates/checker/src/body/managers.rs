@@ -406,6 +406,9 @@ impl<'db> Body<'db> {
         .with_secondary(self.tree.span(target), ends)
         .with_note(advice);
         self.lowerer.diagnostics.push(diagnostic);
+        if !file && verb == "moved" {
+            self.offer_copy(node);
+        }
         true
     }
 

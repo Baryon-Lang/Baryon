@@ -241,6 +241,33 @@ impl Checker<'_> {
         }
     }
 
+    /// Offers, for the error reported last, to write `equality` between the operands `left` and
+    /// `right` of the comparison at `whole`. Nothing is offered where more than the operator
+    /// stands between them, such as a parenthesis or a comment.
+    fn offer_equality(
+        &mut self,
+        whole: source::Span,
+        left: Option<NodeId>,
+        right: Option<NodeId>,
+        equality: &str,
+    ) {
+        let (Some(left), Some(right)) = (left, right) else {
+            return;
+        };
+        let (from, to) = (self.tree.node(left).end(), self.tree.node(right).start());
+        let written = self.source.get(from as usize..to as usize);
+        let words: Vec<&str> = written.unwrap_or_default().split_whitespace().collect();
+        if matches!(words[..], ["is"] | ["is", "not"])
+            && let Some(error) = self.diagnostics.pop()
+        {
+            let between = source::Span::new(whole.file(), from, to);
+            self.diagnostics.push(error.with_fix(
+                format!("Write `{equality}`"),
+                [(between, format!(" {equality} "))],
+            ));
+        }
+    }
+
     /// Checks a comparison chain: `is` and `is not` compare only with `None`.
     fn identity(&mut self, id: NodeId) {
         let mut operand = self.tree.child(id, Role::Left);
@@ -261,12 +288,14 @@ impl Checker<'_> {
                     self.tree.node(operand).start()
                 });
                 let end = self.tree.node(comparator).end();
+                let whole = source::Span::new(self.tree.file(), start, end);
                 self.error(
                     "`is` compares only with `None`",
-                    source::Span::new(self.tree.file(), start, end),
+                    whole,
                     "",
                     &["`x is None` asks whether a value is missing", &suggestion],
                 );
+                self.offer_equality(whole, operand, right, equality);
             }
             operand = right;
         }

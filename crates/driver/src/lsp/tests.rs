@@ -1,6 +1,8 @@
 //! Whole sessions with the server: an editor's messages in, the server's messages out, both
 //! through the wire format, compared in full.
 
+mod fixes;
+
 use super::*;
 use std::fs;
 
@@ -60,6 +62,7 @@ fn initialized_reply() -> Value {
                 "completionProvider": {"triggerCharacters": ["."]},
                 "inlayHintProvider": true,
                 "renameProvider": true,
+                "codeActionProvider": {"codeActionKinds": ["quickfix"]},
                 "codeLensProvider": {},
             },
             "serverInfo": {"name": "baryon", "version": env!("CARGO_PKG_VERSION")},
