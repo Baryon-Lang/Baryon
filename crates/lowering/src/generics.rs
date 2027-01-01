@@ -114,6 +114,16 @@ impl<'db> Builder<'db> {
         })
     }
 
+    /// The `Self` of the trait that lists the method `item`: a type parameter named by the trait.
+    /// For a method of a class it is a parameter that no type names.
+    pub(crate) fn trait_parameter(&self, item: Item<'db>) -> Option<Type<'db>> {
+        let file = item.file(self.db);
+        let tree = self.db.parse(file).tree();
+        let (_, class) = crate::definition(tree, item.name(self.db))?;
+        let name = tree.child(class?, Role::Name)?;
+        Some(Type::new(self.db, TypeKind::Parameter { file, name }))
+    }
+
     /// For a method `item` of a trait, the trait's `Self`, a type parameter named by the
     /// trait, with the type of the receiver, the first of `arguments`, that stands for it at
     /// this call. A trait has no written type parameters, so [`type_parameters`] leaves `Self`
@@ -127,11 +137,7 @@ impl<'db> Builder<'db> {
         item: Item<'db>,
         arguments: &[Option<NodeId>],
     ) -> Option<(Type<'db>, Type<'db>)> {
-        let file = item.file(self.db);
-        let tree = self.db.parse(file).tree();
-        let (_, class) = crate::definition(tree, item.name(self.db))?;
-        let name = tree.child(class?, Role::Name)?;
-        let trait_self = Type::new(self.db, TypeKind::Parameter { file, name });
+        let trait_self = self.trait_parameter(item)?;
         let Declaration::Function(signature) = &self.db.declaration(item).declaration else {
             return None;
         };

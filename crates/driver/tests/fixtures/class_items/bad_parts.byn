@@ -1,0 +1,59 @@
+class Row(Struct):
+    items: list[str]
+    log: list[int]
+
+    def __setitem__(self: InOut[Self], i: int, v: Owned[str]) -> Raises[None, KeyError]:
+        if i > 1:
+            raise KeyError(f"no {i}")
+        self.items[i] = v
+        self.log.append(i)
+
+    def __setitem__(self: InOut[Self], name: str, v: int):
+        self.log.append(len(name) * 100 + v)
+
+
+class Grid(Struct):
+    xs: list[float]
+
+    def __getitem__(self, i: int) -> float:
+        return self.xs[i]
+
+    def __setitem__(self: InOut[Self], i: int, v: float):
+        self.xs[i] = v
+
+
+class Seen(Struct):
+    total: int
+
+    def __setitem__(self: InOut[Self], i: int, word: str):
+        self.total += len(word) + i
+
+
+def main():
+    g = Grid([1.0, 2.0])
+    g[0], y = 1, 2
+    g[0], y = "a", 2
+    for g[0] in g.xs:
+        pass
+    for v in g.xs:
+        g[0], y = v, 2
+    g["a"], y = 1.0, 2
+    g[None], y = 1.0, 2
+    s = Seen(0)
+    s[0], y = "a", 2
+    print(s[0])
+    r = Row([], [])
+    r[0], y = "a", 2
+    r[0], r["a"] = 1, "a"
+
+
+def read_only(g: Grid):
+    g[0], y = 1.0, 2
+
+
+class Plain(Struct):
+    x: int
+
+
+def other(p: InOut[Plain]):
+    p[0], y = 1, 2

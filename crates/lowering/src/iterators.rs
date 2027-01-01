@@ -232,7 +232,11 @@ impl<'db> Builder<'db> {
                 );
                 None
             }
-            _ if matches!(self.ty(node).kind(self.db), TypeKind::Struct(_)) => {
+            _ if matches!(
+                self.ty(node).kind(self.db),
+                TypeKind::Struct(_) | TypeKind::Parameter { .. }
+            ) =>
+            {
                 match self.class_walk(node, node) {
                     Some(walk) => Some(Walk::Class(self.kept_walk(walk), reversed)),
                     None => self.elements_walk(node, reversed),

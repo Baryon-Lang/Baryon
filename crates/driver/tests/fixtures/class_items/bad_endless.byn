@@ -1,0 +1,10 @@
+class A(Struct):
+    kids: list[A]
+
+    def __getitem__(self, i: int) -> Borrow[A]:
+        return self.kids[i][i]
+
+
+def main():
+    a = A([])
+    print(len(a[0].kids))

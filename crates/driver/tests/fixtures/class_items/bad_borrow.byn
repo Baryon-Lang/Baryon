@@ -33,13 +33,6 @@ class Good(Struct):
         return self.xs[i]
 
 
-class Outer(Struct):
-    good: Good
-
-    def __getitem__(self, i: int) -> Borrow[str]:
-        return self.good[i]
-
-
 def free(x: Borrow[int]) -> int:
     return 1
 

@@ -1,0 +1,74 @@
+# An item of a class as a target of an unpacking and of a loop (roadmap 3.34.6, decision 0101,
+# point 1): the value first, then each target from left to right, as in Python.
+
+
+class Row(Struct):
+    items: list[str]
+    log: list[int]
+
+    def __setitem__(self: InOut[Self], i: int, v: Owned[str]) -> Raises[None, KeyError]:
+        if i > 1:
+            raise KeyError(f"no {i}")
+        self.items[i] = v
+        self.log.append(i)
+
+    def __setitem__(self: InOut[Self], name: str, v: int):
+        self.log.append(len(name) * 100 + v)
+
+
+class Grid(Struct):
+    xs: list[float]
+
+    def __getitem__(self, i: int) -> float:
+        return self.xs[i]
+
+    def __setitem__(self: InOut[Self], i: int, v: float):
+        self.xs[i] = v
+
+
+class Seen(Struct):
+    total: int
+
+    def __setitem__(self: InOut[Self], i: int, word: str):
+        self.total += len(word) + i
+
+
+def pair(k: int) -> tuple[str, int]:
+    return (f"p{k}", k)
+
+
+def at(k: int) -> int:
+    print("at", k)
+    return k
+
+
+def main():
+    r = Row([f"a{0}", f"b{0}"], [])
+    try:
+        r[at(0)], y = pair(1)
+        y, r[1] = 5, f"q{2}"
+        r["abc"], (r[0], z) = 7, pair(3)
+        print(r.items, r.log, y, z)
+        r[0], r[2], w = [f"u{1}", f"u{2}", f"u{3}"]
+        print("not here", w)
+    except KeyError as e:
+        print(e)
+    print(r.items, r.log)
+    g = Grid([1.0, 2.0, 3.0])
+    g[0], g[1] = g[1], g[0]
+    print(g.xs)
+    for g[2] in [5.0, 6.0]:
+        print(g[2])
+    for i, g[0] in enumerate([7.5, 8.5]):
+        print(i, g.xs)
+    k = [v for g[1] in [1.5, 2.5] for v in g.xs]
+    print(k)
+    a, *g2 = [1, 2, 3]
+    s = Seen(0)
+    s[1], n = f"xyz{n0()}", 4
+    s[2], n = pair(10)
+    print(s.total, n, a, g2)
+
+
+def n0() -> int:
+    return 0

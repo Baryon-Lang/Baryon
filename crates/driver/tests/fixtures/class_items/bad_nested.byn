@@ -1,0 +1,25 @@
+class B(Struct):
+    xs: list[int]
+    ys: list[int]
+    ws: list[str]
+
+    def __getitem__(self, i: int) -> Borrow[int]:
+        return self.xs[i]
+
+    def __getitem__(self, s: str) -> Borrow[int]:
+        return self.ys[0]
+
+    def __getitem__(self, s: slice) -> int:
+        return 1
+
+
+class C(Struct):
+    b: B
+
+    def __getitem__(self, i: int) -> Borrow[int]:
+        if i > 1:
+            return self.b["a"]
+        return self.b[i]
+
+    def __getitem__(self, s: slice) -> Borrow[int]:
+        return self.b[s]

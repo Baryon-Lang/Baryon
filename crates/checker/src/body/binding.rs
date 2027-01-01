@@ -526,14 +526,10 @@ impl<'db> Body<'db> {
         if self.file_item_assigned(target) {
             return;
         }
-        let held = self.expression(target, None);
-        if self.is_class_item(target) || self.is_class_element(target) {
-            let message = "storing an item of a class this way is not built yet";
-            let hint = "assign it on its own, `x[i] = value`";
-            self.lowerer
-                .error(target, message, "not built yet", Some(hint));
+        if self.class_part_store(target, ty, value.is_some()) {
             return;
         }
+        let held = self.expression(target, None);
         if self.property_changed(target)
             || self.unit_part_changed(target, held)
             || self.shared_part_target(target)

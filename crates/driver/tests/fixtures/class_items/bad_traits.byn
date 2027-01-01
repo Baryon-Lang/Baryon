@@ -31,6 +31,8 @@ class B(Struct, Gives):
 
 
 def f[T: Lends](x: T) -> int:
+    for v in x:
+        print(v)
     return len(x[0])
 
 

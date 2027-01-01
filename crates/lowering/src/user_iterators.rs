@@ -140,7 +140,8 @@ impl<'db> Builder<'db> {
         self.leave(target);
     }
 
-    /// The type arguments of the struct type `ty`, as a call of one of its methods takes them.
+    /// The type arguments of the struct type `ty`, as a call of one of its methods takes them. A
+    /// method of a trait takes the type parameter `ty` itself, which stands for its receiver.
     pub(crate) fn class_type_arguments(&self, ty: Type<'db>) -> Vec<Type<'db>> {
         match ty.kind(self.db) {
             TypeKind::Struct(nominal) => nominal
@@ -148,23 +149,31 @@ impl<'db> Builder<'db> {
                 .iter()
                 .map(|&argument| erase(self.db, argument))
                 .collect(),
+            TypeKind::Parameter { .. } => vec![ty],
             _ => Vec::new(),
         }
     }
 
     /// `ty`, a type in the signature `signature` of `method`, a method of the class of
-    /// `receiver`, with the class's type arguments in place of its type parameters.
+    /// `receiver`, with the class's type arguments in place of its type parameters, or, for a
+    /// method of a trait, `receiver` in place of `Self`.
     pub(crate) fn instantiated(
         &self,
         ty: Type<'db>,
         receiver: Type<'db>,
         (method, signature): (Item<'db>, &Signature<'db>),
     ) -> Type<'db> {
-        let TypeKind::Struct(nominal) = receiver.kind(self.db) else {
-            return ty;
-        };
-        let generic = self.type_parameters(method, signature);
-        self.instantiate(ty, &generic, &nominal.arguments)
+        match receiver.kind(self.db) {
+            TypeKind::Struct(nominal) => {
+                let generic = self.type_parameters(method, signature);
+                self.instantiate(ty, &generic, &nominal.arguments)
+            }
+            TypeKind::Parameter { .. } => match self.trait_parameter(method) {
+                Some(own) => self.instantiate(ty, &[own], &[receiver]),
+                None => ty,
+            },
+            _ => ty,
+        }
     }
 
     /// The library's `StopIteration`, the error that ends a loop over a class's `__next__`.

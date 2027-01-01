@@ -5,7 +5,8 @@
 //! `return self.children[i]`. The caller knows the fields and goes there as it goes to a list's
 //! element, so every `return` must name the same part of `self`, by the same fields and any
 //! indices. A part is reached through fields, elements of a list, an array or a `dict`, items of a
-//! tuple at a constant index, and the value of an optional field that a `match` found present:
+//! tuple at a constant index, elements that the class of a field hands out in turn,
+//! `return self.rows[i]`, and the value of an optional field that a `match` found present:
 //!
 //! ```text
 //! error: `Borrow[T]` returns a part of `self`
@@ -68,21 +69,8 @@ impl<'db> Body<'db> {
         }
     }
 
-    /// Reports `value`, returned as a `Borrow[T]`, as no part of `self` that can be handed out: a
-    /// value of its own, or an element another class hands out, which is not built yet.
+    /// Reports `value`, returned as a `Borrow[T]`, as no part of `self` that can be handed out.
     fn not_a_part(&mut self, value: NodeId) {
-        let mut place = Some(value);
-        while let Some(node) = place {
-            if self.is_class_element(node) {
-                let message = "handing out an element of another class is not built yet";
-                let hint = "name the field it is in, as `self.rows.items[i]`, or return a copy \
-                            without `Borrow` (decision 0101)";
-                self.lowerer
-                    .error(value, message, "not built yet", Some(hint));
-                return;
-            }
-            place = self.tree.child(node, Role::Value);
-        }
         self.lowerer.error(
             value,
             "`Borrow[T]` returns a part of `self`",
@@ -174,15 +162,16 @@ impl<'db> Body<'db> {
             return None;
         }
         let mut path = self.borrowed_path(subject)?;
-        if path.iter().any(|step| step == "[]") {
+        if path.iter().any(|step| step.starts_with("[]")) {
             return None;
         }
         path.push("value".to_owned());
         Some(path)
     }
 
-    /// The steps from `self` to the part `node` names, a field's name, `[]` for an element or
-    /// `[k]` for a tuple's item, outermost first; `None` when `node` names no part of `self`, or
+    /// The steps from `self` to the part `node` names, a field's name, `[]` for an element, with
+    /// the method that hands it out for an element of a class, or `[k]` for a tuple's item,
+    /// outermost first; `None` when `node` names no part of `self`, or
     /// `self` whole.
     fn borrowed_path(&mut self, node: NodeId) -> Option<Vec<String>> {
         let base = self.tree.child(node, Role::Value)?;
@@ -220,6 +209,16 @@ impl<'db> Body<'db> {
                     | TypeKind::Array { element: item, .. }
                     | TypeKind::Fixed { element: item, .. } => (element, *item),
                     TypeKind::Dict { value, .. } => (element, *value),
+                    // Each method of the class may hand out another part of it.
+                    TypeKind::Struct(_) if self.is_class_element(node) => {
+                        let method = self.item_method(node)?;
+                        let methods = self.operator_methods(held, "__getitem__");
+                        let (_, signature) = methods
+                            .into_iter()
+                            .find(|(item, _)| item.name(self.db) == method)?;
+                        let step = format!("{element} by {method:?}");
+                        (step, self.operator_value(&signature))
+                    }
                     TypeKind::Tuple(items) => {
                         let index = self.tree.child(node, Role::Index)?;
                         let Some(Value::Integer(position)) = self.lowerer.evaluate_quietly(index)

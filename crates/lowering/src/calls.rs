@@ -39,7 +39,8 @@ impl<'db> Builder<'db> {
             .map(|argument| argument.map(|key| key.0))
             .collect();
         if let types::Callee::Function(item) | types::Callee::Method(item) = call.callee {
-            return self.function_call(place, item, call.type_arguments.clone(), &given, node);
+            let arguments = (call.type_arguments.clone(), &given[..]);
+            return self.function_call(place, item, arguments, self.typed.errors(node), node);
         }
         if matches!(&call.callee, types::Callee::Builtin(name) if name == "subprocess.run") {
             return self.subprocess_run(place, &given, node);
@@ -292,14 +293,14 @@ impl<'db> Builder<'db> {
 
     /// A call of the function or method `item` at `type_arguments`, with `arguments` in its
     /// parameters' order, the receiver first for a method, and `None` for each argument left
-    /// out, which takes its default. A call that can fail gets an error edge (the `errors`
-    /// module).
-    fn function_call(
+    /// out, which takes its default. A call that can fail with `errors` gets an error edge (the
+    /// `errors` module).
+    pub(crate) fn function_call(
         &mut self,
         place: Place,
         item: Item<'db>,
-        type_arguments: Vec<Type<'db>>,
-        arguments: &[Option<NodeId>],
+        (type_arguments, arguments): (Vec<Type<'db>>, &[Option<NodeId>]),
+        errors: &[Type<'db>],
         node: NodeId,
     ) {
         let Declaration::Function(signature) = &self.db.declaration(item).declaration else {
@@ -394,7 +395,6 @@ impl<'db> Builder<'db> {
         self.convert_owned(&mut complete, &owned);
         let views = self.copy_views(&mut complete, changed);
         let passed = self.with_call_site(item, complete, node);
-        let errors = self.typed.errors(node);
         let edge = self.error_edge(errors, node);
         let next = self.new_block();
         let call = (passed, place, next, edge.clone());
