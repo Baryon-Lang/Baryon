@@ -124,7 +124,7 @@ fn histograms_add_up_weigh_and_lie_down() {
 /// leaves either out, and the legend's sample has the same look.
 #[test]
 fn markers_take_colors_and_edges_of_their_own() {
-    let body = r##"    x = Array([1.0, 2.0])
+    let body = r#"    x = Array([1.0, 2.0])
     looks = [("w", "", 1.0), ("none", "r", 2.0), ("", "None", 1.0), ("none", "none", 1.0)]
     for face, rim, width in looks:
         ax = plt.axes()
@@ -142,7 +142,7 @@ fn markers_take_colors_and_edges_of_their_own() {
     ax.semilogy(x, x, "+", markeredgewidth=2.5)
     for line in lines(ax, "<defs>"):
         print(line[line.find("fill="):].removesuffix("/></defs>"))
-"##;
+"#;
     let ran = run("plotting-marker-colors", body).unwrap();
     assert_eq!(stderr(&ran), "");
     assert_eq!(
