@@ -732,6 +732,9 @@ each may carry new features as well as fixes.
 - A line round a layer with a soft mask stays where it is when the picture is saved as `.psd` and
   opened again: layer effects no longer go round shares too faint for 8 bits
   ([#3988](https://github.com/Baryon-Lang/Baryon/issues/3988), found by Claude, roadmap 4.8.293).
+- The colorbar of `contourf` has its ticks at the edges of the bands for uneven levels such as
+  `[0.0, 2.5, 2.7, 3.0]`, from 0 to as many as there are bands, where they stood inside the bands
+  ([#4004](https://github.com/Baryon-Lang/Baryon/issues/4004), found by Claude, roadmap 3.15.64).
 - A damaged `.xcf` file of 3 MB whose layers share one long name or one piece of attached data is an
   `OSError`, where it took more than 3.5 GB of memory
   ([#3790](https://github.com/Baryon-Lang/Baryon/issues/3790), found by Claude, roadmap 4.8.244).
