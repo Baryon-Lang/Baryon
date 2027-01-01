@@ -532,6 +532,7 @@ mod plotting_order;
 mod plotting_patches;
 mod plotting_pdf;
 mod plotting_png;
+mod plotting_ranges;
 mod plotting_slanted;
 mod plotting_slanted_cells;
 mod plotting_spines;
