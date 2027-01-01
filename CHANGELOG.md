@@ -86,6 +86,10 @@ each may carry new features as well as fixes.
   the time, and are the same (roadmap 4.8.243).
 
 ### Added
+- **`ax.stackplot`, `ax.stairs`, `ax.axline` and `ax.fill_betweenx`** draw areas on one another, the
+  outline of a histogram that is already counted, a line without ends, and an area on its side
+  ([Areas and lines without ends](docs/reference/plot-layout.md#areas-and-lines-without-ends),
+  roadmap 3.15.76).
 - **`ax.colorbar(orientation="horizontal")`** lays a colorbar under the axes, and `shrink=`, `pad=`,
   `fraction=` and `aspect=` say how long and how far from them it is
   ([Colorbars](docs/reference/plotting.md#colorbars)). **`savefig(bbox_inches="tight")`** cuts the
@@ -804,6 +808,8 @@ each may carry new features as well as fixes.
   and inner parts of AstroPy, and [the list](docs/reference/astropy-coverage.md) says for each what
   to use instead (roadmap 4.2.11.2).
 ### Fixed
+- **A legend at `"best"`** could lie over a line with a gap, a NaN point, where another place was
+  free ([#4029](https://github.com/Baryon-Lang/Baryon/issues/4029), roadmap 3.15.76).
 - **Labels of several lines**, `ax.set_ylabel("height\n(km)")`, of axes, ticks, colorbars and
   legends stood on one line, with a box where the new one starts
   ([#4027](https://github.com/Baryon-Lang/Baryon/issues/4027), roadmap 3.15.75).

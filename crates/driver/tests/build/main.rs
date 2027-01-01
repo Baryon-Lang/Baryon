@@ -506,6 +506,7 @@ mod photutils_user_guide;
 mod photutils_utils;
 mod plotting;
 mod plotting_annotate;
+mod plotting_areas;
 mod plotting_bands;
 mod plotting_bar_labels;
 mod plotting_bars;

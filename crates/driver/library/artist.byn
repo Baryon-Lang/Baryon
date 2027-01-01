@@ -41,6 +41,8 @@ class Kind(Enum):
     # box `widths` holds
     STEPS = 13  # the outline of `hist`'s bars together, which hold the range as `BARS` do
     LEVEL_STEPS = 18  # the same lying on its side, whose bars are held as `LEVEL` holds them
+    THROUGH = 19  # a line without ends, from `axline`: through its two points, or through one with
+    # the slope that `widths` holds
 
 
 class Artist(Struct):
@@ -230,7 +232,37 @@ class View(Struct):
         if artist.kind == Kind.UPRIGHT or artist.kind == Kind.COLUMN:
             down = self.bottom - artist.y * (self.bottom - self.top)
             return (self.end_x(artist.x), down)
+        if artist.kind == Kind.THROUGH:
+            return self._through(artist)
         return (self.end_x(artist.x), self.end_y(artist.y))
+
+    def _through(self: Self, artist: Artist) -> tuple[Array[f64, 1], Array[f64, 1]]:
+        """Where the line without ends of `artist` enters the box and leaves it, as matplotlib's
+        `AxLine` finds them: the middle two of the four places where it meets the lines its sides
+        lie on."""
+        x = self.to_x(artist.x)
+        y = self.to_y(artist.y)
+        across = 0.0
+        down = -1.0
+        if len(x) > 1:
+            across = x[1] - x[0]
+            down = y[1] - y[0]
+        elif isfinite(artist.widths[0]):
+            across = (self.right - self.left) / (self.x1 - self.x0)
+            down = -artist.widths[0] * (self.bottom - self.top) / (self.y1 - self.y0)
+        if across == 0.0:
+            return (Array([x[0], x[0]]), Array([self.bottom, self.top]))
+        if down == 0.0:
+            return (Array([self.left, self.right]), Array([y[0], y[0]]))
+        steep = down / across
+        meet = [
+            (self.left, y[0] + (self.left - x[0]) * steep),
+            (self.right, y[0] + (self.right - x[0]) * steep),
+            (x[0] + (self.top - y[0]) / steep, self.top),
+            (x[0] + (self.bottom - y[0]) / steep, self.bottom),
+        ]
+        meet.sort()
+        return (Array([meet[1][0], meet[2][0]]), Array([meet[1][1], meet[2][1]]))
 
     def end_x(self: Self, x: Array[f64, 1]) -> Array[f64, 1]:
         """`to_x` for the ends of lines, areas and bars: on a logarithmic axis a value at or below
@@ -283,8 +315,9 @@ def _log10(values: Array[f64, 1]) -> Array[f64, 1]:
 
 
 def is_line(kind: Kind) -> bool:
-    """Whether `kind` is a line from `plot`, `axhline` or `axvline`."""
-    return kind == Kind.LINE or kind == Kind.ACROSS or kind == Kind.UPRIGHT
+    """Whether `kind` is a line from `plot`, `axhline`, `axvline` or `axline`."""
+    straight = kind == Kind.ACROSS or kind == Kind.UPRIGHT or kind == Kind.THROUGH
+    return kind == Kind.LINE or straight
 
 
 def takes_label(kind: Kind) -> bool:
@@ -449,6 +482,19 @@ def dashes(style: str, linewidth: f64) -> list[f64]:
 def uneven(call: str, other: str, first: int, second: int) -> str:
     """What `byplot`'s `call` says when its `x` holds `first` values and `other` holds `second`."""
     return f"{call} needs x and {other} of the same length: x has {first} and {other} has {second}"
+
+
+def kept(call: str, x: Array[f64, 1], where: Array[bool, 1]) -> Array[f64, 1]:
+    """`x` with NaN in place of each element that `where` is false for, which splits an area there;
+    all of `x` for an empty `where`. Panics with the name `call` when they differ in length."""
+    places = x.copy()
+    if len(where) > 0:
+        same = len(where) == len(x)
+        assert same, f"{call} needs a where for each of {len(x)} points, not {len(where)}"
+        for i in range(len(x)):
+            if not where[i]:
+                places[i] = nan
+    return places
 
 
 def filled(

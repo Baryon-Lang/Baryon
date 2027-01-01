@@ -80,6 +80,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "arrows",
     "artist",
     "aspect",
+    "axes_areas",
     "axes_arrows",
     "axes_bands",
     "axes_bar_parts",

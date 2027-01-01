@@ -1,0 +1,59 @@
+"""Areas on their side and on one another, steps, and lines without ends. `plotting_areas.rs`
+compares what this prints with what matplotlib shows."""
+
+from math import inf, isfinite, nan, sin
+
+import byplot as plt
+
+
+def sides(values: Array[f64, 1]) -> tuple[f64, f64]:
+    """The least and the greatest of the finite `values`."""
+    finite = [value for value in values if isfinite(value)]
+    return (min(finite), max(finite))
+
+
+def show(ax: plt.Axes) -> None:
+    """Prints the ends of both axes, then the sides of every area and outline on them."""
+    x0, x1 = ax.get_xlim()
+    y0, y1 = ax.get_ylim()
+    print(f"{x0:.6g} {x1:.6g} {y0:.6g} {y1:.6g}")
+    for one in ax.artists:
+        if len(one.x) > 2:
+            left, right = sides(one.x)
+            low, high = sides(one.y)
+            print(f"  {left:.6g} {right:.6g} {low:.6g} {high:.6g}")
+
+
+def main() -> None:
+    """Draws twelve axes and prints what each shows."""
+    x = Array.linspace(0.0, 10.0, 21)
+    a = Array([2.0 + sin(v) for v in x])
+    b = Array([1.0 + 0.1 * v for v in x])
+    c = Array([2.0 - 0.15 * v for v in x])
+    fig = plt.subplots(3, 4, figsize=(16.0, 10.0))
+    fig.axes[0].fill_betweenx(x, a, b, alpha=0.5, label="between")
+    fig.axes[0].fill_betweenx(x, a, 4.0, where=a > 2.5, color="r")
+    fig.axes[1].fill_between(x, a, b, where=a > b)
+    fig.axes[1].fill_between(x, a, 0.5, where=a < b, color="k")
+    fig.axes[1].fill_between(x, 1.5, 1.0, where=x > 7.2)
+    fig.axes[2].stackplot(x, [a.copy(), b.copy(), c.copy()], labels=["a", "b", "c"], alpha=0.7)
+    fig.axes[3].stackplot(x, [a.copy(), b.copy(), c.copy()], baseline="sym", colors=["r", "g"])
+    fig.axes[4].stackplot(x, [a.copy(), b.copy(), c.copy()], baseline="wiggle")
+    fig.axes[5].stackplot(x, [a.copy(), b.copy(), c.copy()], baseline="weighted_wiggle")
+    fig.axes[6].stairs([1, 3, 2], [0, 1, 3, 4], label="counts")
+    fig.axes[6].stairs(Array([1, 2, 1]), baseline=None, linestyle="--", linewidth=2, color="k")
+    fig.axes[7].stairs(Array([1.0, nan, 2.0, 3.0]), fill=True, alpha=0.4, label="f")
+    fig.axes[7].stairs([2.0, 1.0], [1.0, 2.0, 4.0], baseline=0.5)
+    fig.axes[8].stairs(Array([1.0, 3.0, 2.0]), orientation="horizontal")
+    fig.axes[8].axline((1, 1), (2, 2), linestyle=":", color="k", label="one to one")
+    fig.axes[9].plot(x, a)
+    fig.axes[9].axline((0, 0), slope=0.5)
+    fig.axes[9].axline((5, 2), slope=-0.5, color="r")
+    fig.axes[9].axline((5, 2), slope=0)
+    fig.axes[9].axline((3, 2), slope=inf)
+    fig.axes[10].loglog(x[1:].copy(), a[1:].copy())
+    fig.axes[10].axline((1, 1), (2, 1.5))
+    fig.axes[11].axline((1, 2), slope=3, label="alone")
+    fig.axes[11].invert_xaxis()
+    for ax in fig.axes:
+        show(ax)

@@ -122,7 +122,8 @@ pub(crate) fn module_note(member: &str) -> Option<String> {
         "plot" | "scatter" | "hist" | "imshow" | "errorbar" | "legend" | "grid" | "axhline"
         | "axvline" | "bar" | "pcolormesh" | "quiver" | "contour" | "contourf" | "fill_between"
         | "hist2d" | "hexbin" | "loglog" | "semilogx" | "semilogy" | "text" | "axis" | "step"
-        | "hlines" | "vlines" | "axhspan" | "axvspan" => {
+        | "hlines" | "vlines" | "axhspan" | "axvspan" | "axline" | "stairs" | "stackplot"
+        | "fill_betweenx" => {
             return Some(format!(
                 "write it on the axes: `ax = plt.axes()`, then `ax.{member}(...)`"
             ));

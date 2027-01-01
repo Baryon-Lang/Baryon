@@ -471,6 +471,7 @@ fn the_examples_of_the_page_run() {
         "faint.svg",
         "orbit.png",
         "levels.svg",
+        "wavebands.svg",
     ];
     let programs: Vec<&str> = page
         .split("```python\n")

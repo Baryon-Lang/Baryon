@@ -652,3 +652,34 @@ fig.savefig("small.png", dpi=150, bbox_inches="tight", transparent=True)
 out.append("%d %d" % plt.imread("small.png").shape[1::-1])
 open("matplotlib_places.txt", "w").write("\n".join(out) + "\n")
 ```
+
+`matplotlib_areas.txt` holds the ranges that matplotlib 3.11.2 shows round areas on their side and on
+one another, steps and lines without ends, each with the sides of what is drawn there: left, right,
+bottom and top. `areas.byn` prints the same. `PolyCollection`, `StepPatch` and `Line2D` come from
+matplotlib's `collections`, `patches` and `lines`:
+
+```python
+x = np.linspace(0, 10, 21); a = 2 + np.sin(x); b = 1 + 0.1 * x; c = 2 - 0.15 * x
+fig, axs = plt.subplots(3, 4, figsize=(16, 10)); A = axs.ravel()
+A[0].fill_betweenx(x, a, b); A[0].fill_betweenx(x, a, 4, where=a > 2.5)
+A[1].fill_between(x, a, b, where=a > b); A[1].fill_between(x, a, 0.5, where=a < b)
+A[1].fill_between(x, 1.5, 1.0, where=x > 7.2)
+A[2].stackplot(x, [a, b, c]); A[3].stackplot(x, [a, b, c], baseline="sym")
+A[4].stackplot(x, [a, b, c], baseline="wiggle"); A[5].stackplot(x, [a, b, c], baseline="weighted_wiggle")
+A[6].stairs([1, 3, 2], [0, 1, 3, 4]); A[6].stairs([1, 2, 1], baseline=None)
+A[7].stairs([1, np.nan, 2, 3], fill=True); A[7].stairs([2, 1], [1, 2, 4], baseline=0.5)
+A[8].stairs([1, 3, 2], orientation="horizontal"); A[8].axline((1, 1), (2, 2))
+A[9].plot(x, a); A[9].axline((0, 0), slope=0.5); A[9].axline((5, 2), slope=-0.5)
+A[9].axline((5, 2), slope=0); A[9].axline((3, 2), slope=np.inf)
+A[10].loglog(x[1:], a[1:]); A[10].axline((1, 1), (2, 1.5))
+A[11].axline((1, 2), slope=3); A[11].invert_xaxis()
+for ax in A:
+    print(" ".join(f"{v:.6g}" for v in (*ax.get_xlim(), *ax.get_ylim())))
+    for one in ax.get_children():
+        if isinstance(one, PolyCollection): points = np.vstack([p.vertices for p in one.get_paths()])
+        elif isinstance(one, StepPatch): points = one.get_path().vertices
+        elif isinstance(one, Line2D) and len(one.get_xdata()) > 2: points = one.get_xydata()
+        else: continue
+        low, high = np.nanmin(points, axis=0), np.nanmax(points, axis=0)
+        print("  " + " ".join(f"{v:.6g}" for v in (low[0], high[0], low[1], high[1])))
+```
