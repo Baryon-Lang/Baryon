@@ -580,9 +580,9 @@ case(w, [2])
 open("matplotlib_lines.txt", "w").write("\n".join(out) + "\n")
 ```
 
-`matplotlib_limits.txt` holds the ranges and scales that matplotlib 3.11.2 shows where a program sets
+`matplotlib_margins.txt` holds the ranges and scales that matplotlib 3.11.2 shows where a program sets
 one end of a range, a margin, or the `range` of a histogram, and the counts of those histograms.
-`limits.byn` prints the same:
+`margins.byn` prints the same:
 
 ```python
 x = np.linspace(1, 5, 9)

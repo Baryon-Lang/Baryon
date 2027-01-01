@@ -24,12 +24,12 @@ fn run(name: &str, program: &str) -> io::Result<Output> {
 fn ranges_follow_matplotlib() -> io::Result<()> {
     let ran = run(
         "plot-margins",
-        include_str!("../fixtures/plotting/limits.byn"),
+        include_str!("../fixtures/plotting/margins.byn"),
     )?;
     assert!(ran.status.success(), "{}", stderr(&ran));
     assert_eq!(
         String::from_utf8_lossy(&ran.stdout),
-        include_str!("../fixtures/plotting/matplotlib_limits.txt")
+        include_str!("../fixtures/plotting/matplotlib_margins.txt")
     );
     Ok(())
 }
