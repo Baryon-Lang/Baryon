@@ -1,5 +1,5 @@
-"""The `axes_hist` library file: the `Axes` method that draws histograms, as matplotlib's `hist` does
-(decision 0046).
+"""The `axes_hist` library file: the `Axes` method that draws histograms, as matplotlib's `hist`
+does (decision 0046).
 
 It is internal to the standard library: `byplot` and the files under it import it, and a program
 cannot, so a program's own `axes_hist.byn` is never hidden by it.
