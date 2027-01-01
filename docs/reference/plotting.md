@@ -59,6 +59,25 @@ and a y axis to its left. Each method changes the axes in place, and `savefig` w
 orange, the first two colors of its `tab10` cycle; the ticks fall at 0, 2, 4, ... and at 0.25
 steps, where matplotlib puts them, and negative labels use the minus sign `−`, as matplotlib's do.
 
+### Several settings at once
+
+`set` does in one call what `set_xlabel`, `set_xlim` and their like do one by one, and leaves alone
+what it is not given:
+
+```python
+import byplot as plt
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    ax = plt.axes()
+    ax.plot([1, 2, 3, 4], [3, 40, 500, 6000])
+    ax.set(xlabel="generation", ylabel="neutrons", yscale="log", xlim=(0, 5), xticks=[1, 2, 3, 4])
+    ax.savefig("neutrons.svg")
+```
+
+Ranges are pairs and ticks are lists. A size, a color, an `Array` of ticks or a date goes to the
+method of its own, such as `ax.set_xlabel("generation", fontsize=12)`.
+
 ## Coming from matplotlib
 
 A matplotlib script changes in these places:
@@ -125,6 +144,7 @@ moved script is never drawn wrong in silence.
 | `ax.colorbar(label="", ticks=Array.zeros(0), ticklabels=[])` | Draws a colorbar of the last image, `hist2d`, `pcolormesh`, `contourf`, or `scatter` or `quiver` with `c` on the right of the axes, with ticks at `ticks` named by `ticklabels` when they are given | `Figure.colorbar(im, ax=ax, label=..., ticks=...)`, then `cbar.ax.set_yticklabels` |
 | `ax.set_title(label, fontsize=12.0)` | Sets the title, centred above the axes | `Axes.set_title` |
 | `ax.set_xlabel(xlabel, *, fontsize=10.0, color="k", labelpad=4.0)`, `ax.set_ylabel(...)` | Sets the label under the x axis, or left of the y axis, `labelpad` points from the numbers | `Axes.set_xlabel`, `Axes.set_ylabel` |
+| `ax.set(title=..., xlabel=..., ylabel=..., xlim=..., ylim=..., xscale=..., yscale=..., xticks=..., xticklabels=..., yticks=..., yticklabels=..., aspect=...)` | Sets [several of these](#several-settings-at-once) in one call | `Axes.set` |
 | `ax.set_xlim(left, right)`, `ax.set_ylim(bottom, top)` | Fixes the range shown; a first value larger than the second turns the axis around | `Axes.set_xlim`, `Axes.set_ylim` |
 | `ax.invert_xaxis()`, `ax.invert_yaxis()` | Turns the axis around, so x grows to the left or y downwards, as a [colour-magnitude diagram](#turning-an-axis-around) is drawn; the range goes on following the data | `Axes.invert_xaxis`, `Axes.invert_yaxis` |
 | `ax.axis((xmin, xmax, ymin, ymax))` | Fixes both ranges in one call | `Axes.axis` |

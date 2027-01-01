@@ -257,6 +257,40 @@ class AxesTicks(Struct):
                 ticks.y.minor = restyled(ticks.y.minor, direction, sides[2], sides[3])
         self._style(ticks)
 
+    def set(
+        self: InOut[Self], *, title: str | None = None, xlabel: str | None = None,
+        ylabel: str | None = None, xlim: tuple[f64, f64] | None = None,
+        ylim: tuple[f64, f64] | None = None, xscale: str | None = None, yscale: str | None = None,
+        xticks: list[f64] | None = None, yticks: list[f64] | None = None,
+        xticklabels: list[str] | None = None, yticklabels: list[str] | None = None,
+        aspect: str | None = None,
+    ) -> None:
+        """Sets what is given and leaves the rest as it is, as matplotlib's `set`: each name does
+        what the method `set_` of that name does with one value. `xticklabels` names the `xticks`
+        of the same call. Panics as those methods do, and on names without ticks."""
+        if title is not None:
+            self.set_title(title)
+        if xlabel is not None:
+            self.set_xlabel(xlabel)
+        if ylabel is not None:
+            self.set_ylabel(ylabel)
+        if xscale is not None:
+            self.set_xscale(xscale)
+        if yscale is not None:
+            self.set_yscale(yscale)
+        assert xticks is not None or xticklabels is None, "set needs xticks beside xticklabels"
+        assert yticks is not None or yticklabels is None, "set needs yticks beside yticklabels"
+        if xticks is not None:
+            self.set_xticks(xticks, _names(xticklabels))
+        if yticks is not None:
+            self.set_yticks(yticks, _names(yticklabels))
+        if xlim is not None:
+            self.set_xlim(xlim[0], xlim[1])
+        if ylim is not None:
+            self.set_ylim(ylim[0], ylim[1])
+        if aspect is not None:
+            self.set_aspect(aspect)
+
     def label_outer(self: InOut[Self], remove_inner_ticks: bool = False) -> None:
         """Leaves out what the neighbours of these axes in a grid say as well, as matplotlib's
         `label_outer`: the x axis's label and numbers unless the axes are in the last row, and the y
@@ -313,3 +347,8 @@ def _inked(
 def axes_ticks() -> AxesTicks:
     """An axes with nothing drawn on it."""
     return AxesTicks(axes_lines())
+
+
+def _names(labels: list[str] | None) -> list[str]:
+    """The names of ticks a call gave, or none, for the ticks' numbers."""
+    return [] if labels is None else labels.copy()

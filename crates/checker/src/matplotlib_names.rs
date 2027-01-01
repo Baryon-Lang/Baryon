@@ -80,10 +80,6 @@ pub(crate) fn parameter_note(
 /// `wanted`, when matplotlib's has one.
 pub(crate) fn member_note(class: &str, wanted: &str) -> Option<&'static str> {
     let note = match (class, wanted) {
-        ("Axes" | "WCSAxes", "set") => {
-            "write a call for each: `ax.set_xlabel(\"time\")`, `ax.set_ylabel(\"flux\")` and \
-             `ax.set_title(\"M31\")`"
-        }
         ("Axes" | "WCSAxes", "figure" | "get_figure") => {
             "the axes save themselves, `ax.savefig(\"plot.png\")`, and draw their own colour bar, \
              `ax.colorbar(label=\"counts\")`"
