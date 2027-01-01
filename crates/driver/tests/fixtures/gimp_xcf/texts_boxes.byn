@@ -1,0 +1,69 @@
+"""Opens `texts-boxes.xcf`, texts of GIMP in boxes, writes each anew and compares where its lines
+lie, and saves them with others as `written-texts-boxes.xcf`, which `record_texts.py` has GIMP
+change."""
+
+from images import Image
+from images.editing import Editor, Text
+
+
+def edges_of(picture: Image) -> list[tuple[int, int, int]]:
+    """For each line of a text its first row and the columns where it begins and ends, pixels that
+    are too faint to see left out."""
+    shares = picture.to_array(u8)
+    found: list[tuple[int, int, int]] = []
+    was = False
+    for row in range(picture.height):
+        columns = [k for k in range(picture.width) if shares[row, k, 3] > u8(100)]
+        if len(columns) > 0:
+            if was:
+                top, left, right = found[-1]
+                found[-1] = (top, min(left, columns[0]), max(right, columns[-1]))
+            else:
+                found.append((row, columns[0], columns[-1]))
+        was = len(columns) > 0
+    return found
+
+
+def is_near(one: list[tuple[int, int, int]], other: list[tuple[int, int, int]]) -> bool:
+    """Whether lines are in the same rows, and begin and end within two pixels of each other.
+    GIMP puts each letter on a whole pixel, which adds up along a line."""
+    if len(one) != len(other):
+        return False
+    for a, b in zip(one, other):
+        if a[0] != b[0] or abs(a[1] - b[1]) > 2 or abs(a[2] - b[2]) > 2:
+            return False
+    return True
+
+
+def tell(editor: Editor) -> None:
+    """What each layer says, and in which box."""
+    for layer in editor.layers:
+        match layer.text:
+            case None:
+                print(layer.name, "is no text")
+            case text:
+                print(layer.name, text.at, text.box, text.align, text.size, [text.font.copy()])
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    editor = Editor.open("texts-boxes.xcf")
+    tell(editor)
+    for k in range(len(editor.layers)):
+        editor.choose(k)
+        text = editor.text()
+        if text is None:
+            continue
+        before = edges_of(editor.layers[k].image)
+        text.font = ""
+        editor.change_text(text)
+        print(editor.layers[k].name, "near", is_near(before, edges_of(editor.layers[k].image)))
+        if k == 0 or k == 3:
+            for line in text.lines():
+                print("   ", [line.text.copy()], line.start, line.top)
+
+    # A box without an end gets the height that its lines have, and one may lean over the edge.
+    words = "Three words here"
+    editor.add_text(Text(words.copy(), 20.0, at=(10, 20), as_gimp=True, box=(90, 0)))
+    editor.add_text(Text(words.copy(), 20.0, at=(-30, 90), align="justify", box=(150, 40)))
+    editor.save("written-texts-boxes.xcf")
+    tell(Editor.open("written-texts-boxes.xcf"))

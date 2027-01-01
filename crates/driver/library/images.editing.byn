@@ -71,7 +71,7 @@ from images_groups import is_whole, listed, pictures_in, start_of
 from images_layered import check, shares_of
 from images_layer_filters import Filtered
 from images_layer_filters import LayerFilter as LayerFilter
-from images_texts import Text as Text
+from images_texts import Text as Text, TextLine as TextLine
 from images_texts import around, copied_text, letters_of, moved_text, text_name
 from xcf_kept import kept_in_file
 
