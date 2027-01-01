@@ -88,6 +88,9 @@ levels all around: the same True words [False, False, False] filters 1
 edges: the same True words [False, False, False] filters 1
 large pixels: the same True words [False, False, False] filters 1
 shadow and sepia: the same True words [False, False, True] filters 2
+blur of a part: the same True words [False, False, False] filters 1
+sepia of a part: the same True words [False, False, True] filters 1
+shadow of a part: the same True words [False, False, False] filters 1
 opened: the same True words [True, True] filters 3
 ";
 
