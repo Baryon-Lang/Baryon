@@ -104,6 +104,10 @@ class RendererPDF(Struct, RendererBase):
         shape, paint = _marker(marker, 0.5 * size)
         if fill == "none":
             paint = "S"
+        if edgewidth <= 0.0:  # a hairline in a PDF, not no edge
+            if paint == "S":
+                return
+            paint = "f"
         red, green, blue = to_rgb(color)
         inside = to_rgb(color if fill in ["", "none"] else fill)
         parts: list[str] = [

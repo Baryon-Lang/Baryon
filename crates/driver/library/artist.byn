@@ -68,7 +68,9 @@ class Artist(Struct):
     alpha: f64  # the opacity it is drawn with, from 0 to 1
     mapped: int = -1  # the place in the axes' images of the `Image` that colors each marker, or -1
     turn: int = 0  # when a legend names it: 1, after all the others, for `bar` and `errorbar`
-    edgewidth: f64 = 1.0  # the width of the lines of an error bar's caps, in points
+    edgewidth: f64 = 1.0  # how wide the edge of its markers or an error bar's caps are, in points
+    face: str = ""  # the color inside its markers, or `"none"`; "" for `color`
+    rim: str = ""  # the color of the edge of its markers, or `"none"`; "" for `color`
     edge: str = "none"  # the color of a bar's or a point's edge, `linewidth` wide, or `"none"`;
     # for error bars, what the arrows of their limits are filled with
 
@@ -305,6 +307,18 @@ def pixel_or(marker: str, size: f64, edge: f64) -> tuple[str, f64, f64]:
     if marker == ",":
         return ("s", 0.72, 0.0)
     return (marker.copy(), size, edge)
+
+
+def marker_inks(artist: Artist) -> tuple[str, str, f64]:
+    """What `draw_markers` needs to draw the markers of a line: the color of their edge, the color
+    inside, `""` when it is the edge's, and the width of the edge."""
+    face = artist.color.copy() if artist.face == "" else artist.face.copy()
+    if artist.rim == "none":
+        return (artist.color.copy() if face == "none" else face.copy(), face, 0.0)
+    rim = artist.color.copy() if artist.rim == "" else artist.rim.copy()
+    if face == rim:
+        face = ""
+    return (rim, face, artist.edgewidth)
 
 
 def count_of(artists: list[Artist], kind: Kind) -> int:
