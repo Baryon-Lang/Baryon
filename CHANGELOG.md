@@ -8,7 +8,7 @@ each may carry new features as well as fixes.
 ## Unreleased
 ### Faster programs
 - **`ax.contour` and `ax.contourf` of large grids**: 20 levels of an image of 1000 × 1000 take
-  0.05 s where they took 1.5, and filled ones 0.09 where they took 6.1 (roadmap 3.15.68).
+  0.06 s where they took 1.3, and filled ones 0.10 where they took 5.5 (roadmap 3.15.68).
 - **Expressions on arrays with short rows**, such as positions of shape `(n, 3)`, run as one loop
   over all the elements where the arrays lie in one piece. With rows of three numbers, arithmetic
   takes 0.4 of the time it did and `exp` 0.3 (roadmap 2.76).
