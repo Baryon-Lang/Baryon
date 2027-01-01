@@ -1,0 +1,117 @@
+"""The `quiver_key` library file: an arrow with a label that says how long a field of arrows draws a
+given length, as matplotlib's `quiverkey` adds one (decision 0046).
+
+It is internal to the standard library: `byplot` and the files under it import it, and a program
+cannot, so a program's own `quiver_key.byn` is never hidden by it.
+"""
+
+from artist import Text, View
+from backend_bases import RendererBase
+from colors import to_hex
+from math import cos, isnan, radians, sin
+from quiver import Arrows, arrow_outlines
+from text_box import draw_lines, text_box
+
+FONT_SIZE: Final = 10.0  # the label's, in points
+INCH: Final = 72.0  # points
+
+
+class Quiver(Struct, Copy):
+    """The arrows that one `quiver` drew, as matplotlib's `Quiver`, to give to `quiverkey`."""
+
+    _which: int  # how many fields of arrows the axes had before it
+
+
+class QuiverKey(Struct):
+    """The key of one `quiverkey` call."""
+
+    which: int  # how many fields of arrows come before the one it is for
+    x: f64  # where it is, in `coordinates`
+    y: f64  # where it is, in `coordinates`
+    length: f64  # how long an arrow it shows, in the units of `U` and `V`
+    label: str  # what is written beside it
+    angle: f64  # which way it points, in degrees anticlockwise from rightwards
+    coordinates: str  # `"axes"`, `"figure"`, `"data"` or `"inches"`
+    color: str  # the arrow's color, `#rrggbb`, or `""` for that of the field
+    gap: f64  # how far the label is from it, in points
+    labelpos: str  # the side the label is on: `"N"`, `"S"`, `"E"` or `"W"`
+    labelcolor: str  # the label's color, `#rrggbb`
+
+
+def make_key(
+    quiver: Quiver, x: f64, y: f64, length: f64, label: str, angle: f64, coordinates: str,
+    color: str, labelsep: f64, labelpos: str, labelcolor: str,
+) -> QuiverKey:
+    """The key that `quiverkey`'s arguments ask for. Panics on a `labelpos` or `coordinates` that
+    matplotlib raises `KeyError` or `ValueError` for."""
+    known = labelpos in ["N", "S", "E", "W"]
+    assert known, f"{labelpos!r} is not a side for the label: use 'N', 'S', 'E' or 'W'"
+    known = coordinates in ["axes", "figure", "data", "inches"]
+    assert known, (
+        f"{coordinates!r} is not a valid value for coordinates; supported values are 'data', "
+        + "'axes', 'figure', 'inches'"
+    )
+    own = "" if color == "" else to_hex(color)
+    return QuiverKey(
+        quiver._which, x, y, length, label.copy(), angle, coordinates.copy(), own,
+        labelsep * INCH, labelpos.copy(), to_hex(labelcolor),
+    )
+
+
+def draw_key[R: RendererBase](
+    key: QuiverKey, arrows: Arrows, view: View, renderer: InOut[R]
+) -> None:
+    """Draws `key` for `arrows`, as large as they are drawn on the axes `view` shows, and not cut
+    off at the axes' edges. With the label above or below, the middle of the arrow is at the key's
+    place, and with the label beside it the end next to the label. It is no reason for
+    `tight_layout` to leave room, as in matplotlib, so a renderer without a page leaves it out."""
+    wide, tall = renderer.page_size()
+    if isnan(wide):
+        return
+    x, y = _place(key, view, wide, tall)
+    _, _, width, scale = arrow_outlines(arrows, view)
+    pivot = "middle"
+    if key.labelpos == "E":
+        pivot = "tip"
+    elif key.labelpos == "W":
+        pivot = "tail"
+    # One arrow at the corner of the axes, which every scale can show, then moved to its place.
+    along = key.length * cos(radians(key.angle))
+    up = key.length * sin(radians(key.angle))
+    one = Arrows(
+        Array([view.x0]), Array([view.y0]), Array([along]), Array([up]), scale,
+        arrows.scale_units.copy(), False, width, pivot, arrows.color.copy(), arrows.alpha, -1,
+    )
+    across, down, _, _ = arrow_outlines(one, view)
+    color = arrows.color.copy() if key.color == "" else key.color.copy()
+    renderer.draw_polygon(
+        across + (x - view.left), down + (y - view.bottom), color, arrows.alpha, False
+    )
+    ha = "center"
+    va = "center"
+    if key.labelpos == "N":
+        va = "bottom"
+        y -= key.gap
+    elif key.labelpos == "S":
+        va = "top"
+        y += key.gap
+    elif key.labelpos == "E":
+        ha = "left"
+        x += key.gap
+    else:
+        ha = "right"
+        x -= key.gap
+    label = Text(x, y, key.label.copy(), FONT_SIZE, ha, va, key.labelcolor.copy(), 0.0)
+    draw_lines(label, text_box(label, x, y, renderer), renderer)
+
+
+def _place(key: QuiverKey, view: View, wide: f64, tall: f64) -> tuple[f64, f64]:
+    """Where `key` is on a page `wide` by `tall` points: across, then down."""
+    if key.coordinates == "data":
+        return (view.to_x(Array([key.x]))[0], view.to_y(Array([key.y]))[0])
+    if key.coordinates == "figure":
+        return (key.x * wide, (1.0 - key.y) * tall)
+    if key.coordinates == "inches":
+        return (key.x * INCH, tall - key.y * INCH)
+    across = view.left + key.x * (view.right - view.left)
+    return (across, view.bottom - key.y * (view.bottom - view.top))

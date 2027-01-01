@@ -90,6 +90,59 @@ def main() -> Raises[None, OSError | ValueError]:
     assert_eq!(drawn, fs::read_to_string(recorded).unwrap());
 }
 
+/// A key's arrow is as long as the field it is for draws that length, whichever unit the field's
+/// scale is in, and stands with its label where matplotlib puts them, to a thousandth of a point.
+/// `tight_layout` makes no room for it, and its label may have several lines.
+#[test]
+fn a_key_shows_how_long_a_unit_is() {
+    let program = r#"
+import byplot as plt
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    X, Y = Array.meshgrid(Array.linspace(-2.0, 2.0, 5), Array.linspace(-1.0, 1.0, 4))
+    ax = plt.axes()
+    a = ax.quiver(X, Y, -Y, X)
+    b = ax.quiver(X, Y, X, Y, scale=4, scale_units="inches", width=0.01, pivot="middle")
+    c = ax.quiver(X, Y, X, Y, angles="xy", scale_units="xy", scale=5)
+    ax.quiverkey(a, 0.9, 1.05, 2, "2 m/s", labelpos="E")
+    ax.quiverkey(a, 0.2, 1.05, 1, "one", labelpos="W")
+    ax.quiverkey(b, 0.75, 0.95, 3, "three", coordinates="figure", angle=30)
+    ax.quiverkey(b, 1, 0.5, 2, "two", labelpos="S", coordinates="data", labelsep=0.2)
+    ax.quiverkey(c, 1, 0.3, 1, "up", labelpos="E", coordinates="inches", angle=90)
+    ax.savefig("keys.svg")
+    fig = plt.subplots(1, 1)
+    q = fig.axes[0].quiver(X, Y, X, Y)
+    fig.tight_layout()
+    fig.savefig("bare.svg")
+    fig.axes[0].quiverkey(q, 0.5, 1.2, 1, "above\nthe plot", color="r", labelcolor="b")
+    fig.tight_layout()
+    fig.savefig("tight.png")
+    fig.savefig("tight.pdf")
+    fig.savefig("tight.svg")
+"#;
+    let (ran, directory) = run("plotting-keys", program).unwrap();
+    assert_eq!(stderr(&ran), "");
+    let expected = include_str!("../fixtures/plotting/matplotlib_keys.txt");
+    let svg = fs::read_to_string(directory.join("keys.svg")).unwrap();
+    let outlines = filled_outlines(&svg);
+    for line in expected.lines() {
+        let numbers: Vec<&str> = line.splitn(18, ' ').collect();
+        assert!(outlines.contains(&numbers[..16].join(" ")), "{line}");
+        let label = format!(">{}<", numbers[17]);
+        let written = svg.lines().find(|text| text.contains(&label)).unwrap();
+        assert!(
+            written.contains(&format!("x=\"{}\"", numbers[16])),
+            "{written}"
+        );
+    }
+    let tight = fs::read_to_string(directory.join("tight.svg")).unwrap();
+    assert!(tight.contains(">above<") && tight.contains(">the plot<"));
+    let bare = fs::read_to_string(directory.join("bare.svg")).unwrap();
+    let moved = bare.lines().find(|line| !tight.contains(line));
+    assert_eq!(moved, None, "the key has moved the plot");
+}
+
 /// The lines of the picture `svg` that hold an image.
 fn images(svg: &str) -> Vec<&str> {
     svg.lines().filter(|line| line.contains("<image")).collect()
@@ -356,6 +409,23 @@ fn wrong_fields_panic() {
             "quiver(0.0, 0.0, 1.0, 1.0, angles=\"data\")",
             "'data' is not a direction: use 'uv' or 'xy'",
         ),
+        (
+            "plotting-key-of-others",
+            "quiverkey(plt.axes().quiver(0.0, 0.0, 1.0, 1.0), 0, 1, 1, \"1\")",
+            "Q is not a quiver of these axes",
+        ),
+        (
+            "plotting-key-side",
+            "set_xlim(0, 1)\n    ax = plt.axes()\n    q = ax.quiver(0.0, 0.0, 1.0, 1.0)\n    \
+             ax.quiverkey(q, 0, 1, 1, \"1\", labelpos=\"top\")",
+            "'top' is not a side for the label: use 'N', 'S', 'E' or 'W'",
+        ),
+        (
+            "plotting-key-place",
+            "set_xlim(0, 1)\n    ax = plt.axes()\n    q = ax.quiver(0.0, 0.0, 1.0, 1.0)\n    \
+             ax.quiverkey(q, 0, 1, 1, \"1\", coordinates=\"page\")",
+            "'page' is not a valid value for coordinates",
+        ),
     ];
     for (name, call, message) in cases {
         let program = format!("import byplot as plt\n\n\ndef main():\n    plt.axes().{call}\n");
@@ -374,6 +444,7 @@ fn the_examples_of_the_page_run() {
         "flow.svg",
         "depth.svg",
         "vectors.svg",
+        "key.svg",
         "streams.png",
         "galaxy.png",
         "scales.png",

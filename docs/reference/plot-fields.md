@@ -11,6 +11,7 @@ continues [Plotting](plotting.md), which covers the `byplot` module that draws t
 | `ax.contourf(x, y, Z, levels=Array.zeros(0), cmap="viridis", alpha=1.0, *, extend="neither")` | Fills the bands between neighbouring levels, and with `extend` what lies past them | `Axes.contourf` |
 | `ax.pcolormesh(X, Y, C, cmap="viridis", vmin=None, vmax=None, alpha=1.0)` | Draws a colored cell for each element of `C` | `Axes.pcolormesh` |
 | `ax.quiver(X, Y, U, V, C=None, *, angles="uv", scale=None, scale_units="width", width=None, pivot="tail", color="k", cmap="viridis", alpha=1.0)` | Draws an arrow at each point | `Axes.quiver` |
+| `ax.quiverkey(Q, X, Y, U, label, *, angle=0.0, coordinates="axes", color="", labelsep=0.1, labelpos="N", labelcolor="k")` | Draws an arrow that says how long `U` is on `Q`, what `quiver` returned | `Axes.quiverkey` |
 | `ax.streamplot(x, y, u, v, density=1.0, linewidth=1.5, color="", cmap="viridis", *, arrowsize=1.0, arrowstyle="-\|>", minlength=0.1, start_points=Array.zeros((0, 2)), maxlength=4.0, integration_direction="both", broken_streamlines=True, num_arrows=1)` | Draws the lines a flow follows | `Axes.streamplot` |
 | `ax.colorbar(label="")` | Shows the colors of the last of them, or of the last image, beside the axes | `Figure.colorbar(cs, ax=ax)` |
 
@@ -140,6 +141,28 @@ def main() -> Raises[None, OSError | ValueError]:
 - An arrow with a NaN part is left out. The range shown holds the points, not the tips, as
   matplotlib's does; `set_xlim` makes room.
 
+`quiverkey` says how long an arrow is. Give it what `quiver` returned, a place, a length and a
+label:
+
+```python
+import byplot as plt
+from math import cos, pi, sin
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    X, Y = Array.meshgrid(Array.arange(0, 2 * pi, 0.4), Array.arange(0, 2 * pi, 0.4))
+    ax = plt.axes()
+    Q = ax.quiver(X, Y, cos(X), sin(Y))
+    ax.quiverkey(Q, 0.9, 1.05, 2, "2 m/s", labelpos="E")
+    ax.savefig("key.svg")
+```
+
+- The place is a part of the axes' width and height from the lower left corner, and may lie outside,
+  as 1.05 does here. `coordinates="figure"` takes parts of the whole figure, `"data"` the units of
+  the axes, and `"inches"` inches from the figure's lower left corner.
+- `labelpos` is the side the label is on: `"N"` above, `"S"` below, `"E"` right or `"W"` left.
+- `angle` turns the arrow, and `color`, `labelcolor` and `labelsep`, in inches, style it.
+
 ## Streamlines
 
 `streamplot` draws the lines that something carried by the flow would follow, evenly spread over the
@@ -240,7 +263,8 @@ with ticks at round ones, or for `SymLogNorm` at 0 and at powers of ten.
 
 ## What differs from matplotlib
 
-- `contour` returns its lines, for `clabel`; the others return nothing:
+- `contour` returns its lines, for `clabel`, and `quiver` its arrows, for `quiverkey`; the others
+  return nothing:
   `cs = ax.contourf(...)` then `fig.colorbar(cs, ax=ax)` is `ax.contourf(...)` then `ax.colorbar()`.
 - `clabel` places its labels when the figure is written, so limits and sizes set after it count too.
   Its `fmt` is not a dictionary, since a number with a fraction cannot be a key: give a function.
@@ -256,4 +280,5 @@ with ticks at round ones, or for `SymLogNorm` at 0 and at powers of ten.
   `transform`, `zorder` and the two `integration_max_..._scale` are not built. The range shown
   holds the lines and not the heads of the arrows, which matters on a grid far narrower than 1, and
   `legend(loc="best")` does not steer clear of the lines.
-- `shading="gouraud"`, `quiverkey`, and `quiver`'s `units` and head sizes are not built yet.
+- `shading="gouraud"`, `quiverkey`'s `fontproperties`, and `quiver`'s `units` and head sizes are not
+  built yet.

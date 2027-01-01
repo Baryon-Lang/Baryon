@@ -1025,6 +1025,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "qoi_read",
     "qoi_write",
     "quiver",
+    "quiver_key",
     "radix_order",
     "random",
     "random_checks",

@@ -93,6 +93,11 @@ class RendererBase(Protocol):
         """Draws the RGBA image `pixels`, rows from the top, stretched over a rectangle."""
         ...
 
+    def page_size(self: Self) -> tuple[f64, f64]:
+        """The width and the height of the whole drawing, in points, or NaN for a renderer that only
+        measures what is drawn."""
+        ...
+
     def dots_a_point(self: Self) -> f64:
         """How many pixels of the finished picture a point is, for an image that is drawn otherwise
         when its cells are small: a PNG file's own, and matplotlib's default of 100 an inch for a

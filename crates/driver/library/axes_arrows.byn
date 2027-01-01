@@ -1,5 +1,5 @@
-"""The `axes_arrows` library file: the `Axes` method that draws a field of arrows, as matplotlib's
-`quiver` does (decision 0046).
+"""The `axes_arrows` library file: the `Axes` methods that draw a field of arrows and its key, as
+matplotlib's `quiver` and `quiverkey` do (decision 0046).
 
 It is internal to the standard library: `byplot` and the files under it import it, and a program
 cannot, so a program's own `axes_arrows.byn` is never hidden by it.
@@ -8,11 +8,13 @@ cannot, so a program's own `axes_arrows.byn` is never hidden by it.
 all the rest."""
 
 from artist import Artist, Kind
+from axes_extras import count_fields
 from axes_fields import AxesFields, axes_fields
 from colors import to_hex
 from contour import plane
 from image import make_point_values
 from quiver import Arrows, check_arrows, points_along
+from quiver_key import Quiver, make_key
 
 
 class AxesArrows(Struct):
@@ -25,7 +27,7 @@ class AxesArrows(Struct):
         V: Array[f64, 1], C: Array[f64, 1] | None = None, *, angles: str = "uv",
         scale: f64 | None = None, scale_units: str = "width", width: f64 | None = None,
         pivot: str = "tail", color: str = "k", cmap: str = "viridis", alpha: f64 = 1.0,
-    ) -> None:
+    ) -> Quiver:
         """Draws an arrow from each point `(X[i], Y[i])` along `(U[i], V[i])`, as matplotlib's
         `quiver`, black unless `color` says otherwise, or colored by the values `C` through
         `cmap`, which `colorbar` then shows. An arrow with a NaN or infinite part is left out.
@@ -40,7 +42,7 @@ class AxesArrows(Struct):
         range shown holds the points, not the arrows' tips, as matplotlib's does.
 
         Panics when the lengths differ, or on a text that is not one of those, where matplotlib
-        raises `ValueError`."""
+        raises `ValueError`. Returns the arrows, for `quiverkey`."""
         mapped = -1
         if C is not None:
             mapped = len(self.images)
@@ -57,17 +59,19 @@ class AxesArrows(Struct):
                 Kind.UNSEEN, X.copy(), Y.copy(), Array.zeros(0), "", 0.0, [], "", 0.0, "", alpha
             )
         )
+        which = count_fields(self._extras)
         self._extras.append(arrows)
+        return Quiver(which)
 
     def quiver(
         self: InOut[Self], X: Array[f64, 2], Y: Array[f64, 2], U: Array[f64, 2],
         V: Array[f64, 2], C: Array[f64, 2] | None = None, *, angles: str = "uv",
         scale: f64 | None = None, scale_units: str = "width", width: f64 | None = None,
         pivot: str = "tail", color: str = "k", cmap: str = "viridis", alpha: f64 = 1.0,
-    ) -> None:
+    ) -> Quiver:
         """`quiver` over a grid, as `Array.meshgrid` makes `X` and `Y`."""
         values: Array[f64, 1] | None = None if C is None else C.flatten()
-        self.quiver(
+        return self.quiver(
             X.flatten(), Y.flatten(), U.flatten(), V.flatten(), values, angles=angles, scale=scale,
             scale_units=scale_units, width=width, pivot=pivot, color=color, cmap=cmap, alpha=alpha,
         )
@@ -77,10 +81,10 @@ class AxesArrows(Struct):
         V: Array[f64, 2], C: Array[f64, 2] | None = None, *, angles: str = "uv",
         scale: f64 | None = None, scale_units: str = "width", width: f64 | None = None,
         pivot: str = "tail", color: str = "k", cmap: str = "viridis", alpha: f64 = 1.0,
-    ) -> None:
+    ) -> Quiver:
         """`quiver` over a grid whose columns are at `X` and whose rows are at `Y`."""
         across, up = plane(X, Y, U)
-        self.quiver(
+        return self.quiver(
             across, up, U, V, C, angles=angles, scale=scale, scale_units=scale_units,
             width=width, pivot=pivot, color=color, cmap=cmap, alpha=alpha,
         )
@@ -89,11 +93,37 @@ class AxesArrows(Struct):
         self: InOut[Self], X: f64, Y: f64, U: f64, V: f64, *, angles: str = "uv",
         scale: f64 | None = None, scale_units: str = "width", width: f64 | None = None,
         pivot: str = "tail", color: str = "k", alpha: f64 = 1.0,
-    ) -> None:
+    ) -> Quiver:
         """`quiver` of one arrow, as for a vector from the origin."""
-        self.quiver(
+        return self.quiver(
             Array([X]), Array([Y]), Array([U]), Array([V]), None, angles=angles, scale=scale,
             scale_units=scale_units, width=width, pivot=pivot, color=color, alpha=alpha,
+        )
+
+    def quiverkey(
+        self: InOut[Self], Q: Quiver, X: f64, Y: f64, U: f64, label: str, *, angle: f64 = 0.0,
+        coordinates: str = "axes", color: str = "", labelsep: f64 = 0.1, labelpos: str = "N",
+        labelcolor: str = "k",
+    ) -> None:
+        """Draws an arrow as long as `Q`, what `quiver` returned, draws the length `U`, with `label`
+        beside it, such as `"2 m/s"`, as matplotlib's `quiverkey`: `ax.quiverkey(Q, 0.9, 1.05, 2,
+        "2 m/s", labelpos="E")`. It points `angle` degrees anticlockwise from rightwards, in `Q`'s
+        color or `color`.
+
+        `(X, Y)` is a place on the axes, `(0, 0)` at the lower left corner and `(1, 1)` at the
+        upper right, and it may lie outside. `coordinates="figure"` counts so over the whole figure,
+        `"data"` in the units of the axes, and `"inches"` from the figure's lower left corner. The
+        label is on the side `labelpos`: with `"N"` above and `"S"` below, the middle of the arrow
+        is at `(X, Y)`, with `"E"` on its right the tip, and with `"W"` on its left the tail.
+        `labelsep` is how far it is from there, in inches.
+
+        Panics on another `labelpos` or `coordinates`, and on a `Q` of other axes that have more
+        fields of arrows, where matplotlib raises."""
+        assert Q._which < count_fields(self._extras), "Q is not a quiver of these axes"
+        self._extras.append(
+            make_key(
+                Q, X, Y, U, label, angle, coordinates, color, labelsep, labelpos, labelcolor
+            )
         )
 
 

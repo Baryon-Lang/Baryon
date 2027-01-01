@@ -17,7 +17,7 @@ from annotation import Annotation, draw_annotation
 from artist import (
     Kind, Text, Ticks, View, is_area, is_based, is_line, pixel_or, place_of, scatter_edge,
 )
-from axes_extras import Dated, Steps, StyledTicks
+from axes_extras import Dated, Steps, StyledTicks, field_of_arrows
 from axes_grid import draw_grid, draw_minor_grid
 from axes_ranges import keeps, shares, shown_range
 from axes_role import First, Inset, Second
@@ -37,6 +37,7 @@ from mesh import draw_mesh, draw_warped
 from oval import Oval, draw_oval
 from points import Points, draw_points
 from quiver import Arrows, draw_arrows
+from quiver_key import QuiverKey, draw_key
 from steps import draw_steps
 from streamplot import Streams, draw_streams
 from text_box import draw_lines, text_box
@@ -259,6 +260,10 @@ def _draw_one[R: RendererBase](
         match extra:
             case Arrows() as arrows:
                 draw_arrows(arrows, ax.images, view, renderer)
+            case QuiverKey() as key:
+                field = field_of_arrows(ax._extras, key.which)
+                if field is not None:
+                    draw_key(key, field, view, renderer)
             case Steps() as steps:
                 kind = Kind.LEVEL_STEPS if steps.level else Kind.STEPS
                 place = place_of(ax.artists, kind, steps.which)
