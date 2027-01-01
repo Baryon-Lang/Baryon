@@ -278,6 +278,17 @@ def _f_parts(a: f64, b: f64, x: f64) -> tuple[f64, f64]:
     return (lower, upper)
 
 
+def _log_far_root(shape: f64, other: f64, value: f64) -> f64:
+    """log w for the w with I_w(shape, other) = `value` where w is below 1e-282, and NaN where it is
+    not. There I_w is wˢ/(s B(s, other)) to every digit, and its logarithm holds a w next to the
+    smallest `f64` or below it, which the search of `beta_inverse` gives with few digits or as 0
+    (roadmap 3.18.27)."""
+    if value >= exp(-560.0 * shape):
+        return nan
+    logarithm = (log(value) + log(shape) + betaln(shape, other)) / shape
+    return logarithm if logarithm < -650.0 else nan
+
+
 @elementwise
 def fdtr(a: f64, b: f64, x: f64) -> f64:
     """The F distribution function with `a` and `b` degrees of freedom, as
@@ -344,6 +355,12 @@ def fdtri(a: f64, b: f64, y: f64) -> f64:
         return 0.0
     if y == 1.0:
         return inf
+    far = _log_far_root(0.5 * a, 0.5 * b, y)
+    if not isnan(far):
+        return exp(far + log(b / a))
+    far = _log_far_root(0.5 * b, 0.5 * a, 1.0 - y)
+    if not isnan(far):
+        return exp(log(b / a) - far)
     w = beta_inverse(0.5 * a, 0.5 * b, y, 1.0 - y)
     if w <= 0.5:
         return b * w / (a * (1.0 - w))
@@ -460,6 +477,10 @@ def stdtrit(df: f64, p: f64) -> f64:
         return -stdtrit(df, 1.0 - p)
     if p == 0.0:
         return -inf
+    far = _log_far_root(0.5 * df, 0.5, 2.0 * p)
+    if not isnan(far):
+        # |t| is √(df/w), past 1e141, where w itself soon rounds to 0 and |t| to infinity.
+        return -exp(0.5 * (log(df) - far))
     t = _student_quantile(df, p)
     start = t * t / (df + t * t)
     if isnan(start) or start >= 0.5:

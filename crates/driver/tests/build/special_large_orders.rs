@@ -388,3 +388,69 @@ def main():
         ],
     )
 }
+
+/// The quantiles of Student's t and of F in tails so heavy that the variable of the beta function
+/// is below the smallest `f64` while the quantile is not: -∞ in the first three lines before, and
+/// 3e-6 and 5e-8 off in the sixth and seventh.
+#[test]
+fn quantiles_of_heavy_tails() -> io::Result<()> {
+    let program = "\
+from special import stdtrit, fdtri
+
+
+def main():
+    print(stdtrit(0.1, 1e-16))
+    print(stdtrit(0.5, 1e-100))
+    print(stdtrit(1.0, 1e-200))
+    print(stdtrit(0.5, 1e-60))
+    print(stdtrit(3.0, 1e-300))
+    print(fdtri(0.5, 2e10, 1e-77))
+    print(fdtri(1.0, 2e12, 1e-152))
+    print(fdtri(3.0, 0.02, 0.9990234375))
+";
+    matches(
+        "special-large-orders-quantiles",
+        program,
+        &[
+            (-1.604_425_705_666_537_2e156, 2e-13),
+            (-1.028_491_156_316_34e199, 2e-13),
+            (-3.183_098_861_837_907e199, 2e-13),
+            (-1.028_491_156_316_34e119, 2e-13),
+            (-1.033_110_836_044_653e100, 2e-13),
+            (2.699_879_157_345_936_6e-308, 2e-13),
+            (1.570_796_326_795_289_4e-304, 2e-13),
+            (1.314_930_069_810_538_1e299, 1e-12),
+        ],
+    )
+}
+
+/// The beta function and its followers where one shape is far larger than the other, and both of
+/// any size from 1e-14 on, which the reference promises to 100 ULP for each unit of the result's
+/// logarithm.
+#[test]
+fn distributions_at_shapes_of_different_size() -> io::Result<()> {
+    let program = "\
+from special import betainc, betaincc, fdtr, fdtrc, bdtr, stdtr
+
+
+def main():
+    print(betainc(0.24806333046478923, 99.38293739294068, 0.01127842795447909))
+    print(betaincc(0.0341845865423109, 20082.176104708094, 3.890621767929557e-05))
+    print(fdtr(109.6558570112908, 0.09302197676578548, 0.045787291688301))
+    print(fdtrc(0.8671331502631772, 13241545481.266844, 4.473583906219556))
+    print(bdtr(4.0, 19308654.0, 3.016154647587526e-07))
+    print(stdtr(148.1979573346822, -29.52781478749057))
+";
+    matches(
+        "special-large-orders-different-shapes",
+        program,
+        &[
+            (0.943_851_298_457_877_4, 1e-14),
+            (0.011_294_790_164_567_884, 5e-14),
+            (0.010_722_893_306_888_245, 2e-13),
+            (0.039_703_519_329_678_8, 5e-14),
+            (0.309_334_893_777_523_3, 1e-14),
+            (2.941_116_278_818_709_7e-64, 2e-13),
+        ],
+    )
+}

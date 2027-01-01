@@ -112,8 +112,8 @@ Roadmap 3.18.27.
 | --- | --- | --- |
 | `gammainc`, `gammaincc`, `gammaincinv`, `gammainccinv` | a to 1e16 near x = a, a to 1e4 elsewhere | |
 | `pdtr`, `pdtrc`, `pdtri`, `chdtr`, `chdtrc`, `chdtri`, `gdtr`, `gdtrc` | As `gammainc` | |
-| `betainc`, `betaincc`, `betaincinv`, `betainccinv` | Shapes from 0.01 to 1e15 with the other shape from 2, or both large, their sum past the largest `f64` included; with both shapes from 2 to 1,000, to 250 ULP (6e-14) instead of the accuracy table's 32, and `betainc` and `betaincc` the same with one shape from 0.01 to 1,000 and the other to 1e15 | The inverses are 1e-12 to 8e-12 off where one shape is far larger than the other. A shape from 1e-6 to 0.01 with the other 30 or more is 2e-12 to 1e-10 off, where SciPy keeps 1e-15; below 1e-6 the series for the small tail keeps it to about 6e-12, as `betaincc(4.2e-19, 8.13, 0.614)`. The inverses with both shapes at most 3e-6 are right to 2e-11, and to 1e-14 below 1e-8 |
-| `bdtr`, `bdtrc`, `bdtri`, `nbdtr`, `nbdtrc`, `nbdtri`, `fdtr`, `fdtrc`, `fdtri`, `stdtr`, `stdtrit` | As `betainc`; `stdtr` to 3e-11 from 1e4 to 2e6 degrees of freedom | As `betainc` |
+| `betainc`, `betaincc`, `betaincinv`, `betainccinv` | Shapes from 1e-14 to 1e15, any with any, their sum past the largest `f64` included: `betainc` and `betaincc` to 100 ULP (2.2e-14) for each unit of the result's logarithm, counted as at least one. The inverses to 2e-13 where the shapes are 0.002 or more | Where the shape at the root's end is smaller still, one rounding of y moves the root by about 1e-16 of it over the shape, and the result is within a few times that. A root below 1e-308 has the few digits an `f64` has there |
+| `bdtr`, `bdtrc`, `bdtri`, `nbdtr`, `nbdtrc`, `nbdtri`, `fdtr`, `fdtrc`, `fdtri`, `stdtr`, `stdtrit` | As `betainc`. `stdtrit` and `fdtri` keep their digits in tails so heavy that the beta function's variable is below the smallest `f64`, as `stdtrit(0.5, 1e-100)`, which is −1.03e199 | As `betainc` |
 | `kolmogorov`, `kolmogi`, `smirnov`, `smirnovi` | Any argument; n from 1 to 1.6e7 for `smirnov` | |
 
 ## Elliptic integrals and functions

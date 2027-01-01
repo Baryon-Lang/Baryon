@@ -609,6 +609,11 @@ each may carry new features as well as fixes.
   and inner parts of AstroPy, and [the list](docs/reference/astropy-coverage.md) says for each what
   to use instead (roadmap 4.2.11.2).
 ### Fixed
+- **Quantiles of Student's t and F in very heavy tails**: `stdtrit(0.5, 1e-100)`, and `t.ppf` of
+  `stats` with it, was -inf for -1.03e199, and `fdtri` lost digits or gave 0.0 at a result next to
+  the smallest number ([#3943](https://github.com/Baryon-Lang/Baryon/issues/3943), roadmap
+  3.18.27). About 45,000 random values of the beta and gamma distributions were compared with exact
+  ones, and [the accurate ranges](docs/reference/special-ranges.md) are wider for it.
 - **`betaincc` with a tiny shape beside a huge one** lost its digits, and could be below 0:
   `betaincc(1.47e-20, 4.43e13, 1.85e-117)` was -2.7e-15 for 3.5e-18. Of 2,846 random values 253 were
   more than 1e-13 off, now 6, none more than 2e-12
