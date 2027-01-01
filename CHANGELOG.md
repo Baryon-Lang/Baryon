@@ -77,6 +77,8 @@ each may carry new features as well as fixes.
   the time, and are the same (roadmap 4.8.243).
 
 ### Added
+- **`ax.get_xlim()` and `ax.get_ylim()`** give the range that a plot shows now, as matplotlib's do
+  ([`Axes`](docs/reference/plotting.md#axes), roadmap 3.15.66).
 - **`ax.hexbin(x, y)`** counts points in the cells of a honeycomb, or takes the mean of a value
   there, as matplotlib's, for catalogs with more stars than markers can show: 5 million points take
   0.2 s, where matplotlib takes 0.5

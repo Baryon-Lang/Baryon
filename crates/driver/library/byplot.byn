@@ -24,6 +24,7 @@ from annotation import FancyArrowPatch as FancyArrowPatch
 from annotation import FancyBboxPatch as FancyBboxPatch
 from artist import check_alpha, filled, takes_label
 from axes_boxes import AxesBoxes, axes_boxes
+from axes_ranges import shown_range
 from axes_role import Alone, First, Inset, Role, Second
 from axis import copied_ticks
 from colors import to_hex
@@ -287,6 +288,34 @@ class Axes(Struct):
                 self._twins[k]._role = Inset(bounds, to_hex(edgecolor), linewidth, alpha)
                 return
         assert False, "indicate_inset_zoom needs an inset: call inset_axes first"
+
+    def get_xlim(self: Self) -> tuple[f64, f64]:
+        """The left and the right end of the x that these axes show now, as matplotlib's `get_xlim`:
+        those `set_xlim` fixed, or those of what is drawn so far with the margin, the larger first
+        on an axis turned round. Both move when more is drawn, unless `set_xlim` fixes them, and a
+        figure can widen them, for axes that share theirs or for `axis("equal")`. An axis of dates
+        gives days since 1970. Costs a pass over the points.
+
+        ```python
+        import byplot as plt
+
+        def main() -> Raises[None, OSError | ValueError]:
+            x = Array([0.0, 1.0, 2.0, 3.0])
+            y = Array([0.1, 0.9, 2.2, 2.9])
+            ax = plt.axes()
+            ax.scatter(x, y)
+            left, right = ax.get_xlim()
+            ax.plot(Array([left, right]), Array([left, right]), "k--")  # from edge to edge
+            ax.set_xlim(left, right)
+            ax.savefig("line.svg")
+        ```
+        """
+        return shown_range(self, True)
+
+    def get_ylim(self: Self) -> tuple[f64, f64]:
+        """The bottom and the top end of the y that these axes show now, as `get_xlim` gives those
+        of the x."""
+        return shown_range(self, False)
 
     def savefig(
         self: Self, fname: str, dpi: f64 = 100.0
