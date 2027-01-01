@@ -83,6 +83,8 @@ Only measured numbers appear on this site, each beside how it was measured:
 - `DataFrame` against pandas and Polars on 10 million rows:
   [How fast is it](dataframes.md#how-fast-is-it). Some operations are faster than pandas and
   some slower, and the page says which.
+- A simulation, a count over a grid and a table of readings against plain Python, NumPy and
+  pandas: [Three worked examples, timed](worked-examples.md#how-long-they-take).
 - Special functions against SciPy: [How fast](special-functions.md#6-how-fast).
 
 ## How this site is made

@@ -1,0 +1,77 @@
+"""The four giant planets round the Sun, by Newton's law of gravity."""
+
+import sys
+from math import pi, sqrt
+
+G: Final = 4.0 * pi * pi
+"""The constant of gravity, in astronomical units, years and masses of the Sun."""
+
+Pair = Fixed[f64, (2,)]
+"""Two numbers that belong together: across and up."""
+
+
+class Body(Struct):
+    """One body: its name, mass, place and speed."""
+
+    name: str
+    mass: f64
+    place: Pair
+    speed: Pair
+
+
+def circling(name: str, mass: f64, distance: f64) -> Body:
+    """A planet started on a circle round the Sun."""
+    return Body(name.copy(), mass, Pair(distance, 0.0), Pair(0.0, sqrt(G / distance)))
+
+
+def solar_system() -> list[Body]:
+    """The Sun and the four giant planets in a line. The Sun moves a little against the planets,
+    so that the five together stay in one place."""
+    bodies = [
+        Body("Sun", 1.0, Pair(0.0, 0.0), Pair(0.0, 0.0)),
+        circling("Jupiter", 9.548e-4, 5.203),
+        circling("Saturn", 2.859e-4, 9.537),
+        circling("Uranus", 4.366e-5, 19.189),
+        circling("Neptune", 5.151e-5, 30.070),
+    ]
+    for i in range(1, len(bodies)):
+        bodies[0].speed -= bodies[i].mass * bodies[i].speed
+    return bodies
+
+
+def pull(bodies: InOut[list[Body]], dt: f64):
+    """Changes every speed by what the others' gravity does in the time `dt`."""
+    for i in range(len(bodies)):
+        for j in range(i + 1, len(bodies)):
+            apart = bodies[j].place - bodies[i].place
+            squared = apart[0] * apart[0] + apart[1] * apart[1]
+            strength = G * dt / (squared * sqrt(squared))
+            bodies[i].speed += strength * bodies[j].mass * apart
+            bodies[j].speed -= strength * bodies[i].mass * apart
+
+
+def main() -> Raises[None, ValueError]:
+    years = int(sys.argv[1])
+    steps_a_year = 100
+    dt = 1.0 / steps_a_year
+    bodies = solar_system()
+    rounds = [0] * len(bodies)
+    first = [0.0] * len(bodies)
+    last = [0.0] * len(bodies)
+    pull(bodies, dt / 2.0)
+    for step in range(years * steps_a_year):
+        before = [body.place[1] - bodies[0].place[1] for body in bodies]
+        for i in range(len(bodies)):
+            bodies[i].place += dt * bodies[i].speed
+        pull(bodies, dt)
+        for i in range(1, len(bodies)):
+            after = bodies[i].place[1] - bodies[0].place[1]
+            if before[i] < 0.0 <= after:
+                time = (step + before[i] / (before[i] - after)) * dt
+                if rounds[i] == 0:
+                    first[i] = time
+                last[i] = time
+                rounds[i] += 1
+    for i in range(1, len(bodies)):
+        year = (last[i] - first[i]) / (rounds[i] - 1)
+        print(f"{bodies[i].name:8} {rounds[i]:5} times round, {year:8.3f} years each")
