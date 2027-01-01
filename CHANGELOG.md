@@ -54,6 +54,9 @@ each may carry new features as well as fixes.
   photo editor saving a black and white JPEG takes 0.5 s where it took 1.8 (roadmap 4.8.213).
 
 ### Added
+- **Quicker ways with the controls of [`gui`](docs/reference/gui.md#the-keyboard)**: a click on the
+  number beside a slider, or Enter on the slider, lets a person type another; in open rows, such as
+  a list of fonts, letters find a row; and a double click selects a word (roadmap 4.8.225).
 - **An exact colour in the example photo editor**: a click on one of the two chosen colours takes
   `#e0a040`, a name, or red, green and blue as numbers
   ([An editor with a window](docs/guide/coming-from-gimp.md#an-editor-with-a-window), roadmap

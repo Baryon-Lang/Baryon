@@ -61,7 +61,7 @@ a turn that computes for a second leaves the buttons dead for a second.
 | `ui.text(text)` | Nothing; writes a line of text |
 | `ui.button(label)` | `True` in the turn in which it was pressed |
 | `ui.check_box(label, on)` | Whether it is on now |
-| `ui.slider(label, value, low, high)` | The number it has now, always from `low` to `high` |
+| `ui.slider(label, value, low, high)` | The number it has now, always from `low` to `high`: pulled, or typed after a click on the number beside it |
 | `ui.spin_box(label, value, low, high, step=1.0)` | The number it has now, typed or changed in steps, always from `low` to `high`. For an `int`, give it `int`s and it gives an `int`, right up to 15 digits. `ui.focus_number(label)`, before the first turn of a dialog, gives it the keyboard with its number selected, so that a new one can be typed at once |
 | `ui.text_field(label, value)` | The text it holds now. `ui.focus_field(label)` gives it the keyboard, with the cursor after its text, and `ui.focus_field(label, 0, 5)` with the first five characters selected. `ui.selected_in(label)` says where the person is, as such a pair, or `None` when the field has not the keyboard, and `ui.leave_field()` takes the keyboard away |
 | `ui.list_box(label, rows, chosen)` | The place of the chosen row now, -1 for none; `rows` is a `list[str]` |
@@ -152,15 +152,18 @@ Home and End choose a row as in a `list_box`.
 Tab goes to the next control and Shift+Tab to the one before; a blue line shows which one has the
 keyboard. In a text field or a spin box they select what is there, so that typing replaces it. Space
 or Enter presses a button or turns a check box. The arrow keys move a slider by a hundredth of its
-range, Home and End to its ends. In a spin box, up and down go a step, and what is typed counts at
-once: a number outside the range as the nearest one inside, and a text that is no number, such as
-`-`, not at all. In a text field, the arrow keys, Home, End, Backspace and Delete do what they do
-elsewhere. Shift with a key that moves selects, as does pulling the mouse across the text, and
-Control with A selects all of it. Control with C, X and V copies, cuts and pastes, [also from and to
-other programs](window.md#the-clipboard); on a Mac, Command does. A paste becomes one line of at
-most 10,000 characters. In a list, the arrow keys, Home and End choose a row. They do so in a
-drop-down list too, and Space or Enter opens its rows and those of a menu; there the arrow keys go
-to a row, Space or Enter chooses it, and Escape closes the rows.
+range, Home and End to its ends, and Enter goes to the number beside it, to type another; Enter or
+Escape goes back. In a spin box, up and down go a step, and what is typed counts at once: a number
+outside the range as the nearest one inside, and a text that is no number, such as `-`, not at all.
+In a text field, the arrow keys, Home, End, Backspace and Delete do what they do elsewhere. Shift
+with a key that moves selects, as does pulling the mouse across the text, and Control with A selects
+all of it. A double click selects a word, or all of a number, and a triple click all. Control with
+C, X and V copies, cuts and pastes, [also from and to other programs](window.md#the-clipboard); on a
+Mac, Command does. A paste becomes one line of at most 10,000 characters. In a list, the arrow keys,
+Home and End choose a row. They do so in a drop-down list too, and Space or Enter opens its rows and
+those of a menu; there the arrow keys go to a row, Space or Enter chooses it, and Escape closes the
+rows. A letter goes to the next row that begins with it, and letters typed within a second of each
+other to the next that begins with them all.
 
 ### Controls with the same label
 
