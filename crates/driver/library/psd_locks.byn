@@ -1,0 +1,108 @@
+"""Internal file of the image library (roadmap 4.8.245): the locks and the colour tag of a layer in
+a `.psd` or `.psb` file. A program cannot import this file.
+
+Adobe's published "Photoshop File Formats Specification" has both: `lspf`, whose lowest three bits
+lock the transparency, the pixels and the place, and `lclr`, whose first number is the colour. It
+does not say which colour has which number: those here are what GIMP 3.2 writes for its own colours.
+Nor does it say what newer versions write for a layer with all locked, bit 31 alone. The layers of
+`locked.psd`, one of psd-tools' test files, are called by their locks and tell.
+"""
+
+from images_layered import Layer
+from images_locks import ColorTag, Locks
+from psd_out import Out, put, put_letters
+from psd_parts import number
+from psd_read import Psd, PsdLayer, find
+
+ALPHA: Final = 1  # the bits of `lspf`
+PIXELS: Final = 2
+PLACE: Final = 4
+ALL: Final = 2147483648  # bit 31, which stands for the three
+
+
+def locks_of(file: Psd, layer: PsdLayer) -> Raises[Locks, OSError]:
+    """The locks of `layer`. Those that every Background has say nothing that somebody chose, and
+    are not among them.
+
+    # Errors
+
+    `OSError` when the file ends within them."""
+    bits = _bits_of(file, layer)
+    if bits & ALL != 0:
+        return Locks(pixels=True, place=True, alpha=True)
+    return Locks(
+        pixels=bits & PIXELS != 0, place=bits & PLACE != 0, alpha=bits & ALPHA != 0
+    )
+
+
+def has_other_locks(file: Psd, layer: PsdLayer) -> Raises[bool, OSError]:
+    """Whether `layer` has a lock that `Locks` does not know.
+
+    # Errors
+
+    `OSError` when the file ends within them."""
+    return _bits_of(file, layer) & ~(ALPHA | PIXELS | PLACE | ALL) != 0
+
+
+def tag_of(file: Psd, layer: PsdLayer) -> Raises[ColorTag, OSError]:
+    """The colour tag of `layer`, or `NONE` for a number that `has_other_tag`.
+
+    # Errors
+
+    `OSError` when the file ends within it."""
+    try:
+        return ColorTag(0 if has_other_tag(file, layer) else _number_of(file, layer))
+    except ValueError:
+        return ColorTag.NONE
+
+
+def has_other_tag(file: Psd, layer: PsdLayer) -> Raises[bool, OSError]:
+    """Whether `layer` has a colour tag that is none of Photoshop's seven.
+
+    # Errors
+
+    `OSError` when the file ends within it."""
+    return _number_of(file, layer) > ColorTag.GRAY.value
+
+
+def put_locks(out: InOut[Out], look: Layer, layer: Layer) -> None:
+    """Writes the locks and the colour tag of `layer`, which shows as `look`: the group around it
+    when others are clipped to it, and else itself. What one of the two locks is locked. Brown,
+    which Photoshop has not, becomes orange, and the lock of the visibility is left out."""
+    bits = int(look.locks.alpha or layer.locks.alpha) * ALPHA
+    bits += int(look.locks.pixels or layer.locks.pixels) * PIXELS
+    bits += int(look.locks.place or layer.locks.place) * PLACE
+    if bits != 0:
+        put_letters(out, "8BIMlspf")
+        put(out, 4, 4)
+        put(out, ALL if bits == ALPHA + PIXELS + PLACE else bits, 4)
+    tag = look.tag if look.tag != ColorTag.NONE else layer.tag
+    if tag != ColorTag.NONE:
+        tag = ColorTag.ORANGE if tag == ColorTag.BROWN else tag
+        put_letters(out, "8BIMlclr")
+        put(out, 8, 4)
+        put(out, tag.value << 16, 4)
+        put(out, 0, 4)
+
+
+def _number_of(file: Psd, layer: PsdLayer) -> Raises[int, OSError]:
+    """The number of the colour tag."""
+    i = find(layer.parts, "lclr")
+    if i < 0 or layer.parts[i].length < 2:
+        return 0
+    return number(file.data, layer.parts[i].start, 2)
+
+
+def _bits_of(file: Psd, layer: PsdLayer) -> Raises[int, OSError]:
+    """The bits of the locks, or 0 for those that every Background has: its place and its clear
+    parts, in newer files with bit 3. The Background is the lowest layer when that has no alpha."""
+    i = find(layer.parts, "lspf")
+    if i < 0 or layer.parts[i].length < 4:
+        return 0
+    start = layer.parts[i].start
+    bits = number(file.data, start, 4)
+    if bits & ~8 == ALPHA + PLACE and layer.divider == 0 and -1 not in layer.ids:
+        k = find(file.layers[0].parts, "lspf")
+        if k >= 0 and file.layers[0].parts[k].start == start:
+            return 0
+    return bits
