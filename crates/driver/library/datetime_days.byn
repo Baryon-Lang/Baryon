@@ -4,8 +4,9 @@ The compiler reads this file for `<std>/datetime.byn`; a program cannot import i
 """
 
 from datetime_calendar import (
-    Fields as _Fields, MAX_ORDINAL as _MAX_ORDINAL, SECOND as _SECOND, after as _after,
-    check_date as _check_date, check_time as _check_time, from_iso_calendar as _from_iso_calendar,
+    DateLike as _DateLike, Fields as _Fields, MAX_ORDINAL as _MAX_ORDINAL, SECOND as _SECOND,
+    after as _after, check_date as _check_date, check_time as _check_time,
+    from_iso_calendar as _from_iso_calendar,
     from_ordinal as _from_ordinal, iso_calendar as _iso_calendar, to_ordinal as _to_ordinal,
 )
 from datetime_clock import (
@@ -19,7 +20,7 @@ from datetime_writing import (
 )
 
 
-class date(Struct, Copy):
+class date(Struct, Copy, _DateLike):
     """A day of the calendar we use now, taken back to year 1: `date(2026, 12, 24)`."""
 
     year: int  # 1 to 9999

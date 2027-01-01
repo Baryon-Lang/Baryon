@@ -24,9 +24,11 @@ from annotation import FancyArrowPatch as FancyArrowPatch
 from annotation import FancyBboxPatch as FancyBboxPatch
 from artist import check_alpha, filled, takes_label
 from axes_boxes import AxesBoxes, axes_boxes
-from axes_draw import copied_ticks
 from axes_role import Alone, First, Inset, Role, Second
+from axis import copied_ticks
 from colors import to_hex
+from datetime import datetime as _datetime
+from datetime_calendar import DateLike as _DateLike
 from figure import Figure as Figure
 from figure import save_axes
 from figure import subplots as subplots
@@ -87,6 +89,21 @@ class Axes(Struct):
     ) -> None:
         """`fill_between` down, or up, to the height `y2`."""
         self.fill_between(x, y1, Array.fill(len(x), y2), color, alpha, label)
+
+    def fill_between(
+        self: InOut[Self], x: Array[_datetime, 1], y1: Array[f64, 1],
+        y2: Array[f64, 1] = Array.zeros(0), color: str = "", alpha: f64 = 1.0, label: str = "",
+    ) -> None:
+        """`fill_between` along moments, as of a column of dates."""
+        self.fill_between(self._days(x, True), y1, y2, color, alpha, label)
+
+    def fill_between[D: _DateLike](
+        self: InOut[Self], x: list[D], y1: Array[f64, 1],
+        y2: Array[f64, 1] = Array.zeros(0), color: str = "", alpha: f64 = 1.0, label: str = "",
+    ) -> None:
+        """`fill_between` along a list of `date` or `datetime`."""
+        at = Array([self._day(one._fields(), True) for one in x])
+        self.fill_between(at, y1, y2, color, alpha, label)
 
     def legend(
         self: InOut[Self], loc: str = "best", *, title: str = "", ncols: int = 1,

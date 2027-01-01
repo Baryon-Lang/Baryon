@@ -8,7 +8,7 @@ legends in columns. This page continues [Plotting](plotting.md), which covers th
 | --- | --- | --- |
 | `plt.subplots(nrows, ncols, figsize, *, sharex=False, sharey=False, height_ratios=[], width_ratios=[])` | A grid whose axes share x, y or both, with rows and columns of the sizes you give | `pyplot.subplots` |
 | `ax.axis("equal")`, `ax.set_aspect("equal")` | Makes a unit of x and of y the same length, by widening a range or by narrowing the box | `Axes.axis`, `Axes.set_aspect` |
-| `ax.tick_params(axis="x", *, rotation=45.0)`, `ax.set_xticks(ticks, labels, *, rotation=45.0, ha="right")`, `ax.set_yticks(...)` | Turns the numbers or names at the ticks | `Axes.tick_params`, `Axes.set_xticks` |
+| `ax.tick_params(axis="x", *, rotation=45.0)` or `labelrotation=45.0`, `ax.set_xticks(ticks, labels, *, rotation=45.0, ha="right")`, `ax.set_yticks(...)` | Turns the numbers or names at the ticks | `Axes.tick_params`, `Axes.set_xticks` |
 | `ax.inset_axes(bounds, inset)`, `ax.indicate_inset_zoom(edgecolor="0.5", alpha=0.5, linewidth=1.0)` | Draws the axes `inset` in a box inside these; frames what the last one shows | `Axes.inset_axes`, `Axes.indicate_inset_zoom` |
 | `ax.axis("off")`, `ax.set_axis_off()` | Hides the box, the ticks and the labels; `ax.axis("on")` shows them | `Axes.axis`, `Axes.set_axis_off` |
 | `ax.step(x, y, fmt="", *, where="pre", color="", linewidth=1.5, linestyle=None, label="", alpha=1.0)` | Draws level steps | `Axes.step` |

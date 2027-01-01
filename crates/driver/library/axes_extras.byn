@@ -41,6 +41,13 @@ class StyledTicks(Struct):
     grid_y: GridLines | None = None  # the lines across from the y axis's
 
 
+class Dated(Struct):
+    """An axis whose numbers are the days since 1970 began in UTC, named by dates."""
+
+    along_x: bool  # whether it is the x axis
+    ahead: int  # how far its clock is ahead of UTC, in microseconds
+
+
 class Steps(Struct):
     """The outline of the bars of `hist(histtype="step")`."""
 
@@ -49,5 +56,5 @@ class Steps(Struct):
 
 Extra = (
     Nothing | Arrows | Text | Annotation | StyledTicks | Steps | Points | Anchored | Oval
-    | LevelLabels | Streams
+    | LevelLabels | Streams | Dated
 )

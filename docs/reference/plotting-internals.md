@@ -7,7 +7,7 @@ backends to come.
 | Item | Does | matplotlib |
 | --- | --- | --- |
 | `XAxis(vmin, vmax, left, right, bottom, ticks, log, bare)` | The axis along the bottom of an axes, laid from `left` to `right` points at `bottom`, by the logarithm of the value when `log` is set, with the `Ticks` a program fixed or `None`, and without numbers when `bare` is set | `axis.XAxis` |
-| `axes_base()`, `AxesBase` | An empty `AxesBase`: the artists, titles, ranges, scales, ticks and named categories, the methods that set them, and `plot`. `Axes` embeds one | `axes._base._AxesBase` |
+| `axes_base()`, `AxesBase` | An empty `AxesBase`: the artists, titles, ranges, scales, ticks and named categories, and the methods that set them. `Axes` embeds one | `axes._base._AxesBase` |
 | `plot_format(fmt)`, `find_color(c)` | The line style, marker and color of a short form such as `"r--"`; a color's `#rrggbb`, or `""` for no color | `axes._base._process_plot_format`, `colors.is_color_like` |
 | `view.points(artist)` | Where an artist's points fall on the page, those of `axhline` and `axvline` by fractions of the axes | `Artist.get_transform` |
 | `YAxis(vmin, vmax, bottom, top, left, ticks, log, bare)` | The axis along the left of an axes | `axis.YAxis` |
@@ -34,7 +34,8 @@ backends to come.
 | `LevelLabels(lines, texts, size, color, spacing)`, `format_levels(levels)`, `percent_levels(format, levels)`, `draw_broken_lines(labels, view, renderer)`, `draw_level_labels(labels, view, renderer)` | What one `clabel` writes and on which lines; the text of each level; draws the lines with a break for each label, then the labels | `contour.ContourLabeler` |
 | `zoom_frame(inset, outer)` | The frame around what an inset shows and its two lines | `inset.InsetIndicator` |
 | `axes_marks()`, `AxesMarks` | An empty `AxesMarks`, between those two, with the methods that draw histograms, steps, bands, lines and text | `axes._axes.Axes` |
-| `axes_ticks()`, `AxesTicks` | An empty `AxesTicks`, between `AxesMarks` and `AxesBase`, with the methods that place, name and style ticks, and `grid` | `axes._axes.Axes` |
+| `axes_lines()`, `AxesLines` | An empty `AxesLines`, between `AxesTicks` and `AxesBase`, with `plot`, `loglog`, `semilogx` and `semilogy` | `axes._axes.Axes` |
+| `axes_ticks()`, `AxesTicks` | An empty `AxesTicks`, between `AxesMarks` and `AxesLines`, with the methods that place, name and style ticks, and `grid` | `axes._axes.Axes` |
 | `AxisInk(label, label_size, label_pad, major, minor)`, `TickInk(mark, name, size)` | The colors and sizes of an axis's label, of its ticks and of their numbers | `Axis.set_tick_params`, `Axis.label` |
 | `draw_grid(lines, ticks, along_x, view, renderer)`, `draw_minor_grid(ticks, wanted, xaxis, yaxis, view, renderer)` | Draws the grid lines at one axis's ticks; those at the minor ticks of both | `Axis.grid` |
 | `widened(ax, shown, ratio)` | The range shown, with one direction widened for `axis("equal")` | `Axes.apply_aspect` |
@@ -63,6 +64,8 @@ backends to come.
 | `tight_edges(overhangs, grid, figure, heading, pads)` | The `SubplotParams` that leave room for every axes' `Overhang`, or `None` with a warning | `_tight_layout._auto_adjust_subplotpars` |
 | `draw_axes(ax, cell, renderer)` | Finds an axes' ranges, places its box in its cell and draws all of it, then the axes attached to it over it | `Figure.draw`, `Axes.draw` |
 | `joint_range(grid, along_x, log)` | The range that holds the data of several axes | `Axes.autoscale_view` of shared axes |
+| `date_ticks(low, high, ahead)`, `days_since_1970(moment)` | The ticks of an axis of dates and their names, on a clock `ahead` of UTC; where a moment is on it | `dates.AutoDateLocator`, `dates.AutoDateFormatter`, `dates.date2num` |
+| `Dated(along_x, ahead)`, `is_dated(ax, along_x)` | Marks an axis as one of dates, among an axes's extras; whether one is | `Axis.axis_date` |
 | `shown_range(ax, along_x)` | The range an axes shows, which holds the data of the attached axes that share it | `Axes.get_xlim`, `Axes.get_ylim` |
 | `check_format(fname)` | The format the file's extension names, `"svg"`, `"png"` or `"pdf"`; raises `savefig`'s `ValueError` for any other | `FigureCanvasBase.savefig`'s check |
 | `save_axes(ax, fname)` | Writes a figure of one axes in the format the name picks | `Axes.savefig` |
@@ -93,7 +96,7 @@ backends to come.
 | `Formula` | A line laid out: the place, font, size and stretch of each letter, and each rule; its methods place letters, scripts, limits, brackets and roots | `_mathtext.Output`, `_mathtext.Hlist` |
 | `symbol(name)`, `is_function(name)`, `is_relation(sign)`, `is_spaced(sign)` | The sign a command names; which commands and signs stand apart | `_mathtext_data.tex2uni` |
 | `letter_style(name)`, `space_width(name)`, `accent_mark(name)`, `is_digit(letter)` | The style, the space in quads and the accent a command stands for; whether a letter is a digit | `_mathtext.Parser` |
-| `nonsingular(low, high, expander, tiny)`, `fixed_limits(first, second)`, `autoscale(artists, images, along_x, log)` | Widen a range too narrow to show; keep limits as `set_xlim` does; the range data needs | `transforms.nonsingular`, `Axes.set_xlim`, `Axes.autoscale_view` |
+| `nonsingular(low, high, expander, tiny)`, `fixed_limits(first, second)`, `autoscale(artists, images, along_x, log, dated)` | Widen a range too narrow to show; keep limits as `set_xlim` does; the range data needs | `transforms.nonsingular`, `Axes.set_xlim`, `Axes.autoscale_view` |
 
 Coordinates are in points from the figure's top left corner, y growing downwards, as SVG has
 them, and every renderer takes the same calls.

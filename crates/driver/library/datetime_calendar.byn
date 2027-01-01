@@ -26,6 +26,14 @@ class Fields(Struct, Copy):
     aware: bool  # whether the clock's distance from UTC is known
 
 
+class DateLike(Protocol):
+    """A `date` or a `datetime`, for the functions of other modules that take either."""
+
+    def _fields(self: Self) -> Fields:
+        """The moment as numbers."""
+        ...
+
+
 def is_leap(year: int) -> bool:
     """Whether `year` has a February 29."""
     return year % 4 == 0 and (year % 100 != 0 or year % 400 == 0)

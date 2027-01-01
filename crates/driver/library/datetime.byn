@@ -11,8 +11,9 @@ every day has 86,400 seconds.
 """
 
 from datetime_calendar import (
-    Fields as _Fields, after as _after, check_date as _check_date, check_time as _check_time,
-    clock_seconds as _clock_seconds, iso_calendar as _iso_calendar, to_ordinal as _to_ordinal,
+    DateLike as _DateLike, Fields as _Fields, after as _after, check_date as _check_date,
+    check_time as _check_time, clock_seconds as _clock_seconds, iso_calendar as _iso_calendar,
+    to_ordinal as _to_ordinal,
 )
 from datetime_clock import (
     check_timestamp as _check_timestamp, epoch as _epoch, instant as _instant, now as _now,
@@ -89,7 +90,7 @@ def _microseconds(zone: timezone) -> int:
     return zone._ahead // timedelta(microseconds=1)
 
 
-class datetime(Struct, Copy):
+class datetime(Struct, Copy, _DateLike):
     """A moment: a day and a time of day, `datetime(2026, 12, 24, 18, 30)`.
 
     Without a `tzinfo` it is naive: what a clock on some wall shows. With one, it is aware, and is

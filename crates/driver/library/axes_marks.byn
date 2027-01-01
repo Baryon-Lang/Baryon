@@ -15,6 +15,7 @@ from artist import (
 from axes_extras import Steps
 from axes_ticks import AxesTicks, axes_ticks
 from colors import to_hex
+from datetime_calendar import DateLike
 from math import inf, isfinite, nan
 from stats_histogram import counted, histogram
 
@@ -151,6 +152,15 @@ class AxesMarks(Struct):
         x = Array([xmin, xmax, xmax, xmin])
         y = Array([ymin, ymin, ymax, ymax])
         self.artists.append(_band(Kind.COLUMN, x, y, color, alpha, label))
+
+    def axvspan[D: DateLike](
+        self: InOut[Self], xmin: D, xmax: D, ymin: f64 = 0.0, ymax: f64 = 1.0,
+        color: str = "C0", alpha: f64 = 1.0, label: str = "",
+    ) -> None:
+        """`axvspan` from one `date` or `datetime` to another."""
+        first = self._day(xmin._fields(), True)
+        last = self._day(xmax._fields(), True)
+        self.axvspan(first, last, ymin, ymax, color, alpha, label)
 
     def axhspan(
         self: InOut[Self], ymin: f64, ymax: f64, xmin: f64 = 0.0, xmax: f64 = 1.0,

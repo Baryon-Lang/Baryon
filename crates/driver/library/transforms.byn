@@ -42,7 +42,8 @@ def fixed_limits(first: f64, second: f64) -> tuple[f64, f64]:
 
 
 def autoscale(
-    artists: list[Artist], images: list[Image], along_x: bool, log: bool
+    artists: list[Artist], images: list[Image], along_x: bool, log: bool,
+    dated: bool,
 ) -> tuple[f64, f64]:
     """The range one axis of an axes holding `artists` and `images` shows when its limits are
     not fixed, as matplotlib's `autoscale_view` finds it: the finite data, bars from their base at
@@ -55,7 +56,8 @@ def autoscale(
     range's logarithm, as matplotlib takes it in the axis's own scale, and with no data the range
     is 1 to 10 and the margin. A margin that would pass the largest `f64`, or reach 0 below the
     least one, stops there, where matplotlib shows 1 to 10 and none of the data. A bar of NaN or
-    infinite width does not count. Costs one pass over the data.
+    infinite width does not count. An axis of dates, `dated`, whose data are all at one moment
+    shows two years on each side of it. Costs one pass over the data.
     """
     low = inf
     high = -inf
@@ -153,6 +155,9 @@ def autoscale(
         bottom = max(10.0 ** (log10(low) - margin), SMALLEST)
         top = min(10.0 ** (log10(high) + margin), LARGEST)
     else:
+        if dated and low == high:
+            low -= 730.0
+            high += 730.0
         low, high = nonsingular(low, high, 0.05, 1e-15)
         margin = 0.05 * (high - low)
         bottom = low - margin
