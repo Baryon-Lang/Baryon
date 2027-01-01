@@ -327,6 +327,30 @@ for name,args,kw in [("uv",(X,Y,U,V),{}),("xy",(X,Y,U,V),dict(angles="xy",scale_
 open("matplotlib_arrows.txt","w").write("\n".join(out)+"\n")
 ```
 
+`matplotlib_keys.txt` holds five keys of `quiverkey`, a line each: across and down for each of the
+arrow's eight corners, as above, then how far across its label is aligned, and the label. The build
+test `a_key_shows_how_long_a_unit_is` draws the same and compares. It was written with:
+
+```text
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt, numpy as np
+matplotlib.rcdefaults()
+x=np.linspace(-2,2,5);y=np.linspace(-1,1,4);X,Y=np.meshgrid(x,y)
+fig,ax=plt.subplots();a=ax.quiver(X,Y,-Y,X);b=ax.quiver(X,Y,X,Y,scale=4,scale_units="inches",width=.01,pivot="middle")
+c=ax.quiver(X,Y,X,Y,angles="xy",scale_units="xy",scale=5)
+keys=[ax.quiverkey(a,.9,1.05,2,"2 m/s",labelpos="E"),ax.quiverkey(a,.2,1.05,1,"one",labelpos="W"),
+  ax.quiverkey(b,.75,.95,3,"three",coordinates="figure",angle=30),
+  ax.quiverkey(b,1,.5,2,"two",labelpos="S",coordinates="data",labelsep=.2),
+  ax.quiverkey(c,1,.3,1,"up",labelpos="E",coordinates="inches",angle=90)]
+fig.canvas.draw();out=[]
+for k in keys:
+    p=k.vector.get_paths()[0].vertices[:8]*k.Q._trans_scale+k.get_transform().transform((k.X,k.Y))
+    p=p*.72;p[:,1]=345.6-p[:,1]
+    out.append(" ".join(f"{v:.3f}" for v in p.ravel())+f" {k.text.get_position()[0]*.72:.3f} {k.label}")
+open("matplotlib_keys.txt","w").write("\n".join(out)+"\n")
+```
+
 `matplotlib_layouts.txt` holds where matplotlib 3.11.2 puts the axes of three figures: two lines an
 axes, the name of the figure with the left, top, width and height of the frame in points from the
 figure's top left, then its tick labels and its legend's. The build tests in

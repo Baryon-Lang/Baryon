@@ -99,6 +99,8 @@ each may carry new features as well as fixes.
 - `norm=plt.SymLogNorm(linthresh=0.01)`, `plt.PowerNorm(0.5)` and `plt.TwoSlopeNorm(vcenter=0)`
   color an image, a mesh, a `hist2d` or a `scatter` for values of both signs, for small values, and
   about a middle value, and their colorbars show the values (roadmap 3.15.47).
+- `ax.quiverkey(Q, 0.9, 1.05, 2, "2 m/s", labelpos="E")` draws the arrow that says how long the
+  arrows `Q = ax.quiver(...)` are (roadmap 3.15.48).
 - **Box plots**: `ax.boxplot` draws a box and whiskers for each list, array or column, with
   matplotlib's quartiles, whiskers, notches and elements beyond (roadmap 3.15.37).
 - **Grids, labels and ticks of a plot in full**: `ax.grid(which="minor")`, a `color`, a `fontsize`

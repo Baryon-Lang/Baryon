@@ -67,7 +67,7 @@ def draw_arrows[R: RendererBase](
     """Draws `arrows` on the axes `view` shows, in their color or, when they have values, in those
     of the image of `images` that holds them. Costs a few operations an arrow, and about 150 bytes
     of a file for each."""
-    across, up = arrow_outlines(arrows, view)
+    across, up, _, _ = arrow_outlines(arrows, view)
     if arrows.mapped < 0:
         renderer.draw_polygon(across, up, arrows.color, arrows.alpha, True)
         return
@@ -81,9 +81,12 @@ def draw_arrows[R: RendererBase](
             renderer.draw_polygon(x, y, colors[k], arrows.alpha, True)
 
 
-def arrow_outlines(arrows: Arrows, view: View) -> tuple[Array[f64, 1], Array[f64, 1]]:
+def arrow_outlines(
+    arrows: Arrows, view: View
+) -> tuple[Array[f64, 1], Array[f64, 1], f64, f64]:
     """The outline of each of `arrows` on the page, in points: `CORNERS` points across and down,
-    then a NaN. One whose place or direction is not finite is all NaN."""
+    then a NaN. One whose place or direction is not finite is all NaN. Then the width
+    of their shafts and their scale, as `arrows` gives them or as matplotlib chooses them."""
     n = len(arrows.x)
     box = view.right - view.left
     width = arrows.width
@@ -133,7 +136,7 @@ def arrow_outlines(arrows: Arrows, view: View) -> tuple[Array[f64, 1], Array[f64
         for k in range(CORNERS):
             across[i * each + k] = tails_x[i] + (x[k] * c - y[k] * s) * width * box
             down[i * each + k] = tails_y[i] - (x[k] * s + y[k] * c) * width * box
-    return (across, down)
+    return (across, down, width, scale)
 
 
 def _small_step(arrows: Arrows) -> f64:
