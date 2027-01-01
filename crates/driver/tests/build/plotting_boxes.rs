@@ -25,11 +25,11 @@ fn run(name: &str, body: &str) -> io::Result<Output> {
 /// and the elements beyond the whiskers are marked, those below first.
 #[test]
 fn a_box_has_matplotlibs_quartiles_and_whiskers() {
-    let body = r#"    ax = plt.axes()
+    let body = r"    ax = plt.axes()
     ax.boxplot([[7.0, 1.0, 2.0, 2.5, 3.0, 3.5, 4.0, -5.0, 20.0]])
     for one in ax.artists:
         print(one.x, one.y, one.color, one.linewidth)
-"#;
+";
     let ran = run("plotting-box", body).unwrap();
     assert_eq!(stderr(&ran), "");
     assert_eq!(
@@ -98,7 +98,7 @@ True True True
 /// say what is drawn, and a legend names the boxes once.
 #[test]
 fn the_parts_of_a_box_can_be_chosen() {
-    let body = r##"    x = Array([1.0, 2.0, 3.0, 10.0])
+    let body = r#"    x = Array([1.0, 2.0, 3.0, 10.0])
     ax = plt.axes()
     ax.boxplot(x, whis=inf, showcaps=False, showmeans=True)
     print(len(ax.artists), ax.artists[2].y, ax.artists[4].y, ax.artists[4].marker)
@@ -109,7 +109,7 @@ fn the_parts_of_a_box_can_be_chosen() {
     ax = plt.axes()
     ax.boxplot(x, showfliers=False, label="one")
     print(len(ax.artists), ax.artists[5].label)
-"##;
+"#;
     let ran = run("plotting-box-parts", body).unwrap();
     assert_eq!(stderr(&ran), "");
     assert_eq!(
