@@ -66,9 +66,9 @@ def photoshop_file(
 
     # Errors
 
-    `ValueError` as for `layered`, for a mode or a kind of compositing that Photoshop has not, when
-    a channel is not as large as the picture, for a path that reaches too far, and for a picture or
-    a file that is larger than the format allows."""
+    `ValueError` as for `layered`, for a mode or a kind of compositing that Photoshop has not, for
+    an adjustment beside layers of floats, when a channel is not as large as the picture, for a path
+    that reaches too far, and for a picture or a file that is larger than the format allows."""
     if width < 1 or height < 1:
         raise ValueError("a picture is at least 1 by 1")
     longest = 300000 if is_large else 30000
@@ -424,6 +424,13 @@ def _put_layer(
         put(out, 0, 4)
     match layer.adjustment:
         case Adjustment() as adjustment:
+            if out.depth == 32:
+                # Photoshop works with light there, so it would show another picture, and
+                # `adjustment_in` leaves the layer out.
+                raise ValueError(
+                    f"layer \"{layer.name}\": a Photoshop file of 32 bits has no room for an"
+                    " adjustment: merge it down, or change the picture to 16 bits"
+                )
             put_adjustment(out, adjustment)
         case None:
             pass
