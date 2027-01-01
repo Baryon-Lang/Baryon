@@ -1,0 +1,255 @@
+"""The derivatives of the Bessel functions of real order for `special` (roadmap 3.18.5): `jvp`,
+`yvp`, `ivp` and `kvp`. The first comes from the method of the function itself, and the n-th from
+the sum over the orders v − n to v + n (DLMF 10.6.7 and 10.29.5), or from
+Bessel's equation itself where that sum cancels or is slow.
+
+The compiler reads this file for `<std>/special.byn`; a program cannot import it.
+"""
+
+from math import acosh, inf, isinf, isnan, log, nan, pi, sqrt
+from special_bessel_far import small_derivative
+from special_bessel_real import ik_pair, iv, jv, jy_pair, kv, yv
+from special_bessel_reflected import reflected_first_kind, reflects
+from special_common import MOST_STEPS, TWO_TO_600, TWO_TO_MINUS_600, cospi, is_integer
+from special_common import is_odd, sinpi, times_power_of_two
+
+_FAINT: Final = 1.0e-290  # a function below this is close to where an `f64` loses digits
+_FAR_ORDER: Final = 70000.0  # from here up no derivative of a function that small is above 0
+
+
+def _check(n: int):
+    """Panics, with SciPy's message, when the derivative's order `n` is negative."""
+    assert n >= 0, "n must be a non-negative integer"
+
+
+def _direct(v: f64, x: f64, n: int) -> bool:
+    """Whether a first derivative comes straight from the method's own derivative, for a
+    finite order and `x` above 0 and finite. The sum of `jvp` would take orders v ± 1, and
+    v + 1 can round: K changes by ln(2v/x) of itself for each unit of order, so at v = 32 and
+    x = 0.01 that rounding alone costs 300 ULP."""
+    return n == 1 and x > 0.0 and not isinf(x) and not isnan(v) and not isinf(v)
+
+
+def _term(kind: int, order: f64, x: f64) -> f64:
+    """Jᵥ(x), Yᵥ(x), Iᵥ(x) or Kᵥ(x) of order `order`, for `kind` 0 to 3."""
+    if kind == 0:
+        return jv(order, x)
+    if kind == 1:
+        return yv(order, x)
+    if kind == 2:
+        return iv(order, x)
+    return kv(order, x)
+
+
+def _derivative(kind: int, v: f64, x: f64, n: int) -> f64:
+    """2⁻ⁿ Σₖ wₖ Zᵥ₋ₙ₊₂ₖ(x) with wₖ = (−1)ᵏ C(n, k) for J (`kind` 0) and Y (1), and C(n, k) for
+    I (2) and K (3, then times (−1)ⁿ). C(n, k) overflows from n = 1,030 and, times a large
+    term, from about 180, so the weight starts at 2⁻ⁿ, or 2⁻¹⁰⁰⁰ past n = 1,000, with the rest of
+    2⁻ⁿ applied last, and the weight and the sum are scaled down by 2⁻⁶⁰⁰ whenever the weight
+    passes 2⁶⁰⁰ (roadmap 1.9.265, 1.9.266). NaN past n = 10,000: the time grows as n² (1.9.382).
+    `_by_equation` comes first where it holds (roadmap 3.18.19)."""
+    if n > 10000:
+        return nan
+    if kind == 1 and n > 1 and v >= n and isinf(yv(v, x)) and x > 0.0:
+        # The last terms of the sum are infinite, one of either sign.
+        return _endless(v, x, n)
+    if n > 1 and _takes_equation(kind, abs(v), abs(x), n):
+        value = nan
+        if x > 0.0:
+            value = _by_equation(kind, v, x, n) if v > 0.0 else _reflected(kind, v, x, n)
+        elif not is_integer(v) or kind % 2 == 1:
+            return nan
+        else:
+            value = _derivative(kind, v, -x, n)
+            return -value if is_odd(v) != (n % 2 == 1) else value
+        if not isnan(value):
+            return value
+    if kind != 1 and v >= max(1000.0, float(n)) and 0.0 < x < inf:
+        # The largest term settles the whole sum where it is 0.
+        largest = _term(kind, v + n if kind == 3 else v - n, x)
+        if largest == 0.0 and (kind != 0 or x < v - n):
+            return 0.0
+    total = 0.0
+    shift = min(n, 1000)
+    weight = times_power_of_two(1.0, -shift)
+    turned = kind % 2 == 0 and x > 0.0 and not isinf(x) and not isinf(v) and not isnan(v)
+    for k in range(n):
+        if turned and reflects(v, n - 2 * k, x):
+            total += reflected_first_kind(kind == 0, v, n - 2 * k, x, weight)
+            if isinf(total) and x * x < n:  # the first order is the largest
+                return total
+        else:
+            total += weight * _term(kind, v - n + 2.0 * k, x)
+        if isinf(total) and kind > 1:  # no term has the other sign
+            break
+        weight *= (n - k) / (k + 1.0) * (-1.0 if kind < 2 else 1.0)
+        if abs(weight) > TWO_TO_600:
+            weight *= TWO_TO_MINUS_600
+            total *= TWO_TO_MINUS_600
+            shift += 600
+    if not isinf(total):
+        total += weight * _term(kind, v - n + 2.0 * n, x)
+    if isnan(total) and kind < 2 and 0.0 < x < 1.0e-8 and n <= 1000 and not isinf(v):
+        return small_derivative(kind == 0, v, x, n)
+    if kind == 3 and n % 2 == 1:
+        total = -total
+    return times_power_of_two(total, shift - n)
+
+
+def _takes_equation(kind: int, v: f64, x: f64, n: int) -> bool:
+    """Whether `_by_equation` serves an order of size `v` and an x of size `x`. The sum of
+    `_derivative` is slow for an order from 10,000 up, and for J and Y it cancels near x = v,
+    where the derivatives are far below the function: `yvp(-1000.5, 1010.0, 12)` had 6 digits
+    and `jvp(14324.0, 14352.0, 60)` none. The equation keeps them from x = v up, and below as long as n is
+    small beside v; below half of v the sum's largest order rules it, and it keeps them too."""
+    if not (0.0 < x < inf and v <= MOST_STEPS):
+        return False
+    if v >= 10000.0 and n <= 0.1 * v:
+        return True
+    if kind > 1 or x < 0.4 * v:
+        return False
+    if x < v:
+        return n <= (0.25 if x > 0.65 * v else 0.1) * v
+    return n <= v
+
+
+def _by_equation(kind: int, v: f64, x: f64, n: int) -> f64:
+    """`_derivative` where `_takes_equation` holds, for v and x above 0, from the function and its first
+    derivative: Bessel's equation x² y″ + x y′ + (x² − v²) y = 0, differentiated k times, gives
+    the derivative of order k + 2 from the four below it, with −x² for I and K (DLMF 10.2.1 and
+    10.25.1). Both solutions of the equation grow alike from one derivative to the next there,
+    and the two other solutions of the recurrence do not grow faster, so rounding stays small.
+
+    The sum over the orders cancels near x = v, where the derivatives are far below the
+    function, and takes n functions of about v steps each (roadmap 3.18.19). NaN where the
+    function is so small that its digits are gone, for `_derivative` to take the sum instead."""
+    if kind < 2:
+        j, y = jy_pair(v, x, False)
+        j_slope, y_slope = jy_pair(v, x, True)
+        here = j if kind == 0 else y
+        ahead = j_slope if kind == 0 else y_slope
+    else:
+        first_kind, second_kind = ik_pair(v, x, False, False)
+        first_slope, second_slope = ik_pair(v, x, False, True)
+        here = first_kind if kind == 2 else second_kind
+        ahead = first_slope if kind == 2 else second_slope
+    if abs(here) < _FAINT and v < _FAR_ORDER:
+        return nan
+    endless = -inf if (kind == 1) != (kind % 2 == 1 and n % 2 == 1) else inf
+    if isinf(here):
+        return endless
+    square = 1.0 if kind < 2 else -1.0
+    part = (x - v) / x * ((x + v) / x) if kind < 2 else -(1.0 + v / x * (v / x))
+    before = 0.0
+    first = 0.0
+    for k in range(n - 1):
+        step = k / x
+        following = -(2.0 * k + 1.0) / x * ahead - (step * step + part) * here
+        following -= square * 2.0 * step * before + square * step * ((k - 1.0) / x) * first
+        first, before, here, ahead = before, here, ahead, following
+        if isinf(ahead) or isnan(ahead):
+            return endless
+    return ahead
+
+
+def _endless(v: f64, x: f64, n: int) -> f64:
+    """The n-th derivative of Yᵥ where Yᵥ itself is past the largest `f64`: ±∞ where that
+    derivative is too, by the logarithm of Debye's leading term (DLMF 10.19.3) times ωⁿ with
+    ω = √(v²/x² − 1), and NaN where it may have come back."""
+    ratio = v / x
+    if ratio < 1.0e100:
+        root = sqrt((ratio - 1.0) * (ratio + 1.0))
+        if v * (acosh(ratio) - root / ratio) + n * log(root) < 750.0:
+            return nan
+    return inf if n % 2 == 1 else -inf
+
+
+def _reflected(kind: int, v: f64, x: f64, n: int) -> f64:
+    """`_by_equation` for an order v below 0, from the derivatives at μ = −v by the reflection
+    formulas J₋μ = cos(μπ) Jμ − sin(μπ) Yμ, Y₋μ = sin(μπ) Jμ + cos(μπ) Yμ,
+    I₋μ = Iμ + (2/π) sin(μπ) Kμ and K₋μ = Kμ."""
+    if kind == 3:
+        return _by_equation(3, -v, x, n)
+    sine = sinpi(-v)
+    cosine = cospi(-v)
+    first = 1.0 if kind == 2 else (cosine if kind == 0 else sine)
+    second = 2.0 / pi * sine if kind == 2 else (-sine if kind == 0 else cosine)
+    if second == 0.0:
+        return first * _by_equation(kind - kind % 2, -v, x, n)
+    larger = second * _by_equation(3 if kind == 2 else 1, -v, x, n)
+    if isinf(larger) and kind != 1:
+        # A sine next to 0 can bring the term of the largest order back below the largest `f64`.
+        top = reflected_first_kind(kind == 0, v, n, x, times_power_of_two(1.0, -min(n, 1000)))
+        return larger if isinf(top) else nan
+    if first == 0.0 or isinf(larger):
+        return larger
+    return first * _by_equation(kind - kind % 2, -v, x, n) + larger
+
+
+def jvp(v: f64, x: f64, n: int = 1) -> f64:
+    """The `n`-th derivative of Jᵥ(x) with respect to `x`, as `scipy.special.jvp` for a real
+    `x`: 2⁻ⁿ Σₖ (−1)ᵏ C(n, k) Jᵥ₋ₙ₊₂ₖ(x) (DLMF 10.6.7). Panics when `n` is negative, where
+    SciPy raises ValueError.
+
+    ```python
+    from special import jvp
+
+    print(jvp(2.5, 3.0))  # 0.13379318824566183
+    ```
+    """
+    _check(n)
+    if _direct(v, x, n):
+        j, y = jy_pair(v, x, True)
+        return j
+    return _derivative(0, v, x, n)
+
+
+def yvp(v: f64, x: f64, n: int = 1) -> f64:
+    """The `n`-th derivative of Yᵥ(x), as `scipy.special.yvp` for a real `x`, by the same sum
+    as `jvp`. Panics when `n` is negative.
+
+    ```python
+    from special import yvp
+
+    print(yvp(2.5, 3.0))  # 0.3945420324490002
+    ```
+    """
+    _check(n)
+    if _direct(v, x, n):
+        j, y = jy_pair(v, x, True)
+        return y
+    return _derivative(1, v, x, n)
+
+
+def ivp(v: f64, x: f64, n: int = 1) -> f64:
+    """The `n`-th derivative of Iᵥ(x), as `scipy.special.ivp` for a real `x`:
+    2⁻ⁿ Σₖ C(n, k) Iᵥ₋ₙ₊₂ₖ(x) (DLMF 10.29.5). Panics when `n` is negative.
+
+    ```python
+    from special import ivp
+
+    print(ivp(2.5, 3.0))  # 1.836700584490665
+    ```
+    """
+    _check(n)
+    if _direct(v, x, n):
+        value, other = ik_pair(v, x, False, True)
+        return value
+    return _derivative(2, v, x, n)
+
+
+def kvp(v: f64, x: f64, n: int = 1) -> f64:
+    """The `n`-th derivative of Kᵥ(x), as `scipy.special.kvp` for a real `x`:
+    (−2)⁻ⁿ Σₖ C(n, k) Kᵥ₋ₙ₊₂ₖ(x) (DLMF 10.29.5). Panics when `n` is negative.
+
+    ```python
+    from special import kvp
+
+    print(kvp(2.5, 3.0))  # -0.11808517348745054
+    ```
+    """
+    _check(n)
+    if _direct(v, x, n):
+        other, value = ik_pair(v, x, False, True)
+        return value
+    return _derivative(3, v, x, n)

@@ -1,7 +1,8 @@
 //! `special` at orders and degrees in the hundreds and thousands, where the value fits an `f64`
 //! but a part of it does not (roadmap 1.9.2150 and 1.9.2152): `struve`, `modstruve` and
-//! `sph_harm_y`; and `struve` where its method for them begins (1.9.2240). Each true value is
-//! mpmath's at 40 digits or more; each test fails without its fix.
+//! `sph_harm_y`; `struve` where its method for them begins (1.9.2240); and the derivatives of the
+//! Bessel functions (3.18.19). Each true value is mpmath's or Arb's at 40 digits or more; each test
+//! fails without its fix.
 
 use super::special_sweep::matches;
 use std::io;
@@ -197,6 +198,76 @@ def main():
             (0.429_372_110_620_694_5, 5e-12),
             (0.780_421_716_714_267_2, 5e-12),
             (1.531_553_680_094_244_5e-305, 1e-12),
+        ],
+    )
+}
+
+/// `jvp` and `yvp` near x = v, where the sum over the orders cancels: six to none of the digits
+/// were left. The last four are ∞ or 0 past the `f64` range, where the sum gave NaN.
+#[test]
+fn derivatives_of_bessel_functions_near_their_order() -> io::Result<()> {
+    let program = "\
+from special import jvp, kvp, yvp
+
+
+def main():
+    print(jvp(200.0, 190.0, 20))
+    print(jvp(1000.0, 1000.0, 20))
+    print(yvp(1000.0, 1000.0, 20))
+    print(jvp(-1000.0, -1000.0, 21))
+    print(yvp(-1000.5, 1010.0, 12))
+    print(jvp(-1000.5, 900.0, 5))
+    print(yvp(300.0, 10.0, 7))
+    print(yvp(300.0, 10.0, 8))
+    print(jvp(300.0, 0.001, 8))
+    print(kvp(2000.0, 600.0, 9999))
+";
+    matches(
+        "special-large-orders-derivatives",
+        program,
+        &[
+            (-5.521_534_164_388_430_2e-11, 1e-11),
+            (-5.354_873_915_323_172e-15, 1e-12),
+            (-1.327_859_583_985_597_9e-14, 1e-12),
+            (5.930_549_931_672_727e-15, 1e-11),
+            (-3.540_114_812_545_999e-10, 1e-12),
+            (-53_655_324_662.248_38, 1e-12),
+            (f64::INFINITY, 0.0),
+            (f64::NEG_INFINITY, 0.0),
+            (0.0, 0.0),
+            (f64::NEG_INFINITY, 0.0),
+        ],
+    )
+}
+
+/// Derivatives at orders of millions take as long as a few functions, where each of the n + 1
+/// terms of the sum took as many steps as its order: this program took minutes.
+#[test]
+fn derivatives_of_bessel_functions_at_an_order_of_millions() -> io::Result<()> {
+    let program = "\
+from special import ivp, jvp, kvp, yvp
+
+
+def main():
+    print(ivp(12000.0, 8000.0, 30))
+    print(kvp(12000.0, 8000.0, 31))
+    print(jvp(1e6, 1e4, 10000))
+    print(yvp(1e6, 1e4, 10000))
+    print(ivp(1e6, 1e4, 10000))
+    print(kvp(1e6, 1e4, 9999))
+    print(kvp(1e6, 1e8, 10000))
+";
+    matches(
+        "special-large-orders-far-derivatives",
+        program,
+        &[
+            (1.335_551_369_977_508_6e42, 1e-12),
+            (-1.065_006_370_239_648_5e-31, 1e-12),
+            (0.0, 0.0),
+            (f64::NEG_INFINITY, 0.0),
+            (0.0, 0.0),
+            (f64::NEG_INFINITY, 0.0),
+            (0.0, 0.0),
         ],
     )
 }

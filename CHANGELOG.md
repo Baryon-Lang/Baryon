@@ -609,6 +609,12 @@ each may carry new features as well as fixes.
   and inner parts of AstroPy, and [the list](docs/reference/astropy-coverage.md) says for each what
   to use instead (roadmap 4.2.11.2).
 ### Fixed
+- **Higher derivatives of Bessel functions** near x = v: the terms of the sum behind `jvp` and `yvp`
+  cancel there, and six digits were right of `yvp(-1000.5, 1010.0, 12)`, none of
+  `jvp(14324.0, 14352.0, 60)`. They come from Bessel's equation now, to about 1e-14
+  ([reference](docs/reference/special-bessel-functions.md), [#3930](https://github.com/Baryon-Lang/Baryon/issues/3930)). At an order
+  of 1.6e7 the 20th derivative takes about 0.1 s where it took 0.6 to 1.4, and a higher one no
+  longer, where each added 0.03 to 0.07 (roadmap 3.18.19).
 
 ### Fixed
 - XCF files that GIMP saved before version 2 open when a name in them has a letter such as "é", where
