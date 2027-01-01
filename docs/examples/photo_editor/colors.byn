@@ -1,5 +1,5 @@
-"""The colours of the photo editor: a picture of all of them to click on, and the colour that shows
-at a place of the picture.
+"""The colours of the photo editor: a picture of all of them to click on, a dialog that takes an
+exact one, and the colour that shows at a place of the picture.
 """
 
 import gui
@@ -37,11 +37,64 @@ def palette(width: int, height: int) -> Array[u8, 3]:
     return colors
 
 
+def known_color(text: str) -> str | None:
+    """The colour that `text` names, such as `#e0a040`, `e0a040`, `#ea4` or `orange`, as `#rrggbb`,
+    or `None`."""
+    words = text.strip()
+    for name in [words.copy(), "#" + words]:
+        try:
+            return color_at(Image.new("RGB", (1, 1), name).to_array(u8), 0, 0)
+        except ValueError as error:
+            continue
+    return None
+
+
+def exact_color(ui: InOut[gui.Ui], before: str) -> Raises[str, ValueError]:
+    """Asks for a colour in place of the picture: its name or `#rrggbb` to type or paste, or how
+    much red, green and blue it has, from 0 to 255. Gives it, or `before` after Cancel."""
+    typed = before.copy()
+    chosen = before.copy()
+    agrees = False
+    ui.skip_turn()
+    while ui.frame():
+        leaves = False
+        for event in ui.events:
+            if event.kind == gui.EventKind.KEY_PRESS:
+                agrees = agrees or event.key == "enter"
+                leaves = leaves or event.key == "escape"
+        ui.text("The colour, by its name or as in #e0a040")
+        typed = ui.text_field("Colour", typed)
+        known = known_color(typed)
+        chosen = chosen.copy() if known is None else known.copy()
+        pixel = Image.new("RGB", (1, 1), chosen).to_array(u8)
+        amounts = [int(pixel[0, 0, k]) for k in range(3)]
+        for k, name in enumerate(["Red", "Green", "Blue"]):
+            amount = ui.spin_box(name, amounts[k], 0, 255)
+            if amount != amounts[k]:
+                amounts[k] = amount
+                chosen = f"#{amounts[0]:02x}{amounts[1]:02x}{amounts[2]:02x}"
+                typed = chosen.copy()
+                ui.again()
+        wide, tall = int(160.0 * ui.view.scale), int(48.0 * ui.view.scale)
+        ui.picture("This colour", Image.new("RGB", (wide, tall), chosen).to_array(u8))
+        if known is None:
+            ui.beside()
+            ui.text("No colour has that name.")
+        agrees = (ui.button("Take it") or agrees) and known is not None
+        ui.beside()
+        leaves = ui.button("Cancel") or leaves
+        if agrees or leaves:
+            break
+    ui.skip_turn()
+    return chosen if agrees else before.copy()
+
+
 def choose_colors(
     ui: InOut[gui.Ui], colors: Array[u8, 3], color: str, second: InOut[str]
 ) -> Raises[str, ValueError]:
     """Shows `colors` and beside them the chosen `color` with the `second` one, in which a gradient
-    ends. Gives the colour that is chosen now. A click with the right button sets the second."""
+    ends. Gives the colour that is chosen now. A click with the right button sets the second. A
+    click on one of the two that are chosen asks for an exact one in its place."""
     chosen = color.copy()
     place = ui.picture("Colours", colors)
     for event in ui.events:
@@ -56,5 +109,15 @@ def choose_colors(
     sample = Image.new("RGB", (wide, tall), chosen)
     # The lower right half is the second colour.
     sample.polygon([(wide, 0), (wide, tall), (0, tall)], second)
-    ui.picture("The chosen colours", sample.to_array(u8))
+    shown = ui.picture("The chosen colours", sample.to_array(u8))
+    is_asked, is_second = False, False
+    for event in ui.events:
+        if event.kind == gui.EventKind.PRESS and shown.holds(event.x, event.y):
+            is_asked = True
+            across = (event.x - shown.x) / shown.width + (event.y - shown.y) / shown.height
+            is_second = across > 1.0
+    if is_asked and is_second:
+        second = exact_color(ui, second)
+    elif is_asked:
+        chosen = exact_color(ui, chosen)
     return chosen

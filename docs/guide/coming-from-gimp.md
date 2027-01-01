@@ -319,6 +319,7 @@ photograph.
 | Colors > Shadows-Highlights; Filters > Enhance > Red Eye Removal | Filter: Shadows and lights in Colours, Red eyes in Improve |
 | Filters > Light and Shadow > Drop Shadow | Layer: Effects, also a glow, an outline and one colour. In an `.xcf` file the first three are GIMP's Drop Shadow |
 | Paintbrush, Pencil, Eraser, Ink, Bucket Fill, Gradient, Text, Color Picker | Paint, where Ink is the tip Nib, Erase, Fill, Gradient, Write, Pick a colour |
+| The colour dialog, HTML notation | A click on one of the two colours beside the strip, then #e0a040, a name such as orange, or red, green and blue from 0 to 255 |
 | Locks, colour tags and the data of plug-ins | Kept in an XCF file, and not shown |
 | Text layers of an XCF file, whose words can be changed | Write, and a click on the text to type on the picture. Bold, italic and the space between letters and lines hold for the whole text. Their filters, such as a shadow, stay. A pull makes a box of a fixed size, where lines break as in GIMP, but a word too long for one has no hyphen. A text stays one when it is scaled and keeps its shape, with sharp letters. Texts with several fonts or an outline are pixels |
 | Clone, Heal, Smudge, Dodge / Burn, Blur / Sharpen, Warp Transform | Retouch |

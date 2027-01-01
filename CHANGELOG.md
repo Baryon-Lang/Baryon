@@ -54,6 +54,10 @@ each may carry new features as well as fixes.
   photo editor saving a black and white JPEG takes 0.5 s where it took 1.8 (roadmap 4.8.213).
 
 ### Added
+- **An exact colour in the example photo editor**: a click on one of the two chosen colours takes
+  `#e0a040`, a name, or red, green and blue as numbers
+  ([An editor with a window](docs/guide/coming-from-gimp.md#an-editor-with-a-window), roadmap
+  4.8.224).
 - **Space between the letters of a text**: `Text.letter_spacing` of the image
   [editor](docs/reference/image-editing.md#texts), and in the example photo editor Letters apart and
   Lines apart. Texts of `.xcf` files with such space stay texts, and GIMP finds it in the files that
