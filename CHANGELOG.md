@@ -46,6 +46,8 @@ each may carry new features as well as fixes.
   photo editor saving a black and white JPEG takes 0.5 s where it took 1.8 (roadmap 4.8.213).
 
 ### Added
+- **XCF files saved while something pasted still floated** above a plain layer open, with
+  [that part as a layer of its own](docs/reference/image-layers.md) (roadmap 4.8.218).
 - **A wall photographed from below or from the side is straightened** in the example photo editor:
   in Scale and turn, a pull with Control takes one corner anywhere, and lines in the frame show what
   is upright ([the window](docs/reference/gui.md#the-example-photo-editor), roadmap 4.8.210).
@@ -574,6 +576,9 @@ each may carry new features as well as fixes.
 ### Fixed
 
 ### Fixed
+- XCF files that GIMP saved before version 2 open when a name in them has a letter such as "é", where
+  "a text is not UTF-8" was raised ([#3762](https://github.com/Baryon-Lang/Baryon/issues/3762),
+  roadmap 4.8.218).
 - **`Selection.foreground` in small pictures with few marks** could give shares up to 0.31 off, as
   in 1.0.0 ([#3728](https://github.com/Baryon-Lang/Baryon/issues/3728), roadmap 4.8.13.7). It
   searches for longer now, and each step takes less time, so photographs take no longer.
