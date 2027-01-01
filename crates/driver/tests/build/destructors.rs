@@ -274,6 +274,85 @@ fn an_error_from_del_panics() {
     );
 }
 
+/// Five values freed before a class with `__del__` at each of six ways out of `find`, which the
+/// second argument picks.
+const MANY_EXITS: &str = "\
+import sys
+
+
+class Window(Struct):
+    name: str
+
+    def __del__(self: InOut[Self]) -> Raises[None, ValueError]:
+        if self.name == \"bad\":
+            raise ValueError(\"cannot close\")
+        print(f\"closed {self.name}\")
+
+
+def find(name: str, which: int) -> Raises[int, ValueError]:
+    window = Window(name.copy())
+    a = [f\"a{which}\"]
+    b = [f\"b{which}\"]
+    c = [f\"c{which}\"]
+    d = [f\"d{which}\"]
+    e = [f\"e{which}\"]
+    if which == 0:
+        return len(a)
+    if which == 1:
+        return len(b) + 1
+    if which == 2:
+        return len(c) + 2
+    if which == 3:
+        raise ValueError(d[0].copy())
+    for i in range(10):
+        if i == which:
+            return len(e) + i
+    raise ValueError(e[0].copy())
+
+
+def main():
+    try:
+        which = int(sys.argv[2])
+        print(find(sys.argv[1], which))
+    except ValueError as error:
+        print(error)
+";
+
+/// The drops before the `__del__` are shared between the exits (roadmap 2.78), and a panic in it
+/// still names the line of the exit that was taken.
+#[test]
+fn a_panic_in_del_names_the_exit_that_was_taken() {
+    let directory = package("destructors-many-exits", &[("main.byn", MANY_EXITS)]).unwrap();
+    let (output, program) = baryon_build(&directory).unwrap();
+    assert!(output.status.success(), "{}", stderr(&output));
+    let run = |name: &str, which: &str| {
+        let mut command = Command::new(&program);
+        command.args([name, which]).output().unwrap()
+    };
+    for (which, printed, place) in [
+        ("0", "1", "21:9"),
+        ("1", "2", "23:9"),
+        ("2", "3", "25:9"),
+        ("3", "d3", "27:9"),
+        ("4", "5", "30:13"),
+        ("20", "e20", "31:5"),
+    ] {
+        let ran = run("fine", which);
+        assert_eq!(
+            String::from_utf8_lossy(&ran.stdout),
+            format!("closed fine\n{printed}\n")
+        );
+        assert_eq!(
+            panic_report(&run("bad", which)),
+            format!(
+                "error: ValueError: cannot close\n\
+                 panic: `Window.__del__` raised the error above when its value was dropped\n\
+                 \x20 --> main.byn:{place}\n"
+            )
+        );
+    }
+}
+
 /// A ball thrown upward, with and without drag, recorded in a log whose `__del__` reports it
 /// when `fly` returns (decision 0063). Python, running the same steps, prints the same numbers.
 #[test]

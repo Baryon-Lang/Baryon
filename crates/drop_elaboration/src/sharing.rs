@@ -14,7 +14,10 @@
 //!
 //! The order of the drops never changes, and neither does which of them run: only equal ends
 //! are joined. A drop that runs a `__del__`, or closes a file and may panic, is joined only with
-//! one from the same place in the source, so a backtrace names the line it named before.
+//! one from the same place in the source, so a backtrace names the line it named before. What the
+//! exits drop before such a drop is joined all the same where it is much (`named`).
+
+mod named;
 
 use crate::values::Values;
 use mir::{
@@ -24,7 +27,7 @@ use mir::{
 use source::Span;
 use std::collections::HashMap;
 use std::hash::Hash;
-use types::{Declared, Nominal, Type, TypeKind};
+use types::{Declared, Integer, Nominal, Primitive, Type, TypeKind};
 
 /// Makes the raises of each error type that `body` raises in more than one place raise the same
 /// local: each moves its error there before its drops, which are then the same for all.
@@ -98,6 +101,10 @@ fn trailing<'db>(
 ///
 /// Run it after every pass that reads the shape of the body's loops: it adds blocks, and a loop's
 /// ways back to its start may become one. Every block keeps its id.
+///
+/// Exits that free much before a drop that may panic each set a number, free it in one place and
+/// go to their own copy of that drop by a switch on the number, so the body gains a local for
+/// each such group (roadmap 2.78).
 ///
 /// Cost: about one step for each drop, times how deeply guarded drops follow one another.
 ///
@@ -190,8 +197,14 @@ pub fn share_exits<'db>(
         steps,
         emptied: HashMap::new(),
     };
-    while sharing.round() {
-        sharing.redirect();
+    let integer = Type::new(db, TypeKind::Primitive(Primitive::Integer(Integer::I64)));
+    loop {
+        while sharing.round() {
+            sharing.redirect();
+        }
+        if !sharing.part(integer) {
+            break;
+        }
     }
 }
 

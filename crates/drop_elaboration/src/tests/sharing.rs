@@ -301,3 +301,109 @@ fn drops_that_can_panic_keep_their_lines() {
     assert_eq!(exits(elsewhere).matches("drop(_2)").count(), 2);
     assert_eq!(exits(span()).matches("drop(_2)").count(), 1);
 }
+
+/// Exits that free much before a drop that names its line free it in one place, and each then
+/// goes to a drop of its own, which keeps its line.
+#[test]
+fn what_is_dropped_before_a_named_drop_is_shared() {
+    let database = Database::default();
+    let types = Types::new(&database);
+    let (file, name) = named(&database, "Window");
+    let window = Type::new(
+        &database,
+        TypeKind::Struct(Nominal {
+            file,
+            name,
+            arguments: Vec::new(),
+        }),
+    );
+    let exits = |held: usize| {
+        let mut body = Body::new(types.none, span());
+        let c = body.push_local(types.i64, parameter("c", Mode::Borrow), span());
+        let ui = body.push_local(window, parameter("ui", Mode::Owned), span());
+        let arrays: Vec<mir::Local> = (0..held)
+            .map(|_| body.push_local(types.array, parameter("a", Mode::Owned), span()))
+            .collect();
+        body.push_block(end(TerminatorKind::Switch {
+            value: Operand::Copy(c.into()),
+            cases: vec![(0, BlockId::new(1)), (1, BlockId::new(2))],
+            otherwise: BlockId::new(3),
+        }));
+        for line in 1..4 {
+            let block = body.push_block(end(TerminatorKind::Return));
+            let mut statements: Vec<Statement<'_>> = arrays.iter().map(|&it| drop(it)).collect();
+            statements.push(Statement {
+                kind: StatementKind::Drop(ui.into()),
+                span: Span::new(FileId::from_index(0), line, line + 1),
+            });
+            body.blocks[block.index()].statements = statements;
+        }
+        let fields = |_: &Nominal<'_>| Declared::Struct(Vec::new());
+        share_exits(&database, &mut body, &fields, &|_| true);
+        assert_eq!(body.validate(&database), Vec::new());
+        body
+    };
+    let body = exits(4);
+    let text = body.display(&database).to_string();
+    assert_eq!(text.matches("drop(_3)").count(), 1, "{text}");
+    let drops = body.blocks.iter().flat_map(|block| &block.statements);
+    let mut lines: Vec<u32> = drops
+        .filter(|it| it.kind == StatementKind::Drop(Place::from(mir::Local::new(2))))
+        .map(|it| it.span.start())
+        .collect();
+    lines.sort_unstable();
+    assert_eq!(lines, [1, 2, 3]);
+    assert_eq!(
+        text.split_once("    bb1").map(|(_, rest)| rest),
+        Some(
+            "\
+: {
+        _7 = 0_i64;
+        goto -> bb8;
+    }
+
+    bb2: {
+        _7 = 1_i64;
+        goto -> bb8;
+    }
+
+    bb3: {
+        _7 = 2_i64;
+        goto -> bb8;
+    }
+
+    bb4: {
+        drop(_2);
+        return;
+    }
+
+    bb5: {
+        drop(_2);
+        return;
+    }
+
+    bb6: {
+        drop(_2);
+        return;
+    }
+
+    bb7: {
+        switch copy _7 -> [0: bb4, 1: bb5, otherwise: bb6];
+    }
+
+    bb8: {
+        drop(_3);
+        drop(_4);
+        drop(_5);
+        drop(_6);
+        goto -> bb7;
+    }
+}
+"
+        )
+    );
+
+    // Three arrays at three exits are six drops too many, which cost less than the switch.
+    let text = exits(3).display(&database).to_string();
+    assert_eq!(text.matches("drop(_3)").count(), 3, "{text}");
+}

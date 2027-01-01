@@ -72,6 +72,9 @@ each may carry new features as well as fixes.
   photo editor saving a black and white JPEG takes 0.5 s where it took 1.8 (roadmap 4.8.213).
 - **Long lines without a space**, as Chinese has them: the places of 2,000 letters take a tenth of
   the time, and are the same (roadmap 4.8.243).
+- **Programs with a long function that holds a window or an open file** build faster: a release
+  build of the example photo editor takes 56 s on four cores where it took 61, with the same
+  results and the same lines in a backtrace (roadmap 2.78).
 
 ### Added
 - **Locks and colour tags of layers**: `layer.locks` and `layer.tag` of `images.layers` say which

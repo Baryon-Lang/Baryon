@@ -340,3 +340,40 @@ def raise_in_frame():
         print(raise_in_frame_risky(2))
     except Oops as e:
         print("caught", e.what)
+
+
+# site: many_exits
+# Exits that free much before a class with `__del__` free it in one place (roadmap 2.78): by
+# `return`, `raise`, out of a loop and with one of the values moved away.
+def many_exits_find(k: int) -> Raises[ITEM, Oops]:
+    closer = Closer(f"first{k}", [f"tag{k}"])
+    a = make(k)
+    b = make(k + 1)
+    c = make(k + 2)
+    d = make(k + 3)
+    if k == 0:
+        return make(9)
+    if k == 1:
+        raise Oops(f"bad{k}")
+    for step in range(4):
+        e = make(step)
+        if k == 2 and step == 1:
+            return e
+        if k == 3 and step == 2:
+            raise Oops(f"late{k}")
+        if k == 4:
+            continue
+        show(e)
+    if k == 5:
+        return a
+    show(d)
+    print(size(b) + size(c))
+    return make(k)
+
+
+def many_exits():
+    for k in range(7):
+        try:
+            show(many_exits_find(k))
+        except Oops as e:
+            print("caught", e.what)

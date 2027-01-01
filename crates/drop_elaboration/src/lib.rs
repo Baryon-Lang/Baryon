@@ -17,7 +17,8 @@
 //! concrete.
 //!
 //! [`share_exits`] then runs last of all passes and joins the exits that end with the same drops,
-//! so a function with many ways out frees what it owns in one place (roadmap 2.12).
+//! so a function with many ways out frees what it owns in one place (roadmap 2.12), also where the
+//! last drop has to stay with its own exit (roadmap 2.78).
 //!
 //! It is one replaceable implementation (decision 0001): it reads and writes only `mir` types,
 //! and asks what a struct declares through a callback, as [`types::layout`] does.
