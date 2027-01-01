@@ -97,7 +97,7 @@ moved script is never drawn wrong in silence.
 | `ax.scatter(x, y, s=areas, edgecolors="k", linewidths=None, facecolors="", ...)` | Gives each marker [its own size](#sizes-and-edges), and all of them an edge of one color | `Axes.scatter` |
 | `ax.bar(x, height, width=0.8, color="", label="", alpha=1.0, *, align="center", yerr=..., edgecolor="", linewidth=1.0)` | Draws a bar from 0 to `height[i]` centred on each `x[i]`, or [beginning there](plot-bars.md#where-a-bar-stands), with an edge when `edgecolor` is given and an [error bar](plot-bars.md#error-bars) of `yerr[i]`; `x` may be names, a list or a column of `str`, each written under its bar | `Axes.bar` |
 | `ax.barh(y, width, ...)`, `ax.bar(x, height, ..., bottom=...)`, `ax.bar_label(bars)`, `ax.stem(x, y, ...)` | Draws [level bars, bars on top of others, numbers on bars and stems](plot-bars.md) | The same names |
-| `counts, edges = ax.hist(x, bins=10, color="", label="", density=False, alpha=1.0, *, histtype="bar", edgecolor="", linewidth=1.0)` | Draws the histogram of `x` in `bins` equal bins, or between the edges `bins` holds when it is an array or a list, and returns the counts, or with `density` the bars' heights that make their areas add up to 1, and the `bins + 1` edges. NaN elements are left out | `Axes.hist`, which also returns the bars |
+| `counts, edges = ax.hist(x, bins=10, color="", label="", density=False, alpha=1.0, *, histtype="bar", edgecolor="", linewidth=1.0, orientation="vertical", cumulative=False, weights=...)` | Draws the histogram of `x` in `bins` equal bins, or between the edges `bins` holds when it is an array or a list, and returns the counts, or with `density` the bars' heights that make their areas add up to 1, and the `bins + 1` edges. NaN elements are left out | `Axes.hist`, which also returns the bars |
 | `counts, xedges, yedges = ax.hist2d(x, y, bins=10, cmap="viridis", vmin=None, vmax=None, alpha=1.0, norm="linear")` | Draws how many points fall in each cell of a [grid of `bins` by `bins`](#points-counted-on-a-grid), or of `bins=(across, up)`, and returns [`stats.histogram2d`](statistics.md#histogram2d)'s counts and edges | `Axes.hist2d`, which also returns the image |
 | `ax.errorbar(x, y, yerr=Array.zeros(0), xerr=Array.zeros(0), fmt="", *, color="", capsize=0.0, label="", ecolor="", alpha=1.0, markersize=6.0)` | Draws the points with an error bar of `yerr[i]` up and down and `xerr[i]` left and right of each; an empty array draws no bars. `ecolor` colors the bars and caps | `Axes.errorbar`, with errors of the data's length |
 | `ax.errorbar(x, y, yerr=[low, high], ...)`, `ax.errorbar(x, y, xerr=[left, right], ...)` | Errors that [differ on the two sides](#error-bars-filled-areas-and-text) of a point, as a list of two arrays or an `Array` of two rows | `Axes.errorbar`, with errors of shape `(2, N)` |
@@ -116,17 +116,17 @@ moved script is never drawn wrong in silence.
 | `ax.streamplot(x, y, u, v, ...)` | Draws the [lines a flow follows](plot-fields.md#streamlines) | `Axes.streamplot` |
 | `ax.legend(loc="best", *, title="", ncols=1, frameon=True, fontsize=10.0)` | Draws a legend of every labelled line, set of markers, set of bars, set of error bars and filled area | `Axes.legend` |
 | `ax.legend(labels, loc="best", *, title="", ncols=1, ...)` | Names what is drawn so far, in the legend's order, by the `list[str]` `labels`, then draws the legend | `Axes.legend(labels)` |
-| `ax.grid(visible=True, *, axis="both", color="#b0b0b0", linestyle="-", linewidth=0.8, alpha=1.0)` | Draws lines across the axes at every tick, or stops drawing them; `axis="x"` or `"y"` for the ticks of one axis | `Axes.grid` |
+| `ax.grid(visible=True, *, which="major", axis="both", color="#b0b0b0", linestyle="-", linewidth=0.8, alpha=1.0)` | Draws lines across the axes at every tick, or stops drawing them; `axis="x"` or `"y"` for the ticks of one axis, and `which="minor"` or `"both"` for the [minor ticks](plot-layout.md#ticks) | `Axes.grid` |
 | `ax.imshow(X, cmap="viridis", vmin=None, vmax=None, origin="upper", aspect="equal", extent=None, alpha=1.0, norm="linear", *, interpolation="auto")` | Draws the `Array[f64, 2]` `X` as an image, one colored cell per element; `cmap` is a name or a table of colors, and [`norm="log"`](plot-fields.md#logarithmic-colors) spreads them over the logarithms | `Axes.imshow` |
 | `ax.imshow(X, *, origin="upper", aspect="equal", extent=None, alpha=1.0, interpolation="auto")` | Draws an `Array[u8, 3]` or `Array[f64, 3]` as a [picture with its own colors](#pictures-with-their-own-colors) | `Axes.imshow` of an RGB or RGBA array |
 | `ax.colorbar(label="", ticks=Array.zeros(0), ticklabels=[])` | Draws a colorbar of the last image, `hist2d`, `pcolormesh`, `contourf`, or `scatter` or `quiver` with `c` on the right of the axes, with ticks at `ticks` named by `ticklabels` when they are given | `Figure.colorbar(im, ax=ax, label=..., ticks=...)`, then `cbar.ax.set_yticklabels` |
 | `ax.set_title(label, fontsize=12.0)` | Sets the title, centred above the axes | `Axes.set_title` |
-| `ax.set_xlabel(xlabel)`, `ax.set_ylabel(ylabel)` | Sets the label under the x axis, or left of the y axis | `Axes.set_xlabel`, `Axes.set_ylabel` |
+| `ax.set_xlabel(xlabel, *, fontsize=10.0, color="k", labelpad=4.0)`, `ax.set_ylabel(...)` | Sets the label under the x axis, or left of the y axis, `labelpad` points from the numbers | `Axes.set_xlabel`, `Axes.set_ylabel` |
 | `ax.set_xlim(left, right)`, `ax.set_ylim(bottom, top)` | Fixes the range shown; a first value larger than the second turns the axis around | `Axes.set_xlim`, `Axes.set_ylim` |
 | `ax.invert_xaxis()`, `ax.invert_yaxis()` | Turns the axis around, so x grows to the left or y downwards, as a [colour-magnitude diagram](#turning-an-axis-around) is drawn; the range goes on following the data | `Axes.invert_xaxis`, `Axes.invert_yaxis` |
 | `ax.axis((xmin, xmax, ymin, ymax))` | Fixes both ranges in one call | `Axes.axis` |
 | `ax.axis("equal")`, `ax.axis("off")`, `ax.set_aspect(aspect, adjustable="box")` | Gives x and y [units of one length](plot-layout.md#units-of-one-length), or hides the box | `Axes.axis`, `Axes.set_aspect` |
-| `ax.tick_params(axis="both", *, which="major", direction="", ...)`, `ax.minorticks_on()` | Points the ticks inwards, puts them on every edge, leaves out the numbers or adds [minor ticks](plot-layout.md#ticks) | `Axes.tick_params`, `Axes.minorticks_on` |
+| `ax.tick_params(axis="both", *, which="major", direction="", ...)`, `ax.minorticks_on()` | Points the ticks inwards, puts them on every edge, leaves out the numbers, colors, sizes or turns them, or adds [minor ticks](plot-layout.md#ticks) | `Axes.tick_params`, `Axes.minorticks_on` |
 | `ax.set_xticks(ticks, labels=[])`, `ax.set_yticks(ticks, labels=[])` | Puts an axis's ticks at the given values, none for an empty array, named by `labels` or by their numbers; the range widens to hold them | `Axes.set_xticks`, `Axes.set_yticks` |
 | `ax.set_xscale(value)`, `ax.set_yscale(value)` | Lays an axis out evenly, `"linear"`, or by the logarithm of the value, `"log"` | `Axes.set_xscale`, `Axes.set_yscale` |
 | `ax.twiny(top)`, `ax.twinx(right)` | Draws the axes `top` or `right` over these, with an x axis of their own [along the top](plot-second-axes.md) or a y axis of their own along the right | `top = Axes.twiny()`, `right = Axes.twinx()` |
@@ -171,13 +171,16 @@ A bar or a text whose place, height or width is NaN or infinite is left out, as 
 A point with a NaN or infinite coordinate is left out and breaks the line there, as matplotlib
 breaks it, so missing measurements show as gaps; `scatter` leaves such a point out.
 
-`hist` counts as `stats.histogram` does, with NumPy's edges and NumPy's rule that the last bin
-holds its right edge; `counts` is an `Array[f64, 1]`, as matplotlib's is, so it can be scaled
-or plotted straight away. Bars and histograms start at 0: the y axis reaches 0 exactly, with no
-margin below it, as matplotlib's does. `histtype="step"` draws the outline of all the bars in `color`,
-which lets several histograms share one plot, and `"stepfilled"` fills it. An `edgecolor` draws each
-bar's edge, or that outline's, `linewidth` points wide; `alpha` leaves an edge opaque, where
-matplotlib's fades with the bar.
+`hist` counts as `stats.histogram` does, with NumPy's edges and NumPy's rule that the last bin holds
+its right edge; `counts` is an `Array[f64, 1]`, as matplotlib's is, so it can be scaled or plotted
+straight away. Bars and histograms start at 0: the y axis reaches 0 exactly, with no margin below
+it, as matplotlib's does. `histtype="step"` draws the outline of all the bars in `color`, which lets
+several histograms share one plot, and `"stepfilled"` fills it. An `edgecolor` draws each bar's
+edge, or that outline's, `linewidth` points wide; `alpha` leaves an edge opaque, where matplotlib's
+fades with the bar. `orientation="horizontal"` lays the bars along y, as beside a scatter plot;
+`cumulative=True` adds to each bin all those before it, and with `density` ends at 1; and `weights`
+holds what each element counts for, such as the mass of a particle. A level histogram has no
+`"step"` outline yet.
 
 ```python
 import byplot as plt

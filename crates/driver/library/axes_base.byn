@@ -10,24 +10,15 @@ adds the methods that draw other data.
 """
 
 from artist import (
-    Artist, Kind, Slant, Ticks, check_alpha, dashes, drawn_size, plot_format, uneven,
+    Artist, AxisInk, Kind, Slant, Ticks, check_alpha, dashes, drawn_size, plot_format, uneven,
 )
-from axes_extras import Extra
+from axes_extras import Extra, GridLines
 from axis import make_ticks
 from colors import to_hex
 from figure import is_log
 from math import inf, isfinite
 from patches import Patch, add_patch_artists
 from transforms import fixed_limits
-
-
-class GridLines(Struct):
-    """How the grid lines of one axis are drawn."""
-
-    color: str  # as `#rrggbb`
-    linewidth: f64  # in points, 0 to draw none
-    dashes: list[f64]  # the lengths drawn and left out in turn, in points; empty for solid
-    alpha: f64  # the opacity, from 0 to 1
 
 
 class AxesBase(Struct):
@@ -55,6 +46,8 @@ class AxesBase(Struct):
     # outside the axes, for the x axis and for the y axis
     _slant_x: Slant  # how the x axis's numbers or names are turned
     _slant_y: Slant  # how the y axis's are
+    _ink_x: AxisInk  # the colors and sizes of the x axis's label and ticks
+    _ink_y: AxisInk  # those of the y axis's
     _turned_x: bool  # whether an x range that follows the data runs the other way round
     _turned_y: bool  # whether a y range that follows the data runs the other way round
     xlog: bool  # whether the x axis is logarithmic, as `set_xscale("log")` makes it
@@ -332,13 +325,23 @@ class AxesBase(Struct):
         self.title = label.copy()
         self.title_size = fontsize
 
-    def set_xlabel(self: InOut[Self], xlabel: str) -> None:
-        """Sets the label centred under the x axis."""
+    def set_xlabel(
+        self: InOut[Self], xlabel: str, *, fontsize: f64 = 10.0, color: str = "k",
+        labelpad: f64 = 4.0,
+    ) -> None:
+        """Sets the label centred under the x axis, `fontsize` points tall, in `color` and
+        `labelpad` points from the numbers at the ticks. Panics on a color or a size it lacks."""
         self.xlabel = xlabel.copy()
+        self._ink_x = _labelled(self._ink_x, fontsize, color, labelpad)
 
-    def set_ylabel(self: InOut[Self], ylabel: str) -> None:
-        """Sets the label centred left of the y axis, turned to read upwards."""
+    def set_ylabel(
+        self: InOut[Self], ylabel: str, *, fontsize: f64 = 10.0, color: str = "k",
+        labelpad: f64 = 4.0,
+    ) -> None:
+        """Sets the label centred left of the y axis, turned to read upwards, as `set_xlabel` does
+        the x axis's."""
         self.ylabel = ylabel.copy()
+        self._ink_y = _labelled(self._ink_y, fontsize, color, labelpad)
 
     def set_xlim(self: InOut[Self], left: f64, right: f64) -> None:
         """Shows x from `left` to `right`; `left` larger than `right` turns the axis around.
@@ -431,29 +434,6 @@ class AxesBase(Struct):
         self._aspect = aspect
         self._fit_box = adjustable == "box"
 
-    def grid(
-        self: InOut[Self], visible: bool = True, *, axis: str = "both", color: str = "#b0b0b0",
-        linestyle: str = "-", linewidth: f64 = 0.8, alpha: f64 = 1.0,
-    ) -> None:
-        """Draws grid lines across the axes at every tick, or stops drawing them, as matplotlib's
-        `grid`. They lie above bars and markers and below lines, as matplotlib's default puts them.
-
-        `axis` is `"both"`, `"x"` for the lines at the x axis's ticks alone or `"y"` for those at
-        the y axis's. `color`, `linestyle`, `linewidth` and `alpha` are `plot`'s. Panics on any
-        other `axis`, as `plot` does on a color or a style it does not know, and on an `alpha`
-        outside 0 to 1."""
-        assert axis in ["both", "x", "y"], "grid's axis must be 'x', 'y' or 'both'"
-        check_alpha(alpha)
-        width = 0.0 if linestyle == "" or linestyle == "None" else drawn_size(linewidth)
-        pattern: list[f64] = []
-        if width > 0.0:
-            pattern = dashes(linestyle, width)
-        lines = GridLines(to_hex(color), width, pattern, alpha)
-        if axis != "y":
-            self.grid_x = lines.copy() if visible else None
-        if axis != "x":
-            self.grid_y = lines if visible else None
-
     def _places(self: InOut[Self], names: list[str], along_x: bool) -> Array[f64, 1]:
         """Where each of `names` falls on the x axis, or on the y axis, as matplotlib places text
         given for numbers: the first name ever given at 0, each new one at the next whole number,
@@ -495,9 +475,16 @@ def axes_base() -> AxesBase:
     """An axes with nothing drawn, no titles, and ranges that follow the data."""
     return AxesBase(
         [], [], "", 12.0, "", "", None, None, 0, 0, [], [], None, None, None, None, 0.0,
-        ((1.0, 1.0), (1.0, 1.0)), Slant(), Slant(), False, False, False, False, True, False, False,
-        False, False, False,
+        ((1.0, 1.0), (1.0, 1.0)), Slant(), Slant(), AxisInk(), AxisInk(), False, False, False,
+        False, True, False, False, False, False, False,
     )
+
+
+def _labelled(ink: AxisInk, size: f64, color: str, pad: f64) -> AxisInk:
+    """`ink` with the color, the size and the distance of a label."""
+    assert isfinite(size) and size > 0.0, f"fontsize ({size}) is not a size"
+    assert isfinite(pad), f"labelpad ({pad}) is not a length"
+    return AxisInk(to_hex(color), max(size, 1.0), pad, ink.major.copy(), ink.minor.copy())
 
 
 def _straight(

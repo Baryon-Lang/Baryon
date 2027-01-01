@@ -10,13 +10,13 @@ places and labels the ticks. A logarithmic axis also has minor ticks, shorter an
 to 9 times each power of ten, as matplotlib's `"log"` scale draws them.
 """
 
-from artist import Slant, Text, Ticks
+from artist import AxisInk, Slant, Text, TickInk, Ticks
 from backend_bases import RendererBase
 from math import isfinite, log10
 from text_box import draw_lines, text_box
 from ticker import LogFormatterSciNotation, LogLocator, MaxNLocator, ScalarFormatter
 
-FONT_SIZE: Final = 10.0  # tick labels and the offset text, in points
+FONT_SIZE: Final = 10.0  # the offset text, in points, and the tick labels of `AxisInk()`
 TICK_LENGTH: Final = 3.5  # a major tick, drawn outward, in points
 TICK_PAD: Final = 3.5  # the gap between a tick and its label, in points
 MINOR_LENGTH: Final = 2.0  # a minor tick, drawn outward, in points
@@ -40,6 +40,7 @@ class XAxis(Struct):
     bare: bool = False  # whether the ticks have no labels, as inside a grid that shares them
     outward: tuple[f64, f64] = (1.0, 1.0)  # the parts of major and minor ticks outside the axes
     slant: Slant = Slant()  # how the labels are turned
+    ink: AxisInk = AxisInk()  # the colors and sizes of the ticks and labels
 
     def get_majorticklocs(self: Self) -> list[f64]:
         """The tick positions, as matplotlib's `get_majorticklocs`: those a
@@ -47,13 +48,15 @@ class XAxis(Struct):
         of length, 1 to 9, as matplotlib's `get_tick_space` allows, or on a logarithmic axis
         `LogLocator`'s with as many decades, 2 to 9. The first and last may fall outside the
         range."""
-        return _locate(self.ticks, self.vmin, self.vmax, self.right - self.left, 3.0, self.log)
+        spacing = 3.0 * self.ink.major.size
+        return _locate(self.ticks, self.vmin, self.vmax, self.right - self.left, spacing, self.log)
 
     def get_minorticklocs(self: Self) -> list[f64]:
         """The minor tick positions, as matplotlib's `get_minorticklocs`: none on an even
         axis, and `LogLocator`'s with `"auto"` multiples on a logarithmic one, less any at a
         major tick."""
-        return _minor(self.ticks, self.vmin, self.vmax, self.right - self.left, 3.0, self.log)
+        spacing = 3.0 * self.ink.major.size
+        return _minor(self.ticks, self.vmin, self.vmax, self.right - self.left, spacing, self.log)
 
     def draw[R: RendererBase](self: Self, renderer: InOut[R]) -> f64:
         """Draws the ticks inside the range, pointing down, their labels under them and the
@@ -81,7 +84,7 @@ class XAxis(Struct):
         labels = names.copy() if named else _labels(self.vmin, self.vmax, ticks, self.log)
         for label in _labels(self.vmin, self.vmax, minor, self.log):
             labels.append(label.copy())
-        _, height, descent = renderer.get_text_width_height_descent("0", FONT_SIZE)
+        _, height, descent = renderer.get_text_width_height_descent("0", self.ink.major.size)
         reach = self.bottom + down * (TICK_LENGTH * self.outward[0] + TICK_PAD + height)
         if self.bare:
             labels = ["" for _ in labels]
@@ -98,20 +101,23 @@ class XAxis(Struct):
                 at = self.left + (_scaled(value, self.log) - low) * scale
                 ends = Array([self.bottom, self.bottom + down * length])
                 width = 0.8 if major else 0.6
+                ink = self.ink.major.copy() if major else self.ink.minor.copy()
                 if part > 0.0:
                     renderer.draw_path(
-                        Array([at, at]), ends, "#000000", width, [], "butt", 1.0, False
+                        Array([at, at]), ends, ink.mark, width, [], "butt", 1.0, False
                     )
                 edge = self.bottom + down * (length + (TICK_PAD if major else MINOR_PAD))
-                _, tall, deep = renderer.get_text_width_height_descent(labels[k], FONT_SIZE)
+                _, tall, deep = renderer.get_text_width_height_descent(labels[k], ink.size)
                 baseline = edge + tall - deep if down > 0.0 else edge - deep
                 if labels[k] != "" and not self.slant.plain():
                     aligned = "top" if down > 0.0 else "bottom"
-                    box = _slanted(labels[k], at, edge, "center", aligned, self.slant, renderer)
+                    box = _slanted(
+                        labels[k], at, edge, "center", aligned, self.slant, ink, renderer
+                    )
                     reach = max(reach, box[1]) if down > 0.0 else min(reach, box[0])
                 elif labels[k] != "":
                     label = labels[k].copy()
-                    renderer.draw_text(at, baseline, label, FONT_SIZE, "middle", 0.0, "#000000")
+                    renderer.draw_text(at, baseline, label, ink.size, "middle", 0.0, ink.name)
                     reach = max(reach, edge + tall) if down > 0.0 else min(reach, edge - tall)
         furthest = reach
         if not self.log and not named:
@@ -119,7 +125,8 @@ class XAxis(Struct):
             if offset != "":
                 furthest = reach + down * (height + OFFSET_PAD)
                 baseline = (furthest if down > 0.0 else reach - OFFSET_PAD) - descent
-                renderer.draw_text(self.right, baseline, offset, FONT_SIZE, "end", 0.0, "#000000")
+                color = self.ink.major.name.copy()
+                renderer.draw_text(self.right, baseline, offset, FONT_SIZE, "end", 0.0, color)
         return (reach, furthest)
 
 
@@ -139,15 +146,18 @@ class YAxis(Struct):
     bare: bool = False  # whether the ticks have no labels, as inside a grid that shares them
     outward: tuple[f64, f64] = (1.0, 1.0)  # the parts of major and minor ticks outside the axes
     slant: Slant = Slant()  # how the labels are turned
+    ink: AxisInk = AxisInk()  # the colors and sizes of the ticks and labels
 
     def get_majorticklocs(self: Self) -> list[f64]:
         """The tick positions, as `XAxis.get_majorticklocs`, with one interval per two font
         sizes of length, as matplotlib allows a vertical axis."""
-        return _locate(self.ticks, self.vmin, self.vmax, self.bottom - self.top, 2.0, self.log)
+        spacing = 2.0 * self.ink.major.size
+        return _locate(self.ticks, self.vmin, self.vmax, self.bottom - self.top, spacing, self.log)
 
     def get_minorticklocs(self: Self) -> list[f64]:
         """The minor tick positions, as `XAxis.get_minorticklocs`."""
-        return _minor(self.ticks, self.vmin, self.vmax, self.bottom - self.top, 2.0, self.log)
+        spacing = 2.0 * self.ink.major.size
+        return _minor(self.ticks, self.vmin, self.vmax, self.bottom - self.top, spacing, self.log)
 
     def draw[R: RendererBase](self: Self, renderer: InOut[R]) -> f64:
         """Draws the ticks inside the range, pointing left, their labels left of them and the
@@ -196,37 +206,40 @@ class YAxis(Struct):
                 at = self.bottom - (_scaled(value, self.log) - low) * scale
                 ends = Array([self.left, self.left + outward * length])
                 width = 0.8 if major else 0.6
+                ink = self.ink.major.copy() if major else self.ink.minor.copy()
                 if part > 0.0:
                     renderer.draw_path(
-                        ends, Array([at, at]), "#000000", width, [], "butt", 1.0, False
+                        ends, Array([at, at]), ink.mark, width, [], "butt", 1.0, False
                     )
                 edge = self.left + outward * (length + (TICK_PAD if major else MINOR_PAD))
-                wide, tall, deep = renderer.get_text_width_height_descent(labels[k], FONT_SIZE)
+                wide, tall, deep = renderer.get_text_width_height_descent(labels[k], ink.size)
                 middle = at + 0.5 * (tall - deep)
                 if labels[k] != "" and not self.slant.plain():
                     usual = "right" if outward < 0.0 else "left"
-                    box = _slanted(labels[k], edge, at, usual, "center", self.slant, renderer)
+                    box = _slanted(labels[k], edge, at, usual, "center", self.slant, ink, renderer)
                     reach = min(reach, box[2]) if outward < 0.0 else max(reach, box[3])
                 elif labels[k] != "":
                     label = labels[k].copy()
-                    renderer.draw_text(edge, middle, label, FONT_SIZE, anchor, 0.0, "#000000")
+                    renderer.draw_text(edge, middle, label, ink.size, anchor, 0.0, ink.name)
                     reach = min(reach, edge - wide) if outward < 0.0 else max(reach, edge + wide)
         if not self.log and not named:
             offset = ScalarFormatter(self.vmin, self.vmax).get_offset(ticks)
             if offset != "":
                 above = self.top - OFFSET_PAD
                 side = "start" if outward < 0.0 else "end"
-                renderer.draw_text(self.left, above, offset, FONT_SIZE, side, 0.0, "#000000")
+                color = self.ink.major.name.copy()
+                renderer.draw_text(self.left, above, offset, FONT_SIZE, side, 0.0, color)
         return reach
 
 
 def _slanted[R: RendererBase](
-    label: str, x: f64, y: f64, ha: str, va: str, slant: Slant, renderer: InOut[R]
+    label: str, x: f64, y: f64, ha: str, va: str, slant: Slant, ink: TickInk,
+    renderer: InOut[R],
 ) -> tuple[f64, f64, f64, f64]:
     """Writes `label` turned by `slant` at the place `(x, y)`, aligned by `ha`, or the side `slant`
     names, and `va`. Returns the top, the bottom, the left and the right of what it takes."""
     side = ha.copy() if slant.side == "" else slant.side.copy()
-    text = Text(x, y, label.copy(), FONT_SIZE, side, va.copy(), "#000000", slant.angle)
+    text = Text(x, y, label.copy(), ink.size, side, va.copy(), ink.name.copy(), slant.angle)
     box = text_box(text, x, y, renderer)
     draw_lines(text, box, renderer)
     return (box.top, box.bottom, box.left, box.right)
@@ -262,11 +275,11 @@ def _locate(
     fixed: Ticks | None, vmin: f64, vmax: f64, length: f64, spacing: f64, log: bool,
 ) -> list[f64]:
     """The `fixed` ticks, or those for `vmin` to `vmax` on an axis `length` points long, with one
-    interval per `spacing` font sizes, 1 to 9, or on a logarithmic axis that many decades, 2 to
+    interval per `spacing` points, 1 to 9, or on a logarithmic axis that many decades, 2 to
     9."""
     if fixed is not None:
         return [tick for tick in fixed.at]
-    space = int(length / (spacing * FONT_SIZE))
+    space = int(length / spacing)
     if log:
         return LogLocator(subs=[1.0], numticks=min(9, max(2, space))).tick_values(vmin, vmax)
     return MaxNLocator(min(9, max(1, space)), [1.0, 2.0, 2.5, 5.0, 10.0]).tick_values(vmin, vmax)
@@ -281,7 +294,7 @@ def _minor(
     matplotlib's `remove_overlapping_locs` drops them."""
     if not log:
         return []
-    space = min(9, max(2, int(length / (spacing * FONT_SIZE))))
+    space = min(9, max(2, int(length / spacing)))
     ticks = [log10(tick) for tick in _locate(fixed, vmin, vmax, length, spacing, log)]
     tolerance = abs(log10(vmax) - log10(vmin)) * 1e-5
     minor: list[f64] = []

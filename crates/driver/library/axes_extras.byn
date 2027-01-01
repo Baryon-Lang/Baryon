@@ -22,11 +22,23 @@ class Nothing(Struct):
     """The kind that draws nothing."""
 
 
+class GridLines(Struct):
+    """How the grid lines of one axis are drawn."""
+
+    color: str  # as `#rrggbb`
+    linewidth: f64  # in points, 0 to draw none
+    dashes: list[f64]  # the lengths drawn and left out in turn, in points; empty for solid
+    alpha: f64  # the opacity, from 0 to 1
+
+
 class StyledTicks(Struct):
-    """How `tick_params` and `minorticks_on` have the ticks drawn."""
+    """How `tick_params` and `minorticks_on` have the ticks drawn, and `grid` the lines at the minor
+    ones."""
 
     x: TickStyle  # those of the x axis
     y: TickStyle  # those of the y axis
+    grid_x: GridLines | None = None  # the lines up from the x axis's minor ticks
+    grid_y: GridLines | None = None  # the lines across from the y axis's
 
 
 class Steps(Struct):
