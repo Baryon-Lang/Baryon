@@ -314,6 +314,32 @@ warning: `old_step` is deprecated: use `step` instead
 
 The message is a string written out, since it is read when the program is compiled.
 
+## Methods that are never called
+
+Python calls `__post_init__`, `__setattr__`, `__hash__` and some more methods by itself. Here
+nothing does, so a class that defines one gets a compiler warning that says what to write
+instead. `baryon check` and the editor show it:
+
+```text
+warning: `__post_init__` is never called
+ --> main.byn:4:9
+  |
+4 |     def __post_init__(self) -> None:
+  |         ^^^^^^^^^^^^^ Python calls it by itself, Baryon does not
+  = note: write `__init__`, which can check and compute: see `__init__` in the reference's page on structs
+```
+
+- **The program builds and runs as before.** `baryon build` and `baryon run` say nothing;
+  `baryon build -W error` shows the warning and stops, as for
+  [any warning of the compiler](commands.md#baryon-build).
+- **It goes away** when the method is removed or renamed, or when a file of the program calls it by
+  its name, `sample.__post_init__()`. A special method of an [enum](structs.md#enums) cannot be
+  called by name either, so there it goes away with the method.
+- **The methods** are in the table of
+  [Methods that Python calls and Baryon does not](structs.md#methods-that-python-calls-and-baryon-does-not).
+  A method that works, such as `__eq__` or `__len__`, gets none, and neither does a method with a
+  name of your own.
+
 ## Differences from Python
 
 | Python | Here | Why |

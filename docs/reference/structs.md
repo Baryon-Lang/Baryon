@@ -241,7 +241,8 @@ Python calls a method such as `__post_init__` by itself, without the program nam
 these methods work here too: `__init__`, `__eq__`, `__len__`, `__str__`, the operators and the
 rest of the pages linked above. The ones in this table do not. A class may define them, since a
 method may have any name, but **nothing calls them**, and a program that counts on one builds and
-gives another result than it does in Python. Write what the right column says.
+gives another result than it does in Python. `baryon check`
+[warns at each](warnings.md#methods-that-are-never-called). Write what the right column says.
 
 | Never called | Write instead |
 | --- | --- |

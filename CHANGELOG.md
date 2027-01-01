@@ -701,6 +701,11 @@ each may carry new features as well as fixes.
   and inner parts of AstroPy, and [the list](docs/reference/astropy-coverage.md) says for each what
   to use instead (roadmap 4.2.11.2).
 ### Fixed
+- **A special method that is never called gets a warning.** Python calls `__post_init__`,
+  `__setattr__`, `__hash__` and some more by itself; Baryon never does, so a class whose
+  `__post_init__` checks its values checked nothing, without a word. `baryon check` and the
+  editor now warn at the method and say what to write instead. Every program builds and runs as before
+  ([#3909](https://github.com/Baryon-Lang/Baryon/issues/3909), roadmap 1.9.2274).
 - The report of endless recursion names the function and lists the calls on a machine that is busy
   with other programs too, where only the message came, after ten seconds
   ([#3846](https://github.com/Baryon-Lang/Baryon/issues/3846), found by Claude, roadmap 1.9.2273).
