@@ -190,6 +190,7 @@ mod fits_tables_write;
 mod fits_update_mode;
 mod fits_viewer;
 mod fitted_splines;
+mod flag_loops;
 mod float_generics;
 mod forwarded_callables;
 mod frame_anti_joins;
