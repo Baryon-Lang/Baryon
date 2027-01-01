@@ -10,6 +10,7 @@ use crate::embed::{self, Lookup};
 use crate::outline::{Kind, outline};
 use crate::{astropy_names, matplotlib_names, photutils_names, pillow_names, scipy_names};
 use database::{File, library_module};
+use syntax::SyntaxKind;
 use types::{Callee, Nominal, Parameter, Type, TypeKind};
 
 /// Whether the library file `module` is part of `byplot`.
@@ -232,7 +233,7 @@ impl<'db> Body<'db> {
     }
 
     /// Whether a call of the method `callee` of `file`, which has several forms, is an error before
-    /// one of them is chosen: for a dict of settings among `arguments`, or for `[]`.
+    /// one of them is chosen: for a dict of settings among `arguments`, for `[]` or for a `lambda`.
     pub(super) fn refused_unchosen(
         &mut self,
         file: File,
@@ -241,6 +242,27 @@ impl<'db> Body<'db> {
     ) -> bool {
         self.refused_settings(file, arguments).is_some()
             || self.refused_empty_list(file, callee, arguments)
+            || self.refused_lambda(file, callee, arguments)
+    }
+
+    /// Whether a `lambda` is the first of `arguments` of the method `callee` of `file`, where only
+    /// Python's library takes a function: reports it.
+    fn refused_lambda(&mut self, file: File, callee: &str, arguments: &Arguments) -> bool {
+        let note = self
+            .module_of(file)
+            .is_some_and(is_byplot)
+            .then(|| matplotlib_names::function_note(callee))
+            .flatten();
+        let (Some(note), Some(&first)) = (note, arguments.positional.first()) else {
+            return false;
+        };
+        if self.tree.kind(first) != SyntaxKind::Lambda {
+            return false;
+        }
+        let message = format!("`{callee}` takes no function");
+        self.lowerer
+            .error(first, &message, "a function", Some(note));
+        true
     }
 
     /// Whether `[]` is the first of `arguments` of the method `callee` of `file`, whose forms take

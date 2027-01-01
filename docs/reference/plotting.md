@@ -984,6 +984,7 @@ matplotlib's has none unless asked.
 | --- | --- | --- |
 | `MaxNLocator(nbins=10, steps=[...], integer=False)` | Places ticks at nice steps: `steps` rise from 1 to 10, and at most `nbins` intervals fit | `ticker.MaxNLocator` |
 | `MultipleLocator`, `FixedLocator`, `LinearLocator`, `NullLocator`, `AutoMinorLocator` | Place ticks [by another rule](plot-layout.md#ticks-by-rule) | The same names |
+| `StrMethodFormatter`, `PercentFormatter`, `EngFormatter`, `FormatStrFormatter`, `FixedFormatter`, `NullFormatter` | Write the numbers at the ticks [in other ways](plot-layout.md#numbers-with-a-unit) | The same names |
 | `locator.tick_values(vmin, vmax)` | The positions for the range, as a `list[f64]`; the first and last can fall just outside it | `MaxNLocator.tick_values` |
 | `ScalarFormatter(vmin, vmax)` | Labels ticks on an axis showing `vmin` to `vmax` | `ticker.ScalarFormatter()`, which reads the range from its axis |
 | `formatter.format_ticks(values)` | The label of each tick, as a `list[str]` | `ScalarFormatter.format_ticks` |

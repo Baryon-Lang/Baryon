@@ -21,7 +21,7 @@ from axes_layers import draw_layers
 from axes_ranges import keeps, shares, shown_range
 from axes_role import First, Inset, Second
 from axis import XAxis, YAxis, copied_ticks, names_of
-from axis_places import ruled_minor, ruled_ticks
+from axis_places import ruled_minor, ruled_ticks, write_x, write_y
 from backend_bases import RendererBase
 from byplot import Axes
 from colorbar import draw_colorbar
@@ -193,6 +193,7 @@ def _draw_top[R: RendererBase](twin: Axes, view: View, renderer: InOut[R]) -> f6
     axis.minor = ruled_minor(
         twin.xaxis, axis.get_majorticklocs(), view.x0, view.x1, view.log_x, view.bent_x
     )
+    write_x(twin.xaxis, axis)
     over, above = axis.draw_top(renderer)
     if twin.xlabel != "":
         ink = twin._ink_x.copy()
@@ -216,6 +217,7 @@ def _draw_right[R: RendererBase](twin: Axes, view: View, renderer: InOut[R]) -> 
     axis.minor = ruled_minor(
         twin.yaxis, axis.get_majorticklocs(), view.y0, view.y1, view.log_y, view.bent_y
     )
+    write_y(twin.yaxis, axis)
     beside = axis.draw_right(renderer, Array.zeros(0), names_of(axis.ticks))
     if twin.ylabel != "":
         ink = twin._ink_y.copy()
@@ -253,6 +255,8 @@ def _draw_one[R: RendererBase](
     yaxis.minor = ruled_minor(
         ax.yaxis, yaxis.get_majorticklocs(), y0, y1, view.log_y, view.bent_y
     )
+    write_x(ax.xaxis, xaxis)
+    write_y(ax.yaxis, yaxis)
     draw_layers(ax, (-inf, 2.5), view, xaxis, yaxis, renderer)
     if not ax._hidden:
         draw_spines(ax.spines, view, renderer)

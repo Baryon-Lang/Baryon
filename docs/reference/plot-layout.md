@@ -214,7 +214,54 @@ def main() -> Raises[None, OSError | ValueError]:
 - Axes that [share an axis](plotting.md#grids-of-plots) share its rule. Along names or dates
   the ticks keep their names or days.
 - A program cannot write a rule of its own yet, and the rules of `matplotlib.dates`, such as
-  `MonthLocator`, and `set_major_formatter` are not offered.
+  `MonthLocator`, are not offered.
+
+## Numbers with a unit
+
+`ax.xaxis.set_major_formatter` and `ax.yaxis.set_major_formatter` say how the numbers at the ticks
+are written. The simplest is a pattern in which `{x}` stands for the number, with a [format
+specification](types.md#indexing-slicing-and-methods) if you like; others are made by a struct of
+`ticker`:
+
+```python
+import byplot as plt
+from ticker import EngFormatter, PercentFormatter
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    frequency = 10.0 ** Array.linspace(1.0, 5.0, 101)
+    passed = 1.0 / (1.0 + (frequency / 2000.0) ** 2)
+    fig = plt.subplots(1, 2, figsize=(9.0, 4.0))
+    fig.axes[0].semilogx(frequency, passed)
+    fig.axes[0].xaxis.set_major_formatter(EngFormatter("Hz"))
+    fig.axes[0].yaxis.set_major_formatter(PercentFormatter(1.0))
+    fig.axes[1].plot(Array([0.0, 1.0, 2.0, 3.0]), Array([20.0, 13.5, 7.0, 0.5]))
+    fig.axes[1].xaxis.set_major_formatter("{x:.1f} km")
+    fig.axes[1].yaxis.set_major_formatter("{x:.0f} °C")
+    fig.savefig("units.svg")
+```
+
+| Formatter | Writes |
+| --- | --- |
+| `"{x:.1f} km"`, or `StrMethodFormatter("{x:.1f} km")` | The pattern with the number in the place of `{x}` and the tick's place in the row, from 0, in that of `{pos}`; `{{` and `}}` are braces |
+| `PercentFormatter(xmax=100.0, decimals=None, symbol="%")` | The number as a percentage of `xmax`: with `PercentFormatter(1.0)` 0.25 is `25%` |
+| `EngFormatter(unit="", places=None, sep=" ")` | An SI prefix and the unit: `2.5 MHz` |
+| `FormatStrFormatter("%.1f m")` | A pattern in the style of C |
+| `FixedFormatter(["low", "high"])` | The texts one after the other, whatever the numbers are; use it with a `FixedLocator` |
+| `NullFormatter()` | Nothing: the ticks stay and their numbers go |
+
+- `set_minor_formatter` takes the same for the shorter ticks, which have no numbers otherwise. Say
+  where they stand with `set_minor_locator`: after `minorticks_on()` alone they get none.
+- All are in `ticker`, and the last three in `byplot` too, as in matplotlib.
+- The last call wins: names given to `set_xticks` or `set_yticks` afterwards take the place of the
+  formatter, and ticks given without names keep it. Axes that
+  [share an axis](plotting.md#grids-of-plots) share its formatter.
+- An axis with a formatter shows no power of ten or offset at its end, except through
+  `EngFormatter`'s prefixes.
+- A pattern that does not suit a number, such as `"{x:d}"`, panics when the plot is drawn, where
+  matplotlib raises `ValueError`.
+- A function that writes the numbers, matplotlib's `FuncFormatter`, is not offered: write the texts
+  yourself and give them with the ticks, `ax.set_xticks(places, names)`.
 
 ## The lines of the box
 

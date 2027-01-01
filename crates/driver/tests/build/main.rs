@@ -519,6 +519,7 @@ mod plotting_edges;
 mod plotting_fields;
 mod plotting_figure_labels;
 mod plotting_figures;
+mod plotting_formatters;
 mod plotting_formulas;
 mod plotting_gallery;
 mod plotting_groups;

@@ -1,0 +1,302 @@
+"""The `ticker_forms` library file: formatters that write an axis's numbers as a program chooses, as
+matplotlib's `ticker.StrMethodFormatter` and the others do (decision 0046).
+
+It is internal to the standard library: `ticker` passes on its structs, and a program cannot import
+it, so a program's own `ticker_forms.byn` is never hidden by it.
+
+`format_ticks` of each takes every tick of the axis, also the one or two just outside the range
+shown, and gives a text for each. A text from a program's own pattern is checked when it is used:
+one that does not suit a number panics, where matplotlib raises `ValueError`.
+"""
+
+from math import ceil, copysign, floor, isfinite, log10
+from ticker_numbers import floor_float
+
+PREFIXES: Final = "qryzafpnµm kMGTPEZYRQ"  # the SI prefixes from 1e-30 to 1e30, a space for 1
+
+
+class StrMethodFormatter(Struct):
+    """Each number written by a pattern in the style of `str.format`, as matplotlib's
+    `StrMethodFormatter`: `{x}` stands for the number and `{pos}` for which tick it is, counted from
+    0, either with a format specification after a colon. `set_major_formatter` takes the pattern
+    itself too.
+
+    ```python
+    from ticker import StrMethodFormatter
+
+    def main():
+        print(StrMethodFormatter("{x:.1f} km").format_ticks([0.0, 2.5]))  # ['0.0 km', '2.5 km']
+    ```
+    """
+
+    _fmt: str  # the pattern
+
+    def __init__(self, fmt: str) -> None:
+        """The formatter with the pattern `fmt`."""
+        self._fmt = fmt.copy()
+
+    def format_ticks(self, values: list[f64]) -> list[str]:
+        """The text of each tick in `values`, with the minus sign U+2212. Costs a few operations a
+        character. Panics on a brace without its partner, on a name other than `x` and `pos`, and on
+        a specification that does not suit a number."""
+        return [_filled(self._fmt, values[k], k) for k in range(len(values))]
+
+
+class FormatStrFormatter(Struct):
+    """Each number written by a pattern in the style of C, as matplotlib's `FormatStrFormatter`:
+    `"%d"` the whole part, `"%.2f m"` two decimals. It keeps the hyphen in front of a number below
+    0, as matplotlib does.
+
+    ```python
+    from ticker import FormatStrFormatter
+
+    def main():
+        print(FormatStrFormatter("%d%%").format_ticks([10.0, 20.0]))  # ['10%', '20%']
+    ```
+    """
+
+    _before: str  # what stands before the number
+    _spec: str  # the format specification of an f-string that writes the number alike
+    _after: str  # what stands after it
+    _whole: bool  # whether only the whole part is written
+
+    def __init__(self, fmt: str) -> None:
+        """The formatter with the pattern `fmt`. Panics unless it holds one number, written by `%d`,
+        `%i`, `%e`, `%f`, `%g` or one of these in capitals."""
+        before, spec, after, whole = _c_pattern(fmt)
+        self._before = before.copy()
+        self._spec = spec.copy()
+        self._after = after.copy()
+        self._whole = whole
+
+    def format_ticks(self, values: list[f64]) -> list[str]:
+        """The text of each tick in `values`."""
+        found: list[str] = []
+        for value in values:
+            # Adding 0 takes the sign off -0.0.
+            number = copysign(floor_float(abs(value)), value) + 0.0 if self._whole else value
+            found.append(self._before + f"{number:{self._spec}}" + self._after)
+        return found
+
+
+class FixedFormatter(Struct):
+    """The texts given, one after the other whatever the numbers are, as matplotlib's
+    `FixedFormatter`. Use it with a `FixedLocator`: with another rule the texts count from the first
+    tick, which may lie outside the range shown. A tick past the last text has none.
+
+    ```python
+    from ticker import FixedFormatter
+
+    def main():
+        print(FixedFormatter(["low", "high"]).format_ticks([0.0, 5.0, 9.0]))  # ['low', 'high', '']
+    ```
+    """
+
+    _seq: list[str]  # the texts
+
+    def __init__(self, seq: list[str]) -> None:
+        """The formatter with the texts `seq`."""
+        self._seq = seq.copy()
+
+    def format_ticks(self, values: list[f64]) -> list[str]:
+        """The text of each tick in `values`."""
+        count = len(self._seq)
+        return [self._seq[k].copy() if k < count else "" for k in range(len(values))]
+
+
+class NullFormatter(Struct):
+    """No text at any tick, as matplotlib's `NullFormatter`.
+
+    ```python
+    from ticker import NullFormatter
+
+    def main():
+        print(NullFormatter().format_ticks([0.0, 1.0]))  # ['', '']
+    ```
+    """
+
+    def format_ticks(self, values: list[f64]) -> list[str]:
+        """An empty text for each tick in `values`."""
+        return ["" for _ in values]
+
+
+class PercentFormatter(Struct):
+    """Each number as a percentage of `xmax`, as matplotlib's `PercentFormatter`:
+    `PercentFormatter(1.0)` writes 0.25 as `25%`.
+
+    ```python
+    from ticker import PercentFormatter
+
+    def main():
+        print(PercentFormatter(1.0).format_pct(0.25, 1.0))  # 25%
+    ```
+    """
+
+    _xmax: f64  # the number that is 100%
+    _decimals: int  # the digits after the point, -1 to choose them by the range shown
+    _symbol: str  # what follows the number
+
+    def __init__(
+        self, xmax: f64 = 100.0, decimals: int | None = None, symbol: str | None = "%"
+    ) -> None:
+        """The formatter in which `xmax` is 100%, with `decimals` digits after the point, as many as
+        the range shown needs when it is left out, and `symbol` after the number. Panics when `xmax`
+        is 0 or `decimals` is below 0."""
+        assert xmax != 0.0 and isfinite(xmax), f"xmax ({xmax}) cannot be 100%"
+        assert decimals is None or decimals >= 0, "decimals is 0 or more"
+        self._xmax = xmax
+        self._decimals = -1 if decimals is None else decimals
+        self._symbol = "" if symbol is None else symbol.copy()
+
+    def format_pct(self, x: f64, display_range: f64) -> str:
+        """`x` as a percentage on an axis whose range is `display_range` long, as matplotlib's
+        `format_pct`: no decimals when that is more than 50%, one when more than 5%, and so on up to
+        five."""
+        digits = self._decimals
+        if digits < 0:
+            shown = 100.0 * (display_range / self._xmax)
+            digits = 0
+            if shown > 0.0:
+                digits = min(5, max(0, ceil(2.0 - log10(2.0 * shown))))
+        return f"{100.0 * (x / self._xmax):.{digits}f}" + self._symbol
+
+
+class EngFormatter(Struct):
+    """Each number with the prefix of the SI that leaves one to three digits before the point, and a
+    `unit`, as matplotlib's `EngFormatter`: 2.5e6 is `2.5 MHz` with the unit `"Hz"`.
+
+    ```python
+    from ticker import EngFormatter
+
+    def main():
+        print(EngFormatter("Hz").format_ticks([0.0, 2.5e6]))  # ['0 Hz', '2.5 MHz']
+    ```
+    """
+
+    _unit: str  # what follows the prefix
+    _places: int  # the digits after the point, -1 for up to six digits in all
+    _sep: str  # what stands between the number and the prefix
+
+    def __init__(self, unit: str = "", places: int | None = None, sep: str = " ") -> None:
+        """The formatter that writes `unit` after the prefix, `places` digits after the point, or
+        up to six digits in all when it is left out, and `sep` between number and prefix. Panics
+        when `places` is below 0."""
+        assert places is None or places >= 0, "places is 0 or more"
+        self._unit = unit.copy()
+        self._places = -1 if places is None else places
+        self._sep = sep.copy()
+
+    def format_data(self, value: f64) -> str:
+        """`value` with its prefix and the unit, as matplotlib's `format_data`, with a hyphen when
+        it is below 0. One that is not finite is written without a prefix, where matplotlib raises
+        `OverflowError` or `ValueError`."""
+        power = 0
+        if value != 0.0 and isfinite(value):
+            power = min(30, max(-30, floor(log10(abs(value)) / 3.0) * 3))
+        size = 0.0 if value == 0.0 else value / 10.0 ** f64(power)
+        spec = "g" if self._places < 0 else f".{self._places}f"
+        written = f"{size:{spec}}"
+        # 999.9999 rounds to 1000, which is 1 with the next prefix.
+        whole, _, _ = written.lstrip("-").partition(".")
+        if power < 30 and len(whole) > 3 and isfinite(value):
+            power += 3
+            written = f"{size / 1000.0:{spec}}"
+        prefix = PREFIXES[power // 3 + 10] if power != 0 else ""
+        if prefix == "" and self._unit == "":
+            return written
+        return written + self._sep + prefix + self._unit
+
+    def format_ticks(self, values: list[f64]) -> list[str]:
+        """The text of each tick in `values`, with the minus sign U+2212."""
+        return [_with_minus(self.format_data(value)) for value in values]
+
+
+def percent_ticks(form: PercentFormatter, values: list[f64], low: f64, high: f64) -> list[str]:
+    """The text `form` gives each tick in `values` on an axis from `low` to `high`, with the minus
+    sign U+2212."""
+    return [_with_minus(form.format_pct(value, abs(high - low))) for value in values]
+
+
+def _with_minus(text: str) -> str:
+    """`text` with the minus sign, U+2212, for each hyphen, as matplotlib's `fix_minus`."""
+    return text.replace("-", "−")
+
+
+def _filled(pattern: str, x: f64, pos: int) -> str:
+    """`pattern` with `x` and `pos` in the place of its fields, and `{{` and `}}` as braces. Panics
+    as `StrMethodFormatter.format_ticks` says."""
+    text = ""
+    field = ""  # the field being read
+    inside = False
+    held = ""  # a brace that the next character makes a pair or a field
+    for c in pattern:
+        if held == c:
+            text += c
+            held = ""
+        elif held == "{":
+            held = ""
+            assert c != "}", f"the field {{}} of {pattern!r} has no name: write {{x}}"
+            inside = True
+            field = c.copy()
+        elif held == "}":
+            assert False, f"single '}}' in {pattern!r}"
+        elif inside:
+            assert c != "{", f"a field inside a field of {pattern!r} is not supported"
+            if c == "}":
+                text += _with_minus(_written(field, x, pos, pattern))
+                inside = False
+            else:
+                field += c
+        elif c == "{" or c == "}":
+            held = c.copy()
+        else:
+            text += c
+    assert held == "" and not inside, f"single '{{' or '}}' in {pattern!r}"
+    return text
+
+
+def _written(field: str, x: f64, pos: int, pattern: str) -> str:
+    """What `field`, a name and a specification, stands for."""
+    name, _, spec = field.partition(":")
+    if name == "x":
+        return f"{x}" if spec == "" else f"{x:{spec}}"
+    assert name == "pos", f"{pattern!r} has {{{name}}}, but a tick has only {{x}} and {{pos}}"
+    return f"{pos}" if spec == "" else f"{pos:{spec}}"
+
+
+def _c_pattern(fmt: str) -> tuple[str, str, str, bool]:
+    """The parts of a pattern such as `"%5.1f m"`: what stands before the number, the specification
+    an f-string writes it with, what stands after it, and whether the number loses its decimals."""
+    sides = ["", ""]  # before the number and after it
+    found = 0  # the numbers read
+    flags = ""
+    size = ""  # the width and the precision
+    kind = ""
+    reading = False
+    last = ""  # the character before
+    for c in fmt:
+        if not reading:
+            if c == "%":
+                reading = True
+            else:
+                sides[min(found, 1)] += c
+        elif c == "%" and last == "%":
+            sides[min(found, 1)] += c
+            reading = False
+        elif size == "" and c in "-+ #0":
+            flags += c
+        elif c in "0123456789.":
+            size += c
+        else:
+            assert c in "dieEfFgG", f"%{c} of {fmt!r} does not write a number"
+            kind = c.copy()
+            found += 1
+            reading = False
+        last = c.copy()
+    assert found == 1 and not reading, f"{fmt!r} needs one number, such as '%.1f'"
+    whole = kind in "di"
+    spec = "<" if "-" in flags else ">" if "0" not in flags else ""
+    spec += "+" if "+" in flags else " " if " " in flags else ""
+    spec += "#" if "#" in flags and not whole else ""
+    spec += "0" if "0" in flags and "-" not in flags else ""
+    return (sides[0].copy(), spec + size + (".0f" if whole else kind), sides[1].copy(), whole)

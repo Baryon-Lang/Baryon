@@ -86,6 +86,10 @@ each may carry new features as well as fixes.
   the time, and are the same (roadmap 4.8.243).
 
 ### Added
+- **`ax.xaxis.set_major_formatter("{x:.1f} km")`** and `set_minor_formatter`, on `ax.yaxis` too:
+  numbers with a unit, as percentages with `PercentFormatter` and with SI prefixes with
+  `EngFormatter` of `ticker`, and the texts of three others
+  ([Numbers with a unit](docs/reference/plot-layout.md#numbers-with-a-unit), roadmap 3.15.86).
 - **`ax.xaxis.set_major_locator(plt.MultipleLocator(0.5))`** and `set_minor_locator`, on `ax.yaxis`
   too, place ticks by a rule, as matplotlib's do: at multiples, at whole numbers, at a list, or none
   ([Ticks by rule](docs/reference/plot-layout.md#ticks-by-rule), roadmap 3.15.85).

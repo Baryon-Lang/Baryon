@@ -42,6 +42,7 @@ class XAxis(Struct):
     ink: AxisInk = AxisInk()  # the colors and sizes of the ticks and labels
     bent: SymLog = SymLog()  # the scale of an axis that goes by `"symlog"`
     minor: list[f64] | None = None  # the minor ticks a program's rule gave, `None` for the usual
+    minor_names: list[str] = []  # the text of each minor tick when a formatter gives them
 
     def get_majorticklocs(self: Self) -> list[f64]:
         """The tick positions, as matplotlib's `get_majorticklocs`: those a
@@ -90,7 +91,7 @@ class XAxis(Struct):
         labels = names.copy()
         if not named:
             labels = _labels(self.vmin, self.vmax, ticks, self.log, self.bent)
-        labels.extend(_minor_labels(self.vmin, self.vmax, minor, self.log))
+        labels.extend(_minor_labels(self.vmin, self.vmax, minor, self.log, self.minor_names))
         _, height, descent = renderer.get_text_width_height_descent("0", self.ink.major.size)
         usual = self.ink.major.copy()
         reach = self.bottom + down * (usual.length * self.outward[0] + usual.pad + height)
@@ -157,6 +158,7 @@ class YAxis(Struct):
     ink: AxisInk = AxisInk()  # the colors and sizes of the ticks and labels
     bent: SymLog = SymLog()  # the scale of an axis that goes by `"symlog"`
     minor: list[f64] | None = None  # the minor ticks a program's rule gave, `None` for the usual
+    minor_names: list[str] = []  # the text of each minor tick when a formatter gives them
 
     def get_majorticklocs(self: Self) -> list[f64]:
         """The tick positions, as `XAxis.get_majorticklocs`, with one interval per two font
@@ -204,7 +206,7 @@ class YAxis(Struct):
         labels = ticklabels.copy()
         if not named:
             labels = _labels(self.vmin, self.vmax, ticks, self.log, self.bent)
-        labels.extend(_minor_labels(self.vmin, self.vmax, minor, self.log))
+        labels.extend(_minor_labels(self.vmin, self.vmax, minor, self.log, self.minor_names))
         anchor = "end" if outward < 0.0 else "start"
         low = scaled(self.vmin, self.log, self.bent)
         scale = (self.bottom - self.top) / (scaled(self.vmax, self.log, self.bent) - low)
@@ -349,9 +351,14 @@ def _given(minor: list[f64] | None) -> list[f64]:
     return [] if minor is None else minor.copy()
 
 
-def _minor_labels(vmin: f64, vmax: f64, minor: list[f64], log: bool) -> list[str]:
-    """The labels of the `minor` ticks: `LogFormatterSciNotation`'s on a logarithmic axis, which has
-    some when it shows less than a power of ten, and `""` for each on any other."""
+def _minor_labels(
+    vmin: f64, vmax: f64, minor: list[f64], log: bool, names: list[str]
+) -> list[str]:
+    """The labels of the `minor` ticks: `names` when there are any, else `LogFormatterSciNotation`'s
+    on a logarithmic axis, which has some when it shows less than a power of ten, and `""` for each
+    on any other."""
+    if len(names) > 0:
+        return names.copy()
     if log:
         return LogFormatterSciNotation(vmin, vmax).format_ticks(minor)
     return ["" for _ in minor]
