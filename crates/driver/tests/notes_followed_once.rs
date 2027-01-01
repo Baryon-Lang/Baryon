@@ -95,36 +95,6 @@ error: assignment expressions `:=` are not supported
     assert_eq!(check_one(program), expected.trim_matches('\n'));
 }
 
-/// A union has no `.copy()`; a method of that name would not help.
-#[test]
-fn a_copy_of_a_union_is_made_in_its_cases() {
-    let program = r#"
-class Cow(Struct):
-    names: list[str]
-
-
-class Pig(Struct):
-    names: list[str]
-
-
-def twin(animal: Cow | Pig) -> Cow | Pig:
-    return animal.copy()
-
-
-def main():
-    print(twin(Cow(["Berta"])))
-"#;
-    let expected = "
-error: `Cow`, a member of `Cow | Pig`, has no method `copy`
-  --> main.byn:10:12
-   |
-10 |     return animal.copy()
-   |            ^^^^^^^^^^^ not defined on every member
-   = note: a union has no copy of its own yet: `match` on it, and copy the value in the `case` of each class
-";
-    assert_eq!(check_one(program), expected.trim_matches('\n'));
-}
-
 /// A key that is a list cannot be sorted by; the error beside it asked for a copy of the list.
 #[test]
 fn a_key_without_an_order_has_one_error() {

@@ -129,10 +129,10 @@ error: `Pair` names both `Pair[i64]` and `Pair[str]` in this union
     );
 }
 
-/// A capture of a union of structs has no `.copy()`, so the advice for one used after its
-/// `match` is to read its parts inside the case.
+/// The advice for a capture of a union of structs used after its `match` is a copy of it, as for
+/// any other value.
 #[test]
-fn a_union_capture_is_not_advised_to_copy() {
+fn a_union_capture_is_advised_to_copy() {
     let program = r"
 class Cat(Struct):
     name: str
@@ -149,14 +149,7 @@ def after(h: Cat | Dog) -> None:
     print(who)
 ";
     let rendered = check_one(program);
-    assert!(
-        rendered.contains(
-            "read the parts you need inside the case, as `who.copy()` is not built for \
-             `Cat | Dog`"
-        ),
-        "{rendered}"
-    );
-    assert!(!rendered.contains("kept = who.copy()"), "{rendered}");
+    assert!(rendered.contains("kept = who.copy()"), "{rendered}");
 }
 
 /// `len` of a value that is never a sequence is a check error, as Python's `TypeError`;

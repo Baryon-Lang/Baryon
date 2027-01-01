@@ -7,6 +7,7 @@
 //! copied only where the program says so, as everywhere else. The chief designer chose the error
 //! over the hidden cost.
 
+use super::advice::FILL_IN_A_LOOP;
 use super::{Body, relations};
 use crate::copies::no_copy;
 use crate::forms::is_copy;
@@ -33,7 +34,7 @@ impl<'db> Body<'db> {
                          which copies nothing"
                     ));
                 }
-                let copy = self.element_copied(&read, element)?;
+                let copy = self.copy_expression(&read, element)?;
                 Some(format!(
                     "write the copies out: `[{copy} for {index} in {positions}]`; to copy \
                      nothing, loop over the positions"
@@ -94,16 +95,19 @@ impl<'db> Body<'db> {
             let mut items = self.tree.children_with(values, Role::Item);
             let single = match (self.tree.kind(values), items.next(), items.next()) {
                 (SyntaxKind::List, Some(item), None) if self.is_held(item) => {
-                    self.element_copied(&self.grouped(item), element)
+                    self.copy_expression(&self.grouped(item), element)
                 }
                 (SyntaxKind::List, Some(item), None) => Some(written(item).to_owned()),
                 _ => None,
             };
             let count = written(count);
-            if let Some(item) = single {
+            let only_item = self.tree.child(values, Role::Item);
+            if only_item.is_some_and(|item| self.tree.kind(item) == SyntaxKind::None) {
+                FILL_IN_A_LOOP.to_owned()
+            } else if let Some(item) = single {
                 format!("make each element anew: `[{item} for _ in range({count})]`")
             } else {
-                match self.element_copied("value", element) {
+                match self.copy_expression("value", element) {
                     Some(copy) => format!(
                         "write the copies out: `[{copy} for _ in range({count}) for value in {}]`",
                         self.grouped(values)
@@ -186,21 +190,6 @@ impl<'db> Body<'db> {
             && !own("__del__")
             && fields.iter().all(|&(_, field)| is_copy(self.db, field));
         plain.then(|| self.show(ty))
-    }
-
-    /// An expression that copies the element `text` of type `element`, as
-    /// [`copy_expression`](Self::copy_expression) says. `None` also for one that may be `None`,
-    /// or a tuple with such an item, whose copy takes more than an expression.
-    fn element_copied(&self, text: &str, element: Type<'db>) -> Option<String> {
-        let optional = |ty: &Type<'db>| matches!(ty.kind(self.db), TypeKind::Optional(_));
-        let unnamed = match element.kind(self.db) {
-            TypeKind::Tuple(items) => items.iter().any(optional),
-            _ => optional(&element),
-        };
-        if unnamed {
-            return None;
-        }
-        self.copy_expression(text, element, false)
     }
 
     /// The text of `node` as `.copy()` or a comprehension takes it: in parentheses when it is

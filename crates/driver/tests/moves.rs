@@ -414,10 +414,8 @@ error: `a` was moved
     );
 }
 
-/// The copy a hint suggests is one that compiles (roadmap 1.9.83). A tuple has no `copy`
-/// method yet, so the hint rebuilds it from copies of its items, nested tuples included, and
-/// a `T | None` variable is copied where it is not `None`. Both suggested expressions check
-/// clean in `the_suggested_copies_check_clean`.
+/// The copy a hint suggests is one that compiles (roadmap 1.9.83), for a tuple and a
+/// `T | None` as for a list. They check clean in `the_suggested_copies_check_clean`.
 #[test]
 fn a_moved_tuple_or_optional_suggests_a_copy_that_compiles() {
     let program = r"
@@ -449,7 +447,7 @@ error: `t` is borrowed from the caller, so it cannot be moved
    |
 10 |     return t
    |            ^ moved here
-   = note: a call only lends its values, so the function cannot store or return one; move a copy instead: `return (t[0].copy(), t[1])`, or take it over with `t: Owned[tuple[list[f64], int]]`
+   = note: a call only lends its values, so the function cannot store or return one; move a copy instead: `return t.copy()`, or take it over with `t: Owned[tuple[list[f64], int]]`
 
 error: `t` was moved
   --> main.byn:16:11
@@ -460,7 +458,7 @@ error: `t` was moved
    |
 15 |     print(keep(t))
    |                - `t` moved here
-   = note: a value has one owner, so once it is moved `t` no longer holds it; to keep both, move a copy: `print(keep((t[0].copy(), (t[1][0].copy(), t[1][1]), t[2])))`
+   = note: a value has one owner, so once it is moved `t` no longer holds it; to keep both, move a copy: `print(keep(t.copy()))`
 
 error: `o` was moved
   --> main.byn:19:11
@@ -471,13 +469,13 @@ error: `o` was moved
    |
 18 |     print(keep_some(o))
    |                     - `o` moved here
-   = note: a value has one owner, so once it is moved `o` no longer holds it; to keep both, move a copy: `o.copy() if o is not None else None`, and annotate the target as `list[f64] | None` if you assign it"
+   = note: a value has one owner, so once it is moved `o` no longer holds it; to keep both, move a copy: `print(keep_some(o.copy()))`"
     );
 }
 
 /// The copies [`a_moved_tuple_or_optional_suggests_a_copy_that_compiles`] suggests, written
-/// out: each checks clean, and the originals stay readable. The conditional copy assigned to
-/// a target annotated as the hint says checks clean too.
+/// out: each checks clean, and the originals stay readable. So do the longer copies that the notes
+/// of 1.0.0 suggested.
 #[test]
 fn the_suggested_copies_check_clean() {
     let program = r"
@@ -490,14 +488,16 @@ def keep_some(o: Owned[list[f64] | None]) -> int:
 
 
 def lend(t: tuple[list[f64], int]) -> tuple[list[f64], int]:
-    return (t[0].copy(), t[1])
+    return t.copy()
 
 
 def main():
     t = ([1.0], ('a', 1), 2.0)
+    print(keep(t.copy()))
     print(keep((t[0].copy(), (t[1][0].copy(), t[1][1]), t[2])))
     print(t)
     o: list[f64] | None = [1.0]
+    print(keep_some(o.copy()))
     print(keep_some(o.copy() if o is not None else None))
     print(o)
     kept: list[f64] | None = o.copy() if o is not None else None

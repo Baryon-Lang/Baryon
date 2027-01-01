@@ -1,7 +1,7 @@
 //! The copy a move hint offers (roadmap 1.9.217): a hint that suggests moving a copy offers
 //! only code that builds. A struct gets its `.copy()`, whether or not it defines one, and a
-//! value that holds a file, which has no copy, gets a sentence saying so. A conditional copy of a `T | None` says to annotate
-//! the target, which a conditional of `T` and `None` needs where it is assigned.
+//! value that holds a file, which has no copy, gets a sentence saying so. A tuple and a `T | None`
+//! are copied as a whole.
 //!
 //! These tests live in the driver because they need several implementations, and only an
 //! application crate may depend on more than one (decision 0001).
@@ -81,7 +81,7 @@ def keep_twice(log: Owned[Log]):
 "#;
 
 /// Each move gets a note that offers only code that builds: no `.copy()` of a struct that
-/// holds a file, and an annotation for the conditional copy of a `str | None`.
+/// holds a file, and the copy of a `str | None`.
 #[test]
 fn a_move_hint_offers_only_a_copy_that_builds() {
     assert_eq!(
@@ -107,7 +107,7 @@ error: `some` was moved
    |
 33 |     print(keep_some(some))
    |                     ---- `some` moved here
-   = note: a value has one owner, so once it is moved `some` no longer holds it; to keep both, move a copy: `some.copy() if some is not None else None`, and annotate the target as `Link | None` if you assign it
+   = note: a value has one owner, so once it is moved `some` no longer holds it; to keep both, move a copy: `print(keep_some(some.copy()))`
 
 error: `s` was moved
   --> main.byn:37:11
@@ -118,7 +118,7 @@ error: `s` was moved
    |
 36 |     print(keep_text(s))
    |                     - `s` moved here
-   = note: a value has one owner, so once it is moved `s` no longer holds it; to keep both, move a copy: `s.copy() if s is not None else None`, and annotate the target as `str | None` if you assign it
+   = note: a value has one owner, so once it is moved `s` no longer holds it; to keep both, move a copy: `print(keep_text(s.copy()))`
 
 error: `p` was moved
   --> main.byn:40:11

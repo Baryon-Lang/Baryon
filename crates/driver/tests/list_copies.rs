@@ -124,7 +124,7 @@ error: `*` of a `list[list[i64]]` would copy elements that own memory
 }
 
 /// The positions of a slice are written out as `range` counts them, under a name the slice does
-/// not use, and a tuple's copy names its items. A slice too long for one line has general advice.
+/// not use. A slice too long for one line has general advice.
 #[test]
 fn a_slice_is_written_out_by_its_positions() {
     let copies = |copy: &str, index: &str, positions: &str| {
@@ -143,13 +143,17 @@ fn a_slice_is_written_out_by_its_positions() {
     ] {
         assert_eq!(hint(slice), copies(star, "i", positions), "{slice}");
     }
-    let pair = "(pairs[i][0], pairs[i][1].copy())";
+    let pair = "pairs[i].copy()";
     assert_eq!(hint("pairs[n:]"), copies(pair, "i", "range(n, len(pairs))"));
     assert_eq!(
         hint("[[stars[i:] for i in range(1)] for _ in range(1)]"),
         copies("stars[j].copy()", "j", "range(i, len(stars))")
     );
-    for slice in ["stars[::n]", "gaps[1:]", "[Star(1.0)][1:]"] {
+    assert_eq!(
+        hint("gaps[1:]"),
+        copies("gaps[i].copy()", "i", "range(1, len(gaps))")
+    );
+    for slice in ["stars[::n]", "[Star(1.0)][1:]"] {
         assert_eq!(
             hint(slice),
             "loop over the positions, and copy only the elements the new list needs",
@@ -180,7 +184,7 @@ fn a_new_list_gives_its_elements_up() {
         ),
         (
             "gaps * 2",
-            "build the list in a loop, one element at a time",
+            "write the copies out: `[value.copy() for _ in range(2) for value in gaps]`",
         ),
     ] {
         assert_eq!(hint(expression), written, "{expression}");

@@ -151,17 +151,13 @@ impl<'db> Body<'db> {
     }
 
     /// How to keep what the capture `binding`, written `name`, holds: `lead` and then the
-    /// expression that copies it, closed with a backtick, such as `x.copy()` or, for an
-    /// optional, `x.copy() if x is not None else None`. Where no copy builds, as for a union of
-    /// types that are not copy types (roadmap 1.9.389) or a value that holds a file, the advice
-    /// is to read the parts needed inside the case.
+    /// expression that copies it, closed with a backtick, `x.copy()`. Where no copy builds, as for
+    /// a value that holds a file, the advice is to read the parts needed inside the case.
     fn keep_advice(&self, binding: NodeId, name: &str, lead: &str) -> String {
         let Some(&ty) = self.locals.get(&binding) else {
             return format!("{lead}{name}.copy()`");
         };
-        // `Cat | None` is checked for `None` before `.copy()`, and a union of types that are
-        // not copy types has no `.copy()` (roadmap 1.9.389).
-        match self.copy_expression(name, ty, true) {
+        match self.copy_expression(name, ty) {
             Some(copy) => format!("{lead}{copy}`"),
             None => format!(
                 "read the parts you need inside the case, as `{name}.copy()` is not built for \

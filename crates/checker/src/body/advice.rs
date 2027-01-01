@@ -16,7 +16,7 @@ use types::{Integer, Primitive, Type, TypeKind};
 const LONGEST: usize = 40;
 
 /// The note for a list of `None`, `[None for _ in xs]`, where a list of `T | None` is wanted.
-const FILL_IN_A_LOOP: &str = "start with an empty list, `[]`, and add each `None` in a loop, \
+pub(super) const FILL_IN_A_LOOP: &str = "start with an empty list, `[]`, and add each `None` in a loop, \
                               `values.append(None)`";
 
 impl<'db> Body<'db> {

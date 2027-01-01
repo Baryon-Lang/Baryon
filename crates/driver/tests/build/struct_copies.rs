@@ -272,3 +272,95 @@ Point(x=1.0, name='m1') Point(x=1.0, name='n')
 "
     );
 }
+
+/// A tuple, a union and a `T | None` have a `.copy()` of their own (roadmap 1.9.2275): of a
+/// variable, a parameter, a field, an element and a value of a type parameter. A copy of `None` is
+/// `None`, and a member that defines `copy` is copied by it.
+#[test]
+fn a_tuple_a_union_and_an_optional_are_copied_whole() {
+    let program = r#"
+class Cow(Struct):
+    names: list[str]
+
+
+class Pig(Struct):
+    names: list[str]
+    weight: f64
+
+    def copy(self) -> Pig:
+        return Pig(["twin"], self.weight)
+
+
+class Hen(Struct, Copy):
+    eggs: i64
+
+
+class Barn(Struct):
+    first: Cow | Pig | None
+    pair: tuple[str, list[i64]]
+    note: str | None
+
+
+def twin(animal: Cow | Pig) -> Cow | Pig:
+    return animal.copy()
+
+
+def keep(name: list[str] | None) -> list[str] | None:
+    return name.copy()
+
+
+def both[T](a: T, b: T | None) -> tuple[T, T | None]:
+    return (a.copy(), b.copy())
+
+
+def main():
+    animals: list[Cow | Pig] = [Cow(["Berta"]), Pig(["Rosa"], 9.0)]
+    for i in range(len(animals)):
+        other = animals[i].copy()
+        match other:
+            case Cow() as cow:
+                print(cow.names)
+            case Pig() as pig:
+                print(pig)
+        animals.append(twin(animals[i]))
+    print(animals)
+    a = keep(["x"])
+    b = a.copy()
+    if b is not None:
+        b.append("y")
+    print(a, b, keep(None))
+    t = ("a", [1, 2])
+    u = t.copy()
+    print(t, u, u[1].copy())
+    barn = Barn(None, ("p", [3]), "n")
+    note = barn.note.copy()
+    first = barn.first.copy()
+    barn.first = Cow(["Z"])
+    pair = barn.pair.copy()
+    print(note, first, barn, pair)
+    print(both([1], [2]), both("s", None), both(3, 4))
+    h: Hen | Cow = Hen(3)
+    g = h.copy()
+    print(g, h)
+    union_or_none: Cow | Pig | None = None
+    print(union_or_none.copy())
+    print(last([t]), last([b]), last(animals), last([(1, 2)]))
+
+
+def last[T](values: list[T]) -> T:
+    return values[len(values) - 1].copy()
+"#;
+    let expected = "\
+['Berta']
+Pig(names=['twin'], weight=9.0)
+[Cow(names=['Berta']), Pig(names=['Rosa'], weight=9.0), Cow(names=['Berta']), Pig(names=['twin'], weight=9.0)]
+['x'] ['x', 'y'] None
+('a', [1, 2]) ('a', [1, 2]) [1, 2]
+n None Barn(first=Cow(names=['Z']), pair=('p', [3]), note='n') ('p', [3])
+([1], [2]) ('s', None) (3, 4)
+Hen(eggs=3) Hen(eggs=3)
+None
+('a', [1, 2]) ['x', 'y'] Pig(names=['twin'], weight=9.0) (1, 2)
+";
+    assert_eq!(printed("copies-whole", program).unwrap(), expected);
+}

@@ -3,12 +3,11 @@
 //! type the compiler cannot copy there is an error at that call.
 //!
 //! `T` may be fixed to a copy type, which is copied as it is, or to any type with a `.copy()`
-//! that gives one: a `str`, a list, an array, a `dict`, a frame or a struct (roadmap 1.9.428 and
-//! idea I.76). A tuple and a `T | None` have no `copy` method, so they are errors here too, and
-//! so is a value with no copy, such as one that holds a file (the [`copies`](crate::copies)
-//! module). A function of the standard library copies those two part by part, so that
-//! `itertools.islice(d.items(), 3)` takes the pairs of a `dict` (roadmap 1.7.111), and one that
-//! calls another with its own type parameter leaves the question to each instance.
+//! that gives one: a `str`, a list, an array, a `dict`, a frame, a struct (roadmap 1.9.428 and
+//! idea I.76), a tuple, a union or a `T | None` (roadmap 1.9.2275). A value with no copy, such as
+//! one that holds a file (the [`copies`](crate::copies) module), is an error here too. A function
+//! of the standard library copies all that [`no_copy`] allows, and one that calls another with its
+//! own type parameter leaves the question to each instance.
 //!
 //! The test of the callee is syntactic, as the test of a value shown through a type parameter
 //! is (roadmap 1.9.67), so reading its body never needs its checked body, which a recursive
@@ -19,7 +18,7 @@
 //! is not seen here; the backend reports its type when it cannot copy it.
 //!
 //! ```text
-//! error: `last` calls `.copy()` on `T`, and `tuple[list[f64], str]` has no copy
+//! error: `last` calls `.copy()` on `T`, and `Callable[[f64], f64]` has no copy
 //! ```
 
 use super::Body;
@@ -31,7 +30,7 @@ use crate::forms::is_copy;
 use crate::outline::outline;
 use database::{Definition, library_module};
 use syntax::{Flags, NodeId, Role, SyntaxKind};
-use types::{Callee, Item, Signature, Type, TypeDb, TypeKind};
+use types::{Callee, Item, Mode, Signature, Type, TypeDb, TypeKind};
 
 /// Whether a type has a copy that a type parameter can be fixed to.
 enum Copyable<'db> {
@@ -63,6 +62,60 @@ impl<'db> Body<'db> {
             builtin,
             arguments,
         )
+    }
+
+    /// Whether `.copy()` of a value of type `ty` copies it as a whole, whatever it holds: a tuple
+    /// or a `T | None` that owns memory, and a union (roadmap 1.9.2275). A union whose members define
+    /// a `copy` that gives something else is called as any other method they share.
+    pub(super) fn copies_whole(&self, ty: Type<'db>) -> bool {
+        match ty.kind(self.db) {
+            TypeKind::Tuple(_) | TypeKind::Optional(_) => self.moves(ty) && !self.holds_pack(ty),
+            TypeKind::Union(_) => !matches!(
+                no_copy(self.db, self.lowerer.package, ty),
+                Some(NoCopy::Misshapen(_))
+            ),
+            _ => false,
+        }
+    }
+
+    /// The type of the call `node` of `value.callee()`, where that is settled before `callee` is
+    /// looked up in the type `base` of `value`: a copy of the whole value, and the error for any
+    /// other method of a `T | None`.
+    pub(super) fn copied_or_none(
+        &mut self,
+        node: NodeId,
+        (value, base): (NodeId, Type<'db>),
+        callee: &str,
+        arguments: &Arguments,
+    ) -> Option<Type<'db>> {
+        if callee == "copy" && self.copies_whole(base) {
+            let receiver = Passed {
+                node: value,
+                mode: Mode::Borrow,
+                ty: base,
+            };
+            return Some(self.copy_of_parts(node, base, receiver, arguments));
+        }
+        self.maybe_none(value, base).then(|| {
+            self.untyped(arguments);
+            self.lowerer.unknown()
+        })
+    }
+
+    /// The type of the call `node`, `value.copy()` with `value` of type `base` as its `receiver`,
+    /// where no class says what a copy is: each part of the value is copied, which the built-in
+    /// `struct.copy` does for every type.
+    pub(super) fn copy_of_parts(
+        &mut self,
+        node: NodeId,
+        base: Type<'db>,
+        receiver: Passed<'db>,
+        arguments: &Arguments,
+    ) -> Type<'db> {
+        self.refuse_no_copy(node, base);
+        let builtin = Callee::Builtin("struct.copy".to_owned());
+        let signature = copy_signature(base);
+        self.check_call(node, "copy", &signature, Some(receiver), builtin, arguments)
     }
 
     /// Reports `node`, a call of `.copy()` on a value of type `ty`, when the value has no copy.
@@ -142,8 +195,8 @@ impl<'db> Body<'db> {
                         Copyable::Refused(why) => why.note(self.db),
                         Copyable::Built | Copyable::Missing => {
                             "a type parameter can be copied when it is a copy type or has a \
-                             `copy` method, as a `str`, a list, an array, a `dict` and a struct \
-                             have"
+                             `copy` method, as a `str`, a list, an array, a `dict`, a tuple and \
+                             a struct have"
                                 .to_owned()
                         }
                     },
@@ -167,6 +220,9 @@ fn copyable<'db>(db: &'db dyn TypeDb, package: database::Package, ty: Type<'db>)
         | TypeKind::DataFrame { .. }
         | TypeKind::TextArray
         | TypeKind::OptionalArray(_)
+        | TypeKind::Tuple(_)
+        | TypeKind::Optional(_)
+        | TypeKind::Union(_)
         | TypeKind::Struct(_) => {
             no_copy(db, package, ty).map_or(Copyable::Built, Copyable::Refused)
         }

@@ -58,15 +58,18 @@ def main():
     print(same(Array([1.0, 2.0])), same(Tag("t")).label, scaled(3), last([1.5]))
     print(same({"a": [1]}), same(Plain(1.0, [])), same([[1, 2]]), same(Array(["a"])))
     print(same(DataFrame({"a": Array([1, 2])})), last([Plain(2.0, ["b"])]))
+    print(last([([1.0], "a")]), same((1, 2)))
+    name: str | None = "a"
+    print(same(name))
 "#;
     assert_eq!(check_one(program), "");
 }
 
-/// A call that fixes `T` to a type with no copy, a tuple, which has no `copy` method, or a value
+/// A call that fixes `T` to a type with no copy, a function, which has no `copy` method, or a value
 /// that holds a file, is an error at the call, naming the type.
 #[test]
 fn types_a_type_parameter_cannot_copy_are_reported_at_the_call() {
-    let program = r#"
+    let program = r"
 class Log(Struct):
     file: File
 
@@ -79,24 +82,28 @@ def same[T](x: T) -> T:
     return x.copy()
 
 
+def double(x: f64) -> f64:
+    return 2.0 * x
+
+
 def main(log: Log):
-    print(last([([1.0], "a")]))
+    print(same(double)(1.0))
     kept = same(log)
-"#;
+";
     assert_eq!(
         check_one(program),
-        "error: `last` calls `.copy()` on `T`, and `tuple[list[f64], str]` has no copy
-  --> main.byn:14:11
+        "error: `same` calls `.copy()` on `T`, and `Callable[[f64], f64]` has no copy
+  --> main.byn:18:11
    |
-14 |     print(last([([1.0], \"a\")]))
-   |           ^^^^^^^^^^^^^^^^^^^^ a type with no copy
+18 |     print(same(double)(1.0))
+   |           ^^^^^^^^^^^^ a type with no copy
    = note: a type parameter can be copied when it is a copy type or has a `copy` method, as a \
-`str`, a list, an array, a `dict` and a struct have
+`str`, a list, an array, a `dict`, a tuple and a struct have
 
 error: `same` calls `.copy()` on `T`, and `Log` has no copy
-  --> main.byn:15:12
+  --> main.byn:19:12
    |
-15 |     kept = same(log)
+19 |     kept = same(log)
    |            ^^^^^^^^^ a type with no copy
    = note: a `File` cannot be copied, so neither can a value that holds one; keep it in one \
 place, or build the second value yourself"

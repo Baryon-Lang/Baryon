@@ -54,8 +54,8 @@ gives the value at the nearest end, though with a derivative 3 extrapolates, as 
 gives its constant. The fit costs about `k * k * len(x)` operations for each set of knots
 tried, and the knots, coefficients and values have SciPy's bits. Read the parts of a `tck` as
 `tck[0]`, `tck[1]` and `tck[2]`, which keeps it whole. Unpacking it with `t, c, k = tck` moves
-it, and a tuple has no `copy` yet, so to keep the knots past a later `splev(x, tck)`, copy the
-part: `t = tck[0].copy()`.
+it, so to keep the knots past a later `splev(x, tck)`, copy the part, `t = tck[0].copy()`, or
+unpack a copy, `t, c, k = tck.copy()`.
 
 ## `UnivariateSpline`
 

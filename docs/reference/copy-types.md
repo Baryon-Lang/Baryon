@@ -45,9 +45,8 @@ would let it copy. This may be relaxed later.
 
 Structs are not copy types by default because a copy of a large struct costs time that the source
 should show. That copy is written `.copy()`, which every value that moves has: an `Array`, a
-`list`, a `dict`, a `str`, and a struct, whose `copy` copies each field unless the struct defines
-its own.
-`Fixed` arrays are copy types because they are small by design; the compiler warns when one has
+`list`, a `dict`, a `str`, a tuple, a union, a `T | None`, and a struct, whose `copy` copies each
+field unless the struct defines its own. `Fixed` arrays are copy types because they are small by design; the compiler warns when one has
 more than 64 elements ([decision 0007](../decisions/0007-array-types.md)).
 
 ## What `.copy()` makes
@@ -115,6 +114,32 @@ error: `Owner` has no copy
    = note: `Handle` has a `__del__`, which would run once for each copy; give `Handle` a method `def copy(self) -> Handle` that says what a copy is
 ```
 
-A tuple and a `T | None` have no `copy` method: copy the items, `(t[0].copy(), t[1])`, or check
-for `None` first, `o.copy() if o is not None else None`. Inside a struct, a list or a `dict` they
-are copied with the rest.
+A tuple, a [union](structs.md#unions-of-structs) and a `T | None` that own memory are copied as a
+whole. A copy of a union holds the same class as the original, and a copy of `None` is `None`, so
+a value that may be `None` needs no check first:
+
+```python
+class Cow(Struct):
+    names: list[str]
+
+
+class Pig(Struct):
+    names: list[str]
+
+
+def twin(animal: Cow | Pig) -> Cow | Pig:
+    return animal.copy()
+
+
+def main():
+    first = Cow(["Berta"])
+    print(twin(first))                 # Cow(names=['Berta'])
+    note: str | None = None
+    print(note.copy())                 # None
+    pair = ("rain", [1.0, 2.0])
+    other = pair.copy()
+    print(other[1])                    # [1.0, 2.0]
+```
+
+Python has no `copy` method on a tuple or on `None`; `copy.deepcopy(value)` does this there. A
+tuple or a `T | None` of numbers is a copy type, which `b = a` copies, and has no `.copy()`.

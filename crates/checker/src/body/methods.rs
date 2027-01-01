@@ -86,9 +86,8 @@ impl<'db> Body<'db> {
             return result;
         }
         let base = self.before_dot(value, self.h5by_receiver(value, &callee));
-        if self.maybe_none(value, base) {
-            self.untyped(arguments);
-            return self.lowerer.unknown();
+        if let Some(result) = self.copied_or_none(node, (value, base), &callee, arguments) {
+            return result;
         }
         let converted = self.standing_quantity(function, (value, base), &callee);
         if let Some(result) = self
@@ -273,18 +272,7 @@ impl<'db> Body<'db> {
                 self.typed.expressions.insert(Key(function), ty);
                 self.call_value((node, function), &callee, ty, arguments)
             }
-            Some(Member::Copy) => {
-                self.refuse_no_copy(node, base);
-                let builtin = Callee::Builtin("struct.copy".to_owned());
-                self.check_call(
-                    node,
-                    &callee,
-                    &copy_signature(base),
-                    Some(receiver),
-                    builtin,
-                    arguments,
-                )
-            }
+            Some(Member::Copy) => self.copy_of_parts(node, base, receiver, arguments),
             None => self.untyped(arguments),
         }
     }

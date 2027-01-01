@@ -248,9 +248,9 @@ error: a dict cannot hold the type `None` on its own yet
     );
 }
 
-/// The notes for a `T | None` that owns memory, in a field or an element, show the `match` that
-/// reads it where it is (issue #2784): a name for it would move it out, and `.copy()` needs a
-/// value. One that is copied when read, such as an `f64 | None`, still takes a name.
+/// The notes for a `T | None` that owns memory, in a field or an element: one that is moved shows
+/// the copy, and one that is used shows the `match` that reads it where it is (issue #2784), as a
+/// name for it would move it out. One that is copied when read, such as an `f64 | None`, still takes a name.
 #[test]
 fn an_optional_that_owns_memory_is_read_where_it_is() {
     let program = r"
@@ -275,14 +275,14 @@ def shown(star: Star) -> float:
   |
 7 |     name = star.name
   |            ^^^^^^^^^ moved here
-  = note: a call only lends its values, so the function cannot store or return one; read it where it is, with `match star.name:`, `case None:` and `case value:`, and copy it there with `value.copy()`, or take it over with `star: Owned[Star]`
+  = note: a call only lends its values, so the function cannot store or return one; move a copy instead: `name = star.name.copy()`, or take it over with `star: Owned[Star]`
 
 error: `stars[0].name` belongs to `stars`, so it cannot be moved out
  --> main.byn:8:13
   |
 8 |     other = stars[0].name
   |             ^^^^^^^^^^^^^ moved out of an element
-  = note: read it where it is, with `match stars[0].name:`, `case None:` and `case value:`, and copy it there with `value.copy()`
+  = note: move a copy instead: `other = stars[0].name.copy()`; changing the copy leaves `stars` as it is
 
 error: this value may be `None`
  --> main.byn:9:16
@@ -351,12 +351,16 @@ fn what_the_notes_for_an_optional_suggest_is_accepted() {
             "class Star(Struct):\n    name: str | None\n\n\ndef named({parameter}) -> str:\n"
         );
         let moved = check_one(&format!("{start}    name = {place}\n    return \"none\"\n"));
-        let [matching, none, value, copy, ..] = &quoted(&moved)[..] else {
-            panic!("no code in the note of {moved}");
+        let copied = &quoted(&moved)[0];
+        let followed = format!("{start}    {copied}\n    return \"none\"\n");
+        assert_eq!(check_one(&followed), "", "{followed}");
+        let used = check_one(&format!("{start}    return {place}.upper()\n"));
+        let [matching, none, value, ..] = &quoted(&used)[..] else {
+            panic!("no code in the note of {used}");
         };
         let followed = format!(
             "{start}    {matching}\n        {none}\n            return \"none\"\n        \
-             {value}\n            return {copy}\n"
+             {value}\n            return value.upper()\n"
         );
         assert_eq!(check_one(&followed), "", "{followed}");
     }

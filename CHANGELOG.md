@@ -707,6 +707,10 @@ each may carry new features as well as fixes.
   (roadmap 1.7.177).
 - **`import getpass`**: `getpass.getpass()` asks for a password without showing it, and
   `getpass.getuser()` is the user's name (roadmap 1.7.178).
+- **A tuple, a union and a `T | None` have a `.copy()`**, as every other value that moves:
+  `pair.copy()`, `animal.copy()` of a `Cow | Pig`, and `note.copy()` of a `str | None`, where a copy
+  of `None` is `None`. The notes ask for it where they wrote out a copy of each item or a `match`
+  ([reference](docs/reference/copy-types.md#what-copy-makes), roadmap 1.9.2275).
 
 ### How much of AstroPy is there
 

@@ -180,8 +180,8 @@ operations its bound allows apply to it. [What a bound allows](#what-a-bound-all
   `def copy(self) -> Name`: `self` borrowed, nothing else, no `Raises`, and for a generic struct
   its own type arguments, `Box[U]` returning `Box[U]`. A `copy` of another shape is an error at
   the call that makes `T` the struct.
-- **What cannot be copied.** A call that makes `T` a type with no copy, such as a tuple, a
-  `T | None` or a struct that holds a file, is an error at that call.
+- **What cannot be copied.** A call that makes `T` a type with no copy, such as a struct
+  that holds a file, is an error at that call.
 
 ```python
 def last[T](xs: list[T]) -> T:
