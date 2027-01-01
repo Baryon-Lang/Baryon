@@ -811,7 +811,7 @@ fails with `OverflowError`; a range wider than that panics.
 
 `ax.set_ylim(bottom=0)` after the data are drawn starts the axis at 0 and leaves its top where it
 is. What is drawn after that no longer moves it, as in matplotlib, so call it last. In a figure
-whose axes share the axis, the end left out holds the data of them all.
+whose axes share the axis, the end left out holds the data of them all, what is drawn later too.
 
 Ticks fall at multiples of a step of 1, 2, 2.5 or 5 times a power of ten, chosen so at most 9
 intervals fit, which is what matplotlib's `AutoLocator` chooses at the default figure size. Their
