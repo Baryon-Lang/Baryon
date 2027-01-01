@@ -760,3 +760,43 @@ fig.supylabel("height $h$ (m)")
 fig.tight_layout()
 p = fig.subplotpars; print("%.4f %.4f %.4f %.4f" % (p.left, p.right, p.bottom, p.top))
 ```
+
+`matplotlib_pies.txt` holds the ranges that matplotlib 3.11.2 shows on eight pies. `pies.byn` prints the
+same, and `pies.svg` is its drawing, which was laid beside matplotlib's:
+
+```python
+fig, a = plt.subplots(2, 4, figsize=(12, 6)); a = a.ravel()
+s = np.array([15.0, 30, 45, 10]); n = ["hydrogen", "helium", "dust", "other"]
+a[0].pie(s, labels=n, autopct="%1.1f%%")
+a[1].pie([1, 2, 3], explode=[0, 0.1, 0.2], startangle=90, colors=["gold", "tab:red"])
+a[2].pie(s, labels=n, wedgeprops=dict(width=0.4, edgecolor="w", linewidth=3), radius=1.1)
+a[3].pie(s, labels=n, labeldistance=None, counterclock=False)
+a[3].legend(loc="lower left")
+a[4].pie([0.2, 0.5], normalize=False, autopct="%.0f%%", pctdistance=1.2)
+a[5].pie([5.0], wedgeprops=dict(width=0.3, edgecolor="k"))
+a[6].pie([5.0], wedgeprops=dict(edgecolor="k"), labels=["all"])
+a[7].pie([1.0, 0.0, 2.0], labels=["a", "none", "b"], center=(1, 2), textprops=dict(fontsize=14))
+a[7].set_title("moved")
+for q in a: print("%.6g %.6g %.6g %.6g" % (*q.get_xlim(), *q.get_ylim()))
+```
+
+`matplotlib_violins.txt` holds the ranges that matplotlib 3.11.2 shows on eight plots of violins. `violins.byn` prints the
+same, and `violins.svg` is its drawing, which was laid beside matplotlib's:
+
+```python
+fig, a = plt.subplots(2, 4, figsize=(12, 6)); a = a.ravel()
+k = np.linspace(0, 1, 60); bent = k * k * 4 + 1; flat = k * 3
+peaks = np.array([2 + 0.3 * i if i < 5 else 4 - 0.1 * i for i in range(12)])
+gaps = np.array([1, np.nan, 2, 2.5, np.inf, 4])
+data = [bent, flat, peaks]
+a[0].violinplot(data)
+a[1].violinplot(data, [1, 2, 5], showmeans=True, showmedians=True, widths=1.5)
+a[2].violinplot(data, orientation="horizontal", showextrema=False, side="high")
+a[2].violinplot(data, orientation="horizontal", side="low")
+a[3].violinplot(data, quantiles=[[0.25, 0.75], [0.5], []], points=20)
+a[4].violinplot(bent, bw_method=0.1, quantiles=[0.1, 0.9])
+a[5].violinplot(np.array([bent, flat]).T, facecolor="orange", linecolor="k")
+a[6].violinplot([gaps, [3.0], [2.0, 2.0]], facecolor="tab:red")
+a[7].violinplot(flat); a[7].violinplot(bent, [2]); a[7].set_xticks([1, 2], ["flat", "bent"])
+for q in a: print("%.6g %.6g %.6g %.6g" % (*q.get_xlim(), *q.get_ylim()))
+```

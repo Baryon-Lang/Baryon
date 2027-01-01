@@ -537,6 +537,7 @@ mod plotting_norms;
 mod plotting_order;
 mod plotting_patches;
 mod plotting_pdf;
+mod plotting_pies;
 mod plotting_places;
 mod plotting_png;
 mod plotting_ranges;

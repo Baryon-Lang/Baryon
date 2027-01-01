@@ -86,6 +86,9 @@ each may carry new features as well as fixes.
   the time, and are the same (roadmap 4.8.243).
 
 ### Added
+- **`ax.pie(shares, labels=names, autopct="%.0f%%")` and `ax.violinplot([a, b])`** draw shares of a
+  whole and the shape of samples
+  ([Pies and violins](docs/reference/plot-pies.md), roadmap 3.15.80 and 3.15.81).
 - **`fig.supxlabel("time (s)")` and `fig.supylabel("height (m)")`** name what all the axes of a
   figure show, and `ax.hlines([1, 2], 0, 5)` and `ax.vlines` take lists
   ([Grids of plots](docs/reference/plotting.md#grids-of-plots), roadmap 3.15.79).
