@@ -741,3 +741,22 @@ for q in A[:11]:
                     place = 864 - y * 0.72 if up else x * 0.72
                     print("xy"[up], f"{place:.3f}", label.replace("-", "−").replace(" ", ""))
 ```
+
+`matplotlib_figure_labels.txt` holds the ranges that matplotlib 3.11.2 shows on six axes with lines
+from `hlines` and `vlines`, then where `tight_layout` puts their grid beside the labels of the whole
+figure: its left, right, lower and upper edge. `figure_labels.byn` prints the same, and
+`figure_labels.svg` is its drawing:
+
+```python
+fig, a = plt.subplots(2, 3); a = a.ravel()
+at = np.array([1.0, 2.0, 4.0]); top = np.array([3.0, 1.0, 2.0])
+a[0].hlines([1, 2], 0, 5, colors="r", linestyles="dashed", label="limit"); a[0].legend()
+a[1].vlines(at, 0, top); a[2].vlines([1, 2, 4], 0, [3, 1, 2], "g", linewidth=4)
+a[3].hlines([1, 2], [0, 1], [5, 3]); a[4].hlines(at, top, 6, "k", "dotted")
+a[5].hlines(at, 0.5, top); a[5].vlines([0.5], 1, 4); a[4].vlines([0.5, 1], [1, 2], [4, 3])
+for q in a: print("%.6g %.6g %.6g %.6g" % (*q.get_xlim(), *q.get_ylim()))
+fig.suptitle("Limits", y=0.97); fig.supxlabel("time (s)\nsince launch")
+fig.supylabel("height $h$ (m)")
+fig.tight_layout()
+p = fig.subplotpars; print("%.4f %.4f %.4f %.4f" % (p.left, p.right, p.bottom, p.top))
+```

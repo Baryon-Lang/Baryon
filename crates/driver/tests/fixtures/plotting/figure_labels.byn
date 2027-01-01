@@ -1,0 +1,30 @@
+"""Labels of a whole figure, and lines at the numbers of lists, as matplotlib draws them."""
+
+import byplot as plt
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    """Draws lines from every form of `hlines` and `vlines` in a grid with outer labels."""
+    fig = plt.subplots(2, 3)
+    at = Array([1.0, 2.0, 4.0])
+    top = Array([3.0, 1.0, 2.0])
+    fig.axes[0].hlines([1.0, 2.0], 0.0, 5.0, colors="r", linestyles="dashed", label="limit")
+    fig.axes[0].legend()
+    fig.axes[1].vlines(at, 0, top)
+    fig.axes[2].vlines([1, 2, 4], 0, [3, 1, 2], "g", linewidth=4.0)
+    fig.axes[3].hlines([1.0, 2.0], [0.0, 1.0], [5.0, 3.0])
+    fig.axes[4].hlines(at, top, 6.0, "k", "dotted")
+    fig.axes[5].hlines(at, 0.5, top)
+    fig.axes[5].vlines([0.5], 1, 4)
+    fig.axes[4].vlines([0.5, 1], [1, 2], [4, 3])
+    for ax in fig.axes:
+        x = ax.get_xlim()
+        y = ax.get_ylim()
+        print(f"{x[0]:.6g} {x[1]:.6g} {y[0]:.6g} {y[1]:.6g}")
+    fig.suptitle("Limits", y=0.97)
+    fig.supxlabel("time (s)\nsince launch")
+    fig.supylabel("height $h$ (m)")
+    fig.savefig("figure_labels.svg")
+    fig.tight_layout()
+    here = fig.subplotpars
+    print(f"{here.left:.4f} {here.right:.4f} {here.bottom:.4f} {here.top:.4f}")

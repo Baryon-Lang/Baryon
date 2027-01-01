@@ -14,12 +14,14 @@ from backend_agg import renderer_agg
 from backend_bases import Paper, RendererBase, whole
 from backend_pdf import renderer_pdf
 from backend_svg import renderer_svg
+from artist import Text
 from math import inf
 from byplot import Axes, axes
 from figure_links import Apart, Layout, Linked, linked_axes, make_linked
 from figure_saving import (
     check_dpi, check_format, is_tight, trimmed, write_drawing, write_page, write_pixels,
 )
+from text_box import draw_lines, text_box
 from tight_layout import Overhang, SubplotParams, default_params, extent, tight_edges
 
 INCH: Final = 72.0  # points in an inch
@@ -39,14 +41,36 @@ class Figure(Struct):
     figsize: tuple[f64, f64]  # the figure's width and height, in inches
     title: str  # above every axes; "" for none
     title_size: f64  # its font size, in points
+    _title_at: tuple[f64, f64]  # its middle and top, as parts of the figure from its lower left
+    _below: Text  # the label along x of all the axes, placed as the title is; "" for none
+    _beside: Text  # the label along y of all the axes, likewise
     subplotpars: SubplotParams  # where the grid of axes lies
     _layout: Layout  # whether axes share a range, or rows and columns differ in size
 
-    def suptitle(self: InOut[Self], t: str, fontsize: f64 = 12.0) -> None:
+    def suptitle(
+        self: InOut[Self], t: str, fontsize: f64 = 12.0, *, x: f64 = 0.5, y: f64 = 0.98
+    ) -> None:
         """Sets the title of the whole figure, centred at the top, `fontsize` points tall, as
-        matplotlib's `suptitle`."""
+        matplotlib's `suptitle`. Its middle lies at `x` and its top at `y`, parts of the figure's
+        width and height from its lower left corner."""
         self.title = t.copy()
         self.title_size = fontsize
+        self._title_at = (x, y)
+
+    def supxlabel(
+        self: InOut[Self], t: str, fontsize: f64 = 12.0, *, x: f64 = 0.5, y: f64 = 0.01
+    ) -> None:
+        """Sets one label for the x axes of the whole figure, along its bottom, as matplotlib's
+        `supxlabel`: its middle lies at `x` and its lower side at `y`, as `suptitle` places a title.
+        """
+        self._below = Text(x, y, t.copy(), fontsize, "center", "bottom", "#000000", 0.0)
+
+    def supylabel(
+        self: InOut[Self], t: str, fontsize: f64 = 12.0, *, x: f64 = 0.02, y: f64 = 0.5
+    ) -> None:
+        """Sets one label for the y axes of the whole figure, reading upwards along its left side,
+        as matplotlib's `supylabel`: its left side lies at `x` and its middle at `y`."""
+        self._beside = Text(x, y, t.copy(), fontsize, "left", "center", "#000000", 90.0)
 
     def tight_layout(
         self: InOut[Self], pad: f64 = 1.08, h_pad: f64 | None = None, w_pad: f64 | None = None,
@@ -73,8 +97,15 @@ class Figure(Struct):
         if self.title != "":
             lines = f64(len(self.title.split("\n")) - 1)
             heading = (1.0 + lines * LINE_SPACING) * self.title_size
+        ruler = extent([])
+        below = text_box(self._below, 0.0, 0.0, ruler)
+        beside = text_box(self._beside, 0.0, 0.0, ruler)
+        outside = (
+            heading, below.bottom - below.top if self._below.text != "" else 0.0,
+            beside.right - beside.left if self._beside.text != "" else 0.0,
+        )
         pads = (pad, pad if h_pad is None else h_pad, pad if w_pad is None else w_pad)
-        found = tight_edges(overhangs, (self.nrows, self.ncols), (width, height), heading, pads)
+        found = tight_edges(overhangs, (self.nrows, self.ncols), (width, height), outside, pads)
         if found is not None:
             self.subplotpars = found
 
@@ -192,8 +223,12 @@ class Figure(Struct):
             parts = self.title.split("\n")
             _, line, descent = renderer.get_text_width_height_descent(parts[0], self.title_size)
             lines = f64(len(parts) - 1)
-            last = 0.02 * paper.height + line - descent + lines * LINE_SPACING * self.title_size
-            draw_heading(renderer, self.title, self.title_size, 0.5 * paper.width, last)
+            middle, top = self._title_at
+            last = (1.0 - top) * paper.height + line - descent
+            last += lines * LINE_SPACING * self.title_size
+            draw_heading(renderer, self.title, self.title_size, middle * paper.width, last)
+        _draw_outside(self._below, paper, renderer)
+        _draw_outside(self._beside, paper, renderer)
 
 
 def subplots(
@@ -226,7 +261,11 @@ def subplots(
         ax._lowest = k // ncols == nrows - 1
         ax._leftmost = k % ncols == 0
         grid.append(ax)
-    return Figure(grid, nrows, ncols, figsize, "", 12.0, default_params(), Apart())
+    none = Text(0.0, 0.0, "", 12.0, "center", "bottom", "#000000", 0.0)
+    return Figure(
+        grid, nrows, ncols, figsize, "", 12.0, (0.5, 0.98), none.copy(), none, default_params(),
+        Apart(),
+    )
 
 
 def subplots(
@@ -336,6 +375,15 @@ def subplots(
     fig = subplots(nrows, ncols, figsize)
     fig._layout = make_linked((nrows, ncols), "none", "none", [], width_ratios)
     return fig
+
+
+def _draw_outside[R: RendererBase](label: Text, paper: Paper, renderer: InOut[R]) -> None:
+    """Writes the `label` of a whole figure, if it has one, where its `x` and `y` put it on
+    `paper`."""
+    if label.text == "":
+        return
+    box = text_box(label, label.x * paper.width, (1.0 - label.y) * paper.height, renderer)
+    draw_lines(label, box, renderer)
 
 
 def _clear[R: RendererBase](

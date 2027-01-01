@@ -16,7 +16,7 @@ matplotlib's.
 | `zorder=3` of `plot`, `scatter` and the others, `ax.set_axisbelow(True)` | Says [what is drawn over what](#what-is-drawn-over-what); puts the grid under it all | `Artist.set_zorder`, `Axes.set_axisbelow` |
 | `ax.step(x, y, fmt="", *, where="pre", color="", linewidth=1.5, linestyle=None, marker="", markersize=6.0, label="", alpha=1.0)` | Draws level steps, with a marker at each point when `marker` is given | `Axes.step` |
 | `ax.axvspan(xmin, xmax, ymin=0.0, ymax=1.0, color="C0", alpha=1.0, label="")`, `ax.axhspan(ymin, ymax, ...)` | Fills a band up, or across, the axes | `Axes.axvspan`, `Axes.axhspan` |
-| `ax.hlines(y, xmin, xmax, colors="C0", linestyles="solid", label="", *, linewidth=1.5, alpha=1.0)`, `ax.vlines(x, ymin, ymax, ...)` | Draws a line at each value, between two ends | `Axes.hlines`, `Axes.vlines` |
+| `ax.hlines(y, xmin, xmax, colors="C0", linestyles="solid", label="", *, linewidth=1.5, alpha=1.0)`, `ax.vlines(x, ymin, ymax, ...)` | Draws a line at each value of an array or a list, between two ends | `Axes.hlines`, `Axes.vlines` |
 | `ax.axline(xy1, xy2=None, *, slope=None, color="C0", linewidth=1.5, linestyle="-", label="", alpha=1.0)` | Draws a [line without ends](#areas-and-lines-without-ends) through two points, or through one with a slope | `Axes.axline` |
 | `ax.stairs(values, edges=None, *, orientation="vertical", baseline=0.0, fill=False, color="", linewidth=1.0, linestyle="-", label="", alpha=1.0)` | Draws the outline of a histogram that is already counted, or fills it | `Axes.stairs` |
 | `ax.stackplot(x, y, *, labels=[], colors=[], alpha=1.0, baseline="zero")` | Fills an area for each row of `y`, each on the one before | `Axes.stackplot` |
@@ -341,6 +341,7 @@ def main() -> Raises[None, OSError | ValueError]:
     ax.step(hours, (hours - 12.0) ** 2, where="mid", label="counts")
     ax.axvspan(9.0, 17.0, color="orange", alpha=0.3, label="day")
     ax.hlines(Array([20.0, 60.0]), 2.0, 22.0, colors="k", linestyles="--")
+    ax.vlines([9, 17], 0, [9, 25], colors="k")
     ax.legend()
     ax.savefig("levels.svg")
 ```
@@ -352,7 +353,8 @@ drawstyle="steps-mid")` draws the same.
 A band crosses the whole axes, whatever range they show, and widens the range only in the direction
 it marks. In matplotlib a band with a `color` also has an edge of that color a point wide; here it
 has none. `hlines` and `vlines` draw every line in one color, where matplotlib takes a color for
-each. Ends may be one number for all the lines or one for each.
+each. Ends may be one number for all the lines or one for each, and the lines stop at them, however
+wide they are.
 
 ## Areas and lines without ends
 

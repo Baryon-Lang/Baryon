@@ -285,6 +285,69 @@ class AxesMarks(Struct):
             zorder=zorder,
         )
 
+    def hlines(
+        self: InOut[Self], y: Array[f64, 1], xmin: f64, xmax: Array[f64, 1], colors: str = "C0",
+        linestyles: str = "solid", label: str = "", *, linewidth: f64 = 1.5, alpha: f64 = 1.0,
+        zorder: f64 = nan,
+    ) -> None:
+        """`hlines` from one `xmin` to an end for each line, as in `ax.hlines(y, 0, top)`."""
+        first = Array.fill(len(y), xmin)
+        self.hlines(
+            y, first, xmax, colors, linestyles, label, linewidth=linewidth, alpha=alpha,
+            zorder=zorder,
+        )
+
+    def hlines(
+        self: InOut[Self], y: Array[f64, 1], xmin: Array[f64, 1], xmax: f64, colors: str = "C0",
+        linestyles: str = "solid", label: str = "", *, linewidth: f64 = 1.5, alpha: f64 = 1.0,
+        zorder: f64 = nan,
+    ) -> None:
+        """`hlines` from a start for each line to the same `xmax`."""
+        last = Array.fill(len(y), xmax)
+        self.hlines(
+            y, xmin, last, colors, linestyles, label, linewidth=linewidth, alpha=alpha,
+            zorder=zorder,
+        )
+
+    def hlines(
+        self: InOut[Self], y: list[f64], xmin: f64, xmax: f64, colors: str = "C0",
+        linestyles: str = "solid", label: str = "", *, linewidth: f64 = 1.5, alpha: f64 = 1.0,
+        zorder: f64 = nan,
+    ) -> None:
+        """`hlines` at the numbers of a list, as in `ax.hlines([1, 2], 0, 5)`."""
+        at = Array(y)
+        self.hlines(
+            at, xmin, xmax, colors, linestyles, label, linewidth=linewidth, alpha=alpha,
+            zorder=zorder,
+        )
+
+    def hlines(
+        self: InOut[Self], y: list[f64], xmin: f64, xmax: list[f64], colors: str = "C0",
+        linestyles: str = "solid", label: str = "", *, linewidth: f64 = 1.5, alpha: f64 = 1.0,
+        zorder: f64 = nan,
+    ) -> None:
+        """`hlines` with the lines and their ends in lists."""
+        at = Array(y)
+        last = Array(xmax)
+        self.hlines(
+            at, xmin, last, colors, linestyles, label, linewidth=linewidth, alpha=alpha,
+            zorder=zorder,
+        )
+
+    def hlines(
+        self: InOut[Self], y: list[f64], xmin: list[f64], xmax: list[f64], colors: str = "C0",
+        linestyles: str = "solid", label: str = "", *, linewidth: f64 = 1.5, alpha: f64 = 1.0,
+        zorder: f64 = nan,
+    ) -> None:
+        """`hlines` with the lines, their starts and their ends in lists."""
+        at = Array(y)
+        first = Array(xmin)
+        last = Array(xmax)
+        self.hlines(
+            at, first, last, colors, linestyles, label, linewidth=linewidth, alpha=alpha,
+            zorder=zorder,
+        )
+
     def vlines(
         self: InOut[Self], x: Array[f64, 1], ymin: Array[f64, 1], ymax: Array[f64, 1],
         colors: str = "C0", linestyles: str = "solid", label: str = "", *, linewidth: f64 = 1.5,
@@ -320,6 +383,69 @@ class AxesMarks(Struct):
         at = Array([x])
         self.vlines(
             at, ymin, ymax, colors, linestyles, label, linewidth=linewidth, alpha=alpha,
+            zorder=zorder,
+        )
+
+    def vlines(
+        self: InOut[Self], x: Array[f64, 1], ymin: f64, ymax: Array[f64, 1], colors: str = "C0",
+        linestyles: str = "solid", label: str = "", *, linewidth: f64 = 1.5, alpha: f64 = 1.0,
+        zorder: f64 = nan,
+    ) -> None:
+        """`vlines` from one `ymin` to an end for each line, as in `ax.vlines(x, 0, top)`."""
+        first = Array.fill(len(x), ymin)
+        self.vlines(
+            x, first, ymax, colors, linestyles, label, linewidth=linewidth, alpha=alpha,
+            zorder=zorder,
+        )
+
+    def vlines(
+        self: InOut[Self], x: Array[f64, 1], ymin: Array[f64, 1], ymax: f64, colors: str = "C0",
+        linestyles: str = "solid", label: str = "", *, linewidth: f64 = 1.5, alpha: f64 = 1.0,
+        zorder: f64 = nan,
+    ) -> None:
+        """`vlines` from a start for each line to the same `ymax`."""
+        last = Array.fill(len(x), ymax)
+        self.vlines(
+            x, ymin, last, colors, linestyles, label, linewidth=linewidth, alpha=alpha,
+            zorder=zorder,
+        )
+
+    def vlines(
+        self: InOut[Self], x: list[f64], ymin: f64, ymax: f64, colors: str = "C0",
+        linestyles: str = "solid", label: str = "", *, linewidth: f64 = 1.5, alpha: f64 = 1.0,
+        zorder: f64 = nan,
+    ) -> None:
+        """`vlines` at the numbers of a list, as in `ax.vlines([1, 2], 0, 5)`."""
+        at = Array(x)
+        self.vlines(
+            at, ymin, ymax, colors, linestyles, label, linewidth=linewidth, alpha=alpha,
+            zorder=zorder,
+        )
+
+    def vlines(
+        self: InOut[Self], x: list[f64], ymin: f64, ymax: list[f64], colors: str = "C0",
+        linestyles: str = "solid", label: str = "", *, linewidth: f64 = 1.5, alpha: f64 = 1.0,
+        zorder: f64 = nan,
+    ) -> None:
+        """`vlines` with the lines and their ends in lists."""
+        at = Array(x)
+        last = Array(ymax)
+        self.vlines(
+            at, ymin, last, colors, linestyles, label, linewidth=linewidth, alpha=alpha,
+            zorder=zorder,
+        )
+
+    def vlines(
+        self: InOut[Self], x: list[f64], ymin: list[f64], ymax: list[f64], colors: str = "C0",
+        linestyles: str = "solid", label: str = "", *, linewidth: f64 = 1.5, alpha: f64 = 1.0,
+        zorder: f64 = nan,
+    ) -> None:
+        """`vlines` with the lines, their starts and their ends in lists."""
+        at = Array(x)
+        first = Array(ymin)
+        last = Array(ymax)
+        self.vlines(
+            at, first, last, colors, linestyles, label, linewidth=linewidth, alpha=alpha,
             zorder=zorder,
         )
 
@@ -374,5 +500,6 @@ def _segments(
     if width > 0.0:
         pattern = dashes(linestyle, width)
     return Artist(
-        Kind.LINE, x, y, Array.zeros(0), to_hex(color), width, pattern, "", 0.0, label.copy(), alpha
+        Kind.SEGMENTS, x, y, Array.zeros(0), to_hex(color), width, pattern, "", 0.0, label.copy(),
+        alpha,
     )

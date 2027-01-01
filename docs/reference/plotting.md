@@ -160,7 +160,8 @@ moved script is never drawn wrong in silence.
 | `ax.set_xticks(ticks, labels=[])`, `ax.set_yticks(ticks, labels=[])` | Puts an axis's ticks at the given values, none for an empty array, named by `labels`, a list or an array of text, or by their numbers; the range widens to hold them | `Axes.set_xticks`, `Axes.set_yticks` |
 | `ax.set_xscale(value, *, linthresh=2.0, linscale=1.0)`, `ax.set_yscale(value, ...)` | Lays an axis out evenly, `"linear"`, by the logarithm of the value, `"log"`, or by [logarithms on both sides of 0](#logarithms-on-both-sides-of-0), `"symlog"` | `Axes.set_xscale`, `Axes.set_yscale` |
 | `ax.twiny(top)`, `ax.twinx(right)` | Draws the axes `top` or `right` over these, with an x axis of their own [along the top](plot-second-axes.md) or a y axis of their own along the right | `top = Axes.twiny()`, `right = Axes.twinx()` |
-| `fig.suptitle(t, fontsize=12.0)` | Sets the title of a [grid of plots](#grids-of-plots), centred at the top of the figure | `Figure.suptitle` |
+| `fig.suptitle(t, fontsize=12.0, *, x=0.5, y=0.98)` | Sets the title of a [grid of plots](#grids-of-plots), centred at the top of the figure | `Figure.suptitle` |
+| `fig.supxlabel(t, fontsize=12.0, *, x=0.5, y=0.01)`, `fig.supylabel(t, fontsize=12.0, *, x=0.02, y=0.5)` | Sets one label for all the x axes of a grid of plots, or for all its y axes | The same names |
 | `ax.savefig(fname, dpi=100.0, *, bbox_inches=None, pad_inches=0.1, transparent=False)` | Writes a figure holding the axes; the extension picks the format, `.svg`, [`.png`](plot-files.md#png-files) or [`.pdf`](plot-files.md#pdf-files), and `dpi` a PNG's dots an inch; [`bbox_inches="tight"`](plot-files.md#the-page) cuts the page to the plot | `Figure.savefig` |
 
 A `\n` in a title, a label, a name at a tick or a text starts a new line, as in matplotlib.
@@ -673,7 +674,9 @@ gaps of a fifth of an axes between them. `fig.axes` lists them row by row, so in
 `fig.axes[0]` is the top left one and `fig.axes[3]` the first of the second row. Each is an ordinary
 `Axes`, with its own color cycles, ranges and legend, and `fig.savefig` writes them all in one file.
 `fig.suptitle` puts a title over them all. A `"\n"` in a title, the figure's or an axes's, starts a
-new line, and an axes's title grows upwards.
+new line, and an axes's title grows upwards. When every axes shows the same quantity,
+`fig.supxlabel("time (s)")` and `fig.supylabel("height (m)")` name it once, along the bottom and the
+left of the whole figure; `fig.tight_layout()` then leaves room for them.
 
 ```python
 import byplot as plt

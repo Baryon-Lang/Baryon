@@ -44,6 +44,8 @@ class Kind(Enum):
     LEVEL_STEPS = 18  # the same lying on its side, whose bars are held as `LEVEL` holds them
     THROUGH = 19  # a line without ends, from `axline`: through its two points, or through one with
     # the slope that `widths` holds
+    SEGMENTS = 20  # the lines of `hlines`, `vlines` and the error bars of `bar`, which stop at
+    # their ends; NaN between them
 
 
 class Artist(Struct):
@@ -363,9 +365,10 @@ def _log10(values: Array[f64, 1]) -> Array[f64, 1]:
 
 
 def is_line(kind: Kind) -> bool:
-    """Whether `kind` is a line from `plot`, `axhline`, `axvline` or `axline`."""
+    """Whether `kind` is a line from `plot`, `axhline`, `axvline` or `axline`, or the
+    segments of `hlines` and `vlines`."""
     straight = kind == Kind.ACROSS or kind == Kind.UPRIGHT or kind == Kind.THROUGH
-    return kind == Kind.LINE or straight
+    return kind == Kind.LINE or kind == Kind.SEGMENTS or straight
 
 
 def takes_label(kind: Kind) -> bool:
