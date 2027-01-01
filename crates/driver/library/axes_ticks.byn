@@ -231,6 +231,17 @@ class AxesTicks(Struct):
                 ticks.grid_y = lines if visible else None
             self._style(ticks)
 
+    def set_axisbelow(self: InOut[Self], b: bool) -> None:
+        """Draws the grid under everything but images when `b` is `True`, or over the lines too when
+        it is `False`, as matplotlib's `set_axisbelow`. Without it, the grid lies over bars and
+        areas and under lines, as `set_axisbelow("line")` puts it."""
+        self._grid_order = 0.5 if b else 2.5
+
+    def set_axisbelow(self: InOut[Self], b: str) -> None:
+        """`set_axisbelow("line")`, the usual order. Panics on any other text."""
+        assert b == "line", f"set_axisbelow takes True, False or 'line', not {b!r}"
+        self._grid_order = 1.5
+
     def minorticks_on(self: InOut[Self]) -> None:
         """Draws minor ticks on even axes too, four or three between two numbers, as matplotlib's
         `minorticks_on`. A logarithmic axis always has them."""

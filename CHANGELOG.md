@@ -113,6 +113,10 @@ each may carry new features as well as fixes.
   `set_bounds`, `set_color` and `set_linewidth` move and change it, for axes through the origin or a
   third axis beside the second
   ([the lines of the box](docs/reference/plot-layout.md#the-lines-of-the-box), roadmap 3.15.51).
+- `zorder` in `byplot`: `ax.scatter(x, y, zorder=3)` draws the markers over the lines, and most
+  methods that draw take it. `ax.set_axisbelow(True)` puts the grid under the bars. The places are
+  matplotlib's ([what is drawn over what](docs/reference/plot-layout.md#what-is-drawn-over-what)).
+  An outline of `hist(histtype="step")` now lies over the grid, as there (roadmap 3.15.52).
 - **Box plots**: `ax.boxplot` draws a box and whiskers for each list, array or column, with
   matplotlib's quartiles, whiskers, notches and elements beyond (roadmap 3.15.37).
 - **Grids, labels and ticks of a plot in full**: `ax.grid(which="minor")`, a `color`, a `fontsize`

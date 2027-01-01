@@ -83,7 +83,7 @@ fn short_keywords_are_written_in_full() {
         "ax.axhline(1.0, lw=2.0)",
         "ax.scatter(Array([1.0]), Array([2.0]), edgecolor=\"k\", lw=0.5)",
         "ax.imshow(Array.zeros((2, 2)), norm=plt.LogNorm())",
-        "ax.hist2d(Array([1.0]), Array([2.0]), zorder=2)",
+        "ax.text(1.0, 2.0, \"a\", zorder=2)",
     ];
     assert_eq!(
         notes(PLOTS, &body),

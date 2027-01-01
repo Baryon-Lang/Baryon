@@ -33,7 +33,7 @@ from figure import Figure as Figure
 from figure import save_axes
 from figure import subplots as subplots
 from legend import LegendStyle, location_code
-from math import inf, isfinite
+from math import inf, isfinite, nan
 from norms import PowerNorm as PowerNorm
 from norms import SymLogNorm as SymLogNorm
 from norms import TwoSlopeNorm as TwoSlopeNorm
@@ -69,6 +69,7 @@ class Axes(Struct):
         color: str = "",
         alpha: f64 = 1.0,
         label: str = "",
+        *, zorder: f64 = nan,
     ) -> None:
         """Fills the area between the curves `(x[i], y1[i])` and `(x[i], y2[i])`, or down to 0
         when `y2` is left out or empty, as matplotlib's `fill_between`, in `color` or the next
@@ -84,29 +85,32 @@ class Axes(Struct):
         check_alpha(alpha)
         area = filled(x, y1, base, self._color(color, False), alpha)
         area.label = label.copy()
+        area.zorder = zorder
         self.artists.append(area)
 
     def fill_between(
         self: InOut[Self], x: Array[f64, 1], y1: Array[f64, 1], y2: f64, color: str = "",
-        alpha: f64 = 1.0, label: str = "",
+        alpha: f64 = 1.0, label: str = "", *, zorder: f64 = nan,
     ) -> None:
         """`fill_between` down, or up, to the height `y2`."""
-        self.fill_between(x, y1, Array.fill(len(x), y2), color, alpha, label)
+        self.fill_between(x, y1, Array.fill(len(x), y2), color, alpha, label, zorder=zorder)
 
     def fill_between(
         self: InOut[Self], x: Array[_datetime, 1], y1: Array[f64, 1],
         y2: Array[f64, 1] = Array.zeros(0), color: str = "", alpha: f64 = 1.0, label: str = "",
+        *, zorder: f64 = nan,
     ) -> None:
         """`fill_between` along moments, as of a column of dates."""
-        self.fill_between(self._days(x, True), y1, y2, color, alpha, label)
+        self.fill_between(self._days(x, True), y1, y2, color, alpha, label, zorder=zorder)
 
     def fill_between[D: _DateLike](
         self: InOut[Self], x: list[D], y1: Array[f64, 1],
         y2: Array[f64, 1] = Array.zeros(0), color: str = "", alpha: f64 = 1.0, label: str = "",
+        *, zorder: f64 = nan,
     ) -> None:
         """`fill_between` along a list of `date` or `datetime`."""
         at = Array([self._day(one._fields(), True) for one in x])
-        self.fill_between(at, y1, y2, color, alpha, label)
+        self.fill_between(at, y1, y2, color, alpha, label, zorder=zorder)
 
     def legend(
         self: InOut[Self], loc: str = "best", *, title: str = "", ncols: int = 1,
