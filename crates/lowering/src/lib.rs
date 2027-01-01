@@ -463,6 +463,7 @@ mod range_walks;
 mod reductions;
 mod selection;
 mod sequence_comparisons;
+mod shared_writes;
 mod short_sums;
 mod shown_holders;
 mod slice_values;

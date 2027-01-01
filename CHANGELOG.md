@@ -654,6 +654,9 @@ each may carry new features as well as fixes.
   and inner parts of AstroPy, and [the list](docs/reference/astropy-coverage.md) says for each what
   to use instead (roadmap 4.2.11.2).
 ### Fixed
+- A `prange` loop whose iterations could change the same memory is refused by a second check, of what
+  the compiled loop does, behind the one that reads the program's text: a way to change a value that
+  the first overlooks is an error and not a race (roadmap 1.9.2203).
 - In the body of a `prange` loop, `next(items[i], 0)`, a comprehension over `items[i]` or an operator
   such as `-items[i]` keeps what it changes in the element, where the change was lost when `items` is
   a `Fixed` array of copyable values ([#3993](https://github.com/Baryon-Lang/Baryon/issues/3993),
