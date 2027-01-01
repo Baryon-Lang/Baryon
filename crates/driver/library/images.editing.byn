@@ -502,7 +502,7 @@ class Editor(Struct):
         # The part that the step keeps: where letters were or are. Before it, the rest was clear.
         box = letters.box
         if is_first:
-            ink = self.layers[chosen].image.getbbox()
+            ink = self.layers[chosen].image.getbbox(alpha_only=False)
             if ink is not None:
                 box = around(box, ink)
             self._record(Step(Change.PAINT, chosen, look_of(self.layers[chosen])), "Text")

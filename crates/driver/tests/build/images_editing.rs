@@ -390,6 +390,7 @@ const TEXTS: &str = "\
 '' at (20, 30) size 32.0, Text True
 'Copernicus and\\nKepler' at (20, 30) size 32.0, Copernicus and True
 undo 'Tycho' at (20, 30) size 32.0, Tycho True
+True
 redo 'Copernicus and\\nKepler' at (20, 30) size 32.0, Copernicus and True
 'Viola' at (20, 30) size 32.0, Viola True
 'Viola' at (20, 30) size 60.0, Viola True True True
