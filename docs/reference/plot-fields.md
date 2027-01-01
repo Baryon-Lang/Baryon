@@ -307,7 +307,7 @@ def main() -> Raises[None, OSError | ValueError]:
     fig = plt.subplots(1, 2, figsize=(11.0, 4.5))
     fig.axes[0].contourf(x, x, density, norm="log")
     fig.axes[0].colorbar(label="density")
-    steps = [1, 3, 10, 30, 100, 300, 1000, 3000]
+    steps = [1.0, 3, 10, 30, 100, 300, 1000, 3000]
     fig.axes[1].contourf(x, x, density, steps, norm="log", extend="both", cmap="magma")
     fig.axes[1].colorbar(label="density")
     fig.savefig("decades.png")

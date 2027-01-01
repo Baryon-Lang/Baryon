@@ -530,11 +530,13 @@ def case(values, *levels, **more):
     bands = ax.contourf(x, x, values, *levels, **more)
     hues = [to_hex(c)[1:] for c in bands.get_facecolor()]
     extend = more.get("extend", "neither")
-    first = [hues.pop(0)] if extend in ("min", "both") else []
-    out.append(" ".join(hues + first))
+    below = [hues.pop(0)] if extend in ("min", "both") else []
+    above = [hues.pop()] if extend in ("max", "both") else []
+    out.append(" ".join(hues + below + above))
     cb = fig.colorbar(bands); fig.canvas.draw()
     low, high = cb.ax.get_ylim()
-    inside = [low * (1 - 1e-9) <= v <= high * (1 + 1e-9) for v in cb.ax.get_yticks()]
+    near = 1e-9 * abs(high - low)
+    inside = [low - near <= v <= high + near for v in cb.ax.get_yticks()]
     shown = cb.ax.get_yticks()[inside]
     part = lambda v: cb.ax.transAxes.inverted().transform(cb.ax.transData.transform((0, v)))[1]
     out.append(str([abs(round(float(part(v)), 3)) for v in shown]))

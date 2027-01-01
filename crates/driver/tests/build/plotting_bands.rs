@@ -27,7 +27,7 @@ fn run(name: &str, program: &str) -> io::Result<Output> {
 /// `vmax`, and through each scale of color, for levels of a program's own and chosen ones.
 #[test]
 fn bands_follow_matplotlib() -> io::Result<()> {
-    let program = r#"
+    let program = r##"
 import byplot as plt
 from math import exp, log10
 
@@ -66,7 +66,7 @@ def main() -> Raises[None, OSError | ValueError]:
     for k in range(11):
         bands(fig.axes[k])
     fig.savefig("plot.svg")
-"#;
+"##;
     let ran = run("plot-bands", program)?;
     assert!(ran.status.success(), "{}", stderr(&ran));
     assert_eq!(String::from_utf8_lossy(&ran.stdout), BANDS);
@@ -132,7 +132,7 @@ def main():
 "#;
     let ran = run("plot-bands-clear", clear)?;
     assert!(ran.status.success(), "{}", stderr(&ran));
-    assert_eq!(String::from_utf8_lossy(&ran.stdout), "True\nTrue\n");
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), "True\nTrue\nTrue\nFalse\n");
     let cases = [
         (
             "plot-bands-zero",
