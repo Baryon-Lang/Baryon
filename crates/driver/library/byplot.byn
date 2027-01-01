@@ -42,6 +42,7 @@ from patches import Ellipse as Ellipse
 from patches import Patch as Patch
 from patches import Polygon as Polygon
 from patches import Rectangle as Rectangle
+from polar import PolarAxes as PolarAxes
 
 
 class Axes(Struct):

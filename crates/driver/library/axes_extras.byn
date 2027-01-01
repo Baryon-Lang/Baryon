@@ -14,6 +14,7 @@ from contour_labels import LevelLabels
 from error_limits import Limits
 from oval import Oval
 from points import Points
+from polar_dial import Dial
 from quiver import Arrows
 from quiver_key import QuiverKey
 from slanted import Slanted
@@ -60,7 +61,7 @@ class Steps(Struct):
 
 Extra = (
     Nothing | Arrows | Text | Annotation | StyledTicks | Steps | Points | Anchored | Oval
-    | LevelLabels | Streams | Dated | QuiverKey | Limits | Slanted
+    | LevelLabels | Streams | Dated | QuiverKey | Limits | Slanted | Dial
 )
 
 

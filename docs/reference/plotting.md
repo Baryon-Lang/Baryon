@@ -18,6 +18,7 @@ They are internal, so a program's own `colors.byn` or `image.byn` is never hidde
 | `axes_marks`, `axes_hist`, `axes_levels`, `axes_bars`, `axes_groups`, `bars`, `aspect` | Hold the methods that draw steps and bands, histograms, level bars, upright bars and stems, and bars in groups; draw bars that start anywhere; widen a range so units have one length |
 | `axes_fields`, `axes_arrows`, `norms`, `symlog_ticks`, `axes_contours`, `axes_streams`, `contour_labels`, `insets`, `mesh`, `slanted`, `quiver`, `quiver_key`, `streamplot`, `axes_extras` | Hold the methods that draw values over a plane and arrows; scale the colors, and place the ticks of one scale; draw contour lines and streamlines; place the labels on those; frame what an inset shows; lay out a mesh's cells; work out arrows; follow a flow; list what only some programs draw |
 | `figure`, `figure_links`, `axes_draw`, `axes_layers`, `axes_role`, `axis`, `legend`, `image`, `colorbar` | Lay a grid of axes out; share ranges and size rows and columns; draw one axes and those attached to it; draw what it holds in order; say which is attached to which; draw an axis's ticks and labels, a legend, an image and a colorbar |
+| `polar`, `polar_dial` | Hold `PolarAxes`, which lays what it holds out in a plane; draw the circle around it, with its angles and radii |
 | `round_box` | Gives the outline of the box with round corners around a legend or a text |
 | `backend_bases` | Lists the calls every renderer takes |
 | `backend_svg` | Writes the SVG file |
@@ -155,6 +156,7 @@ moved script is never drawn wrong in silence.
 | `ax.set_xticks(ticks, labels=[])`, `ax.set_yticks(ticks, labels=[])` | Puts an axis's ticks at the given values, none for an empty array, named by `labels` or by their numbers; the range widens to hold them | `Axes.set_xticks`, `Axes.set_yticks` |
 | `ax.set_xscale(value)`, `ax.set_yscale(value)` | Lays an axis out evenly, `"linear"`, or by the logarithm of the value, `"log"` | `Axes.set_xscale`, `Axes.set_yscale` |
 | `ax.twiny(top)`, `ax.twinx(right)` | Draws the axes `top` or `right` over these, with an x axis of their own [along the top](plot-second-axes.md) or a y axis of their own along the right | `top = Axes.twiny()`, `right = Axes.twinx()` |
+| `ax = plt.PolarAxes()` | Makes axes over an [angle and a radius](plot-polar.md), with the methods of `Axes` | `projections.polar.PolarAxes` |
 | `fig.suptitle(t, fontsize=12.0)` | Sets the title of a [grid of plots](#grids-of-plots), centred at the top of the figure | `Figure.suptitle` |
 | `ax.savefig(fname, dpi=100.0)` | Writes a figure holding the axes; the extension picks the format, `.svg`, [`.png`](plot-files.md#png-files) or [`.pdf`](plot-files.md#pdf-files), and `dpi` a PNG's dots an inch | `Figure.savefig` |
 

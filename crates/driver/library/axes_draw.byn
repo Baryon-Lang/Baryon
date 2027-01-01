@@ -30,6 +30,7 @@ from insets import zoom_frame
 from legend import draw_legend
 from math import inf, isfinite, log10
 from oval import Oval, draw_oval
+from polar_dial import Dial, draw_dial
 from spines import draw_spines
 from text_box import draw_lines, text_box
 from tick_marks import draw_tick_marks
@@ -246,6 +247,8 @@ def _draw_one[R: RendererBase](
                 draw_annotation(note, view, renderer)
             case Anchored() as held:
                 draw_anchored(held, view, renderer)
+            case Dial() as dial:
+                draw_dial(dial, view, renderer)
             case Oval() as oval:
                 draw_oval(oval, view, renderer)
             case _:
