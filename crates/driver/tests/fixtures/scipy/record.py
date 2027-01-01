@@ -229,11 +229,10 @@ def take_numpys_least_squares():
 
 
 def take_numpy_statistics():
-    """Gives `stats` the statistics that NumPy has, as Baryon's module holds both."""
+    """Gives `stats` the percentiles that NumPy has, as Baryon's module holds both."""
     from scipy import stats
 
-    for name in ("corrcoef", "cov", "percentile", "quantile"):
-        setattr(stats, name, getattr(np, name))
+    stats.percentile = np.percentile
 
 
 PREPARE = {

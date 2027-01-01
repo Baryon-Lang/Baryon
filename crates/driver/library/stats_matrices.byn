@@ -1,6 +1,5 @@
-"""Quantiles along an axis of a matrix, and the covariances of its rows or columns, for the `stats`
-module (roadmap 3.16.3). An internal file: a program imports `percentile`, `quantile`, `cov` and
-`corrcoef` from `stats`.
+"""Quantiles along an axis of a matrix, for the `stats` module (roadmap 3.16.3). An internal file: a
+program imports `percentile` from `stats`.
 """
 
 from math import isnan, nan
@@ -9,20 +8,6 @@ from stats_select import quantile_of
 
 _SMALL: Final = 20000  # below this many elements, one core is faster than starting the others
 _LINES: Final = 16  # the lines a core turns and reads at a time
-
-
-def quantiles_of(a: Array[f64, 1], q: Array[f64, 1]) -> Array[f64, 1]:
-    """Each quantile in `q` of `a`, with one copy of `a` for all. NaN for each when an element is
-    NaN. Panics when one is outside 0 to 1 or when `a` is empty."""
-    _checked(q)
-    assert len(a) > 0, "quantile of an empty array"
-    result = Array.fill(len(q), nan)
-    if isnan(a).any():
-        return result
-    values = a.copy()
-    for i in range(len(q)):
-        result[i] = quantile_of(values, q[i])
-    return result
 
 
 def quantiles_along(a: Array[f64, 2], q: Array[f64, 1], axis: int) -> Array[f64, 2]:
@@ -64,15 +49,3 @@ def _checked(q: Array[f64, 1]):
     """Panics when a share of `q` is not from 0 to 1."""
     for share in q:
         assert share >= 0.0 and share <= 1.0, "quantile needs q from 0 to 1"
-
-
-def covariances(m: Array[f64, 2], rowvar: bool) -> Array[f64, 2]:
-    """The covariance of every pair of the rows of `m`, or of its columns where `rowvar` is `False`:
-    the products of the deviations from each mean, times `1 / (n - 1)` as NumPy multiplies."""
-    apart = m.copy() if rowvar else m.T.copy()
-    for i in range(len(apart)):
-        mean = apart[i, :].mean()
-        apart[i, :] -= mean
-    observations = f64(apart.shape[1])
-    share = 1.0 / (observations - 1.0 if observations > 1.0 else 0.0)
-    return apart @ apart.T * share

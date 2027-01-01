@@ -13,21 +13,19 @@ the rest of NumPy's statistics functions, with NumPy's names and results ([decis
 | `quantile(a, q)` | The value below which a fraction `q` of `a` lies, `q` from 0 to 1 | `numpy.quantile(a, q)` |
 | `percentile(a, q)` | The same with `q` in percent, from 0 to 100 | `numpy.percentile(a, q)` |
 | `percentile(a, [16.0, 50.0, 84.0])` | Several percentiles in one array, from a list or an array of `q` | `numpy.percentile(a, [16, 50, 84])` |
-| `percentile(m, q, axis=k)`, `quantile(m, q, axis=k)` | The same of each column of a matrix for `k = 0`, of each row for `k = 1`; a list of `q` gives a row for each | `numpy.percentile(m, q, axis=k)` |
-| `quantile(a, [0.25, 0.5, 0.75])` | Several quantiles in one array | `numpy.quantile(a, [0.25, 0.5, 0.75])` |
+| `percentile(m, q, axis=k)` | The same of each column of a matrix for `k = 0`, of each row for `k = 1`; a list of `q` gives a row for each | `numpy.percentile(m, q, axis=k)` |
 | `nansum`, `nanmean`, `nanstd`, `nanmin`, `nanmax`, `nanmedian`, `nanpercentile` | The statistics of [what is not NaN](#leaving-out-nans) | The same names |
 | `average(a, weights)` | The mean of `a` weighted by `weights` | `numpy.average(a, weights=weights)` |
 | `histogram2d(x, y, bins=10)` | The number of points in each cell of a grid, and the grid's edges in x and in y | `numpy.histogram2d(x, y, bins)` |
 | `histogram(a, bins=10, range=None, *, density=False, weights=None)` | The counts of `a` in equal bins or between given edges, and the bins' edges | `numpy.histogram` |
 | `cov(x, y)` | The 2 by 2 covariance matrix of `x` and `y` | `numpy.cov(x, y)` |
 | `corrcoef(x, y)` | The 2 by 2 matrix of correlation coefficients of `x` and `y` | `numpy.corrcoef(x, y)` |
-| `cov(m, rowvar=True)`, `corrcoef(m, rowvar=True)` | The same of every pair of rows of a matrix, or of its columns with `rowvar=False` | `numpy.cov(m)`, `numpy.corrcoef(m)` |
 
 For a list, [Python's `statistics` module](python-modules.md#statistics) has `mean`, `median`,
 `stdev` and the rest under Python's names.
 
 Each takes rank-1 `Array[f64, 1]`s, `median` and the `nan` functions a matrix or a stack of images
-too, and `percentile`, `quantile`, `cov` and `corrcoef` a matrix; and each gives the bits NumPy gives for the same arrays: it
+too, and `percentile` a matrix; and each gives the bits NumPy gives for the same arrays: it
 rounds in the same places, not just to the same precision, so a test can compare a result with
 NumPy's using `==`. The one exception is the last bit of `cov` and `corrcoef`, where NumPy's
 order depends on the machine; see [`cov` and `corrcoef`](#cov-and-corrcoef).
@@ -119,13 +117,12 @@ panic: assertion failed: percentile needs q from 0 to 100
 
 Several percentiles at once, `percentile(a, [16.0, 50.0, 84.0])`, copy `a` once for all and give an
 array with one element for each. `percentile(image, 99.5)` and `percentile(image, [1.0, 99.0])` take
-the pixels of a matrix together. `quantile` takes a list too.
+the pixels of a matrix together.
 
-`percentile(m, q, axis=0)` and `quantile(m, q, axis=0)` work on each column of a matrix, and
-`axis=1` on each row; a negative axis counts from the end. One `q` gives an array, and a list of
-them a matrix with a row for each, as NumPy does, so it can be taken apart into names. A column or
-a row that holds a NaN gives NaN, and the others are not affected. Large matrices run on every
-core.
+`percentile(m, q, axis=0)` works on each column of a matrix, and `axis=1` on each row; a negative
+axis counts from the end. One `q` gives an array, and a list of them a matrix with a row for each,
+as NumPy does, so it can be taken apart into names. A column or a row that holds a NaN gives NaN,
+and the others are not affected. Large matrices run on every core.
 
 ```python
 from stats import percentile
@@ -302,22 +299,9 @@ def correlation(x: Array[f64, 1], y: Array[f64, 1]) -> f64:
     return corrcoef(x, y)[0, 1]
 ```
 
-Of one matrix, `cov(m)` and `corrcoef(m)` compare every pair of its rows, each a variable with an
-observation in each column, and give a matrix with a row and a column for each variable. A table
-usually has its variables in columns: `rowvar=False` says so. The row and the column of a variable
-that is constant are NaN in `corrcoef`.
-
-```python
-from stats import corrcoef
-
-
-def main():
-    table = Array([[1.0, 2.0, 9.0], [2.0, 4.0, 7.0], [3.0, 6.0, 8.0]])  # a variable to a column
-    print(corrcoef(table, rowvar=False)[0, :])  # [ 1.   1.  -0.5]
-```
-
 ## Coming
 
-The other quantile methods of NumPy, a tuple of axes, and arrays of other element types are not
-built. `histogram2d`'s bins from edges, bins chosen by a rule such as `"auto"`, `range=`,
-`weights=` and `density=`, and the `ddof=`, `bias=` and weights of `cov` are not built either.
+The other quantile methods of NumPy, `axis=` and several values for `quantile`, a tuple of axes, and
+arrays of other element types are not built: `percentile` takes an axis and a list. `histogram2d`'s
+bins from edges, bins chosen by a rule such as `"auto"`, `range=`, `weights=` and `density=`, and
+`cov` and `corrcoef` of more than two variables are not built either.

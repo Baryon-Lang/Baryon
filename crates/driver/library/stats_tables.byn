@@ -99,15 +99,6 @@ def chi2_contingency(
     return Chi2ContingencyResult(statistic, chdtrc(f64(dof), statistic), dof, expected)
 
 
-def chi2_contingency(
-    observed: Array[i64, 2],
-    correction: bool = True,
-    lambda_: str | None = None,
-) -> Chi2ContingencyResult:
-    """`chi2_contingency` of a table of whole numbers, as counting gives."""
-    return chi2_contingency(observed.astype(f64), correction, lambda_)
-
-
 def _power(lambda_: str | None) -> f64:
     """The power in the Cressie-Read family that `lambda_` names. Panics for an unknown name."""
     if lambda_ is None:

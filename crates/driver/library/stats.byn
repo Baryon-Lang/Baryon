@@ -37,7 +37,7 @@ from stats_lognorm import lognorm as lognorm
 from stats_loguniform import loguniform as loguniform
 from stats_maxwell import maxwell as maxwell
 from stats_means import gmean as gmean, hmean as hmean
-from stats_matrices import covariances, quantiles_along, quantiles_of
+from stats_matrices import quantiles_along
 from stats_measures import SigmaclipResult as SigmaclipResult, entropy as entropy, gstd as gstd
 from stats_measures import median_abs_deviation as median_abs_deviation
 from stats_measures import percentileofscore as percentileofscore, sigmaclip as sigmaclip
@@ -146,22 +146,6 @@ def quantile(a: Array[f64, 1], q: f64) -> f64:
     n = len(a)
     assert n > 0, "quantile of an empty array"
     return unmoved_quantile(a, q)
-
-
-def quantile(a: Array[f64, 1], q: list[f64]) -> Array[f64, 1]:
-    """Each of the quantiles listed in `q` of `a`, as `numpy.quantile(a, [0.25, 0.5, 0.75])`."""
-    return quantiles_of(a, Array(q))
-
-
-def quantile(a: Array[f64, 2], q: f64, axis: int) -> Array[f64, 1]:
-    """The `q` quantile along one axis of the matrix `a`, as `numpy.quantile(a, q, axis=k)`: of each
-    column for axis 0, and of each row for axis 1. `percentile` of a matrix says the rest."""
-    return quantiles_along(a, Array([q]), axis)[0, :].copy()
-
-
-def quantile(a: Array[f64, 2], q: list[f64], axis: int) -> Array[f64, 2]:
-    """Each of the quantiles listed in `q` along one axis of the matrix `a`, a row for each."""
-    return quantiles_along(a, Array(q), axis)
 
 
 def percentile(a: Array[f64, 1], q: f64) -> f64:
@@ -273,13 +257,6 @@ def cov(x: Array[f64, 1], y: Array[f64, 1]) -> Array[f64, 2]:
     return result
 
 
-def cov(m: Array[f64, 2], rowvar: bool = True) -> Array[f64, 2]:
-    """The covariance of every pair of variables, as `numpy.cov(m)`: each row of `m` is a variable
-    and each column an observation, or the other way round with `rowvar=False`, as in a table.
-    Divides by one less than the number of observations; fewer than two give infinity or NaN."""
-    return covariances(m, rowvar)
-
-
 def _clip_unit(value: f64) -> f64:
     """`value` limited to -1 to 1, as `numpy.clip(value, -1, 1)`; NaN stays NaN."""
     if value > 1.0:
@@ -305,16 +282,4 @@ def corrcoef(x: Array[f64, 1], y: Array[f64, 1]) -> Array[f64, 2]:
     result[0, 1] = _clip_unit(xy / sx / sy)
     result[1, 0] = _clip_unit(xy / sy / sx)
     result[1, 1] = _clip_unit(yy / sy / sy)
-    return result
-
-
-def corrcoef(x: Array[f64, 2], rowvar: bool = True) -> Array[f64, 2]:
-    """The correlation of every pair of variables, as `numpy.corrcoef(x)`: each row of `x` is a
-    variable, or each column with `rowvar=False`, as in a table. 1 on the diagonal; NaN in the row
-    and the column of a variable that is constant."""
-    result = covariances(x, rowvar)
-    spread = Array([sqrt(result[i, i]) for i in range(len(result))])
-    for i in range(len(spread)):
-        for j in range(len(spread)):
-            result[i, j] = _clip_unit(result[i, j] / spread[i] / spread[j])
     return result

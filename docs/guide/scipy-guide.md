@@ -210,7 +210,7 @@ The reference is [Triangles, hulls and distances](../reference/spatial-triangles
 | `stats.bartlett(small_dose, medium_dose, large_dose)` | `stats.bartlett(small, medium, large)` | |
 | `stats.levene(...)`, `stats.fligner(...)`, `stats.friedmanchisquare(...)` | `stats.levene(small, medium, large)`, `stats.fligner(small, medium, large)`, `stats.friedmanchisquare(small, medium, large)` | |
 | `stats.pearsonr(x, y)`, `stats.spearmanr(x, y)`, `stats.kendalltau(x, y)` | `stats.pearsonr(collagen, proline)`, `stats.spearmanr(collagen, proline)`, `stats.kendalltau(collagen, proline)` | |
-| `stats.chi2_contingency(table)`, `contingency.odds_ratio(table)` | `stats.chi2_contingency(table)`, `stats.odds_ratio(table)` | The first takes whole numbers or `f64`, the second whole numbers |
+| `stats.chi2_contingency(table)`, `contingency.odds_ratio(table)` | `stats.chi2_contingency(counts)`, `stats.odds_ratio(table)` | The first takes `f64`, as `counts = table.astype(f64)` makes; the second whole numbers |
 | `stats.fisher_exact(table, alternative='less')` | `stats.fisher_exact(Array([[7, 17], [15, 5]]), alternative="less")` | |
 | `stats.ttest_1samp(x, m)`, `stats.ttest_ind(a, b, equal_var=False)` | `stats.ttest_1samp(x, 160.0)`, `stats.ttest_ind(small, large, equal_var=False)` | |
 | `stats.ks_1samp(x, stats.norm.cdf)` | `stats.ks_1samp(small, standard)` | A method cannot be handed over: `standard` is a function that calls it |
