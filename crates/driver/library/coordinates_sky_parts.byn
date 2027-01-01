@@ -239,11 +239,13 @@ def turned(h: Held[f64], path: list[FrameStep], part_velocity: bool) -> Held[f64
 
 def moved_held(h: Held[f64], moved: tuple[f64, f64, f64]) -> Held[f64]:
     """The held position `h` at the place `moved_place` gives, `moved`, in radians, with its
-    distance in parsecs when it has one."""
+    distance in parsecs when it has one. The vector a turn left in `h` is that of the place before,
+    so the position no longer has one."""
     out = h
     out.lon = moved[0]
     out.lat = moved[1]
     out.unit_code = 2
+    out.is_vector = False
     if not isnan(h.distance):
         out.distance = moved[2]
         out.length_unit = LENGTH_PC
