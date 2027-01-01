@@ -726,6 +726,9 @@ each may carry new features as well as fixes.
 - `scatter` of `byplot` drew diamonds with an edge, `marker="D"` with `edgecolors`, 0.71 times as
   large as matplotlib ([#3968](https://github.com/Baryon-Lang/Baryon/issues/3968), found by Claude,
   roadmap 3.15.57).
+- `Path.stroke` with `dashes=` ends for a closed path whose first and last dash both lie on its last
+  side, where it took memory until the program was stopped
+  ([#3982](https://github.com/Baryon-Lang/Baryon/issues/3982), found by Claude, roadmap 4.8.292).
 - A damaged `.xcf` file of 3 MB whose layers share one long name or one piece of attached data is an
   `OSError`, where it took more than 3.5 GB of memory
   ([#3790](https://github.com/Baryon-Lang/Baryon/issues/3790), found by Claude, roadmap 4.8.244).

@@ -38,6 +38,27 @@ def main() -> Raises[None, OSError]:
     print(spans(20.0, False, [8.0], 0.0), spans(20.0, True, [6.0, 4.0], 2.0))
     print(spans(5.0, False, [9.0, 1.0], 0.0), spans(0.0, False, [9.0, 1.0], 9.5))
     print(spans(20.0, False, [0.0, 10.0], 5.0), spans(0.3, False, [0.1, 0.2], 0.0))
+    # The first and the last dash, which are one, both lie on the last side.
+    print(f"on the last side: {beside(40.0):.3f} {beside(48.0):.3f} {beside(52.0):.3f}")
+
+
+def beside(length: f64) -> f64:
+    """How much of the last side of a flat triangle 58 long is left out between dashes of `length`
+    and gaps of 2, and NaN when a node in the middle of the gap, which changes no outline, gives
+    another picture."""
+    places = [(2.0, 2.0), (4.0, 5.0), (30.0, 2.0)]
+    pen = Pen(1.0, Cap.BUTT, Join.BEVEL, 10.0, [length, 2.0], 0.0)
+    shape = outlines(flattened(corners(places, True), AWAY), pen, AWAY)
+    solid = outlines(
+        flattened(corners(places, True), AWAY), Pen(1.0, Cap.BUTT, Join.BEVEL, 10.0, [], 0.0), AWAY
+    )
+    first = length_of(corners(places, False))
+    places.append((30.0 - (length + 1.0 - first), 2.0))
+    other = outlines(flattened(corners(places, True), AWAY), pen, AWAY)
+    made = inside((8, 40), shape.x, shape.y, False)
+    if abs(made - inside((8, 40), other.x, other.y, False)).max() > 1e-5:
+        return nan
+    return float((inside((8, 40), solid.x, solid.y, False) - made).sum())
 
 
 def drawn(case: Array[f64, 1]) -> Array[f32, 2]:
