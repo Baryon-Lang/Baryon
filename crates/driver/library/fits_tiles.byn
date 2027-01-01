@@ -154,11 +154,17 @@ def _image_bytes(values: Array[i64, 1], bitpix: int) -> Array[u8, 1]:
         return (values % 256).astype(u8).tobytes()
     # Each value is wrapped before the shift, so the largest `i64` cannot overflow (roadmap
     # 1.9.1224, Neon's issue #1743).
+    count = len(values)
     if bitpix == 16:
-        return ((values % 65536 + 32768) % 65536 - 32768).astype(i16).tobytes()
+        shorts = Array.zeros(count, i16)
+        for index in range(count):
+            shorts[index] = i16(((values[index] & 65535) ^ 32768) - 32768)
+        return shorts.tobytes()
     if bitpix == 32:
-        wrapped = values % 4294967296 + 2147483648
-        return (wrapped % 4294967296 - 2147483648).astype(i32).tobytes()
+        wholes = Array.zeros(count, i32)
+        for index in range(count):
+            wholes[index] = i32(((values[index] & 4294967295) ^ 2147483648) - 2147483648)
+        return wholes.tobytes()
     if bitpix == 64:
         return values.tobytes()
     if bitpix == -32:
@@ -245,13 +251,14 @@ def _tile(
             stored = _heap(tiled, part, row, tiled.plain, path)
             return _floats(stored, count, tiled.bitpix, path)
         raise damaged(path, f"tile {part.first + row + 1} of the compressed image holds no data")
-    found = _decoded(tiled, coded, count, shape, path)
-    if found[2]:
-        return found[1].copy()
-    values = found[0].copy()
+    values, pixels, plain = _decoded(tiled, coded, count, shape, path)
+    if plain:
+        return pixels
     if len(values) < count:
         tile = part.first + row + 1
         raise damaged(path, f"tile {tile} of the compressed image decodes to too few pixels")
+    if len(values) > count:
+        values = values[:count].copy()
     blank = tiled.blank
     blanked = tiled.blanked
     if tiled.blanks.offset >= 0:
@@ -266,17 +273,16 @@ def _tile(
         # the row is added, where a seed near the largest `i64` would overflow.
         first = part.first + row + tiled.seed % 10000
         floats = dequantized(
-            values[:count].copy(), scale, zero, tiled.dither, first, blank, blanked, randoms
+            values, scale, zero, tiled.dither, first, blank, blanked, randoms
         )
         if tiled.bitpix == -32:
             return floats.astype(f32).tobytes()
         return floats.tobytes()
-    kept = values[:count].copy()
-    if blanked and tiled.bitpix > 0:
+    if blanked and tiled.bitpix > 0 and blank != tiled.blank:
         for index in range(count):
-            if kept[index] == blank:
-                kept[index] = tiled.blank
-    return _image_bytes(kept, tiled.bitpix)
+            if values[index] == blank:
+                values[index] = tiled.blank
+    return _image_bytes(values, tiled.bitpix)
 
 
 def tiles(path: str, ext: int) -> Raises[Array[u8, 1], OSError]:
@@ -396,17 +402,29 @@ def tile_counts(tiled: Tiled, path: str) -> Raises[list[int], OSError]:
 def _pixels(
     tiled: Tiled, counts: list[int], part: _Part, tile_count: int, length: int, path: str
 ) -> Raises[Array[u8, 1], OSError]:
-    """The pixels of the `tile_count` tiles of `part`, which cover `length` places along the
-    image's last axis and all of the others. The tiles that share a place on the last axis are a
-    layer, and every core takes layers."""
-    last = len(tiled.axes) - 1
-    line = tiled.bitpix // 8 if tiled.bitpix > 0 else -tiled.bitpix // 8
+    """The pixels of the `tile_count` tiles of `part`, which cover `length` places along the image's
+    last axis and all of the others. Cost: that of `_layers`, and a copy where the last layer goes
+    past `length`."""
     beside = 1
-    for axis in range(last):
-        line *= tiled.axes[axis]
+    for axis in range(len(tiled.axes) - 1):
         beside *= counts[axis]
+    tall = min(tiled.tiles[-1], length)
     layers = tile_count // beside
-    tall = min(tiled.tiles[last], length)
+    if layers * tall == length:
+        return _layers(tiled, counts, part, layers, beside, tall, path).reshape(-1)
+    image = _layers(tiled, counts, part, layers, beside, tall, path)
+    return image.reshape(-1)[: image.size // (layers * tall) * length].copy()
+
+
+def _layers(
+    tiled: Tiled, counts: list[int], part: _Part, layers: int, beside: int, tall: int, path: str
+) -> Raises[Array[u8, 2], OSError]:
+    """The pixels of the tiles of `part`, `layers` of `beside` tiles each: a row holds those of a
+    layer, the tiles that share a place on the image's last axis, `tall` places long there. Every
+    core takes layers."""
+    line = tiled.bitpix // 8 if tiled.bitpix > 0 else -tiled.bitpix // 8
+    for axis in range(len(tiled.axes) - 1):
+        line *= tiled.axes[axis]
     image: Array[u8, 2] = Array.zeros((layers, tall * line), u8)
     randoms = random_values() if tiled.scales.offset >= 0 and tiled.dither > 0 else Array.zeros(0)
     again: Array[bool, 1] = Array.fill(layers, False)
@@ -420,7 +438,7 @@ def _pixels(
     for layer in range(layers):
         if again[layer]:
             _layer(tiled, counts, part, layer * beside, beside, randoms, path, image[layer, :])
-    return image.reshape(layers * tall * line)[: length * line].copy()
+    return image
 
 
 def _layer(
