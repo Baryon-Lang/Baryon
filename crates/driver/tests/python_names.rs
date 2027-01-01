@@ -424,7 +424,7 @@ error: no overload of `normal` takes these arguments
 error: no overload of `normal` takes these arguments
   = note: there is no parameter `mean`; the parameters are `loc`, `scale`, `size`
 error: no overload of `errorbar` takes these arguments
-  = note: `x` takes `Array[f64, 1]`, found `Array[i64, 1]`; convert it: `Array([1, 2]).astype(f64)`
+  = note: `x` takes `Array[f64, 1]` or `Array[datetime, 1]` or `list[D]`, found `Array[i64, 1]`; convert it: `Array([1, 2]).astype(f64)`
 error: `Axes` has no field or method `show`
   = note: save it and look at the file: `ax.savefig("plot.png")`
 error: `chain` is a function, not a type

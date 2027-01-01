@@ -1,5 +1,5 @@
-//! Dates on an axis (roadmap 3.15.39 and 3.15.40, decision 0046), built and run: the ticks, their names and the
-//! ranges are those of matplotlib 3.11.2.
+//! Dates on an axis (roadmap 3.15.39 and 3.15.40, decision 0046), built and run:
+//! the ticks, their names and the ranges are those of matplotlib 3.11.2.
 
 use super::{Scratch, baryon_build, package, stderr};
 use std::io;
@@ -127,8 +127,8 @@ def main() -> Raises[None, OSError | ValueError]:
     );
 }
 
-/// Bars, steps, errors, texts, notes and ticks at a list of `date`, at one of `datetime`, at an array
-/// of moments and at the days since 1970 draw the same picture, its ticks named by their days.
+/// Bars, steps, errors, texts, notes and ticks at a list of `date`, at one of `datetime`, at an
+/// array of moments and at the days since 1970 draw the same picture, its ticks named by days.
 #[test]
 fn bars_notes_and_ticks_take_dates() {
     let program = r#"import byplot as plt
