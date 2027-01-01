@@ -151,12 +151,42 @@ def refused(data: Owned[Array[u8, 1]]) -> int:
     return 0
 
 
+def words(numbers: list[int]) -> Array[u8, 1]:
+    """The `numbers`, each in four bytes with the highest first, as the format has them."""
+    made: Array[u8, 1] = Array.zeros(4 * len(numbers), u8)
+    for k in range(len(numbers)):
+        for byte in range(4):
+            made[4 * k + byte] = u8((numbers[k] >> (24 - 8 * byte)) & 255)
+    return made
+
+
+def same_place(layers: int) -> Raises[None, OSError | ValueError]:
+    """A file of one red pixel, whose `layers` all lie at the same place and so have one name of
+    100,000 letters. Copies of a longer one would fill the memory of the computer."""
+    first = 14 + 4 * 3 + 8 + 4 * (layers + 2)  # where the layer lies
+    name = 100_000
+    after = first + 16 + name + 1 + 8  # its pointers to pixels and mask
+    data = Array.concatenate([
+        "gimp xcf v003\0".encode(), words([1, 1, 0, 0, 0]),
+        words([first for _ in range(layers)] + [0, 0, 1, 1, 0, name + 1]),
+        ("a" * name + "\0").encode(), words([0, 0, after + 8, 0]),
+        words([1, 1, 3, after + 28, 0]), words([1, 1, after + 44, 0]), words([0xFF000000]),
+    ])
+    try:
+        picture = gimp_picture(data, MOST_PIXELS, no_filters)
+        print(layers, "at one place:", len(picture.layers), len(picture.layers[0].name))
+    except OSError as error:
+        print(layers, f"at one place: {error.strerror}")
+
+
 def main() -> Raises[None, OSError | ValueError]:
     large()
     small()
     older()
     pasted()
     damaged()
+    same_place(1)
+    same_place(300)
     for name in [
         "dissolve", "erase", "blend-space", "composite-space", "effect", "floating",
     ]:

@@ -111,6 +111,8 @@ multiplying: XCF file: it has a floating selection: anchor it in GIMP and save a
 rgb-u8-non-linear: 1874 of 1874 cut and True changed files refused
 indexed: 1482 of 1482 cut and True changed files refused
 extras: 3073 of 3073 cut and True changed files refused
+1 at one place: 1 100000
+300 at one place: XCF file: it claims more names and settings than its bytes can hold
 dissolve: XCF file: layer "Above" has the blend mode Dissolve, which is not read
 erase: XCF file: layer "Above" has the blend mode Erase, which is not read
 blend-space: XCF file: layer "Above" is blended in another space than usual
