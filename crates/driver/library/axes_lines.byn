@@ -184,8 +184,8 @@ class AxesLines(Struct):
         linewidth: f64 = 1.5, linestyle: str | None = None, marker: str = "",
         markersize: f64 = 6.0, label: str = "", alpha: f64 = 1.0,
     ) -> None:
-        """`plot` against moments, as of a column of dates: the axis then names its ticks by dates, as in
-        matplotlib."""
+        """`plot` against moments, as of a column of dates: the axis then names its ticks by dates, as
+        in matplotlib."""
         self.plot(
             self._days(x, True), y,
             fmt, color, linewidth, linestyle, marker, markersize, label, alpha,

@@ -91,10 +91,10 @@ class AxesGroups(Struct):
     ) -> GroupedBars:
         """`grouped_bar` of a dictionary, whose keys name the sets."""
         return self.grouped_bar(
-            [row.copy() for row in heights.values()], positions=positions, group_spacing=group_spacing,
-            bar_spacing=bar_spacing, tick_labels=tick_labels, labels=[name.copy() for name in heights],
-            orientation=orientation, colors=colors, alpha=alpha, edgecolor=edgecolor,
-            linewidth=linewidth,
+            [row.copy() for row in heights.values()],
+            positions=positions, group_spacing=group_spacing, bar_spacing=bar_spacing,
+            tick_labels=tick_labels, labels=[name.copy() for name in heights],
+            orientation=orientation, colors=colors, alpha=alpha, edgecolor=edgecolor, linewidth=linewidth,
         )
 
     def grouped_bar(
@@ -105,10 +105,10 @@ class AxesGroups(Struct):
     ) -> GroupedBars:
         """`grouped_bar` of a dictionary of lists."""
         return self.grouped_bar(
-            [Array(row) for row in heights.values()], positions=positions, group_spacing=group_spacing,
-            bar_spacing=bar_spacing, tick_labels=tick_labels, labels=[name.copy() for name in heights],
-            orientation=orientation, colors=colors, alpha=alpha, edgecolor=edgecolor,
-            linewidth=linewidth,
+            [Array(row) for row in heights.values()],
+            positions=positions, group_spacing=group_spacing, bar_spacing=bar_spacing,
+            tick_labels=tick_labels, labels=[name.copy() for name in heights],
+            orientation=orientation, colors=colors, alpha=alpha, edgecolor=edgecolor, linewidth=linewidth,
         )
 
     def grouped_bar(
@@ -119,55 +119,55 @@ class AxesGroups(Struct):
     ) -> GroupedBars:
         """`grouped_bar` of a dictionary of whole numbers."""
         return self.grouped_bar(
-            [Array(row).astype(f64) for row in heights.values()], positions=positions, group_spacing=group_spacing,
-            bar_spacing=bar_spacing, tick_labels=tick_labels, labels=[name.copy() for name in heights],
-            orientation=orientation, colors=colors, alpha=alpha, edgecolor=edgecolor,
-            linewidth=linewidth,
+            [Array(row).astype(f64) for row in heights.values()],
+            positions=positions, group_spacing=group_spacing, bar_spacing=bar_spacing,
+            tick_labels=tick_labels, labels=[name.copy() for name in heights],
+            orientation=orientation, colors=colors, alpha=alpha, edgecolor=edgecolor, linewidth=linewidth,
         )
 
     def grouped_bar(
         self: InOut[Self], heights: list[list[f64]], *,
         positions: Array[f64, 1] = Array.zeros(0), group_spacing: f64 = 1.5,
         bar_spacing: f64 = 0.0, tick_labels: list[str] = [], labels: list[str] = [],
-        orientation: str = "vertical",
-        colors: list[str] = [], alpha: f64 = 1.0, edgecolor: str = "", linewidth: f64 = 1.0,
+        orientation: str = "vertical", colors: list[str] = [], alpha: f64 = 1.0,
+        edgecolor: str = "", linewidth: f64 = 1.0,
     ) -> GroupedBars:
         """`grouped_bar` of a list for each set."""
         return self.grouped_bar(
-            [Array(row) for row in heights], positions=positions, group_spacing=group_spacing,
-            bar_spacing=bar_spacing, tick_labels=tick_labels, labels=labels,
-            orientation=orientation, colors=colors, alpha=alpha, edgecolor=edgecolor,
-            linewidth=linewidth,
+            [Array(row) for row in heights],
+            positions=positions, group_spacing=group_spacing, bar_spacing=bar_spacing,
+            tick_labels=tick_labels, labels=labels, orientation=orientation,
+            colors=colors, alpha=alpha, edgecolor=edgecolor, linewidth=linewidth,
         )
 
     def grouped_bar(
         self: InOut[Self], heights: list[list[int]], *,
         positions: Array[f64, 1] = Array.zeros(0), group_spacing: f64 = 1.5,
         bar_spacing: f64 = 0.0, tick_labels: list[str] = [], labels: list[str] = [],
-        orientation: str = "vertical",
-        colors: list[str] = [], alpha: f64 = 1.0, edgecolor: str = "", linewidth: f64 = 1.0,
+        orientation: str = "vertical", colors: list[str] = [], alpha: f64 = 1.0,
+        edgecolor: str = "", linewidth: f64 = 1.0,
     ) -> GroupedBars:
         """`grouped_bar` of whole numbers in a list for each set."""
         return self.grouped_bar(
-            [Array(row).astype(f64) for row in heights], positions=positions, group_spacing=group_spacing,
-            bar_spacing=bar_spacing, tick_labels=tick_labels, labels=labels,
-            orientation=orientation, colors=colors, alpha=alpha, edgecolor=edgecolor,
-            linewidth=linewidth,
+            [Array(row).astype(f64) for row in heights],
+            positions=positions, group_spacing=group_spacing, bar_spacing=bar_spacing,
+            tick_labels=tick_labels, labels=labels, orientation=orientation,
+            colors=colors, alpha=alpha, edgecolor=edgecolor, linewidth=linewidth,
         )
 
     def grouped_bar(
         self: InOut[Self], heights: Array[f64, 2], *,
         positions: Array[f64, 1] = Array.zeros(0), group_spacing: f64 = 1.5,
         bar_spacing: f64 = 0.0, tick_labels: list[str] = [], labels: list[str] = [],
-        orientation: str = "vertical",
-        colors: list[str] = [], alpha: f64 = 1.0, edgecolor: str = "", linewidth: f64 = 1.0,
+        orientation: str = "vertical", colors: list[str] = [], alpha: f64 = 1.0,
+        edgecolor: str = "", linewidth: f64 = 1.0,
     ) -> GroupedBars:
         """`grouped_bar` of a table with a row for each group and a column for each set."""
         return self.grouped_bar(
-            [heights[:, k].copy() for k in range(heights.shape[1])], positions=positions, group_spacing=group_spacing,
-            bar_spacing=bar_spacing, tick_labels=tick_labels, labels=labels,
-            orientation=orientation, colors=colors, alpha=alpha, edgecolor=edgecolor,
-            linewidth=linewidth,
+            [heights[:, k].copy() for k in range(heights.shape[1])],
+            positions=positions, group_spacing=group_spacing, bar_spacing=bar_spacing,
+            tick_labels=tick_labels, labels=labels, orientation=orientation,
+            colors=colors, alpha=alpha, edgecolor=edgecolor, linewidth=linewidth,
         )
 
 
