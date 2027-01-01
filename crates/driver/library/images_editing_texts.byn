@@ -75,6 +75,7 @@ def written_anew(
     made = given.copy()
     made.size *= scaling.size
     made.spacing *= scaling.size
+    made.letter_spacing *= scaling.size
     made.at = (
         round(f64(given.at[0]) * scaling.across + scaling.right),
         round(f64(given.at[1]) * scaling.down + scaling.lower),
