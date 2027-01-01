@@ -432,6 +432,41 @@ def item_borrow_raises():
         print(e.what)
 
 
+# site: item_borrow_nested
+# A `__getitem__` that hands out what the class of a field hands out, by an index that owns memory
+# and by one that raises.
+class LentInside(Struct):
+    items: dict[str, ITEM]
+
+    def __getitem__(self, name: str) -> Raises[Borrow[ITEM], Oops]:
+        if name not in self.items:
+            raise Oops("no " + name)
+        return self.items[name]
+
+
+class LentThrough(Struct):
+    parts: list[LentInside]
+
+    def __getitem__(self, at: tuple[int, int]) -> Raises[Borrow[ITEM], Oops]:
+        return self.parts[at[0]][f"n{at[1]}"]
+
+
+def item_borrow_nested_replace(v: InOut[ITEM], k: int):
+    v = make(size(v) + k)
+
+
+def item_borrow_nested():
+    a = LentThrough([LentInside({"n0": NEW1, "n1": make(2)}), LentInside({"n0": NEW2})])
+    try:
+        for i in range(2):
+            show(a[i, 0])
+            item_borrow_nested_replace(a[0, i], i + 1)
+            show(a[0, i])
+        show(a[1, 1])
+    except Oops as e:
+        print(e.what)
+
+
 # site: item_slice once
 # A `slice` passed on to a list and a text, from a written range and a `slice` value.
 class Cut(Struct):

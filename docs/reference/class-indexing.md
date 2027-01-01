@@ -178,6 +178,8 @@ def main():
 
 - Each `return` of the method names a part of `self`: a field, or an element of one, with any
   indices. Every `return` names the same fields; only the indices may differ.
+- A part may be one that the class of a field hands out in turn: `return self.rows[i]` where the
+  `__getitem__` of `rows` returns `Borrow[T]` too.
 - `x[i]` can be read, passed to a function, passed as `InOut`, indexed again, and looped over.
 - Keeping it, `child = root[0]`, is an error unless `T` is a copy type, as for a list's element.
   Keep a copy.
@@ -252,7 +254,5 @@ Each of these is a compile error that names it:
   loop's body. New values and numbers work.
 - `x[i]` and a loop through a trait whose `__getitem__` returns `Borrow[T]`.
 - Calling a `Borrow` method by name, `x.__getitem__(0)`: write `x[0]`.
-- Handing out an element that another class hands out, `return self.rows[i]` where `rows` is a
-  class: name its field, `return self.rows.items[i]`.
 - A `slice` value as the index of an array of `str`, an array with missing values or a
   `DataFrame`, and as the target of an assignment into a list.

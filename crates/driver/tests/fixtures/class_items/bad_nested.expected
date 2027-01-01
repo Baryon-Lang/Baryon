@@ -1,0 +1,13 @@
+error: every `return` of a `Borrow[T]` names the same part of `self`, here `self.b["a"]`
+  --> main.byn:22:16
+   |
+22 |         return self.b[i]
+   |                ^^^^^^^^^ another part
+   = note: only the indices may differ; naming different fields is not built yet (decision 0101)
+
+error: `Borrow[T]` returns a part of `self`
+  --> main.byn:25:16
+   |
+25 |         return self.b[s]
+   |                ^^^^^^^^^ not a part of `self`
+   = note: return a field of `self` or an element of one, `self.children[i]`; for a new value, or a loop variable, return `T` without `Borrow` (decision 0101)

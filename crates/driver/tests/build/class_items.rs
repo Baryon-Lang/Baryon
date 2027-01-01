@@ -147,6 +147,30 @@ fn parts_are_stored_in_items() {
     .unwrap();
 }
 
+/// `return self.row[i]`, where `row` is a class that hands out its elements, hands out the same
+/// element, through several classes, a dict, an optional field and errors.
+#[test]
+fn elements_are_handed_out_through_other_classes() {
+    prints(
+        "class-items-nested",
+        include_str!("../fixtures/class_items/nested.byn"),
+        include_str!("../fixtures/class_items/nested.expected"),
+    )
+    .unwrap();
+}
+
+/// A `__getitem__` that hands out what it hands out itself names no element: the build stops.
+#[test]
+fn an_element_handed_out_without_end_is_an_error() -> io::Result<()> {
+    let program = include_str!("../fixtures/class_items/bad_endless.byn");
+    let directory = package("class-items-endless", &[("main.byn", program)])?;
+    let (output, _) = baryon_build(&directory)?;
+    assert!(!output.status.success());
+    let expected = include_str!("../fixtures/class_items/bad_endless.expected");
+    assert_eq!(stderr(&output).trim_end(), expected.trim_end());
+    Ok(())
+}
+
 /// `x[1:3]` passes a `slice`, which indexes a list, a text and an array as the range written
 /// there would.
 #[test]

@@ -1,0 +1,89 @@
+# A `__getitem__` that hands out an element of another class, `return self.row[i]` (roadmap 3.34.6,
+# decision 0101, point 8): the element stays where it is, through any number of classes.
+
+
+class Row[T](Struct):
+    items: list[T]
+    byname: dict[str, T]
+
+    def __getitem__(self, i: int) -> Borrow[T]:
+        return self.items[i]
+
+    def __getitem__(self, name: str) -> Raises[Borrow[T], KeyError]:
+        if name not in self.byname:
+            raise KeyError(name.copy())
+        return self.byname[name]
+
+
+class Word(Struct):
+    text: str
+    tags: list[str]
+
+
+class Page(Struct):
+    title: str
+    row: Row[Word]
+
+    def __getitem__(self, i: int) -> Borrow[Word]:
+        if i < 0:
+            return self.row[len(self.row.items) + i]
+        return self.row[i]
+
+    def __getitem__(self, name: str) -> Raises[Borrow[Word], KeyError]:
+        return self.row[name]
+
+    def __len__(self) -> int:
+        return len(self.row.items)
+
+
+class Book(Struct):
+    pages: list[Page]
+    grid: Row[Array[f64, 2]]
+    extra: Row[Word] | None
+
+    def __getitem__(self, at: tuple[int, int]) -> Borrow[Word]:
+        return self.pages[at[0]][at[1]]
+
+    def __getitem__(self, i: int) -> Borrow[Page]:
+        return self.pages[i]
+
+    def __getitem__(self, at: tuple[int, int, int]) -> Borrow[f64]:
+        return self.grid[at[0]][at[1], at[2]]
+
+    def __getitem__(self, name: str) -> Raises[Borrow[str], KeyError]:
+        match self.extra:
+            case None:
+                raise KeyError("no extra")
+            case extra:
+                return extra[name].text
+
+
+def shout(word: InOut[Word]):
+    word.text += "!"
+    word.tags.append(f"t{len(word.tags)}")
+
+
+def main():
+    row = Row([Word("a", []), Word("b", ["x"])], {"k": Word("kk", [])})
+    page = Page("one", row)
+    shout(page[1])
+    page[-1].text += "?"
+    print(page[1].text, page.row[1].tags, len(page))
+    try:
+        shout(page["k"])
+        print(page["k"].text, page.row.byname["k"].tags)
+        print(page["none"].text)
+    except KeyError as e:
+        print(e)
+    for w in page:
+        print(w.text)
+    none: list[Word] = []
+    book = Book([page], Row([Array([[1.0, 2.0], [3.0, 4.0]])], {}), Row(none, {"z": Word("zz", [])}))
+    shout(book[0, 0])
+    book[0][1].tags[0] = "y"
+    print(book[0, 0].text, book[0, 1].tags, book[0, 1, 0])
+    try:
+        print(book["z"])
+        print(book["y"])
+    except KeyError as e:
+        print(e)

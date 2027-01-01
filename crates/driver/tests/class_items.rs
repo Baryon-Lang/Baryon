@@ -72,6 +72,16 @@ fn parts_that_cannot_be_stored_are_explained() {
     );
 }
 
+/// An element of another class that is not the same at every `return`, or that its class gives as a
+/// new value.
+#[test]
+fn elements_of_other_classes_that_cannot_be_handed_out_are_explained() {
+    assert_eq!(
+        check_one(include_str!("fixtures/class_items/bad_nested.byn")),
+        include_str!("fixtures/class_items/bad_nested.expected")
+    );
+}
+
 /// A range or a `slice` value where none is taken.
 #[test]
 fn misplaced_slices_are_explained() {
