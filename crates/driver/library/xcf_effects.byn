@@ -14,7 +14,7 @@ glow, because the second would follow the first.
 from math import sqrt
 
 from images_blend import Blend
-from images_effect_sheets import moved_by
+from images_effect_covers import fall_of, moved_by
 from images_effects import Effect, EffectKind, StrokeSide, is_colored
 from images_layer_filters import Filtered, LayerFilter
 from images_layered import Layer, is_masked
@@ -118,10 +118,12 @@ def _check(effect: Effect, layer: Layer) -> Raises[None, ValueError]:
         raise ValueError(
             f"an XCF file has no room for the outline of \"{layer.name}\": it is not outside"
         )
-    if effect.ramp is not None or effect.pattern is not None:
-        raise ValueError(
-            f"an XCF file has no room for the outline of \"{layer.name}\": it has many colours"
-        )
+    if effect.ramp is not None or effect.pattern is not None or effect.contour is not None:
+        what = "outline"
+        if effect.kind != EffectKind.STROKE:
+            what = effect.kind.name.replace("_", " ").lower()
+        why = "it has a contour" if effect.contour is not None else "it has many colours"
+        raise ValueError(f"an XCF file has no room for the {what} of \"{layer.name}\": {why}")
     least = min(effect.color[0], effect.color[1], effect.color[2])
     most = max(effect.color[0], effect.color[1], effect.color[2])
     is_plain = effect.mode == Blend.NORMAL
@@ -151,10 +153,11 @@ def _filter(
 def _fall_of(effect: Effect) -> tuple[f64, f64]:
     """How far beyond the shape a shadow or a glow is half as strong as at the shape, and the
     standard deviation of the blur that falls off as it does."""
-    solid = effect.size * effect.spread
     if effect.kind == EffectKind.OUTER_GLOW and effect.is_even:
-        return (0.5 * (solid + effect.size), (effect.size + 1.0 - solid) / sqrt(12.0))
-    width = float(int(effect.size - solid + 0.5))
+        until = effect.size * effect.spread
+        return (0.5 * (until + effect.size), (effect.size + 1.0 - until) / sqrt(12.0))
+    pixels, blur = fall_of(effect)
+    solid, width = float(pixels), float(blur)
     if width < 2.0:
         return (solid, 0.0)
     if effect.kind == EffectKind.DROP_SHADOW:

@@ -13,6 +13,7 @@ from images_effects import (
     Effect, EffectKind, Ramp, RampMix, RampShape, Rgb, StrokeSide, check_effect,
 )
 from images_tiles import Pattern
+from psd_contours import contour_of
 from psd_descriptors import Node, child, descriptor, text_of, value_of
 from psd_parts import bad_psd, number, signed
 from psd_patterns import MOST_TILE, pattern_of
@@ -75,10 +76,9 @@ def _take_all(
         kind = nodes[i].text.copy()
         if len(found) == _MOST_EFFECTS:
             raise bad_psd(f"a layer has more than {_MOST_EFFECTS} of them")
-        what = _name_of(kind)
-        if what != "":
+        if kind == "ebbl":
             if is_shown:
-                lost.append(f"the {what}, which changes how it looks,")
+                lost.append("the bevel or emboss, which changes how it looks,")
             continue
         try:
             effect = _taken(nodes, i, kind, light, lost)
@@ -101,17 +101,6 @@ def _take_all(
                 lost.append(f"the {_words_of(kind)}, which changes how it looks,")
         except ValueError:
             lost.append(f"the {_words_of(kind)}, which is damaged and changes how it looks,")
-
-
-def _name_of(kind: str) -> str:
-    """What an effect is called that layers do not have here, or nothing for one that they have."""
-    for key, name in [
-        ("IrSh", "inner shadow"), ("IrGl", "inner glow"), ("ebbl", "bevel or emboss"),
-        ("ChFX", "satin"),
-    ]:
-        if key == kind:
-            return name.copy()
-    return ""
 
 
 def _is_turned(effect: Effect) -> bool:
@@ -137,7 +126,8 @@ def _words_of(kind: str) -> str:
     for key, name in [
         ("DrSh", "drop shadow"), ("OrGl", "outer glow"), ("FrFX", "stroke"),
         ("SoFi", "color overlay"), ("GrFl", "gradient overlay"),
-        ("patternFill", "pattern overlay"),
+        ("patternFill", "pattern overlay"), ("IrSh", "inner shadow"), ("IrGl", "inner glow"),
+        ("ChFX", "satin"),
     ]:
         if key == kind:
             return name.copy()
@@ -162,21 +152,38 @@ def _taken(
     spread = value_of(nodes, at, "Ckmt") / 100.0
     is_shown = value_of(nodes, at, "enab") != 0.0
     paint = color_of(nodes, child(nodes, at, "Clr"))
-    if kind == "DrSh":
+    distance = value_of(nodes, at, "Dstn")
+    angle = light if value_of(nodes, at, "uglg") != 0.0 else value_of(nodes, at, "lagl")
+    if kind == "DrSh" or kind == "IrSh":
         made = Effect.drop_shadow(
-            opacity=opacity, spread=spread, size=size, mode=mode,
-            distance=value_of(nodes, at, "Dstn"),
-            angle=light if value_of(nodes, at, "uglg") != 0.0 else value_of(nodes, at, "lagl"),
+            opacity=opacity, spread=spread, size=size, mode=mode, distance=distance, angle=angle,
+            contour=contour_of(nodes, at, "TrnS"),
         )
-        made.is_cut = value_of(nodes, at, "layerConceals", 1.0) != 0.0
-    elif kind == "OrGl":
+        if kind == "IrSh":
+            made.kind = EffectKind.INNER_SHADOW
+        else:
+            made.is_cut = value_of(nodes, at, "layerConceals", 1.0) != 0.0
+    elif kind == "OrGl" or kind == "IrGl":
         made = Effect.outer_glow(
             opacity=opacity, spread=spread, size=size, mode=mode,
-            is_even=text_of(nodes, at, "GlwT") == "PrBL",
+            is_even=text_of(nodes, at, "GlwT") == "PrBL", contour=contour_of(nodes, at, "TrnS"),
         )
+        if kind == "IrGl":
+            made.kind = EffectKind.INNER_GLOW
+            made.is_inverted = text_of(nodes, at, "glwS") == "SrcC"
         made.reach = value_of(nodes, at, "Inpr", 50.0) / 100.0
         if made.is_even and made.reach != 0.5 and is_shown:
-            lost.append("the range of the outer glow, which changes how it looks,")
+            lost.append(f"the range of the {_words_of(kind)}, which changes how it looks,")
+        if child(nodes, at, "Clr") < 0:
+            made.ramp = ramp_of(nodes, at, lost, is_shown)
+            if made.ramp is None:
+                return None
+            paint = made.color
+    elif kind == "ChFX":
+        made = Effect.satin(
+            opacity=opacity, size=size, mode=mode, distance=distance, angle=angle,
+            is_inverted=value_of(nodes, at, "Invr") != 0.0, contour=contour_of(nodes, at, "MpgS"),
+        )
     elif kind == "FrFX":
         style, paints = text_of(nodes, at, "Styl"), text_of(nodes, at, "PntT")
         side = StrokeSide.INSIDE if style == "InsF" else StrokeSide.OUTSIDE
@@ -222,18 +229,8 @@ def _name_rest(nodes: list[Node], at: int, kind: str, lost: InOut[list[str]]) ->
     what = _words_of(kind)
     if value_of(nodes, at, "Nose") != 0.0:
         lost.append(f"the noise of the {what}, which changes how it looks,")
-    curve = child(nodes, child(nodes, at, "TrnS"), "Crv") if child(nodes, at, "TrnS") >= 0 else -1
-    if curve < 0:
-        return
-    points = 0
-    is_straight = True
-    for i in range(curve + 1, len(nodes)):
-        if nodes[i].holder == curve:
-            points += 1
-            across, up = value_of(nodes, i, "Hrzn"), value_of(nodes, i, "Vrtc")
-            is_straight = is_straight and across == up
-    if points > 0 and not is_straight:
-        lost.append(f"the contour of the {what}, which changes how it looks,")
+    if child(nodes, at, "Grad") >= 0 and value_of(nodes, at, "ShdN") != 0.0:
+        lost.append(f"the jitter of the {what}, which changes how it looks,")
 
 
 def color_of(nodes: list[Node], at: int) -> Rgb | None:
@@ -303,7 +300,8 @@ def ramp_of(
                 alphas.append((before + _cut(middle) * (place - before), half_alpha))
                 is_moved = True
             alphas.append((place, alpha))
-    shape, is_known = _shape_of(text_of(nodes, at, "Type"))
+    kind = text_of(nodes, at, "Type")
+    shape, is_known = _shape_of("Lnr" if kind == "" else kind)  # a glow has none
     if not is_known:
         return None
     method = text_of(nodes, at, "gs99")

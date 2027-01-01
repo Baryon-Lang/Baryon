@@ -9,6 +9,7 @@ layer and with what lies below.
 
 from images_blend import Blend
 from images_checks import check_finite, check_radius, check_share
+from images_contours import Contour, check_contour
 from images_named import color_of
 from images_solid import solid_mode
 from images_tiles import Pattern, check_pattern
@@ -28,6 +29,9 @@ class EffectKind(Enum):
     COLOR_OVERLAY = 3
     GRADIENT_OVERLAY = 4
     PATTERN_OVERLAY = 5
+    INNER_SHADOW = 6
+    INNER_GLOW = 7
+    SATIN = 8
 
 
 class StrokeSide(Enum):
@@ -102,8 +106,8 @@ class Effect(Struct):
     shares from 0 to 1.
 
     The order in a list does not count: shadows lie lowest, then glows and strokes outside, then
-    the layer with patterns, gradients, colours and strokes inside on it. Of two of a kind the first
-    covers.
+    the layer with patterns, gradients, colours, satins, glows, shadows and strokes inside on it. Of
+    two of a kind the first covers.
 
     ```python
     from images import Image
@@ -125,41 +129,104 @@ class Effect(Struct):
     distance: f64  # how far a shadow is moved
     angle: f64  # where the light comes from, in degrees against the clock, 0 from the right
     reach: f64  # for a blurred glow, from which share on it is solid: 0.5 is half
-    ramp: Ramp | None  # for a gradient, and for a stroke that is not of one colour
-    pattern: Pattern | None  # the same for a pattern
+    ramp: Ramp | None  # for a gradient, and for a stroke or a glow that is not of one colour
+    pattern: Pattern | None  # the same for a pattern and a stroke
+    contour: Contour | None  # how a shadow, a glow or a satin fades, `None` for as it is
     kind: EffectKind
     mode: Blend  # how it mixes with what is below it
     side: StrokeSide
     is_even: bool  # whether a glow fades evenly along the shape, and not as if blurred
     is_cut: bool  # whether a shadow is left out under the layer, which shows when `fill` is low
+    is_inverted: bool  # whether an inner glow comes from the middle, or a satin is dark inside
     visible: bool  # False for one that is kept but not shown
 
     def drop_shadow(
         color: str = "black", *, opacity: f64 = 0.75, angle: f64 = 120.0, distance: f64 = 5.0,
         spread: f64 = 0.0, size: f64 = 5.0, mode: Blend = Blend.MULTIPLY,
+        contour: Owned[Contour | None] = None,
     ) -> Raises[Effect, ValueError]:
         """A shadow behind the layer, moved by `distance` away from the light, which comes from
-        `angle`: 90 from above, 120 from the upper left.
+        `angle`: 90 from above, 120 from the upper left. A `contour` changes how it fades.
 
         # Errors
 
         `ValueError` when a setting is out of range or `color` cannot be read."""
         made = _plain(EffectKind.DROP_SHADOW, color, mode, opacity)
         made.size, made.spread, made.distance, made.angle = size, spread, distance, angle
+        made.contour = contour
         check_effect(made)
+        return made
+
+    def inner_shadow(
+        color: str = "black", *, opacity: f64 = 0.75, angle: f64 = 120.0, distance: f64 = 5.0,
+        spread: f64 = 0.0, size: f64 = 5.0, mode: Blend = Blend.MULTIPLY,
+        contour: Owned[Contour | None] = None,
+    ) -> Raises[Effect, ValueError]:
+        """A shadow that the edge of the layer casts on it, as if it were cut out of the picture.
+        The arguments are those of `drop_shadow`. Photoshop calls `spread` "Choke".
+
+        # Errors
+
+        `ValueError` when a setting is out of range or `color` cannot be read."""
+        made = Effect.drop_shadow(
+            color, opacity=opacity, angle=angle, distance=distance, spread=spread, size=size,
+            mode=mode, contour=contour,
+        )
+        made.kind = EffectKind.INNER_SHADOW
         return made
 
     def outer_glow(
         color: str = "lightyellow", *, opacity: f64 = 0.75, spread: f64 = 0.0, size: f64 = 5.0,
-        is_even: bool = False, mode: Blend = Blend.SCREEN,
+        is_even: bool = False, mode: Blend = Blend.SCREEN, ramp: Owned[Ramp | None] = None,
+        contour: Owned[Contour | None] = None,
     ) -> Raises[Effect, ValueError]:
-        """A glow around the layer.
+        """A glow around the layer, of one `color`, or with the colours of a `ramp`, whose start
+        lies at the layer. A `contour` changes how it fades.
 
         # Errors
 
         `ValueError` when a setting is out of range or `color` cannot be read."""
         made = _plain(EffectKind.OUTER_GLOW, color, mode, opacity)
         made.size, made.spread, made.is_even = size, spread, is_even
+        made.ramp = ramp
+        made.contour = contour
+        check_effect(made)
+        return made
+
+    def inner_glow(
+        color: str = "lightyellow", *, opacity: f64 = 0.75, spread: f64 = 0.0, size: f64 = 5.0,
+        is_even: bool = False, is_inverted: bool = False, mode: Blend = Blend.SCREEN,
+        ramp: Owned[Ramp | None] = None, contour: Owned[Contour | None] = None,
+    ) -> Raises[Effect, ValueError]:
+        """A glow on the layer that comes from its edge, or from its middle when `is_inverted`. The
+        other arguments are those of `outer_glow`. Photoshop calls `spread` "Choke".
+
+        # Errors
+
+        `ValueError` when a setting is out of range or `color` cannot be read."""
+        made = Effect.outer_glow(
+            color, opacity=opacity, spread=spread, size=size, is_even=is_even, mode=mode,
+            ramp=ramp, contour=contour,
+        )
+        made.kind, made.is_inverted = EffectKind.INNER_GLOW, is_inverted
+        return made
+
+    def satin(
+        color: str = "black", *, opacity: f64 = 0.5, angle: f64 = 19.0, distance: f64 = 11.0,
+        size: f64 = 14.0, is_inverted: bool = True, mode: Blend = Blend.MULTIPLY,
+        contour: Owned[Contour | None] = None,
+    ) -> Raises[Effect, ValueError]:
+        """A sheen as on cloth, from two blurred copies of the shape, moved by `distance` to both
+        sides along `angle`: it shows where they are alike, or where they differ when it is not
+        `is_inverted`.
+
+        # Errors
+
+        `ValueError` when a setting is out of range or `color` cannot be read."""
+        made = _plain(EffectKind.SATIN, color, mode, opacity)
+        made.size, made.distance, made.angle = size, distance, angle
+        made.is_inverted = is_inverted
+        made.contour = contour
         check_effect(made)
         return made
 
@@ -230,8 +297,8 @@ def _plain(
     rgb = (f64(given[0]) / full, f64(given[1]) / full, f64(given[2]) / full)
     share = opacity * f64(given[3]) / full
     return Effect(
-        rgb, share, 0.0, 0.0, 0.0, 120.0, 0.5, None, None, kind, mode, StrokeSide.OUTSIDE, False,
-        True, True,
+        rgb, share, 0.0, 0.0, 0.0, 120.0, 0.5, None, None, None, kind, mode, StrokeSide.OUTSIDE,
+        False, True, False, True,
     )
 
 
@@ -294,6 +361,11 @@ def check_effect(effect: Effect) -> Raises[None, ValueError]:
         case None:
             if effect.kind == EffectKind.GRADIENT_OVERLAY:
                 raise ValueError("a gradient overlay needs a ramp")
+    match effect.contour:
+        case Contour() as contour:
+            check_contour(contour)
+        case None:
+            pass
     match effect.pattern:
         case Pattern() as pattern:
             check_pattern(pattern)

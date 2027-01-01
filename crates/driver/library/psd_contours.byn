@@ -1,0 +1,59 @@
+"""Internal file of the image library (roadmap 4.8.241): reads and writes the contour of a layer
+effect in a Photoshop file. A program cannot import this file.
+
+Adobe, "Photoshop File Formats Specification", calls it a `ShpC`: a name, and points of 0 to 255
+whose key `Cnty` is off at a corner.
+"""
+
+from images_contours import Contour
+from psd_descriptors import Node, child, put_float, put_key, put_switch, put_tree, value_of
+from psd_out import Out, put, put_letters, put_wide_text
+
+_FULL: Final = 255.0  # what stands for 1
+
+
+def contour_of(nodes: list[Node], at: int, key: str) -> Contour | None:
+    """The contour under `key` of the effect at the node `at`, or nothing for one that changes
+    nothing. Its settings are not checked."""
+    grid = child(nodes, at, key)
+    curve = child(nodes, grid, "Crv") if grid >= 0 else -1
+    if curve < 0:
+        return None
+    points: list[tuple[f64, f64]] = []
+    corners: list[bool] = []
+    is_straight = True
+    for i in range(curve + 1, len(nodes)):
+        if nodes[i].holder == curve:
+            across, up = value_of(nodes, i, "Hrzn"), value_of(nodes, i, "Vrtc")
+            points.append((across / _FULL, up / _FULL))
+            corners.append(value_of(nodes, i, "Cnty", 1.0) == 0.0)
+            is_straight = is_straight and across == up
+    if len(points) == 0 or is_straight and points[0][0] == 0.0 and points[-1][0] == 1.0:
+        return None
+    return Contour(points, corners)
+
+
+def put_contour(out: InOut[Out], key: str, given: Contour | None) -> None:
+    """Writes a contour under `key`, a straight one for none."""
+    points, corners = [(0.0, 0.0), (1.0, 1.0)], [False, False]
+    match given:
+        case Contour() as contour:
+            points, corners = contour.points.copy(), contour.corners.copy()
+        case None:
+            pass
+    put_key(out, key)
+    put_letters(out, "Objc")
+    put_tree(out, "ShpC", 2)
+    put_key(out, "Nm  ")
+    put_letters(out, "TEXT")
+    put_wide_text(out, "Linear\0" if given is None else "Custom\0")
+    put_key(out, "Crv ")
+    put_letters(out, "VlLs")
+    put(out, len(points), 4)
+    for i in range(len(points)):
+        put_letters(out, "Objc")
+        put_tree(out, "CrPt", 3 if corners[i] else 2)
+        put_float(out, "Hrzn", "", _FULL * points[i][0])
+        put_float(out, "Vrtc", "", _FULL * points[i][1])
+        if corners[i]:
+            put_switch(out, "Cnty", False)

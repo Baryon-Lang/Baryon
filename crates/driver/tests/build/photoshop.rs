@@ -102,6 +102,16 @@ fn layer_effects_show_in_every_way_layers_are_mixed() -> io::Result<()> {
     Ok(())
 }
 
+/// Shadows and glows inside of a layer, satins and contours look as in two files that Photoshop
+/// saved, give the same shape in light and in numbers, and stay in a file (roadmap 4.8.241).
+#[test]
+fn inner_effects_and_contours_look_as_in_photoshop() -> io::Result<()> {
+    let main = include_str!("../fixtures/photoshop/inner.byn");
+    let expected = include_str!("../fixtures/photoshop/inner.txt");
+    run("photoshop-inner", main, false, expected)?;
+    Ok(())
+}
+
 /// A layer that knocks out shows its group, the lowest layer or nothing below it, in every kind of
 /// group, through files and in an editor (roadmap 4.8.23.10).
 #[test]

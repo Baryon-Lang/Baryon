@@ -1,0 +1,169 @@
+"""Shadows and glows inside of a layer, satins and contours (roadmap 4.8.241): beside pictures that
+Photoshop saved, over a solid and a clear picture, through a file, and what is refused."""
+
+from images import Image
+from images.layers import (
+    Blend, Contour, Effect, Layer, Ramp, RampMix, merge_layers, open_layers,
+    save_layers,
+)
+from tell import farthest, flat_alone, shown
+
+SIDE: Final = 24  # how wide and high the small pictures are
+
+
+def beside_photoshop() -> Raises[None, OSError | ValueError]:
+    """How far each layer with effects is from the flat picture that Photoshop put into the file, of
+    255."""
+    for name in ["inner-effects", "contours"]:
+        picture = open_layers(f"{name}.psd")
+        flat_alone(Array.fromfile(f"{name}.psd", u8)).tofile("flat.psd")
+        theirs, ours = shown(open_layers("flat.psd")), shown(picture)
+        save_layers("again.psd", picture.layers, picture.size)
+        again = shown(open_layers("again.psd"))
+        for layer in picture.layers:
+            if len(layer.effects) == 0:
+                continue
+            left, top = max(layer.at[0], 0), max(layer.at[1], 0)
+            right = min(layer.at[0] + layer.image.width, picture.size[0])
+            bottom = min(layer.at[1] + layer.image.height, picture.size[1])
+            here = ours[top:bottom, left:right].copy()
+            there = theirs[top:bottom, left:right].copy()
+            changed = farthest(here, again[top:bottom, left:right].copy())
+            solid = layer.image.convert("RGBA").to_array(u8)
+            for row in range(bottom - top):
+                for column in range(right - left):
+                    if solid[row, column, 3] not in [0, 255]:
+                        # Photoshop mixes the edges of letters with a gamma of their own.
+                        here[row, column] = 0.0
+                        there[row, column] = 0.0
+            if layer.name == "Inner Glow":  # which leaves the blue below it as it is
+                here[:, :, 2] = 0.0
+                there[:, :, 2] = 0.0
+            print(layer.name, [effect.kind.name for effect in layer.effects],
+                  round(255.0 * farthest(here, there)), changed < 0.005)
+        for what in picture.left_out:
+            print("left out:", what)
+
+
+def every_kind() -> Raises[list[Effect], ValueError]:
+    """One of each, and of each way to draw it."""
+    ring = Contour.through([(0.0, 0.0), (0.5, 1.0), (1.0, 0.0)], is_round=False)
+    soft = Contour.through([(0.0, 0.1), (0.4, 0.2), (0.7, 0.9), (1.0, 1.0)])
+    fire = Ramp.through([(0.0, "yellow"), (0.5, "red"), (1.0, "#00000000")], smoothness=0.5)
+    back = fire.copy()
+    back.is_reversed = True
+    return [
+        Effect.inner_shadow(distance=2.0, size=3.0),
+        Effect.inner_shadow("navy", distance=0.0, size=4.0, spread=0.5, contour=soft.copy()),
+        Effect.inner_glow("white", size=4.0), Effect.inner_glow(size=5.0, spread=0.2, is_even=True),
+        Effect.inner_glow(size=6.0, is_inverted=True, mode=Blend.NORMAL),
+        Effect.inner_glow(size=6.0, is_even=True, is_inverted=True, ramp=fire.copy()),
+        Effect.satin(size=3.0, distance=3.0), Effect.satin("red", is_inverted=False, size=2.0),
+        Effect.satin(size=4.0, distance=2.0, contour=ring.copy()),
+        Effect.drop_shadow(size=6.0, contour=ring.copy()),
+        Effect.outer_glow(size=6.0, contour=soft.copy()),
+        Effect.outer_glow(size=6.0, ramp=fire.copy()),
+        Effect.outer_glow(size=6.0, ramp=back.copy(), is_even=True),
+    ]
+
+
+def one_of_each() -> Raises[None, OSError | ValueError]:
+    """Prints four pixels of each: beside the square, in its corner, near its edge and in its
+    middle. Then whether light gives the same shape, and a file keeps it."""
+    size = (SIDE, SIDE)
+    for is_solid in [True, False]:
+        ground = Layer(Image.new("RGBA", size, "#c0c0a0" if is_solid else "#00000000"))
+        for effect in every_kind():
+            above = Layer(Image.new("RGBA", (12, 12), "#4080c0"), at=(6, 6), name="Square")
+            above.effects = [effect.copy()]
+            layers = [ground.copy(), above]
+            light = merge_layers(layers, size)
+            for i in range(2):
+                layers[i].in_numbers = True
+            made = merge_layers(layers, size)
+            save_layers("effect.psd", layers, size)
+            again = open_layers("effect.psd")
+            opened = merge_layers(again.layers, size)
+            kept = [
+                far(light, made, True) == 0.0, far(made, opened) < 1.1, len(again.left_out) == 0,
+            ]
+            places = [(19, 19), (6, 6), (8, 12), (12, 12)]
+            print(effect.kind.name, [made.getpixel(place) for place in places], kept)
+
+
+def far(ours: Image, theirs: Image, only_alpha: bool = False) -> Raises[f64, ValueError]:
+    """How far the samples of two pictures lie apart at most, of 255."""
+    here = ours.convert("RGBA;F").to_array(f32)
+    there = theirs.convert("RGBA;F").to_array(f32)
+    if only_alpha:
+        here[:, :, :3] = 0.0
+        there[:, :, :3] = 0.0
+    return 255.0 * farthest(here, there)
+
+
+def at_the_edge() -> Raises[None, ValueError]:
+    """A layer that fills the picture casts a shadow on itself from the picture's edge, and one that
+    goes on past it does so from its own. Two shadows, whose first covers, lie over a glow."""
+    size = (SIDE, SIDE)
+    shadow = Effect.inner_shadow(distance=0.0, size=2.0, opacity=1.0)
+    for beyond in [0, 6]:
+        whole = Layer(Image.new("RGB", (SIDE + 2 * beyond, SIDE + 2 * beyond), "white"),
+                      at=(-beyond, -beyond))
+        whole.effects = [shadow.copy()]
+        row = merge_layers([whole], size)
+        print("edge", [row.getpixel((column, 12))[0] for column in range(4)])
+    square = Layer(Image.new("RGB", (12, 12), "white"), at=(6, 6))
+    square.in_numbers = True
+    square.effects = [
+        Effect.inner_glow("lime", size=0.0, spread=1.0, opacity=1.0),
+        Effect.inner_shadow("red", distance=3.0, angle=180.0, size=0.0, opacity=1.0),
+        Effect.inner_shadow("blue", distance=6.0, angle=180.0, size=0.0, opacity=1.0),
+    ]
+    for i in range(3):
+        square.effects[i].mode = Blend.NORMAL
+    made = merge_layers([square], size)
+    print("order", [made.getpixel((column, 12)) for column in [7, 10, 14]])
+
+
+def refused() -> Raises[None, OSError | ValueError]:
+    """What is said of settings that are out of range, and of what a file has no room for."""
+    say(lambda: Contour.through([]))
+    say(lambda: Contour.through([(0.5, 0.0), (0.5, 1.0)]))
+    say(lambda: Contour.through([(0.0, 0.0), (1.0, 1.5)]))
+    say(lambda: Contour.through([(float("nan"), 0.0)]))
+    broken = Effect.satin()
+    try:
+        broken.contour = Contour([(0.0, 0.0)], [])
+        square = Layer(Image.new("RGB", (4, 4)))
+        square.effects = [broken]
+        merge_layers([square], (4, 4))
+    except ValueError as error:
+        print(error.message)
+    fire = Ramp.through([(0.0, "yellow"), (1.0, "red")], mix=RampMix.LIGHT)
+    for effects in [
+        [Effect.inner_glow(), Effect.inner_glow()], [Effect.satin(), Effect.satin()],
+        [Effect.inner_glow(ramp=fire)],
+    ]:
+        layer = Layer(Image.new("RGB", (4, 4)), name="Square")
+        layer.effects = effects.copy()
+        try:
+            save_layers("no.psd", [layer], (4, 4))
+            print("saved")
+        except ValueError as error:
+            print(error.message)
+
+
+def say(make: Callable[[], Raises[Contour, ValueError]]) -> None:
+    """Prints the error that `make` raises."""
+    try:
+        make()
+        print("made")
+    except ValueError as error:
+        print(error.message)
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    beside_photoshop()
+    one_of_each()
+    at_the_edge()
+    refused()
