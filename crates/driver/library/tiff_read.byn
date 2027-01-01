@@ -5,14 +5,15 @@ cannot import this file.
 A file is a chain of pages. `tiff_pages` finds them, and `read_tiff` gives one as a `TiffPage`: what
 its tags say and its samples, still packed as the file packs them, but decompressed, out of their
 strips or tiles, and in this machine's byte order. `tiff_kinds` says what a page may hold,
-`tiff_codes` and `tiff_jpeg` decode a strip or tile, `tiff_numbers` changes samples of a type that
-no `Image` has, and `tiff_samples` turns a page into an array.
+`tiff_codes`, `tiff_fax` and `tiff_jpeg` decode a strip or tile, `tiff_numbers` changes samples of a
+type that no `Image` has, and `tiff_samples` turns a page into an array.
 
 What is not supported is an error that names it, never a guess at the picture.
 """
 
 from images_limit import MOST_PIXELS, past_limit
 from tiff_codes import DIFFERENCES, FLOAT_DIFFERENCES, most_growth, ordered, problem_in, unpacked
+from tiff_fax import GROUP_3, GROUP_4, HUFFMAN, fax_tables, unfaxed
 from tiff_jpeg import jpeg_samples, with_tables
 from tiff_kinds import (
     FLOAT, INDEXED, JPEG, NO_ALPHA, RGB, YCBCR, alpha_in, bad_tiff, check_meaning,
@@ -376,11 +377,14 @@ def _rows(
             units.sizes[i] = needed
         if units.starts[i] > len(data) or units.sizes[i] > len(data) - units.starts[i]:
             raise bad_tiff("a strip or tile is outside the file")
-        if needed // _growth(kind.compression) > units.sizes[i]:
+        if needed // _growth(kind.compression, unit_row) > units.sizes[i]:
             raise bad_tiff("its image data is cut short")
     held: Array[u8, 2] = Array.zeros((count, unit_row * units.height), u8)
     problems = Array.zeros(count, int)
     step = 1 if is_apart else channels
+    is_fax = HUFFMAN <= kind.compression <= GROUP_4
+    leans = kind.compression == GROUP_3 and _value(data, page, layout, 292, 0) % 2 == 1
+    lines = fax_tables()
     is_jpeg = kind.compression == JPEG
     first, length = _place(data, page, layout, 347) if is_jpeg else (0, 0)
     tables = data[first : first + length].copy()
@@ -399,6 +403,11 @@ def _rows(
             continue
         if is_turned:
             _turn_bits(packed)
+        if is_fax:
+            size_here = (units.width, tall)
+            made, problems[i] = unfaxed(packed, lines, kind.compression, leans, size_here)
+            held[i, : unit_row * tall] = made
+            continue
         found, problem = unpacked(packed, kind.compression, unit_row * tall)
         problems[i] = problem
         if problem == 0:
@@ -414,9 +423,12 @@ def _rows(
     return _in_rows(held, units, row_size, unit_row, height, pictures)
 
 
-def _growth(compression: int) -> int:
+def _growth(compression: int, row: int) -> int:
     """The most bytes that one byte in `compression` can hold. In JPEG data a byte holds 8 blocks at
-    most, of 64 samples each, and each of those at most 16 pixels."""
+    most, of 64 samples each, and each of those at most 16 pixels. In fax data a bit holds at
+    most one `row`, whose size in bytes is given."""
+    if HUFFMAN <= compression <= GROUP_4:
+        return 8 * row
     return 8192 if compression == JPEG else most_growth(compression)
 
 

@@ -144,7 +144,7 @@ needed. The first bytes of the file say what it is, so a wrong extension does no
 | --- | --- |
 | PNG | Every file the specification allows |
 | JPEG | Grey and colour, baseline and progressive: what cameras, phones and web pages use. Files in four inks (CMYK), of 12 bits or without loss are an `OSError` that says so |
-| TIFF | Grey, RGB and palettes, with alpha, of 1 to 16 bits or in floats of 16 and 32; whole numbers of 32 bits or with a sign and floats of 64, which become floats of 32; stored plainly or as PackBits, LZW, deflate, Zstandard or JPEG, in YCbCr colours too; strips or tiles; BigTIFF too. Other kinds, such as ink colours (CMYK) or fax compression, are an `OSError` that names them |
+| TIFF | Grey, RGB and palettes, with alpha, of 1 to 16 bits or in floats of 16 and 32; whole numbers of 32 bits or with a sign and floats of 64, which become floats of 32; stored plainly or as PackBits, LZW, deflate, Zstandard, fax compression (CCITT groups 3 and 4) or JPEG, in YCbCr colours too; strips or tiles; BigTIFF too. Other kinds, such as ink colours (CMYK) or JPEG 2000 compression, are an `OSError` that names them |
 | BMP | Every kind Windows and OS/2 wrote, but not those with a JPEG or PNG inside |
 | GIF | Every file, with its palette. `page=3` gives what an [animation](#animations) shows in the turn of its fourth picture |
 | WebP | Every file, with or without loss, with alpha; `page=3` for an animation, as for GIF. The colours of a lossy one can differ from Pillow's by 1 of 255 |

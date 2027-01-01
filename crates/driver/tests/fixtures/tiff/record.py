@@ -243,6 +243,73 @@ def pictures():
         yield f"12-bits-w{width}-white", made(tags | {262: 0}, [rows.tobytes()], ">"), 0, (
             65535 - spread)
 
+    yield from fax_pages(source)
+
+
+def fax_pages(source):
+    """The same for pages in fax compression: libtiff's, by way of Pillow, in each of its layouts,
+    and a few made here from the codes of ITU-T Recommendation T.6."""
+    for width, height in ((9, 21), (200, 33), (5400, 3)):
+        runs = np.cumsum(source.random((height, width)) < 0.03, axis=1) % 2 == 1
+        for row in range(1, height):
+            if source.random() < 0.8:
+                runs[row] = np.roll(runs[row - 1], source.integers(-4, 5))
+        runs[height // 2] = False
+        runs[height // 2 + 1] = True
+        for name, compression, tags in (
+            ("alone", "tiff_ccitt", {278: 8}),
+            ("marks", "group3", {292: 0, 278: 8}),
+            ("whole-marks", "group3", {292: 4, 266: 2}),
+            ("leaning-marks", "group3", {292: 1, 278: 8}),
+            ("leaning", "group4", {278: 8}),
+            ("leaning-turned", "group4", {266: 2}),
+        ):
+            yield f"fax-{width}-{name}", faxed(runs, compression, tags), 0, (
+                runs[:, :, None] * np.uint8(255))
+    tiles = [runs_in[:, :, None] for runs_in in source.random((4, 16, 32)) < 0.1]
+    strips = [strip_of(faxed(tile[:, :, 0], "group4", {})) for tile in tiles]
+    tags = {256: 50, 257: 20, 258: 1, 259: 4, 262: 0, 322: 32, 323: 16, 324: None, 325: None}
+    places = {273: None, 279: None}
+    whole = np.block([[[tiles[0]], [tiles[1]]], [[tiles[2]], [tiles[3]]]])[:20, :50]
+    at = np.cumsum([8] + [len(strip) + len(strip) % 2 for strip in strips])[:4].tolist()
+    sizes = [len(strip) for strip in strips]
+    yield "fax-tiles", made(tags | places | {324: at, 325: sizes}, strips), 0, (
+        ~whole * np.uint8(255))
+    tags = {256: 8, 257: 2, 258: 1, 262: 1}
+    striped = np.array([[0, 0, 255, 255, 255, 0, 0, 0], [0] * 8], np.uint8)
+    for name, compression, text in (
+        ("no-marks", 3, "0111 10 1000 10011"),
+        ("fill", 3, "0000 000000000001 0111 10 1000 000000 000000000001 10011"),
+        ("no-end", 4, "001 0111 10 1 0001 1"),
+        ("end", 4, "001 0111 10 1 0001 1 000000000001000000000001"),
+        ("empty-runs", 4, "001 0111 10 001 1000 0000110111 001 00110101 0000110111 0001 1"),
+    ):
+        data = bits_of(text)
+        yield f"fax-{name}", made(tags | {259: compression}, [data]), 0, striped[:, :, None]
+
+
+def faxed(rows, compression, tags):
+    """The TIFF file that libtiff makes of `rows`, black where they are false, read back as a
+    check."""
+    out = io.BytesIO()
+    Image.fromarray(rows).save(out, "TIFF", compression=compression, tiffinfo=tags)
+    assert np.array_equal(np.array(Image.open(out)), rows), compression
+    return out.getvalue()
+
+
+def strip_of(file):
+    """The only strip of a TIFF `file`, as it is stored."""
+    with tifffile.TiffFile(io.BytesIO(file)) as tiff:
+        page = tiff.pages[0]
+        start, size = page.dataoffsets[0], page.databytecounts[0]
+        return file[start : start + size]
+
+
+def bits_of(text):
+    """The bytes that the zeros and ones of `text` spell, filled up with zeros."""
+    bits = text.replace(" ", "")
+    return bytes(int(bits[i : i + 8].ljust(8, "0"), 2) for i in range(0, len(bits), 8))
+
 
 def smooth(height, width, channels):
     """A picture that JPEG keeps well."""
@@ -362,6 +429,20 @@ def damaged():
     yield "bad-deflate", made(tags | {259: 8}, [b"\x78\x9c\xff\xff\xff"])
     yield "short-packbits", made(tags | {259: 32773}, [b"\x3a" + rows[:59]])
     yield "short-lzw", made(tags | {259: 5}, [imagecodecs.lzw_encode(rows[:59])])
+    fax = {256: 8, 257: 2, 258: 1, 262: 1}
+    for name, compression, text in (
+        ("fax-cut", 4, "001 0111"),
+        ("fax-early-end", 4, "1 000000000001000000000001"),
+        ("fax-early-end-marks", 3, "000000000001 10011 000000000001 000000000001"),
+        ("fax-no-code", 2, "0000 0000 1111 1111 1111"),
+        ("fax-long-run", 2, "10100 0000 0000"),
+        ("fax-far-change", 4, "1 0000011 1111"),
+        ("fax-uncompressed", 4, "0000001111 1111 1111"),
+        ("fax-extension", 4, "0000001000 1111 1111"),
+    ):
+        yield name, made(fax | {259: compression}, [bits_of(text)])
+    yield "fax-no-mark", made(fax | {259: 3, 292: 1}, [bits_of("10011 10011")])
+    yield "fax-in-bytes", made(grey | {259: 4}, [rows])
     yield "old-lzw", made(tags | {259: 5}, [b"\0\1" + rows])
     yield "bad-lzw", made(tags | {259: 5}, [b"\x80\x7f\xff\xff"])
     frame = imagecodecs.zstd_encode(rows + rows)

@@ -56,6 +56,9 @@ each may carry new features as well as fixes.
   the time, and are the same (roadmap 4.8.243).
 
 ### Added
+- **TIFF files in fax compression** (CCITT groups 3 and 4) open with `Image.open`, as scanners and
+  document archives write them: an A4 page of 1200 dots an inch in 0.13 s on four cores
+  ([reference](docs/reference/images.md#opening-a-file), roadmap 4.6.13.7).
 - **TIFF files of 12-bit samples, 32-bit whole numbers, numbers with a sign and 64-bit floats** open
   with `Image.open`, as microscopes and science cameras write them. 12 bits become 16, and the
   others 32-bit floats of the same value; a file with a value that would be rounded is an error

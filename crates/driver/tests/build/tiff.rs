@@ -12,7 +12,7 @@ use std::io;
 
 /// What the program prints when every picture is what its file was made from.
 const EXPECTED: &str = "\
-233 pictures agree
+257 pictures agree
 jpeg strips: 37 50 3 True
 jpeg tiles: 37 50 3 True
 jpeg halved: 37 50 3 True
@@ -62,7 +62,7 @@ white-floats: TIFF file: 0 as white is not supported for floats, 32 bits and num
 deep-palette: TIFF file: a colour map with more than 256 colours is not supported
 no-palette: TIFF file: its colour map is missing or damaged
 large-colour: TIFF file: its colour map is missing or damaged
-compression-2: TIFF file: fax compression (CCITT) is not supported
+compression-2: TIFF file: fax compression is for pages of one channel of 1 bit
 compression-6: TIFF file: the JPEG compression of before 1995 is not supported
 compression-7: JPEG file: the first bytes are not JPEG's marker
 compression-34712: TIFF file: JPEG 2000 compression is not supported
@@ -87,6 +87,16 @@ cut-deflate: TIFF file: its image data is damaged: Error -5 while decompressing 
 bad-deflate: TIFF file: its image data is damaged: Error -3 while decompressing data: invalid block type
 short-packbits: TIFF file: its image data is cut short
 short-lzw: TIFF file: its image data is cut short
+fax-cut: TIFF file: its image data is cut short
+fax-early-end: TIFF file: its image data is cut short
+fax-early-end-marks: TIFF file: its image data is cut short
+fax-no-code: TIFF file: its image data is damaged: a code that does not exist
+fax-long-run: TIFF file: its image data is damaged: a code that does not exist
+fax-far-change: TIFF file: its image data is damaged: a code that does not exist
+fax-uncompressed: TIFF file: fax compression with parts left uncompressed is not supported
+fax-extension: TIFF file: its image data is damaged: a code that does not exist
+fax-no-mark: TIFF file: its image data is damaged: a code that does not exist
+fax-in-bytes: TIFF file: fax compression is for pages of one channel of 1 bit
 old-lzw: TIFF file: its image data uses the LZW of before TIFF 5.0, which is not supported
 bad-lzw: TIFF file: its image data is damaged: a code that does not exist
 long-zstd: TIFF file: a strip or tile holds more than its size
@@ -104,14 +114,14 @@ fine-trailing-bytes: 4 5 3 8 2968289262
 
 /// What the program that writes files prints.
 const WRITTEN: &str = "\
-1864 files hold what they were made from, and 0 do not
+2056 files hold what they were made from, and 0 do not
 240 more
 60 pages of 60 in one file
 ";
 
 /// The library's files that read a TIFF file, by name, with the internal files of `zlib` and
 /// `compression.zstd` they use. `DECODER` holds those for JPEG data.
-const READER: [(&str, &str); 14] = [
+const READER: [(&str, &str); 15] = [
     ("tiff_read.byn", include_str!("../../library/tiff_read.byn")),
     (
         "tiff_codes.byn",
@@ -125,6 +135,7 @@ const READER: [(&str, &str); 14] = [
         "tiff_numbers.byn",
         include_str!("../../library/tiff_numbers.byn"),
     ),
+    ("tiff_fax.byn", include_str!("../../library/tiff_fax.byn")),
     ("tiff_jpeg.byn", include_str!("../../library/tiff_jpeg.byn")),
     (
         "zstd_decoder.byn",

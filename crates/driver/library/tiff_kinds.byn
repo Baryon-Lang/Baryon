@@ -7,6 +7,7 @@ file.
 from os import ErrorKind
 
 from tiff_codes import most_growth
+from tiff_fax import GROUP_4, HUFFMAN
 
 WHITE_IS_ZERO: Final = 0  # what the samples stand for: grey, with 0 as white
 BLACK_IS_ZERO: Final = 1  # grey, with 0 as black
@@ -77,6 +78,8 @@ def check_meaning(
         raise bad_tiff(name + " are not supported")
     if meaning == RGB and channels < 3:
         raise bad_tiff("an RGB page has fewer than 3 channels")
+    if HUFFMAN <= compression <= GROUP_4 and (bits != 1 or channels != 1):
+        raise bad_tiff("fax compression is for pages of one channel of 1 bit")
     if meaning == INDEXED and (bits > 8 or number != WHOLE):
         raise bad_tiff("a colour map with more than 256 colours is not supported")
     if meaning == WHITE_IS_ZERO and (number != WHOLE or bits > 16):
@@ -97,12 +100,10 @@ def alpha_in(extras: Array[int, 1], channels: int, colours: int) -> tuple[int, i
 
 def known_compression(number: int) -> Raises[int, OSError]:
     """`number`, the tag Compression, when `unpacked` or `tiff_jpeg` knows it."""
-    if number == JPEG or most_growth(number) > 0:
+    if number == JPEG or HUFFMAN <= number <= GROUP_4 or most_growth(number) > 0:
         return number
     name = f"compression {number}"
-    if number == 2 or number == 3 or number == 4:
-        name = "fax compression (CCITT)"
-    elif number == 6:
+    if number == 6:
         name = "the JPEG compression of before 1995"
     elif number == 34925:
         name = "LZMA compression"
