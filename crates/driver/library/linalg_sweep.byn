@@ -1,0 +1,140 @@
+"""Internal file of `linalg` (decision 0040): the reflections of one sweep of the QR iteration in
+`linalg_schur`, applied a window of them at a time, as fast as memory allows. A program cannot
+import this file.
+
+A reflection k changes three rows of the Hessenberg matrix, then three columns, and three columns
+of the eigenvectors. The next one reads only numbers near the diagonal, so `reflect` changes
+those in a window of `WINDOW` reflections, and `sweep_rest` then brings the rest of the lines up
+to date, side by side and in pieces that stay in the fastest memory. Each number goes through the
+same steps in the same order as without windows, and has the same bits.
+"""
+
+# The reflections of a sweep after which what lies outside their window catches up.
+WINDOW: Final = 48
+# The numbers of a row that a sweep changes before it goes on to the next ones.
+_STRIP: Final = 64
+# The rows of a matrix up to which plain loops are the fastest.
+SMALL: Final = 40
+
+
+def reflect[T: Float](
+    steps: Array[T, 2], h: InOut[Array[T, 2]], v: InOut[Array[T, 2]], k: int, top: int,
+    right: int, bottom: int,
+):
+    """Applies reflection `k` of a sweep to the rows of `h` left of column `right`, then to its
+    columns from row `top` to `bottom`. A small matrix has nothing outside that, and its `v` is
+    changed here as well, a row for a column.
+    """
+    x = steps[k, 0]
+    y = steps[k, 1]
+    z = steps[k, 2]
+    q = steps[k, 3]
+    r = steps[k, 4]
+    lines = v.shape[1] if h.shape[0] <= SMALL else 0
+    if steps[k, 5] != 0.0:
+        for j in range(k, right):
+            a = h[k, j]
+            b = h[k + 1, j]
+            p = a + q * b
+            h[k, j] = a - p * x
+            h[k + 1, j] = b - p * y
+        for i in range(top, bottom):
+            a = h[i, k]
+            b = h[i, k + 1]
+            p = x * a + y * b
+            h[i, k] = a - p
+            h[i, k + 1] = b - p * q
+        for i in range(lines):
+            a = v[k, i]
+            b = v[k + 1, i]
+            p = x * a + y * b
+            v[k, i] = a - p
+            v[k + 1, i] = b - p * q
+        return
+    for j in range(k, right):
+        a = h[k, j]
+        b = h[k + 1, j]
+        c = h[k + 2, j]
+        p = a + q * b + r * c
+        h[k, j] = a - p * x
+        h[k + 1, j] = b - p * y
+        h[k + 2, j] = c - p * z
+    for i in range(top, bottom):
+        a = h[i, k]
+        b = h[i, k + 1]
+        c = h[i, k + 2]
+        p = x * a + y * b + z * c
+        h[i, k] = a - p
+        h[i, k + 1] = b - p * q
+        h[i, k + 2] = c - p * r
+    for i in range(lines):
+        a = v[k, i]
+        b = v[k + 1, i]
+        c = v[k + 2, i]
+        p = x * a + y * b + z * c
+        v[k, i] = a - p
+        v[k + 1, i] = b - p * q
+        v[k + 2, i] = c - p * r
+
+
+def sweep_rest[T: Float](
+    steps: Array[T, 2], h: InOut[Array[T, 2]], v: InOut[Array[T, 2]], first: int, stop: int,
+    n: int,
+):
+    """Applies the reflections `first` to `stop` of a sweep that ends at `n` to what `reflect` has
+    left: the rows of `h` right of the window, its columns above the window, and `v`. None of these
+    numbers is read before, so each goes through the same steps in the same order.
+    """
+    lines = v.shape[1]
+    beside = min(stop + 1, n) + 1
+    _sweep(steps, h, first, stop, beside, max(lines, n + 1), True)
+    strip = Array.zeros((beside - first, min(first, _STRIP)), T)
+    for top in range(0, first, _STRIP):
+        bottom = min(top + _STRIP, first)
+        for i in range(top, bottom):
+            for k in range(first, beside):
+                strip[k - first, i - top] = h[i, k]
+        _sweep(steps[first:stop, :], strip, 0, stop - first, 0, bottom - top, False)
+        for i in range(top, bottom):
+            for k in range(first, beside):
+                h[i, k] = strip[k - first, i - top]
+    _sweep(steps, v, first, stop, 0, lines, False)
+
+
+def _sweep[T: Float](
+    steps: Array[T, 2], rows: InOut[Array[T, 2]], first: int, stop: int, left: int, right: int,
+    of_rows: bool,
+):
+    """Applies the reflections `first` to `stop` in order to the columns `left` to `right` of
+    `rows`, a strip of them at a time.
+
+    A line of `steps` holds the x, y and z that a column of the matrix is multiplied by, the q and
+    r by which its multiple is taken away, and whether the reflection has two rows, not three. With
+    `of_rows` the two sets of numbers change places.
+    """
+    one: T = 1.0
+    for start in range(left, right, _STRIP):
+        end = min(start + _STRIP, right)
+        for k in range(first, stop):
+            if steps[k, 0] == 0.0:
+                continue
+            x, y, z = steps[k, 0], steps[k, 1], steps[k, 2]
+            p, q, r = one, steps[k, 3], steps[k, 4]
+            if of_rows:
+                x, y, z, p, q, r = p, q, r, x, y, z
+            if steps[k, 5] != 0.0:
+                for i in range(start, end):
+                    a = rows[k, i]
+                    b = rows[k + 1, i]
+                    total = x * a + y * b
+                    rows[k, i] = a - total * p
+                    rows[k + 1, i] = b - total * q
+                continue
+            for i in range(start, end):
+                a = rows[k, i]
+                b = rows[k + 1, i]
+                c = rows[k + 2, i]
+                total = x * a + y * b + z * c
+                rows[k, i] = a - total * p
+                rows[k + 1, i] = b - total * q
+                rows[k + 2, i] = c - total * r

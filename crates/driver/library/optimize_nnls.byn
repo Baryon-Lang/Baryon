@@ -65,6 +65,27 @@ def reflected(
         values[i] -= total * a[i, column]
 
 
+def _reflect_rows(a: InOut[Array[f64, 2]], top: int, column: int, tau: f64):
+    """Applies the reflection `reflector` left in `column` to the other columns of `a`, row by row,
+    and clears it. A column in use holds zeros from row `top` down, which stay."""
+    rows, columns = a.shape
+    vector = a[:, column].copy()
+    totals = a[top, :].copy()
+    for i in range(top + 1, rows):
+        value = vector[i]
+        for j in range(columns):
+            totals[j] += value * a[i, j]
+    for j in range(columns):
+        totals[j] *= tau
+        a[top, j] -= totals[j]
+    for i in range(top + 1, rows):
+        value = vector[i]
+        for j in range(columns):
+            a[i, j] -= totals[j] * value
+        a[i, column] = 0.0
+    a[top, column] = vector[top]
+
+
 def _solved(a: Array[f64, 2], b: Array[f64, 1], order: list[int], count: int) -> Array[f64, 1]:
     """Solves the triangle of the first `count` columns in `order`."""
     z = b.copy()
@@ -109,10 +130,15 @@ def _entering(
 ) -> bool:
     """Brings in the column that lowers the residual fastest, if one does."""
     m, n = a.shape
+    # Along the rows, as they lie in memory, for every column: one in use holds zeros there.
+    sums = Array.zeros(n)
+    for i in range(count, m):
+        value = b[i]
+        for j in range(n):
+            sums[j] += a[i, j] * value
     gains = Array.zeros(n)
     for k in range(count, n):
-        for i in range(count, m):
-            gains[k] += a[i, order[k]] * b[i]
+        gains[k] = sums[order[k]]
     while True:
         best = 0.0
         place = -1
@@ -136,12 +162,7 @@ def _entering(
                 b[:] = turned
                 order[place] = order[count]
                 order[count] = column
-                for k in range(count + 1, n):
-                    values = a[:, order[k]].copy()
-                    reflected(a, count, column, tau, values)
-                    a[:, order[k]] = values
-                for i in range(count + 1, m):
-                    a[i, column] = 0.0
+                _reflect_rows(a, count, column, tau)
                 return True
         a[:, column] = before
         gains[place] = 0.0

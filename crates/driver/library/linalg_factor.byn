@@ -3,8 +3,8 @@
 cannot import this file. The `complex128` overloads call their bodies in `linalg_complex`.
 """
 
-from linalg_blocks import SMALL, factor_columns, factor_panel, factor_small, factor_symmetric
-from linalg_blocks import solve_lower, solve_upper
+from linalg_blocks import LEAF, SMALL, factor_columns, factor_panel, factor_small, factor_symmetric
+from linalg_blocks import solve_lower, solve_lower_vector, solve_upper, solve_upper_vector
 from linalg_common import LinAlgError, split_exponent, times_power_of_two
 from linalg_complex import complex_cholesky, complex_det, complex_inv, complex_lu_factor
 from linalg_complex import complex_lu_solve_matrix, complex_lu_solve_vector
@@ -144,8 +144,7 @@ def solve(
 
 def _lu_solve_vector[T: Float](lu: Array[T, 2], piv: Array[int, 1], b: Array[T, 1]) -> Array[T, 1]:
     """The body of `lu_solve` for one right-hand side: the swaps of `piv`, then forward and back
-    substitution, in the order LAPACK's `getrs` uses, so each `x[i]` adds its terms left to
-    right.
+    substitution in halves (`linalg_blocks`), with the bits of a column of `_lu_solve_matrix`.
     """
     n = lu.shape[0]
     assert lu.shape[1] == n, "lu_solve needs a square lu"
@@ -158,6 +157,10 @@ def _lu_solve_vector[T: Float](lu: Array[T, 2], piv: Array[int, 1], b: Array[T, 
             swap = x[k]
             x[k] = x[pivot]
             x[pivot] = swap
+    if n > LEAF:
+        solve_lower_vector(lu, x, True, False)
+        solve_upper_vector(lu, x, False)
+        return x
     for i in range(n):
         total = x[i]
         for k in range(i):
@@ -183,6 +186,8 @@ def _lu_solve_matrix[T: Float](lu: Array[T, 2], piv: Array[int, 1], b: Array[T, 
     assert len(piv) == n, "lu_solve needs piv as long as lu has rows"
     assert b.shape[0] == n, "lu_solve needs b with as many rows as lu"
     columns = b.shape[1]
+    if columns == 1:
+        return _lu_solve_vector(lu, piv, b[:, 0].copy())[:, None].copy()
     x = b.copy()
     for k in range(n):
         pivot = piv[k]

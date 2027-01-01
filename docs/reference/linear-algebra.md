@@ -56,8 +56,9 @@ with `try` or lists it in its own `Raises`.
 Past 160 rows, `lu_factor`, `solve`, `det`, `inv` and `cholesky` of `f64` and `f32` matrices work
 in halves: they factor the left half of the columns, take its part out of the right half with one
 [matrix product](array-methods.md#the-matrix-product), and go on with the right half. Nearly all of
-the work is then products, which run in the processor's caches and on every core. `inv`, and `solve`
-and `lu_solve` of a matrix of right-hand sides, do so from 17 rows up. The halves depend on the
+the work is then products, which run in the processor's caches and on every core. `inv`, and `solve`,
+`lu_solve`, `solve_triangular` and `cho_solve`, which then give a right-hand side the same bits
+alone and as a column among others, do so from 17 rows up. The halves depend on the
 size alone, so the bits do not depend on the machine.
 
 These are milliseconds for `f64` matrices, beside NumPy 2.5 with OpenBLAS, on a 2.3 GHz Xeon with
@@ -382,7 +383,8 @@ entry is past 2^±458 (2^±39 in `f32`) is scaled by a power of two, so the iter
 overflow: a small one before the balancing, as LAPACK's `geev` does, and a large one after it,
 which keeps the small entries of a matrix graded over 10^±100. An eigenvector whose entries would
 pass the largest number when the balancing is undone is scaled down as a whole. It costs about 25n³
-multiply-adds. Raises `LinAlgError("Array must not contain infs or NaNs")` for such an entry, as
+multiply-adds, and `eigvals` a good third of them; both give the same eigenvalues to the last
+digit. On one core at 2.8 GHz, `eig` of 300 rows takes 90 ms and `eigvals` 42. Raises `LinAlgError("Array must not contain infs or NaNs")` for such an entry, as
 NumPy does, and `LinAlgError("Eigenvalues did not converge")` if the iteration does not converge
 within 100 steps for an eigenvalue; panics when `a` is not square.
 
@@ -581,6 +583,7 @@ for those working on the library. A panic inside a function names the file it is
 | `linalg_spaces` | `orth`, `null_space` and `polar`, by singular values |
 | `linalg_triangular` | `solve_triangular`, `cho_factor`, `cho_solve` and `lu` |
 | `linalg_schur` | The shifted double QR iteration and back-substitution that `eig` ends with |
+| `linalg_sweep` | The reflections of one sweep of that iteration, in windows that fit the fastest memory |
 
 ## `fft`
 
