@@ -12,6 +12,8 @@ from artist import Artist, Kind, View, is_area, is_bars, is_based, is_line, pixe
 from bars import bar_sides
 from backend_bases import RendererBase
 from math import isfinite
+from raster import snap
+from round_box import round_box
 
 FONT_SIZE: Final = 10.0  # the labels, in points
 
@@ -48,6 +50,8 @@ class LegendStyle(Struct):
     title: str = ""  # over its labels; "" for none
     ncols: int = 1  # how many columns the labels stand in
     framed: bool = True  # whether it has a box behind it
+    rounded: bool = True  # whether that box has round corners
+    alpha: f64 = 0.8  # the box's opacity
     size: f64 = FONT_SIZE  # the labels' font size, in points, which the spacing grows with
 
 
@@ -108,7 +112,7 @@ def draw_legend[R: RendererBase](
         code = _best(artists, view, width, height)
     left, top = corner_of(code, view, width, height, 5.0 * em)
     if style.framed:
-        renderer.draw_rectangle(left, top, width, height, "#ffffff", 0.8, "#cccccc", 1.0, False)
+        _draw_box(left, top, width, height, size, style, renderer)
     above = top + 4.0 * em
     if title != "":
         middle = left + 0.5 * width
@@ -129,6 +133,32 @@ def draw_legend[R: RendererBase](
             )
             top = baseline + falls[k] + 5.0 * em
             k += 1
+
+
+def _draw_box[R: RendererBase](
+    left: f64, top: f64, width: f64, height: f64, size: f64, style: LegendStyle,
+    renderer: InOut[R],
+) -> None:
+    """Draws the box behind a legend whose labels are `size` points tall, its corners round by a
+    fifth of that unless `style` leaves them square, as matplotlib's `legend.fancybox` has
+    them."""
+    # On the pixel grid, so that the sides are sharp in a PNG file.
+    scale = renderer.dots_a_point()
+    x0 = snap(left * scale, scale) / scale
+    x1 = snap((left + width) * scale, scale) / scale
+    y0 = snap(top * scale, scale) / scale
+    y1 = snap((top + height) * scale, scale) / scale
+    xs = [x0, x1, x1, x0]
+    ys = [y0, y0, y1, y1]
+    if style.rounded:
+        xs, ys = round_box(x0, y0, x1, y1, 0.2 * size)
+    renderer.draw_polygon(Array(xs), Array(ys), "#ffffff", style.alpha, False)
+    # Back past the first corner, so that it is joined like the others.
+    xs += [xs[0], xs[1]]
+    ys += [ys[0], ys[1]]
+    renderer.draw_path(
+        Array(xs), Array(ys), "#cccccc", 1.0, [], "butt", style.alpha, False
+    )
 
 
 def legend_order(artists: list[Artist]) -> list[int]:

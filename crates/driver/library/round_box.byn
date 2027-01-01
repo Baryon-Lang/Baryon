@@ -1,0 +1,35 @@
+"""The `round_box` library file: the outline of a box with rounded corners, as matplotlib's `Round`
+box style draws it around a text and around a legend (decision 0046).
+
+It is internal to the standard library: `byplot` and the files under it import it, and a program
+cannot, so a program's own `round_box.byn` is never hidden by it.
+"""
+
+CORNER_SIDES: Final = 8  # the straight sides a rounded corner is drawn with
+
+
+def round_box(
+    left: f64, top: f64, right: f64, bottom: f64, corner: f64
+) -> tuple[list[f64], list[f64]]:
+    """The x and the y of the points around a box, clockwise from its left side. Each corner is a
+    quadratic Bézier curve, as matplotlib's are, that leaves the sides `corner` before they
+    meet."""
+    xs: list[f64] = []
+    ys: list[f64] = []
+    _corner((left, top + corner), (left, top), (left + corner, top), xs, ys)
+    _corner((right - corner, top), (right, top), (right, top + corner), xs, ys)
+    _corner((right, bottom - corner), (right, bottom), (right - corner, bottom), xs, ys)
+    _corner((left + corner, bottom), (left, bottom), (left, bottom - corner), xs, ys)
+    return (xs, ys)
+
+
+def _corner(
+    start: tuple[f64, f64], turn: tuple[f64, f64], end: tuple[f64, f64],
+    xs: InOut[list[f64]], ys: InOut[list[f64]],
+) -> None:
+    """Appends the corner from `start` to `end` that bends towards `turn`."""
+    for k in range(CORNER_SIDES + 1):
+        t = f64(k) / f64(CORNER_SIDES)
+        s = 1.0 - t
+        xs.append(s * s * start[0] + 2.0 * s * t * turn[0] + t * t * end[0])
+        ys.append(s * s * start[1] + 2.0 * s * t * turn[1] + t * t * end[1])

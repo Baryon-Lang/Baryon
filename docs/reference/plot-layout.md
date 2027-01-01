@@ -14,7 +14,7 @@ legends in columns. This page continues [Plotting](plotting.md), which covers th
 | `ax.step(x, y, fmt="", *, where="pre", color="", linewidth=1.5, linestyle=None, label="", alpha=1.0)` | Draws level steps | `Axes.step` |
 | `ax.axvspan(xmin, xmax, ymin=0.0, ymax=1.0, color="C0", alpha=1.0, label="")`, `ax.axhspan(ymin, ymax, ...)` | Fills a band up, or across, the axes | `Axes.axvspan`, `Axes.axhspan` |
 | `ax.hlines(y, xmin, xmax, colors="C0", linestyles="solid", label="", *, linewidth=1.5, alpha=1.0)`, `ax.vlines(x, ymin, ymax, ...)` | Draws a line at each value, between two ends | `Axes.hlines`, `Axes.vlines` |
-| `ax.legend(loc="best", *, title="", ncols=1, frameon=True, fontsize=10.0)` | A legend with a title, in columns, with or without its box | `Axes.legend` |
+| `ax.legend(loc="best", *, title="", ncols=1, frameon=True, fontsize=10.0, fancybox=True, framealpha=0.8)` | A legend with a title, in columns, with or without its box, whose corners are round and whose opacity is `framealpha` | `Axes.legend` |
 | `fig.subplots_adjust(left=None, bottom=None, right=None, top=None, wspace=None, hspace=None)` | Moves the edges of the grid and sets the gaps in it | `Figure.subplots_adjust` |
 | `ax.tick_params(axis="both", *, which="major", direction="", bottom=None, top=None, left=None, right=None, labelbottom=None, labelleft=None, color="", labelcolor="", colors="", labelsize=None, rotation=None, length=None, width=None, pad=None)` | Says where the ticks stand, which way they point, how long and wide they are, and the color, size, turn and distance of their numbers | `Axes.tick_params` |
 | `ax.minorticks_on()` | Draws minor ticks on even axes too | `Axes.minorticks_on` |
@@ -228,6 +228,10 @@ A band crosses the whole axes, whatever range they show, and widens the range on
 it marks. In matplotlib a band with a `color` also has an edge of that color a point wide; here it
 has none. `hlines` and `vlines` draw every line in one color, where matplotlib takes a color for
 each. Ends may be one number for all the lines or one for each.
+
+The box of a legend has round corners and lets a fifth of what it covers show through, as
+matplotlib's has. `fancybox=False` leaves the corners square, as journals often want them, and
+`framealpha=1` hides what lies below.
 
 A legend names lines, markers and bands first and what `bar` and `errorbar` drew after them, as
 matplotlib's does. `ncols` fills each column before the next. `frameon=False` leaves out the white box,
