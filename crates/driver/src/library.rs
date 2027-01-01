@@ -1162,6 +1162,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "special_spheroidal_radial",
     "special_struve",
     "special_zeta",
+    "spines",
     "statistics",
     "statistics_normal",
     "stats",

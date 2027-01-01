@@ -20,6 +20,7 @@ from datetime_calendar import DateLike, Fields
 from figure import is_log
 from math import inf, isfinite
 from patches import Patch, add_patch_artists
+from spines import Spine, make_spines
 from transforms import fixed_limits
 
 
@@ -62,6 +63,7 @@ class AxesBase(Struct):
     _linked_y: bool  # whether the y range is
     _lowest: bool  # whether these axes are in the last row of their figure
     _leftmost: bool  # whether they are in its first column
+    spines: dict[str, Spine]  # the lines of the box: `"left"`, `"right"`, `"bottom"` and `"top"`
 
     def add_patch(self: InOut[Self], p: Patch) -> None:
         """Draws the patch `p`, a `Circle`, `Ellipse`, `Rectangle` or `Polygon`, in data
@@ -312,6 +314,7 @@ def axes_base() -> AxesBase:
         [], [], "", 12.0, "", "", None, None, 0, 0, [], [], None, None, None, None, 0.0,
         ((1.0, 1.0), (1.0, 1.0)), Slant(), Slant(), AxisInk(), AxisInk(), False, False, False,
         False, True, False, False, False, False, False, True, True,
+        make_spines(),
     )
 
 
