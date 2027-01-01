@@ -252,7 +252,7 @@ def _finer(editor: Editor, rough: Selection, width: f64) -> Raises[Selection, Va
     """What `rough` goes round, with its edge worked out from the colours up to `width` pixels away
     from the rough one. `rough` again where that leaves nothing that is surely in it or out of it.
     """
-    inside = rough.shrink(width, continues=True)
+    inside = rough.shrink(width, continues=True, keeps_thin=True)
     outside = ~rough.grow(width)
     if inside.to_array().max() < 1.0 or outside.to_array().max() < 1.0:
         return rough.copy()
