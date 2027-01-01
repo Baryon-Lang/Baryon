@@ -1,0 +1,78 @@
+"""Quantiles along an axis of a matrix, and the covariances of its rows or columns, for the `stats`
+module (roadmap 3.16.3). An internal file: a program imports `percentile`, `quantile`, `cov` and
+`corrcoef` from `stats`.
+"""
+
+from math import isnan, nan
+
+from stats_select import quantile_of
+
+_SMALL: Final = 20000  # below this many elements, one core is faster than starting the others
+_LINES: Final = 16  # the lines a core turns and reads at a time
+
+
+def quantiles_of(a: Array[f64, 1], q: Array[f64, 1]) -> Array[f64, 1]:
+    """Each quantile in `q` of `a`, with one copy of `a` for all. NaN for each when an element is
+    NaN. Panics when one is outside 0 to 1 or when `a` is empty."""
+    _checked(q)
+    assert len(a) > 0, "quantile of an empty array"
+    result = Array.fill(len(q), nan)
+    if isnan(a).any():
+        return result
+    values = a.copy()
+    for i in range(len(q)):
+        result[i] = quantile_of(values, q[i])
+    return result
+
+
+def quantiles_along(a: Array[f64, 2], q: Array[f64, 1], axis: int) -> Array[f64, 2]:
+    """Each quantile in `q` along one axis of `a`, a row for each: of every column for axis 0 and of
+    every row for axis 1. Each core copies a few lines at a time."""
+    assert -2 <= axis and axis < 2, f"axis {axis} is out of bounds for array of dimension 2"
+    _checked(q)
+    rows, columns = a.shape
+    down = axis == 0 or axis == -2
+    lines = columns if down else rows
+    assert (rows if down else columns) > 0, "quantile of an empty array"
+    if a.size < _SMALL:
+        return _of_rows(a.T.copy() if down else a.copy(), q).T.copy()
+    blocks = (lines + _LINES - 1) // _LINES
+    found: Array[f64, 3] = Array.zeros((blocks, _LINES, len(q)))
+    for block in prange(blocks):
+        first = block * _LINES
+        last = min(first + _LINES, lines)
+        if down:
+            found[block, : last - first, :] = _of_rows(a[:, first:last].T.copy(), q)
+        else:
+            found[block, : last - first, :] = _of_rows(a[first:last, :].copy(), q)
+    return found.reshape(blocks * _LINES, len(q))[:lines, :].T.copy()
+
+
+def _of_rows(rows: Owned[Array[f64, 2]], q: Array[f64, 1]) -> Array[f64, 2]:
+    """Each quantile in `q` of each row of `rows`, whose elements it rearranges; NaN for a row that
+    holds one."""
+    result = Array.fill((rows.shape[0], len(q)), nan)
+    for i in range(rows.shape[0]):
+        if isnan(rows[i, :]).any():
+            continue
+        for k in range(len(q)):
+            result[i, k] = quantile_of(rows[i, :], q[k])
+    return result
+
+
+def _checked(q: Array[f64, 1]):
+    """Panics when a share of `q` is not from 0 to 1."""
+    for share in q:
+        assert share >= 0.0 and share <= 1.0, "quantile needs q from 0 to 1"
+
+
+def covariances(m: Array[f64, 2], rowvar: bool) -> Array[f64, 2]:
+    """The covariance of every pair of the rows of `m`, or of its columns where `rowvar` is `False`:
+    the products of the deviations from each mean, times `1 / (n - 1)` as NumPy multiplies."""
+    apart = m.copy() if rowvar else m.T.copy()
+    for i in range(len(apart)):
+        mean = apart[i, :].mean()
+        apart[i, :] -= mean
+    observations = f64(apart.shape[1])
+    share = 1.0 / (observations - 1.0 if observations > 1.0 else 0.0)
+    return apart @ apart.T * share

@@ -131,6 +131,7 @@ to 1 in 10^11. Four things differ:
   SciPy's p-value is right to 6 digits and Baryon's to 12. The time grows with the square root of
   the counts: a table of thirty million in each place takes about 4 ms.
 
+- `chi2_contingency` and `chisquare` take counts as whole numbers or as `f64`.
 - `chi2_contingency` takes `lambda_` by name and not as a number. For a table with a 0 the
   "freeman-tukey" statistic is a number, where SciPy gives NaN.
 

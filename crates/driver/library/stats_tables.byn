@@ -42,6 +42,16 @@ def chisquare(f_obs: Array[f64, 1], f_exp: Array[f64, 1], ddof: int = 0) -> Sign
     return _compared(f_obs, f_exp, ddof)
 
 
+def chisquare(f_obs: Array[i64, 1], ddof: int = 0) -> SignificanceResult:
+    """`chisquare` of whole numbers, as counting gives."""
+    return chisquare(f_obs.astype(f64), ddof)
+
+
+def chisquare(f_obs: Array[i64, 1], f_exp: Array[f64, 1], ddof: int = 0) -> SignificanceResult:
+    """`chisquare` of whole numbers against what expects `f_exp`."""
+    return chisquare(f_obs.astype(f64), f_exp, ddof)
+
+
 _SUMS: Final = "the sum of the observed counts must agree with the sum of the expected ones"
 
 
@@ -87,6 +97,15 @@ def chi2_contingency(
             else:
                 statistic += _divergence(expected[i, j] + apart, expected[i, j], power)
     return Chi2ContingencyResult(statistic, chdtrc(f64(dof), statistic), dof, expected)
+
+
+def chi2_contingency(
+    observed: Array[i64, 2],
+    correction: bool = True,
+    lambda_: str | None = None,
+) -> Chi2ContingencyResult:
+    """`chi2_contingency` of a table of whole numbers, as counting gives."""
+    return chi2_contingency(observed.astype(f64), correction, lambda_)
 
 
 def _power(lambda_: str | None) -> f64:

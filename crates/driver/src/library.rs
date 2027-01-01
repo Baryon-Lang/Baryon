@@ -1173,6 +1173,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "stats_lognorm",
     "stats_loguniform",
     "stats_maxwell",
+    "stats_matrices",
     "stats_means",
     "stats_measures",
     "stats_missing",
