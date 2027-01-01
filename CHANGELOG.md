@@ -88,8 +88,9 @@ each may carry new features as well as fixes.
   differ below and above, `barh` takes `xerr`, `hist(histtype="step")` lies on its side with
   `orientation="horizontal"`, and `boxplot(whis=(5, 95))` ends the whiskers at percentiles (roadmap
   3.15.42).
-- A legend's box has round corners, as matplotlib's has; `fancybox=False` leaves them square, and
-  `framealpha` sets its opacity (roadmap 3.15.43).
+- A legend's box has round corners, as matplotlib's has, so every figure with a legend looks a little
+  different from before. `fancybox=False` leaves the corners square, and `framealpha` sets the box's
+  opacity (roadmap 3.15.43).
 - `ax.grouped_bar({"2025": [...], "2026": [...]}, tick_labels=[...])` draws sets of bars side by
   side, and `ax.label_outer()` leaves out the labels inside a grid of plots (roadmap 3.15.44).
 - `ax.set(xlabel="time", yscale="log", xlim=(0, 5))` sets several things at once (roadmap 3.15.45).
