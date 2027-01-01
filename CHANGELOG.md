@@ -85,7 +85,7 @@ each may carry new features as well as fixes.
 - **More of what NumPy does with arrays**: `sum` and `mean` of an array of complex numbers along an
   axis and of rank 3, with NumPy's bits, and the built-in `sum` of a line of them;
   `Array([row, other])` of lists held in variables; places in a tuple, `Array.hsplit(m, (3, 4))`;
-  `math.fsum` of a generator (roadmap 1.14.69).
+  `math.fsum` of a generator (roadmap 1.14.73).
 - **`simpson`, `romb` and `cumulative_trapezoid` of a matrix**, with `axis=` as `trapezoid` has it
   and SciPy's bits (roadmap 3.19.13).
 - `ax.bar` takes `align="edge"`, `yerr=` with `capsize=` and `ecolor=`, and `color="none"` for open

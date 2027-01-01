@@ -150,7 +150,7 @@ error: list items must share one type, found `i64` and `f64`
 }
 
 /// A list with a complex number and a float held in a variable, in either order, says to make the
-/// float complex: `f64` would not do (roadmap 1.14.69).
+/// float complex: `f64` would not do (roadmap 1.14.73).
 #[test]
 fn a_float_beside_a_complex_number_is_to_be_made_complex() {
     let program = r"
