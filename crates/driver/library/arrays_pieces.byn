@@ -1,0 +1,47 @@
+"""`a.min()` and `a.max()` of an array of 262,144 floats or more (roadmap 3.10.41): the extreme of each
+piece of the array on every core, then that of those.
+
+The compiler calls these, and within this file `min()` and `max()` are loops where they stand, on
+one core. The first of equal extremes wins, which the sign of a zero shows, and a NaN anywhere
+gives NaN.
+
+Internal to the standard library.
+"""
+
+PIECE: Final = 131072  # the elements of a piece, 1 MB of `f64`; or one row, when that is longer
+
+
+def smallest[T: Float](line: Array[T, 1]) -> T:
+    """The smallest element."""
+    found = Array.zeros((len(line) + PIECE - 1) // PIECE, T)
+    for k in prange(len(found)):
+        found[k] = line[k * PIECE : min((k + 1) * PIECE, len(line))].min()
+    return found.min()
+
+
+def largest[T: Float](line: Array[T, 1]) -> T:
+    """The largest element."""
+    found = Array.zeros((len(line) + PIECE - 1) // PIECE, T)
+    for k in prange(len(found)):
+        found[k] = line[k * PIECE : min((k + 1) * PIECE, len(line))].max()
+    return found.max()
+
+
+def smallest_of_rows[T: Float](rows: Array[T, 2]) -> T:
+    """The smallest element."""
+    height, width = rows.shape
+    each = max(1, PIECE // width)
+    found = Array.zeros((height + each - 1) // each, T)
+    for k in prange(len(found)):
+        found[k] = rows[k * each : min((k + 1) * each, height), :].min()
+    return found.min()
+
+
+def largest_of_rows[T: Float](rows: Array[T, 2]) -> T:
+    """The largest element."""
+    height, width = rows.shape
+    each = max(1, PIECE // width)
+    found = Array.zeros((height + each - 1) // each, T)
+    for k in prange(len(found)):
+        found[k] = rows[k * each : min((k + 1) * each, height), :].max()
+    return found.max()

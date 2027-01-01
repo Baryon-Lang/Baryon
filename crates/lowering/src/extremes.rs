@@ -19,6 +19,9 @@
 //! A row shorter than a stretch starts at step 2, and one shorter than [`SHORT`], or a `Fixed`
 //! array, is only scanned.
 //!
+//! A large line or picture of floats is shared among the cores, which
+//! [`extremes_shared`](crate::extremes_shared) decides when the program runs.
+//!
 //! The extreme of a whole-array expression, `abs(a - b).max()`, is left to array expansion, which
 //! finds it without storing the expression (roadmap 3.9.2).
 
@@ -108,12 +111,35 @@ impl<'db> Builder<'db> {
         if number && self.just_assigned_expression(&source) {
             return self.expression_extreme(place, (&source, element, smallest), node);
         }
-        let lengths: Vec<Operand<'db>> = (0..rank)
-            .map(|dimension| self.length(&source, ty, dimension, node))
-            .collect();
         if list || self.may_be_empty(ty) {
+            let lengths: Vec<Operand<'db>> = (0..rank)
+                .map(|dimension| self.length(&source, ty, dimension, node))
+                .collect();
             self.not_empty(&lengths, list, node);
         }
+        if self.shared_extreme(&place, smallest, (&source, ty), node) {
+            return;
+        }
+        self.extreme_in_loops(place, smallest, (&source, ty), node);
+    }
+
+    /// [`extreme_in`](Self::extreme_in) of numbers, of which there is at least one, by loops where
+    /// the call stands, on one core.
+    pub(crate) fn extreme_in_loops(
+        &mut self,
+        place: Place,
+        smallest: bool,
+        (source, ty): (&Place, Type<'db>),
+        node: NodeId,
+    ) {
+        let (element, rank) = match ty.kind(self.db) {
+            TypeKind::List(element) => (*element, 1),
+            _ => (self.element(ty), self.rank(ty)),
+        };
+        let float = self.is_float(element) || self.is_float_parameter(element);
+        let lengths: Vec<Operand<'db>> = (0..rank)
+            .map(|dimension| self.length(source, ty, dimension, node))
+            .collect();
         let first: Vec<Local> = lengths.iter().map(|_| self.zero_index(node)).collect();
         let best = self.temporary(element, node);
         let start = Operand::Copy(source.clone().project(Projection::Index(first)));
@@ -128,7 +154,7 @@ impl<'db> Builder<'db> {
             self.temporary(self.boolean_type(), node),
             self.temporary(self.boolean_type(), node),
         );
-        let scan = (&source, best, (test, float), scratch);
+        let scan = (source, best, (test, float), scratch);
         let stretches = self.has_stretches(ty, element);
         match lengths.split_last() {
             Some((row, outer)) if stretches => {
