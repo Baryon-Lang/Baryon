@@ -1,0 +1,114 @@
+"""The `spines` library file: the four lines of the box around an axes, each of which can be hidden,
+colored and moved, as matplotlib's `Spine` can (decision 0046).
+
+It is internal to the standard library: `byplot` and the files under it import it, and a program
+cannot, so a program's own `spines.byn` is never hidden by it."""
+
+from artist import View, drawn_size
+from backend_bases import RendererBase
+from colors import to_hex
+
+WIDTH: Final = 0.8  # how wide a line of the box is, in points, matplotlib's `axes.linewidth`
+
+
+class Spine(Struct):
+    """One line of the box around an axes, as matplotlib's `Spine`: `ax.spines["left"]`, `"right"`,
+    `"bottom"` or `"top"`. What it does shows when the figure is saved."""
+
+    _across: bool  # whether it runs from left to right, as the top and the bottom do
+    _far: bool  # whether it is the right or the top one
+    _visible: bool = True  # whether it is drawn
+    _color: str = "#000000"  # as `#rrggbb`, or `"none"`
+    _linewidth: f64 = WIDTH  # in points
+    _kind: str = "outward"  # what `_place` counts: `"outward"`, `"axes"` or `"data"`
+    _place: f64 = 0.0  # points outside the edge, a part of the axes' size, or a value
+    _bounds: tuple[f64, f64] | None = None  # the values it runs between, `None` for all shown
+
+    def set_visible(self: InOut[Self], b: bool) -> None:
+        """Draws the line, or leaves it out. The ticks stay, as in matplotlib."""
+        self._visible = b
+
+    def set_color(self: InOut[Self], c: str) -> None:
+        """Draws the line in the color `c`, or not at all for `"none"`. Panics on a name that is not
+        a color, where matplotlib raises `ValueError`."""
+        self._color = "none" if c.lower() == "none" else to_hex(c)
+
+    def set_linewidth(self: InOut[Self], w: f64) -> None:
+        """Draws the line `w` points wide, 0.8 unless this is called."""
+        self._linewidth = drawn_size(w)
+
+    def set_position(self: InOut[Self], position: tuple[str, f64]) -> None:
+        """Moves the line, and the ticks of the left or the bottom one with it: `("outward", 10.0)`
+        puts it that many points outside the edge of the axes, `("axes", 0.5)` at that part of the
+        way across or up, and `("data", 0.0)` at that value. Panics on any other word, where
+        matplotlib raises `ValueError`."""
+        kind, place = (position[0].copy(), position[1])
+        assert kind in ["outward", "axes", "data"], (
+            "position[0] should be one of 'outward', 'axes', or 'data'"
+        )
+        self._kind = kind
+        self._place = place
+
+    def set_position(self: InOut[Self], position: str) -> None:
+        """`"zero"`, where the other axis is 0, as in a drawing with its axes through the origin, or
+        `"center"`, the middle of the axes."""
+        assert position in ["zero", "center"], "position should be 'center', 'zero' or a pair"
+        self._kind = "data" if position == "zero" else "axes"
+        self._place = 0.0 if position == "zero" else 0.5
+
+    def set_bounds(self: InOut[Self], low: f64, high: f64) -> None:
+        """Draws the line only from the value `low` to `high` of its own axis."""
+        self._bounds = (low, high)
+
+    def _plain(self: Self) -> bool:
+        """Whether it is as matplotlib draws it unless it is told otherwise."""
+        look = self._visible and self._color == "#000000" and self._linewidth == WIDTH
+        return look and self._kind == "outward" and self._place == 0.0 and self._bounds is None
+
+    def at(self: Self, view: View) -> f64:
+        """How far across, or for the top and the bottom how far down, the page it is, in points."""
+        low, high = (view.bottom, view.top) if self._across else (view.left, view.right)
+        if self._kind == "axes":
+            return low + self._place * (high - low)
+        if self._kind == "data":
+            value = Array([self._place])
+            return view.to_y(value)[0] if self._across else view.to_x(value)[0]
+        outside = self._place if self._far else -self._place
+        return (high if self._far else low) + (-outside if self._across else outside)
+
+
+def make_spines() -> dict[str, Spine]:
+    """The box of a new axes."""
+    return {
+        "left": Spine(False, False), "right": Spine(False, True), "bottom": Spine(True, False),
+        "top": Spine(True, True),
+    }
+
+
+def draw_spines[R: RendererBase](
+    spines: dict[str, Spine], view: View, renderer: InOut[R]
+) -> None:
+    """Draws the box around an axes: one rectangle, unless a line of it has been changed."""
+    plain = True
+    for spine in spines.values():
+        plain = plain and spine._plain()
+    if plain:
+        renderer.draw_rectangle(
+            view.left, view.top, view.right - view.left, view.bottom - view.top, "none", 1.0,
+            "#000000", WIDTH, False,
+        )
+        return
+    for spine in spines.values():
+        if not spine._visible or spine._color == "none" or spine._linewidth == 0.0:
+            continue
+        at = spine.at(view)
+        ends = Array([view.left, view.right]) if spine._across else Array([view.bottom, view.top])
+        bounds = spine._bounds
+        if bounds is not None:
+            values = Array([bounds[0], bounds[1]])
+            ends = view.to_x(values) if spine._across else view.to_y(values)
+        level = Array([at, at])
+        renderer.draw_path(
+            ends if spine._across else level, level if spine._across else ends, spine._color,
+            spine._linewidth, [], "projecting", 1.0, False,
+        )

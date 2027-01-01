@@ -11,6 +11,7 @@ legends in columns. This page continues [Plotting](plotting.md), which covers th
 | `ax.tick_params(axis="x", *, rotation=45.0)` or `labelrotation=45.0`, `ax.set_xticks(ticks, labels, *, rotation=45.0, ha="right")`, `ax.set_yticks(...)` | Turns the numbers or names at the ticks | `Axes.tick_params`, `Axes.set_xticks` |
 | `ax.inset_axes(bounds, inset)`, `ax.indicate_inset_zoom(edgecolor="0.5", alpha=0.5, linewidth=1.0)` | Draws the axes `inset` in a box inside these; frames what the last one shows | `Axes.inset_axes`, `Axes.indicate_inset_zoom` |
 | `ax.axis("off")`, `ax.set_axis_off()` | Hides the box, the ticks and the labels; `ax.axis("on")` shows them | `Axes.axis`, `Axes.set_axis_off` |
+| `ax.spines["top"].set_visible(False)`, `.set_color(c)`, `.set_linewidth(w)`, `.set_position(("outward", 10.0))`, `.set_bounds(low, high)` | Hides, colors or [moves one line of the box](#the-lines-of-the-box) | `Axes.spines`, `spines.Spine` |
 | `ax.step(x, y, fmt="", *, where="pre", color="", linewidth=1.5, linestyle=None, label="", alpha=1.0)` | Draws level steps | `Axes.step` |
 | `ax.axvspan(xmin, xmax, ymin=0.0, ymax=1.0, color="C0", alpha=1.0, label="")`, `ax.axhspan(ymin, ymax, ...)` | Fills a band up, or across, the axes | `Axes.axvspan`, `Axes.axhspan` |
 | `ax.hlines(y, xmin, xmax, colors="C0", linestyles="solid", label="", *, linewidth=1.5, alpha=1.0)`, `ax.vlines(x, ymin, ymax, ...)` | Draws a line at each value, between two ends | `Axes.hlines`, `Axes.vlines` |
@@ -163,6 +164,52 @@ def main() -> Raises[None, OSError | ValueError]:
 makes room for them below the plot. To have the end of a name at its tick, give the ticks and names
 yourself:
 `ax.set_xticks([0, 1, 2], names, rotation=45, ha="right")`.
+
+## The lines of the box
+
+The box around a plot is four lines, as in matplotlib: `ax.spines["left"]`, `"right"`, `"bottom"`
+and `"top"`. Without the two that carry no ticks a plot looks lighter:
+
+```python
+import byplot as plt
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    year = Array([2000.0, 2005.0, 2010.0, 2015.0, 2020.0, 2025.0])
+    ax = plt.axes()
+    ax.plot(year, Array([50.0, 180.0, 500.0, 2000.0, 4300.0, 6000.0]), "o-")
+    for side in ["top", "right"]:
+        ax.spines[side].set_visible(False)
+    ax.set_ylabel("known exoplanets")
+    ax.savefig("exoplanets.svg")
+```
+
+`set_position` moves a line, and the ticks of the left or the bottom one with it:
+`("outward", 10.0)` is that many points outside the axes, `("axes", 0.5)` a part of the way across
+or up, and `("data", 1.0)` a value. `"zero"` and `"center"` are short for `("data", 0.0)`
+and `("axes", 0.5)`:
+
+```python
+import byplot as plt
+from math import pi, sin
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    x = Array.linspace(-pi, pi, 201)
+    ax = plt.axes()
+    ax.plot(x, sin(x))
+    ax.spines["left"].set_position("zero")
+    ax.spines["bottom"].set_position("zero")
+    for side in ["top", "right"]:
+        ax.spines[side].set_visible(False)
+    ax.savefig("sine.svg")
+```
+
+`set_bounds(low, high)` draws a line only between two values, `set_color("none")` leaves it out, and
+the lines are 0.8 points wide until `set_linewidth` says otherwise. For a third axis beside the
+second, move the right line of another `twinx` outwards. matplotlib also takes a list of names,
+`ax.spines[["top", "right"]]`, writes `ax.spines.top`, and changes the lines in a loop over
+`ax.spines.values()`: here a loop over the names does all three.
 
 ## Insets
 

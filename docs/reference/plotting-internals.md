@@ -30,6 +30,7 @@ backends to come.
 | `symlog_ticks(vmin, vmax, linthresh)`, `symlog_labels(ticks, vmin, vmax, linthresh)` | The ticks of a colorbar of `SymLogNorm`; their labels | `ticker.SymmetricalLogLocator`, `ticker.LogFormatterSciNotation` |
 | `axes_boxes()`, `AxesBoxes` | An empty `AxesBoxes`, between `Axes` and `AxesPoints`, with the method that draws boxes and whiskers | `axes._axes.Axes` |
 | `axes_points()`, `AxesPoints` | An empty `AxesPoints`, between `AxesBoxes` and `AxesErrors`, with the methods that draw markers | `axes._axes.Axes` |
+| `make_spines()`, `draw_spines(spines, view, renderer)`, `Spine.at(view)` | Of `spines`: the four lines of the box of a new axes; draw them; where on the page one of them is | `spines.Spine` |
 | `axes_errors()`, `AxesErrors` | An empty `AxesErrors`, between `AxesPoints` and `AxesStreams`, with the methods that draw error bars | `axes._axes.Axes` |
 | `error_bars(x, y, low, high, across, color, capsize, alpha)`, `limits_of(count, lower, upper)`, `draw_limits(artist, view, renderer)` | Of `error_limits`: build `errorbar`'s bars, number which of them are limits, and draw the arrows of those | `Axes.errorbar` |
 | `axes_contours()`, `AxesContours`, `ContourSet(levels, _first)` | An empty `AxesContours`, between `AxesFields` and `AxesMarks`, with the methods that draw contour lines and write on them; the lines of one `contour` | `axes._axes.Axes`, `contour.ContourSet` |
