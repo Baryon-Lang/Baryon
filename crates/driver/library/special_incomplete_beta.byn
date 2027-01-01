@@ -132,7 +132,13 @@ def _beta_small_parts(a: f64, b: f64, x: f64) -> tuple[f64, f64]:
         reciprocal = rgamma_near_one(a)
     else:
         reciprocal = rgamma_near_two(a - 1.0)
-    exponent = a * log(x) + _log_gamma_shift(a, b) + log1p(reciprocal)
+    if b >= 1.0e6:
+        # a log x and log Γ(b + a)/Γ(b), near a log b, would cancel: their sum is a log(x b) and a
+        # few terms of 1/b (DLMF 5.11.13).
+        exponent = a * log(x * b) + 0.5 * a * (a - 1.0) / b * (1.0 - (2.0 * a - 1.0) / (6.0 * b))
+    else:
+        exponent = a * log(x) + _log_gamma_shift(a, b)
+    exponent += log1p(reciprocal)
     tail = 0.0
     term = 1.0
     for j in range(1, 200):
@@ -225,6 +231,13 @@ def _large_shape(a: f64, b: f64, x: f64, y: f64) -> tuple[f64, f64]:
     if u >= b:
         value = _bgrat(a, b, x, logarithm)
         return (value, 1.0 - value)
+    if b < 1.0 and _series_fits(b, a, y):
+        # The value here is about b |log(a y)|, all of whose digits 1 minus the complement can
+        # lose: 5e-7 of `betaincc(2.96e-12, 1.256e13, 1e-300)`, and more at a smaller shape
+        # (roadmap 3.18.34).
+        complement, value = _beta_small_parts(b, a, y)
+        if value < 0.5:
+            return (value, complement)
     complement = _positive_series(b, a, y, x)
     return (1.0 - complement, complement)
 

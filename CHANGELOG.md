@@ -609,6 +609,10 @@ each may carry new features as well as fixes.
   and inner parts of AstroPy, and [the list](docs/reference/astropy-coverage.md) says for each what
   to use instead (roadmap 4.2.11.2).
 ### Fixed
+- **`betaincc` with a tiny shape beside a huge one** lost its digits, and could be below 0:
+  `betaincc(1.47e-20, 4.43e13, 1.85e-117)` was -2.7e-15 for 3.5e-18. Of 2,846 random values 253 were
+  more than 1e-13 off, now 6, none more than 2e-12
+  ([#3937](https://github.com/Baryon-Lang/Baryon/issues/3937), roadmap 3.18.34).
 - **`hyp1f1` far out** gave NaN where its value is 0 or infinite: `hyp1f1(3.5, 1.5, -1e250)` is 0.0
   and `hyp1f1(2.0, -2.5, 1e16)` -inf
   ([#3934](https://github.com/Baryon-Lang/Baryon/issues/3934), roadmap 3.18.36).

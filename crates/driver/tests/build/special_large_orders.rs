@@ -1,8 +1,9 @@
 //! `special` at orders and degrees in the hundreds and thousands, where the value fits an `f64`
 //! but a part of it does not (roadmap 1.9.2150 and 1.9.2152): `struve`, `modstruve` and
-//! `sph_harm_y`; `struve` where its method for them begins (1.9.2240); and the derivatives of the
-//! Bessel functions (3.18.19); and `hyperu` where 1/Γ(a) and a power of x each leave the range
-//! (3.18.32 and 3.18.33), and `hyp1f1` at an x where its polynomial does (3.18.36). Each true value is mpmath's or Arb's at 40 digits or more; each test
+//! `sph_harm_y`; `struve` where its method for them begins (1.9.2240); the derivatives of the
+//! Bessel functions (3.18.19); `hyperu` where 1/Γ(a) and a power of x each leave the range (3.18.32
+//! and 3.18.33); `hyp1f1` at an x where its polynomial does (3.18.36); and `betaincc` at shapes 1e24
+//! and more apart (3.18.34). Each true value is mpmath's or Arb's at 40 digits or more; each test
 //! fails without its fix.
 
 use super::special_sweep::matches;
@@ -227,7 +228,7 @@ def main():
         "special-large-orders-derivatives",
         program,
         &[
-            (-5.521_534_164_388_430_2e-11, 1e-11),
+            (-5.521_534_164_388_43e-11, 1e-11),
             (-5.354_873_915_323_172e-15, 1e-12),
             (-1.327_859_583_985_598e-14, 1e-12),
             (5.930_549_931_672_727e-15, 1e-11),
@@ -297,7 +298,7 @@ def main():
     print(hyperu(0.25, -923.0, 0.55))
     print(hyperu(7.28, 373.28, 21.28))
     print(hyperu(1.96e-09, 3.197, 3.44e-144))
-    print(hyperu(0.5, 1e-300, 1e-20))
+    print(hyperu(0.25, 1e-300, 1e-20))
     print(hyperu(-0.9819888166871485, 0.9999999999999609, 1.0215775811314002e-165))
     print(hyperu(1.9471621540400639, 0.9999999999998838, 2.1955054102075308e-245))
     print(hyperu(-284.0, -2.0, 3.2e-162))
@@ -318,7 +319,7 @@ def main():
             (0.181_368_306_249_275_33, 1e-12),
             (1.361_241_774_253_112_1e306, 1e-13),
             (3.332_981_421_084_459e306, 1e-14),
-            (1.128_379_167_095_512_6, 1e-14),
+            (1.103_262_651_320_837_2, 1e-14),
             (-7.750_683_304_340_358, 1e-13),
             (573.972_989_145_905_7, 1e-13),
             (-5.833_791_930_271_996e89, 1e-13),
@@ -356,8 +357,34 @@ def main():
             (f64::NEG_INFINITY, 0.0),
             (f64::INFINITY, 0.0),
             (f64::INFINITY, 0.0),
-            (2.6666666666666664e+299, 1e-14),
-            (-1.8332645014629822e-46, 1e-14),
+            (2.666_666_666_666_666_4e299, 1e-14),
+            (-1.833_264_501_462_982_2e-46, 1e-14),
+        ],
+    )
+}
+
+/// `betaincc` at a tiny shape beside a huge one, formed as 1 minus a value next to 1: 5e-7 off in
+/// the first line, and no digit right in the others, the second of them below 0.
+#[test]
+fn betaincc_at_shapes_far_apart() -> io::Result<()> {
+    let program = "\
+from special import betainc, betaincc
+
+
+def main():
+    print(betaincc(2.96e-12, 1.256e13, 1e-300))
+    print(betaincc(1.4700160374282736e-20, 44266972370943.48, 1.8522127761148524e-117))
+    print(betaincc(2.965157368208194e-17, 4.479888827019431e18, 6.085663264422786e-50))
+    print(betainc(2.965157368208194e-17, 4.479888827019431e18, 6.085663264422786e-50))
+";
+    matches(
+        "special-large-orders-betaincc",
+        program,
+        &[
+            (1.953_708_849_002_295e-9, 1e-14),
+            (3.480_815_683_257_961e-18, 1e-14),
+            (2.069_679_053_084_925e-15, 1e-14),
+            (1.0, 1e-14),
         ],
     )
 }
