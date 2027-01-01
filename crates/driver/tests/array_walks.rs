@@ -120,7 +120,7 @@ error: `Array.where` takes a condition and two values, by position
   |
 4 |     print(Array.where(a > 2.0))
   |           ^^^^^^^^^^^^^^^^^^^^ wrong arguments
-  = note: for example `Array.where(a > 0.0, a, 0.0)`; the positions where a condition holds are `mask.nonzero()`
+  = note: for example `Array.where(a > 0.0, a, 0.0)`; `np.where(mask)` is `mask.nonzero()`, a tuple too, so the positions in one dimension are `mask.nonzero()[0]`
 
 error: the condition of `Array.where` is a `bool` or an array of them, found `Array[f64, 1]`
  --> main.byn:5:23
@@ -140,5 +140,6 @@ error: `Array.where` chooses between numbers or `bool`s, found `str` and `str`
  --> main.byn:7:11
   |
 7 |     print(Array.where(a > 2.0, \"high\", \"low\"), len(kept))
-  |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ not numbers");
+  |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ not numbers
+  = note: go through the condition: `Array([\"high\" if x > 1.0 else \"low\" for x in a])`");
 }
