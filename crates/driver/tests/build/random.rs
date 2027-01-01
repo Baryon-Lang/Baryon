@@ -35,6 +35,52 @@ fn random_draws_match_numpy_optimized() -> io::Result<()> {
     Ok(())
 }
 
+/// Numbers that vary together are those of `NumPy` 2.5.3's `method="cholesky"`, one draw and
+/// several, to twelve digits after the point, since `NumPy` adds products in another order. The
+/// generator stands where `NumPy`'s does after them, and matrices that fit no draw are refused.
+#[test]
+fn numbers_that_vary_together_match_numpy() -> io::Result<()> {
+    let program = r#"
+from random import default_rng
+
+
+def show(values: Array[f64, 1]):
+    print(" ".join([f"{value:.12f}" for value in values]))
+
+
+def main() -> Raises[None, ValueError]:
+    rng = default_rng(5)
+    mean = Array([1.0, -2.0, 0.5])
+    cov = Array([[4.0, 1.2, 0.3], [1.2, 2.0, -0.5], [0.3, -0.5, 1.0]])
+    show(rng.multivariate_normal(mean, cov, method="cholesky"))
+    three = rng.multivariate_normal(mean, cov, size=3, method="cholesky")
+    two = rng.multivariate_normal(mean, cov, 2, method="cholesky")
+    for i in range(3):
+        show(three[i, :])
+    for i in range(2):
+        show(two[i, :])
+    print(rng.random())
+    for matrix in [cov - 3.0, cov[:2, :].copy(), cov[:2, :2].copy()]:
+        try:
+            show(rng.multivariate_normal(mean, matrix, method="cholesky"))
+        except ValueError as problem:
+            print(problem)
+"#;
+    let printed = "\
+-0.603862850507 -4.177165891946 0.772596832323
+1.840890476131 -0.292883439753 0.135645042431
+-0.105294641072 -3.336597615195 1.433650572658
+4.269566085917 -0.669815702260 -0.459344520382
+-0.916530410872 -0.525934921437 -0.203410783242
+-2.464269684879 -3.146464329625 -0.738829715439
+0.676689351831066
+Matrix is not positive definite
+cov must be 2 dimensional and square
+mean and cov must have same length
+";
+    prints("random-together", program, printed)
+}
+
 /// Each argument no distribution has is a `ValueError` with `NumPy`'s message.
 #[test]
 fn random_arguments_out_of_range_raise() -> io::Result<()> {
