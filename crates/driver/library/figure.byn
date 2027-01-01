@@ -249,7 +249,9 @@ def subplots(
     ```
     """
     fig = subplots(nrows, ncols, figsize)
-    fig._layout = make_linked((nrows, ncols), sharex, sharey, height_ratios, width_ratios)
+    fig._layout = make_linked(
+        (nrows, ncols), _all_or_none(sharex), _all_or_none(sharey), height_ratios, width_ratios
+    )
     return fig
 
 
@@ -259,7 +261,55 @@ def subplots(
 ) -> Figure:
     """`subplots` whose axes share only their y axis."""
     fig = subplots(nrows, ncols, figsize)
-    fig._layout = make_linked((nrows, ncols), False, sharey, height_ratios, width_ratios)
+    fig._layout = make_linked(
+        (nrows, ncols), "none", _all_or_none(sharey), height_ratios, width_ratios
+    )
+    return fig
+
+
+def subplots(
+    nrows: int = 1, ncols: int = 1, figsize: tuple[f64, f64] = (6.4, 4.8), *, sharex: str,
+    sharey: bool = False, height_ratios: list[f64] = [], width_ratios: list[f64] = [],
+) -> Figure:
+    """`subplots` whose axes share their x axis within each column, `sharex="col"`, within each row,
+    `"row"`, or `"all"` or `"none"` of them, as matplotlib's. Panics on any other word, where
+    matplotlib raises `ValueError`."""
+    return subplots(
+        nrows, ncols, figsize, sharex=sharex, sharey="all" if sharey else "none",
+        height_ratios=height_ratios, width_ratios=width_ratios,
+    )
+
+
+def subplots(
+    nrows: int = 1, ncols: int = 1, figsize: tuple[f64, f64] = (6.4, 4.8), *, sharex: bool,
+    sharey: str, height_ratios: list[f64] = [], width_ratios: list[f64] = [],
+) -> Figure:
+    """`subplots` whose axes share their y axis within each row, `sharey="row"`, or column."""
+    return subplots(
+        nrows, ncols, figsize, sharex="all" if sharex else "none", sharey=sharey,
+        height_ratios=height_ratios, width_ratios=width_ratios,
+    )
+
+
+def subplots(
+    nrows: int = 1, ncols: int = 1, figsize: tuple[f64, f64] = (6.4, 4.8), *, sharey: str,
+    height_ratios: list[f64] = [], width_ratios: list[f64] = [],
+) -> Figure:
+    """`subplots` whose axes share only their y axis, within each row or column."""
+    return subplots(
+        nrows, ncols, figsize, sharex="none", sharey=sharey, height_ratios=height_ratios,
+        width_ratios=width_ratios,
+    )
+
+
+def subplots(
+    nrows: int = 1, ncols: int = 1, figsize: tuple[f64, f64] = (6.4, 4.8), *, sharex: str,
+    sharey: str, height_ratios: list[f64] = [], width_ratios: list[f64] = [],
+) -> Figure:
+    """`subplots` with a word for each axis: `sharex="col", sharey="row"` lets a grid of plots line
+    up, with its numbers along the outside alone."""
+    fig = subplots(nrows, ncols, figsize)
+    fig._layout = make_linked((nrows, ncols), sharex, sharey, height_ratios, width_ratios)
     return fig
 
 
@@ -269,7 +319,7 @@ def subplots(
 ) -> Figure:
     """`subplots` with rows of different heights, and columns of different widths."""
     fig = subplots(nrows, ncols, figsize)
-    fig._layout = make_linked((nrows, ncols), False, False, height_ratios, width_ratios)
+    fig._layout = make_linked((nrows, ncols), "none", "none", height_ratios, width_ratios)
     return fig
 
 
@@ -279,7 +329,7 @@ def subplots(
 ) -> Figure:
     """`subplots` with columns of different widths."""
     fig = subplots(nrows, ncols, figsize)
-    fig._layout = make_linked((nrows, ncols), False, False, [], width_ratios)
+    fig._layout = make_linked((nrows, ncols), "none", "none", [], width_ratios)
     return fig
 
 
@@ -396,3 +446,8 @@ def is_log(value: str) -> bool:
     known = value == "linear" or value == "log"
     assert known, f"{value!r} is not a scale: use 'linear' or 'log'"
     return value == "log"
+
+
+def _all_or_none(shared: bool) -> str:
+    """The word for what matplotlib's `sharex=True` and `sharex=False` mean."""
+    return "all" if shared else "none"

@@ -67,7 +67,7 @@ backends to come.
 | `extent(names)`, `Extent` | A renderer that draws nothing and keeps the box around what is not clipped, so labels are measured as they are drawn; the length of the titles and axis labels `names` is left out | `Artist.get_tightbbox` |
 | `tight_edges(overhangs, grid, figure, heading, pads)` | The `SubplotParams` that leave room for every axes' `Overhang`, or `None` with a warning | `_tight_layout._auto_adjust_subplotpars` |
 | `draw_axes(ax, cell, renderer)` | Finds an axes' ranges, places its box in its cell and draws all of it, then the axes attached to it over it | `Figure.draw`, `Axes.draw` |
-| `joint_range(grid, along_x, log)` | The range that holds the data of several axes | `Axes.autoscale_view` of shared axes |
+| `joint_range(grid, members, along_x, log)` | The range that holds the data of several axes of a grid | `Axes.autoscale_view` of shared axes |
 | `date_ticks(low, high, ahead)`, `days_since_1970(moment)` | The ticks of an axis of dates and their names, on a clock `ahead` of UTC; where a moment is on it | `dates.AutoDateLocator`, `dates.AutoDateFormatter`, `dates.date2num` |
 | `Dated(along_x, ahead)`, `is_dated(ax, along_x)` | Marks an axis as one of dates, among an axes's extras; whether one is | `Axis.axis_date` |
 | `shown_range(ax, along_x)` | The range an axes shows, which holds the data of the attached axes that share it | `Axes.get_xlim`, `Axes.get_ylim` |
