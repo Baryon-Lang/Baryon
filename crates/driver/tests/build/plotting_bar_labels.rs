@@ -1,5 +1,5 @@
 //! Numbers on bars, a color for each bar, and errors that differ on the two sides of a point
-//! (roadmap 3.15.33, decision 0046), built and run. The places are matplotlib 3.11.2's.
+//! (roadmap 3.15.35, decision 0046), built and run. The places are matplotlib 3.11.2's.
 
 use super::{baryon_build, package, panic_report, stderr};
 use std::io;
