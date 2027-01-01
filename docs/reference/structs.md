@@ -76,7 +76,9 @@ class Particle(Struct):
   `__iadd__` and the rest: see [Operators on structs](operators.md). It answers `x[i]`, `len(x)`,
   `in` and `for` by defining `__getitem__` and the rest: see
   [Indexing, length and loops on classes](class-indexing.md). It says how it prints by defining
-  [`__str__` and `__repr__`](#how-a-class-prints-__str__-and-__repr__).
+  [`__str__` and `__repr__`](#how-a-class-prints-__str__-and-__repr__). A few that Python calls
+  by itself, `__post_init__` first of all, are
+  [never called here](#methods-that-python-calls-and-baryon-does-not).
 - A method decorated `@property` is read as an attribute, without parentheses: see
   [Properties](properties.md).
 - A struct that defines `__call__` can be called like a function, as a Python object can:
@@ -232,6 +234,48 @@ print(line.slope, line.offset, line.side)   # 2.0 1.0 right
 - Not built yet: setting a field of `self` inside a `prange` loop, and leaving out an
   argument whose default's type names a type parameter, such as `scale: T = T(1)`, as for any
   generic function (roadmap 1.7.18).
+
+### Methods that Python calls and Baryon does not
+
+Python calls a method such as `__post_init__` by itself, without the program naming it. Most of
+these methods work here too: `__init__`, `__eq__`, `__len__`, `__str__`, the operators and the
+rest of the pages linked above. The ones in this table do not. A class may define them, since a
+method may have any name, but **nothing calls them**, and a program that counts on one builds and
+gives another result than it does in Python. Write what the right column says.
+
+| Never called | Write instead |
+| --- | --- |
+| `__post_init__` | [`__init__`](#__init__), which can check the values and compute others |
+| `__new__` | `__init__`, or a function that returns the value |
+| `__setattr__`, `__delattr__` | A method that checks the value and sets the field; `x.mass = m` sets it directly |
+| `__getattr__`, `__getattribute__` | A method, or a [`@property`](properties.md) for each name |
+| `__get__`, `__set__`, `__delete__`, `__set_name__` | A `@property` or a method in the class that holds the value |
+| `__hash__` | A method that gives a tuple of the fields, `seen[star.key()]`; a class cannot be the key of a dict or an element of a set yet |
+| `__copy__`, `__deepcopy__` | A method with a name of its own; `x.copy()` copies every field |
+| `__reversed__`, `__round__`, `__floor__`, `__ceil__`, `__trunc__`, `__index__`, `__complex__`, `__bytes__`, `__divmod__`, `__fspath__` | A method with a name of its own; `round(x)`, `reversed(x)` and the like of a class are errors |
+| Any special method of an [enum](#enums), `__str__` too | A function that takes a member, `def label(phase: Phase) -> str` |
+
+A class that checks its values as they come in, which a `@dataclass` does in `__post_init__`,
+does it in `__init__` here, and the caller sees in its type that it can fail:
+
+```python
+class Sample(Struct):
+    name: str
+    mass: f64
+
+    def __init__(self, name: str, mass: f64) -> Raises[None, ValueError]:
+        if mass <= 0.0:
+            raise ValueError(f"{name}: a mass of {mass}")
+        self.name = name.strip()
+        self.mass = mass
+
+
+def main() -> Raises[None, ValueError]:
+    print(Sample(" quartz ", 2.65))     # Sample(name='quartz', mass=2.65)
+    print(Sample("dust", -1.0))         # error: ValueError: dust: a mass of -1.0
+```
+
+`__bool__` is called by `bool(x)` alone: write `if bool(x):`, since `if x:` takes a `bool`.
 
 ### Structs that hold themselves
 
