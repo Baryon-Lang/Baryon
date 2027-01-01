@@ -27,9 +27,11 @@
 //! # Ok::<(), source::SourceError>(())
 //! ```
 
+mod fix;
 mod nearest;
 mod render;
 
+pub use fix::{Edit, Fix};
 pub use nearest::nearest;
 pub use render::{Rendered, printable, render};
 
@@ -129,6 +131,8 @@ pub struct Diagnostic {
     secondary: Vec<Label>,
     /// Extra explanation shown after the source excerpts.
     notes: Vec<String>,
+    /// Changes to the program that an editor offers to make. Not rendered.
+    fixes: Vec<Fix>,
 }
 
 impl Diagnostic {
@@ -152,6 +156,7 @@ impl Diagnostic {
             primary: None,
             secondary: Vec::new(),
             notes: Vec::new(),
+            fixes: Vec::new(),
         }
     }
 
@@ -249,6 +254,39 @@ impl Diagnostic {
         self
     }
 
+    /// Adds a change that an editor can make to answer the diagnostic: what the change does, and
+    /// each text with the span it takes the place of. [`Fix`] says which advice may be one. It is
+    /// not rendered, so the advice also belongs in a note.
+    ///
+    /// ```
+    /// use diagnostics::{Diagnostic, render};
+    /// use source::{SourceMap, Span};
+    ///
+    /// let mut sources = SourceMap::new();
+    /// let file = sources.add("main.byn", "y = sqtr(x)\n")?;
+    /// let name = Span::new(file, 4, 8);
+    /// let diagnostic = Diagnostic::error("undefined name `sqtr`")
+    ///     .with_primary(name, "not defined in this scope")
+    ///     .with_fix("Change to `sqrt`", [(name, "sqrt")]);
+    ///
+    /// assert_eq!(diagnostic.fixes().len(), 1);
+    /// assert!(!render(&diagnostic, &sources).to_string().contains("sqrt"));
+    /// # Ok::<(), source::SourceError>(())
+    /// ```
+    ///
+    /// # Panics
+    ///
+    /// Panics when `edits` is empty or two of them cover the same text.
+    #[must_use]
+    pub fn with_fix<T: Into<String>>(
+        mut self,
+        title: impl Into<String>,
+        edits: impl IntoIterator<Item = (Span, T)>,
+    ) -> Self {
+        self.fixes.push(Fix::new(title, edits));
+        self
+    }
+
     /// How serious the diagnostic is.
     #[must_use]
     pub fn severity(&self) -> Severity {
@@ -277,5 +315,11 @@ impl Diagnostic {
     #[must_use]
     pub fn notes(&self) -> &[String] {
         &self.notes
+    }
+
+    /// The changes an editor can offer, the best first.
+    #[must_use]
+    pub fn fixes(&self) -> &[Fix] {
+        &self.fixes
     }
 }
