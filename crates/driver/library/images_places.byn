@@ -15,9 +15,11 @@ from images_between import (
     around,
     before,
     bicubic,
+    bicubic_bytes,
     bicubic_run,
     bilinear,
     bilinear_run,
+    lower_byte,
     read,
 )
 from images_depth import from_byte, from_float, from_word, nearest_word, to_float
@@ -136,7 +138,8 @@ def mapped(
     if filter == Resampling.NEAREST and mapping.is_near(size):
         return _stepped_through(samples, size, mapping.numbers, outside)
     return _mapped(
-        samples, size, mapping, filter, outside, times_byte, parted_byte, from_byte, _lower_byte
+        samples, size, mapping, filter, outside, times_byte, parted_byte, from_byte, lower_byte,
+        bicubic_bytes,
     )
 
 
@@ -146,7 +149,8 @@ def mapped(
 ) -> Array[u16, 3]:
     """The same for 16-bit `samples`, to the nearest."""
     return _mapped(
-        samples, size, mapping, filter, outside, times_word, parted_word, from_word, nearest_word
+        samples, size, mapping, filter, outside, times_word, parted_word, from_word, nearest_word,
+        lambda made, count, samples, run: False,
     )
 
 
@@ -160,13 +164,9 @@ def mapped(
     if filter == Resampling.NEAREST and mapping.is_near(size):
         return _stepped_through(samples, size, mapping.numbers, outside)
     return _mapped(
-        samples, size, mapping, filter, outside, times_float, parted_float, from_float, to_float
+        samples, size, mapping, filter, outside, times_float, parted_float, from_float, to_float,
+        lambda made, count, samples, run: False,
     )
-
-
-def _lower_byte(number: f64) -> u8:
-    """`number` clipped to 0 to 255 and rounded down."""
-    return u8(int(min(max(number, 0.0), 255.0)) & 255)
 
 
 def _scaled[T: Number](
@@ -273,38 +273,46 @@ def _mapped[T: Number](
     samples: Array[T, 3], size: tuple[int, int], mapping: Mapping, filter: Resampling,
     outside: Array[T, 3], times: Callable[[T, T], T], parted: Callable[[T, T], T],
     load: Callable[[T], f64], store: Callable[[f64], T],
+    cubics: Callable[[InOut[Array[T, 2]], int, Array[T, 3], Run], bool],
 ) -> Array[T, 3]:
     """`mapped` for any number type; `store` rounds what is read between samples. Colours count by
-    their alpha, as in `resized`, with `times` and `parted` for that."""
+    their alpha, as in `resized`, with `times` and `parted` for that. `cubics` gives
+    pixels that lie side by side in less time, or False where it does not."""
     if filter == Resampling.NEAREST or samples.shape[2] % 2 == 1:
-        return _placed(samples, size, mapping, filter, outside, load, store)
+        return _placed(samples, size, mapping, filter, outside, load, store, cubics)
     premultiplied = multiplied(samples, times)
     ink = multiplied(outside, times)
-    out = _placed(premultiplied, size, mapping, filter, ink, load, store)
+    out = _placed(premultiplied, size, mapping, filter, ink, load, store, cubics)
     return divided(out, parted)
 
 
 def _placed[T: Number](
     samples: Array[T, 3], size: tuple[int, int], mapping: Mapping, filter: Resampling,
     outside: Array[T, 3], load: Callable[[T], f64], store: Callable[[f64], T],
+    cubics: Callable[[InOut[Array[T, 2]], int, Array[T, 3], Run], bool],
 ) -> Array[T, 3]:
     """The new picture by the formula of `mapping`, each channel by itself."""
     if mapping.method == Transform.AFFINE:
-        return _chosen(samples, size, mapping.numbers, filter, outside, _affine, load, store)
+        return _chosen(
+            samples, size, mapping.numbers, filter, outside, _affine, load, store, cubics
+        )
     if mapping.method == Transform.PERSPECTIVE:
-        return _chosen(samples, size, mapping.numbers, filter, outside, _perspective, load, store)
-    return _chosen(samples, size, mapping.numbers, filter, outside, _quad, load, store)
+        return _chosen(
+            samples, size, mapping.numbers, filter, outside, _perspective, load, store, cubics
+        )
+    return _chosen(samples, size, mapping.numbers, filter, outside, _quad, load, store, cubics)
 
 
 def _chosen[T: Number](
     samples: Array[T, 3], size: tuple[int, int], numbers: Numbers, filter: Resampling,
     outside: Array[T, 3], placed: Callable[[Numbers, f64, f64], tuple[f64, f64]],
     load: Callable[[T], f64], store: Callable[[f64], T],
+    cubics: Callable[[InOut[Array[T, 2]], int, Array[T, 3], Run], bool],
 ) -> Array[T, 3]:
     """The new picture by the faster of two ways to the same one, with the places that `placed`
     gives."""
     if filter != Resampling.NEAREST and size[0] * samples.shape[2] >= _MANY:
-        return _in_runs(samples, size, numbers, filter, outside, placed, load, store)
+        return _in_runs(samples, size, numbers, filter, outside, placed, load, store, cubics)
     return _looked_up(samples, size, numbers, filter, outside, placed, load, store)
 
 
@@ -378,6 +386,7 @@ def _in_runs[T: Number](
     samples: Array[T, 3], size: tuple[int, int], numbers: Numbers, filter: Resampling,
     outside: Array[T, 3], placed: Callable[[Numbers, f64, f64], tuple[f64, f64]],
     load: Callable[[T], f64], store: Callable[[f64], T],
+    cubics: Callable[[InOut[Array[T, 2]], int, Array[T, 3], Run], bool],
 ) -> Array[T, 3]:
     """`_looked_up` with `BILINEAR` or `BICUBIC` for large pictures: `RUN` pixels of a row at a
     time, whose places are worked out together. Where a filter finds all it reads inside, which is
@@ -394,18 +403,34 @@ def _in_runs[T: Number](
             Array.zeros(RUN, f64),
         )
         xs, ys, made = Array.zeros(RUN, f64), Array.zeros(RUN, f64), Array.zeros(RUN, T)
+        colors = Array.zeros((RUN, channels), T)
         for begin in range(0, width, RUN):
             count, inside = min(RUN, width - begin), 0
             for i in range(count):
                 x, y = placed(numbers, f64(begin + i) + 0.5, f64(row) + 0.5)
                 xs[i], ys[i] = x, y
                 inside += int(x >= first and x < right and y >= first and y < bottom)
-            if inside == count and (filter == Resampling.BILINEAR or channels == 1):
+            if inside == count:
                 for i in range(count):
                     line, place = int(ys[i] - 0.5), int(xs[i] - 0.5)
                     run.lines[i], run.places[i] = line, place
                     run.unders[i] = ys[i] - 0.5 - f64(line)
                     run.besides[i] = xs[i] - 0.5 - f64(place)
+                if filter == Resampling.BICUBIC and channels > 1:
+                    if cubics(colors, count, samples, run):
+                        for i in range(count):
+                            for channel in range(channels):
+                                out[row, begin + i, channel] = colors[i, channel]
+                        continue
+                    for i in range(count):
+                        line, place = run.lines[i], run.places[i]
+                        found = bicubic(
+                            samples[line - 1 : line + 3, place - 1 : place + 3, :], run.unders[i],
+                            run.besides[i], load,
+                        )
+                        for channel in range(channels):
+                            out[row, begin + i, channel] = store(found[channel])
+                    continue
                 for channel in range(channels):
                     if filter == Resampling.BILINEAR:
                         bilinear_run(made, count, channel, samples, run, load, store)
@@ -413,16 +438,6 @@ def _in_runs[T: Number](
                         bicubic_run(made, count, channel, samples, run, load, store)
                     for i in range(count):
                         out[row, begin + i, channel] = made[i]
-                continue
-            if inside == count:
-                for i in range(count):
-                    line, place = int(ys[i] - 0.5), int(xs[i] - 0.5)
-                    under, beside = ys[i] - 0.5 - f64(line), xs[i] - 0.5 - f64(place)
-                    found = bicubic(
-                        samples[line - 1 : line + 3, place - 1 : place + 3, :], under, beside, load
-                    )
-                    for channel in range(channels):
-                        out[row, begin + i, channel] = store(found[channel])
                 continue
             for i in range(count):
                 x, y = xs[i], ys[i]
