@@ -1,7 +1,8 @@
-"""Reads every TIFF file of `images.txt` and compares its picture with the one it was made from,
-then prints what each broken file of `damaged.txt` gives, and what is left of one small file cut at
+"""Reads every TIFF file of `images.txt` and compares its picture with the one it was made from, and
+each of `jpeg.txt`, whose JPEG data loses something, with what libjpeg makes of it. Then prints
+what each broken file of `damaged.txt` gives, and what is left of one small file cut at
 every byte and with every byte changed. Each line is a name and a file's bytes in hexadecimal;
-`record.py` writes both lists.
+`record.py` writes the three lists.
 """
 
 from zlib import crc32
@@ -39,6 +40,14 @@ def picture(page: TiffPage) -> str:
     return f"{rows} {columns} {channels} 8 {crc32(flat.tobytes())}"
 
 
+def farthest(found: Array[u8, 3], wanted: Array[u8, 1]) -> int:
+    """How far a sample lies from libjpeg's at most, which rounds the colours more often."""
+    flat = found.flatten()
+    if len(flat) != len(wanted):
+        return 256
+    return max([abs(int(flat[i]) - int(wanted[i])) for i in range(len(flat))])
+
+
 def is_read(data: Array[u8, 1]) -> bool:
     """Whether every page of `data` gives a picture, and not an error."""
     try:
@@ -51,7 +60,7 @@ def is_read(data: Array[u8, 1]) -> bool:
 
 
 def main() -> Raises[None, OSError | ValueError]:
-    """Checks both lists."""
+    """Checks the three lists."""
     same = 0
     with open("images.txt") as file:
         for line in file:
@@ -64,6 +73,15 @@ def main() -> Raises[None, OSError | ValueError]:
             else:
                 print(f"{words[0]}: {found}, not {wanted}")
     print(f"{same} pictures agree")
+    with open("jpeg.txt") as file:
+        for line in file:
+            words = line.split()
+            data = from_hex(words[1])
+            page = read_tiff(data, tiff_pages(data)[0])
+            samples = tiff_bytes(page)
+            rows, columns, channels = samples.shape
+            is_near = farthest(samples, from_hex(words[5])) <= 4
+            print(f"jpeg {words[0]}: {rows} {columns} {channels} {is_near}")
     with open("damaged.txt") as file:
         for line in file:
             words = line.split()

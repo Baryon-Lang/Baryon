@@ -30,10 +30,11 @@ def _word(data: Array[u8, 1], at: int) -> int:
 
 
 def read_jpeg(
-    data: Array[u8, 1], most_pixels: int = MOST_PIXELS
+    data: Array[u8, 1], most_pixels: int = MOST_PIXELS, is_ycc: bool | None = None
 ) -> Raises[Array[u8, 3], OSError]:
     """The picture in `data`, the bytes of a whole JPEG file: rows by columns by 1 channel, grey, or
-    3, red, green and blue. What follows the end marker is ignored.
+    3, red, green and blue. What follows the end marker is ignored. `is_ycc` says whether three
+    colours are stored as YCbCr, for data inside of another file; without it the markers say so.
 
     # Errors
 
@@ -112,10 +113,13 @@ def read_jpeg(
     if frame.samples.shape[0] == 0:
         frame.samples = samples_of(frame.numbers, frame.parts, frame.down)
     names = [part.name for part in frame.parts]
-    if len(names) == 3 and not is_jfif:
-        if adobe == 0 or (adobe < 0 and names[0] == 82 and names[1] == 71 and names[2] == 66):
-            return colored(frame.samples, frame.parts, frame.height, frame.width, False)
-    return colored(frame.samples, frame.parts, frame.height, frame.width, True)
+    turns = True
+    if is_ycc is not None:
+        turns = is_ycc
+    elif len(names) == 3 and not is_jfif:
+        is_named = names[0] == 82 and names[1] == 71 and names[2] == 66
+        turns = not (adobe == 0 or (adobe < 0 and is_named))
+    return colored(frame.samples, frame.parts, frame.height, frame.width, turns)
 
 
 def exif_in(data: Array[u8, 1]) -> Array[u8, 1]:

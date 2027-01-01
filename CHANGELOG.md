@@ -56,6 +56,9 @@ each may carry new features as well as fixes.
   the time, and are the same (roadmap 4.8.243).
 
 ### Added
+- **TIFF files with JPEG or Zstandard compression** open with `Image.open`, as scanners, microscopes
+  and Pillow write them: grey, RGB and YCbCr, in strips or tiles
+  ([reference](docs/reference/images.md#opening-a-file), roadmap 4.6.13.5).
 - **Bevel and emboss of a layer**: `Effect.bevel` of `images.layers` slants the edge of a layer
   inwards, outwards or to both sides, with light on one side and shadow on the other, and follows
   the layer. `.psd` files keep it, and those that Photoshop saved look as it shows them. In the
