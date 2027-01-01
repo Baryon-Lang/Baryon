@@ -177,8 +177,8 @@ class AxesFields(Struct):
     ) -> tuple[Array[f64, 2], Array[f64, 1], Array[f64, 1]]:
         """`hist2d` with `bins[0]` cells across and `bins[1]` up."""
         counts, xedges, yedges = histogram2d(x, y, bins)
-        self.set_xlim(xedges[0], xedges[bins[0]])
-        self.set_ylim(yedges[0], yedges[bins[1]])
+        self._fix(xedges[0], xedges[bins[0]], True, (False, False))
+        self._fix(yedges[0], yedges[bins[1]], False, (False, False))
         place = (xedges[0], xedges[bins[0]], yedges[0], yedges[bins[1]])
         across = counts.T.copy()
         image = make_image(across, get_cmap(cmap), vmin, vmax, "lower", place, alpha, norm)

@@ -87,7 +87,8 @@ def linked_axes(grid: list[Axes], ncols: int, layout: Linked) -> list[Axes]:
     """Copies of the axes of a `grid` with `ncols` columns, with the range, scale and ticks `layout`
     makes them share, and numbers only along the bottom row where a column shares x and only along
     the left column where a row shares y. Where several axes that share fix a range or ticks, the
-    last of them counts. Copies what they hold."""
+    last of them counts; an end that `set_xlim` left out holds the data of all. Copies what they
+    hold."""
     out = grid.copy()
     for along_x in [True, False]:
         which = layout.sharex.copy() if along_x else layout.sharey.copy()
@@ -148,7 +149,8 @@ def _share(grid: InOut[list[Axes]], members: list[int], along_x: bool) -> None:
     for k in members:
         fixed = grid[k].xlim if along_x else grid[k].ylim
         if fixed is not None:
-            limits = fixed
+            kept = grid[k]._kept_x if along_x else grid[k]._kept_y
+            limits = (limits[0] if kept[0] else fixed[0], limits[1] if kept[1] else fixed[1])
     for k in members:
         if along_x:
             grid[k]._linked_x = len(members) > 1

@@ -47,10 +47,13 @@ class AxesBase(Struct):
     _aspect: f64  # how long a unit of y is, in units of x; 0 for as the box has it
     _outward: tuple[tuple[f64, f64], tuple[f64, f64]]  # how much of a major and of a minor tick is
     # outside the axes, for the x axis and for the y axis
+    _margins: tuple[f64, f64]  # the part of the data's range left free beside it, along x and y
     _slant_x: Slant  # how the x axis's numbers or names are turned
     _slant_y: Slant  # how the y axis's are
     _ink_x: AxisInk  # the colors and sizes of the x axis's label and ticks
     _ink_y: AxisInk  # those of the y axis's
+    _kept_x: tuple[bool, bool]  # which ends of `xlim` the program left out, as they were then
+    _kept_y: tuple[bool, bool]  # which of `ylim`
     _turned_x: bool  # whether an x range that follows the data runs the other way round
     _turned_y: bool  # whether a y range that follows the data runs the other way round
     xlog: bool  # whether the x axis is logarithmic, as `set_xscale("log")` makes it
@@ -151,28 +154,49 @@ class AxesBase(Struct):
         self.ylabel = ylabel.copy()
         self._ink_y = _labelled(self._ink_y, fontsize, color, labelpad)
 
-    def set_xlim(self: InOut[Self], left: f64, right: f64) -> None:
-        """Shows x from `left` to `right`; `left` larger than `right` turns the axis around.
-        Limits too close to tell apart are widened by 5% each way, as matplotlib widens them,
-        so `set_xlim(1.0, 1.0)` shows 0.95 to 1.05.
+    def _fix(
+        self: InOut[Self], first: f64, last: f64, along_x: bool, kept: tuple[bool, bool]
+    ) -> None:
+        """Shows one axis from `first` to `last`, as `set_xlim` and `set_ylim` do; `kept` says which
+        of the two the program left out."""
+        assert isfinite(first) and isfinite(last), "Axis limits cannot be NaN or Inf"
+        if along_x:
+            self.xlim = fixed_limits(first, last)
+            self._kept_x = kept
+        else:
+            self.ylim = fixed_limits(first, last)
+            self._kept_y = kept
 
-        Panics when a limit is NaN or infinite, where matplotlib raises `ValueError`."""
-        assert isfinite(left) and isfinite(right), "Axis limits cannot be NaN or Inf"
-        self.xlim = fixed_limits(left, right)
+    def set_xmargin(self: InOut[Self], m: f64) -> None:
+        """Leaves `m` times the range of the data free on the left and on the right of it, 0.05
+        unless set, as matplotlib's `set_xmargin`; an `m` below 0 cuts as much off. A bar's base
+        and the edge of an image stay at the edge. Changes nothing where `set_xlim` fixed the
+        range. Panics unless `m` is above -0.5, where matplotlib raises `ValueError`."""
+        assert m > -0.5 and isfinite(m), "margin must be greater than -0.5"
+        self._margins = (m, self._margins[1])
 
-    def set_xlim[D: DateLike](self: InOut[Self], left: D, right: D) -> None:
-        """`set_xlim` from one `date` or `datetime` to another."""
-        self.set_xlim(self._day(left._fields(), True), self._day(right._fields(), True))
+    def set_ymargin(self: InOut[Self], m: f64) -> None:
+        """Leaves `m` times the range of the data free below and above it, as `set_xmargin` does
+        beside it."""
+        assert m > -0.5 and isfinite(m), "margin must be greater than -0.5"
+        self._margins = (self._margins[0], m)
 
-    def set_ylim(self: InOut[Self], bottom: f64, top: f64) -> None:
-        """Shows y from `bottom` to `top`; `bottom` larger than `top` turns the axis around.
-        Widens limits and panics as `set_xlim` does."""
-        assert isfinite(bottom) and isfinite(top), "Axis limits cannot be NaN or Inf"
-        self.ylim = fixed_limits(bottom, top)
+    def margins(self: InOut[Self], m: f64, /) -> None:
+        """`set_xmargin` and `set_ymargin` with one `m`, as matplotlib's `margins(0.1)`."""
+        self.set_xmargin(m)
+        self.set_ymargin(m)
 
-    def set_ylim[D: DateLike](self: InOut[Self], bottom: D, top: D) -> None:
-        """`set_ylim` from one `date` or `datetime` to another."""
-        self.set_ylim(self._day(bottom._fields(), False), self._day(top._fields(), False))
+    def margins(self: InOut[Self], m: f64, n: f64, /) -> None:
+        """`set_xmargin(m)` and `set_ymargin(n)`."""
+        self.set_xmargin(m)
+        self.set_ymargin(n)
+
+    def margins(self: InOut[Self], *, x: f64 | None = None, y: f64 | None = None) -> None:
+        """The margin of one axis alone, `margins(x=0)`, or of each by its name."""
+        if x is not None:
+            self.set_xmargin(x)
+        if y is not None:
+            self.set_ymargin(y)
 
     def invert_xaxis(self: InOut[Self]) -> None:
         """Turns the x axis around, so x grows to the left, as matplotlib's `invert_xaxis` and as
@@ -183,6 +207,7 @@ class AxesBase(Struct):
             self._turned_x = not self._turned_x
         else:
             self.xlim = (shown[1], shown[0])
+            self._kept_x = (self._kept_x[1], self._kept_x[0])
 
     def invert_yaxis(self: InOut[Self]) -> None:
         """Turns the y axis around, so y grows downwards, as `invert_xaxis` does x: magnitudes are
@@ -192,6 +217,7 @@ class AxesBase(Struct):
             self._turned_y = not self._turned_y
         else:
             self.ylim = (shown[1], shown[0])
+            self._kept_y = (self._kept_y[1], self._kept_y[0])
 
     def set_xscale(self: InOut[Self], value: str) -> None:
         """Lays the x axis out evenly, `"linear"`, or by the logarithm of x, `"log"`, as
@@ -208,8 +234,8 @@ class AxesBase(Struct):
     def axis(self: InOut[Self], limits: tuple[f64, f64, f64, f64]) -> None:
         """Shows x from `limits[0]` to `limits[1]` and y from `limits[2]` to `limits[3]`, as
         matplotlib's `axis((xmin, xmax, ymin, ymax))`: `set_xlim` and `set_ylim` in one call."""
-        self.set_xlim(limits[0], limits[1])
-        self.set_ylim(limits[2], limits[3])
+        self._fix(limits[0], limits[1], True, (False, False))
+        self._fix(limits[2], limits[3], False, (False, False))
 
     def axis(self: InOut[Self], option: str) -> None:
         """Changes how the axes are laid out, as matplotlib's `axis("equal")`: `"equal"` makes a
@@ -326,8 +352,9 @@ def axes_base() -> AxesBase:
     """An axes with nothing drawn, no titles, and ranges that follow the data."""
     return AxesBase(
         [], [], "", 12.0, "", "", None, None, 0, 0, [], [], None, None, None, None, 0.0,
-        ((1.0, 1.0), (1.0, 1.0)), Slant(), Slant(), AxisInk(), AxisInk(), False, False, False,
-        False, True, False, False, False, False, False, True, True, 1.5,
+        ((1.0, 1.0), (1.0, 1.0)), (0.05, 0.05), Slant(), Slant(), AxisInk(), AxisInk(),
+        (False, False), (False, False), False, False, False, False, True, False, False, False,
+        False, False, True, True, 1.5,
         make_spines(),
     )
 

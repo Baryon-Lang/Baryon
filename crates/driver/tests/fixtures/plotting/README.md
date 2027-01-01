@@ -579,3 +579,35 @@ case(w, some, colors="k", linestyles="solid")
 case(w, [2])
 open("matplotlib_lines.txt", "w").write("\n".join(out) + "\n")
 ```
+
+`matplotlib_margins.txt` holds the ranges and scales that matplotlib 3.11.2 shows where a program sets
+one end of a range, a margin, or the `range` of a histogram, and the counts of those histograms.
+`margins.byn` prints the same:
+
+```python
+x = np.linspace(1, 5, 9)
+y = x * x
+def new(): return plt.subplots()[1]
+def show(ax):
+    print(" ".join(f"{v:.6g}" for v in (*ax.get_xlim(), *ax.get_ylim())), ax.get_xscale(), ax.get_yscale())
+ax = new(); ax.plot(x, y); ax.set_ylim(bottom=0); show(ax)
+ax = new(); ax.plot(x, y); ax.set_ylim(top=30); ax.set_xlim(left=0); ax.plot(2 * x, 2 * y); show(ax)
+ax = new(); ax.plot(x, y); ax.invert_yaxis(); ax.set_ylim(bottom=40); ax.set_xlim(right=-1); show(ax)
+ax = new(); ax.semilogy(x, y); ax.set_ylim(top=100); show(ax)
+ax = new(); ax.set_xlim(left=-2); show(ax)
+ax = new(); ax.plot(x, y); ax.margins(0.1); show(ax)
+ax = new(); ax.plot(x, y); ax.margins(0, 0.2); show(ax)
+ax = new(); ax.margins(x=0); ax.plot(x, y); show(ax)
+ax = new(); ax.plot(x, y); ax.margins(y=-0.1); show(ax)
+ax = new(); ax.loglog(x, y); ax.margins(0.1); show(ax)
+ax = new(); ax.bar(x, y); ax.margins(x=0.2, y=0.3); show(ax)
+ax = new(); ax.imshow(np.outer(x, y)); ax.margins(0.1); show(ax)
+ax = new(); ax.plot(x, y); ax.set_xmargin(0.5); ax.set_ymargin(0); show(ax)
+def counts(values):
+    print(" ".join(f"{v:.6g}" for v in values))
+ax = new(); n, edges, _ = ax.hist(y, bins=4, range=(0, 20)); counts(n); counts(edges); show(ax)
+ax = new(); n, edges, _ = ax.hist(y, bins=4, range=(0, 20), density=True, log=True); counts(n); show(ax)
+ax = new(); n, edges, _ = ax.hist(y, bins=3, range=(0, 9), weights=x, orientation="horizontal", log=True); counts(n); show(ax)
+ax = new(); n, edges, _ = ax.hist(y, [0, 4, 30], range=(0, 1), log=True, histtype="step"); counts(n); show(ax)
+ax = new(); n, edges, _ = ax.hist([1, 2, 2, 3], 2, range=(0, 4)); counts(n); show(ax)
+```

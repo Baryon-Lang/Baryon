@@ -289,6 +289,45 @@ class Axes(Struct):
                 return
         assert False, "indicate_inset_zoom needs an inset: call inset_axes first"
 
+    def set_xlim(
+        self: InOut[Self], left: f64 | None = None, right: f64 | None = None
+    ) -> None:
+        """Shows x from `left` to `right`; `left` larger than `right` turns the axis around. An end
+        left out stays where it is now, as `get_xlim` gives it: `set_xlim(left=0)` after the data
+        are drawn starts the axis at 0. In a figure whose axes share their x, that end holds the
+        data of them all. Limits too close to tell apart are widened by 5% each way,
+        as matplotlib widens them, so `set_xlim(1.0, 1.0)` shows 0.95 to 1.05.
+
+        Panics when a limit is NaN or infinite, where matplotlib raises `ValueError`."""
+        now = (0.0, 0.0)
+        if left is None or right is None:
+            now = shown_range(self, True)
+        kept = (left is None, right is None)
+        first = now[0] if left is None else left
+        self._fix(first, now[1] if right is None else right, True, kept)
+
+    def set_xlim[D: _DateLike](self: InOut[Self], left: D, right: D) -> None:
+        """`set_xlim` from one `date` or `datetime` to another."""
+        first, last = (self._day(left._fields(), True), self._day(right._fields(), True))
+        self._fix(first, last, True, (False, False))
+
+    def set_ylim(
+        self: InOut[Self], bottom: f64 | None = None, top: f64 | None = None
+    ) -> None:
+        """Shows y from `bottom` to `top`; `bottom` larger than `top` turns the axis around, and
+        an end left out stays where it is now. Widens limits and panics as `set_xlim` does."""
+        now = (0.0, 0.0)
+        if bottom is None or top is None:
+            now = shown_range(self, False)
+        kept = (bottom is None, top is None)
+        first = now[0] if bottom is None else bottom
+        self._fix(first, now[1] if top is None else top, False, kept)
+
+    def set_ylim[D: _DateLike](self: InOut[Self], bottom: D, top: D) -> None:
+        """`set_ylim` from one `date` or `datetime` to another."""
+        first, last = (self._day(bottom._fields(), False), self._day(top._fields(), False))
+        self._fix(first, last, False, (False, False))
+
     def get_xlim(self: Self) -> tuple[f64, f64]:
         """The left and the right end of the x that these axes show now, as matplotlib's `get_xlim`:
         those `set_xlim` fixed, or those of what is drawn so far with the margin, the larger first
