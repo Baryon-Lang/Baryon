@@ -311,6 +311,74 @@ fn layouts_that_make_no_sense_panic() {
     }
 }
 
+/// `sharex="col", sharey="row"` draws what giving each column one range along x and each row one
+/// along y draws, with numbers along the outside alone, and the other way round keeps the numbers;
+/// both were compared with matplotlib 3.11.2's pictures (roadmap 3.15.46).
+#[test]
+fn rows_and_columns_share_an_axis() {
+    let program = r#"import byplot as plt
+
+
+def draw(fig: InOut[plt.Figure]) -> None:
+    for k in range(6):
+        fig.axes[k].plot([1, k + 2], [1, 10 * (k + 1)])
+
+
+def same(first: plt.Figure, second: plt.Figure) -> Raises[bool, OSError | ValueError]:
+    first.savefig("a.svg")
+    second.savefig("b.svg")
+    with open("a.svg") as a:
+        with open("b.svg") as b:
+            return a.read() == b.read()
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    shared = plt.subplots(2, 3, sharex="col", sharey="row")
+    draw(shared)
+    shared.axes[4].set_xlim(0, 9)
+    shared.axes[2].set_yscale("log")
+    apart = plt.subplots(2, 3)
+    draw(apart)
+    for k in range(6):
+        ends = [5.2, 9.0, 7.3][k % 3]
+        apart.axes[k].set_xlim([0.8, 0.0, 0.7][k % 3], ends)
+        apart.axes[k].label_outer()
+    for k in range(3):
+        apart.axes[k].set_yscale("log")
+        apart.axes[k].set_ylim(10.0 ** -0.07385606273598312, 10.0 ** 1.5509773174556458)
+        apart.axes[3 + k].set_ylim(-1.95, 62.95)
+    print(same(shared, apart))
+    for which in [("all", "none"), ("none", "all")]:
+        word = plt.subplots(2, 3, sharex=which[0], sharey=which[1])
+        flag = plt.subplots(2, 3, sharex=which[0] == "all", sharey=which[1] == "all")
+        draw(word)
+        draw(flag)
+        print(same(word, flag))
+    crossed = plt.subplots(2, 3, sharex="row", sharey="col")
+    draw(crossed)
+    crossed.savefig("crossed.svg")
+    one = plt.subplots(2, 3, sharex="row")
+    other = plt.subplots(2, 3, sharex="row", sharey="none")
+    print(same(one, other))
+    one = plt.subplots(2, 3, sharey="row")
+    other = plt.subplots(2, 3, sharex=False, sharey="row")
+    print(same(one, other))
+    plt.subplots(2, 3, sharex="column")
+"#;
+    let (ran, directory) = run("plotting-shared-rows", program).unwrap();
+    let message = "'column' is not a valid value for sharex; supported values are 'all', 'row', \
+                   'col', 'none'";
+    assert!(stderr(&ran).contains(message), "{}", stderr(&ran));
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout),
+        "True\nTrue\nTrue\nTrue\nTrue\n"
+    );
+    // Every one of the six has its numbers: a 2 or a 20 stands under or beside each.
+    let crossed = fs::read_to_string(directory.join("crossed.svg")).unwrap();
+    assert!(crossed.matches(">2</text>").count() >= 3);
+    assert!(crossed.matches(">20</text>").count() >= 4);
+}
+
 /// `set` draws what the methods it stands for draw, leaves alone what it is not given, and panics
 /// on names without places (roadmap 3.15.45).
 #[test]

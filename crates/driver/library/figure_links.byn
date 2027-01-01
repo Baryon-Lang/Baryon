@@ -25,8 +25,8 @@ class Linked(Struct):
     """The layout of a figure whose axes share an axis, or differ in size. Make one with
     `make_linked`."""
 
-    sharex: bool  # whether all show one x range, numbered under the bottom row
-    sharey: bool  # whether all show one y range, numbered beside the left column
+    sharex: str  # which axes show one x range: "all", "none", or those of a "row" or a "col"
+    sharey: str  # which show one y range
     heights: list[f64]  # each row's height, in units of their mean
     widths: list[f64]  # each column's width, in units of their mean
 
@@ -51,14 +51,20 @@ Layout = Apart | Linked
 
 
 def make_linked(
-    grid: tuple[int, int], sharex: bool, sharey: bool, heights: list[f64], widths: list[f64]
+    grid: tuple[int, int], sharex: str, sharey: str, heights: list[f64], widths: list[f64]
 ) -> Linked:
     """The layout of a `grid` of rows and columns that share what `sharex` and `sharey` say, with
     rows as tall as `heights` and columns as wide as `widths`, or one size where empty. Panics when
-    there is not one positive ratio for each, where matplotlib raises `ValueError`."""
+    there is not one positive ratio for each, or on another word, where matplotlib raises
+    `ValueError`."""
+    for name, which in [("sharex", sharex.copy()), ("sharey", sharey.copy())]:
+        assert which in ["all", "row", "col", "none"], (
+            f"{which!r} is not a valid value for {name}; supported values are 'all', 'row', 'col', "
+            + "'none'"
+        )
     rows, columns = grid
     return Linked(
-        sharex, sharey, _shares(heights, rows, "height_ratios", "rows"),
+        sharex.copy(), sharey.copy(), _shares(heights, rows, "height_ratios", "rows"),
         _shares(widths, columns, "width_ratios", "columns"),
     )
 
@@ -79,21 +85,31 @@ def _shares(ratios: list[f64], count: int, name: str, what: str) -> list[f64]:
 
 def linked_axes(grid: list[Axes], ncols: int, layout: Linked) -> list[Axes]:
     """Copies of the axes of a `grid` with `ncols` columns, with the range, scale and ticks `layout`
-    makes them share, and numbers only along the bottom row and the left column where they share.
-    Where several axes fix a range or ticks, the last of them counts. Copies what they hold."""
+    makes them share, and numbers only along the bottom row where a column shares x and only along
+    the left column where a row shares y. Where several axes that share fix a range or ticks, the
+    last of them counts. Copies what they hold, twice where only a row or a column shares."""
     out = grid.copy()
     for along_x in [True, False]:
-        if layout.sharex if along_x else layout.sharey:
+        which = layout.sharex.copy() if along_x else layout.sharey.copy()
+        if which == "none":
+            continue
+        if which == "all":
             _share(out, along_x)
-            for k in range(len(out)):
-                if along_x:
-                    out[k]._linked_x = len(out) > 1
-                else:
-                    out[k]._linked_y = len(out) > 1
-                if along_x and k < len(out) - ncols:
-                    out[k]._bare_x = True
-                if not along_x and k % ncols > 0:
-                    out[k]._bare_y = True
+        else:
+            by_row = which == "row"
+            for one in range(len(out) // ncols if by_row else ncols):
+                members = [
+                    k for k in range(len(out)) if (k // ncols if by_row else k % ncols) == one
+                ]
+                together = [out[k].copy() for k in members]
+                _share(together, along_x)
+                for i in range(len(members)):
+                    out[members[i]] = together[i].copy()
+        for k in range(len(out)):
+            if along_x and which != "row" and k < len(out) - ncols:
+                out[k]._bare_x = True
+            if not along_x and which != "col" and k % ncols > 0:
+                out[k]._bare_y = True
     return out
 
 
@@ -137,11 +153,13 @@ def _share(grid: InOut[list[Axes]], along_x: bool) -> None:
             limits = fixed
     for k in range(len(grid)):
         if along_x:
+            grid[k]._linked_x = len(grid) > 1
             grid[k].xlim = limits
             grid[k].xlog = log
             if chosen >= 0:
                 grid[k].xticks = copied_ticks(grid[chosen].xticks)
         else:
+            grid[k]._linked_y = len(grid) > 1
             grid[k].ylim = limits
             grid[k].ylog = log
             if chosen >= 0:

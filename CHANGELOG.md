@@ -94,6 +94,8 @@ each may carry new features as well as fixes.
 - `ax.grouped_bar({"2025": [...], "2026": [...]}, tick_labels=[...])` draws sets of bars side by
   side, and `ax.label_outer()` leaves out the labels inside a grid of plots (roadmap 3.15.44).
 - `ax.set(xlabel="time", yscale="log", xlim=(0, 5))` sets several things at once (roadmap 3.15.45).
+- `plt.subplots(2, 3, sharex="col", sharey="row")` shares an axis within each column or row (roadmap
+  3.15.46).
 - **Box plots**: `ax.boxplot` draws a box and whiskers for each list, array or column, with
   matplotlib's quartiles, whiskers, notches and elements beyond (roadmap 3.15.37).
 - **Grids, labels and ticks of a plot in full**: `ax.grid(which="minor")`, a `color`, a `fontsize`

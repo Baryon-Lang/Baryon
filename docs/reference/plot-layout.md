@@ -6,7 +6,7 @@ legends in columns. This page continues [Plotting](plotting.md), which covers th
 
 | Call | Does | matplotlib |
 | --- | --- | --- |
-| `plt.subplots(nrows, ncols, figsize, *, sharex=False, sharey=False, height_ratios=[], width_ratios=[])` | A grid whose axes share x, y or both, with rows and columns of the sizes you give | `pyplot.subplots` |
+| `plt.subplots(nrows, ncols, figsize, *, sharex=False, sharey=False, height_ratios=[], width_ratios=[])` | A grid whose axes share x, y or both, all of them or those of a row or column, with rows and columns of the sizes you give | `pyplot.subplots` |
 | `ax.axis("equal")`, `ax.set_aspect("equal")` | Makes a unit of x and of y the same length, by widening a range or by narrowing the box | `Axes.axis`, `Axes.set_aspect` |
 | `ax.tick_params(axis="x", *, rotation=45.0)` or `labelrotation=45.0`, `ax.set_xticks(ticks, labels, *, rotation=45.0, ha="right")`, `ax.set_yticks(...)` | Turns the numbers or names at the ticks | `Axes.tick_params`, `Axes.set_xticks` |
 | `ax.inset_axes(bounds, inset)`, `ax.indicate_inset_zoom(edgecolor="0.5", alpha=0.5, linewidth=1.0)` | Draws the axes `inset` in a box inside these; frames what the last one shows | `Axes.inset_axes`, `Axes.indicate_inset_zoom` |
@@ -47,9 +47,13 @@ def main() -> Raises[None, OSError | ValueError]:
 With `sharex=True` all the axes show one x range, and `sharey=True` does the same for y. It holds
 the data of them all, or is the one that `set_xlim` fixed on any of them; when several fixed one,
 the last of the grid counts. A logarithmic scale and ticks set on one hold for all. Only the bottom
-row has numbers along x, and only the left column along y. matplotlib's `"row"` and `"col"`, which
-share within one row or column, are not offered yet. Linked axes of different lengths each choose
-their own ticks in the range they share, where matplotlib gives all of them the first one's choice.
+row has numbers along x, and only the left column along y. Linked axes of different lengths each
+choose their own ticks in the range they share, where matplotlib gives all of them the first one's
+choice.
+
+`sharex="col"` shares x within each column alone and `sharey="row"` y within each row, which suits a
+grid whose columns hold different quantities; `"all"` and `"none"` are `True` and `False`. Numbers
+stay beside every axes that `sharex="row"` or `sharey="col"` links, as in matplotlib.
 
 `height_ratios=[3, 1]` makes the first row three times as tall as the second, and `width_ratios`
 does the same for columns. The gaps between them stay as they were. `fig.tight_layout()` works with
