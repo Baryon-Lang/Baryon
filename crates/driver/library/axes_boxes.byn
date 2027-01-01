@@ -71,6 +71,32 @@ class AxesBoxes(Struct):
         )
 
     def boxplot(
+        self: InOut[Self], x: list[Array[f64, 1]], notch: bool = False, sym: str | None = None, *,
+        tick_labels: Array[str, 1], orientation: str = "vertical", whis: f64 = 1.5,
+        positions: list[f64] = [], widths: f64 | None = None, patch_artist: bool = False,
+        showmeans: bool = False, showcaps: bool = True, showfliers: bool = True, label: str = "",
+    ) -> None:
+        """`boxplot` with the boxes named by an array of text, such as a column's `unique()`."""
+        self.boxplot(
+            x, notch, sym, orientation=orientation, whis=whis, positions=positions, widths=widths,
+            patch_artist=patch_artist, showmeans=showmeans, showcaps=showcaps,
+            showfliers=showfliers, tick_labels=tick_labels.tolist(), label=label,
+        )
+
+    def boxplot(
+        self: InOut[Self], x: Array[f64, 2], notch: bool = False, sym: str | None = None, *,
+        tick_labels: Array[str, 1], orientation: str = "vertical", whis: f64 = 1.5,
+        positions: list[f64] = [], widths: f64 | None = None, patch_artist: bool = False,
+        showmeans: bool = False, showcaps: bool = True, showfliers: bool = True, label: str = "",
+    ) -> None:
+        """The same with a box for each column of `x`."""
+        self.boxplot(
+            x, notch, sym, orientation=orientation, whis=whis, positions=positions, widths=widths,
+            patch_artist=patch_artist, showmeans=showmeans, showcaps=showcaps,
+            showfliers=showfliers, tick_labels=tick_labels.tolist(), label=label,
+        )
+
+    def boxplot(
         self: InOut[Self], x: Array[f64, 1], notch: bool = False, sym: str | None = None, *,
         orientation: str = "vertical", whis: f64 = 1.5, positions: list[f64] = [],
         widths: f64 | None = None, patch_artist: bool = False, showmeans: bool = False,

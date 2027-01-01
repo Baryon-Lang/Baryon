@@ -102,6 +102,20 @@ class AxesLines(Struct):
         )
 
     def plot(
+        self: InOut[Self], x: Array[str, 1], y: Array[f64, 1], fmt: str = "", color: str = "",
+        linewidth: f64 = 1.5, linestyle: str | None = None, marker: str = "", markersize: f64 = 6.0,
+        label: str = "", alpha: f64 = 1.0, *, markerfacecolor: str = "", markeredgecolor: str = "",
+        markeredgewidth: f64 = 1.0, zorder: f64 = nan,
+    ) -> None:
+        """`plot` over the names of a column."""
+        at = self._places(x.tolist(), True)
+        self.plot(
+            at, y, fmt, color, linewidth, linestyle, marker, markersize, label, alpha,
+            markerfacecolor=markerfacecolor, markeredgecolor=markeredgecolor,
+            markeredgewidth=markeredgewidth, zorder=zorder,
+        )
+
+    def plot(
         self: InOut[Self], x: list[f64], y: list[f64], fmt: str = "", color: str = "",
         linewidth: f64 = 1.5, linestyle: str | None = None, marker: str = "", markersize: f64 = 6.0,
         label: str = "", alpha: f64 = 1.0, *, markerfacecolor: str = "", markeredgecolor: str = "",

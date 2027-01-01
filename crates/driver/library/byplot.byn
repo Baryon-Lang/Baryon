@@ -115,6 +115,7 @@ class Axes(Struct):
     def legend(
         self: InOut[Self], loc: str = "best", *, title: str = "", ncols: int = 1,
         frameon: bool = True, fontsize: f64 = 10.0, fancybox: bool = True, framealpha: f64 = 0.8,
+        bbox_to_anchor: tuple[f64, f64] | None = None, borderaxespad: f64 = 0.5,
     ) -> None:
         """Shows a legend of every artist with a label, as matplotlib's `legend`: a sample of
         each beside its label, in the order drawn, but what `bar` and `errorbar` drew after the
@@ -126,22 +127,36 @@ class Axes(Struct):
         `loc` is matplotlib's: `"upper right"`, `"upper left"`, `"lower left"`,
         `"lower right"`, `"right"`, `"center left"`, `"center right"`, `"lower center"`,
         `"upper center"` or `"center"`, or `"best"`, which takes the first of those, in that
-        order, that covers the fewest data points, as matplotlib's `"best"` does. Panics on any
-        other `loc`, when `ncols` is below 1, on a `fontsize` that is not positive and finite, or
-        on a `framealpha` outside 0 to 1.
+        order, that covers the fewest data points, as matplotlib's `"best"` does.
+
+        With `bbox_to_anchor` the corner or side of the legend that `loc` names stands at that point
+        in place of the axes' own, 0 to 1 over the axes each way: `loc="upper left"` with
+        `(1.0, 1.0)` is beside them, and `loc="lower center"` with `(0.5, 1.0)` above.
+        `borderaxespad` is how far from there, or from the edge of the axes, it stays, in font
+        sizes. Panics on any other `loc`, when `ncols` is below 1, on a `fontsize` that is not
+        positive and finite, on a `framealpha` outside 0 to 1, or on a `bbox_to_anchor` or
+        `borderaxespad` that is not finite.
         """
         assert location_code(loc) >= 0, "legend's loc must be 'best' or one of matplotlib's places"
         assert ncols >= 1, f"legend needs at least one column, not {ncols}"
         assert 0.0 < fontsize < inf, f"fontsize ({fontsize}) is not a size"
         check_alpha(framealpha)
+        assert isfinite(borderaxespad), f"borderaxespad ({borderaxespad}) is not a number"
+        anchor = (nan, nan)
+        if bbox_to_anchor is not None:
+            known = isfinite(bbox_to_anchor[0]) and isfinite(bbox_to_anchor[1])
+            assert known, "bbox_to_anchor needs two finite numbers"
+            anchor = bbox_to_anchor
         self._legend = LegendStyle(
-            loc.copy(), title.copy(), ncols, frameon, fancybox, framealpha, fontsize
+            loc.copy(), title.copy(), ncols, frameon, fancybox, framealpha, fontsize, anchor,
+            borderaxespad,
         )
 
     def legend(
         self: InOut[Self], labels: list[str], loc: str = "best", *, title: str = "",
         ncols: int = 1, frameon: bool = True, fontsize: f64 = 10.0, fancybox: bool = True,
-        framealpha: f64 = 0.8,
+        framealpha: f64 = 0.8, bbox_to_anchor: tuple[f64, f64] | None = None,
+        borderaxespad: f64 = 0.5,
     ) -> None:
         """`legend` naming what is drawn so far by `labels`, in the legend's order, as matplotlib's
         `legend(labels)`: the first label for the first line, set of markers, set of bars or
@@ -154,7 +169,7 @@ class Axes(Struct):
                     k += 1
         self.legend(
             loc, title=title, ncols=ncols, frameon=frameon, fontsize=fontsize, fancybox=fancybox,
-            framealpha=framealpha,
+            framealpha=framealpha, bbox_to_anchor=bbox_to_anchor, borderaxespad=borderaxespad,
         )
 
     def twiny(self: InOut[Self], top: Owned[Axes]) -> None:

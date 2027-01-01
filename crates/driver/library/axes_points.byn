@@ -186,6 +186,16 @@ class AxesPoints(Struct):
         self.scatter(at, y, s, color, marker, label, alpha, c, cmap, vmin, vmax, zorder=zorder)
 
     def scatter(
+        self: InOut[Self], x: Array[str, 1], y: Array[f64, 1], s: f64 = 36.0, color: str = "",
+        marker: str = "o", label: str = "", alpha: f64 = 1.0, c: Array[f64, 1] | None = None,
+        cmap: str = "viridis", vmin: f64 | None = None, vmax: f64 | None = None,
+        *, zorder: f64 = nan,
+    ) -> None:
+        """`scatter` over the names of a column."""
+        at = self._places(x.tolist(), True)
+        self.scatter(at, y, s, color, marker, label, alpha, c, cmap, vmin, vmax, zorder=zorder)
+
+    def scatter(
         self: InOut[Self], x: list[f64], y: list[f64], s: f64 = 36.0, color: str = "",
         marker: str = "o", label: str = "", alpha: f64 = 1.0, c: Array[f64, 1] | None = None,
         cmap: str = "viridis", vmin: f64 | None = None, vmax: f64 | None = None,
