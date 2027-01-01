@@ -95,6 +95,73 @@ def item_augmented():
     print(a["n1"], a[key], len(a.items))
 
 
+# site: item_operators once
+# `x[i] += v` with structs that own memory: a new item changed by `__iadd__`, an element handed
+# out by `Borrow` read by `__add__` where it is, a text and a list copied, and the error of an
+# operator and of a store, each of which leaves a new item to drop.
+class Words(Struct):
+    words: list[str]
+
+    def __iadd__(self: InOut[Self], word: str):
+        self.words.append(word.copy())
+
+    def __add__(self, other: Words) -> Raises[Words, Oops]:
+        if len(other.words) == 0:
+            raise Oops(f"none {len(self.words)}")
+        return Words([f"{self.words[0]}{other.words[0]}"])
+
+
+class NewWords(Struct):
+    items: list[Words]
+
+    def __getitem__(self, i: int) -> Words:
+        return Words(self.items[i].words.copy())
+
+    def __setitem__(self: InOut[Self], i: int, value: Owned[Words]) -> Raises[None, Oops]:
+        if i > 0:
+            raise Oops(f"no {i}")
+        self.items[i] = value
+
+
+class LentItems[T](Struct):
+    items: list[T]
+
+    def __getitem__(self, i: int) -> Borrow[T]:
+        return self.items[i]
+
+    def __setitem__(self: InOut[Self], i: int, value: Owned[T]) -> Raises[None, Oops]:
+        if i > 0:
+            raise Oops(f"no {i}")
+        self.items[i] = value
+
+
+def item_operators():
+    new = NewWords([Words([f"a{1}"]), Words([f"b{1}"])])
+    lent = LentItems([Words([f"c{1}"]), Words([f"d{1}"])])
+    texts = LentItems([f"e{1}", f"f{1}"])
+    lists = LentItems([[f"g{1}"], [f"h{1}"]])
+    for i in range(2):
+        try:
+            new[i] += f"more {i}"
+        except Oops as e:
+            print(e.what)
+        try:
+            lent[i] += Words([f"w{i}"])
+        except Oops as e:
+            print(e.what)
+        try:
+            lent[i] += Words([])
+        except Oops as e:
+            print(e.what)
+        try:
+            texts[i] += texts[1]
+            lists[i] += [f"k{i}"]
+        except Oops as e:
+            print(e.what)
+    print(new.items[0].words, new.items[1].words, lent.items[0].words, lent.items[1].words)
+    print(texts.items, lists.items)
+
+
 # site: item_raises
 # `__getitem__` and `__setitem__` that raise: the index, the value and the temporaries are
 # dropped on the error's way out.

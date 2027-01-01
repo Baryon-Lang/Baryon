@@ -1,0 +1,127 @@
+# `x[i] += v` where the item or `v` is a struct with operators, or an element handed out by
+# `Borrow` (roadmap 3.34.6, decision 0101, point 1).
+
+
+class Vec2(Struct, Copy):
+    x: f64
+    y: f64
+
+    def __add__(self, other: Vec2) -> Vec2:
+        return Vec2(self.x + other.x, self.y + other.y)
+
+    def __rmul__(self, k: f64) -> Vec2:
+        return Vec2(self.x * k, self.y * k)
+
+
+class Tally(Struct):
+    names: list[str]
+
+    def __iadd__(self: InOut[Self], other: Tally):
+        for n in other.names:
+            self.names.append(n.copy())
+
+    def __iadd__(self: InOut[Self], name: str):
+        self.names.append(name.copy())
+
+
+class Sum(Struct):
+    words: list[str]
+
+    def __add__(self, other: Sum) -> Sum:
+        both = self.words.copy()
+        for w in other.words:
+            both.append(w.copy())
+        return Sum(both)
+
+    def __add__(self, other: int) -> Raises[Sum, ValueError]:
+        if other < 0:
+            raise ValueError("negative")
+        return Sum([f"{w}{other}" for w in self.words])
+
+
+class Forces(Struct):
+    items: list[Vec2]
+
+    def __getitem__(self, i: int) -> Vec2:
+        return self.items[i]
+
+    def __setitem__(self: InOut[Self], i: int, v: Vec2):
+        self.items[i] = v
+
+
+class Tallies(Struct):
+    items: list[Tally]
+
+    def __getitem__(self, name: str) -> Tally:
+        return Tally(self.items[len(name) - 1].names.copy())
+
+    def __setitem__(self: InOut[Self], name: str, v: Owned[Tally]):
+        self.items[len(name) - 1] = v
+
+
+class Lent[T](Struct):
+    items: list[T]
+    writes: int
+
+    def __getitem__(self, i: int) -> Borrow[T]:
+        return self.items[i]
+
+    def __setitem__(self: InOut[Self], i: int, v: Owned[T]) -> Raises[None, KeyError]:
+        if i > 1:
+            raise KeyError(f"no writing at {i}")
+        self.items[i] = v
+        self.writes += 1
+
+
+def next_index(calls: InOut[int]) -> int:
+    calls += 1
+    print("index")
+    return 0
+
+
+def main():
+    f = Forces([Vec2(1.0, 2.0), Vec2(3.0, 4.0)])
+    calls = 0
+    f[next_index(calls)] += Vec2(0.5, 0.5)
+    f[1] += f[0]
+    print(f.items[0].x, f.items[0].y, f.items[1].x, calls)
+    t = Tallies([Tally([f"a{1}"]), Tally([])])
+    t["a"] += Tally([f"b{2}", "c"])
+    t["ab"] += t["a"]
+    t["ab"] += f"d{4}"
+    print(t.items[0].names, t.items[1].names)
+    s = Lent([Sum([f"s{0}"]), Sum(["t"]), Sum(["u"])], 0)
+    try:
+        s[0] += Sum([f"v{1}"])
+        s[1] += s[0]
+        s[1] += 7
+        print(s.items[1].words, s.writes)
+        s[2] += 7
+    except KeyError as e:
+        print("key", e)
+    except ValueError as e:
+        print("value", e)
+    try:
+        s[1] += -7
+    except KeyError as e:
+        print("key", e)
+    except ValueError as e:
+        print("value", e)
+    print(s.items[2].words, s.items[1].words)
+    x = Lent([f"x{1}", "y"], 0)
+    xs = Lent([[1, 2], [3]], 0)
+    arrays = Lent([Array([1.0, 2.0])], 0)
+    grids = Lent([Array([[1.0, 2.0], [3.0, 4.0]])], 0)
+    sets = Lent([{1, 2}], 0)
+    try:
+        x[0] += x[1]
+        x[0] += f"z{2}"
+        xs[0] += [4]
+        xs[1] += xs[0]
+        arrays[0] *= 2.0
+        arrays[0] += arrays[0]
+        grids[0] -= 1.0
+        sets[0] |= {5}
+    except KeyError as e:
+        print("no")
+    print(x.items, xs.items, arrays.items[0], grids.items[0], sorted(sets.items[0]), xs.writes)

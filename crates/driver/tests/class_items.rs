@@ -52,6 +52,16 @@ fn misused_borrowed_elements_are_explained() {
     );
 }
 
+/// `x[i] += v` that cannot be built: a lent element that would change in place, a class that
+/// stores nothing, and an operator that is missing or gives another type.
+#[test]
+fn items_that_cannot_be_updated_are_explained() {
+    assert_eq!(
+        check_one(include_str!("fixtures/class_items/bad_updates.byn")),
+        include_str!("fixtures/class_items/bad_updates.expected")
+    );
+}
+
 /// A range or a `slice` value where none is taken.
 #[test]
 fn misplaced_slices_are_explained() {
