@@ -99,17 +99,19 @@ pub enum Builtin {
     /// has the same bits as `(a * b).sum()` without building `a * b`. A multiply and an add are
     /// never fused into one rounding. Integer dot products lower to a loop, as integer sums do.
     Dot,
-    /// `left @ right` of two matrices as one call (decision 0040): three arguments, `left` and
-    /// `right` passed `Borrow` and the result passed `InOut`, each a rank-2 `Array` of one float
-    /// type, `f32` or `f64`. Lowering has checked that `left`'s columns match `right`'s rows and
-    /// made the result with `left`'s rows and `right`'s columns; the call overwrites every
-    /// element of it. The destination has type `None`. The call cannot fail.
+    /// `left @ right` as one call (decision 0040): three arguments, `left` and `right` passed
+    /// `Borrow` and the result passed `InOut`, each an `Array` of one float type, `f32` or `f64`.
+    /// `left` and `right` are two matrices, or a matrix and a vector on either side of it.
+    /// Lowering has checked that `left`'s last length matches `right`'s first and made the result
+    /// with the lengths that remain; the call overwrites every element of it. The destination has
+    /// type `None`. The call cannot fail.
     MatrixProduct {
-        /// Whether the system BLAS multiplies, in a program built with `--blas`. The backend then
-        /// calls `cblas_dgemm` or `cblas_sgemm`, which may add the products in any order, so the
-        /// result can differ in the last bits, as `NumPy`'s does. Otherwise the runtime
-        /// multiplies, and each entry has the bits of adding its products one at a time from
-        /// the first, as the loop nest does that lowering writes for a small product.
+        /// Whether the system BLAS multiplies, in a program built with `--blas`; `false` where an
+        /// operand is a vector. The backend then calls `cblas_dgemm` or `cblas_sgemm`, which may
+        /// add the products in any order, so the result can differ in the last bits, as `NumPy`'s
+        /// does. Otherwise the runtime multiplies, and each entry has the bits of adding its
+        /// products one at a time from the first, as the loop nest does that lowering writes for
+        /// a small product.
         blas: bool,
     },
     /// One number for each line of floats along an axis of a large array, on every core (roadmap
