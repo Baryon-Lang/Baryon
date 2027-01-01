@@ -56,6 +56,10 @@ each may carry new features as well as fixes.
   the time, and are the same (roadmap 4.8.243).
 
 ### Added
+- **TIFF files of 12-bit samples, 32-bit whole numbers, numbers with a sign and 64-bit floats** open
+  with `Image.open`, as microscopes and science cameras write them. 12 bits become 16, and the
+  others 32-bit floats of the same value; a file with a value that would be rounded is an error
+  ([reference](docs/reference/images.md#opening-a-file), roadmap 4.6.13.6).
 - **TIFF files with JPEG or Zstandard compression** open with `Image.open`, as scanners, microscopes
   and Pillow write them: grey, RGB and YCbCr, in strips or tiles
   ([reference](docs/reference/images.md#opening-a-file), roadmap 4.6.13.5).

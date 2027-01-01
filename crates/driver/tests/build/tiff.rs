@@ -12,7 +12,7 @@ use std::io;
 
 /// What the program prints when every picture is what its file was made from.
 const EXPECTED: &str = "\
-204 pictures agree
+233 pictures agree
 jpeg strips: 37 50 3 True
 jpeg tiles: 37 50 3 True
 jpeg halved: 37 50 3 True
@@ -41,11 +41,15 @@ far-width: TIFF file: its tag 256 is longer than the file
 outside-tag: TIFF file: its tag 258 is outside the file
 text-width: TIFF file: its tag 256 is not a whole number
 mixed-sizes: TIFF file: channels of different sizes are not supported
-12-bits: TIFF file: whole numbers of 12 bits are not supported
-32-bits: TIFF file: whole numbers of 32 bits are not supported
-signed: TIFF file: whole numbers with a sign, here of 16 bits, are not supported
+24-bits: TIFF file: whole numbers of 24 bits are not supported
+12-bit-predictor: TIFF file: differences between samples of 12 bits are not supported
+large-32-bits: TIFF file: some of its whole numbers of 32 bits have no equal in 32-bit floats, which a picture has
+signed-64: TIFF file: whole numbers with a sign of 64 bits are not supported
+signed-alpha: TIFF file: alpha in whole numbers of 32 bits or with a sign is not supported
 complex: TIFF file: complex numbers are not supported
-doubles: TIFF file: floats of 64 bits are not supported
+fine-doubles: 4 5 1 32 3130142729
+long-doubles: TIFF file: some of its floats of 64 bits have no equal in 32-bit floats, which a picture has
+large-doubles: TIFF file: some of its floats of 64 bits have no equal in 32-bit floats, which a picture has
 no-meaning: TIFF file: it does not say what its samples stand for
 meaning-4: TIFF file: transparency masks are not supported
 meaning-5: TIFF file: ink colours (CMYK) are not supported
@@ -54,7 +58,7 @@ meaning-8: TIFF file: CIE Lab colours are not supported
 meaning-32803: TIFF file: a camera's raw samples (DNG) are not supported
 meaning-32844: TIFF file: colours of kind 32844 are not supported
 two-channel-rgb: TIFF file: an RGB page has fewer than 3 channels
-white-floats: TIFF file: float samples with 0 as white are not supported
+white-floats: TIFF file: 0 as white is not supported for floats, 32 bits and numbers with a sign
 deep-palette: TIFF file: a colour map with more than 256 colours is not supported
 no-palette: TIFF file: its colour map is missing or damaged
 large-colour: TIFF file: its colour map is missing or damaged
@@ -63,8 +67,7 @@ compression-6: TIFF file: the JPEG compression of before 1995 is not supported
 compression-7: JPEG file: the first bytes are not JPEG's marker
 compression-34712: TIFF file: JPEG 2000 compression is not supported
 compression-34925: TIFF file: LZMA compression is not supported
-compression-50000: TIFF file: its image data is damaged: Unable to decompress Zstandard data: \
-    Unknown frame descriptor
+compression-50000: TIFF file: its image data is damaged: Unable to decompress Zstandard data: Unknown frame descriptor
 compression-50001: TIFF file: WebP compression is not supported
 compression-50002: TIFF file: JPEG XL compression is not supported
 compression-9: TIFF file: compression 9 is not supported
@@ -80,10 +83,8 @@ long-strip: TIFF file: a strip or tile is outside the file
 short-strip: TIFF file: its image data is cut short
 uneven-tile: TIFF file: tiles that do not start at a whole byte are not supported
 short-deflate: TIFF file: its image data is cut short
-cut-deflate: TIFF file: its image data is damaged: Error -5 while \
-    decompressing data: incomplete or truncated stream
-bad-deflate: TIFF file: its image data is damaged: Error -3 while \
-    decompressing data: invalid block type
+cut-deflate: TIFF file: its image data is damaged: Error -5 while decompressing data: incomplete or truncated stream
+bad-deflate: TIFF file: its image data is damaged: Error -3 while decompressing data: invalid block type
 short-packbits: TIFF file: its image data is cut short
 short-lzw: TIFF file: its image data is cut short
 old-lzw: TIFF file: its image data uses the LZW of before TIFF 5.0, which is not supported
@@ -103,14 +104,14 @@ fine-trailing-bytes: 4 5 3 8 2968289262
 
 /// What the program that writes files prints.
 const WRITTEN: &str = "\
-1632 files hold what they were made from, and 0 do not
+1864 files hold what they were made from, and 0 do not
 240 more
 60 pages of 60 in one file
 ";
 
 /// The library's files that read a TIFF file, by name, with the internal files of `zlib` and
 /// `compression.zstd` they use. `DECODER` holds those for JPEG data.
-const READER: [(&str, &str); 13] = [
+const READER: [(&str, &str); 14] = [
     ("tiff_read.byn", include_str!("../../library/tiff_read.byn")),
     (
         "tiff_codes.byn",
@@ -119,6 +120,10 @@ const READER: [(&str, &str); 13] = [
     (
         "tiff_kinds.byn",
         include_str!("../../library/tiff_kinds.byn"),
+    ),
+    (
+        "tiff_numbers.byn",
+        include_str!("../../library/tiff_numbers.byn"),
     ),
     ("tiff_jpeg.byn", include_str!("../../library/tiff_jpeg.byn")),
     (

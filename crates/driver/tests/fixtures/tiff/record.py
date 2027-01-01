@@ -216,6 +216,33 @@ def pictures():
     frame = imagecodecs.zstd_encode(pixels.tobytes())
     yield "old-zstd", made({256: 5, 257: 6, 258: 8, 259: 34926, 262: 1}, [frame]), 0, pixels
 
+    numbers = {
+        "i8": np.int8, "i16": np.int16, "i32": np.int32, "u32": np.uint32, "f64": np.float64}
+    for name, kind in numbers.items():
+        for layout, options in {
+            "strips": {"rowsperstrip": 5}, "big": {"rowsperstrip": 4, "byteorder": ">"},
+            "tiles": {"tile": (16, 16)},
+            "apart": {"rowsperstrip": 5, "planarconfig": "separate"},
+            "differences": {"rowsperstrip": 5, "compression": "lzw",
+                            "predictor": 3 if kind == np.float64 else 2},
+        }.items():
+            pixels = source.integers(-(1 << 24), 1 << 24, (19, 21, 3))
+            if name in ("i8", "i16"):
+                pixels = pixels % (1 << (4 * kind().itemsize + 3)) * (-1) ** (pixels % 2)
+            elif name == "u32":
+                pixels = abs(pixels)
+            held = (pixels / 1024 if name == "f64" else pixels).astype(kind)
+            file = np.moveaxis(held, 2, 0) if layout == "apart" else held
+            yield f"{name}-{layout}", written(file, photometric="rgb", **options), 0, held
+    for width in (4, 7):
+        pixels = source.integers(0, 4096, (5, width, 1))
+        rows = packed(pixels[:, :, 0], 12)
+        tags = {256: width, 257: 5, 258: 12, 262: 1}
+        spread = (pixels * 16 + pixels // 256).astype(np.uint16)
+        yield f"12-bits-w{width}", made(tags, [rows.tobytes()]), 0, spread
+        yield f"12-bits-w{width}-white", made(tags | {262: 0}, [rows.tobytes()], ">"), 0, (
+            65535 - spread)
+
 
 def smooth(height, width, channels):
     """A picture that JPEG keeps well."""
@@ -297,11 +324,16 @@ def damaged():
     yield "outside-tag", changed(good, 258, 1 << 30)
     yield "text-width", changed(good, 256, 0x10002, 2)
     yield "mixed-sizes", made(tags | {258: [5, 6, 5]}, [rows])
-    yield "12-bits", made(grey | {258: 12}, [rows])
-    yield "32-bits", made(grey | {258: 32}, [rows * 2])
-    yield "signed", made(grey | {258: 16, 339: 2}, [rows])
+    yield "24-bits", made(grey | {258: 24}, [rows])
+    yield "12-bit-predictor", made(grey | {258: 12, 317: 2}, [rows])
+    yield "large-32-bits", made(grey | {258: 32}, [rows * 2])
+    yield "signed-64", made(grey | {258: 64, 339: 2}, [rows * 4])
+    yield "signed-alpha", made(grey | {258: 16, 277: 2, 338: 2, 339: 2}, [rows * 2])
     yield "complex", made(grey | {258: 64, 339: 6}, [rows * 4])
-    yield "doubles", made(grey | {258: 64, 339: 3}, [rows * 4])
+    yield "fine-doubles", made(
+        grey | {258: 64, 339: 3}, [np.array([0.5, np.nan, np.inf, 1e30 * 0, -3] * 4).tobytes()])
+    yield "long-doubles", made(grey | {258: 64, 339: 3}, [np.full(20, 0.1).tobytes()])
+    yield "large-doubles", made(grey | {258: 64, 339: 3}, [np.full(20, 1e300).tobytes()])
     yield "no-meaning", made(tags | {262: None}, [rows])
     for meaning in (4, 5, 6, 8, 32803, 32844):
         yield f"meaning-{meaning}", made(tags | {262: meaning}, [rows])
@@ -351,7 +383,8 @@ def main():
     """Writes the three files."""
     with open("images.txt", "w") as out:
         for name, data, page, pixels in pictures():
-            if pixels.dtype == np.float16:
+            if pixels.dtype not in (np.uint8, np.uint16, np.float32):
+                assert np.array_equal(pixels.astype(np.float32), pixels)
                 pixels = pixels.astype(np.float32)
             height, width, channels = pixels.shape
             crc = zlib.crc32(np.ascontiguousarray(pixels).tobytes())

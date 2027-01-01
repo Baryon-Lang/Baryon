@@ -189,12 +189,18 @@ def ordered(
         out = Array.frombuffer(out, u16, byteorder=">").tobytes()
     elif is_big and size == 4:
         out = Array.frombuffer(out, u32, byteorder=">").tobytes()
+    elif is_big and size == 8:
+        out = Array.frombuffer(out, u64, byteorder=">").tobytes()
     if predictor != DIFFERENCES:
         return out
     if size == 2:
         words = Array.frombuffer(out, u16)
         _add_up_words(words, row_size // 2, step)
         return words.tobytes()
+    if size == 4:
+        longs = Array.frombuffer(out, u32)
+        _add_up_longs(longs, row_size // 4, step)
+        return longs.tobytes()
     _add_up_bytes(out, row_size, step)
     return out
 
@@ -212,6 +218,13 @@ def _add_up_words(samples: InOut[Array[u16, 1]], row_size: int, step: int):
     for start in range(0, len(samples), row_size):
         for i in range(start + step, start + row_size):
             samples[i] = u16((int(samples[i]) + int(samples[i - step])) & 0xFFFF)
+
+
+def _add_up_longs(samples: InOut[Array[u32, 1]], row_size: int, step: int):
+    """The same for 32-bit samples."""
+    for start in range(0, len(samples), row_size):
+        for i in range(start + step, start + row_size):
+            samples[i] = u32((int(samples[i]) + int(samples[i - step])) & 0xFFFFFFFF)
 
 
 def _joined_floats(

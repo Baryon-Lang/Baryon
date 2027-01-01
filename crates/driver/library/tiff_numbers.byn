@@ -1,0 +1,73 @@
+"""Internal file of the image library (roadmap 4.6.13.6): turns the samples of a TIFF page that an
+`Image` has no type for into one that it has. A program cannot import this file.
+
+Whole numbers of 12 bits become 16, spread over the whole range as those of fewer bits are. Numbers
+with a sign, those of 32 bits and floats of 64 become floats of 32 bits, with the same value. Where
+one of them has no equal there, the file is refused rather than rounded.
+"""
+
+from tiff_kinds import FLOAT, SIGNED, WHOLE, bad_tiff
+
+
+def is_kept(number: int, bits: int) -> bool:
+    """Whether an `Image` holds samples of the kind `number` and so many `bits` as they are."""
+    return bits <= 32 if number == FLOAT else number == WHOLE and bits <= 16 and bits != 12
+
+
+def spread_twelve(rows: Array[u8, 2], across: int) -> Array[u8, 2]:
+    """`rows` with the same samples, `across` of them in each, in 16 bits. Two samples of 12 bits
+    take three bytes, the highest bits first. 0 stays 0 and 4095 becomes 65535."""
+    down, _ = rows.shape
+    made: Array[u8, 2] = Array.zeros((down, 2 * across), u8)
+    for row in prange(down):
+        for i in range(across):
+            at = 3 * i // 2
+            pair = (int(rows[row, at]) << 8) | int(rows[row, at + 1])
+            value = pair >> 4 if i % 2 == 0 else pair & 0xFFF
+            value = (value << 4) | (value >> 8)
+            made[row, 2 * i] = u8(value & 255)
+            made[row, 2 * i + 1] = u8(value >> 8)
+    return made
+
+
+def as_floats(rows: Array[u8, 2], number: int, bits: int) -> Raises[Array[u8, 2], OSError]:
+    """`rows` with the same values in floats of 32 bits.
+
+    # Errors
+
+    `OSError` with the kind `INVALID_DATA` when one of them has no equal there: a whole number past
+    16,777,216 in most cases, or a float with more digits."""
+    down, size = rows.shape
+    across = size // (bits // 8)
+    made: Array[u8, 2] = Array.zeros((down, 4 * across), u8)
+    lost = Array.zeros(down, int)
+    for row in prange(down):
+        line = rows[row, :].copy()
+        if number == FLOAT:
+            kept, lost[row] = _fitted(Array.frombuffer(line, f64))
+        elif number == WHOLE:
+            kept, lost[row] = _fitted(Array.frombuffer(line, u32).astype(f64))
+        elif bits == 8:
+            kept, lost[row] = _fitted(Array.frombuffer(line, i8).astype(f64))
+        elif bits == 16:
+            kept, lost[row] = _fitted(Array.frombuffer(line, i16).astype(f64))
+        else:
+            kept, lost[row] = _fitted(Array.frombuffer(line, i32).astype(f64))
+        made[row, :] = kept.tobytes()
+    if lost.sum() > 0:
+        name = "floats" if number == FLOAT else "whole numbers"
+        raise bad_tiff(
+            f"some of its {name} of {bits} bits have no equal in 32-bit floats, which a picture has"
+        )
+    return made
+
+
+def _fitted(line: Array[f64, 1]) -> tuple[Array[f32, 1], int]:
+    """`line` as floats of 32 bits, and how many of its values have no equal there. NaN has one."""
+    made: Array[f32, 1] = Array.zeros(len(line), f32)
+    lost = 0
+    for i in range(len(line)):
+        made[i] = f32(line[i])
+        if f64(made[i]) != line[i] and line[i] == line[i]:
+            lost += 1
+    return (made, lost)

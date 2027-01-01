@@ -144,7 +144,7 @@ needed. The first bytes of the file say what it is, so a wrong extension does no
 | --- | --- |
 | PNG | Every file the specification allows |
 | JPEG | Grey and colour, baseline and progressive: what cameras, phones and web pages use. Files in four inks (CMYK), of 12 bits or without loss are an `OSError` that says so |
-| TIFF | Grey, RGB and palettes, with alpha, of 1 to 16 bits or in floats of 16 and 32; stored plainly or as PackBits, LZW, deflate, Zstandard or JPEG, in YCbCr colours too; strips or tiles; BigTIFF too. Other kinds, such as 32-bit whole numbers or fax compression, are an `OSError` that names them |
+| TIFF | Grey, RGB and palettes, with alpha, of 1 to 16 bits or in floats of 16 and 32; whole numbers of 32 bits or with a sign and floats of 64, which become floats of 32; stored plainly or as PackBits, LZW, deflate, Zstandard or JPEG, in YCbCr colours too; strips or tiles; BigTIFF too. Other kinds, such as ink colours (CMYK) or fax compression, are an `OSError` that names them |
 | BMP | Every kind Windows and OS/2 wrote, but not those with a JPEG or PNG inside |
 | GIF | Every file, with its palette. `page=3` gives what an [animation](#animations) shows in the turn of its fourth picture |
 | WebP | Every file, with or without loss, with alpha; `page=3` for an animation, as for GIF. The colours of a lossy one can differ from Pillow's by 1 of 255 |
@@ -160,6 +160,10 @@ needed. The first bytes of the file say what it is, so a wrong extension does no
 
 - 16-bit samples stay 16-bit, in colour too, and floats stay floats. Samples of 1, 2 or 4 bits
   become 8-bit, 0 to 255.
+- A TIFF file's samples of 12 bits are spread over 16 in the same way. Whole numbers of 32 bits or
+  with a sign, and floats of 64 bits, become 32-bit floats of the same value. When one of them has
+  no equal there, such as 16,777,217 or the 64-bit float nearest 0.1, the file is an `OSError` that
+  says so, and nothing is rounded.
 - A PNG or TIFF file with a palette opens in mode `"P"` and [keeps it](#palettes). In the older
   formats, and in TIFF beside an alpha channel, a palette gives its colours.
 - One colour marked transparent, a PNG file's `tRNS` chunk, becomes an alpha channel.

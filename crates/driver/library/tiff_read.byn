@@ -5,7 +5,8 @@ cannot import this file.
 A file is a chain of pages. `tiff_pages` finds them, and `read_tiff` gives one as a `TiffPage`: what
 its tags say and its samples, still packed as the file packs them, but decompressed, out of their
 strips or tiles, and in this machine's byte order. `tiff_kinds` says what a page may hold,
-`tiff_codes` and `tiff_jpeg` decode a strip or tile, and `tiff_samples` turns a page into an array.
+`tiff_codes` and `tiff_jpeg` decode a strip or tile, `tiff_numbers` changes samples of a type that
+no `Image` has, and `tiff_samples` turns a page into an array.
 
 What is not supported is an error that names it, never a guess at the picture.
 """
@@ -14,8 +15,10 @@ from images_limit import MOST_PIXELS, past_limit
 from tiff_codes import DIFFERENCES, FLOAT_DIFFERENCES, most_growth, ordered, problem_in, unpacked
 from tiff_jpeg import jpeg_samples, with_tables
 from tiff_kinds import (
-    INDEXED, JPEG, RGB, YCBCR, alpha_in, bad_tiff, check_meaning, holds_floats, known_compression,
+    FLOAT, INDEXED, JPEG, NO_ALPHA, RGB, YCBCR, alpha_in, bad_tiff, check_meaning,
+    known_compression, number_kind,
 )
+from tiff_numbers import as_floats, is_kept, spread_twelve
 
 _MOST_BYTES: Final = 16  # a pixel, on average: four floats
 
@@ -27,7 +30,7 @@ class TiffPage(Struct):
     palette: Array[u16, 1]  # every red, then every green and every blue; empty without a palette
     width: int
     height: int
-    bits: int  # a sample: 1, 2, 4, 8 or 16, or 16 or 32 for floats
+    bits: int  # a sample: 1, 2, 4, 8 or 16, or 16 or 32 for floats, whatever the file has
     channels: int  # how many samples a pixel has, extra ones included
     meaning: int  # `WHITE_IS_ZERO`, `BLACK_IS_ZERO`, `RGB` or `INDEXED`
     alpha: int  # `NO_ALPHA`, `MULTIPLIED` or `PLAIN`
@@ -218,10 +221,10 @@ def read_tiff(
     if channels < 1 or channels > 65535:
         raise bad_tiff("its number of channels is damaged")
     bits = _shared(data, page, layout, 258, 1, "sizes")
-    is_float = holds_floats(_shared(data, page, layout, 339, 1, "number types"), bits)
+    number = number_kind(_shared(data, page, layout, 339, 1, "number types"), bits)
     meaning = _value(data, page, layout, 262, -1)
     compression = known_compression(_value(data, page, layout, 259, 1))
-    check_meaning(meaning, bits, channels, is_float, compression)
+    check_meaning(meaning, bits, channels, number, compression)
     is_ycc = meaning == YCBCR
     if is_ycc:
         meaning = RGB  # once the JPEG data is read
@@ -241,11 +244,19 @@ def read_tiff(
     size = (width, height)
     if is_ycc and is_apart:
         raise bad_tiff("YCbCr colours with each channel apart are not supported")
-    kind = _Kind(channels, bits, compression, is_float, is_apart, is_ycc)
+    kind = _Kind(channels, bits, compression, number == FLOAT, is_apart, is_ycc)
     rows = _rows(data, page, layout, size, kind, most_pixels)
+    if bits == 12:
+        rows = spread_twelve(rows, width if is_apart else width * channels)
+        bits = 16
+    elif not is_kept(number, bits):
+        if number != FLOAT and alpha != NO_ALPHA:
+            raise bad_tiff("alpha in whole numbers of 32 bits or with a sign is not supported")
+        rows = as_floats(rows, number, bits)
+        bits, number = 32, FLOAT
     return TiffPage(
         rows, palette, width, height, bits, channels, meaning, alpha, alpha_at, orientation,
-        is_float, is_apart,
+        number == FLOAT, is_apart,
     )
 
 
@@ -339,7 +350,7 @@ def _rows(
         raise bad_tiff(f"predictor {predictor} is not supported")
     if (predictor == FLOAT_DIFFERENCES) != (kind.is_float and predictor != 1):
         raise bad_tiff("a predictor for the other kind of number is not supported")
-    if predictor == DIFFERENCES and bits < 8:
+    if predictor == DIFFERENCES and (bits < 8 or bits == 12):
         raise bad_tiff(f"differences between samples of {bits} bits are not supported")
     is_turned = _value(data, page, layout, 266, 1) == 2  # the first pixel in a byte's lowest bit
     pictures = channels if is_apart else 1

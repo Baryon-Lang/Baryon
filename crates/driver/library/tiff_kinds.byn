@@ -1,6 +1,7 @@
-"""Internal file of the image library (roadmap 4.6.13.1 and 4.6.13.5): which kinds of samples,
-colours and compression a page of a TIFF file may have, each checked as `tiff_read` meets it in the
-page's tags. What is not supported is an error that names it. A program cannot import this file.
+"""Internal file of the image library (roadmap 4.6.13.1, 4.6.13.5 and 4.6.13.6): which kinds of
+samples, colours and compression a page of a TIFF file may have, each checked as `tiff_read` meets
+it in the page's tags. What is not supported is an error that names it. A program cannot import this
+file.
 """
 
 from os import ErrorKind
@@ -17,6 +18,11 @@ NO_ALPHA: Final = 0
 MULTIPLIED: Final = 1  # each colour is already multiplied by the alpha
 PLAIN: Final = 2  # each colour is as it would be without alpha
 
+WHOLE: Final = 1  # the kinds of number: whole from 0 on
+SIGNED: Final = 2  # whole, and below 0 too
+FLOAT: Final = 3
+_UNKNOWN: Final = 4  # the file does not know, which counts as `WHOLE`
+
 JPEG: Final = 7  # the compression that `tiff_jpeg` undoes
 
 
@@ -26,31 +32,33 @@ def bad_tiff(problem: str) -> OSError:
     return OSError(ErrorKind.INVALID_DATA, i32(0), "TIFF file: " + problem, "")
 
 
-def holds_floats(number_type: int, bits: int) -> Raises[bool, OSError]:
-    """Whether samples of `number_type`, the tag SampleFormat, are floats, once they are checked to
-    be of a type and a size, in `bits`, that is supported."""
-    if number_type == 3:
-        if bits != 16 and bits != 32:
+def number_kind(number: int, bits: int) -> Raises[int, OSError]:
+    """`WHOLE`, `SIGNED` or `FLOAT` for samples of the kind `number`, the tag SampleFormat, once
+    they are checked to be of a kind and a size, in `bits`, that is supported."""
+    if number == FLOAT:
+        if bits != 16 and bits != 32 and bits != 64:
             raise bad_tiff(f"floats of {bits} bits are not supported")
-        return True
-    if number_type == 2:
-        raise bad_tiff(f"whole numbers with a sign, here of {bits} bits, are not supported")
-    if number_type != 1 and number_type != 4:
+        return FLOAT
+    if number == SIGNED:
+        if bits != 8 and bits != 16 and bits != 32:
+            raise bad_tiff(f"whole numbers with a sign of {bits} bits are not supported")
+        return SIGNED
+    if number != WHOLE and number != _UNKNOWN:
         raise bad_tiff("complex numbers are not supported")
-    if bits != 1 and bits != 2 and bits != 4 and bits != 8 and bits != 16:
+    if bits not in [1, 2, 4, 8, 12, 16, 32]:
         raise bad_tiff(f"whole numbers of {bits} bits are not supported")
-    return False
+    return WHOLE
 
 
 def check_meaning(
-    meaning: int, bits: int, channels: int, is_float: bool, compression: int
+    meaning: int, bits: int, channels: int, number: int, compression: int
 ) -> Raises[None, OSError]:
     """Raises unless samples that stand for `meaning`, the tag PhotometricInterpretation, are
     supported in this size, number and compression."""
     if meaning < 0:
         raise bad_tiff("it does not say what its samples stand for")
     if compression == JPEG:
-        if bits != 8 or is_float:
+        if bits != 8 or number != WHOLE:
             raise bad_tiff(f"JPEG compression of samples of {bits} bits is not supported")
         if meaning == YCBCR and channels == 3:
             return
@@ -69,10 +77,10 @@ def check_meaning(
         raise bad_tiff(name + " are not supported")
     if meaning == RGB and channels < 3:
         raise bad_tiff("an RGB page has fewer than 3 channels")
-    if meaning == INDEXED and (bits > 8 or is_float):
+    if meaning == INDEXED and (bits > 8 or number != WHOLE):
         raise bad_tiff("a colour map with more than 256 colours is not supported")
-    if meaning == WHITE_IS_ZERO and is_float:
-        raise bad_tiff("float samples with 0 as white are not supported")
+    if meaning == WHITE_IS_ZERO and (number != WHOLE or bits > 16):
+        raise bad_tiff("0 as white is not supported for floats, 32 bits and numbers with a sign")
 
 
 def alpha_in(extras: Array[int, 1], channels: int, colours: int) -> tuple[int, int]:
