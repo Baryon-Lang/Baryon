@@ -3,7 +3,8 @@
 
 use super::{BARYON, build_runtime, package};
 use std::fs;
-use std::io::{BufRead, BufReader, Read};
+use std::io::{self, BufRead, BufReader, Read};
+use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::thread;
@@ -36,6 +37,19 @@ fn next(
     }
 }
 
+/// Saves `text` as the file `path` in one step, as editors do: written beside it and then moved over
+/// it. A plain write empties the file first, and a watch that looks at that moment of a busy machine
+/// builds an empty program.
+///
+/// # Errors
+///
+/// When the file cannot be written.
+fn save(path: &Path, text: &str) -> io::Result<()> {
+    let beside = path.with_extension("new");
+    fs::write(&beside, text)?;
+    fs::rename(&beside, path)
+}
+
 /// A save rebuilds and runs the new program; a save with an error prints it and keeps
 /// watching, and fixing it builds again; a save that changes no function skips `clang`.
 #[test]
@@ -66,14 +80,14 @@ fn each_save_rebuilds_and_runs() {
     assert_eq!(next(&out, |_| true).unwrap(), "1");
 
     // A different length, so the change shows even where modification times are coarse.
-    fs::write(&main, "def main():\n    print(22)\n").unwrap();
+    save(&main, "def main():\n    print(22)\n").unwrap();
     assert_eq!(
         next(&err, |line| line.starts_with("exited")).unwrap(),
         "exited with 0"
     );
     assert_eq!(next(&out, |_| true).unwrap(), "22");
 
-    fs::write(&main, "def main():\n    print(undefined)\n").unwrap();
+    save(&main, "def main():\n    print(undefined)\n").unwrap();
     assert!(
         next(&err, |line| line.starts_with("error"))
             .unwrap()
@@ -81,7 +95,7 @@ fn each_save_rebuilds_and_runs() {
     );
     next(&err, |line| line == "watching for changes").unwrap();
 
-    fs::write(&main, "def main():\n    print(333)\n").unwrap();
+    save(&main, "def main():\n    print(333)\n").unwrap();
     assert_eq!(
         next(&err, |line| line.starts_with("exited")).unwrap(),
         "exited with 0"
@@ -89,7 +103,7 @@ fn each_save_rebuilds_and_runs() {
     assert_eq!(next(&out, |_| true).unwrap(), "333");
 
     // A comment after the last line moves no function, so the module's machine code is kept.
-    fs::write(&main, "def main():\n    print(333)\n# done\n").unwrap();
+    save(&main, "def main():\n    print(333)\n# done\n").unwrap();
     assert!(
         next(&err, |line| line.starts_with("built "))
             .unwrap()

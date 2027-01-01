@@ -336,6 +336,7 @@ mod images_webp;
 mod independent_loops;
 mod inflate;
 mod initializers;
+mod instructions;
 mod integer_edges;
 mod integer_sums;
 mod integrate;
