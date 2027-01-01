@@ -7,6 +7,8 @@ each may carry new features as well as fixes.
 
 ## Unreleased
 ### Faster programs
+- **Tile-compressed FITS images**, with the same pixels: one of 39 million pixels coded `RICE_1`, as
+  sky surveys publish them, opens in 0.38 s on one core where it took 0.66 (roadmap 4.2.5.22).
 - **`Background2D` and `LocalBackground` of `photutils.background`**, with the same results: an
   image of 2048 × 2048 in boxes of 50 takes 0.21 s on one core where it took 0.35 (roadmap 4.7.105).
 - **`ccdproc.cosmicray_lacosmic`**, with the same results: a frame of 2048 × 2048 takes 0.36 s on
