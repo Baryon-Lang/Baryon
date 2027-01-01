@@ -31,13 +31,15 @@ fn the_example_photo_editor_shows_the_look_in_print() -> io::Result<()> {
     let places = [(520, 200), (450, 300)];
     // The rows of View are counted from the last.
     let print = format!(
-        "mousemove 46 472 click 1 {} key Return sleep 0.5",
+        "mousemove 46 472 click 1 {} key Return",
         "key Up ".repeat(7)
     );
     let steps = [
         ("mousemove 300 300".to_owned(), [[10, 16, 49], [15, 23, 63]]),
-        // "Look in print", and Enter for "Show".
-        (format!("{print} key Return"), [[38, 37, 58], [39, 40, 67]]),
+        // "Look in print" opens its window over both places. Enter, for "Show", is only sent once
+        // the window is there: a busy machine can take longer than any fixed pause.
+        (print.clone(), [[246, 246, 248]; 2]),
+        ("key Return".to_owned(), [[38, 37, 58], [39, 40, 67]]),
         // A broad brush.
         (
             "mousemove 200 58 click 1 mousemove 500 200 mousedown 1 mousemove 560 200 mouseup 1 \
@@ -46,7 +48,7 @@ fn the_example_photo_editor_shows_the_look_in_print() -> io::Result<()> {
             [[203, 182, 95], [39, 40, 67]],
         ),
         // "Look on the screen", below it.
-        (print.clone(), [[255, 208, 96], [15, 23, 63]]),
+        (print, [[255, 208, 96], [15, 23, 63]]),
     ];
     for (action, expected) in steps {
         screen.act(&action)?;
