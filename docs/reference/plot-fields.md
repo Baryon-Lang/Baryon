@@ -293,7 +293,7 @@ def main() -> Raises[None, OSError | ValueError]:
 `vmin` and `vmax` are values, not logarithms, and default to the smallest and largest above 0. A
 value at or below 0 has no logarithm and is left clear.
 
-`contourf` takes a power of ten for each level, or the levels you give, which must be above 0. Its
+`contourf` has its levels at powers of ten, or where you put them, which must be above 0. Its
 colorbar goes by logarithms as well, with a tick at each level:
 
 ```python
@@ -393,7 +393,7 @@ def main() -> Raises[None, OSError | ValueError]:
   In `scatter` a scale of these goes with one size `s` and
   arrays of numbers, and not with edges of their own, and in `pcolormesh` not with dates;
   `quiver` and `streamplot` take none.
-- `contourf(..., norm="log")` is `contourf(..., norm=LogNorm())`, with a level at each power of ten;
+- `contourf(..., norm="log")` is `contourf(..., norm=LogNorm())`, with levels at powers of ten;
   matplotlib takes levels evenly apart where `norm` is the text `"log"`. `contour` takes no `norm`.
 - `streamplot`'s lines are drawn below those of `plot`, whichever was drawn first. Its `norm`,
   `transform` and the two `integration_max_..._scale` are not built. The range shown
