@@ -1,5 +1,5 @@
-//! One end of a range set alone, margins, and histograms over a range of their own (roadmap 3.15.73,
-//! decision 0046), built and run: the ranges shown and the counts are matplotlib 3.11.2's.
+//! One end of a range set alone, margins, and histograms over a range of their own (roadmap
+//! 3.15.73, decision 0046), built and run: the ranges shown and the counts are matplotlib 3.11.2's.
 
 use super::{baryon_build, package, panic_report, stderr};
 use std::io;

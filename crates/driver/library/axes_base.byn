@@ -353,7 +353,8 @@ def axes_base() -> AxesBase:
     return AxesBase(
         [], [], "", 12.0, "", "", None, None, 0, 0, [], [], None, None, None, None, 0.0,
         ((1.0, 1.0), (1.0, 1.0)), (0.05, 0.05), Slant(), Slant(), AxisInk(), AxisInk(),
-        (False, False), (False, False), False, False, False, False, True, False, False, False, False, False, True, True, 1.5,
+        (False, False), (False, False), False, False, False, False, True, False, False, False,
+        False, False, True, True, 1.5,
         make_spines(),
     )
 

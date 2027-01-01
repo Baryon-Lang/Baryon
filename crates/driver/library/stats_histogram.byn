@@ -124,8 +124,8 @@ def histogram(
 def counted(
     x: Array[f64, 1], bins: int, range: tuple[f64, f64] | None = None
 ) -> tuple[Array[int, 1], Array[f64, 1]]:
-    """`histogram(x, bins, range)` of the elements that are not NaN, which matplotlib's `hist` leaves
-    out. Costs one more pass over `x`, and a copy when one is NaN."""
+    """`histogram(x, bins, range)` of the elements that are not NaN, which matplotlib's `hist`
+    leaves out. Costs one more pass over `x`, and a copy when one is NaN."""
     missing = 0
     for value in x:
         if isnan(value):

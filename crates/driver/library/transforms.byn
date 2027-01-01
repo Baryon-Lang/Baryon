@@ -48,16 +48,16 @@ def autoscale(
     """The range one axis of an axes holding `artists` and `images` shows when its limits are
     not fixed, as matplotlib's `autoscale_view` finds it: the finite data, bars from their base at
     0, and images and contours to the edges of their grids, with a margin on each side, the part
-    `free` of the range, that stops at a sticky edge, a bar's base or the edge of an image or a contour's grid, as
-    matplotlib's sticky edges stop it; 0 to 1 with no data. The last image's extent turns an axis
-    around when it runs backwards, as the default extent of an image with row 0 at the top runs y
-    downwards. Data without one finite point show -0.055 to 0.055. On a logarithmic axis, `log`,
-    only values above 0 count, for a bar its top where its base is 0, the margin is a part of the
-    range's logarithm, as matplotlib takes it in the axis's own scale, and with no data the range
-    is 1 to 10 and the margin. A margin that would pass the largest `f64`, or reach 0 below the
-    least one, stops there, where matplotlib shows 1 to 10 and none of the data. A bar of NaN or
-    infinite width does not count. An axis of dates, `dated`, whose data are all at one moment
-    shows two years on each side of it. Costs one pass over the data.
+    `free` of the range, that stops at a sticky edge, a bar's base or the edge of an image or a
+    contour's grid, as matplotlib's sticky edges stop it; 0 to 1 with no data. The last image's
+    extent turns an axis around when it runs backwards, as the default extent of an image with row 0
+    at the top runs y downwards. Data without one finite point show -0.055 to 0.055. On a
+    logarithmic axis, `log`, only values above 0 count, for a bar its top where its base is 0, the
+    margin is a part of the range's logarithm, as matplotlib takes it in the axis's own scale, and
+    with no data the range is 1 to 10 and the margin. A margin that would pass the largest `f64`, or
+    reach 0 below the least one, stops there, where matplotlib shows 1 to 10 and none of the data. A
+    bar of NaN or infinite width does not count. An axis of dates, `dated`, whose data are all at
+    one moment shows two years on each side of it. Costs one pass over the data.
     """
     low = inf
     high = -inf
