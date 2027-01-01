@@ -228,6 +228,14 @@ def take_numpys_least_squares():
     take_arrays_in_math()
 
 
+def take_numpy_statistics():
+    """Gives `stats` the statistics that NumPy has, as Baryon's module holds both."""
+    from scipy import stats
+
+    for name in ("corrcoef", "cov", "percentile", "quantile"):
+        setattr(stats, name, getattr(np, name))
+
+
 PREPARE = {
     "least_squares_of_matrices": take_numpys_least_squares,
     "histograms": take_numpys_histogram,
@@ -238,6 +246,7 @@ PREPARE = {
     "gradients": take_options_as_keywords,
     "programs": take_bounds_as_a_pair,
     "searches": take_searches_as_keywords,
+    "stats_matrices": take_numpy_statistics,
     "resampling": seed_the_samplers,
     "linear_systems": take_arrays_in_math,
     "roots": take_options_as_keywords,

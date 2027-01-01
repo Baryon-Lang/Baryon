@@ -56,6 +56,11 @@ each may carry new features as well as fixes.
   the time, and are the same (roadmap 4.8.243).
 
 ### Added
+- **Statistics of a matrix**: `percentile` and `quantile` of `stats` take `axis=`, for one value or a
+  list, so `low, high = percentile(curves, [2.5, 97.5], axis=0)` is the band of many curves; `cov`
+  and `corrcoef` compare the rows of a matrix, or its columns with `rowvar=False`; and
+  `chi2_contingency` and `chisquare` take whole-number counts
+  ([reference](docs/reference/statistics.md#quantile-and-percentile), roadmap 3.16.3).
 - **Bevel and emboss of a layer**: `Effect.bevel` of `images.layers` slants the edge of a layer
   inwards, outwards or to both sides, with light on one side and shadow on the other, and follows
   the layer. `.psd` files keep it, and those that Photoshop saved look as it shows them. In the

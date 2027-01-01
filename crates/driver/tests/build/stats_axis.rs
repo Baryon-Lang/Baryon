@@ -18,6 +18,62 @@ fn missing_values_and_matrices_match_scipy() -> io::Result<()> {
     )
 }
 
+/// Percentiles and quantiles along each axis, one and several, with NaN and on every core, the
+/// covariances and correlations of rows and of columns, and the tests of whole-number counts.
+#[test]
+fn statistics_of_matrices_match_numpy() -> io::Result<()> {
+    matches_scipy(
+        "stats-matrices",
+        include_str!("../fixtures/scipy/stats_matrices.byn"),
+        include_str!("../fixtures/scipy/stats_matrices.txt"),
+        1e-12,
+    )
+}
+
+/// An axis the matrix does not have, a share out of range, in one call of several too, and lines
+/// without an element stop with the reason.
+#[test]
+fn wrong_percentiles_of_matrices_are_refused() -> io::Result<()> {
+    let directory = package("stats-matrices-refused", &[("main.byn", PERCENTILES)])?;
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    for (case, message) in [
+        ("axis", "axis 2 is out of bounds for array of dimension 2"),
+        ("share", "percentile needs q from 0 to 100"),
+        ("shares", "percentile needs q from 0 to 100"),
+        ("quantile", "quantile needs q from 0 to 1"),
+        ("empty", "quantile of an empty array"),
+    ] {
+        let run = Command::new(&executable).arg(case).output()?;
+        assert_eq!(run.status.code(), Some(101), "{case}");
+        let report = panic_report(&run);
+        let expected = format!("panic: assertion failed: {message}\n");
+        assert!(report.starts_with(&expected), "{case}: {report}");
+    }
+    Ok(())
+}
+
+/// Calls of `percentile` and `quantile` along an axis that stop, one for each argument.
+const PERCENTILES: &str = r#"import sys
+
+from stats import percentile, quantile
+
+
+def main():
+    table = Array([[1.0, 2.0], [3.0, 4.0]])
+    case = sys.argv[1].copy()
+    if case == "axis":
+        print(percentile(table, 50.0, axis=2))
+    elif case == "share":
+        print(percentile(table, 101.0, axis=0))
+    elif case == "shares":
+        print(percentile(table, [50.0, -1.0], axis=0))
+    elif case == "quantile":
+        print(quantile(table, 1.5, axis=1))
+    elif case == "empty":
+        print(percentile(table[:0, :], 50.0, axis=0))
+"#;
+
 /// A NaN under "raise", another policy, an axis the sample does not have, matrices that do not fit
 /// each other and a name no statistic has stop with the reason. Whole numbers, which had one
 /// definition to go to, still count as floats, a count of 0 adds its limit to the Freeman-Tukey
