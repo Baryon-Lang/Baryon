@@ -14,11 +14,13 @@ like names give other results.
 `crates/driver/tests/fixtures/gimp/sources.md` says for each function where it comes from.
 """
 
-from images_middles import middle_changes
+from images_middles import middle_changes, middle_light_changes
 from images_tables import Tables
 from math import sqrt
+from os import cpu_count
 
 _TO_DEVIATION: Final = 1.482602218505602  # a normal deviation over its median absolute deviation
+_MOST_TURNS: Final = 4  # parts of a picture for each core
 
 
 def wavelet_planes[T: Number, R: Number](
@@ -57,7 +59,7 @@ def wavelet_planes[T: Number, R: Number](
                     plane[row, column, 1] = narrow(smooth[row, green] - now[row, green])
                     plane[row, column, 2] = narrow(smooth[row, blue] - now[row, blue])
             if level + 1 < levels:
-                _smooth_row(now, smooth[row, :], row, colors, 2 << level, _spline)
+                _smooth_row(now, smooth[row, :], row, rows, colors, 2 << level, _spline)
         planes.append(plane)
     rest = Array.zeros((rows, columns, colors), R)
     for row in prange(rows):
@@ -89,6 +91,113 @@ def quietened_light(picture: Array[f32, 3], levels: int, strength: f64) -> Array
     return _quietened(
         picture, levels, strength, _widened, _narrowed, _light_spline, _light_softened
     )
+
+
+def parts_of(rows: int, levels: int) -> int:
+    """Into how many parts `quieten_samples` divides a picture for the cores to share: a multiple of
+    the cores, or 0 if there are not enough `rows` for each, where `quietened_light` is faster."""
+    fewest = 4 * _room(levels)
+    if rows < fewest:
+        return 0  # to ask for the cores takes some microseconds
+    cores = cpu_count()
+    return min(rows // (fewest * cores), _MOST_TURNS) * cores
+
+
+def quieten_samples[T: Number](
+    samples: InOut[Array[T, 3]], parts: int, colors: int, levels: int, strength: f64,
+    load: Callable[[T], f32], store: Callable[[f32], T],
+) -> None:
+    """Makes the first `colors` samples of each pixel `quietened_light` of them. `load` gives the
+    number of a sample and `store` the way back. The others stay. `levels` is at least 1.
+
+    The picture is worked through in `parts`, one or more, each a row at a time. Of each coarser
+    picture only the rows are kept that the next one still needs, which stay close to the processor.
+    The parts work out the rows between them twice. Beside the picture and its copy it takes 8 bytes
+    a sample."""
+    rows, columns = samples.shape[0], samples.shape[1]
+    room = _room(levels)
+    width = columns * colors
+    now = Array.zeros((rows, width), f32)
+    for row in prange(rows):
+        for column in range(columns):
+            for channel in range(colors):
+                now[row, column * colors + channel] = load(samples[row, column, channel])
+    smooth = Array.zeros((rows, width), f32)
+    _smooth(now, smooth, colors, 1, _light_spline)
+    shares = _noise_shares(levels)
+    most = Array.zeros((levels, width), f32)
+    for channel, middle in enumerate(middle_light_changes(now, smooth, colors)):
+        noise = _TO_DEVIATION * middle / shares[0]
+        for level in range(levels):
+            for column in range(columns):
+                most[level, column * colors + channel] = f32(strength * noise * shares[level])
+    size = (rows + parts - 1) // parts
+    made = Array.zeros((parts, size, columns, colors), T)
+    for part in prange(parts):
+        top, bottom = part * size, min(rows, (part + 1) * size)
+        # The picture smoothed twice, three times and so on, from the third place on.
+        coarser = Array.zeros((levels + 1, room, width), f32)
+        fresh, sums = Array.zeros(width, f32), Array.zeros(width, f32)
+        for row in range(top - 2 * room, bottom):
+            for level in range(2, levels + 1):
+                # The coarsest is made for this row, and those before it far enough ahead.
+                ahead = (2 << levels) - (2 << level)
+                at = row + ahead
+                if at < max(0, top - ahead) or at >= rows:
+                    continue
+                apart = 1 << (level - 1)
+                if level == 2:
+                    _smooth_row(smooth, fresh, at, rows, colors, apart, _light_spline)
+                else:
+                    finer = level - 1
+                    _smooth_row(coarser[finer, :, :], fresh, at, rows, colors, apart, _light_spline)
+                _copy_row(coarser[level, at % room, :], fresh)
+            if row < top:
+                continue
+            here = row % room
+            for place in range(width):
+                sums[place] = f32(0.0)
+            _add_softened(sums, now[row, :], smooth[row, :], most[0, :], _light_softened)
+            if levels > 1:
+                _add_softened(
+                    sums, smooth[row, :], coarser[2, here, :], most[1, :], _light_softened
+                )
+            for level in range(3, levels + 1):
+                _add_softened(
+                    sums, coarser[level - 1, here, :], coarser[level, here, :], most[level - 1, :],
+                    _light_softened,
+                )
+            if levels == 1:
+                _add_row(sums, smooth[row, :])
+            else:
+                _add_row(sums, coarser[levels, here, :])
+            for column in range(columns):
+                for channel in range(colors):
+                    number = sums[column * colors + channel]
+                    made[part, row - top, column, channel] = store(number)
+    for row in prange(rows):
+        part = row // size
+        inside = row - part * size
+        for column in range(columns):
+            for channel in range(colors):
+                samples[row, column, channel] = made[part, inside, column, channel]
+
+
+def _room(levels: int) -> int:
+    """How many rows of a coarser picture `quieten_samples` keeps."""
+    return (2 << levels) + 1
+
+
+def _copy_row(to: InOut[Array[f32, 1]], row: Array[f32, 1]) -> None:
+    """Copies `row`."""
+    for place in range(len(to)):
+        to[place] = row[place]
+
+
+def _add_row(sums: InOut[Array[f32, 1]], row: Array[f32, 1]) -> None:
+    """Adds `row` to `sums`."""
+    for place in range(len(sums)):
+        sums[place] += row[place]
 
 
 def deinterlaced[T: Number](
@@ -169,7 +278,7 @@ def _quietened[T: Number](
         for row in prange(rows):
             _add_softened(result[row, :], smooth[row, :], now[row, :], most, softened)
             if level + 1 < levels:
-                _smooth_row(now, smooth[row, :], row, channels, 2 << level, spline)
+                _smooth_row(now, smooth[row, :], row, rows, channels, 2 << level, spline)
     smooth = Array.zeros((1, 1), T)  # gives its memory back before the last picture takes some
     quiet = Array.zeros((rows, columns, channels), T)
     for row in prange(rows):
@@ -196,23 +305,23 @@ def _smooth[T: Number](
     """Makes `result` the picture smoothed with the B3 spline along rows and columns, its numbers
     `apart`. The `channels` of a pixel lie beside each other in a row."""
     for row in prange(picture.shape[0]):
-        _smooth_row(picture, result[row, :], row, channels, apart, spline)
+        _smooth_row(picture, result[row, :], row, picture.shape[0], channels, apart, spline)
 
 
 def _smooth_row[T: Number](
-    picture: Array[T, 2], result: InOut[Array[T, 1]], row: int, channels: int, apart: int,
-    spline: Callable[[T, T, T, T, T], T],
+    picture: Array[T, 2], result: InOut[Array[T, 1]], row: int, rows: int, channels: int,
+    apart: int, spline: Callable[[T, T, T, T, T], T],
 ) -> None:
-    """One row of `_smooth`."""
-    rows, width = picture.shape
+    """One `row` of `_smooth`, of a picture of `rows`. `picture` may hold only as many of them as it
+    has room for: then each is where its number divided by that room leaves its remainder."""
+    room, width = picture.shape
     down = Array.zeros(width, T)
     columns, step = width // channels, apart * channels
-    a, b = _mirrored(row - 2 * apart, rows), _mirrored(row - apart, rows)
-    d, e = _mirrored(row + apart, rows), _mirrored(row + 2 * apart, rows)
+    a, b = _mirrored(row - 2 * apart, rows) % room, _mirrored(row - apart, rows) % room
+    d, e = _mirrored(row + apart, rows) % room, _mirrored(row + 2 * apart, rows) % room
+    c = row % room
     for i in range(width):
-        down[i] = spline(
-            picture[a, i], picture[b, i], picture[row, i], picture[d, i], picture[e, i]
-        )
+        down[i] = spline(picture[a, i], picture[b, i], picture[c, i], picture[d, i], picture[e, i])
     for i in range(2 * step, width - 2 * step):
         result[i] = spline(
             down[i - 2 * step], down[i - step], down[i], down[i + step], down[i + 2 * step]
