@@ -10,6 +10,10 @@ each may carry new features as well as fixes.
 - **`solve` and `lu_factor` of complex matrices** with 12 rows or more take 0.56 to 0.7 of the time
   they did on one core, with the same digits, and with them `solve_ivp` by "Radau" 0.75 for a
   system of 100 or 300 equations ([reference](docs/reference/linear-algebra.md), roadmap 3.10.45).
+- **`ConvexHull` and `NearestNDInterpolator`**, with the same results. The hull of 10,000 points in
+  a square takes 0.3 of the time it did and that of a million 0.15, as the points well inside are
+  not sorted; of points on a circle, where all are corners, it takes as long as before. Values at
+  nearest points take 0.5 to 0.6 (roadmap 3.10.45).
 - **Minimizers, rank tests and a matrix times a vector**, with the same digits. On one core,
   `minimize` with "L-BFGS-B" takes 0.42 of the time it did for 10,000 variables and 0.74 for 100,
   `ks_2samp` of 1,000 values with its exact chance 0.21, `kendalltau` 0.7 to 0.9, `shapiro`,

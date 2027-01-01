@@ -2,9 +2,14 @@
 in the plane. An internal file: a program imports from `spatial`.
 """
 
-from math import isfinite, sqrt
+from math import inf, isfinite, sqrt
 
-from spatial_predicates import turn
+from spatial_predicates import LINE_ERROR, turn
+
+# With fewer points than this all are sorted.
+_FEW: Final = 256
+# The points that are looked at first to see whether many lie inside.
+_LOOKED_AT: Final = 64
 
 
 class ConvexHull(Struct):
@@ -94,10 +99,8 @@ class ConvexHull(Struct):
 def _outline(points: Array[f64, 2]) -> list[int]:
     """The corners of the outline: the points from left to right that keep turning left, then those
     back."""
-    n = points.shape[0]
-    by_height = points[:, 1].argsort()
-    across = points[:, 0][by_height]
-    order = by_height[across.argsort()]
+    order = _from_left(points)
+    n = len(order)
     corners: list[int] = []
     for way in range(2):
         least = len(corners) if way == 1 else 1
@@ -116,6 +119,97 @@ def _outline(points: Array[f64, 2]) -> list[int]:
     if len(corners) > 1:
         corners.pop()  # the first again
     return corners
+
+
+def _from_left(points: Array[f64, 2]) -> Array[int, 1]:
+    """The points that may be corners from left to right, of those above one another the lowest
+    first."""
+    if points.shape[0] < _FEW:
+        by_height = points[:, 1].argsort()
+        across = points[:, 0][by_height]
+        return by_height[across.argsort()]
+    kept = _outer(points)
+    by_height = points[:, 1][kept].argsort()
+    across = points[:, 0][kept][by_height]
+    return kept[by_height[across.argsort()]]
+
+
+def _outer(points: Array[f64, 2]) -> Array[int, 1]:
+    """The points that may be corners, in their order: all but those well inside the polygon of the
+    points furthest in eight directions (Akl and Toussaint 1978). Where a first look finds few of
+    those, as on a circle, all."""
+    n = points.shape[0]
+    ring = _furthest(points)
+    # The sides of the polygon, without those of no length.
+    sides = Array.zeros((8, 4))
+    count = 0
+    for k in range(8):
+        a = ring[k]
+        b = ring[(k + 1) % 8]
+        if points[a, 0] != points[b, 0] or points[a, 1] != points[b, 1]:
+            sides[count, 0] = points[a, 0]
+            sides[count, 1] = points[a, 1]
+            sides[count, 2] = points[b, 0]
+            sides[count, 3] = points[b, 1]
+            count += 1
+    step = n // _LOOKED_AT
+    inside = 0
+    for look in range(_LOOKED_AT):
+        inside += int(_within(sides, count, points[look * step, 0], points[look * step, 1]))
+    if count < 3 or 4 * inside < _LOOKED_AT:
+        return Array.arange(n)
+    kept = Array.zeros(n, int)
+    left = 0
+    for i in range(n):
+        kept[left] = i
+        left += int(not _within(sides, count, points[i, 0], points[i, 1]))
+    return kept[:left].copy()
+
+
+def _furthest(points: Array[f64, 2]) -> list[int]:
+    """The point furthest to the right, and on from there in steps of an eighth of a turn to the
+    left."""
+    ring = [0] * 8
+    reach = Array.fill(8, -inf)
+    for i in range(points.shape[0]):
+        x = points[i, 0]
+        y = points[i, 1]
+        if x > reach[0]:
+            reach[0] = x
+            ring[0] = i
+        if x + y > reach[1]:
+            reach[1] = x + y
+            ring[1] = i
+        if y > reach[2]:
+            reach[2] = y
+            ring[2] = i
+        if y - x > reach[3]:
+            reach[3] = y - x
+            ring[3] = i
+        if -x > reach[4]:
+            reach[4] = -x
+            ring[4] = i
+        if -x - y > reach[5]:
+            reach[5] = -x - y
+            ring[5] = i
+        if -y > reach[6]:
+            reach[6] = -y
+            ring[6] = i
+        if x - y > reach[7]:
+            reach[7] = x - y
+            ring[7] = i
+    return ring
+
+
+def _within(sides: Array[f64, 2], count: int, x: f64, y: f64) -> bool:
+    """Whether a point is to the left of each of the first `count` sides by more than rounding can
+    feign, so that the sides, which go round once, have it inside."""
+    for k in range(count):
+        left = (sides[k, 0] - x) * (sides[k, 3] - y)
+        right = (sides[k, 1] - y) * (sides[k, 2] - x)
+        if not left - right > LINE_ERROR * (abs(left) + abs(right)):
+            return False
+    return True
 
 
 def _left(points: Array[f64, 2], corners: list[int], i: int) -> bool:
