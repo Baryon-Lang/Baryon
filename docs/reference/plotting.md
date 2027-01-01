@@ -14,7 +14,7 @@ They are internal, so a program's own `colors.byn` or `image.byn` is never hidde
 | `colors`, `css_colors`, `cm`, `cm_linear` | Read color names; hold the CSS names; hold the colormaps, and those that run evenly between a few colors |
 | `axes_base`, `artist`, `contour`, `contour_trace`, `contour_fill`, `transforms`, `axes_ranges` | Hold an axes's titles, ranges, scales and ticks; hold what it draws; find contour lines and bands; color the bands; find the ranges an axes shows |
 | `axes_lines`, `date_ticks` | Hold the methods that draw lines; place and name the ticks of an axis of dates |
-| `axes_areas` | Holds the methods that draw areas on their side and on one another, outlines of steps, and lines without ends |
+| `axes_areas` | Holds the methods that draw areas on their side, on one another and inside corners, outlines of steps, and lines without ends |
 | `axes_pies`, `axes_violins` | Hold the methods that draw pies, and violins |
 | `axes_ticks`, `spines`, `axes_points`, `axes_errors`, `error_limits` | Hold the methods that place and style ticks, the lines of the box, and those that draw markers and error bars |
 | `axes_marks`, `axes_hist`, `axes_levels`, `axes_bars`, `axes_groups`, `bars`, `aspect` | Hold the methods that draw steps and bands, histograms, level bars, upright bars and stems, and bars in groups; draw bars that start anywhere; widen a range so units have one length |
@@ -137,7 +137,7 @@ so.
 | `ax.axvline(x=0.0, ymin=0.0, ymax=1.0, ...)` | Draws a line up the axes at `x`, from `ymin` to `ymax` of its height | `Axes.axvline` |
 | `ax.fill_between(x, y1, y2=Array.zeros(0), color="", alpha=1.0, label="", where=...)` | Fills the area between the curves `y1` and `y2`, or down to 0 when `y2` is left out; `y2`, or both, may be a number, and `where` chooses the parts to fill | `Axes.fill_between` |
 | `ax.step(x, y, ...)`, `ax.axvspan(xmin, xmax, ...)`, `ax.axhspan(ymin, ymax, ...)`, `ax.hlines(y, xmin, xmax, ...)`, `ax.vlines(x, ymin, ymax, ...)` | Draws [steps, bands and lines](plot-layout.md#steps-bands-and-lines) between two ends | The same names |
-| `ax.axline(xy1, xy2)`, `ax.stairs(values, edges)`, `ax.stackplot(x, y)`, `ax.fill_betweenx(y, x1, x2)` | Draws [lines without ends, steps and areas](plot-layout.md#areas-and-lines-without-ends) | The same names |
+| `ax.axline(xy1, xy2)`, `ax.stairs(values, edges)`, `ax.stackplot(x, y)`, `ax.fill_betweenx(y, x1, x2)`, `ax.fill(x, y)` | Draws [lines without ends, steps and areas](plot-layout.md#areas-and-lines-without-ends) | The same names |
 | `ax.text(x, y, s, fontsize=10.0, ha="left", va="baseline", color="k")` | Writes `s` at the data point `(x, y)`; a size below 1 is drawn at 1, and `"\n"` starts a new line; `rotation` turns it by degrees anticlockwise, and `bbox` puts it [in a box](plot-annotations.md#boxes) | `Axes.text` |
 | `ax.annotate(text, xy, xytext, arrowprops=plt.FancyArrowPatch("->"))` | Writes `text` at `xytext` with an [arrow](plot-annotations.md) to the point `xy` | `Axes.annotate` |
 | `zorder=3` of these methods, `ax.set_axisbelow(True)` | Says [what is drawn over what](plot-layout.md#what-is-drawn-over-what) | The same names |
@@ -183,7 +183,7 @@ These forms take data as matplotlib does, and draw what the same call with array
 | Method | Also takes |
 | --- | --- |
 | `plot` | Two lists, one list, one `Array[i64, 1]`, or an `Array[i64, 1]` as `x`, as `y` or as both |
-| `loglog`, `semilogx`, `semilogy` | Two lists |
+| `loglog`, `semilogx`, `semilogy`, `fill` | Two lists |
 | `scatter` | Two lists, an `Array[i64, 1]` as `x`, as `y` or as both, or one point: `ax.scatter(0, 0)` |
 | `bar` | Two lists, an `Array[i64, 1]` as `x` or as both, and over names a list or an `Array[i64, 1]` of heights |
 | `hist` | A list or an `Array[i64, 1]` |

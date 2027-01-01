@@ -1,6 +1,6 @@
 """The `axes_areas` library file: the methods of `byplot`'s `Axes` that fill areas lying on their
-side or on one another, draw the steps of a histogram, and draw lines without ends, as
-matplotlib's do (decision 0046).
+side, on one another or inside corners, draw the steps of a histogram, and draw lines without ends,
+as matplotlib's do (decision 0046).
 
 It is internal to the standard library: `byplot` imports it, and a program cannot, so a program's
 own `axes_areas.byn` is never hidden by it.
@@ -13,6 +13,7 @@ from axes_boxes import AxesBoxes, axes_boxes
 from colors import to_hex
 from datetime import datetime
 from math import inf, isfinite, nan
+from patches import Patch
 
 
 class AxesAreas(Struct):
@@ -51,6 +52,53 @@ class AxesAreas(Struct):
         """`fill_betweenx` across to the place `x2`."""
         across = Array.fill(len(y), x2)
         self.fill_betweenx(y, x1, across, color, alpha, label, where, zorder=zorder)
+
+    def fill(
+        self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], fmt: str = "", *, color: str = "",
+        facecolor: str = "", edgecolor: str = "", linewidth: f64 = 1.0, alpha: f64 = 1.0,
+        label: str = "", zorder: f64 = nan,
+    ) -> None:
+        """Fills the polygon whose corners are `(x[i], y[i])`, the last joined to the first, as
+        matplotlib's `fill`. `fmt` is the color of the inside, as `"r"`. `color` is that of the
+        inside and of the edge, which `facecolor` and `edgecolor` override; `"none"` leaves either
+        out. With no color the inside takes the next of the cycle `bar` takes from, and there is no
+        edge. `linewidth` is the width of the edge in points, `alpha` the opacity of both, and
+        `label` names the inside in a legend. A polygon whose sides cross is filled wherever they
+        go around more times one way than the other. Panics when `x` and `y` differ in length, and
+        on a word that is no color."""
+        same = len(x) == len(y)
+        assert same, f"fill needs x and y of the same length, not {len(x)} and {len(y)}"
+        check_alpha(alpha)
+        inside = color.copy() if color != "" else fmt.copy()
+        cycled = self._color(inside, False) if inside != "none" else ""
+        face = cycled if facecolor == "" else _painted(facecolor)
+        edge = _painted(edgecolor if edgecolor != "" else color)
+        across: list[f64] = []
+        up: list[f64] = []
+        for i in range(len(x)):
+            across.append(x[i])
+            up.append(y[i])
+        if len(x) > 0:
+            across.append(x[0])
+            up.append(y[0])
+        first = len(self.artists)
+        patch = Patch(Array(across), Array(up), face, edge, linewidth, alpha, zorder)
+        self.add_patch(patch)
+        if patch.facecolor != "":
+            self.artists[first].label = label.copy()
+        for k in range(first, len(self.artists)):
+            self.artists[k].alpha = alpha  # the edge too, which `add_patch` leaves opaque
+
+    def fill(
+        self: InOut[Self], x: list[f64], y: list[f64], fmt: str = "", *, color: str = "",
+        facecolor: str = "", edgecolor: str = "", linewidth: f64 = 1.0, alpha: f64 = 1.0,
+        label: str = "", zorder: f64 = nan,
+    ) -> None:
+        """`fill` with the corners in two lists."""
+        self.fill(
+            Array(x), Array(y), fmt, color=color, facecolor=facecolor, edgecolor=edgecolor,
+            linewidth=linewidth, alpha=alpha, label=label, zorder=zorder,
+        )
 
     def stackplot(
         self: InOut[Self], x: Array[f64, 1], y: Array[f64, 2], *, labels: list[str] = [],
@@ -218,6 +266,11 @@ class AxesAreas(Struct):
                 Kind.STREAMS, Array([x]), Array([y]), box, "", 0.0, [], "", 0.0, "", 1.0
             )
         )
+
+
+def _painted(color: str) -> str:
+    """The SVG color of `color`, and `""`, which paints nothing, for `""` and `"none"`."""
+    return "" if color == "" or color == "none" else to_hex(color)
 
 
 def _rows(curves: list[Array[f64, 1]], count: int) -> Array[f64, 2]:

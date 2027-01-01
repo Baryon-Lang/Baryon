@@ -156,7 +156,7 @@ def add_patch_artists(drawn: InOut[list[Artist]], patch: Patch) -> None:
     if patch.edgecolor != "" and width > 0.0:
         drawn.append(Artist(
             Kind.PATCH, patch.x.copy(), patch.y.copy(), Array.zeros(0), patch.edgecolor.copy(),
-            width, [], "", 0.0, "", patch.alpha,
+            width, [], "", 0.0, "", 1.0,
         ))
 
 

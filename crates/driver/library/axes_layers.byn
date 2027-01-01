@@ -157,7 +157,9 @@ def _draw_level[R: RendererBase](
         elif is_area(artist.kind) or artist.kind == Kind.FILLED:
             renderer.draw_polygon(px, py, artist.color, artist.alpha, True)
         elif artist.kind == Kind.PATCH:
-            renderer.draw_path(px, py, artist.color, artist.linewidth, [], "butt", 1.0, True)
+            renderer.draw_path(
+                px, py, artist.color, artist.linewidth, [], "butt", artist.alpha, True
+            )
     for extra in ax._extras:
         if _extra_order(extra, ax.artists) != level:
             continue
