@@ -1,6 +1,6 @@
 # Dates on an axis
 
-`plot` and its companions take a `date` or a `datetime` where they take an x, as matplotlib's do. The
+`plot` and its companions take a `date` or a `datetime` as an x or as a y, as matplotlib's do. The
 axis then puts its ticks at whole years, months, days, hours or minutes and names them. This page
 continues [Plotting](plotting.md), which covers the `byplot` module
 ([decision 0046](../decisions/0046-plotting.md)); [Dates and times](datetime.md) covers the values.
@@ -14,6 +14,9 @@ continues [Plotting](plotting.md), which covers the `byplot` module
 | `ax.set_xlim(left, right)` | Shows x from one day or moment to another | `Axes.set_xlim` |
 | `ax.text(x, y, s, ...)`, `ax.annotate(text, xy, xytext, ...)` | Writes at a day or a moment. `xy` is a pair such as `(date(2026, 1, 9), 6.0)`; `xytext` is such a pair too, or two numbers with `textcoords="offset points"` | The same names |
 | `ax.set_xticks(ticks, labels)` | Puts the ticks at the days or moments of a list, named `2026-01-09` unless `labels` names them | `Axes.set_xticks` |
+| `ax.hist(x, bins)` | Counts days or moments in `bins` equal bins, or between the days of a list, such as the first of each month. The edges it returns are numbers of days since 1970 | `Axes.hist` |
+| `ax.pcolormesh(X, Y, C, ...)` | Draws a grid of values with dates along x or along y, such as a spectrum that changes through a night | `Axes.pcolormesh` |
+| `ax.plot(x, y, ...)`, `ax.scatter(x, y, ...)`, `ax.barh(y, width, ...)`, `ax.text(x, y, s)`, `ax.axhline(y)`, `ax.axhspan(ymin, ymax)`, `ax.set_ylim(bottom, top)`, `ax.set_yticks(ticks, labels)` with dates as y | Draws dates up the axes | The same names |
 | `fig.autofmt_xdate(bottom=0.2, rotation=30.0, ha="right")` | Turns the names of the ticks so that they fit side by side, and makes room for them. In a figure with several rows only the lowest keeps its names | `Figure.autofmt_xdate` |
 | `ax.xaxis_date()`, `ax.yaxis_date()` | Reads an axis's numbers as the days since January 1, 1970 began, and names its ticks by dates | The same names |
 
@@ -57,6 +60,21 @@ def main() -> Raises[None, OSError | ValueError]:
     ax.set_xticks([nights[0], nights[2], nights[4]])
     ax.set_ylabel("galaxies observed")
     ax.savefig("galaxies.svg")
+```
+
+Visits counted by month, between the first days of the months:
+
+```python
+import byplot as plt
+from datetime import date, timedelta
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    visits = [date(2026, 1, 3) + timedelta(days=(37 * k) % 178) for k in range(200)]
+    ax = plt.axes()
+    ax.hist(visits, bins=[date(2026, month, 1) for month in range(1, 8)], edgecolor="white")
+    ax.set_ylabel("visits")
+    ax.savefig("visits.svg")
 ```
 
 ## Where the ticks go
@@ -104,13 +122,12 @@ first one drawn. One without is placed as if it were UTC.
 
 ## What differs from matplotlib
 
-- Dates go along x. `yaxis_date` reads numbers along y as dates, but no method takes a `date` for
-  a y.
+- One call takes dates along one axis. To draw dates against dates, give the days since 1970 for
+  one of them and call `ax.xaxis_date()` or `ax.yaxis_date()`.
 - The `matplotlib.dates` module is not offered: no locators or formatters of your own, and no
   `ax.xaxis`. Put other ticks with `ax.set_xticks(days, names)`.
-- `hist`, `barh`, `stem`, `loglog` and the two others with a log axis, `hlines` and `vlines` take
-  numbers alone. Count dates by month with a [group of a
-  table](dataframes.md#columns-of-dates) and draw the counts with `bar`.
+- `stem`, `imshow`, `loglog` and the two others with a log axis, `hlines` and `vlines` take numbers
+  alone, and so do `step`, `errorbar`, `fill_between` and `annotate` for a y.
 - Far from 1970 a tick is named by its own moment. matplotlib names it by the nearest number it can
   hold, and writes `14:28:29` at 14:28:30 in the year 5749.
 - A range outside the years 1 to 9999 has ticks only inside them, where matplotlib raises

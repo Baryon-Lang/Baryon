@@ -81,6 +81,9 @@ each may carry new features as well as fixes.
   take a `date` or a `datetime`, the ticks fall and are named as matplotlib's, and
   `fig.autofmt_xdate()` turns the names (roadmap 3.15.39). `bar`, `step`, `errorbar`, `text`,
   `annotate` and `set_xticks` take them too (roadmap 3.15.40).
+- **Dates up an axis and counted**: `plot`, `scatter`, `barh`, `text`, `axhline`, `axhspan`,
+  `set_ylim` and `set_yticks` take dates as y, `hist` counts dates, and `pcolormesh` takes them
+  along either axis (roadmap 3.15.41).
 - **Box plots**: `ax.boxplot` draws a box and whiskers for each list, array or column, with
   matplotlib's quartiles, whiskers, notches and elements beyond (roadmap 3.15.37).
 - **Grids, labels and ticks of a plot in full**: `ax.grid(which="minor")`, a `color`, a `fontsize`
