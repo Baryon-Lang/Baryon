@@ -21,6 +21,7 @@ matplotlib's.
 | `ax.stairs(values, edges=None, *, orientation="vertical", baseline=0.0, fill=False, color="", linewidth=1.0, linestyle="-", label="", alpha=1.0)` | Draws the outline of a histogram that is already counted, or fills it | `Axes.stairs` |
 | `ax.stackplot(x, y, *, labels=[], colors=[], alpha=1.0, baseline="zero")` | Fills an area for each row of `y`, each on the one before | `Axes.stackplot` |
 | `ax.fill_betweenx(y, x1, x2=Array.zeros(0), color="", alpha=1.0, label="", where=...)` | `fill_between` on its side: fills across from `x1` to `x2` | `Axes.fill_betweenx` |
+| `ax.fill(x, y, fmt="", *, color="", facecolor="", edgecolor="", linewidth=1.0, alpha=1.0, label="")` | Fills the [polygon](#areas-and-lines-without-ends) whose corners are `(x[i], y[i])` | `Axes.fill` |
 | `ax.label_outer(remove_inner_ticks=False)` | Leaves out the labels and numbers that the axes below or to the left show too | `Axes.label_outer` |
 | `ax.legend(loc="best", *, title="", ncols=1, frameon=True, fontsize=10.0, fancybox=True, framealpha=0.8)` | A legend with a title, in columns, with or without its box, whose corners are round and whose opacity is `framealpha` | `Axes.legend` |
 | `fig.subplots_adjust(left=None, bottom=None, right=None, top=None, wspace=None, hspace=None)` | Moves the edges of the grid and sets the gaps in it | `Figure.subplots_adjust` |
@@ -394,6 +395,28 @@ def main() -> Raises[None, OSError | ValueError]:
   straight on the page; a `slope` does not, as in matplotlib.
 - `fill_betweenx` takes the arguments of
   [`fill_between`](plotting.md#error-bars-filled-areas-and-text), `where` among them.
+- `fill` joins the last corner to the first. `ax.fill(x, y, "r")` colors the inside alone, and
+  `color="r"` the edge too; `facecolor` and `edgecolor` name one of them, and `"none"` leaves it
+  out. `alpha` holds for both, where a [patch](plot-patches.md) keeps its edge opaque. The corners
+  of the edge are round, where matplotlib's are pointed. A call fills one polygon.
+
+```python
+from math import cos, pi, sin
+
+import byplot as plt
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    angles = Array([0.5 * pi + 0.8 * pi * k for k in range(5)])
+    x = Array([cos(angle) for angle in angles])
+    y = Array([sin(angle) for angle in angles])
+    ax = plt.axes()
+    ax.fill(x, y, facecolor="gold", edgecolor="k", linewidth=2.0, label="star")
+    ax.fill([0.5, 1.0, 1.0], [0.8, 0.8, 1.0], "C0", alpha=0.5)
+    ax.set_aspect("equal")
+    ax.legend(loc="lower right")
+    ax.savefig("filled-star.svg")
+```
 
 ## Legends
 

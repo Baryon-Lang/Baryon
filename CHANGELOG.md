@@ -86,6 +86,9 @@ each may carry new features as well as fixes.
   the time, and are the same (roadmap 4.8.243).
 
 ### Added
+- **`ax.fill(x, y, "r")`** fills the polygon whose corners are the points, as matplotlib's does
+  ([Areas and lines without ends](docs/reference/plot-layout.md#areas-and-lines-without-ends),
+  roadmap 3.15.84).
 - **Lines written as matplotlib takes them** name the line that works when they stop:
   `ax.plot(x, y, "r--", x, z, "b-")`, `ax.spy(m)`, `plt.rcParams`, `mfc=`, `ax.set_xticks([])`,
   `plt.Polygon([(0.0, 0.0), ...])` and others

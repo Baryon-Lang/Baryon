@@ -92,6 +92,55 @@ fn steps_and_dated_areas_have_their_outlines() -> io::Result<()> {
     Ok(())
 }
 
+/// What a filled polygon draws: its inside in the next color of the bars' cycle, and an edge where
+/// matplotlib 3.11.2 draws one.
+const CORNERS: &str = r#"
+import byplot as plt
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    x = Array([0.0, 1.0, 0.5])
+    y = Array([0.0, 0.0, 1.0])
+    ax = plt.axes()
+    ax.fill(x, y, label="first")
+    ax.bar([2.0], [1.0])
+    ax.fill(x, y)
+    ax.fill(x, y, "r")
+    ax.fill([0, 1, 1], [0, 0, 1], color="g", alpha=0.5, linewidth=2.0, label="both")
+    ax.fill(x, y, facecolor="none", edgecolor="k", label="edge")
+    ax.fill(x, y, facecolor="y")
+    ax.fill(x, y)
+    for one in ax.artists:
+        print(repr(one.label), one.color, one.linewidth, one.alpha, one.x)
+    ax.savefig("corners.svg")
+"#;
+
+/// `fill` paints what matplotlib's does, in the same colors: a color by position is that of the
+/// inside alone, `color=` is the edge's too, and each call without one takes the next of the cycle
+/// that `bar` takes from.
+#[test]
+fn polygons_are_filled_from_their_corners() -> io::Result<()> {
+    let (ran, directory) = run("plot-fill-corners", CORNERS)?;
+    assert!(ran.status.success(), "{}", stderr(&ran));
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout),
+        "\
+'first' #1f77b4 0.0 1.0 [0.  1.  0.5 0. ]
+'' #ff7f0e 0.0 1.0 [1.6]
+'' #2ca02c 0.0 1.0 [0.  1.  0.5 0. ]
+'' #ff0000 0.0 1.0 [0.  1.  0.5 0. ]
+'both' #008000 0.0 0.5 [0. 1. 1. 0.]
+'' #008000 2.0 0.5 [0. 1. 1. 0.]
+'' #000000 1.0 1.0 [0.  1.  0.5 0. ]
+'' #bfbf00 0.0 1.0 [0.  1.  0.5 0. ]
+'' #8c564b 0.0 1.0 [0.  1.  0.5 0. ]
+"
+    );
+    let drawn = fs::read_to_string(directory.join("corners.svg"))?;
+    assert!(drawn.contains("stroke-opacity=\"0.5\""), "{drawn}");
+    Ok(())
+}
+
 /// A legend at `"best"` passes over the gap of a line with a NaN point, and stands at the free
 /// lower right where matplotlib puts it. 1.0.0 took the gap for a crossing of every place, so it
 /// put the legend at the upper right, over the line.
@@ -151,6 +200,14 @@ fn areas_refuse_what_matplotlib_refuses() -> io::Result<()> {
             "ax.stackplot(x, [x.copy()], baseline=\"middle\")",
             "'middle' is not a baseline: use 'zero', 'sym', 'wiggle' or \
              'weighted_wiggle'",
+        ),
+        (
+            "ax.fill(x, Array.zeros(2))",
+            "fill needs x and y of the same length, not 3 and 2",
+        ),
+        (
+            "ax.fill(x, x, alpha=2.0)",
+            "alpha (2.0) is outside 0-1 range",
         ),
         (
             "ax.fill_betweenx(x, x, 0.0, where=Array.fill(2, True))",
