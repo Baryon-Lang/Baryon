@@ -106,7 +106,7 @@ variable was assigned before the loop on every path.
    a quantity converts `e` to `total`'s unit, as outside a loop. Reducing into text, a whole array
    or a struct field is not built yet: reduce into a local number and assign it after the loop.
    A complex number is summed with `+=` and `-=`, which add its two parts apart; `*=` on one is
-   not built.
+   not built, and `baryon check` says so.
 
    ```python
    energy = 0.0
