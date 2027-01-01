@@ -70,7 +70,9 @@ class AxesBase(Struct):
         """Draws the patch `p`, a `Circle`, `Ellipse`, `Rectangle` or `Polygon`, in data
         coordinates, as matplotlib's `add_patch`: with the bars and filled areas, under the
         lines, and inside the data range the axes follow."""
+        first = len(self.artists)
         add_patch_artists(self.artists, p)
+        self._lift(first, p.zorder)
 
     def _lift(self: InOut[Self], first: int, zorder: f64) -> None:
         """Gives the artists from place `first` on their `zorder`, NaN for that of their kind."""

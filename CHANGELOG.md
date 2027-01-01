@@ -77,6 +77,9 @@ each may carry new features as well as fixes.
   the time, and are the same (roadmap 4.8.243).
 
 ### Added
+- **`zorder` for texts, arrows, boxes and patches**: `text`, `annotate`, `quiver`, `streamplot`,
+  `boxplot` and the patches of `byplot` take it, to go under or over the rest of a plot
+  ([reference](docs/reference/plot-layout.md#what-is-drawn-over-what), roadmap 3.15.62).
 - **Dates on a plot's axis**: `plot`, `scatter`, `fill_between`, `axvline`, `axvspan` and `set_xlim`
   take a `date` or a `datetime`, the ticks fall and are named as matplotlib's, and
   `fig.autofmt_xdate()` turns the names (roadmap 3.15.39). `bar`, `step`, `errorbar`, `text`,

@@ -5,8 +5,9 @@ It is internal to the standard library: the files under `byplot` import it, and 
 so a program's own `text_box.byn` is never hidden by it.
 """
 
-from artist import Text
+from artist import Text, View
 from backend_bases import RendererBase, Turn, turned
+from math import isfinite
 
 LINE_HEIGHT: Final = 1.2  # from one line of several to the next, in font sizes: DejaVu Sans's own
 
@@ -98,3 +99,14 @@ def draw_lines[R: RendererBase](text: Text, box: TextBox, renderer: InOut[R]) ->
         if lines[k] != "":
             x, y = box.place(along, box.baseline - f64(k) * LINE_HEIGHT * text.size)
             renderer.draw_text(x, y, lines[k], text.size, anchor, text.angle, text.color)
+
+
+def draw_at_point[R: RendererBase](text: Text, view: View, renderer: InOut[R]) -> None:
+    """Writes `text` at its data point, aligned as `byplot`'s `Axes.text` says: its baseline is
+    moved from the point by the layout box's height and descent, as `text_box` says. It is not
+    clipped, and at a point with no place on the axes it is not written."""
+    at_x = view.to_x(Array([text.x]))[0]
+    at_y = view.to_y(Array([text.y]))[0]
+    if not (isfinite(at_x) and isfinite(at_y)):
+        return
+    draw_lines(text, text_box(text, at_x, at_y, renderer), renderer)

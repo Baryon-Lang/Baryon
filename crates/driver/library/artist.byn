@@ -190,6 +190,7 @@ class Text(Struct):
     va: str  # `"baseline"`, `"bottom"`, `"center"` or `"top"`: what is at `y`
     color: str  # its color, as `"#rrggbb"`
     angle: f64  # how far it is turned, in degrees anticlockwise: 90 to read upwards
+    zorder: f64 = nan  # its place in the order of drawing, as an `Artist`'s; NaN for 3
 
 
 class View(Struct):

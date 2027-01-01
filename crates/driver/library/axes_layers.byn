@@ -9,8 +9,9 @@ markers, bars and areas 1, the grid 1.5, lines and error bars 2. Things with the
 drawn by kind, in the order `_draw_level` names them.
 """
 
+from annotation import Annotation, draw_annotation
 from artist import (
-    Artist, Image, Kind, View, is_area, is_based, is_line, marker_inks, order_of, pixel_or,
+    Artist, Image, Kind, Text, View, is_area, is_based, is_line, marker_inks, order_of, pixel_or,
     place_of, scatter_edge,
 )
 from axes_extras import Extra, Steps, StyledTicks, field_of_arrows
@@ -31,6 +32,7 @@ from quiver_key import QuiverKey, draw_key
 from slanted import Slanted, draw_slanted
 from steps import draw_steps
 from streamplot import Streams, draw_streams
+from text_box import draw_at_point
 
 
 def draw_layers[R: RendererBase](
@@ -72,10 +74,10 @@ def _image_order(image: Image) -> f64:
 
 def _extra_order(extra: Extra, artists: list[Artist]) -> f64:
     """The place of `extra` in the order of drawing: that of the artist it draws, or matplotlib's
-    for its kind; infinity for one that `axes_draw` draws itself."""
+    for its kind; infinity for one that `axes_draw` draws itself, as text with no `zorder`."""
     match extra:
-        case Arrows():
-            return 1.0
+        case Arrows() as arrows:
+            return arrows.zorder if arrows.zorder == arrows.zorder else 1.0
         case QuiverKey():
             return 1.0
         case Slanted() as cells:
@@ -89,8 +91,12 @@ def _extra_order(extra: Extra, artists: list[Artist]) -> f64:
             return order_of(artists[place_of(artists, Kind.ERRORS, limits.which)])
         case LevelLabels() as labels:
             return order_of(labels.lines[0]) if len(labels.lines) > 0 else 2.0
-        case Streams():
-            return 2.0
+        case Streams() as streams:
+            return streams.zorder if streams.zorder == streams.zorder else 2.0
+        case Text() as text:
+            return text.zorder if text.zorder == text.zorder else inf
+        case Annotation() as note:
+            return note.text.zorder if note.text.zorder == note.text.zorder else inf
         case _:
             return inf
 
@@ -189,7 +195,7 @@ def _draw_lines[R: RendererBase](
     ax: Axes, level: f64, view: View, renderer: InOut[R]
 ) -> None:
     """Draws the lines of one place of the order, `level`: arrows of limits, labelled contours and
-    streamlines, then lines with their markers and error bars."""
+    streamlines, then lines with their markers and error bars, then text."""
     for extra in ax._extras:
         if _extra_order(extra, ax.artists) != level:
             continue
@@ -224,3 +230,13 @@ def _draw_lines[R: RendererBase](
                 renderer.draw_markers(
                     px, py, marker, size, rim, edge, artist.alpha, True, [], face
                 )
+    for extra in ax._extras:
+        if _extra_order(extra, ax.artists) != level:
+            continue
+        match extra:
+            case Text() as text:
+                draw_at_point(text, view, renderer)
+            case Annotation() as note:
+                draw_annotation(note, view, renderer)
+            case _:
+                pass

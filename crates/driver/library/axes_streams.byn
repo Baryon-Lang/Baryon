@@ -9,6 +9,7 @@ the rest."""
 
 from artist import Artist, Image, Kind
 from axes_arrows import AxesArrows, axes_arrows
+from math import nan
 from streamplot import (
     Tracing, across_of, make_streams, no_grid, stream_paths, up_of, value_image,
 )
@@ -26,6 +27,7 @@ class AxesStreams(Struct):
         arrowstyle: str = "-|>", minlength: f64 = 0.1,
         start_points: Array[f64, 2] = Array.zeros((0, 2)), maxlength: f64 = 4.0,
         integration_direction: str = "both", broken_streamlines: bool = True, num_arrows: int = 1,
+        zorder: f64 = nan,
     ) -> None:
         """Draws the lines the flow `(u[i, j], v[i, j])` follows over the grid of columns at `x[j]`
         and rows at `y[i]`, both in equal steps, each with an arrow along the way, as matplotlib's
@@ -51,7 +53,7 @@ class AxesStreams(Struct):
         )
         self._stream(
             x, y, u, v, start_points, asked, linewidth, no_grid(), color,
-            no_grid(), cmap, arrowstyle, 10.0 * arrowsize,
+            no_grid(), cmap, arrowstyle, 10.0 * arrowsize, zorder,
         )
 
     def streamplot(
@@ -61,6 +63,7 @@ class AxesStreams(Struct):
         arrowsize: f64 = 1.0, arrowstyle: str = "-|>", minlength: f64 = 0.1,
         start_points: Array[f64, 2] = Array.zeros((0, 2)), maxlength: f64 = 4.0,
         integration_direction: str = "both", broken_streamlines: bool = True, num_arrows: int = 1,
+        zorder: f64 = nan,
     ) -> None:
         """`streamplot` with a density across and one up."""
         asked = Tracing(
@@ -69,7 +72,7 @@ class AxesStreams(Struct):
         )
         self._stream(
             x, y, u, v, start_points, asked, linewidth, no_grid(), color,
-            no_grid(), cmap, arrowstyle, 10.0 * arrowsize,
+            no_grid(), cmap, arrowstyle, 10.0 * arrowsize, zorder,
         )
 
     def streamplot(
@@ -79,6 +82,7 @@ class AxesStreams(Struct):
         arrowsize: f64 = 1.0, arrowstyle: str = "-|>", minlength: f64 = 0.1,
         start_points: Array[f64, 2] = Array.zeros((0, 2)), maxlength: f64 = 4.0,
         integration_direction: str = "both", broken_streamlines: bool = True, num_arrows: int = 1,
+        zorder: f64 = nan,
     ) -> None:
         """`streamplot` colored by values along the lines."""
         asked = Tracing(
@@ -87,7 +91,7 @@ class AxesStreams(Struct):
         )
         self._stream(
             x, y, u, v, start_points, asked, linewidth, no_grid(), "", color,
-            cmap, arrowstyle, 10.0 * arrowsize,
+            cmap, arrowstyle, 10.0 * arrowsize, zorder,
         )
 
     def streamplot(
@@ -97,6 +101,7 @@ class AxesStreams(Struct):
         arrowsize: f64 = 1.0, arrowstyle: str = "-|>", minlength: f64 = 0.1,
         start_points: Array[f64, 2] = Array.zeros((0, 2)), maxlength: f64 = 4.0,
         integration_direction: str = "both", broken_streamlines: bool = True, num_arrows: int = 1,
+        zorder: f64 = nan,
     ) -> None:
         """`streamplot` with lines as wide as `linewidth` says along them."""
         asked = Tracing(
@@ -105,7 +110,7 @@ class AxesStreams(Struct):
         )
         self._stream(
             x, y, u, v, start_points, asked, 0.0, linewidth, color, no_grid(),
-            cmap, arrowstyle, 10.0 * arrowsize,
+            cmap, arrowstyle, 10.0 * arrowsize, zorder,
         )
 
     def streamplot(
@@ -115,6 +120,7 @@ class AxesStreams(Struct):
         arrowsize: f64 = 1.0, arrowstyle: str = "-|>", minlength: f64 = 0.1,
         start_points: Array[f64, 2] = Array.zeros((0, 2)), maxlength: f64 = 4.0,
         integration_direction: str = "both", broken_streamlines: bool = True, num_arrows: int = 1,
+        zorder: f64 = nan,
     ) -> None:
         """`streamplot` with colors and widths that vary along the lines."""
         asked = Tracing(
@@ -123,7 +129,7 @@ class AxesStreams(Struct):
         )
         self._stream(
             x, y, u, v, start_points, asked, 0.0, linewidth, "", color, cmap,
-            arrowstyle, 10.0 * arrowsize,
+            arrowstyle, 10.0 * arrowsize, zorder,
         )
 
     def streamplot(
@@ -133,6 +139,7 @@ class AxesStreams(Struct):
         arrowstyle: str = "-|>", minlength: f64 = 0.1,
         start_points: Array[f64, 2] = Array.zeros((0, 2)), maxlength: f64 = 4.0,
         integration_direction: str = "both", broken_streamlines: bool = True, num_arrows: int = 1,
+        zorder: f64 = nan,
     ) -> None:
         """`streamplot` with the grid as `Array.meshgrid` makes it."""
         asked = Tracing(
@@ -141,7 +148,7 @@ class AxesStreams(Struct):
         )
         self._stream(
             across_of(x), up_of(y), u, v, start_points, asked, linewidth, no_grid(), color,
-            no_grid(), cmap, arrowstyle, 10.0 * arrowsize,
+            no_grid(), cmap, arrowstyle, 10.0 * arrowsize, zorder,
         )
 
     def streamplot(
@@ -151,6 +158,7 @@ class AxesStreams(Struct):
         arrowsize: f64 = 1.0, arrowstyle: str = "-|>", minlength: f64 = 0.1,
         start_points: Array[f64, 2] = Array.zeros((0, 2)), maxlength: f64 = 4.0,
         integration_direction: str = "both", broken_streamlines: bool = True, num_arrows: int = 1,
+        zorder: f64 = nan,
     ) -> None:
         """`streamplot` with a density across and one up, on a grid from
         `Array.meshgrid`."""
@@ -160,7 +168,7 @@ class AxesStreams(Struct):
         )
         self._stream(
             across_of(x), up_of(y), u, v, start_points, asked, linewidth, no_grid(), color,
-            no_grid(), cmap, arrowstyle, 10.0 * arrowsize,
+            no_grid(), cmap, arrowstyle, 10.0 * arrowsize, zorder,
         )
 
     def streamplot(
@@ -170,6 +178,7 @@ class AxesStreams(Struct):
         arrowsize: f64 = 1.0, arrowstyle: str = "-|>", minlength: f64 = 0.1,
         start_points: Array[f64, 2] = Array.zeros((0, 2)), maxlength: f64 = 4.0,
         integration_direction: str = "both", broken_streamlines: bool = True, num_arrows: int = 1,
+        zorder: f64 = nan,
     ) -> None:
         """`streamplot` colored by values along the lines, on a grid from
         `Array.meshgrid`."""
@@ -179,7 +188,7 @@ class AxesStreams(Struct):
         )
         self._stream(
             across_of(x), up_of(y), u, v, start_points, asked, linewidth, no_grid(), "", color,
-            cmap, arrowstyle, 10.0 * arrowsize,
+            cmap, arrowstyle, 10.0 * arrowsize, zorder,
         )
 
     def streamplot(
@@ -189,6 +198,7 @@ class AxesStreams(Struct):
         arrowsize: f64 = 1.0, arrowstyle: str = "-|>", minlength: f64 = 0.1,
         start_points: Array[f64, 2] = Array.zeros((0, 2)), maxlength: f64 = 4.0,
         integration_direction: str = "both", broken_streamlines: bool = True, num_arrows: int = 1,
+        zorder: f64 = nan,
     ) -> None:
         """`streamplot` with lines as wide as `linewidth` says along them, on a grid from
         `Array.meshgrid`."""
@@ -198,7 +208,7 @@ class AxesStreams(Struct):
         )
         self._stream(
             across_of(x), up_of(y), u, v, start_points, asked, 0.0, linewidth, color, no_grid(),
-            cmap, arrowstyle, 10.0 * arrowsize,
+            cmap, arrowstyle, 10.0 * arrowsize, zorder,
         )
 
     def streamplot(
@@ -208,6 +218,7 @@ class AxesStreams(Struct):
         arrowsize: f64 = 1.0, arrowstyle: str = "-|>", minlength: f64 = 0.1,
         start_points: Array[f64, 2] = Array.zeros((0, 2)), maxlength: f64 = 4.0,
         integration_direction: str = "both", broken_streamlines: bool = True, num_arrows: int = 1,
+        zorder: f64 = nan,
     ) -> None:
         """`streamplot` with colors and widths that vary along the lines, on a grid from
         `Array.meshgrid`."""
@@ -217,13 +228,13 @@ class AxesStreams(Struct):
         )
         self._stream(
             across_of(x), up_of(y), u, v, start_points, asked, 0.0, linewidth, "", color, cmap,
-            arrowstyle, 10.0 * arrowsize,
+            arrowstyle, 10.0 * arrowsize, zorder,
         )
 
     def _stream(
         self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], u: Array[f64, 2], v: Array[f64, 2],
         starts: Array[f64, 2], asked: Tracing, linewidth: f64, widths: Array[f64, 2], color: str,
-        colors: Array[f64, 2], cmap: str, arrowstyle: str, scale: f64,
+        colors: Array[f64, 2], cmap: str, arrowstyle: str, scale: f64, zorder: f64,
     ) -> None:
         """Records one `streamplot`: `widths` and `colors` are empty for one `linewidth` and one
         `color`."""
@@ -246,6 +257,7 @@ class AxesStreams(Struct):
                 1.0,
             )
         )
+        streams.zorder = zorder
         self._extras.append(streams)
 
 

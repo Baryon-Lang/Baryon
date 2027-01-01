@@ -13,7 +13,7 @@ figure's size. As matplotlib's, a filled patch is blue, `"C0"`, with no edge, an
 
 from artist import Artist, Kind, drawn_size
 from colors import to_hex
-from math import cos, pi, sin
+from math import cos, nan, pi, sin
 
 SEGMENTS: Final = 128  # the sides of the polygon a circle or an ellipse is drawn as
 
@@ -29,24 +29,28 @@ class Patch(Struct):
     edgecolor: str  # the edge's SVG color; "" for no edge
     linewidth: f64  # the edge's width in points
     alpha: f64  # the fill's opacity, from 0 to 1; the edge is opaque
+    zorder: f64 = nan  # its place in the order of drawing, as an `Artist`'s; NaN for 1
 
 
 def Circle(
     xy: tuple[f64, f64], radius: f64 = 5.0, fill: bool = True, color: str = "",
     edgecolor: str = "", facecolor: str = "", linewidth: f64 = 1.0, alpha: f64 = 1.0,
+    *, zorder: f64 = nan,
 ) -> Patch:
     """The circle of `radius` about `xy`, as matplotlib's `Circle`. `color` sets both the face
     and the edge color, which `facecolor` and `edgecolor` override; with `fill=False` only the
-    edge is drawn. Panics on a color that is not a color, as `to_hex` does."""
+    edge is drawn. `zorder` is its place in the order of drawing, 1 unless given: above 2 it goes
+    over the lines. Panics on a color that is not a color, as `to_hex` does."""
     return Ellipse(
         xy, 2.0 * radius, 2.0 * radius, 0.0, fill, color, edgecolor, facecolor, linewidth, alpha,
+        zorder=zorder,
     )
 
 
 def Ellipse(
     xy: tuple[f64, f64], width: f64, height: f64, angle: f64 = 0.0, fill: bool = True,
     color: str = "", edgecolor: str = "", facecolor: str = "", linewidth: f64 = 1.0,
-    alpha: f64 = 1.0,
+    alpha: f64 = 1.0, *, zorder: f64 = nan,
 ) -> Patch:
     """The ellipse about `xy`, `width` across along x and `height` along y before it is turned
     `angle` degrees counterclockwise, as matplotlib's `Ellipse`; painted as `Circle` says."""
@@ -60,13 +64,17 @@ def Ellipse(
         up = 0.5 * height * sin(along)
         xs.append(x0 + across * cos(turn) - up * sin(turn))
         ys.append(y0 + across * sin(turn) + up * cos(turn))
-    return outline_patch(Array(xs), Array(ys), fill, color, edgecolor, facecolor, linewidth, alpha)
+    patch = outline_patch(
+        Array(xs), Array(ys), fill, color, edgecolor, facecolor, linewidth, alpha
+    )
+    patch.zorder = zorder
+    return patch
 
 
 def Rectangle(
     xy: tuple[f64, f64], width: f64, height: f64, angle: f64 = 0.0, fill: bool = True,
     color: str = "", edgecolor: str = "", facecolor: str = "", linewidth: f64 = 1.0,
-    alpha: f64 = 1.0,
+    alpha: f64 = 1.0, *, zorder: f64 = nan,
 ) -> Patch:
     """The rectangle whose corner before turning is `xy`, `width` along x and `height` along y,
     turned `angle` degrees counterclockwise about `xy`, as matplotlib's `Rectangle`; painted
@@ -80,12 +88,17 @@ def Rectangle(
     for k in range(5):
         xs.append(x0 + corner_x[k] * cos(turn) - corner_y[k] * sin(turn))
         ys.append(y0 + corner_x[k] * sin(turn) + corner_y[k] * cos(turn))
-    return outline_patch(Array(xs), Array(ys), fill, color, edgecolor, facecolor, linewidth, alpha)
+    patch = outline_patch(
+        Array(xs), Array(ys), fill, color, edgecolor, facecolor, linewidth, alpha
+    )
+    patch.zorder = zorder
+    return patch
 
 
 def Polygon(
     xy: Array[f64, 2], closed: bool = True, fill: bool = True, color: str = "",
     edgecolor: str = "", facecolor: str = "", linewidth: f64 = 1.0, alpha: f64 = 1.0,
+    *, zorder: f64 = nan,
 ) -> Patch:
     """The polygon through the rows `(x, y)` of `xy`, back to the first when `closed`, as
     matplotlib's `Polygon`; painted as `Circle` says. Panics with matplotlib's message when
@@ -99,7 +112,11 @@ def Polygon(
     if closed and xy.shape[0] > 0:
         xs.append(xy[0, 0])
         ys.append(xy[0, 1])
-    return outline_patch(Array(xs), Array(ys), fill, color, edgecolor, facecolor, linewidth, alpha)
+    patch = outline_patch(
+        Array(xs), Array(ys), fill, color, edgecolor, facecolor, linewidth, alpha
+    )
+    patch.zorder = zorder
+    return patch
 
 
 def outline_patch(
