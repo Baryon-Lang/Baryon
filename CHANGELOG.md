@@ -7,6 +7,8 @@ each may carry new features as well as fixes.
 
 ## Unreleased
 ### Faster programs
+- **`rotate` and `transform` of `Image` with `BICUBIC`** for 8-bit pictures in colour, with the same
+  samples: a tenth less time (roadmap 4.8.209).
 - **`noise_reduction` of `images.filters`** for large pictures, with the same samples: a photograph
   of 24 million pixels takes 0.41 s on four cores where it took 0.69, 1.3 on one where it took 1.8,
   and 0.4 GB less memory (roadmap 4.8.208).
