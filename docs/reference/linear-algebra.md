@@ -386,7 +386,7 @@ pass the largest number when the balancing is undone is scaled down as a whole. 
 multiply-adds, and `eigvals` a good third of them; both give the same eigenvalues to the last
 digit. On one core at 2.8 GHz, `eig` of 300 rows takes 90 ms and `eigvals` 42. Raises `LinAlgError("Array must not contain infs or NaNs")` for such an entry, as
 NumPy does, and `LinAlgError("Eigenvalues did not converge")` if the iteration does not converge
-within 100 steps for an eigenvalue; panics when `a` is not square.
+within 100 steps for an eigenvalue, the first time within 200; panics when `a` is not square.
 
 Accuracy: the eigenvalues match NumPy's on matrices that break simple eigenvalue codes, among them
 Jordan blocks, a matrix with entries from 10⁻¹⁰ to 10¹⁰, two eigenvalues 10⁻¹² apart and the

@@ -22,8 +22,8 @@ def eig(a: Array[f64, 2]) -> Raises[tuple[Array[complex128, 1], Array[complex128
     (`hqr2`), as JAMA writes them: about 25n³ multiply-adds. The order of the eigenvalues is the
     algorithm's, which can differ from NumPy's. Raises
     `LinAlgError("Array must not contain infs or NaNs")` for such an entry, as NumPy does, and
-    `LinAlgError("Eigenvalues did not converge")` after 100 iterations on one eigenvalue; panics
-    when `a` is not square.
+    `LinAlgError("Eigenvalues did not converge")` after 100 iterations on one eigenvalue, 200 the
+    first time; panics when `a` is not square.
     """
     v, real, imaginary = _eigen_parts(a, True)
     n = a.shape[0]

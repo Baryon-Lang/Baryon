@@ -745,6 +745,11 @@ each may carry new features as well as fixes.
   and inner parts of AstroPy, and [the list](docs/reference/astropy-coverage.md) says for each what
   to use instead (roadmap 4.2.11.2).
 ### Fixed
+- **`linalg.eig` and `eigvals` of a matrix of low rank**, such as one whose rows repeat, give its
+  eigenvalues, and so do those of an `f32` matrix whose rows differ by 20 powers of ten or more.
+  From about 60 rows on, and from 30 in `f32`, they could raise "Eigenvalues did not converge";
+  every result they gave before is the same to the last bit
+  ([#4013](https://github.com/Baryon-Lang/Baryon/issues/4013), found by Claude, roadmap 1.9.2282).
 - The report of endless recursion names the function and lists the calls on a machine that is busy
   with other programs too, where only the message came, after ten seconds
   ([#3846](https://github.com/Baryon-Lang/Baryon/issues/3846), found by Claude, roadmap 1.9.2273).
