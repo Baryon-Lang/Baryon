@@ -190,6 +190,8 @@ fn the_examples_of_the_page_run() {
         "moons.svg",
         "power.svg",
         "nights.svg",
+        "sales.svg",
+        "fruits.svg",
         "bands.svg",
         "spectrum.svg",
     ];
