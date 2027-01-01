@@ -10,8 +10,8 @@ from math import isfinite
 
 from astrobaryon_models_fittable import copied, holding
 from astrobaryon_models_parameter import Parameter, over_pixels
-from photutils_psf_profile import BoundingRectangle, PSFModel, at_point, on_grid
-from photutils_psf_spline import SplineStack, cubic_basis, spline_stack
+from photutils_psf_profile import BoundingRectangle, PSFModel, on_grid
+from photutils_psf_spline import PixelBases, SplineStack, spline_stack
 from photutils_shown import model_brief
 
 
@@ -121,7 +121,7 @@ class ImagePSF(Struct, PSFModel):
 
     def __call__(self, x: f64, y: f64) -> f64:
         """The model at `(x, y)`."""
-        return at_point(self, x, y)
+        return self.fit_evaluate(Array([x]), Array([y]), self.parameters)[0]
 
     def __call__(self, x: Array[f64, 1], y: Array[f64, 1]) -> Array[f64, 1]:
         """The model at each point `(x[k], y[k])`."""
@@ -139,15 +139,16 @@ class ImagePSF(Struct, PSFModel):
         out: Array[f64, 1] = Array.zeros(x.shape[0])
         frame = self._frame
         fill = self.fill_value
+        bases = PixelBases(self._spline.columns, self._spline.rows, x.shape[0])
         for k in range(x.shape[0]):
             xi = f64(frame.x_factor) * (x[k] - x_0) + frame.x_origin
             yi = f64(frame.y_factor) * (y[k] - y_0) + frame.y_origin
             if fill is not None and not self._spline.contains(xi, yi):
                 out[k] = fill
                 continue
-            across = cubic_basis(xi, self._spline.columns)
-            up = cubic_basis(yi, self._spline.rows)
-            out[k] = flux * self._spline.surface(0, across, up).value
+            bases.move(yi)
+            across = bases.at(xi)
+            out[k] = flux * self._spline.value(0, across, bases.up)
         return out
 
     def fit_deriv(
@@ -157,14 +158,15 @@ class ImagePSF(Struct, PSFModel):
         and `y_0`, one row each, one column per point, as Photutils' `fit_deriv`."""
         out: Array[f64, 2] = Array.zeros((3, x.shape[0]))
         frame = self._frame
+        bases = PixelBases(self._spline.columns, self._spline.rows, x.shape[0])
         for k in range(x.shape[0]):
             xi = f64(frame.x_factor) * (x[k] - x_0) + frame.x_origin
             yi = f64(frame.y_factor) * (y[k] - y_0) + frame.y_origin
             if self.fill_value is not None and not self._spline.contains(xi, yi):
                 continue
-            across = cubic_basis(xi, self._spline.columns)
-            up = cubic_basis(yi, self._spline.rows)
-            found = self._spline.surface(0, across, up)
+            bases.move(yi)
+            across = bases.at(xi)
+            found = self._spline.surface(0, across, bases.up)
             out[0, k] = found.value
             out[1, k] = -flux * f64(frame.x_factor) * found.by_x
             out[2, k] = -flux * f64(frame.y_factor) * found.by_y

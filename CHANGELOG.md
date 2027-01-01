@@ -7,6 +7,10 @@ each may carry new features as well as fixes.
 
 ## Unreleased
 ### Faster programs
+- **Fitting stars with an image of the PSF**, `GriddedPSFModel` and `ImagePSF`, with the same
+  digits: 81 stars with a grid of four images take 16 ms on one core where they took 28, a cutout
+  of 11 by 11 pixels of a grid 7.0 µs for 17.5, and of an `ImagePSF` 3.0 µs for 10.5
+  ([cost](docs/reference/photutils-psf.md#cost), roadmap 4.7.109).
 - **Expressions on arrays with short rows**, such as positions of shape `(n, 3)`, run as one loop
   over all the elements where the arrays lie in one piece. With rows of three numbers, arithmetic
   takes 0.4 of the time it did and `exp` 0.3 (roadmap 2.76).

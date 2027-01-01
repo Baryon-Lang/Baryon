@@ -8,7 +8,10 @@ copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license; t
 is in `THIRD-PARTY-NOTICES.md`.
 """
 
+from math import nan
 from interpolate_regrid import regrid_interp
+
+KEPT: Final = 256  # the points of a row whose bases `PixelBases` keeps, 20 KB
 
 
 class CubicBasis(Struct, Copy):
@@ -51,13 +54,27 @@ class SplineStack(Struct):
             x < 0.0 or x > f64(self.columns - 1) or y < 0.0 or y > f64(self.rows - 1)
         )
 
+    def value(self, image: int, x: CubicBasis, y: CubicBasis) -> f64:
+        """The height of the spline of one image at the point whose bases are `x` and `y`: 16
+        coefficients, four from each of four columns."""
+        at = self._start(image, x.first, y.first)
+        a0 = self._height(image, at, y)
+        a1 = self._height(image, at + self.rows, y)
+        a2 = self._height(image, at + 2 * self.rows, y)
+        a3 = self._height(image, at + 3 * self.rows, y)
+        return a0 * x.b0 + a1 * x.b1 + a2 * x.b2 + a3 * x.b3
+
     def surface(self, image: int, x: CubicBasis, y: CubicBasis) -> Surface:
-        """The spline of one image at the point whose bases are `x` and `y`: 16 coefficients,
-        four from each of four columns."""
-        a0, s0 = self._along(image, x.first, y)
-        a1, s1 = self._along(image, x.first + 1, y)
-        a2, s2 = self._along(image, x.first + 2, y)
-        a3, s3 = self._along(image, x.first + 3, y)
+        """The same height, and the derivatives there."""
+        at = self._start(image, x.first, y.first)
+        a0 = self._height(image, at, y)
+        a1 = self._height(image, at + self.rows, y)
+        a2 = self._height(image, at + 2 * self.rows, y)
+        a3 = self._height(image, at + 3 * self.rows, y)
+        s0 = self._slope(image, at, y)
+        s1 = self._slope(image, at + self.rows, y)
+        s2 = self._slope(image, at + 2 * self.rows, y)
+        s3 = self._slope(image, at + 3 * self.rows, y)
         return Surface(
             a0 * x.b0 + a1 * x.b1 + a2 * x.b2 + a3 * x.b3,
             a0 * x.d0 + a1 * x.d1 + a2 * x.d2 + a3 * x.d3,
@@ -71,20 +88,76 @@ class SplineStack(Struct):
         for i in range(self.rows):
             y = cubic_basis(f64(i), self.rows)
             for j in range(self.columns):
-                out[i, j] = self.surface(k, cubic_basis(f64(j), self.columns), y).value
+                out[i, j] = self.value(k, cubic_basis(f64(j), self.columns), y)
         return out
 
-    def _along(self, image: int, column: int, y: CubicBasis) -> tuple[f64, f64]:
-        """One column's coefficients summed with the basis `y`, and with its derivatives."""
-        at = column * self.rows + y.first
-        c0 = self.coefficients[image, at]
-        c1 = self.coefficients[image, at + 1]
-        c2 = self.coefficients[image, at + 2]
-        c3 = self.coefficients[image, at + 3]
-        return (
-            c0 * y.b0 + c1 * y.b1 + c2 * y.b2 + c3 * y.b3,
-            c0 * y.d0 + c1 * y.d1 + c2 * y.d2 + c3 * y.d3,
-        )
+    def _start(self, image: int, column: int, row: int) -> int:
+        """Where the 16 coefficients from `(row, column)` on begin in the image's row, once it is
+        sure that all of them are there, so the sums may read them without a check each."""
+        at = column * self.rows + row
+        images, places = self.coefficients.shape
+        assert image >= 0 and image < images
+        assert at >= 0 and at + 3 * self.rows + 3 < places
+        return at
+
+    def _height(self, image: int, at: int, y: CubicBasis) -> f64:
+        """One column's coefficients from `at` on summed with the basis `y`."""
+        with unsafe:  # `_start` made sure of all 16
+            return (
+                self.coefficients.unchecked[image, at] * y.b0
+                + self.coefficients.unchecked[image, at + 1] * y.b1
+                + self.coefficients.unchecked[image, at + 2] * y.b2
+                + self.coefficients.unchecked[image, at + 3] * y.b3
+            )
+
+    def _slope(self, image: int, at: int, y: CubicBasis) -> f64:
+        """The same with the derivatives of the basis."""
+        with unsafe:  # `_start` made sure of all 16
+            return (
+                self.coefficients.unchecked[image, at] * y.d0
+                + self.coefficients.unchecked[image, at + 1] * y.d1
+                + self.coefficients.unchecked[image, at + 2] * y.d2
+                + self.coefficients.unchecked[image, at + 3] * y.d3
+            )
+
+
+class PixelBases(Struct):
+    """The bases at the pixels of a cutout, which a model gets as a list of points, row by row:
+    a whole row has the same `y`, and the next row the same `x` again. Each basis costs six
+    divisions, so those met before are kept."""
+
+    columns: int  # the image's columns
+    rows: int  # the image's rows
+    points: int  # how many points there are; a single one needs no lists
+    y: f64 = nan  # the last point's `y`
+    up: CubicBasis = CubicBasis(0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)  # the basis there
+    place: int = 0  # the last point's place in its row
+    xs: list[f64] = []  # the `x` of the first points of a row, at most `KEPT`
+    across: list[CubicBasis] = []  # the bases there
+
+    def move(self: InOut[Self], y: f64) -> None:
+        """Goes on to the next point, at height `y`, which begins a row if the last was at
+        another."""
+        if y == self.y:
+            self.place += 1
+            return
+        self.y = y
+        self.up = cubic_basis(y, self.rows)
+        self.place = 0
+
+    def at(self: InOut[Self], x: f64) -> CubicBasis:
+        """The basis along `x` of the point that `move` went to."""
+        k = self.place
+        if k < len(self.xs) and self.xs[k] == x:
+            return self.across[k]
+        found = cubic_basis(x, self.columns)
+        if k < len(self.xs):
+            self.xs[k] = x
+            self.across[k] = found
+        elif k == len(self.xs) and k < KEPT and self.points > 1:
+            self.xs.append(x)
+            self.across.append(found)
+        return found
 
 
 def spline_stack(images: Array[f64, 3]) -> SplineStack:
