@@ -100,8 +100,8 @@ error: `__init__` runs when the class is called, never by name
     assert_eq!(check_one(program), expected.trim_matches('\n'));
 }
 
-/// A module of Python's that Baryon has not gets what does its job, and `import urllib.parse`,
-/// whose module exists, the name it needs.
+/// A module of Python's that Baryon has not gets what does its job, and `import urllib`, which
+/// only holds modules, one of them.
 #[test]
 fn a_python_module_is_answered_with_what_does_its_job() {
     let program = r#"
@@ -111,8 +111,8 @@ import html
 import pickle
 import timeit
 import tkinter
-import urllib.parse
-import xml.etree.ElementTree
+import urllib
+import xml.etree
 from html.parser import HTMLParser
 
 
@@ -158,16 +158,16 @@ error: no module named `tkinter`
 error: no module named `urllib`
  --> main.byn:7:8
   |
-7 | import urllib.parse
-  |        ^^^^^^^^^^^^ no such module
-  = note: `urllib` only holds other modules, so give the module a name of its own: `import urllib.parse as parse`
+7 | import urllib
+  |        ^^^^^^ no such module
+  = note: `urllib` only holds other modules, so import the one you need: `import urllib.parse`
 
-error: no module named `xml`
+error: no module named `xml.etree`
  --> main.byn:8:8
   |
-8 | import xml.etree.ElementTree
-  |        ^^^^^^^^^^^^^^^^^^^^^ no such module
-  = note: `xml` only holds other modules, so give the module a name of its own: `import xml.etree.ElementTree as ElementTree`
+8 | import xml.etree
+  |        ^^^^^^^^^ no such module
+  = note: `xml.etree` only holds other modules, so import the one you need: `import xml.etree.ElementTree`
 
 error: the standard library module `html` has no submodules
  --> main.byn:9:6
@@ -320,5 +320,41 @@ error: parameter `letter` needs a type
   |               ^^^^^^ no type annotation
   = note: every parameter's type is written: `letter: str`
 ";
+    assert_eq!(check_one(program), expected.trim_matches('\n'));
+}
+
+/// After `import urllib.parse` the name `urllib` stands for what holds the modules: a name it has
+/// not is no module, and it is no value (roadmap 1.7.179).
+#[test]
+fn what_only_holds_modules_has_no_other_names() {
+    let program = r#"
+import urllib.parse
+from xml import dom
+
+
+def main():
+    print(urllib.request.urlopen("x"))
+    print(urllib)
+"#;
+    let expected = r#"
+error: module `xml` has no `dom`
+ --> main.byn:2:17
+  |
+2 | from xml import dom
+  |                 ^^^ not defined there
+
+error: module `urllib` has no `request`
+ --> main.byn:6:18
+  |
+6 |     print(urllib.request.urlopen("x"))
+  |                  ^^^^^^^ not defined there
+
+error: the module `urllib` cannot be used as a value
+ --> main.byn:7:11
+  |
+7 |     print(urllib)
+  |           ^^^^^^ a module
+  = note: name something in it: `urllib.NAME`
+"#;
     assert_eq!(check_one(program), expected.trim_matches('\n'));
 }

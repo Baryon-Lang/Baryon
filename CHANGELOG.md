@@ -819,13 +819,16 @@ each may carry new features as well as fixes.
   type, where the build stopped with "values of type `unknown`"
   ([#3899](https://github.com/Baryon-Lang/Baryon/issues/3899), roadmap 1.7.175).
 - Notes that show what works: for `word = word.strip()` on a loop's variable, `return []`,
-  `super().__init__()`, `import urllib.parse`, a `json.Value` where a list is asked for,
+  `super().__init__()`, `import urllib`, a `json.Value` where a list is asked for,
   `rng.choice("abc")`, `random.randint`, and an import of `decimal`, `html.parser`, `pickle`,
   `timeit` or `tkinter`
   (roadmap 1.7.175).
 - A function with several calls that can fail, and no `Raises` or `try` for them, gets one error
   that shows the places and the function's whole new first line, where each call had an error of
   its own (roadmap 1.7.176).
+- `import urllib.parse`, `import xml.etree.ElementTree` and `import astrobaryon.units` work in this
+  plain form, as in Python, and their names are written in full: `urllib.parse.quote(text)`. They
+  were errors without an `as` (roadmap 1.7.179).
 
 ### Speed
 - The first `baryon run` of a program shows its output some milliseconds sooner: the program starts

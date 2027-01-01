@@ -725,6 +725,7 @@ def main() -> Raises[None, ValueError]:
 ```
 
 The first line it prints is `https://archive.example.org/cone?RA=10.6847&DEC=41.2688&SR=0.1`.
+`import urllib.parse` works too, and `urllib.parse.quote(text)` is then the name in full.
 
 | Function | What it gives |
 | --- | --- |

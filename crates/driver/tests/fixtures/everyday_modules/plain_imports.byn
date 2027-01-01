@@ -1,0 +1,23 @@
+# Modules below a name that is no module itself, imported in the plain form (roadmap 1.7.179).
+import astrobaryon.time
+import astrobaryon.units
+import compression.zstd
+import urllib.mine
+import urllib.parse
+import xml.etree.ElementTree
+import xml.notes
+
+
+def tag(element: xml.etree.ElementTree.Element) -> str:
+    return element.tag.copy()
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    print(urllib.parse.quote("M 31"))
+    print(tag(xml.etree.ElementTree.fromstring("<star/>")))
+    print(3.0 * astrobaryon.units.km)
+    print(astrobaryon.time.Time("2020-01-01T00:00:00").jd)
+    packed = compression.zstd.compress("light".encode())
+    print(len(compression.zstd.decompress(packed)))
+    # Folders of the program's with the same names keep their own modules.
+    print(urllib.mine.answer(), xml.notes.answer())

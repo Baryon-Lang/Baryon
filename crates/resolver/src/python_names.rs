@@ -115,24 +115,18 @@ pub(crate) fn module_note(path: &str) -> Option<String> {
     Some(note.to_owned())
 }
 
-/// The note for `import written` when `path`, the name it would bind, only holds standard modules
-/// and is none itself, as `urllib` is for `import urllib.parse`: the module needs a name.
+/// The note for `import path` when `path` only holds standard modules and is none itself, as
+/// `urllib` is: it names one of them.
 ///
 /// Cost: one pass over the standard modules, and only when an import has already failed.
-pub(crate) fn package_note(path: &str, written: &str) -> Option<String> {
-    let inside = |module: &str| {
+pub(crate) fn package_note(path: &str) -> Option<String> {
+    let module = STANDARD_MODULES.iter().find(|module| {
         module
             .strip_prefix(path)
             .is_some_and(|rest| rest.starts_with('.'))
-    };
-    let module = STANDARD_MODULES
-        .iter()
-        .find(|module| **module == written && inside(module))
-        .or_else(|| STANDARD_MODULES.iter().find(|module| inside(module)))?;
-    let name = module.rsplit('.').next().unwrap_or(module);
+    })?;
     Some(format!(
-        "`{path}` only holds other modules, so give the module a name of its own: \
-         `import {module} as {name}`"
+        "`{path}` only holds other modules, so import the one you need: `import {module}`"
     ))
 }
 

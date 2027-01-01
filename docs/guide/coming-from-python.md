@@ -782,7 +782,7 @@ it is here:
 | `doctest`, `unittest` | functions marked `@test`, run by [`baryon test`](../reference/tests.md) |
 | `csv`, `xml` | [`csv`](../reference/csv-files.md#rows-as-text-the-csv-module) row by row, [`DataFrame.read_csv`](../reference/csv-files.md) for a whole table, [XML](../reference/xml.md) |
 | `json` | [JSON](../reference/json.md): `json.loads(text)` gives a value to read as in Python, `float(data["mag"])`, or a struct of your own |
-| `urllib.parse` | [`quote`, `urlencode` and `parse_qs`](../reference/python-modules.md#urllibparse), with a name of its own: `import urllib.parse as parse`, or `from urllib.parse import quote`. `import xml.etree.ElementTree as ET` is the same |
+| `urllib.parse` | [`quote`, `urlencode` and `parse_qs`](../reference/python-modules.md#urllibparse), as in Python: `import urllib.parse`, then `urllib.parse.quote(text)`, or `from urllib.parse import quote` |
 | `pickle` | [JSON](../reference/json.md): `json.dump` keeps a value in a file, a struct that names `json.Record` too |
 | `decimal` | whole cents in an `int`, written as `f"{cents / 100:.2f}"` |
 | `tkinter` | [`gui`](../reference/gui.md) |

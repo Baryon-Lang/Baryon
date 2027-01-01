@@ -111,6 +111,31 @@ fn secrets_come_from_the_operating_system() {
     .unwrap();
 }
 
+/// `import urllib.parse` and the like in the plain form, beside folders of the program's that have
+/// the same names (roadmap 1.7.179).
+#[test]
+fn modules_below_a_name_that_is_none_are_imported_plainly() -> io::Result<()> {
+    let directory = package(
+        "module-plain-imports",
+        &[
+            (
+                "main.byn",
+                include_str!("../fixtures/everyday_modules/plain_imports.byn"),
+            ),
+            ("urllib/mine.byn", "def answer() -> int:\n    return 1\n"),
+            ("xml/notes.byn", "def answer() -> int:\n    return 2\n"),
+        ],
+    )?;
+    let (output, program) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = Command::new(program).output()?;
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout),
+        include_str!("../fixtures/everyday_modules/plain_imports.txt")
+    );
+    Ok(())
+}
+
 /// A placeholder that does not fit after the indent of the last line panics, where Python raises
 /// `ValueError`, in place of a line longer than the width.
 #[test]

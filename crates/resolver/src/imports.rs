@@ -125,13 +125,14 @@ impl<'a> Importer<'a> {
                 })
             };
         }
+        // `import urllib.parse` binds `urllib`, which is no module and only holds some.
         ModuleName::from_dotted(path)
-            .filter(|name| self.exists(name))
+            .filter(|name| self.exists(name) || path != written && self.only_holds(path))
             .map(Definition::Module)
             .ok_or_else(|| Failure {
                 message: format!("no module named `{path}`"),
                 label: "no such module",
-                note: package_note(path, written).or_else(|| module_note(path)),
+                note: package_note(path).or_else(|| module_note(path)),
                 at,
             })
     }
@@ -173,6 +174,12 @@ impl<'a> Importer<'a> {
                 member: None,
             });
         }
+        if self.only_holds(module) {
+            return self.held(&format!("{module}.{member}")).ok_or_else(|| {
+                let message = format!("module `{module}` has no `{member}`");
+                Failure::new(message, "not defined there", At::Member)
+            });
+        }
         let Definition::Module(name) = self.module(module, module, At::Module)? else {
             return Err(Failure::new(
                 format!("the standard library module `{module}` has no submodules"),
@@ -210,9 +217,14 @@ impl<'a> Importer<'a> {
                 at: At::Member,
             }
         };
-        let file = self.modules.get(&name).ok_or_else(|| missing(None))?;
-        let items = module_items(self.db, file);
-        match items.get(member).ok_or_else(|| missing(Some(items)))? {
+        let file = self.modules.get(&name);
+        let items = file.map(|file| module_items(self.db, file));
+        let Some((file, binding)) = file.zip(items.and_then(|items| items.get(member))) else {
+            // `xml.etree` where the program has a folder `xml` of its own.
+            let inside = format!("{module}.{member}");
+            return self.held(&inside).ok_or_else(|| missing(items));
+        };
+        match binding {
             Binding::Defined(node) => Ok(self.defined(file, *node, depth)),
             Binding::Imported(_) if depth >= MAXIMUM_CHAIN => Err(Failure::new(
                 format!("`{member}` is imported in a circle, ending at module `{module}`"),

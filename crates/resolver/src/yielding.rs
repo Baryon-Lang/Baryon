@@ -8,7 +8,7 @@
 
 use crate::imports::Importer;
 use crate::items::{Import, ImportTarget};
-use database::{ModuleName, STANDARD_MODULES};
+use database::{Definition, ModuleName, STANDARD_MODULES};
 use diagnostics::{Diagnostic, Severity};
 use syntax::SyntaxTree;
 
@@ -38,6 +38,26 @@ impl Importer<'_> {
             Some(own) => Some(format!("`{}`", own.source(self.db).name())),
             None => self.exists(&module).then(|| format!("the folder `{name}`")),
         }
+    }
+
+    /// Whether `path` is no module and only holds standard ones, as `urllib` holds `urllib.parse`
+    /// and `xml.etree` the module `ElementTree`. A module or folder of the program's named so comes
+    /// first.
+    pub(crate) fn only_holds(&self, path: &str) -> bool {
+        standard(path).is_none()
+            && STANDARD_MODULES.iter().any(|module| {
+                module
+                    .strip_prefix(path)
+                    .is_some_and(|rest| rest.starts_with('.'))
+            })
+            && !ModuleName::from_dotted(path).is_some_and(|name| self.exists(&name))
+    }
+
+    /// What `path` is when it only holds standard modules, `xml.etree` in `xml`.
+    pub(crate) fn held(&self, path: &str) -> Option<Definition> {
+        ModuleName::from_dotted(path)
+            .filter(|_| self.only_holds(path))
+            .map(Definition::Module)
     }
 
     /// A note at `import`, written in `tree`, when it reads the program's file and a standard
