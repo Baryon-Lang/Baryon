@@ -101,6 +101,11 @@ each may carry new features as well as fixes.
   about a middle value, and their colorbars show the values (roadmap 3.15.47).
 - `ax.quiverkey(Q, 0.9, 1.05, 2, "2 m/s", labelpos="E")` draws the arrow that says how long the
   arrows `Q = ax.quiver(...)` are (roadmap 3.15.48).
+- `errorbar` of `byplot` draws a value that is only a limit with an arrow: `uplims`, `lolims`,
+  `xuplims` and `xlolims`, for all points or for some. It also takes `elinewidth`, `capthick`,
+  `linewidth`, `linestyle` and `marker`, a number for `xerr` alone, and `linestyle="none"` means no
+  line everywhere
+  ([error bars](docs/reference/plotting.md#error-bars-filled-areas-and-text), roadmap 3.15.49).
 - **Box plots**: `ax.boxplot` draws a box and whiskers for each list, array or column, with
   matplotlib's quartiles, whiskers, notches and elements beyond (roadmap 3.15.37).
 - **Grids, labels and ticks of a plot in full**: `ax.grid(which="minor")`, a `color`, a `fontsize`

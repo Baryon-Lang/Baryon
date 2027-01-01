@@ -123,13 +123,17 @@ class RendererSVG(Struct, RendererBase):
         opacity: f64,
         clip: bool,
         colors: list[str],
+        fill: str,
     ) -> None:
         """Draws the marker `marker` centred on each finite point, `size` points across, filled
         and edged in `color` with an edge `edgewidth` wide, as matplotlib's markers are:
         `"o"` a circle, `"."` a circle half as big, `"s"` a square, `"^"` and `"v"` triangles
         pointing up and down, as `"<"` and `">"` do left and right, `"D"` the square on a
         corner, `"*"` a star, `"+"` and `"x"` crosses, and `"_"` and `"|"` lines across and up,
-        which are edge only.
+        which are edge only. `"caretup"`, `"caretdown"`, `"caretleft"` and `"caretright"` are the
+        arrows of an error bar's limit, with no edge on the side at the point.
+        `fill`, when it is not `""`, is the color inside, or `"none"` for an empty marker, and
+        `color` the edge's.
         Each is `opacity` from 0 to 1 opaque, its edge and its fill together, where matplotlib's
         edge darkens the fill under it.
         The marker is defined once and placed at each point, so a point costs one short element.
@@ -139,7 +143,8 @@ class RendererSVG(Struct, RendererBase):
         cut = _clip(clip, self.clips)  # the clip attribute, if any
         name = f"marker{len(self.elements)}"
         shade = f' opacity="{opacity}"' if opacity < 1.0 else ""
-        paint = f'fill="{color}" stroke="{color}" ' if len(colors) == 0 else ""
+        inside = color.copy() if fill == "" else fill.copy()
+        paint = f'fill="{inside}" stroke="{color}" ' if len(colors) == 0 else ""
         # Round joins, so that a star's points are not drawn out.
         join = ' stroke-linejoin="round"' if marker == "*" else ""
         self.elements.append(
@@ -455,7 +460,7 @@ def _marker_path(marker: str, size: f64) -> str:
         path = ""
         for k in range(len(across)):
             path += ("M" if k == 0 else "L") + f"{_number(across[k])} {_number(down[k])}"
-        return path + "Z"
+        return path if marker.startswith("caret") else path + "Z"
     return (
         f"M{_number(-half)} {_number(-half)}L{_number(half)} {_number(half)}"
         + f"M{_number(-half)} {_number(half)}L{_number(half)} {_number(-half)}"

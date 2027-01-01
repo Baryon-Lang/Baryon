@@ -67,7 +67,7 @@ def draw_points[R: RendererBase](
         if points.plain:
             renderer.draw_markers(
                 Array([px[k]]), Array([py[k]]), artist.marker, size, fill, artist.linewidth,
-                artist.alpha, True, [],
+                artist.alpha, True, [], "",
             )
             continue
         across, down = _outline(artist.marker, 0.5 * size)

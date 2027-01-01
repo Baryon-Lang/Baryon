@@ -1,15 +1,12 @@
-"""The `axes_points` library file: the `Axes` methods that draw a marker or an error bar at each
-point, as matplotlib's `scatter` and `errorbar` do (decision 0046).
+"""The `axes_points` library file: the `Axes` methods that draw a marker at each point, as
+matplotlib's `scatter` does (decision 0046).
 
 It is internal to the standard library: `byplot` and the files under it import it, and a program
 cannot, so a program's own `axes_points.byn` is never hidden by it.
 """
 
-from artist import (
-    Artist, Kind, check_alpha, count_of, dashes, drawn_size, error_bars, plot_format, scatter_edge,
-    uneven,
-)
-from axes_streams import AxesStreams, axes_streams
+from artist import Artist, Kind, check_alpha, count_of, drawn_size, scatter_edge, uneven
+from axes_errors import AxesErrors, axes_errors
 from colors import to_hex
 from datetime import datetime
 from datetime_calendar import DateLike
@@ -19,9 +16,9 @@ from points import Points, edge_color, middle_size, point_sizes
 
 
 class AxesPoints(Struct):
-    """An `AxesStreams` with markers and error bars. Make an empty one with `axes_points()`."""
+    """An `AxesErrors` with markers. Make an empty one with `axes_points()`."""
 
-    base: Embed[AxesStreams]  # lines, bars, images, streamlines, titles, ranges, scales and ticks
+    base: Embed[AxesErrors]  # error bars, lines, images, streamlines, titles, ranges and ticks
 
     def scatter(
         self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], s: f64 = 36.0, color: str = "",
@@ -313,178 +310,7 @@ class AxesPoints(Struct):
         up = Array([self._day(one._fields(), False) for one in y])
         self.scatter(x, up, s, color, marker, label, alpha, c, cmap, vmin, vmax)
 
-    def errorbar(
-        self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1],
-        yerr: Array[f64, 1] = Array.zeros(0), xerr: Array[f64, 1] = Array.zeros(0), fmt: str = "",
-        *, color: str = "", capsize: f64 = 0.0, label: str = "", ecolor: str = "",
-        alpha: f64 = 1.0, markersize: f64 = 6.0,
-    ) -> None:
-        """Draws the points `(x[i], y[i])` with an error bar from `y[i] - yerr[i]` to `y[i] +
-        yerr[i]` and one from `x[i] - xerr[i]` to `x[i] + xerr[i]`, as matplotlib's `errorbar` does
-        with errors of the same length as the data. `fmt` draws the points as `plot`'s does, `""`
-        joining them with a line and `"o"` marking each one, or `"none"` draws only the bars;
-        `markersize` is a marker's size in points. `capsize` puts a cap that many points long, on
-        each side, across both ends of each bar. The bars, caps and points take one color, `color`
-        or the next of the lines' cycle, unless `ecolor` gives the bars and caps their own, and the
-        legend shows them together. `alpha` is the opacity of them all, from 0 to 1. An error left
-        out, or empty, draws no bars, where matplotlib takes `None`. Copies its arguments.
-
-        Panics when the lengths differ, an error is below 0 or `alpha` is outside 0 to 1, or on a
-        `fmt` or color that is not one of those.
-        """
-        self._errors(
-            x, y, yerr, yerr, xerr, xerr, fmt, color, capsize, label, ecolor, alpha, markersize
-        )
-
-    def errorbar(
-        self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], yerr: f64, xerr: f64 = 0.0,
-        fmt: str = "", *, color: str = "", capsize: f64 = 0.0, label: str = "", ecolor: str = "",
-        alpha: f64 = 1.0, markersize: f64 = 6.0,
-    ) -> None:
-        """`errorbar` with the same error at every point, as matplotlib's with a number. An error
-        of 0 draws no bars."""
-        above = Array.fill(len(x) if yerr != 0.0 else 0, yerr)
-        beside = Array.fill(len(x) if xerr != 0.0 else 0, xerr)
-        self.errorbar(
-            x, y, above, beside, fmt, color=color, capsize=capsize, label=label, ecolor=ecolor,
-            alpha=alpha, markersize=markersize,
-        )
-
-    def errorbar(
-        self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1],
-        yerr: list[Array[f64, 1]], xerr: Array[f64, 1] = Array.zeros(0),
-        fmt: str = "", *, color: str = "", capsize: f64 = 0.0, label: str = "", ecolor: str = "",
-        alpha: f64 = 1.0, markersize: f64 = 6.0,
-    ) -> None:
-        """`errorbar` with errors that differ below and above: `yerr=[low, high]` draws each bar
-        from `y[i] - low[i]` to `y[i] + high[i]`, as in matplotlib. Panics unless there are two
-        arrays, each as long as the data."""
-        _check_pair("yerr", len(yerr))
-        self._errors(
-            x, y, yerr[0], yerr[1], xerr, xerr,
-            fmt, color, capsize, label, ecolor, alpha, markersize,
-        )
-
-    def errorbar(
-        self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1],
-        yerr: Array[f64, 2], xerr: Array[f64, 1] = Array.zeros(0),
-        fmt: str = "", *, color: str = "", capsize: f64 = 0.0, label: str = "", ecolor: str = "",
-        alpha: f64 = 1.0, markersize: f64 = 6.0,
-    ) -> None:
-        """The same with the errors below in row 0 of `yerr` and those above in row 1."""
-        _check_pair("yerr", yerr.shape[0])
-        self._errors(
-            x, y, yerr[0], yerr[1], xerr, xerr,
-            fmt, color, capsize, label, ecolor, alpha, markersize,
-        )
-
-    def errorbar(
-        self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1],
-        yerr: Array[f64, 1] = Array.zeros(0), *, xerr: list[Array[f64, 1]],
-        fmt: str = "", color: str = "", capsize: f64 = 0.0, label: str = "", ecolor: str = "",
-        alpha: f64 = 1.0, markersize: f64 = 6.0,
-    ) -> None:
-        """`errorbar` with errors that differ to the left and to the right, `xerr=[left, right]`."""
-        _check_pair("xerr", len(xerr))
-        self._errors(
-            x, y, yerr, yerr, xerr[0], xerr[1],
-            fmt, color, capsize, label, ecolor, alpha, markersize,
-        )
-
-    def errorbar(
-        self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1],
-        yerr: Array[f64, 1] = Array.zeros(0), *, xerr: Array[f64, 2],
-        fmt: str = "", color: str = "", capsize: f64 = 0.0, label: str = "", ecolor: str = "",
-        alpha: f64 = 1.0, markersize: f64 = 6.0,
-    ) -> None:
-        """The same with the errors to the left in row 0 of `xerr` and those to the right in row
-        1."""
-        _check_pair("xerr", xerr.shape[0])
-        self._errors(
-            x, y, yerr, yerr, xerr[0], xerr[1],
-            fmt, color, capsize, label, ecolor, alpha, markersize,
-        )
-
-    def errorbar(
-        self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], *,
-        yerr: list[Array[f64, 1]], xerr: list[Array[f64, 1]],
-        fmt: str = "", color: str = "", capsize: f64 = 0.0, label: str = "", ecolor: str = "",
-        alpha: f64 = 1.0, markersize: f64 = 6.0,
-    ) -> None:
-        """`errorbar` with errors that differ on all four sides of a point."""
-        _check_pair("yerr", len(yerr))
-        _check_pair("xerr", len(xerr))
-        self._errors(
-            x, y, yerr[0], yerr[1], xerr[0], xerr[1],
-            fmt, color, capsize, label, ecolor, alpha, markersize,
-        )
-
-    def errorbar(
-        self: InOut[Self], x: Array[datetime, 1], y: Array[f64, 1], yerr: Array[f64, 1], *,
-        fmt: str = "", color: str = "", capsize: f64 = 0.0, label: str = "", ecolor: str = "",
-        alpha: f64 = 1.0, markersize: f64 = 6.0,
-    ) -> None:
-        """`errorbar` at moments, as of a column of dates, with errors up and down."""
-        self.errorbar(
-            self._days(x, True), y, yerr, fmt=fmt, color=color, capsize=capsize,
-            label=label, ecolor=ecolor, alpha=alpha, markersize=markersize,
-        )
-
-    def errorbar[D: DateLike](
-        self: InOut[Self], x: list[D], y: Array[f64, 1], yerr: Array[f64, 1], *,
-        fmt: str = "", color: str = "", capsize: f64 = 0.0, label: str = "", ecolor: str = "",
-        alpha: f64 = 1.0, markersize: f64 = 6.0,
-    ) -> None:
-        """`errorbar` at each `date` or `datetime` of a list, with errors up and down."""
-        self.errorbar(
-            Array([self._day(one._fields(), True) for one in x]), y, yerr, fmt=fmt, color=color,
-            capsize=capsize, label=label, ecolor=ecolor, alpha=alpha, markersize=markersize,
-        )
-
-    def errorbar[D: DateLike](
-        self: InOut[Self], x: list[D], y: Array[f64, 1], yerr: f64, *,
-        fmt: str = "", color: str = "", capsize: f64 = 0.0, label: str = "", ecolor: str = "",
-        alpha: f64 = 1.0, markersize: f64 = 6.0,
-    ) -> None:
-        """`errorbar` at each `date` or `datetime` of a list, with the same error at every point."""
-        self.errorbar(
-            Array([self._day(one._fields(), True) for one in x]), y, yerr, fmt=fmt, color=color,
-            capsize=capsize, label=label, ecolor=ecolor, alpha=alpha, markersize=markersize,
-        )
-
-    def _errors(
-        self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], below: Array[f64, 1],
-        above: Array[f64, 1], left: Array[f64, 1], right: Array[f64, 1], fmt: str, color: str,
-        capsize: f64, label: str, ecolor: str, alpha: f64, markersize: f64,
-    ) -> None:
-        """Draws the points and their bars for every `errorbar`, with the errors on each side of a
-        point; two empty arrays draw no bars in that direction."""
-        assert len(x) == len(y), uneven("errorbar", "y", len(x), len(y))
-        check_alpha(alpha)
-        style, marker, named = plot_format("" if fmt == "none" else fmt)
-        hue = self._color(color if color != "" else named, True)
-        bars = hue.copy() if ecolor == "" else to_hex(ecolor)
-        if len(left) + len(right) > 0:
-            self.artists.append(error_bars(x, y, left, right, True, bars, capsize, alpha))
-        if len(below) + len(above) > 0:
-            self.artists.append(error_bars(x, y, below, above, False, bars, capsize, alpha))
-        width = 0.0 if style == "" or fmt == "none" else 1.5
-        pattern: list[f64] = []
-        if width > 0.0:
-            pattern = dashes(style, width)
-        self.artists.append(
-            Artist(
-                Kind.LINE, x.copy(), y.copy(), Array.zeros(0), hue, width, pattern, marker,
-                drawn_size(markersize), label.copy(), alpha, turn=1,
-            )
-        )
-
-
-def _check_pair(name: str, count: int) -> None:
-    """Panics unless the errors called `name` are two sets, where matplotlib raises `ValueError`."""
-    assert count == 2, f"'{name}' must be one set of errors or two, [low, high], not {count}"
-
 
 def axes_points() -> AxesPoints:
     """An axes with nothing drawn on it."""
-    return AxesPoints(axes_streams())
+    return AxesPoints(axes_errors())

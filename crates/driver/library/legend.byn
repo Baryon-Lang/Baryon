@@ -11,6 +11,7 @@ lays it out from the axes' artists and draws it.
 from artist import Artist, Kind, View, is_area, is_bars, is_based, is_line, pixel_or, scatter_edge
 from bars import bar_sides
 from backend_bases import RendererBase
+from error_limits import has_arrow, has_cap
 from math import isfinite
 from raster import snap
 from round_box import round_box
@@ -209,16 +210,16 @@ def _draw_sample[R: RendererBase](
                 # A marker in the color of the edge, and a smaller one in the fill's over it.
                 if artist.edge != "none":
                     renderer.draw_markers(
-                        at, level, marker, size, artist.edge, around, 1.0, False, []
+                        at, level, marker, size, artist.edge, around, 1.0, False, [], ""
                     )
                     size = max(size - around, 0.0)
                     renderer.draw_markers(
-                        at, level, marker, size, "#ffffff", 0.0, 1.0, False, []
+                        at, level, marker, size, "#ffffff", 0.0, 1.0, False, [], ""
                     )
                 around = 0.0
         if artist.color != "none":
             renderer.draw_markers(
-                at, level, marker, size, artist.color, around, artist.alpha, False, []
+                at, level, marker, size, artist.color, around, artist.alpha, False, [], ""
             )
 
 
@@ -231,17 +232,20 @@ def _draw_errors[R: RendererBase](
     first = index
     while first > 0 and artists[first - 1].kind == Kind.ERRORS:
         first -= 1
+    size = 0.0  # of the caps, which matplotlib gives both bars when one has any
+    for k in range(first, index):
+        size = max(size, artists[k].markersize)
     for k in range(first, index):
         across = artists[k].marker == "|"
         ends_x = Array([x - 5.0, x + 5.0]) if across else Array([x, x])
         ends_y = Array([y, y]) if across else Array([y + 5.0, y - 5.0])
         width = artists[k].linewidth
         renderer.draw_path(ends_x, ends_y, artists[k].color, width, [], "butt", 1.0, False)
-        if artists[k].markersize > 0.0:
-            size = artists[k].markersize
+        if size > 0.0:
             cap = "|" if across else "_"
             hue = artists[k].color.copy()
-            renderer.draw_markers(ends_x, ends_y, cap, size, hue, 1.0, 1.0, False, [])
+            thick = artists[k].edgewidth
+            renderer.draw_markers(ends_x, ends_y, cap, size, hue, thick, 1.0, False, [], "")
 
 
 def corner_of(
@@ -304,7 +308,7 @@ def _best(artists: list[Artist], view: View, width: f64, height: f64) -> int:
                     apart_y = min(py[i], base) >= bottom or max(py[i], base) <= top
                     if not apart_x and not apart_y:
                         badness += 1
-                elif artist.kind != Kind.ERRORS or artist.markersize > 0.0:
+                elif artist.kind != Kind.ERRORS or has_cap(artist, i) or has_arrow(artist, i):
                     if left < px[i] and px[i] < right and top < py[i] and py[i] < bottom:
                         badness += 1
                     outline = is_line(artist.kind) or is_area(artist.kind)

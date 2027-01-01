@@ -351,6 +351,32 @@ for k in keys:
 open("matplotlib_keys.txt","w").write("\n".join(out)+"\n")
 ```
 
+`matplotlib_limits.txt` holds the ends of the error bars of three plots with limits, a line each: the
+plot, the mark as matplotlib numbers or names it (8 to 11 are arrows left, right, up and down), its
+size, the width of its line, and how far across and down it is. The build tests in
+[`../../build/plotting_limits.rs`](../../build/plotting_limits.rs) draw the same and compare. It was
+written with:
+
+```text
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt, numpy as np
+matplotlib.rcdefaults()
+x=np.array([.5,1,1.5,2]);y=np.array([1,.7,.55,.42]);up=np.array([False,True,True,False]);low=np.array([False,False,True,True])
+out=[]
+def put(name,draw):
+    fig,ax=plt.subplots();bars=draw(ax);fig.canvas.draw()
+    for line in bars[1]:
+        for a,b in ax.transData.transform(line.get_xydata()):
+            out.append(f"{name} {line.get_marker()} {line.get_markersize():.3f} {line.get_markeredgewidth():.1f} {a*.72:.3f} {345.6-b*.72:.3f}")
+put("down",lambda ax:ax.errorbar(x,y,yerr=.1,uplims=True))
+put("mixed",lambda ax:ax.errorbar(x,y,yerr=.2*y,xerr=.1*x,uplims=up,lolims=low,xlolims=True,capsize=4,capthick=2,fmt="o"))
+def turned(ax):
+    ax.invert_xaxis();return ax.errorbar(x,y,xerr=.2*x,xuplims=up,xlolims=low)
+put("turned",turned)
+open("matplotlib_limits.txt","w").write("\n".join(sorted(out))+"\n")
+```
+
 `matplotlib_layouts.txt` holds where matplotlib 3.11.2 puts the axes of three figures: two lines an
 axes, the name of the figure with the left, top, width and height of the frame in points from the
 figure's top left, then its tick labels and its legend's. The build tests in

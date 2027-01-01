@@ -29,6 +29,7 @@ from byplot import Axes
 from colorbar import draw_colorbar
 from contour_labels import LevelLabels, draw_broken_lines, draw_level_labels
 from date_ticks import date_ticks, day_ticks
+from error_limits import Limits, draw_limits
 from image import draw_image, point_colors
 from insets import zoom_frame
 from legend import draw_legend
@@ -248,7 +249,7 @@ def _draw_one[R: RendererBase](
             if artist.mapped >= 0:
                 colors = point_colors(ax.images[artist.mapped])
             renderer.draw_markers(
-                px, py, marker, size, artist.color, edge, artist.alpha, True, colors
+                px, py, marker, size, artist.color, edge, artist.alpha, True, colors, ""
             )
         elif is_based(artist.kind):
             draw_bars(artist, view, renderer)
@@ -295,6 +296,10 @@ def _draw_one[R: RendererBase](
                 if not ax._hidden:
                     across, up = (keeps(ax, True), keeps(ax, False))
                     draw_minor_grid(ticks, (across, up), xaxis, yaxis, view, renderer)
+            case Limits() as limits:
+                draw_limits(
+                    ax.artists[place_of(ax.artists, Kind.ERRORS, limits.which)], view, renderer
+                )
             case LevelLabels() as labels:
                 draw_broken_lines(labels, view, renderer)
             case Streams() as streams:
@@ -312,10 +317,11 @@ def _draw_one[R: RendererBase](
                 renderer.draw_path(
                     px, py, artist.color, width, artist.dashes, cap, artist.alpha, True
                 )
-            if artist.marker != "" and artist.markersize > 0.0:
-                marker, size, edge = pixel_or(artist.marker, artist.markersize, 1.0)
+            limited = artist.kind == Kind.ERRORS and len(artist.widths) > 0  # drawn as `Limits`
+            if not limited and artist.marker != "" and artist.markersize > 0.0:
+                marker, size, edge = pixel_or(artist.marker, artist.markersize, artist.edgewidth)
                 renderer.draw_markers(
-                    px, py, marker, size, artist.color, edge, artist.alpha, True, []
+                    px, py, marker, size, artist.color, edge, artist.alpha, True, [], ""
                 )
     width = right - left
     if not ax._hidden:

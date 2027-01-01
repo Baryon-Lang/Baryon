@@ -91,6 +91,7 @@ class Extent(Struct, RendererBase):
         opacity: f64,
         clip: bool,
         colors: list[str],
+        fill: str,
     ) -> None:
         """Counts a square `size` points across at each finite point, unless clipped."""
         self._points(x, y, 0.5 * size, clip)

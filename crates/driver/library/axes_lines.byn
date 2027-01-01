@@ -5,7 +5,9 @@ It is internal to the standard library: `byplot` and the files under it import i
 cannot, so a program's own `axes_lines.byn` is never hidden by it.
 """
 
-from artist import Artist, Kind, check_alpha, dashes, drawn_size, plot_format, uneven
+from artist import (
+    Artist, Kind, check_alpha, dashes, drawn_size, is_unseen, plot_format, uneven,
+)
 from axes_base import AxesBase, axes_base
 from datetime import datetime
 from datetime_calendar import DateLike
@@ -30,7 +32,7 @@ class AxesLines(Struct):
         `"#1f77b4"` or `"0.75"`, a gray; left out, or `""`, each line takes the next color of the
         cycle. `linestyle` is `"-"`, `"--"`, `":"` or `"-."`, or their names `"solid"`,
         `"dashed"`, `"dotted"` and `"dashdot"`, with dashes that grow with `linewidth` as
-        matplotlib's do, or `""` or `"None"` for no line; left out, it is `fmt`'s, or `"-"`.
+        matplotlib's do, or `""` or `"none"` for no line; left out, it is `fmt`'s, or `"-"`.
         `marker` puts a marker `markersize` points across at each point: `"o"`, `"."`, `"s"`,
         `"^"`, `"v"`, `"<"`, `">"`, `"D"`, `"*"`, `"+"`, `"x"`, `"_"` or `"|"`. `alpha` is the
         opacity, from 0 to 1.
@@ -47,7 +49,7 @@ class AxesLines(Struct):
         style, mark, hue = plot_format(fmt)
         if linestyle is not None:
             style = linestyle.copy()
-        width = 0.0 if style == "" or style == "None" else drawn_size(linewidth)
+        width = 0.0 if is_unseen(style) else drawn_size(linewidth)
         pattern: list[f64] = []
         if width > 0.0:
             pattern = dashes(style, width)
