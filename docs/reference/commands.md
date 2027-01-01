@@ -157,8 +157,8 @@ checked 1 file(s): 0 error(s)
 
 Exit status 0 when there are no errors, even with warnings; 1 when there is an error.
 
-`checked 0 file(s): 0 error(s)` means that the folder holds no `.byn` file: it is probably not the one
-you meant. `check` does not ask for a `main` either, so a package whose `main` is in another file
+A folder that holds no `.byn` file at any depth is probably not the one you meant, so `check` fails
+with 2 and says so. It does not ask for a `main` either, so a package whose `main` is in another file
 than `main.byn` passes, and `run` then names that file.
 
 `check` is the fastest way to find a mistake, and it accepts the whole of version 0. A package
@@ -177,12 +177,12 @@ with 0. A package with errors, or that uses a feature the compiler cannot build 
 errors printed and exits with 1, with nothing written. Warnings are shown only by `check` today,
 unless `-W error` is given: then any warning, such as a call of a
 [`@deprecated`](warnings.md#deprecations) function, is printed and stops the build with 1, as an
-error does.
+error does. The program's errors are printed with them.
 
 The folder that `output` lies in must exist, and `output` itself must not be a folder. So
-`baryon build hello hello` fails, since `hello` is the folder of the program: write
-`baryon build hello hello/program`. The message then ends in the linker's `cannot open output file`,
-under a line that calls it a bug in `baryon`, which it is not.
+`baryon build hello hello` fails, since `hello` is the folder of the program, and the message names
+`hello/program`. Nor may `output` be a `.byn` file that exists, since the program would replace your
+source.
 
 A debug build is compiled fast and not optimized (`clang -O0`); a release build is optimized
 (`clang -O2`, with loops that sum floats vectorized while still adding in order, so results match
