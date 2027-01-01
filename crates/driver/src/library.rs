@@ -899,6 +899,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "linalg_tridiagonal",
     "linalg_vectors",
     "line_fields",
+    "line_points",
     "lzma",
     "lzma_common",
     "lzma_container",
