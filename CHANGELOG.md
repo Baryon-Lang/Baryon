@@ -38,6 +38,9 @@ each may carry new features as well as fixes.
   ([reference](docs/reference/astrobaryon-modeling.md#cost), roadmap 4.2.14.23).
 
 ### Added
+- **Fine edges of the example photo editor keep legs, tails and handles** that the rough selection
+  goes round. `Selection.shrink` takes `keeps_thin=True` for that, which leaves [the middle of thin
+  parts](docs/reference/image-selections.md#cutting-out-a-soft-thing) (roadmap 4.8.13.9).
 - **Texts are typed on the picture** in the example photo editor, with a cursor where the click was
   and Enter for a new line. They can be bold, italic, centred or to the right, and a click beside a
   letter finds the text too. For this `ui.focus_field` can select a part of a text field,
