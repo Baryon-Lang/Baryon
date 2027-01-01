@@ -88,8 +88,8 @@ impl Body<'_> {
 }
 
 /// The name that `assign` can give the column `column`: itself when it reads as a variable's
-/// name, `unit_price` for `"unit price"` or `"unit-price"`, and `class_` for `"class"`. `None` when no name is near it,
-/// as for `"%"`, `"2024"` and a text with an escape.
+/// name, `unit_price` for `"unit price"` or `"unit-price"`, and `class_` for `"class"`. `None`
+/// when no name is near it, as for `"%"`, `"2024"` and a text with an escape.
 fn keyword_name(column: &str) -> Option<String> {
     let name = column.replace([' ', '-', '.', '/'], "_");
     let reads = name
