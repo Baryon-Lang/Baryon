@@ -491,7 +491,7 @@ def item_slice():
 def item_slice_arrays():
     at = slice(1, None)
     names = Array([f"name number {i}" for i in range(4)])
-    notes = Array([f"note {i}" if i != 1 else None for i in range(4)])
+    notes = Array([f"note {0}", None, f"note {2}", f"note {3}"])
     print(names[at][slice(0, 2)], notes[at])
     names[at] = f"stored{1}"
     notes[slice(None, None, 2)] = f"stored{2}"
