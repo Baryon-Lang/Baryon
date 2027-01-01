@@ -8,7 +8,7 @@ continues [Plotting](plotting.md), which covers the `byplot` module that draws t
 | --- | --- | --- |
 | `ax.contour(x, y, Z, levels=Array.zeros(0), colors="", cmap="viridis", linewidths=1.5)` | Draws a line wherever `Z` crosses each level | `Axes.contour` |
 | `ax.clabel(CS, levels=Array.zeros(0), *, fontsize=10.0, inline=True, inline_spacing=5.0, colors="", fmt="")` | Writes the levels on the lines `CS`, what `contour` returned | `Axes.clabel` |
-| `ax.contourf(x, y, Z, levels=Array.zeros(0), cmap="viridis", alpha=1.0, *, extend="neither")` | Fills the bands between neighbouring levels, and with `extend` what lies past them | `Axes.contourf` |
+| `ax.contourf(x, y, Z, levels=Array.zeros(0), cmap="viridis", alpha=1.0, *, extend="neither", norm="linear", vmin=None, vmax=None)` | Fills the bands between neighbouring levels, and with `extend` what lies past them, in [colors by logarithms](#logarithmic-colors) or [another scale](#other-scales-of-color) | `Axes.contourf` |
 | `ax.pcolormesh(X, Y, C, cmap="viridis", vmin=None, vmax=None, alpha=1.0)` | Draws a colored cell for each element of `C`; with `X` and `Y` of two dimensions the cells may be [slanted](#slanted-cells) | `Axes.pcolormesh` |
 | `ax.hexbin(x, y, C=None, gridsize=100, bins=None, *, xscale="linear", yscale="linear", extent=None, cmap="viridis", norm="linear", vmin=None, vmax=None, alpha=1.0, linewidths=1.0, edgecolors="face", reduce_C_function=mean, mincnt=None)` | Counts points in the cells of [a honeycomb](#points-in-a-honeycomb) | `Axes.hexbin` |
 | `ax.quiver(X, Y, U, V, C=None, *, angles="uv", scale=None, scale_units="width", width=None, pivot="tail", color="k", cmap="viridis", alpha=1.0)` | Draws an arrow at each point | `Axes.quiver` |
@@ -56,6 +56,10 @@ A whole number asks for about that many, `ax.contourf(X, Y, V, 20)`, and an arra
 
 A colorbar after `contourf` shows its bands, with a tick at each level, or at every second, third
 and so on when there are more than ten. Levels that are not evenly apart get bands of one height.
+
+A band has the color of the value in the middle between its levels, from the first level to the
+last, or from `vmin` to `vmax` where you give them, so that two plots with different levels can
+have the same colors.
 
 `extend` colors what lies past the levels too: `"min"` what is at or below the first in the
 colormap's first color, `"max"` what is above the last in its last, and `"both"` the two. The
@@ -269,8 +273,8 @@ def main() -> Raises[None, OSError | ValueError]:
 
 Counts in an image of the sky run from a few to many thousands, and evenly spread colors show only
 the brightest. `norm="log"` spreads the colors over the logarithms, as matplotlib's `LogNorm` does,
-in `imshow`, `pcolormesh`, `hist2d`, `hexbin` and `scatter` with `c`. The colorbar shows the values
-themselves, with a tick at each power of ten:
+in `imshow`, `pcolormesh`, `hist2d`, `hexbin`, `contourf` and `scatter` with `c`. The colorbar shows
+the values themselves, with a tick at each power of ten:
 
 ```python
 import byplot as plt
@@ -287,8 +291,29 @@ def main() -> Raises[None, OSError | ValueError]:
 ```
 
 `vmin` and `vmax` are values, not logarithms, and default to the smallest and largest above 0. A
-value at or below 0 has no logarithm and is left clear. For the stretches astronomers use, `asinh`
-and square root among them, draw with
+value at or below 0 has no logarithm and is left clear.
+
+`contourf` takes a power of ten for each level, or the levels you give, which must be above 0. Its
+colorbar goes by logarithms as well, with a tick at each level:
+
+```python
+import byplot as plt
+from math import exp
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    x = Array.linspace(-3.0, 3.0, 61)
+    density = Array([[1e4 * exp(-1.5 * (a * a + b * b)) for a in x] for b in x])
+    fig = plt.subplots(1, 2, figsize=(11.0, 4.5))
+    fig.axes[0].contourf(x, x, density, norm="log")
+    fig.axes[0].colorbar(label="density")
+    steps = [1, 3, 10, 30, 100, 300, 1000, 3000]
+    fig.axes[1].contourf(x, x, density, steps, norm="log", extend="both", cmap="magma")
+    fig.axes[1].colorbar(label="density")
+    fig.savefig("decades.png")
+```
+
+For the stretches astronomers use, `asinh` and square root among them, draw with
 [`imshow_norm`](astrobaryon-visualization.md#normalizing-and-drawing), whose colorbar shows the values too.
 
 ## Other scales of color
@@ -324,9 +349,10 @@ def main() -> Raises[None, OSError | ValueError]:
     fig.savefig("scales.png")
 ```
 
-`imshow`, `pcolormesh`, `hist2d`, `hexbin` and `scatter` with `c` take them. The colorbar shows the
-values, with ticks at round ones, for `SymLogNorm` at 0 and at powers of ten, and for `BoundaryNorm`
-at the boundaries, with classes of one height.
+`imshow`, `pcolormesh`, `hist2d`, `hexbin`, `contourf` and `scatter` with `c` take them. The
+colorbar shows the values, with ticks at round ones, for `SymLogNorm` at 0 and at powers of ten, and for
+`BoundaryNorm` at the boundaries, with classes of one height. In `contourf` the scale colors the
+bands, its ends are those of the levels, and the colorbar has its ticks at the levels.
 
 What a fit leaves over is as likely above 0 as below, and the quality of a measurement comes in
 classes:
@@ -366,7 +392,9 @@ def main() -> Raises[None, OSError | ValueError]:
   [above](#other-scales-of-color), without their `clip`; `SymLogNorm` goes by powers of 10 alone.
   In `scatter` a scale of these goes with one size `s` and
   arrays of numbers, and not with edges of their own, and in `pcolormesh` not with dates;
-  `contourf`, `quiver` and `streamplot` take none.
+  `quiver` and `streamplot` take none.
+- `contourf(..., norm="log")` is `contourf(..., norm=LogNorm())`, with a level at each power of ten;
+  matplotlib takes levels evenly apart where `norm` is the text `"log"`. `contour` takes no `norm`.
 - `streamplot`'s lines are drawn below those of `plot`, whichever was drawn first. Its `norm`,
   `transform` and the two `integration_max_..._scale` are not built. The range shown
   holds the lines and not the heads of the arrows, which matters on a grid far narrower than 1, and

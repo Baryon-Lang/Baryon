@@ -4,16 +4,15 @@ contours and meshes of cells, as matplotlib's `axes/_axes.py` has them (decision
 It is internal to the standard library: `byplot` and the files under it import it, and a program
 cannot, so a program's own `axes_fields.byn` is never hidden by it.
 
-`axes_hexagons`'s `AxesHexagons` embeds an `AxesFields`, which embeds the `AxesContours` of contour
+`axes_bands`'s `AxesBands` embeds an `AxesFields`, which embeds the `AxesContours` of contour
 lines, which embeds the `AxesBars` of bars, which embeds the `AxesMarks` of lines, titles, ranges
 and ticks.
 """
 
-from artist import Artist, Colorbar, Image, Kind, check_alpha
+from artist import Artist, Colorbar, Image, Kind
 from axes_contours import AxesContours, axes_contours
 from cm import get_cmap, listed
 from colorbar import band_colorbar, curve_colorbar, make_colorbar
-from contour import band_image, contour_levels, contour_set, counted, extended_bands, plane
 from datetime import datetime
 from datetime_calendar import DateLike
 from image import (
@@ -35,150 +34,6 @@ class AxesFields(Struct):
     base: Embed[AxesContours]  # contour lines and all that `AxesMarks` holds
     images: list[Image]  # every image, in the order drawn
     _colorbars: list[Colorbar]  # each colorbar asked for; the last is drawn
-
-    def contourf(
-        self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], Z: Array[f64, 2],
-        levels: Array[f64, 1] = Array.zeros(0), cmap: str = "viridis", alpha: f64 = 1.0,
-        *, zorder: f64 = nan,
-    ) -> None:
-        """Fills the bands between neighbouring `levels` of `Z`, as matplotlib's
-        `contourf(x, y, Z)`: each band in `cmap`'s color at its middle value, at opacity `alpha`,
-        with no edge; a band holds its top level, and the lowest its bottom level too. A
-        `colorbar` then shows the bands. Picks the levels and panics as `contour` does, and also
-        with fewer than 2 levels or an `alpha` outside 0 to 1."""
-        across, up = plane(x, y, Z)
-        self.contourf(across, up, Z, levels, cmap, alpha, zorder=zorder)
-
-    def contourf(
-        self: InOut[Self], x: Array[f64, 2], y: Array[f64, 2], Z: Array[f64, 2],
-        levels: Array[f64, 1] = Array.zeros(0), cmap: str = "viridis", alpha: f64 = 1.0,
-        *, zorder: f64 = nan,
-    ) -> None:
-        """`contourf` of `Z[i, j]` at `(x[i, j], y[i, j])`, on a grid as `contour` takes one."""
-        check_alpha(alpha)
-        chosen = levels.copy() if len(levels) > 0 else Array(contour_levels(Z))
-        first = len(self.artists)
-        contour_set(x, y, Z, chosen, True, "", cmap, 0.0, alpha, self.artists)
-        self._lift(first, zorder)
-        self.images.append(band_image(chosen, cmap, alpha))
-
-    def contourf(
-        self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], Z: Array[f64, 2], levels: int,
-        cmap: str = "viridis", alpha: f64 = 1.0, *, zorder: f64 = nan,
-    ) -> None:
-        """`contourf` with no more than about `levels` bands, which matplotlib would choose."""
-        self.contourf(x, y, Z, Array(contour_levels(Z, levels)), cmap, alpha, zorder=zorder)
-
-    def contourf(
-        self: InOut[Self], x: Array[f64, 2], y: Array[f64, 2], Z: Array[f64, 2], levels: int,
-        cmap: str = "viridis", alpha: f64 = 1.0, *, zorder: f64 = nan,
-    ) -> None:
-        """`contourf` on a grid with no more than about `levels` bands."""
-        self.contourf(x, y, Z, Array(contour_levels(Z, levels)), cmap, alpha, zorder=zorder)
-
-    def contourf(
-        self: InOut[Self], Z: Array[f64, 2], levels: Array[f64, 1] = Array.zeros(0),
-        cmap: str = "viridis", alpha: f64 = 1.0, *, zorder: f64 = nan,
-    ) -> None:
-        """`contourf` of `Z[i, j]` at x = `j` and y = `i`, as matplotlib's `contourf(Z)`."""
-        x, y = counted(Z)
-        self.contourf(x, y, Z, levels, cmap, alpha, zorder=zorder)
-
-    def contourf(
-        self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], Z: Array[f64, 2], levels: list[f64],
-        cmap: str = "viridis", alpha: f64 = 1.0, *, zorder: f64 = nan,
-    ) -> None:
-        """`contourf` between the levels of a list."""
-        self.contourf(x, y, Z, Array(levels), cmap, alpha, zorder=zorder)
-
-    def contourf(
-        self: InOut[Self], x: Array[f64, 2], y: Array[f64, 2], Z: Array[f64, 2],
-        levels: list[f64], cmap: str = "viridis", alpha: f64 = 1.0, *, zorder: f64 = nan,
-    ) -> None:
-        """`contourf` on a grid between the levels of a list."""
-        self.contourf(x, y, Z, Array(levels), cmap, alpha, zorder=zorder)
-
-    def contourf(
-        self: InOut[Self], Z: Array[f64, 2], levels: list[f64], cmap: str = "viridis",
-        alpha: f64 = 1.0, *, zorder: f64 = nan,
-    ) -> None:
-        """`contourf(Z)` between the levels of a list."""
-        self.contourf(Z, Array(levels), cmap, alpha, zorder=zorder)
-
-    def contourf(
-        self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], Z: Array[f64, 2],
-        levels: Array[f64, 1] = Array.zeros(0), cmap: str = "viridis",
-        alpha: f64 = 1.0, *, extend: str, zorder: f64 = nan,
-    ) -> None:
-        """`contourf` that also fills what lies past the levels: `extend="min"` what is at or below
-        the first, in the colormap's first color, `"max"` what is above the last, in its last
-        color, and `"both"` both; `"neither"` changes nothing. A colorbar then has a point at that
-        end. Panics on any other `extend`, where matplotlib raises `ValueError`."""
-        across, up = plane(x, y, Z)
-        self.contourf(across, up, Z, levels, cmap, alpha, extend=extend, zorder=zorder)
-
-    def contourf(
-        self: InOut[Self], x: Array[f64, 2], y: Array[f64, 2], Z: Array[f64, 2],
-        levels: Array[f64, 1] = Array.zeros(0), cmap: str = "viridis",
-        alpha: f64 = 1.0, *, extend: str, zorder: f64 = nan,
-    ) -> None:
-        """`contourf` on a grid that also fills what lies past the levels."""
-        check_alpha(alpha)
-        chosen = levels.copy() if len(levels) > 0 else Array(contour_levels(Z, 7, extend))
-        first = len(self.artists)
-        self.images.append(
-            extended_bands(x, y, Z, chosen, cmap, alpha, extend, self.artists)
-        )
-        self._lift(first, zorder)
-
-    def contourf(
-        self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], Z: Array[f64, 2],
-        levels: int, cmap: str = "viridis",
-        alpha: f64 = 1.0, *, extend: str, zorder: f64 = nan,
-    ) -> None:
-        """`contourf` in about `levels` bands and what lies past them."""
-        chosen = Array(contour_levels(Z, levels, extend))
-        self.contourf(x, y, Z, chosen, cmap, alpha, extend=extend, zorder=zorder)
-
-    def contourf(
-        self: InOut[Self], x: Array[f64, 2], y: Array[f64, 2], Z: Array[f64, 2],
-        levels: int, cmap: str = "viridis",
-        alpha: f64 = 1.0, *, extend: str, zorder: f64 = nan,
-    ) -> None:
-        """`contourf` on a grid in about `levels` bands and what lies past them."""
-        chosen = Array(contour_levels(Z, levels, extend))
-        self.contourf(x, y, Z, chosen, cmap, alpha, extend=extend, zorder=zorder)
-
-    def contourf(
-        self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], Z: Array[f64, 2],
-        levels: list[f64], cmap: str = "viridis",
-        alpha: f64 = 1.0, *, extend: str, zorder: f64 = nan,
-    ) -> None:
-        """`contourf` between the levels of a list and past them."""
-        self.contourf(x, y, Z, Array(levels), cmap, alpha, extend=extend, zorder=zorder)
-
-    def contourf(
-        self: InOut[Self], x: Array[f64, 2], y: Array[f64, 2], Z: Array[f64, 2],
-        levels: list[f64], cmap: str = "viridis",
-        alpha: f64 = 1.0, *, extend: str, zorder: f64 = nan,
-    ) -> None:
-        """`contourf` on a grid between the levels of a list and past them."""
-        self.contourf(x, y, Z, Array(levels), cmap, alpha, extend=extend, zorder=zorder)
-
-    def contourf(
-        self: InOut[Self], Z: Array[f64, 2], levels: Array[f64, 1] = Array.zeros(0),
-        cmap: str = "viridis", alpha: f64 = 1.0, *, extend: str, zorder: f64 = nan,
-    ) -> None:
-        """`contourf(Z)` that also fills what lies past the levels."""
-        x, y = counted(Z)
-        self.contourf(x, y, Z, levels, cmap, alpha, extend=extend, zorder=zorder)
-
-    def contourf(
-        self: InOut[Self], Z: Array[f64, 2], levels: list[f64], cmap: str = "viridis",
-        alpha: f64 = 1.0, *, extend: str, zorder: f64 = nan,
-    ) -> None:
-        """`contourf(Z)` between the levels of a list and past them."""
-        self.contourf(Z, Array(levels), cmap, alpha, extend=extend, zorder=zorder)
 
     def pcolormesh(
         self: InOut[Self], X: Array[f64, 1], Y: Array[f64, 1], C: Array[f64, 2],

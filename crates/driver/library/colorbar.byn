@@ -49,6 +49,8 @@ def band_colorbar(
                 first = start
         chosen = levels[first::step].copy()
     names = ticklabels.copy()
+    if image.log:
+        return make_colorbar(label, chosen, names, place)
     alike = image.cmap.colors.shape[0] == len(levels) - 1 and is_even(levels)
     if alike and image.vmin == levels[0] and image.vmax == levels[len(levels) - 1]:
         return make_colorbar(label, chosen, names, place)
@@ -120,7 +122,7 @@ def bar_of(image: Image) -> tuple[Colormap, f64, f64]:
     """The colors of the bar of `image` and the numbers at its two ends: those of `image` itself,
     less the classes that a `BoundaryNorm` has past its ends, which are not on the bar."""
     bands = len(image.levels) - 1
-    if bands < 1 or image.cmap.colors.shape[0] == bands:
+    if bands < 1 or image.log or image.cmap.colors.shape[0] == bands:
         return (image.cmap.copy(), image.vmin, image.vmax)
     first = int(-image.vmin)
     colors = image.cmap.colors[first : first + bands, :].copy()
@@ -170,7 +172,7 @@ def draw_colorbar[R: RendererBase](
         renderer.draw_path(around, along, "#000000", 0.8, [], "projecting", 1.0, False)
     low = 10.0 ** start if image.log else start
     high = 10.0 ** end if image.log else end
-    axis = YAxis(low, high, bottom, first, right, None, image.log)
+    axis = YAxis(low, high, bottom, first, right, None, image.log, between=len(image.levels) == 0)
     beyond = axis.draw_right(renderer, colorbar.ticks, colorbar.ticklabels)
     if colorbar.label != "":
         _, line, descent = renderer.get_text_width_height_descent(colorbar.label, FONT_SIZE)

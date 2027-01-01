@@ -4,11 +4,11 @@ as matplotlib's `hexbin` does (decision 0046).
 It is internal to the standard library: `byplot` and the files under it import it, and a program
 cannot, so a program's own `axes_hexagons.byn` is never hidden by it.
 
-`axes_arrows`'s `AxesArrows` embeds an `AxesHexagons`, which embeds the `AxesFields` of images and
-all the rest."""
+`axes_arrows`'s `AxesArrows` embeds an `AxesHexagons`, which embeds the `AxesBands` of filled
+contours and all the rest."""
 
 from artist import Artist, Kind, check_alpha, drawn_size
-from axes_fields import AxesFields, axes_fields
+from axes_bands import AxesBands, axes_bands
 from colors import to_hex
 from figure import is_log
 from hexagons import Hexagons, count_cells, logarithms, make_honeycomb, reduce_cells
@@ -18,9 +18,9 @@ from norms import ColorNorm
 
 
 class AxesHexagons(Struct):
-    """An `AxesFields` with honeycombs of cells. Make an empty one with `axes_hexagons()`."""
+    """An `AxesBands` with honeycombs of cells. Make an empty one with `axes_hexagons()`."""
 
-    base: Embed[AxesFields]  # images, their colorbars and all that is drawn otherwise
+    base: Embed[AxesBands]  # filled contours, images and all that is drawn otherwise
 
     def hexbin(
         self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], C: Array[f64, 1] | None = None,
@@ -166,4 +166,4 @@ def _mean(values: Array[f64, 1]) -> f64:
 
 def axes_hexagons() -> AxesHexagons:
     """An axes with nothing drawn on it."""
-    return AxesHexagons(axes_fields())
+    return AxesHexagons(axes_bands())

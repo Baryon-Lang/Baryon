@@ -1,0 +1,351 @@
+"""The `axes_bands` library file: the `Axes` methods that fill the bands between the levels of a
+grid of values, as matplotlib's `contourf` does (decision 0046).
+
+It is internal to the standard library: `byplot` and the files under it import it, and a program
+cannot, so a program's own `axes_bands.byn` is never hidden by it.
+
+`axes_hexagons`'s `AxesHexagons` embeds an `AxesBands`, which embeds the `AxesFields` of images and
+all the rest."""
+
+from artist import Image, check_alpha
+from axes_fields import AxesFields, axes_fields
+from contour import counted, plane
+from contour_fill import choose_levels, fill_bands, given_levels, level_shades
+from math import nan
+from norms import ColorNorm
+
+
+class AxesBands(Struct):
+    """An `AxesFields` with filled contours. Make an empty one with `axes_bands()`."""
+
+    base: Embed[AxesFields]  # images, their colorbars and all that is drawn otherwise
+
+    def contourf(
+        self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], Z: Array[f64, 2],
+        levels: Array[f64, 1] = Array.zeros(0), cmap: str = "viridis", alpha: f64 = 1.0, *,
+        norm: str = "linear", vmin: f64 | None = None, vmax: f64 | None = None, zorder: f64 = nan,
+    ) -> None:
+        """Fills the bands between neighbouring `levels` of `Z`, as matplotlib's
+        `contourf(x, y, Z)`: each band in `cmap`'s color at its middle value, at opacity `alpha`,
+        with no edge; a band holds its top level, and the lowest its bottom level too. A
+        `colorbar` then shows the bands. Picks the levels and panics as `contour` does, and also
+        with fewer than 2 levels or an `alpha` outside 0 to 1."""
+        across, up = plane(x, y, Z)
+        chosen = choose_levels(Z, levels, 7, norm, "neither")
+        shade = level_shades(chosen, cmap, vmin, vmax, norm)
+        self._fill(across, up, Z, chosen, shade, alpha, "neither", zorder)
+
+    def contourf(
+        self: InOut[Self], x: Array[f64, 2], y: Array[f64, 2], Z: Array[f64, 2],
+        levels: Array[f64, 1] = Array.zeros(0), cmap: str = "viridis", alpha: f64 = 1.0, *,
+        norm: str = "linear", vmin: f64 | None = None, vmax: f64 | None = None, zorder: f64 = nan,
+    ) -> None:
+        """`contourf` of `Z[i, j]` at `(x[i, j], y[i, j])`, on a grid as `contour` takes one."""
+        chosen = choose_levels(Z, levels, 7, norm, "neither")
+        shade = level_shades(chosen, cmap, vmin, vmax, norm)
+        self._fill(x, y, Z, chosen, shade, alpha, "neither", zorder)
+
+    def contourf(
+        self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], Z: Array[f64, 2], levels: int,
+        cmap: str = "viridis", alpha: f64 = 1.0, *, norm: str = "linear", vmin: f64 | None = None,
+        vmax: f64 | None = None, zorder: f64 = nan,
+    ) -> None:
+        """`contourf` with no more than about `levels` bands, which matplotlib would choose."""
+        across, up = plane(x, y, Z)
+        chosen = choose_levels(Z, Array.zeros(0), levels, norm, "neither")
+        shade = level_shades(chosen, cmap, vmin, vmax, norm)
+        self._fill(across, up, Z, chosen, shade, alpha, "neither", zorder)
+
+    def contourf(
+        self: InOut[Self], x: Array[f64, 2], y: Array[f64, 2], Z: Array[f64, 2], levels: int,
+        cmap: str = "viridis", alpha: f64 = 1.0, *, norm: str = "linear", vmin: f64 | None = None,
+        vmax: f64 | None = None, zorder: f64 = nan,
+    ) -> None:
+        """`contourf` on a grid with no more than about `levels` bands."""
+        chosen = choose_levels(Z, Array.zeros(0), levels, norm, "neither")
+        shade = level_shades(chosen, cmap, vmin, vmax, norm)
+        self._fill(x, y, Z, chosen, shade, alpha, "neither", zorder)
+
+    def contourf(
+        self: InOut[Self], Z: Array[f64, 2], levels: Array[f64, 1] = Array.zeros(0),
+        cmap: str = "viridis", alpha: f64 = 1.0, *, norm: str = "linear", vmin: f64 | None = None,
+        vmax: f64 | None = None, zorder: f64 = nan,
+    ) -> None:
+        """`contourf` of `Z` alone, as matplotlib's `contourf(Z)`."""
+        columns, rows = counted(Z)
+        across, up = plane(columns, rows, Z)
+        chosen = choose_levels(Z, levels, 7, norm, "neither")
+        shade = level_shades(chosen, cmap, vmin, vmax, norm)
+        self._fill(across, up, Z, chosen, shade, alpha, "neither", zorder)
+
+    def contourf(
+        self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], Z: Array[f64, 2], levels: list[f64],
+        cmap: str = "viridis", alpha: f64 = 1.0, *, norm: str = "linear", vmin: f64 | None = None,
+        vmax: f64 | None = None, zorder: f64 = nan,
+    ) -> None:
+        """`contourf` between the levels of a list."""
+        across, up = plane(x, y, Z)
+        chosen = choose_levels(Z, Array(levels), 7, norm, "neither")
+        shade = level_shades(chosen, cmap, vmin, vmax, norm)
+        self._fill(across, up, Z, chosen, shade, alpha, "neither", zorder)
+
+    def contourf(
+        self: InOut[Self], x: Array[f64, 2], y: Array[f64, 2], Z: Array[f64, 2], levels: list[f64],
+        cmap: str = "viridis", alpha: f64 = 1.0, *, norm: str = "linear", vmin: f64 | None = None,
+        vmax: f64 | None = None, zorder: f64 = nan,
+    ) -> None:
+        """`contourf` on a grid between the levels of a list."""
+        chosen = choose_levels(Z, Array(levels), 7, norm, "neither")
+        shade = level_shades(chosen, cmap, vmin, vmax, norm)
+        self._fill(x, y, Z, chosen, shade, alpha, "neither", zorder)
+
+    def contourf(
+        self: InOut[Self], Z: Array[f64, 2], levels: list[f64], cmap: str = "viridis",
+        alpha: f64 = 1.0, *, norm: str = "linear", vmin: f64 | None = None, vmax: f64 | None = None,
+        zorder: f64 = nan,
+    ) -> None:
+        """`contourf(Z)` between the levels of a list."""
+        columns, rows = counted(Z)
+        across, up = plane(columns, rows, Z)
+        chosen = choose_levels(Z, Array(levels), 7, norm, "neither")
+        shade = level_shades(chosen, cmap, vmin, vmax, norm)
+        self._fill(across, up, Z, chosen, shade, alpha, "neither", zorder)
+
+    def contourf(
+        self: InOut[Self], Z: Array[f64, 2], levels: int, cmap: str = "viridis",
+        alpha: f64 = 1.0, *, norm: str = "linear", vmin: f64 | None = None, vmax: f64 | None = None,
+        zorder: f64 = nan,
+    ) -> None:
+        """`contourf(Z)` in about `levels` bands."""
+        columns, rows = counted(Z)
+        across, up = plane(columns, rows, Z)
+        chosen = choose_levels(Z, Array.zeros(0), levels, norm, "neither")
+        shade = level_shades(chosen, cmap, vmin, vmax, norm)
+        self._fill(across, up, Z, chosen, shade, alpha, "neither", zorder)
+
+    def contourf(
+        self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], Z: Array[f64, 2],
+        levels: Array[f64, 1] = Array.zeros(0), cmap: str = "viridis", alpha: f64 = 1.0, *,
+        extend: str, norm: str = "linear", vmin: f64 | None = None, vmax: f64 | None = None,
+        zorder: f64 = nan,
+    ) -> None:
+        """`contourf` that also fills what lies past the levels: `extend="min"` what is at or below
+        the first, in the colormap's first color, `"max"` what is above the last, in its last
+        color, and `"both"` both; `"neither"` changes nothing. A colorbar then has a point at that
+        end. Panics on any other `extend`, where matplotlib raises `ValueError`."""
+        across, up = plane(x, y, Z)
+        chosen = choose_levels(Z, levels, 7, norm, extend)
+        shade = level_shades(chosen, cmap, vmin, vmax, norm)
+        self._fill(across, up, Z, chosen, shade, alpha, extend, zorder)
+
+    def contourf(
+        self: InOut[Self], x: Array[f64, 2], y: Array[f64, 2], Z: Array[f64, 2],
+        levels: Array[f64, 1] = Array.zeros(0), cmap: str = "viridis", alpha: f64 = 1.0, *,
+        extend: str, norm: str = "linear", vmin: f64 | None = None, vmax: f64 | None = None,
+        zorder: f64 = nan,
+    ) -> None:
+        """`contourf` on a grid that also fills what lies past the levels."""
+        chosen = choose_levels(Z, levels, 7, norm, extend)
+        shade = level_shades(chosen, cmap, vmin, vmax, norm)
+        self._fill(x, y, Z, chosen, shade, alpha, extend, zorder)
+
+    def contourf(
+        self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], Z: Array[f64, 2], levels: int,
+        cmap: str = "viridis", alpha: f64 = 1.0, *, extend: str, norm: str = "linear",
+        vmin: f64 | None = None, vmax: f64 | None = None, zorder: f64 = nan,
+    ) -> None:
+        """`contourf` in about `levels` bands and what lies past them."""
+        across, up = plane(x, y, Z)
+        chosen = choose_levels(Z, Array.zeros(0), levels, norm, extend)
+        shade = level_shades(chosen, cmap, vmin, vmax, norm)
+        self._fill(across, up, Z, chosen, shade, alpha, extend, zorder)
+
+    def contourf(
+        self: InOut[Self], x: Array[f64, 2], y: Array[f64, 2], Z: Array[f64, 2], levels: int,
+        cmap: str = "viridis", alpha: f64 = 1.0, *, extend: str, norm: str = "linear",
+        vmin: f64 | None = None, vmax: f64 | None = None, zorder: f64 = nan,
+    ) -> None:
+        """`contourf` on a grid in about `levels` bands and what lies past them."""
+        chosen = choose_levels(Z, Array.zeros(0), levels, norm, extend)
+        shade = level_shades(chosen, cmap, vmin, vmax, norm)
+        self._fill(x, y, Z, chosen, shade, alpha, extend, zorder)
+
+    def contourf(
+        self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], Z: Array[f64, 2], levels: list[f64],
+        cmap: str = "viridis", alpha: f64 = 1.0, *, extend: str, norm: str = "linear",
+        vmin: f64 | None = None, vmax: f64 | None = None, zorder: f64 = nan,
+    ) -> None:
+        """`contourf` between the levels of a list and past them."""
+        across, up = plane(x, y, Z)
+        chosen = choose_levels(Z, Array(levels), 7, norm, extend)
+        shade = level_shades(chosen, cmap, vmin, vmax, norm)
+        self._fill(across, up, Z, chosen, shade, alpha, extend, zorder)
+
+    def contourf(
+        self: InOut[Self], x: Array[f64, 2], y: Array[f64, 2], Z: Array[f64, 2], levels: list[f64],
+        cmap: str = "viridis", alpha: f64 = 1.0, *, extend: str, norm: str = "linear",
+        vmin: f64 | None = None, vmax: f64 | None = None, zorder: f64 = nan,
+    ) -> None:
+        """`contourf` on a grid between the levels of a list and past them."""
+        chosen = choose_levels(Z, Array(levels), 7, norm, extend)
+        shade = level_shades(chosen, cmap, vmin, vmax, norm)
+        self._fill(x, y, Z, chosen, shade, alpha, extend, zorder)
+
+    def contourf(
+        self: InOut[Self], Z: Array[f64, 2], levels: Array[f64, 1] = Array.zeros(0),
+        cmap: str = "viridis", alpha: f64 = 1.0, *, extend: str, norm: str = "linear",
+        vmin: f64 | None = None, vmax: f64 | None = None, zorder: f64 = nan,
+    ) -> None:
+        """`contourf(Z)` that also fills what lies past the levels."""
+        columns, rows = counted(Z)
+        across, up = plane(columns, rows, Z)
+        chosen = choose_levels(Z, levels, 7, norm, extend)
+        shade = level_shades(chosen, cmap, vmin, vmax, norm)
+        self._fill(across, up, Z, chosen, shade, alpha, extend, zorder)
+
+    def contourf(
+        self: InOut[Self], Z: Array[f64, 2], levels: list[f64], cmap: str = "viridis",
+        alpha: f64 = 1.0, *, extend: str, norm: str = "linear", vmin: f64 | None = None,
+        vmax: f64 | None = None, zorder: f64 = nan,
+    ) -> None:
+        """`contourf(Z)` between the levels of a list and past them."""
+        columns, rows = counted(Z)
+        across, up = plane(columns, rows, Z)
+        chosen = choose_levels(Z, Array(levels), 7, norm, extend)
+        shade = level_shades(chosen, cmap, vmin, vmax, norm)
+        self._fill(across, up, Z, chosen, shade, alpha, extend, zorder)
+
+    def contourf(
+        self: InOut[Self], Z: Array[f64, 2], levels: int, cmap: str = "viridis",
+        alpha: f64 = 1.0, *, extend: str, norm: str = "linear", vmin: f64 | None = None,
+        vmax: f64 | None = None, zorder: f64 = nan,
+    ) -> None:
+        """`contourf(Z)` in about `levels` bands and what lies past them."""
+        columns, rows = counted(Z)
+        across, up = plane(columns, rows, Z)
+        chosen = choose_levels(Z, Array.zeros(0), levels, norm, extend)
+        shade = level_shades(chosen, cmap, vmin, vmax, norm)
+        self._fill(across, up, Z, chosen, shade, alpha, extend, zorder)
+
+    def contourf[N: ColorNorm](
+        self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], Z: Array[f64, 2],
+        levels: Array[f64, 1] | None = None, cmap: str = "viridis", alpha: f64 = 1.0, *, norm: N,
+        extend: str = "neither", zorder: f64 = nan,
+    ) -> None:
+        """`contourf` colored through a scale of its own, as `imshow` takes one: each band gets the
+        color of its middle value, and the scale's ends are the first and the last level unless it
+        has its own."""
+        across, up = plane(x, y, Z)
+        chosen = choose_levels(Z, given_levels(levels), 7, "linear", extend)
+        shade = level_shades(chosen, cmap, None, None, "linear")
+        norm._color(shade)
+        self._fill(across, up, Z, chosen, shade, alpha, extend, zorder)
+
+    def contourf[N: ColorNorm](
+        self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], Z: Array[f64, 2], levels: list[f64],
+        cmap: str = "viridis", alpha: f64 = 1.0, *, norm: N, extend: str = "neither",
+        zorder: f64 = nan,
+    ) -> None:
+        """`contourf` through a scale of its own, between the levels of a list."""
+        across, up = plane(x, y, Z)
+        chosen = choose_levels(Z, Array(levels), 7, "linear", extend)
+        shade = level_shades(chosen, cmap, None, None, "linear")
+        norm._color(shade)
+        self._fill(across, up, Z, chosen, shade, alpha, extend, zorder)
+
+    def contourf[N: ColorNorm](
+        self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], Z: Array[f64, 2], levels: int,
+        cmap: str = "viridis", alpha: f64 = 1.0, *, norm: N, extend: str = "neither",
+        zorder: f64 = nan,
+    ) -> None:
+        """`contourf` through a scale of its own, in about `levels` bands."""
+        across, up = plane(x, y, Z)
+        chosen = choose_levels(Z, Array.zeros(0), levels, "linear", extend)
+        shade = level_shades(chosen, cmap, None, None, "linear")
+        norm._color(shade)
+        self._fill(across, up, Z, chosen, shade, alpha, extend, zorder)
+
+    def contourf[N: ColorNorm](
+        self: InOut[Self], x: Array[f64, 2], y: Array[f64, 2], Z: Array[f64, 2],
+        levels: Array[f64, 1] | None = None, cmap: str = "viridis", alpha: f64 = 1.0, *, norm: N,
+        extend: str = "neither", zorder: f64 = nan,
+    ) -> None:
+        """`contourf` through a scale of its own on a grid."""
+        chosen = choose_levels(Z, given_levels(levels), 7, "linear", extend)
+        shade = level_shades(chosen, cmap, None, None, "linear")
+        norm._color(shade)
+        self._fill(x, y, Z, chosen, shade, alpha, extend, zorder)
+
+    def contourf[N: ColorNorm](
+        self: InOut[Self], x: Array[f64, 2], y: Array[f64, 2], Z: Array[f64, 2], levels: list[f64],
+        cmap: str = "viridis", alpha: f64 = 1.0, *, norm: N, extend: str = "neither",
+        zorder: f64 = nan,
+    ) -> None:
+        """`contourf` through a scale of its own on a grid, between the levels of a list."""
+        chosen = choose_levels(Z, Array(levels), 7, "linear", extend)
+        shade = level_shades(chosen, cmap, None, None, "linear")
+        norm._color(shade)
+        self._fill(x, y, Z, chosen, shade, alpha, extend, zorder)
+
+    def contourf[N: ColorNorm](
+        self: InOut[Self], x: Array[f64, 2], y: Array[f64, 2], Z: Array[f64, 2], levels: int,
+        cmap: str = "viridis", alpha: f64 = 1.0, *, norm: N, extend: str = "neither",
+        zorder: f64 = nan,
+    ) -> None:
+        """`contourf` through a scale of its own on a grid, in about `levels` bands."""
+        chosen = choose_levels(Z, Array.zeros(0), levels, "linear", extend)
+        shade = level_shades(chosen, cmap, None, None, "linear")
+        norm._color(shade)
+        self._fill(x, y, Z, chosen, shade, alpha, extend, zorder)
+
+    def contourf[N: ColorNorm](
+        self: InOut[Self], Z: Array[f64, 2], levels: Array[f64, 1] | None = None,
+        cmap: str = "viridis", alpha: f64 = 1.0, *, norm: N, extend: str = "neither",
+        zorder: f64 = nan,
+    ) -> None:
+        """`contourf` through a scale of its own of `Z` alone."""
+        columns, rows = counted(Z)
+        across, up = plane(columns, rows, Z)
+        chosen = choose_levels(Z, given_levels(levels), 7, "linear", extend)
+        shade = level_shades(chosen, cmap, None, None, "linear")
+        norm._color(shade)
+        self._fill(across, up, Z, chosen, shade, alpha, extend, zorder)
+
+    def contourf[N: ColorNorm](
+        self: InOut[Self], Z: Array[f64, 2], levels: list[f64], cmap: str = "viridis",
+        alpha: f64 = 1.0, *, norm: N, extend: str = "neither", zorder: f64 = nan,
+    ) -> None:
+        """`contourf` through a scale of its own of `Z` alone, between the levels of a list."""
+        columns, rows = counted(Z)
+        across, up = plane(columns, rows, Z)
+        chosen = choose_levels(Z, Array(levels), 7, "linear", extend)
+        shade = level_shades(chosen, cmap, None, None, "linear")
+        norm._color(shade)
+        self._fill(across, up, Z, chosen, shade, alpha, extend, zorder)
+
+    def contourf[N: ColorNorm](
+        self: InOut[Self], Z: Array[f64, 2], levels: int, cmap: str = "viridis",
+        alpha: f64 = 1.0, *, norm: N, extend: str = "neither", zorder: f64 = nan,
+    ) -> None:
+        """`contourf` through a scale of its own of `Z` alone, in about `levels` bands."""
+        columns, rows = counted(Z)
+        across, up = plane(columns, rows, Z)
+        chosen = choose_levels(Z, Array.zeros(0), levels, "linear", extend)
+        shade = level_shades(chosen, cmap, None, None, "linear")
+        norm._color(shade)
+        self._fill(across, up, Z, chosen, shade, alpha, extend, zorder)
+
+    def _fill(
+        self: InOut[Self], x: Array[f64, 2], y: Array[f64, 2], Z: Array[f64, 2],
+        levels: Array[f64, 1], shade: Image, alpha: f64, extend: str, zorder: f64,
+    ) -> None:
+        """What every form of `contourf` does once it has its levels and their colors."""
+        check_alpha(alpha)
+        first = len(self.artists)
+        self.images.append(fill_bands(x, y, Z, levels, shade, alpha, extend, self.artists))
+        self._lift(first, zorder)
+
+
+def axes_bands() -> AxesBands:
+    """An axes with nothing drawn on it."""
+    return AxesBands(axes_fields())

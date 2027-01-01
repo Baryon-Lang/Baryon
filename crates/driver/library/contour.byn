@@ -14,13 +14,11 @@ band is found piece by piece, cell by cell, and the pieces are merged into the b
 the band is one path with no seams inside it, as matplotlib's is. The cost is a few operations a
 cell for each level. """
 
-from artist import Artist, Image, Kind, dashes, drawn_size
-from cm import Colormap, get_cmap
-from image import end_colors, normalize
+from artist import Artist, Kind, dashes, drawn_size
+from cm import get_cmap
+from image import normalize
 from math import inf, isfinite, nan
 from ticker import MaxNLocator
-
-BEYOND: Final = 1e250  # a level past any value, as matplotlib's
 
 
 def contour_set(
@@ -28,44 +26,20 @@ def contour_set(
     y: Array[f64, 2],
     z: Array[f64, 2],
     chosen: Array[f64, 1],
-    filled: bool,
     colors: str,
     cmap: str,
     linewidth: f64,
-    alpha: f64,
     artists: InOut[list[Artist]],
 ) -> None:
-    """Adds to `artists` those of `byplot`'s `contour`, when `filled` is not set, or `contourf`:
-    one `CONTOUR` artist a level, or one `FILLED` artist a band between two neighbouring levels.
+    """Adds to `artists` those of `byplot`'s `contour`, one `CONTOUR` artist a level.
 
-    Lines are colored by `cmap`
-    from the first level to the last, or all in `colors` when it is not `""`, and then a line at
-    a negative level is dashed, as matplotlib dashes it; a band is colored by `cmap` at its
-    middle value. Each artist's `widths` holds the grid's box, smallest x, largest x, smallest
-    y and largest y, which the range shown fits exactly, as matplotlib fits it.
-
-    Panics when `x` or `y` does not have the shape of `z`, when the levels do not rise, or when
-    `contourf` has fewer than 2 levels, where matplotlib raises `TypeError` or `ValueError`.
-    """
-    matched = x.shape == z.shape and y.shape == z.shape
-    assert matched, f"contour needs x {x.shape} and y {y.shape} of the shape of z, {z.shape}"
-    for k in range(1, len(chosen)):
-        assert chosen[k] > chosen[k - 1], "Contour levels must be increasing"
-    assert not filled or len(chosen) >= 2, "Filled contours require at least 2 levels."
-    box = Array([_least(x), _most(x), _least(y), _most(y)])
+    Lines are colored by `cmap` from the first level to the last, or all in `colors` when it is not
+    `""`, and then a line at a negative level is dashed, as matplotlib dashes it. Panics as
+    `grid_box` does."""
+    box = grid_box(x, y, z, chosen)
     first = chosen[0]
     last = chosen[len(chosen) - 1]
     colormap = get_cmap(cmap)
-    if filled:
-        for k in range(len(chosen) - 1):
-            middle = 0.5 * (chosen[k] + chosen[k + 1])
-            hue = colormap.to_hex(normalize(middle, first, last))
-            ends = contour_bands(x, y, z, chosen[k], chosen[k + 1], k == 0)
-            across, up = ends
-            artists.append(
-                Artist(Kind.FILLED, across, up, box.copy(), hue, 0.0, [], "", 0.0, "", alpha)
-            )
-        return
     width = drawn_size(linewidth)
     for level in chosen:
         hue = colors.copy()
@@ -80,6 +54,20 @@ def contour_set(
         )
 
 
+def grid_box(
+    x: Array[f64, 2], y: Array[f64, 2], z: Array[f64, 2], levels: Array[f64, 1]
+) -> Array[f64, 1]:
+    """The box of the grid of `z`: the smallest x, the largest x, the smallest y and the largest y,
+    which the range shown fits exactly, as matplotlib fits it. Panics when `x` or `y` does not have
+    the shape of `z` or when `levels` do not rise, where matplotlib raises `TypeError` or
+    `ValueError`."""
+    matched = x.shape == z.shape and y.shape == z.shape
+    assert matched, f"contour needs x {x.shape} and y {y.shape} of the shape of z, {z.shape}"
+    for k in range(1, len(levels)):
+        assert levels[k] > levels[k - 1], "Contour levels must be increasing"
+    return Array([_least(x), _most(x), _least(y), _most(y)])
+
+
 def is_even(levels: Array[f64, 1]) -> bool:
     """Whether `levels` are as far from one to the next all the way."""
     bands = len(levels) - 1
@@ -90,61 +78,20 @@ def is_even(levels: Array[f64, 1]) -> bool:
     return True
 
 
-def band_image(levels: Array[f64, 1], cmap: str, alpha: f64) -> Image:
-    """The `Image` of `contourf`'s bands between `levels`, which has no place on the axes, so only a
-    colorbar shows it: one color a band, the one `contour_set` fills it with. Levels evenly
-    apart run from the first to the last; others get bands of one height, as matplotlib's colorbar
-    gives them, so the image runs over the bands' numbers."""
-    bands = len(levels) - 1
-    first = levels[0]
-    last = levels[bands]
-    colormap = get_cmap(cmap)
-    colors: Array[u8, 2] = Array.zeros((bands, 4))
-    for k in range(bands):
-        middle = normalize(0.5 * (levels[k] + levels[k + 1]), first, last)
-        red, green, blue, opacity = colormap.to_rgba_bytes(middle)
-        colors[k, 0] = red
-        colors[k, 1] = green
-        colors[k, 2] = blue
-        colors[k, 3] = opacity
-    even = is_even(levels)
-    low = first if even else 0.0
-    high = last if even else f64(bands)
-    place = (nan, nan, nan, nan)
-    bar = Colormap("", colors, colors.copy())
-    return Image(Array.zeros((1, 0)), bar, low, high, place, False, False, alpha, levels.copy())
-
-
-def extended_bands(
-    x: Array[f64, 2], y: Array[f64, 2], z: Array[f64, 2], levels: Array[f64, 1], cmap: str,
-    alpha: f64, extend: str, artists: InOut[list[Artist]],
-) -> Image:
-    """Adds the bands of `contourf(..., extend=extend)`: those `contour_set` adds, then what lies at
-    or below the first level, for `"min"` or `"both"`, in the first color of `cmap`, and what lies
-    above the last, for `"max"` or `"both"`, in its last. Returns their `band_image`, with those two
-    colors for the points of a colorbar."""
-    contour_set(x, y, z, levels, True, "", cmap, 0.0, alpha, artists)
-    box = artists[len(artists) - 1].widths.copy()
-    image = band_image(levels, cmap, alpha)
-    image.under, image.over = end_colors(get_cmap(cmap), extend)
-    for end in range(2):
-        hue = image.under.copy() if end == 0 else image.over.copy()
-        low = -BEYOND if end == 0 else levels[len(levels) - 1]
-        high = levels[0] if end == 0 else BEYOND
-        if hue != "":
-            across, up = contour_bands(x, y, z, low, high, False)
-            artists.append(
-                Artist(Kind.FILLED, across, up, box.copy(), hue, 0.0, [], "", 0.0, "", alpha)
-            )
-    return image
-
-
 def contour_levels(z: Array[f64, 2], intervals: int = 7, extend: str = "neither") -> list[f64]:
     """matplotlib's contour levels for `z`: the ticks `MaxNLocator(intervals + 1)` puts over the
     range of its finite values, with matplotlib's default steps, keeping only the last tick below
     the smallest value and the first above the largest, as `ContourSet._autolev` trims them. Values
     from 0 to 1 when none is finite. `extend` leaves out the end that `contourf`'s setting of that
     name colors anyway."""
+    low, high = finite_ends(z)
+    steps = [1.0, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0, 6.0, 8.0, 10.0]
+    ticks = MaxNLocator(intervals + 1, steps).tick_values(low, high)
+    return trimmed_ticks(ticks, low, high, extend)
+
+
+def finite_ends(z: Array[f64, 2]) -> tuple[f64, f64]:
+    """The smallest and the largest finite value of `z`, or 0 and 1 when none is finite."""
     low = inf
     high = -inf
     for i in range(z.shape[0]):
@@ -152,11 +99,12 @@ def contour_levels(z: Array[f64, 2], intervals: int = 7, extend: str = "neither"
             if isfinite(z[i, j]):
                 low = min(low, z[i, j])
                 high = max(high, z[i, j])
-    if low > high:
-        low = 0.0
-        high = 1.0
-    steps = [1.0, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0, 6.0, 8.0, 10.0]
-    ticks = MaxNLocator(intervals + 1, steps).tick_values(low, high)
+    return (low, high) if low <= high else (0.0, 1.0)
+
+
+def trimmed_ticks(ticks: list[f64], low: f64, high: f64, extend: str) -> list[f64]:
+    """Of `ticks`, only the last below `low` and the first above `high` beside those between, and
+    not the one at an end that `extend` names, unless fewer than 3 would be left."""
     start = 0
     stop = len(ticks)
     for k in range(len(ticks)):

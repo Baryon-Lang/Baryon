@@ -450,6 +450,7 @@ fn the_examples_of_the_page_run() {
         "key.svg",
         "streams.png",
         "galaxy.png",
+        "decades.png",
         "scales.png",
         "classes.png",
     ];

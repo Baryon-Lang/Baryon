@@ -140,6 +140,7 @@ class YAxis(Struct):
     ticks: Ticks | None  # the ticks a program fixed, or `None` for `ticker`'s
     log: bool  # whether the scale is logarithmic, as `set_yscale("log")` makes it
     bare: bool = False  # whether the ticks have no labels, as inside a grid that shares them
+    between: bool = True  # whether there are minor ticks, which the bar of `contourf` has not
     outward: tuple[f64, f64] = (1.0, 1.0)  # the parts of major and minor ticks outside the axes
     slant: Slant = Slant()  # how the labels are turned
     ink: AxisInk = AxisInk()  # the colors and sizes of the ticks and labels
@@ -151,7 +152,9 @@ class YAxis(Struct):
         return _locate(self.ticks, self.vmin, self.vmax, self.bottom - self.top, spacing, self.log)
 
     def get_minorticklocs(self: Self) -> list[f64]:
-        """The minor tick positions, as `XAxis.get_minorticklocs`."""
+        """The minor tick positions, as `XAxis.get_minorticklocs`, and none without `between`."""
+        if not self.between:
+            return []
         spacing = 2.0 * self.ink.major.size
         return _minor(self.ticks, self.vmin, self.vmax, self.bottom - self.top, spacing, self.log)
 

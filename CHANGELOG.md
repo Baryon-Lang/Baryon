@@ -77,6 +77,9 @@ each may carry new features as well as fixes.
   the time, and are the same (roadmap 4.8.243).
 
 ### Added
+- **`ax.contourf(x, y, Z, norm="log")`** fills bands a power of ten apart in colors by logarithms,
+  and `contourf` takes `vmin`, `vmax` and the other scales of color, `plt.TwoSlopeNorm` and
+  `plt.BoundaryNorm` among them, as matplotlib's does (roadmap 3.15.67).
 - **`ax.get_xlim()` and `ax.get_ylim()`** give the range that a plot shows now, as matplotlib's do
   ([`Axes`](docs/reference/plotting.md#axes), roadmap 3.15.66).
 - **`ax.hexbin(x, y)`** counts points in the cells of a honeycomb, or takes the mean of a value
