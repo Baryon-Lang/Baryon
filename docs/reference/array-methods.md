@@ -43,18 +43,20 @@ set.
 | `a.tobytes()` | The elements' bytes as a new `Array[u8, 1]`, as NumPy's `tobytes` gives; an `Array` only. See [Bytes as numbers](array-functions.md#bytes-as-numbers) |
 
 `a.min()` and `a.max()` of an empty array panic, a `Fixed` array with a dimension of length 0 too,
-since there is no smallest element of none;
-NumPy raises `ValueError`. If any element is a float NaN, the result is NaN, as `numpy.min`
-gives. Python's `min(x, y)` of two numbers keeps its own rule instead: it returns `y` only when
-`y < x`. When `0.0` and `-0.0` tie for the smallest or largest, `a.min()` and `a.max()`, and
-their axis forms, return the one met first. NumPy's choice depends on which SIMD path it runs
-and is often the last one, so the sign of a zero result can differ from NumPy's; the two zeros
-compare equal (roadmap 1.9.186), as in [`quantile` and `percentile`](statistics.md). Each makes
-one pass, which ends at the first NaN: four million `f64`s take 1.3 ms, and 2 ms when they are
-sorted. Of a whole-array
-expression, such as `abs(a - b).max()`, they give the same result without storing the
-expression ([decision 0041](../decisions/0041-one-pass-reductions.md)); one of `bool`s, and
-`e.max(axis=k)`, store it first.
+since there is no smallest element of none; NumPy raises `ValueError`. If any element is a float
+NaN, the result is NaN, as `numpy.min` gives. Python's `min(x, y)` of two numbers keeps its own rule
+instead: it returns `y` only when `y < x`. When `0.0` and `-0.0` tie for the smallest or largest,
+`a.min()` and `a.max()`, and their axis forms, return the one met first. NumPy's choice depends on
+which SIMD path it runs and is often the last one, so the sign of a zero result can differ from
+NumPy's; the two zeros compare equal (roadmap 1.9.186), as in [`quantile` and
+`percentile`](statistics.md). Each makes one pass, which ends at the first NaN: four million `f64`s
+take 1.3 ms, and 2 ms when they are sorted. From 262,144 floats in one or two dimensions up the
+cores share the work, a piece of 131,072 elements or a longer row at a time, with the same result on
+any number of them; a NaN then ends the search of its own piece. An image of 4000 by 4000 `f64`s
+takes 3.5 ms on four cores and 11.5 on one. Of a whole-array expression, such as `abs(a - b).max()`,
+they give the same result without storing the expression ([decision
+0041](../decisions/0041-one-pass-reductions.md)); one of `bool`s, and `e.max(axis=k)`, store it
+first.
 
 `a.dot(b)` of two `Array`s of different lengths panics, as whole-array arithmetic does:
 

@@ -7,6 +7,11 @@ each may carry new features as well as fixes.
 
 ## Unreleased
 ### Faster programs
+- **`a.min()` and `a.max()` of 262,144 floats or more**, a line or an image, run on every core with
+  the same result: an image of 4000 by 4000 `f64`s takes 3.5 ms on four cores where it took 11.5,
+  and as long as before on one. An array with a NaN near its start is searched to its end now, where
+  the search stopped there. A program that calls either takes up to 0.05 s longer to build for each
+  ([reference](docs/reference/array-methods.md#methods), roadmap 3.10.41).
 - **Fitting stars with an image of the PSF**, `GriddedPSFModel` and `ImagePSF`, with the same
   digits: 81 stars with a grid of four images take 16 ms on one core where they took 28, a cutout
   of 11 by 11 pixels of a grid 7.0 µs for 17.5, and of an `ImagePSF` 3.0 µs for 10.5
