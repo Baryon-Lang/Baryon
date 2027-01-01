@@ -95,8 +95,8 @@ prints what the page shows.
 To work in an editor, [Coding Baryon in VS Code](guide/vscode.md) sets up VS Code and walks
 through a first program there.
 
-The compiler is a prototype. `baryon check <directory>` reports every error the checker finds,
-but `baryon build`, `baryon run` and `baryon test` compile only part of the language so far;
+`baryon check <directory>` reports every error the checker finds in any program, but `baryon build`,
+`baryon run` and `baryon test` compile only part of the language so far;
 [What works and what is coming](reference/status.md) lists, chapter by chapter, what builds.
 
 - [The `baryon` command](reference/commands.md) says what each command does, what it prints and
