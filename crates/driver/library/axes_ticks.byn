@@ -11,6 +11,7 @@ from axes_extras import GridLines, StyledTicks
 from axes_lines import AxesLines, axes_lines
 from axis import make_slant, make_ticks
 from colors import to_hex
+from datetime_calendar import DateLike
 from math import isfinite
 from tick_marks import restyled, tick_style
 
@@ -38,6 +39,16 @@ class AxesTicks(Struct):
     def set_xticks(self: InOut[Self], ticks: list[int], labels: list[str] = []) -> None:
         """`set_xticks` at the whole numbers of a list."""
         self.xticks = make_ticks(Array(ticks).astype(f64), labels)
+
+    def set_xticks[D: DateLike](
+        self: InOut[Self], ticks: list[D], labels: list[str] | None = None, *,
+        rotation: f64 = 0.0, ha: str = "",
+    ) -> None:
+        """`set_xticks` at each `date` or `datetime` of a list, named by its day unless `labels`
+        says otherwise."""
+        at = Array([self._day(one._fields(), True) for one in ticks])
+        named: list[str] = [] if labels is None else labels.copy()
+        self.set_xticks(at, named, rotation=rotation, ha=ha)
 
     def set_yticks(self: InOut[Self], ticks: Array[f64, 1], labels: list[str] = []) -> None:
         """Puts the y axis's ticks at `ticks`, as `set_xticks` does the x axis's."""

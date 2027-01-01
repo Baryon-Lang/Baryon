@@ -390,6 +390,39 @@ class AxesPoints(Struct):
             fmt, color, capsize, label, ecolor, alpha, markersize,
         )
 
+    def errorbar(
+        self: InOut[Self], x: Array[datetime, 1], y: Array[f64, 1], yerr: Array[f64, 1], *,
+        fmt: str = "", color: str = "", capsize: f64 = 0.0, label: str = "", ecolor: str = "",
+        alpha: f64 = 1.0, markersize: f64 = 6.0,
+    ) -> None:
+        """`errorbar` at moments, as of a column of dates, with errors up and down."""
+        self.errorbar(
+            self._days(x, True), y, yerr, fmt=fmt, color=color, capsize=capsize,
+            label=label, ecolor=ecolor, alpha=alpha, markersize=markersize,
+        )
+
+    def errorbar[D: DateLike](
+        self: InOut[Self], x: list[D], y: Array[f64, 1], yerr: Array[f64, 1], *,
+        fmt: str = "", color: str = "", capsize: f64 = 0.0, label: str = "", ecolor: str = "",
+        alpha: f64 = 1.0, markersize: f64 = 6.0,
+    ) -> None:
+        """`errorbar` at each `date` or `datetime` of a list, with errors up and down."""
+        self.errorbar(
+            Array([self._day(one._fields(), True) for one in x]), y, yerr, fmt=fmt, color=color,
+            capsize=capsize, label=label, ecolor=ecolor, alpha=alpha, markersize=markersize,
+        )
+
+    def errorbar[D: DateLike](
+        self: InOut[Self], x: list[D], y: Array[f64, 1], yerr: f64, *,
+        fmt: str = "", color: str = "", capsize: f64 = 0.0, label: str = "", ecolor: str = "",
+        alpha: f64 = 1.0, markersize: f64 = 6.0,
+    ) -> None:
+        """`errorbar` at each `date` or `datetime` of a list, with the same error at every point."""
+        self.errorbar(
+            Array([self._day(one._fields(), True) for one in x]), y, yerr, fmt=fmt, color=color,
+            capsize=capsize, label=label, ecolor=ecolor, alpha=alpha, markersize=markersize,
+        )
+
     def _errors(
         self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], below: Array[f64, 1],
         above: Array[f64, 1], left: Array[f64, 1], right: Array[f64, 1], fmt: str, color: str,

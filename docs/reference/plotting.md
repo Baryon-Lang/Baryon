@@ -15,7 +15,7 @@ They are internal, so a program's own `colors.byn` or `image.byn` is never hidde
 | `axes_base`, `artist`, `contour`, `transforms`, `axes_ranges` | Hold an axes's titles, ranges, scales and ticks; hold what it draws; find contour lines and bands; find the ranges an axes shows |
 | `axes_lines`, `date_ticks` | Hold the methods that draw lines; place and name the ticks of an axis of dates |
 | `axes_ticks`, `axes_points` | Hold the methods that place and style ticks, and that draw markers and error bars |
-| `axes_marks`, `axes_bars`, `bars`, `aspect` | Hold the methods that draw steps, bands and lines, and bars and stems; draw bars that start anywhere; widen a range so units have one length |
+| `axes_marks`, `axes_hist`, `axes_levels`, `axes_bars`, `bars`, `aspect` | Hold the methods that draw steps and bands, histograms, level bars, and upright bars and stems; draw bars that start anywhere; widen a range so units have one length |
 | `axes_fields`, `axes_contours`, `axes_streams`, `contour_labels`, `insets`, `mesh`, `quiver`, `streamplot`, `axes_extras` | Hold the methods that draw values over a plane, contour lines and streamlines; place the labels on those; frame what an inset shows; lay out a mesh's cells; work out arrows; follow a flow; list what only some programs draw |
 | `figure`, `figure_links`, `axes_draw`, `axes_role`, `axis`, `legend`, `image`, `colorbar` | Lay a grid of axes out; share ranges and size rows and columns; draw one axes and those attached to it; say which is attached to which; draw an axis's ticks and labels, a legend, an image and a colorbar |
 | `backend_bases` | Lists the calls every renderer takes |

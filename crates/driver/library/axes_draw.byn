@@ -28,7 +28,7 @@ from bars import draw_bars
 from byplot import Axes
 from colorbar import draw_colorbar
 from contour_labels import LevelLabels, draw_broken_lines, draw_level_labels
-from date_ticks import date_ticks
+from date_ticks import date_ticks, day_ticks
 from image import draw_image, point_colors
 from insets import zoom_frame
 from legend import draw_legend
@@ -47,19 +47,21 @@ LINE_SPACING: Final = 1.2  # from one line of a title to the next, in font sizes
 
 
 def _ticks(ax: Axes, along_x: bool, low: f64, high: f64) -> Ticks | None:
-    """The ticks a program fixed on one axis of `ax`, or on an axis of dates those of the range
-    `low` to `high`; `None` leaves them to `ticker`."""
+    """The ticks a program fixed on one axis of `ax`, named by their days on an axis of dates unless
+    it named them, or on such an axis those of the range `low` to `high`; `None` leaves them to
+    `ticker`."""
     fixed = copied_ticks(ax.xticks if along_x else ax.yticks)
-    if fixed is not None:
-        return fixed
     for extra in ax._extras:
         match extra:
             case Dated() as dated:
                 if dated.along_x == along_x:
-                    return date_ticks(low, high, dated.ahead)
+                    if fixed is None:
+                        return date_ticks(low, high, dated.ahead)
+                    if len(fixed.labels) == 0:
+                        return day_ticks(fixed.at, dated.ahead)
             case _:
                 pass
-    return None
+    return fixed
 
 
 def _box(

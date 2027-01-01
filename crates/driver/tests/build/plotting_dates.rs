@@ -1,4 +1,4 @@
-//! Dates on an axis (roadmap 3.15.39, decision 0046), built and run: the ticks, their names and the
+//! Dates on an axis (roadmap 3.15.39 and 3.15.40, decision 0046), built and run: the ticks, their names and the
 //! ranges are those of matplotlib 3.11.2.
 
 use super::{Scratch, baryon_build, package, stderr};
@@ -127,6 +127,74 @@ def main() -> Raises[None, OSError | ValueError]:
     );
 }
 
+/// Bars, steps, errors, texts, notes and ticks at a list of `date`, at one of `datetime`, at an array
+/// of moments and at the days since 1970 draw the same picture, its ticks named by their days.
+#[test]
+fn bars_notes_and_ticks_take_dates() {
+    let program = r#"import byplot as plt
+from datetime import date, datetime, timedelta
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    days = [date(2026, 1, 5) + timedelta(days=k) for k in range(4)]
+    moments = [datetime(2026, 1, 5) + timedelta(days=k) for k in range(4)]
+    column = Array(moments)
+    numbers = 20458.0 + Array.arange(0.0, 4.0)
+    y = Array([3.0, 5.0, 2.0, 4.0])
+    low = Array([1.0, 1.0, 2.0, 2.0])
+    drawn: list[str] = []
+    for form in range(4):
+        ax = plt.axes()
+        if form == 0:
+            ax.bar(days, [3, 5, 2, 4], bottom=[1.0, 1.0, 2.0, 2.0], label="n")
+            ax.step(days, y, where="mid")
+            ax.errorbar(days, y, yerr=low, capsize=3)
+            ax.errorbar(days, y, 0.5)
+            ax.text(days[1], 2.5, "low")
+            ax.annotate("top", xy=(days[2], 6.0), xytext=(days[0], 5.5))
+            ax.annotate("end", (days[3], 1.0), xytext=(-9.0, 9.0), textcoords="offset points")
+            ax.set_xticks([days[0], days[2]])
+        elif form == 1:
+            ax.bar(moments, [3.0, 5.0, 2.0, 4.0], bottom=[1.0, 1.0, 2.0, 2.0], label="n")
+            ax.step(moments, y, where="mid")
+            ax.errorbar(moments, y, yerr=low, capsize=3)
+            ax.errorbar(moments, y, 0.5)
+            ax.text(moments[1], 2.5, "low")
+            ax.annotate("top", xy=(moments[2], 6.0), xytext=(moments[0], 5.5))
+            ax.annotate("end", (moments[3], 1.0), xytext=(-9.0, 9.0), textcoords="offset points")
+            ax.set_xticks([moments[0], moments[2]], ["2026-01-05", "2026-01-07"])
+        else:
+            if form == 2:
+                ax.bar(column, y, bottom=low, label="n")
+                ax.step(column, y, where="mid")
+                ax.errorbar(column, y, low, capsize=3)
+            else:
+                ax.xaxis_date()
+                ax.bar(numbers, y, bottom=low, label="n")
+                ax.step(numbers, y, where="mid")
+                ax.errorbar(numbers, y, low, capsize=3)
+            ax.errorbar(numbers, y, 0.5)
+            ax.text(20459.0, 2.5, "low")
+            ax.annotate("top", xy=(20460.0, 6.0), xytext=(20458.0, 5.5))
+            ax.annotate("end", (20461.0, 1.0), xytext=(-9.0, 9.0), textcoords="offset points")
+            ax.set_xticks([20458.0, 20460.0])
+        ax.savefig("form.svg")
+        with open("form.svg") as file:
+            drawn.append(file.read())
+    print(drawn[0] == drawn[1], drawn[0] == drawn[2], drawn[0] == drawn[3])
+    print(">2026-01-05</text>" in drawn[0], ">2026-01-07</text>" in drawn[0])
+    hours = [datetime(2026, 1, 5, 6 * k) for k in range(4)]
+    bars = plt.axes().bar(hours, y, width=0.1, yerr=low)
+    print(len(bars.datavalues))
+"#;
+    let (ran, _) = run("plotting-date-bars", program).unwrap();
+    assert_eq!(stderr(&ran), "");
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout),
+        "True True True\nTrue True\n4\n"
+    );
+}
+
 /// One moment alone stands in the middle of four years; an aware moment is placed by UTC and its
 /// axis shows its clock; and of two plots over each other only the lower one names its ticks, even
 /// when the dates are drawn on the upper.
@@ -174,7 +242,7 @@ def main() -> Raises[None, OSError | ValueError]:
     assert_eq!(two.matches("rotate(-30").count(), 7, "{two}");
 }
 
-/// Both programs of the page on dates build, run and write their picture.
+/// The programs of the page on dates build, run and write their picture.
 #[test]
 fn the_examples_of_the_page_run() {
     let page = include_str!("../../../../docs/reference/plot-dates.md");
@@ -183,7 +251,7 @@ fn the_examples_of_the_page_run() {
         .skip(1)
         .filter_map(|rest| rest.split("```").next())
         .collect();
-    let pictures = ["price.svg", "night.svg"];
+    let pictures = ["price.svg", "galaxies.svg", "night.svg"];
     assert_eq!(programs.len(), pictures.len());
     for (program, picture) in programs.iter().zip(pictures) {
         let (ran, directory) = run(&format!("plotting-page-{picture}"), program).unwrap();

@@ -4,13 +4,13 @@ on them, as matplotlib's `bar_label` writes them (decision 0046).
 It is internal to the standard library: `byplot` and the files under it import it, and a program
 cannot, so a program's own `axes_bar_parts.byn` is never hidden by it.
 
-`AxesBarParts` embeds the `AxesMarks` of text, steps and bands, and `axes_bars`'s `AxesBars`, which
-has the ways to call `bar` and `barh`, embeds it.
+`AxesBarParts` embeds the `AxesHist` of histograms, and `axes_levels`'s `AxesLevels`, which has the
+ways to call `barh`, embeds it.
 """
 
 from arrays_formats import format_number
 from artist import Artist, Kind, check_alpha, drawn_size, error_bars
-from axes_marks import AxesMarks, axes_marks
+from axes_hist import AxesHist, axes_hist
 from colors import to_hex
 from math import isnan
 
@@ -26,10 +26,10 @@ class BarContainer(Struct):
 
 
 class AxesBarParts(Struct):
-    """An `AxesMarks` that can add bars and write on them. Make an empty one with
+    """An `AxesHist` that can add bars and write on them. Make an empty one with
     `axes_bar_parts()`."""
 
-    base: Embed[AxesMarks]  # the lines, steps, bands, text, titles, ranges, scales and ticks
+    base: Embed[AxesHist]  # histograms, lines, steps, text, titles, ranges and ticks
 
     def bar_label(
         self: InOut[Self], container: BarContainer, labels: list[str] = [], *, fmt: str = "%g",
@@ -180,4 +180,4 @@ def check_names(colors: list[str], labels: list[str], count: int) -> None:
 
 def axes_bar_parts() -> AxesBarParts:
     """An `AxesBarParts` with nothing drawn."""
-    return AxesBarParts(axes_marks())
+    return AxesBarParts(axes_hist())

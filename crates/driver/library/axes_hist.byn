@@ -1,0 +1,202 @@
+"""The `axes_hist` library file: the `Axes` method that draws histograms, as matplotlib's `hist` does
+(decision 0046).
+
+It is internal to the standard library: `byplot` and the files under it import it, and a program
+cannot, so a program's own `axes_hist.byn` is never hidden by it.
+"""
+
+from artist import Artist, Kind, check_alpha, count_of, drawn_size, histogram_bars
+from axes_extras import Steps
+from axes_marks import AxesMarks, axes_marks
+from colors import to_hex
+from stats_histogram import counted, histogram
+
+
+class AxesHist(Struct):
+    """An `AxesMarks` with histograms. Make an empty one with `axes_hist()`."""
+
+    base: Embed[AxesMarks]  # the lines, steps, bands, text, titles, ranges, scales and ticks
+
+    def hist(
+        self: InOut[Self], x: Array[f64, 1], bins: int = 10, color: str = "", label: str = "",
+        density: bool = False, alpha: f64 = 1.0, *,
+        histtype: str = "bar", edgecolor: str = "", linewidth: f64 = 1.0,
+        orientation: str = "vertical", cumulative: bool = False,
+        weights: Array[f64, 1] = Array.zeros(0),
+    ) -> tuple[Array[f64, 1], Array[f64, 1]]:
+        """Draws the histogram of `x` in `bins` equal bins from its smallest to its largest
+        element, as matplotlib's `hist`, and returns the counts and the `bins + 1` edges, which
+        `stats.histogram` computes with NumPy's bits. `density` divides each count by the number
+        of elements and the width of its bin, so the bars' areas add up to 1, and returns those.
+        `alpha` is the bars' opacity. `histtype="step"` draws the outline of them all, unfilled, in
+        `color`, `"stepfilled"` fills it, and `edgecolor` is `bar`'s, or that outline's color.
+        `orientation="horizontal"` draws the bars to the right along y, `cumulative` adds to each
+        bin all those before it, and `weights` holds what each element counts for, 1 without them.
+        matplotlib returns its bars too, as a third value; here they stay in the axes. Panics as
+        `stats.histogram` does, on fewer than one bin or an infinite element, on an `alpha`
+        outside 0 to 1, and on any other `histtype`. NaN elements are left out."""
+        if len(weights) > 0:
+            known = _numbered(x, weights)
+            sums, places = histogram(x[known], bins, weights=weights[known])
+            return self._bins(
+                sums, places, color, label, density, alpha, histtype, edgecolor, linewidth,
+                orientation, cumulative,
+            )
+        whole, edges = counted(x, bins)
+        counts = whole.astype(f64)
+        return self._bins(
+            counts, edges, color, label, density, alpha, histtype, edgecolor, linewidth,
+            orientation, cumulative,
+        )
+
+    def hist(
+        self: InOut[Self], x: Array[f64, 1], bins: Array[f64, 1], color: str = "",
+        label: str = "", density: bool = False, alpha: f64 = 1.0, *,
+        histtype: str = "bar", edgecolor: str = "", linewidth: f64 = 1.0,
+        orientation: str = "vertical", cumulative: bool = False,
+        weights: Array[f64, 1] = Array.zeros(0),
+    ) -> tuple[Array[f64, 1], Array[f64, 1]]:
+        """`hist` in the bins between the edges `bins`, which need not be of one width. An element
+        outside them all is not counted, and does not count for `density` either. Panics on edges
+        that do not rise."""
+        if len(weights) > 0:
+            known = _numbered(x, weights)
+            sums, places = histogram(x[known], bins, weights=weights[known])
+            return self._bins(
+                sums, places, color, label, density, alpha, histtype, edgecolor, linewidth,
+                orientation, cumulative,
+            )
+        whole, edges = histogram(x, bins)
+        counts = whole.astype(f64)
+        return self._bins(
+            counts, edges, color, label, density, alpha, histtype, edgecolor, linewidth,
+            orientation, cumulative,
+        )
+
+    def hist(
+        self: InOut[Self], x: Array[i64, 1], bins: int = 10, color: str = "", label: str = "",
+        density: bool = False, alpha: f64 = 1.0, *,
+        histtype: str = "bar", edgecolor: str = "", linewidth: f64 = 1.0,
+        orientation: str = "vertical", cumulative: bool = False,
+        weights: Array[f64, 1] = Array.zeros(0),
+    ) -> tuple[Array[f64, 1], Array[f64, 1]]:
+        """`hist` of whole numbers."""
+        return self.hist(
+            x.astype(f64), bins, color, label, density, alpha, histtype=histtype,
+            edgecolor=edgecolor, linewidth=linewidth, orientation=orientation,
+            cumulative=cumulative, weights=weights,
+        )
+
+    def hist(
+        self: InOut[Self], x: list[f64], bins: int = 10, color: str = "", label: str = "",
+        density: bool = False, alpha: f64 = 1.0, *,
+        histtype: str = "bar", edgecolor: str = "", linewidth: f64 = 1.0,
+        orientation: str = "vertical", cumulative: bool = False,
+        weights: Array[f64, 1] = Array.zeros(0),
+    ) -> tuple[Array[f64, 1], Array[f64, 1]]:
+        """`hist` of numbers in a list."""
+        return self.hist(
+            Array(x), bins, color, label, density, alpha, histtype=histtype,
+            edgecolor=edgecolor, linewidth=linewidth, orientation=orientation,
+            cumulative=cumulative, weights=weights,
+        )
+
+    def hist(
+        self: InOut[Self], x: list[int], bins: int = 10, color: str = "", label: str = "",
+        density: bool = False, alpha: f64 = 1.0, *,
+        histtype: str = "bar", edgecolor: str = "", linewidth: f64 = 1.0,
+        orientation: str = "vertical", cumulative: bool = False,
+        weights: Array[f64, 1] = Array.zeros(0),
+    ) -> tuple[Array[f64, 1], Array[f64, 1]]:
+        """`hist` of whole numbers in a list."""
+        return self.hist(
+            Array(x).astype(f64), bins, color, label, density, alpha, histtype=histtype,
+            edgecolor=edgecolor, linewidth=linewidth, orientation=orientation,
+            cumulative=cumulative, weights=weights,
+        )
+
+    def hist(
+        self: InOut[Self], x: Array[f64, 1], bins: list[f64], color: str = "", label: str = "",
+        density: bool = False, alpha: f64 = 1.0, *,
+        histtype: str = "bar", edgecolor: str = "", linewidth: f64 = 1.0,
+        orientation: str = "vertical", cumulative: bool = False,
+        weights: Array[f64, 1] = Array.zeros(0),
+    ) -> tuple[Array[f64, 1], Array[f64, 1]]:
+        """`hist` between the edges of a list, as in `bins=[0, 1, 2, 5]`."""
+        return self.hist(
+            x, Array(bins), color, label, density, alpha, histtype=histtype,
+            edgecolor=edgecolor, linewidth=linewidth, orientation=orientation,
+            cumulative=cumulative, weights=weights,
+        )
+
+    def _bins(
+        self: InOut[Self], counts: Array[f64, 1], edges: Array[f64, 1], color: str, label: str,
+        density: bool, alpha: f64, histtype: str, edgecolor: str, linewidth: f64,
+        orientation: str, cumulative: bool,
+    ) -> tuple[Array[f64, 1], Array[f64, 1]]:
+        """Draws the bars of a histogram and returns their heights and edges, as `hist` does."""
+        check_alpha(alpha)
+        heights = counts.copy()
+        if density:
+            total = heights.sum()
+            for k in range(len(heights)):
+                heights[k] = heights[k] / (edges[k + 1] - edges[k]) / total
+        if cumulative:
+            total = 0.0
+            for k in range(len(heights)):
+                total += heights[k] * (edges[k + 1] - edges[k] if density else 1.0)
+                heights[k] = total
+        known = orientation in ["vertical", "horizontal"]
+        assert known, f"{orientation!r} is not an orientation: use 'vertical' or 'horizontal'"
+        level = orientation == "horizontal"
+        outlined = histtype == "step" or edgecolor != ""
+        if level:
+            assert histtype == "bar" or not outlined, "hist draws no level outline: use barh"
+        known = histtype in ["bar", "step", "stepfilled"]
+        assert known, f"{histtype!r} is not a histtype: use 'bar', 'step' or 'stepfilled'"
+        hue = self._color(color, True)
+        edge = "none" if edgecolor == "" else to_hex(edgecolor)
+        if histtype != "step":
+            bars = histogram_bars(heights, edges, hue, label)
+            if level:
+                bars = _level_bars(heights, edges, hue, label)
+            bars.alpha = alpha
+            if histtype == "bar" and edge != "none":
+                bars.edge = edge.copy()
+                bars.linewidth = drawn_size(linewidth)
+            self.artists.append(bars)
+        if histtype == "step" or (histtype == "stepfilled" and edge != "none"):
+            line = hue if edge == "none" else edge
+            outline = histogram_bars(heights, edges, line, label if histtype == "step" else "")
+            outline.kind = Kind.STEPS
+            outline.alpha = alpha
+            outline.linewidth = drawn_size(linewidth)
+            self._extras.append(Steps(count_of(self.artists, Kind.STEPS)))
+            self.artists.append(outline)
+        return (heights, edges.copy())
+
+
+def axes_hist() -> AxesHist:
+    """An axes with nothing drawn on it."""
+    return AxesHist(axes_marks())
+
+
+def _numbered(x: Array[f64, 1], weights: Array[f64, 1]) -> Array[bool, 1]:
+    """Which elements of `x` are not NaN. Panics unless each has a weight, where matplotlib raises
+    `ValueError`."""
+    assert len(weights) == len(x), "weights should have the same shape as x"
+    return x == x
+
+
+def _level_bars(heights: Array[f64, 1], edges: Array[f64, 1], color: str, label: str) -> Artist:
+    """The bars of `histogram_bars` lying down: `heights[k]` long from `edges[k]` up to
+    `edges[k + 1]`."""
+    count = len(heights)
+    sizes = Array.zeros(2 * count)
+    for k in range(count):
+        sizes[k] = heights[k]
+        sizes[count + k] = edges[k + 1] - edges[k]
+    return Artist(
+        Kind.LEVEL, Array.zeros(count), edges[0:count].copy(), sizes, color.copy(), 0.0, [], "",
+        0.0, label.copy(), 1.0,
+    )
