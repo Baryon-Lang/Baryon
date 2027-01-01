@@ -234,7 +234,8 @@ This text is made when the program runs, in about a microsecond, and so are thos
 
 ## Coming
 
-- `prod`: its unit depends on how many elements the array holds when the program runs.
+- `prod`: its unit depends on how many elements the array holds when the program runs. AstroPy
+  raises `UnitsError` for it.
 - `equivalencies=` and `units=` of `find_equivalent_units`.
 - `compose`, `to_system`, `get_converter`, arithmetic on a `physical_type`, and `<` between two
   units.

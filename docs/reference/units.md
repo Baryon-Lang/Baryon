@@ -297,7 +297,8 @@ Each of these is a compile error that says so, never a number without its unit
 (roadmap 3.35.21):
 
 - a unit of a new kind, `def_unit("smoot")` with no definition;
-- the array method `prod`, whose unit depends on how many elements there are, and what
+- the array method `prod`, whose unit depends on how many elements there are, so AstroPy raises an
+  error for it too, and what
   [Functions of quantities](quantity-functions.md#coming) lists;
 - a tuple beside a unit, `(1, 2) * u.m`, a list beside a quantity, `[1, 2] * (3.0 * u.m)`, and a unit
   divided by a list: write `Array([1, 2])`;
