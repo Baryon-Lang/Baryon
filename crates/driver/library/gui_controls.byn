@@ -21,6 +21,8 @@ from gui_typing import Line, first_letters, in_a_line, no_line
 from gui_view import View
 from window import Event, EventKind, Window, WindowError
 
+_BESIDE: Final = "beside "  # in the name of a slider's number, before the name of the slider
+
 
 class Role(Enum):
     """What kind of thing a control is, in the words a screen reader uses."""
@@ -305,8 +307,9 @@ class Ui(Struct):
         self: InOut[Self], label: str, value: f64, low: f64, high: f64, key: str = ""
     ) -> f64:
         """A number from `low` to `high`, set by dragging, or by the arrow keys, a hundredth of the
-        way each. Gives the number it has now, so the program writes
-        `radius = ui.slider("Radius", radius, 0.0, 50.0)`. `key` is as in `button`."""
+        way each, or typed after a click on the number beside it. Gives the number it has now, so
+        the program writes `radius = ui.slider("Radius", radius, 0.0, 50.0)`. `key` is as in
+        `button`."""
         scale = self.view.scale
         name = self._name(Role.SLIDER, label, key)
         named = self._width(label) + 12.0 * scale
@@ -329,24 +332,63 @@ class Ui(Struct):
                 now = low
             elif self._input.key == "end":
                 now = high
+        self._write(label, box.x, box, _INK)
+        beside = Box(bar.x + track + 4.0 * scale, box.y, 66.0 * scale, box.height)
+        now, is_typed = self._typed_beside(name, beside, now, low, high)
         if self._fresh and now != value:
             self._again = True
         part = (now - low) / (high - low) if high > low else 0.0
         middle = bar.x + knob + part * (track - 2.0 * knob)
         line = Box(bar.x, bar.y + 12.0 * scale, track, 4.0 * scale)
-        self._write(label, box.x, box, _INK)
         self._canvas.rectangle(line, 2.0 * scale, _EDGE)
         done = Box(line.x, line.y, middle - line.x, line.height)
         self._canvas.rectangle(done, 2.0 * scale, _ACCENT)
         round = Box(middle - knob, bar.y + 6.0 * scale, 2.0 * knob, 2.0 * knob)
         self._outline(name, round)
         self._canvas.rectangle(round, knob, _ACCENT)
-        words = f"{now:.4g}"
-        self._write(words, bar.x + track + 12.0 * scale, box, _INK)
-        self.controls.append(
-            Control(label.copy(), words, box, Role.SLIDER, self._input.focus == name)
-        )
+        focused = is_typed or self._input.focus == name
+        self.controls.append(Control(label.copy(), f"{now:.4g}", box, Role.SLIDER, focused))
         return now
+
+    def _typed_beside(
+        self: InOut[Self], slider: str, field: Box, now: f64, low: f64, high: f64
+    ) -> tuple[f64, bool]:
+        """Writes the number `now` of the control `slider` in `field`, which a click there, or Enter
+        on the slider, makes a field to type another in. Gives the number after what was typed, and
+        whether the field has the keyboard."""
+        name = f"{Role.SPIN_BOX} {_BESIDE}{slider}"
+        shown = f"{now:.4g}"
+        over = field.holds(self._input.x, self._input.y)
+        pressed = over and self._input.pressed
+        was_typed = self._typed_in == name
+        if pressed and was_typed:
+            self._input.focus = name.copy()  # the click puts the cursor
+        elif pressed or self._input.focus == slider and self._input.key == "enter":
+            self._input.focus = name.copy()
+            self._line.other = 0
+            self._line.cursor = 1000000000  # all of it, so that typing takes its place
+            self._typed_in = name.copy()
+            self._typed = shown.copy()
+            self._typed_value = now
+            self._again = True
+        elif was_typed and self._input.key in ["enter", "escape"]:
+            self._input.focus = slider.copy()
+        is_typed = self._input.focus == name
+        if not is_typed or not was_typed:
+            if was_typed:
+                self._typed_in = ""
+                self._again = True  # to show the number in place of what was typed
+            if over:
+                self._canvas.rectangle(field, 4.0 * self.view.scale, _HOVER)
+            self._write(shown, field.x + 8.0 * self.view.scale, field, _INK)
+            return now, is_typed
+        # A number half typed stays as it is. One that the program changed is shown anew.
+        text = self._typed.copy() if self._typed_value == now else shown
+        typed = self._edited(name, field, text)
+        number = now if typed == text else number_in(typed, now, low, high)
+        self._typed = typed.copy()
+        self._typed_value = number
+        return number, True
 
     def text_field(self: InOut[Self], label: str, value: str, key: str = "") -> str:
         """A line of text to edit. Gives the text it holds now, so the program writes
@@ -638,8 +680,9 @@ class Ui(Struct):
         self._line.cursor = 1000000000  # after its text
 
     def is_typing(self) -> bool:
-        """Whether a text field or a spin box has the keyboard. Then Control and A, C, X and V are
-        for its text, and a program with shortcuts of its own on these keys leaves them alone."""
+        """Whether a text field, a spin box or the number beside a slider has the keyboard. Then
+        Control and A, C, X and V are for its text, and a program with shortcuts of its own on these
+        keys leaves them alone."""
         roles = [Role.TEXT_FIELD, Role.SPIN_BOX]
         return any(self._input.focus.startswith(f"{role} ") for role in roles)
 
@@ -655,7 +698,8 @@ class Ui(Struct):
             return
         place = -1 if step > 0 else 0
         for k in range(count):
-            if self._names[k] == self._input.focus:
+            typed = f"{Role.SPIN_BOX} {_BESIDE}{self._names[k]}"  # the number beside a slider
+            if self._names[k] == self._input.focus or typed == self._input.focus:
                 place = k
         self._input.focus = self._names[(place + step + count) % count].copy()
         self._line.go(1000000000)  # the end of a text field, whatever it holds
@@ -732,7 +776,14 @@ class Ui(Struct):
             self._line.enter(name)
             pasted = self._exchange(value)
             now = self._line.edit(value, self._input, pasted)
-            if self._input.held == name:
+            if self._input.pressed and self._input.held == name and self._input.clicks > 1:
+                # Twice for a word, or for all of a number, and three times for all.
+                self._line.select_word(now)
+                if self._input.clicks > 2 or name.startswith(f"{Role.SPIN_BOX} "):
+                    self._line.other = 0
+                    self._line.cursor = 1000000000
+                self._input.held = ""  # so that the mouse does not move the cursor
+            elif self._input.held == name:
                 # The mouse went down here: it puts the cursor, and selects while it is pulled.
                 along = self._input.x - inside.x - self._line.shift
                 self._line.cursor = self._canvas.letters_before(now, _TEXT * scale, along)
