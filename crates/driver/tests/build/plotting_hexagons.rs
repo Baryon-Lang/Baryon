@@ -171,6 +171,28 @@ def main() -> Raises[None, OSError | ValueError]:
     Ok(())
 }
 
+/// Points drawn after a honeycomb lie on top of its cells, as in matplotlib.
+#[test]
+fn points_lie_on_the_cells() -> io::Result<()> {
+    let program = r#"
+import byplot as plt
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    x = Array.linspace(0.0, 1.0, 50)
+    ax = plt.axes()
+    ax.hexbin(x, x * x, gridsize=10, alpha=0.5)
+    ax.scatter(x[:3].copy(), x[:3].copy(), color="r")
+    ax.savefig("plot.svg")
+"#;
+    let (ran, directory) = run("plot-hexagons-under", program)?;
+    assert!(ran.status.success(), "{}", stderr(&ran));
+    let svg = fs::read_to_string(directory.join("plot.svg"))?;
+    let last = svg.rfind("fill-opacity=\"0.5\"");
+    assert!(last.is_some() && last < svg.find("<use "), "{last:?}");
+    Ok(())
+}
+
 /// What matplotlib raises `ValueError` for panics, and a count of `bins` says what works.
 #[test]
 fn wrong_hexagons_panic() -> io::Result<()> {
