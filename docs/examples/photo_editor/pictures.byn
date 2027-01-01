@@ -120,12 +120,49 @@ def said_of(editor: Editor) -> str:
     """What to say of a file just opened: that it held more than the editor keeps, or that it held
     several pictures. Nothing of another."""
     if editor.is_simplified:
-        return "Opened as plain layers."
+        looks_so = any(_changes(what) for what in editor.left_out)
+        return "Some looks different: see File." if looks_so else "Some is not kept: see File."
     if editor.layers[0].name != _FIRST:
         return ""
     if len(editor.layers) == 2 and editor.layers[1].name != "Picture 2":
         return "Only its first picture opens."
     return f"{len(editor.layers)} pictures, a layer each."
+
+
+def show_left_out(ui: InOut[gui.Ui], editor: Editor) -> Raises[None, ValueError]:
+    """Shows in place of the picture what its file held and the editor does not keep, first what
+    changes how the picture looks."""
+    rows = [_sentence(what) for what in editor.left_out if _changes(what)]
+    looks = len(rows)
+    rows.extend([_sentence(what) for what in editor.left_out if not _changes(what)])
+    chosen = -1
+    ui.skip_turn()
+    while ui.frame():
+        leaves = False
+        for event in ui.events:
+            if event.kind == gui.EventKind.KEY_PRESS:
+                leaves = leaves or event.key in ["enter", "escape"]
+        if len(rows) == 0:
+            ui.text("All that the file held is kept.")
+        else:
+            ui.text(f"Not kept: {len(rows)}. First those that change how the picture looks: {looks}.")
+            room = ui.room()
+            high = max(room.height - 40.0 * ui.view.scale, 80.0 * ui.view.scale)
+            wide = float(ui.view.width) - 16.0 * ui.view.scale
+            chosen = ui.list_box("Not kept", rows, chosen, wide, high)
+        if ui.button("Back") or leaves:
+            break
+    ui.skip_turn()
+
+
+def _changes(what: str) -> bool:
+    """Whether it changes how the picture looks that `what` is not kept."""
+    return "changes how" in what
+
+
+def _sentence(what: str) -> str:
+    """`what` with a capital, as a row of a list."""
+    return what[:1].upper() + what[1:]
 
 
 def _is_one_of(path: str, endings: str) -> bool:

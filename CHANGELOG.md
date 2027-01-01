@@ -54,6 +54,10 @@ each may carry new features as well as fixes.
   photo editor saving a black and white JPEG takes 0.5 s where it took 1.8 (roadmap 4.8.213).
 
 ### Added
+- **What a file held and the editor does not keep is listed**: `Editor.left_out` names each thing
+  with its layer ([reference](docs/reference/image-editing.md#files)), and File, Not kept shows them
+  in the example photo editor, first those that change how the picture looks. Its filters have
+  Seamless tile, for the background of a page (roadmap 4.8.226).
 - **Quicker ways with the controls of [`gui`](docs/reference/gui.md#the-keyboard)**: a click on the
   number beside a slider, or Enter on the slider, lets a person type another; in open rows, such as
   a list of fonts, letters find a row; and a double click selects a word (roadmap 4.8.225).

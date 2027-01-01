@@ -12,8 +12,8 @@ from images.filters import (
     long_shadow, median_blur, mosaic, motion_blur, neon, newsprint, noise_reduction, oilify,
     old_photo, page_curl, photocopy, pixelize, remove_red_eye, rgb_noise, ripple, round_corners,
     selective_blur, sepia, shadows_highlights, sparkle, spherize, spread, stains, supernova,
-    superpixels, threshold_alpha, unsharp_mask, van_gogh, vignette, weave, whirl_pinch,
-    white_balance, wind,
+    superpixels, threshold_alpha, tile_seamless, unsharp_mask, van_gogh, vignette, weave,
+    whirl_pinch, white_balance, wind,
 )
 from picking import gain_of
 
@@ -188,6 +188,8 @@ def made_by(
             return stains(image, round(v[0]), 0.01 * v[1])
         case Filter.FOG:
             return fog(image, "#d0d8e0", roughness=0.01 * v[1], opacity=0.01 * v[0])
+        case Filter.SEAMLESS_TILE:
+            return tile_seamless(image)
         case _:
             pass  # only on a layer of its own: `adjusting.byn`
     return image
