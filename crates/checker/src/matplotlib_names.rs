@@ -112,7 +112,7 @@ pub(crate) fn member_note(class: &str, wanted: &str) -> Option<&'static str> {
             "give the labels with the ticks, `ax.set_xticks(places, names)`, or leave the numbers \
              out with `ax.tick_params(labelbottom=False, labelleft=False)`"
         }
-        ("Axis", "set_major_formatter" | "set_ticklabels" | "set_ticks") => {
+        ("Axis", "set_ticklabels" | "set_ticks") => {
             "give the names with the ticks: `ax.set_xticks(places, names)`, or `ax.set_yticks`"
         }
         ("Axis", "set_visible") => {
@@ -200,6 +200,17 @@ pub(crate) fn empty_note(callee: &str) -> Option<String> {
         .then(|| format!("an empty array leaves the ticks out: `ax.{callee}(Array.zeros(0))`"))
 }
 
+/// What to write instead of a function that names the ticks.
+const FUNCTION_NOTE: &str = "give the names with the ticks: `ax.set_xticks(places, \
+     [f\"{place:.0f} km\" for place in places])`; a pattern such as `\"{x:.0f} km\"` writes \
+     every number the same way";
+
+/// The note for a call of the method `callee` of `byplot` with a `lambda` as its first argument,
+/// when matplotlib's takes a function there.
+pub(crate) fn function_note(callee: &str) -> Option<&'static str> {
+    matches!(callee, "set_major_formatter" | "set_minor_formatter").then_some(FUNCTION_NOTE)
+}
+
 /// The note for `plt.<member>`, a function of pyplot's that `byplot` does not have.
 pub(crate) fn module_note(member: &str) -> Option<String> {
     let note = match member {
@@ -259,9 +270,12 @@ pub(crate) fn module_note(member: &str) -> Option<String> {
         "AutoMinorLocator" => {
             "`ticker` has it, as in matplotlib: `from ticker import AutoMinorLocator`"
         }
-        "FuncFormatter" | "FormatStrFormatter" | "StrMethodFormatter" | "NullFormatter" => {
-            "names are given with the ticks: `ax.set_xticks(places, names)`"
+        "StrMethodFormatter" | "PercentFormatter" | "EngFormatter" => {
+            return Some(format!(
+                "`ticker` has it, as in matplotlib: `from ticker import {member}`"
+            ));
         }
+        "FuncFormatter" => FUNCTION_NOTE,
         "LogNorm" => {
             "name it: `ax.imshow(data, norm=\"log\", vmin=1, vmax=1000)` spreads the colors as \
              `LogNorm(1, 1000)` does"

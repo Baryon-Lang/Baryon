@@ -466,6 +466,7 @@ fn the_examples_of_the_page_run() {
         "noise.svg",
         "stars.svg",
         "visitors.svg",
+        "units.svg",
         "exoplanets.svg",
         "sine.svg",
         "order.svg",

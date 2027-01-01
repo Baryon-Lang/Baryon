@@ -9,9 +9,17 @@ for a logarithmic one.
 
 `MultipleLocator`, `FixedLocator`, `LinearLocator`, `NullLocator` and `AutoMinorLocator` place ticks
 by other rules, and `ax.xaxis.set_major_locator` or `set_minor_locator` of `byplot` takes them.
+`StrMethodFormatter`, `FormatStrFormatter`, `FixedFormatter`, `NullFormatter`, `PercentFormatter`
+and `EngFormatter` write the numbers in other ways, for `set_major_formatter`.
 """
 
 from math import ceil, copysign, floor, fmod, isfinite, log, log10
+from ticker_forms import EngFormatter as EngFormatter
+from ticker_forms import FixedFormatter as FixedFormatter
+from ticker_forms import FormatStrFormatter as FormatStrFormatter
+from ticker_forms import NullFormatter as NullFormatter
+from ticker_forms import PercentFormatter as PercentFormatter
+from ticker_forms import StrMethodFormatter as StrMethodFormatter
 from ticker_numbers import divmod_floats, floor_float, is_close, nonsingular, scale_range
 from ticker_rules import AutoMinorLocator as AutoMinorLocator
 from ticker_rules import FixedLocator as FixedLocator

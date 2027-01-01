@@ -1254,6 +1254,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "tga_write",
     "tick_marks",
     "ticker",
+    "ticker_forms",
     "ticker_numbers",
     "ticker_rules",
     "tiff_codes",

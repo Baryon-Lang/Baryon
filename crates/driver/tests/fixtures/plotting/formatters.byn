@@ -1,0 +1,44 @@
+"""Numbers written by every formatter of `ticker` that a program makes itself."""
+
+from ticker import EngFormatter, FixedFormatter, FormatStrFormatter, NullFormatter
+from ticker import PercentFormatter, StrMethodFormatter
+
+
+def show(texts: list[str]) -> None:
+    """Prints a row of texts and how many they are."""
+    print(len(texts), "|".join(texts))
+
+
+def main() -> None:
+    """Writes four rows of numbers in every way."""
+    rows = [
+        [0.0, 1.0, 2.5],
+        [-3.0, -0.25, 1e-7],
+        [123456.789, 1e6, 2.5e9],
+        [999.9999, 999999.9, -999.99996, 1e-31, 4.2e-12, 1e33, 1e-3, 1000.0],
+    ]
+    patterns = [
+        "{x}", "{x:.2f} km", "${x:1.2f}", "{{{x:g}}} #{pos}", "{pos:03d}: {x:+.1e}", "{x:>12,.1f}|",
+        "{x:.0%}", "-{x:.0f}-", "a}}b{{"
+    ]
+    c_patterns = [
+        "%d", "%.2f m", "%5.1f|", "%-8.2e|", "%+d%%", "%05d", "%08.3f", "%g", "#%i", "%#.3g", "% .1f",
+        "%E", "%+08.2f", "% d"
+    ]
+    for values in rows:
+        for fmt in patterns:
+            show(StrMethodFormatter(fmt).format_ticks(values))
+        for form in c_patterns:
+            small = values.copy() if max(values) < 1e18 else [5.5, -7.9]
+            show(FormatStrFormatter(form).format_ticks(small))
+        show(FixedFormatter(["a", "b"]).format_ticks(values))
+        show(NullFormatter().format_ticks(values))
+        show(EngFormatter().format_ticks(values))
+        show(EngFormatter("Hz").format_ticks(values))
+        show(EngFormatter("Hz", 1, sep="").format_ticks(values))
+        show(EngFormatter(places=0).format_ticks(values))
+        show(EngFormatter(unit="m").format_ticks([-v for v in values]))
+        for span in [0.0, 1e-4, 0.03, 0.2, 1.0, 7.0, 100.0, 1e4]:
+            show([PercentFormatter(1.0).format_pct(v, span) for v in values])
+            show([PercentFormatter().format_pct(v, span) for v in values])
+            show([PercentFormatter(5, 2, None).format_pct(v, span) for v in values])

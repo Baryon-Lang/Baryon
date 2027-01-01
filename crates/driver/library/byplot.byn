@@ -45,10 +45,13 @@ from patches import Ellipse as Ellipse
 from patches import Patch as Patch
 from patches import Polygon as Polygon
 from patches import Rectangle as Rectangle
+from ticker import FixedFormatter as FixedFormatter
 from ticker import FixedLocator as FixedLocator
+from ticker import FormatStrFormatter as FormatStrFormatter
 from ticker import LinearLocator as LinearLocator
 from ticker import MaxNLocator as MaxNLocator
 from ticker import MultipleLocator as MultipleLocator
+from ticker import NullFormatter as NullFormatter
 from ticker import NullLocator as NullLocator
 
 
@@ -245,8 +248,7 @@ class Axes(Struct):
             self._bent_y = top._bent_y
         if top.yticks is not None:
             self.yticks = copied_ticks(top.yticks)
-        if top.yaxis.is_ruled():
-            self.yaxis = top.yaxis.copy()
+        self.yaxis.share(top.yaxis)
         self._role = First()
         self._twins.append(top)
 
@@ -288,8 +290,7 @@ class Axes(Struct):
             self._bent_x = right._bent_x
         if right.xticks is not None:
             self.xticks = copied_ticks(right.xticks)
-        if right.xaxis.is_ruled():
-            self.xaxis = right.xaxis.copy()
+        self.xaxis.share(right.xaxis)
         self._role = First()
         self._twins.append(right)
 

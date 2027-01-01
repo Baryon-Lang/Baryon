@@ -85,7 +85,7 @@ fn each_matplotlib_line_that_stops_names_one_that_works() {
             "write each entry with `ax.text(x, y, words)`",
         ),
         (
-            "ax.xaxis.set_major_formatter(\"{x} km\")",
+            "ax.xaxis.set_ticklabels([\"a\", \"b\"])",
             "give the names with the ticks: `ax.set_xticks(places, names)`",
         ),
         (
@@ -114,6 +114,14 @@ fn each_matplotlib_line_that_stops_names_one_that_works() {
             "`from ticker import AutoMinorLocator`",
         ),
         (
+            "ax.yaxis.set_major_formatter(plt.PercentFormatter())",
+            "`from ticker import PercentFormatter`",
+        ),
+        (
+            "ax.yaxis.set_major_formatter(plt.FuncFormatter(lambda v, pos: \"\"))",
+            "a pattern such as `\"{x:.0f} km\"` writes every number the same way",
+        ),
+        (
             "ax.add_patch(plt.Polygon([(0.0, 0.0), (1.0, 0.0), (0.5, 1.0)]))",
             "`Array([(0.0, 0.0), (1.0, 0.0), (0.5, 1.0)])`",
         ),
@@ -137,6 +145,22 @@ error: `set_xticks` cannot tell what type of ticks `[]` holds
    |                   ^^ the item type is unknown
    = note: an empty array leaves the ticks out: `ax.set_xticks(Array.zeros(0))`";
     assert_eq!(check_plot(&["ax.set_xticks([])"]), expected.trim_start());
+}
+
+/// A function that names the ticks is refused with the two ways that do the same.
+#[test]
+fn a_function_for_the_labels_says_what_names_them() {
+    let expected = r#"
+error: `set_major_formatter` takes no function
+  --> main.byn:11:34
+   |
+11 |     ax.xaxis.set_major_formatter(lambda v, pos: "a")
+   |                                  ^^^^^^^^^^^^^^^^^^ a function
+   = note: give the names with the ticks: `ax.set_xticks(places, LIST)`; a pattern such as `"{x:.0f} km"` writes every number the same way"#;
+    let line = "ax.xaxis.set_major_formatter(lambda v, pos: \"a\")";
+    let list = "[f\"{place:.0f} km\" for place in places]";
+    let report = check_plot(&[line]).replace(list, "LIST");
+    assert_eq!(report, expected.trim_start());
 }
 
 /// A list of pairs of numbers becomes the array of two columns a function wants: as it stands when

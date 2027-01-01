@@ -303,12 +303,18 @@ class AxesTicks(Struct):
         self._grid_order = 1.5
 
     def _place_x(self: InOut[Self], ticks: Owned[Ticks]) -> None:
-        """Has the x axis show `ticks`, and no longer those of a rule."""
+        """Has the x axis show `ticks`, and no longer those of a rule, nor the texts of a
+        formatter when `ticks` have names."""
+        if len(ticks.labels) > 0:
+            self.xaxis._major_form = []
         self.xticks = ticks
         self.xaxis._major = []
 
     def _place_y(self: InOut[Self], ticks: Owned[Ticks]) -> None:
-        """Has the y axis show `ticks`, and no longer those of a rule."""
+        """Has the y axis show `ticks`, and no longer those of a rule, nor the texts of a
+        formatter when `ticks` have names."""
+        if len(ticks.labels) > 0:
+            self.yaxis._major_form = []
         self.yticks = ticks
         self.yaxis._major = []
 

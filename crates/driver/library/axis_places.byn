@@ -1,35 +1,43 @@
-"""The `axis_places` library file: the rules a program gives an axis for its ticks, as matplotlib's
-`ax.xaxis.set_major_locator` takes them (decision 0046).
+"""The `axis_places` library file: the rules a program gives an axis for its ticks and their texts,
+as matplotlib's `ax.xaxis.set_major_locator` and `set_major_formatter` take them (decision 0046).
 
 It is internal to the standard library: the files under `byplot` import it, and a program cannot, so
 a program's own `axis_places.byn` is never hidden by it.
 
 An `Axes` holds one `Axis` for x and one for y. They only keep the rules: `axes_draw` asks for the
-places once it knows the range shown. An arm of a `match` here costs nothing in a program that
-never makes its locator.
+places and the texts once it knows the range shown. An arm of a `match` here costs nothing in a
+program that never makes its locator or formatter.
 """
 
 from artist import Ticks
-from axis import is_shown
+from axis import XAxis, YAxis, is_shown
 from symlog import SymLog, scaled
 from tick_marks import between
 from ticker import (
-    AutoMinorLocator, FixedLocator, LinearLocator, MaxNLocator, MultipleLocator, NullLocator,
+    AutoMinorLocator, EngFormatter, FixedFormatter, FixedLocator, FormatStrFormatter, LinearLocator,
+    MaxNLocator, MultipleLocator, NullFormatter, NullLocator, PercentFormatter, StrMethodFormatter,
 )
+from ticker_forms import percent_ticks
 
 
 Rule = (
     AutoMinorLocator | MultipleLocator | FixedLocator | MaxNLocator | LinearLocator | NullLocator
 )
+Form = (
+    StrMethodFormatter | FormatStrFormatter | FixedFormatter | NullFormatter | PercentFormatter
+    | EngFormatter
+)
 
 
 class Axis(Struct):
     """The x axis or the y axis of an `Axes`, `ax.xaxis` and `ax.yaxis`: where its ticks stand when
-    a rule says it."""
+    a rule says it, and what is written at them when a formatter says it."""
 
     _major: list[Rule] = []  # the rule of the ticks with numbers, or nothing for those
     # `set_xticks` fixed or the usual ones
     _minor: list[Rule] = []  # the rule of the shorter ticks between them, or nothing for the usual
+    _major_form: list[Form] = []  # what writes the ticks with numbers, or nothing for the usual
+    _minor_form: list[Form] = []  # what writes the shorter ones, or nothing
 
     def set_major_locator(
         self: InOut[Self],
@@ -64,9 +72,57 @@ class Axis(Struct):
         number."""
         self._minor = [locator]
 
+    def set_major_formatter(self: InOut[Self], formatter: str) -> None:
+        """Writes the ticks with numbers as the pattern `formatter` says, as matplotlib's
+        `set_major_formatter`: `{x}` stands for the number, so `"{x:.0f} km"` writes 5 as `5 km`.
+        The names `set_xticks` or `set_yticks` gave before no longer count. Panics when the plot is
+        drawn, on a pattern `StrMethodFormatter` panics on."""
+        self._major_form = [StrMethodFormatter(formatter)]
+
+    def set_major_formatter(
+        self: InOut[Self],
+        formatter: Owned[
+            StrMethodFormatter | FormatStrFormatter | FixedFormatter | NullFormatter
+            | PercentFormatter | EngFormatter
+        ],
+    ) -> None:
+        """Writes the ticks with numbers as a formatter of `ticker` does."""
+        self._major_form = [formatter]
+
+    def set_minor_formatter(self: InOut[Self], formatter: str) -> None:
+        """Writes the shorter ticks as the pattern `formatter` says, as matplotlib's
+        `set_minor_formatter`. They have no numbers otherwise, except on a logarithmic axis that
+        shows few powers of ten."""
+        self._minor_form = [StrMethodFormatter(formatter)]
+
+    def set_minor_formatter(
+        self: InOut[Self],
+        formatter: Owned[
+            StrMethodFormatter | FormatStrFormatter | FixedFormatter | NullFormatter
+            | PercentFormatter | EngFormatter
+        ],
+    ) -> None:
+        """Writes the shorter ticks as a formatter of `ticker` does."""
+        self._minor_form = [formatter]
+
     def is_ruled(self: Self) -> bool:
         """Whether a rule says where its ticks or its minor ticks stand."""
         return len(self._major) > 0 or len(self._minor) > 0
+
+    def share(self: InOut[Self], other: Axis) -> None:
+        """Takes over each rule and each formatter `other` has, as axes that share an axis do."""
+        if len(other._major) > 0:
+            self._major = other._major.copy()
+        if len(other._minor) > 0:
+            self._minor = other._minor.copy()
+        self.share_forms(other)
+
+    def share_forms(self: InOut[Self], other: Axis) -> None:
+        """Takes over each formatter `other` has."""
+        if len(other._major_form) > 0:
+            self._major_form = other._major_form.copy()
+        if len(other._minor_form) > 0:
+            self._minor_form = other._minor_form.copy()
 
 
 def ruled_ticks(axis: Axis, low: f64, high: f64, names: list[str]) -> Ticks | None:
@@ -106,6 +162,49 @@ def ruled_minor(
             if not covered:
                 free.append(place)
     return free
+
+
+def write_x(axis: Axis, drawn: InOut[XAxis]) -> None:
+    """Gives the ticks of `drawn` the texts the formatters of `axis` write, where it has any."""
+    low = drawn.vmin
+    high = drawn.vmax
+    if len(axis._major_form) > 0:
+        majors = drawn.get_majorticklocs()
+        drawn.ticks = Ticks(Array(majors), _texts(axis._major_form[0], majors, low, high))
+    if len(axis._minor_form) > 0:
+        minors = drawn.get_minorticklocs()
+        drawn.minor_names = _texts(axis._minor_form[0], minors, low, high)
+        drawn.minor = minors
+
+
+def write_y(axis: Axis, drawn: InOut[YAxis]) -> None:
+    """`write_x` for a y axis."""
+    low = drawn.vmin
+    high = drawn.vmax
+    if len(axis._major_form) > 0:
+        majors = drawn.get_majorticklocs()
+        drawn.ticks = Ticks(Array(majors), _texts(axis._major_form[0], majors, low, high))
+    if len(axis._minor_form) > 0:
+        minors = drawn.get_minorticklocs()
+        drawn.minor_names = _texts(axis._minor_form[0], minors, low, high)
+        drawn.minor = minors
+
+
+def _texts(form: Form, places: list[f64], low: f64, high: f64) -> list[str]:
+    """What `form` writes at each of `places` on an axis from `low` to `high`."""
+    match form:
+        case StrMethodFormatter() as pattern:
+            return pattern.format_ticks(places)
+        case FormatStrFormatter() as older:
+            return older.format_ticks(places)
+        case FixedFormatter() as fixed:
+            return fixed.format_ticks(places)
+        case NullFormatter() as empty:
+            return empty.format_ticks(places)
+        case PercentFormatter() as percent:
+            return percent_ticks(percent, places, low, high)
+        case EngFormatter() as prefixed:
+            return prefixed.format_ticks(places)
 
 
 def _places(rule: Rule, majors: list[f64], low: f64, high: f64, log: bool) -> list[f64]:
