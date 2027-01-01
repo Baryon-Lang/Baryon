@@ -8,6 +8,9 @@ from math import inf
 from images import Image
 from images_texts_parts import Looks, is_accent
 
+# How many letters of a word are measured together.
+_LONG_WORD: Final = 64
+
 
 def words_in(letters: list[str]) -> list[tuple[int, int]]:
     """The first letter of each word in a line, and the one after its last."""
@@ -60,8 +63,9 @@ def places_in(
     looks: Looks, begin: int, letters: list[str]
 ) -> Raises[list[f64], OSError | ValueError]:
     """How far the pen has moved before each of the `letters` of a line and after the last. The
-    first is letter `begin` of the text. Each word is measured by itself, so that a long line takes
-    no more time than its letters do."""
+    first is letter `begin` of the text. Each word is measured by itself, and one longer than
+    `_LONG_WORD`, as a line of Chinese is, a part at a time, so that a long line takes no more time
+    than its letters do."""
     places = [0.0]
     for run in looks.runs(begin, begin + len(letters)):
         look = looks.at(run[0])
@@ -70,6 +74,11 @@ def places_in(
             places.append(before + looks.fonts[look].getlength("".join(letters[start:k])))
             if letters[k - 1] == " ":
                 start, before = k, places[-1]
+            elif k - start == _LONG_WORD:
+                # The next part begins with the last letters of this one, for a font that moves
+                # letters together.
+                start = k - _LONG_WORD // 4
+                before = places[-1] - looks.fonts[look].getlength("".join(letters[start:k]))
     return places
 
 
