@@ -59,6 +59,8 @@ each may carry new features as well as fixes.
 - **`x[i] += v` on a [class of your own](docs/reference/class-indexing.md#in-place-operators-on-an-item)
   where the item or `v` is a struct with operators**, `forces[i] += Vec2(0.5, 2.0)`, and on text, a
   list or an array that `__getitem__` hands out by `Borrow` (roadmap 3.34.6).
+- **An item of a class of your own as a target of an unpacking or a loop**, `x[0], y = pair` and
+  `for x[2] in values:` (roadmap 3.34.6).
 - **Bevel and emboss of a layer**: `Effect.bevel` of `images.layers` slants the edge of a layer
   inwards, outwards or to both sides, with light on one side and shadow on the other, and follows
   the layer. `.psd` files keep it, and those that Photoshop saved look as it shows them. In the

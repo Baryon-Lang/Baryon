@@ -104,6 +104,15 @@ read by lag, takes `x[slice(-k, k)]`.
 A list, a `str` or an array takes from a `slice` value what it takes from the range written there,
 and any negative `start` or `stop` in it counts back from the end. A bound outside then panics.
 
+An item may be one of several targets, and a loop's target. Each store is a call of `__setitem__`,
+made from left to right once the value is computed:
+
+```python
+curve[0], night = 0.9, 1          # curve.__setitem__(0, 0.9)
+for curve[2] in [0.7, 0.8]:       # curve.__setitem__(2, ...) on each pass
+    print(curve[2])
+```
+
 ## In-place operators on an item
 
 `x[i] += v` reads `x[i]`, lets the [operator](operators.md) work on it and stores the result with
@@ -238,7 +247,8 @@ Each of these is a compile error that names it:
 - `None` or `...` in a class's index.
 - `x[i] += v` on an element handed out by `Borrow` whose class defines `__iadd__`: change a copy
   and store it.
-- Storing an item in an unpacking or as a loop's target, `x[0], y = 1, 2`.
+- A loop that stores in an item what its elements lend, `for x[i] in words`: store a copy in the
+  loop's body. New values and numbers work.
 - A loop over a type parameter through its trait: loop over `range(len(x))`. Nor `x[i]` through a
   trait whose `__getitem__` returns `Borrow[T]`.
 - Calling a `Borrow` method by name, `x.__getitem__(0)`: write `x[0]`.

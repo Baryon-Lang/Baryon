@@ -114,6 +114,22 @@ impl<'db> Body<'db> {
         true
     }
 
+    /// The struct, with its type, and the index of `target` when that is `x[i]` on a struct of the
+    /// program's own that stores or reads items; `None` for any other target.
+    pub(super) fn stored_item(&mut self, target: NodeId) -> Option<(Operand<'db>, NodeId)> {
+        if self.tree.kind(target) != SyntaxKind::Subscript {
+            return None;
+        }
+        let receiver = self.tree.child(target, Role::Value)?;
+        let index = self.tree.child(target, Role::Index)?;
+        let base = self.place_type(receiver).filter(|&base| {
+            !self.is_header(base)
+                && (self.class_hint(base, "__setitem__").is_some()
+                    || !self.class_methods(base, "__getitem__").is_empty())
+        })?;
+        Some(((receiver, base), index))
+    }
+
     /// Checks `target = value` where `target` is `x[i]` and `x` is a struct of
     /// the program's own, or one with a `__getitem__`, recording the call of `__setitem__` at
     /// `target`.
@@ -121,20 +137,7 @@ impl<'db> Body<'db> {
     ///
     /// The value is checked first, then `x`, then the index, the order they are computed in.
     pub(super) fn class_store(&mut self, target: NodeId, value: NodeId) -> bool {
-        if self.tree.kind(target) != SyntaxKind::Subscript {
-            return false;
-        }
-        let (Some(receiver), Some(index)) = (
-            self.tree.child(target, Role::Value),
-            self.tree.child(target, Role::Index),
-        ) else {
-            return false;
-        };
-        let Some(base) = self.place_type(receiver).filter(|&base| {
-            !self.is_header(base)
-                && (self.class_hint(base, "__setitem__").is_some()
-                    || !self.class_methods(base, "__getitem__").is_empty())
-        }) else {
+        let Some(((receiver, base), index)) = self.stored_item(target) else {
             return false;
         };
         let before = self.lowerer.diagnostics.len();
@@ -295,7 +298,7 @@ impl<'db> Body<'db> {
     /// Records the call at `node` of `method`, named `name`, which changes the struct
     /// `receiver`, with `arguments` already checked against their parameters, and applies what
     /// it does to them.
-    fn class_change(
+    pub(super) fn class_change(
         &mut self,
         node: NodeId,
         name: &str,
@@ -315,7 +318,7 @@ impl<'db> Body<'db> {
     ///
     /// An argument that is copied, or that is a new value, is computed before the call starts,
     /// so it may come from the struct the call changes: `x[0] = x[1]` and `x[x.count] = v`. So is
-    /// the target of an in-place operator, which stands for the operator's result.
+    /// the target where it stands for the value stored, of an in-place operator or a part.
     pub(super) fn changing_call(
         &mut self,
         node: NodeId,
@@ -343,12 +346,14 @@ impl<'db> Body<'db> {
             mode: Mode::InOut,
             ty: base,
         }];
-        let updated = (self.tree.kind(node) == SyntaxKind::AugmentedAssign)
-            .then(|| self.tree.child(node, Role::Target))
-            .flatten();
+        // The target `x[i]` of `x[i] += v` or `x[i], y = pair` stands for a new value.
+        let target = match self.tree.kind(node) {
+            SyntaxKind::AugmentedAssign => self.tree.child(node, Role::Target),
+            _ => Some(node),
+        };
         for (&(argument, ty), parameter) in arguments.iter().zip(&signature.parameters[1..]) {
             let before =
-                !self.moves(ty) || self.is_class_item(argument) || updated == Some(argument);
+                !self.moves(ty) || self.is_class_item(argument) || target == Some(argument);
             if before && parameter.mode != Mode::InOut {
                 continue;
             }
@@ -371,7 +376,7 @@ impl<'db> Body<'db> {
 
     /// Reports `index` when it is a form a class's index does not take yet, `None` or `...`,
     /// alone or in a tuple, and gives the unknown type; `None` for any other index.
-    fn unbuilt_index(&mut self, index: NodeId) -> Option<Type<'db>> {
+    pub(super) fn unbuilt_index(&mut self, index: NodeId) -> Option<Type<'db>> {
         let parts: Vec<NodeId> = match self.tree.kind(index) {
             SyntaxKind::Tuple => self.tree.children_with(index, Role::Item).collect(),
             _ => vec![index],

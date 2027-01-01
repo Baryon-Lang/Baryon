@@ -144,6 +144,24 @@ impl<'db> Builder<'db> {
         self.function_call(result, item, arguments, &store.errors, statement);
     }
 
+    /// Stores the part at `source`, of type `from`, in the item `target`, `x[i]` on a struct: the
+    /// call of `__setitem__` the checker recorded there, for which `target` stands for the value
+    /// (the checker's `item_parts` module).
+    ///
+    /// The part moves into a temporary first. It is dropped after the call unless `__setitem__`
+    /// takes it, and with the rest when `x`, `i` or the call raises.
+    pub(crate) fn class_part_store(&mut self, target: NodeId, source: Place, from: Type<'db>) {
+        self.enter();
+        let part = self.temporary(from, target);
+        let value = self.take(source, from);
+        self.assign(Place::from(part), Rvalue::Use(value), target);
+        self.drop_later(part);
+        self.evaluated.insert(target, Evaluated::Value(part));
+        self.library_store(target);
+        self.forget_evaluated(&[target]);
+        self.leave(target);
+    }
+
     /// Computes `index` once, for the two calls of an in-place operator: a copy type into a
     /// temporary, so the operator's value cannot change it in between, and anything else where
     /// it is, or into a temporary the statement drops.

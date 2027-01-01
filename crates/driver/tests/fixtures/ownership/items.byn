@@ -212,6 +212,58 @@ def item_raises():
         show(v)
 
 
+# site: item_parts
+# `x[i], y = ...` moves a part into `__setitem__`, in an unpacking, nested, starred and in a loop
+# over new values; a store that raises drops the parts not stored yet.
+class Parts(Struct):
+    items: list[ITEM]
+    seen: int
+
+    def __setitem__(self: InOut[Self], i: int, value: Owned[ITEM]) -> Raises[None, Oops]:
+        if i >= len(self.items):
+            raise Oops(f"no {i}")
+        self.items[i] = value
+
+    def __setitem__(self: InOut[Self], name: str, value: ITEM):
+        self.seen += size(value) + len(name)
+
+
+class PartsLeft(Struct):
+    left: int
+
+    def __next__(self: InOut[Self]) -> Raises[ITEM, StopIteration]:
+        if self.left == 0:
+            raise StopIteration()
+        self.left -= 1
+        return make(self.left + 1)
+
+
+def item_parts():
+    a = Parts([NEW1, make(2)], 0)
+    kept = NEW2
+    for i in range(2):
+        try:
+            a[0], n = make(3), i
+            n, (a[f"n{i}"], a[1]) = i, (make(4), make(5))
+            a[0], *rest = [make(1), make(2), make(3)]
+            show(rest[1])
+            a["whole"], a[i + 1], last = make(1), make(2), make(3)
+            show(last)
+        except Oops as e:
+            print(e.what)
+    try:
+        a[0], a["k"] = kept, make(2)
+        for a[1] in PartsLeft(2):
+            show(a.items[1])
+        for a[2] in PartsLeft(2):
+            print("not here")
+    except Oops as e:
+        print(e.what)
+    print(a.seen)
+    for v in a.items:
+        show(v)
+
+
 # site: item_contains
 # `v in x`, `v not in x` and `len(x)`, on named and new values and structs.
 class Basket(Struct):

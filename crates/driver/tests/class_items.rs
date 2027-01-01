@@ -62,6 +62,16 @@ fn items_that_cannot_be_updated_are_explained() {
     );
 }
 
+/// A part stored in an item of a class that takes another type, stores nothing, is read-only or
+/// is looped over, and a store that can fail.
+#[test]
+fn parts_that_cannot_be_stored_are_explained() {
+    assert_eq!(
+        check_one(include_str!("fixtures/class_items/bad_parts.byn")),
+        include_str!("fixtures/class_items/bad_parts.expected")
+    );
+}
+
 /// A range or a `slice` value where none is taken.
 #[test]
 fn misplaced_slices_are_explained() {
