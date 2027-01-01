@@ -20,13 +20,21 @@ def main():
     print(f"It lands after {sqrt(2.0 * height / 9.81):.2f} s.")
 ```
 
-This command writes the file you can share, `lands`. It runs on any computer with the same kind of
-processor and operating system, without Baryon:
+This command writes the file you can share, `lands`. It runs without Baryon on other computers with
+the same kind of processor and operating system:
 
 ```text
 $ baryon build --release falling lands
 built lands from 1 file(s)
 ```
+
+On Linux, build on the oldest system that the program should run on. The file uses the C library of
+the computer it runs on, glibc, and may ask for one as new as the one it was built with: a program
+that takes the remainder of two floats, built on Ubuntu 24.04, stops on Ubuntu 22.04 with
+``version `GLIBC_2.38' not found``, and the same program built on Ubuntu 22.04 runs on both. No
+program runs on a Linux older than [Baryon itself needs](install.md), with glibc 2.34. A program built
+with [`--blas`](../reference/commands.md#matrix-products-through-blas) or that opens a
+[window](../reference/window.md) needs a library on that computer too, which those pages name.
 
 ## The short answer
 
