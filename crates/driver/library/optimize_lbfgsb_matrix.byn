@@ -336,16 +336,13 @@ def update_compact_bfgs(state: InOut[LbfgsbState], g: Array[f64, 1]):
 
     col = state.col
     old_count = col - 1
+    # All columns at once: the history lies by rows, a variable's numbers side by side.
+    dots_wy_d = state.d[:n] @ state.wy[:, :col]
+    dots_ws_d = state.d[:n] @ state.ws[:, :col]
     for j in range(old_count):
         ptr = (state.head + j) % m
-        dot_wy_d = 0.0
-        dot_ws_d = 0.0
-        for index in range(n):
-            di = state.d[index]
-            dot_wy_d += state.wy[index, ptr] * di
-            dot_ws_d += state.ws[index, ptr] * di
-        state.sy[col - 1, j] = dot_wy_d
-        state.ss[j, col - 1] = dot_ws_d
+        state.sy[col - 1, j] = dots_wy_d[ptr]
+        state.ss[j, col - 1] = dots_ws_d[ptr]
     if state.stp == 1.0:
         state.ss[col - 1, col - 1] = state.dtd
     else:

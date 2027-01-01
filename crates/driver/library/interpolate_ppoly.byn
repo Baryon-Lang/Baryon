@@ -17,7 +17,7 @@ The compiler reads this file for `<std>/interpolate.byn`, which re-exports `PPol
 0062); a program cannot import it.
 """
 
-from math import fmod, isinf, nan
+from math import fmod, isfinite, isinf, nan
 from interpolate_ppoly_roots import solve_pieces
 from interpolate_runs import Runs, evaluate_runs
 
@@ -292,6 +292,19 @@ def _evaluate(c: Array[f64, 2], x: Array[f64, 1], point: f64, nu: int, extrapola
     return _piece(point - x[interval], c, interval, nu)
 
 
+def _area(s: f64, c: Array[f64, 2], interval: int) -> f64:
+    """`_piece` integrated once: the same sum, without what only derivatives need."""
+    if isinf(s):
+        return _piece(s, c, interval, -1)
+    k = c.shape[0]
+    total = 0.0
+    power = s
+    for p in range(k):
+        total += c[k - p - 1, interval] * power * (1.0 / f64(p + 1))
+        power *= s
+    return total
+
+
 def _integrate(c: Array[f64, 2], x: Array[f64, 1], a: f64, b: f64, extrapolate: bool) -> f64:
     """The integral of the piecewise polynomial `c` on `x` from `a` to `b`, `a <= b`, SciPy's
     `_ppoly.integrate`: each piece's antiderivative at its two ends, summed piece by piece.
@@ -304,7 +317,10 @@ def _integrate(c: Array[f64, 2], x: Array[f64, 1], a: f64, b: f64, extrapolate: 
     for i in range(first, last + 1):
         upper = b - x[i] if i == last else x[i + 1] - x[i]
         lower = a - x[i] if i == first else 0.0
-        total = total + _piece(upper, c, i, -1) - _piece(lower, c, i, -1)
+        end = _area(upper, c, i)
+        # From the start of a piece the antiderivative is 0, or NaN with an infinite coefficient.
+        start = 0.0 if lower == 0.0 and isfinite(end) else _area(lower, c, i)
+        total = total + end - start
     return total
 
 

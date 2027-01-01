@@ -25,7 +25,7 @@
 //!
 //! An `Array` matrix and a vector of the same float type, on either side, call `matrix_vector` or
 //! `vector_matrix` of `<std>/arrays_products.byn` when they take [`LEAST_GROUPED`] products or
-//! more. They read four rows together and share a large matrix among the cores, with the bits of
+//! more. They read several rows together and share a large matrix among the cores, with the bits of
 //! the loops (roadmap 3.10.19 and 3.10.23). `Fixed` arrays, integers and mixed element types keep
 //! the loops.
 
@@ -45,7 +45,7 @@ const LEAST_PRODUCTS: i128 = 1728;
 /// loops. It copies both operands first, which fewer sums an element do not repay.
 const LEAST_LENGTH: i128 = 4;
 
-/// The products of a matrix and a vector from which reading four rows together is worth a call:
+/// The products of a matrix and a vector from which reading several rows together is worth a call:
 /// those of an 8 × 8 matrix.
 const LEAST_GROUPED: i128 = 64;
 

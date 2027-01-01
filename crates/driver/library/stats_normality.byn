@@ -112,7 +112,7 @@ def shapiro(
     n = len(x)
     if n < 3:
         return SignificanceResult(nan, nan)
-    ordered = x[x.argsort()]
+    ordered = Array.sort(x)
     extent = ordered[n - 1] - ordered[0]
     if not extent > 0.0:
         return SignificanceResult(nan, nan)

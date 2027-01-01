@@ -405,6 +405,7 @@ mod method_overloads;
 mod minimize;
 mod minimize_nan;
 mod minimize_scalar;
+mod minimizers_and_ranks;
 mod missing_distinct;
 mod missing_dropped;
 mod missing_groups;

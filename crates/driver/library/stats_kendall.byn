@@ -7,7 +7,7 @@
 def tie_sums(a: Array[f64, 1]) -> tuple[f64, f64, f64]:
     """For the runs of `c` equal values in `a`, the sums of `c (c - 1) / 2`, the number of tied
     pairs, of `c (c - 1) (c - 2)` and of `c (c - 1) (2 c + 5)`."""
-    ordered = a[a.argsort()]
+    ordered = Array.sort(a)
     sums = (0.0, 0.0, 0.0)
     start = 0
     for i in range(1, len(ordered) + 1):
@@ -58,15 +58,35 @@ def _merge(
     and gives how many pairs were out of order."""
     left = low
     right = middle
+    place = low
     swaps = 0
-    for place in range(low, high):
-        if left < middle and (right >= high or values[left] <= values[right]):
-            merged[place] = values[left]
-            left += 1
-        else:
-            merged[place] = values[right]
-            swaps += middle - left
-            right += 1
+    if middle >= high or values[middle - 1] <= values[middle]:  # in order as they are
+        for k in range(low, high):
+            merged[k] = values[k]
+        return 0
+    if values[high - 1] < values[low]:  # the wrong way round
+        for k in range(middle, high):
+            merged[low + k - middle] = values[k]
+        for k in range(low, middle):
+            merged[high - middle + k] = values[k]
+        return (middle - low) * (high - middle)
+    # Which run gives the next value is as good as random, so nothing here waits for the answer: a
+    # wrong guess of the processor costs as much as several values.
+    while left < middle and right < high:
+        one = values[left]
+        other = values[right]
+        later = int(other < one)
+        merged[place] = other if other < one else one
+        swaps += later * (middle - left)
+        right += later
+        left += 1 - later
+        place += 1
+    for k in range(left, middle):
+        merged[place] = values[k]
+        place += 1
+    for k in range(right, high):
+        merged[place] = values[k]
+        place += 1
     return swaps
 
 

@@ -1,10 +1,11 @@
-//! `matrix @ vector` and `vector @ matrix`, whose rows are read four together and which the cores
-//! share when they are large (roadmap 3.10.23), beside the products added one at a time.
+//! `matrix @ vector` and `vector @ matrix`, whose rows are read eight or four together and which
+//! the cores share when they are large (roadmap 3.10.23 and 3.10.44), beside the products added one
+//! at a time.
 
 use super::examples::prints;
 use std::io;
 
-/// Every entry has the bits of the plain loops for every remainder of four rows, on either side of
+/// Every entry has the bits of the plain loops for every remainder of eight rows, on either side of
 /// each size at which the way to work it out changes, for `f64` and `f32`, for views, and with
 /// infinities, NaN and zeros below zero.
 #[test]
@@ -60,12 +61,13 @@ def check[T: Float](rows: int, columns: int, like: T) -> int:
 
 def main():
     count = 0
-    for rows in range(1, 14):
+    for rows in range(1, 20):
         for columns in [1, 2, 5, 8, 13, 40]:
             count += check(rows, columns, 1.0) + check(rows, columns, f32(1.0))
     print(count, end=\" \")
     for shape in [
-        (15, 40000), (16, 13000), (17, 40000), (447, 448), (450, 450), (707, 708), (1002, 1001),
+        (15, 40000), (16, 13000), (17, 40000), (31, 9000), (32, 9000), (39, 9001), (361, 363),
+        (363, 363), (447, 448), (450, 450), (707, 708), (1002, 1001),
         (40000, 15), (40001, 17), (200, 3001), (3003, 256), (3003, 257),
     ]:
         print(check(shape[0], shape[1], 1.0), check(shape[0], shape[1], f32(1.0)), end=\" \")
@@ -81,6 +83,6 @@ def main():
         count += check(701 + k, 803, 1.0)
     print(count)
 ";
-    let zeros = ["0"; 27].join(" ");
+    let zeros = ["0"; 37].join(" ");
     prints("matrix-vector-both-sides", program, &format!("{zeros}\n"))
 }
