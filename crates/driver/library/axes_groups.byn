@@ -1,0 +1,191 @@
+"""The `axes_groups` library file: the `Axes` method that draws several sets of bars side by side in
+groups, as matplotlib's `grouped_bar` does (decision 0046).
+
+It is internal to the standard library: `byplot` and the files under it import it, and a program
+cannot, so a program's own `axes_groups.byn` is never hidden by it.
+"""
+
+from axes_bar_parts import BarContainer
+from axes_bars import AxesBars, axes_bars
+
+
+class GroupedBars(Struct):
+    """The bars one `grouped_bar` drew, set by set, each to give to `bar_label`."""
+
+    bar_containers: list[BarContainer]  # the bars of each set, in the order given
+
+
+class AxesGroups(Struct):
+    """An `AxesBars` with bars in groups. Make an empty one with `axes_groups()`."""
+
+    base: Embed[AxesBars]  # bars and stems, and all that `AxesLevels` holds
+
+    def grouped_bar(
+        self: InOut[Self], heights: list[Array[f64, 1]], *,
+        positions: Array[f64, 1] = Array.zeros(0), group_spacing: f64 = 1.5,
+        bar_spacing: f64 = 0.0, tick_labels: list[str] = [], labels: list[str] = [],
+        orientation: str = "vertical", colors: list[str] = [], alpha: f64 = 1.0,
+        edgecolor: str = "", linewidth: f64 = 1.0,
+    ) -> GroupedBars:
+        """Draws the sets `heights` of bars side by side, as matplotlib's `grouped_bar`: bar `i` of
+        every set stands in group `i`, which is centred on `positions[i]`, or on `i` when it is left
+        out, and named by `tick_labels`. Groups are `group_spacing` bars apart and the bars of a
+        group `bar_spacing` bars. `labels` names each set in the legend, `colors` are taken in turn,
+        and `orientation="horizontal"` lays the bars on their side.
+
+        Panics when there is no set, the sets differ in length, `positions` are not equally far
+        apart or not one a group, or there is not one of `labels` a set. Returns the bars of each
+        set as `bar_containers`, for `bar_label`."""
+        sets = len(heights)
+        assert sets > 0, "grouped_bar needs at least one set of heights"
+        groups = len(heights[0])
+        for k in range(sets):
+            assert len(heights[k]) == groups, (
+                f"'heights' contains datasets with different number of elements. dataset 0 has "
+                f"{groups} elements but dataset {k} has {len(heights[k])} elements."
+            )
+        named = len(labels) == 0 or len(labels) == sets
+        assert named, f"grouped_bar needs one label for each of the {sets} sets, not {len(labels)}"
+        upright = orientation == "vertical"
+        assert upright or orientation == "horizontal", (
+            f"{orientation!r} is not a valid value for orientation: use 'vertical' or 'horizontal'"
+        )
+        centers = positions.copy() if len(positions) > 0 else Array.arange(0.0, f64(groups))
+        apart = _distance(centers, groups)
+        width = apart / (f64(sets) + f64(sets - 1) * bar_spacing + group_spacing)
+        bars: list[BarContainer] = []
+        for k in range(sets):
+            # How far the middle of this set's bars is from the middle of their group.
+            shift = (
+                -0.5 * apart + 0.5 * group_spacing * width + 0.5 * width
+                + f64(k) * (1.0 + bar_spacing) * width
+            )
+            color = "" if len(colors) == 0 else colors[k % len(colors)].copy()
+            label = "" if len(labels) == 0 else labels[k].copy()
+            if upright:
+                bars.append(
+                    self.bar(
+                        centers + shift, heights[k], width, color, label, alpha,
+                        edgecolor=edgecolor, linewidth=linewidth,
+                    )
+                )
+            else:
+                bars.append(
+                    self.barh(
+                        centers + shift, heights[k], width, color, label, alpha,
+                        edgecolor=edgecolor, linewidth=linewidth,
+                    )
+                )
+        if len(tick_labels) > 0:
+            if upright:
+                self.set_xticks(centers, tick_labels)
+            else:
+                self.set_yticks(centers, tick_labels)
+        return GroupedBars(bars)
+
+    def grouped_bar(
+        self: InOut[Self], heights: dict[str, Array[f64, 1]], *,
+        positions: Array[f64, 1] = Array.zeros(0), group_spacing: f64 = 1.5,
+        bar_spacing: f64 = 0.0, tick_labels: list[str] = [], orientation: str = "vertical",
+        colors: list[str] = [], alpha: f64 = 1.0, edgecolor: str = "", linewidth: f64 = 1.0,
+    ) -> GroupedBars:
+        """`grouped_bar` of a dictionary, whose keys name the sets."""
+        return self.grouped_bar(
+            [row.copy() for row in heights.values()], positions=positions, group_spacing=group_spacing,
+            bar_spacing=bar_spacing, tick_labels=tick_labels, labels=[name.copy() for name in heights],
+            orientation=orientation, colors=colors, alpha=alpha, edgecolor=edgecolor,
+            linewidth=linewidth,
+        )
+
+    def grouped_bar(
+        self: InOut[Self], heights: dict[str, list[f64]], *,
+        positions: Array[f64, 1] = Array.zeros(0), group_spacing: f64 = 1.5,
+        bar_spacing: f64 = 0.0, tick_labels: list[str] = [], orientation: str = "vertical",
+        colors: list[str] = [], alpha: f64 = 1.0, edgecolor: str = "", linewidth: f64 = 1.0,
+    ) -> GroupedBars:
+        """`grouped_bar` of a dictionary of lists."""
+        return self.grouped_bar(
+            [Array(row) for row in heights.values()], positions=positions, group_spacing=group_spacing,
+            bar_spacing=bar_spacing, tick_labels=tick_labels, labels=[name.copy() for name in heights],
+            orientation=orientation, colors=colors, alpha=alpha, edgecolor=edgecolor,
+            linewidth=linewidth,
+        )
+
+    def grouped_bar(
+        self: InOut[Self], heights: dict[str, list[int]], *,
+        positions: Array[f64, 1] = Array.zeros(0), group_spacing: f64 = 1.5,
+        bar_spacing: f64 = 0.0, tick_labels: list[str] = [], orientation: str = "vertical",
+        colors: list[str] = [], alpha: f64 = 1.0, edgecolor: str = "", linewidth: f64 = 1.0,
+    ) -> GroupedBars:
+        """`grouped_bar` of a dictionary of whole numbers."""
+        return self.grouped_bar(
+            [Array(row).astype(f64) for row in heights.values()], positions=positions, group_spacing=group_spacing,
+            bar_spacing=bar_spacing, tick_labels=tick_labels, labels=[name.copy() for name in heights],
+            orientation=orientation, colors=colors, alpha=alpha, edgecolor=edgecolor,
+            linewidth=linewidth,
+        )
+
+    def grouped_bar(
+        self: InOut[Self], heights: list[list[f64]], *,
+        positions: Array[f64, 1] = Array.zeros(0), group_spacing: f64 = 1.5,
+        bar_spacing: f64 = 0.0, tick_labels: list[str] = [], labels: list[str] = [],
+        orientation: str = "vertical",
+        colors: list[str] = [], alpha: f64 = 1.0, edgecolor: str = "", linewidth: f64 = 1.0,
+    ) -> GroupedBars:
+        """`grouped_bar` of a list for each set."""
+        return self.grouped_bar(
+            [Array(row) for row in heights], positions=positions, group_spacing=group_spacing,
+            bar_spacing=bar_spacing, tick_labels=tick_labels, labels=labels,
+            orientation=orientation, colors=colors, alpha=alpha, edgecolor=edgecolor,
+            linewidth=linewidth,
+        )
+
+    def grouped_bar(
+        self: InOut[Self], heights: list[list[int]], *,
+        positions: Array[f64, 1] = Array.zeros(0), group_spacing: f64 = 1.5,
+        bar_spacing: f64 = 0.0, tick_labels: list[str] = [], labels: list[str] = [],
+        orientation: str = "vertical",
+        colors: list[str] = [], alpha: f64 = 1.0, edgecolor: str = "", linewidth: f64 = 1.0,
+    ) -> GroupedBars:
+        """`grouped_bar` of whole numbers in a list for each set."""
+        return self.grouped_bar(
+            [Array(row).astype(f64) for row in heights], positions=positions, group_spacing=group_spacing,
+            bar_spacing=bar_spacing, tick_labels=tick_labels, labels=labels,
+            orientation=orientation, colors=colors, alpha=alpha, edgecolor=edgecolor,
+            linewidth=linewidth,
+        )
+
+    def grouped_bar(
+        self: InOut[Self], heights: Array[f64, 2], *,
+        positions: Array[f64, 1] = Array.zeros(0), group_spacing: f64 = 1.5,
+        bar_spacing: f64 = 0.0, tick_labels: list[str] = [], labels: list[str] = [],
+        orientation: str = "vertical",
+        colors: list[str] = [], alpha: f64 = 1.0, edgecolor: str = "", linewidth: f64 = 1.0,
+    ) -> GroupedBars:
+        """`grouped_bar` of a table with a row for each group and a column for each set."""
+        return self.grouped_bar(
+            [heights[:, k].copy() for k in range(heights.shape[1])], positions=positions, group_spacing=group_spacing,
+            bar_spacing=bar_spacing, tick_labels=tick_labels, labels=labels,
+            orientation=orientation, colors=colors, alpha=alpha, edgecolor=edgecolor,
+            linewidth=linewidth,
+        )
+
+
+def axes_groups() -> AxesGroups:
+    """An `AxesGroups` with nothing drawn."""
+    return AxesGroups(axes_bars())
+
+
+def _distance(centers: Array[f64, 1], groups: int) -> f64:
+    """How far apart the `centers` of `groups` groups are, 1 for a single one. Panics when there is
+    not one a group, or they are not equally far apart."""
+    assert len(centers) == groups, (
+        f"grouped_bar needs one position for each of the {groups} groups, not {len(centers)}"
+    )
+    if groups < 2:
+        return 1.0
+    mean = (centers[groups - 1] - centers[0]) / f64(groups - 1)
+    for k in range(1, groups):
+        even = abs(centers[k] - centers[k - 1] - mean) <= 1e-8 + 1e-5 * abs(mean)
+        assert even, "'positions' must be equidistant"
+    return centers[1] - centers[0]

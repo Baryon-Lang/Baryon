@@ -216,8 +216,11 @@ def subplots(
     sized = 0.0 < figsize[0] < inf and 0.0 < figsize[1] < inf
     assert sized, f"figure size must be positive finite not {figsize}"
     grid: list[Axes] = []
-    for _ in range(nrows * ncols):
-        grid.append(axes())
+    for k in range(nrows * ncols):
+        ax = axes()
+        ax._lowest = k // ncols == nrows - 1
+        ax._leftmost = k % ncols == 0
+        grid.append(ax)
     return Figure(grid, nrows, ncols, figsize, "", 12.0, default_params(), Apart())
 
 

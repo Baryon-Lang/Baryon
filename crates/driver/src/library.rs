@@ -89,6 +89,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "axes_extras",
     "axes_fields",
     "axes_grid",
+    "axes_groups",
     "axes_hist",
     "axes_levels",
     "axes_lines",

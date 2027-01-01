@@ -10,6 +10,7 @@ This page continues [Plotting](plotting.md), which covers the `byplot` module an
 | `ax.barh(y, width, height=0.8, color="", label="", alpha=1.0, *, left=..., edgecolor="", linewidth=1.0)` | Draws a level bar from 0, or from `left[i]`, over `width[i]`, centred on each `y[i]`; `y` may be names | `Axes.barh` |
 | `ax.bar(x, height, width=0.8, color="", label="", alpha=1.0, *, bottom=..., align="center", yerr=..., capsize=0.0, ecolor="black", edgecolor="", linewidth=1.0)` | Draws an upright bar from 0, or from `bottom[i]`, over `height[i]`, with an error bar of `yerr[i]`, or of [two sizes](#error-bars) with `yerr=[low, high]` | `Axes.bar` |
 | `ax.bar(x, height, ..., color=["r", "g"], label=["a", "b"])`, `ax.barh(y, width, ..., color=[...])` | [A color and a name for each bar](#a-color-for-each-bar) | The same names |
+| `ax.grouped_bar(heights, *, positions=..., group_spacing=1.5, bar_spacing=0.0, tick_labels=[], labels=[], orientation="vertical", colors=[], alpha=1.0, edgecolor="", linewidth=1.0)` | [Several sets of bars, side by side in groups](#bars-in-groups) | `Axes.grouped_bar` |
 | `ax.bar_label(container, labels=[], *, fmt="%g", label_type="edge", padding=0.0, fontsize=10.0, color="k", rotation=0.0)` | [Writes on each bar](#numbers-on-the-bars) of what `bar` or `barh` returned how long it is | `Axes.bar_label` |
 | `ax.stem(x, y, linefmt="C0-", *, markerfmt="o", basefmt="C3-", bottom=0.0, label="")`, `ax.stem(y)` | Draws a line from `bottom` to each point, a marker there and a base line | `Axes.stem` |
 | `ax.boxplot(x, notch=False, sym=None, *, orientation="vertical", whis=1.5, positions=[], widths=None, patch_artist=False, showmeans=False, showcaps=True, showfliers=True, tick_labels=[], label="")` | Draws [a box and whiskers](#boxes-and-whiskers) for each list or array of `x`, for each column of an array of two dimensions, or for one array | `Axes.boxplot` |
@@ -81,6 +82,31 @@ def main() -> Raises[None, OSError | ValueError]:
     ax.legend()
     ax.savefig("nights.svg")
 ```
+
+## Bars in groups
+
+`grouped_bar` places several sets side by side and works out the widths. A dictionary names the sets
+in the legend, and `tick_labels` names the groups:
+
+```python
+import byplot as plt
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    found = {"2024": [13, 77, 3], "2025": [21, 102, 8], "2026": [18, 95, 11]}
+    ax = plt.axes()
+    drawn = ax.grouped_bar(found, tick_labels=["elliptical", "spiral", "irregular"])
+    for bars in drawn.bar_containers:
+        ax.bar_label(bars)
+    ax.set_ylabel("galaxies")
+    ax.legend()
+    ax.savefig("surveys.svg")
+```
+
+`heights` may also be a list with an array or a list for each set, or a table with a row for each
+group and a column for each set; `labels` then names the sets. The gap between two groups is
+`group_spacing` bars wide, and the one between the bars of a group `bar_spacing`. `positions` moves
+the groups, which must stay equally far apart, and `orientation="horizontal"` lays the bars down.
 
 ## Numbers on the bars
 
@@ -218,6 +244,7 @@ literal of arrays takes them over, so write `[a.copy(), b.copy()]` to use them a
   under each.
 - `yerr` and `xerr` hold one number a bar as well, not one for all. Errors below and above take
   `Array`s for the heights, and `barh` takes one error for both sides.
+- `grouped_bar` takes no `DataFrame`: give it `df.price.to_numpy()` and the other columns in a list.
 - `barh` has no `align`, and `tick_label` and `log` are not built.
 - With a list of colors, `label` is a list too, and names stand beside a list of numbers or an
   `Array`: `ax.bar(x, height, color=[...])` with `x` of numbers takes `Array`s of `f64` for both.

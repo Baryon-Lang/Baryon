@@ -238,6 +238,89 @@ def main() -> Raises[None, OSError | ValueError]:
     assert!(!svg.contains("L54.100 "));
 }
 
+/// The bars of `grouped_bar` stand where matplotlib 3.11.2 puts them, `label_outer` leaves the
+/// labels of the outer axes alone, and what cannot be grouped is named (roadmap 3.15.44).
+#[test]
+fn groups_of_bars_stand_as_matplotlibs() {
+    let program = r#"import byplot as plt
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    fig = plt.subplots(2, 2)
+    drawn = fig.axes[0].grouped_bar(
+        {"2024": [1.0, 2.5, 3.0], "2025": [1.5, 2.0, 3.5], "2026": [2.0, 2.2, 4.0]},
+        tick_labels=["A", "B", "C"],
+    )
+    for bars in drawn.bar_containers:
+        print(bars._middle + 1.0, bars.datavalues)
+    table = Array([[1.0, 2.0], [3.0, 1.0], [2.0, 2.0]])
+    lying = fig.axes[1].grouped_bar(
+        table, labels=["x", "y"], positions=Array([0.0, 2.0, 4.0]), group_spacing=1.0,
+        bar_spacing=0.5, orientation="horizontal", colors=["C3", "k"],
+    )
+    for bars in lying.bar_containers:
+        print(bars._middle, bars.datavalues, bars.orientation)
+    counts = fig.axes[2].grouped_bar([[1, 2], [3, 4]], labels=["p", "q"])
+    print(counts.bar_containers[1]._middle)
+    arrays = fig.axes[3].grouped_bar({"one": Array([1.0, 2.0])})
+    print(arrays.bar_containers[0]._middle + 1.0)
+    for k in range(4):
+        fig.axes[k].set_xlabel(f"x{k}")
+        fig.axes[k].set_ylabel(f"y{k}")
+        fig.axes[k].label_outer(remove_inner_ticks=k == 1)
+        print(fig.axes[k].xlabel, fig.axes[k].ylabel)
+    fig.savefig("groups.svg")
+"#;
+    let (ran, directory) = run("plotting-groups", program).unwrap();
+    assert_eq!(stderr(&ran), "");
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout),
+        "[0.77777778 1.77777778 2.77777778] [1.  2.5 3. ]\n\
+         [1. 2. 3.] [1.5 2.  3.5]\n\
+         [1.22222222 2.22222222 3.22222222] [2.  2.2 4. ]\n\
+         [-0.42857143  1.57142857  3.57142857] [1. 3. 2.] horizontal\n\
+         [0.42857143 2.42857143 4.42857143] [2. 1. 2.] horizontal\n\
+         [0.14285714 1.14285714]\n[1. 2.]\n y0\n \nx2 y2\nx3 \n"
+    );
+    let svg = fs::read_to_string(directory.join("groups.svg")).unwrap();
+    // The upper row keeps its bars but loses the names of its groups, and the lower right axes
+    // loses its numbers along y.
+    for (name, shown) in [
+        ("A", false),
+        ("x0", false),
+        ("y0", true),
+        ("x3", true),
+        ("y3", false),
+    ] {
+        assert_eq!(svg.contains(&format!(">{name}</text>")), shown, "{name}");
+    }
+    let cases = [
+        (
+            "[[1.0], [1.0, 2.0]]",
+            "dataset 0 has 1 elements but dataset 1 has 2 elements.",
+        ),
+        (
+            "[[1.0], [2.0]], labels=[\"a\"]",
+            "needs one label for each of the 2 sets, not 1",
+        ),
+        (
+            "[[1.0, 2.0, 3.0]], positions=Array([0.0, 1.0, 3.0])",
+            "must be equidistant",
+        ),
+        (
+            "[[1.0]], orientation=\"up\"",
+            "'up' is not a valid value for orientation",
+        ),
+    ];
+    for (k, (call, message)) in cases.iter().enumerate() {
+        let program =
+            format!("import byplot as plt\n\n\ndef main():\n    plt.axes().grouped_bar({call})\n");
+        let (ran, _directory) = run(&format!("plotting-groups-{k}"), &program).unwrap();
+        assert_eq!(ran.status.code(), Some(101), "{call}");
+        assert!(stderr(&ran).contains(message), "{call}: {}", stderr(&ran));
+    }
+}
+
 /// Each program of the page builds, runs and writes its picture.
 #[test]
 fn the_examples_of_the_page_run() {
@@ -246,6 +329,7 @@ fn the_examples_of_the_page_run() {
         "moons.svg",
         "power.svg",
         "nights.svg",
+        "surveys.svg",
         "sales.svg",
         "fruits.svg",
         "bands.svg",

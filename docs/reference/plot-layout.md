@@ -14,6 +14,7 @@ legends in columns. This page continues [Plotting](plotting.md), which covers th
 | `ax.step(x, y, fmt="", *, where="pre", color="", linewidth=1.5, linestyle=None, label="", alpha=1.0)` | Draws level steps | `Axes.step` |
 | `ax.axvspan(xmin, xmax, ymin=0.0, ymax=1.0, color="C0", alpha=1.0, label="")`, `ax.axhspan(ymin, ymax, ...)` | Fills a band up, or across, the axes | `Axes.axvspan`, `Axes.axhspan` |
 | `ax.hlines(y, xmin, xmax, colors="C0", linestyles="solid", label="", *, linewidth=1.5, alpha=1.0)`, `ax.vlines(x, ymin, ymax, ...)` | Draws a line at each value, between two ends | `Axes.hlines`, `Axes.vlines` |
+| `ax.label_outer(remove_inner_ticks=False)` | Leaves out the labels and numbers that the axes below or to the left show too | `Axes.label_outer` |
 | `ax.legend(loc="best", *, title="", ncols=1, frameon=True, fontsize=10.0, fancybox=True, framealpha=0.8)` | A legend with a title, in columns, with or without its box, whose corners are round and whose opacity is `framealpha` | `Axes.legend` |
 | `fig.subplots_adjust(left=None, bottom=None, right=None, top=None, wspace=None, hspace=None)` | Moves the edges of the grid and sets the gaps in it | `Figure.subplots_adjust` |
 | `ax.tick_params(axis="both", *, which="major", direction="", bottom=None, top=None, left=None, right=None, labelbottom=None, labelleft=None, color="", labelcolor="", colors="", labelsize=None, rotation=None, length=None, width=None, pad=None)` | Says where the ticks stand, which way they point, how long and wide they are, and the color, size, turn and distance of their numbers | `Axes.tick_params` |
@@ -56,7 +57,28 @@ both. `fig.subplots_adjust(hspace=0)` closes the gap, so that the residuals touc
 `wspace` are parts of an axes' height and width, and `left`, `right`, `bottom` and `top` places in the
 figure from 0 to 1. A label that reaches into the axes below or beside it is then hidden behind them,
 as in matplotlib. A row of plots that share an axis needs its numbers once:
-`ax.tick_params(labelbottom=False)` leaves them out.
+`ax.label_outer()` leaves the x axis's label and numbers out unless the axes are in the last row,
+and the y axis's unless they are in the first column, and `remove_inner_ticks=True` leaves out the
+ticks as well:
+
+```python
+import math
+
+import byplot as plt
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    fig = plt.subplots(2, 2, sharex=True, sharey=True)
+    t = Array.linspace(0.0, 10.0, 200)
+    for k in range(4):
+        fig.axes[k].plot(t, math.sin(t + 0.5 * float(k)))
+        fig.axes[k].set_xlabel("time (s)")
+        fig.axes[k].set_ylabel("height (m)")
+        fig.axes[k].label_outer()
+    fig.savefig("tides.svg")
+```
+
+It leaves the axis on the right that `twinx` adds as it is.
 
 ## Ticks
 
