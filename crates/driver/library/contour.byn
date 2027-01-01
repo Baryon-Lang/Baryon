@@ -5,47 +5,50 @@ It is internal to the standard library: `byplot` and the files under it import i
 program cannot, so a program's own `contour.byn` is never hidden by it.
 """
 
-from artist import Artist, Kind, dashes, drawn_size
+from artist import Artist, Image, Kind, dashes, drawn_size
 from cm import get_cmap
 from contour_trace import cross_levels, trace_lines
-from image import normalize
-from math import inf, isfinite
+from image import make_image, normalize
+from math import inf, isfinite, nan
 from ticker import MaxNLocator
 
 
-def contour_set(
-    x: Array[f64, 2],
-    y: Array[f64, 2],
-    z: Array[f64, 2],
-    chosen: Array[f64, 1],
-    colors: str,
-    cmap: str,
-    linewidth: f64,
-    artists: InOut[list[Artist]],
-) -> None:
-    """Adds to `artists` those of `byplot`'s `contour`, one `CONTOUR` artist a level.
+def line_shades(
+    levels: Array[f64, 1], cmap: str, vmin: f64 | None, vmax: f64 | None, norm: str
+) -> Image:
+    """An `Image` of one row, the `levels`, that colors the lines at them: they give the scale its
+    ends where `vmin` and `vmax` do not. Panics as `make_image` does."""
+    row = Array.zeros((1, len(levels)))
+    for k in range(len(levels)):
+        row[0, k] = levels[k]
+    return make_image(row, get_cmap(cmap), vmin, vmax, "lower", (nan, nan, nan, nan), 1.0, norm)
 
-    Lines are colored by `cmap` from the first level to the last, or all in `colors` when it is not
-    `""`, and then a line at a negative level is dashed, as matplotlib dashes it. Panics as
-    `grid_box` does."""
+
+def contour_set(
+    x: Array[f64, 2], y: Array[f64, 2], z: Array[f64, 2], chosen: Array[f64, 1], colors: str,
+    shade: Image, linewidth: f64, linestyle: str, alpha: f64, artists: InOut[list[Artist]],
+) -> None:
+    """Adds to `artists` those of `byplot`'s `contour`, one `CONTOUR` artist a level, at opacity
+    `alpha`.
+
+    Lines have the colors `shade` gives their levels, or are all in `colors` when it is not `""`.
+    They are drawn as `linestyle` says; when it is `""` they are solid, but for one at a negative
+    level in `colors`, which is dashed, as matplotlib dashes it. Panics as `grid_box` does."""
     box = grid_box(x, y, z, chosen)
-    first = chosen[0]
-    last = chosen[len(chosen) - 1]
-    colormap = get_cmap(cmap)
     width = drawn_size(linewidth)
     traced = trace_lines(x, y, z, cross_levels(z, chosen, -1))
     for k in range(len(chosen)):
-        level = chosen[k]
         hue = colors.copy()
-        pattern: list[f64] = []
+        style = "-" if linestyle == "" else linestyle.copy()
         if colors == "":
-            hue = colormap.to_hex(normalize(level, first, last))
-        elif level < 0.0:
-            pattern = dashes("dashed", width)
+            hue = shade.cmap.to_hex(normalize(shade.data[0, k], shade.vmin, shade.vmax))
+        elif linestyle == "" and chosen[k] < 0.0:
+            style = "--"
         across = traced[k][0].copy()
         up = traced[k][1].copy()
+        pattern = dashes(style, width)
         artists.append(
-            Artist(Kind.CONTOUR, across, up, box.copy(), hue, width, pattern, "", 0.0, "", 1.0)
+            Artist(Kind.CONTOUR, across, up, box.copy(), hue, width, pattern, "", 0.0, "", alpha)
         )
 
 

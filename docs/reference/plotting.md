@@ -132,7 +132,7 @@ moved script is never drawn wrong in silence.
 | `ax.annotate(text, xy, xytext, arrowprops=plt.FancyArrowPatch("->"))` | Writes `text` at `xytext` with an [arrow](plot-annotations.md) to the point `xy` | `Axes.annotate` |
 | `zorder=3` of these methods, `ax.set_axisbelow(True)` | Says [what is drawn over what](plot-layout.md#what-is-drawn-over-what) | The same names |
 | `ax.add_patch(p)` | Draws the [patch](#patches) `p` in data coordinates | `Axes.add_patch` |
-| `ax.contour(x, y, Z, levels=Array.zeros(0), colors="", cmap="viridis", linewidths=1.5)` | Draws the lines where the `Array[f64, 2]` `Z` crosses each level | `Axes.contour(x, y, Z, ...)` |
+| `ax.contour(x, y, Z, levels=Array.zeros(0), colors="", cmap="viridis", linewidths=1.5, *, norm="linear", vmin=None, vmax=None, linestyles="", alpha=1.0)` | Draws the lines where the `Array[f64, 2]` `Z` crosses each level | `Axes.contour(x, y, Z, ...)` |
 | `ax.contourf(x, y, Z, levels=Array.zeros(0), cmap="viridis", alpha=1.0)` | Fills the bands between neighbouring levels of `Z` | `Axes.contourf(x, y, Z, ...)` |
 | `ax.pcolormesh(X, Y, C, cmap="viridis", vmin=None, vmax=None, alpha=1.0, norm="linear")` | Draws a [colored cell](plot-fields.md#cells) of any size for each element of `C` | `Axes.pcolormesh` |
 | `ax.quiver(X, Y, U, V, ...)` | Draws an [arrow](plot-fields.md#arrows) at each point | `Axes.quiver` |
