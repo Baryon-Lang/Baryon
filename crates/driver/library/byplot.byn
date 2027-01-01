@@ -35,7 +35,7 @@ from figure import save_axes
 from figure import subplots as subplots
 from image import first_color, make_point_values
 from legend import LegendStyle, location_code
-from math import inf, isfinite
+from math import inf, isfinite, nan
 from patches import Circle as Circle
 from patches import Ellipse as Ellipse
 from patches import Patch as Patch
@@ -239,7 +239,8 @@ class Axes(Struct):
         self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1],
         yerr: Array[f64, 1] = Array.zeros(0), xerr: Array[f64, 1] = Array.zeros(0), fmt: str = "",
         *, color: str = "", capsize: f64 = 0.0, label: str = "", ecolor: str = "",
-        alpha: f64 = 1.0, markersize: f64 = 6.0,
+        alpha: f64 = 1.0, markersize: f64 = 6.0, linewidth: f64 = 1.5,
+        elinewidth: f64 | None = None,
     ) -> None:
         """Draws the points `(x[i], y[i])` with an error bar from `y[i] - yerr[i]` to `y[i] +
         yerr[i]` and one from `x[i] - xerr[i]` to `x[i] + xerr[i]`, as matplotlib's `errorbar` does
@@ -249,7 +250,9 @@ class Axes(Struct):
         each side, across both ends of each bar. The bars, caps and points take one color, `color`
         or the next of the lines' cycle, unless `ecolor` gives the bars and caps their own, and the
         legend shows them together. `alpha` is the opacity of them all, from 0 to 1. An error left
-        out, or empty, draws no bars, where matplotlib takes `None`. Copies its arguments.
+        out, or empty, draws no bars, where matplotlib takes `None`. `linewidth` is the width of the
+        line that joins the points and of the bars, in points, and `elinewidth` that of the bars
+        alone. Copies its arguments.
 
         Panics when the lengths differ, an error is below 0 or `alpha` is outside 0 to 1, or on a
         `fmt` or color that is not one of those.
@@ -259,11 +262,12 @@ class Axes(Struct):
         style, marker, named = plot_format("" if fmt == "none" else fmt)
         hue = self._color(color if color != "" else named, True)
         bars = hue.copy() if ecolor == "" else to_hex(ecolor)
+        thick = linewidth if elinewidth is None else elinewidth
         if len(xerr) > 0:
-            self.artists.append(error_bars(x, y, xerr, True, bars, capsize, alpha))
+            self.artists.append(error_bars(x, y, xerr, True, bars, capsize, alpha, thick))
         if len(yerr) > 0:
-            self.artists.append(error_bars(x, y, yerr, False, bars, capsize, alpha))
-        width = 0.0 if style == "" or fmt == "none" else 1.5
+            self.artists.append(error_bars(x, y, yerr, False, bars, capsize, alpha, thick))
+        width = 0.0 if style == "" or fmt == "none" else linewidth
         pattern: list[f64] = []
         if width > 0.0:
             pattern = dashes(style, width)
@@ -277,7 +281,8 @@ class Axes(Struct):
     def errorbar(
         self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], yerr: f64, xerr: f64 = 0.0,
         fmt: str = "", *, color: str = "", capsize: f64 = 0.0, label: str = "", ecolor: str = "",
-        alpha: f64 = 1.0, markersize: f64 = 6.0,
+        alpha: f64 = 1.0, markersize: f64 = 6.0, linewidth: f64 = 1.5,
+        elinewidth: f64 | None = None,
     ) -> None:
         """`errorbar` with the same error at every point, as matplotlib's with a number. An error
         of 0 draws no bars."""
@@ -285,7 +290,7 @@ class Axes(Struct):
         beside = Array.fill(len(x) if xerr != 0.0 else 0, xerr)
         self.errorbar(
             x, y, above, beside, fmt, color=color, capsize=capsize, label=label, ecolor=ecolor,
-            alpha=alpha, markersize=markersize,
+            alpha=alpha, markersize=markersize, linewidth=linewidth, elinewidth=elinewidth,
         )
 
     def fill_between(
@@ -296,18 +301,24 @@ class Axes(Struct):
         color: str = "",
         alpha: f64 = 1.0,
         label: str = "",
+        where: Array[bool, 1] = Array.fill(0, False),
     ) -> None:
         """Fills the area between the curves `(x[i], y1[i])` and `(x[i], y2[i])`, or down to 0
         when `y2` is left out or empty, as matplotlib's `fill_between`, in `color` or the next
         color of the cycle `bar` takes from, at opacity `alpha` from 0 to 1. A point with a NaN
-        or infinite value splits the area in two there. Panics when the lengths differ, on a
-        `color` that is not a color, or an `alpha` outside 0 to 1, where matplotlib raises
-        `ValueError`."""
+        or infinite value splits the area in two there, and so does one where `where` is false,
+        `ax.fill_between(hours, 0.0, 90.0, where=sun < -18.0)`: only runs of true points are
+        filled. Panics when the lengths differ, on a `color` that is not a color, or an `alpha`
+        outside 0 to 1, where matplotlib raises `ValueError`."""
         base = Array.zeros(len(x))
         if len(y2) > 0:
             base = y2.copy()
         same = len(x) == len(y1) and len(x) == len(base)
         assert same, "fill_between needs x, y1 and y2 of the same length"
+        if len(where) > 0:
+            assert len(where) == len(x), uneven("fill_between", "where", len(x), len(where))
+            for i in range(len(x)):
+                base[i] = base[i] if where[i] else nan
         check_alpha(alpha)
         area = filled(x, y1, base, self._color(color, False), alpha)
         area.label = label.copy()
@@ -315,10 +326,20 @@ class Axes(Struct):
 
     def fill_between(
         self: InOut[Self], x: Array[f64, 1], y1: Array[f64, 1], y2: f64, color: str = "",
-        alpha: f64 = 1.0, label: str = "",
+        alpha: f64 = 1.0, label: str = "", where: Array[bool, 1] = Array.fill(0, False),
     ) -> None:
         """`fill_between` down, or up, to the height `y2`."""
-        self.fill_between(x, y1, Array.fill(len(x), y2), color, alpha, label)
+        self.fill_between(x, y1, Array.fill(len(x), y2), color, alpha, label, where)
+
+    def fill_between(
+        self: InOut[Self], x: Array[f64, 1], y1: f64, y2: f64, color: str = "", alpha: f64 = 1.0,
+        label: str = "", where: Array[bool, 1] = Array.fill(0, False),
+    ) -> None:
+        """`fill_between` from the height `y1` to the height `y2`, such as the nights in a plot of a
+        week, with `where`."""
+        across = len(x)
+        low = Array.fill(across, y1)
+        self.fill_between(x, low, Array.fill(across, y2), color, alpha, label, where)
 
     def legend(
         self: InOut[Self], loc: str = "best", *, title: str = "", ncols: int = 1,

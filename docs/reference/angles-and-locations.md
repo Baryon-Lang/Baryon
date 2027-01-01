@@ -96,7 +96,7 @@ angle again, `1d22m12.55238061s`; here it is a quantity, `1.3701534390589423 deg
 other quantities, `apart.to(u.rad) * distance`. For AstroPy's text, write
 **`apart.to_string(unit=u.deg)`**.
 
-**`arcmin` and `arcsec`**, or `arcminute` and `arcsecond`, are the angle in those units as numbers.
+**`arcmin`, `arcsec` and `mas`**, or `arcminute` and `arcsecond`, are the angle in those units as numbers.
 **`<`, `<=`, `>` and `>=`** compare an angle with another or with a quantity, `apart < 1.0 *
 u.arcsec`, and give one `bool` for each of many; so do `==` and `!=`. Two arrays compare
 element by element.
