@@ -46,6 +46,11 @@ each may carry new features as well as fixes.
   photo editor saving a black and white JPEG takes 0.5 s where it took 1.8 (roadmap 4.8.213).
 
 ### Added
+- **Move the layer in the example photo editor takes what is under the mouse**, and chooses it, so
+  that a person need not look for it in the list; with Shift it pulls the chosen layer. A photograph
+  that fills the picture is pulled only once it is chosen
+  ([An editor with a window](docs/guide/coming-from-gimp.md#an-editor-with-a-window), roadmap
+  4.8.223).
 - **The example photo editor opens animations and TIFF files of several pages**, every picture on a
   layer of its own, where it showed the first and did not say so. Its Open dialog lists every kind of
   file that `Image.open` reads ([An editor with a window](docs/guide/coming-from-gimp.md#an-editor-with-a-window),
