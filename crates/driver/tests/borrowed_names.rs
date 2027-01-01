@@ -274,7 +274,7 @@ error: a column holds `Array[f64, 1]`, found `f64`
   |
 4 |     df["a"] = 5.0
   |               ^^^ one value
-  = note: to set every row, assign to a slice of the column: `df["a"][:] = ...`"#
+  = note: to set every row, assign to a slice of the column: `df["a"][:] = 5.0`"#
     );
 }
 
@@ -353,7 +353,7 @@ error: `DataFrame[a: f64, b: str, n: i64]` has no column `d`
 4 |     df["d"] = to_datetime(df["b"])
   |        ^^^ not a column
   = note: its columns are `a`, `b`, `n`
-  = note: a new column makes a new frame: `with_d = df.assign(d=...)`
+  = note: a new column makes a new frame, and `df` moves into it: write `with_d = df.assign(d=to_datetime(df["b"]))` and go on with `with_d`
 
 error: `cut` without `labels=False` is not built yet
  --> main.byn:5:11

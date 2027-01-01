@@ -376,7 +376,8 @@ column. The array moves in and the old column is freed. Its length must be the f
 rows, or the assignment panics. A column passed as `InOut` is checked the same way when the call
 returns. Its element type must be the column's: a frame's type never changes, so assignment cannot
 add a column. Adding and removing columns give a new frame ([`assign` and
-`drop`](#choosing-and-changing-columns)).
+`drop`](#choosing-and-changing-columns)), and the error for `df["total"] = df["price"] * 2.0`
+shows the line to write: `with_total = df.assign(total=df["price"] * 2.0)`.
 
 **A column cannot be moved out of its frame.** `kept = trades.price` is an error, since it would
 leave the frame with a column missing. Copy the column to keep it on its own:

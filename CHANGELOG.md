@@ -56,6 +56,9 @@ each may carry new features as well as fixes.
   the time, and are the same (roadmap 4.8.243).
 
 ### Added
+- **The error for a new column shows the line to write**: for `df["total"] = df["price"] * 2.0` it
+  gives `with_total = df.assign(total=df["price"] * 2.0)`
+  ([reference](docs/reference/dataframes.md#columns), roadmap 3.13.93).
 - **Bevel and emboss of a layer**: `Effect.bevel` of `images.layers` slants the edge of a layer
   inwards, outwards or to both sides, with light on one side and shadow on the other, and follows
   the layer. `.psd` files keep it, and those that Photoshop saved look as it shows them. In the

@@ -6,6 +6,7 @@
 
 use super::Body;
 use super::calls::Arguments;
+use super::relations::is_unknown;
 use syntax::{NodeId, Role};
 use types::{Type, TypeKind};
 
@@ -365,14 +366,19 @@ impl<'db> Body<'db> {
         if !of_frame || !self.is_scalar(found) {
             return false;
         }
+        // The frame has no such column, which is already reported.
+        if is_unknown(self.db, held) {
+            return true;
+        }
         let message = format!(
             "a column holds `{}`, found `{}`",
             self.show(held),
             self.show(found)
         );
         let column = self.tree.text(target, self.text);
+        let given = self.quoted(value);
         let hint =
-            format!("to set every row, assign to a slice of the column: `{column}[:] = ...`");
+            format!("to set every row, assign to a slice of the column: `{column}[:] = {given}`");
         self.lowerer
             .error(value, &message, "one value", Some(&hint));
         true
