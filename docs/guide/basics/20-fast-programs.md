@@ -399,10 +399,78 @@ the slowest part is: work
 Making the remaining 5% twice as fast would gain you next to nothing. Then measure again, because
 the slowest part is now a different one.
 
+## How do I see why a loop is slow?
+
+**Problem.** You have found the slow part. It is one small loop, and you cannot see what is wrong
+with it.
+
+**Solution.** Ask the compiler. Add `--remarks` to `baryon build --release`, and it says how each
+loop of your program runs:
+
+File `average/main.byn`:
+
+```python
+def average(values: Array[f64, 1]) -> f64:
+    total = 0.0
+    for i in range(len(values)):
+        total += values[i]
+    return total / len(values)
+
+
+def main():
+    print(f"{average(Array.linspace(0.0, 1.0, 2001)):.6f}")
+```
+
+```text
+$ baryon build --release --remarks average average/program
+main.byn:3: this loop runs 2 elements at a time, but adds to `total` in order, one after another
+  = note: `simd(range(...))` adds in eight sums side by side, up to four times as fast; the last digits may differ
+built average/program from 1 file(s)
+```
+
+A processor can add two numbers to two others in one step. Here it reads the values in pairs, but
+then adds them to `total` one after another, because you wrote them in that order and the last
+digits of a sum depend on it. Most sums do not need that order. The word `simd` says so:
+
+File `average/main.byn`:
+
+```python
+def average(values: Array[f64, 1]) -> f64:
+    total = 0.0
+    for i in simd(range(len(values))):
+        total += values[i]
+    return total / len(values)
+
+
+def main():
+    print(f"{average(Array.linspace(0.0, 1.0, 2001)):.6f}")
+```
+
+```text
+$ baryon build --release --remarks average average/program
+main.byn:3: this loop adds to `total` in eight sums side by side
+built average/program from 1 file(s)
+```
+
+```text
+$ ./average/program
+0.500000
+```
+
+On the computer that this book was written on, the loop now takes 0.24 millionths of a second where
+it took 1.0.
+
+**Discussion.** Each line names a loop by the line it starts on. A reason after "because" is
+certain: when the compiler does not know one, it gives none. Not every loop can be made faster, and
+most need not be. So measure first, and read only the lines of the loop that takes the time.
+[Why a loop is slow](../../reference/remarks.md) lists everything that the compiler may say, and
+what helps.
+
 ## What you learned
 
 - Make it right first. Then measure, and work on the slowest part only.
 - `--release` turns the optimizer on.
+- `--remarks` makes `baryon build --release` say how each loop runs, and why.
 - A better method beats a faster computer.
 - `prange` spreads a loop over all cores, and the compiler refuses loops for which that would go
   wrong.

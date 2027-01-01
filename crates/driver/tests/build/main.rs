@@ -549,6 +549,7 @@ mod recursion;
 mod reductions;
 mod reference_edges;
 mod regular_expressions;
+mod remarks;
 mod root_scalar;
 mod scipy;
 mod scipy_distributions;

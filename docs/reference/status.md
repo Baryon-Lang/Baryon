@@ -219,7 +219,8 @@ it does not check yet.
 | Works today | Coming |
 | --- | --- |
 | `prange` with the same arguments as `range`, its inferred reductions, of quantities and sums of complex numbers too, and their reproducible combine; `accumulate=` of array variables and of struct fields such as `atoms.forces`, adding into elements and their lanes, and into slices such as `forces[j, :] += f` | |
-| `simd(range(...))`, which asks LLVM to vectorize the loop; a float sum or product in one adds into 8 fixed lanes, so it gives the same bits on every machine | A `simd` loop that sums complex numbers runs unvectorized (roadmap idea I.37); an error when LLVM cannot vectorize a `simd` loop, such as one whose bounds checks it cannot move out of the loop (roadmap 3.7); until then such a loop runs unvectorized |
+| `simd(range(...))`, which asks LLVM to vectorize the loop; a float sum or product in one adds into 8 fixed lanes, so it gives the same bits on every machine | A `simd` loop that sums complex numbers runs unvectorized (roadmap idea I.37); an error when LLVM cannot vectorize a `simd` loop, such as one whose bounds checks it cannot move out of the loop (roadmap 3.38); until then such a loop runs unvectorized, and [`--remarks`](remarks.md) says so |
+| [`baryon build --release --remarks`](remarks.md): how each loop runs, why not faster, and what helps | The same in the editor (roadmap 3.38) |
 
 `baryon check` applies every rule of the chapter, so a `prange` loop that breaks one is reported
 today, before it can be built.

@@ -2,7 +2,7 @@
 //!
 //! ```text
 //! baryon check <directory>
-//! baryon build [--release] [--blas] [--timings] [-W error] <directory> <output>
+//! baryon build [--release [--remarks]] [--blas] [--timings] [-W error] <directory> <output>
 //! baryon run [--release] [--blas] [--timings] [-W <filter>] <directory> [-- <argument>...]
 //! baryon test [--release] [--blas] [--timings] [-W <filter>] [-k <text>] <directory>
 //! baryon watch [--release] [--blas] [--run] <directory> <output>
@@ -46,6 +46,10 @@
 //! each stage of the build took, once the executable is linked ([`Timings`]). It is how a
 //! compile-speed change measures its gain (roadmap 2.0).
 //!
+//! `--remarks`, also anywhere after `build` and only with `--release`, prints to standard error how
+//! each loop of the package's own files runs and why it does not run faster ([`optimized`],
+//! roadmap 3.7).
+//!
 //! `-W error` after `build` makes every compiler warning, such as a call of a `@deprecated`
 //! function, stop the build as an error does, with the warnings printed and the exit status 1.
 //!
@@ -86,6 +90,7 @@ mod arguments;
 mod kept;
 mod link;
 mod lsp;
+mod optimized;
 mod package;
 mod run;
 mod runner;
@@ -115,6 +120,9 @@ const BLAS: &str = "--blas";
 /// The flag that makes `build`, `run` and `test` print how long each stage of the build took.
 const TIMINGS: &str = "--timings";
 
+/// The flag that makes `build` say how each loop of the program runs, and why.
+const REMARKS: &str = "--remarks";
+
 /// The flag that makes `watch` run the program after each build.
 const RUN: &str = "--run";
 
@@ -133,6 +141,8 @@ fn main() -> ExitCode {
     let blas = take_flag(&mut arguments, builds, BLAS);
     let timings = take_flag(&mut arguments, builds, TIMINGS);
     let warnings_are_errors = take_build_errors(&mut arguments);
+    let building = arguments.first().is_some_and(|command| command == "build");
+    let remarks = take_flag(&mut arguments, building, REMARKS);
     let options = BuildOptions {
         profile,
         blas,
@@ -148,8 +158,11 @@ fn main() -> ExitCode {
             println_to_stdout(&help)
         }
         [command, directory] if command == "check" => check(Path::new(directory)),
+        [command, _, _] if command == "build" && remarks && profile == Profile::Debug => {
+            Err(usage::remarks_need_release())
+        }
         [command, directory, output] if command == "build" => {
-            build(Path::new(directory), Path::new(output), options)
+            build(Path::new(directory), Path::new(output), options, remarks)
         }
         [command, directory] if command == "run" => {
             let given = (program_arguments.as_slice(), warnings.as_deref());
@@ -270,28 +283,46 @@ fn check(root: &Path) -> Result<ExitCode, String> {
 }
 
 /// Runs `baryon build` on the package rooted at `root`, writing the executable `output` built
-/// for `profile`, and printing each stage's time when `timings` is set.
+/// for `profile`, and printing each stage's time when `timings` is set, and how each loop runs when
+/// `remarks` is.
 ///
 /// # Errors
 ///
 /// Fails with a message when a file cannot be read, or when `clang` or the runtime archive is
 /// missing or the link fails.
-fn build(root: &Path, output: &Path, options: BuildOptions) -> Result<ExitCode, String> {
+fn build(
+    root: &Path,
+    output: &Path,
+    options: BuildOptions,
+    remarks: bool,
+) -> Result<ExitCode, String> {
     let profile = options.profile;
+    let mut made = None;
     let files = match compile(root, output, options, |session, directory| {
-        session
-            .compile_parts(directory, profile, parts(profile))
-            .map(|modules| (modules, Vec::new()))
+        let modules = if remarks {
+            let (modules, loops) = session.compile_with_remarks(directory, parts(profile))?;
+            made = Some(optimized::read(&modules).map(|optimized| loops.remarks(&optimized)));
+            modules
+        } else {
+            session.compile_parts(directory, profile, parts(profile))?
+        };
+        Ok((modules, Vec::new()))
     })? {
         Ok((files, _)) => files,
         Err(code) => return Ok(code),
     };
-    writeln!(
-        io::stderr(),
-        "built {} from {files} file(s)",
-        output.display()
-    )
-    .map_err(|error| error.to_string())?;
+    let mut stderr = io::stderr().lock();
+    if let Some(remarks) = made.transpose()? {
+        remarks
+            .iter()
+            .try_for_each(|remark| {
+                let text = remark.to_string();
+                writeln!(stderr, "{}", diagnostics::printable(&text))
+            })
+            .map_err(|error| error.to_string())?;
+    }
+    writeln!(stderr, "built {} from {files} file(s)", output.display())
+        .map_err(|error| error.to_string())?;
     Ok(ExitCode::SUCCESS)
 }
 

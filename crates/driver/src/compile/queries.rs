@@ -80,6 +80,25 @@ pub(super) fn ready_body<'db>(
     settings: Settings<'db>,
     wanted: Wanted<'db>,
 ) -> Ready<'db> {
+    match prepared(db, settings, wanted, instances::Until::Ready) {
+        Ok(body) if gpu_math::holds(db, *wanted.item(db)) => Ready::Body(gpu_math::wrapping(body)),
+        Ok(body) => Ready::Body(body),
+        Err(errors) => Ready::Errors(errors),
+    }
+}
+
+/// The body of `wanted` taken as far as `until` ([`instances::ready`]), worked out anew at each
+/// call.
+///
+/// # Errors
+///
+/// Fails with one error for each thing lowering cannot handle yet.
+pub(super) fn prepared<'db>(
+    db: &'db dyn TypeDb,
+    settings: Settings<'db>,
+    wanted: Wanted<'db>,
+    until: instances::Until,
+) -> Result<Body<'db>, Vec<Diagnostic>> {
     let package = *settings.package(db);
     let declared = declared(db, package);
     let implementation = move |method: Item<'db>, implementor: types::Type<'db>| {
@@ -91,19 +110,15 @@ pub(super) fn ready_body<'db>(
     };
     let copy_method = move |ty: types::Type<'db>| checker::copy_method(db, package, ty);
     let destructor = |nominal: &Nominal<'db>| checker::destructor(db, package, nominal).is_some();
-    match instances::ready(
+    instances::ready(
         db,
-        (&instance, *settings.wraps(db)),
+        (&instance, *settings.wraps(db), until),
         &declared,
         &destructor,
         &implementation,
         &copy_method,
         &|| checked_at(db, wanted),
-    ) {
-        Ok(body) if gpu_math::holds(db, instance.item) => Ready::Body(gpu_math::wrapping(body)),
-        Ok(body) => Ready::Body(body),
-        Err(errors) => Ready::Errors(errors),
-    }
+    )
 }
 
 /// The LLVM text of `wanted`, written by a module of its own and taken out of it, or the

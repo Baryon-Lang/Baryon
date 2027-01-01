@@ -63,6 +63,10 @@ each may carry new features as well as fixes.
   the time, and are the same (roadmap 4.8.243).
 
 ### Added
+- **[`baryon build --release --remarks`](docs/reference/remarks.md)** says how each loop of a program
+  runs, such as "this loop runs one element at a time, because the index in `a[index[i]]` is checked
+  on every pass", and what to change where that is certain. Without the flag nothing changes
+  (roadmap 3.7).
 - **Locks and colour tags of layers**: `layer.locks` and `layer.tag` of `images.layers` say which
   layers a person locked and how they marked them. `.psd` and `.xcf` files both keep them, also from
   one to the other; until now a Photoshop file lost them

@@ -21,8 +21,11 @@ mod kernels;
 mod left_out;
 mod members;
 mod queries;
+mod remarks;
 mod saved_files;
 mod sorts;
+
+pub use remarks::{Loops, Optimized, Remark};
 
 use crate::{Database, Profile, Session};
 use cores::on_every_core;
@@ -63,6 +66,16 @@ impl Split {
             Self::Chunks => module.finish_chunks(),
         }
     }
+}
+
+/// A compiled program.
+struct Built<'db> {
+    /// Its LLVM modules.
+    modules: Vec<String>,
+    /// The names of the tests it runs, which are none for [`Program::Main`].
+    tests: Vec<String>,
+    /// Every function in it, each at the types it is compiled at, in the order they were found.
+    functions: Vec<queries::Wanted<'db>>,
 }
 
 /// What a compiled program starts at.
@@ -108,7 +121,7 @@ impl Session {
     /// error that reaches its end is printed and the program exits with status 1.
     pub fn compile(&self, root: Option<&str>, profile: Profile) -> Result<String, Vec<Diagnostic>> {
         self.program(root, profile, Program::Main, Split::Parts(1))
-            .map(|(modules, _)| modules.concat())
+            .map(|built| built.modules.concat())
     }
 
     /// The package as [`compile`](Self::compile) writes it, split into at most `parts` LLVM
@@ -138,7 +151,7 @@ impl Session {
         parts: usize,
     ) -> Result<Vec<String>, Vec<Diagnostic>> {
         self.program(root, profile, Program::Main, Split::parts(profile, parts))
-            .map(|(modules, _)| modules)
+            .map(|built| built.modules)
     }
 
     /// The package as [`compile`](Self::compile) writes it, split into LLVM modules whose text
@@ -166,7 +179,7 @@ impl Session {
         profile: Profile,
     ) -> Result<Vec<String>, Vec<Diagnostic>> {
         self.program(root, profile, Program::Main, Split::Chunks)
-            .map(|(modules, _)| modules)
+            .map(|built| built.modules)
     }
 
     /// The package as one LLVM module for `baryon test`, with the name of each `@test` function
@@ -204,7 +217,7 @@ impl Session {
         profile: Profile,
     ) -> Result<(String, Vec<String>), Vec<Diagnostic>> {
         self.program(root, profile, Program::Tests, Split::Parts(1))
-            .map(|(modules, tests)| (modules.concat(), tests))
+            .map(|built| (built.modules.concat(), built.tests))
     }
 
     /// The test program as [`compile_tests`](Self::compile_tests) writes it, split into at most
@@ -231,6 +244,7 @@ impl Session {
         parts: usize,
     ) -> Result<(Vec<String>, Vec<String>), Vec<Diagnostic>> {
         self.program(root, profile, Program::Tests, Split::parts(profile, parts))
+            .map(|built| (built.modules, built.tests))
     }
 
     /// The error for a `main` function outside the package's `main.byn`.
@@ -243,15 +257,14 @@ impl Session {
     }
 
     /// The package as LLVM modules split as `split` says, whose C `main` starts `program`,
-    /// built for `profile`, with the names of the tests it runs, which are none for
-    /// [`Program::Main`]. With [`Split::Parts`] of 1 it is exactly one module.
+    /// built for `profile`. With [`Split::Parts`] of 1 it is exactly one module.
     fn program(
         &self,
         root: Option<&str>,
         profile: Profile,
         program: Program,
         split: Split,
-    ) -> Result<(Vec<String>, Vec<String>), Vec<Diagnostic>> {
+    ) -> Result<Built<'_>, Vec<Diagnostic>> {
         let errors: Vec<Diagnostic> = self
             .check()
             .into_iter()
@@ -337,15 +350,16 @@ impl Session {
             .iter()
             .flat_map(|(_, returns)| self.reported(*returns))
             .collect();
-        errors.extend(define(
-            &self.database,
-            &mut module,
-            settings,
-            (roots, &reported),
-        ));
+        let (functions, problems) =
+            define(&self.database, &mut module, settings, (roots, &reported));
+        errors.extend(problems);
         let tests = self.start(&mut module, program, &entries, &mut errors);
         if errors.is_empty() {
-            Ok((split.finish(module), tests))
+            Ok(Built {
+                modules: split.finish(module),
+                tests,
+                functions,
+            })
         } else {
             Err(errors)
         }
@@ -424,14 +438,14 @@ impl Session {
 /// database's queries ([`queries::written`]), so a database kept between builds writes again only
 /// what an edit reached. Every core takes part in both: the functions found by one round of calls
 /// are made ready at once, and in the end all are written at once. Their order in the module is the
-/// order they are found in, so it does not depend on the cores. Returns one error per function
-/// lowering or the backend cannot handle yet.
+/// order they are found in, so it does not depend on the cores. Returns the functions, and one
+/// error per function lowering or the backend cannot handle yet.
 fn define<'db>(
     database: &'db Database,
     module: &mut llvm_backend::Module<'_, 'db>,
     settings: queries::Settings<'db>,
     (roots, reported): (Vec<Instance<'db>>, &[types::Type<'db>]),
-) -> Vec<Diagnostic> {
+) -> (Vec<queries::Wanted<'db>>, Vec<Diagnostic>) {
     let db: &dyn TypeDb = database;
     let mut errors = Vec::new();
     let package = *settings.package(db);
@@ -506,12 +520,13 @@ fn define<'db>(
     on_every_core(database, &bodies, |db, &(wanted, unmade)| {
         queries::written(db, settings, wanted, unmade);
     });
-    for (wanted, unmade) in bodies {
+    for &(wanted, unmade) in &bodies {
         match queries::written(db, settings, wanted, unmade) {
             Some(Ok(written)) => module.absorb(written),
             Some(Err(error)) => errors.push(error.clone()),
             None => {}
         }
     }
-    errors
+    let functions = bodies.into_iter().map(|(wanted, _)| wanted).collect();
+    (functions, errors)
 }
