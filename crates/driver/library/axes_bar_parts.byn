@@ -170,7 +170,7 @@ class AxesBarParts(Struct):
         x = bars._ends.copy() if level else bars._middle.copy()
         y = bars._middle.copy() if level else bars._ends.copy()
         whiskers = error_bars(x, y, low, high, level, to_hex(color), capsize, 1.0)
-        whiskers.kind = Kind.LINE
+        whiskers.kind = Kind.SEGMENTS
         self.artists.append(whiskers)
         ends = bars._ends.copy()
         for i in range(len(ends)):

@@ -86,6 +86,9 @@ each may carry new features as well as fixes.
   the time, and are the same (roadmap 4.8.243).
 
 ### Added
+- **`fig.supxlabel("time (s)")` and `fig.supylabel("height (m)")`** name what all the axes of a
+  figure show, and `ax.hlines([1, 2], 0, 5)` and `ax.vlines` take lists
+  ([Grids of plots](docs/reference/plotting.md#grids-of-plots), roadmap 3.15.79).
 - **`ax.set_yscale("symlog", linthresh=0.1)`** lays an axis out by logarithms on both sides of 0
   ([Logarithms on both sides of 0](docs/reference/plotting.md#logarithms-on-both-sides-of-0),
   roadmap 3.15.78).
@@ -816,6 +819,8 @@ each may carry new features as well as fixes.
   and inner parts of AstroPy, and [the list](docs/reference/astropy-coverage.md) says for each what
   to use instead (roadmap 4.2.11.2).
 ### Fixed
+- The lines of `hlines`, `vlines` and `stem` stop at their ends. They reached half their width past
+  them (#4040).
 - **`ax.step` with a marker** marked the corners of its steps as well as the points
   ([#4032](https://github.com/Baryon-Lang/Baryon/issues/4032), roadmap 3.15.77).
 - **A legend at `"best"`** could lie over a line with a gap, a NaN point, where another place was

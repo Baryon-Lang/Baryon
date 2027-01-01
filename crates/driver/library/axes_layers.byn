@@ -226,8 +226,8 @@ def _draw_lines[R: RendererBase](
         joined = is_line(artist.kind)
         if joined or artist.kind == Kind.ERRORS or artist.kind == Kind.CONTOUR:
             px, py = view.points(artist)
-            solid = joined and len(artist.dashes) == 0
-            cap = "projecting" if solid else "butt"  # matplotlib's dash_capstyle is "butt"
+            solid = joined and len(artist.dashes) == 0 and artist.kind != Kind.SEGMENTS
+            cap = "projecting" if solid else "butt"  # matplotlib's for dashes and segments
             if artist.linewidth > 0.0:
                 width = artist.linewidth
                 renderer.draw_path(

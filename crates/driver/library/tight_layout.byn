@@ -202,13 +202,14 @@ def tight_edges(
     overhangs: list[Overhang],
     grid: tuple[int, int],
     figure: tuple[f64, f64],
-    heading: f64,
+    outside: tuple[f64, f64, f64],
     pads: tuple[f64, f64, f64],
 ) -> SubplotParams | None:
     """The edges and gaps that leave just enough room for the `overhangs` of every axes, row by row
     in a `grid` of rows and columns, with the paddings `pads` around the grid, between its rows and
     between its columns, in font sizes, as matplotlib's `_auto_adjust_subplotpars` finds them. The
-    `figure` is its width and height, and `heading` the height of its title, 0 for none, in points.
+    `figure` is its width and height, and `outside` the height of its title and of its label along x
+    and the width of its label along y, each 0 for none, in points.
     `None`, with matplotlib's warning, when the labels leave no room for the axes.
     """
     rows, columns = grid
@@ -226,11 +227,15 @@ def tight_edges(
         between[row, column] += overhangs[k].top
         between[row + 1, column] += overhangs[k].bottom
     left = (max(beside[:, 0].max(), 0.0) + pad) / width
+    if outside[2] > 0.0:
+        left += (outside[2] + pad) / width
     right = (max(beside[:, columns].max(), 0.0) + pad) / width
     top = (max(between[0, :].max(), 0.0) + pad) / height
-    if heading > 0.0:
-        top += (heading + pad) / height
+    if outside[0] > 0.0:
+        top += (outside[0] + pad) / height
     bottom = (max(between[rows, :].max(), 0.0) + pad) / height
+    if outside[1] > 0.0:
+        bottom += (outside[1] + pad) / height
     refused = "Tight layout not applied. "
     if left + right >= 1.0:
         refused += "The left and right margins cannot be made large enough to "
