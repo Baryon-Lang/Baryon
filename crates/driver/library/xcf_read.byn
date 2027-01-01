@@ -106,7 +106,7 @@ class _File(Struct):
     pointer: int  # bytes in a pointer: 4, or 8 from version 11 on
     compression: int  # 0 none, 1 runs, 2 zlib
     depth: int  # bytes a sample
-    left: int  # how many more bytes of pixels and names the file may hold
+    left: int  # how many more bytes of pixels the file may hold: `DENSEST` for each byte of it
 
 
 def bad_xcf(message: str) -> OSError:
@@ -151,8 +151,26 @@ def text(data: Array[u8, 1], at: int) -> Raises[tuple[str, int], OSError]:
     try:
         return (data[start:start + length - 1].copy().decode(), start + length)
     except ValueError:
-        letters = [chr(int(byte)) for byte in data[start:start + length - 1]]
-        return ("".join(letters), start + length)
+        return (_western(data[start:start + length - 1].copy()), start + length)
+
+
+def _western(letters: Array[u8, 1]) -> str:
+    """The text of `letters` in Latin-1, whose numbers are those of Unicode: in UTF-8 one from 128
+    on takes two bytes."""
+    made: Array[u8, 1] = Array.zeros(2 * len(letters), u8)
+    at = 0
+    for letter in letters:
+        if letter < u8(128):
+            made[at] = letter
+            at += 1
+        else:
+            made[at] = u8(192) | (letter >> u8(6))
+            made[at + 1] = u8(128) | (letter & u8(63))
+            at += 2
+    try:
+        return made[:at].copy().decode()
+    except ValueError:
+        return ""  # never: these bytes are UTF-8
 
 
 def last(properties: list[Property], kind: int) -> int:
@@ -410,6 +428,15 @@ def _palette(data: Array[u8, 1], properties: list[Property]) -> Raises[Array[u8,
     return data[start:start + properties[i].length - 4].copy()
 
 
+def _claim(count: int, what: str, file: InOut[_File]) -> Raises[None, OSError]:
+    """Takes `count` bytes from what the file may still hold. Each byte of a file stands for one
+    thing, but many layers of a damaged one can lie at the same place, and a small file would fill
+    the memory with copies of `what` they hold."""
+    file.left -= count
+    if file.left < 0:
+        raise bad_xcf(f"it claims more {what} than its bytes can hold")
+
+
 def _nothing() -> Pixels:
     """The pixels of what has none."""
     return Pixels(Array.zeros(0, u8), 0, 0, 0)
@@ -424,7 +451,7 @@ def _layer(
     if kind // 2 != base:
         raise bad_xcf(f"layer \"{name}\" is of type {kind}, which its picture cannot hold")
     properties, at = properties_at(data, at, version)
-    file.left -= at - place  # many layers may claim the same bytes
+    _claim(DENSEST * (at - place), "names and settings", file)
     is_group = last(properties, GROUP) >= 0
     made = XcfLayer(
         name, _nothing(), _nothing(), [], properties, 0, 0, 1.0, 0, is_group, [], place
@@ -457,7 +484,7 @@ def _channel(
     if word(data, place) != width or word(data, place + 4) != height:
         raise bad_xcf(f"the channel \"{name}\" is not as large as the picture")
     at = properties_at(data, at, version)[1]
-    file.left -= at - place  # many channels may claim the same bytes
+    _claim(DENSEST * (at - place), "names and settings", file)
     pixels = _pixels(data, place_at(data, at, file.pointer), width, height, 1, file)
     return XcfChannel(name, pixels)
 
@@ -501,9 +528,7 @@ def _pixels(
     across, down = (width + SIDE - 1) // SIDE, (height + SIDE - 1) // SIDE
     if len(tiles) != across * down:
         raise bad_xcf(f"a layer has {len(tiles)} tiles and not {across * down}")
-    file.left -= width * height * pixel
-    if file.left < 0:
-        raise bad_xcf("it claims more pixels than its bytes can hold")
+    _claim(width * height * pixel, "pixels", file)
     line = width * pixel
     bands: Array[u8, 2] = Array.zeros((down, SIDE * line), u8)
     failed: Array[bool, 1] = Array.zeros(down, bool)
