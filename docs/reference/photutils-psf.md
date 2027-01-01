@@ -265,15 +265,17 @@ NIRCam's short-wavelength file holds eight detectors: orange lines part them, an
 
 ## Cost
 
-A point of a Gaussian or Moffat PSF costs one exponential or power; a PRF costs four error
-functions for a round Gaussian, two Owen's T for a turned one, or eight where no neighbour has
-found its corners, and 81 points for a Moffat or Airy disk. The cores share a grid of 32,768 pixels
-or more: a turned `GaussianPRF` on 1024 by 1024 pixels takes 0.08 seconds on four cores and 0.33 on
-one, built with `--release`, where Photutils takes 0.28. An `ImagePSF` point costs 16 multiply-adds after the two bases, a
-`GriddedPSFModel` point four times that. Making an image model fits its splines, about 50
-operations a pixel of every image: Photutils fits a grid's splines when a star first needs them,
-Baryon all at the start. `with_parameters` copies the images, so a fitter copies a large grid at
-the start and end of each fit.
+A point of a Gaussian or Moffat PSF costs one exponential or power; a PRF costs four error functions
+for a round Gaussian, two Owen's T for a turned one, or eight where no neighbour has found its
+corners, and 81 points for a Moffat or Airy disk. The cores share a grid of 32,768 pixels or more: a
+turned `GaussianPRF` on 1024 by 1024 pixels takes 0.08 seconds on four cores and 0.33 on one, built
+with `--release`, where Photutils takes 0.28. An `ImagePSF` point costs 16 multiply-adds after the
+two bases, a `GriddedPSFModel` point four times that; the bases of a row of pixels are found once
+for a cutout. On a 2.8 GHz Xeon a cutout of 11 by 11 pixels takes 3.0 microseconds with an
+`ImagePSF` and 7.0 with a `GriddedPSFModel`, its derivatives 3.4 and 9.7. Making an image model fits
+its splines, about 50 operations a pixel of every image: Photutils fits a grid's splines when a star
+first needs them, Baryon all at the start. `with_parameters` copies the images, so a fitter copies a
+large grid at the start and end of each fit.
 
 ## For Photutils users
 

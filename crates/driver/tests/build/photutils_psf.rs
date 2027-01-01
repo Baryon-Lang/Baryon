@@ -64,6 +64,19 @@ fn image_psf_models_match_photutils() -> io::Result<()> {
     )
 }
 
+/// The image-based models give a point the same value and derivatives, to the last bit, alone, in a
+/// cutout, in a row longer than the 256 points whose bases are kept, among points in no order, and
+/// beside NaN places.
+#[test]
+fn image_psf_models_give_a_point_the_same_value_in_any_company() -> io::Result<()> {
+    prints_beside(
+        "photutils-psf-together",
+        include_str!("../fixtures/psf_images/together.byn"),
+        "psf_images",
+        "True True\nTrue True\nTrue True\nTrue True\nTrue\n",
+    )
+}
+
 /// Images that are not finite or too small, a bad origin or oversampling, places that make no
 /// grid, a missing or unknown detector and a file of another kind raise Photutils' messages.
 #[test]
