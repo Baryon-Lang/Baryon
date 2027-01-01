@@ -104,6 +104,46 @@ read by lag, takes `x[slice(-k, k)]`.
 A list, a `str` or an array takes from a `slice` value what it takes from the range written there,
 and any negative `start` or `stop` in it counts back from the end. A bound outside then panics.
 
+## In-place operators on an item
+
+`x[i] += v` reads `x[i]`, lets the [operator](operators.md) work on it and stores the result with
+`__setitem__`. `x` and `i` are computed once, before `v`. The item and `v` may be structs with
+operators of their own:
+
+```python
+class Vec2(Struct, Copy):
+    x: float
+    y: float
+
+    def __add__(self, other: Vec2) -> Vec2:
+        return Vec2(self.x + other.x, self.y + other.y)
+
+
+class Forces(Struct):
+    items: list[Vec2]
+
+    def __getitem__(self, i: int) -> Vec2:
+        return self.items[i]
+
+    def __setitem__(self: InOut[Self], i: int, force: Vec2):
+        self.items[i] = force
+
+
+def main():
+    forces = Forces([Vec2(0.0, 0.0), Vec2(1.0, 0.0)])
+    forces[1] += Vec2(0.5, 2.0)
+    print(forces[1].x, forces[1].y)    # 1.5 2.0
+```
+
+An item whose class defines `__iadd__` is changed by it, and the changed item is stored. The
+operator and `__setitem__` may each raise; the class keeps its old item when either does.
+
+On an element handed out by `Borrow`, the next section's form, the element itself stays as it is
+until `__setitem__` stores the new one. So a `str`, a list, a set, a dict or an array is copied
+first, which costs what `x[i] = x[i] + v` does. Where one of those is large, change it in place
+instead, `x[i].append(v)`. An element whose class defines `__iadd__` is an error, since the copy
+would be one the program does not show.
+
 ## A new value, or the element itself
 
 A `__getitem__` that returns `T` gives a new value on each `x[i]`. Changing that value would
@@ -196,8 +236,8 @@ A class has the trait by naming it: `class LightCurve(Struct, Series)`.
 Each of these is a compile error that names it:
 
 - `None` or `...` in a class's index.
-- `x[i] += v` where the item or `v` is a struct with [operators](operators.md), and on an element
-  handed out by `Borrow` unless it is a copy type: write `x[i] = x[i] + v`.
+- `x[i] += v` on an element handed out by `Borrow` whose class defines `__iadd__`: change a copy
+  and store it.
 - Storing an item in an unpacking or as a loop's target, `x[0], y = 1, 2`.
 - A loop over a type parameter through its trait: loop over `range(len(x))`. Nor `x[i]` through a
   trait whose `__getitem__` returns `Borrow[T]`.

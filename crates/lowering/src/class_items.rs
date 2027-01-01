@@ -12,7 +12,7 @@ use crate::builder::Builder;
 use crate::evaluation_order::Evaluated;
 use mir::{BinaryOperator, Check, Constant, Local, Operand, Place, Rvalue, TerminatorKind};
 use syntax::{NodeId, Role, SyntaxKind};
-use types::{Type, TypeKind};
+use types::{Callee, Type, TypeKind};
 
 impl<'db> Builder<'db> {
     /// Whether `node` is a subscript the checker recorded as a call of a struct's method: a
@@ -70,9 +70,8 @@ impl<'db> Builder<'db> {
     }
 
     /// `target op= value` where `target` is `x[i]` on a struct. In order: `x` and `i`, the read
-    /// of the item into a temporary, `value`, the operator, in place on the temporary, and the
-    /// call of `__setitem__`, which the checker recorded at `statement` with `target` standing
-    /// for the new value. `x` and `i` are read from where they were computed both times.
+    /// of the item, `value`, the operator, and the call of `__setitem__` with the new item, for
+    /// which `target` stands. `x` and `i` are read from where they were computed both times.
     pub(crate) fn class_item_augmented(&mut self, statement: NodeId, target: NodeId) {
         let (Some(receiver), Some(index)) = (
             self.tree.child(target, Role::Value),
@@ -85,15 +84,64 @@ impl<'db> Builder<'db> {
         if !self.is_literal(index) {
             self.evaluate_index(index);
         }
+        let item = self.updated_item(statement, target);
+        self.evaluated.insert(target, Evaluated::Value(item));
+        self.item_store(statement);
+        self.forget_evaluated(&[receiver, index, target]);
+    }
+
+    /// The new item of `target op= value`, the statement `statement`, in a temporary.
+    ///
+    /// The operator works in place on a temporary that holds the item read. An element that
+    /// owns memory and is handed out by `Borrow` cannot be moved there: a struct's operator
+    /// method reads it where it is, and for any other operator the temporary holds a copy of it
+    /// (the checker's `item_updates` module).
+    fn updated_item(&mut self, statement: NodeId, target: NodeId) -> Local {
         let ty = self.ty(target);
-        let item = self.temporary(ty, target);
-        self.build_temporary(item, ty, target);
+        let lent = self.is_class_element(target) && !self.is_copy(ty);
+        if lent && self.is_operator_call(statement) {
+            let element = self.borrow(target);
+            self.evaluated.insert(target, Evaluated::Place(element));
+            let result = self.temporary(ty, statement);
+            self.call(Place::from(result), statement);
+            self.drop_later(result);
+            return result;
+        }
+        let item = if lent {
+            let element = self.borrow(target);
+            let copy = if self.is_array(ty) {
+                self.copy_view(element, ty, target)
+            } else {
+                self.built_copy_of(element, ty, target).local
+            };
+            self.drop_later(copy);
+            copy
+        } else {
+            let item = self.temporary(ty, target);
+            self.build_temporary(item, ty, target);
+            item
+        };
         self.evaluated.insert(target, Evaluated::Value(item));
         self.augmented(statement);
+        item
+    }
+
+    /// The write that ends the in-place operator `statement` on an item of a class, its call of
+    /// `__setitem__`, once the parts of the target and the new item are computed.
+    fn item_store(&mut self, statement: NodeId) {
+        let Some(store) = self.typed.item_store(statement) else {
+            return self.unsupported(statement, "this target of an in-place operator");
+        };
+        let Callee::Method(item) = store.call.callee else {
+            return self.unsupported(statement, "this target of an in-place operator");
+        };
+        let given: Vec<Option<NodeId>> = (store.call.arguments.iter())
+            .map(|argument| argument.map(|key| key.0))
+            .collect();
         let nothing = Type::new(self.db, TypeKind::None);
-        let result = self.temporary(nothing, statement);
-        self.call(Place::from(result), statement);
-        self.forget_evaluated(&[receiver, index, target]);
+        let result = Place::from(self.temporary(nothing, statement));
+        let arguments = (store.call.type_arguments.clone(), &given[..]);
+        self.function_call(result, item, arguments, &store.errors, statement);
     }
 
     /// Computes `index` once, for the two calls of an in-place operator: a copy type into a

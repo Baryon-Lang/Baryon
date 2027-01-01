@@ -355,6 +355,12 @@ impl<'db> Body<'db> {
         // since `a += a` reads what it changes.
         let in_place =
             self.tree.kind(node) == SyntaxKind::AugmentedAssign && name.starts_with("__i");
+        // The target `x[i]` of a class is a new value, which no other operand can be part of.
+        if in_place && self.is_class_item(operands[0].0) {
+            self.pass(&passed[1..]);
+            self.fallible_at(node, returns, &format!("`{name}` can fail with"));
+            return returns;
+        }
         let mut taken = passed.iter().skip(usize::from(in_place));
         if taken.all(|operand| operand.mode == Mode::Borrow) {
             self.overlapping(&passed);

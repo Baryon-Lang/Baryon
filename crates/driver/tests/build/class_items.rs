@@ -93,6 +93,30 @@ fn borrowed_elements_are_changed_in_place() {
     .unwrap();
 }
 
+/// `x[i] += v` with structs: an in-place method, an operator that gives a new value, one that
+/// raises, and elements handed out by `Borrow`; `x` and `i` are computed once.
+#[test]
+fn items_are_updated_by_the_operators_of_structs() {
+    prints(
+        "class-items-updates",
+        include_str!("../fixtures/class_items/updates.byn"),
+        include_str!("../fixtures/class_items/updates.expected"),
+    )
+    .unwrap();
+}
+
+/// `x[i] += v` where the operator takes its receiver `Owned` or belongs to `v`, where
+/// `__getitem__` raises, and on a type parameter through its trait.
+#[test]
+fn items_are_updated_through_every_form_of_call() {
+    prints(
+        "class-items-updates-through",
+        include_str!("../fixtures/class_items/updates_through.byn"),
+        include_str!("../fixtures/class_items/updates_through.expected"),
+    )
+    .unwrap();
+}
+
 /// `x[1:3]` passes a `slice`, which indexes a list, a text and an array as the range written
 /// there would.
 #[test]

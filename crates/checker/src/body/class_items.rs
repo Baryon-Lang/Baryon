@@ -12,17 +12,17 @@
 //! The index arrives as written: `x[-1]` passes -1, and `x[i, j]` one tuple. A class may define
 //! `__getitem__`, `__setitem__`, `__delitem__` and `__contains__` once for each type of index
 //! (decision 0086). Each call is recorded at the node that asks for it, the subscript, the
-//! comparison's link, the `len` call or, for the write of `x[i] += v`, the statement, and
-//! lowering builds it as it builds any call.
+//! comparison's link or the `len` call, and lowering builds it as it builds any call. `x[i] += v`
+//! has a module of its own, `item_updates`.
 //!
 //! The exclusivity checks take `x[i]` for a place in `x`, as they take a list's element, though
 //! it is a new value: `push(x, x[0])` is an error where `push` changes `x`. An assignment is no
 //! such call, so `x[0] = x[1]` is allowed: the value is computed before `x` changes.
 
+use super::Body;
 use super::calls::Arguments;
 use super::exclusive::Passed;
 use super::operator_methods::{Method, Operand};
-use super::{Body, relations};
 use syntax::{NodeId, Operator, Role, SyntaxKind};
 use types::{Call, Callee, Key, Mode, Primitive, Type, TypeKind};
 
@@ -207,87 +207,6 @@ impl<'db> Body<'db> {
         true
     }
 
-    /// Checks `target op= value`, the statement `statement`, where `target`, an item of type
-    /// `current`, is checked already as a call of `__getitem__`: the arithmetic, then the write
-    /// with `__setitem__`, whose call is recorded at the statement with `target` standing for the
-    /// new value.
-    pub(super) fn class_item_augmented(
-        &mut self,
-        statement: NodeId,
-        (target, current): Operand<'db>,
-        value: NodeId,
-    ) {
-        let (Some(receiver), Some(index)) = (
-            self.tree.child(target, Role::Value),
-            self.tree.child(target, Role::Index),
-        ) else {
-            return;
-        };
-        let (Some(base), Some(found)) = (
-            self.typed.expressions.get(&Key(receiver)).copied(),
-            self.typed.expressions.get(&Key(index)).copied(),
-        ) else {
-            return;
-        };
-        if self.defines_operators(current) {
-            self.expression(value, None);
-            return self.unbuilt_struct_augmented(statement);
-        }
-        if self.is_class_element(target) && self.moves(current) {
-            // The operator would work on a copy, which only some types can be given.
-            self.expression(value, None);
-            let message = "an in-place operator on an element handed out by `Borrow` is built for \
-                           copy types only";
-            let hint = "write it as an assignment: `x[i] = x[i] + v`";
-            self.lowerer
-                .error(statement, message, "not built yet", Some(hint));
-            return;
-        }
-        let before = self.lowerer.diagnostics.len();
-        self.augmented_value(statement, (target, current), value);
-        if self.lowerer.diagnostics.len() > before {
-            return;
-        }
-        if self.typed.calls.contains_key(&Key(statement)) {
-            // The value is a struct whose reflected method computes the result.
-            return self.unbuilt_struct_augmented(statement);
-        }
-        let Some(method) = self.store_method(target, base, (index, target)) else {
-            return;
-        };
-        let takes = method.1.parameters[2].ty;
-        if !relations::compatible(self.db, takes, current) {
-            let message = format!(
-                "`__setitem__` takes `{}`, but `__getitem__` gives `{}`",
-                self.show(takes),
-                self.show(current)
-            );
-            let hint = "an in-place operator writes back the type it reads";
-            self.lowerer
-                .error(target, &message, "read and written here", Some(hint));
-            return;
-        }
-        self.written_through(target);
-        let arguments = [(index, found), (target, current)];
-        self.class_change(
-            statement,
-            "__setitem__",
-            method,
-            (receiver, base),
-            &arguments,
-        );
-    }
-
-    /// Reports the statement `statement`, an in-place operator with a struct in it on an item of
-    /// a class, as not built yet: the operator and the write would each be a call of the one
-    /// statement.
-    fn unbuilt_struct_augmented(&mut self, statement: NodeId) {
-        let message = "an in-place operator with a struct on an item of a class is not built yet";
-        let hint = "write it as an assignment: `x[i] = x[i] + v`";
-        self.lowerer
-            .error(statement, message, "not built yet", Some(hint));
-    }
-
     /// Reports the place `node` when it is, or is part of, an item `__getitem__` computed, as
     /// `x[0].name = "a"`, and returns whether it did: the change would be made to a new value
     /// and lost.
@@ -330,7 +249,7 @@ impl<'db> Body<'db> {
 
     /// The `__setitem__` of `base` that takes `index` and `value`, or `None` after an error:
     /// none is defined, none takes them, or it does not take `self` and two arguments.
-    fn store_method(
+    pub(super) fn store_method(
         &mut self,
         target: NodeId,
         base: Type<'db>,
@@ -376,17 +295,35 @@ impl<'db> Body<'db> {
     /// Records the call at `node` of `method`, named `name`, which changes the struct
     /// `receiver`, with `arguments` already checked against their parameters, and applies what
     /// it does to them.
+    fn class_change(
+        &mut self,
+        node: NodeId,
+        name: &str,
+        method: Method<'db>,
+        receiver: Operand<'db>,
+        arguments: &[Operand<'db>],
+    ) {
+        let returns = method.1.returns;
+        if let Some(call) = self.changing_call(node, name, method, receiver, arguments) {
+            self.typed.calls.insert(Key(node), call);
+            self.fallible_at(node, returns, &format!("`{name}` can fail with"));
+        }
+    }
+
+    /// The call at `node` that [`class_change`](Self::class_change) records, after applying what
+    /// it does to `receiver` and `arguments`; `None` after an error.
     ///
     /// An argument that is copied, or that is a new value, is computed before the call starts,
-    /// so it may come from the struct the call changes: `x[0] = x[1]` and `x[x.count] = v`.
-    fn class_change(
+    /// so it may come from the struct the call changes: `x[0] = x[1]` and `x[x.count] = v`. So is
+    /// the target of an in-place operator, which stands for the operator's result.
+    pub(super) fn changing_call(
         &mut self,
         node: NodeId,
         name: &str,
         (item, signature): Method<'db>,
         (receiver, base): Operand<'db>,
         arguments: &[Operand<'db>],
-    ) {
+    ) -> Option<Call<'db>> {
         let changes = signature
             .parameters
             .first()
@@ -399,26 +336,19 @@ impl<'db> Body<'db> {
             );
             self.lowerer
                 .error(node, &message, "not built yet", Some(&hint));
-            return;
+            return None;
         }
-        self.typed.calls.insert(
-            Key(node),
-            Call {
-                callee: Callee::Method(item),
-                type_arguments: self.trait_instance(&[(receiver, base)]),
-                arguments: std::iter::once(receiver)
-                    .chain(arguments.iter().map(|&(argument, _)| argument))
-                    .map(|argument| Some(Key(argument)))
-                    .collect(),
-            },
-        );
         let mut passed = vec![Passed {
             node: receiver,
             mode: Mode::InOut,
             ty: base,
         }];
+        let updated = (self.tree.kind(node) == SyntaxKind::AugmentedAssign)
+            .then(|| self.tree.child(node, Role::Target))
+            .flatten();
         for (&(argument, ty), parameter) in arguments.iter().zip(&signature.parameters[1..]) {
-            let before = !self.moves(ty) || self.is_class_item(argument);
+            let before =
+                !self.moves(ty) || self.is_class_item(argument) || updated == Some(argument);
             if before && parameter.mode != Mode::InOut {
                 continue;
             }
@@ -429,7 +359,14 @@ impl<'db> Body<'db> {
             });
         }
         self.pass(&passed);
-        self.fallible_at(node, signature.returns, &format!("`{name}` can fail with"));
+        Some(Call {
+            callee: Callee::Method(item),
+            type_arguments: self.trait_instance(&[(receiver, base)]),
+            arguments: std::iter::once(receiver)
+                .chain(arguments.iter().map(|&(argument, _)| argument))
+                .map(|argument| Some(Key(argument)))
+                .collect(),
+        })
     }
 
     /// Reports `index` when it is a form a class's index does not take yet, `None` or `...`,
