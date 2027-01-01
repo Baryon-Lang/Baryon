@@ -104,7 +104,7 @@ backends to come.
 | `renderer.dots_a_point()` | How many pixels of the finished picture a point is | `RendererBase.points_to_pixels` |
 | `renderer.draw_image(x, y, width, height, pixels, smooth, clip)` | Draws an `Array[u8, 3]` of RGBA pixels stretched over a rectangle | `RendererSVG.draw_image` |
 | `encode(pixels)` | The bytes of a PNG file of an `Array[u8, 3]` of RGBA pixels, its data uncompressed, as an SVG file embeds it | `_png.write_png` |
-| `write_png(pixels)` | The same PNG, its data compressed with `zlib`, as `savefig` writes it | `_png.write_png` |
+| `write_png(pixels)` | The same PNG, as `savefig` writes it. Both pack their data with `compressed` of `zlib_pieces`, in pieces on every core | `_png.write_png` |
 | `renderer_agg(width, height, dpi)` | A white image `width` by `height` points at `dpi` dots an inch, which takes the same calls as `RendererSVG`; `renderer.print_png()` gives its PNG file | `backend_agg.RendererAgg` |
 | `thinned(x, y)` | Of `line_points`: a dense line without the points that do not show in pixels | `Path.cleaned(simplify=True)` |
 | `coverage(x, y, left, top, width, height)`, `stroke(x, y, width, dashes, projecting)`, `circle(cx, cy, radius, xs, ys)`, `bounds(x, y)`, `snap(value, line)` | How much of each pixel of a box polygons cover, exactly; the pieces that cover a line; a circle as a polygon; the box around points; a place moved onto the pixel grid | The Anti-Grain Geometry rasterizer and its `vcgen_stroke` |

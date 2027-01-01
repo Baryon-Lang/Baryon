@@ -351,3 +351,36 @@ fn compare(directory: &Path, names: &[&str]) -> io::Result<()> {
     }
     Ok(())
 }
+
+/// An image of more than a megabyte is packed in several pieces, and the PNG inside the SVG file
+/// has every pixel, across the seams of the pieces too.
+#[test]
+fn a_large_image_is_embedded_whole() {
+    let program = r#"
+import base64
+import byplot as plt
+from images import Image
+from io import BytesIO
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    picture: Array[u8, 3] = Array.zeros((700, 900, 3))
+    state = 1
+    for i in range(700):
+        for j in range(900):
+            for k in range(3):
+                state = (state * 1103515245 + 12345) % 2147483648
+                picture[i, j, k] = u8((state >> 16) % 256)
+    ax = plt.axes()
+    ax.imshow(picture)
+    ax.savefig("plot.svg")
+    with open("plot.svg") as file:
+        text = file.read()
+    inside = Image.open(BytesIO(base64.b64decode(text.split("base64,")[1].split('"')[0].encode())))
+    drawn = inside.convert("RGB").to_array(u8)
+    print(inside.size, (drawn == picture).all())
+"#;
+    let (ran, _directory) = run("plotting-large-image", program).unwrap();
+    assert_eq!(stderr(&ran), "");
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), "(900, 700) True\n");
+}

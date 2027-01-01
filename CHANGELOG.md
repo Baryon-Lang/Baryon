@@ -7,6 +7,9 @@ each may carry new features as well as fixes.
 
 ## Unreleased
 ### Faster programs
+- **Large images in the SVG and PDF files of plots** are packed on every core: 3000 × 3000 pixels of
+  noise take 1.5 s in an SVG file where they took 4.1, and 0.8 in a PDF file where they took 2.7
+  (roadmap 3.15.71).
 - **PNG files of a `scatter` with a size for each point**: 200,000 points take 0.3 s where they
   took 5 (roadmap 3.15.70).
 - **PNG files of long noisy lines**, such as a light curve: one of a million points takes 0.25 s
