@@ -619,6 +619,11 @@ each may carry new features as well as fixes.
   lost digits from c of about 20 and were NaN past 40. All now keep 11 digits and more, tested to
   c of 400. `modstruve` at an order below about -4,000 was 0.0 where it is infinite
   ([#3951](https://github.com/Baryon-Lang/Baryon/issues/3951), roadmap 3.18.25).
+- **Hypergeometric functions at parameters of any size**: `hyp0f1`, `hyp1f1`, `hyp2f1` and `hyperu`
+  were NaN past a parameter of 1.7e7, and `hyp2f1` already from a c of a few hundred with x below -1.
+  They now have their values there, to 12 digits and more, and where `hyp2f1` gave NaN after summing
+  thousands of terms it is up to 1,000 times faster. `hyp0f1(1e8, -3e9)` was -6.3e-5 for 9.4e-14
+  ([#3956](https://github.com/Baryon-Lang/Baryon/issues/3956), roadmap 3.18.18).
 - **`hyp2f1` and `hyp1f1` at large parameters** could give a number with no right digit:
   `hyp2f1(-40.0, 33.0, -1.2074766995032669, 0.5337822769238911)` was -12986153.97 for 80.42, and
   `hyp1f1(442.0, -1252.75, 107.09355999783787)` -1.36 for 2.9e-16. Of 4,000 random values of

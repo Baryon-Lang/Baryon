@@ -1,0 +1,187 @@
+"""Integrals of hypergeometric functions as means, for `special` (roadmap 3.18.18): `beta_mean`
+for M(a, b, x) and F(a, b; c; x) at x below 0, `gamma_mean` for U(a, b, x), each at parameters
+of any size.
+
+The compiler reads this file for `<std>/special_means.byn`; a program cannot import it.
+
+Each function is an integral of a weight, whose own integral is known, times one factor more
+(DLMF 13.4.1, 15.6.1 and 13.4.4), and both are above 0, so nothing cancels. In the variable
+v = ln(t/(1 − t)), or ln t where t has no end, both fall at least exponentially to either side,
+where the sum over equal steps has every digit once a step is a third of the peak's width. The
+weight and the whole integrand are summed each around its own peak, and the sums are divided, so
+no gamma function is needed. Every exponent is measured from a peak, in forms that keep the
+digits of a small difference between two terms of 10¹².
+"""
+
+from math import exp, expm1, f64x2, fabs, inf, log, log1p, nan, sqrt
+from special_incomplete_gamma import log1pmx
+
+_LEAST: Final = 1.0e-18  # a term below this share of the sum ends the walk to one side
+_WALK: Final = 20000  # the most steps to one side
+_STEP: Final = 0.3  # the step over the width of the peak
+_WIDEST_STEP: Final = 0.25  # the widest step, for a peak wider than the strip is smooth
+_SHAPE: Final = 0.3  # a smaller first parameter has too long a tail next to t = 0
+_OUT: Final = 760.0  # past this exponent a value is ∞, and below its negative 0
+
+
+def _expm1_less(s: f64) -> f64:
+    """eˢ − 1 − s, with its digits next to 0."""
+    if fabs(s) > 0.5:
+        return expm1(s) - s
+    term = 0.5 * s * s
+    total = term
+    for k in range(3, 20):
+        term *= s / (k + 0.0)
+        total += term
+        if fabs(term) <= 1.0e-18 * fabs(total):
+            break
+    return total
+
+
+class _Integrand(Struct, Copy):
+    """The logarithm of an integrand over its value at the peak of its weight, at a distance s
+    from that peak in v."""
+
+    shape: f64  # the weight's t^shape, above 0
+    whole: f64  # c of a beta weight t^shape (1 − t)^(c − shape) in v; 0 for the weight e⁻ᵗ t^shape
+    peak: f64  # t at the weight's peak
+    rest: f64  # 1 − `peak` for a beta weight
+    power: f64  # the factor is (1 − rate·t)^power, or e^(rate·t) where this is 0
+    rate: f64
+
+    def weight(self, s: f64) -> f64:
+        """The logarithm of the weight alone."""
+        if self.whole == 0.0:
+            return -self.shape * _expm1_less(s)
+        # With the smaller of t and 1 − t as p: −c (ln(1 + p(eʳ − 1)) − p r).
+        p = self.peak
+        r = s
+        if self.rest < p:
+            p = self.rest
+            r = -s
+        if fabs(r) > 1.0:
+            return -self.whole * (log1p(p * expm1(r)) - p * r)
+        return -self.whole * (log1pmx(p * expm1(r)) + p * _expm1_less(r))
+
+    def point(self, s: f64) -> tuple[f64, f64]:
+        """t less its value at the weight's peak, and t itself."""
+        grown = expm1(s)
+        if self.whole == 0.0:
+            return self.peak * grown, self.peak * exp(s)
+        size = 1.0 + self.peak * grown
+        if s > 1.0:  # 1 + p(eˢ − 1) as a sum of two parts above 0, for a p next to 1
+            size = self.rest + self.peak * exp(s)
+        return self.peak * self.rest * grown / size, self.peak * exp(s) / size
+
+    def factor(self, s: f64) -> f64:
+        """The logarithm of the factor beside the weight, over its value at the weight's peak."""
+        moved, t = self.point(s)
+        if self.power == 0.0:
+            return self.rate * moved
+        start = 1.0 - self.rate * self.peak
+        share = -self.rate * moved / start
+        if share < -0.5:  # next to −1 the digits of what is left are in t
+            return self.power * log((1.0 - self.rate * t) / start)
+        return self.power * log1p(share)
+
+    def at(self, s: f64, full: bool) -> f64:
+        """The logarithm of the weight, or of the `full` integrand."""
+        return self.weight(s) + self.factor(s) if full else self.weight(s)
+
+    def step(self, s: f64, full: bool) -> f64:
+        """The step for a walk around a peak at s, from the curvature there."""
+        t = self.point(s)[1]
+        spread = t if self.whole == 0.0 else t * (self.rest / self.peak) * exp(-s) * t
+        bend = (self.whole if self.whole > 0.0 else 1.0) * spread
+        if full and self.power == 0.0:
+            bend += fabs(self.rate) * spread
+        elif full:
+            slope = self.rate * spread / (1.0 - self.rate * t)
+            bend += fabs(self.power * slope) * (1.0 + fabs(slope))
+        return min(_WIDEST_STEP, _STEP / sqrt(bend))
+
+    def sum(self, center: f64, full: bool) -> f64:
+        """The integral of the weight, or of the `full` integrand, over its value at its peak,
+        `center`, or NaN where it takes too many steps."""
+        width = self.step(center, full)
+        top = self.at(center, full)
+        total = 1.0
+        for side in range(2):
+            ended = False
+            for k in range(1, _WALK):
+                away = (k + 0.0) * width
+                s = center - away if side == 1 else center + away
+                part = exp(self.at(s, full) - top)
+                total += part
+                if part <= _LEAST * total:
+                    ended = True
+                    break
+            if not ended:
+                return nan
+        return total * width
+
+    def mean(self, center: f64, start: f64) -> f64:
+        """The factor's mean over the weight times e^`start`, where the whole integrand has its
+        peak at `center`."""
+        size = start + self.at(center, True)
+        if size > _OUT:
+            return inf
+        if size < -_OUT:
+            return 0.0
+        value = self.sum(center, True) / self.sum(0.0, False)
+        half = exp(0.5 * size)
+        return half * value * half
+
+
+def _root(square: f64, linear: f64, constant: f64) -> f64:
+    """The root above 0 of square·t² + linear·t − constant = 0 for a constant above 0: the only
+    one there for a `square` above 0, and the one nearer 0 below."""
+    first = f64x2.of(linear)
+    inner = first.mul(first).add(f64x2.of(4.0 * square).mul(f64x2.of(constant)))
+    spread = sqrt(max(inner.hi, 0.0))
+    if linear >= 0.0:
+        return 2.0 * constant / (linear + spread)
+    return (spread - linear) / (2.0 * square)
+
+
+def beta_mean(a: f64, b: f64, x: f64, power: f64) -> f64:
+    """The mean of (1 − xt)^`power` for x below 1, or of eˣᵗ where `power` is 0, over t from 0 to
+    1 with the weight t^(a−1) (1 − t)^(b−a−1): F(−power, a; b; x) or M(a, b, x), for a from 0.3
+    and b − a from 0.3. NaN outside them, or where it takes more than 20,000 steps to a side."""
+    rest = b - a
+    if not (a >= _SHAPE and rest >= _SHAPE) or b == inf:
+        return nan
+    integrand = _Integrand(a, b, a / b, rest / b, power, x)
+    # Where the slope of the whole exponent in v is 0: a quadratic in t.
+    root = 0.0
+    if power == 0.0:
+        root = _root(x, b - x, a)
+    else:
+        root = _root(-x * (b + power), b + a * x + power * x, a)
+    if not 0.0 < root < 1.0:
+        return nan
+    center = log(root / (1.0 - root) * (rest / a))
+    start = x * (a / b) if power == 0.0 else power * log1p(-x * (a / b))
+    return integrand.mean(center, start)
+
+
+def gamma_mean(a: f64, b: f64, x: f64) -> f64:
+    """U(a, b, x) for x above 0 and b from 1: x⁻ᵃ times the mean of (1 + t)^(b−a−1) over t from 0
+    to ∞ with the weight e⁻ˣᵗ t^(a−1), for a from 0.3. For a smaller b, by U(a, b, x) = x^(1−b)
+    U(a − b + 1, 2 − b, x) (DLMF 13.2.40), where the power is −a: of b's size, it would make
+    exponents of 10⁶ that cancel. NaN elsewhere, and as `beta_mean`."""
+    shape = a
+    power = b - a - 1.0
+    other = b
+    if b < 1.0:
+        shape = a - b + 1.0
+        power = -a
+        other = 2.0 - b
+    if shape < _SHAPE:
+        return nan
+    # In u = xt the weight is e⁻ᵘ uᵃ and the factor (1 + u/x)^power.
+    integrand = _Integrand(shape, 0.0, shape, 0.0, power, -1.0 / x)
+    root = x * _root(x, x - other + 1.0, shape)
+    if not 0.0 < root < inf:
+        return nan
+    return integrand.mean(log(root / shape), power * log1p(shape / x) - a * log(x))

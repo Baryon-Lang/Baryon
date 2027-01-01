@@ -9,7 +9,8 @@ quadrature centred on the integrand's peak, or below x = 1e-5 with b from 1, whe
 too far out, by the trapezoidal rule in log t; for a whole b, the series with a logarithm
 (DLMF 13.2.9); for any other b, U as two of Kummer's M (DLMF 13.2.42); the integral again
 through U(a, b, x) = x^(1−b) U(a − b + 1, 2 − b, x) (DLMF 13.2.40); and last, for a below 1,
-recurrences in a and in b from values by quadrature. The integrals and the recurrences are in
+recurrences in a and in b from values by quadrature. A parameter past 2²⁴, or a b far below 0,
+goes to the integral around its own peak (`special_means`). The integrals and the recurrences are in
 `special_hyperu_integral`.
 
 The compiler reads this file for `<std>/special.byn`; a program cannot import it.
@@ -22,12 +23,14 @@ from special_gamma import factorial, gamma, gammaln, gammasgn, psi, rgamma
 from special_hyp1f1 import hyp1f1, positive_parts
 from special_hyperu_integral import HIGH, SMALL, SMALLEST_X, below_one, by_logarithms
 from special_hyperu_integral import by_quadrature, times, times_power, unscale
+from special_means import gamma_mean
 
 _EPSILON: Final = 1.0e-17  # where a series or the expansion stops
 _TERMS: Final = 5000  # the most terms a series takes
 _POLYNOMIAL: Final = 500.0  # the highest degree the polynomial is summed to
 _NORMAL: Final = 2.2250738585072014e-308  # the smallest normal `f64`
 _NEAR_ZERO: Final = 1.0e-30  # a b this near 0 changes no digit of a polynomial that cancels
+_DEEP: Final = -300.0  # below this b the other forms can pass the largest `f64` on the way
 _LOG_LARGEST: Final = 709.782712893384  # log of the largest `f64`
 
 
@@ -342,12 +345,12 @@ def hyperu(a: f64, b: f64, x: f64) -> f64:
             value = -value
         half = pow(x, 0.5 * (1.0 - b))
         return value * half * half
-    if fabs(a) > MOST_STEPS or fabs(b) > MOST_STEPS:
+    if fabs(a) > MOST_STEPS or fabs(b) > MOST_STEPS or b < _DEEP:
         # The series below sum about |b| terms (roadmap 1.9.181), and the quadrature's nodes
         # miss a peak this sharp, which gave a value 9 times too big at b = −1e19, or let its
-        # position overflow, which panicked (roadmap 1.9.237, 1.9.242). The reference gives NaN
-        # past 2²⁴.
-        return nan
+        # position overflow, which panicked (roadmap 1.9.237, 1.9.242). The mean below finds the
+        # peak first (roadmap 3.18.18).
+        return gamma_mean(a, b, x)
     if a >= 1.0:
         if x < SMALLEST_X and b >= 1.0:
             # The quadrature's peak, near (b − 1)/x or √(a/x), is too far out for its nodes
@@ -356,7 +359,8 @@ def hyperu(a: f64, b: f64, x: f64) -> f64:
             return by_logarithms(a, b, x)
         if x < SMALLEST_X and b > 0.5:
             return pow(x, 1.0 - b) * hyperu(a - b + 1.0, 2.0 - b, x)
-        return by_quadrature(a, b, x, 0.0)
+        value = by_quadrature(a, b, x, 0.0)
+        return gamma_mean(a, b, x) if isnan(value) else value
     if is_integer(b):
         if b >= 1.0:
             value, ratio = _whole_b(a, int(b) - 1, x)

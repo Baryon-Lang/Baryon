@@ -3,13 +3,14 @@ F(a, b; c; x) = ₂F₁(a, b; c; x) = Σ (a)ₖ (b)ₖ xᵏ / ((c)ₖ k!), for r
 
 The series converges for |x| < 1, slowly near 1 and with cancellation for large or negative
 parameters, so each value is the series of whichever of four equal forms cancels least: F itself,
-Euler's (1 − x)^(c−a−b) F(c − a, c − b; c; x) and Pfaff's (1 − x)^(−a) F(a, c − b; c; x/(x − 1))
-and (1 − x)^(−b) F(b, c − a; c; x/(x − 1)) (DLMF 15.8.1), each in `f64` or, where it cancels,
-double-double. Near x = 1, and far below 0 by way of Pfaff's form, the series becomes one in
-1 − x (DLMF 15.8.4, or 15.8.10 where c − a − b is whole, with the two parts that grow as
-1/(c − a − b − m) joined by hand where it is near a whole m), and below −1 one in 1/x
-(DLMF 15.8.2). A polynomial, a or b a whole number at most 0, is summed in x, 1 − x or 1/x
-(DLMF 15.8.6 and 15.8.7), or by Euler's form, whichever cancels least.
+Euler's (1 − x)^(c−a−b) F(c − a, c − b; c; x) and Pfaff's (1 − x)^(−a) F(a, c − b; c; x/(x − 1)) and
+(1 − x)^(−b) F(b, c − a; c; x/(x − 1)) (DLMF 15.8.1), each in `f64` or, where it cancels,
+double-double. Near x = 1, and far below 0 by way of Pfaff's form, the series becomes one in 1 − x
+(DLMF 15.8.4, or 15.8.10 where c − a − b is whole, with the two parts that grow as 1/(c − a − b − m)
+joined by hand where it is near a whole m), and below −1 one in 1/x (DLMF 15.8.2). With a large c
+below x = −2 those forms cancel, and Euler's integral is summed instead (`special_hyp2f1_integral`).
+A polynomial, a or b a whole number at most 0, is summed in x, 1 − x or 1/x (DLMF 15.8.6 and
+15.8.7), or by Euler's form, whichever cancels least.
 
 Each new parameter, such as a − b + 1, is an exact sum of two `f64`s (`math.f64x2`), and each
 factor (p + k) of a series and each gamma function of one is formed from that sum: a parameter
@@ -23,8 +24,9 @@ from math import pow, sin
 from special_beta import poch
 from special_common import MOST_STEPS
 from special_gamma import gamma, gammasgn, psi, rgamma
-from special_hyp2f1_ends import gamma_ratio, infinite, is_whole, joined_poles, led, next_ratio
-from special_hyp2f1_ends import past_pole, stops
+from special_hyp2f1_ends import gamma_ratio, infinite, is_whole, joined_poles, led_by_one_less
+from special_hyp2f1_ends import next_ratio, past_pole, stops
+from special_hyp2f1_integral import by_integral
 from special_hyp2f1_recurrence import recurred
 from special_hyp2f1_series import CLEAN, EPSILON, TERMS, WIDE, ZERO, cancellation, exact_of, finish
 from special_hyp2f1_series import gamma_quotient, series, shifted, step, summed
@@ -32,6 +34,7 @@ from special_hyp2f1_series import gamma_quotient, series, shifted, step, summed
 _SMALL: Final = 1.0e-30  # a or b below this is taken from its value here (roadmap 1.9.2103)
 _NEAR: Final = 0.9  # past this, x goes to 1 − x
 _FAR: Final = -2.0  # below this the series in 1/x goes before those in x/(x − 1)
+_MANY: Final = 100.0  # past this c the two parts of a series in 1/x nearly always cancel
 _JOINED: Final = 1.0e3  # past this cancelling `_near_whole` is weighed against `_near_one`
 _LITTLE: Final = 1.0e4  # how far a series in 1 − x may cancel before the other forms are asked
 _LOST: Final = 1.0e7  # past this cancelling a series in 1 − x has fewer than 8 digits
@@ -165,10 +168,10 @@ def _near_whole(a: f64x2, b: f64x2, c: f64x2, w: f64, m: int, e: f64) -> tuple[f
 
 
 def _transformed(a: f64x2, b: f64x2, c: f64x2, beyond: f64x2, most: f64) -> f64:
-    """F at x = 1 − `beyond` by its series in that, w: DLMF 15.8.10 for a whole s = c − a − b, 15.8.4 for s
-    `_CLEAR` from a whole number, and `_near_whole` between, after Euler's transformation
-    (1 − x)^s F(c − a, c − b; c; x) where s is below 0. NaN where the parts cancel by more than
-    `most`, so that no value without a right digit passes for one (roadmap 1.9.2108)."""
+    """F at x = 1 − `beyond` by its series in that, w: DLMF 15.8.10 for a whole s = c − a − b,
+    15.8.4 for s `_CLEAR` from a whole number, and `_near_whole` between, after Euler's
+    transformation (1 − x)^s F(c − a, c − b; c; x) where s is below 0. NaN where the parts cancel by
+    more than `most`, so that no value without a right digit passes for one (roadmap 1.9.2108)."""
     w = beyond.hi
     s = shifted(c, a.neg().sub(b), 0.0)
     left = shifted(c, a.neg(), 0.0)
@@ -294,7 +297,7 @@ def _polynomial(n: f64, b: f64, c: f64, x: f64) -> f64:
     elif choice == 2:
         power = shifted(right, whole.neg(), 0.0)  # c − n − b would lose n where b nears c
         here = finish(euler, right, base, point, kept, best) + late
-        value = led(1.0 - x, power.hi, here)
+        value = led_by_one_less(x, power.hi, here)
     elif choice == 3:
         lead = poch(b, -n) / poch(c, -n) * pow(-x, -n)
         inverse = exact_of(1.0).div(point)
@@ -338,8 +341,17 @@ def _general(a: f64, b: f64, c: f64, x: f64) -> f64:
         value = _transformed(first, second, base, beyond, _LITTLE)
         if not isnan(value):
             return value
+    if x < _FAR and c > _MANY:
+        value = by_integral(a, b, c, x)
+        if not isnan(value):
+            return value
     if x < 1.0 - 1.0 / (1.0 - _NEAR) and not faint:
-        value = led(1.0 - x, -a, _transformed(first, right, base, inverse, _LITTLE))
+        value = led_by_one_less(x, -a, _transformed(first, right, base, inverse, _LITTLE))
+        if value == 0.0 or isinf(value):
+            # (1 − x)⁻ᵃ and the rest may leave the range where their product does not, and then
+            # b's form, whose power falls as the product does, keeps it (roadmap 3.18.18).
+            turned = led_by_one_less(x, -b, _transformed(second, left, base, inverse, _LITTLE))
+            value = value if isnan(turned) else turned
         if not isnan(value):
             return value
     if x < _FAR and not is_whole(b - a) and not faint:
@@ -349,8 +361,8 @@ def _general(a: f64, b: f64, c: f64, x: f64) -> f64:
     # The least cancelling of the four series, stopping at the first that barely cancels.
     # Below 0, Pfaff's forms go first: their x/(x − 1) is positive and nearer 0 than x, so
     # their terms often all have one sign where those in x alternate, and they end sooner.
-    turned = point.div(beyond).neg()
-    z = turned.hi
+    fraction = point.div(beyond).neg()
+    z = fraction.hi
     start = 0
     if x < 0.0:
         start = 2
@@ -383,11 +395,11 @@ def _general(a: f64, b: f64, c: f64, x: f64) -> f64:
         value = finish(first, second, base, point, total, best)
     elif choice == 1:
         here = finish(left, right, base, point, total, best)
-        value = led(1.0 - x, shifted(left, second.neg(), 0.0).hi, here)
+        value = led_by_one_less(x, shifted(left, second.neg(), 0.0).hi, here)
     elif choice == 2:
-        value = led(1.0 - x, -a, finish(first, right, base, turned, total, best))
+        value = led_by_one_less(x, -a, finish(first, right, base, fraction, total, best))
     elif choice == 3:
-        value = led(1.0 - x, -b, finish(second, left, base, turned, total, best))
+        value = led_by_one_less(x, -b, finish(second, left, base, fraction, total, best))
     if not isnan(value):
         return value
     if least < 1.0e-300:  # what is left has too few digits of Γ(c), or none
@@ -395,12 +407,15 @@ def _general(a: f64, b: f64, c: f64, x: f64) -> f64:
     if x > 0.0:
         value = _transformed(first, second, base, beyond, _LOST)
         return nan if faint and (value == 0.0 or isinf(value)) else value
+    value = by_integral(a, b, c, x)
+    if not isnan(value):
+        return value
     if (faint or x >= _FAR) and x < -1.0 and not is_whole(b - a):
         value = _reflected(first, second, base, x)
         if not isnan(value) and not isinf(value):
             return value
     last = _transformed(first, right, base, inverse, _LOST)
-    value = led(1.0 - x, -a, last)
+    value = led_by_one_less(x, -a, last)
     if faint and (value == 0.0 or isinf(value)):
         return nan
     if isnan(value) and isinf(total):  # no form keeps the size, so ∞ where the power is above 0

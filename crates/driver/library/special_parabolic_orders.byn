@@ -93,8 +93,8 @@ def _followed(a: f64, start: f64, stop: f64, at: _State) -> _State:
 
     Each step takes the Taylor series of w about its own start, whose coefficients follow
     (k + 1)(k + 2) cₖ₊₂ = (x²/4 + a) cₖ + (x/2) cₖ₋₁ + cₖ₋₂/4, until two terms are
-    below 1e-18 of the sum. A step is at most 1/√|x²/4 + a| for the largest of that root on the way, so the terms
-    fall about as 1/k!."""
+    below 1e-18 of the sum. A step is at most 1/√|x²/4 + a| for the largest of that root on the
+    way, so the terms fall about as 1/k!."""
     far = max(abs(start), abs(stop))
     steepest = sqrt(max(abs(a), abs(0.25 * far * far + a)))
     steps = floor(abs(stop - start) * steepest) + 1

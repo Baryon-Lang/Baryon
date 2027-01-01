@@ -17,6 +17,7 @@ ZERO: Final = 0.99e14  # just below `WIDE`: any other form that holds goes first
 _MODERATE: Final = 1.0e4  # terms that sum to at most this in size leave `_NOTHING` at a zero
 _NOTHING: Final = 1.0e-27  # what double-double's rounding leaves of `_MODERATE` terms
 TERMS: Final = 20000  # the most terms a series takes: enough for x up to about 0.998
+_STIRLING: Final = 30.0  # from here five terms of Stirling's series keep every digit
 _WIDEST: Final = 1.0e30  # parameters below this keep the products of two terms in range
 
 
@@ -77,6 +78,24 @@ def _log_gamma(p: f64x2) -> f64:
     return gammaln(p.hi) + log1p(psi(p.hi) * p.lo)
 
 
+def _log_gamma_ratio(p: f64x2, r: f64x2) -> f64:
+    """ln |Γ(p)/Γ(r)|. Where both are large, Stirling's series of each are subtracted term by
+    term, so that the error is that of the small difference, not of two logarithms of 10¹⁰
+    (roadmap 3.18.18)."""
+    apart = p.add(r.neg()).hi
+    if min(p.hi, r.hi) < _STIRLING or fabs(apart) > 0.5 * r.hi:
+        return _log_gamma(p) - _log_gamma(r)
+    rest = _stirling_rest(p.hi) - _stirling_rest(r.hi)
+    return (r.hi - 0.5) * log1p(apart / r.hi) + apart * (log(p.hi) - 1.0) + rest
+
+
+def _stirling_rest(y: f64) -> f64:
+    """What Stirling's formula leaves of ln Γ(y): Σ B₂ₖ/(2k(2k−1)y²ᵏ⁻¹) for y from `_STIRLING`."""
+    square = 1.0 / (y * y)
+    later = 1.0 / 1260.0 - square * (1.0 / 1680.0 - square / 1188.0)
+    return (1.0 / 12.0 - square * (1.0 / 360.0 - square * later)) / y
+
+
 def _fits(value: f64) -> bool:
     """Whether `value` has all its digits as an `f64`, and a little room left."""
     return 1.0e-290 < fabs(value) < 1.0e290
@@ -100,7 +119,11 @@ def gamma_quotient(p: f64x2, q: f64x2, r: f64x2, s: f64x2, base: f64, power: f64
         right = two * half
         if _fits(one) and _fits(two) and _fits(left) and _fits(right) and _fits(left * right):
             return left * right
-    size = _log_gamma(p) + _log_gamma(q) - _log_gamma(r) - _log_gamma(s) + power * log(base)
+    size = power * log(base)
+    if fabs(p.hi - s.hi) < fabs(p.hi - r.hi):
+        size += _log_gamma_ratio(p, s) + _log_gamma_ratio(q, r)
+    else:
+        size += _log_gamma_ratio(p, r) + _log_gamma_ratio(q, s)
     return gammasgn(p.hi) * gammasgn(q.hi) * gammasgn(r.hi) * gammasgn(s.hi) * exp(size)
 
 

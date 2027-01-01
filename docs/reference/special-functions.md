@@ -134,11 +134,11 @@ exponential of `betaln`, so each ULP of the logarithm's absolute error becomes i
 relative error; a logarithm of −316 costs about 200 ULP.
 
 Huge arguments return at once. A function whose method steps a recurrence once per unit of an
-argument gives NaN where that would take more than 2²⁴ steps: `hyp0f1`, `hyp1f1`, `hyp2f1` and
-`hyperu` with a parameter, or `hyp1f1` with x − b, past about 1.7e7, and the Mathieu functions with
-|q| past 2⁴⁶. SciPy gives NaN there too from about 1e12, and between the two it gives a value where
-Baryon gives NaN. A series whose terms cannot start to fall within those steps, as `hyp1f1(50.0,
-60.0, 1e9)`, gives NaN at once; from an x of 1e5 (1 + a²)(1 + b²) up `hyp1f1` has the limit, ±∞.
+argument gives NaN where that would take more than 2²⁴ steps, as the Mathieu functions with |q|
+past 2⁴⁶. `hyp0f1`, `hyp1f1`, `hyp2f1` and `hyperu` have integrals and expansions for parameters
+past that, to 1e12 and more, where SciPy's values lose their digits or are NaN; where those do not
+hold either the result is NaN, as `hyp1f1(50.0, -60.5, 1e9)`. From an x of 1e5 (1 + a²)(1 + b²) up
+`hyp1f1` has the limit, ±∞.
 `jv`, `yv`, `iv`, `kv` and their scaled forms at an order past 2²⁴ come from expansions in powers
 of 1/v, where SciPy gives NaN. An infinite or zero shape makes the inverse distribution functions
 NaN, as in SciPy, except `chdtri` at the ends 0 and 1. `mathieu_even_coef` raises `ValueError`

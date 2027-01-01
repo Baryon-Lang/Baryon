@@ -4,10 +4,14 @@ for `special_hyp1f1` (roadmap 3.18.36).
 The compiler reads this file for `<std>/special.byn`; a program cannot import it.
 """
 
-from math import fabs, inf, isinf, nan, pow
+from math import exp, fabs, floor, inf, isinf, log1p, nan, pow
 from special_common import is_integer, is_odd
 from special_gamma import gamma, gammasgn, rgamma
 from special_hyp1f1_poles import lost_digits
+from special_means import beta_mean
+
+_SHAPE: Final = 0.3  # the least a of the integral, below which it is reached by steps
+_STEPS: Final = 1.0e5  # the most such steps
 
 
 def at_infinity(a: f64, b: f64, x: f64) -> f64:
@@ -57,3 +61,44 @@ def far_out(a: f64, b: f64, x: f64) -> f64:
         if isinf(value):
             return value
     return nan
+
+
+def large_b(a: f64, b: f64, x: f64) -> f64:
+    """M(a, b, x) for b past 10⁶ next to x = 0, by the first two terms of its expansion in 1/b,
+    or NaN where they do not hold (roadmap 1.9.2039)."""
+    if b > 1.0e6 and x < b:
+        near = x / (b - x)
+        spread = (fabs(a) + 2.0) * (fabs(a) + 2.0) * max(fabs(near), near * near)
+        if spread < 1.0e-8 * b:
+            # M is (1 − x/b)⁻ᵃ (1 − a (a + 1) near²/(2b)), to about (spread/b)² of itself.
+            # Elsewhere b − a rounded a away, 5.7 times off at `hyp1f1(-10.5, 7.57e16, -2e17)`,
+            # products passed the largest `f64`, 1.3 for 1.3975 at `hyp1f1(1.5, 1e308, 2e307)`,
+            # and a sum lost its size, ∞ at `hyp1f1(0.5, 1e17, -1e15)` (roadmap 1.9.2039).
+            second = 0.5 * a * (a + 1.0) * near * (near / b)
+            return exp(-a * log1p(-x / b)) * (1.0 - second)
+    return nan
+
+
+def by_mean(a: f64, b: f64, x: f64) -> f64:
+    """M(a, b, x) by its integral, a mean of eˣᵗ, for a below b, or NaN where it does not hold
+    (roadmap 3.18.18). Nothing in it cancels and no b − a is formed, whose rounding costs the
+    other forms about |x| units of the last place at a large b."""
+    if a >= _SHAPE:
+        return beta_mean(a, b, x, 0.0)
+    if x > 0.0 or a < -_STEPS:
+        return nan
+    steps = floor(1.5 - a) + 0.0
+    level = a + steps
+    value = beta_mean(level, b, x, 0.0)
+    # For a smaller a, down from two of them, with D = xM′, for which a M(a + 1) = D + a M and
+    # (b − a) M(a − 1) = D + (b − a − x) M (DLMF 13.3.22 and 13.3.18).
+    slope = level * (beta_mean(level + 1.0, b, x, 0.0) - value)
+    while steps > 0.0:
+        below = (slope + (b - level - x) * value) / (b - level)
+        if isinf(below):  # the integrand is above 0 in all of them, so they only grow
+            return inf
+        steps -= 1.0
+        level = a + steps
+        slope = level * (value - below)
+        value = below
+    return value

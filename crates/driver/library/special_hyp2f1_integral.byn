@@ -1,0 +1,58 @@
+"""`special.hyp2f1` below 0 by Euler's integral, where the series cancel (roadmap 3.18.18).
+
+The compiler reads this file for `<std>/special_hyp2f1_integral.byn`; a program cannot import it.
+
+With a large c and x far below 0, the two parts that make F from series in 1/x or 1/(1 − x) are
+each larger than F by up to e^(c/|x|), so their difference keeps no digit. Euler's integral (DLMF
+15.6.1) has no such parts: F is the mean of (1 − xt)⁻ᵃ over t from 0 to 1 with the weight
+t^(b−1) (1 − t)^(c−b−1), all of it above 0.
+"""
+
+from math import floor, inf, nan
+from special_means import beta_mean
+
+_SMALL: Final = 0.3  # a smaller b has too long a tail next to t = 0
+_STEPS: Final = 2000.0  # the most steps down in a and b together
+
+
+def by_integral(a: f64, b: f64, c: f64, x: f64) -> f64:
+    """F for x below 0 and a c above 2 by Euler's integral with the larger of a and b as its b, or
+    by steps down from two such integrals where neither is above 0.3. NaN where the larger is not
+    below c, or the steps are too many."""
+    small = min(a, b)
+    large = max(a, b)
+    if large >= c or c == inf or not c > 2.0:
+        return nan
+    if large < _SMALL:
+        return _stepped(small, large, c, x)
+    return beta_mean(large, c, x, -small)
+
+
+def _stepped(a: f64, b: f64, c: f64, x: f64) -> f64:
+    """F for a and b below 0.3, by steps of 1 down from a and b between ½ and 3/2. Beside F they
+    carry D = xF′, for which a F(a + 1) = D + aF and (DLMF 15.5.21 with 15.5.1)
+    (c − a) F(a − 1) = (1 − x) D + (c − a − bx) F. The larger of the two is always the next to
+    fall: with both near each other F grows at least as fast as the other solution of the
+    recurrence, so no digit is lost, where a alone falling to −40 first loses them all."""
+    first_steps = floor(1.5 - a) + 0.0
+    second_steps = floor(1.5 - b) + 0.0
+    if first_steps + second_steps > _STEPS:
+        return nan
+    upper = a + first_steps
+    lower = b + second_steps
+    value = beta_mean(lower, c, x, -upper)
+    slope = upper * (beta_mean(lower, c, x, -(upper + 1.0)) - value)
+    while first_steps + second_steps > 0.0:
+        # Each parameter is formed afresh, so that its rounding is not added up.
+        if first_steps > 0.0 and (second_steps <= 0.0 or upper >= lower):
+            below = ((1.0 - x) * slope + (c - upper - lower * x) * value) / (c - upper)
+            first_steps -= 1.0
+            upper = a + first_steps
+            slope = upper * (value - below)
+        else:
+            below = ((1.0 - x) * slope + (c - lower - upper * x) * value) / (c - lower)
+            second_steps -= 1.0
+            lower = b + second_steps
+            slope = lower * (value - below)
+        value = below
+    return value

@@ -35,15 +35,16 @@ def main():
 
 /// What [`PROGRAM`] prints. `SciPy` prints the same, except: `hyp1f1(-0.5, 0.7, 1e19)` does
 /// not return there; `jv(1e19, 5.0)`, `yv(1e19, 5.0)`, `kv(1e15, 19.5)`, `ive(1e12, 3.0)` and
-/// `kve(1e12, 3.0)` are NaN there and their limits here; and `mathieu_even_coef(2.0, 1e10)`
+/// `kve(1e12, 3.0)` are NaN there and their limits here, as are `hyp0f1(1e19, 1e30)` and the
+/// three zeros of `hyperu`; and `mathieu_even_coef(2.0, 1e10)`
 /// tries to allocate 3.7e12 coefficients there.
 const OUTPUT: &str = "\
-nan nan nan
+nan nan inf
 nan nan nan
 inf -inf
 nan 1.6666666666666667e+59
-nan nan nan
-nan nan nan
+nan nan 0.0
+nan 0.0 0.0
 0.0 -inf 0.0 0.0
 0.0 inf 0.0 inf inf
 nan nan (nan, nan)

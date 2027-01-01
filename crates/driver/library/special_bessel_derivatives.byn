@@ -116,9 +116,9 @@ def _takes_equation(kind: int, v: f64, x: f64, n: int) -> bool:
 
 def _by_equation(kind: int, v: f64, x: f64, n: int) -> f64:
     """`_derivative` where `_takes_equation` holds, for v and x above 0, from the function and
-    its first derivative: Bessel's equation x² y″ + x y′ + (x² − v²) y = 0, differentiated k times, gives
-    the derivative of order k + 2 from the four below it, with −x² for I and K (DLMF 10.2.1 and
-    10.25.1). Both solutions of the equation grow alike from one derivative to the next there,
+    its first derivative: Bessel's equation x² y″ + x y′ + (x² − v²) y = 0, differentiated k times,
+    gives the derivative of order k + 2 from the four below it, with −x² for I and K (DLMF 10.2.1
+    and 10.25.1). Both solutions of the equation grow alike from one derivative to the next there,
     and the two other solutions of the recurrence do not grow faster, so rounding stays small.
 
     The sum over the orders cancels near x = v, where the derivatives are far below the

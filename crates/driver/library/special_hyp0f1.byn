@@ -11,18 +11,20 @@ neither overflows nor rounds its exponent.
 The compiler reads this file for `<std>/special.byn`; a program cannot import it.
 """
 
-from math import cos, exp, fabs, floor, fma, inf, isinf, isnan, nan, pi, pow, sin, sqrt
+from math import cos, exp, fabs, floor, fma, inf, isinf, isnan, log1p, nan, pi, pow, sin, sqrt
 from special_bessel_derivatives import jvp
 from special_bessel_real import ive, jv
 from special_bessel_steed import bessel_ik_parts
 from special_common import MOST_STEPS, TWO_TO_600, TWO_TO_MINUS_600, exp_minus, is_integer
 from special_common import series_tail, sinpi, times_power_of_two
 from special_gamma import gamma, gammasgn
+from special_incomplete_gamma import log1pmx
 
 _EPSILON: Final = 1.0e-17  # where the series stops
 _CANCEL: Final = 4.0  # the series is kept where its terms sum to at most this over its value
 _TERMS: Final = 3000  # the most terms the series takes
 _SMALLEST_NORMAL: Final = 2.2250738585072014e-308  # below this J has lost digits or underflowed
+_FAR_OFF: Final = 1.0e7  # past this b the logarithm of the value is two terms
 
 
 def _settled(b: f64, x: f64, k: int) -> bool:
@@ -95,6 +97,22 @@ def _bessel(b: f64, x: f64) -> f64:
         grow = exp(high / 2.0) * (1.0 + low / 2.0)
         product = product * grow * grow
     return product
+
+
+def _large_b(b: f64, x: f64) -> f64:
+    """₀F₁(; b; x) for a b past 10⁷ in size, where the Bessel form would take b steps and the
+    series cancels below 0: it gave -6.3e-5 for 9.4e-14 at b = 10⁸ and x = −3·10⁹. The logarithm
+    b (w − 1 − ln((1 + w)/2)) + ln((1 + w)/2) − ½ ln w with w = √(1 + 4x/b²) comes from the equation
+    of its slope, and what it leaves out is below 1/b² (roadmap 3.18.18). Where x is past b²/100
+    the value is 0 or ∞ for b above 0, and NaN here below."""
+    y = x / b / b
+    if fabs(y) > 0.01:
+        if b < 0.0:
+            return nan
+        return 0.0 if x < 0.0 else inf
+    half = 2.0 * y / (1.0 + sqrt(1.0 + 4.0 * y))  # (w − 1)/2
+    first = b * half - b * log1pmx(half)
+    return exp(first + log1p(half) - 0.5 * log1p(2.0 * half))
 
 
 def _downward(b: f64, x: f64) -> f64:
@@ -223,6 +241,10 @@ def hyp0f1(b: f64, x: f64) -> f64:
         if b > 0.5:
             return 0.0
         return nan
+    if fabs(b) > _FAR_OFF:
+        value = _large_b(b, x)
+        if not isnan(value):
+            return value
     total, size = _series(b, x)
     if size <= _CANCEL * fabs(total) and not isinf(total):
         return total

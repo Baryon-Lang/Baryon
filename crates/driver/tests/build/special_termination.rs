@@ -342,8 +342,9 @@ def main():
     )
 }
 
-/// The series' early exit gives NaN where the documentation says so, as `hyp1f1` at x = 1e9,
-/// gives the infinity that `hyp1f1` has further out (roadmap 3.18.36), keeps the infinities the
+/// The series' early exit gives NaN where the documentation says so, as `hyp1f1` at x = 1e9
+/// with b below 0, gives the infinity that it has at a b above 0 (roadmap 3.18.18) and further out
+/// (roadmap 3.18.36), keeps the infinities the
 /// subnormal parameters always gave, and does not fire on ordinary calls next to them: the last
 /// three are mpmath's values.
 #[test]
@@ -353,6 +354,7 @@ from special import hyp0f1, hyp1f1, hyp2f1
 
 
 def main():
+    print(hyp1f1(50.0, -60.5, 1e9))
     print(hyp1f1(50.0, 60.0, 1e9))
     print(hyp1f1(0.5, -1.5, 1e20))
     print(hyp1f1(0.5, 5e-324, 1e20))
@@ -368,6 +370,7 @@ def main():
         program,
         &[
             (f64::NAN, 0.0),
+            (f64::INFINITY, 0.0),
             (f64::INFINITY, 0.0),
             (f64::INFINITY, 0.0),
             (f64::NAN, 0.0),
