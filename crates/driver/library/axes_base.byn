@@ -60,6 +60,8 @@ class AxesBase(Struct):
     _bare_y: bool  # whether the y axis's ticks have no numbers
     _linked_x: bool  # whether the x range is shared with the figure's other axes
     _linked_y: bool  # whether the y range is
+    _lowest: bool  # whether these axes are in the last row of their figure
+    _leftmost: bool  # whether they are in its first column
 
     def add_patch(self: InOut[Self], p: Patch) -> None:
         """Draws the patch `p`, a `Circle`, `Ellipse`, `Rectangle` or `Polygon`, in data
@@ -309,7 +311,7 @@ def axes_base() -> AxesBase:
     return AxesBase(
         [], [], "", 12.0, "", "", None, None, 0, 0, [], [], None, None, None, None, 0.0,
         ((1.0, 1.0), (1.0, 1.0)), Slant(), Slant(), AxisInk(), AxisInk(), False, False, False,
-        False, True, False, False, False, False, False,
+        False, True, False, False, False, False, False, True, True,
     )
 
 

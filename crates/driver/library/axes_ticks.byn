@@ -257,6 +257,22 @@ class AxesTicks(Struct):
                 ticks.y.minor = restyled(ticks.y.minor, direction, sides[2], sides[3])
         self._style(ticks)
 
+    def label_outer(self: InOut[Self], remove_inner_ticks: bool = False) -> None:
+        """Leaves out what the neighbours of these axes in a grid say as well, as matplotlib's
+        `label_outer`: the x axis's label and numbers unless the axes are in the last row, and the y
+        axis's unless they are in the first column. `remove_inner_ticks=True` leaves out those ticks
+        too. Does nothing to axes that are alone."""
+        if not self._lowest:
+            self.xlabel = ""
+            self._bare_x = True
+            if remove_inner_ticks:
+                self.tick_params("x", which="both", bottom=False)
+        if not self._leftmost:
+            self.ylabel = ""
+            self._bare_y = True
+            if remove_inner_ticks:
+                self.tick_params("y", which="both", left=False)
+
     def _styled(self: Self) -> StyledTicks:
         """How the ticks of the two axes, and the lines at their minor ones, are drawn so far."""
         for extra in self._extras:

@@ -347,6 +347,7 @@ fn the_examples_of_the_page_run() {
     let page = include_str!("../../../../docs/reference/plot-layout.md");
     let pictures = [
         "fit.png",
+        "tides.svg",
         "ticks.svg",
         "galaxy-types.svg",
         "noise.svg",
