@@ -42,6 +42,23 @@ fn texts_in_boxes_break_as_in_gimp() -> io::Result<()> {
     Ok(())
 }
 
+/// Texts of GIMP whose letters differ in size, colour or font stay texts, each line as wide and as
+/// high as GIMP drew it, and GIMP finds the looks in the file that is saved.
+#[test]
+fn letters_of_a_text_look_different_as_in_gimp() -> io::Result<()> {
+    let found = printed(
+        "gimp-texts-marked",
+        include_str!("../fixtures/gimp_xcf/texts_marked.byn"),
+        &["texts-marked.xcf"],
+        "written-texts-marked.xcf",
+    )?;
+    assert_eq!(
+        found,
+        include_str!("../fixtures/gimp_xcf/texts-marked-printed.txt")
+    );
+    Ok(())
+}
+
 /// Texts under filters of GIMP stay texts: their words change and the filters work on the new
 /// letters, back and forth through the steps, and in the file that is saved GIMP finds both.
 #[test]

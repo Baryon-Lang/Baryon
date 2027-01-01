@@ -1,0 +1,22 @@
+[(10.0, 33.3), (33.0, 56.3)]
+[(10.0, 79.8), (70.0, 93.3)]
+as wide as alone: True
+as wide as alone: True
+on one baseline: True
+['low', 'High', 'x', 'small']
+["'Mo' 40.0 None None", "'on' 40.0 None Another", "' and ' None None Another", "'se' None blue Another", "'a' None blue None"]
+'Moon and deep sea' ["'Mo' 40.0 None None", "'on' 40.0 None Another", "' and deep ' None None Another", "'se' None blue Another", "'a' None blue None"]
+'My Moon and deep sea!' ["'My Moon and deep sea!' 40.0 None None"]
+'Moon' ["'Moon' 40.0 None None"]
+'' []
+'New' []
+["'oon' None black None"]
+the same letters: True
+red: [False, True]
+20.0 ["'Mo' 30.0 None None", "'sea' None #ff0000 None"]
+40.0 ["'Mo' 60.0 None None", "'sea' None #ff0000 None"]
+size must be above 0, not 0.0
+the size of a part of a text is no number
+unknown color specifier: 'no color'
+no font
+3

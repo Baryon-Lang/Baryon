@@ -1,0 +1,114 @@
+"""Letters of a text with a size, a colour or a font of their own (roadmap 4.8.236): where they lie,
+how the parts follow when words are typed, and a text scaled with its picture."""
+
+from math import nan
+
+from images import Image
+from images.editing import Editor, Text, TextPart
+
+
+def told(text: Text) -> list[str]:
+    """The parts of `text`, each with its letters."""
+    letters = [letter.copy() for letter in text.text]
+    found: list[str] = []
+    for part in text.parts:
+        said = "".join(letters[part.start:part.end])
+        found.append(f"{said!r} {part.size} {part.color} {part.font}")
+    return found
+
+
+def alpha_of(text: Text) -> Raises[Array[u8, 2], OSError | ValueError]:
+    """How opaque each pixel of a layer with `text` is."""
+    editor = Editor.from_image(Image.new("RGB", (400, 200), "white"))
+    editor.add_text(text)
+    return editor.layers[editor.chosen].image.to_array(u8)[:, :, 3].copy()
+
+
+def lying() -> Raises[None, OSError | ValueError]:
+    """All letters of a line stand on one baseline, and a line is as high as its highest letters."""
+    text = Text("low High x\nsmall", 20.0, "black", at=(10, 10))
+    print([(round(line.top, 1), round(line.bottom, 1)) for line in text.lines()])
+    text.restyle(4, 8, size=60.0)
+    lines = text.lines()
+    print([(round(line.top, 1), round(line.bottom, 1)) for line in lines])
+    places = lines[0].places.copy()
+    for part, size in [((0, 4), 20.0), ((4, 8), 60.0)]:
+        alone = Text("low High x"[part[0]:part[1]], size, "black").lines()[0].places.copy()
+        wide = places[part[1]] - places[part[0]]
+        print("as wide as alone:", abs(wide - alone[len(alone) - 1]) < 0.01)
+    shares = alpha_of(text)
+    feet: list[int] = []
+    for columns in [(int(places[0]), int(places[3])), (int(places[4]), int(places[5]))]:
+        rows = [k for k in range(80) if shares[k, columns[0]:columns[1]].max() > u8(100)]
+        feet.append(rows[-1])
+    print("on one baseline:", abs(feet[0] - feet[1]) <= 1)
+    # In a box lines break where the larger letters have them break.
+    text.box = (150, 0)
+    print([line.text.copy() for line in text.lines()])
+
+
+def typed() -> None:
+    """Letters that stay keep their look."""
+    text = Text("Moon and sea", 20.0, "black")
+    text.restyle(0, 4, size=40.0)
+    text.restyle(9, 12, color="blue")
+    text.restyle(2, 11, font="Another")
+    print(told(text))
+    for words in ["Moon and deep sea", "My Moon and deep sea!", "Moon", "", "New"]:
+        text.retype(words)
+        print(repr(words), told(text))
+    # What is given back the look of the text needs no part, and an accent has that of its letter.
+    text = Text("Moon", 20.0, "black")
+    text.restyle(0, 4, color="red")
+    text.restyle(1, 9, color="black")
+    print(told(text))
+
+
+def colored() -> Raises[None, OSError | ValueError]:
+    """A colour alone moves no letter by more than the font moves two together."""
+    plain = alpha_of(Text("Moon sea", 40.0, "black", at=(10, 10)))
+    text = Text("Moon sea", 40.0, "black", at=(10, 10))
+    text.restyle(5, 8, color="#ff0000")
+    print("the same letters:", bool((alpha_of(text) == plain).all()))
+    editor = Editor.from_image(Image.new("RGB", (400, 200), "white"))
+    editor.add_text(text)
+    first, last = editor.pixels().crop((0, 0, 100, 80)), editor.pixels().crop((130, 0, 400, 80))
+    reds = [bool((side.to_array(u8)[:, :, 0] > u8(200)).any()) for side in [first, last]]
+    print("red:", reds)
+    editor.resize((200, 100))
+    text.restyle(0, 2, size=60.0)
+    editor.undo()
+    editor.change_text(text)
+    editor.resize((200, 100))
+    said = editor.text()
+    if said is not None:
+        print(said.size, told(said))
+    editor.undo()
+    said = editor.text()
+    if said is not None:
+        print(said.size, told(said))
+
+
+def refused() -> Raises[None, OSError | ValueError]:
+    """What no letter can have, and parts that reach past the words."""
+    editor = Editor.from_image(Image.new("RGB", (60, 40), "white"))
+    editor.add_text(Text("Moon", 20.0, "black", parts=[TextPart(-5, 1, 30.0), TextPart(3, 99)]))
+    for part in [TextPart(0, 1, 0.0), TextPart(0, 1, nan), TextPart(0, 1, color="no color")]:
+        try:
+            editor.add_text(Text("Moon", 20.0, "black", parts=[part.copy()]))
+            print("taken")
+        except ValueError as error:
+            print(error)
+    try:
+        editor.add_text(Text("Moon", 20.0, "black", parts=[TextPart(0, 1, font="/no/font.ttf")]))
+        print("taken")
+    except OSError as error:
+        print("no font")
+    print(len(editor.layers))
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    lying()
+    typed()
+    colored()
+    refused()
