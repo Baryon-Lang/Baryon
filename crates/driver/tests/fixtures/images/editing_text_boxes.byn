@@ -1,0 +1,62 @@
+"""Texts in boxes in an `Editor`: where their lines break, where each letter is, and what is refused
+(roadmap 4.8.206)."""
+
+from images import Image
+from images.editing import Editor, Text
+
+
+def told(text: Text) -> Raises[None, OSError | ValueError]:
+    """Each line, its first letter, and the columns where it begins and ends."""
+    for line in text.lines():
+        first, last = round(line.places[0], 1), round(line.places[-1], 1)
+        print("  ", [line.text.copy()], line.start, first, last, len(line.places), line.top)
+
+
+def drawn(text: Text) -> Raises[tuple[int, int, int, int] | None, OSError | ValueError]:
+    """The part of a picture where `text` leaves something."""
+    editor = Editor.from_image(Image.new("RGB", (200, 120), "black"))
+    editor.add_text(text)
+    return editor.layers[editor.chosen].image.getbbox()
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    words = "A word  and\n\n incomprehensibilities"
+    for align in ["left", "center", "justify"]:
+        print(align)
+        told(Text(words.copy(), 16.0, at=(10, 5), align=align.copy(), box=(90, 0)))
+    print("narrower than a letter")
+    told(Text("ab c", 16.0, box=(1, 0)))
+    print("without a box")
+    told(Text("ab c\nd", 16.0, at=(3, 4), align="right"))
+    print("no letters")
+    told(Text("", 16.0, box=(50, 50)))
+
+    # Nothing shows outside of a box, or of the picture.
+    long = "many words that fill several lines of a box"
+    for box, at in [((70, 0), (20, 10)), ((70, 30), (20, 10)), ((70, 200), (-30, 60))]:
+        print(box, at, drawn(Text(long.copy(), 20.0, at=at, box=box)))
+
+    # A box is a change like any other, and the steps bring back what was before.
+    editor = Editor.from_image(Image.new("RGB", (200, 120), "black"))
+    editor.add_text(Text(long.copy(), 20.0, at=(20, 10)))
+    before = editor.flat.copy()
+    text = editor.text()
+    if text is not None:
+        text.box = (120, 90)
+        text.align = "justify"
+        editor.change_text(text)
+        changed = editor.flat.copy()
+        editor.undo()
+        print("undo", bool((editor.flat == before).all()))
+        editor.redo()
+        print("redo", bool((editor.flat == changed).all()))
+    for refused in [
+        Text("x", box=(-1, 5)), Text("x", box=(5, -1)), Text("x", align="justify"),
+        Text("x", align="middle", box=(50, 50)),
+    ]:
+        try:
+            editor.add_text(refused)
+            print("written")
+        except ValueError as error:
+            print(error)
+    print(len(editor.layers))

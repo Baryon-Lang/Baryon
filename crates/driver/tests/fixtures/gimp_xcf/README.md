@@ -25,6 +25,8 @@ image library (roadmap 4.8.18.1, 4.8.18.2, 4.8.18.4 and 4.8.18.6). GIMP is run a
 | `record_paths.py`, `inside_gimp_paths.py`, `inside_gimp_2_8_paths.scm` | The scripts that write and check them, the last two run by GIMP |
 | `texts-newer.xcf`, `texts-older.xcf` | Files with text layers (roadmap 4.8.18.7) that GIMP 3.2.2 and GIMP 2.8.22 saved |
 | `texts.byn`, `texts-printed.txt`, `written-texts.xcf` | The program that reads them, writes the texts anew and saves them, what it prints, and the file, whose texts GIMP changes without moving them |
+| `texts-boxes.xcf` | Texts in boxes, whose lines break by themselves (roadmap 4.8.206), saved by GIMP 3.2.2 |
+| `texts_boxes.byn`, `texts-boxes-printed.txt`, `written-texts-boxes.xcf` | The program that compares where the lines lie and saves texts in boxes, what it prints, and the file, whose texts GIMP changes without changing the boxes |
 | `texts-filtered.xcf` | Two texts with a shadow, an outline and more filters (roadmap 4.8.18.9), saved by GIMP 3.2.2 |
 | `texts_filtered.byn`, `texts-filtered-printed.txt`, `written-texts-filtered.xcf` | The program that changes their words and saves them, what it prints, and the file, in which GIMP finds the words and the filters |
 | `texts_alike.byn` | The program that saves a text under each kind of filter and opens it again: the picture stays the same, and the words stay where they can |

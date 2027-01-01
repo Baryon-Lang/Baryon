@@ -14,7 +14,7 @@ def tell(layers: list[Layer]) -> None:
             case Text() as given:
                 print(f"{layer.name} at {layer.at}:", [given.text.copy()], end=" ")
                 print(f"{given.size:.2f}", given.color, [given.font.copy()], given.at, end=" ")
-                print(given.align, given.spacing, given.as_gimp)
+                print(given.align, given.spacing, given.as_gimp, given.box)
             case None:
                 print(f"{layer.name} at {layer.at}: no text")
 

@@ -1,9 +1,9 @@
 """Internal file of the image library (roadmap 4.8.88): what a layer says, for one that is a text,
 and the letters it takes. A program cannot import this file; `images.editing` and `images.layers`
-re-export `Text`.
+re-export `Text`, and `images.editing` `TextLine` too.
 """
 
-from math import ceil
+from math import ceil, floor
 
 from images import Image
 from images.fonts import Font
@@ -12,6 +12,16 @@ from images.fonts import Font
 _LEAN: Final = 0.5
 # How many letters of a text name its layer.
 _NAMED: Final = 40
+
+
+class TextLine(Struct):
+    """A line of a `Text` as it stands in the picture, which `Text.lines` gives."""
+
+    text: str  # its letters
+    start: int  # which letter of the text is its first, counted from 0
+    places: list[f64]  # the column before each letter, and the one after the last
+    top: f64  # the row where it begins
+    bottom: f64  # the row where it ends, with room for what hangs below
 
 
 class Text(Struct):
@@ -23,10 +33,76 @@ class Text(Struct):
     font: str = ""  # what `Font.truetype` reads, a file or an installed font; "" is `Font.default`
     at: tuple[int, int] = (0, 0)  # the column and row of its upper left corner in the layer's
     # `image`, which in an `Editor` is as large as the picture
-    align: str = "left"  # how lines of different lengths lie: "left", "center" or "right"
+    align: str = "left"  # how lines of different lengths lie: "left", "center" or "right", or in a
+    # `box` also "justify", which widens the spaces until a line fills it
     spacing: f64 = 4.0  # pixels between lines
     as_gimp: bool = False  # laid out as in GIMP, not Pillow: lines have room for what hangs below
     # them, and no letter leans out to the left or above
+    box: tuple[int, int] = (0, 0)  # a width in pixels at which lines break by themselves, and a
+    # height below which nothing shows; a width of 0 is no box, and a height of 0 has no end
+
+    def lines(self) -> Raises[list[TextLine], OSError | ValueError]:
+        """Where each line and each letter is, for a cursor in it or to find the letter of a click.
+        In a `box` lines break at spaces, which belong to neither line, and a word that is longer
+        than a line breaks where it must.
+
+        ```python
+        def main() -> Raises[None, OSError | ValueError]:
+            for line in Text("The moon over the sea", 32.0, box=(200, 0)).lines():
+                print(line.text, line.start, round(line.places[-1]))
+        ```
+
+        # Errors
+
+        As for `Editor.add_text`.
+        """
+        font = _font_of(self)
+        above, below = font.getmetrics()
+        left, top = float(self.at[0]), float(self.at[1])
+        if self.as_gimp and self.box[0] == 0:
+            bounds = font.getbbox(self.text, spacing=_spacing_of(self, below), align="left")
+            left -= float(min(bounds[0], 0))
+            top -= float(min(bounds[1], 0))
+        found: list[TextLine] = []
+        widths: list[f64] = []
+        begin = 0
+        for paragraph in self.text.split("\n"):
+            letters = [letter.copy() for letter in paragraph]
+            parts = [(0, len(letters))]
+            if self.box[0] > 0:
+                parts = _broken(_places_in(font, letters), letters, self)
+            for k, part in enumerate(parts):
+                line = letters[part[0]:part[1]]
+                places = _places_in(font, line)
+                width = places[-1]
+                gaps = line.count(" ")
+                if self.align == "justify" and k + 1 < len(parts) and gaps > 0:
+                    more = max(float(self.box[0]) - width, 0.0) / float(gaps)
+                    before = 0
+                    for along in range(len(line)):
+                        places[along] += more * float(before)
+                        before += int(line[along] == " ")
+                    width += more * float(gaps)
+                    places[-1] = width
+                widths.append(width)
+                row = top + float(len(found)) * (float(ceil(above)) + _spacing_of(self, below))
+                found.append(TextLine(
+                    "".join(line), begin + part[0], places, row, row + above + below
+                ))
+            begin += len(letters) + 1
+        room = float(self.box[0]) if self.box[0] > 0 else max(widths)
+        share = {"center": 0.5, "right": 1.0}.get(self.align, 0.0)
+        if self.as_gimp and self.box[0] > 0:
+            lean = 0.0  # how far a letter leans out of the box to the left
+            for k in range(len(found)):
+                leans = float(font.getbbox(found[k].text)[0])
+                lean = min(lean, float(floor(share * (room - widths[k]) + leans)))
+            left -= lean
+        for k in range(len(found)):
+            by = left + share * (room - widths[k])
+            for along in range(len(found[k].places)):
+                found[k].places[along] += by
+        return found
 
 
 class Letters(Struct):
@@ -42,7 +118,7 @@ def copied_text(text: Text | None) -> Text | None:
         case Text() as given:
             return Text(
                 given.text.copy(), given.size, given.color.copy(), given.font.copy(), given.at,
-                given.align.copy(), given.spacing, given.as_gimp,
+                given.align.copy(), given.spacing, given.as_gimp, given.box,
             )
         case None:
             return None
@@ -83,14 +159,17 @@ def letters_of(text: Text, size: tuple[int, int]) -> Raises[Letters, OSError | V
     # Errors
 
     `OSError` when the font cannot be read, and `ValueError` for a letter that it does not have, a
-    colour that cannot be read, a size that is not above 0, or another `align`.
+    colour that cannot be read, a size that is not above 0, a `box` of less than nothing, or another
+    `align`.
     """
-    font = Font.default(text.size) if text.font == "" else Font.truetype(text.font, text.size)
-    spacing, column, row = text.spacing, text.at[0], text.at[1]
-    if text.as_gimp:
-        # Read off the sizes of GIMP's text layers: a line is what its font has above the baseline
-        # and below it, each in whole pixels, rounded up. `Image.text` leaves out what is below.
-        spacing += ceil(font.getmetrics()[1])
+    if text.box[0] < 0 or text.box[1] < 0:
+        raise ValueError("the box of a text has a size of less than 0")
+    if text.box[0] > 0:
+        return _letters_in_box(text, size)
+    if text.align == "justify":
+        raise ValueError("only a text in a box can be justified")
+    font = _font_of(text)
+    spacing, column, row = _spacing_of(text, font.getmetrics()[1]), text.at[0], text.at[1]
     left, top, right, bottom = font.getbbox(text.text, spacing=spacing, align=text.align)
     if text.as_gimp:
         column -= min(left, 0)
@@ -107,11 +186,120 @@ def letters_of(text: Text, size: tuple[int, int]) -> Raises[Letters, OSError | V
     cover = Image.new("L", room)
     place = (column - box[0], row - box[1])
     cover.text(place, text.text, 255, font, spacing=spacing, align=text.align)
+    return Letters(_colored(text.color, cover), box)
+
+
+def _letters_in_box(
+    text: Text, size: tuple[int, int]
+) -> Raises[Letters, OSError | ValueError]:
+    """`letters_of` for a text in a box, outside of which nothing shows."""
+    if text.align not in ["left", "center", "right", "justify"]:
+        raise ValueError(f"unknown align {text.align!r}")
+    font = _font_of(text)
+    lines = text.lines()
+    # A letter may hang below its line, as far as one leans out of a text without a box.
+    low = int(min(ceil(lines[-1].bottom) + _LEAN * text.size, 1.0e9)) + 2
+    if text.box[1] > 0:
+        low = text.at[1] + text.box[1]
+    box = (
+        max(text.at[0], 0), max(text.at[1], 0),
+        min(text.at[0] + text.box[0], size[0]), min(low, size[1]),
+    )
+    if text.text.strip() == "" or box[0] >= box[2] or box[1] >= box[3]:
+        return Letters(Image.new("RGBA", (1, 1), text.color), (0, 0, 0, 0))
+    cover = Image.new("L", (box[2] - box[0], box[3] - box[1]))
+    for line in lines:
+        letters = [letter.copy() for letter in line.text]
+        # Each word of a justified line by itself, since the spaces between them are wider.
+        for first, last in _words_in(letters) if text.align == "justify" else [(0, len(letters))]:
+            place = (line.places[first] - float(box[0]), line.top - float(box[1]))
+            if first < last and place[1] < float(box[3] - box[1]):
+                cover.text(place, "".join(letters[first:last]), 255, font)
+    return Letters(_colored(text.color, cover), box)
+
+
+def _colored(color: str, cover: Image) -> Raises[Image, ValueError]:
+    """`color` where `cover`, a grey picture, is white, clear where it is black."""
     shares = cover.to_array(u8)
+    room = cover.size
     # The colour everywhere, so that the soft edges of the letters are not dark.
-    made = Image.new("RGBA", room, text.color).to_array(u8)
+    made = Image.new("RGBA", room, color).to_array(u8)
     for down in prange(room[1]):
         for along in range(room[0]):
             alpha = int(made[down, along, 3]) * int(shares[down, along, 0])
             made[down, along, 3] = u8((alpha + 127) // 255)
-    return Letters(Image.fromarray(made), box)
+    return Image.fromarray(made)
+
+
+def _font_of(text: Text) -> Raises[Font, OSError | ValueError]:
+    """The font of `text`, in its size."""
+    return Font.default(text.size) if text.font == "" else Font.truetype(text.font, text.size)
+
+
+def _spacing_of(text: Text, below: f64) -> f64:
+    """What `Image.text` takes as `spacing` for `text`, whose font hangs `below` the baseline."""
+    if not text.as_gimp:
+        return text.spacing
+    # Read off the sizes of GIMP's text layers: a line is what its font has above the baseline and
+    # below it, each in whole pixels, rounded up. `Image.text` leaves out what is below.
+    return text.spacing + float(ceil(below))
+
+
+def _words_in(letters: list[str]) -> list[tuple[int, int]]:
+    """The first letter of each word in a line, and the one after its last."""
+    words: list[tuple[int, int]] = []
+    start = 0
+    for k in range(len(letters) + 1):
+        if k == len(letters) or letters[k] == " ":
+            if k > start:
+                words.append((start, k))
+            start = k + 1
+    return words
+
+
+def _places_in(font: Font, letters: list[str]) -> Raises[list[f64], OSError | ValueError]:
+    """How far the pen has moved before each of the `letters` of a line and after the last. Each
+    word is measured by itself, so that a long line takes no more time than its letters do."""
+    places = [0.0]
+    start, begin = 0, 0.0
+    for k in range(1, len(letters) + 1):
+        places.append(begin + font.getlength("".join(letters[start:k])))
+        if letters[k - 1] == " ":
+            start, begin = k, places[-1]
+    return places
+
+
+def _broken(places: list[f64], letters: list[str], text: Text) -> list[tuple[int, int]]:
+    """The first letter of each line, and the one after its last, when the `letters` of a paragraph,
+    whose places in one long line are `places`, fill the box of `text`."""
+    width = float(text.box[0])
+    ends = [0.0]
+    for k in range(len(letters)):
+        step = places[k + 1] - places[k]
+        # GIMP's pen moves by whole pixels, as the lines of its text layers show, so a word can fit
+        # there that is part of a pixel too long.
+        ends.append(ends[k] + (float(floor(step + 0.5)) if text.as_gimp else step))
+    parts: list[tuple[int, int]] = []
+    start = 0
+    while start < len(letters):
+        end = start
+        while end < len(letters):
+            stop = end
+            while stop < len(letters) and letters[stop] == " ":
+                stop += 1
+            while stop < len(letters) and letters[stop] != " ":
+                stop += 1
+            if ends[stop] - ends[start] > width:
+                break
+            end = stop
+        if end == start:  # a word that no line holds: as many letters as fit, but one at least
+            end += 1
+            while end < len(letters) and letters[end] != " ":
+                if ends[end + 1] - ends[start] > width:
+                    break
+                end += 1
+        parts.append((start, end))
+        start = end
+        while start < len(letters) and letters[start] == " ":
+            start += 1
+    return [(0, 0)] if len(parts) == 0 else parts

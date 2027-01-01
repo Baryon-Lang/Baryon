@@ -10,7 +10,8 @@ use std::io;
 use std::process::Command;
 
 /// What the program below prints: the fonts of a family that are plain, bold, italic and both, and
-/// how many of 17 places for the cursor touch no letter and are found again.
+/// how many of 17 places for the cursor touch no letter and are found again; and the lines of a box,
+/// and where up and down lead in them.
 const STANDS: &str = "\
 [''] ['', 'DejaVuSans-Bold', 'DejaVuSans-Oblique', 'DejaVuSans-BoldOblique']
 ['DejaVuSans'] ['DejaVuSans', 'DejaVuSans-Bold', 'DejaVuSans-Oblique', 'DejaVuSans-BoldOblique']
@@ -25,6 +26,9 @@ False left 17 17 (33, 27, 109, 184) 113 146 20.0
 False center 17 17 (33, 27, 109, 184) 113 146 20.0
 False right 17 17 (33, 27, 109, 184) 113 146 20.0
 3
+['a word', 'that', 'breaks'] 11 7
+0 18
+True False
 ";
 
 /// The cursor stands between the letters that the library draws, in every line and however the
@@ -75,6 +79,12 @@ def main() -> Raises[None, OSError | ValueError]:
             left, last = letters.cursor(0), letters.cursor(99)
             print(as_gimp, align, clear, near, box, round(last[0]), round(last[1]), left[1])
     print(Lettering.of(Text("ab\ncd", 20.0)).nearest((-50.0, 900.0)))
+
+    # In a box, up and down go from one line that broke by itself to the next, as near as can be.
+    boxed = Lettering.of(Text("a word that breaks", 20.0, at=(5, 5), box=(90, 60)))
+    print([line.text.copy() for line in boxed.lines], boxed.beyond(4, 1), boxed.beyond(12, -1))
+    print(boxed.beyond(3, -1), boxed.beyond(15, 1))
+    print(boxed.covers((94.0, 64.0)), boxed.covers((96.0, 9.0)))
 "#;
     let mut files = EDITOR.to_vec();
     files.retain(|(name, _)| *name != "main.byn");
@@ -129,6 +139,48 @@ fn the_example_photo_editor_types_on_the_picture() -> io::Result<()> {
         (
             "key Escape key p mousemove 600 440 click 1",
             [true, false, true, true, true],
+        ),
+    ] {
+        screen.act(action)?;
+        let expected = std::array::from_fn(|k| if shows[k] { yellow } else { sky[k] });
+        let found = wait_for(&screen, places, expected)?;
+        assert_eq!(found, expected, "after {action}");
+    }
+    running.kill()?;
+    running.wait()?;
+    Ok(())
+}
+
+/// A pull with Write makes a box in which the letters go on in a second line, and a pull of its
+/// lower right corner makes it wide enough for one.
+#[test]
+fn the_example_photo_editor_writes_in_a_box() -> io::Result<()> {
+    let (directory, program) = build_files("gui-photo-box", EDITOR)?;
+    let Some(screen) = Screen::start(&directory)? else {
+        return Ok(());
+    };
+    let mut running = Command::new(program)
+        .current_dir(&*directory)
+        .env("DISPLAY", &screen.name)
+        .env("LC_ALL", "C.UTF-8")
+        .spawn()?;
+    screen.act("search --sync --onlyvisible --name Baryon windowfocus --sync")?;
+    wait_for(&screen, [(2, 2)], [BACKGROUND])?;
+    hide_rulers(&screen)?;
+    // In the stems of the first two letters l of each line.
+    let places = [(462, 270), (488, 270), (462, 373), (488, 373)];
+    let sky = screen.colors(places)?;
+    let yellow = [255, 208, 96];
+    screen.act("mousemove 100 341 click 1 mousemove 100 94 click 1")?;
+    screen.act("key ctrl+a type 150")?;
+    for (action, shows) in [
+        (
+            "mousemove 450 200 mousedown 1 mousemove 480 300 mousemove 510 450 mouseup 1 type llll",
+            [true, true, true, true],
+        ),
+        (
+            "mousemove 510 450 mousedown 1 mousemove 560 455 mousemove 620 460 mouseup 1",
+            [true, true, false, false],
         ),
     ] {
         screen.act(action)?;
