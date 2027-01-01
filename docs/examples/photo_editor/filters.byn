@@ -4,8 +4,8 @@ each one takes. `making.byn` has what they do, and `trial.byn` the panel that sh
 
 
 class Filter(Enum):
-    """What can be done to the chosen layer, group by group, and after `SEAMLESS_TILE` what only the Adjust
-    menu has."""
+    """What can be done to the chosen layer, group by group, and after `SEAMLESS_TILE` what only the
+    Adjust menu has."""
 
     LEVELS = 0
     CURVES = 1
