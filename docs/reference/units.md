@@ -97,7 +97,8 @@ Where the program names a unit in a type, a quantity of the same kind is convert
 
 - a parameter: `travel_time(d, v)` above converts `d` from kiloparsecs to parsecs, and so does a
   generic function's parameter whose type names a unit;
-- a return type: `return distance / speed` converts to `Myr`;
+- a return type: `return distance / speed` converts to `Myr`. An array converted so is a new one, so
+  `return lengths` may give one that is borrowed from the caller, or a field or a slice of it;
 - a struct's field: `Star(8.2 * u.kpc)` with `distance: Quantity[u.pc]` stores `8200.0`;
 - an annotation: `span: Quantity[u.m] = 3.0 * u.km` stores `3000.0`;
 - a place in a tuple written out where one of these names a tuple type: `size=(1.0 * u.arcmin,
@@ -293,15 +294,15 @@ The compiler provides `Quantity` and `def_unit`, so they need no import. `u.Quan
 ## Coming
 
 Each of these is a compile error that says so, never a number without its unit
-(roadmap 3.35.7):
+(roadmap 3.35.21):
 
 - a unit of a new kind, `def_unit("smoot")` with no definition;
 - the array method `prod`, whose unit depends on how many elements there are, and what
   [Functions of quantities](quantity-functions.md#coming) lists;
 - a tuple beside a unit, `(1, 2) * u.m`, a list beside a quantity, `[1, 2] * (3.0 * u.m)`, and a unit
   divided by a list: write `Array([1, 2])`;
-- an array quantity borrowed from the caller, returned where another unit is named: write
-  `return x.to(unit)`;
+- a variable that holds kilometres and is given metres: declare its unit,
+  `span: Quantity[u.m] = ...`, or use a second name;
 - a quantity of `f32` numbers, `Quantity[f32, u.km]`: `f32(1.5) * u.km` is "`*` cannot mix
   `f32` and `f64`".
 

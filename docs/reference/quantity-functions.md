@@ -170,6 +170,8 @@ with the prefixes.
 | `unit.to_string(format)` | `"generic"`, `"console"`, `"unicode"`, `"latex"` or `"latex_inline"`, with `fraction=False`, `"inline"` or `"multiline"` |
 | `unit.to_string("fits")` | `erg s-1 cm-2`, as a FITS header holds it. `ValueError` for a unit FITS cannot write |
 | `unit.to_string("vounit")` | `erg.s**-1.cm**-2`, as a VOTable holds it, by the IVOA's VOUnits standard. `ValueError` for a unit that is a number alone |
+| `unit.to_string("cds")` | `erg.s-1.cm-2`, as catalogs of the CDS in Strasbourg hold it. `ValueError` for a unit that is a number alone or has a power that is not whole |
+| `unit.to_string("ogip")` | `erg / (s cm**2)`, as the FITS files of X-ray spectra hold it, by the OGIP standard. `ValueError` for a unit that it cannot write, such as `beam` |
 | `q.to_string(precision=3)` | `1.235 km / s`: so many decimals, and a power of ten from 1e8 and below 1e-4, as NumPy writes a number |
 | `q.to_string(format="latex", precision=4)` | `$1.248 \times 10^{12} \; \mathrm{\frac{pc}{Myr}}$` |
 | `f"{unit:unicode}"`, `f"{q:latex}"` | The same formats in an f-string; a quantity takes `latex` and `latex_inline` |
@@ -203,8 +205,8 @@ erg s-1 cm-2
 10**5 Pa
 ```
 
-This text is made when the program runs, in about a microsecond, and so are those of `"vounit"` and
-of `precision=`.
+This text is made when the program runs, in about a microsecond, and so are those of `"vounit"`,
+`"cds"`, `"ogip"` and of `precision=`.
 
 ## Where the answers differ from AstroPy's
 
@@ -222,6 +224,12 @@ of `precision=`.
 - **`to_string("vounit")`** keeps every digit of a number in front of the unit, where AstroPy keeps
   eight, and quotes a unit the standard has no name for, `'electron'.s**-1`, as the standard asks,
   where AstroPy raises `ValueError`.
+- **`to_string("cds")` and `to_string("ogip")`** keep every digit too, where AstroPy keeps eight and
+  six: `u.solMass` is `1.988409870698051e+30 kg` to OGIP, and `1.98841e+30 kg` in AstroPy. What a
+  reader of the format could not read raises `ValueError`: a number alone, and for the CDS
+  `m+1/2`. A unit the CDS has no name for, such as `electron`, is written by its own, where AstroPy
+  raises `ValueError`, and a gal with a prefix is so many `cm.s-2`. In the other texts of 1,700 units
+  and products only `Hz s`, which is 1, was left out of one.
 - **`numbers.dot(q)`**, a plain array times a quantity, keeps the unit, which AstroPy drops.
 
 ## Coming
@@ -233,7 +241,7 @@ of `precision=`.
 - `represents`, and `repr(q)` in AstroPy's form.
 - `q << u.km`, and comparing or adding a plain zero, `q > 0`, which AstroPy allows for 0, infinity
   and NaN alone: write `q > 0.0 * u.km`, or `q.value > 0`.
-- The formats `cds` and `ogip` of `to_string`, its `unit=`, and an array as LaTeX.
+- `unit=` of `to_string`, and an array as LaTeX.
 
 The tests run the program above and 150 more lines, whose results AstroPy 8.0.3 gave, and compare
 every digit.

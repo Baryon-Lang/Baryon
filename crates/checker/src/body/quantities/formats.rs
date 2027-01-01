@@ -6,8 +6,8 @@
 //! specification of a float formats its number and leaves the unit after it, and one of text
 //! alone, `>12s`, formats the two together. `AstroPy`'s format for FITS files (roadmap
 //! 3.35.11) refuses some units, so `to_string` alone takes it and may raise `ValueError`, and so
-//! does the one for `VOTable` files, `vounit` (roadmap 3.35.15). The formats of other files, `cds`
-//! and `ogip`, are not here.
+//! do `vounit`, for `VOTable` files (roadmap 3.35.15), `cds`, for catalogs, and `ogip`, for X-ray
+//! spectra (roadmap 3.35.7).
 
 use super::super::Body;
 use super::super::calls::Arguments;
@@ -23,12 +23,11 @@ const UNIT_FORMATS: [&str; 5] = ["generic", "console", "unicode", "latex", "late
 const QUANTITY_FORMATS: [&str; 2] = ["latex", "latex_inline"];
 
 /// The formats of files, which the library writes and which refuse some units.
-const REFUSING_FORMATS: [&str; 2] = ["fits", "vounit"];
+const REFUSING_FORMATS: [&str; 4] = ["fits", "vounit", "cds", "ogip"];
 
-/// Why `AstroPy`'s other formats are refused.
+/// The formats there are, for a name that is none of them.
 const FILE_FORMATS: &str = "a unit is written as `generic`, `console`, `unicode`, `latex`, \
-                            `latex_inline`, `fits` or `vounit`; `AstroPy`'s formats for other \
-                            files are not built yet";
+                            `latex_inline`, `fits`, `vounit`, `cds` or `ogip`";
 
 impl<'db> Body<'db> {
     /// The kind of value the specification `text` of an f-string formats in a value of type

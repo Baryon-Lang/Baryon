@@ -44,7 +44,7 @@ def _named(name: str) -> str:
     return name.copy()
 
 
-def _number(scale: float) -> str:
+def unit_number(scale: float) -> str:
     """The number `scale` in front of a unit, with as many digits as say it: `1000`, `1e-06`."""
     short = f"{scale:.8g}"
     try:
@@ -75,7 +75,7 @@ def votable_unit(text: str) -> Raises[str, ValueError]:
         elif parts.tops[index] != 1:
             word = f"{word}**{parts.tops[index]}"
         words.append(word)
-    number = "" if parts.scale == 1.0 else _number(parts.scale)
+    number = "" if parts.scale == 1.0 else unit_number(parts.scale)
     return number + ".".join(words)
 
 

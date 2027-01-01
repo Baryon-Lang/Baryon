@@ -1,0 +1,656 @@
+"""Units as catalogs and X-ray spectra write them (roadmap 3.35.7), written by
+`record_archives.py`."""
+
+from astrobaryon import units as u
+
+
+def main():
+    """Prints each unit's text, or `none` where the format has no way to write it."""
+    try:
+        print((u.m).to_string("cds"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.km).to_string("cds"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.Angstrom).to_string("cds"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.um).to_string("cds"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.kpc).to_string("cds"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.AU).to_string("cds"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.lyr).to_string("cds"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.min).to_string("cds"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.h).to_string("cds"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.d).to_string("cds"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.wk).to_string("cds"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.yr).to_string("cds"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.Myr).to_string("cds"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.MHz).to_string("cds"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.deg).to_string("cds"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.arcmin).to_string("cds"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.arcsec).to_string("cds"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.mas).to_string("cds"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.uas).to_string("cds"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.sr).to_string("cds"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.g).to_string("cds"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.solMass).to_string("cds"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.solLum).to_string("cds"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.J).to_string("cds"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.erg).to_string("cds"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.keV).to_string("cds"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.N).to_string("cds"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.Pa).to_string("cds"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.bar).to_string("cds"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.mJy).to_string("cds"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.uJy).to_string("cds"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.K).to_string("cds"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.G).to_string("cds"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.T).to_string("cds"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.C).to_string("cds"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.Ohm).to_string("cds"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.ct).to_string("cds"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.photon).to_string("cds"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.pix).to_string("cds"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.mag).to_string("cds"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.Ry).to_string("cds"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.barn).to_string("cds"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.hourangle).to_string("cds"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.Ci).to_string("cds"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.dyn).to_string("cds"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.P).to_string("cds"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.St).to_string("cds"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.Gal).to_string("cds"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.kyr).to_string("cds"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.daN).to_string("cds"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.R).to_string("cds"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.Bq).to_string("cds"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.dimensionless_unscaled).to_string("cds"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.erg / u.s / u.cm**2).to_string("cds"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.erg / u.s / u.cm**2 / u.Angstrom).to_string("cds"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.km / u.s / u.Mpc).to_string("cds"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.mas / u.yr).to_string("cds"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.kg * u.m**2 / u.s**2).to_string("cds"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.m**3 / u.kg / u.s**2).to_string("cds"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.Jy * u.km / u.s).to_string("cds"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.bar / u.s).to_string("cds"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.W / u.m**2 / u.Hz).to_string("cds"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.solMass / u.yr).to_string("cds"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.photon / u.cm**2 / u.s).to_string("cds"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.wk / u.s).to_string("cds"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.mag / u.arcsec**2).to_string("cds"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.ph / (u.cm**2 * u.s * u.keV)).to_string("cds"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.erg / u.g).to_string("cds"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.s**-1).to_string("cds"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.Gyr).to_string("cds"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.Unit("1e-17 erg / (s cm2)")).to_string("cds"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.km / u.s / u.Mpc**2).to_string("cds"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.kpc**-3).to_string("cds"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.Ohm * u.m).to_string("cds"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.mag / u.h).to_string("cds"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.Unit("1000 m")).to_string("cds"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.mJy / u.pix).to_string("cds"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.m).to_string("ogip"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.km).to_string("ogip"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.Angstrom).to_string("ogip"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.um).to_string("ogip"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.kpc).to_string("ogip"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.AU).to_string("ogip"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.lyr).to_string("ogip"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.min).to_string("ogip"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.h).to_string("ogip"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.d).to_string("ogip"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.wk).to_string("ogip"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.yr).to_string("ogip"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.Myr).to_string("ogip"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.MHz).to_string("ogip"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.deg).to_string("ogip"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.arcmin).to_string("ogip"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.arcsec).to_string("ogip"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.mas).to_string("ogip"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.uas).to_string("ogip"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.sr).to_string("ogip"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.g).to_string("ogip"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.J).to_string("ogip"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.erg).to_string("ogip"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.keV).to_string("ogip"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.N).to_string("ogip"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.Pa).to_string("ogip"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.bar).to_string("ogip"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.mJy).to_string("ogip"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.uJy).to_string("ogip"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.K).to_string("ogip"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.G).to_string("ogip"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.T).to_string("ogip"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.C).to_string("ogip"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.Ohm).to_string("ogip"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.ct).to_string("ogip"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.photon).to_string("ogip"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.adu).to_string("ogip"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.electron).to_string("ogip"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.pix).to_string("ogip"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.beam).to_string("ogip"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.mag).to_string("ogip"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.dex).to_string("ogip"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.dB).to_string("ogip"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.DN).to_string("ogip"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.barn).to_string("ogip"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.hourangle).to_string("ogip"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.voxel).to_string("ogip"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.bin).to_string("ogip"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.Ci).to_string("ogip"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.dyn).to_string("ogip"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.P).to_string("ogip"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.St).to_string("ogip"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.Gal).to_string("ogip"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.kyr).to_string("ogip"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.daN).to_string("ogip"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.chan).to_string("ogip"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.Bq).to_string("ogip"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.dimensionless_unscaled).to_string("ogip"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.erg / u.s / u.cm**2).to_string("ogip"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.erg / u.s / u.cm**2 / u.Angstrom).to_string("ogip"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.km / u.s / u.Mpc).to_string("ogip"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.electron / u.s).to_string("ogip"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.m**0.5).to_string("ogip"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.Jy / u.beam).to_string("ogip"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.mas / u.yr).to_string("ogip"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.kg * u.m**2 / u.s**2).to_string("ogip"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.m**3 / u.kg / u.s**2).to_string("ogip"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.Jy * u.km / u.s).to_string("ogip"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.bar / u.s).to_string("ogip"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.W / u.m**2 / u.Hz).to_string("ogip"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.photon / u.cm**2 / u.s).to_string("ogip"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.pc**0.25).to_string("ogip"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.wk / u.s).to_string("ogip"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.mag / u.arcsec**2).to_string("ogip"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.ph / (u.cm**2 * u.s * u.keV)).to_string("ogip"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.erg / u.g).to_string("ogip"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.s**-1).to_string("ogip"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.Gyr).to_string("ogip"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.Unit("1e-17 erg / (s cm2)")).to_string("ogip"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.km / u.s / u.Mpc**2).to_string("ogip"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.kpc**-3).to_string("ogip"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.Ohm * u.m).to_string("ogip"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.mag / u.h).to_string("ogip"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.Unit("1000 m")).to_string("ogip"))
+    except ValueError:
+        print("none")
+    try:
+        print((u.mJy / u.pix).to_string("ogip"))
+    except ValueError:
+        print("none")

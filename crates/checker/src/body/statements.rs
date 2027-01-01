@@ -3,10 +3,11 @@
 //! and conditions, which must be `bool`.
 
 use super::{Body, relations};
+use crate::units::conversion_unasked;
 use syntax::{NodeId, Role, SyntaxKind};
 use types::{Primitive, Type, TypeKind};
 
-impl Body<'_> {
+impl<'db> Body<'db> {
     /// Checks every statement of `parent` with the role `role`, in order, and returns whether
     /// the block can fall through to what follows it. Statements after one that cannot are
     /// still checked.
@@ -101,6 +102,30 @@ impl Body<'_> {
         true
     }
 
+    /// Whether `return value` gives a new array because the function names another unit of the
+    /// same kind: `value` is then only read, so it may belong to the caller (decision 0078, point
+    /// 4; roadmap 3.35.7). Two names of one unit change no number, and the array itself moves.
+    fn returned_converted(&self, value: NodeId, expected: Type<'db>, found: Type<'db>) -> bool {
+        let expected = match expected.kind(self.db) {
+            TypeKind::Optional(inner) => *inner,
+            _ => expected,
+        };
+        let place = matches!(
+            self.tree.kind(value),
+            SyntaxKind::Name | SyntaxKind::Attribute | SyntaxKind::Subscript
+        );
+        let (Some((number, target)), Some((held, unit)), true) = (
+            self.quantity_parts(expected),
+            self.quantity_parts(found),
+            place,
+        ) else {
+            return false;
+        };
+        number == held
+            && self.moves(held)
+            && conversion_unasked(&unit, &target).is_some_and(|step| !step.is_identity())
+    }
+
     /// `return value`, checked against the function's return type. In a function that returns
     /// `Raises[T, E]`, a `return` gives the `T`.
     pub(super) fn return_statement(&mut self, statement: NodeId) {
@@ -125,7 +150,9 @@ impl Body<'_> {
             self.return_borrowed(value, expected);
         } else if let Some(value) = self.tree.child(statement, Role::Value) {
             let found = self.expression(value, Some(expected));
-            self.consume(value, found);
+            if !self.returned_converted(value, expected, found) {
+                self.consume(value, found);
+            }
             if self.tree.child(self.function, Role::Returns).is_none()
                 && (relations::is_unknown(self.db, expected)
                     || !relations::compatible(self.db, expected, found))

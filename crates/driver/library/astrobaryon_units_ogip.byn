@@ -1,0 +1,126 @@
+"""Units as the FITS files of high-energy astronomy write them, `photon / (s keV cm**2)` (roadmap
+3.35.7): the standard of NASA's Office of Guest Investigator Programs, OGIP 93-001, which XSPEC and
+other programs for X-ray spectra read. A program cannot import this file.
+
+The standard has fewer units than FITS: no solar mass and no milliarcsecond, and a year only by
+itself, so `Gyr` is `1e+09 yr`. The text is what AstroPy's `unit.to_string("ogip")` gives, but for
+two things, so that no unit is lost or misread: a number keeps all its digits, where AstroPy keeps
+six, and a number alone is refused, since the standard cannot say it and AstroPy cannot read it.
+"""
+
+from astrobaryon_units_fits import fits_parts
+from astrobaryon_units_logarithm import logarithm_parts
+from astrobaryon_units_names import unit_prefixes
+from astrobaryon_units_parts import UnitParts, gathered, unit_entry
+from astrobaryon_units_votable import unit_number
+
+# The units that the standard has with a prefix, and those it has alone, by the name AstroPy writes
+# them by and, where it differs, the standard's own.
+_WITH_PREFIX: Final = """| A A| C C| cd cd| eV eV| F F| g g| H H| Hz Hz| J J| Jy Jy| K K| lm lm|
+| lx lx| m m| mol mol| N N| Ohm ohm| Pa Pa| pc pc| rad rad| s s| S S| sr sr| T T| V V| W W|
+| Wb Wb|"""
+_ALONE: Final = """| Angstrom angstrom| arcmin arcmin| arcsec arcsec| AU AU| barn barn| bin bin|
+| byte byte| chan chan| ct count| d d| deg deg| erg erg| G G| h h| lyr lyr| mag mag| min min|
+| ph photon| pix pixel| vox voxel| yr yr|"""
+
+# What each other unit that FITS has is in those: a number, then each unit and its power.
+_SIZES: Final = """
+| D 3.333333333333333e-30 C 1 m 1| R 795774715.4594767 ph 1 s -1 sr -1 m -2|
+| Ry 13.605693122990514 eV 1| a 365.25 d 1| ha 10000.0 m 2| mas 0.001 arcsec 1|
+| solLum 3.828e+26 W 1| solMass 1.988409870698051e+30 kg 1| solRad 695700000.0 m 1|
+| u 1.66053906892e-27 kg 1|"""
+
+
+def _named(name: str) -> str:
+    """The standard's name for the unit AstroPy writes as `name`, or empty text without one."""
+    alone = unit_entry(_ALONE, name)
+    if len(alone) == 0:
+        alone = unit_entry(_WITH_PREFIX, name)
+    if len(alone) > 0:
+        return alone[0].copy()
+    for length in range(1, min(len(name), 3)):
+        prefix = name[:length]
+        base = unit_entry(_WITH_PREFIX, name[length:])
+        if len(base) > 0 and " Y Z E P T G M k h da d c m u n p f a z y ".find(f" {prefix} ") >= 0:
+            return prefix + base[0]
+    return ""
+
+
+def _in_ogip(name: str) -> Raises[tuple[float, list[str]], ValueError]:
+    """The unit `name`, which FITS has and the standard does not, in units that it has: a number,
+    then each unit and its power by turns. Raises `ValueError` for one no others say, as `adu`."""
+    words = unit_entry(_SIZES, name)
+    if len(words) > 0:
+        return (float(words[0]), words[1:])
+    for length in range(1, min(len(name), 3)):
+        prefix = unit_entry(unit_prefixes(), name[:length])
+        base = name[length:]
+        if len(prefix) == 0:
+            continue
+        if _named(base) != "":
+            return (float(prefix[0]), [base.copy(), "1"])
+        words = unit_entry(_SIZES, base)
+        if len(words) > 0:
+            return (float(prefix[0]) * float(words[0]), words[1:])
+    raise ValueError(f"the OGIP standard has no unit '{name}'")
+
+
+def _word(name: str, top: int, bottom: int) -> str:
+    """The unit `name` to the power `top / bottom`: `s`, `cm**2`, `Hz**(1/2)`."""
+    if bottom != 1:
+        return f"{_named(name)}**({top}/{bottom})"
+    return _named(name) if top == 1 else f"{_named(name)}**{top}"
+
+
+def _number(scale: float) -> str:
+    """The number `scale` in front of a unit, `1000` or `1e+09`: six digits where they say it, as
+    AstroPy writes, and else all of them."""
+    short = f"{scale:g}"
+    try:
+        if float(short) == scale:
+            return short
+    except ValueError:
+        pass  # what `:g` writes is a number
+    return unit_number(scale).removesuffix(".0")
+
+
+def ogip_unit(text: str) -> Raises[str, ValueError]:
+    """How the OGIP standard writes the unit AstroPy writes as `text`: `erg / (s cm2)` gives
+    `erg / (s cm**2)`, and empty text gives empty text. Raises `ValueError` for a unit that the
+    standard has no way to write, for the logarithm of one, and for a number alone."""
+    if logarithm_parts(text)[0] != "":
+        raise ValueError(f"the OGIP standard cannot write '{text}', a logarithm with its reference")
+    given = fits_parts(text, False)
+    parts = UnitParts(given.scale, [], [], [])
+    for index in range(len(given.names)):
+        top = given.tops[index]
+        bottom = given.bottoms[index]
+        size = 1.0
+        units = [given.names[index].copy(), "1"]
+        if _named(given.names[index]) == "":
+            size, units = _in_ogip(given.names[index])
+        parts.scale = parts.scale * size ** (float(top) / float(bottom))
+        for at in range(0, len(units), 2):
+            parts.names.append(units[at].copy())
+            parts.tops.append(top * int(units[at + 1]))
+            parts.bottoms.append(bottom)
+    whole = gathered(parts, text)
+    above: list[str] = []
+    below: list[str] = []
+    for index in range(len(whole.names)):
+        if whole.tops[index] > 0:
+            above.append(_word(whole.names[index], whole.tops[index], whole.bottoms[index]))
+        else:
+            below.append(_word(whole.names[index], -whole.tops[index], whole.bottoms[index]))
+    if len(whole.names) == 0 and whole.scale != 1.0:
+        raise ValueError(f"the OGIP standard cannot write the unit '{text}', a number alone")
+    number = "" if whole.scale == 1.0 else _number(whole.scale) + " "
+    written = number + " ".join(above)
+    if len(below) == 0:
+        return written
+    if len(above) == 0 and number == "":
+        written = "1"
+    under = " ".join(below)
+    if len(below) > 1:
+        under = f"({under})"
+    return f"{written.rstrip()} / {under}"

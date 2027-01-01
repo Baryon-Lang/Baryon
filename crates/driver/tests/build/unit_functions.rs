@@ -149,6 +149,55 @@ fn units_have_astropy_s_text_for_fits_files() -> io::Result<()> {
     prints("unit-for-fits-page", program, shown)
 }
 
+/// Units as catalogs and X-ray spectra write them, `cds` and `ogip`, are `AstroPy`'s texts
+/// (roadmap 3.35.7).
+#[test]
+fn units_have_astropy_s_text_for_catalogs_and_spectra() -> io::Result<()> {
+    let program = include_str!("../fixtures/unit_functions/archives.byn");
+    let expected = include_str!("../fixtures/unit_functions/archives.txt");
+    prints("unit-archives", program, expected)
+}
+
+/// Where the two formats differ from `AstroPy` on purpose: no digit of a number is lost, a unit
+/// the CDS has no name for is written by its own, and what a reader of the format could not read,
+/// a number alone or a power that is not whole, raises `ValueError`.
+#[test]
+fn units_for_catalogs_and_spectra_lose_nothing() -> io::Result<()> {
+    let program = r#"from astrobaryon import units as u
+
+
+def main() -> Raises[None, ValueError]:
+    print((u.electron / u.s).to_string("cds"))
+    print(u.cycle.to_string("cds"))
+    print(u.solMass.to_string("ogip"))
+    print(u.lsec.to_string("ogip"))
+    print(u.dex(u.cm / u.s**2).to_string("cds"))
+    try:
+        print((u.m**0.5).to_string("cds"))
+    except ValueError as error:
+        print(error)
+    try:
+        print((u.solMass / u.kg).to_string("ogip"))
+    except ValueError as error:
+        print(error)
+    try:
+        print((u.Jy / u.beam).to_string("ogip"))
+    except ValueError as error:
+        print(error)
+"#;
+    let expected = "\
+electron.s-1
+6.283185307179586rad
+1.988409870698051e+30 kg
+299792458 m
+[cm.s-2]
+the format cannot write the unit 'm(1/2)', with a power not whole
+the OGIP standard cannot write the unit 'solMass / kg', a number alone
+the OGIP standard has no unit 'beam'
+";
+    prints("unit-archives-kept", program, expected)
+}
+
 /// Quantities with `precision=`, 75 units as `VOTable`s write them and the kinds that
 /// `u.get_physical_type` gives are `AstroPy`'s texts.
 #[test]
@@ -208,4 +257,69 @@ fn a_list_whose_item_raises_frees_what_it_built() -> io::Result<()> {
         expected
     );
     Ok(())
+}
+
+/// An array borrowed from the caller, a field of one, an element and a slice, returned where
+/// another unit is named, is a new array in it, and the caller's stays as it was (decision 0078,
+/// point 4; roadmap 3.35.7).
+#[test]
+fn a_borrowed_array_is_returned_in_another_unit() -> io::Result<()> {
+    let program = "\
+from astrobaryon import units as u
+
+Kilometres = u.Quantity[Array[f64, 1], u.km]
+Metres = u.Quantity[Array[f64, 1], u.m]
+
+
+class Track(Struct):
+    length: Metres
+
+
+def in_metres(length: Kilometres) -> Metres:
+    return length
+
+
+def maybe(length: Kilometres, wanted: bool) -> Metres | None:
+    if wanted:
+        return length
+    return None
+
+
+def whole(track: Track) -> Kilometres:
+    return track.length
+
+
+def first(lengths: list[Kilometres]) -> Metres:
+    return lengths[0]
+
+
+def rest(length: Kilometres) -> Metres:
+    return length[1:]
+
+
+def longer(length: InOut[Kilometres]) -> Metres:
+    length[0] = 3.0 * u.km
+    return length
+
+
+def main():
+    a = Array([1.0, 2.0]) * u.km
+    b = in_metres(a)
+    b[0] = 5.0 * u.m
+    print(a, b)
+    print(maybe(a, True), maybe(a, False))
+    track = Track(a.copy())
+    print(whole(track), track)
+    print(first([a.copy()]), rest(a))
+    c = longer(a)
+    print(a, c)
+";
+    let expected = "\
+[1. 2.] km [   5. 2000.] m
+[1000. 2000.] m None
+[1. 2.] km Track(length=[1000. 2000.] m)
+[1000. 2000.] m [2000.] m
+[3. 2.] km [3000. 2000.] m
+";
+    prints("units-returned-array", program, expected)
 }
