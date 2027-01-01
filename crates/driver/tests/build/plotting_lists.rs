@@ -98,7 +98,7 @@ fn lines_and_points_take_lists_and_whole_numbers() {
 }
 
 /// Lists of whole numbers held in variables, and whole numbers against whole numbers
-/// (roadmap 3.15.31).
+/// (roadmap 3.15.33).
 #[test]
 fn held_lists_of_whole_numbers_are_drawn() {
     let names = "[\"a\", \"b\", \"c\"]";
@@ -128,7 +128,7 @@ fn held_lists_of_whole_numbers_are_drawn() {
 }
 
 /// Bars that start or end at their place, that are open, and that have error bars, and pictures
-/// with colors of their own: each is drawn as the same made of other calls (roadmap 3.15.31).
+/// with colors of their own: each is drawn as the same made of other calls (roadmap 3.15.33).
 #[test]
 fn bars_and_pictures_are_drawn_as_other_calls_draw_them() {
     let gray = "imshow(Array([[0.0, 1.0], [1.0, 0.0]]), cmap=\"gray\")";

@@ -91,7 +91,7 @@ each may carry new features as well as fixes.
 - `ax.bar` takes `align="edge"`, `yerr=` with `capsize=` and `ecolor=`, and `color="none"` for open
   bars. `ax.imshow` draws RGB and RGBA pictures and takes `interpolation="nearest"`, `"bilinear"`
   and `"none"`. `plot`, `scatter`, `bar`, `barh`, `hist`, `set_xticks` and `set_yticks` take a
-  `list[int]` held in a variable (roadmap 3.15.31).
+  `list[int]` held in a variable (roadmap 3.15.33).
 - **The slips of a first hour are named once**, and the rest of the file is still read: `print "hi"`
   gets the call to write, `if x = 5:` the `==`, tabs mixed with spaces the first line that differs,
   and `Path`, `deprecated`, `datetime.now()` and other names pasted without their import get the
