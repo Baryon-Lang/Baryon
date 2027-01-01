@@ -1,0 +1,215 @@
+"""Ticks and labels of an axis of dates, as Python's `matplotlib.dates`: where they stand, by years,
+months, weekdays, days or times of day, and how `strftime` names them (decision 0046).
+
+`ax.xaxis.set_major_locator` and `set_minor_locator` take a locator, and `set_major_formatter` a
+formatter. An axis of dates has both of its own, so this module is only for other ones.
+
+`YearLocator` to `SecondLocator` are functions that make a `DateLocator`, where matplotlib has a
+class for each.
+
+```python
+import byplot as plt
+from byplot.dates import DateFormatter, MonthLocator
+from datetime import date
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    ax = plt.axes()
+    ax.plot([date(2026, 1, 10), date(2026, 5, 20), date(2026, 12, 1)], [3.0, 5.0, 4.0])
+    ax.xaxis.set_major_locator(MonthLocator([1, 4, 7, 10]))
+    ax.xaxis.set_major_formatter(DateFormatter("%b %Y"))
+    ax.xaxis.set_minor_locator(MonthLocator())
+    ax.savefig("quarters.svg")
+```
+"""
+
+from date_rules import (
+    DAYS, HOURS, MINUTES, MONTHS, SECONDS, WEEKDAYS, YEARS, AutoDateLocator as AutoDateLocator,
+    ConciseDateFormatter as ConciseDateFormatter, DateFormatter as DateFormatter,
+    DateLocator as DateLocator,
+)
+
+MO: Final = 0  # Monday, for `WeekdayLocator`
+TU: Final = 1
+WE: Final = 2
+TH: Final = 3
+FR: Final = 4
+SA: Final = 5
+SU: Final = 6
+
+
+def YearLocator(base: int = 1, month: int = 1, day: int = 1) -> DateLocator:
+    """A tick in every year that is a multiple of `base`, on the day `day` of `month`, as
+    matplotlib's `YearLocator`: `YearLocator(5)` at the start of 2020, 2025 and 2030. Panics when
+    `base` is below 1 or there is no such month or day.
+
+    ```python
+    from byplot.dates import YearLocator
+    from datetime import date
+
+    def main() -> Raises[None, ValueError]:
+        print(YearLocator(10).tick_values(date(1970, 1, 1), date(1980, 1, 1)))  # [0.0, 3652.0]
+    ```
+    """
+    return DateLocator(YEARS, base, _checked([month], 1, 12, "month"), _day(day))
+
+
+def MonthLocator(
+    bymonth: list[int] | None = None, bymonthday: int = 1, interval: int = 1
+) -> DateLocator:
+    """A tick on the day `bymonthday` of each month in `bymonth`, 1 to 12, or of every month, as
+    matplotlib's `MonthLocator`. A `bymonthday` of -1 is the last day of the month, and with
+    `interval=2` only every second month is looked at.
+
+    ```python
+    from byplot.dates import MonthLocator
+    from datetime import date
+
+    def main() -> Raises[None, ValueError]:
+        half_years = MonthLocator([1, 7])
+        print(half_years.tick_values(date(1970, 1, 1), date(1971, 1, 1)))  # [0.0, 181.0, 365.0]
+    ```
+    """
+    chosen: list[int] = [] if bymonth is None else _checked(bymonth, 1, 12, "bymonth")
+    return DateLocator(MONTHS, interval, chosen, _day(bymonthday))
+
+
+def MonthLocator(bymonth: int, bymonthday: int = 1, interval: int = 1) -> DateLocator:
+    """A tick on the day `bymonthday` of the month `bymonth` of every year."""
+    return DateLocator(MONTHS, interval, _checked([bymonth], 1, 12, "bymonth"), _day(bymonthday))
+
+
+def WeekdayLocator(
+    byweekday: list[int] | None = None, interval: int = 1
+) -> DateLocator:
+    """A tick at midnight of each weekday in `byweekday`, such as `[MO, TH]`, or of every Tuesday,
+    as matplotlib's `WeekdayLocator`. With `interval=2` only every second day is looked at, which
+    leaves every second Monday.
+
+    ```python
+    from byplot.dates import WeekdayLocator
+    from datetime import date
+
+    def main() -> Raises[None, ValueError]:
+        print(WeekdayLocator([0]).tick_values(date(1970, 1, 1), date(1970, 1, 14)))  # [4.0, 11.0]
+    ```
+    """
+    chosen = [TU] if byweekday is None else _checked(byweekday, 0, 6, "byweekday")
+    return DateLocator(WEEKDAYS, interval, chosen, 1)
+
+
+def WeekdayLocator(byweekday: int, interval: int = 1) -> DateLocator:
+    """A tick at every weekday `byweekday`, such as `MO`."""
+    return DateLocator(WEEKDAYS, interval, _checked([byweekday], 0, 6, "byweekday"), 1)
+
+
+def DayLocator(
+    bymonthday: list[int] | None = None, interval: int = 1
+) -> DateLocator:
+    """A tick at midnight of each day of the month in `bymonthday`, or of every day, as matplotlib's
+    `DayLocator`. With `interval=7` only every seventh day is looked at, counted from as far before
+    the axis as it is long.
+
+    ```python
+    from byplot.dates import DayLocator
+    from datetime import date
+
+    def main() -> Raises[None, ValueError]:
+        paydays = DayLocator([1, 15])
+        print(paydays.tick_values(date(1970, 1, 1), date(1970, 2, 1)))  # [0.0, 14.0, 31.0]
+    ```
+    """
+    chosen: list[int] = [] if bymonthday is None else _checked(bymonthday, -31, 31, "bymonthday")
+    return DateLocator(DAYS, interval, chosen, 1)
+
+
+def DayLocator(bymonthday: int, interval: int = 1) -> DateLocator:
+    """A tick at the day `bymonthday` of every month, counted from its end when below 0."""
+    return DateLocator(DAYS, interval, _checked([bymonthday], -31, 31, "bymonthday"), 1)
+
+
+def HourLocator(
+    byhour: list[int] | None = None, interval: int = 1
+) -> DateLocator:
+    """A tick at each hour in `byhour`, 0 to 23, or at every hour, as matplotlib's `HourLocator`.
+    With `interval=6` only every sixth hour is looked at.
+
+    ```python
+    from byplot.dates import HourLocator
+    from datetime import date
+
+    def main() -> Raises[None, ValueError]:
+        half_days = HourLocator([0, 12])
+        print(half_days.tick_values(date(1970, 1, 1), date(1970, 1, 2)))  # [0.0, 0.5, 1.0]
+    ```
+    """
+    chosen: list[int] = [] if byhour is None else _checked(byhour, 0, 23, "byhour")
+    return DateLocator(HOURS, interval, chosen, 1)
+
+
+def HourLocator(byhour: int, interval: int = 1) -> DateLocator:
+    """A tick at the hour `byhour` of every day."""
+    return DateLocator(HOURS, interval, _checked([byhour], 0, 23, "byhour"), 1)
+
+
+def MinuteLocator(
+    byminute: list[int] | None = None, interval: int = 1
+) -> DateLocator:
+    """A tick at each minute in `byminute`, 0 to 59, or at every minute, as matplotlib's
+    `MinuteLocator`. With `interval=10` only every tenth minute is looked at.
+
+    ```python
+    from byplot.dates import MinuteLocator
+    from datetime import datetime
+
+    def main() -> Raises[None, ValueError]:
+        start = datetime(2026, 1, 1, 12, 0, 0)
+        end = datetime(2026, 1, 1, 12, 30, 0)
+        print(len(MinuteLocator([0, 15]).tick_values(start, end)))  # 2
+    ```
+    """
+    chosen: list[int] = [] if byminute is None else _checked(byminute, 0, 59, "byminute")
+    return DateLocator(MINUTES, interval, chosen, 1)
+
+
+def MinuteLocator(byminute: int, interval: int = 1) -> DateLocator:
+    """A tick at the minute `byminute` of every hour."""
+    return DateLocator(MINUTES, interval, _checked([byminute], 0, 59, "byminute"), 1)
+
+
+def SecondLocator(
+    bysecond: list[int] | None = None, interval: int = 1
+) -> DateLocator:
+    """A tick at each second in `bysecond`, 0 to 59, or at every second, as matplotlib's
+    `SecondLocator`. With `interval=10` only every tenth second is looked at.
+
+    ```python
+    from byplot.dates import SecondLocator
+    from datetime import datetime
+
+    def main() -> Raises[None, ValueError]:
+        start = datetime(2026, 1, 1, 12, 0, 0)
+        end = datetime(2026, 1, 1, 12, 1, 0)
+        print(len(SecondLocator([0, 30]).tick_values(start, end)))  # 3
+    ```
+    """
+    chosen: list[int] = [] if bysecond is None else _checked(bysecond, 0, 59, "bysecond")
+    return DateLocator(SECONDS, interval, chosen, 1)
+
+
+def SecondLocator(bysecond: int, interval: int = 1) -> DateLocator:
+    """A tick at the second `bysecond` of every minute."""
+    return DateLocator(SECONDS, interval, _checked([bysecond], 0, 59, "bysecond"), 1)
+
+
+def _checked(numbers: list[int], low: int, high: int, name: str) -> list[int]:
+    """`numbers`, the argument `name`. Panics on one that is not from `low` to `high`."""
+    for number in numbers:
+        assert low <= number and number <= high, f"{name} ({number}) is not from {low} to {high}"
+    return numbers.copy()
+
+
+def _day(day: int) -> int:
+    """`day`, a day of a month. Panics on one no month has."""
+    assert day != 0 and abs(day) <= 31, f"no month has a day {day}"
+    return day

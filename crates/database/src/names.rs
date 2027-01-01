@@ -124,9 +124,9 @@ pub const BUILTINS: [&str; 84] = [
 /// roadmap 3.14.3's FITS files, named as `astropy.io.fits` is (decision 0044), `netCDF4`
 /// roadmap 3.14.5's `NetCDF` files, named as Unidata's `netCDF4` package is (decision 0047),
 /// `h5by` roadmap 3.14.6.1's HDF5 files, with the `h5py` package's names (decision 0052), and
-/// `byplot` and `ticker` roadmap 3.15's plots, with matplotlib's names (decision 0046). The
-/// library files `byplot` draws through, such as `colors`, `axis` and `backend_svg`, are not
-/// standard modules: only another library file can import them, so a program's own
+/// `byplot`, `byplot.dates` and `ticker` roadmap 3.15's plots, with matplotlib's names (decision
+/// 0046). The library files `byplot` draws through, such as `colors`, `axis` and `backend_svg`, are
+/// not standard modules: only another library file can import them, so a program's own
 /// `colors.byn` is never hidden by them. `zlib` is roadmap 3.27's deflate streams, named as
 /// Python's `zlib` is (decision 0049), `gzip` its gzip files, named as Python's `gzip` is, and
 /// `compression.zstd` roadmap 3.27.7's Zstandard frames, named as Python 3.14's
@@ -221,7 +221,7 @@ pub const BUILTINS: [&str; 84] = [
 /// of complex numbers. `tempfile` is roadmap 1.7.157's folders for a while. `shlex`, `calendar`,
 /// `html` and `colorsys` are roadmap 1.7.161's. `urllib.parse` is roadmap 1.7.162's text of web
 /// addresses. `scratch` is roadmap 4.8.184's large arrays on disk.
-pub const STANDARD_MODULES: [&str; 138] = [
+pub const STANDARD_MODULES: [&str; 139] = [
     "math",
     "cmath",
     "random",
@@ -279,6 +279,7 @@ pub const STANDARD_MODULES: [&str; 138] = [
     "netCDF4",
     "h5by",
     "byplot",
+    "byplot.dates",
     "ticker",
     "zlib",
     "gzip",

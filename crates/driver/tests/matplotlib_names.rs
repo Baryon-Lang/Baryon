@@ -110,18 +110,6 @@ fn each_matplotlib_line_that_stops_names_one_that_works() {
             "`byplot` has one style, matplotlib's default",
         ),
         (
-            "ax.xaxis.set_minor_locator(plt.AutoMinorLocator(2))",
-            "`from ticker import AutoMinorLocator`",
-        ),
-        (
-            "ax.yaxis.set_major_formatter(plt.PercentFormatter())",
-            "`from ticker import PercentFormatter`",
-        ),
-        (
-            "ax.yaxis.set_major_formatter(plt.FuncFormatter(lambda v, pos: \"\"))",
-            "a pattern such as `\"{x:.0f} km\"` writes every number the same way",
-        ),
-        (
             "ax.add_patch(plt.Polygon([(0.0, 0.0), (1.0, 0.0), (0.5, 1.0)]))",
             "`Array([(0.0, 0.0), (1.0, 0.0), (0.5, 1.0)])`",
         ),
@@ -145,6 +133,34 @@ error: `set_xticks` cannot tell what type of ticks `[]` holds
    |                   ^^ the item type is unknown
    = note: an empty array leaves the ticks out: `ax.set_xticks(Array.zeros(0))`";
     assert_eq!(check_plot(&["ax.set_xticks([])"]), expected.trim_start());
+}
+
+/// A locator or a formatter that matplotlib has in another module than `pyplot` names that module.
+#[test]
+fn locators_and_formatters_say_where_they_are() {
+    let cases = [
+        (
+            "ax.xaxis.set_minor_locator(plt.AutoMinorLocator(2))",
+            "`from ticker import AutoMinorLocator`",
+        ),
+        (
+            "ax.yaxis.set_major_formatter(plt.PercentFormatter())",
+            "`from ticker import PercentFormatter`",
+        ),
+        (
+            "ax.xaxis.set_major_locator(plt.MonthLocator())",
+            "`from byplot.dates import MonthLocator`",
+        ),
+        (
+            "ax.yaxis.set_major_formatter(plt.FuncFormatter(lambda v, pos: \"\"))",
+            "a pattern such as `\"{x:.0f} km\"` writes every number the same way",
+        ),
+    ];
+    for (line, note) in cases {
+        let report = check_plot(&[line]);
+        let words = report.split_whitespace().collect::<Vec<_>>().join(" ");
+        assert!(words.contains(note), "{line}\n{report}");
+    }
 }
 
 /// A function that names the ticks is refused with the two ways that do the same.

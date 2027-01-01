@@ -184,3 +184,22 @@ A program with no second axis does not pay for this. Whether an axes stands alon
 attached or is attached itself is a union of three structs (`axes_role.byn`), and the compiler
 leaves out the arm of a `match` for a struct that the program never makes, so the code that draws a
 second axis is compiled only into programs that call `twinx` or `twiny`.
+
+## Amendment, 2027-01-01: the rules for dates are `byplot.dates`
+
+Proposed. The chief designer has not accepted it yet.
+
+`matplotlib.dates` holds the locators and formatters for an axis of dates: `MonthLocator`,
+`DateFormatter` and others. They are in a third standard module, `byplot.dates`, so that
+`import matplotlib.dates as mdates` becomes `import byplot.dates as mdates` and the rest of a script
+stays. 1.0.0 refuses every import of a program's own `byplot/dates.byn`, so the name takes no
+program's file away.
+
+The functions `YearLocator` to `SecondLocator` make one struct, `DateLocator`, where matplotlib has
+a class for each: one rule counts every unit. A rule goes by the clock the axis shows, and there is
+no `tz`: matplotlib goes by UTC, and then the ticks of a rule and those the axis chooses can stand
+at different midnights.
+
+Two other places were weighed. In `ticker`, where the other locators are, the names would be found
+only by who knows that they moved. A module `dates`, which gives way to a program's own file, is
+shorter but says nothing of plots.

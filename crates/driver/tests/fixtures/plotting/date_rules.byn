@@ -1,0 +1,65 @@
+"""Ticks by every locator of `byplot.dates`, written by its two formatters."""
+
+from byplot.dates import (
+    FR, MO, SU, AutoDateLocator, ConciseDateFormatter, DateFormatter, DayLocator,
+    HourLocator, MinuteLocator, MonthLocator, SecondLocator, WeekdayLocator, YearLocator,
+)
+from datetime import datetime
+
+
+def show(name: str, values: list[f64]) -> None:
+    """Prints where the ticks are and how the two formatters write them."""
+    print(name, len(values), "|".join([f"{v:.6f}" for v in values]))
+    print("|".join(DateFormatter("%Y-%m-%d %H:%M:%S.%f").format_ticks(values)))
+    print("|".join(ConciseDateFormatter(AutoDateLocator()).format_ticks(values)))
+
+
+def main() -> Raises[None, ValueError]:
+    """Prints the ticks of every rule on eight ranges."""
+    spans = [
+        (datetime(2019, 3, 17, 5, 6, 7), datetime(2031, 8, 2, 22, 1, 30)),
+        (datetime(2025, 1, 31, 13, 0, 0), datetime(2026, 4, 30, 9, 30, 0)),
+        (datetime(2026, 2, 3, 0, 0, 0), datetime(2026, 6, 29, 0, 0, 0)),
+        (datetime(1903, 11, 30, 18, 0, 0), datetime(1904, 3, 1, 6, 0, 0)),
+    ]
+    for (a, b) in spans:
+        show("y", YearLocator().tick_values(a, b))
+        show("y5", YearLocator(5, 7, 4).tick_values(a, b))
+        show("y3", YearLocator(3, month=2, day=28).tick_values(a, b))
+        show("m", MonthLocator().tick_values(a, b))
+        show("m147", MonthLocator([1, 4, 7, 10]).tick_values(a, b))
+        show("m-1", MonthLocator(bymonthday=-1).tick_values(a, b))
+        show("m31", MonthLocator(bymonthday=31, interval=2).tick_values(a, b))
+        show("m3", MonthLocator(interval=3).tick_values(a, b))
+        show("m5", MonthLocator([2, 3, 4], interval=5).tick_values(a, b))
+        show("m2", MonthLocator(2, 15).tick_values(a, b))
+        show("w", WeekdayLocator().tick_values(a, b))
+        show("wmo", WeekdayLocator(MO).tick_values(a, b))
+        show("wfs", WeekdayLocator([FR, SU], interval=2).tick_values(a, b))
+        show("d", DayLocator([1, 15]).tick_values(a, b))
+        show("d-1", DayLocator([-1, 10]).tick_values(a, b))
+        show("d7", DayLocator(interval=7).tick_values(a, b))
+        show("d31", DayLocator(31).tick_values(a, b))
+        show("h", HourLocator([0, 12]).tick_values(a, b))
+        show("auto", AutoDateLocator().tick_values(a, b))
+        show("auto3", AutoDateLocator(minticks=3, maxticks=7).tick_values(a, b))
+        show("auto9", AutoDateLocator(minticks=9, maxticks=20).tick_values(a, b))
+    close = [
+        (datetime(2026, 3, 1, 22, 13, 7, 250000), datetime(2026, 3, 3, 1, 2, 3)),
+        (datetime(2025, 12, 31, 23, 40, 0), datetime(2026, 1, 1, 0, 25, 10)),
+        (datetime(2026, 5, 5, 9, 59, 31, 500000), datetime(2026, 5, 5, 10, 1, 2, 250000)),
+        (datetime(2026, 5, 5, 9, 59, 59, 500000), datetime(2026, 5, 5, 10, 0, 1, 250000)),
+    ]
+    for (c, d) in close:
+        show("h", HourLocator().tick_values(c, d))
+        show("h3", HourLocator(interval=3).tick_values(c, d))
+        show("h6", HourLocator([0, 6, 12, 18]).tick_values(c, d))
+        show("h12", HourLocator(12).tick_values(c, d))
+        show("mi", MinuteLocator([0, 30]).tick_values(c, d))
+        show("mi7", MinuteLocator(interval=7).tick_values(c, d))
+        show("mi15", MinuteLocator(15).tick_values(c, d))
+        show("s", SecondLocator([0, 20, 40]).tick_values(c, d))
+        show("s13", SecondLocator(interval=13).tick_values(c, d))
+        show("s30", SecondLocator(30).tick_values(c, d))
+        show("auto", AutoDateLocator().tick_values(c, d))
+        show("auto3", AutoDateLocator(minticks=3, maxticks=7).tick_values(c, d))

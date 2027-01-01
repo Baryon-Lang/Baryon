@@ -1,0 +1,340 @@
+"""The `date_rules` library file: where a program wants the ticks of an axis of dates and how it
+wants them named, as the locators and formatters of `matplotlib.dates` say it (decision 0046).
+
+It is internal to the standard library: `byplot.dates` passes on its structs, and a program cannot
+import it, so a program's own `date_rules.byn` is never hidden by it.
+
+On such an axis a moment is the days since January 1, 1970 began in UTC. A rule counts on a clock
+some microseconds `ahead` of UTC, the clock the axis shows, so that the first of a month begins at
+midnight there. Inside this file a moment is a whole number of microseconds on that clock.
+"""
+
+from artist import Ticks
+from date_ticks import (
+    DAY, FIRST_DAY, LAST_DAY, LEAST, SECOND, date_ticks, days_since_1970, field_of, moment_at,
+    whole_months,
+)
+from datetime_calendar import EPOCH, DateLike, days_in_month, from_ordinal, to_ordinal
+from datetime_writing import strftime
+
+YEARS: Final = 0  # what a `DateLocator` counts
+MONTHS: Final = 1
+DAYS: Final = 2
+WEEKDAYS: Final = 3  # days too, picked by the day of the week
+HOURS: Final = 4
+MINUTES: Final = 5
+SECONDS: Final = 6
+MOST_TICKS: Final = 1000000  # the ticks a rule may look at, a guard against seconds over years
+
+
+class DateLocator(Struct):
+    """Ticks at chosen years, months, days or times of day, as the locators of `matplotlib.dates`
+    place them. `YearLocator`, `MonthLocator` and the other functions of `byplot.dates` make one.
+
+    ```python
+    from byplot.dates import MonthLocator
+    from datetime import date
+
+    def main() -> Raises[None, ValueError]:
+        quarters = MonthLocator([1, 4, 7, 10])
+        print(len(quarters.tick_values(date(2026, 1, 1), date(2026, 12, 31))))  # 4
+    ```
+    """
+
+    _unit: int  # what it counts, `YEARS` to `SECONDS`
+    _interval: int  # every how many of them may have a tick
+    _among: list[int]  # the months, days, weekdays, hours, minutes or seconds that do; [] for all
+    _day: int  # the day of the month of a tick at a year or a month, from its end when below 0
+
+    def __init__(self, _unit: int, _interval: int, _among: list[int], _day: int) -> None:
+        """The rule with these fields, for `byplot.dates`. Panics on an interval below 1."""
+        assert _interval >= 1, "interval must be an integer greater than 0"
+        self._unit = _unit
+        self._interval = _interval
+        self._among = _among.copy()
+        self._day = _day
+
+    def tick_values[D: DateLike](self, vmin: D, vmax: D) -> list[f64]:
+        """The ticks between two dates or moments, in days since 1970 began in UTC, or the two
+        themselves when the rule finds none, as in matplotlib. A `YearLocator` gives one on each
+        side too. Costs a few operations for each unit between the two, and panics when there are
+        more than a million."""
+        low = days_since_1970(vmin._fields())
+        return rule_places(self, low, days_since_1970(vmax._fields()), 0)
+
+
+class AutoDateLocator(Struct):
+    """Ticks at whole years, months, days, hours, minutes or seconds, whichever gives at least
+    `minticks` and at most about `maxticks` of them, as matplotlib's `AutoDateLocator`. An axis of
+    dates does so by itself; this changes how many there are.
+
+    ```python
+    from byplot.dates import AutoDateLocator
+    from datetime import date
+
+    def main() -> Raises[None, ValueError]:
+        few = AutoDateLocator(minticks=3, maxticks=5)
+        print(len(few.tick_values(date(2026, 1, 1), date(2026, 12, 31))))  # 4
+    ```
+    """
+
+    _minticks: int  # the fewest units the range must hold
+    _maxticks: int  # the most ticks, or 0 for matplotlib's usual numbers, 8 to 12
+
+    def __init__(self, *, minticks: int = LEAST, maxticks: int | None = None) -> None:
+        """The rule with `minticks` to `maxticks` ticks. Panics when `minticks` is below 1 or
+        `maxticks` below 2."""
+        assert minticks >= 1, f"minticks ({minticks}) is below 1"
+        assert maxticks is None or maxticks >= 2, "maxticks is 2 or more"
+        self._minticks = minticks
+        self._maxticks = 0 if maxticks is None else maxticks
+
+    def tick_values[D: DateLike](self, vmin: D, vmax: D) -> list[f64]:
+        """The ticks between two dates or moments, in days since 1970 began in UTC."""
+        low = days_since_1970(vmin._fields())
+        high = days_since_1970(vmax._fields())
+        return date_ticks(low, high, 0, self._minticks, self._maxticks).at.tolist()
+
+
+class DateFormatter(Struct):
+    """Each tick named by `strftime`, as matplotlib's `DateFormatter`: `DateFormatter("%d %b")`
+    writes `24 Dec`.
+
+    ```python
+    from byplot.dates import DateFormatter
+
+    def main():
+        print(DateFormatter("%d %b %Y").format_ticks([0.0, 31.0]))  # ['01 Jan 1970', '01 Feb 1970']
+    ```
+    """
+
+    _fmt: str  # the letters of `strftime`
+
+    def __init__(self, fmt: str) -> None:
+        """The formatter with the `strftime` pattern `fmt`."""
+        self._fmt = fmt.copy()
+
+    def format_ticks(self, values: list[f64]) -> list[str]:
+        """The text of each tick in `values`, days since 1970 began in UTC, on a clock in UTC."""
+        return date_texts(self, values, 0)
+
+
+class ConciseDateFormatter(Struct):
+    """Each tick named by no more than it needs, and what they have in common once at the end of the
+    axis, as matplotlib's `ConciseDateFormatter`: days as `29`, `30`, `Jan`, `02`, and `2027-Jan`.
+
+    ```python
+    from byplot.dates import AutoDateLocator, ConciseDateFormatter
+
+    def main():
+        short = ConciseDateFormatter(AutoDateLocator())
+        print(short.format_ticks([29.0, 30.0, 31.0, 32.0]))  # ['30', '31', 'Feb', '02']
+    ```
+    """
+
+    _show_offset: bool  # whether the common part is written at all
+
+    def __init__(self, locator: DateLocator | AutoDateLocator, *, show_offset: bool = True) -> None:
+        """The formatter for the ticks of `locator`, which matplotlib asks for and which does not
+        change the texts. `show_offset=False` leaves the common part out."""
+        self._show_offset = show_offset
+
+    def format_ticks(self, values: list[f64]) -> list[str]:
+        """The text of each tick in `values`, days since 1970 began in UTC, on a clock in UTC."""
+        return concise_texts(values, 0)
+
+
+def rule_places(rule: DateLocator, low: f64, high: f64, ahead: int) -> list[f64]:
+    """The ticks of `rule` on an axis from `low` to `high`, either way round, whose clock is `ahead`
+    of UTC. What lies outside the years 1 to 9999 gets none."""
+    start = moment_at(max(min(low, high), FIRST_DAY)) + ahead
+    end = moment_at(min(max(low, high), LAST_DAY)) + ahead
+    found: list[int] = []
+    if rule._unit == YEARS:
+        found = _years(rule, start, end)
+    elif rule._unit == MONTHS:
+        found = _months(rule, start, end)
+    else:
+        found = _units(rule, start, end)
+    if len(found) == 0:
+        found = [start, end]
+    return [f64(moment - ahead) / f64(DAY) for moment in found]
+
+
+def auto_ticks(rule: AutoDateLocator, low: f64, high: f64, ahead: int) -> Ticks:
+    """The ticks of `rule` on such an axis, each with its name."""
+    return date_ticks(low, high, ahead, rule._minticks, rule._maxticks)
+
+
+def rule_form(rule: DateLocator) -> str:
+    """How the ticks of `rule` are named unless a formatter names them, the letters of
+    `strftime`, as matplotlib's `AutoDateFormatter` chooses them."""
+    forms = ["%Y", "%Y-%m", "%Y-%m-%d", "%Y-%m-%d", "%m-%d %H", "%d %H:%M", "%H:%M:%S"]
+    return forms[rule._unit].copy()
+
+
+def date_texts(form: DateFormatter, places: list[f64], ahead: int) -> list[str]:
+    """What `form` writes at each of `places` on an axis whose clock is `ahead` of UTC."""
+    return [strftime(field_of(moment_at(place) + ahead), form._fmt) for place in places]
+
+
+def concise_texts(places: list[f64], ahead: int) -> list[str]:
+    """What a `ConciseDateFormatter` writes at each of `places` on such an axis: the part of the
+    date that changes from tick to tick, and the next larger one where it begins anew."""
+    usual = ["%Y", "%b", "%d", "%H:%M", "%H:%M", "%S.%f"]
+    anew = ["", "%Y", "%b", "%b-%d", "%H:%M", "%H:%M"]
+    level = _level(places, ahead)
+    texts: list[str] = []
+    zeros = 6  # the zeros every fraction of a second ends in
+    for place in places:
+        at = field_of(moment_at(place) + ahead)
+        parts = [1, at.month, at.day, at.hour, at.minute, at.second + at.microsecond]
+        first = parts[level] == (1 if level == 1 or level == 2 else 0)
+        text = strftime(at, anew[level] if first else usual[level])
+        if "." in text:
+            zeros = min(zeros, len(text) - len(text.rstrip("0")))
+        texts.append(text)
+    if level < 5 or zeros == 0:
+        return texts
+    return [_shorter(text, zeros) for text in texts]
+
+
+def concise_offset(
+    form: ConciseDateFormatter, places: list[f64], ahead: int, turned: bool
+) -> str:
+    """What a `ConciseDateFormatter` writes at the end of the axis: the part of the date its ticks
+    have in common, of the last one, or of the first on an axis that is `turned` around."""
+    if len(places) == 0 or not form._show_offset:
+        return ""
+    level = _level(places, ahead)
+    if level == 1:
+        # January has the year as its text.
+        for place in places:
+            if field_of(moment_at(place) + ahead).month == 1:
+                return ""
+    forms = ["", "%Y", "%Y-%b", "%Y-%b-%d", "%Y-%b-%d", "%Y-%b-%d %H:%M"]
+    shown = places[0] if turned else places[len(places) - 1]
+    return strftime(field_of(moment_at(shown) + ahead), forms[level])
+
+
+def _shorter(text: str, zeros: int) -> str:
+    """A `text` with a fraction of a second less its last `zeros` characters."""
+    if "." not in text:
+        return text.copy()
+    return text[:len(text) - zeros].rstrip(".")
+
+
+def _level(places: list[f64], ahead: int) -> int:
+    """The smallest part of the date that differs between `places`: 0 for the year, 1 for the month,
+    to 5 for the second, and 5 when none does."""
+    if len(places) == 0:
+        return 5
+    found = -1
+    first = field_of(moment_at(places[0]) + ahead)
+    one = [first.year, first.month, first.day, first.hour, first.minute, first.second]
+    for place in places:
+        at = field_of(moment_at(place) + ahead)
+        parts = [at.year, at.month, at.day, at.hour, at.minute, at.second]
+        for k in range(6):
+            if parts[k] != one[k]:
+                found = max(found, k)
+    return 5 if found < 0 else found
+
+
+def _years(rule: DateLocator, start: int, end: int) -> list[int]:
+    """The chosen day of every year that is a multiple of the interval, from the one at or before
+    `start` to the one at or after `end`, as matplotlib's `YearLocator`."""
+    step = rule._interval
+    first, _, _ = from_ordinal(start // DAY + EPOCH)
+    last, _, _ = from_ordinal(end // DAY + EPOCH)
+    found: list[int] = []
+    for year in range(max(first // step * step, 1), min(-(-last // step) * step, 9999) + 1, step):
+        moment = _day_of(year, rule._among[0], rule._day)
+        if moment is not None:
+            found.append(moment)
+    return found
+
+
+def _months(rule: DateLocator, start: int, end: int) -> list[int]:
+    """The chosen day of each chosen month from `start` to `end`. A month without that day has
+    none."""
+    year, month, _ = from_ordinal(_origin(rule, start, end) // DAY + EPOCH)
+    last_year, last_month, _ = from_ordinal(end // DAY + EPOCH)
+    found: list[int] = []
+    for k in range(12 * year + month - 1, 12 * last_year + last_month, rule._interval):
+        if _is_chosen(rule, k % 12 + 1):
+            moment = _day_of(k // 12, k % 12 + 1, rule._day)
+            if moment is not None and start <= moment and moment <= end:
+                found.append(moment)
+    return found
+
+
+def _units(rule: DateLocator, start: int, end: int) -> list[int]:
+    """The chosen days, hours, minutes or seconds from `start` to `end`, every `rule._interval`th
+    of them."""
+    lengths = [DAY, DAY, 3600 * SECOND, 60 * SECOND, SECOND]
+    unit = lengths[rule._unit - DAYS]
+    step = rule._interval
+    count = (end - start) // (unit * step)
+    assert count <= MOST_TICKS, f"a rule that looks at {count} moments is too fine for the axis"
+    origin = _origin(rule, start, end) // unit
+    found: list[int] = []
+    for k in range(origin + (start // unit - origin) // step * step, end // unit + 1, step):
+        if k * unit >= start and _is_chosen(rule, _number(rule._unit, k)):
+            found.append(k * unit)
+        elif k * unit >= start and rule._unit == DAYS and _is_chosen(rule, _from_the_end(k)):
+            found.append(k * unit)
+    return found
+
+
+def _number(unit: int, k: int) -> int:
+    """What the `k`th day, hour, minute or second since 1970 is called: the day of its month, the
+    day of the week from 0 for Monday, the hour, the minute or the second."""
+    if unit == DAYS:
+        _, _, day = from_ordinal(k + EPOCH)
+        return day
+    if unit == WEEKDAYS:
+        return (k + EPOCH - 1) % 7
+    return k % (24 if unit == HOURS else 60)
+
+
+def _from_the_end(k: int) -> int:
+    """The `k`th day since 1970 counted from the end of its month, -1 for the last."""
+    year, month, day = from_ordinal(k + EPOCH)
+    return day - days_in_month(year, month) - 1
+
+
+def _is_chosen(rule: DateLocator, number: int) -> bool:
+    """Whether `rule` picks the month, day, hour, minute or second `number`."""
+    return len(rule._among) == 0 or number in rule._among
+
+
+def _day_of(year: int, month: int, day: int) -> int | None:
+    """When the day `day` of a month begins, counted from its end when below 0; `None` when the
+    month has no such day."""
+    length = days_in_month(year, month)
+    if day == 0 or abs(day) > length:
+        return None
+    return (to_ordinal(year, month, day if day > 0 else length + day + 1) - EPOCH) * DAY
+
+
+def _origin(rule: DateLocator, start: int, end: int) -> int:
+    """Where `rule` begins to count its interval: as far before `start` as `end` is after it, in
+    months and then in time, as matplotlib's `RRuleLocator`; at `start` when every unit counts."""
+    if rule._interval == 1:
+        return start
+    months = whole_months(start, end)
+    first = (1 - EPOCH) * DAY  # January 1 of year 1
+    rest = end - _moved(start, months)
+    year, _, _ = from_ordinal(start // DAY + EPOCH)
+    if year - months // 12 <= 1:
+        return first
+    return max(first, _moved(start, -months) - rest)
+
+
+def _moved(moment: int, months: int) -> int:
+    """`moment` so many `months` later, on the same day or the last of a shorter month."""
+    year, month, day = from_ordinal(moment // DAY + EPOCH)
+    at = 12 * year + month - 1 + months
+    kept = min(day, days_in_month(at // 12, at % 12 + 1))
+    return (to_ordinal(at // 12, at % 12 + 1, kept) - EPOCH) * DAY + moment % DAY

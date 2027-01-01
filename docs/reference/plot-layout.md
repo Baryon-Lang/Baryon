@@ -213,8 +213,8 @@ def main() -> Raises[None, OSError | ValueError]:
   and so do `set_minor_locator` and `minorticks_on`.
 - Axes that [share an axis](plotting.md#grids-of-plots) share its rule. Along names or dates
   the ticks keep their names or days.
-- A program cannot write a rule of its own yet, and the rules of `matplotlib.dates`, such as
-  `MonthLocator`, are not offered.
+- Months, weekdays and hours have [rules of their own](plot-dates.md#ticks-of-your-own) in
+  `byplot.dates`. A program cannot write another rule yet.
 
 ## Numbers with a unit
 

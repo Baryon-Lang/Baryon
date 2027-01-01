@@ -43,6 +43,7 @@ class XAxis(Struct):
     bent: SymLog = SymLog()  # the scale of an axis that goes by `"symlog"`
     minor: list[f64] | None = None  # the minor ticks a program's rule gave, `None` for the usual
     minor_names: list[str] = []  # the text of each minor tick when a formatter gives them
+    offset: str = ""  # what a formatter writes once at the end of the axis
 
     def get_majorticklocs(self: Self) -> list[f64]:
         """The tick positions, as matplotlib's `get_majorticklocs`: those a
@@ -128,13 +129,14 @@ class XAxis(Struct):
                     renderer.draw_text(at, baseline, label, ink.size, "middle", 0.0, ink.name)
                     reach = max(reach, edge + tall) if down > 0.0 else min(reach, edge - tall)
         furthest = reach
+        offset = "" if self.bare else self.offset.copy()
         if not self.log and not named and not self.bent.is_used():
             offset = ScalarFormatter(self.vmin, self.vmax).get_offset(ticks)
-            if offset != "":
-                furthest = reach + down * (height + OFFSET_PAD)
-                baseline = (furthest if down > 0.0 else reach - OFFSET_PAD) - descent
-                color = self.ink.major.name.copy()
-                renderer.draw_text(self.right, baseline, offset, FONT_SIZE, "end", 0.0, color)
+        if offset != "":
+            furthest = reach + down * (height + OFFSET_PAD)
+            baseline = (furthest if down > 0.0 else reach - OFFSET_PAD) - descent
+            color = self.ink.major.name.copy()
+            renderer.draw_text(self.right, baseline, offset, FONT_SIZE, "end", 0.0, color)
         return (reach, furthest)
 
 
@@ -159,6 +161,7 @@ class YAxis(Struct):
     bent: SymLog = SymLog()  # the scale of an axis that goes by `"symlog"`
     minor: list[f64] | None = None  # the minor ticks a program's rule gave, `None` for the usual
     minor_names: list[str] = []  # the text of each minor tick when a formatter gives them
+    offset: str = ""  # what a formatter writes once at the end of the axis
 
     def get_majorticklocs(self: Self) -> list[f64]:
         """The tick positions, as `XAxis.get_majorticklocs`, with one interval per two font
@@ -241,13 +244,14 @@ class YAxis(Struct):
                     label = labels[k].copy()
                     renderer.draw_text(edge, middle, label, ink.size, anchor, 0.0, ink.name)
                     reach = min(reach, edge - wide) if outward < 0.0 else max(reach, edge + wide)
+        offset = "" if self.bare else self.offset.copy()
         if not self.log and not named and not self.bent.is_used():
             offset = ScalarFormatter(self.vmin, self.vmax).get_offset(ticks)
-            if offset != "":
-                above = self.top - OFFSET_PAD
-                side = "start" if outward < 0.0 else "end"
-                color = self.ink.major.name.copy()
-                renderer.draw_text(self.left, above, offset, FONT_SIZE, side, 0.0, color)
+        if offset != "":
+            above = self.top - OFFSET_PAD
+            side = "start" if outward < 0.0 else "end"
+            color = self.ink.major.name.copy()
+            renderer.draw_text(self.left, above, offset, FONT_SIZE, side, 0.0, color)
         return reach
 
 

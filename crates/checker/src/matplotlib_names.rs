@@ -276,6 +276,20 @@ pub(crate) fn module_note(member: &str) -> Option<String> {
             ));
         }
         "FuncFormatter" => FUNCTION_NOTE,
+        "YearLocator"
+        | "MonthLocator"
+        | "WeekdayLocator"
+        | "DayLocator"
+        | "HourLocator"
+        | "MinuteLocator"
+        | "SecondLocator"
+        | "AutoDateLocator"
+        | "DateFormatter"
+        | "ConciseDateFormatter" => {
+            return Some(format!(
+                "`byplot.dates` has it: `from byplot.dates import {member}`"
+            ));
+        }
         "LogNorm" => {
             "name it: `ax.imshow(data, norm=\"log\", vmin=1, vmax=1000)` spreads the colors as \
              `LogNorm(1, 1000)` does"

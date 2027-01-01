@@ -165,7 +165,7 @@ file, one short program each.
 | [Formulas in labels](plot-formulas.md) | What a label may hold between dollar signs: powers, fractions, roots, Greek letters, signs and brackets, and how they differ from matplotlib's |
 | [Bars, stems and boxes](plot-bars.md) | Level bars with `barh`, bars on top of others with `bottom`, numbers on bars with `bar_label`, stem plots and box plots |
 | [Pies and violins](plot-pies.md) | Shares of a whole with `pie`, as a circle or a ring, and the shape of samples with `violinplot` |
-| [Dates on an axis](plot-dates.md) | `plot`, `scatter` and bands against a `date` or a `datetime`, the ticks dates get, and `autofmt_xdate` |
+| [Dates on an axis](plot-dates.md) | `plot`, `scatter` and bands against a `date` or a `datetime`, the ticks dates get, those a program chooses with `byplot.dates`, and `autofmt_xdate` |
 | [Patches](plot-patches.md) | `byplot`'s shapes in data coordinates: `Circle`, `Ellipse`, `Rectangle` and `Polygon` with `add_patch`, and how they differ from matplotlib's |
 | [Plot files: SVG, PNG and PDF](plot-files.md) | What `savefig` writes for each kind of file: sizes, fonts, how text and images are stored, and how large a file gets |
 | [The files under `byplot`](plotting-internals.md) | For those working on the library: the internal files that draw a plot, and what each function does |

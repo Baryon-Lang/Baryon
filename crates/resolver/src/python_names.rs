@@ -65,6 +65,10 @@ pub(crate) fn module_note(path: &str) -> Option<String> {
              `plt.PowerNorm`, `plt.SymLogNorm`, `plt.TwoSlopeNorm`, `plt.CenteredNorm` and \
              `plt.BoundaryNorm` are classes, as there"
         }
+        "matplotlib" if rest == "dates" => {
+            "the module is `byplot.dates` here, with the same names: `import byplot.dates as \
+             mdates`, or `from byplot.dates import MonthLocator`"
+        }
         "matplotlib" => {
             "`byplot` draws with matplotlib's names: `import byplot as plt`, then \
              `ax = plt.axes()` and `ax.plot(x, y)` (reference, \"Plotting\")"
