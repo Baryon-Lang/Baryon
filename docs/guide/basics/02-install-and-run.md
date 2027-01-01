@@ -228,7 +228,7 @@ path:
 ```
 
 You can give that file to a friend with the same kind of computer, and it will run there, with no
-Baryon installed.
+Baryon installed. On Linux, your friend's system must be at least as new as yours.
 
 > **In Python**
 >

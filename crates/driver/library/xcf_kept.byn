@@ -1,18 +1,73 @@
 """Internal file of the image library (roadmap 4.8.18.8): what an XCF file says of a layer or of the
-picture that changes no pixel, kept as it is so that it is there when the file is saved again: the
-locks, the chain and the colour tag of a layer, and the data that plug-ins attach. A program cannot
-import this file.
+picture that changes no pixel: the locks and the colour tag of a layer, and what is kept as it is,
+its chain and the data that plug-ins attach. That is there again when the file is saved. A program
+cannot import this file.
 
-It is kept as the properties of the file are, one after another: the number of each in four bytes,
-its length in four more, and its bytes. GIMP's published description of the format
+What is kept is so as the properties of the file are, one after another: the number of each in four
+bytes, its length in four more, and its bytes. GIMP's published description of the format
 (https://developer.gimp.org/core/standards/xcf/) names the kinds. One of attached data has only
 whole pieces of data in it.
 """
 
 from pathlib import Path
+from images_locks import ColorTag, Locks
 from xcf_read import PARASITES, Property, is_xcf, picture_properties, setting, text, word
 
 CHAIN: Final = 9  # the mark that newer files, from version 16 on, must not have
+LOCK_ALPHA: Final = 10
+LOCK_PIXELS: Final = 28
+LOCK_PLACE: Final = 32
+COLOR_TAG: Final = 34
+LOCK_VISIBILITY: Final = 42
+
+
+def locks_in(data: Array[u8, 1], properties: list[Property]) -> Raises[Locks, OSError]:
+    """The locks among the `properties` of a layer in the file `data`.
+
+    # Errors
+
+    `OSError` when the file ends within them."""
+    return Locks(
+        pixels=setting(data, properties, LOCK_PIXELS, 0) != 0,
+        place=setting(data, properties, LOCK_PLACE, 0) != 0,
+        alpha=setting(data, properties, LOCK_ALPHA, 0) != 0,
+        visibility=setting(data, properties, LOCK_VISIBILITY, 0) != 0,
+    )
+
+
+def tag_in(data: Array[u8, 1], properties: list[Property]) -> Raises[ColorTag, OSError]:
+    """The colour tag among the `properties` of a layer, or `NONE` for a number that stands for
+    none.
+
+    # Errors
+
+    `OSError` when the file ends within it."""
+    found, tags = setting(data, properties, COLOR_TAG, 0), _tags()
+    return tags[found] if found >= 0 and found < len(tags) else ColorTag.NONE
+
+
+def marks_of(locks: Locks, tag: ColorTag) -> list[tuple[int, int]]:
+    """The properties that say this of a layer, each with its value. What is off has none."""
+    found: list[tuple[int, int]] = []
+    for kind, is_on in [
+        (LOCK_ALPHA, locks.alpha), (LOCK_PIXELS, locks.pixels), (LOCK_PLACE, locks.place),
+        (LOCK_VISIBILITY, locks.visibility),
+    ]:
+        if is_on:
+            found.append((kind, 1))
+    tags = _tags()
+    for k in range(1, len(tags)):
+        if tags[k] == tag:
+            found.append((COLOR_TAG, k))
+    return found
+
+
+def _tags() -> list[ColorTag]:
+    """The colour tags in the order of their numbers in the file."""
+    return [
+        ColorTag.NONE, ColorTag.BLUE, ColorTag.GREEN, ColorTag.YELLOW, ColorTag.ORANGE,
+        ColorTag.BROWN, ColorTag.RED, ColorTag.VIOLET, ColorTag.GRAY,
+    ]
 
 
 def kept_of(data: Array[u8, 1], properties: list[Property]) -> Raises[Array[u8, 1], OSError]:
@@ -28,13 +83,11 @@ def kept_of(data: Array[u8, 1], properties: list[Property]) -> Raises[Array[u8, 
             for name, start, end in pieces_of(data, item):
                 if is_free(name):
                     parts.append(Property(PARASITES, start, end - start))
-    # The chain, the locks of the alpha, the pixels, the place and the eye, and the colour tag.
-    for kind in [CHAIN, 10, 28, 32, 42, 34]:
-        if setting(data, properties, kind, 0) != 0:
-            for k in range(len(properties) - 1, -1, -1):
-                if properties[k].kind == kind:
-                    parts.append(Property(kind, properties[k].start, 4))
-                    break
+    if setting(data, properties, CHAIN, 0) != 0:
+        for k in range(len(properties) - 1, -1, -1):
+            if properties[k].kind == CHAIN:
+                parts.append(Property(CHAIN, properties[k].start, 4))
+                break
     size = 0
     for part in parts:
         size += 8 + part.length

@@ -76,7 +76,7 @@ def assigning(trades: InOut[DataFrame[Trade]], other: DataFrame[Trade]):
   |
 7 |     a = trades[positions]
   |                ^^^^^^^^^ does not choose a column or rows
-  = note: write a column's name as a string literal, `df["price"]`, a row's number, `df[0]`, a mask, an `Array[bool, 1]` such as `df[df.price > 100.0]`, or a slice, `df[1:3]`
+  = note: rows are chosen by their numbers with `take`, `df.take(rows)`, and by a mask, an `Array[bool, 1]` such as `df[df.price > 100.0]`
 
 error: a `DataFrame` is indexed by a column's name, a row's number, a mask or a slice, found `Array[bool, 2]`
  --> main.byn:8:16

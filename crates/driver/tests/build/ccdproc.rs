@@ -246,6 +246,42 @@ True 1
     prints("ccdproc-nan-pixels", program, expected)
 }
 
+/// Frames of 5 to 31 rows and 5 to 33 columns, some too narrow for a median or for the pixels beside
+/// a cosmic ray, are cleaned as release 1.0.0 cleans them: the marked pixels and the total of every
+/// frame go into the numbers (roadmap 4.2.15.14).
+#[test]
+fn cosmic_rays_in_small_frames_are_marked_as_before() -> io::Result<()> {
+    let program = r"import ccdproc
+
+
+def main() -> Raises[None, ValueError]:
+    for rows in [5, 8, 9, 16, 31]:
+        found = 0
+        for columns in [5, 6, 7, 8, 9, 11, 12, 17, 33]:
+            frame: Array[f64, 2] = Array.zeros((rows, columns))
+            for i in range(rows):
+                for j in range(columns):
+                    frame[i, j] = 100.0 + float((i * 37 + j * 53 + i * j * 7) % 17)
+            frame[rows // 2, columns // 2] = 9000.0
+            frame[0, columns - 1] = 4000.0
+            frame[rows - 1, 0] = 7000.0
+            frame[rows // 3, 0 : columns // 2] += 2500.0
+            for separable in [True, False]:
+                clean, rays = ccdproc.cosmicray_lacosmic(frame, sepmed=separable)
+                for i in range(rows):
+                    for j in range(columns):
+                        if rays[i, j]:
+                            found = (found * 31 + i * columns + j) % 1000003
+                found = (found * 31 + int(clean.sum() * 10.0 + 0.5)) % 1000003
+        print(rows, found)
+";
+    prints(
+        "ccdproc-small-frames",
+        program,
+        "5 12393\n8 429096\n9 947620\n16 795813\n31 651773\n",
+    )
+}
+
 /// What does not fit together is told in words: shapes, units, no frames, a missing card, a section
 /// that cannot be read, and files that are missing or cut short.
 #[test]

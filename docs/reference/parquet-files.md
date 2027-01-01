@@ -55,17 +55,17 @@ def main() -> Raises[None, OSError | ValueError]:
   | `i8` to `i64`, `u8` to `u64` | whole numbers of 32 or 64 bits (`INT32`, `INT64`), signed or unsigned, each value within the field's range |
   | `bool` | booleans (`BOOLEAN`) |
   | `str` | bytes (`BYTE_ARRAY`) that are UTF-8 text, each value by itself, whether or not the file marks them as text |
-  | `i32` | dates, each as its number of days since 1970-01-01 |
-  | `i64` | timestamps, each as the file's own count since 1970-01-01 00:00:00 |
+  | `i32` | dates, each as its number of [days since 1970-01-01](#dates-and-moments) |
+  | `i64` | timestamps, each as the file's own [count since 1970-01-01 00:00:00](#dates-and-moments) |
   | `f64` | decimals of up to 38 digits, stored as whole numbers of 32 or 64 bits or as up to 16 bytes (`FIXED_LEN_BYTE_ARRAY`), each rounded to a float |
 
   The names in capitals are the ones the Parquet format gives its types, and an error names
   them. A column of whole numbers is not read into a field of floats, nor floats into whole
   numbers: write the field with the kind of number the file holds and convert the column
   afterwards.
-- **Dates, timestamps and decimals come back as raw numbers**, since Baryon has no date or
-  decimal type yet, and each is read by one field type alone, `i32 | None` and the like
-  included:
+- **Dates, timestamps and decimals come back as numbers.** The reader does not make
+  [`datetime`s](datetime.md) of them yet, and Baryon has no decimal type. Each is read by one field
+  type alone, `i32 | None` and the like included:
 
   ```python
   class Fill(Struct):
@@ -76,8 +76,8 @@ def main() -> Raises[None, OSError | ValueError]:
 
   - **A timestamp's count is in the unit the file's writer chose**, milliseconds, microseconds
     or nanoseconds, and the reader does not convert it or say which it is, so know the unit of
-    the file you read: unless told otherwise, polars writes microseconds and pyarrow, which
-    pandas writes with, the nanoseconds of a `datetime64[ns]` column. A time zone the file
+    the file you read: unless told otherwise, polars and pandas 3 write microseconds, and
+    pandas 2 the nanoseconds of its `datetime64[ns]` columns. A time zone the file
     notes is dropped; the count is then from 1970-01-01 00:00:00 UTC.
   - **A decimal is the float closest to it** when it has up to 15 digits, as `float("189.50")`
     is. With more digits the last ones are lost, as a float holds about 16, and the float may
@@ -105,6 +105,44 @@ The reader has what the common writers use by default:
   prefixes too (`DELTA_BYTE_ARRAY`, which pyarrow writes when asked), and numbers as split
   byte streams (`BYTE_STREAM_SPLIT`);
 - data pages of version 1 and version 2.
+
+### Dates and moments
+
+A date is 1970-01-01 and the count, so [`timedelta`](datetime.md) makes a
+[column of dates](dataframes.md#columns-of-dates) of it, and a division makes a count again to
+write:
+
+```python
+from datetime import datetime, timedelta
+
+
+class Fill(Struct):
+    day: i32
+    at: i64
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    start = datetime(1970, 1, 1)
+    fills = DataFrame([Fill(20455, 1767346200000000), Fill(-1, 0)])
+    days = [start + timedelta(days=int(count)) for count in fills.day]
+    moments = [start + timedelta(microseconds=int(count)) for count in fills.at]
+    dated = fills.assign(day=days, at=moments)
+    print(dated)
+    counts = [(at - start) // timedelta(microseconds=1) for at in dated.at]
+    print(counts)
+```
+
+```text
+         day                  at
+0 2026-01-02 2026-01-02 09:30:00
+1 1969-12-31 1970-01-01 00:00:00
+[1767346200000000, 0]
+```
+
+For a count of milliseconds write `timedelta(milliseconds=int(count))`, and for one of nanoseconds
+`timedelta(microseconds=int(count) // 1000)`, since a `datetime` keeps microseconds. The size of a
+count tells the unit: a moment of the years 2001 to 2286 has 13 digits in milliseconds, 16 in
+microseconds and 19 in nanoseconds.
 
 ## Writing a file
 
@@ -214,23 +252,10 @@ pandas 3.1.2 takes 0.04 s. Held to one core it takes 0.11 s, as before, and pand
 The most memory the program held was 330 MB, from 223 MB before, and 560 MB in pandas; on one core
 it was 209 MB.
 
-The figures below are of the reader when it decoded one column after the other. A file of one
-million rows and fifteen columns of random values, one of each type the
-reader has, took 0.21 s to read with no compression on the development machine, 0.27 s with
-LZ4, 0.26 s with Snappy, 0.41 s with Zstandard and 0.51 s with gzip, in a program built with
-`--release`. polars 2.1.0 took 0.02 to 0.05 s with its threads and 0.05 to 0.17 s held to
-one. Reading one column of that file took 0.011 s for the `f32` column and 0.040 s for a
-column of text, where polars held to one thread took 0.002 s and 0.015 s; before roadmap
-1.13.20 gave the reader the file's size, those two reads took 0.069 s and 0.093 s, since the
-whole file was read first, and the fifteen columns 0.01 to 0.03 s longer.
-
-What is left of the gap is the design. A column is read on one core,
-so a frame of one column gains nothing from the others. The reader copies a column's
-bytes two or three times on the way from the file to the frame, where polars maps the file.
-And the decoders, written in Baryon, are slower than the C
-libraries polars uses: the gzip decoder takes about 1.3 times as long, the Zstandard decoder
-about 1.8 times. Built without `--release` the same
-program takes about four times as long.
+A column is read on one core, so a frame of one column gains nothing from the others. The gzip
+decoder takes about 1.3 times as long as the C library's and the Zstandard decoder about 1.8 times;
+Snappy and LZ4 are the quick ones to read. Built without `--release` the same program takes about
+four times as long.
 
 `to_parquet` holds each column as plain bytes and again as compressed pages before it puts
 the file together, about twice the frame's size besides the frame, and frees it all before
@@ -250,7 +275,8 @@ of them, where pandas 3.1.2 takes 0.18 s and 0.17 s.
 - **A number too large for its field is an error**, never wrapped around.
 - **Dates, timestamps and decimals are numbers.** pandas reads a date and a decimal as
   Python objects and a timestamp as `datetime64`. Here they are the days, the count and the
-  float that [Reading a file](#reading-a-file) describes, until Baryon has types for them.
+  float that [Reading a file](#reading-a-file) describes, and
+  [Dates and moments](#dates-and-moments) turns the first two into dates.
 - **No keywords yet.** `columns=`, `engine=`, `filters=` and the rest of `read_parquet`, and
   `compression=` and the rest of `to_parquet`, are compile errors that name the keyword, never
   ignored. `index=False` may be written, and changes nothing.
@@ -266,8 +292,8 @@ of them, where pandas 3.1.2 takes 0.18 s and 0.17 s.
 
 - Writing with another codec than Snappy, and the page indexes some writers add beside the
   statistics.
-- Date, timestamp and decimal types: the three are read as raw numbers for now, and
-  `to_parquet` writes none of them, so a date read and written again is a plain `INT32`.
+- Fields `datetime`, and a decimal type: dates, timestamps and decimals are read as numbers for now,
+  and `to_parquet` writes none of them, so a date read and written again is a plain `INT32`.
 - Columns of times, of decimals of more than 38 digits or stored as bytes of varying length
   (`BYTE_ARRAY`), of timestamps in the old 96-bit form (`INT96`), and of bytes that are not
   text.

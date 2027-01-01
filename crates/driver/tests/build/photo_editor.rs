@@ -2,7 +2,7 @@
 //! 4.6.10.6, 4.6.10.9, 4.8.75, 4.8.78, 4.8.79, 4.8.82 and 4.8.83), used by mouse and keyboard on
 //! a screen of the test's own, as `window.rs` makes one.
 
-use super::gui::{BACKGROUND, wait_for};
+use super::gui::{BACKGROUND, first_colors, wait_for};
 use super::photo_editor_guides::hide_rulers;
 use super::window::{Screen, build_files};
 use std::io;
@@ -467,7 +467,7 @@ fn the_example_photo_editor_writes_a_text() -> io::Result<()> {
     // In the stem of the first letter, a T, before it is pulled and after.
     let (first, second) = ((507, 340), (487, 390));
     let yellow = [255, 208, 96];
-    let empty = screen.colors([first, second])?;
+    let empty = first_colors(&screen, [first, second])?;
     // The tool, and a size in place of 48.
     screen.act("mousemove 100 341 click 1 mousemove 100 94 click 1")?;
     screen.act("key End key BackSpace key BackSpace type 300")?;
@@ -504,7 +504,7 @@ fn the_example_photo_editor_cuts_and_pastes() -> io::Result<()> {
     // On the stroke inside the box to be selected, beside it, and below the stroke.
     let places = [(500, 300), (420, 300), (500, 360)];
     let yellow = [255, 208, 96];
-    let night = screen.colors([places[0], places[2]])?;
+    let night = first_colors(&screen, [places[0], places[2]])?;
     screen.act("mousemove 400 300 mousedown 1 mousemove 600 300 mouseup 1")?;
     wait_for(&screen, [places[0]], [yellow])?;
     // A tool's row in the list turns blue once it is chosen, and only then may the mouse draw.
@@ -558,7 +558,7 @@ fn the_example_photo_editor_paints_a_mask() -> io::Result<()> {
     // Two places on the stroke, the first inside the box to be selected.
     let places = [(500, 300), (420, 300)];
     let yellow = [255, 208, 96];
-    let night = screen.colors(places)?;
+    let night = first_colors(&screen, places)?;
     screen.act("mousemove 400 300 mousedown 1 mousemove 600 300 mouseup 1")?;
     assert_eq!(wait_for(&screen, places, [yellow; 2])?, [yellow; 2]);
     let blue = [38, 102, 204];

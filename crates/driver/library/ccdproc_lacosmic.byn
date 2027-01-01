@@ -162,15 +162,43 @@ def _grown(marked: Array[bool, 2], wide: bool) -> Array[bool, 2]:
     rows, columns = marked.shape
     half = 2 if wide else 1
     out = marked.copy()
+    if columns < 2 * half + 1:
+        return out
     for i in prange(half, rows - half):
-        for j in range(half, columns - half):
-            near = marked[i, j]
-            for y in range(-half, half + 1):
-                for x in range(-half, half + 1):
-                    if not (abs(y) == 2 and abs(x) == 2):
-                        near = near or marked[i + y, j + x]
-            out[i, j] = near
+        _grow_row(
+            marked[i - half, :], marked[i - 1, :], marked[i, :], marked[i + 1, :],
+            marked[i + half, :], half, out[i, :],
+        )
     return out
+
+
+def _grow_row(
+    first: Array[bool, 1], above: Array[bool, 1], here: Array[bool, 1], below: Array[bool, 1],
+    last: Array[bool, 1], half: int, out: InOut[Array[bool, 1]],
+):
+    """One row of `_grown`, from the rows about it: `first` and `last` are `half` rows away, the
+    others beside it. What the rows mark in each column is put together first, so that a pixel looks
+    at one number for a column and the processor takes many pixels at once."""
+    n = here.shape[0]
+    assert first.shape[0] == n and above.shape[0] == n and below.shape[0] == n
+    assert last.shape[0] == n and out.shape[0] == n and 1 <= half and half <= 2
+    near = Array.fill(n, False)
+    far = Array.fill(n, False)
+    with unsafe:  # every row has `n` places, and the loops stay `half` away from both ends
+        for j in range(n):
+            near.unchecked[j] = above.unchecked[j] | here.unchecked[j] | below.unchecked[j]
+            far.unchecked[j] = near.unchecked[j] | first.unchecked[j] | last.unchecked[j]
+        if half == 1:
+            for j in range(1, n - 1):
+                out.unchecked[j] = (
+                    near.unchecked[j - 1] | near.unchecked[j] | near.unchecked[j + 1]
+                )
+            return
+        for j in range(2, n - 2):
+            out.unchecked[j] = (
+                near.unchecked[j - 2] | far.unchecked[j - 1] | far.unchecked[j]
+                | far.unchecked[j + 1] | near.unchecked[j + 2]
+            )
 
 
 def _background(image: Array[f32, 2], mask: Array[bool, 2]) -> f32:
@@ -279,42 +307,82 @@ def median_filtered(image: Array[f32, 2], size: int, separable: bool) -> Array[f
                 out[i, j] = f32(median_of(values, count))
         return out
     half = size // 2 + 1
+    if columns <= 2 * half:
+        return out
     along = image.copy()
     for i in prange(rows):
-        for j in range(half, columns - half):
-            if size == 3:
-                along[i, j] = _median5(
-                    image[i, j - 2], image[i, j - 1], image[i, j], image[i, j + 1], image[i, j + 2]
-                )
-            elif size == 5:
-                along[i, j] = _median7(
-                    image[i, j - 3], image[i, j - 2], image[i, j - 1], image[i, j],
-                    image[i, j + 1], image[i, j + 2], image[i, j + 3],
-                )
-            else:
-                along[i, j] = _median9(
-                    image[i, j - 4], image[i, j - 3], image[i, j - 2], image[i, j - 1],
-                    image[i, j], image[i, j + 1], image[i, j + 2], image[i, j + 3],
-                    image[i, j + 4],
-                )
+        _middles_along(image[i, :], half, along[i, half : columns - half])
     for i in prange(half, rows - half):
-        for j in range(half, columns - half):
-            if size == 3:
-                out[i, j] = _median5(
-                    along[i - 2, j], along[i - 1, j], along[i, j], along[i + 1, j], along[i + 2, j]
-                )
-            elif size == 5:
-                out[i, j] = _median7(
-                    along[i - 3, j], along[i - 2, j], along[i - 1, j], along[i, j],
-                    along[i + 1, j], along[i + 2, j], along[i + 3, j],
-                )
-            else:
-                out[i, j] = _median9(
-                    along[i - 4, j], along[i - 3, j], along[i - 2, j], along[i - 1, j],
-                    along[i, j], along[i + 1, j], along[i + 2, j], along[i + 3, j],
-                    along[i + 4, j],
-                )
+        _middles_across(along, i, half, out[i, half : columns - half])
     return out
+
+
+def _middles_along(row: Array[f32, 1], half: int, out: InOut[Array[f32, 1]]):
+    """The median of the `2 * half + 1` pixels of `row` about each, but for the outer `half`."""
+    n = out.shape[0]
+    if half == 2:
+        _middles5(row[:n], row[1 : n + 1], row[2 : n + 2], row[3 : n + 3], row[4 : n + 4], out)
+    elif half == 3:
+        _middles7(
+            row[:n], row[1 : n + 1], row[2 : n + 2], row[3 : n + 3], row[4 : n + 4], row[5 : n + 5],
+            row[6 : n + 6], out,
+        )
+    else:
+        _middles9(
+            row[:n], row[1 : n + 1], row[2 : n + 2], row[3 : n + 3], row[4 : n + 4], row[5 : n + 5],
+            row[6 : n + 6], row[7 : n + 7], row[8 : n + 8], out,
+        )
+
+
+def _middles_across(image: Array[f32, 2], i: int, half: int, out: InOut[Array[f32, 1]]):
+    """The median of the `2 * half + 1` pixels of `image` above and below each of row `i`, but for
+    the outer `half`."""
+    end = half + out.shape[0]
+    if half == 2:
+        _middles5(
+            image[i - 2, half:end], image[i - 1, half:end], image[i, half:end],
+            image[i + 1, half:end], image[i + 2, half:end], out,
+        )
+    elif half == 3:
+        _middles7(
+            image[i - 3, half:end], image[i - 2, half:end], image[i - 1, half:end],
+            image[i, half:end], image[i + 1, half:end], image[i + 2, half:end],
+            image[i + 3, half:end], out,
+        )
+    else:
+        _middles9(
+            image[i - 4, half:end], image[i - 3, half:end], image[i - 2, half:end],
+            image[i - 1, half:end], image[i, half:end], image[i + 1, half:end],
+            image[i + 2, half:end], image[i + 3, half:end], image[i + 4, half:end], out,
+        )
+
+
+def _middles5(
+    a: Array[f32, 1], b: Array[f32, 1], c: Array[f32, 1], d: Array[f32, 1], e: Array[f32, 1],
+    out: InOut[Array[f32, 1]],
+):
+    """`_median5` of the five numbers at each place, many places at once."""
+    for k in range(out.shape[0]):
+        out[k] = _median5(a[k], b[k], c[k], d[k], e[k])
+
+
+def _middles7(
+    a: Array[f32, 1], b: Array[f32, 1], c: Array[f32, 1], d: Array[f32, 1], e: Array[f32, 1],
+    f: Array[f32, 1], g: Array[f32, 1], out: InOut[Array[f32, 1]],
+):
+    """`_median7` of the seven numbers at each place."""
+    for k in range(out.shape[0]):
+        out[k] = _median7(a[k], b[k], c[k], d[k], e[k], f[k], g[k])
+
+
+def _middles9(
+    a: Array[f32, 1], b: Array[f32, 1], c: Array[f32, 1], d: Array[f32, 1], e: Array[f32, 1],
+    f: Array[f32, 1], g: Array[f32, 1], h: Array[f32, 1], k: Array[f32, 1],
+    out: InOut[Array[f32, 1]],
+):
+    """`_median9` of the nine numbers at each place."""
+    for m in range(out.shape[0]):
+        out[m] = _median9(a[m], b[m], c[m], d[m], e[m], f[m], g[m], h[m], k[m])
 
 
 def _low(a: f32, b: f32) -> f32:

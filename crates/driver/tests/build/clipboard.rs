@@ -2,7 +2,7 @@
 //! own.
 
 use super::error_report;
-use super::gui::{BACKGROUND, wait_for};
+use super::gui::{BACKGROUND, first_colors, wait_for};
 use super::photo_editor::EDITOR;
 use super::window::{Screen, build, build_files};
 use std::io::{self, BufRead, BufReader};
@@ -245,7 +245,7 @@ fn the_example_photo_editor_exchanges_pictures() -> io::Result<()> {
     wait_for(&screen, [(2, 2)], [BACKGROUND])?;
     // The picture, 1200 by 800, shows from column 340 to 1100 of the window: its middle is there.
     let place = [(620, 360)];
-    let night = screen.colors(place)?;
+    let night = first_colors(&screen, place)?;
     screen.act("key ctrl+v")?;
     let red = [255, 0, 0];
     assert_eq!(wait_for(&screen, place, [red])?, [red], "from {night:?}");

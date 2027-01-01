@@ -68,8 +68,22 @@ pub(crate) struct Programs {
 pub(crate) struct Kept {
     /// The executable.
     pub(crate) program: PathBuf,
-    /// The open `inputs` file, whose shared lock keeps another run from removing the program.
-    _lock: File,
+    /// The shared lock on the `inputs` file, which keeps another run from removing the program.
+    _lock: Locked,
+}
+
+/// An open file that is locked until this value goes.
+///
+/// The lock is taken off by name. Closing the file would not do: a program that another thread
+/// starts at that moment has every open file of this one until it is running, and the lock stays
+/// for as long as anyone has the file open.
+struct Locked(File);
+
+impl Drop for Locked {
+    fn drop(&mut self) {
+        // A lock that cannot be taken off goes when the file is closed.
+        let _ = self.0.unlock();
+    }
 }
 
 impl Programs {
@@ -144,14 +158,15 @@ impl Programs {
         {
             return None;
         }
-        let lock = File::open(&listed).ok()?;
-        lock.try_lock_shared().ok()?;
+        let listing = File::open(&listed).ok()?;
+        listing.try_lock_shared().ok()?;
+        let lock = Locked(listing);
         // Another run may have removed the program before the lock was held, not after.
         if fs::read(&listed).ok()? != inputs.bytes() || !program.is_file() {
             return None;
         }
         // The oldest go first when there is no room. A time that cannot be set costs only that.
-        let _ = lock.set_modified(SystemTime::now());
+        let _ = lock.0.set_modified(SystemTime::now());
         Some(Kept {
             program,
             _lock: lock,
@@ -200,7 +215,7 @@ impl Programs {
         let listed = writing.join(INPUTS);
         fs::write(&listed, inputs.bytes())?;
         // Where this lock fails, no later run could use the program or remove it.
-        lock_alone(&listed)?.sync_all()?;
+        lock_alone(&listed)?.0.sync_all()?;
         // `umask` may let a group write to new files; only this user may.
         for path in [writing.join(PROGRAM), listed] {
             let mode = fs::metadata(&path)?.mode() & 0o755;
@@ -253,17 +268,17 @@ fn create(path: &Path) -> Option<()> {
         .ok()
 }
 
-/// Opens the file `path` and locks it for this process alone, until the file is closed. It is
+/// Opens the file `path` and locks it for this process alone, until the value goes. It is
 /// opened for writing too, though nothing is written: on NFS such a lock needs that.
 ///
 /// # Errors
 ///
 /// Fails when the file cannot be opened, when another process holds a lock on it, and on a disk
 /// without locks.
-fn lock_alone(path: &Path) -> io::Result<File> {
+fn lock_alone(path: &Path) -> io::Result<Locked> {
     let file = File::options().read(true).write(true).open(path)?;
     file.try_lock()?;
-    Ok(file)
+    Ok(Locked(file))
 }
 
 /// Removes the kept program in the folder `path` unless a run holds its lock, and says whether it

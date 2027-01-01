@@ -132,10 +132,10 @@ the colours change and the alpha stays.
 
 ## Sliders
 
-`ImageEnhance.Color(image)`, `Contrast`, `Brightness` and `Sharpness` each have one method,
-`enhance(factor)`: 1 gives the picture as it is, 0 one without the property, and more than 1 more
-of it. 0 is a grey picture, one flat grey, black, or a light blur. All depths work, and the alpha
-stays.
+`ImageEnhance.Color(image)`, `Contrast`, `Brightness` and `Sharpness` each give an `Enhancer`, whose
+one method is `enhance(factor)`: 1 gives the picture as it is, 0 one without the property, and more
+than 1 more of it. 0 is a grey picture, one flat grey, black, or a light blur. All depths work, and
+the alpha stays.
 
 ## Sums of two pictures
 

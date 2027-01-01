@@ -8,7 +8,8 @@ and forms.
 
 Use it for a window of your own, as the example program
 [`photo_editor`](../examples/photo_editor/main.byn) is one, or for a program that tries changes and
-takes some back. A program that changes pictures one way, without going back, needs only
+takes some back. [Pictures and windows](../guide/pictures-and-windows.md#a-small-editor) has a whole
+small one. A program that changes pictures one way, without going back, needs only
 [`images`](images.md) and [`images.filters`](image-filters.md).
 
 | Name | What it does |
@@ -427,6 +428,11 @@ filters with GIMP's names in an `.xcf` file, for GIMP 3 and for
 [`images.gimp_filters`](image-gimp-filters.md#saving-a-file), which runs them. With any other the
 layer is saved as what they made.
 
+After `move_layer` and `crop` too, the layer shows what the filters made before. That was as large
+as the picture, so where a move or a larger picture brings in what lay beyond the edge, the shadow
+or the blur of it is missing. Use the filters again there in the same way, once a pull is over.
+`same_step=True` makes it one step with the move or the cut.
+
 ### Painting below filters
 
 `lift_filters` takes the filters of the chosen layer off for a while, so that a stroke of any tool,
@@ -507,7 +513,8 @@ many times while it is pulled; calls that follow each other are one step, until 
 window calls when the mouse button goes down. In a picture from a Photoshop file a look also has a
 [`fill`](image-layers.md#a-layer), the opacity of the pixels alone, a
 [`gamma`](image-layers.md#the-gamma-of-a-layer), which its texts have, and in any picture a
-[`knockout`](image-layers.md#knockout).
+[`knockout`](image-layers.md#knockout), and the `locks` and the `tag` that [mark the
+layer](image-layers.md#locks-and-colour-tags) for a person. The editor obeys no lock itself.
 
 `merge_down()` lays the chosen layer on the one below for good, with its mask and its opacity. The
 layer that comes out has the name and the blend mode of the lower one. When that is `NORMAL` the
@@ -1552,7 +1559,7 @@ JPEG file.
   under other names;
 - data that a plug-in of GIMP attached to an `.xcf` file under a name with `exif`, `iptc`, `xmp` or
   `metadata` in it. Other such data [stays as it
-  is](image-layers.md#locks-colour-tags-and-data-of-plug-ins) in an `.xcf` file, unless you save
+  is](image-layers.md#data-of-plug-ins) in an `.xcf` file, unless you save
   with `notes=False`: Baryon does not know what is in it;
 - the serial numbers of the camera and the lens, by which all pictures of one camera can be found.
   Baryon 1.0.0 kept them;

@@ -125,5 +125,4 @@ To run only some tests, give `-k` and part of their name: `baryon test -k test_f
 the tests whose full name contains `test_flux` ([`baryon test`](commands.md#baryon-test)). In
 VS Code, the **Run test** link above each test does the same for that test.
 
-This is the prototype of the runner (roadmap 1.11.6). Running tests in parallel and `@bench`
-come later.
+Running tests in parallel and `@bench` come later (roadmap 1.11.6).

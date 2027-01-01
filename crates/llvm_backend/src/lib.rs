@@ -180,6 +180,7 @@ mod eight_lanes;
 mod entry;
 mod errors;
 mod files;
+mod flags;
 mod flow;
 mod function;
 mod functions_of_eight;

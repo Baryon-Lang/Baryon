@@ -38,14 +38,9 @@ import byplot as plt
 
 
 def main() -> Raises[None, OSError | ValueError]:
-    n = 200
-    t = Array.zeros(n)
-    x = Array.zeros(n)
-    v = Array.zeros(n)
-    for i in range(n):
-        t[i] = 10.0 * f64(i) / f64(n - 1)
-        x[i] = exp(-0.2 * t[i]) * cos(2.0 * t[i])
-        v[i] = exp(-0.2 * t[i]) * sin(2.0 * t[i])
+    t = Array.linspace(0.0, 10.0, 200)
+    x = exp(-0.2 * t) * cos(2.0 * t)
+    v = exp(-0.2 * t) * sin(2.0 * t)
     ax = plt.axes()
     ax.plot(t, x, label="position")
     ax.plot(t, v, linestyle="--", label="velocity")
@@ -63,7 +58,7 @@ steps, where matplotlib puts them, and negative labels use the minus sign `−`,
 
 ## Coming from matplotlib
 
-A matplotlib script changes in two places:
+A matplotlib script changes in these places:
 
 | matplotlib | Baryon | Why |
 | --- | --- | --- |
@@ -103,11 +98,11 @@ moved script is never drawn wrong in silence.
 | `ax.barh(y, width, ...)`, `ax.bar(x, height, ..., bottom=...)`, `ax.stem(x, y, ...)` | Draws [level bars, bars on top of others and stems](plot-bars.md) | The same names |
 | `counts, edges = ax.hist(x, bins=10, color="", label="", density=False, alpha=1.0, *, histtype="bar", edgecolor="", linewidth=1.0)` | Draws the histogram of `x` in `bins` equal bins, or between the edges `bins` holds when it is an array or a list, and returns the counts, or with `density` the bars' heights that make their areas add up to 1, and the `bins + 1` edges. NaN elements are left out | `Axes.hist`, which also returns the bars |
 | `counts, xedges, yedges = ax.hist2d(x, y, bins=10, cmap="viridis", vmin=None, vmax=None, alpha=1.0, norm="linear")` | Draws how many points fall in each cell of a [grid of `bins` by `bins`](#points-counted-on-a-grid), or of `bins=(across, up)`, and returns [`stats.histogram2d`](statistics.md#histogram2d)'s counts and edges | `Axes.hist2d`, which also returns the image |
-| `ax.errorbar(x, y, yerr=Array.zeros(0), xerr=Array.zeros(0), fmt="", *, color="", capsize=0.0, label="", ecolor="", alpha=1.0, markersize=6.0)` | Draws the points with an error bar of `yerr[i]` up and down and `xerr[i]` left and right of each; an empty array draws no bars. `ecolor` colors the bars and caps | `Axes.errorbar`, with errors of the data's length |
+| `ax.errorbar(x, y, yerr=Array.zeros(0), xerr=Array.zeros(0), fmt="", *, color="", capsize=0.0, label="", ecolor="", alpha=1.0, markersize=6.0, linewidth=1.5, elinewidth=None)` | Draws the points with an error bar of `yerr[i]` up and down and `xerr[i]` left and right of each; an empty array draws no bars. `ecolor` colors the bars and caps, and `elinewidth` is the bars' width | `Axes.errorbar`, with errors of the data's length |
 | `ax.errorbar(x, y, yerr, xerr=0.0, ...)` with numbers | The same error at every point; 0 draws no bars. To give `xerr` alone, write `yerr=0.0` too | `Axes.errorbar`, with numbers |
 | `ax.axhline(y=0.0, xmin=0.0, xmax=1.0, color="C0", linewidth=1.5, linestyle="-", label="", alpha=1.0)` | Draws a line across the axes at `y`, from `xmin` to `xmax` of its width | `Axes.axhline` |
 | `ax.axvline(x=0.0, ymin=0.0, ymax=1.0, ...)` | Draws a line up the axes at `x`, from `ymin` to `ymax` of its height | `Axes.axvline` |
-| `ax.fill_between(x, y1, y2=Array.zeros(0), color="", alpha=1.0, label="")` | Fills the area between the curves `y1` and `y2`, or down to 0 when `y2` is left out; `y2` may be a number | `Axes.fill_between` |
+| `ax.fill_between(x, y1, y2=Array.zeros(0), color="", alpha=1.0, label="", where=...)` | Fills the area between the curves `y1` and `y2`, or down to 0 when `y2` is left out; `y2` may be a number, and then `y1` too. `where`, a `bool` for each point, fills only where it is true | `Axes.fill_between` |
 | `ax.step(x, y, ...)`, `ax.axvspan(xmin, xmax, ...)`, `ax.axhspan(ymin, ymax, ...)`, `ax.hlines(y, xmin, xmax, ...)`, `ax.vlines(x, ymin, ymax, ...)` | Draws [steps, bands and lines](plot-layout.md#steps-bands-and-lines) between two ends | The same names |
 | `ax.text(x, y, s, fontsize=10.0, ha="left", va="baseline", color="k")` | Writes `s` at the data point `(x, y)`; a size below 1 is drawn at 1, and `"\n"` starts a new line; `rotation` turns it by degrees anticlockwise, and `bbox` puts it [in a box](plot-annotations.md#boxes) | `Axes.text` |
 | `ax.annotate(text, xy, xytext, arrowprops=plt.FancyArrowPatch("->"))` | Writes `text` at `xytext` with an [arrow](plot-annotations.md) to the point `xy` | `Axes.annotate` |
@@ -255,7 +250,8 @@ def main() -> Raises[None, OSError | ValueError]:
     ax.savefig("fruit.svg")
 ```
 
-Names along y are not offered.
+Names along y are for [level bars](plot-bars.md), `ax.barh(names, width)`; `plot` and `scatter` take
+them along x only.
 
 ### Images
 
@@ -412,7 +408,8 @@ clear and a few crowded cells do not hide the rest. matplotlib's `range=`, `dens
 
 ### Error bars, filled areas and text
 
-`errorbar` draws its bars first, 1.5 points wide, then the points over them, all in one color, the
+`errorbar` draws its bars first, `elinewidth` points wide, or `linewidth`, 1.5, as the line that joins
+the points, then the points over them, all in one color, the
 next of the line cycle unless `color` is given, as matplotlib does; `ecolor` gives the bars and caps
 a color of their own, and `alpha` makes them all see-through. `fmt` says how the points are drawn,
 as `plot`'s [short form](#short-forms) does: `""` or `"-"` joins them with a line, a marker such as
@@ -424,8 +421,10 @@ shows the bars, caps and points together.
 
 `fill_between` fills the polygon that runs along `y1` and back along `y2`, with no edge, in the
 next color of the cycle bars take from, as matplotlib's does; `alpha` from 0 to 1 sets its
-opacity. A NaN or infinite value in `x`, `y1` or `y2` splits the area there. Fills lie under the
-grid and lines, as bars do.
+opacity. A NaN or infinite value in `x`, `y1` or `y2` splits the area there. With `where` it fills each
+run of points for which it is true, from the run's first point to its last, as matplotlib does:
+`ax.fill_between(hours, 0.0, 90.0, color="k", alpha=0.2, where=sun < -18.0)` shades the nights. Fills
+lie under the grid and lines, as bars do. matplotlib's `interpolate=` and `step=` are not built.
 
 `text` writes at a point in data coordinates. `ha` puts the text's `"left"` side, the default,
 its `"center"` or its `"right"` side at `x`; `va` puts its `"baseline"`, the default, the
@@ -638,8 +637,8 @@ same legend, since it is laid out when the plot is saved.
 
 `"g"` is the CSS `"green"`, `#008000`, but `"c"`, `"m"` and `"y"` are darker than `"cyan"`,
 `"magenta"` and `"yellow"`, as in matplotlib. Its `"xkcd:"` names, a color with an alpha such as
-`"#rrggbbaa"`, `"none"` and tuples of numbers are not offered, and an unknown name panics at the
-call that gives it.
+`"#rrggbbaa"` and tuples of numbers are not offered, and an unknown name panics at the call that
+gives it. `"none"`, for no color, is taken by `edgecolors` and `facecolors` of `scatter` alone.
 
 ```python
 import byplot as plt

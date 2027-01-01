@@ -374,3 +374,36 @@ def main() -> Raises[None, ValueError | RuntimeError]:
         "-0.00 0.41\n38.5 percent of the pixels are sources\n5.097 4.981\n",
     )
 }
+
+/// The median of a box is that of its sorted pixels, for boxes of up to 100 pixels, which merges
+/// sort, and larger ones, which `Array.sort` does, with a `-0.0` and pixels that are the same
+/// (roadmap 4.7.105).
+#[test]
+fn boxes_of_every_size_are_sorted() -> io::Result<()> {
+    let program = r"import random
+from stats import median
+from photutils.background import Background2D, MedianBackground
+
+
+def main() -> Raises[None, ValueError]:
+    rng = random.default_rng(5)
+    image = rng.normal(100.0, 5.0, size=(66, 66))
+    image[3, 4] = -0.0
+    image[60:, 60:] = 7.0
+    for side in [1, 3, 10, 11, 33]:
+        found = Background2D(
+            image, side, sigma_clip=None, filter_size=(1, 1), bkg_estimator=MedianBackground(),
+        ).background_mesh
+        same = True
+        for i in range(66 // side):
+            for j in range(66 // side):
+                box = image[i * side : (i + 1) * side, j * side : (j + 1) * side].copy()
+                same = same and found[i, j] == median(box)
+        print(side, same)
+";
+    prints(
+        "photutils-box-sizes",
+        program,
+        "1 True\n3 True\n10 True\n11 True\n33 True\n",
+    )
+}
