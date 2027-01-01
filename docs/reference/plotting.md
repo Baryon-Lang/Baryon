@@ -578,9 +578,10 @@ def main() -> Raises[None, OSError | ValueError]:
 ```
 
 Labels and titles of neighbouring axes can overlap when the grid is dense, and a small figure can
-cut off its labels, as in matplotlib. `fig.tight_layout()` moves and resizes the axes so that every
-label fits; call it after the last label is set. A larger `figsize`, the figure's width and height
-in inches, makes room too.
+cut off its labels, as in matplotlib. `fig.tight_layout()` moves and resizes the axes so that the
+labels fit; call it after the last label is set. A title or a label longer than its axis is still
+cut off, as in matplotlib, since no place of the axes would help: shorten it, break a title with
+`"\n"`, or give a larger `figsize`, the figure's width and height in inches.
 
 ```python
 import byplot as plt

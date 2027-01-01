@@ -43,6 +43,7 @@ class Extent(Struct, RendererBase):
 
     font: Font  # DejaVu Sans, read once
     formulas: Reader  # what reads the formulas in labels
+    names: list[str]  # the titles and axis labels, whose length is not counted
     left: f64  # the leftmost point drawn, `inf` before the first
     top: f64  # the topmost, y growing downwards
     right: f64  # the rightmost
@@ -132,8 +133,11 @@ class Extent(Struct, RendererBase):
         self: InOut[Self], x: f64, y: f64, text: str, size: f64, anchor: str, angle: f64,
         color: str,
     ) -> None:
-        """Counts the layout box of `text`, turned by `angle` degrees."""
+        """Counts the layout box of `text`, turned by `angle` degrees, or only its middle when it
+        is a title or an axis label."""
         width, height, descent = self.get_text_width_height_descent(text, size)
+        if anchor == "middle" and text in self.names:
+            width = 0.0
         before = 0.0  # how much of the width lies before the anchor
         if anchor == "middle":
             before = 0.5 * width
@@ -168,9 +172,11 @@ class Extent(Struct, RendererBase):
                 self.include(x[i] - around, y[i] - around, x[i] + around, y[i] + around)
 
 
-def extent() -> Extent:
-    """An `Extent` that nothing has been drawn into."""
-    return Extent(load(), reader(), inf, inf, -inf, -inf)
+def extent(names: Owned[list[str]]) -> Extent:
+    """An `Extent` that nothing has been drawn into, and that leaves the length of the titles and
+    axis labels `names` out, as matplotlib does: one longer than its axis would stay longer however
+    the axes were moved."""
+    return Extent(load(), reader(), names, inf, inf, -inf, -inf)
 
 
 class Overhang(Struct, Copy):

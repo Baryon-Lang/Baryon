@@ -59,7 +59,7 @@ backends to come.
 | `Figure(axes, nrows, ncols, figsize, title, title_size, subplotpars, layout)`, `fig.savefig(fname)` | A grid of axes, as `subplots` makes it, and its file | `figure.Figure` |
 | `subplot_box(place, grid, params, across, down)` | The box, in points, of the cell at the row and column `place` of a `grid` in a figure `across` by `down` points | `GridSpec.get_grid_positions` |
 | `SubplotParams(left, right, bottom, top, wspace, hspace)`, `default_params()` | Where the grid of axes lies in the figure | `gridspec.SubplotParams` |
-| `extent()`, `Extent` | A renderer that draws nothing and keeps the box around what is not clipped, so labels are measured as they are drawn | `Artist.get_tightbbox` |
+| `extent(names)`, `Extent` | A renderer that draws nothing and keeps the box around what is not clipped, so labels are measured as they are drawn; the length of the titles and axis labels `names` is left out | `Artist.get_tightbbox` |
 | `tight_edges(overhangs, grid, figure, heading, pads)` | The `SubplotParams` that leave room for every axes' `Overhang`, or `None` with a warning | `_tight_layout._auto_adjust_subplotpars` |
 | `draw_axes(ax, cell, renderer)` | Finds an axes' ranges, places its box in its cell and draws all of it, then the axes attached to it over it | `Figure.draw`, `Axes.draw` |
 | `joint_range(grid, along_x, log)` | The range that holds the data of several axes | `Axes.autoscale_view` of shared axes |
