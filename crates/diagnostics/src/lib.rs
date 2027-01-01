@@ -27,9 +27,11 @@
 //! # Ok::<(), source::SourceError>(())
 //! ```
 
+mod fix;
 mod nearest;
 mod render;
 
+pub use fix::{Edit, Fix};
 pub use nearest::nearest;
 pub use render::{Rendered, printable, render};
 
@@ -122,13 +124,17 @@ pub struct Diagnostic {
     /// How serious the diagnostic is.
     severity: Severity,
     /// The one-line summary shown first.
-    message: String,
+    message: Box<str>,
     /// The main location of the problem, marked with `^` when rendered.
     primary: Option<Label>,
     /// Related locations, marked with `-` when rendered.
     secondary: Vec<Label>,
     /// Extra explanation shown after the source excerpts.
     notes: Vec<String>,
+    /// A change to the program that an editor offers to make. Not rendered. Boxed, and
+    /// the message kept without spare room, since a `Result` that may hold a diagnostic is as
+    /// large as one even when nothing is wrong.
+    fix: Option<Box<Fix>>,
 }
 
 impl Diagnostic {
@@ -148,10 +154,11 @@ impl Diagnostic {
     pub fn new(severity: Severity, message: impl Into<String>) -> Self {
         Self {
             severity,
-            message: message.into(),
+            message: message.into().into_boxed_str(),
             primary: None,
             secondary: Vec::new(),
             notes: Vec::new(),
+            fix: None,
         }
     }
 
@@ -249,6 +256,39 @@ impl Diagnostic {
         self
     }
 
+    /// Sets the change that an editor can make to answer the diagnostic, replacing any earlier
+    /// one: what the change does, and each text with the span it takes the place of. [`Fix`] says
+    /// which advice may be one. It is not rendered, so the advice also belongs in a note.
+    ///
+    /// ```
+    /// use diagnostics::{Diagnostic, render};
+    /// use source::{SourceMap, Span};
+    ///
+    /// let mut sources = SourceMap::new();
+    /// let file = sources.add("main.byn", "y = sqtr(x)\n")?;
+    /// let name = Span::new(file, 4, 8);
+    /// let diagnostic = Diagnostic::error("undefined name `sqtr`")
+    ///     .with_primary(name, "not defined in this scope")
+    ///     .with_fix("Change to `sqrt`", [(name, "sqrt")]);
+    ///
+    /// assert_eq!(diagnostic.fix().map(|fix| fix.title()), Some("Change to `sqrt`"));
+    /// assert!(!render(&diagnostic, &sources).to_string().contains("sqrt"));
+    /// # Ok::<(), source::SourceError>(())
+    /// ```
+    ///
+    /// # Panics
+    ///
+    /// Panics when `edits` is empty or two of them cover the same text.
+    #[must_use]
+    pub fn with_fix<T: Into<String>>(
+        mut self,
+        title: impl Into<String>,
+        edits: impl IntoIterator<Item = (Span, T)>,
+    ) -> Self {
+        self.fix = Some(Box::new(Fix::new(title, edits)));
+        self
+    }
+
     /// How serious the diagnostic is.
     #[must_use]
     pub fn severity(&self) -> Severity {
@@ -277,5 +317,11 @@ impl Diagnostic {
     #[must_use]
     pub fn notes(&self) -> &[String] {
         &self.notes
+    }
+
+    /// The change an editor can offer to make, if the diagnostic has one.
+    #[must_use]
+    pub fn fix(&self) -> Option<&Fix> {
+        self.fix.as_deref()
     }
 }
