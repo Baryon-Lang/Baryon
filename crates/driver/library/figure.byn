@@ -353,11 +353,11 @@ def _clear[R: RendererBase](
 
 def _names(ax: Axes) -> list[str]:
     """The titles and axis labels of `ax`, of its colorbars and of the axes attached to it."""
-    names = [ax.xlabel.copy(), ax.ylabel.copy()]
-    for line in ax.title.split("\n"):
-        names.append(line.copy())
+    names = ax.title.split("\n")
+    names.extend(ax.xlabel.split("\n"))
+    names.extend(ax.ylabel.split("\n"))
     for colorbar in ax._colorbars:
-        names.append(colorbar.label.copy())
+        names.extend(colorbar.label.split("\n"))
     for twin in ax._twins:
         for name in _names(twin):
             names.append(name.copy())

@@ -192,7 +192,8 @@ class Text(Struct):
     text: str  # what it says
     size: f64  # its font size, in points
     ha: str  # `"left"`, `"center"` or `"right"`: which of its sides is at `x`
-    va: str  # `"baseline"`, `"bottom"`, `"center"` or `"top"`: what is at `y`
+    va: str  # `"baseline"`, `"bottom"`, `"center"` or `"top"`: what is at `y`. The names at the
+    # ticks of a y axis have `"center_baseline"`, half way from their top to the last baseline
     color: str  # its color, as `"#rrggbb"`
     angle: f64  # how far it is turned, in degrees anticlockwise: 90 to read upwards
     zorder: f64 = nan  # its place in the order of drawing, as an `Artist`'s; NaN for 3

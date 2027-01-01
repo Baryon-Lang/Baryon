@@ -804,6 +804,9 @@ each may carry new features as well as fixes.
   and inner parts of AstroPy, and [the list](docs/reference/astropy-coverage.md) says for each what
   to use instead (roadmap 4.2.11.2).
 ### Fixed
+- **Labels of several lines**, `ax.set_ylabel("height\n(km)")`, of axes, ticks, colorbars and
+  legends stood on one line, with a box where the new one starts
+  ([#4027](https://github.com/Baryon-Lang/Baryon/issues/4027), roadmap 3.15.75).
 - **Filled contours** have no pale lines between their bands, and with `extend="min"` and a
   transparent color the values at the first level are no longer colored twice (roadmap 3.15.68).
 - `fig.tight_layout()` no longer shrinks a plot whose title or axis label is longer than its axis;

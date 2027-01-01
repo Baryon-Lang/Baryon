@@ -160,6 +160,8 @@ moved script is never drawn wrong in silence.
 | `fig.suptitle(t, fontsize=12.0)` | Sets the title of a [grid of plots](#grids-of-plots), centred at the top of the figure | `Figure.suptitle` |
 | `ax.savefig(fname, dpi=100.0, *, bbox_inches=None, pad_inches=0.1, transparent=False)` | Writes a figure holding the axes; the extension picks the format, `.svg`, [`.png`](plot-files.md#png-files) or [`.pdf`](plot-files.md#pdf-files), and `dpi` a PNG's dots an inch; [`bbox_inches="tight"`](plot-files.md#the-page) cuts the page to the plot | `Figure.savefig` |
 
+A `\n` in a title, a label, a name at a tick or a text starts a new line, as in matplotlib.
+
 `x` and `y` are `Array[f64, 1]`s of the same length; `plot` copies them, so they can change
 afterwards.
 
