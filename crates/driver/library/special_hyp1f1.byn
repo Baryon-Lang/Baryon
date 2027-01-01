@@ -19,7 +19,8 @@ from math import exp, f64x2, fabs, floor, inf, isinf, isnan, log, log1p, nan, po
 from special_common import MOST_STEPS, TWO_TO_600, TWO_TO_MINUS_600, exp_minus, is_integer
 from special_common import is_odd, series_scaled, series_tail, series_tail_wide
 from special_common import times_power_of_two
-from special_gamma import gamma, gammaln, gammasgn, rgamma
+from special_gamma import gamma, gammaln, gammasgn
+from special_hyp1f1_far import at_infinity, far_out
 from special_hyp1f1_poles import beside, factorial_times_power, lost_digits, near_pole, ratio
 from special_hyp1f1_poles import factorial_over, vanishes
 
@@ -380,22 +381,6 @@ def _positive(a: f64, b: f64, x: f64) -> f64:
     return times_power_of_two(value, power)
 
 
-def _infinite(a: f64, b: f64, x: f64) -> f64:
-    """M(a, b, ±∞): for a whole a = −n, a polynomial of degree n, whose leading term
-    (−1)ⁿ xⁿ/(b)ₙ sets the sign; otherwise eˣ x^(a−b) Γ(b)/Γ(a) at +∞, and at −∞
-    Γ(b)/Γ(b − a) |x|⁻ᵃ, which is 0 for a above 0 or where 1/Γ(b − a) is 0."""
-    if is_integer(a) and a < 0.0:
-        sign = gammasgn(b) * gammasgn(b - a)
-        if x > 0.0 and is_odd(a):
-            sign = -sign
-        return sign * inf
-    if x > 0.0:
-        return gammasgn(b) * gammasgn(a) * inf
-    if a > 0.0 or rgamma(b - a) == 0.0:
-        return 0.0
-    return gammasgn(b) * gammasgn(b - a) * inf
-
-
 @elementwise
 def hyp1f1(a: f64, b: f64, x: f64) -> f64:
     """Kummer's confluent hypergeometric function M(a, b, x) = ₁F₁(a; b; x), as
@@ -424,7 +409,11 @@ def hyp1f1(a: f64, b: f64, x: f64) -> f64:
     if isinf(b) or a == 0.0 or x == 0.0:
         return 1.0
     if isinf(x):
-        return _infinite(a, b, x)
+        return at_infinity(a, b, x)
+    if fabs(x) > 1.0e5 * (1.0 + a * a) * (1.0 + b * b):
+        value = far_out(a, b, x)
+        if not isnan(value):
+            return value
     if b > 1.0e6 and x < b:
         near = x / (b - x)
         spread = (fabs(a) + 2.0) * (fabs(a) + 2.0) * max(fabs(near), near * near)

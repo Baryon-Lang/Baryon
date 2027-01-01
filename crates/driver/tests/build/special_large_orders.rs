@@ -2,7 +2,7 @@
 //! but a part of it does not (roadmap 1.9.2150 and 1.9.2152): `struve`, `modstruve` and
 //! `sph_harm_y`; `struve` where its method for them begins (1.9.2240); and the derivatives of the
 //! Bessel functions (3.18.19); and `hyperu` where 1/Γ(a) and a power of x each leave the range
-//! (3.18.32 and 3.18.33). Each true value is mpmath's or Arb's at 40 digits or more; each test
+//! (3.18.32 and 3.18.33), and `hyp1f1` at an x where its polynomial does (3.18.36). Each true value is mpmath's or Arb's at 40 digits or more; each test
 //! fails without its fix.
 
 use super::special_sweep::matches;
@@ -322,6 +322,42 @@ def main():
             (-7.750_683_304_340_358, 1e-13),
             (573.972_989_145_905_7, 1e-13),
             (-5.833_791_930_271_996e89, 1e-13),
+        ],
+    )
+}
+
+/// `hyp1f1` where a polynomial overflows: beside an eˣ that is 0 the value is 0, and alone it is ∞
+/// with the sign of its last term. All but the last two were NaN, and those stay as they were.
+#[test]
+fn hyp1f1_where_its_polynomial_overflows() -> io::Result<()> {
+    let program = "\
+from special import hyp1f1
+
+
+def main():
+    print(hyp1f1(3.5, 1.5, -1e250))
+    print(hyp1f1(4.5, 1.5, -1e250))
+    print(hyp1f1(-3.0, 1.5, -1e250))
+    print(hyp1f1(-3.0, 1.5, 1e250))
+    print(hyp1f1(2.0, -2.5, 1e16))
+    print(hyp1f1(2.5, 1.5, 1e308))
+    print(hyp1f1(-3.5, -1.5, -1e250))
+    print(hyp1f1(-2.0, 1.5, -1e150))
+    print(hyp1f1(2.25, 1.5, -1e20))
+";
+    matches(
+        "special-large-orders-hyp1f1",
+        program,
+        &[
+            (0.0, 0.0),
+            (0.0, 0.0),
+            (f64::INFINITY, 0.0),
+            (f64::NEG_INFINITY, 0.0),
+            (f64::NEG_INFINITY, 0.0),
+            (f64::INFINITY, 0.0),
+            (f64::INFINITY, 0.0),
+            (2.6666666666666664e+299, 1e-14),
+            (-1.8332645014629822e-46, 1e-14),
         ],
     )
 }

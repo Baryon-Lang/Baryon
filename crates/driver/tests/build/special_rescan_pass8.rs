@@ -227,8 +227,8 @@ def main():
 /// What the confirmation run after #1170 found worse than before it (roadmap 1.9.421):
 /// `eval_gegenbauer` handed over to the Jacobi form at n²(1 − |x|)/2 = 4, where the series
 /// still keeps 1e-14 up to 16, 1.1e-8 off at degree 1,316; the first two lines sit just below
-/// and above the handover at 16. `hyp1f1` far past x − b of 2²⁴ gave ∞ for 0 where the page
-/// promises NaN; `hyp2f1` at x = ∞ took the sign of ∞/∞ past degree 300; `betainc` at a
+/// and above the handover at 16. `hyp1f1` far past x − b of 2²⁴ gave ∞ for 0, then NaN until
+/// roadmap 3.18.36; `hyp2f1` at x = ∞ took the sign of ∞/∞ past degree 300; `betainc` at a
 /// subnormal shape was −1e-323.
 #[test]
 fn what_the_confirmation_run_found_worse() -> io::Result<()> {
@@ -253,7 +253,7 @@ def main():
             (1.308_109_253_740_245_6e-5, 1e-12),
             (1.419_672_469_136_169_4e-5, 1e-12),
             (5.013_294_525_344_824e-14, 1e-12),
-            (f64::NAN, 0.0),
+            (0.0, 0.0),
             (f64::INFINITY, 0.0),
             (f64::NEG_INFINITY, 0.0),
             (0.0, 0.0),

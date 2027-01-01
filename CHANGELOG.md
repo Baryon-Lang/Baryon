@@ -609,6 +609,9 @@ each may carry new features as well as fixes.
   and inner parts of AstroPy, and [the list](docs/reference/astropy-coverage.md) says for each what
   to use instead (roadmap 4.2.11.2).
 ### Fixed
+- **`hyp1f1` far out** gave NaN where its value is 0 or infinite: `hyp1f1(3.5, 1.5, -1e250)` is 0.0
+  and `hyp1f1(2.0, -2.5, 1e16)` -inf
+  ([#3934](https://github.com/Baryon-Lang/Baryon/issues/3934), roadmap 3.18.36).
 - **`hyperu` with a tiny first parameter**, or a second one below -340, gave a wrong number:
   `hyperu(1e-20, 20.0, 0.1)` was 1.0 for 7.1e14, `hyperu(1e-200, 2.5, 1e-210)` -5e209 for 8.9e114,
   and `hyperu(0.25, -923.0, 0.55)` 0.0 for 0.18. Of 4,013 random values with a from 1e-310 to 1, 555

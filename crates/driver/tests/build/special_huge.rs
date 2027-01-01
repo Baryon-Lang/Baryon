@@ -40,7 +40,7 @@ def main():
 const OUTPUT: &str = "\
 nan nan nan
 nan nan nan
-inf nan
+inf -inf
 nan 1.6666666666666667e+59
 nan nan nan
 nan nan nan
