@@ -72,8 +72,10 @@ A [formula](plot-formulas.md), such as `r"m$^{-2}$"`, also has slanted letters a
 The pixels are compressed with `zlib`, so a typical plot makes a file of about 50 kB. Drawing
 costs about one step a pixel of the box around each piece of a line or shape, and a marker is
 drawn once and copied onto each point. Points of a line closer than a quarter of a pixel to the
-last one kept are passed over, as matplotlib's path simplification passes them, so a line of a
-million points takes about a tenth of a second in a `--release` build. The images are
+last one kept are passed over, as matplotlib's path simplification passes them, and of a stretch
+of a solid line narrower than a sixteenth of a pixel only the first, lowest, highest and last
+point are drawn. So a line of a million points takes about a tenth of a second in a `--release`
+build, and a quarter of a second when they are noise. The images are
 not pixel-identical to matplotlib's, which hints its text and draws in its newer default font;
 they show the same plot at the same size and place.
 

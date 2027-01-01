@@ -197,3 +197,46 @@ def main() -> Raises[None, OSError | ValueError]:
         assert_ne!(picture, &pictures[0], "title {k} is drawn as the box");
     }
 }
+
+/// A line of 300,000 points that go up and down shows all it reaches: its two levels and what lies
+/// between them, a single value far above them, and the gap a NaN leaves, along x and along y.
+#[test]
+fn a_dense_line_keeps_its_ends_and_gaps() {
+    let program = r#"
+import byplot as plt
+from images import Image
+
+
+def dark(name: str, x: f64, y: f64) -> Raises[bool, OSError | ValueError]:
+    picture = Image.open(name).convert("L")
+    return picture.getpixel((int(80.0 + 496.0 * x), int(427.0 - 370.0 * y)))[0] < 140
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    count = 300_000
+    time = Array.linspace(0.0, 1.0, count)
+    flux = Array([f64(k % 2) for k in range(count)])
+    flux[150_000] = 4.0
+    flux[60_000:90_000] = float("nan")
+    for name in ["along.png", "up.png"]:
+        ax = plt.axes()
+        ax.set_xlim(0, 1)
+        ax.set_ylim(0, 1)
+        if name == "along.png":
+            ax.plot(time, 0.2 + 0.2 * flux)
+        else:
+            ax.plot(0.2 + 0.2 * flux, time)
+        ax.savefig(name)
+        shown: list[bool] = []
+        for place in [(0.1, 0.3), (0.5, 0.9), (0.25, 0.3), (0.7, 0.3), (0.7, 0.5), (0.7, 0.1)]:
+            if name == "along.png":
+                shown.append(dark(name, place[0], place[1]))
+            else:
+                shown.append(dark(name, place[1], place[0]))
+        print(shown)
+"#;
+    let (ran, _directory) = run("plotting-dense-line", program, &[]).unwrap();
+    assert_eq!(stderr(&ran), "");
+    let line = "[True, True, False, True, False, False]\n";
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), line.repeat(2));
+}

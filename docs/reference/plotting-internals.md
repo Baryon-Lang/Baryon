@@ -106,6 +106,7 @@ backends to come.
 | `encode(pixels)` | The bytes of a PNG file of an `Array[u8, 3]` of RGBA pixels, its data uncompressed, as an SVG file embeds it | `_png.write_png` |
 | `write_png(pixels)` | The same PNG, its data compressed with `zlib`, as `savefig` writes it | `_png.write_png` |
 | `renderer_agg(width, height, dpi)` | A white image `width` by `height` points at `dpi` dots an inch, which takes the same calls as `RendererSVG`; `renderer.print_png()` gives its PNG file | `backend_agg.RendererAgg` |
+| `thinned(x, y)` | Of `line_points`: a dense line without the points that do not show in pixels | `Path.cleaned(simplify=True)` |
 | `coverage(x, y, left, top, width, height)`, `stroke(x, y, width, dashes, projecting)`, `circle(cx, cy, radius, xs, ys)`, `bounds(x, y)`, `snap(value, line)` | How much of each pixel of a box polygons cover, exactly; the pieces that cover a line; a circle as a polygon; the box around points; a place moved onto the pixel grid | The Anti-Grain Geometry rasterizer and its `vcgen_stroke` |
 | `load()`, `font.width(text)`, `font.outline(text, size, x, y, rotate)` | DejaVu Sans read from `dejavu_sans`; how wide a text is, with kerning; its outline as polygons | `ft2font.FT2Font`, `set_text`, `draw_glyphs_to_bitmap` |
 | `load_math()`, `font.letter_outline(place, size, tall, x, y, rotate)` | The font of formulas, read from `dejavu_sans_math`: slanted letters and more signs; the outline of one character, `tall` times its own height | `mathtext`'s fonts |

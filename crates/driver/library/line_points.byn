@@ -1,0 +1,55 @@
+"""The `line_points` library file: which points of a dense line matter to its picture, before
+`backend_agg` strokes it into pixels (decision 0046).
+
+It is internal to the standard library: `byplot` and the files under it import it, and a program
+cannot, so a program's own `line_points.byn` is never hidden by it.
+
+A million noisy values over 500 pixels go up and down 2,000 times in each column of them. Nearly all
+of those strokes lie on others. The first, the lowest, the highest and the last point of a stretch
+narrower than can be seen give the same picture.
+"""
+
+from math import isfinite
+
+NARROW: Final = 0.0625  # how wide a stretch is taken for a straight line, in pixels
+
+
+def thinned(x: list[f64], y: list[f64]) -> tuple[list[f64], list[f64]]:
+    """The line through `(x[i], y[i])`, in pixels, broken at any point that is not finite, without
+    the points that do not show: of more than 4 in a row that are less than `NARROW` apart across
+    or up, the first, the two furthest apart the other way and the last stay. No edge of the line
+    moves further than that. Costs one pass over the points for each direction."""
+    down, across = _by_columns(y, x)
+    return _by_columns(across, down)
+
+
+def _by_columns(x: list[f64], y: list[f64]) -> tuple[list[f64], list[f64]]:
+    """`thinned` for stretches that are narrow in `x`."""
+    xs: list[f64] = []
+    ys: list[f64] = []
+    first = 0  # where the stretch starts
+    low = 0  # where its smallest and its largest `y` are
+    high = 0
+    for k in range(len(x) + 1):
+        whole = k < len(x) and isfinite(y[first]) and isfinite(y[k])
+        if k > first and whole and abs(x[k] - x[first]) < NARROW:
+            if y[k] < y[low]:
+                low = k
+            if y[k] > y[high]:
+                high = k
+            continue
+        if k - first <= 4:
+            for i in range(first, k):
+                xs.append(x[i])
+                ys.append(y[i])
+        else:
+            last = -1  # a point that is two of these is added once
+            for i in [first, min(low, high), max(low, high), k - 1]:
+                if i != last:
+                    xs.append(x[i])
+                    ys.append(y[i])
+                last = i
+        first = k
+        low = k
+        high = k
+    return (xs, ys)
