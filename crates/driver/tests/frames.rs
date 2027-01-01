@@ -219,7 +219,7 @@ def assigning(trades: InOut[DataFrame[Trade]], flags: Owned[Array[bool, 1]]):
 7 |     trades["cost"] = trades.price * 2.0
   |            ^^^^^^ not a column
   = note: its columns are `price`, `volume`
-  = note: a new column makes a new frame: `with_cost = trades.assign(cost=...)`
+  = note: a new column makes a new frame, and `trades` moves into it: write `with_cost = trades.assign(cost=trades.price * 2.0)` and go on with `with_cost`
 
 error: expected `Array[f64, 1]`, found `Array[bool, 1]`
  --> main.byn:8:20

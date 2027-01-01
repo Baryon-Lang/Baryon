@@ -239,7 +239,7 @@ def main() -> Raises[None, OSError | ValueError]:
         notes(program),
         [
             "its columns are `flux`",
-            "a new column makes a new frame: `with_snr = table.assign(snr=...)`",
+            "a new column makes a new frame, and `table` moves into it: write `with_snr = table.assign(snr=table[\"flux\"] / 2.0)` and go on with `with_snr`",
             "a figure owns its axes: for one set write `ax = plt.axes()`, and for a grid `fig = plt.subplots(2, 2)`, then `fig.axes[0].plot(x, y)`; `plt.subplots(1, 1, figsize=(8.0, 6.0))` sets a size",
             "it is a base of a class, not a type; after `except`, name each error the block can raise: `except (OSError, ValueError):`",
         ]
@@ -694,5 +694,58 @@ def main():
         [
             "a value has one owner, so once it is moved `top` no longer holds it; to keep both, move a copy: `ax.twiny(top.copy())`"
         ]
+    );
+}
+
+/// The error for a column that a frame does not have yet gives the line to write, with the
+/// calculation in it: one value for every row, a column that is copied, a name that no argument
+/// can have, a calculation on two lines, and a name that gives no line.
+#[test]
+fn a_new_column_shows_the_line_to_write() {
+    let program = r#"
+def main():
+    df = DataFrame({"price": [1.0, 2.0], "number": [3, 4]})
+    df["total"] = df["price"] * 2.0
+    df["currency"] = "EUR"
+    df["unit price"] = df["price"] + 0.0
+    df["class"] = df["number"] > 3
+    df["sum"] = (df["price"]
+        + 1.0)
+    df["%"] = 1.0
+    df["price"] = 7.0
+"#;
+    let columns = "its columns are `price`, `number`";
+    let line = |call: &str, name: &str, after: &str| {
+        format!(
+            "a new column makes a new frame, and `df` moves into it: \
+             write `{name} = df.assign({call})` and go on with `{name}`{after}"
+        )
+    };
+    let renamed = "; `assign` takes a column's name as Python writes a variable's";
+    assert_eq!(
+        notes(program),
+        [
+            columns,
+            &line("total=df[\"price\"] * 2.0", "with_total", ""),
+            columns,
+            &line("currency=\"EUR\"", "with_currency", ""),
+            columns,
+            &line("unit_price=df[\"price\"] + 0.0", "with_unit_price", renamed),
+            columns,
+            &line("class_=df[\"number\"] > 3", "with_class_", renamed),
+            columns,
+            &line("sum=...", "with_sum", ""),
+            columns,
+            "to set every row, assign to a slice of the column: `df[\"price\"][:] = 7.0`",
+        ]
+    );
+    let copied = r#"
+def main():
+    df = DataFrame({"price": [1.0, 2.0]})
+    df["old"] = df["price"]
+"#;
+    assert_eq!(
+        notes(copied)[1],
+        line("old=df[\"price\"].copy()", "with_old", "")
     );
 }

@@ -384,41 +384,4 @@ impl<'db> Body<'db> {
             _ => "take a row or column with a slice, such as `a[i, :]`".to_owned(),
         }
     }
-
-    /// Adds how a column is added to the error for the assignment target `target`,
-    /// `df["snr"]`, when the frame has no such column: pandas adds one, and here a frame's type
-    /// lists its columns, so `assign` makes a frame of another type. `reported` is how many
-    /// errors there were before the target was checked.
-    pub(super) fn advise_new_column(&mut self, target: NodeId, reported: usize) {
-        let (Some(frame), Some(index)) = (
-            self.tree.child(target, Role::Value),
-            self.tree.child(target, Role::Index),
-        ) else {
-            return;
-        };
-        let is_frame = self
-            .typed
-            .expression(frame)
-            .is_some_and(|ty| matches!(ty.kind(self.db), TypeKind::DataFrame { .. }));
-        let name = self.quoted(index);
-        let name = name.trim_matches(['"', '\'']);
-        let plain = !name.is_empty()
-            && name
-                .chars()
-                .all(|letter| letter.is_alphanumeric() || letter == '_');
-        if !is_frame
-            || !plain
-            || self.tree.kind(index) != SyntaxKind::StringLiteral
-            || self.lowerer.diagnostics.len() != reported + 1
-        {
-            return;
-        }
-        let advice = format!(
-            "a new column makes a new frame: `with_{name} = {}.assign({name}=...)`",
-            self.quoted(frame)
-        );
-        if let Some(error) = self.lowerer.diagnostics.pop() {
-            self.lowerer.diagnostics.push(error.with_note(advice));
-        }
-    }
 }
