@@ -7,6 +7,8 @@ each may carry new features as well as fixes.
 
 ## Unreleased
 ### Faster programs
+- **`ccdproc.cosmicray_lacosmic`**, with the same results: a frame of 2048 × 2048 takes 0.36 s on
+  one core where it took 1.1, and 0.28 on four where it took 0.7 (roadmap 4.2.15.14).
 - **Loops that make masks**, arrays of `bool`, in release builds: `p & q` of a million elements
   takes 0.10 ms on one core where it took 0.36, `~p` 0.06 where it took 0.31, and comparing bytes
   with a number a fourteenth of the time (roadmap 2.75).
