@@ -16,7 +16,7 @@ legends in columns. This page continues [Plotting](plotting.md), which covers th
 | `ax.hlines(y, xmin, xmax, colors="C0", linestyles="solid", label="", *, linewidth=1.5, alpha=1.0)`, `ax.vlines(x, ymin, ymax, ...)` | Draws a line at each value, between two ends | `Axes.hlines`, `Axes.vlines` |
 | `ax.legend(loc="best", *, title="", ncols=1, frameon=True, fontsize=10.0)` | A legend with a title, in columns, with or without its box | `Axes.legend` |
 | `fig.subplots_adjust(left=None, bottom=None, right=None, top=None, wspace=None, hspace=None)` | Moves the edges of the grid and sets the gaps in it | `Figure.subplots_adjust` |
-| `ax.tick_params(axis="both", *, which="major", direction="", bottom=None, top=None, left=None, right=None, labelbottom=None, labelleft=None, color="", labelcolor="", colors="", labelsize=None, rotation=None)` | Says where the ticks stand, which way they point, and the color, size and turn of their numbers | `Axes.tick_params` |
+| `ax.tick_params(axis="both", *, which="major", direction="", bottom=None, top=None, left=None, right=None, labelbottom=None, labelleft=None, color="", labelcolor="", colors="", labelsize=None, rotation=None, length=None, width=None, pad=None)` | Says where the ticks stand, which way they point, how long and wide they are, and the color, size, turn and distance of their numbers | `Axes.tick_params` |
 | `ax.minorticks_on()` | Draws minor ticks on even axes too | `Axes.minorticks_on` |
 
 ## A fit over its residuals
@@ -79,10 +79,27 @@ edge on or off. `which` picks the `"major"` ticks, those with numbers and the de
 ones or `"both"`, and `axis` the `"x"` or the `"y"` axis. What a call leaves out stays as it was.
 `minorticks_on` puts three or four ticks between two numbers, as matplotlib does; a logarithmic axis
 has them always. `color` is the color of the ticks, `labelcolor` that of their numbers and `colors`
-both; `labelsize` is the size of the numbers, and a larger one leaves room for fewer ticks. Other
-settings of matplotlib's `tick_params`, such as `length` and `width`, are not offered, and neither
-are `top` and `right` numbers. A [second axis](plot-second-axes.md) keeps its
-ticks outside.
+both; `labelsize` is the size of the numbers, and a larger one leaves room for fewer ticks.
+
+`length` and `width` are those of the ticks, in points: 3.5 and 0.8 unless you say, 2 and 0.6 for
+the minor ones. `pad` is the gap between a tick and its number, 3.5 points. `length=0` leaves the
+ticks out and keeps the numbers, as under named bars:
+
+```python
+import byplot as plt
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    ax = plt.axes()
+    ax.bar(["elliptical", "spiral", "irregular"], [13, 77, 3])
+    ax.tick_params(axis="x", length=0, pad=6)
+    ax.tick_params(axis="y", length=6, width=1.5)
+    ax.set_ylabel("galaxies")
+    ax.savefig("galaxy-types.svg")
+```
+
+`labeltop`, `labelright` and the grid's settings of matplotlib's `tick_params` are not offered. A
+[second axis](plot-second-axes.md) keeps its ticks outside.
 
 `ax.grid(which="minor")` draws lines at the minor ticks, and `which="both"` at all of them, so a
 paper's logarithmic plot is:

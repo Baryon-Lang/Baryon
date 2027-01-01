@@ -200,6 +200,47 @@ class AxesLevels(Struct):
             edgecolor=edgecolor, linewidth=linewidth,
         )
 
+    def barh(
+        self: InOut[Self], y: Array[f64, 1], width: Array[f64, 1], height: f64 = 0.8,
+        color: str = "", label: str = "", alpha: f64 = 1.0, *, xerr: Array[f64, 1],
+        capsize: f64 = 0.0, ecolor: str = "black", left: Array[f64, 1] = Array.zeros(0),
+        edgecolor: str = "", linewidth: f64 = 1.0,
+    ) -> BarContainer:
+        """`barh` with a line in `ecolor` over the end of each bar, `xerr[i]` to each side of it,
+        with caps `capsize` points long. Panics when an error is missing or below 0."""
+        bars = self.barh(
+            y, width, height, color, label, alpha, left=left, edgecolor=edgecolor,
+            linewidth=linewidth,
+        )
+        return self._with_errors(bars, xerr, xerr, capsize, ecolor)
+
+    def barh(
+        self: InOut[Self], y: list[str], width: Array[f64, 1], height: f64 = 0.8,
+        color: str = "", label: str = "", alpha: f64 = 1.0, *, xerr: Array[f64, 1],
+        capsize: f64 = 0.0, ecolor: str = "black", left: Array[f64, 1] = Array.zeros(0),
+        edgecolor: str = "", linewidth: f64 = 1.0,
+    ) -> BarContainer:
+        """`barh` beside named categories with an error for each bar."""
+        bars = self.barh(
+            self._places(y, False), width, height, color, label, alpha, left=left,
+            edgecolor=edgecolor, linewidth=linewidth,
+        )
+        return self._with_errors(bars, xerr, xerr, capsize, ecolor)
+
+    def barh(
+        self: InOut[Self], y: list[str], width: list[f64], height: f64 = 0.8,
+        color: str = "", label: str = "", alpha: f64 = 1.0, *, xerr: list[f64],
+        capsize: f64 = 0.0, ecolor: str = "black", left: list[f64] = [],
+        edgecolor: str = "", linewidth: f64 = 1.0,
+    ) -> BarContainer:
+        """`barh` of numbers in lists beside named categories with an error for each bar."""
+        bars = self.barh(
+            self._places(y, False), Array(width), height, color, label, alpha, left=Array(left),
+            edgecolor=edgecolor, linewidth=linewidth,
+        )
+        errors = Array(xerr)
+        return self._with_errors(bars, errors, errors, capsize, ecolor)
+
 
 def axes_levels() -> AxesLevels:
     """An `AxesLevels` with nothing drawn."""

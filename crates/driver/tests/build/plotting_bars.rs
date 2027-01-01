@@ -182,6 +182,62 @@ fn bars_that_do_not_match_panic() {
     }
 }
 
+/// Errors that differ below and above a bar, errors of level bars, whiskers at percentiles, the
+/// outline of a level histogram and the sizes of ticks are those matplotlib 3.11.2 draws (roadmap
+/// 3.15.42).
+#[test]
+fn errors_whiskers_and_ticks_have_matplotlibs_sizes() {
+    let program = r#"import byplot as plt
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    y = Array([3.0, 5.0, -2.0])
+    low = Array([0.5, 1.0, 0.25])
+    high = Array([1.0, 0.5, 0.75])
+    ax = plt.axes()
+    ax.bar(Array([0.0, 1.0, 2.0]), y, yerr=[low, high], capsize=4)
+    print(ax.artists[1].y[:8])
+    named = plt.axes()
+    named.bar(["a", "b", "c"], y, yerr=Array([[0.5, 1.0, 0.25], [1.0, 0.5, 0.75]]), capsize=4)
+    print(named.artists[1].y[:8])
+    level = plt.axes()
+    level.barh(["a", "b", "c"], [3.0, 5.0, -2.0], xerr=[0.5, 1.0, 0.25])
+    print(level.artists[1].x[:8], level.artists[1].y[:2])
+    values = Array.arange(0.0, 101.0) ** 2.0
+    for ends in [(5.0, 95.0), (0.0, 100.0)]:
+        boxes = plt.axes()
+        boxes.boxplot(values, whis=ends)
+        print(boxes.artists[1].y, boxes.artists[3].y)
+    ax = plt.axes()
+    ax.hist(values, bins=4, histtype="step", orientation="horizontal")
+    ax.tick_params(length=8, width=2, pad=6)
+    ax.tick_params(axis="y", length=0)
+    ax.savefig("level.svg")
+"#;
+    let (ran, directory) = run("plotting-bar-sizes", program).unwrap();
+    assert_eq!(stderr(&ran), "");
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout),
+        "[ 2.5   4.     nan  4.    5.5    nan -2.25 -1.25]\n\
+         [ 2.5   4.     nan  4.    5.5    nan -2.25 -1.25]\n\
+         [ 2.5   3.5    nan  4.    6.     nan -2.25 -1.75] [0. 0.]\n\
+         [625.  25.] [5625. 9025.]\n[625.   0.] [ 5625. 10000.]\n"
+    );
+    let svg = std::fs::read_to_string(directory.join("level.svg")).unwrap();
+    // The outline of 50, 21, 16 and 14 elements from the left edge out and back.
+    assert!(svg.contains(
+        "M57.600 295.488L397.714 295.488L397.714 235.008L200.448 235.008L200.448 174.528\
+         L166.437 174.528L166.437 114.048L152.832 114.048L152.832 53.568L57.600 53.568"
+    ));
+    // A tick 8 points long and 2 wide under 10, its number 6 points lower, and none beside y.
+    assert!(svg.contains(
+        "M125.623 307.584L125.623 315.584\" fill=\"none\" stroke=\"#000000\" stroke-width=\"2.0\""
+    ));
+    assert!(svg.contains("<text x=\"125.623\" y=\"329.182\""));
+    assert_eq!(svg.matches("stroke-width=\"2.0\"").count(), 6);
+    assert!(!svg.contains("L54.100 "));
+}
+
 /// Each program of the page builds, runs and writes its picture.
 #[test]
 fn the_examples_of_the_page_run() {
@@ -193,6 +249,7 @@ fn the_examples_of_the_page_run() {
         "sales.svg",
         "fruits.svg",
         "bands.svg",
+        "elements.svg",
         "spectrum.svg",
         "weights.svg",
     ];

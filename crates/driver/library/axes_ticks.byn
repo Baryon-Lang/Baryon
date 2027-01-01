@@ -12,7 +12,7 @@ from axes_lines import AxesLines, axes_lines
 from axis import make_slant, make_ticks
 from colors import to_hex
 from datetime_calendar import DateLike
-from math import isfinite
+from math import inf, isfinite
 from tick_marks import restyled, tick_style
 
 
@@ -142,7 +142,8 @@ class AxesTicks(Struct):
         bottom: bool | None = None, top: bool | None = None, left: bool | None = None,
         right: bool | None = None, labelbottom: bool | None = None, labelleft: bool | None = None,
         color: str = "", labelcolor: str = "", colors: str = "", labelsize: f64 | None = None,
-        rotation: f64 | None = None, labelrotation: f64 | None = None,
+        rotation: f64 | None = None, labelrotation: f64 | None = None, length: f64 | None = None,
+        width: f64 | None = None, pad: f64 | None = None,
     ) -> None:
         """Changes how the ticks are drawn, as matplotlib's `tick_params`: `direction` points them
         `"in"`, `"out"` or `"inout"`; `bottom`, `top`, `left` and `right` say which edges have them,
@@ -151,16 +152,22 @@ class AxesTicks(Struct):
         those are, in points: a larger size leaves room for fewer ticks. `rotation` turns them by so
         many degrees anticlockwise, so that names too long to stand side by side fit. Each stays
         centred on its tick; `set_xticks(..., rotation=45, ha="right")` puts its end there instead.
-        `labelrotation` is another name of `rotation`.
+        `labelrotation` is another name of `rotation`. `length` and `width` are those of the ticks
+        and `pad` the gap between them and their numbers, in points; `length=0` leaves the ticks
+        out.
 
         `which` is `"major"`, `"minor"` or `"both"`, and `axis` `"x"`, `"y"` or `"both"`; `rotation`
         turns every label of the axis. What is left out stays as it is. Panics on any other text, on
-        a color `plot` does not know, and on an angle or a size that is none."""
+        a color `plot` does not know, and on an angle or a size that is none, where a
+        length or a width below 0 is none."""
         assert axis in ["both", "x", "y"], "tick_params's axis must be 'x', 'y' or 'both'"
         known = which in ["both", "major", "minor"]
         assert known, "tick_params's which must be 'major', 'minor' or 'both'"
         if labelsize is not None:
             assert isfinite(labelsize) and labelsize > 0.0, f"labelsize ({labelsize}) is not a size"
+        for measure in [length, width]:
+            assert measure is None or 0.0 <= measure < inf, f"{measure} points is not a tick's size"
+        assert pad is None or isfinite(pad), f"pad ({pad}) is not a gap"
         sides = [bottom, top, left, right]
         if direction != "" or len([side for side in sides if side is not None]) > 0:
             self._stand(axis, which, direction, sides)
@@ -171,9 +178,9 @@ class AxesTicks(Struct):
                 continue
             ink = self._ink_x.copy() if along_x else self._ink_y.copy()
             if which != "minor":
-                ink.major = _inked(ink.major, mark, name, labelsize)
+                ink.major = _inked(ink.major, mark, name, labelsize, length, width, pad)
             if which != "major":
-                ink.minor = _inked(ink.minor, mark, name, labelsize)
+                ink.minor = _inked(ink.minor, mark, name, labelsize, length, width, pad)
             if along_x:
                 self._ink_x = ink
             else:
@@ -273,13 +280,17 @@ class AxesTicks(Struct):
         self._extras.append(ticks.copy())
 
 
-def _inked(ink: TickInk, mark: str, name: str, size: f64 | None) -> TickInk:
-    """`ink` with the color `mark` for the ticks, `name` for their labels and the `size` of those,
-    each left as it is when it is `""` or `None`."""
+def _inked(
+    ink: TickInk, mark: str, name: str, size: f64 | None, length: f64 | None, width: f64 | None,
+    pad: f64 | None,
+) -> TickInk:
+    """`ink` with the color `mark`, the `length` and the `width` for the ticks, `name`, `size` and
+    `pad` for their labels, each left as it is when it is `""` or `None`."""
     return TickInk(
         ink.mark.copy() if mark == "" else to_hex(mark),
         ink.name.copy() if name == "" else to_hex(name),
-        ink.size if size is None else max(size, 1.0),
+        ink.size if size is None else max(size, 1.0), ink.length if length is None else length,
+        ink.width if width is None else width, ink.pad if pad is None else pad,
     )
 
 

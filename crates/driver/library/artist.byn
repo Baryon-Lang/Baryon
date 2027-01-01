@@ -39,6 +39,7 @@ class Kind(Enum):
     LEVEL = 16  # the same lying on their side, from `barh`
     STREAMS = 17  # nothing: the points of `streamplot`'s lines, whose grid's box `widths` holds
     STEPS = 13  # the outline of `hist`'s bars together, which hold the range as `BARS` do
+    LEVEL_STEPS = 18  # the same lying on its side, whose bars are held as `LEVEL` holds them
 
 
 class Artist(Struct):
@@ -145,11 +146,14 @@ class Slant(Struct):
 
 
 class TickInk(Struct):
-    """The colors and the size of an axis's major ticks, or of its minor ones."""
+    """The colors and the sizes of an axis's major ticks, or of its minor ones."""
 
     mark: str = "#000000"  # the tick itself
     name: str = "#000000"  # its number or name
     size: f64 = 10.0  # that text's font size, in points
+    length: f64 = 3.5  # how long the tick is, in points
+    width: f64 = 0.8  # how wide its line is, in points
+    pad: f64 = 3.5  # the gap between it and its number or name, in points
 
 
 class AxisInk(Struct):
@@ -160,7 +164,7 @@ class AxisInk(Struct):
     label_size: f64 = 10.0  # its font size, in points
     label_pad: f64 = 4.0  # the gap between it and the tick labels, in points
     major: TickInk = TickInk()  # the ticks with labels
-    minor: TickInk = TickInk()  # the shorter ones between them
+    minor: TickInk = TickInk(length=2.0, width=0.6, pad=3.4)  # the shorter ones between them
 
 
 class Text(Struct):
@@ -271,6 +275,7 @@ def takes_label(kind: Kind) -> bool:
     """Whether the legend can show a `kind`: a line, markers, bars or a filled area."""
     return (
         is_line(kind) or kind == Kind.MARKERS or is_bars(kind) or kind == Kind.STEPS
+        or kind == Kind.LEVEL_STEPS
         or kind == Kind.POINTS or is_area(kind)
     )
 

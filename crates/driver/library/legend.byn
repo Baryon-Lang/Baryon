@@ -154,7 +154,7 @@ def _draw_sample[R: RendererBase](
             start, middle - 3.5 * em, 20.0 * em, 7.0 * em, artist.color, artist.alpha, artist.edge,
             artist.linewidth, False,
         )
-    elif artist.kind == Kind.STEPS:
+    elif artist.kind == Kind.STEPS or artist.kind == Kind.LEVEL_STEPS:
         renderer.draw_rectangle(
             start, middle - 3.5 * em, 20.0 * em, 7.0 * em, "none", 1.0, artist.color,
             artist.linewidth, False,

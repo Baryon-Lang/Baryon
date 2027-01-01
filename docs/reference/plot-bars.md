@@ -8,7 +8,7 @@ This page continues [Plotting](plotting.md), which covers the `byplot` module an
 | Call | Does | matplotlib |
 | --- | --- | --- |
 | `ax.barh(y, width, height=0.8, color="", label="", alpha=1.0, *, left=..., edgecolor="", linewidth=1.0)` | Draws a level bar from 0, or from `left[i]`, over `width[i]`, centred on each `y[i]`; `y` may be names | `Axes.barh` |
-| `ax.bar(x, height, width=0.8, color="", label="", alpha=1.0, *, bottom=..., align="center", yerr=..., capsize=0.0, ecolor="black", edgecolor="", linewidth=1.0)` | Draws an upright bar from 0, or from `bottom[i]`, over `height[i]`, with an error bar of `yerr[i]` | `Axes.bar` |
+| `ax.bar(x, height, width=0.8, color="", label="", alpha=1.0, *, bottom=..., align="center", yerr=..., capsize=0.0, ecolor="black", edgecolor="", linewidth=1.0)` | Draws an upright bar from 0, or from `bottom[i]`, over `height[i]`, with an error bar of `yerr[i]`, or of [two sizes](#error-bars) with `yerr=[low, high]` | `Axes.bar` |
 | `ax.bar(x, height, ..., color=["r", "g"], label=["a", "b"])`, `ax.barh(y, width, ..., color=[...])` | [A color and a name for each bar](#a-color-for-each-bar) | The same names |
 | `ax.bar_label(container, labels=[], *, fmt="%g", label_type="edge", padding=0.0, fontsize=10.0, color="k", rotation=0.0)` | [Writes on each bar](#numbers-on-the-bars) of what `bar` or `barh` returned how long it is | `Axes.bar_label` |
 | `ax.stem(x, y, linefmt="C0-", *, markerfmt="o", basefmt="C3-", bottom=0.0, label="")`, `ax.stem(y)` | Draws a line from `bottom` to each point, a marker there and a base line | `Axes.stem` |
@@ -148,6 +148,20 @@ def main() -> Raises[None, OSError | ValueError]:
     ax.savefig("bands.svg")
 ```
 
+Errors that differ below and above go in as a list of two arrays, or the two rows of one, as in
+`errorbar`: `ax.bar(x, height, yerr=[low, high])`. `barh` takes one error for each bar as `xerr`:
+
+```python
+import byplot as plt
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    ax = plt.axes()
+    ax.barh(["hydrogen", "helium", "oxygen"], [7.4, 2.5, 1.1], xerr=[0.3, 0.2, 0.1], capsize=3.0)
+    ax.set_xlabel("share of the mass, scaled")
+    ax.savefig("elements.svg")
+```
+
 ## Stems
 
 A stem plot shows values that exist at some places only, such as the lines of a spectrum or the
@@ -191,7 +205,8 @@ def main() -> Raises[None, OSError | ValueError]:
     ax.savefig("weights.svg")
 ```
 
-`whis` changes the 1.5, and `whis=inf` ends the whiskers at the least and the greatest value.
+`whis` changes the 1.5. A pair of percentiles ends the whiskers at the furthest values between them:
+`whis=(5, 95)`, or `whis=(0, 100)` for the least and the greatest value.
 `notch=True` narrows each box about its median: where the notches of two boxes do not overlap, the
 medians differ. `orientation="horizontal"` lays the boxes on their side, `positions` puts them at
 other places than 1, 2 and 3, and a second call stands its boxes beside the first one's. A list
@@ -201,18 +216,18 @@ literal of arrays takes them over, so write `[a.copy(), b.copy()]` to use them a
 
 - `left` and `bottom` are named, and hold one number a bar: `Array.fill(len(x), 2.0)` for the same
   under each.
-- `yerr` holds one number a bar as well, not one for all, and no separate errors below and above.
-- `barh` has no `align` and no `xerr`, and `tick_label` and `log` are not built. Draw the errors of
-  level bars with `errorbar`.
+- `yerr` and `xerr` hold one number a bar as well, not one for all. Errors below and above take
+  `Array`s for the heights, and `barh` takes one error for both sides.
+- `barh` has no `align`, and `tick_label` and `log` are not built.
 - With a list of colors, `label` is a list too, and names stand beside a list of numbers or an
   `Array`: `ax.bar(x, height, color=[...])` with `x` of numbers takes `Array`s of `f64` for both.
 - `bar_label`'s `fmt` has no braces: for `"{:,.0f}"` write `lambda v: f"{v:,.0f}"`. Its text in the
   middle of a bar stands halfway between the bar's ends in the data, where matplotlib takes the
   middle of the part shown, which differs on a log axis or when the range cuts the bar.
 - `stem` stands upright only, and its legend shows the marker without the base line.
-- `boxplot` returns nothing, so the boxes cannot be colored one by one afterwards, and `whis` is not
-  a pair of percentiles. The settings `boxprops`, `medianprops` and their like, `bootstrap`,
-  `meanline` and `showbox` are not built. A box at `1.0` is named `1`, filled boxes lie under the
-  grid, and a legend shows them without their edge.
+- `boxplot` returns nothing, so the boxes cannot be colored one by one afterwards. The settings
+  `boxprops`, `medianprops` and their like, `bootstrap`, `meanline` and `showbox` are not built. A
+  box at `1.0` is named `1`, filled boxes lie under the grid, and a legend shows them without their
+  edge.
 - `bar` and `barh` return what `bar_label` needs, and no patches to change afterwards; `stem` and
   `bar_label` return nothing.

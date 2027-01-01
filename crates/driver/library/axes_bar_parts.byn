@@ -158,15 +158,26 @@ class AxesBarParts(Struct):
             return "none"
         return self._color(color, False)
 
-    def _whiskers(
-        self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], error: Array[f64, 1], capsize: f64,
-        color: str,
-    ) -> None:
-        """Adds the error bars of `bar`, those `errorbar` draws at each `(x[i], y[i])`. They count
-        as lines, since a legend draws the error bars before a line in that line's sample."""
-        bars = error_bars(x, y, error, error, False, to_hex(color), capsize, 1.0)
-        bars.kind = Kind.LINE
-        self.artists.append(bars)
+    def _with_errors(
+        self: InOut[Self], bars: BarContainer, low: Array[f64, 1], high: Array[f64, 1],
+        capsize: f64, color: str,
+    ) -> BarContainer:
+        """Draws an error bar over the end of each of `bars`, from `low[i]` below it to `high[i]`
+        above, as `errorbar` does, and returns the bars with those for their ends. They count as
+        lines, since a legend draws the error bars before a line in that line's sample."""
+        level = bars.orientation == "horizontal"
+        x = bars._ends.copy() if level else bars._middle.copy()
+        y = bars._middle.copy() if level else bars._ends.copy()
+        whiskers = error_bars(x, y, low, high, level, to_hex(color), capsize, 1.0)
+        whiskers.kind = Kind.LINE
+        self.artists.append(whiskers)
+        ends = bars._ends.copy()
+        for i in range(len(ends)):
+            ends[i] += high[i] if bars.datavalues[i] >= 0.0 else -low[i]
+        return BarContainer(
+            bars.datavalues.copy(), bars.orientation.copy(), bars._middle.copy(),
+            bars._start.copy(), ends,
+        )
 
 
 def check_names(colors: list[str], labels: list[str], count: int) -> None:

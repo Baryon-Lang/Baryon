@@ -38,14 +38,14 @@ backends to come.
 | `axes_marks()`, `AxesMarks` | An empty `AxesMarks`, between `AxesHist` and `AxesTicks`, with the methods that draw steps, bands, lines and text | `axes._axes.Axes` |
 | `axes_lines()`, `AxesLines` | An empty `AxesLines`, between `AxesTicks` and `AxesBase`, with `plot`, `loglog`, `semilogx` and `semilogy` | `axes._axes.Axes` |
 | `axes_ticks()`, `AxesTicks` | An empty `AxesTicks`, between `AxesMarks` and `AxesLines`, with the methods that place, name and style ticks, and `grid` | `axes._axes.Axes` |
-| `AxisInk(label, label_size, label_pad, major, minor)`, `TickInk(mark, name, size)` | The colors and sizes of an axis's label, of its ticks and of their numbers | `Axis.set_tick_params`, `Axis.label` |
+| `AxisInk(label, label_size, label_pad, major, minor)`, `TickInk(mark, name, size, length, width, pad)` | The colors and sizes of an axis's label, of its ticks and of their numbers | `Axis.set_tick_params`, `Axis.label` |
 | `draw_grid(lines, ticks, along_x, view, renderer)`, `draw_minor_grid(ticks, wanted, xaxis, yaxis, view, renderer)` | Draws the grid lines at one axis's ticks; those at the minor ticks of both | `Axis.grid` |
 | `widened(ax, shown, ratio)` | The range shown, with one direction widened for `axis("equal")` | `Axes.apply_aspect` |
 | `Layout`, `Linked`, `make_linked(grid, sharex, sharey, heights, widths)`, `linked_axes(grid, ncols, layout)` | Whether a figure's axes share anything; the axes of a grid as they share it | `sharex`, `GridSpec` |
 | `linear_table(name, reverse)` | The colors of a colormap that runs evenly between a few | `LinearSegmentedColormap` |
 | `Extra` | The union of what only some programs draw, so that others do not carry its code: `Arrows`, `Text`, `Annotation`, `StyledTicks`, `Steps`, `Points`, `LevelLabels`, `Streams` | — |
 | `TickStyle(major, minor, divided)`, `Marks(outside, inside, near, far)`, `restyled(marks, direction, near, far)`, `draw_tick_marks(styles, xaxis, yaxis, view, renderer)`, `minor_places(style, majors, minors, low, high, log)`, `between(majors, low, high)` | How the ticks of an axis stand; a change by `tick_params`; the ticks `axis` does not draw; an even axis's minor ticks | `Axis.set_tick_params`, `AutoMinorLocator` |
-| `corners(marker, half)`, `draw_steps(bars, view, renderer)` | The corners of a star or a sideways triangle; the outline of a histogram | `MarkerStyle`, `Axes.hist` |
+| `corners(marker, half)`, `draw_steps(bars, level, view, renderer)` | The corners of a star or a sideways triangle; the outline of a histogram | `MarkerStyle`, `Axes.hist` |
 | `count_of(artists, kind)`, `place_of(artists, kind, which)`, `Points(which, sizes, plain)`, `point_sizes(s, count)`, `middle_size(sizes)`, `edge_color(edgecolors)`, `draw_points(points, artist, images, view, renderer)`, `scatter_edge(marker)` | How an `Extra` names its artist; the markers of a `scatter` with sizes or edges of their own; their sizes from areas, a legend's among them, their edges' color, and drawing them; an edge's usual width | `PathCollection` |
 
 | `Annotation(text, xy, xycoords, textcoords, arrow, box, clipped)`, `check_annotation(note)`, `draw_annotation(note, view, renderer)` | One text of `annotate`, or of `text` with a box; panics on a style it lacks; draws it | `text.Annotation` |
