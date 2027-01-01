@@ -507,7 +507,8 @@ many times while it is pulled; calls that follow each other are one step, until 
 window calls when the mouse button goes down. In a picture from a Photoshop file a look also has a
 [`fill`](image-layers.md#a-layer), the opacity of the pixels alone, a
 [`gamma`](image-layers.md#the-gamma-of-a-layer), which its texts have, and in any picture a
-[`knockout`](image-layers.md#knockout).
+[`knockout`](image-layers.md#knockout), and the `locks` and the `tag` that [mark the
+layer](image-layers.md#locks-and-colour-tags) for a person. The editor obeys no lock itself.
 
 `merge_down()` lays the chosen layer on the one below for good, with its mask and its opacity. The
 layer that comes out has the name and the blend mode of the lower one. When that is `NORMAL` the
@@ -1552,7 +1553,7 @@ JPEG file.
   under other names;
 - data that a plug-in of GIMP attached to an `.xcf` file under a name with `exif`, `iptc`, `xmp` or
   `metadata` in it. Other such data [stays as it
-  is](image-layers.md#locks-colour-tags-and-data-of-plug-ins) in an `.xcf` file, unless you save
+  is](image-layers.md#data-of-plug-ins) in an `.xcf` file, unless you save
   with `notes=False`: Baryon does not know what is in it;
 - the serial numbers of the camera and the lens, by which all pictures of one camera can be found.
   Baryon 1.0.0 kept them;

@@ -1,0 +1,48 @@
+"""Internal file of the image library (roadmap 4.8.245): the locks and the colour tag of a layer,
+for `images_layered`. A program cannot import this file; `images.layers` re-exports `Locks` and
+`ColorTag`.
+
+Neither changes a pixel. They are for people and for the program that shows the layers: nothing in
+the library obeys a lock.
+"""
+
+
+class Locks(Struct, Copy):
+    """What of a layer an editor should refuse to change. A function here never does refuse.
+
+    ```python
+    from images import Image
+    from images.layers import Layer, Locks
+
+
+    def main() -> Raises[None, OSError | ValueError]:
+        photo = Layer(Image.open("moon.png"))
+        photo.locks = Locks(place=True)
+        photo.locks.alpha = True
+        print(photo.locks.pixels, photo.locks.is_any())  # False True
+    ```
+    """
+
+    pixels: bool = False  # its colours: no painting on it
+    place: bool = False  # where it lies: no moving
+    alpha: bool = False  # how solid each pixel is: what is clear stays clear
+    visibility: bool = False  # whether it shows, a lock that GIMP has and Photoshop has not
+
+    def is_any(self) -> bool:
+        """Whether one of them is on."""
+        return self.pixels or self.place or self.alpha or self.visibility
+
+
+class ColorTag(Enum):
+    """The colour that marks a layer in the list of layers. The numbers are those of a Photoshop
+    file, but for brown, which only GIMP has."""
+
+    NONE = 0
+    RED = 1
+    ORANGE = 2
+    YELLOW = 3
+    GREEN = 4
+    BLUE = 5
+    VIOLET = 6
+    GRAY = 7
+    BROWN = 8
