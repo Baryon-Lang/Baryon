@@ -31,7 +31,7 @@ from legend import draw_legend
 from math import inf, log10
 from oval import Oval, draw_oval
 from spines import draw_spines
-from text_box import draw_at_point
+from text_box import draw_at_point, draw_label
 from tick_marks import draw_tick_marks
 
 TITLE_PAD: Final = 6.0  # the gap between the axes and the title's baseline
@@ -183,11 +183,12 @@ def _draw_top[R: RendererBase](twin: Axes, view: View, renderer: InOut[R]) -> f6
     over, above = axis.draw_top(renderer)
     if twin.xlabel != "":
         ink = twin._ink_x.copy()
-        _, height, descent = renderer.get_text_width_height_descent(twin.xlabel, ink.label_size)
         middle = (view.left + view.right) / 2.0
-        baseline = over - ink.label_pad
-        renderer.draw_text(middle, baseline, twin.xlabel, ink.label_size, "middle", 0.0, ink.label)
-        above = min(above, baseline + descent - height)
+        edge = over - ink.label_pad
+        highest = draw_label(
+            twin.xlabel, ink.label_size, ink.label, "top", edge, middle, renderer
+        )
+        above = min(above, highest)
     return above
 
 
@@ -202,10 +203,9 @@ def _draw_right[R: RendererBase](twin: Axes, view: View, renderer: InOut[R]) -> 
     beside = axis.draw_right(renderer, Array.zeros(0), names_of(twin.yticks))
     if twin.ylabel != "":
         ink = twin._ink_y.copy()
-        _, height, descent = renderer.get_text_width_height_descent(twin.ylabel, ink.label_size)
-        across = beside + ink.label_pad + height - descent
+        edge = beside + ink.label_pad
         middle = (view.top + view.bottom) / 2.0
-        renderer.draw_text(across, middle, twin.ylabel, ink.label_size, "middle", 90.0, ink.label)
+        draw_label(twin.ylabel, ink.label_size, ink.label, "right", edge, middle, renderer)
 
 
 def _draw_one[R: RendererBase](
@@ -285,16 +285,14 @@ def _draw_labelled[R: RendererBase](
     beside = yaxis.draw(renderer)
     if ax.xlabel != "":
         ink = ax._ink_x.copy()
-        _, height, descent = renderer.get_text_width_height_descent(ax.xlabel, ink.label_size)
-        baseline = below + ink.label_pad + height - descent
+        edge = below + ink.label_pad
         middle = (view.left + view.right) / 2.0
-        renderer.draw_text(middle, baseline, ax.xlabel, ink.label_size, "middle", 0.0, ink.label)
+        draw_label(ax.xlabel, ink.label_size, ink.label, "bottom", edge, middle, renderer)
     if ax.ylabel != "":
         ink = ax._ink_y.copy()
-        _, _, descent = renderer.get_text_width_height_descent(ax.ylabel, ink.label_size)
-        across = beside - ink.label_pad - descent
+        edge = beside - ink.label_pad
         middle = (view.top + view.bottom) / 2.0
-        renderer.draw_text(across, middle, ax.ylabel, ink.label_size, "middle", 90.0, ink.label)
+        draw_label(ax.ylabel, ink.label_size, ink.label, "left", edge, middle, renderer)
 
 
 def draw_heading[R: RendererBase](

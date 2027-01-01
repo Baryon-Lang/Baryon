@@ -9,7 +9,8 @@ lays it out from the axes' artists and draws it.
 """
 
 from artist import (
-    Artist, Kind, View, is_area, is_bars, is_based, is_line, marker_inks, pixel_or, scatter_edge,
+    Artist, Kind, Text, View, is_area, is_bars, is_based, is_line, marker_inks, pixel_or,
+    scatter_edge,
 )
 from bars import bar_sides
 from backend_bases import RendererBase
@@ -17,6 +18,7 @@ from error_limits import has_arrow, has_cap
 from math import isfinite, isnan, nan
 from raster import snap
 from round_box import round_box
+from text_box import draw_lines, text_box
 
 FONT_SIZE: Final = 10.0  # the labels, in points
 
@@ -96,7 +98,7 @@ def draw_legend[R: RendererBase](
         tall = -5.0 * em
         for _ in range(rows if column < longer else rows - 1):
             label = artists[order[k]].label.copy()
-            width, line, below = renderer.get_text_width_height_descent(label, size)
+            width, line, below = _room(label, size, renderer)
             widest = max(widest, width)
             rises.append(line - below)
             falls.append(below)
@@ -108,7 +110,7 @@ def draw_legend[R: RendererBase](
     over = 0.0  # what the title takes, with the gap under it
     beneath = 0.0
     if title != "":
-        heading, over, beneath = renderer.get_text_width_height_descent(title, FONT_SIZE)
+        heading, over, beneath = _room(title, FONT_SIZE, renderer)
         over += 5.0 * em
     width = 2.0 * 4.0 * em + max(inside, heading)
     height = 2.0 * 4.0 * em + over + tallest
@@ -126,9 +128,12 @@ def draw_legend[R: RendererBase](
         _draw_box(left, top, width, height, size, style, renderer)
     above = top + 4.0 * em
     if title != "":
-        middle = left + 0.5 * width
-        baseline = above + over - 5.0 * em - beneath
-        renderer.draw_text(middle, baseline, title, FONT_SIZE, "middle", 0.0, "#000000")
+        if "\n" in title:
+            _write(title, FONT_SIZE, left + 0.5 * (width - heading), above, renderer)
+        else:
+            middle = left + 0.5 * width
+            baseline = above + over - 5.0 * em - beneath
+            renderer.draw_text(middle, baseline, title, FONT_SIZE, "middle", 0.0, "#000000")
         above += over
     k = 0
     for column in range(columns):
@@ -139,11 +144,40 @@ def draw_legend[R: RendererBase](
             middle = baseline + descent - 0.5 * row
             _draw_sample(artists, order[k], start, middle, em, renderer)
             label = artists[order[k]].label.copy()
-            renderer.draw_text(
-                start + 28.0 * em, baseline, label, size, "start", 0.0, "#000000"
-            )
+            if "\n" in label:
+                _write(label, size, start + 28.0 * em, top, renderer)
+            else:
+                renderer.draw_text(
+                    start + 28.0 * em, baseline, label, size, "start", 0.0, "#000000"
+                )
             top = baseline + falls[k] + 5.0 * em
             k += 1
+
+
+def _text(label: str, size: f64) -> Text:
+    """The `label` of a legend, its lines starting below one another."""
+    return Text(0.0, 0.0, label.copy(), size, "left", "top", "#000000", 0.0)
+
+
+def _room[R: RendererBase](
+    label: str, size: f64, renderer: InOut[R]
+) -> tuple[f64, f64, f64]:
+    """How wide and tall `label` is and how far it reaches below the baseline that the sample beside
+    it stands on: its own, or, of several lines, the one that puts the middle of a letter halfway
+    down them, as matplotlib's `TextArea` with `multilinebaseline` does."""
+    if "\n" not in label:
+        return renderer.get_text_width_height_descent(label, size)
+    box = text_box(_text(label, size), 0.0, 0.0, renderer)
+    _, line, descent = renderer.get_text_width_height_descent("0", size)
+    return (box.wide, box.high, 0.5 * box.high - 0.5 * (line - descent))
+
+
+def _write[R: RendererBase](
+    label: str, size: f64, left: f64, top: f64, renderer: InOut[R]
+) -> None:
+    """Writes `label`, of several lines, with its top left corner at `(left, top)`."""
+    text = _text(label, size)
+    draw_lines(text, text_box(text, left, top, renderer), renderer)
 
 
 def _draw_box[R: RendererBase](

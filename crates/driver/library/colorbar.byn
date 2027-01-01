@@ -15,6 +15,7 @@ from cm import Colormap
 from contour import is_even
 from image import colormap_strip
 from symlog_ticks import symlog_labels, symlog_ticks
+from text_box import draw_label
 from ticker import MaxNLocator, ScalarFormatter
 
 FONT_SIZE: Final = 10.0  # the label, in points
@@ -211,12 +212,9 @@ def _draw_lying[R: RendererBase](
     axis = XAxis(low, high, first, last, under, ticks, image.log, between=between)
     below = axis.draw(renderer)
     if colorbar.label != "":
-        _, line, descent = renderer.get_text_width_height_descent(colorbar.label, FONT_SIZE)
         center = first + 0.5 * inside
-        baseline = below + LABEL_PAD + line - descent
-        renderer.draw_text(
-            center, baseline, colorbar.label, FONT_SIZE, "middle", 0.0, "#000000"
-        )
+        edge = below + LABEL_PAD
+        draw_label(colorbar.label, FONT_SIZE, "#000000", "bottom", edge, center, renderer)
 
 
 def _draw_standing[R: RendererBase](
@@ -254,7 +252,6 @@ def _draw_standing[R: RendererBase](
     axis = YAxis(low, high, bottom, first, right, None, image.log, between=len(image.levels) == 0)
     beyond = axis.draw_right(renderer, colorbar.ticks, colorbar.ticklabels)
     if colorbar.label != "":
-        _, line, descent = renderer.get_text_width_height_descent(colorbar.label, FONT_SIZE)
-        across = beyond + LABEL_PAD + line - descent
         center = first + 0.5 * inside
-        renderer.draw_text(across, center, colorbar.label, FONT_SIZE, "middle", 90.0, "#000000")
+        edge = beyond + LABEL_PAD
+        draw_label(colorbar.label, FONT_SIZE, "#000000", "right", edge, center, renderer)

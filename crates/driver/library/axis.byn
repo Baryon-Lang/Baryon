@@ -108,7 +108,7 @@ class XAxis(Struct):
                 edge = self.bottom + down * (length + ink.pad)
                 _, tall, deep = renderer.get_text_width_height_descent(labels[k], ink.size)
                 baseline = edge + tall - deep if down > 0.0 else edge - deep
-                if labels[k] != "" and not self.slant.plain():
+                if "\n" in labels[k] or (labels[k] != "" and not self.slant.plain()):
                     aligned = "top" if down > 0.0 else "bottom"
                     box = _slanted(
                         labels[k], at, edge, "center", aligned, self.slant, ink, renderer
@@ -216,9 +216,10 @@ class YAxis(Struct):
                 edge = self.left + outward * (length + ink.pad)
                 wide, tall, deep = renderer.get_text_width_height_descent(labels[k], ink.size)
                 middle = at + 0.5 * (tall - deep)
-                if labels[k] != "" and not self.slant.plain():
+                if "\n" in labels[k] or (labels[k] != "" and not self.slant.plain()):
                     usual = "right" if outward < 0.0 else "left"
-                    box = _slanted(labels[k], edge, at, usual, "center", self.slant, ink, renderer)
+                    held = "center_baseline" if self.slant.plain() else "center"
+                    box = _slanted(labels[k], edge, at, usual, held, self.slant, ink, renderer)
                     reach = min(reach, box[2]) if outward < 0.0 else max(reach, box[3])
                 elif labels[k] != "":
                     label = labels[k].copy()

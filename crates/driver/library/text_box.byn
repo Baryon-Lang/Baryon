@@ -72,6 +72,8 @@ def text_box[R: RendererBase](text: Text, x: f64, y: f64, renderer: InOut[R]) ->
         down = y - top
     elif text.va == "center":
         down = y - 0.5 * (top + bottom)
+    elif text.va == "center_baseline":  # half way from the top to the last line's baseline
+        down = y - 0.5 * (whole - below - lead) - top
     across = x - left
     if text.ha == "center":
         across = x - 0.5 * (left + right)
@@ -99,6 +101,26 @@ def draw_lines[R: RendererBase](text: Text, box: TextBox, renderer: InOut[R]) ->
         if lines[k] != "":
             x, y = box.place(along, box.baseline - f64(k) * LINE_HEIGHT * text.size)
             renderer.draw_text(x, y, lines[k], text.size, anchor, text.angle, text.color)
+
+
+def draw_label[R: RendererBase](
+    label: str, size: f64, color: str, side: str, edge: f64, middle: f64, renderer: InOut[R]
+) -> f64:
+    """Writes the `label` of an axis on the `side` of the axes, `"bottom"`, `"top"`, `"left"` or
+    `"right"`, with its near side at `edge` and its lines centred at `middle`; on the left and the
+    right they read upwards. Over the axes it is the last line's baseline that is at `edge`, as in
+    matplotlib. Returns how far up the label reaches, in points."""
+    angle = 90.0 if side == "left" or side == "right" else 0.0
+    va = "top" if side == "bottom" else "baseline" if side == "top" else "center"
+    text = Text(0.0, 0.0, label.copy(), size, "center", va, color.copy(), angle)
+    across, down = (edge, middle) if angle > 0.0 else (middle, edge)
+    box = text_box(text, across, down, renderer)
+    if side == "left":
+        box.x += edge - box.right
+    elif side == "right":
+        box.x += edge - box.left
+    draw_lines(text, box, renderer)
+    return box.top
 
 
 def draw_at_point[R: RendererBase](text: Text, view: View, renderer: InOut[R]) -> None:
