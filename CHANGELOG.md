@@ -715,8 +715,9 @@ each may carry new features as well as fixes.
   program's errors beside its warnings ([#3877](https://github.com/Baryon-Lang/Baryon/issues/3877);
   found by Claude, roadmap 1.11.10).
 - One star without an `obstime` that a transform brought into ICRS and that `apply_space_motion`
-  then moved stays moved in the next frame: `star.galactic.icrs.apply_space_motion(dt=span).galactic`
-  gave its old place, and so did `separation` from there. A star made in ICRS, one with an
+  then moved stays moved in the next frame:
+  `star.galactic.icrs.apply_space_motion(dt=span).galactic` gave its old place, and so did
+  `separation` from there. A star made in ICRS, one with an
   `obstime`, and many in one `SkyCoord` were right
   ([#3954](https://github.com/Baryon-Lang/Baryon/issues/3954), found by Claude, roadmap 1.9.2277).
 - A damaged `.xcf` file of 3 MB whose layers share one long name or one piece of attached data is an
