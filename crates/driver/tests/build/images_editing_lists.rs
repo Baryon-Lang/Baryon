@@ -91,7 +91,8 @@ less: Picture, Paint 1, Picture
 ";
 
 /// After a small change to layers with effects, the picture is what the same layers make when they
-/// are put together whole, pixel by pixel, in a group with a shadow of its own too.
+/// are put together whole, pixel by pixel, in a group with a shadow of its own too. A stroke says
+/// all that it changed.
 #[test]
 fn an_editor_refreshes_as_far_as_effects_reach() -> io::Result<()> {
     let found = printed(
@@ -103,7 +104,8 @@ fn an_editor_refreshes_as_far_as_effects_reach() -> io::Result<()> {
     Ok(())
 }
 
-/// What `editing_near.byn` prints: how often the picture was not whole.
+/// What `editing_near.byn` prints: how often the picture was not whole, and for each of eight tools
+/// how much its strokes changed and did not say so.
 const NEAR: &str = "\
 ['DROP_SHADOW', 'STROKE'] 0
 in a group 0
@@ -132,6 +134,7 @@ in a group 0
 effects of a clear layer 0
 of a small one 0
 in a group 0
+not said to have changed [0, 0, 0, 0, 0, 0, 0, 0]
 ";
 
 /// A clear layer above an adjustment with nothing below it changes the picture, and `undo` and

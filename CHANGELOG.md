@@ -102,6 +102,23 @@ each may carry new features as well as fixes.
   the layer. `.psd` files keep it, and those that Photoshop saved look as it shows them. In the
   example photo editor it is in Effects
   ([reference](docs/reference/image-layers.md#a-bevel), roadmap 4.8.242).
+- A guide page, [Pictures and windows](docs/guide/pictures-and-windows.md), leads from one photograph
+  to a small picture editor in a window of its own, in six programs. The reference has its chapters
+  on pictures and windows together, in the order they are needed, and [the chapter on
+  controls](docs/reference/gui.md#functions-and-dialogs-of-your-own) says how to write functions and
+  dialogs of your own (roadmap 4.8.285).
+- A guide page, [Tables and files](docs/guide/tables-and-files.md), reads a table from each kind of
+  file and writes it back, in six programs: sales by month, an export with other commas, a file
+  without headings, a folder of logs, dates in Parquet, FITS and HDF5. The
+  [list of the reference's chapters](docs/reference/README.md) has the pages on astronomy together,
+  under headings of their own (roadmap 3.14.14).
+- [Data, files and plots](docs/guide/data-files-and-plots.md) fits a curve to measurements and draws
+  what is left over, and [Sharing a program](docs/guide/sharing-programs.md) says which other Linux
+  systems a built program runs on. The pages that set NumPy's, SciPy's and pandas's guides beside
+  Baryon, and the list of what is coming, no longer call things missing that work (roadmap 0.8.47).
+- The pages on astronomy no longer call things missing that work, such as a column of positions, a
+  copy of an image with its uncertainty, and a logarithmic scale of colours in a plot
+  (roadmap 0.8.48).
 - **Shadows and glows inside of a layer, satins and contours**: `Effect.inner_shadow`,
   `Effect.inner_glow` and `Effect.satin` of `images.layers`, a `ramp` for the colours of a glow, and
   `Contour`, a curve for how a shadow, a glow or a satin fades. `.psd` files keep all of them, and
@@ -690,12 +707,44 @@ each may carry new features as well as fixes.
 - The report of endless recursion names the function and lists the calls on a machine that is busy
   with other programs too, where only the message came, after ten seconds
   ([#3846](https://github.com/Baryon-Lang/Baryon/issues/3846), found by Claude, roadmap 1.9.2273).
+- **The `baryon` command says what was wrong**: `baryon build hello hello` and an output in a folder
+  that does not exist name the mistake, where they said that there is a bug in `baryon`
+  ([#3873](https://github.com/Baryon-Lang/Baryon/issues/3873)). A build no longer writes over a source
+  file ([#3874](https://github.com/Baryon-Lang/Baryon/issues/3874)). `baryon check` of a folder without
+  a `.byn` file **now fails with status 2**, where it reported success: a script that checks such a
+  folder on purpose has to leave it out ([#3875](https://github.com/Baryon-Lang/Baryon/issues/3875)).
+  A `main` with a parameter gets one error and not two
+  ([#3876](https://github.com/Baryon-Lang/Baryon/issues/3876)), and `baryon build -W error` shows the
+  program's errors beside its warnings ([#3877](https://github.com/Baryon-Lang/Baryon/issues/3877);
+  found by Claude, roadmap 1.11.10).
+- One star without an `obstime` that a transform brought into ICRS and that `apply_space_motion`
+  then moved stays moved in the next frame:
+  `star.galactic.icrs.apply_space_motion(dt=span).galactic` gave its old place, and so did
+  `separation` from there. A star made in ICRS, one with an
+  `obstime`, and many in one `SkyCoord` were right
+  ([#3954](https://github.com/Baryon-Lang/Baryon/issues/3954), found by Claude, roadmap 1.9.2277).
 - A damaged `.xcf` file of 3 MB whose layers share one long name or one piece of attached data is an
   `OSError`, where it took more than 3.5 GB of memory
   ([#3790](https://github.com/Baryon-Lang/Baryon/issues/3790), found by Claude, roadmap 4.8.244).
 - XCF files that GIMP saved before version 2 open when a name in them has a letter such as "é", where
   "a text is not UTF-8" was raised ([#3762](https://github.com/Baryon-Lang/Baryon/issues/3762),
   roadmap 4.8.218).
+- `heal` and `warp` of an `Editor` give all of the picture that they changed beside a layer with a
+  shadow, a glow or another effect. A window kept an old rim of it on the screen
+  ([#3850](https://github.com/Baryon-Lang/Baryon/issues/3850), found by Claude, roadmap 4.8.280).
+- A layer with a filter that stays, such as Drop Shadow, showed a cut-off shadow in the example
+  photo editor after it was moved, or in a picture made larger, until its file was opened again. The
+  filters are used again now, and `change_filters` of an `Editor` with `same_step=True` is part of
+  the step of a `move_layer` or `crop` before it
+  ([#3851](https://github.com/Baryon-Lang/Baryon/issues/3851), found by Claude, roadmap 4.8.281).
+- An adjustment layer in a picture of 32 bits was gone once the picture was saved as a `.psd` file
+  and opened. Saving raises a `ValueError` that names the layer: merge it down, or change the
+  picture to 16 bits ([#3853](https://github.com/Baryon-Lang/Baryon/issues/3853), found by Claude,
+  roadmap 4.8.282).
+- A stroke below the filters that stay on a layer of an `Editor` keeps only the tiles it changed for
+  `undo`. It kept the whole layer, 96 MB for one of 24 million pixels, so that `undo` reached back
+  no more than 20 strokes ([#3857](https://github.com/Baryon-Lang/Baryon/issues/3857), found by
+  Claude, roadmap 4.8.284).
 - **`Selection.foreground` in small pictures with few marks** could give shares up to 0.31 off, as
   in 1.0.0 ([#3728](https://github.com/Baryon-Lang/Baryon/issues/3728), roadmap 4.8.13.7). It
   searches for longer now, and each step takes less time, so photographs take no longer.

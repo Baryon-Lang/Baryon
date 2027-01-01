@@ -118,6 +118,7 @@ from exchange import Exchange
 from export import Export
 from filling import Filling, fill_below
 from filters import groups
+from fitting import use_after_move
 from handles import Handles
 from images.editing import Editor
 from images.transforms import Transform
@@ -335,6 +336,9 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
             put_back(editor)
             if pulling.waits():
                 changed = pulling.end(editor)
+            if pulling.way != (0, 0) and use_after_move(editor):
+                everything = True
+            pulling = Pulling.first()
             if not lifted:
                 lining.holds = False  # an undo may take away the guide itself
                 tracing.let_go()  # or the point

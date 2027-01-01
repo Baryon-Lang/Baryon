@@ -77,6 +77,65 @@ fn wrong_calls_say_what_to_write() {
     assert!(said(&["repl"], "").starts_with("baryon: there is no command `repl`\nusage: "));
 }
 
+/// A folder, a file in a folder that does not exist and a source file cannot take the executable:
+/// `build` and `watch` say so before they compile, and touch nothing. Before, the first two were
+/// "clang could not compile the program, which is a bug in baryon" (#3873), and the executable
+/// replaced the source file (#3874).
+#[test]
+fn an_output_that_cannot_be_written_is_refused_first() {
+    let directory = Path::new(env!("CARGO_TARGET_TMPDIR")).join("wrong-outputs");
+    let source = directory.join("hello/main.byn");
+    let text = "def main():\n    print(1)\n";
+    fs::create_dir_all(directory.join("hello")).unwrap();
+    fs::write(&source, text).unwrap();
+    for (output, message) in [
+        (
+            "hello",
+            "hello is a folder; name a file for the program, such as `hello/program`",
+        ),
+        (
+            "out/hello",
+            "there is no folder out to write out/hello in; make it first: `mkdir -p out`",
+        ),
+        (
+            "hello/main.byn",
+            "hello/main.byn is a source file, which the program would replace; name another file",
+        ),
+    ] {
+        for command in ["build", "watch"] {
+            let ran = Command::new(BARYON)
+                .args([command, "hello", output])
+                .current_dir(&directory)
+                .output()
+                .unwrap();
+            assert_eq!(ran.status.code(), Some(2));
+            assert_eq!(
+                String::from_utf8_lossy(&ran.stderr),
+                format!("baryon: {message}\n")
+            );
+        }
+    }
+    assert_eq!(fs::read_to_string(&source).unwrap(), text);
+}
+
+/// `check` of a folder without a source file fails: it is the wrong folder. Before, it said
+/// `checked 0 file(s): 0 error(s)` and succeeded (#3875).
+#[test]
+fn a_check_of_a_folder_without_source_files_fails() {
+    let directory = Path::new(env!("CARGO_TARGET_TMPDIR")).join("nothing-to-check");
+    fs::create_dir_all(directory.join("empty")).unwrap();
+    let ran = Command::new(BARYON)
+        .args(["check", "empty"])
+        .current_dir(&directory)
+        .output()
+        .unwrap();
+    assert_eq!(ran.status.code(), Some(2));
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stderr),
+        "baryon: empty holds no `.byn` file; name the folder that holds `main.byn`\n"
+    );
+}
+
 /// A `baryon` with no `libruntime.a` beside it says where the archive must be and what to do
 /// for a download and for a source build. Before, it told everyone to run cargo, which a user
 /// of a prebuilt download cannot.

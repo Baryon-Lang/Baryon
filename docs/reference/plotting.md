@@ -38,14 +38,9 @@ import byplot as plt
 
 
 def main() -> Raises[None, OSError | ValueError]:
-    n = 200
-    t = Array.zeros(n)
-    x = Array.zeros(n)
-    v = Array.zeros(n)
-    for i in range(n):
-        t[i] = 10.0 * f64(i) / f64(n - 1)
-        x[i] = exp(-0.2 * t[i]) * cos(2.0 * t[i])
-        v[i] = exp(-0.2 * t[i]) * sin(2.0 * t[i])
+    t = Array.linspace(0.0, 10.0, 200)
+    x = exp(-0.2 * t) * cos(2.0 * t)
+    v = exp(-0.2 * t) * sin(2.0 * t)
     ax = plt.axes()
     ax.plot(t, x, label="position")
     ax.plot(t, v, linestyle="--", label="velocity")
@@ -63,7 +58,7 @@ steps, where matplotlib puts them, and negative labels use the minus sign `−`,
 
 ## Coming from matplotlib
 
-A matplotlib script changes in two places:
+A matplotlib script changes in these places:
 
 | matplotlib | Baryon | Why |
 | --- | --- | --- |
@@ -255,7 +250,8 @@ def main() -> Raises[None, OSError | ValueError]:
     ax.savefig("fruit.svg")
 ```
 
-Names along y are not offered.
+Names along y are for [level bars](plot-bars.md), `ax.barh(names, width)`; `plot` and `scatter` take
+them along x only.
 
 ### Images
 
@@ -641,8 +637,8 @@ same legend, since it is laid out when the plot is saved.
 
 `"g"` is the CSS `"green"`, `#008000`, but `"c"`, `"m"` and `"y"` are darker than `"cyan"`,
 `"magenta"` and `"yellow"`, as in matplotlib. Its `"xkcd:"` names, a color with an alpha such as
-`"#rrggbbaa"`, `"none"` and tuples of numbers are not offered, and an unknown name panics at the
-call that gives it.
+`"#rrggbbaa"` and tuples of numbers are not offered, and an unknown name panics at the call that
+gives it. `"none"`, for no color, is taken by `edgecolors` and `facecolors` of `scatter` alone.
 
 ```python
 import byplot as plt
