@@ -399,11 +399,9 @@ artboard-duplicate: RGBA 1 True False
   left out: the shape, which is kept as pixels, of layer "shape"
   left out: the shape, which is kept as pixels, of layer "rect"
   left out: the smart object, which is kept as pixels, of layer "smart"
-  left out: the text, which is kept as pixels, of layer "text"
   left out: the shape, which is kept as pixels, of layer "shape copy"
   left out: the shape, which is kept as pixels, of layer "rect copy"
   left out: the smart object, which is kept as pixels, of layer "smart copy"
-  left out: the text, which is kept as pixels, of layer "text copy"
 shape-stroke-raster-mask-density: RGBA 0 True True
   Shape Rectangle: 25x24 at 2,2 NORMAL 1.00 with its alpha masked
     STROKE NORMAL 1.00 size 3.0

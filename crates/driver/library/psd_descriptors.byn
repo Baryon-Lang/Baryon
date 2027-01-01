@@ -11,8 +11,8 @@ from math import isfinite
 from psd_out import Out, put, put_letters, put_wide_text
 from psd_parts import bad_psd, letters, number, wide_text
 
-_DEEPEST: Final = 20  # how many trees may lie in each other; effects have five
-_MOST: Final = 100_000  # how many nodes a tree may have; effects have some hundred
+DEEPEST: Final = 20  # how many trees may lie in each other; effects have five
+MOST: Final = 100_000  # how many nodes a tree may have; effects have some hundred
 
 
 class Node(Struct):
@@ -38,9 +38,14 @@ def descriptor(data: Array[u8, 1], at: int) -> Raises[list[Node], OSError]:
     # Errors
 
     `OSError` when it is damaged or holds a kind of value that effects do not have."""
+    return walked(data, at).nodes.copy()
+
+
+def walked(data: Array[u8, 1], at: int) -> Raises[Walk, OSError]:
+    """The same, with where what follows the descriptor starts."""
     walk = Walk(at, [])
     _read(data, walk, "", "Objc", -1, 0)
-    return walk.nodes
+    return walk
 
 
 def child(nodes: list[Node], holder: int, key: str) -> int:
@@ -69,7 +74,7 @@ def _read(
     data: Array[u8, 1], walk: InOut[Walk], key: str, kind: str, holder: int, depth: int
 ) -> Raises[None, OSError]:
     """Adds the value of `kind` at `walk` to its nodes, and goes behind it."""
-    if depth > _DEEPEST or len(walk.nodes) >= _MOST:
+    if depth > DEEPEST or len(walk.nodes) >= MOST:
         raise bad_psd("a descriptor has too much in it")
     me = len(walk.nodes)
     walk.nodes.append(Node(key.strip(), holder, 0.0, "", -1))

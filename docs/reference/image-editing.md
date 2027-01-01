@@ -951,7 +951,8 @@ shows, under filters that stay, and [when it is scaled](#a-text-that-is-scaled).
 changes its pixels, such as a stroke, `replace` or a turn, makes it a layer like any other, for
 which `text()` is `None`; `undo` makes it a text again. An [`.xcf`
 file](image-layers.md#the-letters-of-a-text) keeps the words, for GIMP too. In one of another format
-the letters are pixels.
+the letters are pixels. Most texts of a [Photoshop
+file](image-layers.md#the-texts-of-a-photoshop-file) are texts here too.
 
 ### A text that is scaled
 

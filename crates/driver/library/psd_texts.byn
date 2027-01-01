@@ -1,0 +1,300 @@
+"""Internal file of the image library (roadmap 4.8.227): what a text layer of a Photoshop file says,
+as a `Text` that can still be changed. A program cannot import this file.
+
+Adobe, "Photoshop File Formats Specification", has where a text lies and how it is bent, in the
+block `TySh`; `psd_engine` reads the rest. How the settings there are meant was found by comparing
+them with the pixels that Photoshop had made of them:
+
+- sizes count in the text's own pixels, which its matrix scales;
+- the space between letters is in thousandths of the size;
+- a line lies `Leading` below the one before it, or so many sizes as its paragraph says when
+  `AutoLeading` is on;
+- the text at a point has the baseline of its first line there, and that in a box the top of the
+  letter d, were there one in its first line, at the top of the box, as Adobe's help for InDesign
+  says of its boxes;
+- what the settings of a run leave out is in the sheet that the file calls its normal one.
+
+A `Text` has one font, one size and one colour. A text with several of them, or one that is turned,
+bent, stretched, underlined or set along a path stays pixels, and so does one that is damaged.
+The pixels of the layer are those of the file in any case, until somebody changes the words.
+"""
+
+from math import ceil, isfinite
+
+from images_texts import Text, reach_of
+from psd_descriptors import Node, child, text_of, value_of, walked
+from psd_engine import engine_data, held
+from psd_parts import letters, number
+from psd_read import Psd, PsdLayer, find
+
+_EVEN: Final = 1e-4  # how much a matrix may turn or stretch a text that counts as straight
+_FINE: Final = 1000.0  # the size at which a font is measured
+_LARGEST: Final = 100_000.0  # pixels: more than any size, space or place of a text here
+_ALIGNS: Final = "left right center justify"  # by the numbers that a paragraph has for them
+_CAPITALS: Final = 2.0  # what `FontCaps` is when small letters show as large ones
+# What a run has when its letters are as the font has them, each with the value it has then.
+_PLAIN_LETTERS: Final = (
+    "HorizontalScale=1 VerticalScale=1 BaselineShift=0 FontBaseline=0 FauxBold=0 FauxItalic=0 "
+    "Underline=0 Strikethrough=0 StrokeFlag=0 FillFlag=1 Tsume=0"
+)
+# The same for a paragraph.
+_PLAIN_LINES: Final = "FirstLineIndent=0 StartIndent=0 EndIndent=0 SpaceBefore=0 SpaceAfter=0"
+
+
+class _Sheet(Struct, Copy):
+    """The settings of a run: its own, and the normal ones for what it leaves out."""
+
+    own: int  # the node that holds them
+    usual: int
+
+    def value(self, nodes: list[Node], key: str, other: f64 = 0.0) -> f64:
+        """The number that `key` has, or `other` when neither says one."""
+        return value_of(nodes, self.own, key, value_of(nodes, self.usual, key, other))
+
+    def place(self, nodes: list[Node], key: str) -> int:
+        """The node of `key`, or -1."""
+        own = child(nodes, self.own, key)
+        return own if own >= 0 else child(nodes, self.usual, key)
+
+    def is_plain(self, nodes: list[Node], settings: str) -> bool:
+        """Whether all of the `settings` have the values that these words say."""
+        for setting in settings.split():
+            name, value = setting.split("=")[0].copy(), 1.0 if setting.endswith("=1") else 0.0
+            if self.value(nodes, name, value) != value:
+                return False
+        return True
+
+
+class _Reach(Struct, Copy):
+    """The measures of a font, for each pixel of its size."""
+
+    above: f64  # from the baseline up to the top of a line
+    below: f64
+    gap: f64  # from the top of a line down to that of the letter d
+    is_here: bool  # whether they are those of the font that a text names
+
+
+def read_texts(file: InOut[Psd]) -> None:
+    """Gives each layer of `file` what it says, when that is a text which `Text` can hold. To look
+    for a font takes far longer than to read a text, so each is looked for once."""
+    if file.depth == 32:
+        return  # its colours are light, and those of its texts are not said to be
+    fonts: dict[str, _Reach] = {}
+    for i in range(len(file.layers)):
+        k = find(file.layers[i].parts, "TySh")
+        if k >= 0:
+            try:
+                made = _text_at(file, file.layers[i].parts[k].start, file.layers[i], fonts)
+                file.layers[i].text = made
+            except (OSError, ValueError):
+                pass  # it is damaged, or has what is not known, and its pixels are there
+
+
+def _text_at(
+    file: Psd, start: int, layer: PsdLayer, fonts: InOut[dict[str, _Reach]]
+) -> Raises[Text | None, OSError | ValueError]:
+    """The text in the block at `start`, for the image of `layer`. `fonts` has the measures of those
+    that were looked for."""
+    across, slant = _float(file.data, start + 2), _float(file.data, start + 10)
+    lean, down = _float(file.data, start + 18), _float(file.data, start + 26)
+    place = (_float(file.data, start + 34), _float(file.data, start + 42))
+    is_straight = across > 0.0 and abs(down - across) <= _EVEN * across
+    is_straight = is_straight and abs(slant) <= _EVEN * across and abs(lean) <= _EVEN * across
+    if number(file.data, start, 2) != 1 or not is_straight:
+        return None
+    if not (abs(place[0]) < _LARGEST and abs(place[1]) < _LARGEST):  # so for what is no number
+        return None
+    walk = walked(file.data, start + 56)
+    bend = walked(file.data, walk.at + 6)
+    raw = child(walk.nodes, 0, "EngineData")
+    is_level = text_of(walk.nodes, 0, "Ornt") == "Hrzn"
+    if raw < 0 or not is_level or text_of(bend.nodes, 0, "warpStyle") != "warpNone":
+        return None
+    nodes = engine_data(file.data, int(walk.nodes[raw].value), walk.nodes[raw].size)
+    made = _said(nodes)
+    if made is None:
+        return None
+    made.size *= across
+    made.spacing *= across
+    made.letter_spacing *= across
+    shape = _shape_of(nodes)
+    if shape < 0 or not (0.0 < made.size < _LARGEST):
+        return None
+    if not (abs(made.spacing) < _LARGEST and abs(made.letter_spacing) < _LARGEST):
+        return None
+    kind = value_of(nodes, shape, "ShapeType", -1.0)
+    bounds = held(nodes, _under(nodes, shape, "Cookie Photoshop BoxBounds"))
+    if kind == 1.0 and len(bounds) == 4:
+        sides = [nodes[i].value * across for i in bounds]
+        wide, high = sides[2] - sides[0], sides[3] - sides[1]
+        if not (0.0 < wide < _LARGEST and 0.0 < high < _LARGEST):
+            return None
+        if not (abs(sides[0]) < _LARGEST and abs(sides[1]) < _LARGEST):
+            return None
+        made.box = (ceil(wide), ceil(high))
+        place = (place[0] + sides[0], place[1] + sides[1])
+    elif kind != 0.0:
+        return None  # along a path, or of a kind that is not known
+    _settle(made, _reach_of(made.font, fonts), place, (layer.left, layer.top))
+    return made
+
+
+def _said(nodes: list[Node]) -> Text | None:
+    """The words with their look, before the matrix. `spacing` is from line to line yet."""
+    words = _under(nodes, 0, "EngineDict Editor Text")
+    if words < 0:
+        return None
+    # A line ends with a return, or with a 3 where the paragraph goes on, and the last one too.
+    said = nodes[words].text.replace("\r", "\n").replace("\x03", "\n")
+    count = _units(said)
+    if said.endswith("\n"):
+        said = said[:-1]
+    normal = _normal(nodes, "ParagraphSheetSet", "TheNormalParagraphSheet", "Properties")
+    lines = _runs(nodes, "ParagraphRun", "ParagraphSheet Properties", normal, count)
+    normal = _normal(nodes, "StyleSheetSet", "TheNormalStyleSheet", "StyleSheetData")
+    looks = _runs(nodes, "StyleRun", "StyleSheet StyleSheetData", normal, count - 1)
+    if said.strip() == "" or len(lines) == 0 or len(looks) == 0:
+        return None
+    align = lines[0].value(nodes, "Justification")
+    leading = lines[0].value(nodes, "AutoLeading", 1.2)
+    for line in lines:
+        is_alike = line.value(nodes, "Justification") == align
+        is_alike = is_alike and line.value(nodes, "AutoLeading", 1.2) == leading
+        if not is_alike or not line.is_plain(nodes, _PLAIN_LINES):
+            return None
+    fonts = held(nodes, _under(nodes, 0, "ResourceDict FontSet"))
+    look = _look(nodes, looks[0], leading, fonts)
+    for other in looks:
+        if not other.is_plain(nodes, _PLAIN_LETTERS) or _look(nodes, other, leading, fonts) != look:
+            return None
+    font, color, size, spacing, tracking, capitals = look
+    if font == "" or color == "" or align not in [0.0, 1.0, 2.0, 3.0]:
+        return None
+    if capitals == _CAPITALS:
+        said = said.upper()
+    elif capitals != 0.0:
+        return None
+    return Text(
+        said, size, color, font, align=_ALIGNS.split()[int(align)].copy(),
+        spacing=spacing, as_gimp=True, letter_spacing=tracking * size / 1000.0,
+    )
+
+
+def _look(
+    nodes: list[Node], sheet: _Sheet, leading: f64, fonts: list[int]
+) -> tuple[str, str, f64, f64, f64, f64]:
+    """The font, the colour, the size, the distance of lines, the space between letters and the
+    kind of capitals of a run. The font and the colour are empty when they are not known. `fonts`
+    are the nodes of those that the file names: to look for them takes as long as the text is."""
+    font, color = "", ""
+    which = sheet.value(nodes, "Font", -1.0)
+    if 0.0 <= which < float(len(fonts)):
+        font = text_of(nodes, fonts[int(which)], "Name")
+    fill = sheet.place(nodes, "FillColor")
+    parts = held(nodes, _under(nodes, fill, "Values"))
+    is_known = value_of(nodes, fill, "Type") == 1.0 and len(parts) == 4
+    if is_known and all([isfinite(nodes[i].value) for i in parts]):
+        color = "#"
+        for i in parts[1:]:
+            color += f"{round(min(max(nodes[i].value, 0.0), 1.0) * 255.0):02x}"
+    size = sheet.value(nodes, "FontSize")
+    between = sheet.value(nodes, "Leading")
+    if sheet.value(nodes, "AutoLeading", 1.0) != 0.0:
+        between = leading * size
+    return (font, color, size, between, sheet.value(nodes, "Tracking"),
+            sheet.value(nodes, "FontCaps"))
+
+
+def _reach_of(
+    font: str, fonts: InOut[dict[str, _Reach]]
+) -> Raises[_Reach, OSError | ValueError]:
+    """The measures of `font`. When the computer has not got it, or it has no letter d, they are
+    those of the font that is part of Baryon, in which a person who changes the words sees them."""
+    if font not in fonts:
+        try:
+            above, below, gap = reach_of(Text("", _FINE, font=font.copy()))
+            fonts[font.copy()] = _Reach(above / _FINE, below / _FINE, gap / _FINE, True)
+        except (OSError, ValueError) as error:
+            if font == "":
+                raise
+            usual = _reach_of("", fonts)
+            fonts[font.copy()] = _Reach(usual.above, usual.below, usual.gap, False)
+    return fonts.get(font, _Reach(0.0, 0.0, 0.0, False))
+
+
+def _settle(
+    text: InOut[Text], reach: _Reach, place: tuple[f64, f64], corner: tuple[int, int]
+) -> None:
+    """Puts `text` where the file has it: at `place` in the picture, counted from `corner`, that of
+    the layer. Its `spacing`, which is from line to line, becomes what `Text` has there. Without
+    the letters of its font, lines that do not begin at `place` begin where the layer does."""
+    left, top = place[0] - float(corner[0]), place[1] - float(corner[1])
+    pitch = text.spacing
+    above, gap = reach.above * text.size, reach.gap * text.size
+    text.spacing = 0.0
+    if text.box[0] > 0:
+        top -= gap
+        text.box = (text.box[0], text.box[1] + ceil(gap))
+    else:
+        top -= above
+        try:
+            if not reach.is_here:
+                raise ValueError("the font is not here")
+            line = text.lines()[0].copy()
+            share = {"center": 0.5, "right": 1.0}.get(text.align, 0.0)
+            left -= line.places[0] + share * (line.places[-1] - line.places[0])
+            top -= line.top  # a line begins lower when one of its letters is higher than it
+        except (OSError, ValueError) as error:
+            left = left if text.align == "left" else 0.0
+    text.spacing = pitch - float(ceil(above)) - float(ceil(reach.below * text.size))
+    text.at = (round(left), round(top))
+
+
+def _runs(
+    nodes: list[Node], kind: str, sheet: str, usual: int, count: int
+) -> list[_Sheet]:
+    """The settings of each run of a `kind` that has some of the first `count` letters. The return
+    at the end of a text often has a look of its own, which nobody sees."""
+    run = _under(nodes, 0, "EngineDict " + kind)
+    sheets = held(nodes, child(nodes, run, "RunArray"))
+    lengths = held(nodes, child(nodes, run, "RunLengthArray"))
+    found: list[_Sheet] = []
+    at = 0.0
+    for i in range(min(len(sheets), len(lengths))):
+        if nodes[lengths[i]].value > 0.0 and at < float(max(count, 1)):
+            found.append(_Sheet(_under(nodes, sheets[i], sheet), usual))
+        at += nodes[lengths[i]].value
+    return found
+
+
+def _normal(nodes: list[Node], kind: str, which: str, inside: str) -> int:
+    """The normal sheet of a `kind`, or -1."""
+    holder = child(nodes, 0, "ResourceDict")
+    sheets = held(nodes, child(nodes, holder, kind))
+    place = value_of(nodes, holder, which)
+    return child(nodes, sheets[int(place)], inside) if 0.0 <= place < float(len(sheets)) else -1
+
+
+def _shape_of(nodes: list[Node]) -> int:
+    """The only shape that the letters are set in, or -1."""
+    shapes = held(nodes, _under(nodes, 0, "EngineDict Rendered Shapes Children"))
+    return shapes[0] if len(shapes) == 1 else -1
+
+
+def _under(nodes: list[Node], holder: int, path: str) -> int:
+    """The node to which the keys in `path` lead from `holder`, or -1."""
+    at = holder
+    for key in path.split():
+        at = child(nodes, at, key) if at >= 0 else -1
+    return at
+
+
+def _units(said: str) -> int:
+    """How many UTF-16 numbers `said` has, in which runs count."""
+    return len(said) + len([1 for letter in said if ord(letter) > 0xFFFF])
+
+
+def _float(data: Array[u8, 1], at: int) -> Raises[f64, OSError]:
+    """The eight bytes at `at` as a float."""
+    number(data, at + 4, 4)  # raises where the file ends before it
+    return Array.frombuffer(data, f64, count=1, offset=at, byteorder=">")[0]

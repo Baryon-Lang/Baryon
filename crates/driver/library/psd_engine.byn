@@ -1,0 +1,142 @@
+"""Internal file of the image library (roadmap 4.8.227): the settings of the letters of a text in a
+Photoshop file. A program cannot import this file.
+
+Adobe, "Photoshop File Formats Specification", says where a text layer has them, as raw data under
+the name `EngineData`, and not what they are. That can be read in the files: words with names, in
+the way of a PDF file. `<< /Key value /Key value >>` is a tree, `[value value]` a list, and a value
+is one of these, a number, `true` or `false`, a name with a slash, or letters in round brackets. In
+those a backslash goes before a bracket or a backslash, and the letters are UTF-16 after the two
+bytes FE FF.
+
+Here all of it is a list of nodes, as `psd_descriptors` has one, and the functions there find a node
+by its key. What a list holds has no key.
+"""
+
+from psd_descriptors import DEEPEST, MOST, Node, Walk
+from psd_parts import bad_psd, letters, wide_letters
+
+_LONGEST: Final = 1000  # how many letters a word outside of brackets may have
+
+# The bytes that mean something: brackets, and what goes before a key and before a sign.
+_OPEN: Final = 60
+_CLOSE: Final = 62
+_LIST: Final = 91
+_LIST_END: Final = 93
+_WORDS: Final = 40
+_WORDS_END: Final = 41
+_SLASH: Final = 47
+_BACKSLASH: Final = 92
+
+
+def engine_data(data: Array[u8, 1], start: int, size: int) -> Raises[list[Node], OSError]:
+    """The nodes in the `size` bytes from `start` on. The first is the tree itself.
+
+    # Errors
+
+    `OSError` when they are damaged, or have more in them than any text."""
+    if start < 0 or size < 0 or size > len(data) - start:
+        raise bad_psd("the file ends too soon")
+    walk = Walk(start, [])
+    _read(data, walk, start + size, "", -1, 0)
+    return walk.nodes.copy()
+
+
+def held(nodes: list[Node], holder: int) -> list[int]:
+    """Which nodes `holder` holds, in the order of the file; none for a `holder` of -1."""
+    found: list[int] = []
+    if holder >= 0:
+        for i in range(holder + 1, len(nodes)):
+            if nodes[i].holder < holder:
+                break  # past all that it holds
+            if nodes[i].holder == holder:
+                found.append(i)
+    return found
+
+
+def _read(
+    data: Array[u8, 1], walk: InOut[Walk], stop: int, key: str, holder: int, depth: int
+) -> Raises[None, OSError]:
+    """Adds the value at `walk`, which ends before `stop`, to its nodes, and goes behind it."""
+    if depth > DEEPEST or len(walk.nodes) >= MOST:
+        raise bad_psd("a text has too much in it")
+    me = len(walk.nodes)
+    walk.nodes.append(Node(key.copy(), holder, 0.0, "", -1))
+    first = _next(data, walk, stop)
+    if first == _OPEN:
+        walk.at += 2
+        while _next(data, walk, stop) != _CLOSE:
+            if _next(data, walk, stop) != _SLASH:
+                raise bad_psd("a setting of a text has no name")
+            name = _word(data, walk, stop)
+            _read(data, walk, stop, name[1:], me, depth + 1)
+        walk.at += 2
+    elif first == _LIST:
+        walk.at += 1
+        while _next(data, walk, stop) != _LIST_END:
+            _read(data, walk, stop, "", me, depth + 1)
+        walk.at += 1
+    elif first == _WORDS:
+        said = _letters(data, walk, stop)
+        walk.nodes[me].text = said
+    else:
+        word = _word(data, walk, stop)
+        if word == "true" or word == "false":
+            walk.nodes[me].value = 1.0 if word == "true" else 0.0
+        elif first != _SLASH:
+            try:
+                walk.nodes[me].value = float(word)
+            except ValueError:
+                raise bad_psd("a setting of a text is no number")
+        walk.nodes[me].text = word
+
+
+def _next(data: Array[u8, 1], walk: InOut[Walk], stop: int) -> Raises[int, OSError]:
+    """The next byte that is no space. `walk` is at it then."""
+    while walk.at < stop and _is_space(data[walk.at]):
+        walk.at += 1
+    if walk.at >= stop:
+        raise bad_psd("the settings of a text are cut off")
+    return int(data[walk.at])
+
+
+def _is_space(byte: u8) -> bool:
+    """Whether `byte` only keeps words apart."""
+    return byte <= 32
+
+
+def _word(data: Array[u8, 1], walk: InOut[Walk], stop: int) -> Raises[str, OSError]:
+    """The word at `walk`, up to a space or the end of what it lies in, and goes behind it."""
+    start = walk.at
+    while walk.at < stop and not _is_space(data[walk.at]):
+        byte = int(data[walk.at])
+        if byte in [_CLOSE, _LIST_END, _OPEN, _LIST, _WORDS]:
+            break
+        if byte == _SLASH and walk.at > start:
+            break
+        walk.at += 1
+    if walk.at == start or walk.at - start > _LONGEST:
+        raise bad_psd("the settings of a text are damaged")
+    return letters(data, start, walk.at - start)
+
+
+def _letters(data: Array[u8, 1], walk: InOut[Walk], stop: int) -> Raises[str, OSError]:
+    """The letters in the round brackets at `walk`, and goes behind them."""
+    start = walk.at + 1
+    end = start
+    while end < stop and int(data[end]) != _WORDS_END:
+        end += 2 if int(data[end]) == _BACKSLASH else 1
+    if end >= stop:
+        raise bad_psd("the words of a text are cut off")
+    walk.at = end + 1
+    bytes: Array[u8, 1] = Array.zeros(end - start, u8)
+    count = 0
+    at = start
+    while at < end:
+        if int(data[at]) == _BACKSLASH:
+            at += 1
+        bytes[count] = data[at]
+        count += 1
+        at += 1
+    if count >= 2 and bytes[0] == 0xFE and bytes[1] == 0xFF:
+        return wide_letters(bytes, 2, (count - 2) // 2)
+    return letters(bytes, 0, count)
