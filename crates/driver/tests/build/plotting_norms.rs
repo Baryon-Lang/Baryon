@@ -120,6 +120,26 @@ def main() -> Raises[None, OSError | ValueError]:
     Ok(())
 }
 
+/// A diamond with an edge is as large as one without, a square of side `sqrt(s)` on its corner, as
+/// matplotlib draws both (issue #3968).
+#[test]
+fn a_diamond_with_an_edge_keeps_its_size() -> io::Result<()> {
+    let program = r#"
+import byplot as plt
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    ax = plt.axes()
+    ax.scatter([1.0], [1.0], 400.0, marker="D", facecolors="none", edgecolors="r")
+    ax.savefig("plot.svg")
+"#;
+    let (ran, svg) = run("plot-norms-diamond", program)?;
+    assert!(ran.status.success(), "{}", stderr(&ran));
+    let diamond = "M236.160 160.386L250.302 174.528L236.160 188.670L222.018 174.528";
+    assert!(svg.contains(diamond), "{svg}");
+    Ok(())
+}
+
 /// A finder chart rings a place on the sky without hiding it: `scatter_coord` draws an open marker
 /// on the pixel the position falls on, over an image with logarithmic colors. The grid, which goes
 /// under everything else when the plot is saved, once took the ring's place, and a step histogram's.

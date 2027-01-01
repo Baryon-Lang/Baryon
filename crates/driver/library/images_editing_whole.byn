@@ -40,6 +40,10 @@ class Whole(Struct):
         called "Rim" below all others, clear where the picture was. So a photograph gets a frame,
         which can be painted on, get an effect or go again without touching the photograph.
 
+        What the filters of a layer made is cut too, and what they would make in added space is not
+        there. Use them on `unfiltered()` again, and give the image to `change_filters` with
+        `same_step=True`: that is part of this step.
+
         # Errors
 
         `ValueError` when no pixel is left, or for a `rim` that is no colour.
@@ -63,6 +67,8 @@ class Whole(Struct):
         for k in range(len(texts)):
             self.layers[k].text = copied_text(texts[k])
         for k in range(len(filtered)):
+            if len(filtered[0]) > 0:
+                self._going = Going.FIT
             self.layers[k].filtered = filtered.pop(0)
         match under:
             case Image() as around:

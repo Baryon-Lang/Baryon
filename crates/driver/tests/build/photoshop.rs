@@ -112,6 +112,16 @@ fn inner_effects_and_contours_look_as_in_photoshop() -> io::Result<()> {
     Ok(())
 }
 
+/// The locks and colour tags of layers are those that the names of a file from Photoshop say, and
+/// there again after both kinds of file and the steps of an editor (roadmap 4.8.245).
+#[test]
+fn locks_and_colour_tags_come_back() -> io::Result<()> {
+    let main = include_str!("../fixtures/photoshop/locks.byn");
+    let expected = include_str!("../fixtures/photoshop/locks.txt");
+    run("photoshop-locks", main, false, expected)?;
+    Ok(())
+}
+
 /// A layer that knocks out shows its group, the lowest layer or nothing below it, in every kind of
 /// group, through files and in an editor (roadmap 4.8.23.10).
 #[test]

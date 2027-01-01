@@ -41,7 +41,10 @@ def main():
 ```
 
 This page describes what the compiler builds today. Decision 0045 lists the whole first version;
-[What works and what is coming](status.md#dataframes) says which parts are still to come.
+[What works and what is coming](status.md#dataframes) says which parts are still to come. Tables
+mostly come from files: [CSV files](csv-files.md), [Parquet files](parquet-files.md) and
+[FITS tables](fits-tables.md) each have a page, and
+[Tables and files](../guide/tables-and-files.md) in the guide has a short program for each.
 
 ## The type
 
@@ -59,13 +62,12 @@ def load() -> DataFrame[Trade]: ...
 ```
 
 A column holds numbers of any number type, `bool`s, or `str`s. A column of `str` is a
-[text array](text-arrays.md#in-a-dataframe), and a frame that has one can do less today than
-a frame of numbers: that page lists what.
+[text array](text-arrays.md#in-a-dataframe).
 
 Any of those columns may also hold `None`: a field `bid: f64 | None` is a column read as
 an `Array[f64 | None, 1]`, and a field `name: str | None` is text with gaps.
 [Missing values](missing-values.md#in-a-dataframe) says
-what such a frame does today, and how `dropna` and `fillna` give a frame with no gaps. A NaN in a
+what such a frame does, and how `dropna` and `fillna` give a frame with no gaps. A NaN in a
 column of floats counts as missing to them, as in pandas.
 
 A column of floats may have a [unit](units.md): a field `distance: Quantity[u.pc]` is a column
@@ -89,127 +91,6 @@ container for a simulation: one array per field.
 
 A frame can be a variable, a parameter, a return value, and an item of a list, tuple or
 `T | None`. It cannot be a struct field yet.
-
-## Columns of dates
-
-A field `when: datetime` of the [`datetime` module](datetime.md) is a column of calendar dates and
-times, and `gap: timedelta` one of the spans between them (roadmap 3.13.60). They print, compare and
-sort as pandas' `datetime64` and `timedelta64` columns do:
-
-```python
-from datetime import datetime, timedelta
-
-
-class Visit(Struct):
-    who: str
-    when: datetime
-
-
-def main() -> Raises[None, OSError | ValueError]:
-    with open("visits.csv", "w") as file:
-        file.write("who,when\nAda,2026-03-01 09:30\nMax,2026-01-15 14:00\nAda,2026-01-15 08:00\n")
-    visits: DataFrame[Visit] = DataFrame.read_csv("visits.csv")
-    print(visits.sort_values("when"))
-    print(visits[visits.when >= datetime(2026, 2, 1)])
-    print(visits.when.min(), visits.when.max() - visits.when.min())
-    print(visits.groupby("who").agg(first=("when", "min"), n=("when", "count")))
-    since = visits.assign(gap=visits.when - visits.when.min())
-    print(since[since.gap < timedelta(days=1)])
-    print(since.gap / timedelta(hours=1))
-```
-
-```text
-   who                when
-0  Ada 2026-01-15 08:00:00
-1  Max 2026-01-15 14:00:00
-2  Ada 2026-03-01 09:30:00
-   who                when
-0  Ada 2026-03-01 09:30:00
-2026-01-15 08:00:00 45 days, 1:30:00
-   who               first  n
-0  Ada 2026-01-15 08:00:00  2
-1  Max 2026-01-15 14:00:00  1
-   who                when             gap
-0  Max 2026-01-15 14:00:00 0 days 06:00:00
-1  Ada 2026-01-15 08:00:00 0 days 00:00:00
-[1081.5    6.     0. ]
-```
-
-- **A column is an array.** `df.when` is an `Array[datetime, 1]`, so `df.when[0].year` reads one
-  date and `for when in df.when:` walks them. A frame is built from a list of dates,
-  `DataFrame({"when": [first, second]})`, or one date for every row.
-- **Arithmetic** is between a column and one value or two columns of one length: dates minus dates
-  give spans, dates plus or minus spans give dates, spans add and subtract, and a span over a span is
-  a number, `df.gap / timedelta(hours=1)`. The six comparisons give an array of `bool`s.
-- **`min`, `max`, `argmin`, `argmax` and `argsort`** work on both, and so do `sort_values`,
-  `groupby` and `merge` by such a column, `drop_duplicates`, `value_counts`, `unique` and
-  `nunique`. A grouping reduces one with `count`, `size`, `first`, `last`, `min`, `max` and
-  `nunique`.
-- **A part of each date** is read after `.dt`, as in pandas: `df.when.dt.month`
-  ([The parts of a date](#the-parts-of-a-date)).
-- **Every row prints to one precision**, as in pandas: the day alone when each time is midnight,
-  otherwise seconds, or 3, 6 digits after them when a row needs them.
-- **Dates with and without a distance from UTC** may stand in one column, but have no order.
-  `sort_values`, `min`, `max`, `groupby`, `merge`, `drop_duplicates`, `nunique` and `-` then stop
-  the program with Python's message, and `==` is `False`. When a file may mix them, check first: with
-  `aware = [t.tzinfo is not None for t in df.when]`, they are of one kind when
-  `any(aware) == all(aware)`. Two dates with different distances compare as the moments they are,
-  and each keeps its own.
-- **Not built:** `datetime | None`, so `merge` with `how="left"` is a compile error when it would leave
-  a date missing; `describe`; the mean of dates; `to_parquet` and FITS tables; columns of `date` or
-  `time`. [CSV files](csv-files.md) hold dates but not spans.
-- **Cost:** a date takes 96 bytes and a span 24, where pandas takes 8. In a million rows, with
-  `--release`, a filter takes about 0.03 s, `sort_values` 0.1 s and `min` 0.04 s.
-
-### The parts of a date
-
-`df.when.dt` stands before the name of a part, and gives a new array with that part of each element
-(roadmap 3.13.68). To group by one, make it a column:
-
-```python
-from datetime import datetime
-
-
-class Visit(Struct):
-    who: str
-    when: datetime
-
-
-def main() -> Raises[None, ValueError]:
-    visits: DataFrame[Visit] = DataFrame([
-        Visit("Ada", datetime(2026, 1, 15, 8)), Visit("Max", datetime(2026, 1, 31, 14)),
-        Visit("Ada", datetime(2026, 3, 2, 9, 30)),
-    ])
-    print(visits.when.dt.month, visits.when.dt.day_name())
-    print(visits[visits.when.dt.hour < 12])
-    by_month = visits.assign(month=visits.when.dt.month)
-    print(by_month.groupby("month").agg(visits=("who", "count"), last=("when", "max")))
-```
-
-```text
-[1 1 3] ['Thursday' 'Saturday' 'Monday']
-   who                when
-0  Ada 2026-01-15 08:00:00
-1  Ada 2026-03-02 09:30:00
-   month  visits                last
-0      1       2 2026-01-31 14:00:00
-1      3       1 2026-03-02 09:30:00
-```
-
-| After `.dt` | Gives |
-| --- | --- |
-| `year`, `month`, `day`, `hour`, `minute`, `second`, `microsecond` | That part, an `i64` |
-| `weekday`, `dayofweek`, `day_of_week` | The day of the week, 0 for Monday |
-| `dayofyear`, `day_of_year`; `quarter`; `days_in_month`, `daysinmonth` | The day of the year from 1, the quarter from 1, the length of the month |
-| `is_leap_year`, `is_month_start`, `is_month_end`, `is_quarter_start`, `is_quarter_end`, `is_year_start`, `is_year_end` | A `bool` |
-| `day_name()`, `month_name()` | `"Monday"`, `"January"`, in English |
-| `strftime(date_format)` | Text in the letters of [`datetime.strftime`](datetime.md), such as `"%Y-%m"` for a year and its month |
-| `normalize()` | The same days at midnight, to group by day |
-| `days`, `seconds`, `microseconds`, `total_seconds()` of a column of `timedelta` | Its three parts, and the whole span in seconds |
-
-A date with a distance from UTC gives what its own clock shows. The numbers are `i64`, where pandas
-has `int32`. The rest of pandas' `.dt`, such as `floor`, `to_period` and `isocalendar`, is a compile
-error that says what to write.
 
 ## Building a frame
 
@@ -617,7 +498,130 @@ print(value)
 `sort_values`, `groupby(...).agg(...)`, `merge`, `drop_duplicates`, `value_counts`,
 `describe` and `concat` build a new frame from all the rows of one frame or several. They
 have their own page:
-[Sorting, grouping and joining DataFrames](dataframe-operations.md).
+[Sorting, grouping and joining DataFrames](dataframe-operations.md). Running means, the change from
+the row before, ranks and running sums, down a column or inside each group, are in
+[Windows, ranks and steps of a column](column-methods.md).
+
+## Columns of dates
+
+A field `when: datetime` of the [`datetime` module](datetime.md) is a column of calendar dates and
+times, and `gap: timedelta` one of the spans between them (roadmap 3.13.60). They print, compare and
+sort as pandas' `datetime64` and `timedelta64` columns do:
+
+```python
+from datetime import datetime, timedelta
+
+
+class Visit(Struct):
+    who: str
+    when: datetime
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    with open("visits.csv", "w") as file:
+        file.write("who,when\nAda,2026-03-01 09:30\nMax,2026-01-15 14:00\nAda,2026-01-15 08:00\n")
+    visits: DataFrame[Visit] = DataFrame.read_csv("visits.csv")
+    print(visits.sort_values("when"))
+    print(visits[visits.when >= datetime(2026, 2, 1)])
+    print(visits.when.min(), visits.when.max() - visits.when.min())
+    print(visits.groupby("who").agg(first=("when", "min"), n=("when", "count")))
+    since = visits.assign(gap=visits.when - visits.when.min())
+    print(since[since.gap < timedelta(days=1)])
+    print(since.gap / timedelta(hours=1))
+```
+
+```text
+   who                when
+0  Ada 2026-01-15 08:00:00
+1  Max 2026-01-15 14:00:00
+2  Ada 2026-03-01 09:30:00
+   who                when
+0  Ada 2026-03-01 09:30:00
+2026-01-15 08:00:00 45 days, 1:30:00
+   who               first  n
+0  Ada 2026-01-15 08:00:00  2
+1  Max 2026-01-15 14:00:00  1
+   who                when             gap
+0  Max 2026-01-15 14:00:00 0 days 06:00:00
+1  Ada 2026-01-15 08:00:00 0 days 00:00:00
+[1081.5    6.     0. ]
+```
+
+- **A column is an array.** `df.when` is an `Array[datetime, 1]`, so `df.when[0].year` reads one
+  date and `for when in df.when:` walks them. A frame is built from a list of dates,
+  `DataFrame({"when": [first, second]})`, or one date for every row.
+- **Arithmetic** is between a column and one value or two columns of one length: dates minus dates
+  give spans, dates plus or minus spans give dates, spans add and subtract, and a span over a span is
+  a number, `df.gap / timedelta(hours=1)`. The six comparisons give an array of `bool`s.
+- **`min`, `max`, `argmin`, `argmax` and `argsort`** work on both, and so do `sort_values`,
+  `groupby` and `merge` by such a column, `drop_duplicates`, `value_counts`, `unique` and
+  `nunique`. A grouping reduces one with `count`, `size`, `first`, `last`, `min`, `max` and
+  `nunique`.
+- **A part of each date** is read after `.dt`, as in pandas: `df.when.dt.month`
+  ([The parts of a date](#the-parts-of-a-date)).
+- **Every row prints to one precision**, as in pandas: the day alone when each time is midnight,
+  otherwise seconds, or 3, 6 digits after them when a row needs them.
+- **Dates with and without a distance from UTC** may stand in one column, but have no order.
+  `sort_values`, `min`, `max`, `groupby`, `merge`, `drop_duplicates`, `nunique` and `-` then stop
+  the program with Python's message, and `==` is `False`. When a file may mix them, check first: with
+  `aware = [t.tzinfo is not None for t in df.when]`, they are of one kind when
+  `any(aware) == all(aware)`. Two dates with different distances compare as the moments they are,
+  and each keeps its own.
+- **Not built:** `datetime | None`, so `merge` with `how="left"` is a compile error when it would leave
+  a date missing; `describe`; the mean of dates; `to_parquet` and FITS tables; columns of `date` or
+  `time`. [CSV files](csv-files.md) hold dates but not spans.
+- **Cost:** a date takes 96 bytes and a span 24, where pandas takes 8. In a million rows, with
+  `--release`, a filter takes about 0.03 s, `sort_values` 0.1 s and `min` 0.04 s.
+
+### The parts of a date
+
+`df.when.dt` stands before the name of a part, and gives a new array with that part of each element
+(roadmap 3.13.68). To group by one, make it a column:
+
+```python
+from datetime import datetime
+
+
+class Visit(Struct):
+    who: str
+    when: datetime
+
+
+def main() -> Raises[None, ValueError]:
+    visits: DataFrame[Visit] = DataFrame([
+        Visit("Ada", datetime(2026, 1, 15, 8)), Visit("Max", datetime(2026, 1, 31, 14)),
+        Visit("Ada", datetime(2026, 3, 2, 9, 30)),
+    ])
+    print(visits.when.dt.month, visits.when.dt.day_name())
+    print(visits[visits.when.dt.hour < 12])
+    by_month = visits.assign(month=visits.when.dt.month)
+    print(by_month.groupby("month").agg(visits=("who", "count"), last=("when", "max")))
+```
+
+```text
+[1 1 3] ['Thursday' 'Saturday' 'Monday']
+   who                when
+0  Ada 2026-01-15 08:00:00
+1  Ada 2026-03-02 09:30:00
+   month  visits                last
+0      1       2 2026-01-31 14:00:00
+1      3       1 2026-03-02 09:30:00
+```
+
+| After `.dt` | Gives |
+| --- | --- |
+| `year`, `month`, `day`, `hour`, `minute`, `second`, `microsecond` | That part, an `i64` |
+| `weekday`, `dayofweek`, `day_of_week` | The day of the week, 0 for Monday |
+| `dayofyear`, `day_of_year`; `quarter`; `days_in_month`, `daysinmonth` | The day of the year from 1, the quarter from 1, the length of the month |
+| `is_leap_year`, `is_month_start`, `is_month_end`, `is_quarter_start`, `is_quarter_end`, `is_year_start`, `is_year_end` | A `bool` |
+| `day_name()`, `month_name()` | `"Monday"`, `"January"`, in English |
+| `strftime(date_format)` | Text in the letters of [`datetime.strftime`](datetime.md), such as `"%Y-%m"` for a year and its month |
+| `normalize()` | The same days at midnight, to group by day |
+| `days`, `seconds`, `microseconds`, `total_seconds()` of a column of `timedelta` | Its three parts, and the whole span in seconds |
+
+A date with a distance from UTC gives what its own clock shows. The numbers are `i64`, where pandas
+has `int32`. The rest of pandas' `.dt`, such as `floor`, `to_period` and `isocalendar`, is a compile
+error that says what to write.
 
 ## `len`, `shape` and `columns`
 

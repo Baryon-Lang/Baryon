@@ -135,6 +135,13 @@ class Header(Struct):
         """The keyword of each card, in order, for `for keyword in header:`."""
         return Keywords(self._cards)
 
+    def __add__(self, other: Header) -> Raises[Header, ValueError]:
+        """A header with the cards of this one, then those of `other`, as AstroPy's `+`: what
+        `copy` and `extend` give."""
+        joined = self.copy()
+        joined.extend(other)
+        return joined
+
     def __delitem__(self: InOut[Self], key: str) -> Raises[None, KeyError]:
         """`del header[key]`: takes out every card with the keyword `key`, or, for a wildcard such
         as `"CR*"`, every one that fits it. A keyword with no card raises `KeyError`."""

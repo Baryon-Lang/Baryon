@@ -1,7 +1,7 @@
 //! Sizes in the example photo editor (`docs/examples/photo_editor`, roadmap 4.8.144 and
 //! 4.8.145): a new picture, a scaled one, another canvas, one made level, and the size in print.
 
-use super::gui::{BACKGROUND, wait_for};
+use super::gui::{BACKGROUND, first_colors, wait_for};
 use super::photo_editor::EDITOR;
 use super::window::{Screen, build_files};
 use super::{baryon_build, package, stderr};
@@ -87,7 +87,7 @@ fn the_example_photo_editor_changes_sizes() -> io::Result<()> {
     wait_for(&screen, [(2, 2)], [BACKGROUND])?;
     // Near the left edge of the picture, and near its middle.
     let places = [(420, 380), (620, 380)];
-    let night = screen.colors(places)?;
+    let night = first_colors(&screen, places)?;
     let (white, clear) = ([255; 3], [153; 3]); // a square
     let canvas = "mousemove 118 22 click 1 mousemove 118 361 click 1 sleep 0.3 \
                   mousemove 140 58 click 1 key ctrl+a";
@@ -146,7 +146,7 @@ fn the_example_photo_editor_straightens() -> io::Result<()> {
     let yellow = [255, 208, 96];
     // The ends of the stroke lie 60 pixels apart in height. The turn is about the picture's middle.
     let falling = [(420, 330), (620, 390)];
-    let night = screen.colors(falling)?;
+    let night = first_colors(&screen, falling)?;
     screen.act("mousemove 420 330 mousedown 1 mousemove 620 390 mouseup 1")?;
     assert_eq!(wait_for(&screen, falling, [yellow; 2])?, [yellow; 2]);
     // Edit, Straighten. There the picture is larger, and any line as steep as the stroke will do.
@@ -179,7 +179,7 @@ fn the_example_photo_editor_sets_the_size_in_print() -> io::Result<()> {
     screen.act("search --sync --onlyvisible --name Baryon windowfocus --sync")?;
     wait_for(&screen, [(2, 2)], [BACKGROUND])?;
     let place = [(500, 300)];
-    let night = screen.colors(place)?;
+    let night = first_colors(&screen, place)?;
     for (dense, key) in [("150", "Return"), ("90", "Escape")] {
         screen.act("mousemove 118 22 click 1 mousemove 118 433 click 1")?;
         wait_for(&screen, place, [BACKGROUND])?;

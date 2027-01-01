@@ -117,7 +117,7 @@ True
 | AstroPy | Baryon |
 | --- | --- |
 | `t["a"][:] = values`, `t["a"][2] = 30`, `t["c"][0:3] = 100` | `t.a[:] = values`, `t.a[2] = 30`, `t.c[0:3] = 100` |
-| `t["a"][[1, 2]] = [3.0, 5.0]`, `t["a"][t["a"] > 3] = 3.0` | `t.a[Array([1, 2])] = Array([3.0, 5.0])`, `t.a[t.a > 3.0] = 3.0` |
+| `t["a"][[1, 2]] = [3.0, 5.0]`, `t["a"][t["a"] > 3] = 3.0` | The same |
 | `t[1] = (8, 9)` | `t.a[1] = 8` and `t.b[1] = 9` |
 | `t["d"] = values`, `t["d"] = 6`, `t.add_columns(...)` | `t2 = t.assign(d=values)`, `t.assign(d=6)`, with several names in one call. `assign`, `drop` and `rename` take `t` itself, with no copy of its columns: write `t.copy().assign(...)` to keep both |
 | `t1 \|= t2`, `t1 \| t2` | `t1.assign(b=t2.b.copy(), c=t2.c.copy())` |
