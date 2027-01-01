@@ -68,12 +68,12 @@ impl<'db> Body<'db> {
                 self.show(types[1]),
                 self.show(types[2])
             );
-            let text = [left, right]
+            let words = [left, right]
                 .iter()
                 .any(|ty| matches!(ty.kind(self.db), TypeKind::Str));
             return self
                 .lowerer
-                .error(node, &message, "not numbers", text.then_some(TEXTS));
+                .error(node, &message, "not numbers", words.then_some(TEXTS));
         }
         let element = if left == right {
             left
