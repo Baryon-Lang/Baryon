@@ -25,7 +25,8 @@ class AxesAreas(Struct):
     def fill_betweenx(
         self: InOut[Self], y: Array[f64, 1], x1: Array[f64, 1],
         x2: Array[f64, 1] = Array.zeros(0), color: str = "", alpha: f64 = 1.0, label: str = "",
-        where: Array[bool, 1] = Array.fill(0, False), *, zorder: f64 = nan,
+        where: Array[bool, 1] = Array.fill(0, False), *, step: str = "",
+        zorder: f64 = nan,
     ) -> None:
         """Fills the area between the curves `(x1[i], y[i])` and `(x2[i], y[i])`, or across to 0
         when `x2` is left out or empty, as matplotlib's `fill_betweenx`: `fill_between` with the
@@ -36,7 +37,8 @@ class AxesAreas(Struct):
         same = len(y) == len(x1) and len(y) == len(base)
         assert same, "fill_betweenx needs y, x1 and x2 of the same length"
         check_alpha(alpha)
-        area = filled(kept("fill_betweenx", y, where), x1, base, self._color(color, False), alpha)
+        at, near, far = stepped(kept("fill_betweenx", y, where), x1, base, step)
+        area = filled(at, near, far, self._color(color, False), alpha)
         across = area.y.copy()
         area.y = area.x.copy()
         area.x = across
@@ -47,11 +49,12 @@ class AxesAreas(Struct):
     def fill_betweenx(
         self: InOut[Self], y: Array[f64, 1], x1: Array[f64, 1], x2: f64, color: str = "",
         alpha: f64 = 1.0, label: str = "",
-        where: Array[bool, 1] = Array.fill(0, False), *, zorder: f64 = nan,
+        where: Array[bool, 1] = Array.fill(0, False), *, step: str = "",
+        zorder: f64 = nan,
     ) -> None:
         """`fill_betweenx` across to the place `x2`."""
         across = Array.fill(len(y), x2)
-        self.fill_betweenx(y, x1, across, color, alpha, label, where, zorder=zorder)
+        self.fill_betweenx(y, x1, across, color, alpha, label, where, step=step, zorder=zorder)
 
     def fill(
         self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], fmt: str = "", *, color: str = "",
@@ -220,6 +223,73 @@ class AxesAreas(Struct):
             zorder=zorder,
         )
 
+    def ecdf(
+        self: InOut[Self], x: Array[f64, 1], weights: Array[f64, 1] = Array.zeros(0), *,
+        complementary: bool = False, orientation: str = "vertical", color: str = "",
+        linewidth: f64 = 1.5, linestyle: str = "-", label: str = "", alpha: f64 = 1.0,
+        zorder: f64 = nan,
+    ) -> None:
+        """Draws the part of `x` that is at most each value, a line that steps up from 0 to 1, as
+        matplotlib's `ecdf`: all of the data, with no bins to choose.
+
+        `weights` says how much each element counts, `complementary=True` draws the part that is
+        greater, from 1 down to 0, and `orientation="horizontal"` puts the values along y. The other
+        arguments are `plot`'s. Costs a sort of `x`. Panics when `x` is empty or has a NaN, when
+        `weights` has another length or a sum that is not above 0, and on another `orientation`."""
+        known = orientation in ["vertical", "horizontal"]
+        assert known, f"{orientation!r} is not an orientation: use 'vertical' or 'horizontal'"
+        values, parts = _shares(x, weights)
+        across: list[f64] = []
+        up: list[f64] = []
+        last = len(values) - 1
+        if complementary:
+            up.append(1.0)
+        else:
+            across.append(values[0])
+            up.append(0.0)
+        for k in range(len(values)):
+            across.append(values[k])
+            up.append(1.0 - parts[k] if complementary else parts[k])
+        if complementary:
+            across.append(values[last])
+        upright = orientation == "vertical"
+        held = "steps-pre" if complementary == upright else "steps-post"
+        along = Array(across)
+        level = Array(up)
+        for edge in [0.0, 1.0]:
+            first = values[0] if upright else edge
+            self._stop_at(first, edge if upright else values[0], edge, upright)
+        self.plot(
+            along if upright else level, level if upright else along, color=color,
+            linewidth=linewidth, linestyle=linestyle, label=label, alpha=alpha, drawstyle=held,
+            zorder=zorder,
+        )
+
+    def ecdf(
+        self: InOut[Self], x: list[f64], weights: list[f64] = [], *, complementary: bool = False,
+        orientation: str = "vertical", color: str = "", linewidth: f64 = 1.5,
+        linestyle: str = "-", label: str = "", alpha: f64 = 1.0, zorder: f64 = nan,
+    ) -> None:
+        """`ecdf` of numbers in a list."""
+        self.ecdf(
+            Array(x), Array(weights), complementary=complementary, orientation=orientation,
+            color=color, linewidth=linewidth, linestyle=linestyle, label=label, alpha=alpha,
+            zorder=zorder,
+        )
+
+    def ecdf(
+        self: InOut[Self], x: Array[i64, 1], weights: Array[f64, 1] = Array.zeros(0), *,
+        complementary: bool = False, orientation: str = "vertical", color: str = "",
+        linewidth: f64 = 1.5, linestyle: str = "-", label: str = "", alpha: f64 = 1.0,
+        zorder: f64 = nan,
+    ) -> None:
+        """`ecdf` of whole numbers."""
+        self.ecdf(
+            x.astype(f64), weights, complementary=complementary, orientation=orientation,
+            color=color, linewidth=linewidth, linestyle=linestyle, label=label, alpha=alpha,
+            zorder=zorder,
+        )
+
     def axline(
         self: InOut[Self], xy1: tuple[f64, f64], xy2: tuple[f64, f64] | None = None, *,
         slope: f64 | None = None, color: str = "C0", linewidth: f64 = 1.5, linestyle: str = "-",
@@ -266,6 +336,65 @@ class AxesAreas(Struct):
                 Kind.STREAMS, Array([x]), Array([y]), box, "", 0.0, [], "", 0.0, "", 1.0
             )
         )
+
+
+def stepped(
+    x: Array[f64, 1], y1: Array[f64, 1], y2: Array[f64, 1], step: str
+) -> tuple[Array[f64, 1], Array[f64, 1], Array[f64, 1]]:
+    """The points of two curves over `x` with those between that make level steps of them: `step` is
+    `fill_between`'s, and `""` changes nothing. Beside a value that is not finite the steps stop, as
+    matplotlib's do. Panics on another word."""
+    if step == "":
+        return (x.copy(), y1.copy(), y2.copy())
+    known = step in ["pre", "post", "mid"]
+    assert known, f"{step!r} is not a step: use 'pre', 'post' or 'mid'"
+    at: list[f64] = []
+    near: list[f64] = []
+    far: list[f64] = []
+    for i in range(len(x)):
+        at.append(x[i])
+        near.append(y1[i])
+        far.append(y2[i])
+        if i + 1 == len(x) or not isfinite(x[i] + y1[i] + y2[i]):
+            continue
+        if not isfinite(x[i + 1] + y1[i + 1] + y2[i + 1]):
+            continue
+        turn = x[i] if step == "pre" else x[i + 1] if step == "post" else 0.5 * (x[i] + x[i + 1])
+        if step != "pre":
+            at.append(turn)
+            near.append(y1[i])
+            far.append(y2[i])
+        if step != "post":
+            at.append(turn)
+            near.append(y1[i + 1])
+            far.append(y2[i + 1])
+    return (Array(at), Array(near), Array(far))
+
+
+def _shares(x: Array[f64, 1], weights: Array[f64, 1]) -> tuple[list[f64], list[f64]]:
+    """The different elements of `x` in rising order, and for each the part of the whole that is no
+    greater; see `AxesAreas.ecdf`, which says when it panics."""
+    count = len(x)
+    even = len(weights) == 0
+    assert count > 0, "ecdf needs at least one element"
+    assert even or len(weights) == count, (
+        f"ecdf needs a weight for each of {count} elements, not {len(weights)}"
+    )
+    total = f64(count) if even else weights.sum()
+    assert total > 0.0, f"the weights add up to {total}"
+    values: list[f64] = []
+    parts: list[f64] = []
+    running = 0.0
+    for k in x.argsort():
+        value = x[k]
+        assert value == value, "ecdf() does not support NaNs"
+        running += 1.0 if even else weights[k] / total
+        if len(values) > 0 and values[len(values) - 1] == value:
+            parts[len(parts) - 1] = running
+        else:
+            values.append(value)
+            parts.append(running)
+    return (values, [part / total for part in parts] if even else parts)
 
 
 def _painted(color: str) -> str:

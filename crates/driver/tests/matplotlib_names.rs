@@ -59,10 +59,7 @@ fn each_matplotlib_line_that_stops_names_one_that_works() {
         ),
         ("ax.secondary_xaxis(\"top\")", "then `ax.twiny(top)`"),
         ("ax.secondary_yaxis(\"right\")", "then `ax.twinx(right)`"),
-        (
-            "ax.ecdf(x)",
-            "density=True, cumulative=True, histtype=\"step\")`",
-        ),
+        ("plt.ecdf(x)", "then `ax.ecdf(...)`"),
         (
             "ax.broken_barh([(1, 2)], (0, 1))",
             "`ax.barh([1.0, 1.0], widths, left=starts)`",
