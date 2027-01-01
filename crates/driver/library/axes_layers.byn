@@ -107,9 +107,9 @@ def _extra_order(extra: Extra, artists: list[Artist]) -> f64:
 def _draw_level[R: RendererBase](
     ax: Axes, level: f64, view: View, renderer: InOut[R]
 ) -> None:
-    """Draws what lies under the grid of one place of the order, `level`: images, then bars,
-    markers, areas and the edges of patches, then slanted cells, arrows, outlines and markers of
-    many sizes."""
+    """Draws what lies under the grid of one place of the order, `level`: images, then the
+    cells of a honeycomb, which points drawn over them leave in sight, then bars, markers, areas and
+    the edges of patches, then slanted cells, arrows, outlines and markers of many sizes."""
     for image in ax.images:
         if _image_order(image) != level:
             continue
@@ -119,6 +119,13 @@ def _draw_level[R: RendererBase](
             draw_warped(image, view, renderer)
         else:
             draw_image(image, view, renderer)
+    for extra in ax._extras:
+        match extra:
+            case Hexagons() as comb:
+                if _extra_order(extra, ax.artists) == level:
+                    draw_hexagons(comb, ax.images[comb.which], view, renderer)
+            case _:
+                pass
     for artist in ax.artists:
         if order_of(artist) != level:
             continue
@@ -163,8 +170,6 @@ def _draw_level[R: RendererBase](
                     draw_key(key, field, view, renderer)
             case Slanted() as cells:
                 draw_slanted(cells, ax.images[cells.which], view, renderer)
-            case Hexagons() as comb:
-                draw_hexagons(comb, ax.images[comb.which], view, renderer)
             case Steps() as steps:
                 kind = Kind.LEVEL_STEPS if steps.level else Kind.STEPS
                 place = place_of(ax.artists, kind, steps.which)
