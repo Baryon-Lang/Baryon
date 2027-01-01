@@ -112,7 +112,7 @@ error: `Array(...)` joins arrays of one rank: this array has rank 2, the first h
   |
 6 |     print(Array((a, m)))
   |                     ^ another rank
-  = note: `NumPy` raises `ValueError` there too; `Array.stack` adds an axis, and `m[0, :]` takes a row of a matrix
+  = note: `NumPy` raises `ValueError` there too; `Array.stack` adds an axis, and `m[0, :]` takes a row of a matrix; `column_stack` joins columns and matrices, and `vstack` rows and matrices
 
 error: `Array(...)` joins arrays of one element type: this array is `Array[i64, 1]`, the first is `Array[f64, 1]`
  --> main.byn:7:21

@@ -16,7 +16,8 @@ impl Builder<'_> {
     /// is. `vstack` stacks rank-1 arrays as the rows of a matrix and joins others along axis 0,
     /// and `hstack` joins rank-1 arrays along axis 0 and others along axis 1 (roadmap 1.14.30).
     /// `column_stack` stacks rank-1 arrays as the columns of a matrix and joins others along
-    /// axis 1 (roadmap 1.14.32).
+    /// axis 1 (roadmap 1.14.32). Where rank-1 arrays and matrices stand together, each rank-1
+    /// array is joined as a matrix of one row or one column (1.14.75).
     ///
     /// `concatenate` allocates an array whose length along the axis is the sum of the arrays'
     /// and copies each array after the one before along it. `stack` allocates an array with a
@@ -36,10 +37,14 @@ impl Builder<'_> {
             return self.unsupported(node, "joining no list");
         };
         let items: Vec<NodeId> = self.tree.children_with(list, Role::Item).collect();
-        let row = items
-            .first()
-            .is_some_and(|&item| self.rank(self.ty(item)) == 1);
-        let stack = function == "stack" || (matches!(function, "vstack" | "column_stack") && row);
+        let rows: Vec<bool> = items
+            .iter()
+            .map(|&item| self.rank(self.ty(item)) == 1)
+            .collect();
+        let row = rows.first() == Some(&true);
+        let mixed = rows.contains(&!row);
+        let stack =
+            function == "stack" || (matches!(function, "vstack" | "column_stack") && row && !mixed);
         let axis = match arguments.get(1) {
             Some(&axis) => match self.axis_position(axis, self.rank(ty)) {
                 Some(axis) => axis as usize,
@@ -48,7 +53,7 @@ impl Builder<'_> {
             None => usize::from(function == "column_stack" || (function == "hstack" && !row)),
         };
         let sources: Vec<Place> = items.iter().map(|&item| self.borrow(item)).collect();
-        let lengths: Vec<Vec<Local>> = items
+        let mut lengths: Vec<Vec<Local>> = items
             .iter()
             .zip(&sources)
             .map(|(&item, source)| {
@@ -61,11 +66,17 @@ impl Builder<'_> {
                     .collect()
             })
             .collect();
+        let copy = |local: Local| Operand::Copy(Place::from(local));
+        let number = |value: i128| Operand::Constant(Constant::integer(int, value));
+        if mixed {
+            let one = self.held(int, number(1), node);
+            for (each, _) in lengths.iter_mut().zip(&rows).filter(|(_, row)| **row) {
+                each.insert(axis, one);
+            }
+        }
         let Some(first) = lengths.first().cloned() else {
             return self.unsupported(node, "joining no arrays");
         };
-        let copy = |local: Local| Operand::Copy(Place::from(local));
-        let number = |value: i128| Operand::Constant(Constant::integer(int, value));
         for others in &lengths[1..] {
             for (dimension, (&expected, &found)) in (0_u32..).zip(first.iter().zip(others)) {
                 if stack || dimension as usize != axis {
@@ -86,10 +97,14 @@ impl Builder<'_> {
         // lengths before it for `concatenate`.
         let start = self.held(int, number(0), node);
         let to = self.temporary(int, node);
-        for (source, each) in sources.iter().zip(&lengths) {
+        for ((source, each), &row) in sources.iter().zip(&lengths).zip(&rows) {
             let bounds: Vec<Operand<'_>> = each.iter().map(|&length| copy(length)).collect();
             self.loop_nest(&bounds, &mut Vec::new(), node, &mut |builder, at| {
-                let from = source.clone().project(Projection::Index(at.to_vec()));
+                let mut read = at.to_vec();
+                if mixed && row {
+                    read.remove(axis);
+                }
+                let from = source.clone().project(Projection::Index(read));
                 let mut index = at.to_vec();
                 if stack {
                     index.insert(axis, start);

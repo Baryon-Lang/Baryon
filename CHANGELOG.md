@@ -77,6 +77,9 @@ each may carry new features as well as fixes.
   the time, and are the same (roadmap 4.8.243).
 
 ### Added
+- **`Array.column_stack([Array.ones(len(x)), x])`, the matrix of a fit**: `column_stack` and
+  `vstack` take arrays of one dimension beside matrices, each a column or a row
+  ([reference](docs/reference/array-ranges.md#joining-arrays), roadmap 1.14.75).
 - **Notes for lines that scripts of data analysis bring over**: `t, p = ttest_ind(a, b)` and
   `found["peak_heights"]` name the result's fields, and `linspace(...)`, `full(...)` and
   `crosstab(...)` say where their job is done (roadmap 1.7.184).

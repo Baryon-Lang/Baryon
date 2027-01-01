@@ -31,7 +31,7 @@ def main() -> None:
     kept = a.transpose()
     print(a.transpose((1, 1)), a.flatten("F"))
     print(Array.vstack((a, a), axis=1), Array.hstack(a))
-    print(Array.vstack((a, a[0, :])), Array([1]).transpose())
+    print(Array.hstack((a, a[0, :])), Array([1]).transpose())
     pair = (a.copy(), a.copy())
     print(Array.concatenate(pair), a.ndims)
 "#;
@@ -72,17 +72,17 @@ error: `Array.hstack` takes the arrays to join, written out in a list or a tuple
   |                                         ^^^^^^^^^^^^^^^ wrong arguments
   = note: for example `Array.hstack([a, b])`; it takes no axis
 
-error: `Array.vstack` joins arrays of one rank: this array has rank 1, the first has rank 2
+error: `Array.hstack` joins arrays of one rank: this array has rank 1, the first has rank 2
  --> main.byn:6:28
   |
-6 |     print(Array.vstack((a, a[0, :])), Array([1]).transpose())
+6 |     print(Array.hstack((a, a[0, :])), Array([1]).transpose())
   |                            ^^^^^^^ another rank
-  = note: `NumPy` raises `ValueError` there too; `Array.stack` adds an axis, and `m[0, :]` takes a row of a matrix
+  = note: `NumPy` raises `ValueError` there too; `Array.stack` adds an axis, and `m[0, :]` takes a row of a matrix; `column_stack` joins columns and matrices, and `vstack` rows and matrices
 
 error: a transpose takes an array of two or more dimensions, found `Array[i64, 1]`
  --> main.byn:6:39
   |
-6 |     print(Array.vstack((a, a[0, :])), Array([1]).transpose())
+6 |     print(Array.hstack((a, a[0, :])), Array([1]).transpose())
   |                                       ^^^^^^^^^^^^^^^^^^^^^^ one dimension
   = note: an array of one dimension is its own transpose; `v[:, None]` is a column
 

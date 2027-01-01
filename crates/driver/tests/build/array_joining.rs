@@ -197,6 +197,64 @@ def main() -> None:
     );
 }
 
+/// Rank-1 arrays beside matrices are columns of `column_stack` and rows of `vstack` (roadmap
+/// 1.14.75), wherever they stand in the list, among views and beside an empty matrix: every line
+/// is what `NumPy` prints for the same lines.
+#[test]
+fn columns_and_matrices_join_as_numpys() {
+    let program = "\
+def main():
+    x = Array([1.0, 2.0, 3.0])
+    m = Array([[10.0, 11.0], [20.0, 21.0], [30.0, 31.0]])
+    print(Array.column_stack([Array.ones(3), m]))
+    print(Array.column_stack([m, x, m, x[::-1]]))
+    print(Array.vstack([m, Array([7.0, 8.0])]))
+    print(Array.vstack([Array([7, 8]), Array([[1, 2], [3, 4]]), Array([5, 6])]))
+    print(Array.vstack((m[0, :], m[1:])), Array.vstack([m[:0], x[:2]]))
+";
+    let (status, printed, errors) = run("array-joining-columns", program).unwrap();
+    assert_eq!(errors, "");
+    assert_eq!(status, Some(0));
+    assert_eq!(
+        printed,
+        "\
+[[ 1. 10. 11.]
+ [ 1. 20. 21.]
+ [ 1. 30. 31.]]
+[[10. 11.  1. 10. 11.  3.]
+ [20. 21.  2. 20. 21.  2.]
+ [30. 31.  3. 30. 31.  1.]]
+[[10. 11.]
+ [20. 21.]
+ [30. 31.]
+ [ 7.  8.]]
+[[7 8]
+ [1 2]
+ [3 4]
+ [5 6]]
+[[10. 11.]
+ [20. 21.]
+ [30. 31.]] [[1. 2.]]
+"
+    );
+}
+
+/// A column of another length than the matrix panics, where `NumPy` raises `ValueError`.
+#[test]
+fn a_column_of_another_length_panics() {
+    let program = "\
+def main():
+    m = Array([[10.0, 11.0], [20.0, 21.0], [30.0, 31.0]])
+    print(Array.column_stack([Array.ones(4), m]))
+";
+    let (status, printed, errors) = run("array-joining-column-length", program).unwrap();
+    assert_eq!((status, printed.as_str()), (Some(101), ""));
+    assert_eq!(
+        errors,
+        "panic: array lengths differ in dimension 0: 4 and 3"
+    );
+}
+
 /// The example of the reference's "Joining arrays" prints what its comments say.
 #[test]
 fn the_reference_example_prints_what_it_says() {

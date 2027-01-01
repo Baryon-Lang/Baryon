@@ -142,9 +142,9 @@ NumPy's other names (roadmap 1.14.30), and take no axis; so is `Array.column_sta
 | `Array.concatenate([a, b], axis=1)` | The same along axis 1: for matrices, `b`'s columns to the right of `a`'s |
 | `Array.stack([a, b, c])` | An array of a rank more, with `a`, `b` and `c` along a new first axis: for rank-1 arrays, a matrix with them as its rows, of shape `(3, len(a))` |
 | `Array.stack([a, b], axis=1)` | The same with the new axis second: for rank-1 arrays, a matrix with them as its columns |
-| `Array.vstack((a, b))` | `a` above `b`: rank-1 arrays become the rows of a matrix, others join along axis 0 |
+| `Array.vstack((a, b))` | `a` above `b`: rank-1 arrays become the rows of a matrix, others join along axis 0; a rank-1 array beside a matrix is a row of it |
 | `Array.hstack((a, b))` | `a` beside `b`: rank-1 arrays join end to end, others along axis 1 |
-| `Array.column_stack((a, b))` | `a` beside `b`: rank-1 arrays become the columns of a matrix, others join along axis 1 |
+| `Array.column_stack((a, b))` | `a` beside `b`: rank-1 arrays become the columns of a matrix, others join along axis 1; a rank-1 array beside a matrix is a column of it, so `Array.column_stack([Array.ones(len(x)), x])` is the matrix of a fit, for one `x` or a matrix of them |
 | `Array((a, b))`, `Array([a, b])` | The same as `Array.stack([a, b])` |
 
 ```python
@@ -172,8 +172,9 @@ def main() -> None:
 - **One element type**, a number type or `bool`. NumPy converts mixed arrays to a common
   type; here that is a compile error, and `astype` converts one first:
   `Array.concatenate([counts.astype(f64), weights])`.
-- **One rank.** Arrays of different ranks are a compile error, where NumPy raises
-  `ValueError` when the program runs.
+- **One rank**, but for rank-1 arrays beside matrices in `column_stack` and `vstack` (roadmap
+  1.14.75). Other arrays of different ranks are a compile error, where NumPy raises `ValueError`
+  when the program runs.
 - **The axis is a constant**: a literal such as `1` or `-1`, counted from the last as in
   NumPy, or a `Final` constant. It may also be the second argument, `Array.stack([a, b], 1)`.
   An axis outside the result's rank is a compile error, where NumPy raises `AxisError`. For

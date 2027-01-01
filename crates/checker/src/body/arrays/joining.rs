@@ -7,7 +7,8 @@
 //! `vstack` puts arrays one above another, rank-1 arrays as the rows of a matrix, and `hstack`
 //! side by side, rank-1 arrays end to end. `Array.column_stack` puts them side by side too, but
 //! rank-1 arrays as the columns of a matrix, and `Array([a, b])` of arrays written out is
-//! `Array.stack([a, b])` (roadmap 1.14.32).
+//! `Array.stack([a, b])` (roadmap 1.14.32). These two also take rank-1 arrays beside matrices, each
+//! a column or a row of its own, as `column_stack([ones, x])` makes the matrix of a fit (1.14.75).
 //!
 //! The arrays are written out in a list or a tuple, as the frames of `concat` are, and only
 //! read: the list is never built, so no array moves into it and each can be used afterwards.
@@ -85,6 +86,7 @@ impl<'db> Body<'db> {
         };
         let mut first: Option<Type<'db>> = None;
         let mut complete = true;
+        let mut mixed = false;
         for item in items {
             let found = self.expression(item, first);
             // A type parameter's value may stand for any type, and lowering needs each array's
@@ -111,7 +113,9 @@ impl<'db> Body<'db> {
                 first = Some(found);
                 continue;
             };
-            if found != first {
+            if found != first && self.lines_and_matrices(name, found, first) {
+                mixed = true;
+            } else if found != first {
                 self.joined_mismatch(item, &callee, found, first);
                 complete = false;
             }
@@ -128,7 +132,31 @@ impl<'db> Body<'db> {
             }
             return self.lowerer.unknown();
         };
+        if mixed {
+            return Type::new(self.db, TypeKind::Array { element, rank: 2 });
+        }
         self.joined_type(name, (first, element, rank), axis)
+    }
+
+    /// Whether the function `name` joins an array of the type `found` and one of `first` though
+    /// their ranks differ: a rank-1 array beside a matrix is a column of `column_stack` and a row
+    /// of `vstack`, as in `NumPy`.
+    fn lines_and_matrices(&self, name: &str, found: Type<'db>, first: Type<'db>) -> bool {
+        match (found.kind(self.db), first.kind(self.db)) {
+            (
+                TypeKind::Array { element, rank },
+                TypeKind::Array {
+                    element: other,
+                    rank: other_rank,
+                },
+            ) => {
+                matches!(name, "vstack" | "column_stack")
+                    && element == other
+                    && *rank <= 2
+                    && *other_rank <= 2
+            }
+            _ => false,
+        }
     }
 
     /// The list of arrays and the axis argument, if there is one, of `Array.concatenate` or
@@ -231,4 +259,5 @@ impl<'db> Body<'db> {
 
 /// The hint for arrays of different ranks.
 const NUMPY_RANKS: &str = "`NumPy` raises `ValueError` there too; `Array.stack` adds an axis, and \
-                           `m[0, :]` takes a row of a matrix";
+                           `m[0, :]` takes a row of a matrix; `column_stack` joins columns and \
+                           matrices, and `vstack` rows and matrices";

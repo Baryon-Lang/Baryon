@@ -81,7 +81,7 @@ error: `Array.stack` joins arrays of one rank: this array has rank 2, the first 
   |
 8 |     print(Array.stack([a, g]))
   |                           ^ another rank
-  = note: `NumPy` raises `ValueError` there too; `Array.stack` adds an axis, and `m[0, :]` takes a row of a matrix
+  = note: `NumPy` raises `ValueError` there too; `Array.stack` adds an axis, and `m[0, :]` takes a row of a matrix; `column_stack` joins columns and matrices, and `vstack` rows and matrices
 
 error: `Array.concatenate` needs at least one array
  --> main.byn:9:29
