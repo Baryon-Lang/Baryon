@@ -29,6 +29,14 @@ def to_hex(c: str) -> str:
     return found
 
 
+def named_ink(c: str) -> str:
+    """`to_hex` of a color that may be left out: `""` stays as it is, and so does `"none"`, no
+    color, in capitals or not."""
+    if c == "":
+        return ""
+    return "none" if c.lower() == "none" else to_hex(c)
+
+
 def find_color(c: str) -> str:
     """The `#rrggbb` form of the color `c`, as `to_hex` gives it, or `""` when `c` is no color."""
     if c.startswith("#") and _all_in(c[1:], "0123456789abcdefABCDEF"):

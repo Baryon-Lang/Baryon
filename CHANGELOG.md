@@ -106,6 +106,9 @@ each may carry new features as well as fixes.
   `linewidth`, `linestyle` and `marker`, a number for `xerr` alone, and `linestyle="none"` means no
   line everywhere
   ([error bars](docs/reference/plotting.md#error-bars-filled-areas-and-text), roadmap 3.15.49).
+- `plot` and `errorbar` of `byplot` take `markerfacecolor`, `markeredgecolor` and
+  `markeredgewidth`, for open markers and markers with an edge in another color
+  ([markers](docs/reference/plotting.md#markers), roadmap 3.15.50).
 - **Box plots**: `ax.boxplot` draws a box and whiskers for each list, array or column, with
   matplotlib's quartiles, whiskers, notches and elements beyond (roadmap 3.15.37).
 - **Grids, labels and ticks of a plot in full**: `ax.grid(which="minor")`, a `color`, a `fontsize`

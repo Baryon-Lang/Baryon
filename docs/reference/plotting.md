@@ -110,7 +110,7 @@ moved script is never drawn wrong in silence.
 
 | Method | Does | matplotlib |
 | --- | --- | --- |
-| `ax.plot(x, y, fmt="", color="", linewidth=1.5, linestyle=None, marker="", markersize=6.0, label="", alpha=1.0)` | Draws the points `(x[i], y[i])` joined by straight lines, with a marker at each when `marker` is given; [`fmt`](#short-forms) is a short form such as `"r--"` | `Axes.plot(x, y, ...)` |
+| `ax.plot(x, y, fmt="", color="", linewidth=1.5, linestyle=None, marker="", markersize=6.0, label="", alpha=1.0, *, markerfacecolor="", markeredgecolor="", markeredgewidth=1.0)` | Draws the points `(x[i], y[i])` joined by straight lines, with a marker at each when `marker` is given; [`fmt`](#short-forms) is a short form such as `"r--"` | `Axes.plot(x, y, ...)` |
 | `ax.plot(y, ...)` | `plot` of `y` against 0, 1, 2 and so on | `Axes.plot(y, ...)` |
 | `ax.loglog(x, y, ...)`, `ax.semilogx(x, y, ...)`, `ax.semilogy(x, y, ...)` | `plot` with both axes, x or y [logarithmic](#logarithmic-axes); they take `plot`'s arguments | `Axes.loglog`, `Axes.semilogx`, `Axes.semilogy` |
 | `ax.scatter(x, y, s=36.0, color="", marker="o", label="", alpha=1.0)` | Draws a marker at each point; `s` is its area in points squared | `Axes.scatter` |
@@ -121,7 +121,7 @@ moved script is never drawn wrong in silence.
 | `ax.barh(y, width, ...)`, `ax.bar(x, height, ..., bottom=...)`, `ax.bar_label(bars)`, `ax.stem(x, y, ...)`, `ax.boxplot(x, ...)` | Draws [level bars, bars on top of others, numbers on bars, stems and boxes with whiskers](plot-bars.md) | The same names |
 | `counts, edges = ax.hist(x, bins=10, color="", label="", density=False, alpha=1.0, *, histtype="bar", edgecolor="", linewidth=1.0, orientation="vertical", cumulative=False, weights=...)` | Draws the histogram of `x` in `bins` equal bins, or between the edges `bins` holds when it is an array or a list, and returns the counts, or with `density` the bars' heights that make their areas add up to 1, and the `bins + 1` edges. NaN elements are left out | `Axes.hist`, which also returns the bars |
 | `counts, xedges, yedges = ax.hist2d(x, y, bins=10, cmap="viridis", vmin=None, vmax=None, alpha=1.0, norm="linear")` | Draws how many points fall in each cell of a [grid of `bins` by `bins`](#points-counted-on-a-grid), or of `bins=(across, up)`, and returns [`stats.histogram2d`](statistics.md#histogram2d)'s counts and edges | `Axes.hist2d`, which also returns the image |
-| `ax.errorbar(x, y, yerr=Array.zeros(0), xerr=Array.zeros(0), fmt="", *, color="", capsize=0.0, label="", ecolor="", alpha=1.0, markersize=6.0, linewidth=1.5, linestyle=None, marker="", elinewidth=None, capthick=1.0, lolims=False, uplims=False, xlolims=False, xuplims=False)` | Draws the points with an error bar of `yerr[i]` up and down and `xerr[i]` left and right of each; an empty array draws no bars. `ecolor` colors the bars and caps, and `uplims` and its like draw [limits](#error-bars-filled-areas-and-text) as arrows | `Axes.errorbar`, with errors of the data's length |
+| `ax.errorbar(x, y, yerr=Array.zeros(0), xerr=Array.zeros(0), fmt="", *, color="", capsize=0.0, label="", ecolor="", alpha=1.0, markersize=6.0, markerfacecolor="", markeredgecolor="", markeredgewidth=None, linewidth=1.5, linestyle=None, marker="", elinewidth=None, capthick=1.0, lolims=False, uplims=False, xlolims=False, xuplims=False)` | Draws the points with an error bar of `yerr[i]` up and down and `xerr[i]` left and right of each; an empty array draws no bars. `ecolor` colors the bars and caps, and `uplims` and its like draw [limits](#error-bars-filled-areas-and-text) as arrows | `Axes.errorbar`, with errors of the data's length |
 | `ax.errorbar(x, y, yerr=[low, high], ...)`, `ax.errorbar(x, y, xerr=[left, right], ...)` | Errors that [differ on the two sides](#error-bars-filled-areas-and-text) of a point, as a list of two arrays or an `Array` of two rows | `Axes.errorbar`, with errors of shape `(2, N)` |
 | `ax.errorbar(x, y, yerr, xerr=0.0, ...)` with numbers | The same error at every point; 0 draws no bars. Either may be a number beside an array for the other, or stand alone, as in `ax.errorbar(x, y, xerr=0.1)` | `Axes.errorbar`, with numbers |
 | `ax.axhline(y=0.0, xmin=0.0, xmax=1.0, color="C0", linewidth=1.5, linestyle="-", label="", alpha=1.0)` | Draws a line across the axes at `y`, from `xmin` to `xmax` of its width | `Axes.axhline` |
@@ -434,8 +434,8 @@ def main() -> Raises[None, OSError | ValueError]:
 
 `edgecolors="none"` leaves the edge out, which makes a small marker visibly smaller. Without
 `linewidths` an edge is 1 point wide, and the lines of `"+"`, `"x"`, `"_"` and `"|"` 1.5. The legend
-shows a marker of the middle size. A color for each edge, and `markerfacecolor` in `plot`, are not
-built yet. These markers are drawn one by one, so in an SVG file each costs a few hundred bytes,
+shows a marker of the middle size. A color for each edge is not built
+yet. These markers are drawn one by one, so in an SVG file each costs a few hundred bytes,
 where plain ones cost about 40.
 
 ### Points counted on a grid
@@ -689,9 +689,29 @@ matplotlib's does. Grid lines follow the ticks, and a logarithmic axis keeps its
 and `"v"` triangles pointing up and down and `"<"` and `">"` left and right, `"D"` a diamond, the
 square standing on a corner, `"*"` a star, `"+"` and `"x"` crosses, and `"_"`
 and `"|"` short lines across and up. `","` is a pixel, a hundredth of an inch across whatever the
-size asked, for clouds of many points. In `plot` a marker is `markersize` points across; a `linestyle` of `""` or `"None"` leaves the line out,
-so only the markers show. Each marker is written once in the file and placed at every point, so
-a point costs about 60 bytes.
+size asked, for clouds of many points. In `plot` a marker is `markersize` points across; a
+`linestyle` of `""` or `"none"` leaves the line out, so only the markers show. Each marker is
+written once in the file and placed at every point, so a point costs about 60 bytes.
+
+A marker of `plot` has the line's color. `markerfacecolor` gives its inside another,
+`markeredgecolor` its edge, and `markeredgewidth` says how wide that is, or how wide the lines of
+`"+"`, `"x"`, `"_"` and `"|"` are. `"none"` leaves the inside or the edge out: open circles for one
+set of points beside filled ones for another tell them apart without color. `errorbar` takes the
+same three, and the width then counts for its caps too, as in matplotlib.
+
+```python
+import byplot as plt
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    phase = Array.linspace(0.0, 1.0, 11)
+    ax = plt.axes()
+    ax.plot(phase, 1.0 - 0.2 * phase, "o-", color="k", label="in the dark")
+    ax.plot(phase, 1.0 - 0.5 * phase, "o-", color="k", markerfacecolor="w", label="in the light")
+    ax.plot(phase, 1.2 - 0.5 * phase, "s", markerfacecolor="none", markeredgewidth=2.0)
+    ax.legend()
+    ax.savefig("decay.svg")
+```
 
 A marker, line, error bar cap or patch outline whose size is 0, negative, NaN or infinite draws
 nothing. matplotlib agrees, but for a negative line width, which its PNG draws at the width

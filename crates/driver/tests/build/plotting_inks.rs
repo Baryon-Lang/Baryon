@@ -1,6 +1,6 @@
 //! The color and size of an axis's label and numbers, the grid lines at minor ticks, and histograms
-//! that lie down, add up or are weighted (roadmap 3.15.36, decision 0046), built and run. The
-//! numbers are matplotlib 3.11.2's.
+//! that lie down, add up or are weighted (roadmap 3.15.36), and the
+//! colors of markers (3.15.50, decision 0046), built and run. The numbers are matplotlib 3.11.2's.
 
 use super::{baryon_build, package, panic_report, stderr};
 use std::io;
@@ -117,6 +117,49 @@ fn histograms_add_up_weigh_and_lie_down() {
 [0. 0. 0. 0.] [0. 1. 2. 3.] [1. 2. 1. 4. 1. 1. 1. 1.]
 5 1
 "
+    );
+}
+
+/// The markers of `plot` and `errorbar` are filled in one color and edged in another, `"none"`
+/// leaves either out, and the legend's sample has the same look.
+#[test]
+fn markers_take_colors_and_edges_of_their_own() {
+    let body = r#"    x = Array([1.0, 2.0])
+    looks = [("w", "", 1.0), ("none", "r", 2.0), ("", "None", 1.0), ("none", "none", 1.0)]
+    for face, rim, width in looks:
+        ax = plt.axes()
+        ax.plot(
+            x, x, "o", markerfacecolor=face, markeredgecolor=rim, markeredgewidth=width, label="a",
+        )
+        ax.legend()
+        for line in lines(ax, "<defs>"):
+            print(line[line.find("fill="):].removesuffix("/></defs>"))
+    ax = plt.axes()
+    ax.errorbar(
+        x, x, yerr=0.1, fmt="s", markerfacecolor="y", markeredgewidth=3.0, capsize=2.0,
+        uplims=Array([True, False]),
+    )
+    ax.semilogy(x, x, "+", markeredgewidth=2.5)
+    for line in lines(ax, "<defs>"):
+        print(line[line.find("fill="):].removesuffix("/></defs>"))
+"#;
+    let ran = run("plotting-marker-colors", body).unwrap();
+    assert_eq!(stderr(&ran), "");
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout),
+        r##"fill="#ffffff" stroke="#1f77b4" stroke-width="1.0"
+fill="#ffffff" stroke="#1f77b4" stroke-width="1.0"
+fill="none" stroke="#ff0000" stroke-width="2.0"
+fill="none" stroke="#ff0000" stroke-width="2.0"
+fill="#1f77b4" stroke="#1f77b4" stroke-width="0.0"
+fill="#1f77b4" stroke="#1f77b4" stroke-width="0.0"
+fill="none" stroke="#1f77b4" stroke-width="0.0"
+fill="none" stroke="#1f77b4" stroke-width="0.0"
+fill="#1f77b4" stroke="#1f77b4" stroke-width="3.0"
+fill="#1f77b4" stroke="#1f77b4" stroke-width="3.0"
+fill="#bfbf00" stroke="#1f77b4" stroke-width="3.0"
+fill="#ff7f0e" stroke="#ff7f0e" stroke-width="2.5"
+"##
     );
 }
 

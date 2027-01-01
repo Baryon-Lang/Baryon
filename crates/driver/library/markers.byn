@@ -81,8 +81,9 @@ def polygons(marker: str, size: f64) -> tuple[list[f64], list[f64], list[f64], l
         start = 0
         for k in range(len(fill_x)):
             if not isfinite(fill_x[k]):
-                edge_x.append(fill_x[start])
-                edge_y.append(fill_y[start])
+                for again in [start, start + 1]:  # twice, so that the last corner is joined too
+                    edge_x.append(fill_x[again])
+                    edge_y.append(fill_y[again])
                 start = k + 1
             edge_x.append(fill_x[k])
             edge_y.append(fill_y[k])
