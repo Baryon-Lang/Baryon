@@ -9,8 +9,8 @@ A shape is a list of polygons, their x and y in pixels from the image's top left
 growing downwards, a NaN closing each. `coverage` finds how much of each pixel the shape covers,
 exactly, from the signed area each edge sweeps across each pixel and a running sum along each
 row, as the font renderer `font-rs` does it, which fills by the nonzero rule as fonts need.
-`stroke` cuts a line into overlapping pieces, a rectangle a segment and a circle a joint, and
-`union` covers them, keeping for each pixel the most any piece covers.
+`stroke` turns each unbroken line or dash into one outline, for `coverage`. `union` covers shapes
+that lie over one another, keeping for each pixel the most any of them covers.
 """
 
 from math import atan2, ceil, cos, floor, hypot, isfinite, nan, pi, sin, sqrt
