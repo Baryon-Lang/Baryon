@@ -7,6 +7,8 @@ each may carry new features as well as fixes.
 
 ## Unreleased
 ### Faster programs
+- **PNG files of a `scatter` with a size for each point**: 200,000 points take 0.3 s where they
+  took 5 (roadmap 3.15.70).
 - **PNG files of long noisy lines**, such as a light curve: one of a million points takes 0.25 s
   where it took 3.1 (roadmap 3.15.69).
 - **`ax.contour` and `ax.contourf` of large grids**: 20 levels of an image of 1000 × 1000 take

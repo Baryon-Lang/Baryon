@@ -24,6 +24,17 @@ from png import write_png
 from raster import bounds, clip_lines, coverage, snap, stroke, union, whole_pixel
 
 
+STAMPS: Final = 1024  # how many markers a `RendererAgg` keeps
+EXACT: Final = 32  # how many of them have the size asked for to the last bit
+
+
+class Stamp(Struct):
+    """A marker drawn once, to be laid over each of its points."""
+
+    cover: Array[f64, 1]  # how much of each pixel it covers, row by row
+    reach: int  # the rows and the columns on each side of the one at its middle
+
+
 class RendererAgg(Struct, RendererBase):
     """A white image of `width` by `height` points at `dpi` dots an inch, drawn into one call at
     a time, as matplotlib's `RendererAgg`. Make one with `renderer_agg`.
@@ -42,6 +53,7 @@ class RendererAgg(Struct, RendererBase):
     clip_top: int  # its first row
     clip_right: int  # one past its last column
     clip_bottom: int  # one past its last row
+    stamps: dict[str, Stamp]  # the markers drawn so far, by their shape, size and edge
 
     def set_clip(self: InOut[Self], x: f64, y: f64, width: f64, height: f64) -> None:
         """Sets the rectangle that calls with `clip` true are cut off at, rounded to whole
@@ -95,8 +107,19 @@ class RendererAgg(Struct, RendererBase):
     ) -> None:
         """Draws the marker at each finite point, as `RendererSVG.draw_markers` describes. The
         marker is drawn once, centred on a pixel's centre, and copied onto the pixel each point
-        falls in, as matplotlib's Agg copies it, in that point's color."""
-        shape_x, shape_y, lines_x, lines_y = polygons(marker, size * self.scale)
+        falls in, as matplotlib's Agg copies it, in that point's color. It is kept for the next
+        call, as of a `scatter` whose points have sizes of their own; past `EXACT` markers a size
+        is rounded to a sixteenth of a pixel, which does not show, so that few are drawn."""
+        across = size * self.scale
+        if len(self.stamps) >= EXACT:
+            across = max(1.0, floor(across * 16.0 + 0.5)) / 16.0
+        name = f"{marker} {across} {edgewidth}"
+        if fill == "" and name in self.stamps:
+            stamp = self.stamps.pop(name)
+            self._place(x, y, stamp, to_rgb(color), opacity, clip, colors)
+            self.stamps[name] = stamp
+            return
+        shape_x, shape_y, lines_x, lines_y = polygons(marker, across)
         outline_x, outline_y = stroke(lines_x, lines_y, edgewidth * self.scale, [], False)
         if fill != "":
             if fill != "none":
@@ -106,18 +129,20 @@ class RendererAgg(Struct, RendererBase):
         for k in range(len(outline_x)):
             shape_x.append(outline_x[k])
             shape_y.append(outline_y[k])
-        self._stamp(x, y, shape_x, shape_y, color, opacity, clip, colors)
+        stamp = self._stamp(x, y, shape_x, shape_y, color, opacity, clip, colors)
+        if stamp.reach > 0 and len(self.stamps) < STAMPS:
+            self.stamps[name] = stamp
 
     def _stamp(
         self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], shape_x: InOut[list[f64]],
         shape_y: InOut[list[f64]], color: str, opacity: f64, clip: bool, colors: list[str],
-    ) -> None:
+    ) -> Stamp:
         """Fills the polygons `shape_x` and `shape_y`, in pixels about 0, 0, at each finite point,
-        in `color` or each in its own of `colors`. Moves the polygons."""
+        in `color` or each in its own of `colors`. Moves the polygons. Returns the marker to draw
+        again, with a `reach` of 0 where it is too wide for that."""
         x0, x1, y0, y1 = bounds(shape_x, shape_y)
         if x0 > x1:
-            return  # no finite corner: a size of NaN or infinity (roadmap 1.9.1260)
-        red, green, blue = to_rgb(color)
+            return Stamp(Array.zeros(0), 0)  # a size of NaN or infinity (roadmap 1.9.1260)
         reach = whole_pixel(max(max(-x0, x1), max(-y0, y1))) + 2
         if reach > self.pixels.shape[0] + self.pixels.shape[1]:
             # A marker wider than the image is filled where each point puts it, cut to the
@@ -130,27 +155,28 @@ class RendererAgg(Struct, RendererBase):
                     moved_y = [down + shape for shape in shape_y]
                     hue = color.copy() if len(colors) == 0 else colors[k].copy()
                     self._fill(moved_x, moved_y, hue, opacity, clip, True)
-            return
+            return Stamp(Array.zeros(0), 0)
         side = 2 * reach + 1
         for k in range(len(shape_x)):
             shape_x[k] += float(reach) + 0.5
             shape_y[k] += float(reach) + 0.5
-        cover = union(shape_x, shape_y, 0, 0, side, side)
-        if len(colors) > 0:
-            for k in range(len(x)):
-                if isfinite(x[k]) and isfinite(y[k]):
-                    left = whole_pixel(x[k] * self.scale) - reach
-                    top = whole_pixel(y[k] * self.scale) - reach
-                    own = to_rgb(colors[k])
-                    self._blend(
-                        cover, left, top, side, side, own[0], own[1], own[2], opacity, clip
-                    )
-            return
+        stamp = Stamp(union(shape_x, shape_y, 0, 0, side, side), reach)
+        self._place(x, y, stamp, to_rgb(color), opacity, clip, colors)
+        return stamp
+
+    def _place(
+        self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], stamp: Stamp,
+        color: tuple[f64, f64, f64], opacity: f64, clip: bool, colors: list[str],
+    ) -> None:
+        """Lays `stamp` over the pixel that each finite point falls in, in `color` or each in its
+        own of `colors`."""
+        side = 2 * stamp.reach + 1
         for k in range(len(x)):
             if isfinite(x[k]) and isfinite(y[k]):
-                left = whole_pixel(x[k] * self.scale) - reach
-                top = whole_pixel(y[k] * self.scale) - reach
-                self._blend(cover, left, top, side, side, red, green, blue, opacity, clip)
+                left = whole_pixel(x[k] * self.scale) - stamp.reach
+                top = whole_pixel(y[k] * self.scale) - stamp.reach
+                red, green, blue = color if len(colors) == 0 else to_rgb(colors[k])
+                self._blend(stamp.cover, left, top, side, side, red, green, blue, opacity, clip)
 
     def draw_rectangle(
         self: InOut[Self],
@@ -412,7 +438,9 @@ def renderer_agg(width: f64, height: f64, dpi: f64) -> RendererAgg:
     scale = dpi / 72.0
     columns = floor(width * scale + 0.5)
     rows = floor(height * scale + 0.5)
-    return RendererAgg(Array.ones((rows, columns, 3)), load(), reader(), scale, 0, 0, columns, rows)
+    return RendererAgg(
+        Array.ones((rows, columns, 3)), load(), reader(), scale, 0, 0, columns, rows, {}
+    )
 
 
 def _shift(anchor: str, width: f64) -> f64:
