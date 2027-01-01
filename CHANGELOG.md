@@ -7,6 +7,8 @@ each may carry new features as well as fixes.
 
 ## Unreleased
 ### Faster programs
+- **`Background2D` and `LocalBackground` of `photutils.background`**, with the same results: an
+  image of 2048 × 2048 in boxes of 50 takes 0.21 s on one core where it took 0.35 (roadmap 4.7.105).
 - **`ccdproc.cosmicray_lacosmic`**, with the same results: a frame of 2048 × 2048 takes 0.36 s on
   one core where it took 1.1, and 0.28 on four where it took 0.7 (roadmap 4.2.15.14).
 - **Loops that make masks**, arrays of `bool`, in release builds: `p & q` of a million elements
