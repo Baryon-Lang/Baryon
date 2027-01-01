@@ -313,6 +313,41 @@ def main() -> Raises[None, OSError | ValueError]:
     assert_eq!(texts("uneven.svg"), "−0.50 −0.20 0.00 0.05 0.40 V");
 }
 
+/// Uneven levels that run from 0 to as many as there are bands look like the numbers of the bands;
+/// their ticks stand at the edges of the bands all the same, evenly apart.
+#[test]
+fn ticks_of_uneven_bands_from_0_to_their_count_stand_at_the_edges() {
+    let program = "\
+import byplot as plt
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    ax = plt.axes()
+    ax.contourf(Array([[0.0, 1.0], [2.6, 3.0]]), levels=Array([0.0, 2.5, 2.7, 3.0]))
+    ax.set_xticks(Array.zeros(0))
+    ax.set_yticks(Array.zeros(0))
+    ax.colorbar()
+    ax.savefig(\"bar.svg\")
+";
+    let (ran, directory) = run("plotting-field-colorbar-count", program).unwrap();
+    assert_eq!(stderr(&ran), "");
+    let svg = fs::read_to_string(directory.join("bar.svg")).unwrap();
+    let heights: Vec<f64> = svg
+        .lines()
+        .filter(|line| line.contains("<text"))
+        .map(|line| {
+            let (_, rest) = line.split_once(" y=\"").unwrap();
+            rest.split_once('"').unwrap().0.parse().unwrap()
+        })
+        .collect();
+    assert_eq!(heights.len(), 4, "{heights:?}");
+    let band = heights[0] - heights[1];
+    assert!(band > 50.0, "{heights:?}");
+    for pair in heights.windows(2) {
+        assert!((pair[0] - pair[1] - band).abs() < 0.01, "{heights:?}");
+    }
+}
+
 /// A mesh or a field of arrows that does not fit its points, and a word `quiver` does not know, each
 /// panic with what is wrong, where matplotlib raises.
 #[test]
