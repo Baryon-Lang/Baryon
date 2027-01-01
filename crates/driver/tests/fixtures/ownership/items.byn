@@ -319,6 +319,50 @@ def item_loop():
     show(a.inner)
 
 
+# site: item_loop_trait
+# The same loop over a type parameter, through the trait that lists both methods: in a `for`
+# statement, a comprehension and `enumerate`, with a pass that raises.
+class Passes(Protocol):
+    def __len__(self) -> int: ...
+
+    def __getitem__(self, i: int) -> Raises[ITEM, Oops]: ...
+
+
+class Passing(Struct, Passes):
+    inner: ITEM
+    limit: int
+
+    def __getitem__(self, i: int) -> Raises[ITEM, Oops]:
+        if i == self.limit:
+            raise Oops(f"at {i}")
+        return make(i + 1)
+
+    def __len__(self) -> int:
+        return 3
+
+
+def passed[P: Passes](a: P) -> Raises[None, Oops]:
+    for i, v in enumerate(a):
+        if i == 1:
+            show(v)
+    kept = [v for v in a]
+    show(kept[2])
+    for v in a:
+        if size(v) == 2:
+            break
+        show(v)
+
+
+def item_loop_trait():
+    a = Passing(NEW1, 9)
+    try:
+        passed(a)
+        passed(Passing(NEW2, 1))
+    except Oops as e:
+        print(e.what)
+    show(a.inner)
+
+
 # site: item_borrow
 # `x[i]` that hands out the element itself (`Borrow`): read, passed read-only and `InOut`,
 # replaced whole through `__setitem__`, reached through two classes, and read off a new struct.

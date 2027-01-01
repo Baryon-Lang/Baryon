@@ -81,6 +81,18 @@ fn a_type_parameter_is_indexed_through_its_trait() {
     .unwrap();
 }
 
+/// A loop over a type parameter calls the `__len__` and `__getitem__` its trait lists, its own or
+/// one it requires, in a statement, a comprehension, `enumerate`, `zip` and `reversed`.
+#[test]
+fn a_type_parameter_is_looped_over_through_its_trait() {
+    prints(
+        "class-items-trait-loops",
+        include_str!("../fixtures/class_items/trait_loops.byn"),
+        include_str!("../fixtures/class_items/trait_loops.expected"),
+    )
+    .unwrap();
+}
+
 /// `-> Borrow[T]` hands out the element where it is: reading copies nothing, and a change
 /// through `x[i]` changes the class.
 #[test]

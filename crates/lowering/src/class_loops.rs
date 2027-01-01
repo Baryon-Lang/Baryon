@@ -1,4 +1,5 @@
-//! `for` over a struct with a length and an index (decision 0101, point 5): `for v in x: body`,
+//! `for` over a struct with a length and an index, or over a type parameter whose trait lists both
+//! (decision 0101, point 5): `for v in x: body`,
 //! where the checker recorded `x`'s `__getitem__` at the statement, lowers to a counted loop:
 //!
 //! ```text
@@ -22,7 +23,7 @@ use crate::loops::Pass;
 use crate::user_iterators::{Bind, Given};
 use mir::{Argument, Check, Local, Operand, Place, Rvalue, StatementKind, TerminatorKind};
 use syntax::NodeId;
-use types::{Callee, Declaration, Item, Mode, Signature, Type, TypeKind};
+use types::{Callee, Item, Mode, Signature, Type, TypeKind};
 
 /// A struct walked by its length and index: what a loop over it computes before its first pass.
 pub(crate) struct ClassWalk<'db> {
@@ -82,7 +83,7 @@ impl<'db> Builder<'db> {
     /// `None` when it is no struct with a length and an index by `int`.
     pub(crate) fn class_walk(&mut self, iterator: NodeId, node: NodeId) -> Option<ClassWalk<'db>> {
         let class = self.ty(iterator);
-        let (length, length_signature) = self.dunder(class, "__len__")?;
+        let (length, length_signature) = self.methods_named(class, "__len__").into_iter().next()?;
         let item = self.integer_item(class)?;
         let (returned, _) = self.returned(&item.1);
         let element = self.instantiated(returned, class, (item.0, &item.1));
@@ -173,26 +174,20 @@ impl<'db> Builder<'db> {
         Place::from(kept)
     }
 
-    /// The `__getitem__` that the struct `class` defines to read an element by an `int`.
+    /// The `__getitem__` that the struct or type parameter `class` has to read an element by an
+    /// `int`.
     fn integer_item(&self, class: Type<'db>) -> Option<(Item<'db>, Signature<'db>)> {
         let int = self.int_type();
-        let TypeKind::Struct(nominal) = class.kind(self.db) else {
-            return None;
-        };
-        self.declared_methods(nominal, "__getitem__")
-            .find_map(|method| {
-                let Declaration::Function(signature) = &self.db.declaration(method).declaration
-                else {
-                    return None;
-                };
+        self.methods_named(class, "__getitem__")
+            .into_iter()
+            .find(|(method, signature)| {
                 let [receiver, index] = signature.parameters.as_slice() else {
-                    return None;
+                    return false;
                 };
-                (signature.type_parameters.is_empty()
+                signature.type_parameters.is_empty()
                     && receiver.mode == Mode::Borrow
                     && index.mode != Mode::InOut
-                    && self.instantiated(index.ty, class, (method, signature)) == int)
-                    .then(|| (method, signature.clone()))
+                    && self.instantiated(index.ty, class, (*method, signature)) == int
             })
     }
 

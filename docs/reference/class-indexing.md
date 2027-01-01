@@ -222,7 +222,8 @@ there, so keeping one that is not a copy type takes a `.copy()`.
 ## Through a trait
 
 A trait may list these methods. A function with a type parameter bound by it uses `x[i]`,
-`x[i] = v`, `del x[i]`, `len(x)` and `v in x`, and each instance calls the methods of its own class:
+`x[i] = v`, `del x[i]`, `len(x)` and `v in x`. It loops over `x` where the trait lists `__len__` and
+a `__getitem__` that takes an `int`. Each instance calls the methods of its own class:
 
 ```python
 class Series(Protocol):
@@ -233,8 +234,8 @@ class Series(Protocol):
 
 def mean[S: Series](series: S) -> float:
     total = 0.0
-    for i in range(len(series)):
-        total += series[i]
+    for value in series:
+        total += value
     return total / float(len(series))
 ```
 
@@ -249,8 +250,7 @@ Each of these is a compile error that names it:
   and store it.
 - A loop that stores in an item what its elements lend, `for x[i] in words`: store a copy in the
   loop's body. New values and numbers work.
-- A loop over a type parameter through its trait: loop over `range(len(x))`. Nor `x[i]` through a
-  trait whose `__getitem__` returns `Borrow[T]`.
+- `x[i]` and a loop through a trait whose `__getitem__` returns `Borrow[T]`.
 - Calling a `Borrow` method by name, `x.__getitem__(0)`: write `x[0]`.
 - Handing out an element that another class hands out, `return self.rows[i]` where `rows` is a
   class: name its field, `return self.rows.items[i]`.
