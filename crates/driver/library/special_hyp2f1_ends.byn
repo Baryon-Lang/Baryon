@@ -79,17 +79,17 @@ def past_pole(a: f64, b: f64, c: f64, x: f64) -> tuple[f64, f64]:
 
 
 def led(base: f64, power: f64, value: f64) -> f64:
-    """baseᵖᵒʷᵉʳ · value, in halves where the power alone is below every `f64` though the product
-    need not be: `hyp2f1(147.0, 9.5, 49.1, -164.4)`, 1e-26, came out as 0 (roadmap 1.9.2103).
-    An infinite value has lost its size, so beside such a power it gives NaN, for another form
+    """baseᵖᵒʷᵉʳ · value, in halves where the power alone is past the range of an `f64` though the
+    product need not be: `hyp2f1(147.0, 9.5, 49.1, -164.4)`, 1e-26, came out as 0 (roadmap
+    1.9.2103). The power of a base below 0 is a whole number. An infinite value has lost its size, so beside such a power it gives NaN, for another form
     to answer."""
     lead = pow(base, power)
-    if lead >= 1.0e-290:
+    if 1.0e-290 <= fabs(lead) < inf:
         return lead * value
     if isinf(value):
         return nan
-    half = pow(base, 0.5 * power)
-    return half * value * half
+    half = pow(fabs(base), 0.5 * power)
+    return copysign(half, lead) * value * half
 
 
 def gamma_ratio(p: f64x2, e: f64, top: f64x2) -> tuple[f64, f64, int, f64]:

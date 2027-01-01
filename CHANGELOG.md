@@ -609,6 +609,12 @@ each may carry new features as well as fixes.
   and inner parts of AstroPy, and [the list](docs/reference/astropy-coverage.md) says for each what
   to use instead (roadmap 4.2.11.2).
 ### Fixed
+- **`hyp2f1` and `hyp1f1` at large parameters** could give a number with no right digit:
+  `hyp2f1(-40.0, 33.0, -1.2074766995032669, 0.5337822769238911)` was -12986153.97 for 80.42, and
+  `hyp1f1(442.0, -1252.75, 107.09355999783787)` -1.36 for 2.9e-16. Of 4,000 random values of
+  `hyp2f1` with parameters up to 300, 91 were wrong; of 40,000 up to 5,000 none is now. A few that
+  no method reaches are NaN, as [the accurate ranges](docs/reference/special-ranges.md) say
+  ([#3945](https://github.com/Baryon-Lang/Baryon/issues/3945), roadmap 3.18.24).
 - **Quantiles of Student's t and F in very heavy tails**: `stdtrit(0.5, 1e-100)`, and `t.ppf` of
   `stats` with it, was -inf for -1.03e199, and `fdtri` lost digits or gave 0.0 at a result next to
   the smallest number ([#3943](https://github.com/Baryon-Lang/Baryon/issues/3943), roadmap

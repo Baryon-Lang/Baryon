@@ -200,12 +200,14 @@ for those working on the library. A panic inside a function names the file it is
 | `special_struve` | `struve` and `modstruve` |
 | `special_hyp0f1` | `hyp0f1` |
 | `special_hyp1f1` | `hyp1f1` |
+| `special_hyp1f1_falling` | `hyp1f1` for `a` above 0, `b` below 0 and x up to −b, where it falls as `a` grows |
 | `special_hyp1f1_far` | `hyp1f1` at infinity and where one term of its expansion is all of it |
 | `special_hyp1f1_poles` | What `hyp1f1` needs next to the poles of the gamma function |
 | `special_hyperu` | `hyperu` |
 | `special_hyp2f1` | `hyp2f1` |
 | `special_hyp2f1_ends` | Where `hyp2f1`'s series ends and what it leaves out past a pole of c, its values at x = ±∞, a power times a value, the ratio of two near gamma functions, and the product of two such ratios' factors next to poles |
-| `special_hyp2f1_series` | `hyp2f1`'s series in `f64` and in double-double, and its parameters as exact sums |
+| `special_hyp2f1_recurrence` | `hyp2f1`'s polynomials by the recurrence between them, where every series loses its digits |
+| `special_hyp2f1_series` | `hyp2f1`'s series in `f64` and in double-double, its parameters as exact sums, and quotients of gamma functions |
 | `special_parabolic` | `pbdv`, `pbvv` and `pbwa` |
 | `special_incomplete_fractions` | The continued fractions of the incomplete gamma and beta functions |
 | `special_incomplete_gamma` | `gammainc`, `gammaincc`, `gammaincinv` and `gammainccinv` |

@@ -625,6 +625,7 @@ mod special_fitted;
 mod special_huge;
 mod special_hypergeometric;
 mod special_joins;
+mod special_large_hypergeometric;
 mod special_large_orders;
 mod special_mathieu;
 mod special_parabolic;

@@ -8,9 +8,10 @@ where the term it drops is below e⁻⁴⁰ of the one it keeps; and, for a belo
 recurrences: b is raised above x, where the recurrence in a is stable going down, a is taken
 down to its value there, and b is brought back down by its own recurrence (DLMF 13.3.1 and
 13.3.2), as Boost's `hypergeometric_1F1` does; for a above 0 and b below 0, the recurrence in a
-going up from there. Each recurrence carries its values under a power of 2, so a value past the
-`f64` range still has its sign. A negative x is first sent to a positive one by
-Kummer's transformation M(a, b, x) = eˣ M(b − a, b, −x) (DLMF 13.2.39) where that helps.
+going up from there, or, for x below −b, where M falls as a grows, the ratios of its values.
+Each recurrence carries its values under a power of 2, so a value past the `f64` range still has
+its sign. A negative x is first sent to a positive one by Kummer's transformation
+M(a, b, x) = eˣ M(b − a, b, −x) (DLMF 13.2.39) where that helps.
 
 The compiler reads this file for `<std>/special.byn`; a program cannot import it.
 """
@@ -20,6 +21,7 @@ from special_common import MOST_STEPS, TWO_TO_600, TWO_TO_MINUS_600, exp_minus, 
 from special_common import is_odd, series_scaled, series_tail, series_tail_wide
 from special_common import times_power_of_two
 from special_gamma import gamma, gammaln, gammasgn
+from special_hyp1f1_falling import falling
 from special_hyp1f1_far import at_infinity, far_out
 from special_hyp1f1_poles import beside, factorial_times_power, lost_digits, near_pole, ratio
 from special_hyp1f1_poles import factorial_over, vanishes
@@ -370,6 +372,15 @@ def positive_parts(a: f64, b: f64, x: f64) -> tuple[f64, int]:
         return _down_b(a, b, x)
     if a > 0.0 and b < 0.0 and x > -b:
         return _up_a(a, b, x)
+    if a > 0.0 and b < 0.0 and not isinf(far):
+        # The series' sum has no digits here: 1.3e25 for 2.7e-37 (roadmap 3.18.24).
+        if a > MOST_STEPS:
+            return nan, 0
+        start = a - floor(a)
+        first, size = _series(start, b, x)
+        if _cancellation(first, size) < 4.0:
+            return falling(int(floor(a)), start, first, b, x)
+        return nan, 0
     if a < 0.0:
         return far, 0
     return (far if isinf(far) else total), 0
