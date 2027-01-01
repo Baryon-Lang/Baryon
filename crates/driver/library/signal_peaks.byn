@@ -7,6 +7,9 @@ THIRD-PARTY-NOTICES.md.
 
 from math import ceil
 
+# The values that are looked through together for a peak.
+_TOGETHER: Final = 64
+
 
 class PeakProperties(Struct):
     """What `find_peaks` measured of each peak it kept, in the peaks' order. SciPy has a dict with
@@ -65,28 +68,53 @@ def _chosen[T: Number](values: Array[T, 1], keep: Array[bool, 1]) -> Array[T, 1]
     return values.copy() if len(values) == 0 else values[keep]
 
 
+def _rising_ends(x: Array[f64, 1], start: int, stop: int) -> int:
+    """How many values from `start` up to `stop` are above the one before and not below the one
+    after: each peak, and the first value of each run that may be one."""
+    count = 0
+    for i in range(start, stop):
+        count += int(x[i - 1] < x[i]) * int(x[i + 1] <= x[i])
+    return count
+
+
 def _maxima(x: Array[f64, 1]) -> tuple[Array[int, 1], Array[int, 1], Array[int, 1]]:
     """The middle, the first and the last position of each value or run of equal values with lower
     ones on both sides."""
-    # Two peaks have a lower value between them, so there are at most this many.
-    most = len(x) // 2
+    # Counted first, as memory for a peak at every other value takes longer to clear than a smooth
+    # signal to read. One place more, as each value is put down before it is known to be a peak.
+    most = _rising_ends(x, 1, len(x) - 1) + 1
     middles = Array.zeros(most, int)
     lefts = Array.zeros(most, int)
     rights = Array.zeros(most, int)
     count = 0
     i = 1
     while i < len(x) - 1:
-        if x[i - 1] < x[i]:
-            ahead = i + 1
-            while ahead < len(x) - 1 and x[ahead] == x[i]:
-                ahead += 1
-            if x[ahead] < x[i]:
-                middles[count] = (i + ahead - 1) // 2
-                lefts[count] = i
-                rights[count] = ahead - 1
-                count += 1
+        stop = min(i + _TOGETHER, len(x) - 1)
+        # A smooth signal has no peak in most places, which several values at once show sooner.
+        if _rising_ends(x, i, stop) == 0:
+            i = stop
+            continue
+        while i < stop:
+            value = x[i]
+            rises = x[i - 1] < value
+            if value == x[i + 1] and rises:
+                ahead = i + 1
+                while ahead < len(x) - 1 and x[ahead] == value:
+                    ahead += 1
+                if x[ahead] < value:
+                    middles[count] = (i + ahead - 1) // 2
+                    lefts[count] = i
+                    rights[count] = ahead - 1
+                    count += 1
                 i = ahead
-        i += 1
+                continue
+            # In a noisy signal a third of the values are peaks, in no order that a processor could
+            # guess, so this does not ask.
+            middles[count] = i
+            lefts[count] = i
+            rights[count] = i
+            count += int(rises) * int(x[i + 1] < value)
+            i += 1
     return middles[:count].copy(), lefts[:count].copy(), rights[:count].copy()
 
 

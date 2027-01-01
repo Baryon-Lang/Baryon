@@ -9,7 +9,7 @@ each may carry new features as well as fixes.
 ### Faster programs
 - **Filters, peaks and distances**, with the same digits. On one core, `sosfilt` with four sections
   takes 0.4 of the time it did, `decimate` 0.4, `filtfilt` of a million samples 0.63,
-  `resample_poly` 0.73, `find_peaks` 0.5 to 0.7, `KDTree.query_pairs` 0.35, `cdist` with "cosine" or
+  `resample_poly` 0.73, `find_peaks` 0.55 to 0.95, `KDTree.query_pairs` 0.35, `cdist` with "cosine" or
   "correlation" 0.25, `squareform` of 2,000 points 0.54 and `trim_mean` 0.3: in most of them SciPy
   was up to four times as fast. `lfilter` and `sosfilt` of a large matrix, `stft` and `spectrogram`
   use every core. `sosfilt` with one section takes a twentieth longer
