@@ -5,13 +5,12 @@ are numbers, any of which may be `None`. It is how Baryon holds data with gaps i
 that did not report, a survey answer left blank, an empty cell of a CSV file
 ([decision 0045](../decisions/0045-dataframe.md), part 3).
 
-This chapter covers what such an array does today: it is built from a list, counted, read one
-element at a time, copied, asked where its gaps are, turned into an array with no gaps by
-[`dropna` and `fillna`](#taking-the-gaps-out), [reduced](#reductions-skip-none) by methods
-that skip `None`, and held as a column of a [`DataFrame`](dataframes.md): see
-[In a DataFrame](#in-a-dataframe). Arithmetic and the other frame operations on such a column
-come next, with roadmap item 3.13.6, and the compiler says so by name when a program asks for
-one.
+Such an array is built from a list, counted, read one element at a time, copied and asked where its
+gaps are. [`dropna` and `fillna`](#taking-the-gaps-out) turn it into an array with no gaps, its
+[reductions](#reductions-skip-none) skip `None`, and [arithmetic](#arithmetic) and
+[comparisons](#comparisons) give `None` where it does. It is also a column of a
+[`DataFrame`](dataframes.md): see [In a DataFrame](#in-a-dataframe). [Coming](#coming) lists what it
+does not do yet; the compiler names each when a program asks for one.
 
 ## `None` and `NaN`
 
@@ -234,8 +233,8 @@ This prints `2 3`, then `4.0 2.0 1.5 2.5`.
   empty array: there is no smallest element. Where every element is missing and one of them is
   a `NaN`, they give `NaN`. pandas gives `NaN` in both cases; check `count()` first where every
   element may be missing.
-- **Not built yet:** `argmin`, `argmax` and the built-ins `sum(bids)`,
-  `min(bids)` and `max(bids)`.
+- **Not built yet:** the built-ins `sum(bids)`, `min(bids)` and `max(bids)`. `argmin()` and
+  `argmax()` give the position of the smallest and largest element.
 - **Cost:** `count` is one pass over the bitmap, eight elements at a time: 0.08 ms for a
   million. `min` and `max` add one pass over the values. `sum`, `mean`, `var` and `std` of an
   array with no gap cost what they cost a plain array. With gaps they copy the elements that
@@ -470,8 +469,9 @@ Each of these is a compile error that names what an array with missing values ha
 
 - the shifts `<<` and `>>`, and an in-place operator on an array held in a list or a
   tuple, `held[0] += 1.0`;
-- methods other than `isna`, `notna`, `dropna`, `fillna`, `copy`, `argsort`, `unique`,
-  `nunique`, `isin`, `count`, `sum`, `mean`, `min`, `max`, `var` and `std`;
+- `abs`, `astype`, `clip`, `cumsum`, `prod`, `reshape`, `round`, `sort`, `tolist` and
+  `value_counts`. The [methods that walk down a column](column-methods.md), such as `shift`,
+  `rolling` and `median`, work;
 - `+=` on an element of text;
 - one as a struct field;
 - more than one dimension: `Array[f64 | None, 2]`.
