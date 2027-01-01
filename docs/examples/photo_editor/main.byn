@@ -30,13 +30,14 @@ choose the layer above or below.
 Drag with the left button to use the tool chosen in the list. Once a part of the picture is
 selected, the brush, Fill, Clear and the filters change that part alone; a click with Select ends
 that. With Shift Select adds to it, with Control it takes from it, and a pull inside moves it.
-Control and A select everything, Control and I all that was not selected. Move the layer pulls the
-chosen layer about. Write puts a text on a layer of its own where the button goes down, and dragging
-then makes a box that it fills; the box has a corner to pull at the lower right. What is typed then
-goes into the text, on the picture; Enter begins a new line and Escape ends the typing. A click on a
-text chooses it again: its words, size, font and colour can still be changed. Left, Centre, Right
-and Justify lay its lines, and B and I take the bold and the italic font of the family;
-`lettering.byn` finds both, and the place of the cursor.
+Control and A select everything, Control and I all that was not selected. Move the layer pulls about
+the layer that shows under the mouse and chooses it, or with Shift the chosen one. Write puts a text
+on a layer of its own where the button goes down, and dragging then makes a box that it fills; the
+box has a corner to pull at the lower right. What is typed then goes into the text, on the picture;
+Enter begins a new line and Escape ends the typing. A click on a text chooses it again: its words,
+size, font and colour can still be changed. Left, Centre, Right and Justify lay its lines, and B and
+I take the bold and the italic font of the family; `lettering.byn` finds both, and the place of the
+cursor.
 
 Add mask, in the Layer menu, hides what is not selected of a layer without losing it. While Mask is
 ticked, or after a click on its small picture, the brush, Fill, Clear and the filters change the
@@ -123,7 +124,7 @@ from pictures import (
 )
 from presets import Presets
 from printing import Printing
-from pulling import Pulling
+from pulling import Pulling, layer_under
 from retouch import Retouch
 from selecting import Change, Selecting
 from sizing import Ask, Sizing
@@ -268,6 +269,8 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
                         last = None
                     everything = True
                 everything = everything or editor.is_lifted
+                if tool == Tool.MOVE and not event.shift:
+                    editor.choose(layer_under(editor, (view.column(event.x), view.row(event.y))))
                 is_pulled = tool == Tool.MOVE or tool == Tool.WRITE and not writing.stretches
                 if is_pulled and last is not None:
                     lining.lift(editor)
