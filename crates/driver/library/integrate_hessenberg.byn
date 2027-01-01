@@ -1,0 +1,223 @@
+"""What `solve_ivp`'s Radau method does when one Jacobian serves many step lengths: it reduces the
+Jacobian once, after which a new length costs about n² instead of n³ multiply-adds (roadmap
+3.10.50). `integrate_radau_systems` decides when.
+
+The method solves systems with the matrix μ I − J, where J is the Jacobian and μ a number that
+changes with the step. LU factors serve a single μ. An orthogonal Q that gives J = Q H Qᵀ, where H
+has zeros below the diagonal next to its main one, serves every μ, since μ I − J = Q (μ I − H) Qᵀ,
+and μ I − H has one entry to eliminate in a column. Hairer and Wanner, "Solving Ordinary
+Differential Equations II", section IV.8, give this for the same method.
+
+An orthogonal matrix mixes the elements of the state, so the largest one's rounding reaches them
+all. J is therefore scaled first: with D the diagonal matrix of the sizes a step's error is
+measured against, it is D⁻¹ J D that is reduced. Rounding is then spread over elements that count
+the same, and `serves` refuses a matrix for which it could still be seen.
+
+The compiler reads this file for `integrate_radau_systems`; a program cannot import it.
+"""
+
+from math import fabs, sqrt
+from linalg_hessenberg import hessenberg
+
+# The fewest equations for which a reduction is tried. For fewer it takes as long as three
+# factorizations or more, too many for a Jacobian that may not last.
+LEAST: Final = 100
+# The rounding of an `f64`, and the most of a Newton step that it may move in a reduced system. The
+# iteration itself stops with errors of a hundredth of the tolerance or so.
+_EPSILON: Final = 2.220446049250313e-16
+_UNSEEN: Final = 1e-10
+
+
+class Reduced(Struct):
+    """A Jacobian J of `n` equations as D Qᵀ H Q D⁻¹."""
+
+    # D's diagonal.
+    scale: Array[f64, 1]
+    # Q, with a column of the orthogonal matrix in each row.
+    basis: Array[f64, 2]
+    # H, with a column in each row, so that the eliminations run along the memory.
+    columns: Array[f64, 2]
+
+
+class RealShifted(Struct):
+    """`μ I − H` for a real μ, as an upper triangle times the eliminations."""
+
+    # The triangle, a column in each row. What stands past the diagonal means nothing.
+    columns: Array[f64, 2]
+    # For each column after the first, the multiple of it taken from the one before, and whether
+    # the two were swapped first.
+    factors: Array[f64, 1]
+    swapped: Array[bool, 1]
+    singular: bool
+
+
+class ComplexShifted(Struct):
+    """`μ I − H` for a complex μ, as `RealShifted` holds it, in real and imaginary parts."""
+
+    real: Array[f64, 2]
+    imag: Array[f64, 2]
+    factors: Array[complex128, 1]
+    swapped: Array[bool, 1]
+    singular: bool
+
+
+def not_reduced() -> Reduced:
+    """What stands for a Jacobian that was not reduced: one of no equations."""
+    return Reduced(Array.zeros(0), Array.zeros((0, 0)), Array.zeros((0, 0)))
+
+
+def scaled_size(jacobian: Array[f64, 2], scale: Array[f64, 1]) -> f64:
+    """The root of the sum of the squares of D⁻¹ J D, D having the diagonal `scale`. Not finite when
+    an entry is not, or an element of `scale` is 0."""
+    total = 0.0
+    for i in range(len(scale)):
+        for j in range(len(scale)):
+            entry = jacobian[i, j] * scale[j] / scale[i]
+            total += entry * entry
+    return sqrt(total)
+
+
+def serves(size: f64, shift: f64) -> bool:
+    """Whether a Jacobian of `scaled_size` `size` can be solved with in its reduced form when μ is
+    `shift`: the rounding of its entries, beside μ, must stay out of sight."""
+    return _EPSILON * size < _UNSEEN * fabs(shift)
+
+
+def reduced(jacobian: Array[f64, 2], scale: Array[f64, 1]) -> Reduced:
+    """The reduced form of `jacobian`, scaled by `scale`: about 14n³/3 multiply-adds, nearly all in
+    products of matrices."""
+    n = len(scale)
+    h = jacobian.copy()
+    for i in range(n):
+        for j in range(n):
+            h[i, j] = h[i, j] * scale[j] / scale[i]
+    basis: Array[f64, 2] = Array.zeros((n, n))
+    hessenberg(h, basis)
+    return Reduced(scale.copy(), basis, h.T.copy())
+
+
+def real_shifted(matrix: Reduced, shift: f64) -> RealShifted:
+    """`shift I − H`, ready to solve with: about n²/2 multiply-adds. Each elimination takes a
+    multiple of a column from the one before, from the last to the second, the larger of their two
+    entries dividing."""
+    n = len(matrix.scale)
+    columns = matrix.columns * -1.0
+    for i in range(n):
+        columns[i, i] += shift
+    factors: Array[f64, 1] = Array.zeros(n)
+    swapped = Array.zeros(n, bool)
+    for k in range(n - 1, 0, -1):
+        if fabs(columns[k - 1, k]) > fabs(columns[k, k]):
+            swapped[k] = True
+            _swap(columns, k)
+        if columns[k, k] == 0.0:
+            return RealShifted(columns, factors, swapped, True)
+        factor = columns[k - 1, k] / columns[k, k]
+        factors[k] = factor
+        for i in range(k):
+            columns[k - 1, i] -= factor * columns[k, i]
+    return RealShifted(columns, factors, swapped, n > 0 and columns[0, 0] == 0.0)
+
+
+def complex_shifted(matrix: Reduced, shift: complex128) -> ComplexShifted:
+    """`shift I − H` for a complex `shift`, as `real_shifted`: about n²/2 complex
+    multiply-adds."""
+    n = len(matrix.scale)
+    real = matrix.columns * -1.0
+    imag: Array[f64, 2] = Array.zeros((n, n))
+    for i in range(n):
+        real[i, i] += shift.real
+        imag[i, i] = shift.imag
+    factors = Array.zeros(n, complex128)
+    swapped = Array.zeros(n, bool)
+    for k in range(n - 1, 0, -1):
+        before = fabs(real[k - 1, k]) + fabs(imag[k - 1, k])
+        if before > fabs(real[k, k]) + fabs(imag[k, k]):
+            swapped[k] = True
+            _swap(real, k)
+            _swap(imag, k)
+        pivot = complex(real[k, k], imag[k, k])
+        if pivot == 0j:
+            return ComplexShifted(real, imag, factors, swapped, True)
+        factor = complex(real[k - 1, k], imag[k - 1, k]) / pivot
+        factors[k] = factor
+        _take_multiple(real, imag, factor, k)
+    singular = n > 0 and real[0, 0] == 0.0 and imag[0, 0] == 0.0
+    return ComplexShifted(real, imag, factors, swapped, singular)
+
+
+def _swap(columns: InOut[Array[f64, 2]], k: int):
+    """Swaps column `k` with the one before, down to the last entry either has."""
+    for i in range(k + 1):
+        columns[k, i], columns[k - 1, i] = columns[k - 1, i], columns[k, i]
+
+
+def _take_multiple(
+    real: InOut[Array[f64, 2]], imag: InOut[Array[f64, 2]], factor: complex128, k: int
+):
+    """Takes `factor` times column `k` from the one before."""
+    a = factor.real
+    b = factor.imag
+    for i in range(k):
+        real[k - 1, i] -= a * real[k, i] - b * imag[k, i]
+        imag[k - 1, i] -= a * imag[k, i] + b * real[k, i]
+
+
+def real_solve(matrix: Reduced, factors: RealShifted, b: Array[f64, 1]) -> Array[f64, 1]:
+    """The x with (μ I − J) x = `b`, from `real_shifted`'s factors: about 5n²/2 multiply-adds."""
+    n = len(b)
+    x = matrix.basis @ (b / matrix.scale)
+    for k in range(n - 1, -1, -1):
+        value = x[k] / factors.columns[k, k]
+        x[k] = value
+        for i in range(k):
+            x[i] -= value * factors.columns[k, i]
+    for k in range(1, n):
+        x[k] -= factors.factors[k] * x[k - 1]
+        if factors.swapped[k]:
+            x[k], x[k - 1] = x[k - 1], x[k]
+    return (x @ matrix.basis) * matrix.scale
+
+
+def complex_solve(
+    matrix: Reduced, factors: ComplexShifted, b: Array[complex128, 1]
+) -> Array[complex128, 1]:
+    """`real_solve` for a complex μ and `b`: about 6n² multiply-adds."""
+    n = len(b)
+    right: Array[f64, 2] = Array.zeros((2, n))
+    for i in range(n):
+        right[0, i] = b[i].real / matrix.scale[i]
+        right[1, i] = b[i].imag / matrix.scale[i]
+    real = matrix.basis @ right[0, :]
+    imag = matrix.basis @ right[1, :]
+    for k in range(n - 1, -1, -1):
+        value = complex(real[k], imag[k]) / complex(factors.real[k, k], factors.imag[k, k])
+        real[k] = value.real
+        imag[k] = value.imag
+        _take_column(real, imag, factors, value, k)
+    for k in range(1, n):
+        factor = factors.factors[k]
+        value = complex(real[k], imag[k]) - factor * complex(real[k - 1], imag[k - 1])
+        real[k] = value.real
+        imag[k] = value.imag
+        if factors.swapped[k]:
+            real[k], real[k - 1] = real[k - 1], real[k]
+            imag[k], imag[k - 1] = imag[k - 1], imag[k]
+    real = real @ matrix.basis
+    imag = imag @ matrix.basis
+    x = Array.zeros(n, complex128)
+    for i in range(n):
+        x[i] = complex(real[i] * matrix.scale[i], imag[i] * matrix.scale[i])
+    return x
+
+
+def _take_column(
+    real: InOut[Array[f64, 1]], imag: InOut[Array[f64, 1]], factors: ComplexShifted,
+    value: complex128, k: int,
+):
+    """Takes `value` times column `k` of the triangle from the right side above row `k`."""
+    a = value.real
+    b = value.imag
+    for i in range(k):
+        real[i] -= a * factors.real[k, i] - b * factors.imag[k, i]
+        imag[i] -= a * factors.imag[k, i] + b * factors.real[k, i]

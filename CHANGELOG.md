@@ -7,6 +7,13 @@ each may carry new features as well as fixes.
 
 ## Unreleased
 ### Faster programs
+- **`solve_ivp` by "Radau" for 100 equations or more**, when a Jacobian serves several step
+  lengths. Heat in a rod takes 0.36 of the time it did for 100 equations, 0.27 for 300 (25 ms) and
+  0.22 for 1,000; reactions that renew their Jacobian often take 0.8 to 1. The steps stay SciPy's.
+  **The last digits change**, by less than a ten-thousandth of the tolerance asked for. A program
+  that uses "Radau" takes about 0.4 s longer to build
+  ([reference](docs/reference/differential-equations.md#stiff-equations-radau-and-bdf), roadmap
+  3.10.50).
 - **`linalg.eig` and `eigvals` from 400 rows on**, with many shifts in a sweep. On one core `eig`
   takes 0.6 of the time it did for 400 rows, 0.37 for 1,000 (1.2 s) and for 2,000 (10 s), and
   `eigvals` 0.65, 0.41 and 0.32. **The last digits change**, and the order of the eigenvalues can:

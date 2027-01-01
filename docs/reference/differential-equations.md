@@ -182,7 +182,9 @@ Both counts are SciPy's. RK45 cannot solve this at the same tolerances: its stat
 run stops with `status` -1 before t = 2, in SciPy as here.
 
 Each factorization costs about `n³` multiplications for a state of `n` elements, and each Jacobian
-holds `n²` numbers, so these methods suit up to about a thousand equations. A small `Fixed` state
+holds `n²` numbers, so these methods suit up to about a thousand equations. From 100 equations on,
+Radau brings a Jacobian that has served two step lengths to Hessenberg form, in which a new length
+costs `n²` (roadmap 3.10.50). `nlu` counts as SciPy's does, whichever way a length was prepared. A small `Fixed` state
 is passed to `fun` without allocating, as with the other methods; the Newton steps work on arrays
 either way.
 
