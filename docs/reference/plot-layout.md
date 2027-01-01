@@ -99,7 +99,7 @@ def main() -> Raises[None, OSError | ValueError]:
     ax.set_xlabel("frequency (Hz)", fontsize=12)
     ax.set_ylabel("power", color="C0", fontsize=12)
     ax.tick_params(axis="y", labelcolor="C0")
-    ax.savefig("power.svg")
+    ax.savefig("noise.svg")
 ```
 
 Names too long to stand side by side fit when they are slanted:
