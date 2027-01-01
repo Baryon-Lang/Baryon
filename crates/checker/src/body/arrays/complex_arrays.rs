@@ -1,6 +1,6 @@
 //! What an array of complex numbers has beyond the operators: `abs(z)` (roadmap 1.9.2165), and
 //! `NumPy`'s `z.real`, `z.imag`, `z.conjugate()`, `z.sum()` and `z.mean()` (roadmap 3.10.14), the
-//! last two along an axis as well (roadmap 1.14.69).
+//! last two along an axis as well (roadmap 1.14.73).
 //!
 //! Each is a function of `<std>/arrays_complex.byn` or `<std>/arrays_complex_axes.byn`, and its call
 //! is recorded at the node that asks for it, so lowering builds it as any call. `abs`, the parts and

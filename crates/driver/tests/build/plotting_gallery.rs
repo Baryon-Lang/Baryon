@@ -1,4 +1,4 @@
-//! What fifteen everyday figures showed beside matplotlib's (roadmap 3.15.32): the colors of a
+//! What fifteen everyday figures showed beside matplotlib's (roadmap 3.15.34): the colors of a
 //! histogram and the curve over it, the place of an image beside its colorbar, and the cells of an
 //! image in a PNG file of many dots. The numbers are matplotlib 3.11.2's.
 
