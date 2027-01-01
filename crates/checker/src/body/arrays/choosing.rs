@@ -19,7 +19,8 @@ const WHERE: &str = "for example `Array.where(a > 0.0, a, 0.0)`; `np.where(mask)
                      `mask.nonzero()[0]`";
 
 /// What to write to choose between two texts, which `Array.where` does not do.
-const TEXTS: &str = "go through the condition: `Array([\"high\" if x > 1.0 else \"low\" for x in a])`";
+const TEXTS: &str =
+    "go through the condition: `Array([\"high\" if x > 1.0 else \"low\" for x in a])`";
 
 impl<'db> Body<'db> {
     /// The type of `Array.where(condition, x, y)`, the call `node`.
