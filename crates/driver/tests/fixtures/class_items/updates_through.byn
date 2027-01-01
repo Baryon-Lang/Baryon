@@ -1,0 +1,85 @@
+# `x[i] += v` whose operator takes its receiver `Owned`, whose `__getitem__` raises, whose value
+# is the struct, and through a trait (roadmap 3.34.6).
+
+
+class Big(Struct):
+    words: list[str]
+
+    def __add__(self: Owned[Big], other: Big) -> Big:
+        both = self.words
+        for w in other.words:
+            both.append(w.copy())
+        return Big(both)
+
+    def __radd__(self, other: str) -> str:
+        return other + self.words[0]
+
+
+class Shelf(Struct):
+    items: list[Big]
+
+    def __getitem__(self, i: int) -> Raises[Big, KeyError]:
+        if i > 1:
+            raise KeyError("read")
+        return Big(self.items[i].words.copy())
+
+    def __setitem__(self: InOut[Self], i: int, v: Big):
+        self.items[i] = Big(v.words.copy())
+
+
+class Texts(Struct):
+    items: list[str]
+
+    def __getitem__(self, i: int) -> Borrow[str]:
+        return self.items[i]
+
+    def __setitem__(self: InOut[Self], i: int, v: Owned[str]):
+        self.items[i] = v
+
+
+class Table(Protocol):
+    def __getitem__(self, i: int) -> Vec: ...
+
+    def __setitem__(self: InOut[Self], i: int, v: Vec): ...
+
+
+class Vec(Struct, Copy):
+    x: f64
+
+    def __iadd__(self: InOut[Self], other: Vec):
+        self.x += other.x
+
+
+class Plain(Struct, Table):
+    items: list[Vec]
+
+    def __getitem__(self, i: int) -> Vec:
+        return self.items[i]
+
+    def __setitem__(self: InOut[Self], i: int, v: Vec):
+        self.items[i] = v
+
+
+def bump[S: Table](s: InOut[S]):
+    s[0] += Vec(1.5)
+    s[1] += s[0]
+
+
+def main():
+    s = Shelf([Big([f"a{1}"]), Big([f"b{1}"])])
+    try:
+        s[0] += s[1]
+        s[1] += s[1]
+        print(s.items[0].words, s.items[1].words)
+        s[2] += s[1]
+    except KeyError as e:
+        print(e)
+    t = Texts([f"t{0}"])
+    t[0] += Big([f"w{1}"])
+    print(t.items)
+    p = Plain([Vec(1.0), Vec(2.0)])
+    bump(p)
+    print(p.items[0].x, p.items[1].x)
+    for i in range(3):
+        p[i % 2] += p[1]
+    print(p.items[0].x, p.items[1].x)

@@ -1,0 +1,88 @@
+error: `__setitem__` takes `f64`, but this part is `i64`
+  --> main.byn:34:5
+   |
+34 |     g[0], y = 1, 2
+   |     ^^^^ stored here
+
+error: `__setitem__` takes `f64`, but this part is `str`
+  --> main.byn:35:5
+   |
+35 |     g[0], y = "a", 2
+   |     ^^^^ stored here
+
+error: `g.xs` cannot be changed while a loop goes over it
+  --> main.byn:36:9
+   |
+36 |     for g[0] in g.xs:
+   |         ^ changed here
+  ::: main.byn:36:17
+   |
+36 |     for g[0] in g.xs:
+   |                 ---- the loop goes over `g.xs` here
+   = note: loop over a copy instead: `for g[0] in g.xs.copy():`
+
+error: `g.xs` cannot be changed while a loop goes over it
+  --> main.byn:39:9
+   |
+39 |         g[0], y = v, 2
+   |         ^ changed here
+  ::: main.byn:38:14
+   |
+38 |     for v in g.xs:
+   |              ---- the loop goes over `g.xs` here
+   = note: loop over a copy instead: `for v in g.xs.copy():`
+
+error: `i` has type `i64`, found `str`
+  --> main.byn:40:7
+   |
+40 |     g["a"], y = 1.0, 2
+   |       ^^^ type `str`
+
+error: `None` in the index of a class is not built yet
+  --> main.byn:41:7
+   |
+41 |     g[None], y = 1.0, 2
+   |       ^^^^ not built yet
+   = note: an index is an `int`, a `str` or another value, or a tuple of them
+
+error: a value of type `Seen` cannot be indexed
+  --> main.byn:44:11
+   |
+44 |     print(s[0])
+   |           ^^^^ not a sequence
+   = note: a class answers `x[i]` once it defines `def __getitem__(self, index: ...) -> ...` (decision 0101)
+
+error: `__setitem__` can fail with `KeyError`, which is not handled here
+  --> main.byn:46:5
+   |
+46 |     r[0], y = "a", 2
+   |     ^^^^ can fail with `KeyError`
+   = note: catch it with `try:` and `except KeyError:`, or let it pass on by declaring `-> Raises[None, KeyError]`
+
+error: no overload of `__setitem__` takes these arguments
+  --> main.byn:47:5
+   |
+47 |     r[0], r["a"] = 1, "a"
+   |     ^^^^ no overload fits
+   = note: the overloads are `def __setitem__(self: InOut[Self], i: int, v: Owned[str]) -> Raises[None, KeyError]`, `def __setitem__(self: InOut[Self], name: str, v: int)`
+
+error: no overload of `__setitem__` takes these arguments
+  --> main.byn:47:11
+   |
+47 |     r[0], r["a"] = 1, "a"
+   |           ^^^^^^ no overload fits
+   = note: the overloads are `def __setitem__(self: InOut[Self], i: int, v: Owned[str]) -> Raises[None, KeyError]`, `def __setitem__(self: InOut[Self], name: str, v: int)`
+
+error: `g` is a read-only parameter, so it cannot be changed
+  --> main.byn:51:5
+   |
+51 |     g[0], y = 1.0, 2
+   |     ^ changed here
+   = note: to change the caller's value, declare `g: InOut[Grid]`; to change a copy, start with `work = g.copy()`
+
+error: `Plain` defines no `__setitem__`
+  --> main.byn:59:5
+   |
+59 |     p[0], y = 1, 2
+   |     ^^^^ assigned here
+   = note: `x[i] = v` calls `def __setitem__(self: InOut[Self], index: ..., value: ...)` (decision 0101)

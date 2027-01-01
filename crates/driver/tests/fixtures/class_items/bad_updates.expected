@@ -1,0 +1,34 @@
+error: `+=` would change `a[0]`, an element handed out by `Borrow`, in place
+  --> main.byn:69:5
+   |
+69 |     a[0] += Tally(["x"])
+   |     ^^^^^^^^^^^^^^^^^^^^ not built yet
+   = note: change a copy and store it: `item = a[0].copy()`, `item += ...`, `a[0] = item`
+
+error: `NoStore` defines no `__setitem__`
+  --> main.byn:71:5
+   |
+71 |     b[0] += Tally(["x"])
+   |     ^^^^ assigned here
+   = note: `x[i] = v` calls `def __setitem__(self: InOut[Self], index: ..., value: ...)` (decision 0101)
+
+error: `+` cannot combine `Named` and `Named`
+  --> main.byn:73:5
+   |
+73 |     c[0] += Named([])
+   |     ^^^^^^^^^^^^^^^^^ no such operation
+   = note: `Named` defines no `__add__` that takes `Named`, and `Named` defines no `__radd__` that takes `Named`
+
+error: an in-place operator on a `tuple[str, i64]` handed out by `Borrow` is not built yet
+  --> main.byn:75:5
+   |
+75 |     d[0] += ()
+   |     ^^^^^^^^^^ not built yet
+   = note: write it as an assignment: `d[0] = d[0] + v`
+
+error: `+=` gives `i64`, but the target has type `Gives`
+  --> main.byn:77:5
+   |
+77 |     e[0] += 1
+   |     ^^^^^^^^^ would change the target's type
+   = note: a variable keeps one type for its whole scope; use a new name

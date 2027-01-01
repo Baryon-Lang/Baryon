@@ -144,19 +144,24 @@ impl<'db> Builder<'db> {
     /// The name of the built-in trait that bounds the type parameter `name`, such as `"Float"`
     /// in `def f[T: Float]`, looked up in the function being lowered and then its class.
     fn parameter_bound(&self, name: NodeId) -> Option<&'static str> {
+        match self.definition(self.written_bound(name)?) {
+            Some(Definition::Builtin(builtin)) => Some(builtin),
+            _ => None,
+        }
+    }
+
+    /// The bound written on the type parameter whose `Name` node is `name`, of the function
+    /// being lowered or of its class.
+    pub(crate) fn written_bound(&self, name: NodeId) -> Option<NodeId> {
         let tree = self.tree;
-        let bound = [Some(self.function), self.class]
+        [Some(self.function), self.class]
             .into_iter()
             .flatten()
             .filter_map(|definition| tree.child(definition, Role::TypeParameters))
             .flat_map(|parameters| tree.children(parameters))
             .filter(|&variable| tree.kind(variable) == SyntaxKind::TypeVariable)
             .find(|&variable| tree.child(variable, Role::Name) == Some(name))
-            .and_then(|variable| tree.child(variable, Role::Bound))?;
-        match self.definition(bound) {
-            Some(Definition::Builtin(builtin)) => Some(builtin),
-            _ => None,
-        }
+            .and_then(|variable| tree.child(variable, Role::Bound))
     }
 
     /// The number type two operands of these types convert to before they are combined

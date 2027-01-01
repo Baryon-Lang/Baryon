@@ -418,7 +418,7 @@ impl<'db> Builder<'db> {
         if self.is_optional_augmented(statement) {
             return self.optional_augmented(statement);
         }
-        if self.is_operator_call(statement) && !self.is_class_item(target) {
+        if self.is_operator_call(statement) {
             return self.struct_augmented(statement, target);
         }
         let ty = self.ty(target);

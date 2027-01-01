@@ -173,12 +173,12 @@ error: `Good` defines no `__setitem__`
    |     ^^^^ assigned here
    = note: `x[i] = v` calls `def __setitem__(self: InOut[Self], index: ..., value: ...)` (decision 0101)
 
-error: an in-place operator on an element handed out by `Borrow` is built for copy types only
+error: `Good` defines no `__setitem__`
   --> main.byn:91:5
    |
 91 |     g[0] += "b"
-   |     ^^^^^^^^^^^ not built yet
-   = note: write it as an assignment: `x[i] = x[i] + v`
+   |     ^^^^ assigned here
+   = note: `x[i] = v` calls `def __setitem__(self: InOut[Self], index: ..., value: ...)` (decision 0101)
 
 error: a `__getitem__` that returns `Borrow[T]` is not called by name
   --> main.byn:92:9
