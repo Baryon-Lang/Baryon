@@ -27,7 +27,14 @@ _ALIKE: Final = (
 
 def says(layer: Layer) -> bool:
     """Whether a file is to say what `layer` does. With filters that the file cannot hold it is no
-    text there, since its pixels are what they made of the letters."""
+    text there, since its pixels are what they made of the letters. Nor is one on a path, which
+    GIMP does not have."""
+    match layer.text:
+        case None:
+            return False
+        case given:
+            if given.path is not None:
+                return False
     if layer.text is None or len(layer.filtered) > 0 and not can_keep(layer):
         return False
     return layer.image.getbbox() is not None
