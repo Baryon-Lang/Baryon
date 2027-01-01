@@ -223,7 +223,7 @@ def main() -> Raises[None, OSError | ValueError]:
          [ 2.5   3.5    nan  4.    6.     nan -2.25 -1.75] [0. 0.]\n\
          [625.  25.] [5625. 9025.]\n[625.   0.] [ 5625. 10000.]\n"
     );
-    let svg = std::fs::read_to_string(directory.join("level.svg")).unwrap();
+    let svg = fs::read_to_string(directory.join("level.svg")).unwrap();
     // The outline of 50, 21, 16 and 14 elements from the left edge out and back.
     assert!(svg.contains(
         "M57.600 295.488L397.714 295.488L397.714 235.008L200.448 235.008L200.448 174.528\
