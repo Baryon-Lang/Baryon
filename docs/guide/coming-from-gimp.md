@@ -328,7 +328,7 @@ photograph.
 | Scissors Select | Path: a point here and there on the edge, then Along edges |
 | Foreground Select | Select: a rough selection, also round legs and other thin parts, then Change: Fine edges |
 | Paths, Edit > Stroke Path, Select > From Path, To Path | Path: Select inside, Paint along, From selection |
-| Move, Scale, Rotate, Shear, Perspective | Move the layer; Layer: Scale and turn, where Shift lets a corner go anywhere |
+| Move, Scale, Rotate, Shear, Perspective | Move the layer; Layer: Scale and turn, where a pull with Control takes one corner anywhere, as Perspective does |
 
 Not in its window, though a program can do most of them: the other filters. The window works in
 colours throughout, and only a file is grey or has a palette. Printing is nowhere.
