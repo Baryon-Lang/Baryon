@@ -1,0 +1,169 @@
+"""The `axes_hexagons` library file: the `Axes` methods that count points in a honeycomb of cells,
+as matplotlib's `hexbin` does (decision 0046).
+
+It is internal to the standard library: `byplot` and the files under it import it, and a program
+cannot, so a program's own `axes_hexagons.byn` is never hidden by it.
+
+`axes_arrows`'s `AxesArrows` embeds an `AxesHexagons`, which embeds the `AxesFields` of images and
+all the rest."""
+
+from artist import Artist, Kind, check_alpha, drawn_size
+from axes_fields import AxesFields, axes_fields
+from colors import to_hex
+from figure import is_log
+from hexagons import Hexagons, count_cells, logarithms, make_honeycomb, reduce_cells
+from image import make_point_values
+from math import isnan, nan, sqrt
+from norms import ColorNorm
+
+
+class AxesHexagons(Struct):
+    """An `AxesFields` with honeycombs of cells. Make an empty one with `axes_hexagons()`."""
+
+    base: Embed[AxesFields]  # images, their colorbars and all that is drawn otherwise
+
+    def hexbin(
+        self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], C: Array[f64, 1] | None = None,
+        gridsize: int = 100, bins: str | None = None, *, xscale: str = "linear",
+        yscale: str = "linear", extent: tuple[f64, f64, f64, f64] | None = None,
+        cmap: str = "viridis", norm: str = "linear", vmin: f64 | None = None,
+        vmax: f64 | None = None, alpha: f64 = 1.0, linewidths: f64 = 1.0,
+        edgecolors: str = "face", reduce_C_function: Callable[[Array[f64, 1]], f64] = _mean,
+        mincnt: int | None = None, zorder: f64 = nan,
+    ) -> None:
+        """Counts the points `(x[i], y[i])` in the cells of a honeycomb, `gridsize` of them across,
+        and colors each cell by its count, as matplotlib's `hexbin`: for more points than markers
+        can show. `colorbar` then shows the counts.
+
+        `bins="log"`, or `norm="log"`, spreads the colors over the logarithms of the counts and
+        leaves empty cells clear, and `mincnt` leaves cells with fewer points clear. With `C`, a
+        value a point, a cell shows their mean, or what `reduce_C_function` makes of them, and
+        only cells with points are drawn.
+
+        The honeycomb covers the points, or `extent`, `(left, right, bottom, top)`.
+        `xscale="log"` and `yscale="log"` make it even on a logarithmic axis, which they set, and
+        `extent` then holds logarithms. `edgecolors` is a color for the edges, `linewidths` points
+        wide, or `"none"`; `"face"` gives a cell's edge its own color, which closes the gaps.
+
+        Points that are NaN or infinite are left out. Costs one pass over the points and a path a
+        cell. Panics on a `gridsize` below 1, on another `bins` than `"log"`, and on lengths that
+        differ, where matplotlib raises."""
+        logs = (is_log(xscale), is_log(yscale))
+        self._count(
+            x, y, C, _honeycomb_size(gridsize), _norm_of(bins, norm), logs, extent,
+            cmap, vmin, vmax, alpha, linewidths, edgecolors, reduce_C_function, mincnt, zorder,
+        )
+
+    def hexbin(
+        self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], C: Array[f64, 1] | None = None, *,
+        gridsize: tuple[int, int], bins: str | None = None, xscale: str = "linear",
+        yscale: str = "linear", extent: tuple[f64, f64, f64, f64] | None = None,
+        cmap: str = "viridis", norm: str = "linear", vmin: f64 | None = None,
+        vmax: f64 | None = None, alpha: f64 = 1.0, linewidths: f64 = 1.0,
+        edgecolors: str = "face", reduce_C_function: Callable[[Array[f64, 1]], f64] = _mean,
+        mincnt: int | None = None, zorder: f64 = nan,
+    ) -> None:
+        """`hexbin` in `gridsize[0]` cells across and `gridsize[1]` up in each of the two grids that
+        make the honeycomb."""
+        logs = (is_log(xscale), is_log(yscale))
+        self._count(
+            x, y, C, gridsize, _norm_of(bins, norm), logs, extent, cmap, vmin, vmax,
+            alpha, linewidths, edgecolors, reduce_C_function, mincnt, zorder,
+        )
+
+    def hexbin[N: ColorNorm](
+        self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], C: Array[f64, 1] | None = None,
+        gridsize: int = 100, *, norm: N, xscale: str = "linear", yscale: str = "linear",
+        extent: tuple[f64, f64, f64, f64] | None = None, cmap: str = "viridis", alpha: f64 = 1.0,
+        linewidths: f64 = 1.0, edgecolors: str = "face",
+        reduce_C_function: Callable[[Array[f64, 1]], f64] = _mean, mincnt: int | None = None,
+        zorder: f64 = nan,
+    ) -> None:
+        """`hexbin` colored through a scale of its own, as `imshow` takes one."""
+        logs = (is_log(xscale), is_log(yscale))
+        self._count(
+            x, y, C, _honeycomb_size(gridsize), "linear", logs, extent, cmap, None,
+            None, alpha, linewidths, edgecolors, reduce_C_function, mincnt, zorder,
+        )
+        norm._color(self.images[len(self.images) - 1])
+
+    def _count(
+        self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], c: Array[f64, 1] | None,
+        size: tuple[int, int], norm: str, logs: tuple[bool, bool],
+        extent: tuple[f64, f64, f64, f64] | None, cmap: str, vmin: f64 | None, vmax: f64 | None,
+        alpha: f64, linewidth: f64, edge: str, made_of: Callable[[Array[f64, 1]], f64],
+        least: int | None, zorder: f64,
+    ) -> None:
+        """What every form of `hexbin` does: records the cells, their values and the range they
+        cover."""
+        check_alpha(alpha)
+        assert len(x) == len(y), f"x and y must be the same size, but {len(x)} and {len(y)}"
+        log_x, log_y = logs
+        across = logarithms(x, "x") if log_x else x.copy()
+        up = logarithms(y, "y") if log_y else y.copy()
+        comb = make_honeycomb(across, up, size, extent)
+        values = Array.zeros(0)
+        if c is None:
+            values = count_cells(comb, across, up, least)
+        else:
+            values = reduce_cells(comb, across, up, c, made_of, 1 if least is None else least)
+        shown_x: list[f64] = []
+        shown_y: list[f64] = []
+        shown: list[f64] = []
+        for cell in range(len(values)):
+            if not isnan(values[cell]):
+                middle_x, middle_y = comb.middle(cell)
+                shown_x.append(middle_x)
+                shown_y.append(middle_y)
+                shown.append(values[cell])
+        which = len(self.images)
+        places = Array(shown_x)
+        self.images.append(
+            make_point_values(
+                places.copy(), Array(shown_y), Array(shown), cmap, vmin, vmax, alpha, norm
+            )
+        )
+        width = 0.0 if edge == "none" else drawn_size(linewidth)
+        self._extras.append(
+            Hexagons(
+                places, Array(shown_y), comb.step_x, comb.step_y, log_x, log_y, width,
+                "" if edge == "none" or edge == "face" else to_hex(edge), alpha, which, zorder,
+            )
+        )
+        ends_x = Array([comb.left, comb.right])
+        ends_y = Array([comb.bottom, comb.top])
+        if log_x:
+            ends_x = 10.0**ends_x
+            self.set_xscale("log")
+        if log_y:
+            ends_y = 10.0**ends_y
+            self.set_yscale("log")
+        self.artists.append(
+            Artist(
+                Kind.UNSEEN, ends_x, ends_y, Array.zeros(0), "", 0.0, [], "", 0.0, "", alpha
+            )
+        )
+
+
+def _honeycomb_size(across: int) -> tuple[int, int]:
+    """How many cells go up where `across` of them lie side by side, for regular hexagons on a
+    square plot, as matplotlib counts them."""
+    return (across, int(f64(across) / sqrt(3.0)))
+
+
+def _norm_of(bins: str | None, norm: str) -> str:
+    """The norm that `hexbin`'s `bins` and `norm` ask for."""
+    if bins is None:
+        return norm.copy()
+    assert bins == "log", f"{bins!r} is not built: hexbin's bins is 'log' or left out"
+    return "log"
+
+
+def _mean(values: Array[f64, 1]) -> f64:
+    """The mean of a cell's values, `hexbin`'s own choice."""
+    return values.mean()
+
+
+def axes_hexagons() -> AxesHexagons:
+    """An axes with nothing drawn on it."""
+    return AxesHexagons(axes_fields())

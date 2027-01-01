@@ -1,0 +1,229 @@
+"""The `hexagons` library file: points counted in a honeycomb of cells, as matplotlib's `hexbin`
+counts and draws them (decision 0046).
+
+It is internal to the standard library: `byplot` and the files under it import it, and a program
+cannot, so a program's own `hexagons.byn` is never hidden by it.
+
+The honeycomb is two grids of points, the second moved by half a step in both directions. A point of
+the data belongs to the nearest of both, where a step up counts `sqrt(3)` times one across, so that
+cells of a plot with equal units are regular hexagons. `axes_hexagons` records one `Hexagons`, whose
+cells are laid on the page when the figure is drawn.
+"""
+
+from artist import Image, View
+from backend_bases import RendererBase
+from image import point_colors
+from math import floor, hypot, inf, isfinite, log10, nan
+from transforms import nonsingular
+
+
+class Hexagons(Struct):
+    """The cells of one `hexbin` call that are drawn."""
+
+    x: Array[f64, 1]  # the middle of each cell, or its base-10 logarithm where `log_x` is set
+    y: Array[f64, 1]  # the same up the plot, by `log_y`
+    wide: f64  # a cell's width, in the units of `x`
+    step: f64  # from one row of a grid to the next in those of `y`; a cell is 2/3 of it high
+    log_x: bool  # whether the honeycomb is even in the logarithms of the x
+    log_y: bool  # whether it is even in those of the y
+    linewidth: f64  # the width of the edges in points; 0 for none
+    edge: str  # their color, `#rrggbb`, or "" for each cell's own
+    alpha: f64  # the opacity, from 0 to 1
+    which: int  # the place in the axes' images of the `Image` that holds the cells' values
+    zorder: f64  # their place in the order of drawing; NaN for 1
+
+
+class Honeycomb(Struct):
+    """The grids `hexbin` lays over its points, in the logarithms of a direction that has them."""
+
+    left: f64  # the smallest x, the middle of the first column of cells
+    right: f64  # the largest x
+    bottom: f64  # the smallest y
+    top: f64  # the largest y
+    columns: int  # how many cells of one grid lie side by side
+    rows: int  # how many steps of one grid lie over each other
+    step_x: f64  # the width of a cell
+    step_y: f64  # the step up between two rows of one grid
+
+    def cells(self: Self) -> int:
+        """How many cells both grids have."""
+        return (self.columns + 1) * (self.rows + 1) + self.columns * self.rows
+
+    def cell_of(self: Self, x: f64, y: f64) -> int:
+        """The cell that holds the point, counted up each column, first through the one grid and
+        then through the other, or -1 for a point outside or without a place."""
+        if not (isfinite(x) and isfinite(y)):
+            return -1
+        across = (x - self.left) / self.step_x
+        up = (y - self.bottom) / self.step_y
+        if abs(across) > 1e9 or abs(up) > 1e9:
+            return -1
+        i = round(across)
+        j = round(up)
+        k = int(floor(across))
+        m = int(floor(up))
+        here = (across - f64(i)) ** 2 + 3.0 * (up - f64(j)) ** 2
+        there = (across - f64(k) - 0.5) ** 2 + 3.0 * (up - f64(m) - 0.5) ** 2
+        if here < there:
+            inside = 0 <= i and i <= self.columns and 0 <= j and j <= self.rows
+            return i * (self.rows + 1) + j if inside else -1
+        inside = 0 <= k and k < self.columns and 0 <= m and m < self.rows
+        return (self.columns + 1) * (self.rows + 1) + k * self.rows + m if inside else -1
+
+    def middle(self: Self, cell: int) -> tuple[f64, f64]:
+        """The middle of `cell`."""
+        first = (self.columns + 1) * (self.rows + 1)
+        across = f64(cell // (self.rows + 1))
+        up = f64(cell % (self.rows + 1))
+        if cell >= first:
+            across = f64((cell - first) // self.rows) + 0.5
+            up = f64((cell - first) % self.rows) + 0.5
+        return (across * self.step_x + self.left, up * self.step_y + self.bottom)
+
+
+def make_honeycomb(
+    x: Array[f64, 1], y: Array[f64, 1], gridsize: tuple[int, int],
+    extent: tuple[f64, f64, f64, f64] | None,
+) -> Honeycomb:
+    """The honeycomb of `gridsize` cells across and up over the finite points, or over `extent`, its
+    left, right, bottom and top. Panics on fewer than one cell, and on an `extent` whose ends are
+    the wrong way round, where matplotlib raises `ValueError`."""
+    columns, rows = gridsize
+    assert columns >= 1 and rows >= 1, f"gridsize must be at least 1, not ({columns}, {rows})"
+    left, right, bottom, top = (inf, -inf, inf, -inf)
+    for i in range(len(x)):
+        if isfinite(x[i]) and isfinite(y[i]):
+            left = min(left, x[i])
+            right = max(right, x[i])
+            bottom = min(bottom, y[i])
+            top = max(top, y[i])
+    if left > right:
+        left, right, bottom, top = (0.0, 1.0, 0.0, 1.0)
+    match extent:
+        case None:
+            left, right = nonsingular(left, right, 0.1, 1e-15)
+            bottom, top = nonsingular(bottom, top, 0.1, 1e-15)
+        case given:
+            left, right, bottom, top = given
+            assert left < right, "In extent, xmax must be greater than xmin"
+            assert bottom < top, "In extent, ymax must be greater than ymin"
+    padding = 1e-9 * (right - left)  # as matplotlib, so that no point of an end falls out
+    left -= padding
+    right += padding
+    return Honeycomb(
+        left, right, bottom, top, columns, rows, (right - left) / f64(columns),
+        (top - bottom) / f64(rows),
+    )
+
+
+def logarithms(values: Array[f64, 1], name: str) -> Array[f64, 1]:
+    """The base-10 logarithms of `values`, the `name` of the points. Panics on one at or below 0,
+    where matplotlib raises `ValueError`."""
+    found = Array.zeros(len(values))
+    for i in range(len(values)):
+        assert not values[i] <= 0.0, (
+            f"{name} contains non-positive values, so cannot be log-scaled"
+        )
+        found[i] = log10(values[i])
+    return found
+
+
+def count_cells(
+    comb: Honeycomb, x: Array[f64, 1], y: Array[f64, 1], least: int | None
+) -> Array[f64, 1]:
+    """How many points each cell of `comb` holds, NaN for fewer than `least`."""
+    counts = Array.zeros(comb.cells())
+    for i in range(len(x)):
+        cell = comb.cell_of(x[i], y[i])
+        if cell >= 0:
+            counts[cell] += 1.0
+    if least is not None:
+        for cell in range(len(counts)):
+            if counts[cell] < f64(least):
+                counts[cell] = nan
+    return counts
+
+
+def reduce_cells(
+    comb: Honeycomb, x: Array[f64, 1], y: Array[f64, 1], c: Array[f64, 1],
+    made_of: Callable[[Array[f64, 1]], f64], least: int,
+) -> Array[f64, 1]:
+    """What `made_of` makes of the values `c` of the points in each cell of `comb`, in the order of
+    the points, NaN for a cell with fewer than `least`. A point whose value is NaN is left out.
+    Panics when `c` is not one value a point."""
+    assert len(c) == len(x), f"hexbin has {len(x)} points but {len(c)} values C"
+    cells = comb.cells()
+    starts: list[int] = [0 for _ in range(cells + 1)]
+    places: list[int] = []
+    for i in range(len(x)):
+        cell = comb.cell_of(x[i], y[i]) if isfinite(c[i]) else -1
+        places.append(cell)
+        if cell >= 0:
+            starts[cell + 1] += 1
+    for cell in range(cells):
+        starts[cell + 1] += starts[cell]
+    beside = Array.zeros(starts[cells])  # the values, those of one cell beside each other
+    ends = starts.copy()
+    for i in range(len(x)):
+        if places[i] >= 0:
+            beside[ends[places[i]]] = c[i]
+            ends[places[i]] += 1
+    found = Array.fill(cells, nan)
+    for cell in range(cells):
+        count = starts[cell + 1] - starts[cell]
+        if count >= least and count > 0:
+            found[cell] = made_of(beside[starts[cell] : starts[cell + 1]].copy())
+    return found
+
+
+def draw_hexagons[R: RendererBase](
+    cells: Hexagons, image: Image, view: View, renderer: InOut[R]
+) -> None:
+    """Draws `cells` on the axes `view` shows, each in the color of its value in `image`. An edge in
+    the cell's own color is drawn by making the cell larger by half its width, so the neighbours
+    lap over each other, as matplotlib's do, and no line shows between them. Costs a few operations
+    a cell, and about 100 bytes of a file for each."""
+    colors = point_colors(image)
+    out = 0.5 * cells.linewidth if cells.edge == "" else 0.0
+    half = 0.5 * cells.wide
+    third = cells.step / 3.0
+    for k in range(len(cells.x)):
+        if not isfinite(image.data[0, k]):
+            continue
+        across = view.to_x(
+            _values([cells.x[k] - half, cells.x[k], cells.x[k] + half], cells.log_x)
+        )
+        up = view.to_y(
+            _values(
+                [
+                    cells.y[k] - third, cells.y[k] - 0.5 * third, cells.y[k] + 0.5 * third,
+                    cells.y[k] + third,
+                ],
+                cells.log_y,
+            )
+        )
+        if across[0] > across[2]:  # an axis turned round
+            across = across[::-1].copy()
+        if up[0] < up[3]:
+            up = up[::-1].copy()
+        slope = (up[1] - up[0]) / (across[2] - across[1])  # of the edge at the lower right, < 0
+        rise = out * hypot(1.0, slope)
+        drop = rise + out * slope
+        left = across[0] - out
+        right = across[2] + out
+        px = Array([right, right, across[1], left, left, across[1]])
+        py = Array(
+            [up[1] + drop, up[2] - drop, up[3] - rise, up[2] - drop, up[1] + drop, up[0] + rise]
+        )
+        renderer.draw_polygon(px, py, colors[k], cells.alpha, True)
+        if cells.edge != "" and cells.linewidth > 0.0:
+            round_x = Array([right, right, across[1], left, left, across[1], right])
+            round_y = Array([py[0], py[1], py[2], py[3], py[4], py[5], py[0]])
+            renderer.draw_path(
+                round_x, round_y, cells.edge, cells.linewidth, [], "butt", cells.alpha, True
+            )
+
+
+def _values(at: list[f64], log: bool) -> Array[f64, 1]:
+    """The places `at`, or ten to the power of each where `log` is set."""
+    return Array([10.0**place if log else place for place in at])

@@ -77,6 +77,10 @@ each may carry new features as well as fixes.
   the time, and are the same (roadmap 4.8.243).
 
 ### Added
+- **`ax.hexbin(x, y)`** counts points in the cells of a honeycomb, or takes the mean of a value
+  there, as matplotlib's, for catalogs with more stars than markers can show: 5 million points take
+  0.2 s, where matplotlib takes 0.5
+  ([Points in a honeycomb](docs/reference/plot-fields.md#points-in-a-honeycomb), roadmap 3.15.65).
 - **`plt.BoundaryNorm` and `plt.CenteredNorm`**, matplotlib's scales of one color a class and of
   colors around a middle value, for `imshow`, `pcolormesh`, `hist2d` and `scatter`
   ([Other scales of color](docs/reference/plot-fields.md#other-scales-of-color), roadmap 3.15.63).

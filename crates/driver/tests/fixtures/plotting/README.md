@@ -482,3 +482,34 @@ for norm in [CenteredNorm(), CenteredNorm(5), CenteredNorm(1, 10), CenteredNorm(
 text = "\n".join(out).replace("$\\mathdefault{", "").replace("}$", "")
 open("matplotlib_classes.txt", "w").write(text + "\n")
 ```
+
+`matplotlib_hexagons.txt` holds the cells that matplotlib 3.11.2's `hexbin` draws of 300 points in
+six ways: how many, and the ends of the colors, then of every third cell where its
+middle is on the page, in points from the top left corner, and its value.
+`hexagons_follow_matplotlib` draws the same:
+
+```python
+k = np.arange(300.0)
+x = k * 0.618034 % 1.0 * 4.0
+y = k * 0.414214 % 1.0 * x
+c = k * 0.732051 % 1.0 - 0.5
+out = []
+def write(ax, cells):
+    ax.figure.canvas.draw()
+    low, high = cells.get_clim()
+    every = zip(cells.get_offsets(), cells.get_array())
+    drawn = [(at, v) for at, v in every if not np.ma.is_masked(cells.norm(v))]
+    out.append(f"{len(drawn)} {low:.6f} {high:.6f}")
+    log = ax.get_xscale() == "log"
+    for at, v in drawn[::3]:
+        across, up = ax.transData.transform(10 ** at if log else at) * 72 / ax.figure.dpi
+        out.append(f"{across:.6f} {345.6 - up:.6f} {v:.6f}")
+for given in [dict(gridsize=8), dict(gridsize=(5, 4), mincnt=2), dict(C=c, gridsize=7),
+              dict(C=c, gridsize=(4, 4), reduce_C_function=np.sum, mincnt=3),
+              dict(gridsize=6, extent=(1, 2, 0, 1.5), bins="log"),
+              dict(gridsize=6, xscale="log", yscale="log")]:
+    fig, ax = plt.subplots()
+    log = "xscale" in given
+    write(ax, ax.hexbin(x + 0.01 if log else x, y + 0.01 if log else y, **given))
+open("matplotlib_hexagons.txt", "w").write("\n".join(out) + "\n")
+```

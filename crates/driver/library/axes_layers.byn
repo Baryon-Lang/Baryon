@@ -23,6 +23,7 @@ from bars import draw_bars
 from byplot import Axes
 from contour_labels import LevelLabels, draw_broken_lines
 from error_limits import Limits, draw_limits
+from hexagons import Hexagons, draw_hexagons
 from image import draw_image, point_colors
 from math import inf, isfinite
 from mesh import draw_mesh, draw_warped
@@ -80,6 +81,8 @@ def _extra_order(extra: Extra, artists: list[Artist]) -> f64:
             return arrows.zorder if arrows.zorder == arrows.zorder else 1.0
         case QuiverKey():
             return 1.0
+        case Hexagons() as comb:
+            return comb.zorder if comb.zorder == comb.zorder else 1.0
         case Slanted() as cells:
             return cells.zorder if cells.zorder == cells.zorder else 0.0
         case Steps() as steps:
@@ -160,6 +163,8 @@ def _draw_level[R: RendererBase](
                     draw_key(key, field, view, renderer)
             case Slanted() as cells:
                 draw_slanted(cells, ax.images[cells.which], view, renderer)
+            case Hexagons() as comb:
+                draw_hexagons(comb, ax.images[comb.which], view, renderer)
             case Steps() as steps:
                 kind = Kind.LEVEL_STEPS if steps.level else Kind.STEPS
                 place = place_of(ax.artists, kind, steps.which)

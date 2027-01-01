@@ -445,6 +445,7 @@ fn the_examples_of_the_page_run() {
         "flow.svg",
         "depth.svg",
         "disk.png",
+        "stars.png",
         "vectors.svg",
         "key.svg",
         "streams.png",
