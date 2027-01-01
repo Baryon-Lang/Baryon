@@ -10,6 +10,7 @@
 //! is 14.
 
 use llvm_backend::without_masks;
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
@@ -98,7 +99,7 @@ const DROP_UNUSED: &str = if cfg!(target_os = "macos") {
 /// pair and a single at every step, and `docs/examples/lorenz_rk4.byn` took 1.01 s for 40 million
 /// steps where it takes 0.58 (roadmap 2.36). `special.jv` takes 0.80 times as long, and the other
 /// programs of a release's speed check as long as before. Every `clang` from 15 knows it.
-const OPTIMIZE: &[&str] = &[
+pub(crate) const OPTIMIZE: &[&str] = &[
     "-O2",
     "-mllvm",
     "-force-ordered-reductions=true",
@@ -116,7 +117,7 @@ const OPTIMIZE: &[&str] = &[
 /// #2944), so any program may meet one. Loops are still vectorized, and the results are the same
 /// to the bit. `clang` ends with 1 for a crash as for a module it refuses, so either gets the
 /// second try, and the first message is the one reported.
-const WITHOUT_SLP: &str = "-fno-slp-vectorize";
+pub(crate) const WITHOUT_SLP: &str = "-fno-slp-vectorize";
 
 /// What `clang` is asked for in a debug build: no optimization, so the module becomes machine
 /// code about five times sooner, and the program runs up to an order of magnitude slower
@@ -284,7 +285,7 @@ impl Search {
     /// # Errors
     ///
     /// Fails as [`find_clang`] does.
-    fn found(self) -> Result<Clang, String> {
+    pub(crate) fn found(self) -> Result<Clang, String> {
         self.0
             .join()
             .unwrap_or_else(|_| Err("the search for `clang` failed".to_owned()))
@@ -346,7 +347,7 @@ fn compile_objects(
     optimize: bool,
     kept: Option<&Objects>,
 ) -> Result<usize, String> {
-    let Clang { name: clang, masks } = clang;
+    let name = &clang.name;
     let written = |path: &Path, bytes: &[u8]| {
         fs::write(path, bytes).map_err(|error| format!("{}: {error}", path.display()))
     };
@@ -357,12 +358,8 @@ fn compile_objects(
             continue;
         }
         let source = scratch.join(format!("module{index}.ll"));
-        if *masks {
-            written(&source, module.as_bytes())?;
-        } else {
-            written(&source, without_masks(module).as_bytes())?;
-        }
-        let mut command = Command::new(clang);
+        written(&source, clang.accepted(module).as_bytes())?;
+        let mut command = Command::new(name);
         command
             .args(if optimize { OPTIMIZE } else { DEBUG })
             .args(["-g", "-Wno-override-module", "-fno-crash-diagnostics", "-c"])
@@ -371,7 +368,7 @@ fn compile_objects(
             .arg(object)
             .stdout(Stdio::null())
             .stderr(Stdio::piped());
-        let child = command.spawn().map_err(|error| format!("{clang}: {error}"));
+        let child = command.spawn().map_err(|error| format!("{name}: {error}"));
         running.push((command, child));
     }
     let count = running.len();
@@ -382,14 +379,14 @@ fn compile_objects(
         .map(|(mut command, child)| {
             let finished = child?
                 .wait_with_output()
-                .map_err(|error| format!("{clang}: {error}"))?;
+                .map_err(|error| format!("{name}: {error}"))?;
             if optimize && !finished.status.success() {
                 let again = command.arg(WITHOUT_SLP).output();
                 if again.is_ok_and(|again| again.status.success()) {
                     return Ok(());
                 }
             }
-            clang_failure(clang, &finished)
+            clang_failure(name, &finished)
         })
         .collect();
     finished.into_iter().collect::<Result<(), String>>()?;
@@ -441,11 +438,22 @@ const INSTALL_CLANG: &str = "Install it with `xcode-select --install` on macOS, 
 
 /// A `clang` found on this machine.
 #[derive(Clone)]
-struct Clang {
+pub(crate) struct Clang {
     /// The name it is run by, such as `clang` or `clang-15`.
-    name: String,
+    pub(crate) name: String,
     /// Whether it is at least version [`CLANG_WITH_MASKS`].
     masks: bool,
+}
+
+impl Clang {
+    /// `module` as this `clang` reads it.
+    pub(crate) fn accepted<'m>(&self, module: &'m str) -> Cow<'m, str> {
+        if self.masks {
+            Cow::Borrowed(module)
+        } else {
+            Cow::Owned(without_masks(module))
+        }
+    }
 }
 
 /// The `clang` to compile and link with: the first of `clang`, then `clang-30` down to
@@ -508,7 +516,7 @@ fn major_version(version: &str) -> Option<u32> {
 
 /// Nothing when the `clang` named `clang` that ended with `finished` succeeded, and otherwise
 /// the message saying it failed, with what it printed to standard error.
-fn clang_failure(clang: &str, finished: &Output) -> Result<(), String> {
+pub(crate) fn clang_failure(clang: &str, finished: &Output) -> Result<(), String> {
     if finished.status.success() {
         Ok(())
     } else {

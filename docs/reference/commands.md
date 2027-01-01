@@ -3,13 +3,13 @@
 `baryon` is the one tool for a Baryon program: it checks, builds, runs, tests and documents a
 package, and serves an editor. This chapter lists every command, what it needs, what it prints and
 the exit status it ends with. It is a prototype (roadmap 1.11): arguments are positional, and the
-options are `--release`, `--blas`, `--timings`, `-W` for `build`, `run` and `test`, `-k` for `test`
-and `--run` for `watch`.
+options are `--release`, `--blas`, `--timings`, `--remarks` for `build`, `-W` for `build`, `run` and
+`test`, `-k` for `test` and `--run` for `watch`.
 
 | Command | What it does |
 | --- | --- |
 | [`baryon check <directory>`](#baryon-check) | Reports every error and warning in the package |
-| [`baryon build [--release] [--blas] [--timings] [-W error] <directory> <output>`](#baryon-build) | Compiles the package into the executable `output` |
+| [`baryon build [--release [--remarks]] [--blas] [--timings] [-W error] <directory> <output>`](#baryon-build) | Compiles the package into the executable `output` |
 | [`baryon run [--release] [--blas] [--timings] [-W <filter>] <directory> [-- <argument>...]`](#baryon-run) | Builds the package and runs it with the arguments after `--` |
 | [`baryon test [--release] [--blas] [--timings] [-W <filter>] [-k <text>] <directory>`](#baryon-test) | Builds and runs every `@test` function, or those whose name contains `text` |
 | [`baryon watch [--release] [--blas] [--run] <directory> <output>`](#baryon-watch) | Builds the package, then rebuilds it each time a file is saved |
@@ -100,7 +100,7 @@ Called with no arguments, `baryon` prints what `baryon --help` does, there:
 
 ```text
 usage: baryon check <directory>
-       baryon build [--release] [--blas] [--timings] [-W error] <directory> <output>
+       baryon build [--release [--remarks]] [--blas] [--timings] [-W error] <directory> <output>
        baryon run [--release] [--blas] [--timings] [-W <filter>] <directory> [-- <argument>...]
        baryon test [--release] [--blas] [--timings] [-W <filter>] [-k <text>] <directory>
        baryon watch [--release] [--blas] [--run] <directory> <output>
@@ -118,6 +118,7 @@ usage: baryon check <directory>
 <directory> is the folder that holds main.byn; inside it, write a dot: baryon run .
 
   --release    optimize the program: slower to build, faster to run
+  --remarks    with --release, say how each loop runs, and why it is not faster
   --blas       multiply matrices with the system's BLAS library
   --timings    print how long each stage of the build took
   --run        run the program after each build
@@ -159,7 +160,7 @@ that checks may still use a feature `build` cannot compile yet; see
 ## `baryon build`
 
 ```text
-baryon build [--release] [--blas] [--timings] [-W error] <directory> <output>
+baryon build [--release [--remarks]] [--blas] [--timings] [-W error] <directory> <output>
 ```
 
 Checks the package as `check` does, compiles it, and writes the executable `output`, linked with
@@ -229,6 +230,18 @@ What changes with the flag:
 Every product of two `Array` matrices of one float type goes to BLAS, small ones too. A matrix
 times a vector, `Fixed` arrays, integers and mixed `f32` and `f64` stay compiled loops. A program
 built without the flag never refers to a BLAS library.
+
+### Why a loop is slow
+
+`--remarks`, anywhere after `build` and only with `--release`, prints to standard error how each
+loop of the program runs, why it does not run faster, and what would help where that is certain:
+
+```text
+main.byn:13: this loop runs one element at a time, because each pass needs the `best` of the pass before
+```
+
+[Why a loop is slow](remarks.md) explains every remark. The executable is the same with and without
+the flag.
 
 ### Timing a build
 

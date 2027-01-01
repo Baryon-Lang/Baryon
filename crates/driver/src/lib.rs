@@ -38,6 +38,7 @@ mod library;
 mod lowered;
 mod records;
 
+pub use compile::{Loops, Optimized, Remark};
 pub use editor::{Completion, CompletionKind, Hover, InlayHint, TestLens};
 
 use database::{Db, File, Package, ParsedFile, Resolution};

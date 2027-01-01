@@ -25,7 +25,7 @@ const COMMANDS: [Usage; 7] = [
     },
     Usage {
         name: "build",
-        form: " [--release] [--blas] [--timings] [-W error] <directory> <output>",
+        form: " [--release [--remarks]] [--blas] [--timings] [-W error] <directory> <output>",
         purpose: "compile a program into the executable <output>",
     },
     Usage {
@@ -60,6 +60,7 @@ const DETAILS: &str = "\
 <directory> is the folder that holds main.byn; inside it, write a dot: baryon run .
 
   --release    optimize the program: slower to build, faster to run
+  --remarks    with --release, say how each loop runs, and why it is not faster
   --blas       multiply matrices with the system's BLAS library
   --timings    print how long each stage of the build took
   --run        run the program after each build
@@ -115,6 +116,11 @@ pub(crate) fn wrong(arguments: &[String]) -> String {
         );
     }
     format!("there is no {what} `{first}`\n{}", help())
+}
+
+/// The error for `--remarks` in a debug build, whose loops are not optimized.
+pub(crate) fn remarks_need_release() -> String {
+    "`--remarks` tells how the loops of an optimized program run: add `--release`".to_owned()
 }
 
 /// The error for `path`, a file, given where a command takes a program's directory.

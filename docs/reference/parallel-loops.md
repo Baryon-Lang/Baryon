@@ -341,6 +341,9 @@ several iterations at once too: sixteen where all it reads are masks and bytes, 
 that compares elements of 64-bit integer arrays takes one at a time, since the instructions every
 x86-64 processor has compare no two of them at once.
 
+`baryon build --release --remarks` says whether a loop runs several elements at a time, and why not
+([Why a loop is slow](remarks.md)).
+
 ### What a `simd` body may do
 
 A `simd` body follows [the rules of a `prange` body](#what-a-prange-body-may-do), with the loop

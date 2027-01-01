@@ -321,6 +321,15 @@ fn is_of_tables(db: &dyn TypeDb, instance: &Instance<'_>) -> bool {
     database::library_module(file.name()).is_some_and(|module| module.starts_with("frame"))
 }
 
+/// How far [`ready`] takes a body.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Until {
+    /// Until its whole-array statements are fused, each still one statement.
+    Fused,
+    /// Until a backend can read it.
+    Ready,
+}
+
 /// The body of `instance`, ready for a backend: lowered, its type parameters replaced by the
 /// instance's arguments, each call of a trait's method sent to the method that implements it
 /// (`implementation`, decision 0031), each copy of a struct with its own `copy` sent to that
@@ -333,10 +342,11 @@ fn is_of_tables(db: &dyn TypeDb, instance: &Instance<'_>) -> bool {
 ///
 /// `optimized` says that the program is a release build. In a debug build a function of the
 /// library's tables has no copies of its loops for strides of 1, so that it compiles faster
-/// (roadmap 2.52).
+/// (roadmap 2.52). `until` stops before the drops are elaborated, for what reads the whole-array
+/// statements themselves (roadmap 3.7).
 pub(crate) fn ready<'db>(
     db: &'db dyn TypeDb,
-    (instance, optimized): (&Instance<'db>, bool),
+    (instance, optimized, until): (&Instance<'db>, bool, Until),
     declared: &dyn Fn(&Nominal<'db>) -> types::Declared<'db>,
     destructor: &dyn Fn(&Nominal<'db>) -> bool,
     implementation: &monomorphize::Implementation<'_, 'db>,
@@ -401,6 +411,9 @@ pub(crate) fn ready<'db>(
     // through the `Callable` leaves out (the decision 0026 amendment of 2026-12-20).
     monomorphize::extra_defaults(&mut body, &|item| defaulted_parameters(db, item));
     array_fusion::fuse(db, &mut body);
+    if until == Until::Fused {
+        return Ok(body);
+    }
     drop_elaboration::elaborate(db, &mut body, declared, destructor);
     array_expansion::expand(db, &mut body, declared);
     if optimized || !is_of_tables(db, instance) {

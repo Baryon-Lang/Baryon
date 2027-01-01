@@ -378,7 +378,7 @@ fn switched<'db>(
 }
 
 /// The blocks that `terminator` may go to.
-fn successors(terminator: &TerminatorKind<'_>) -> Vec<BlockId> {
+pub(super) fn successors(terminator: &TerminatorKind<'_>) -> Vec<BlockId> {
     match terminator {
         TerminatorKind::Goto(target) | TerminatorKind::Assert { target, .. } => vec![*target],
         TerminatorKind::Branch {
