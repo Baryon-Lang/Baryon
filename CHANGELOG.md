@@ -654,6 +654,10 @@ each may carry new features as well as fixes.
   and inner parts of AstroPy, and [the list](docs/reference/astropy-coverage.md) says for each what
   to use instead (roadmap 4.2.11.2).
 ### Fixed
+- In the body of a `prange` loop, `next(items[i], 0)`, a comprehension over `items[i]` or an operator
+  such as `-items[i]` keeps what it changes in the element, where the change was lost when `items` is
+  a `Fixed` array of copyable values ([#3993](https://github.com/Baryon-Lang/Baryon/issues/3993),
+  found by Claude, roadmap 1.9.2279).
 - A damaged `.xcf` file of 3 MB whose layers share one long name or one piece of attached data is an
   `OSError`, where it took more than 3.5 GB of memory
   ([#3790](https://github.com/Baryon-Lang/Baryon/issues/3790), found by Claude, roadmap 4.8.244).

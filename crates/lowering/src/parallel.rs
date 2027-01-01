@@ -30,6 +30,7 @@
 
 use crate::accumulate::{Listed, pass_accumulated};
 use crate::builder::Builder;
+use crate::parallel_writes::lend_what_changes;
 use crate::range_walks::Stride;
 use database::Definition;
 use mir::{
@@ -227,10 +228,11 @@ impl<'db> Builder<'db> {
         nested.accumulated = targets;
         nested.body.chunk_end = last;
         nested.iterations(statement, offset.then_some(step), last);
-        let body = match nested.finish() {
+        let mut body = match nested.finish() {
             Ok(body) => body,
             Err(diagnostics) => return self.report(diagnostics),
         };
+        lend_what_changes(&mut body, &mut arguments);
         let position = u32::try_from(self.body.outlined.len()).unwrap_or(u32::MAX);
         self.body.outlined.push(body);
         let device = self.error_edge(&errors, statement);

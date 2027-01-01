@@ -24,6 +24,30 @@ impl StatementKind<'_> {
         uses.statement(self);
         uses.locals
     }
+
+    /// Every place whose memory the statement changes, in order and with repeats: the place
+    /// assigned or dropped, and each place a value is moved out of.
+    ///
+    /// [`Accumulate`](Self::Accumulate) changes none: it adds into the running chunk's private
+    /// copy, not into the array it names.
+    ///
+    /// ```
+    /// use mir::{Local, Operand, Place, Rvalue, StatementKind};
+    ///
+    /// let (a, b) = (Place::from(Local::new(1)), Place::from(Local::new(2)));
+    /// let moved: StatementKind<'_> =
+    ///     StatementKind::Assign(a.clone(), Rvalue::Use(Operand::Move(b.clone())));
+    /// assert_eq!(moved.changed(), [a.clone(), b.clone()]);
+    /// let copied: StatementKind<'_> =
+    ///     StatementKind::Assign(a.clone(), Rvalue::Use(Operand::Copy(b)));
+    /// assert_eq!(copied.changed(), [a]);
+    /// ```
+    #[must_use]
+    pub fn changed(&self) -> Vec<Place> {
+        let mut uses = Uses::default();
+        uses.statement(self);
+        uses.changed
+    }
 }
 
 impl TerminatorKind<'_> {
@@ -48,6 +72,31 @@ impl TerminatorKind<'_> {
         uses.terminator(self);
         uses.locals
     }
+
+    /// Every place whose memory the terminator changes, in order and with repeats: each place a
+    /// value is moved out of or a call is lent as `InOut`, the place a call's result goes to, and
+    /// what a parallel loop reduces or accumulates into. The error local of an error edge is not
+    /// one: it is the compiler's own.
+    ///
+    /// ```
+    /// use mir::{Argument, BlockId, Builtin, Callee, Local, Place, TerminatorKind};
+    ///
+    /// let (list, item) = (Place::from(Local::new(1)), Place::from(Local::new(2)));
+    /// let pop: TerminatorKind<'_> = TerminatorKind::Call {
+    ///     callee: Callee::Builtin(Builtin::Pop),
+    ///     arguments: vec![Argument::InOut(list.clone())],
+    ///     destination: item.clone(),
+    ///     target: BlockId::new(1),
+    ///     error: None,
+    /// };
+    /// assert_eq!(pop.changed(), [list, item]);
+    /// ```
+    #[must_use]
+    pub fn changed(&self) -> Vec<Place> {
+        let mut uses = Uses::default();
+        uses.terminator(self);
+        uses.changed
+    }
 }
 
 /// What one block mentions: the locals and blocks it names, and whether it holds a whole-array
@@ -62,6 +111,9 @@ pub(crate) struct Uses<'db> {
     pub(crate) accumulated: Vec<Local>,
     /// The local of every place moved or dropped, in order, with repeats.
     pub(crate) taken: Vec<Local>,
+    /// Every place changed, in order, with repeats: assigned, dropped, moved out of, lent as
+    /// `InOut`, given a call's result, or reduced or accumulated into by a parallel loop.
+    pub(crate) changed: Vec<Place>,
     /// Whether an [`Rvalue::Elementwise`] appears.
     pub(crate) elementwise: bool,
     /// Whether a view is used as a whole value.
@@ -88,10 +140,12 @@ impl<'db> Uses<'db> {
         match statement {
             StatementKind::Assign(place, rvalue) => {
                 self.whole_view |= place.is_view() && !matches!(rvalue, Rvalue::Elementwise(_));
+                self.changed.push(place.clone());
                 self.place(place);
                 self.rvalue(rvalue);
             }
             StatementKind::Drop(place) => {
+                self.changed.push(place.clone());
                 self.taken.push(place.local);
                 self.value(place);
             }
@@ -137,6 +191,7 @@ impl<'db> Uses<'db> {
                     self.operand(function);
                 }
                 self.arguments(arguments);
+                self.changed.push(destination.clone());
                 self.value(destination);
                 self.blocks.push(*target);
                 if let Some(edge) = error {
@@ -167,9 +222,11 @@ impl<'db> Uses<'db> {
                 self.operand(count);
                 self.arguments(arguments);
                 for reduction in reductions {
+                    self.changed.push(reduction.place.clone());
                     self.value(&reduction.place);
                 }
                 for accumulation in accumulations {
+                    self.changed.push(accumulation.clone());
                     self.value(accumulation);
                 }
                 self.blocks.push(*target);
@@ -184,6 +241,9 @@ impl<'db> Uses<'db> {
     /// Records the locals call arguments name.
     fn arguments(&mut self, arguments: &[Argument<'db>]) {
         for argument in arguments {
+            if let Argument::InOut(place) = argument {
+                self.changed.push(place.clone());
+            }
             match argument {
                 Argument::Borrow(place) | Argument::InOut(place) | Argument::Spread(place) => {
                     self.place(place);
@@ -226,6 +286,7 @@ impl<'db> Uses<'db> {
         match operand {
             Operand::Copy(place) => self.value(place),
             Operand::Move(place) => {
+                self.changed.push(place.clone());
                 self.taken.push(place.local);
                 self.value(place);
             }
