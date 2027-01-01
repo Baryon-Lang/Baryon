@@ -513,3 +513,44 @@ for given in [dict(gridsize=8), dict(gridsize=(5, 4), mincnt=2), dict(C=c, grids
     write(ax, ax.hexbin(x + 0.01 if log else x, y + 0.01 if log else y, **given))
 open("matplotlib_hexagons.txt", "w").write("\n".join(out) + "\n")
 ```
+
+`matplotlib_bands.txt` holds what matplotlib 3.11.2's `contourf` makes of two fields through scales
+of color: the color of each band, then of what is below the first level and above the last, and
+below it where the ticks of the colorbar are, as parts of its height. `bands_follow_matplotlib`
+prints the same:
+
+```python
+x = np.linspace(-3, 3, 31)
+X, Y = np.meshgrid(x, x)
+z = 1000 * np.exp(-X * X - Y * Y)
+w = X * 20 * np.exp(-0.3 * (X * X + Y * Y)) + 3
+out = []
+def case(values, *levels, **more):
+    fig, ax = plt.subplots()
+    bands = ax.contourf(x, x, values, *levels, **more)
+    hues = [to_hex(c)[1:] for c in bands.get_facecolor()]
+    extend = more.get("extend", "neither")
+    below = [hues.pop(0)] if extend in ("min", "both") else []
+    above = [hues.pop()] if extend in ("max", "both") else []
+    out.append(" ".join(hues + below + above))
+    cb = fig.colorbar(bands); fig.canvas.draw()
+    low, high = cb.ax.get_ylim()
+    near = 1e-9 * abs(high - low)
+    inside = [low - near <= v <= high + near for v in cb.ax.get_yticks()]
+    shown = cb.ax.get_yticks()[inside]
+    part = lambda v: cb.ax.transAxes.inverted().transform(cb.ax.transData.transform((0, v)))[1]
+    out.append(str([abs(round(float(part(v)), 3)) for v in shown]))
+    plt.close(fig)
+case(z, norm=colors.LogNorm())
+case(z, 4, norm=colors.LogNorm())
+case(z, [0.1, 1, 3, 30, 100, 1000], cmap="inferno", norm=colors.LogNorm(), extend="min")
+case(z, [1, 10, 100], norm=colors.LogNorm(0.1, 1000), extend="both")
+case(w, [-10, -5, 0, 2, 4, 16], vmin=-5, vmax=10)
+case(w, 12, cmap="RdBu_r", norm=colors.TwoSlopeNorm(0))
+case(w, cmap="RdBu_r", norm=colors.CenteredNorm(), extend="both")
+case(w, [-10, -5, 0, 2, 4, 16], norm=colors.CenteredNorm(2, 9), extend="max")
+case(w, 20, norm=colors.BoundaryNorm([-15, 0, 5, 20], 256))
+case(z, [0, 1, 10, 100, 1000], norm=colors.PowerNorm(0.5))
+case(w, [-10, -1, 0, 1, 10], norm=colors.SymLogNorm(1, vmin=-20, vmax=20))
+open("matplotlib_bands.txt", "w").write("\n".join(out) + "\n")
+```

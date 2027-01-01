@@ -217,7 +217,7 @@ def _draw_one[R: RendererBase](
     )
     yaxis = YAxis(
         y0, y1, bottom, top, ax.spines["left"].at(view), _ticks(ax, False, y0, y1), view.log_y,
-        ax._bare_y, ax._outward[1], ax._slant_y.copy(), ax._ink_y.copy(),
+        bare=ax._bare_y, outward=ax._outward[1], slant=ax._slant_y.copy(), ink=ax._ink_y.copy(),
     )
     draw_layers(ax, (-inf, 2.5), view, xaxis, yaxis, renderer)
     if not ax._hidden:

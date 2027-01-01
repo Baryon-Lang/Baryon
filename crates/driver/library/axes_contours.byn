@@ -53,7 +53,7 @@ class AxesContours(Struct):
         hue = "" if colors == "" else to_hex(colors)
         chosen = levels.copy() if len(levels) > 0 else Array(contour_levels(Z))
         first = len(self.artists)
-        contour_set(x, y, Z, chosen, False, hue, cmap, linewidths, 1.0, self.artists)
+        contour_set(x, y, Z, chosen, hue, cmap, linewidths, self.artists)
         self._lift(first, zorder)
         return ContourSet(chosen, first)
 

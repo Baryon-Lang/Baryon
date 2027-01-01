@@ -1,0 +1,139 @@
+"""The `contour_fill` library file: the levels, the colors and the bands of filled contours, as
+matplotlib's `contourf` has them (decision 0046). `contour` finds the outline of each band.
+
+It is internal to the standard library: `byplot` and the files under it import it, and a program
+cannot, so a program's own `contour_fill.byn` is never hidden by it.
+
+A band has the color of the value in the middle between its two levels, or of their geometric mean
+where colors go by logarithms. The levels, and not the data, give the scale of colors its ends.
+"""
+
+from artist import Artist, Image, Kind
+from cm import Colormap, get_cmap
+from contour import contour_bands, contour_levels, finite_ends, grid_box, is_even, trimmed_ticks
+from image import end_colors, make_image, normalize
+from math import log10, nan, sqrt
+from ticker import LogLocator
+
+BEYOND: Final = 1e250  # a level past any value, as matplotlib's
+STRIP: Final = 1024  # the parts of a colorbar whose bands differ in height
+
+
+def choose_levels(
+    z: Array[f64, 2], levels: Array[f64, 1], intervals: int, norm: str, extend: str
+) -> Array[f64, 1]:
+    """`levels`, or where it is empty those matplotlib chooses for `z`, `intervals` bands or so; for
+    `norm="log"` powers of ten, up to 9 of them unless `intervals` is another number than 7. Panics
+    on levels at or below 0 there, and when no value is above 0."""
+    if len(levels) > 0:
+        assert norm != "log" or levels[0] > 0.0, "contourf with norm='log' needs levels above 0"
+        return levels.copy()
+    if norm != "log":
+        return Array(contour_levels(z, intervals, extend))
+    low, high = finite_ends(_above_zero(z))
+    assert low > 0.0, "Data cannot be log-scaled because all values are <= 0."
+    ticks = LogLocator(subs=[1.0], numticks=9 if intervals == 7 else intervals)
+    return Array(trimmed_ticks(ticks.tick_values(low, high), low, high, extend))
+
+
+def given_levels(levels: Array[f64, 1] | None) -> Array[f64, 1]:
+    """`levels`, or none of them, which a generic method cannot have as what is left out."""
+    return Array.zeros(0) if levels is None else levels.copy()
+
+
+def level_shades(
+    levels: Array[f64, 1], cmap: str, vmin: f64 | None, vmax: f64 | None, norm: str
+) -> Image:
+    """An `Image` of one row that colors the bands between `levels`: the middle of each band, then
+    the levels, which give the scale its ends where `vmin` and `vmax` do not. Panics on fewer than 2
+    levels and as `make_image` does."""
+    count = len(levels)
+    assert count >= 2, "Filled contours require at least 2 levels."
+    row = Array.zeros((1, 2 * count - 1))
+    for k in range(count):
+        row[0, count - 1 + k] = levels[k]
+        if k + 1 < count and norm == "log":
+            row[0, k] = sqrt(levels[k]) * sqrt(levels[k + 1])
+        elif k + 1 < count:
+            row[0, k] = 0.5 * (levels[k] + levels[k + 1])
+    return make_image(row, get_cmap(cmap), vmin, vmax, "lower", (nan, nan, nan, nan), 1.0, norm)
+
+
+def fill_bands(
+    x: Array[f64, 2], y: Array[f64, 2], z: Array[f64, 2], levels: Array[f64, 1], shade: Image,
+    alpha: f64, extend: str, artists: InOut[list[Artist]],
+) -> Image:
+    """Adds to `artists` one `FILLED` artist for each band between two neighbouring `levels`, in the
+    color `shade` gives it, then one for what lies at or below the first level, for `extend`
+    `"min"` or `"both"`, in the first color, and one for what lies above the last, for `"max"` or
+    `"both"`, in the last. Each artist's `widths` holds the box of the grid. Where colors go by
+    logarithms, values at or below 0 are left out. Returns the `Image` a colorbar shows."""
+    box = grid_box(x, y, z, levels)
+    values = _above_zero(z) if shade.log else z.copy()
+    for k in range(len(levels) - 1):
+        hue = shade.cmap.to_hex(normalize(shade.data[0, k], shade.vmin, shade.vmax))
+        across, up = contour_bands(x, y, values, levels[k], levels[k + 1], k == 0)
+        artists.append(
+            Artist(Kind.FILLED, across, up, box.copy(), hue, 0.0, [], "", 0.0, "", alpha)
+        )
+    image = _bar_image(levels, shade, alpha)
+    image.under, image.over = end_colors(shade.cmap, extend)
+    for end in range(2):
+        hue = image.under.copy() if end == 0 else image.over.copy()
+        low = -BEYOND if end == 0 else levels[len(levels) - 1]
+        high = levels[0] if end == 0 else BEYOND
+        if hue != "":
+            across, up = contour_bands(x, y, values, low, high, False)
+            artists.append(
+                Artist(Kind.FILLED, across, up, box.copy(), hue, 0.0, [], "", 0.0, "", alpha)
+            )
+    return image
+
+
+def _bar_image(levels: Array[f64, 1], shade: Image, alpha: f64) -> Image:
+    """The `Image` of the bands, which has no place on the axes, so only a colorbar shows it. Its
+    colormap has one color a band. Levels evenly apart run from the first to the last; others get
+    bands of one height, as matplotlib's colorbar gives them, so the image runs over the bands'
+    numbers. Where colors go by logarithms it runs over those of the levels, and bands that differ
+    there are as high as they are far apart, in `STRIP` parts."""
+    bands = len(levels) - 1
+    first = levels[0]
+    last = levels[bands]
+    even = is_even(levels)
+    low = first if even else 0.0
+    high = last if even else f64(bands)
+    rows = bands
+    if shade.log:
+        low = log10(first)
+        high = log10(last)
+        logs = Array([log10(level) for level in levels])
+        if not is_even(logs):
+            rows = STRIP
+    colors: Array[u8, 2] = Array.zeros((rows, 4))
+    band = 0
+    for row in range(rows):
+        if rows == bands:
+            band = row
+        else:
+            value = 10.0 ** (low + (f64(row) + 0.5) / f64(rows) * (high - low))
+            while band < bands - 1 and value > levels[band + 1]:
+                band += 1
+        shown = shade.cmap.to_rgba_bytes(normalize(shade.data[0, band], shade.vmin, shade.vmax))
+        colors[row, 0] = shown[0]
+        colors[row, 1] = shown[1]
+        colors[row, 2] = shown[2]
+        colors[row, 3] = shown[3]
+    return Image(
+        Array.zeros((1, 0)), Colormap("", colors, colors.copy()), low, high, (nan, nan, nan, nan),
+        False, shade.log, alpha, levels.copy(),
+    )
+
+
+def _above_zero(z: Array[f64, 2]) -> Array[f64, 2]:
+    """A copy of `z` with NaN for what has no logarithm."""
+    kept = z.copy()
+    for i in range(z.shape[0]):
+        for j in range(z.shape[1]):
+            if kept[i, j] <= 0.0:
+                kept[i, j] = nan
+    return kept
