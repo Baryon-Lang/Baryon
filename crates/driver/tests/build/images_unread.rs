@@ -26,8 +26,7 @@ def main() -> Raises[None, OSError]:
         ("a box without an end", [255, 255, 255, 255] + codes("ftypisom") + [0, 0, 0, 0, 97]),
     ]
     for name, held in files:
-        with open("picture.png", "wb") as file:
-            file.write(bytes(held))
+        Array([u8(code) for code in held]).tofile("picture.png")
         try:
             print(name, Image.open("picture.png").size)
         except OSError as error:
