@@ -366,7 +366,8 @@ s and 0.77 s, where pandas takes 2.2 s.
   an error, as is a `bool` cell written `1`, `0`, `yes` or `no`.
 - **Dates need no `parse_dates=`.** The field's type, `datetime`, says that a column holds them, and
   the reader takes ISO 8601 dates only. Read any other form, such as `01/15/2026`, as `str` and
-  convert each with [`datetime.strptime`](datetime.md).
+  convert the column,
+  [`to_datetime(texts, format="%m/%d/%Y")`](text-arrays.md#numbers-and-dates-from-text).
 - **A number too large for its column is an error.** Given `dtype="int16"`, pandas reads
   `70000` as 4464, the low 16 bits. Here it is a `ValueError` that names the cell.
 - **The schema chooses the columns.** pandas has `usecols=` for reading some of them. Here a

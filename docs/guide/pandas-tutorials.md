@@ -165,6 +165,7 @@ its type, so `when` holds the file's column `datetime`.
 | --- | --- | --- |
 | `air_quality.city.unique()` | `measured["city"].unique()` | |
 | `pd.read_csv("air_quality_no2_long.csv", parse_dates=["datetime"])` | `DataFrame.read_csv("air_quality_no2.csv", columns={"when": "datetime"})` | The type of the field `when` says that it holds dates |
+| `pd.to_datetime(air_quality["datetime"])` | `to_datetime(texts)` | For dates that came as text. No form is guessed: `format="%d/%m/%Y"` names another than ISO 8601 |
 | `air_quality["datetime"].min(), air_quality["datetime"].max()` | `measured["date"].min(), measured["date"].max()` | |
 | `air_quality["datetime"].max() - air_quality["datetime"].min()` | `measured["date"].max() - measured["date"].min()` | |
 | `air_quality["month"] = air_quality["datetime"].dt.month` | `monthly = air.copy().assign(month=air["when"].dt.month)` | |
@@ -181,6 +182,7 @@ its type, so `when` holds the file's column `datetime`.
 | `titanic["Name"].str.split(",").str.get(0)` | `titanic["Name"].str.split(",").str.get(0)` | The two go together: no column holds lists |
 | `titanic[titanic["Name"].str.contains("Countess")]` | `titanic[titanic["Name"].str.contains("Countess")]` | |
 | `titanic.loc[titanic["Name"].str.len().idxmax(), "Name"]` | `titanic["Name"][titanic["Name"].str.len().argmax()]` | |
+| `pd.to_numeric(prices, errors="coerce")`, `prices.astype(float)` | `to_numeric(prices, errors="coerce")`, `prices.astype(float)` | [What cannot be read](../reference/text-arrays.md#numbers-and-dates-from-text) is `None`, not NaN |
 | `titanic["Sex"].replace({"male": "M", "female": "F"})` | `titanic["Sex"].replace({"male": "M", "female": "F"})` | |
 
 If you type the name on the left by habit, the error usually says what to write instead.

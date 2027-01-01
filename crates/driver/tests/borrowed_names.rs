@@ -334,23 +334,23 @@ fn pandas_columns_get_their_own_notes() {
 def main() -> None:
     df = DataFrame({"a": Array([1.0, 2.0]), "b": Array(["x", "y"]), "n": Array([1, 2])})
     a = df["a"].copy()
-    df["d"] = to_datetime(df["b"])
+    df["d"] = date_range(df["b"])
     print(cut(a, [0.0, 1.0]), Array.arctan2(a, a), a.cov(a), a.where(a > 1.0, 0.0))
     print(df["a"].map({"x": 1}), df[df.a > 1.0 and df.n < 2], df[df.a > 1.0 or df.n < 2])
 "#;
     assert_eq!(
         check_one(program),
-        r#"error: undefined name `to_datetime`
+        r#"error: undefined name `date_range`
  --> main.byn:4:15
   |
-4 |     df["d"] = to_datetime(df["b"])
-  |               ^^^^^^^^^^^ not defined in this scope
-  = note: a date is a `datetime` of the module `datetime`: `Array([datetime.fromisoformat(day) for day in days])`, or `when: datetime` in the struct that `read_csv` reads
+4 |     df["d"] = date_range(df["b"])
+  |               ^^^^^^^^^^ not defined in this scope
+  = note: a date is a `datetime` of the module `datetime`: `Array([first + timedelta(days=i) for i in range(n)])` is `n` days
 
 error: `DataFrame[a: f64, b: str, n: i64]` has no column `d`
  --> main.byn:4:8
   |
-4 |     df["d"] = to_datetime(df["b"])
+4 |     df["d"] = date_range(df["b"])
   |        ^^^ not a column
   = note: its columns are `a`, `b`, `n`
   = note: a new column makes a new frame: `with_d = df.assign(d=...)`

@@ -56,6 +56,10 @@ each may carry new features as well as fixes.
   the time, and are the same (roadmap 4.8.243).
 
 ### Added
+- **Numbers and dates from columns of text**, with pandas's names and without an import:
+  `to_numeric(texts, errors="coerce")`, `to_datetime(texts, format="%d/%m/%Y")`, and
+  `texts.astype(float)` and `texts.astype(int)`
+  ([reference](docs/reference/text-arrays.md#numbers-and-dates-from-text), roadmap 3.13.91).
 - **Bevel and emboss of a layer**: `Effect.bevel` of `images.layers` slants the edge of a layer
   inwards, outwards or to both sides, with light on one side and shadow on the other, and follows
   the layer. `.psd` files keep it, and those that Photoshop saved look as it shows them. In the

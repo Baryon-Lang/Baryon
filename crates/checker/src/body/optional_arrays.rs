@@ -111,6 +111,9 @@ impl<'db> Body<'db> {
             return walked;
         }
         if let &TypeKind::OptionalArray(element) = base.kind(self.db) {
+            if name == "astype" && matches!(element.kind(self.db), TypeKind::Str) {
+                return self.text_astype(node, base, arguments);
+            }
             if let Some(narrowed) = self.optional_array_narrowed(node, element, name, arguments) {
                 return narrowed;
             }
