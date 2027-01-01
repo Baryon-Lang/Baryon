@@ -52,16 +52,18 @@ def _above_zero(given: tuple[f64, f64], free: tuple[f64, f64]) -> tuple[f64, f64
     return (high, low) if given[0] > given[1] else (low, high)
 
 
-def joint_range(grid: list[Axes], along_x: bool, log: bool) -> tuple[f64, f64]:
-    """The range that holds the data of every axes of `grid`, and of the axes attached to them that
-    share this axis, as `transforms.autoscale` finds it, on a logarithmic axis when `log` is set.
-    Copies the data."""
+def joint_range(
+    grid: list[Axes], members: list[int], along_x: bool, log: bool
+) -> tuple[f64, f64]:
+    """The range that holds the data of the axes of `grid` that `members` numbers, and of the axes
+    attached to them that share this axis, as `transforms.autoscale` finds it, on a logarithmic
+    axis when `log` is set. Copies the data."""
     artists: list[Artist] = []
     images: list[Image] = []
     dated = False
-    for ax in grid:
-        _gather(ax, along_x, artists, images)
-        dated = dated or is_dated(ax, along_x)
+    for k in members:
+        _gather(grid[k], along_x, artists, images)
+        dated = dated or is_dated(grid[k], along_x)
     return autoscale(artists, images, along_x, log, dated)
 
 
