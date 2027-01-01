@@ -94,7 +94,7 @@ them, and those of 128 columns once there are more than 512; up to 128 it applie
 They reduce the matrix to one with two diagonals or three, half of it in matrix products; split that
 one in halves until 12 or 24 rows are left; and join the halves' vectors, again in matrix products.
 The other half of the reduction, products of the matrix and a vector, is bound by the speed of
-memory, so more cores help less. `complex128` matrices and `eig` still run one column at a time.
+memory, so more cores help less. `complex128` matrices and `eig` run on one core.
 
 ## `linalg.solve`
 

@@ -11,6 +11,11 @@ a complex number, is a float rather than a `T`.
 from math import copysign, fabs, hypot, sqrt
 from linalg_common import LinAlgError, reflection_power, split_exponent, times_power_of_two
 
+# The rows that `complex_lu_factor` takes from the others together.
+_TOGETHER: Final = 4
+# Matrices with fewer rows than this are factored one row at a time.
+_SMALL: Final = 12
+
 
 def complex_lu_factor(
     a: Array[complex128, 2],
@@ -22,6 +27,33 @@ def complex_lu_factor(
     """
     n = a.shape[0]
     assert a.shape[1] == n, "lu_factor needs a square matrix"
+    if n < _SMALL:
+        return _small_lu_factor(a)
+    real = Array.zeros((n, n))
+    imag = Array.zeros((n, n))
+    for i in range(n):
+        for j in range(n):
+            real[i, j] = a[i, j].real
+            imag[i, j] = a[i, j].imag
+    piv = Array.zeros(n, int)
+    for top in range(0, n, _TOGETHER):
+        stop = min(top + _TOGETHER, n)
+        for k in range(top, stop):
+            _factor_column(real, imag, piv, k, stop)
+        if stop < n:
+            _clear_columns(real, imag, top)
+    lu = Array.zeros((n, n), complex128)
+    for i in range(n):
+        for j in range(n):
+            lu[i, j] = complex(real[i, j], imag[i, j])
+    return lu, piv
+
+
+def _small_lu_factor(
+    a: Array[complex128, 2],
+) -> Raises[tuple[Array[complex128, 2], Array[int, 1]], LinAlgError]:
+    """`complex_lu_factor` of a matrix too small to be worth taking apart into two."""
+    n = a.shape[0]
     lu = a.copy()
     piv = Array.zeros(n, int)
     for k in range(n):
@@ -45,6 +77,74 @@ def complex_lu_factor(
             for j in range(k + 1, n):
                 lu[i, j] -= factor * lu[k, j]
     return lu, piv
+
+
+def _factor_column(
+    real: InOut[Array[f64, 2]], imag: InOut[Array[f64, 2]], piv: InOut[Array[int, 1]], k: int,
+    stop: int,
+) -> Raises[None, LinAlgError]:
+    """One column of `complex_lu_factor`: finds its pivot, swaps the rows, and takes multiples of
+    row `k` from the rows below, in the columns before `stop`."""
+    n = len(piv)
+    pivot = k
+    largest = fabs(real[k, k]) + fabs(imag[k, k])
+    for i in range(k + 1, n):
+        size = fabs(real[i, k]) + fabs(imag[i, k])
+        if size > largest:
+            largest = size
+            pivot = i
+    if largest == 0.0:
+        raise LinAlgError("Singular matrix")
+    piv[k] = pivot
+    if pivot != k:
+        for j in range(n):
+            real[k, j], real[pivot, j] = real[pivot, j], real[k, j]
+            imag[k, j], imag[pivot, j] = imag[pivot, j], imag[k, j]
+    divisor = complex(real[k, k], imag[k, k])
+    for i in range(k + 1, n):
+        factor = complex(real[i, k], imag[i, k]) / divisor
+        real[i, k] = factor.real
+        imag[i, k] = factor.imag
+        for j in range(k + 1, stop):
+            real[i, j] -= factor.real * real[k, j] - factor.imag * imag[k, j]
+            imag[i, j] -= factor.real * imag[k, j] + factor.imag * real[k, j]
+
+
+def _clear_columns(real: InOut[Array[f64, 2]], imag: InOut[Array[f64, 2]], top: int):
+    """Takes multiples of the `_TOGETHER` rows from `top` on from each row below them, in the
+    columns after theirs. Each entry subtracts its products in the order of the rows, as if one row
+    were taken at a time."""
+    n = real.shape[0]
+    stop = top + _TOGETHER
+    for i in range(top + 1, stop):
+        for k in range(top, i):
+            fr = real[i, k]
+            fi = imag[i, k]
+            for j in range(stop, n):
+                real[i, j] -= fr * real[k, j] - fi * imag[k, j]
+                imag[i, j] -= fr * imag[k, j] + fi * real[k, j]
+    for i in range(stop, n):
+        r0 = real[i, top]
+        r1 = real[i, top + 1]
+        r2 = real[i, top + 2]
+        r3 = real[i, top + 3]
+        i0 = imag[i, top]
+        i1 = imag[i, top + 1]
+        i2 = imag[i, top + 2]
+        i3 = imag[i, top + 3]
+        for j in range(stop, n):
+            a0 = real[top, j]
+            a1 = real[top + 1, j]
+            a2 = real[top + 2, j]
+            a3 = real[top + 3, j]
+            b0 = imag[top, j]
+            b1 = imag[top + 1, j]
+            b2 = imag[top + 2, j]
+            b3 = imag[top + 3, j]
+            left = real[i, j] - (r0 * a0 - i0 * b0) - (r1 * a1 - i1 * b1)
+            right = imag[i, j] - (r0 * b0 + i0 * a0) - (r1 * b1 + i1 * a1)
+            real[i, j] = left - (r2 * a2 - i2 * b2) - (r3 * a3 - i3 * b3)
+            imag[i, j] = right - (r2 * b2 + i2 * a2) - (r3 * b3 + i3 * a3)
 
 
 def complex_lu_solve_vector(
