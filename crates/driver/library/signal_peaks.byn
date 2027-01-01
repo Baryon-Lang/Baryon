@@ -68,9 +68,12 @@ def _chosen[T: Number](values: Array[T, 1], keep: Array[bool, 1]) -> Array[T, 1]
 def _maxima(x: Array[f64, 1]) -> tuple[Array[int, 1], Array[int, 1], Array[int, 1]]:
     """The middle, the first and the last position of each value or run of equal values with lower
     ones on both sides."""
-    middles: list[int] = []
-    lefts: list[int] = []
-    rights: list[int] = []
+    # Two peaks have a lower value between them, so there are at most this many.
+    most = len(x) // 2
+    middles = Array.zeros(most, int)
+    lefts = Array.zeros(most, int)
+    rights = Array.zeros(most, int)
+    count = 0
     i = 1
     while i < len(x) - 1:
         if x[i - 1] < x[i]:
@@ -78,12 +81,13 @@ def _maxima(x: Array[f64, 1]) -> tuple[Array[int, 1], Array[int, 1], Array[int, 
             while ahead < len(x) - 1 and x[ahead] == x[i]:
                 ahead += 1
             if x[ahead] < x[i]:
-                middles.append((i + ahead - 1) // 2)
-                lefts.append(i)
-                rights.append(ahead - 1)
+                middles[count] = (i + ahead - 1) // 2
+                lefts[count] = i
+                rights[count] = ahead - 1
+                count += 1
                 i = ahead
         i += 1
-    return Array(middles), Array(lefts), Array(rights)
+    return middles[:count].copy(), lefts[:count].copy(), rights[:count].copy()
 
 
 def _apart(peaks: Array[int, 1], heights: Array[f64, 1], distance: f64) -> Array[bool, 1]:

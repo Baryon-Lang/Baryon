@@ -54,7 +54,8 @@ def main() -> Raises[None, ValueError]:
 `scaling="density"` is power in each unit of frequency, for noise, and `"spectrum"` the power of a
 line, for a wave. `detrend="constant"` takes the mean from each segment; pass `None` to keep it.
 
-The cost is one Fourier transform for each segment; `lombscargle` costs samples times frequencies.
+The cost is one Fourier transform for each segment, and the cores share those of a long
+signal in `stft` and `spectrogram`; `lombscargle` costs samples times frequencies.
 
 ## Peaks
 

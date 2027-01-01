@@ -7,6 +7,13 @@ each may carry new features as well as fixes.
 
 ## Unreleased
 ### Faster programs
+- **Filters, peaks and distances**, with the same digits. On one core, `sosfilt` with four sections
+  takes 0.4 of the time it did, `decimate` 0.4, `filtfilt` of a million samples 0.63,
+  `resample_poly` 0.73, `find_peaks` 0.5 to 0.7, `KDTree.query_pairs` 0.35, `cdist` with "cosine" or
+  "correlation" 0.25, `squareform` of 2,000 points 0.54 and `trim_mean` 0.3: in most of them SciPy
+  was up to four times as fast. `lfilter` and `sosfilt` of a large matrix, `stft` and `spectrogram`
+  use every core. `sosfilt` with one section takes a twentieth longer
+  ([reference](docs/reference/signal-filters.md), roadmap 3.10.42).
 - **`a.min()` and `a.max()` of 262,144 floats or more**, a line or an image, run on every core with
   the same result: an image of 4000 by 4000 `f64`s takes 3.5 ms on four cores where it took 11.5,
   and as long as before on one. An array with a NaN near its start is searched to its end now, where

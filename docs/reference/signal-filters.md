@@ -75,7 +75,8 @@ def main() -> Raises[None, ValueError]:
 ```
 
 `lfilter` with `zi=` then takes and gives a matrix of states, a row for each row of the signals or
-with `axis=0` a column for each column. A matrix costs as much as its signals one after another.
+with `axis=0` a column for each column. A matrix costs as much as its signals one after
+another, and the cores share a large one in `lfilter` and `sosfilt`.
 
 ## One tone
 
