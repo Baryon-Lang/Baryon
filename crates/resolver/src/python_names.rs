@@ -55,17 +55,15 @@ pub(crate) fn module_note(path: &str) -> Option<String> {
             "the module is `stats` here, with NumPy's summaries and SciPy's distributions and tests: \
              `import stats`"
         }
-        "numpy"
-            if matches!(
-                rest.split('.').next(),
-                Some("ma" | "polynomial" | "testing" | "lib")
-            ) =>
-        {
+        "numpy" if matches!(rest.split('.').next(), Some("ma" | "testing" | "lib")) => {
             let member = rest.split('.').next().unwrap_or(rest);
             return Some(format!(
                 "arrays are built in, with no import: write `Array.{member}` where the program \
                  uses it, and the compiler says what does its job"
             ));
+        }
+        "numpy" if rest.split('.').next() == Some("polynomial") => {
+            "`Polynomial` is in `interpolate` here: `from interpolate import Polynomial`"
         }
         "numpy" => {
             "arrays are built in, with no import: `Array([1.0, 2.0])` for `np.array([1.0, 2.0])`, \

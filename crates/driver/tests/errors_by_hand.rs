@@ -31,8 +31,7 @@ fn a_missing_module_says_what_there_is() {
                   few diagonals, and an `Array` holds all the numbers of any other";
     let pictures = "SciPy downloads these pictures and signals: open a file of your own, \
                     `from images import Image`, then `Image.open(path)`";
-    let polynomial = "arrays are built in, with no import: write `Array.polynomial` where the \
-                      program uses it, and the compiler says what does its job";
+    let polynomial = "`Polynomial` is in `interpolate` here: `from interpolate import Polynomial`";
     let pairs = [
         ("from scipy.sparse.linalg import spsolve", sparse),
         ("import sparse", sparse),
@@ -48,8 +47,9 @@ fn a_missing_module_says_what_there_is() {
 /// Parts of `NumPy` that do their job another way here.
 #[test]
 fn parts_of_numpy_say_what_does_their_job() {
-    let polynomial = "a polynomial is an array of its coefficients, the highest power first: \
-                      `Array.polyval(c, x)`, `Array.polyder(c)` and `Array.roots(c)`";
+    let polynomial = "`from interpolate import Polynomial`, whose coefficients start at the lowest \
+                      power; of an array `c` with the highest power first, `Array.polyval(c, x)` \
+                      gives the values";
     let pairs = [
         ("Array.poly1d(a)", polynomial),
         ("Array.polynomial.Polynomial(a)", polynomial),

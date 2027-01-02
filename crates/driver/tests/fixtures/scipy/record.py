@@ -228,7 +228,21 @@ def take_numpys_least_squares():
     take_arrays_in_math()
 
 
+def take_numpys_polynomial():
+    """Gives `interpolate` the `Polynomial` of NumPy, with the `repr` of Baryon's, a call."""
+    from numpy.polynomial import Polynomial
+    from scipy import interpolate
+
+    def called(self):
+        domain, window = tuple(self.domain.tolist()), tuple(self.window.tolist())
+        return f"Polynomial({self.coef.tolist()}, domain={domain}, window={window})"
+
+    Polynomial.__repr__ = called
+    interpolate.Polynomial = Polynomial
+
+
 PREPARE = {
+    "polynomials": take_numpys_polynomial,
     "least_squares_of_matrices": take_numpys_least_squares,
     "histograms": take_numpys_histogram,
     "distributions": draw_by_inverse,

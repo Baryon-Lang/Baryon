@@ -17,6 +17,8 @@ The `interpolate` module is SciPy's `scipy.interpolate` written in Baryon, with 
 - [`CubicHermiteSpline`, `BarycentricInterpolator` and `KroghInterpolator`](interpolation-polynomials.md),
   the cubics through points with known slopes, and one polynomial through every point (roadmap
   3.21.14).
+- [`Polynomial`](polynomials.md), one polynomial with its arithmetic, derivatives, roots and fits,
+  from `numpy.polynomial` (roadmap 1.14.84).
 - [FITPACK's `splrep` and `splev`](fitpack-splines.md), which fit a smoothing spline with as few
   knots as the data allow and evaluate it, with the same fit as an object in
   `UnivariateSpline`, `InterpolatedUnivariateSpline` and `LSQUnivariateSpline` (roadmap 3.21.4).

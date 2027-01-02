@@ -77,6 +77,10 @@ each may carry new features as well as fixes.
   the time, and are the same (roadmap 4.8.243).
 
 ### Added
+- **`Polynomial`**, NumPy's class, from `interpolate`: a polynomial to call, add, multiply,
+  differentiate, integrate, solve and fit to points. A fit to years keeps its digits, and
+  `convert().coef` are its coefficients ([Polynomials as objects](docs/reference/polynomials.md),
+  roadmap 1.14.84).
 - **`exp(1j * k * x)` of an array**: the functions of `cmath` take arrays of complex or real numbers,
   as NumPy's do, and join the expression they stand in. On one core `exp` takes 0.6 of NumPy's time
   ([`cmath`](docs/reference/python-modules.md#cmath), roadmap 1.14.82).

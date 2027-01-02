@@ -819,6 +819,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "interpolate_make",
     "interpolate_make_splrep",
     "interpolate_periodic",
+    "interpolate_polynomial",
     "interpolate_ppoly",
     "interpolate_ppoly_roots",
     "interpolate_rbf",

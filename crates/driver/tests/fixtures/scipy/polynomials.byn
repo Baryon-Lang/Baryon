@@ -1,0 +1,47 @@
+"""`Polynomial` (roadmap 1.14.84), against NumPy's."""
+
+from math import sin
+
+from interpolate import Polynomial
+from linalg import LinAlgError
+
+
+def main() -> Raises[None, LinAlgError]:
+    p = Polynomial([1, -2, 0, 3e-7, 1e9, -0.5, 1, 2, 3, 4, 123.456789012345, 1 / 3])
+    print(p)
+    q = Polynomial([1, 2, 3], domain=(0, 4))
+    r = Polynomial([2.5, -1, 0.1], domain=(0, 4))
+    print(repr(q))
+    print(q, q.degree(), len(q), q.mapparms()[0], q.mapparms()[1])
+    sums = [q + r, q - r, q * r, q // r, q % r, r // q, -q, q - q, q + 1, 1 + q, 1 - q, q - 1]
+    scaled = [2 * q, q * 2, q / 3, q ** 0, q ** 3, q.trim(3.0), q.copy()]
+    slopes = [q.deriv(), q.deriv(0), q.deriv(2), q.deriv(5)]
+    areas = [q.integ(), q.integ(2, 1.5), q.integ(1, 0.3, 2.0), (q - q).integ(1, 2.0)]
+    moved = [q(r), q.convert(), q.convert((1, 2)), q.convert(window=(0, 2))]
+    for group in [sums, scaled, slopes, areas, moved]:
+        for made in group:
+            print(repr(made), made)
+    x = Array.linspace(-1.0, 5.0, 7)
+    print(q(0.3), q(x), q(1 + 2j))
+    print(q(Array([[0.0, 1.0], [2.0, 3.0]])), q(Array([1j, 2.0])), q(Array([[1j], [2.0]])))
+    print(q == r, q == q.copy())
+    year = Array.linspace(1971.0, 2017.0, 47)
+    y = 0.3 * (year - 1970) + 2.0 + sin(year)
+    m = Polynomial.fit(year, y, 2)
+    print(m.domain[0], m.domain[1], m.window[0], m.window[1])
+    print(m.coef.round(9), m.convert().coef[1:].round(9))
+    print(round(m(1990.5), 9))
+    w = Polynomial.fit(year, y, deg=1, w=1 / y)
+    print(w.coef.round(9))
+    print(Polynomial([-6, 11, -6, 1], domain=(0, 2)).roots().real.round(9))
+    z = Polynomial([-16, 0, 0, 0, 15, 0, 0, 0, 1]).roots()
+    print(z.real.round(9) + 0.0, z.imag.round(9) + 0.0)
+    print(Polynomial([2, 1]).roots() + 0j, len(Polynomial([2.0]).roots()))
+    places, heights = q.linspace(5)
+    print(places, heights)
+    still = Polynomial.fit(Array([2.0, 2.0]), Array([1.0, 3.0]), 0)
+    print(still, still.domain[0], still.domain[1])
+
+    # Long enough to be shared among the cores.
+    many = Array.linspace(0.0, 4.0, 40001)
+    print(q(many).sum(), q(many)[40000], q(many + 1j)[7])
