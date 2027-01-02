@@ -13,6 +13,7 @@ from images_kernels import Kernel, kernel_reach, line_weights
 _LEVEL_MOST: Final = 16.0  # how far a picture may shrink for `_level`, which holds as many rows
 _LEVEL_LEAST: Final = 1024  # new pixels, below which `_level` takes longer to prepare than it saves
 _LINEAR_LEAST: Final = 100000  # the same for `LINEAR`
+_STRIP: Final = 1024  # new pixels side by side, which read a small part of the old picture
 _PARTS: Final = 16  # the parts of a picture that the cores share out in `_level`
 _SHARED: Final = 100000  # samples, below which one core copies them before others have woken
 
@@ -74,48 +75,53 @@ def warped[T: Number, W: Number](
         )
     is_together = rules.clamp == Clamp.NONE and channels >= 3
     is_single = not is_together and not rules.has_alpha
-    for row in prange(height):
-        across: Array[f64, 1] = Array.zeros(columns)
-        down: Array[f64, 1] = Array.zeros(rows)
-        sums: Array[f64, 1] = Array.zeros(0 if is_single else channels)
-        for column in range(width):
-            depth = back[2, 0] * f64(column) + back[2, 1] * f64(row) + back[2, 2]
-            x = (back[0, 0] * f64(column) + back[0, 1] * f64(row) + back[0, 2]) / depth
-            y = (back[1, 0] * f64(column) + back[1, 1] * f64(row) + back[1, 2]) / depth
-            inside = x >= -0.5 and x < f64(columns) - 0.5 and y >= -0.5 and y < f64(rows) - 0.5
-            if not (depth > 0.0 and inside):
+    # How many old pixels are weighed at most: with a perspective it can be all of a side.
+    reach = 2.0 * kernel_reach(rules.kernel)
+    most_wide = int(min(f64(columns), reach * even_wide + 2.0)) if is_even else columns
+    most_tall = int(min(f64(rows), reach * even_tall + 2.0)) if is_even else rows
+    for left_end in range(0, width, _STRIP):
+        for row in prange(height):
+            across: Array[f64, 1] = Array.zeros(most_wide)
+            down: Array[f64, 1] = Array.zeros(most_tall)
+            sums: Array[f64, 1] = Array.zeros(0 if is_single else channels)
+            for column in range(left_end, min(left_end + _STRIP, width)):
+                depth = back[2, 0] * f64(column) + back[2, 1] * f64(row) + back[2, 2]
+                x = (back[0, 0] * f64(column) + back[0, 1] * f64(row) + back[0, 2]) / depth
+                y = (back[1, 0] * f64(column) + back[1, 1] * f64(row) + back[1, 2]) / depth
+                inside = x >= -0.5 and x < f64(columns) - 0.5 and y >= -0.5 and y < f64(rows) - 0.5
+                if not (depth > 0.0 and inside):
+                    for channel in range(channels):
+                        out[row, column, channel] = outside
+                    continue
+                # How many old pixels one step to the next new pixel covers, along x and along y.
+                wide, tall = even_wide, even_tall
+                if not is_even:
+                    far = _length(back[0, 0] - x * back[2, 0], back[0, 1] - x * back[2, 1])
+                    high = _length(back[1, 0] - y * back[2, 0], back[1, 1] - y * back[2, 1])
+                    wide, tall = _widened(far / depth), _widened(high / depth)
+                left, wide_count = line_weights(rules.kernel, x, wide, columns, across)
+                top, tall_count = line_weights(rules.kernel, y, tall, rows, down)
+                area = volume / (depth * depth * depth) if rules.conserve_flux else 1.0
+                if is_single:
+                    for channel in range(channels):
+                        value = _weighed(
+                            samples, top, tall_count, left, wide_count, channel, down, across,
+                            rules.clamp, load,
+                        )
+                        out[row, column, channel] = store(value * area)
+                    continue
+                if is_together:
+                    _add_up(samples, top, tall_count, left, wide_count, down, across, sums, load)
                 for channel in range(channels):
-                    out[row, column, channel] = outside
-                continue
-            # How many old pixels one step to the next new pixel covers, along x and along y.
-            wide, tall = even_wide, even_tall
-            if not is_even:
-                far = _length(back[0, 0] - x * back[2, 0], back[0, 1] - x * back[2, 1])
-                high = _length(back[1, 0] - y * back[2, 0], back[1, 1] - y * back[2, 1])
-                wide, tall = _widened(far / depth), _widened(high / depth)
-            left, wide_count = line_weights(rules.kernel, x, wide, columns, across)
-            top, tall_count = line_weights(rules.kernel, y, tall, rows, down)
-            area = volume / (depth * depth * depth) if rules.conserve_flux else 1.0
-            if is_single:
+                    if not is_together or not isfinite(sums[channel]):
+                        sums[channel] = _weighed(
+                            samples, top, tall_count, left, wide_count, channel, down, across,
+                            rules.clamp, load,
+                        )
+                if rules.has_alpha:
+                    _divide(sums)
                 for channel in range(channels):
-                    value = _weighed(
-                        samples, top, tall_count, left, wide_count, channel, down, across,
-                        rules.clamp, load,
-                    )
-                    out[row, column, channel] = store(value * area)
-                continue
-            if is_together:
-                _add_up(samples, top, tall_count, left, wide_count, down, across, sums, load)
-            for channel in range(channels):
-                if not is_together or not isfinite(sums[channel]):
-                    sums[channel] = _weighed(
-                        samples, top, tall_count, left, wide_count, channel, down, across,
-                        rules.clamp, load,
-                    )
-            if rules.has_alpha:
-                _divide(sums)
-            for channel in range(channels):
-                out[row, column, channel] = store(sums[channel] * area)
+                    out[row, column, channel] = store(sums[channel] * area)
     return out
 
 

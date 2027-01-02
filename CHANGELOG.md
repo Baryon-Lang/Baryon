@@ -77,6 +77,10 @@ each may carry new features as well as fixes.
   the time, and are the same (roadmap 4.8.243).
 
 ### Added
+- **Pictures larger than memory in an editor**: with `scratch.allow()` an `Editor` keeps the layers
+  that do not fit on disk, and the example photo editor does so. Turning such a layer takes seconds
+  where it took minutes ([Pictures larger than
+  memory](docs/reference/image-editing.md#pictures-larger-than-memory), roadmap 4.8.105).
 - **What eighteen everyday jobs of an astronomer missed**: `radial_velocity_correction` at many times
   without `kind=`, `fill_between(where=...)`, `errorbar(linewidth=..., elinewidth=...)`, the sum of
   two FITS headers and `angle.mas`. A frame indexed by an array of row numbers is now told of

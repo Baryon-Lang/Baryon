@@ -1452,6 +1452,50 @@ def main() -> Raises[None, ValueError]:
 4
 ```
 
+## Pictures larger than memory
+
+A layer takes 4 bytes for a pixel where something is on it, and filters need room beside it: a blur
+up to 29 bytes for a pixel of the picture. So 9 layers of 96 million pixels open in 8 GB of memory,
+and a blur of one of them does not fit any more; Linux then stops the program without a word.
+
+One line at the start of a program lets it go on. After [`scratch.allow()`](scratch.md), each layer,
+step or intermediate of 64 MiB or more that does not fit lies in a file on disk, which has no name
+and is gone when the program ends:
+
+```python
+import scratch
+from images import Image
+from images.editing import Editor
+from images.filters import gaussian_blur
+
+
+def main() -> Raises[None, OSError | RuntimeError | ValueError]:
+    scratch.allow()
+    editor = Editor.from_image(Image.new("RGB", (640, 480), "#203040"))
+    editor.choose(0)
+    editor.replace(gaussian_blur(editor.layers[0].image, 5.0))
+```
+
+The [example editor](../examples/photo_editor/main.byn) does so. What fits stays in memory and costs
+nothing more. Seconds for 9 layers of 24 million pixels on 4 cores, with room for all and in 1.1 GB,
+where the picture, its layers and the first steps just fit and all else goes to a fast solid-state
+disk:
+
+| Step | In memory | In 1.1 GB |
+| --- | --- | --- |
+| A stroke of the brush, of 20 pieces | 0.04 | 0.04 |
+| `levels` of a layer | 0.44 | 0.81 |
+| A blur of a layer | 0.78 | 3.5 |
+| `undo` of it | 0.40 | 0.63 |
+| Turning a layer by 30 degrees | 0.96 | 4.9 |
+| Turning all nine | 6.8 | 49 |
+
+- A picture or a layer below 64 MiB, 16 million pixels of 8 bits, always stays in memory. So many
+  small layers can still fill it together.
+- A blur of a picture whose light alone, 16 bytes for a pixel, is larger than what is left takes
+  about 30 times as long as in memory.
+- On a Mac `scratch.allow()` does nothing, since macOS itself moves memory to disk.
+
 ## Colours
 
 A photograph from a phone or a camera can carry a [colour profile](image-profiles.md), which says
