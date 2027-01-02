@@ -50,7 +50,7 @@ error: no overload of `slice` takes these arguments
    |
 24 |     print(slice("a"))
    |           ^^^^^^^^^^ no overload fits
-   = note: the overloads are `def __init__(self, stop: int | None)`, `def __init__(self, start: int | None, stop: int | None, step: int | None = None)`
+   = note: `stop` takes `i64 | None`, found `str`; the overloads are `def __init__(self, stop: int | None)`, `def __init__(self, start: int | None, stop: int | None, step: int | None = None)`
 
 error: a slice of an array cannot be kept
   --> main.byn:26:9

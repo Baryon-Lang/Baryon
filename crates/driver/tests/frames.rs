@@ -226,6 +226,7 @@ error: expected `Array[f64, 1]`, found `Array[bool, 1]`
   |
 8 |     trades.price = flags
   |                    ^^^^^ the target holds `Array[f64, 1]`
+  = note: a mask as 0 and 1: `flags.astype(f64)`
 
 error: `shape` of a `DataFrame` cannot be assigned
  --> main.byn:9:5

@@ -332,7 +332,7 @@ error: no overload of `fits.BinTableHDU.from_columns` takes these arguments
   |
 7 |     BinTableHDU.from_columns([1])
   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no overload fits
-  = note: the overloads are `def from_columns(columns: list[Column], header: Header | None = None, name: str | None = None, *, ver: int | None = None) -> Raises[HDU, OSError | ValueError]`, `def from_columns(columns: ColDefs, header: Header | None = None, name: str | None = None, *, ver: int | None = None) -> Raises[HDU, OSError | ValueError]`
+  = note: `columns` takes `list[Column]` or `ColDefs`, found `list[i64]`; the overloads are `def from_columns(columns: list[Column], header: Header | None = None, name: str | None = None, *, ver: int | None = None) -> Raises[HDU, OSError | ValueError]`, `def from_columns(columns: ColDefs, header: Header | None = None, name: str | None = None, *, ver: int | None = None) -> Raises[HDU, OSError | ValueError]`
 
 error: `main` can fail with `ValueError` and `VerifyError`, which it neither handles nor declares
  --> main.byn:8:31

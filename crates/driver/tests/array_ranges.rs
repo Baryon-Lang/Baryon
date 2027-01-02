@@ -127,7 +127,7 @@ error: no overload of `Array.arange` takes these arguments
   |
 6 |     print(Array.arange(0, n, 0.5))
   |           ^^^^^^^^^^^^^^^^^^^^^^^ no overload fits
-  = note: the overloads are `def arange(stop: int) -> Array[int, 1]`, `def arange(start: int, stop: int, step: int = 1) -> Array[int, 1]`, `def arange(stop: f64) -> Array[f64, 1]`, `def arange(start: f64, stop: f64, step: f64 = 1.0) -> Array[f64, 1]`
+  = note: with the other arguments, `step` takes `i64`, found `f64`; the overloads are `def arange(stop: int) -> Array[int, 1]`, `def arange(start: int, stop: int, step: int = 1) -> Array[int, 1]`, `def arange(stop: f64) -> Array[f64, 1]`, `def arange(start: f64, stop: f64, step: f64 = 1.0) -> Array[f64, 1]`
 
 error: `Fixed[f64, (3,)]` has no method `astype` taking these arguments
  --> main.byn:7:11

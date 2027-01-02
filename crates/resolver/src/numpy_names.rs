@@ -37,7 +37,7 @@ const METHODS: [&str; 21] = [
 ];
 
 /// `NumPy`'s names for the types of numbers, and Baryon's.
-const TYPES: [(&str, &str); 10] = [
+const TYPES: [(&str, &str); 16] = [
     ("float64", "f64"),
     ("float32", "f32"),
     ("int64", "i64"),
@@ -48,6 +48,12 @@ const TYPES: [(&str, &str); 10] = [
     ("uint16", "u16"),
     ("uint32", "u32"),
     ("bool_", "bool"),
+    ("bool", "bool"),
+    ("complex64", "complex64"),
+    ("complex128", "complex128"),
+    ("complex", "complex128"),
+    ("float", "f64"),
+    ("int", "i64"),
 ];
 
 /// The functions of `Array` that programs also import by name, `from numpy import linspace`.

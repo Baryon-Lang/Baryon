@@ -32,7 +32,11 @@ impl Checker<'_> {
                     "`*args` parameters are not supported",
                     self.tree.span(id),
                     "",
-                    &["declare each parameter, or take a `list[T]` or an `Array`"],
+                    &[
+                        "declare each parameter, or take a `list[T]` or an `Array`",
+                        "to hand them on to a function: `def call[*Ts](f: Callable[[f64, *Ts], \
+                         f64], x: f64, args: tuple[*Ts]) -> f64:`, which calls `f(x, *args)`",
+                    ],
                 );
                 return false;
             }

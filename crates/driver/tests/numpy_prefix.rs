@@ -112,7 +112,7 @@ error: `Array` has no `mgrid` to read
   |
 2 |     y, x = Array.mgrid[0:3, 0:4]
   |            ^^^^^^^^^^^ not a value
-  = note: `rows, columns = Array.indices((3, 4))` gives what `np.mgrid[0:3, 0:4]` does"
+  = note: `rows, columns = Array.indices((3, 4))` gives what `np.mgrid[0:3, 0:4]` does; with steps such as `5j`, give two `Array.linspace(0.0, 1.0, 5)` to `Array.meshgrid(x, y, indexing=\"ij\")`"
     );
     let pairs = [
         (
@@ -122,7 +122,7 @@ error: `Array` has no `mgrid` to read
         (
             "print(Array.r_[a, a])",
             "join arrays with `Array.concatenate([a, b])`, and columns with \
-             `Array.column_stack([a, b])`",
+             `Array.column_stack([a, b])`; `np.r_[0:1:5j]` is `Array.linspace(0.0, 1.0, 5)`",
         ),
         (
             "print(Array.zeros)",

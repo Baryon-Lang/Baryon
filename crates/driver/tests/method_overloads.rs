@@ -300,7 +300,7 @@ error: no overload of `Place` takes these arguments
    |
 35 |     Place((n, 40))
    |     ^^^^^^^^^^^^^^ no overload fits
-   = note: the overloads are `def __init__(self, at: tuple[f64, f64])`, `def __init__(self, at: tuple[complex, complex])`, `def __init__(self, at: list[tuple[str, f64]])`
+   = note: `at` takes `tuple[f64, f64]` or `tuple[complex128, complex128]` or `list[tuple[str, f64]]`, found `tuple[i64, i64]`; convert it: `f64(n)`
 
 error: `+` cannot combine `Offset` and `tuple[i64, i64]`
   --> main.byn:36:11
@@ -344,7 +344,7 @@ error: no overload of `show` takes these arguments
    |
 15 |     reader.show(1, 300)
    |     ^^^^^^^^^^^^^^^^^^^ no overload fits
-   = note: {overloads}
+   = note: `level` takes `u8 | None` or `f64 | None`, found `i64`; {overloads}
 
 error: no overload of `show` takes these arguments
   --> main.byn:16:5

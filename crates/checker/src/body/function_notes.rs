@@ -66,27 +66,52 @@ impl<'db> Body<'db> {
         if let Some(note) = self.raising_note(expected, found) {
             return Some(note);
         }
+        if let Some(note) = self.array_returned_note(expected, found) {
+            return Some(note);
+        }
         if self.show(expected) != self.show(found) {
             return None;
         }
         self.differing_function(expected, found, true)
     }
 
+    /// The note for `found`, a function that returns a tuple or a list of numbers where the
+    /// `Callable` `expected` returns an array, as the right side of an equation given to
+    /// `solve_ivp` may in `SciPy` (roadmap 1.14.81).
+    fn array_returned_note(&self, expected: Type<'db>, found: Type<'db>) -> Option<String> {
+        let wanted = self.call_result(expected)?;
+        let TypeKind::Array { rank: 1, .. } = wanted.kind(self.db) else {
+            return None;
+        };
+        matches!(
+            self.call_result(found)?.kind(self.db),
+            TypeKind::Tuple(_) | TypeKind::List(_)
+        )
+        .then(|| {
+            format!(
+                "return an array: `return Array([...])`, and `-> {}` in the function's first line",
+                self.show(wanted)
+            )
+        })
+    }
+
+    /// What a call of `ty`, a function or a `Callable`, returns; `None` for any other type.
+    fn call_result(&self, ty: Type<'db>) -> Option<Type<'db>> {
+        match ty.kind(self.db) {
+            TypeKind::Callable { returns, .. } => Some(*returns),
+            TypeKind::Function { callable, .. } => self.call_result(*callable),
+            _ => None,
+        }
+    }
+
     /// The note for `found`, a function or a `lambda` that can raise, given where `expected` is a
     /// `Callable` that says nothing of errors: how to write one that fits (issue #3005).
     fn raising_note(&self, expected: Type<'db>, found: Type<'db>) -> Option<String> {
-        let returns = |ty: Type<'db>| match ty.kind(self.db) {
-            TypeKind::Callable { returns, .. } => Some(*returns),
-            _ => None,
-        };
-        let given = match found.kind(self.db) {
-            TypeKind::Function { callable, .. } => returns(*callable)?,
-            _ => returns(found)?,
-        };
+        let given = self.call_result(found)?;
         let TypeKind::Fallible { errors, .. } = given.kind(self.db) else {
             return None;
         };
-        if let TypeKind::Fallible { .. } = returns(expected)?.kind(self.db) {
+        if let TypeKind::Fallible { .. } = self.call_result(expected)?.kind(self.db) {
             return None;
         }
         let errors: Vec<String> = errors.iter().map(|&error| self.show(error)).collect();

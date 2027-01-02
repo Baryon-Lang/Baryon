@@ -573,6 +573,6 @@ def main() -> None:
    |
 12 |     print(Shelf(3).put(1, c="red"))
    |           ^^^^^^^^^^^^^^^^^^^^^^^^ no overload fits
-   = note: the overloads are `def put(self, x: int, *, c: int) -> int`, `def put(self, x: int, *, color: str) -> int`"#
+   = note: `c` takes `i64`, found `str`; the overloads are `def put(self, x: int, *, c: int) -> int`, `def put(self, x: int, *, color: str) -> int`"#
     );
 }

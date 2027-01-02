@@ -119,16 +119,57 @@ const FUNCTIONS: &Notes = &[
     ),
     (
         &["mgrid"],
-        "`rows, columns = Array.indices((3, 4))` gives what `np.mgrid[0:3, 0:4]` does",
+        "`rows, columns = Array.indices((3, 4))` gives what `np.mgrid[0:3, 0:4]` does; with steps \
+         such as `5j`, give two `Array.linspace(0.0, 1.0, 5)` to `Array.meshgrid(x, y, indexing=\"ij\")`",
     ),
     (
         &["ogrid"],
-        "give two ranges a dimension each with `None`: `y[:, None]` and `x[None, :]`",
+        "give two ranges a dimension each with `None`: `y[:, None]` and `x[None, :]`; a step `5j` \
+         is `Array.linspace(0.0, 1.0, 5)`",
     ),
     (
         &["r_", "c_"],
         "join arrays with `Array.concatenate([a, b])`, and columns with \
-         `Array.column_stack([a, b])`",
+         `Array.column_stack([a, b])`; `np.r_[0:1:5j]` is `Array.linspace(0.0, 1.0, 5)`",
+    ),
+    (
+        &["block"],
+        "join each row of blocks, then the rows: \
+         `Array.vstack([Array.hstack([a, b]), Array.hstack([c, d])])`",
+    ),
+    (
+        &["atleast_1d"],
+        "a function takes a number or an array, not either: `Array([x])` holds the number `x`",
+    ),
+    (
+        &["atleast_2d"],
+        "index with `None`: `a[None, :]` is a row, and `a[:, None]` a column",
+    ),
+    (
+        &["apply_along_axis"],
+        "call the function on each row: `Array([f(m[i, :]) for i in range(m.shape[0])])`",
+    ),
+    (
+        &["poly1d", "polynomial"],
+        "a polynomial is an array of its coefficients, the highest power first: \
+         `Array.polyval(c, x)`, `Array.polyder(c)` and `Array.roots(c)`",
+    ),
+    (
+        &["ma"],
+        "choose the values that count with a mask, `a[a > 1.0]`, or mark the others NaN and use \
+         `nanmean` and its kind from `stats`",
+    ),
+    (
+        &["testing"],
+        "write `assert Array.allclose(a, b)`, which stops the program when two arrays differ",
+    ),
+    (
+        &["lib"],
+        "a window over an array is a slice: `a[i:i + 3]`; its memory is not read in other shapes",
+    ),
+    (
+        &["random"],
+        "it is a module: `from random import default_rng`, then `default_rng(0).normal(0.0, 1.0, 3)`",
     ),
     (
         &["ix_"],

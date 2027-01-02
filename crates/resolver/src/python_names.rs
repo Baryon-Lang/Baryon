@@ -23,6 +23,14 @@ pub(crate) const SCIENTIFIC: [&str; 12] = [
     "special",
 ];
 
+/// The note for `SciPy`'s sparse matrices.
+const SPARSE: &str = "Baryon has no sparse matrices yet: `linalg.solve_banded` solves a matrix \
+                      with few diagonals, and an `Array` holds all the numbers of any other";
+
+/// The note for the pictures and signals that `SciPy` downloads.
+const DATASETS: &str = "SciPy downloads these pictures and signals: open a file of your own, \
+                        `from images import Image`, then `Image.open(path)`";
+
 /// The errors Python has for a failed file operation, each an `OSError` with a `kind` here.
 const FILE_ERRORS: [(&str, &str); 6] = [
     ("FileNotFoundError", "FILE_NOT_FOUND"),
@@ -47,10 +55,26 @@ pub(crate) fn module_note(path: &str) -> Option<String> {
             "the module is `stats` here, with NumPy's summaries and SciPy's distributions and tests: \
              `import stats`"
         }
+        "numpy"
+            if matches!(
+                rest.split('.').next(),
+                Some("ma" | "polynomial" | "testing" | "lib")
+            ) =>
+        {
+            let member = rest.split('.').next().unwrap_or(rest);
+            return Some(format!(
+                "arrays are built in, with no import: write `Array.{member}` where the program \
+                 uses it, and the compiler says what does its job"
+            ));
+        }
         "numpy" => {
             "arrays are built in, with no import: `Array([1.0, 2.0])` for `np.array([1.0, 2.0])`, \
              and `sin` and the like come from `math` (guide, \"Coming from NumPy\")"
         }
+        "scipy" if rest == "sparse" || rest.starts_with("sparse.") => SPARSE,
+        "sparse" => SPARSE,
+        "scipy" if matches!(rest, "datasets" | "misc") => DATASETS,
+        "datasets" => DATASETS,
         "scipy" => {
             "SciPy's modules are imported by their own names, such as `import optimize` or \
              `from integrate import quad`"

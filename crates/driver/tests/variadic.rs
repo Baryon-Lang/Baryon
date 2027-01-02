@@ -160,7 +160,7 @@ error: `*` unpacking in a call is not supported here
    |
 10 |     return line(*t) + f(*xs) + f(*t, 1.0)
    |                 ^^
-   = note: only a tuple, as the last argument of a call to a `Callable` value, is unpacked: `fun(t, y, *args)`; pass each other argument by position or by name
+   = note: only a tuple, as the last argument of a call to a `Callable` value, is unpacked: `fun(t, y, *args)`; pass each other argument by position or by name, such as `t[0], t[1]`
 
 error: `*` unpacks a tuple, and `xs` is a `list[f64]`
   --> main.byn:10:26
@@ -174,7 +174,7 @@ error: `*` unpacking in a call is not supported here
    |
 10 |     return line(*t) + f(*xs) + f(*t, 1.0)
    |                                  ^^
-   = note: only a tuple, as the last argument of a call to a `Callable` value, is unpacked: `fun(t, y, *args)`; pass each other argument by position or by name
+   = note: only a tuple, as the last argument of a call to a `Callable` value, is unpacked: `fun(t, y, *args)`; pass each other argument by position or by name, such as `t[0], t[1]`
 
 error: `args` has type `tuple[f64]` here, found `tuple[f64, f64]`
   --> main.byn:14:29

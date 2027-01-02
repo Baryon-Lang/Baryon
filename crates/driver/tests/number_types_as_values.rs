@@ -111,7 +111,7 @@ error: no overload of `pixel` takes these arguments
   |
 5 |     print(pixel(3, f64))
   |           ^^^^^^^^^^^^^ no overload fits
-  = note: the overloads are `def pixel(value: int, dtype: type[u8]) -> u8`, \
+  = note: `dtype` takes `type[u8]` or `type[u16]` or `type[f32]`, found `type[f64]`; the overloads are `def pixel(value: int, dtype: type[u8]) -> u8`, \
 `def pixel(value: int, dtype: type[u16]) -> u16`, \
 `def pixel(value: int, dtype: type[f32]) -> f32`
 
@@ -120,7 +120,7 @@ error: no overload of `pixel` takes these arguments
   |
 6 |     print(pixel(3, bool))
   |           ^^^^^^^^^^^^^^ no overload fits
-  = note: the overloads are `def pixel(value: int, dtype: type[u8]) -> u8`, \
+  = note: `dtype` takes `type[u8]` or `type[u16]` or `type[f32]`, found `type[bool]`; the overloads are `def pixel(value: int, dtype: type[u8]) -> u8`, \
 `def pixel(value: int, dtype: type[u16]) -> u16`, \
 `def pixel(value: int, dtype: type[f32]) -> f32`
 

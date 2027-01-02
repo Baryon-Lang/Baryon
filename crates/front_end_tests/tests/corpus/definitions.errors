@@ -4,6 +4,7 @@ error: `*args` parameters are not supported
 1 | def variadic(*values: f64, **options: f64) -> f64:
   |              ^^^^^^^^^^^^
   = note: declare each parameter, or take a `list[T]` or an `Array`
+  = note: to hand them on to a function: `def call[*Ts](f: Callable[[f64, *Ts], f64], x: f64, args: tuple[*Ts]) -> f64:`, which calls `f(x, *args)`
 
 error: `**kwargs` parameters are not supported
  --> definitions.byn:1:28
