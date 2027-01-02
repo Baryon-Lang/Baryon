@@ -220,6 +220,7 @@ the way in.
 | [Finding and measuring things in pictures](image-analysis.md) | The `images.analysis` module: scikit-image's thresholds, edges, labels, watershed, peaks, corners, contours, measurements, resizing and noise, under its names, and where each of its import lines went |
 | [Moving pictures](image-transforms.md) | The `images.transforms` module: pictures and astronomical frames scaled, rotated, sheared, shifted and tilted, and what that does to stars, noise, NaN and the edge |
 | [Stacking frames](image-stacking.md) | The `images.stacking` module: one deep frame of many, without the satellites and cosmic rays, and how to throw them out with few frames or many |
+| [The sky under a picture](image-background.md) | `fit_background`, `auto_midtones` and `Midtones` of `images.stacking`: take away the glow of a town or the Moon, and make the faint parts of a stack visible |
 | [Drizzle](image-drizzle.md) | `drizzle` of `images.stacking`: shifted frames put together on a finer grid, those of a colour camera too, and when that is worth it |
 | [Buttons, sliders and text fields](gui.md) | The `gui` module: controls in a window, the loop that shows them, the keyboard, and controls with the same label |
 | [Windows, the mouse and the keyboard](window.md) | The `window` module: opening a window, showing pixels, and what a person does, as a list of events |

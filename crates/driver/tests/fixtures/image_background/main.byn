@@ -1,0 +1,65 @@
+"""The surfaces that `fit_background` finds under made frames, and the stretches of `auto_midtones`:
+what `references.py` prints with AstroPy, SciPy and NumPy."""
+
+from images.stacking import Midtones, auto_midtones, fit_background
+from math import nan
+
+
+def frame(height: int, width: int) -> Array[f64, 2]:
+    """A slanted, bent sky with noise, square stars, a nebula and a corner without values."""
+    out: Array[f64, 2] = Array.zeros((height, width))
+    seed = 7
+    for row in range(height):
+        for column in range(width):
+            noise = 0
+            for _ in range(4):
+                seed = (seed * 1103515245 + 12345) % 2147483648
+                noise += seed // 65536 % 1024
+            x = f64(column) / f64(width)
+            y = f64(row) / f64(height)
+            out[row, column] = 400.0 + 90.0 * x - 40.0 * y * y + 30.0 * x * y + f64(noise) / 128.0
+            away = (x - 0.6) ** 2 + (y - 0.4) ** 2
+            if away < 0.02:
+                out[row, column] += 1500.0 * (0.02 - away)
+            if row < 20 and column < 25:
+                out[row, column] = nan
+    for _ in range(60):
+        seed = (seed * 1103515245 + 12345) % 2147483648
+        top = seed // 65536 % (height - 4)
+        seed = (seed * 1103515245 + 12345) % 2147483648
+        left = seed // 65536 % (width - 4)
+        for row in range(top, top + 4):
+            for column in range(left, left + 4):
+                out[row, column] += 900.0
+    return out
+
+
+def main() -> Raises[None, ValueError]:
+    image = frame(210, 330)
+    for degree in range(5):
+        for box in [16, 33]:
+            sky = fit_background(image, degree, box=box)
+            places = 0
+            for i in range(len(sky.used)):
+                if sky.used[i]:
+                    places += i
+            print(degree, box, sky.used.sum(), places, f"{sky.level:.8f}", end=" ")
+            print(f"{sky.image[0, 0]:.8f} {sky.image[100, 200]:.8f} {sky.image[209, 329]:.8f}")
+    sky = fit_background(image, 2, box=16, sigma_lower=1.5, sigma_upper=4.0)
+    print(sky.used.sum(), f"{sky.level:.8f} {sky.image[0, 329]:.8f}")
+
+    points = Array([[30.0, 40.0], [300.0, 20.0], [160.0, 100.0], [20.0, 190.0], [310.0, 200.0]])
+    for smoothing in [0.0, 0.1]:
+        sky = fit_background(image, points, box=21, smoothing=smoothing)
+        print(f"{sky.values[0]:.8f} {sky.values[4]:.8f} {sky.level:.8f}", end=" ")
+        print(f"{sky.image[0, 0]:.8f}", end=" ")
+        print(f"{sky.image[100, 160]:.8f} {sky.image[209, 329]:.8f}")
+
+    look = auto_midtones(image)
+    print(f"{look.shadows:.8f} {look.midtones:.10f} {look.highlights:.8f}")
+    shown = look(image)
+    print(f"{shown[0, 0]:.1f} {shown[50, 60]:.10f} {shown[209, 329]:.10f} {shown.mean():.10f}")
+    look = auto_midtones([image.copy(), 2.0 * image, image + 30.0], target=0.1, clip=1.5)
+    print(f"{look.shadows:.8f} {look.midtones:.10f} {look.highlights:.8f}")
+    line = Midtones(0.0, 0.5, 2.0)(Array([[-1.0, 0.0, 0.5, 1.0, 2.0, 3.0]]))
+    print(line)

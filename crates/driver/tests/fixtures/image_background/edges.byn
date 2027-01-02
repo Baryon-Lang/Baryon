@@ -1,0 +1,93 @@
+"""Misuse of `fit_background`, `Midtones` and `auto_midtones`, and frames of a few pixels."""
+
+from images.stacking import Midtones, auto_midtones, fit_background
+from math import inf, nan
+
+
+def fitted(
+    name: str, image: Array[f64, 2], degree: int, box: int = 32, upper: f64 = 2.0
+) -> None:
+    """Prints the ends of the surface, and how many samples it has and uses, or the error."""
+    try:
+        sky = fit_background(image, degree, box=box, sigma_upper=upper)
+        ends = f"{sky.image.min():.6f} {sky.image.max():.6f}"
+        print(f"{name}: {ends}, {sky.used.sum()} of {len(sky.used)}")
+    except ValueError as error:
+        print(f"{name}: {error.message}")
+
+
+def through(
+    name: str, points: Array[f64, 2], box: int = 32, smoothing: f64 = 0.0
+) -> None:
+    """The same for a surface through points of a frame of one value."""
+    try:
+        sky = fit_background(Array.ones((100, 100)) * 5.0, points, box=box, smoothing=smoothing)
+        print(f"{name}: {sky.image.min():.6f} {sky.image.max():.6f}, {sky.used.sum()}")
+    except ValueError as error:
+        print(f"{name}: {error.message}")
+
+
+def looked(name: str, image: Array[f64, 2], target: f64 = 0.25, clip: f64 = 2.8) -> None:
+    """Prints the automatic stretch of a frame, or the error."""
+    try:
+        print(f"{name}:", auto_midtones(image, target=target, clip=clip))
+    except ValueError as error:
+        print(f"{name}: {error.message}")
+
+
+def stretched(name: str, shadows: f64, midtones: f64, highlights: f64) -> None:
+    """Prints what a stretch makes of values of every kind, or the error."""
+    try:
+        shown = Midtones(shadows, midtones, highlights)(Array([[nan, inf, -inf, 0.0, 0.25]]))
+        print(f"{name}:", shown)
+    except ValueError as error:
+        print(f"{name}: {error.message}")
+
+
+def main() -> Raises[None, ValueError]:
+    one: Array[f64, 2] = Array.ones((1, 1))
+    flat = Array.ones((100, 100)) * 5.0
+    fitted("one pixel", one, 0)
+    fitted("one pixel, a slope", one, 1)
+    fitted("one value", Array.ones((200, 300)) * 7.3, 3)
+    fitted("zeros", Array.zeros((200, 300)), 2)
+    fitted("one row", Array.ones((1, 300)), 1)
+    fitted("no rows", Array.zeros((0, 10)), 0)
+    fitted("no numbers", flat * nan, 0)
+    fitted("boxes of a pixel", Array.ones((20, 20)), 2, 1)
+    fitted("a box as large as can be", Array.ones((20, 20)), 0, 9223372036854775807)
+    fitted("degree 7", one, 7)
+    fitted("degree -1", one, -1)
+    fitted("no box", one, 0, 0)
+    fitted("no bound", one, 0, 32, 0.0)
+    fitted("a bound that is no number", one, 0, 32, nan)
+
+    through("three points", Array([[1.0, 1.0], [3.0, 7.0], [90.0, 7.0]]))
+    through("smoothed", Array([[1.0, 1.0], [3.0, 7.0], [90.0, 7.0]]), 32, 0.5)
+    through("on a line", Array([[1.0, 1.0], [2.0, 2.0], [3.0, 3.0]]))
+    through("twice the same", Array([[1.0, 1.0], [1.0, 1.0], [3.0, 7.0]]))
+    through("two points", Array([[1.0, 1.0], [3.0, 7.0]]))
+    through("outside", Array([[1.0, 1.0], [3.0, 7.0], [100.0, 7.0]]))
+    through("no number", Array([[1.0, 1.0], [3.0, 7.0], [nan, 7.0]]))
+    through("three columns", Array([[1.0, 1.0, 1.0]]))
+    through("no box", Array([[1.0, 1.0]]), 0)
+    through("smoothing", Array([[1.0, 1.0]]), 32, -1.0)
+    through("the largest box", Array([[1.0, 1.0], [3.0, 7.0], [90.0, 7.0]]), 9223372036854775807)
+
+    looked("one value", flat)
+    looked("no numbers", flat * nan)
+    looked("target", flat, 1.0)
+    looked("clip", flat, 0.25, 0.0)
+    flat[0, 0] = 9.0
+    looked("one pixel more", flat)
+    nothing: list[Array[f64, 2]] = []
+    try:
+        print(auto_midtones(nothing))
+    except ValueError as error:
+        print(f"no channels: {error.message}")
+    stretched("a line", 0.0, 0.5, 1.0)
+    stretched("the quarter to a half", 0.0, 0.25, 1.0)
+    stretched("midtones 0", 0.0, 0.0, 1.0)
+    stretched("midtones 1", 0.0, 1.0, 1.0)
+    stretched("black is white", 1.0, 0.5, 1.0)
+    stretched("white without end", 1.0, 0.5, inf)

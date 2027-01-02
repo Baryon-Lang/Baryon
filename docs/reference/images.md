@@ -22,7 +22,7 @@ modules work on an `Image`, and have pages of their own:
 | Keep pictures apart in layers, and open the files of GIMP and Photoshop | [Image layers, GIMP and Photoshop files](image-layers.md), and [filters in GIMP's files](image-gimp-filters.md) |
 | Write an editor, with undo and redo | [Image editing](image-editing.md), in a window of [`gui`](gui.md) |
 | Find, count and measure things | [Finding and measuring things in pictures](image-analysis.md) |
-| Turn, line up and stack frames | [Moving pictures](image-transforms.md), [stacking](image-stacking.md), [drizzle](image-drizzle.md) |
+| Turn, line up and stack frames | [Moving pictures](image-transforms.md), [stacking](image-stacking.md), [drizzle](image-drizzle.md), [gradients and stretches](image-background.md) |
 | Make pictures of numbers alone, or animations | [Image render](image-render.md), [animations from pictures](image-animation.md) |
 | Read and write what else a file holds | [Camera notes](image-exif.md), [captions](image-captions.md), [colour profiles](image-profiles.md), [size in print](image-printing.md) |
 | Work with light in floats | [OpenEXR files](image-exr.md) |

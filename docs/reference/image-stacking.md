@@ -13,6 +13,7 @@ aeroplanes and cosmic rays that cross some of them.
 | [`WinsorizedClip(sigma=4.0, *, sigma_lower=None, sigma_upper=None)`](#throwing-out-what-is-far-off) | Throws out values far from a centre that they hardly change |
 | [`DriftClip(sigma=4.0, *, sigma_lower=None, sigma_upper=None)`](#a-sky-that-changes) | Throws out values far from a line through the night |
 | [`LinearFitClip(sigma_lower=5.0, sigma_upper=4.0)`](#how-the-rules-work) | Throws out values far from a line through the sorted values |
+| [`fit_background(image, ...)`, `auto_midtones(image, ...)`, `Midtones`](image-background.md) | The sky under a frame, to take its gradient away, and the stretch that makes a picture of it, on [a page of their own](image-background.md) |
 | `Clip` | Any of the rules: `SigmaClip`, `WinsorizedClip`, `DriftClip` or `LinearFitClip`. A function that gives a rule or none returns `Clip \| None` |
 
 ## Stacking

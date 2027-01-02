@@ -77,6 +77,11 @@ each may carry new features as well as fixes.
   the time, and are the same (roadmap 4.8.243).
 
 ### Added
+- **Gradients and stretches** in `images.stacking`: `fit_background` finds the sky under a frame,
+  with the glow of a town or the Moon in it, as a polynomial surface on samples it chooses itself
+  or as a smooth one through your own points, and `auto_midtones` and `Midtones` make a picture of a
+  stack whose faint parts show. [The sky under a picture](docs/reference/image-background.md) has
+  both (roadmap 4.9.31 to 4.9.33).
 - **What eighteen everyday jobs of an astronomer missed**: `radial_velocity_correction` at many times
   without `kind=`, `fill_between(where=...)`, `errorbar(linewidth=..., elinewidth=...)`, the sum of
   two FITS headers and `angle.mas`. A frame indexed by an array of row numbers is now told of
