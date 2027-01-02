@@ -67,7 +67,7 @@ fn check(path: &Path) -> Result<(String, String)> {
         )?;
     }
     let mut unsupported = String::new();
-    for diagnostic in syntax_check::check(parsed.tree(), &text) {
+    for diagnostic in syntax_check::check(parsed.tree(), &text, true) {
         writeln!(
             unsupported,
             "{}\n",
