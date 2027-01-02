@@ -8,10 +8,12 @@ own `axes_areas.byn` is never hidden by it.
 `AxesAreas` embeds the `AxesBoxes` it draws on, and `byplot`'s `Axes` embeds an `AxesAreas`.
 """
 
+from areas import edge_area, painted
 from artist import Artist, Kind, check_alpha, dashes, drawn_size, filled, is_unseen, kept
 from axes_boxes import AxesBoxes, axes_boxes
 from colors import to_hex
 from datetime import datetime
+from hatch import hatched
 from math import inf, isfinite, nan
 from patches import Patch
 
@@ -26,7 +28,8 @@ class AxesAreas(Struct):
         self: InOut[Self], y: Array[f64, 1], x1: Array[f64, 1],
         x2: Array[f64, 1] = Array.zeros(0), color: str = "", alpha: f64 = 1.0, label: str = "",
         where: Array[bool, 1] = Array.fill(0, False), *, step: str = "",
-        zorder: f64 = nan,
+        facecolor: str = "", edgecolor: str = "", linewidth: f64 = 1.0, zorder: f64 = nan,
+        hatch: str = "",
     ) -> None:
         """Fills the area between the curves `(x1[i], y[i])` and `(x2[i], y[i])`, or across to 0
         when `x2` is left out or empty, as matplotlib's `fill_betweenx`: `fill_between` with the
@@ -38,7 +41,8 @@ class AxesAreas(Struct):
         assert same, "fill_betweenx needs y, x1 and x2 of the same length"
         check_alpha(alpha)
         at, near, far = stepped(kept("fill_betweenx", y, where), x1, base, step)
-        area = filled(at, near, far, self._color(color, False), alpha)
+        area = filled(at, near, far, self._face(facecolor if facecolor != "" else color), alpha)
+        edge_area(area, edgecolor, linewidth, hatch, color)
         across = area.y.copy()
         area.y = area.x.copy()
         area.x = across
@@ -50,22 +54,27 @@ class AxesAreas(Struct):
         self: InOut[Self], y: Array[f64, 1], x1: Array[f64, 1], x2: f64, color: str = "",
         alpha: f64 = 1.0, label: str = "",
         where: Array[bool, 1] = Array.fill(0, False), *, step: str = "",
-        zorder: f64 = nan,
+        facecolor: str = "", edgecolor: str = "", linewidth: f64 = 1.0, zorder: f64 = nan,
+        hatch: str = "",
     ) -> None:
         """`fill_betweenx` across to the place `x2`."""
         across = Array.fill(len(y), x2)
-        self.fill_betweenx(y, x1, across, color, alpha, label, where, step=step, zorder=zorder)
+        self.fill_betweenx(
+            y, x1, across, color, alpha, label, where, step=step, facecolor=facecolor,
+            edgecolor=edgecolor, linewidth=linewidth, zorder=zorder, hatch=hatch,
+        )
 
     def fill(
         self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], fmt: str = "", *, color: str = "",
         facecolor: str = "", edgecolor: str = "", linewidth: f64 = 1.0, alpha: f64 = 1.0,
-        label: str = "", zorder: f64 = nan,
+        label: str = "", zorder: f64 = nan, hatch: str = "",
     ) -> None:
         """Fills the polygon whose corners are `(x[i], y[i])`, the last joined to the first, as
         matplotlib's `fill`. `fmt` is the color of the inside, as `"r"`. `color` is that of the
         inside and of the edge, which `facecolor` and `edgecolor` override; `"none"` leaves either
         out. With no color the inside takes the next of the cycle `bar` takes from, and there is no
-        edge. `linewidth` is the width of the edge in points, `alpha` the opacity of both, and
+        edge. `linewidth` is the width of the edge in points, `alpha` the opacity of both, `hatch`
+        lays a pattern over the inside as in `fill_between`, and
         `label` names the inside in a legend. A polygon whose sides cross is filled wherever they
         go around more times one way than the other. Panics when `x` and `y` differ in length, and
         on a word that is no color."""
@@ -85,9 +94,10 @@ class AxesAreas(Struct):
             across.append(x[0])
             up.append(y[0])
         first = len(self.artists)
-        patch = Patch(Array(across), Array(up), face, edge, linewidth, alpha, zorder)
+        pattern = hatched(hatch, edge, alpha)
+        patch = Patch(Array(across), Array(up), face, edge, linewidth, alpha, zorder, pattern)
         self.add_patch(patch)
-        if patch.facecolor != "":
+        if patch.facecolor != "" or hatch != "":
             self.artists[first].label = label.copy()
         for k in range(first, len(self.artists)):
             self.artists[k].alpha = alpha  # the edge too, which `add_patch` leaves opaque
@@ -95,12 +105,12 @@ class AxesAreas(Struct):
     def fill(
         self: InOut[Self], x: list[f64], y: list[f64], fmt: str = "", *, color: str = "",
         facecolor: str = "", edgecolor: str = "", linewidth: f64 = 1.0, alpha: f64 = 1.0,
-        label: str = "", zorder: f64 = nan,
+        label: str = "", zorder: f64 = nan, hatch: str = "",
     ) -> None:
         """`fill` with the corners in two lists."""
         self.fill(
             Array(x), Array(y), fmt, color=color, facecolor=facecolor, edgecolor=edgecolor,
-            linewidth=linewidth, alpha=alpha, label=label, zorder=zorder,
+            linewidth=linewidth, alpha=alpha, label=label, zorder=zorder, hatch=hatch,
         )
 
     def stackplot(

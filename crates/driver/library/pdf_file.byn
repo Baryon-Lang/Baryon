@@ -17,6 +17,7 @@ from math import isfinite
 from dejavu_sans import unicodes
 from dejavu_sans_math import unicodes as math_unicodes
 from font import UNITS, Font, curves
+from hatch import SIDE
 from zlib import compress
 from zlib_pieces import compressed
 
@@ -61,13 +62,16 @@ def write_pdf(
     used: list[int],
     math: Font,
     signs: list[int],
+    patterns: list[str],
 ) -> Raises[Array[u8, 1], OSError]:
     """The bytes of a PDF file of one page with the sides `box`, left, bottom, right and top in
     points, that draws `operators`,
     whose images `/I0`, `/I1` and so on are `images`, each stretched smoothly when `smooth`
     says so, whose fill opacities `/A0`, `/A1` and so on are `opacities`, and whose font `/F1`
     is `font`, of which the file holds the outlines at the places `used`. `/F2` is `math`, the font
-    of formulas, with the outlines at the places `signs`, and left out when there are none.
+    of formulas, with the outlines at the places `signs`, and left out when there are none. Each of
+    `patterns` draws the tile of `hatch` at the top left of the page, and `/P0`, `/P1` and so on
+    repeat it.
 
     # Errors
 
@@ -85,6 +89,11 @@ def write_pdf(
     names: list[str] = []
     for k in range(len(images)):
         names.append(f"/I{k} {first_image + 2 * k} 0 R")
+    first_pattern = first_image + 2 * len(images) + (3 + len(signs) if len(signs) > 0 else 0)
+    tiles: list[str] = []
+    for k in range(len(patterns)):
+        tiles.append(f"/P{k} {first_pattern + k} 0 R")
+    repeated = f" /Pattern << {' '.join(tiles)} >>" if len(tiles) > 0 else ""
     states: list[str] = []
     for k in range(len(opacities)):
         alpha = number(opacities[k])
@@ -96,7 +105,7 @@ def write_pdf(
         starts,
         f"<< /Type /Page /Parent 2 0 R /MediaBox [{sides}] "
         + f"/Contents 4 0 R /Resources << /Font << /F1 5 0 R{second} >> "
-        + f"/XObject << {' '.join(names)} >> /ExtGState << {' '.join(states)} >> >> >>",
+        + f"/XObject << {' '.join(names)} >> /ExtGState << {' '.join(states)} >>{repeated} >> >>",
         bytes_of,
     )
     _stream(out, starts, "", compress(_bytes(operators, bytes_of)), bytes_of)
@@ -105,6 +114,13 @@ def write_pdf(
         _image(out, starts, images[k], smooth[k], first_image + 2 * k + 1, bytes_of)
     if len(signs) > 0:
         _put_font(out, starts, "F2", math, signs, math_unicodes(), bytes_of)
+    for drawn in patterns:
+        corner = f"0 {number(box[3] - SIDE)} {number(SIDE)} {number(box[3])}"
+        repeats = (
+            f"/Type /Pattern /PatternType 1 /PaintType 1 /TilingType 1 /BBox [{corner}] "
+            + f"/XStep {number(SIDE)} /YStep {number(SIDE)} /Resources << >> "
+        )
+        _stream(out, starts, repeats, compress(_bytes(drawn, bytes_of)), bytes_of)
     table = len(out)
     _put(out, f"xref\n0 {len(starts) + 1}\n0000000000 65535 f \n", bytes_of)
     for start in starts:

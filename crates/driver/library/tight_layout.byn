@@ -112,6 +112,12 @@ class Extent(Struct, RendererBase):
         if not clip:
             self.include(x, y, x + width, y + height)
 
+    def draw_hatch(
+        self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], pattern: str, color: str,
+        opacity: f64, clip: bool,
+    ) -> None:
+        """Nothing: a pattern stays inside the shape it is drawn over, which counts."""
+
     def page_size(self: Self) -> tuple[f64, f64]:
         """NaN: it has no page."""
         return (nan, nan)

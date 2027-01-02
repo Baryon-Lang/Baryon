@@ -17,6 +17,7 @@ from math import isfinite
 from backend_bases import Paper, RendererBase, Turn, turned
 from colors import to_rgb
 from font import Font, load
+from hatch import tile
 from markers import corners
 from mathtext import Reader, is_math, line_box, plain_text, reader
 from mathtext_layout import Formula
@@ -44,6 +45,7 @@ class RendererPDF(Struct, RendererBase):
     written: list[bool]  # whether each glyph of `font` is in a text of the page
     formulas: Reader  # what reads the formulas in labels
     signs: list[bool]  # `written` for the font of formulas
+    patterns: list[str]  # the operators that draw the top left tile of each pattern used
 
     def set_clip(self: InOut[Self], x: f64, y: f64, width: f64, height: f64) -> None:
         """Sets the rectangle that calls with `clip` true are cut off at."""
@@ -149,6 +151,25 @@ class RendererPDF(Struct, RendererBase):
             stroke = f"{_triple(red, green, blue)} RG {number(edgewidth)} w 0 j [] 0 d "
             self._add(f"{stroke}{box}S", clip)
 
+    def draw_hatch(
+        self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], pattern: str, color: str,
+        opacity: f64, clip: bool,
+    ) -> None:
+        """Lays `pattern` over the polygons in `color` at `opacity`, as `RendererBase.draw_hatch`
+        says, as a PDF tiling pattern that the reader repeats, one for each pattern and color."""
+        path = self._path(x, y, True)
+        if path == "":
+            return
+        red, green, blue = to_rgb(color)
+        xs, ys = tile(pattern)
+        drawn = f"{_triple(red, green, blue)} rg {self._path(Array(xs), Array(ys), True)}f"
+        place = 0
+        while place < len(self.patterns) and self.patterns[place] != drawn:
+            place += 1
+        if place == len(self.patterns):
+            self.patterns.append(drawn)
+        self._add(f"{self._opacity(opacity)}/Pattern cs /P{place} scn {path}f", clip)
+
     def page_size(self: Self) -> tuple[f64, f64]:
         """The width and the height of the drawing, in points."""
         return (self.paper.width, self.paper.height)
@@ -230,6 +251,7 @@ class RendererPDF(Struct, RendererBase):
             _places(self.written),
             self.formulas.math,
             _places(self.signs),
+            self.patterns,
         )
 
     def _box(self: Self) -> tuple[f64, f64, f64, f64]:
@@ -346,7 +368,7 @@ def renderer_pdf(paper: Paper) -> RendererPDF:
     figure is 460.8 by 345.6 points, 6.4 by 4.8 inches."""
     font = load()
     written = [False for _ in font.glyphs]
-    return RendererPDF(paper, [], [], [], font, "", [], written, reader(), [])
+    return RendererPDF(paper, [], [], [], font, "", [], written, reader(), [], [])
 
 
 def _places(written: list[bool]) -> list[int]:

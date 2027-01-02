@@ -1,0 +1,136 @@
+"""The `hatch` library file: the patterns that `hatch=` lays over bars, areas and patches, as
+matplotlib's `hatch` module does (decision 0046).
+
+It is internal to the standard library: `byplot` and the files under it import it, and a program
+cannot, so a program's own `hatch.byn` is never hidden by it.
+
+A pattern is a tile an inch square that repeats over the page from its top left corner, as in
+matplotlib, so the lines of two bars side by side run on from one to the other. `tile` gives the
+shapes of one tile; each renderer repeats it its own way and cuts it off at the shape it fills.
+
+An artist holds a `Hatch` or a `Plain`, and what draws the first is reached through a `match`: the
+compiler leaves that out of a program that makes none, such as one that only draws lines.
+"""
+
+from math import cos, nan, pi, sin, sqrt
+
+SIDE: Final = 72.0  # how long the side of a tile is, in points
+DENSITY: Final = 6  # how many lines, or rows of marks, a tile has for each time a sign is given
+LINE: Final = 1.0  # how wide a line is, in points, matplotlib's `hatch.linewidth`
+SIGNS: Final = "*+-./OX\\ox|"  # the signs there are, in the order matplotlib's message names them
+
+
+class Plain(Struct):
+    """No pattern."""
+
+
+class Hatch(Struct):
+    """The pattern over the inside of an artist."""
+
+    pattern: str  # its signs, such as `"//"`
+    color: str = "#000000"  # as `#rrggbb`
+    alpha: f64 = 1.0  # its opacity, from 0 to 1
+
+
+def hatched(pattern: str, edge: str, alpha: f64) -> Plain | Hatch:
+    """The `pattern` over a shape whose edge has the color `edge`: in that color at the opacity
+    `alpha` of the shape, or for a shape with no edge, `"none"` or `""`, in black that is opaque, as
+    matplotlib draws one; `Plain` when `pattern` is empty. Panics on a sign that is not one of
+    matplotlib's."""
+    if pattern == "":
+        return Plain()
+    for sign in pattern:
+        assert sign in SIGNS, (
+            f"hatch must consist of a string of {SIGNS!r}, but found the invalid value {sign!r}"
+        )
+    if edge == "" or edge == "none":
+        return Hatch(pattern.copy())
+    return Hatch(pattern.copy(), edge.copy(), alpha)
+
+
+def tile(pattern: str) -> tuple[list[f64], list[f64]]:
+    """The polygons of one tile of `pattern`, in points from its top left corner with y growing
+    downwards, a NaN after each. They reach past the sides of the tile, where they are to be cut
+    off, and all go round the same way, so that the nonzero rule fills them together."""
+    xs: list[f64] = []
+    ys: list[f64] = []
+    level = pattern.count("-") + pattern.count("+")
+    upright = pattern.count("|") + pattern.count("+")
+    crossed = pattern.count("x") + pattern.count("X")
+    for k in range(DENSITY * level):
+        at = SIDE * (f64(k) + 0.5) / f64(DENSITY * level)
+        _line(0.0, at, SIDE, at, xs, ys)
+    for k in range(DENSITY * upright):
+        at = SIDE * (f64(k) + 0.5) / f64(DENSITY * upright)
+        _line(at, 0.0, at, SIDE, xs, ys)
+    rising = DENSITY * (pattern.count("/") + crossed)
+    if rising > 0:
+        for k in range(rising + 1):
+            off = SIDE * (f64(k) / f64(rising) - 0.5)
+            _line(off, SIDE + off, SIDE + off, off, xs, ys)
+    falling = DENSITY * (pattern.count("\\") + crossed)
+    if falling > 0:
+        for k in range(falling + 1):
+            off = SIDE * (f64(k) / f64(falling) - 0.5)
+            _line(off, -off, SIDE + off, SIDE - off, xs, ys)
+    _marks(pattern, "o", 0.2, xs, ys)
+    _marks(pattern, "O", 0.35, xs, ys)
+    _marks(pattern, ".", 0.1, xs, ys)
+    _marks(pattern, "*", 1.0 / 3.0, xs, ys)
+    return (xs, ys)
+
+
+def _line(
+    x0: f64, y0: f64, x1: f64, y1: f64, xs: InOut[list[f64]], ys: InOut[list[f64]]
+) -> None:
+    """Adds the line from `(x0, y0)` to `(x1, y1)`, `LINE` wide, as a polygon."""
+    length = sqrt((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0))
+    across = 0.5 * LINE * (y1 - y0) / length
+    down = 0.5 * LINE * (x1 - x0) / length
+    xs.extend([x0 - across, x1 - across, x1 + across, x0 + across, nan])
+    ys.extend([y0 + down, y1 + down, y1 - down, y0 - down, nan])
+
+
+def _marks(
+    pattern: str, sign: str, size: f64, xs: InOut[list[f64]], ys: InOut[list[f64]]
+) -> None:
+    """Adds the circles, discs or stars that `sign` stands for, every other row moved by half the
+    distance between two, which their radius is the part `size` of. matplotlib draws each with a
+    line `LINE` wide around it, which these shapes hold."""
+    rows = DENSITY * pattern.count(sign)
+    if rows == 0:
+        return
+    apart = SIDE / f64(rows)
+    radius = apart * size
+    around: list[tuple[f64, f64]] = []
+    if sign == "*":
+        # The sides of a star are this far from its middle, for a radius of 1, so that a line around
+        # it with pointed corners makes a star that is larger by as much as they move out.
+        near = cos(0.4 * pi)
+        reach = radius + 0.5 * LINE / near
+        for k in range(10):
+            far = reach if k % 2 == 0 else reach * near / cos(0.2 * pi)
+            angle = 0.2 * pi * f64(k)
+            around.append((-far * sin(angle), -far * cos(angle)))
+    else:
+        count = 8 + int(4.0 * radius)
+        # A polygon that covers as much as the circle it stands for reaches a little past it.
+        past = sqrt(2.0 * pi / (f64(count) * sin(2.0 * pi / f64(count))))
+        for k in range(count + 1):
+            angle = 2.0 * pi * f64(k % count) / f64(count)
+            around.append((past * cos(angle), -past * sin(angle)))
+        outer = radius + 0.5 * LINE
+        inner = 0.9 * radius - 0.5 * LINE
+        ring = [(outer * across, outer * down) for across, down in around]
+        if sign != "." and inner > 0.0:
+            for k in range(count, -1, -1):  # back round the hole
+                ring.append((inner * around[k][0], inner * around[k][1]))
+        around = ring
+    for row in range(rows + 1):
+        moved = 0.5 * apart if row % 2 == 1 else 0.0
+        for column in range(rows + 1 - row % 2):
+            for across, down in around:
+                xs.append(moved + f64(column) * apart + across)
+                ys.append(SIDE - f64(row) * apart + down)
+            xs.append(nan)
+            ys.append(nan)

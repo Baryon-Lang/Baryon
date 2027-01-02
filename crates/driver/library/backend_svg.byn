@@ -12,6 +12,7 @@ take too, so `byplot` lays a figure out once for every format.
 
 from backend_bases import Paper, RendererBase, turned
 from font import UNITS, Font, approximate_width, curves, empty_font, load
+from hatch import SIDE, tile
 from math import isfinite
 from markers import corners
 from mathtext import Reader, is_math, line_box, plain_text, reader
@@ -91,25 +92,14 @@ class RendererSVG(Struct, RendererBase):
         """Fills the polygons through the points `(x[i], y[i])`, in `fill` at `opacity` from 0
         to 1, with no edge, as matplotlib fills a `PolyCollection`. A point with a NaN or
         infinite coordinate closes the polygon so far, and the next point starts a new one."""
-        cut = _clip(clip, self.clips)  # the clip attribute, if any
-        path: list[str] = []
-        pen_down = False
-        for i in range(len(x)):
-            if isfinite(x[i]) and isfinite(y[i]):
-                command = "L" if pen_down else "M"
-                path.append(f"{command}{_number(x[i])} {_number(y[i])}")
-                pen_down = True
-            elif pen_down:
-                path.append("Z")
-                pen_down = False
-        if pen_down:
-            path.append("Z")
-        if len(path) == 0:
+        path = _closed_path(x, y)
+        if path == "":
             return
+        cut = _clip(clip, self.clips)  # the clip attribute, if any
         shade = ""
         if opacity < 1.0:
             shade = f' fill-opacity="{opacity}"'
-        self.elements.append(f'<path d="{"".join(path)}"{cut} fill="{fill}"{shade}/>')
+        self.elements.append(f'<path d="{path}"{cut} fill="{fill}"{shade}/>')
 
     def draw_markers(
         self: InOut[Self],
@@ -190,6 +180,27 @@ class RendererSVG(Struct, RendererBase):
         self.elements.append(
             f'<rect x="{_number(left)}" y="{_number(top)}" width="{_number(abs(width))}" '
             + f'height="{_number(abs(height))}"{cut} fill="{fill}"{shade}{stroke}/>'
+        )
+
+    def draw_hatch(
+        self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], pattern: str, color: str,
+        opacity: f64, clip: bool,
+    ) -> None:
+        """Lays `pattern` over the polygons in `color` at `opacity`, as `RendererBase.draw_hatch`
+        says, as an SVG `<pattern>` that the viewer repeats, as matplotlib writes it."""
+        path = _closed_path(x, y)
+        if path == "":
+            return
+        cut = _clip(clip, self.clips)  # the clip attribute, if any
+        name = f"hatch{len(self.elements)}"
+        xs, ys = tile(pattern)
+        side = _number(SIDE)
+        shade = f' fill-opacity="{opacity}"' if opacity < 1.0 else ""
+        self.elements.append(
+            f'<defs><pattern id="{name}" patternUnits="userSpaceOnUse" x="0" y="0" '
+            + f'width="{side}" height="{side}"><path d="{_closed_path(Array(xs), Array(ys))}" '
+            + f'fill="{color}"/></pattern></defs>'
+            + f'<path d="{path}"{cut} fill="url(#{name})"{shade}/>'
         )
 
     def page_size(self: Self) -> tuple[f64, f64]:
@@ -426,6 +437,24 @@ def _base64(data: list[u8]) -> str:
 def _cap(capstyle: str) -> str:
     """SVG's name for a matplotlib cap style: `"projecting"` is SVG's `"square"`."""
     return "square" if capstyle == "projecting" else capstyle.copy()
+
+
+def _closed_path(x: Array[f64, 1], y: Array[f64, 1]) -> str:
+    """The path of the polygons through the finite points, each closed at a point that is not
+    finite or at the end; empty when there are none."""
+    path: list[str] = []
+    pen_down = False
+    for i in range(len(x)):
+        if isfinite(x[i]) and isfinite(y[i]):
+            command = "L" if pen_down else "M"
+            path.append(f"{command}{_number(x[i])} {_number(y[i])}")
+            pen_down = True
+        elif pen_down:
+            path.append("Z")
+            pen_down = False
+    if pen_down:
+        path.append("Z")
+    return "".join(path)
 
 
 def _clip(clip: bool, clips: int) -> str:

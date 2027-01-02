@@ -14,6 +14,7 @@ from artist import (
     Artist, Image, Kind, Text, View, is_area, is_based, is_line, marker_inks, order_of, pixel_or,
     place_of, scatter_edge,
 )
+from areas import draw_area, hatch_boxes
 from axes_extras import Extra, Steps, StyledTicks, field_of_arrows
 from axes_grid import draw_grid, draw_minor_grid
 from axes_ranges import keeps
@@ -142,6 +143,8 @@ def _draw_level[R: RendererBase](
                     px[i], py[i], width, height, artist.color, artist.alpha, artist.edge,
                     artist.linewidth, True,
                 )
+            level_base = Array.fill(len(px), base)
+            hatch_boxes(artist.hatch, px, py, ends, level_base, True, renderer)
         elif artist.kind == Kind.MARKERS and artist.markersize > 0.0:
             marker, size, edge = pixel_or(
                 artist.marker, artist.markersize, scatter_edge(artist.marker)
@@ -155,7 +158,7 @@ def _draw_level[R: RendererBase](
         elif is_based(artist.kind):
             draw_bars(artist, view, renderer)
         elif is_area(artist.kind) or artist.kind == Kind.FILLED:
-            renderer.draw_polygon(px, py, artist.color, artist.alpha, True)
+            draw_area(artist, px, py, renderer)
         elif artist.kind == Kind.PATCH:
             renderer.draw_path(
                 px, py, artist.color, artist.linewidth, [], "butt", artist.alpha, True

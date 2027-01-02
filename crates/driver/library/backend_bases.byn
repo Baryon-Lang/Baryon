@@ -110,6 +110,14 @@ class RendererBase(Protocol):
         part out."""
         ...
 
+    def draw_hatch(
+        self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], pattern: str, color: str,
+        opacity: f64, clip: bool,
+    ) -> None:
+        """Lays the pattern `pattern` of `hatch.tile` in `color` over the inside of the polygons
+        `draw_polygon` would fill, the tiles side by side from the page's top left corner."""
+        ...
+
     def draw_image(
         self: InOut[Self],
         x: f64,
