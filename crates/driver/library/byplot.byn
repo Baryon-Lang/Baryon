@@ -25,9 +25,9 @@ from annotation import FancyBboxPatch as FancyBboxPatch
 from areas import edge_area
 from artist import check_alpha, filled, kept, takes_label
 from axes_areas import stepped
+from axes_events import AxesEvents, axes_events
 from axes_ranges import shown_range
 from axes_role import Alone, First, Inset, Role, Second
-from axes_violins import AxesViolins, axes_violins
 from axis import copied_ticks
 from colors import to_hex
 from datetime import datetime as _datetime
@@ -69,7 +69,7 @@ class Axes(Struct):
     which it embeds.
     """
 
-    base: Embed[AxesViolins]  # what is drawn, and the titles, ranges, scales and ticks
+    base: Embed[AxesEvents]  # what is drawn, and the titles, ranges, scales and ticks
     _legend: LegendStyle  # where the legend goes and how it looks
     _twins: list[Axes]  # those `twinx`, `twiny` and `inset_axes` attached, in order
     _role: Role  # whether it stands alone, has others attached, or is attached itself
@@ -461,7 +461,7 @@ def axes() -> Axes:
         ax.set_title("empty")
     ```
     """
-    return Axes(axes_violins(), LegendStyle(), [], Alone())
+    return Axes(axes_events(), LegendStyle(), [], Alone())
 
 
 def _attached(twin: InOut[Axes], on_top: bool) -> None:

@@ -18,6 +18,7 @@ matplotlib's.
 | `ax.step(x, y, fmt="", *, where="pre", color="", linewidth=1.5, linestyle=None, marker="", markersize=6.0, label="", alpha=1.0)` | Draws level steps, with a marker at each point when `marker` is given | `Axes.step` |
 | `ax.axvspan(xmin, xmax, ymin=0.0, ymax=1.0, color="C0", alpha=1.0, label="")`, `ax.axhspan(ymin, ymax, ...)` | Fills a band up, or across, the axes | `Axes.axvspan`, `Axes.axhspan` |
 | `ax.hlines(y, xmin, xmax, colors="C0", linestyles="solid", label="", *, linewidth=1.5, alpha=1.0)`, `ax.vlines(x, ymin, ymax, ...)` | Draws a line at each value of an array or a list, between two ends | `Axes.hlines`, `Axes.vlines` |
+| `ax.eventplot(positions, *, orientation="horizontal", lineoffsets=1.0, linelengths=1.0, linewidths=1.5, colors="C0", alpha=1.0, linestyles="solid", label="")` | Draws a [short line at each moment](#marks-at-moments), in a row for each array | `Axes.eventplot` |
 | `ax.axline(xy1, xy2=None, *, slope=None, color="C0", linewidth=1.5, linestyle="-", label="", alpha=1.0)` | Draws a [line without ends](#areas-and-lines-without-ends) through two points, or through one with a slope | `Axes.axline` |
 | `ax.stairs(values, edges=None, *, orientation="vertical", baseline=0.0, fill=False, color="", linewidth=1.0, linestyle="-", label="", alpha=1.0)` | Draws the outline of a histogram that is already counted, or fills it | `Axes.stairs` |
 | `ax.ecdf(x, weights=Array.zeros(0), *, complementary=False, orientation="vertical", color="", linewidth=1.5, linestyle="-", label="", alpha=1.0)` | Draws the part of the data that is at most each value, [stepping up from 0 to 1](#areas-and-lines-without-ends) | `Axes.ecdf` |
@@ -346,9 +347,9 @@ def main() -> Raises[None, OSError | ValueError]:
 `ax.set_axisbelow(True)` puts the grid at 0.5, under the bars here, `False` at 2.5, over the lines,
 and `"line"` back at 1.5. The ticks stay where they are, where matplotlib moves them too.
 
-These take `zorder`: `plot` and its logarithmic forms, `scatter`, `errorbar`, `bar`, `barh`,
-`hist`, `hist2d`, `fill_between`, `step`, `axhline`, `axvline`, `axhspan`, `axvspan`, `hlines`,
-`vlines`, `axline`, `stairs`, `stackplot`, `fill_betweenx`, `imshow`, `pcolormesh`, `contour`,
+These take `zorder`: `plot` and its logarithmic forms, `scatter`, `errorbar`, `bar`, `barh`, `hist`,
+`hist2d`, `fill_between`, `step`, `axhline`, `axvline`, `axhspan`, `axvspan`, `hlines`, `vlines`,
+`eventplot`, `axline`, `stairs`, `stackplot`, `fill_betweenx`, `imshow`, `pcolormesh`, `contour`,
 `contourf`, `text`, `annotate`, `quiver`, `streamplot` and `boxplot`, whose median goes 0.1 higher
 than the box. A patch takes its own: `ax.add_patch(plt.Circle((2.0, 3.0), 0.5, zorder=3))`. Two
 things with the same number are drawn by kind: images, bars with areas and markers, lines, then
@@ -448,6 +449,34 @@ it marks. In matplotlib a band with a `color` also has an edge of that color a p
 has none. `hlines` and `vlines` draw every line in one color, where matplotlib takes a color for
 each. Ends may be one number for all the lines or one for each, and the lines stop at them, however
 wide they are.
+
+## Marks at moments
+
+`eventplot` draws a short line at each moment of a list, such as the photons of a source or the
+spikes of a nerve, and a row of them for each array:
+
+```python
+import byplot as plt
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    first = Array([0.3, 0.9, 1.0, 1.1, 2.4, 3.8])
+    second = Array([0.5, 1.9, 2.0, 2.2, 3.1])
+    both = Array([0.3, 0.5, 0.9, 1.0, 1.1, 1.9, 2.0, 2.2, 2.4, 3.1, 3.8])
+    ax = plt.axes()
+    ax.eventplot([first, second, both], colors=["C0", "C1", "k"], linelengths=[0.8, 0.8, 0.4])
+    ax.set_yticks([0.0, 1.0, 2.0], ["detector 1", "detector 2", "both"])
+    ax.set_xlabel("time (s)")
+    ax.savefig("photons.svg")
+```
+
+The first row is at 0 and the others are `lineoffsets` apart; one array alone is at `lineoffsets`.
+`linelengths` is the whole length of a line, whose middle is on its row, and
+`orientation="vertical"` lets the moments run up the plot.
+
+`colors` or `lineoffsets` may be a list with a value for each row. `linelengths`, `linewidths`,
+`alpha` and `linestyles` are then lists too, or left out, where matplotlib also takes one number for
+all rows beside a list of colors. The moments are numbers: a list of dates is not taken yet.
 
 ## Areas and lines without ends
 

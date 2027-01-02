@@ -89,6 +89,9 @@ each may carry new features as well as fixes.
   the time, and are the same (roadmap 4.8.243).
 
 ### Added
+- **`ax.eventplot(moments)`** draws matplotlib's short line at each moment of an array, and a row of
+  them for each array of a list or row of a table, each in a color and at a height of its own
+  ([Marks at moments](docs/reference/plot-layout.md#marks-at-moments), roadmap 3.15.82).
 - **`hatch="//"`** lays matplotlib's patterns over the bars of `bar`, `barh` and `hist`, over filled
   areas and over patches, in PNG, SVG and PDF files, and `facecolor` and `edgecolor` of
   `fill_between` and `axvspan` color the inside and the edge

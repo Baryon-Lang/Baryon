@@ -801,6 +801,25 @@ a[7].violinplot(flat); a[7].violinplot(bent, [2]); a[7].set_xticks([1, 2], ["fla
 for q in a: print("%.6g %.6g %.6g %.6g" % (*q.get_xlim(), *q.get_ylim()))
 ```
 
+`matplotlib_events.txt` holds the ranges that matplotlib 3.11.2 shows on eight event plots. `events.byn` prints the
+same, and `events.svg` is its drawing, which was laid beside matplotlib's:
+
+```python
+fig, a = plt.subplots(2, 4, figsize=(12, 6)); a = a.ravel()
+photons = np.array([0.5, 1.25, 1.5, 3, 4.75])
+spikes = [photons, np.array([1.0, 2]), np.array([0.25, 2.5, 4])]
+a[0].eventplot(photons, colors="C3", label="photons"); a[0].legend()
+a[1].eventplot(spikes, colors=["C0", "C1", "k"], lineoffsets=[-1, 1, 3.5],
+               linelengths=[0.5, 1, 1.5], linewidths=[1, 2, 3])
+a[2].eventplot(spikes, orientation="vertical", linelengths=0.8, alpha=0.5)
+a[3].eventplot(spikes)
+a[4].eventplot(np.array([[1.0, 2], [3, 4]]), lineoffsets=2, colors="black")
+a[5].eventplot([1, 2, 5], orientation="vertical", lineoffsets=3, linelengths=0.5)
+a[6].eventplot([np.zeros(0), photons], linelengths=3, linestyles="--")
+a[7].eventplot(spikes, lineoffsets=[1, 2, 4], colors="C2", linewidths=[0.5, 1, 4])
+for q in a: print("%.6g %.6g %.6g %.6g" % (*q.get_xlim(), *q.get_ylim()))
+```
+
 `matplotlib_locators.txt` holds the ticks that the locators of matplotlib 3.11.2 give, to the last bit,
 and `locators.byn` prints the same:
 

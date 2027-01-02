@@ -136,18 +136,19 @@ pub(crate) fn member_note(class: &str, wanted: &str) -> Option<&'static str> {
 /// not draw.
 fn plot_note(wanted: &str) -> Option<&'static str> {
     Some(match wanted {
-        "eventplot" => "a line for each moment draws them: `ax.vlines(times, 0.5, 1.5)`",
         "spy" => {
             "draw where the matrix is not 0: `ax.imshow(Array.where(matrix != 0.0, 1.0, 0.0), \
              cmap=\"Greys\")`"
         }
         "secondary_xaxis" => {
-            "give second axes the same range in the other unit: `top = plt.axes()`, \
-             `top.set_xlim(low, high)`, then `ax.twiny(top)`"
+            "when one unit is the other times a number, or plus one, give second axes the same \
+             range in the other unit: `top = plt.axes()`, `top.set_xlim(low, high)`, then \
+             `ax.twiny(top)`; any other second scale needs its ticks placed by hand"
         }
         "secondary_yaxis" => {
-            "give second axes the same range in the other unit: `right = plt.axes()`, \
-             `right.set_ylim(low, high)`, then `ax.twinx(right)`"
+            "when one unit is the other times a number, or plus one, give second axes the same \
+             range in the other unit: `right = plt.axes()`, `right.set_ylim(low, high)`, then \
+             `ax.twinx(right)`; any other second scale needs its ticks placed by hand"
         }
         "broken_barh" => {
             "level bars begin where `left` says: `ax.barh([1.0, 1.0], widths, left=starts)`"

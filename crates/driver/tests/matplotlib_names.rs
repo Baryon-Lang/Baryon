@@ -52,7 +52,6 @@ fn each_matplotlib_line_that_stops_names_one_that_works() {
             "ax.set_xscale(\"log\", base=2)",
             "its ticks can stand at any values: `ax.set_xticks([1, 2, 4, 8])`",
         ),
-        ("ax.eventplot(x)", "`ax.vlines(times, 0.5, 1.5)`"),
         (
             "ax.spy(z)",
             "`ax.imshow(Array.where(matrix != 0.0, 1.0, 0.0), cmap=\"Greys\")`",

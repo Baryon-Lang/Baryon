@@ -1,0 +1,195 @@
+"""The `axes_events` library file: the `Axes` method that marks moments, as matplotlib's `eventplot`
+does (decision 0046).
+
+It is internal to the standard library: `byplot` and the files under it import it, and a program
+cannot, so a program's own `axes_events.byn` is never hidden by it.
+"""
+
+from axes_violins import AxesViolins, axes_violins
+from math import inf, isfinite, nan
+
+
+class AxesEvents(Struct):
+    """An `AxesViolins` with marks at moments. Make an empty one with `axes_events()`."""
+
+    base: Embed[AxesViolins]  # violins, pies, areas, boxes, and all that `AxesPoints` holds
+
+    def eventplot(
+        self: InOut[Self], positions: Array[f64, 1], *, orientation: str = "horizontal",
+        lineoffsets: f64 = 1.0, linelengths: f64 = 1.0, linewidths: f64 = 1.5, colors: str = "C0",
+        alpha: f64 = 1.0, linestyles: str = "solid", label: str = "", zorder: f64 = nan,
+    ) -> None:
+        """Draws a short upright line at each of `positions` along x, as matplotlib's `eventplot`:
+        photons in time, or the spikes of a nerve. The lines are `linelengths` long with their
+        middle at the height `lineoffsets`; `orientation="vertical"` puts the positions along y and
+        lays the lines on their side.
+
+        A list of arrays draws a row for each, the first at 0 and the others `lineoffsets` apart,
+        and so does an `Array[f64, 2]` for each of its rows. To draw the rows of a list in ways of
+        their own, give `colors` or `lineoffsets` a list with a value for each row. The others are
+        then lists too, or left out.
+
+        The range shown leaves a whole length free beside the outermost rows, as matplotlib's does.
+        A NaN or infinite position draws nothing. Panics on another `orientation`, and on a list
+        without a value for each row, where matplotlib raises `ValueError`."""
+        along_x = _runs_along_x(orientation)
+        first = len(self.artists)
+        self._events(
+            positions, along_x, lineoffsets, linelengths, linewidths, colors, alpha, linestyles,
+            label, zorder,
+        )
+        self._reach(
+            first, along_x, lineoffsets - linelengths, lineoffsets + linelengths,
+        )
+
+    def eventplot(
+        self: InOut[Self], positions: list[f64], *, orientation: str = "horizontal",
+        lineoffsets: f64 = 1.0, linelengths: f64 = 1.0, linewidths: f64 = 1.5, colors: str = "C0",
+        alpha: f64 = 1.0, linestyles: str = "solid", label: str = "", zorder: f64 = nan,
+    ) -> None:
+        """`eventplot` at the numbers of a list."""
+        at = Array(positions)
+        self.eventplot(
+            at, orientation=orientation, lineoffsets=lineoffsets, linelengths=linelengths,
+            linewidths=linewidths, colors=colors, alpha=alpha, linestyles=linestyles, label=label,
+            zorder=zorder,
+        )
+
+    def eventplot(
+        self: InOut[Self], positions: Array[f64, 2], *, orientation: str = "horizontal",
+        lineoffsets: f64 = 1.0, linelengths: f64 = 1.0, linewidths: f64 = 1.5, colors: str = "C0",
+        alpha: f64 = 1.0, linestyles: str = "solid", zorder: f64 = nan,
+    ) -> None:
+        """`eventplot` of a row of marks for each row of a table."""
+        rows = [positions[k].copy() for k in range(positions.shape[0])]
+        self.eventplot(
+            rows, orientation=orientation, lineoffsets=lineoffsets, linelengths=linelengths,
+            linewidths=linewidths, colors=colors, alpha=alpha, linestyles=linestyles, zorder=zorder,
+        )
+
+    def eventplot(
+        self: InOut[Self], positions: list[Array[f64, 1]], *, orientation: str = "horizontal",
+        lineoffsets: f64 = 1.0, linelengths: f64 = 1.0, linewidths: f64 = 1.5, colors: str = "C0",
+        alpha: f64 = 1.0, linestyles: str = "solid", zorder: f64 = nan,
+    ) -> None:
+        """`eventplot` of a row for each array, all drawn alike."""
+        count = len(positions)
+        offsets = [lineoffsets]
+        if count != 1:
+            offsets = [f64(k) * lineoffsets for k in range(count)]
+        self.eventplot(
+            positions, orientation=orientation, lineoffsets=offsets,
+            linelengths=[linelengths for _ in range(count)],
+            linewidths=[linewidths for _ in range(count)],
+            colors=[colors.copy() for _ in range(count)], alpha=[alpha for _ in range(count)],
+            linestyles=[linestyles.copy() for _ in range(count)], zorder=zorder,
+        )
+
+    def eventplot(
+        self: InOut[Self], positions: list[Array[f64, 1]], *, lineoffsets: list[f64],
+        orientation: str = "horizontal", linelengths: list[f64] = [], linewidths: list[f64] = [],
+        colors: str = "C0", alpha: list[f64] = [], linestyles: list[str] = [], zorder: f64 = nan,
+    ) -> None:
+        """`eventplot` of rows in one color, each at its own height."""
+        self.eventplot(
+            positions, orientation=orientation, lineoffsets=lineoffsets, linelengths=linelengths,
+            linewidths=linewidths, colors=[colors.copy() for _ in positions], alpha=alpha,
+            linestyles=linestyles, zorder=zorder,
+        )
+
+    def eventplot(
+        self: InOut[Self], positions: list[Array[f64, 1]], *, colors: list[str],
+        orientation: str = "horizontal", lineoffsets: list[f64] = [], linelengths: list[f64] = [],
+        linewidths: list[f64] = [], alpha: list[f64] = [], linestyles: list[str] = [],
+        zorder: f64 = nan,
+    ) -> None:
+        """`eventplot` of a row for each array, each drawn in its own way."""
+        along_x = _runs_along_x(orientation)
+        count = len(positions)
+        first = len(self.artists)
+        low = inf
+        high = -inf
+        for k in range(count):
+            offset = _of_row(lineoffsets, k, count, "lineoffsets", 1.0 if count == 1 else f64(k))
+            size = _of_row(linelengths, k, count, "linelengths", 1.0)
+            low = min(low, offset - size)
+            high = max(high, offset + size)
+            self._events(
+                positions[k], along_x, offset, size,
+                _of_row(linewidths, k, count, "linewidths", 1.5),
+                _of_row(colors, k, count, "colors", "C0"),
+                _of_row(alpha, k, count, "alpha", 1.0),
+                _of_row(linestyles, k, count, "linestyles", "solid"), "", zorder,
+            )
+        self._reach(first, along_x, low, high)
+
+    def _events(
+        self: InOut[Self], positions: Array[f64, 1], along_x: bool, offset: f64, size: f64,
+        linewidth: f64, color: str, alpha: f64, linestyle: str, label: str, zorder: f64,
+    ) -> None:
+        """One row of `eventplot`."""
+        near = offset - 0.5 * size
+        far = offset + 0.5 * size
+        if along_x:
+            self.vlines(
+                positions, near, far, color, linestyle, label, linewidth=linewidth, alpha=alpha,
+                zorder=zorder,
+            )
+        else:
+            self.hlines(
+                positions, near, far, color, linestyle, label, linewidth=linewidth, alpha=alpha,
+                zorder=zorder,
+            )
+
+    def _reach(self: InOut[Self], first: int, along_x: bool, low: f64, high: f64) -> None:
+        """Lets the range shown hold `low` to `high` across the rows from the artist `first` on,
+        when they have a mark: each artist that has one gets a point at either end, which draws
+        nothing by itself."""
+        for k in range(first, len(self.artists)):
+            at = nan
+            for value in self.artists[k].x if along_x else self.artists[k].y:
+                if isfinite(value):
+                    at = value
+                    break
+            if isfinite(at):
+                along = Array([at, nan, at, nan])
+                across = Array([low, nan, high, nan])
+                x = along.copy() if along_x else across.copy()
+                y = across.copy() if along_x else along.copy()
+                self.artists[k].x = Array.concatenate([self.artists[k].x, x])
+                self.artists[k].y = Array.concatenate([self.artists[k].y, y])
+
+
+def _runs_along_x(orientation: str) -> bool:
+    """Whether the positions of an `eventplot` lie along x. Panics on another word."""
+    known = orientation == "horizontal" or orientation == "vertical"
+    assert known, f"{orientation!r} is not an orientation: use 'horizontal' or 'vertical'"
+    return orientation == "horizontal"
+
+
+def _of_row(values: list[f64], k: int, count: int, name: str, usual: f64) -> f64:
+    """The value for row `k` of `count`: that of `values`, which the keyword `name` gave, or
+    `usual` when they are left out. Panics when there is not one for each row."""
+    if len(values) == 0:
+        return usual
+    assert len(values) == count, _uneven(name, len(values), count)
+    return values[k]
+
+
+def _of_row(values: list[str], k: int, count: int, name: str, usual: str) -> str:
+    """`_of_row` of names."""
+    if len(values) == 0:
+        return usual.copy()
+    assert len(values) == count, _uneven(name, len(values), count)
+    return values[k].copy()
+
+
+def _uneven(name: str, given: int, count: int) -> str:
+    """What is wrong with `given` values for the keyword `name` of an `eventplot` of `count`
+    rows."""
+    return f"eventplot takes a value of {name} for each row: there are {given} for {count} rows"
+
+
+def axes_events() -> AxesEvents:
+    """An axes with nothing drawn on it."""
+    return AxesEvents(axes_violins())
