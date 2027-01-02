@@ -744,6 +744,8 @@ each may carry new features as well as fixes.
 - The colorbar of `contourf` has its ticks at the edges of the bands for uneven levels such as
   `[0.0, 2.5, 2.7, 3.0]`, from 0 to as many as there are bands, where they stood inside the bands
   ([#4004](https://github.com/Baryon-Lang/Baryon/issues/4004), found by Claude, roadmap 3.15.64).
+- `Image.open` of an AVIF, HEIC or JPEG XL file says which of them it is and to save the picture in
+  another format first, where it said "cannot identify image file" (roadmap 4.8.291).
 - A damaged `.xcf` file of 3 MB whose layers share one long name or one piece of attached data is an
   `OSError`, where it took more than 3.5 GB of memory
   ([#3790](https://github.com/Baryon-Lang/Baryon/issues/3790), found by Claude, roadmap 4.8.244).

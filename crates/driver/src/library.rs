@@ -761,6 +761,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "images_stack_rules",
     "images_stops",
     "images_turn",
+    "images_unread",
     "images_whole",
     "images_windows",
     "images_xcf",
