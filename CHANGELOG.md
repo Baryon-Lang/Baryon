@@ -89,6 +89,10 @@ each may carry new features as well as fixes.
   the time, and are the same (roadmap 4.8.243).
 
 ### Added
+- **Axes of any size**: `plt.subplot_mosaic("AAB;CCB")` lays a figure out as a picture of letters,
+  and `plt.figure()` starts an empty one, to which `fig.add_subplot(2, 2, (1, 3))` adds axes over
+  some cells of a grid and `fig.add_axes((0.6, 0.6, 0.3, 0.2))` axes at any place
+  ([Axes of any size](docs/reference/plot-layout.md#axes-of-any-size), roadmap 3.15.96).
 - **`contourf(x, y, p, [0, 0.05], colors="none", hatches=[".."])`** marks a region with a pattern,
   such as where a result is significant, and `hatches` gives each band a pattern of its own, in the
   colorbar too ([Patterns over the bands](docs/reference/plot-fields.md#patterns-over-the-bands),
@@ -863,6 +867,9 @@ each may carry new features as well as fixes.
   and inner parts of AstroPy, and [the list](docs/reference/astropy-coverage.md) says for each what
   to use instead (roadmap 4.2.11.2).
 ### Fixed
+- **The label of an axis whose ticks have no numbers**, after `tick_params(labelbottom=False)` or
+  above another axes that shares x, lay 3.5 points too near, over the ticks
+  ([#4074](https://github.com/Baryon-Lang/Baryon/issues/4074), roadmap 3.15.96).
 - The lines of `hlines`, `vlines` and `stem` stop at their ends. They reached half their width past
   them (#4040).
 - **`ax.step` with a marker** marked the corners of its steps as well as the points

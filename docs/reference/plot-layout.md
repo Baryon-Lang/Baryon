@@ -1,13 +1,15 @@
 # Laying plots out
 
-Axes that share a range, a plot over its residuals, circles that look round, steps, bands, stacked
-areas and legends in columns. This page continues [Plotting](plotting.md), which covers the
-`byplot` module ([decision 0046](../decisions/0046-plotting.md)). Names, defaults and results are
-matplotlib's.
+Axes that share a range, axes of any size, a plot over its residuals, circles that look round,
+steps, bands, stacked areas and legends in columns. This page continues [Plotting](plotting.md),
+which covers the `byplot` module ([decision 0046](../decisions/0046-plotting.md)). Names, defaults
+and results are matplotlib's.
 
 | Call | Does | matplotlib |
 | --- | --- | --- |
 | `plt.subplots(nrows, ncols, figsize, *, sharex=False, sharey=False, height_ratios=[], width_ratios=[])` | A grid whose axes share x, y or both, all of them or those of a row or column, with rows and columns of the sizes you give | `pyplot.subplots` |
+| `plt.figure(figsize=(6.4, 4.8))`, `fig.add_subplot(212)`, `fig.add_subplot(nrows, ncols, index)`, `fig.add_axes((left, bottom, width, height))` | Makes an empty figure and adds axes to it, in cells of any grid or [at any place](#axes-of-any-size) | `pyplot.figure`, `Figure.add_subplot`, `Figure.add_axes` |
+| `plt.subplot_mosaic(mosaic, *, sharex=False, sharey=False, width_ratios=[], height_ratios=[], empty_sentinel=".", figsize=(6.4, 4.8))` | Lays axes out [as a picture of letters shows them](#axes-of-any-size) | `pyplot.subplot_mosaic` |
 | `ax.axis("equal")`, `ax.set_aspect("equal")` | Makes a unit of x and of y the same length, by widening a range or by narrowing the box | `Axes.axis`, `Axes.set_aspect` |
 | `ax.tick_params(axis="x", *, rotation=45.0)` or `labelrotation=45.0`, `ax.set_xticks(ticks, labels, *, rotation=45.0, ha="right")`, `ax.set_yticks(...)` | Turns the numbers or names at the ticks | `Axes.tick_params`, `Axes.set_xticks` |
 | `ax.xaxis.set_major_locator(locator)`, `ax.yaxis.set_minor_locator(locator)` | Places the ticks [by a rule](#ticks-by-rule), such as `plt.MultipleLocator(0.5)` | `Axis.set_major_locator`, `Axis.set_minor_locator` |
@@ -94,6 +96,69 @@ def main() -> Raises[None, OSError | ValueError]:
 ```
 
 It leaves the axis on the right that `twinx` adds as it is.
+
+## Axes of any size
+
+`subplot_mosaic` takes a picture of the figure, a row of letters for each row of its grid. Axes
+cover the cells their letter fills, and a `.` leaves a cell empty:
+
+```python
+from math import cos, exp, sin
+
+import byplot as plt
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    t = Array.linspace(0.0, 10.0, 200)
+    fig = plt.subplot_mosaic("AAB;AAC;DDD", figsize=(8.0, 6.0), height_ratios=[2, 2, 1])
+    fig.axes[0].plot(cos(t), exp(-0.1 * t) * sin(t))
+    fig.axes[0].set_title("orbit")
+    fig.axes[1].plot(t, cos(t))
+    fig.axes[2].plot(t, exp(-0.1 * t) * sin(t))
+    fig.axes[3].plot(t, exp(-0.1 * t))
+    fig.axes[3].set_xlabel("time (s)")
+    fig.tight_layout()
+    fig.savefig("orbit-and-parts.svg")
+```
+
+`fig.axes` lists the axes in the order their letters first appear, row by row, so `A` is
+`fig.axes[0]` and `D` is `fig.axes[3]`; matplotlib returns a dictionary with the letters as keys. A
+`;` or a new line ends a row, and a list of lists of names, `[["orbit", "x"], ["orbit", "y"]]`, does
+the same. `sharex`, `sharey` and the ratios are those of `subplots`.
+
+`plt.figure()` starts with no axes at all. `fig.add_subplot(2, 2, 1)` adds axes in the first cell of
+a grid of two rows and two columns, counted from 1 row by row, `fig.add_subplot(221)` is short for
+it, and `fig.add_subplot(2, 2, (1, 3))` covers the cells from the first to the third. Each call may
+name another grid. `fig.add_axes((left, bottom, width, height))` takes a box in parts of the
+figure, from its lower left corner, for a plot inside a plot or one that no grid fits:
+
+```python
+from math import exp
+
+import byplot as plt
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    hours = Array.linspace(0.0, 48.0, 400)
+    counts = 900.0 * exp(-hours / 9.0) + 40.0
+    fig = plt.figure(figsize=(7.0, 5.0))
+    fig.add_subplot()
+    fig.axes[0].plot(hours, counts)
+    fig.axes[0].set_xlabel("time (h)")
+    fig.add_axes((0.45, 0.45, 0.4, 0.38))
+    fig.axes[-1].semilogy(hours, counts, color="C3")
+    fig.axes[-1].set_title("the same, logarithmic")
+    fig.savefig("decay.svg")
+```
+
+- In matplotlib `add_subplot` and `add_axes` return the axes. Here the figure owns them, and the
+  ones added last are `fig.axes[-1]`.
+- Axes added later lie over those before them, on a white ground.
+- `fig.tight_layout()` moves the axes of grids, several grids together when one's rows and columns
+  divide the other's. It leaves the axes of `add_axes` where they are and warns that they may be in
+  the way, as matplotlib does.
+- `GridSpec`, a mosaic inside a mosaic, and the looks that `add_axes(facecolor=...)` sets are not
+  offered.
 
 ## Ticks
 

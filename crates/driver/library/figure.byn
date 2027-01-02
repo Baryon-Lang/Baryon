@@ -4,8 +4,8 @@ matplotlib's `Figure` does (decision 0046).
 It is internal to the standard library: `byplot` and the files under it import it, and a
 program cannot, so a program's own `figure.byn` is never hidden by it.
 
-`byplot`'s `subplots` makes a `Figure`, a grid of `Axes`. Each `savefig` hands its axes to
-`draw_axes` of `axes_draw`, each with its cell of the figure.
+`subplots` of the file `figure_grids` makes a `Figure`, a grid of `Axes`. Each `savefig` hands its
+axes to `draw_axes` of `axes_draw`, each with its cell of the figure.
 """
 
 from axes_draw import draw_axes, draw_heading
@@ -19,12 +19,13 @@ from math import inf
 from byplot import Axes, axes
 from colorbar import draw_colorbar
 from figure_bars import FigureBar
-from figure_links import Apart, Layout, Linked, linked_axes, make_linked, subplot_box
+from figure_links import Layout, Linked, linked_axes, subplot_box
+from figure_places import Place, box_place, cell_place, numbered_place
 from figure_saving import (
     check_dpi, check_format, is_tight, trimmed, write_drawing, write_page, write_pixels,
 )
 from text_box import draw_lines, text_box
-from tight_layout import Overhang, SubplotParams, default_params, extent, tight_edges
+from tight_layout import Overhang, SubplotParams, extent, tight_edges
 
 INCH: Final = 72.0  # points in an inch
 LINE_SPACING: Final = 1.2  # from one line of a title to the next, in font sizes
@@ -49,6 +50,69 @@ class Figure(Struct):
     subplotpars: SubplotParams  # where the grid of axes lies
     _layout: Layout  # whether axes share a range, or rows and columns differ in size
     _bar: list[FigureBar] = []  # the colorbar of all the axes, or nothing
+    _places: list[Place] = []  # where each axes stands; empty when each has one cell of the grid
+
+    def add_axes(self: InOut[Self], rect: tuple[f64, f64, f64, f64]) -> None:
+        """Adds empty axes in the box `rect`, its left and lower sides, its width and its height as
+        parts of the figure, as matplotlib's `Figure.add_axes`. They are the last of `fig.axes`,
+        `fig.axes[-1]`, and lie over those before them. `tight_layout` leaves them where they are.
+        Panics when the box has no width or no height.
+
+        ```python
+        import byplot as plt
+
+        def main() -> Raises[None, OSError | ValueError]:
+            fig = plt.figure()
+            fig.add_axes((0.1, 0.1, 0.8, 0.8))
+            fig.axes[0].plot([0.0, 1.0], [0.0, 1.0])
+            fig.add_axes((0.2, 0.6, 0.25, 0.2))
+            fig.axes[1].plot([0.0, 1.0], [1.0, 0.0])
+            fig.savefig("inset.svg")
+        ```
+        """
+        self._add(box_place(rect))
+
+    def add_axes(self: InOut[Self], rect: list[f64]) -> None:
+        """`add_axes` with the four numbers of the box in a list. Panics unless there are four."""
+        known = len(rect) == 4
+        assert known, f"rect needs a left, a bottom, a width and a height, not {rect}"
+        self._add(box_place((rect[0], rect[1], rect[2], rect[3])))
+
+    def add_subplot(self: InOut[Self], pos: int = 111) -> None:
+        """Adds empty axes in one cell of a grid, as matplotlib's `Figure.add_subplot`. The three
+        digits of `pos` are the rows, the columns and the number of the cell, counted from 1 row by
+        row: `212` is the lower of two. They are the last of `fig.axes`, `fig.axes[-1]`. Panics on a
+        number that isn't three digits, or a cell that the grid hasn't."""
+        known = 100 <= pos <= 999
+        assert known, f"Integer subplot specification must be a three-digit number, not {pos}"
+        cell = pos % 10
+        self._add(numbered_place(pos // 100, pos // 10 % 10, cell, cell))
+
+    def add_subplot(self: InOut[Self], nrows: int, ncols: int, index: int) -> None:
+        """Adds empty axes in the cell numbered `index`, from 1 row by row, of a grid of `nrows` by
+        `ncols`."""
+        self._add(numbered_place(nrows, ncols, index, index))
+
+    def add_subplot(
+        self: InOut[Self], nrows: int, ncols: int, index: tuple[int, int]
+    ) -> None:
+        """Adds empty axes over the cells from the first of `index` to the last."""
+        self._add(numbered_place(nrows, ncols, index[0], index[1]))
+
+    def _add(self: InOut[Self], place: Place) -> None:
+        """Adds empty axes at `place`."""
+        # A grid without places has one axes in each cell; they are written down before the first
+        # that stands elsewhere.
+        for k in range(len(self._places), len(self.axes)):
+            self._places.append(cell_place(k, self.nrows, self.ncols))
+        self._places.append(place)
+        self.axes.append(axes_at(place))
+
+    def _place(self: Self, k: int) -> Place:
+        """Where the axes numbered `k` stands."""
+        if k < len(self._places):
+            return self._places[k]
+        return cell_place(k, self.nrows, self.ncols)
 
     def colorbar(
         self: InOut[Self], label: str = "", ticks: Array[f64, 1] = Array.zeros(0),
@@ -104,7 +168,8 @@ class Figure(Struct):
         self: InOut[Self], pad: f64 = 1.08, h_pad: f64 | None = None, w_pad: f64 | None = None,
     ) -> None:
         """Moves and resizes the axes so that their labels and titles fit in the figure and do not
-        overlap, as matplotlib's `Figure.tight_layout`. Call it after the last label is set.
+        overlap, as matplotlib's `Figure.tight_layout`. Call it after the last label is set. Axes of
+        `add_axes` stay where they are, with matplotlib's `UserWarning` that they may be in the way.
 
         `pad` is the space left around the grid, `h_pad` that between rows and `w_pad` that between
         columns, in font sizes of 10 points; the last two are `pad` when left out. A figure too
@@ -112,6 +177,7 @@ class Figure(Struct):
         what each axes draws outside its box, its labels.
         """
         width, height = self._size()
+        places = [self._place(k) for k in range(len(self.axes))]
         overhangs: list[Overhang] = []
         match self._layout:
             case Linked() as linked:
@@ -123,7 +189,7 @@ class Figure(Struct):
                     overhangs.append(_overhang(self.axes[k], self._cell(k)))
         if len(self._bar) > 0:
             image = self.axes[self._bar[0].axes].images[self._bar[0].colorbar.image].copy()
-            self._bar[0].spread(overhangs, self.ncols, self._grid(), image)
+            self._bar[0].spread(overhangs, places, self._grid(), image)
         heading = 0.0
         if self.title != "":
             lines = f64(len(self.title.split("\n")) - 1)
@@ -136,7 +202,7 @@ class Figure(Struct):
             beside.right - beside.left if self._beside.text != "" else 0.0,
         )
         pads = (pad, pad if h_pad is None else h_pad, pad if w_pad is None else w_pad)
-        found = tight_edges(overhangs, (self.nrows, self.ncols), (width, height), outside, pads)
+        found = tight_edges(overhangs, places, (width, height), outside, pads)
         if found is not None:
             self.subplotpars = found
 
@@ -170,7 +236,10 @@ class Figure(Struct):
         only the lowest keeps its names and its label."""
         slant = make_slant(rotation, ha)
         for k in range(len(self.axes)):
-            if k // self.ncols == self.nrows - 1:
+            place = self._place(k)
+            if place.is_free():
+                continue
+            if place.bottom == place.rows:
                 self.axes[k]._slant_x = slant.copy()
             else:
                 self.axes[k]._bare_x = True
@@ -183,18 +252,36 @@ class Figure(Struct):
         return (round(self.figsize[0] * INCH, 9), round(self.figsize[1] * INCH, 9))
 
     def _cell(self: Self, k: int) -> tuple[f64, f64, f64, f64]:
-        """The cell of the axes numbered `k`, as `subplot_box` gives it."""
+        """The box of the axes numbered `k`, left, top, right and bottom in points: its own, or that
+        from the first cell it covers to the last, as `subplot_box` gives them."""
         width, height = self._size()
-        place = (k // self.ncols, k % self.ncols)
-        grid = (self.nrows, self.ncols)
+        place = self._place(k)
+        if place.is_free():
+            left = place.x * width
+            bottom = (1.0 - place.y) * height
+            return (left, bottom - place.height * height, left + place.width * width, bottom)
+        grid = (place.rows, place.columns)
+        cell = self._one_cell((place.top, place.left), grid)
+        if place.bottom - place.top > 1 or place.right - place.left > 1:
+            last = self._one_cell((place.bottom - 1, place.right - 1), grid)
+            cell = (cell[0], cell[1], last[2], last[3])
+        if len(self._bar) > 0:
+            cell = self._bar[0].beside(cell, self._grid())
+        return cell
+
+    def _one_cell(
+        self: Self, place: tuple[int, int], grid: tuple[int, int]
+    ) -> tuple[f64, f64, f64, f64]:
+        """The cell at the row and column `place` of a `grid` of rows and columns in the figure's
+        space. The figure's own ratios hold for a grid of its own shape."""
+        width, height = self._size()
         cell = subplot_box(place, grid, self.subplotpars, width, height)
         match self._layout:
             case Linked() as linked:
-                cell = linked.resized(cell, place, grid)
+                if grid == (self.nrows, self.ncols):
+                    return linked.resized(cell, place, grid)
             case _:
                 pass
-        if len(self._bar) > 0:
-            cell = self._bar[0].beside(cell, self._grid())
         return cell
 
     def _grid(self: Self) -> tuple[f64, f64, f64, f64]:
@@ -237,6 +324,13 @@ class Figure(Struct):
             self._draw(renderer, paper)
             write_drawing(renderer, fname)
 
+    def _covers(self: Self, k: int, background: str) -> bool:
+        """Whether the axes numbered `k` can lie over others, in a box or a grid of their own on a
+        page with a `background`, and so hide what is under them, as matplotlib's do."""
+        place = self._place(k)
+        own = place.rows == self.nrows and place.columns == self.ncols
+        return background != "none" and not own
+
     def _draw[R: RendererBase](
         self: Self, renderer: InOut[R], paper: Paper
     ) -> None:
@@ -250,12 +344,12 @@ class Figure(Struct):
             case Linked() as linked:
                 together = linked_axes(self.axes, self.ncols, linked)
                 for k in range(len(together)):
-                    if touching:
+                    if touching or self._covers(k, renderer.background()):
                         _clear(self._cell(k), self.axes[k], renderer)
                     draw_axes(together[k], self._cell(k), renderer)
             case _:
                 for k in range(len(self.axes)):
-                    if touching:
+                    if touching or self._covers(k, renderer.background()):
                         _clear(self._cell(k), self.axes[k], renderer)
                     draw_axes(self.axes[k], self._cell(k), renderer)
         if len(self._bar) > 0:
@@ -274,150 +368,12 @@ class Figure(Struct):
         _draw_outside(self._beside, paper, renderer)
 
 
-def subplots(
-    nrows: int = 1, ncols: int = 1, figsize: tuple[f64, f64] = (6.4, 4.8),
-) -> Figure:
-    """A new figure with a grid of `nrows` by `ncols` empty axes, as matplotlib's
-    `pyplot.subplots`, which returns the figure and the axes; here the axes are `fig.axes`
-    (decision 0046). `figsize` is the figure's width and height in inches. The grid
-    fills matplotlib's default space, with gaps of a fifth of an axes between them. Panics when
-    either count is below 1 or either size is not a positive number, where matplotlib raises
-    `ValueError`.
-
-    ```python
-    import byplot as plt
-
-    def main() -> Raises[None, OSError | ValueError]:
-        fig = plt.subplots(2, 1)
-        fig.axes[0].plot(Array([0.0, 1.0]), Array([0.0, 1.0]))
-        fig.axes[1].set_title("below")
-        fig.savefig("two.svg")
-    ```
-    """
-    assert nrows >= 1, f"Number of rows must be a positive integer, not {nrows}"
-    assert ncols >= 1, f"Number of columns must be a positive integer, not {ncols}"
-    sized = 0.0 < figsize[0] < inf and 0.0 < figsize[1] < inf
-    assert sized, f"figure size must be positive finite not {figsize}"
-    grid: list[Axes] = []
-    for k in range(nrows * ncols):
-        ax = axes()
-        ax._lowest = k // ncols == nrows - 1
-        ax._leftmost = k % ncols == 0
-        grid.append(ax)
-    none = Text(0.0, 0.0, "", 12.0, "center", "bottom", "#000000", 0.0)
-    return Figure(
-        grid, nrows, ncols, figsize, "", 12.0, (0.5, 0.98), none.copy(), none, default_params(),
-        Apart(),
-    )
-
-
-def subplots(
-    nrows: int = 1, ncols: int = 1, figsize: tuple[f64, f64] = (6.4, 4.8), *, sharex: bool,
-    sharey: bool = False, height_ratios: list[f64] = [], width_ratios: list[f64] = [],
-) -> Figure:
-    """`subplots` whose axes share their x axis when `sharex` is true and their y axis when `sharey`
-    is, as matplotlib's: they all show one range, which holds the data of all, or the one any of
-    them fixed with `set_xlim`, and a logarithmic scale or ticks set on one hold for all. Only the
-    bottom row then has numbers along x, and only the left column along y.
-
-    `height_ratios` gives each row's height and `width_ratios` each column's width, in any unit,
-    as `[3, 1]` for a plot over its residuals a third as tall; left out, all are the same size.
-    Panics as `subplots` does, and when there is not one positive ratio a row or column.
-
-    ```python
-    import byplot as plt
-
-    def main() -> Raises[None, OSError | ValueError]:
-        t = Array.linspace(0.0, 1.0, 50)
-        fig = plt.subplots(2, 1, sharex=True, height_ratios=[3, 1])
-        fig.axes[0].plot(t, t * t)
-        fig.axes[1].plot(t, t * t - t)
-        fig.savefig("fit.svg")
-    ```
-    """
-    fig = subplots(nrows, ncols, figsize)
-    fig._layout = make_linked(
-        (nrows, ncols), _all_or_none(sharex), _all_or_none(sharey), height_ratios, width_ratios
-    )
-    return fig
-
-
-def subplots(
-    nrows: int = 1, ncols: int = 1, figsize: tuple[f64, f64] = (6.4, 4.8), *, sharey: bool,
-    height_ratios: list[f64] = [], width_ratios: list[f64] = [],
-) -> Figure:
-    """`subplots` whose axes share only their y axis."""
-    fig = subplots(nrows, ncols, figsize)
-    fig._layout = make_linked(
-        (nrows, ncols), "none", _all_or_none(sharey), height_ratios, width_ratios
-    )
-    return fig
-
-
-def subplots(
-    nrows: int = 1, ncols: int = 1, figsize: tuple[f64, f64] = (6.4, 4.8), *, sharex: str,
-    sharey: bool = False, height_ratios: list[f64] = [], width_ratios: list[f64] = [],
-) -> Figure:
-    """`subplots` whose axes share their x axis within each column, `sharex="col"`, within each row,
-    `"row"`, or `"all"` or `"none"` of them, as matplotlib's. Panics on any other word, where
-    matplotlib raises `ValueError`."""
-    return subplots(
-        nrows, ncols, figsize, sharex=sharex, sharey="all" if sharey else "none",
-        height_ratios=height_ratios, width_ratios=width_ratios,
-    )
-
-
-def subplots(
-    nrows: int = 1, ncols: int = 1, figsize: tuple[f64, f64] = (6.4, 4.8), *, sharex: bool,
-    sharey: str, height_ratios: list[f64] = [], width_ratios: list[f64] = [],
-) -> Figure:
-    """`subplots` whose axes share their y axis within each row, `sharey="row"`, or column."""
-    return subplots(
-        nrows, ncols, figsize, sharex="all" if sharex else "none", sharey=sharey,
-        height_ratios=height_ratios, width_ratios=width_ratios,
-    )
-
-
-def subplots(
-    nrows: int = 1, ncols: int = 1, figsize: tuple[f64, f64] = (6.4, 4.8), *, sharey: str,
-    height_ratios: list[f64] = [], width_ratios: list[f64] = [],
-) -> Figure:
-    """`subplots` whose axes share only their y axis, within each row or column."""
-    return subplots(
-        nrows, ncols, figsize, sharex="none", sharey=sharey, height_ratios=height_ratios,
-        width_ratios=width_ratios,
-    )
-
-
-def subplots(
-    nrows: int = 1, ncols: int = 1, figsize: tuple[f64, f64] = (6.4, 4.8), *, sharex: str,
-    sharey: str, height_ratios: list[f64] = [], width_ratios: list[f64] = [],
-) -> Figure:
-    """`subplots` with a word for each axis: `sharex="col", sharey="row"` lets a grid of plots line
-    up, with its numbers along the outside alone."""
-    fig = subplots(nrows, ncols, figsize)
-    fig._layout = make_linked((nrows, ncols), sharex, sharey, height_ratios, width_ratios)
-    return fig
-
-
-def subplots(
-    nrows: int = 1, ncols: int = 1, figsize: tuple[f64, f64] = (6.4, 4.8), *,
-    height_ratios: list[f64], width_ratios: list[f64] = [],
-) -> Figure:
-    """`subplots` with rows of different heights, and columns of different widths."""
-    fig = subplots(nrows, ncols, figsize)
-    fig._layout = make_linked((nrows, ncols), "none", "none", height_ratios, width_ratios)
-    return fig
-
-
-def subplots(
-    nrows: int = 1, ncols: int = 1, figsize: tuple[f64, f64] = (6.4, 4.8), *,
-    width_ratios: list[f64],
-) -> Figure:
-    """`subplots` with columns of different widths."""
-    fig = subplots(nrows, ncols, figsize)
-    fig._layout = make_linked((nrows, ncols), "none", "none", [], width_ratios)
-    return fig
+def axes_at(place: Place) -> Axes:
+    """Empty axes that know whether `place` is in the last row and in the first column."""
+    ax = axes()
+    ax._lowest = place.bottom == place.rows
+    ax._leftmost = place.left == 0
+    return ax
 
 
 def _draw_outside[R: RendererBase](label: Text, paper: Paper, renderer: InOut[R]) -> None:
@@ -469,8 +425,3 @@ def is_log(value: str) -> bool:
     known = value == "linear" or value == "log"
     assert known, f"{value!r} is not a scale: use 'linear', 'log' or 'symlog'"
     return value == "log"
-
-
-def _all_or_none(shared: bool) -> str:
-    """The word for what matplotlib's `sharex=True` and `sharex=False` mean."""
-    return "all" if shared else "none"

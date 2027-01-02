@@ -33,7 +33,9 @@ from colors import to_hex
 from datetime import datetime as _datetime
 from datetime_calendar import DateLike as _DateLike
 from figure import Figure as Figure
-from figure import subplots as subplots
+from figure_grids import figure as figure
+from figure_grids import subplot_mosaic as subplot_mosaic
+from figure_grids import subplots as subplots
 from figure_saving import save_axes
 from legend import LegendStyle, location_code
 from math import inf, isfinite, nan

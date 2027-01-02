@@ -20,7 +20,7 @@ They are internal, so a program's own `colors.byn` or `image.byn` is never hidde
 | `axes_ticks`, `spines`, `axes_points`, `axes_errors`, `error_limits` | Hold the methods that place and style ticks, the lines of the box, and those that draw markers and error bars |
 | `axes_marks`, `axes_hist`, `hist_bars`, `axes_levels`, `axes_bars`, `axes_groups`, `bars`, `aspect` | Hold the methods that draw steps and bands, histograms, with their heights and bars worked out, level bars, upright bars and stems, and bars in groups; draw bars that start anywhere; widen a range so units have one length |
 | `axes_fields`, `axes_bands`, `axes_arrows`, `norms`, `symlog`, `symlog_ticks`, `axes_contours`, `axes_streams`, `contour_labels`, `insets`, `mesh`, `slanted`, `axes_hexagons`, `hexagons`, `quiver`, `quiver_key`, `streamplot`, `axes_extras` | Hold the methods that draw values over a plane and arrows; scale the colors, and lay an axis out on both sides of 0, and place its ticks; draw contour lines and streamlines; place the labels on those; frame what an inset shows; lay out a mesh's cells; count points in a honeycomb; work out arrows; follow a flow; list what only some programs draw |
-| `figure`, `figure_bars`, `figure_links`, `figure_saving`, `axes_draw`, `axes_layers`, `axes_role`, `axis`, `legend`, `image`, `colorbar` | Lay a grid of axes out; make room for a colorbar of them all; share ranges and size rows and columns; draw one axes and those attached to it; draw what it holds in order; say which is attached to which; draw an axis's ticks and labels, a legend, an image and a colorbar |
+| `figure`, `figure_grids`, `figure_places`, `figure_bars`, `figure_links`, `figure_saving`, `axes_draw`, `axes_layers`, `axes_role`, `axis`, `legend`, `image`, `colorbar` | Lay axes out in a figure; make a figure and its grid; say where in it each axes stands; make room for a colorbar of them all; share ranges and size rows and columns; draw one axes and those attached to it; draw what it holds in order; say which is attached to which; draw an axis's ticks and labels, a legend, an image and a colorbar |
 | `round_box` | Gives the outline of the box with round corners around a legend or a text |
 | `backend_bases` | Lists the calls every renderer takes |
 | `backend_svg` | Writes the SVG file |
@@ -91,6 +91,7 @@ A matplotlib script changes in these places:
 | `fig, ax = plt.subplots()` | `ax = plt.axes()` | Baryon values have one owner, so `fig` and `ax` cannot share a figure: drawing on `ax` would not change `fig` |
 | `fig.savefig("p.svg")` | `ax.savefig("p.svg")` | The axes are saved in a figure of their own |
 | `fig, axs = plt.subplots(2, 2)`, `axs[1, 0].plot(t, x)` | `fig = plt.subplots(2, 2)`, `fig.axes[2].plot(t, x)` | The figure owns its axes, so they are reached through it, row by row, as matplotlib's `fig.axes` lists them |
+| `ax = fig.add_subplot(212)`, `ax.plot(t, x)`, `fig.add_axes([0.6, 0.6, 0.3, 0.2])` | `fig.add_subplot(212)`, `fig.axes[-1].plot(t, x)`; `add_axes` the same | The axes added last are the last of `fig.axes` ([Axes of any size](plot-layout.md#axes-of-any-size)) |
 | `ax.plot([1, 2, 3])`, `ax.plot(counts)` | The same | [Lists and whole numbers](#lists-and-whole-numbers) work where a plot takes them most; a `list[str]` as x names categories |
 | `ax.plot(t, x, "r--", t, y, "bs")` | one `ax.plot` for each line | A call draws one line |
 | `ax.plot(t, x, lw=2, c="r", ls=":", ms=3)`, `ax.scatter(x, y, c="r")` | `linewidth=2`, `color="r"`, `linestyle=":"`, `markersize=3` | Each argument has one name; `scatter`'s `c` is an array of values |
@@ -766,8 +767,9 @@ left as it was, with matplotlib's [warning](warnings.md), `UserWarning: Tight la
 the reason. A single plot takes it through `fig = plt.subplots()` and `fig.axes[0]`, since `ax` from
 `plt.axes()` has no figure to ask. `rect` and `constrained_layout` are not offered yet.
 
-Axes that share a range, and rows and columns of different sizes, are in
-[Laying plots out](plot-layout.md): `plt.subplots(2, 1, sharex=True, height_ratios=[3, 1])`.
+Axes that share a range, rows and columns of different sizes, axes that cover several cells and axes
+at any place are in [Laying plots out](plot-layout.md):
+`plt.subplots(2, 1, sharex=True, height_ratios=[3, 1])`.
 
 `subplots` panics when either count is below 1 or
 either size is not a positive number, where matplotlib raises `ValueError`.
