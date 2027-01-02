@@ -38,6 +38,7 @@ from figure_grids import figure as figure
 from figure_grids import subplot_mosaic as subplot_mosaic
 from figure_grids import subplots as subplots
 from figure_saving import save_axes
+from gridspec import GridSpec as GridSpec
 from legend import LegendStyle, location_code
 from legend_handles import Line2D as Line2D
 from legend_handles import handle_artists

@@ -4,6 +4,7 @@
 use super::{baryon_build, package, panic_report, stderr};
 use std::fs;
 use std::io;
+use std::path::Path;
 use std::process::Command;
 
 /// The boxes of the axes and the colorbars of each picture of `constrained.byn`, in the order of
@@ -72,6 +73,29 @@ fn attribute(line: &str, name: &str) -> f64 {
         .unwrap_or(f64::NAN)
 }
 
+/// Checks that the axes and colorbars of the picture `name`.svg in `directory` stand in `boxes`,
+/// each within 1.3 points, and that there are no others.
+pub(super) fn assert_boxes(directory: &Path, name: &str, boxes: &[[f64; 4]]) -> io::Result<()> {
+    let svg = fs::read_to_string(directory.join(format!("{name}.svg")))?;
+    let mut left: Vec<[f64; 4]> = svg
+        .lines()
+        .filter(|line| line.starts_with("<rect") && line.contains("fill=\"none\""))
+        .map(|line| ["x", "y", "width", "height"].map(|side| attribute(line, side)))
+        .collect();
+    for expected in boxes {
+        let near = left.iter().position(|found| {
+            found
+                .iter()
+                .zip(expected)
+                .all(|(here, there)| (here - there).abs() < 1.3)
+        });
+        assert!(near.is_some(), "{name}: {expected:?} is not in {left:?}");
+        left.remove(near.unwrap_or_default());
+    }
+    assert_eq!(left, Vec::<[f64; 4]>::new(), "{name}");
+    Ok(())
+}
+
 /// Shared axes with titles of the figure, a mosaic, colorbars of every axes and of all of them, and
 /// two grids: each box is within 1.3 points of matplotlib's, which measures letters in pixels.
 #[test]
@@ -84,23 +108,7 @@ fn axes_make_room_as_matplotlib_does() -> io::Result<()> {
     assert!(ran.status.success(), "{}", stderr(&ran));
     assert_eq!(stderr(&ran), "");
     for (name, boxes) in BOXES {
-        let svg = fs::read_to_string(directory.join(format!("{name}.svg")))?;
-        let mut left: Vec<[f64; 4]> = svg
-            .lines()
-            .filter(|line| line.starts_with("<rect") && line.contains("fill=\"none\""))
-            .map(|line| ["x", "y", "width", "height"].map(|side| attribute(line, side)))
-            .collect();
-        for expected in boxes {
-            let near = left.iter().position(|found| {
-                found
-                    .iter()
-                    .zip(expected)
-                    .all(|(here, there)| (here - there).abs() < 1.3)
-            });
-            let near = near.unwrap_or_else(|| panic!("{name}: {expected:?} is not in {left:?}"));
-            left.remove(near);
-        }
-        assert_eq!(left, Vec::<[f64; 4]>::new(), "{name}");
+        assert_boxes(&directory, name, boxes)?;
     }
     Ok(())
 }

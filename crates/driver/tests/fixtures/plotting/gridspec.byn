@@ -1,0 +1,40 @@
+import byplot as plt
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    fig = plt.figure()
+    gs = plt.GridSpec(2, 2, width_ratios=[1, 2], height_ratios=[4, 1])
+    for k in range(4):
+        fig.add_subplot(gs[k])
+    fig.subplots_adjust(hspace=0.5)
+    fig.savefig("ratios.svg")
+
+    fig = plt.figure()
+    left = plt.GridSpec(3, 3, left=0.05, right=0.48, wspace=0.05)
+    fig.add_subplot(left[:-1, :])
+    fig.add_subplot(left[-1, :-1])
+    fig.add_subplot(left[-1, -1])
+    right = fig.add_gridspec(3, 3, left=0.55, right=0.98, hspace=0.05)
+    fig.add_subplot(right[:, :-1])
+    fig.add_subplot(right[:-1, -1])
+    fig.add_subplot(right[-1, -1])
+    fig.savefig("halves.svg")
+
+    fig = plt.figure(layout="constrained")
+    gs = plt.GridSpec(3, 3, left=0.3, right=0.6, height_ratios=[1, 1, 2])  # edges don't count here
+    fig.add_subplot(gs[0, :])
+    fig.add_subplot(gs[1, :-1])
+    fig.add_subplot(gs[1:, -1])
+    fig.add_subplot(gs[-1, 0])
+    fig.add_subplot(gs[-1, -2])
+    fig.savefig("constrained.svg")
+
+    fig = plt.figure()
+    gs = plt.GridSpec(2, 2, width_ratios=[1, 2])
+    fig.add_subplot(gs[0, :])
+    fig.add_subplot(gs[1, 0])
+    fig.add_subplot(gs[1, 1])
+    for k in range(3):
+        fig.axes[k].set_ylabel("y")
+    fig.tight_layout()
+    fig.savefig("tight.svg")

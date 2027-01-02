@@ -36,18 +36,8 @@ class Linked(Struct):
     def resized(
         self: Self, cell: tuple[f64, f64, f64, f64], place: tuple[int, int], grid: tuple[int, int]
     ) -> tuple[f64, f64, f64, f64]:
-        """The `cell` at the row and column `place` of a `grid` of cells of one size, moved and
-        resized for the ratios, as matplotlib's `GridSpec.get_grid_positions` does: the gaps keep
-        their size, and the room the cells share is dealt out by the ratios."""
-        left, top, right, bottom = cell
-        row, column = place
-        width = right - left
-        height = bottom - top
-        for k in range(column):
-            left += (self.widths[k] - 1.0) * width
-        for k in range(row):
-            top += (self.heights[k] - 1.0) * height
-        return (left, top, left + self.widths[column] * width, top + self.heights[row] * height)
+        """The `cell` at the row and column `place` of a `grid`, as `resized_cell` gives it."""
+        return resized_cell(cell, place, self.heights, self.widths)
 
 
 Layout = Apart | Linked
@@ -67,8 +57,8 @@ def make_linked(
         )
     rows, columns = grid
     return Linked(
-        sharex.copy(), sharey.copy(), _shares(heights, rows, "height_ratios", "rows"),
-        _shares(widths, columns, "width_ratios", "columns"), rows * columns,
+        sharex.copy(), sharey.copy(), shares(heights, rows, "height_ratios", "rows"),
+        shares(widths, columns, "width_ratios", "columns"), rows * columns,
     )
 
 
@@ -91,7 +81,25 @@ def subplot_box(
     return (left * across, (1.0 - top) * down, right, (1.0 - (top - height)) * down)
 
 
-def _shares(ratios: list[f64], count: int, name: str, what: str) -> list[f64]:
+def resized_cell(
+    cell: tuple[f64, f64, f64, f64], place: tuple[int, int], heights: list[f64], widths: list[f64]
+) -> tuple[f64, f64, f64, f64]:
+    """The `cell` at the row and column `place` of a grid of cells of one size, moved and resized
+    for the `heights` of the rows and the `widths` of the columns, in units of their mean, as
+    matplotlib's `GridSpec.get_grid_positions` does: the gaps keep their size, and the room the
+    cells share is dealt out by the ratios."""
+    left, top, right, bottom = cell
+    row, column = place
+    width = right - left
+    height = bottom - top
+    for k in range(column):
+        left += (widths[k] - 1.0) * width
+    for k in range(row):
+        top += (heights[k] - 1.0) * height
+    return (left, top, left + widths[column] * width, top + heights[row] * height)
+
+
+def shares(ratios: list[f64], count: int, name: str, what: str) -> list[f64]:
     """The `ratios` in units of their mean, `count` ones when there are none. Panics when there are
     another number of them than `count`, or one is not positive."""
     if len(ratios) == 0:

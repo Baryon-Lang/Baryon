@@ -50,6 +50,9 @@ pub(crate) fn parameter_note(
             "an image with sky coordinates has its own axes: `from \
              astrobaryon.visualization.wcsaxes import WCSAxes`, then `ax = WCSAxes(wcs)`"
         }
+        ("GridSpec", "figure") => {
+            "leave it out: the grid belongs to the figure whose `add_subplot` takes its cells"
+        }
         ("subplots", "gridspec_kw") => {
             "write the ratios on their own, `plt.subplots(2, 1, height_ratios=[3, 1])`, and the \
              gaps after it, `fig.subplots_adjust(hspace=0)`"
@@ -137,10 +140,6 @@ pub(crate) fn member_note(class: &str, wanted: &str) -> Option<&'static str> {
         ("Axes" | "WCSAxes", "clear" | "cla") => "start again with new axes: `ax = plt.axes()`",
         ("Figure", "gca" | "sca") => {
             "there are no current axes: the last ones added are `fig.axes[-1]`"
-        }
-        ("Figure", "add_gridspec") => {
-            "the grid is made with its axes: `fig = plt.subplot_mosaic(\"AAB;CCB\")`, where a \
-             letter covers the cells it fills, or `fig.add_subplot(2, 3, (1, 2))`"
         }
         ("Figure", "subplots" | "subplot_mosaic") => {
             "the figure is made with its grid of axes: `fig = plt.subplots(2, 1)`, then \
@@ -351,9 +350,9 @@ pub(crate) fn module_note(member: &str) -> Option<String> {
              `fig.axes[-1].plot(x, y)`; for an image with sky coordinates, `ax = WCSAxes(wcs)`, \
              from `astrobaryon.visualization.wcsaxes`"
         }
-        "GridSpec" | "subplot2grid" => {
-            "a letter covers the cells it fills in `fig = plt.subplot_mosaic(\"AAB;CCB\")`, which \
-             takes `height_ratios` and `width_ratios`"
+        "subplot2grid" => {
+            "make the figure, then its blocks: `fig = plt.figure()`, `gs = plt.GridSpec(3, 3)`, \
+             `fig.add_subplot(gs[0, 1:])` for two columns of the first row"
         }
         "gca" | "gcf" => {
             "there are no current axes: keep the ones you make, `ax = plt.axes()`, and draw on them"

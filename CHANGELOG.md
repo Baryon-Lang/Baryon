@@ -89,6 +89,8 @@ each may carry new features as well as fixes.
   the time, and are the same (roadmap 4.8.243).
 
 ### Added
+- **`plt.GridSpec` and `fig.add_gridspec`**: axes over any block of a grid, `fig.add_subplot(gs[0,
+  1:])`, with rows and columns of any size, and edges and gaps of the grid's own (roadmap 3.15.104).
 - **A legend of your own**: `ax.legend(handles=[plt.Line2D([0], [0], color="r", label="warm"),
   plt.Patch(color="0.8", label="no data")])` shows these entries in place of what is drawn
   (roadmap 3.15.103).
