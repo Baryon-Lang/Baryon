@@ -16,29 +16,31 @@
 //! end of the scope stay: drop elaboration, which runs next, removes those of what is gone.
 
 use crate::copies;
-use crate::touches::{Touch, fills, holds, shares, touch, uses_at_end, walk, ways_on};
+use crate::flow::Flow;
+use crate::touches::{Touch, fills, touch, uses_at_end, walk};
 use mir::{
     Argument, BasicBlock, Body, Builtin, Callee, Elementwise, LocalKind, Operand, Place,
     Projection, Rvalue, Statement, StatementKind, TerminatorKind,
 };
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap, HashSet};
 use types::{Mode, Type, TypeKind};
 
 /// Turns each copy of an array of `body` that is not read again into a move of it.
 ///
-/// Cost: one pass over the body, and for each copy a walk over the statements after it up to the
-/// next one that reads, drops or replaces the array.
+/// Cost: one pass over the body, and for each array copied one look at the blocks that name it.
 pub(crate) fn move_copies<'db>(db: &'db dyn salsa::Database, body: &mut Body<'db>) {
-    let shared = shared(db, body);
-    let flow = Flow::of(body);
+    let mut arrays = Arrays {
+        flow: Flow::of(db, body),
+        live: HashMap::new(),
+    };
     for block in 0..body.blocks.len() {
         for index in 0..body.blocks[block].statements.len() {
             let Some(array) = copied(&body.blocks[block].statements[index].kind) else {
                 continue;
             };
             if !is_read_by_call(&body.blocks[block], index)
-                && is_owned_array(db, body, &shared, array)
-                && is_done_with(body, &flow, array, (block, index + 1))
+                && is_owned_array(db, body, &arrays.flow, array)
+                && arrays.is_done_with(body, array, (block, index + 1))
             {
                 let moved = Rvalue::Use(Operand::Move(array.clone()));
                 if let StatementKind::Assign(_, value) =
@@ -48,7 +50,7 @@ pub(crate) fn move_copies<'db>(db: &'db dyn salsa::Database, body: &mut Body<'db
                 }
             }
         }
-        move_called_copy(db, body, (&shared, &flow), block);
+        move_called_copy(db, body, &mut arrays, block);
     }
 }
 
@@ -84,14 +86,14 @@ fn copied<'a>(statement: &'a StatementKind<'_>) -> Option<&'a Place> {
 fn move_called_copy<'db>(
     db: &'db dyn salsa::Database,
     body: &mut Body<'db>,
-    (shared, flow): (&[Place], &Flow),
+    arrays: &mut Arrays,
     block: usize,
 ) {
     let Some(copy) = copies::copy_at(body, block) else {
         return;
     };
-    if !is_owned_array(db, body, shared, &copy.array)
-        || !is_done_with(body, flow, &copy.array, (copy.next.index(), 0))
+    if !is_owned_array(db, body, &arrays.flow, &copy.array)
+        || !arrays.is_done_with(body, &copy.array, (copy.next.index(), 0))
     {
         return;
     }
@@ -114,11 +116,10 @@ fn move_called_copy<'db>(
 ///
 /// Cost: one pass over the body, and for each part a walk back over the blocks it lives through.
 pub(crate) fn free_early<'db>(db: &'db dyn salsa::Database, body: &mut Body<'db>) {
-    let shared = shared(db, body);
+    let flow = Flow::of(db, body);
     let mut drops: Vec<(usize, usize, Place)> = Vec::new();
-    let flow = Flow::of(body);
     for place in parts_read(body) {
-        if is_owned_array(db, body, &shared, &place) {
+        if is_owned_array(db, body, &flow, &place) {
             let found = last_uses(body, &flow, &place);
             drops.extend(
                 found
@@ -144,6 +145,7 @@ pub(crate) fn free_early<'db>(db: &'db dyn salsa::Database, body: &mut Body<'db>
 /// or reads an element of, each once.
 fn parts_read(body: &Body<'_>) -> Vec<Place> {
     let mut parts = Vec::new();
+    let mut noted = HashSet::new();
     let mut add = |place: &Place| {
         let fields = place
             .projections
@@ -154,7 +156,7 @@ fn parts_read(body: &Body<'_>) -> Vec<Place> {
             local: place.local,
             projections: place.projections[..fields].to_vec(),
         };
-        if fields > 0 && !parts.contains(&part) {
+        if fields > 0 && noted.insert(part.clone()) {
             parts.push(part);
         }
     };
@@ -202,7 +204,8 @@ fn leaves(tree: &Elementwise<'_>, add: &mut dyn FnMut(&Place)) {
 fn last_uses(body: &Body<'_>, flow: &Flow, place: &Place) -> BTreeSet<(usize, usize)> {
     let live = flow.live(body, place);
     let mut found = BTreeSet::new();
-    for (block, from) in body.blocks.iter().enumerate() {
+    for block in flow.around(place, &live) {
+        let from = &body.blocks[block];
         let uses = uses_at_end(&from.terminator.kind, place);
         let last = from
             .statements
@@ -234,124 +237,6 @@ fn last_uses(body: &Body<'_>, flow: &Flow, place: &Place) -> BTreeSet<(usize, us
     found
 }
 
-/// The ways from block to block of a body.
-pub(crate) struct Flow {
-    /// The blocks that each block goes to.
-    next: Vec<Vec<usize>>,
-    /// The blocks that go to each block.
-    before: Vec<Vec<usize>>,
-}
-
-impl Flow {
-    /// The ways through `body`.
-    fn of(body: &Body<'_>) -> Self {
-        let next: Vec<Vec<usize>> = body
-            .blocks
-            .iter()
-            .map(|block| ways_on(&block.terminator.kind))
-            .collect();
-        let mut before = vec![Vec::new(); next.len()];
-        for (block, targets) in next.iter().enumerate() {
-            for &target in targets {
-                before[target].push(block);
-            }
-        }
-        Self { next, before }
-    }
-
-    /// The blocks at whose start the array at `place` is still to be read: on some path from
-    /// there it is used before it is dropped or replaced.
-    fn live(&self, body: &Body<'_>, place: &Place) -> BTreeSet<usize> {
-        let mut live = BTreeSet::new();
-        let mut open = Vec::new();
-        for (block, from) in body.blocks.iter().enumerate() {
-            let used = match walk(from, 0, place) {
-                Touch::Use => true,
-                Touch::End => false,
-                Touch::None => uses_at_end(&from.terminator.kind, place),
-            };
-            if used {
-                live.insert(block);
-                open.push(block);
-            }
-        }
-        while let Some(block) = open.pop() {
-            for &from in &self.before[block] {
-                let passes = matches!(walk(&body.blocks[from], 0, place), Touch::None)
-                    && !fills(&body.blocks[from].terminator.kind, block, place);
-                if passes && live.insert(from) {
-                    open.push(from);
-                }
-            }
-        }
-        live
-    }
-}
-
-/// The places of `body` whose arrays another name may reach: the lent locals, each place that a
-/// statement or a call copies a handle of, as it does to lend an array to a conditional or to hold
-/// a view of one in a `T | None`, and each that a built-in call reads to give a text that lies in
-/// it, as an element of a column of text does.
-fn shared<'db>(db: &'db dyn salsa::Database, body: &Body<'db>) -> Vec<Place> {
-    let mut shared: Vec<Place> = body.lent.iter().copied().map(Place::from).collect();
-    for block in &body.blocks {
-        for statement in &block.statements {
-            match &statement.kind {
-                StatementKind::Assign(_, Rvalue::Use(operand)) => {
-                    shared.extend(handle(operand));
-                }
-                StatementKind::Assign(
-                    _,
-                    Rvalue::Aggregate(_, operands) | Rvalue::Reshaped(_, operands),
-                ) => shared.extend(operands.iter().filter_map(handle)),
-                _ => {}
-            }
-        }
-        let TerminatorKind::Call {
-            callee,
-            arguments,
-            destination,
-            ..
-        } = &block.terminator.kind
-        else {
-            continue;
-        };
-        let lends = matches!(callee, Callee::Builtin(_))
-            && body
-                .locals
-                .get(destination.local.index())
-                .is_none_or(|declaration| !is_own(db, declaration.ty));
-        shared.extend(arguments.iter().filter_map(|argument| match argument {
-            Argument::Owned(operand) => handle(operand),
-            Argument::Borrow(place) if lends => Some(place.clone()),
-            _ => None,
-        }));
-    }
-    shared
-}
-
-/// The place that `operand` copies a handle of, unless it is an element, which is a value.
-fn handle(operand: &Operand<'_>) -> Option<Place> {
-    let is_element = |place: &Place| {
-        let mut projections = place.projections.iter();
-        projections.any(|projection| matches!(projection, Projection::Index(_)))
-    };
-    match operand {
-        Operand::Copy(place) if !is_element(place) => Some(place.clone()),
-        _ => None,
-    }
-}
-
-/// Whether a `ty` that a built-in call gives holds nothing of the call's arguments: a number, an
-/// array or a tuple of them.
-fn is_own<'db>(db: &'db dyn salsa::Database, ty: Type<'db>) -> bool {
-    match ty.kind(db) {
-        TypeKind::Primitive(_) | TypeKind::None | TypeKind::Array { .. } => true,
-        TypeKind::Tuple(items) => items.iter().all(|&item| is_own(db, item)),
-        _ => false,
-    }
-}
-
 /// Whether `place` is an array that `body` owns under this name alone: a local that no caller
 /// keeps and no other name shares, or a part of a tuple that is one, and that the body drops. A
 /// temporary that is never dropped may hold a handle of what another place owns, as the pair of a
@@ -359,7 +244,7 @@ fn is_own<'db>(db: &'db dyn salsa::Database, ty: Type<'db>) -> bool {
 fn is_owned_array<'db>(
     db: &'db dyn salsa::Database,
     body: &Body<'db>,
-    shared: &[Place],
+    flow: &Flow,
     place: &Place,
 ) -> bool {
     let Some(declaration) = body.locals.get(place.local.index()) else {
@@ -370,13 +255,7 @@ fn is_owned_array<'db>(
         LocalKind::Return => true,
         LocalKind::Variable { .. } | LocalKind::Temporary => false,
     };
-    let mut statements = body.blocks.iter().flat_map(|block| &block.statements);
-    if kept
-        || shared.iter().any(|shared| shares(shared, place))
-        || !statements.any(
-            |statement| matches!(&statement.kind, StatementKind::Drop(gone) if holds(gone, place)),
-        )
-    {
+    if kept || !flow.is_dropped_alone(place) {
         return false;
     }
     part(db, declaration.ty, &place.projections)
@@ -399,22 +278,34 @@ fn part<'db>(
         })
 }
 
-/// Whether every path from statement `start.1` of block `start.0` drops or replaces the array at
-/// `place`, or leaves the function, before anything uses it.
-fn is_done_with(body: &Body<'_>, flow: &Flow, place: &Place, start: (usize, usize)) -> bool {
-    let (block, first) = start;
-    let from = &body.blocks[block];
-    match walk(from, first, place) {
-        Touch::Use => false,
-        Touch::End => true,
-        Touch::None => {
-            if uses_at_end(&from.terminator.kind, place) {
-                return false;
+/// The arrays of a body, with what was found out about those asked for before.
+struct Arrays {
+    /// What the body does.
+    flow: Flow,
+    /// The blocks at whose start each place is still to be read ([`Flow::live`]).
+    live: HashMap<Place, BTreeSet<usize>>,
+}
+
+impl Arrays {
+    /// Whether every path from statement `start.1` of block `start.0` drops or replaces the array
+    /// at `place`, or leaves the function, before anything uses it.
+    fn is_done_with(&mut self, body: &Body<'_>, place: &Place, start: (usize, usize)) -> bool {
+        let (block, first) = start;
+        let from = &body.blocks[block];
+        match walk(from, first, place) {
+            Touch::Use => false,
+            Touch::End => true,
+            Touch::None => {
+                if uses_at_end(&from.terminator.kind, place) {
+                    return false;
+                }
+                let flow = &self.flow;
+                let live =
+                    (self.live.entry(place.clone())).or_insert_with(|| flow.live(body, place));
+                flow.next[block]
+                    .iter()
+                    .all(|&next| !live.contains(&next) || fills(&from.terminator.kind, next, place))
             }
-            let live = flow.live(body, place);
-            flow.next[block]
-                .iter()
-                .all(|&next| !live.contains(&next) || fills(&from.terminator.kind, next, place))
         }
     }
 }

@@ -146,6 +146,7 @@
 //! ```
 
 mod copies;
+mod flow;
 mod fusion;
 mod handed_on;
 mod in_place;
