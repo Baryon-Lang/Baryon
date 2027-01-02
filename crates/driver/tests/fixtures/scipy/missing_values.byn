@@ -1,0 +1,73 @@
+"""The tests of ranks and of several samples with `nan_policy=` (roadmap 3.23.14). `record.py`
+records SciPy's lines."""
+
+from math import nan
+from random import default_rng
+from stats import bartlett, cramervonmises, cramervonmises_2samp, f_oneway, fligner
+from stats import friedmanchisquare, gstd, kruskal, ks_1samp, ks_2samp, kstest, levene
+from stats import mannwhitneyu, median_abs_deviation, norm, ranksums, variation, wilcoxon
+
+
+def bell(value: f64) -> f64:
+    return norm.cdf(value)
+
+
+def main() -> Raises[None, ValueError]:
+    rng = default_rng(5)
+    a = rng.standard_normal(30)
+    b = rng.standard_normal(30) + 0.4
+    c = 1.5 * rng.standard_normal(30)
+    a[3] = nan
+    a[17] = nan
+    b[4] = nan
+    for policy in ["propagate", "omit"]:
+        found = f_oneway(a, b, c, nan_policy=policy)
+        print(found.statistic, found.pvalue)
+        found = f_oneway(a, b, c, equal_var=False, nan_policy=policy)
+        print(found.statistic, found.pvalue)
+        found = kruskal(a, b, c, nan_policy=policy)
+        print(found.statistic, found.pvalue)
+        found = friedmanchisquare(a, b, c, nan_policy=policy)
+        print(found.statistic, found.pvalue)
+        found = bartlett(a, b, c, nan_policy=policy)
+        print(found.statistic, found.pvalue)
+        found = levene(a, b, c, nan_policy=policy)
+        print(found.statistic, found.pvalue)
+        found = levene(a, b, c, center="trimmed", proportiontocut=0.1, nan_policy=policy)
+        print(found.statistic, found.pvalue)
+        found = fligner(a, b, c, nan_policy=policy)
+        print(found.statistic, found.pvalue)
+        found = mannwhitneyu(a, b, nan_policy=policy)
+        print(found.statistic, found.pvalue)
+        found = mannwhitneyu(a[:9], b[:6], alternative="less", nan_policy=policy)
+        print(found.statistic, found.pvalue)
+        found = ranksums(a, b, nan_policy=policy)
+        print(found.statistic, found.pvalue)
+        found = wilcoxon(a, b, nan_policy=policy)
+        print(found.statistic, found.pvalue)
+        found = wilcoxon(a, nan_policy=policy)
+        print(found.statistic, found.pvalue)
+        found = cramervonmises(a, bell, nan_policy=policy)
+        print(found.statistic, found.pvalue)
+        found = cramervonmises(a, "norm", args=(0.1, 1.2), nan_policy=policy)
+        print(found.statistic, found.pvalue)
+        found = cramervonmises_2samp(a[:12], b[:9], nan_policy=policy)
+        print(found.statistic, found.pvalue)
+        near = ks_1samp(a, bell, nan_policy=policy)
+        print(near.statistic, near.pvalue)
+        near = ks_2samp(a, b, nan_policy=policy)
+        print(near.statistic, near.pvalue)
+        near = kstest(a, "norm", nan_policy=policy)
+        print(near.statistic, near.pvalue)
+        near = kstest(a, b, nan_policy=policy)
+        print(near.statistic, near.pvalue)
+        print(variation(a + 3.0, nan_policy=policy), gstd(a + 5.0, nan_policy=policy))
+        print(median_abs_deviation(a, nan_policy=policy))
+        print(median_abs_deviation(a, scale="normal", nan_policy=policy))
+        image = rng.standard_normal((7, 4))
+        image[2, 1] = nan
+        for axis in [0, 1, -1]:
+            for value in median_abs_deviation(image, axis, nan_policy=policy):
+                print(value)
+        for value in median_abs_deviation(image, scale="normal", nan_policy=policy):
+            print(value)

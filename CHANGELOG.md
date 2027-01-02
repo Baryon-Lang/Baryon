@@ -77,6 +77,11 @@ each may carry new features as well as fixes.
   the time, and are the same (roadmap 4.8.243).
 
 ### Added
+- **`nan_policy=`** in the tests of `stats` for ranks and for several samples, such as `kruskal`,
+  `mannwhitneyu`, `f_oneway` and `ks_2samp`, and in `variation`, `gstd` and `median_abs_deviation`:
+  `"omit"` leaves out missing values. `median_abs_deviation` also takes a matrix and `axis=`
+  ([reference](docs/reference/statistical-tests.md#missing-values-and-samples-in-a-matrix), roadmap
+  3.23.14).
 - **`ttest_ind` with `trim=`** of `stats` leaves out the lowest and highest values of each sample,
   so that an outlier does not hide a difference (Yuen's test), and **`fisher_exact` takes tables of
   any size**. Its p-value is exact, where SciPy counts 9,999 random tables

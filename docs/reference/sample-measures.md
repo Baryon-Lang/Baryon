@@ -42,7 +42,7 @@ mean of 23:00, 0:30 and 1:00 is 0:10, not 8:10. The line's slope is 0.12, where 
 
 | To | Take |
 | --- | --- |
-| Give the spread of values with outliers | `median_abs_deviation(x)`, and with `scale="normal"` in units of a standard deviation |
+| Give the spread of values with outliers | `median_abs_deviation(x)`, and with `scale="normal"` in units of a standard deviation; of each column of a matrix, or with `axis=1` of each row |
 | Drop the outliers | `sigmaclip(a, low, high)`, whose `clipped` are the values left between `lower` and `upper` |
 | Fit a line that outliers do not turn | `theilslopes(y, x)`, with the ends of the slope's range, or `siegelslopes(y, x)`, which stands more of them. `y` comes first |
 | Sum up `values` in bins of `x` | `binned_statistic(x, values, statistic, bins, range)`, where `statistic` is `"mean"`, `"median"`, `"std"`, `"min"`, `"max"`, `"sum"` or `"count"` and `bins` is a number or an array of edges |
@@ -70,7 +70,8 @@ for 4,000 points. `siegelslopes` takes as long and holds one line of them at a t
 
 | SciPy | Baryon | Differences |
 | --- | --- | --- |
-| `axis=`, `nan_policy=`, `keepdims=` | Coming | The functions take one sample; a loop goes over columns |
+| `nan_policy=` | The same in `median_abs_deviation`, `variation`, `gstd` and `ranksums` | The others give NaN for a sample with a NaN: leave it out first, `x[~isnan(x)]` |
+| `axis=`, `keepdims=` | `axis=` in `median_abs_deviation` of a matrix | The others take one sample; a loop goes over columns |
 | `median_abs_deviation(x, center=np.mean)` | Coming | The centre is the median |
 | `result = binned_statistic(x, v, np.ptp)`, `binned_statistic_2d` | Coming | The seven statistics by name |
 | `binned_statistic(x, v, "mean", [0, 1, 5])` | `binned_statistic(x, v, "mean", Array([0.0, 1.0, 5.0]))` | The edges are an array and must rise |
