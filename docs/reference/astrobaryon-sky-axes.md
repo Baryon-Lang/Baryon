@@ -145,6 +145,49 @@ changes, and on one with pixels that are not square.
 A `SkyCoord` as a `center` is taken as it stands, as AstroPy takes it: give `transform` the frame
 the coordinate is in, or move it there first with `transform_to`.
 
+## Maps of the whole sky
+
+A map of all the sky, drawn as an ellipse by the Mollweide (`MOL`) or Hammer-Aitoff (`AIT`)
+projection, takes an oval frame: `frame_class=EllipticalFrame`, from
+`astrobaryon.visualization.wcsaxes.frame` as in AstroPy.
+
+```python
+from astrobaryon.visualization.wcsaxes import WCSAxes
+from astrobaryon.visualization.wcsaxes.frame import EllipticalFrame
+from astrobaryon.wcs import WCS
+from math import exp
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    wcs = WCS(naxis=2)
+    wcs.wcs.ctype = ["GLON-MOL", "GLAT-MOL"]
+    wcs.wcs.crpix = Array([180.5, 90.5])
+    wcs.wcs.cdelt = Array([-0.9, 0.9])
+    image: Array[f64, 2] = Array.zeros((180, 360))
+    for i in range(180):
+        for j in range(360):
+            image[i, j] = exp(-abs(float(i) - 89.5) / 12.0)
+    ax = WCSAxes(wcs, frame_class=EllipticalFrame)
+    ax.imshow(image, cmap="Blues")
+    ax.grid(color="gray", linestyle="dotted")
+    ax.coords[0].set_axislabel("Galactic longitude")
+    ax.coords[1].set_axislabel("Galactic latitude")
+    ax.savefig("sky.svg")
+```
+
+The figure is the glow of the Milky Way along the middle of an oval, and the page is white outside
+it. Longitudes 90°, 0° and 270° are written under the line across the middle, and latitudes from
+-60° to 60° around the oval, at the left and at the right. The oval touches the four edges of the
+part of the image that is shown, so an image whose sky ends well inside its edges needs
+`set_xlim` and `set_ylim` to bring the frame to the sky.
+
+The longitude is marked on the line across and the latitude on the oval, whichever of the two comes
+first in the system. A label that would touch one already written is left out, as in AstroPy. The
+labels are black, as every byplot label is, so the ones inside the oval need a color map that is
+light there; AstroPy's `set_ticklabel(color="white")` is not built. The lines, shapes and markers of
+a plot end at the oval; a legend or a colour bar stands where it does on any plot.
+`RectangularFrame` is the frame a plot has without the argument.
+
 ## A second system of coordinates
 
 `ax.get_coords_overlay("galactic")` lays the coordinates of another frame over the plot: its
@@ -191,49 +234,6 @@ the right, with a dotted grid that slants across the first.
 
 In AstroPy the call returns the overlay, and the program goes on drawing on it. In Baryon a value
 has one owner, here the plot, so the program reaches it there, like the axes of a figure.
-
-## Maps of the whole sky
-
-A map of all the sky, drawn as an ellipse by the Mollweide (`MOL`) or Hammer-Aitoff (`AIT`)
-projection, takes an oval frame: `frame_class=EllipticalFrame`, from
-`astrobaryon.visualization.wcsaxes.frame` as in AstroPy.
-
-```python
-from astrobaryon.visualization.wcsaxes import WCSAxes
-from astrobaryon.visualization.wcsaxes.frame import EllipticalFrame
-from astrobaryon.wcs import WCS
-from math import exp
-
-
-def main() -> Raises[None, OSError | ValueError]:
-    wcs = WCS(naxis=2)
-    wcs.wcs.ctype = ["GLON-MOL", "GLAT-MOL"]
-    wcs.wcs.crpix = Array([180.5, 90.5])
-    wcs.wcs.cdelt = Array([-0.9, 0.9])
-    image: Array[f64, 2] = Array.zeros((180, 360))
-    for i in range(180):
-        for j in range(360):
-            image[i, j] = exp(-abs(float(i) - 89.5) / 12.0)
-    ax = WCSAxes(wcs, frame_class=EllipticalFrame)
-    ax.imshow(image, cmap="Blues")
-    ax.grid(color="gray", linestyle="dotted")
-    ax.coords[0].set_axislabel("Galactic longitude")
-    ax.coords[1].set_axislabel("Galactic latitude")
-    ax.savefig("sky.svg")
-```
-
-The figure is the glow of the Milky Way along the middle of an oval, and the page is white outside
-it. Longitudes 90°, 0° and 270° are written under the line across the middle, and latitudes from
--60° to 60° around the oval, at the left and at the right. The oval touches the four edges of the
-part of the image that is shown, so an image whose sky ends well inside its edges needs
-`set_xlim` and `set_ylim` to bring the frame to the sky.
-
-The longitude is marked on the line across and the latitude on the oval, whichever of the two comes
-first in the system. A label that would touch one already written is left out, as in AstroPy. The
-labels are black, as every byplot label is, so the ones inside the oval need a color map that is
-light there; AstroPy's `set_ticklabel(color="white")` is not built. The lines, shapes and markers of
-a plot end at the oval; a legend or a colour bar stands where it does on any plot.
-`RectangularFrame` is the frame a plot has without the argument.
 
 ## A spectrum
 
