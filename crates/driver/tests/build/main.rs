@@ -475,6 +475,7 @@ mod photo_editor_fitting;
 mod photo_editor_guides;
 mod photo_editor_handles;
 mod photo_editor_joining;
+mod photo_editor_keeping;
 mod photo_editor_layers;
 mod photo_editor_leaving;
 mod photo_editor_lettering;

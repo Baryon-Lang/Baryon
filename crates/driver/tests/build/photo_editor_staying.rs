@@ -45,6 +45,7 @@ fn the_example_photo_editor_changes_a_filter_later() -> io::Result<()> {
         return Ok(());
     };
     let mut running = Command::new(program)
+        .env("XDG_STATE_HOME", &*directory)
         .current_dir(&*directory)
         .env("DISPLAY", &screen.name)
         .spawn()?;
@@ -113,6 +114,7 @@ fn the_example_photo_editor_paints_below_the_filters() -> io::Result<()> {
         return Ok(());
     };
     let mut running = Command::new(program)
+        .env("XDG_STATE_HOME", &*directory)
         .current_dir(&*directory)
         .env("DISPLAY", &screen.name)
         .spawn()?;

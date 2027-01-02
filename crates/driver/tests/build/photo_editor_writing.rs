@@ -25,6 +25,7 @@ fn the_example_photo_editor_changes_a_text() -> io::Result<()> {
         std::fs::copy(&font, directory.join(format!("fonts/{name}.ttf")))?;
     }
     let mut running = Command::new(program)
+        .env("XDG_STATE_HOME", &*directory)
         .current_dir(&*directory)
         .env("DISPLAY", &screen.name)
         .env("LC_ALL", "C.UTF-8")

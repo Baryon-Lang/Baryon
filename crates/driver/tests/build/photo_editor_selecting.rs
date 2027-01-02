@@ -17,6 +17,7 @@ fn the_example_photo_editor_joins_selections() -> io::Result<()> {
         return Ok(());
     };
     let mut running = Command::new(program)
+        .env("XDG_STATE_HOME", &*directory)
         .current_dir(&*directory)
         .env("DISPLAY", &screen.name)
         .spawn()?;
@@ -77,6 +78,7 @@ fn the_example_photo_editor_crops_to_a_colour() -> io::Result<()> {
         return Ok(());
     };
     let mut running = Command::new(program)
+        .env("XDG_STATE_HOME", &*directory)
         .current_dir(&*directory)
         .env("DISPLAY", &screen.name)
         .spawn()?;
@@ -112,6 +114,7 @@ fn the_example_photo_editor_keeps_a_selection() -> io::Result<()> {
         return Ok(());
     };
     let mut running = Command::new(program)
+        .env("XDG_STATE_HOME", &*directory)
         .current_dir(&*directory)
         .env("DISPLAY", &screen.name)
         .spawn()?;
@@ -152,6 +155,7 @@ fn the_example_photo_editor_selects_fixed_shapes() -> io::Result<()> {
         return Ok(());
     };
     let mut running = Command::new(program)
+        .env("XDG_STATE_HOME", &*directory)
         .current_dir(&*directory)
         .env("DISPLAY", &screen.name)
         .spawn()?;

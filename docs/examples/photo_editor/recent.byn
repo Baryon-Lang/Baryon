@@ -1,0 +1,77 @@
+"""The files that were opened or saved last in the photo editor, and the folder for what it
+remembers between two runs: `baryon/photo_editor` in the folder that `XDG_STATE_HOME` names, or in
+`~/.local/state`. The list is `recent.txt` there, one file a line.
+"""
+
+import gui
+import os
+import os.path
+from pathlib import Path
+
+_MOST: Final = 12  # files in the list
+
+
+def state_folder() -> Path:
+    """Where the editor keeps what is no setting and would be missed, unlike a cache."""
+    home = os.getenv("XDG_STATE_HOME", "")
+    folder = Path(home) if home != "" else Path(os.path.expanduser("~/.local/state"))
+    return folder / "baryon" / "photo_editor"
+
+
+def recent() -> list[str]:
+    """The files, the last one first. Without the list there are none."""
+    try:
+        return (state_folder() / "recent.txt").read_text().splitlines()
+    except OSError as error:
+        return []
+
+
+def remember(path: str) -> None:
+    """Puts the file at `path` first in the list. What cannot be written is not remembered, nor
+    is a name with a line break in it."""
+    if "\n" in path:
+        return
+    try:
+        here = os.path.abspath(path)
+        paths = [here.copy()] + [each.copy() for each in recent() if each != here]
+        folder = state_folder()
+        folder.mkdir(parents=True, exist_ok=True)
+        # The old list stays whole until the new one is.
+        fresh = folder / f"recent-{os.getpid()}.new"
+        fresh.write_text("".join([f"{each}\n" for each in paths[: min(_MOST, len(paths))]]))
+        fresh.replace(folder / "recent.txt")
+    except OSError as error:
+        pass
+
+
+def choose_recent(ui: InOut[gui.Ui]) -> Raises[str | None, ValueError]:
+    """Shows the files of the list that are still there, in place of the picture, and gives the path
+    of the one a person clicks on, or takes by the arrow keys and Enter, or `None`."""
+    paths = [each.copy() for each in recent() if os.path.isfile(each)]
+    rows = [f"{os.path.basename(each)}   in {os.path.dirname(each)}" for each in paths]
+    chosen = -1
+    opens = False
+    ui.skip_turn()
+    while not opens and ui.frame():
+        leaves = False
+        is_click = False
+        for event in ui.events:
+            is_click = is_click or event.kind == gui.EventKind.PRESS
+            if event.kind == gui.EventKind.KEY_PRESS:
+                opens = opens or event.key == "enter" and chosen >= 0
+                leaves = leaves or event.key == "escape"
+        if len(rows) == 0:
+            ui.text("No file yet.")
+        else:
+            ui.text("Opened or saved last")
+            room = ui.room()
+            high = max(room.height - 40.0 * ui.view.scale, 80.0 * ui.view.scale)
+            wide = float(ui.view.width) - 16.0 * ui.view.scale
+            before = chosen
+            chosen = ui.list_box("Opened or saved last", rows, chosen, wide, high)
+            opens = opens or is_click and chosen != before
+        if ui.button("Back") or leaves:
+            ui.skip_turn()
+            return None
+    ui.skip_turn()
+    return paths[chosen].copy() if opens else None

@@ -149,6 +149,7 @@ not from a count of users: what most photographs need comes first.
 | 37 | 4.8.10.9, 4.8.10.10 | The filters of the menu Map: first those that show a picture through another, a sphere or a formula, then those that lay it in pieces |
 | 38 | 4.8.10.11 to 4.8.10.13 | The filters of the menu Light and Shadow: first light in a photograph, then the shadows, glows and edges of shapes, then lamps, with Map Object |
 | 39 | 4.8.105 | Edit a picture larger than memory |
+| 40 | 4.8.298 | Find unsaved work again after a crash, and open a recent file |
 
 Each is one piece, finished with its documentation and tests before the next begins, and most add a
 little to `images.editing` and the rest to the example. They take the parts of the larger rows below

@@ -61,7 +61,7 @@ files with layers.
 A click on one of the two colours beside the strip asks for an exact one in its place, such as
 #e0a040 or orange.
 
-Not kept, the last row of the File menu, lists what a file held that is not in its layers here.
+Not kept, in the File menu, lists what a file held that is not in its layers here.
 
 Fill lays the colour on all that looks like the place of a click and hangs together with it.
 Gradient lays colours from where the button goes down to where it comes up: from the chosen one to a
@@ -100,6 +100,13 @@ lists at the right in `listing.byn`, a pulled layer in `pulling.byn`, the square
 is clear in `squares.byn`, and the other open pictures in `pictures.byn`. Closing
 the window while one of them is not saved asks first, by `leaving.byn`.
 
+What is not saved is copied while the person pauses, a second after a change and at most once a
+minute, so that it is there again after a crash or a power cut: the next start asks whether to open
+it. A copy is a folder in `~/.local/state/baryon/photo_editor/unsaved`, which goes once the picture
+is saved or the window closed; the person's own file is never touched. `keeping.byn`, `notes.byn`
+and `pieces.byn` do this. Open recent, in the File menu, lists the files opened or saved last, by
+`recent.byn`.
+
 What it does to a picture is `Editor` of `images.editing`; this program is the window around it.
 Painting stays quick on a photograph of 24 million pixels, because each touch of the brush puts
 together only the pixels under it. Pictures and layers that do not fit in memory lie in a file
@@ -126,16 +133,18 @@ from handles import Handles
 from images.editing import Editor
 from images.transforms import Transform
 from live import Live
-from leaving import editor_window, turns
+from keeping import opened_again
+from leaving import editor_window, turns, wanted
 from lining import Lining, show_small, show_whole
 from listing import WIDTH, Listing, list_steps, named
 from pictures import (
-    UNSAVED, Pictures, name_in, night, open_as_layer, open_file, opened, said_of,
+    UNSAVED, Pictures, name_in, night, open_as_layer, open_file, open_recent, opened, said_of,
     show_left_out,
 )
 from presets import Presets
 from printing import Printing
 from pulling import Pulling, layer_under
+from recent import remember
 from retouch import Retouch
 from selecting import Change, Selecting
 from sizing import Ask, Sizing
@@ -167,6 +176,8 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
     colors = palette(int(250.0 * ui.view.scale), int(48.0 * ui.view.scale))
     tool = Tool.PAINT
     tools = tool_names()
+    if len(sys.argv) > 1:
+        remember(sys.argv[1])
     pictures = Pictures.first(name_in(sys.argv[1]) if len(sys.argv) > 1 else "Night sky")
     listing = Listing.first()
     is_new = True  # whether a picture shows that did not in the last turn
@@ -195,13 +206,25 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
     presets = Presets.first()
     rows_of_file = [
         "New", "Open", "Save as", "Title and author", "Close", "Open as layer", "Not kept",
+        "Open recent",
     ]
     exchange = Exchange.first()  # what was cut or copied last, here or in another program
     brushes = [Tool.PAINT, Tool.ERASE, Tool.RETOUCH, Tool.FILL, Tool.GRADIENT]  # change pixels
     snapping = [Tool.PAINT, Tool.ERASE, Tool.SELECT, Tool.GRADIENT]  # to the guides
     last: tuple[f64, f64] | None = None  # where the brush was, while it is on the picture
     start = 0.0  # where the picture begins in the window, once it has shown
+    for left in wanted(ui):
+        try:
+            again, name = opened_again(left.kept, pictures.keeper.started)
+            pictures.rest(editor, view)
+            pictures.add_again(name, left.kept)
+            editor = again
+            view = gui.view()
+        except (OSError, ValueError) as error:
+            said = "A copy is damaged."
     while turns(ui, pictures):
+        if len(ui.events) == 0 and not is_held and trial is None and pictures.keep(editor):
+            ui.again()
         scale = ui.view.scale
         size = editor.size
         made = editor.steps_made
@@ -413,7 +436,7 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
                 trial = None
                 stand_in = None
                 is_behind = False
-                pictures.is_saved[pictures.shown] = False
+                pictures.change()
                 is_new = True  # for the small pictures of the layers
                 ui.again()
             continue
@@ -430,8 +453,8 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
         name = "New picture"
         if asked == 0 or shortcut == "n":
             fresh = Sizing.new(ui)
-        elif asked == 1 or shortcut == "o":
-            fresh, name = open_file(ui)
+        elif asked == 1 or asked == 7 or shortcut == "o":
+            fresh, name = open_recent(ui) if asked == 7 else open_file(ui)
             said = name.copy() if fresh is None and name != "" else said
         if fresh is not None:
             exchange.turn_to(fresh, editor)
@@ -450,8 +473,7 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
                 try:
                     said = export.save(ui, editor, path)
                     if said != "":  # and not when the person left the questions
-                        pictures.names[pictures.shown] = name_in(path)
-                        pictures.is_saved[pictures.shown] = True
+                        pictures.save(path)
                     everything = True
                 except OSError as error:
                     said = "It was not saved."
@@ -459,7 +481,7 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
                     said = f"Not saved: {error.message}."
         if asked == 3:
             if Captioning.ask(ui, editor):
-                pictures.is_saved[pictures.shown] = False
+                pictures.change()
             everything = True
         if asked == 5:
             said = open_as_layer(ui, editor)
@@ -506,7 +528,7 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
             everything = True
         elif edit == 16:
             if Printing.ask(ui, editor):
-                pictures.is_saved[pictures.shown] = False
+                pictures.change()
             edit = -1
             everything = True
         elif edit >= 7:
@@ -659,7 +681,7 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
         # A change may join the step before it, or push the oldest one out, and leave their number.
         is_edited = is_edited or change >= 0 or edit >= 4 or changed[0] < changed[2]
         if is_edited or editor.steps_made != made:
-            pictures.is_saved[pictures.shown] = False
+            pictures.change()
         if editor.size != size:
             view = gui.view()  # the old one may show a place that is gone
             retouch.source = None

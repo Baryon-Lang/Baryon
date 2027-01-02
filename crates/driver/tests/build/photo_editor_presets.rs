@@ -130,6 +130,7 @@ fn the_example_photo_editor_keeps_settings_in_the_window() -> io::Result<()> {
         return Ok(());
     };
     let mut running = Command::new(program)
+        .env("XDG_STATE_HOME", &*directory)
         .current_dir(&*directory)
         .env("DISPLAY", &screen.name)
         .env("XDG_CONFIG_HOME", &*directory)

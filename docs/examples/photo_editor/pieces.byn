@@ -1,0 +1,137 @@
+"""Pixels in files of a folder, for the copies of `keeping.byn`. A picture is cut into strips of
+rows, and each strip is a file whose name is the SHA-256 of what it holds. So a strip that did not
+change since the last copy is there already and is not written again, and one that a power cut
+damaged is found out when it is read.
+"""
+
+import json
+import os
+import os.path
+from hashlib import sha256
+from images import Image
+from images.selections import Selection
+from pathlib import Path
+
+STRIP: Final = 2_000_000  # bytes at most, which take about 4 milliseconds to look at and write
+
+
+class KeptPixels(Struct, json.Record):
+    """A picture or a mask in such files."""
+
+    kind: str  # the numbers: "u8", "u16" or "f32"
+    shape: list[int]  # rows, columns and samples
+    strips: list[str]  # the names of the files, from the top down
+
+
+def put(folder: Path, data: Array[u8, 1]) -> Raises[str, OSError]:
+    """Writes `data` as a file of `folder`, unless it is there, and gives its name."""
+    name = f"{sha256(data).hexdigest()}.strip"
+    path = folder / name
+    if not path.exists():
+        # Another name until it is whole: a file that has the right one counts as written.
+        fresh = folder / "strip.new"
+        data.tofile(str(fresh))
+        fresh.replace(path)
+    return name
+
+
+def checked(folder: Path, name: str) -> Raises[str, OSError | ValueError]:
+    """The path of the file `name` in `folder`, when it holds what its name says. A damaged one is
+    removed, so that the next copy writes it again."""
+    path = folder / name
+    if "/" in name or f"{sha256(path.read_bytes()).hexdigest()}.strip" != name:
+        if "/" not in name:
+            path.unlink()
+        raise ValueError("a file of the copy is damaged")
+    return str(path)
+
+
+def kept_image(image: Image) -> KeptPixels:
+    """What to note about `image` before its strips."""
+    kind = "f32" if image.mode.endswith(";F") else "u16" if ";" in image.mode else "u8"
+    return KeptPixels(kind, [image.height, image.width, len(image.mode.split(";")[0])], [])
+
+
+def rows_of(pixels: KeptPixels) -> int:
+    """How many rows a strip has."""
+    size = 1 if pixels.kind == "u8" else 2 if pixels.kind == "u16" else 4
+    return max(STRIP // max(pixels.shape[1] * pixels.shape[2] * size, 1), 1)
+
+
+def put_strip(
+    folder: Path, image: Image, pixels: InOut[KeptPixels]
+) -> Raises[bool, OSError | ValueError]:
+    """Keeps the next strip of `image` for `pixels`, and gives whether it was the last."""
+    rows = rows_of(pixels)
+    top = len(pixels.strips) * rows
+    low = min(top + rows, image.height)
+    strip = image.crop((0, top, image.width, low))
+    if pixels.kind == "u8":
+        pixels.strips.append(put(folder, strip.to_array(u8).reshape(-1)))
+    elif pixels.kind == "u16":
+        pixels.strips.append(put(folder, strip.to_array(u16).tobytes()))
+    else:
+        pixels.strips.append(put(folder, strip.to_array(f32).tobytes()))
+    return low == image.height
+
+
+def put_shares(
+    folder: Path, shares: Array[f32, 2], pixels: InOut[KeptPixels]
+) -> Raises[bool, OSError]:
+    """The same for the numbers of a mask."""
+    rows = rows_of(pixels)
+    top = len(pixels.strips) * rows
+    low = min(top + rows, shares.shape[0])
+    pixels.strips.append(put(folder, shares[top:low, :].tobytes()))
+    return low == shares.shape[0]
+
+
+def image_of(folder: Path, pixels: KeptPixels) -> Raises[Image, OSError | ValueError]:
+    """The picture that `pixels` stands for."""
+    if pixels.kind == "u8":
+        bytes: Array[u8, 3] = Array.zeros(_shape(pixels), u8)
+        for top, low, path in _strips(folder, pixels):
+            read = Array.fromfile(path, u8)
+            bytes[top:low, :, :] = read.reshape((low - top, pixels.shape[1], pixels.shape[2]))
+        return Image.fromarray(bytes)
+    if pixels.kind == "u16":
+        words: Array[u16, 3] = Array.zeros(_shape(pixels), u16)
+        for top, low, path in _strips(folder, pixels):
+            wide = Array.fromfile(path, u16)
+            words[top:low, :, :] = wide.reshape((low - top, pixels.shape[1], pixels.shape[2]))
+        return Image.fromarray(words)
+    return Image.fromarray(_floats(folder, pixels))
+
+
+def mask_of(
+    folder: Path, pixels: KeptPixels | None
+) -> Raises[Selection | None, OSError | ValueError]:
+    """The mask that `pixels` stands for, if any."""
+    if pixels is None:
+        return None
+    return Selection.from_array(_floats(folder, pixels)[:, :, 0].copy())
+
+
+def _floats(folder: Path, pixels: KeptPixels) -> Raises[Array[f32, 3], OSError | ValueError]:
+    """The numbers of `pixels`, which are floats."""
+    floats: Array[f32, 3] = Array.zeros(_shape(pixels), f32)
+    for top, low, path in _strips(folder, pixels):
+        read = Array.fromfile(path, f32)
+        floats[top:low, :, :] = read.reshape((low - top, pixels.shape[1], pixels.shape[2]))
+    return floats
+
+
+def _shape(pixels: KeptPixels) -> tuple[int, int, int]:
+    """Rows, columns and samples of `pixels`."""
+    return pixels.shape[0], pixels.shape[1], pixels.shape[2]
+
+
+def _strips(
+    folder: Path, pixels: KeptPixels
+) -> Raises[list[tuple[int, int, str]], OSError | ValueError]:
+    """The first row, the one after the last and the path of each strip, all of them whole."""
+    rows = rows_of(pixels)
+    found: list[tuple[int, int, str]] = []
+    for i, name in enumerate(pixels.strips):
+        found.append((i * rows, min((i + 1) * rows, pixels.shape[0]), checked(folder, name)))
+    return found

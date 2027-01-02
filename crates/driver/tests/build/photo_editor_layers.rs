@@ -65,6 +65,7 @@ fn the_example_photo_editor_adjusts_and_outlines() -> io::Result<()> {
         return Ok(());
     };
     let mut running = Command::new(program)
+        .env("XDG_STATE_HOME", &*directory)
         .current_dir(&*directory)
         .env("DISPLAY", &screen.name)
         .spawn()?;
@@ -118,6 +119,7 @@ fn the_example_photo_editor_sets_how_a_layer_mixes() -> io::Result<()> {
         return Ok(());
     };
     let mut running = Command::new(program)
+        .env("XDG_STATE_HOME", &*directory)
         .current_dir(&*directory)
         .env("DISPLAY", &screen.name)
         .spawn()?;
@@ -173,6 +175,7 @@ fn the_example_photo_editor_takes_a_look_from_a_file() -> io::Result<()> {
                  0 0 1\n1 0 1\n0 0.5 1\n1 0.5 1\n";
     fs::write(directory.join("warm.cube"), table)?;
     let mut running = Command::new(program)
+        .env("XDG_STATE_HOME", &*directory)
         .current_dir(&*directory)
         .env("DISPLAY", &screen.name)
         .spawn()?;

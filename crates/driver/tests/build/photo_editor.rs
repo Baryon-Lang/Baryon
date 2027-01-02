@@ -171,6 +171,32 @@ pub(super) const EDITOR: &[(&str, &str)] = &[
         "live.byn",
         include_str!("../../../../docs/examples/photo_editor/live.byn"),
     ),
+    (
+        "recent.byn",
+        include_str!("../../../../docs/examples/photo_editor/recent.byn"),
+    ),
+    (
+        "pieces.byn",
+        include_str!("../../../../docs/examples/photo_editor/pieces.byn"),
+    ),
+    (
+        "notes.byn",
+        include_str!("../../../../docs/examples/photo_editor/notes.byn"),
+    ),
+    (
+        "keeping.byn",
+        include_str!("../../../../docs/examples/photo_editor/keeping.byn"),
+    ),
+];
+
+/// The files of the editor that `pictures.byn` needs, and itself.
+pub(super) const PICTURES: [&str; 6] = [
+    "pictures.byn",
+    "squares.byn",
+    "keeping.byn",
+    "notes.byn",
+    "pieces.byn",
+    "recent.byn",
 ];
 
 /// A stroke that something interrupts: the keyboard, a new size, another window or a dialog. The
@@ -182,6 +208,7 @@ fn the_example_photo_editor_survives_interrupted_strokes() -> io::Result<()> {
         return Ok(());
     };
     let mut running = Command::new(program)
+        .env("XDG_STATE_HOME", &*directory)
         .current_dir(&*directory)
         .env("DISPLAY", &screen.name)
         .spawn()?;
@@ -235,6 +262,7 @@ fn the_example_photo_editor_paints_and_saves() -> io::Result<()> {
         return Ok(());
     };
     let mut running = Command::new(program)
+        .env("XDG_STATE_HOME", &*directory)
         .current_dir(&*directory)
         .env("DISPLAY", &screen.name)
         .env("LC_ALL", "C.UTF-8")
@@ -276,6 +304,7 @@ fn the_example_photo_editor_keeps_its_layers() -> io::Result<()> {
         return Ok(());
     };
     let mut running = Command::new(program)
+        .env("XDG_STATE_HOME", &*directory)
         .current_dir(&*directory)
         .env("DISPLAY", &screen.name)
         .env("LC_ALL", "C.UTF-8")
@@ -343,6 +372,7 @@ fn the_example_photo_editor_changes_what_is_selected() -> io::Result<()> {
         return Ok(());
     };
     let mut running = Command::new(program)
+        .env("XDG_STATE_HOME", &*directory)
         .current_dir(&*directory)
         .env("DISPLAY", &screen.name)
         .env("LC_ALL", "C.UTF-8")
@@ -428,6 +458,7 @@ fn the_example_photo_editor_moves_a_layer() -> io::Result<()> {
         return Ok(());
     };
     let mut running = Command::new(program)
+        .env("XDG_STATE_HOME", &*directory)
         .current_dir(&*directory)
         .env("DISPLAY", &screen.name)
         .spawn()?;
@@ -462,6 +493,7 @@ fn the_example_photo_editor_writes_a_text() -> io::Result<()> {
         return Ok(());
     };
     let mut running = Command::new(program)
+        .env("XDG_STATE_HOME", &*directory)
         .current_dir(&*directory)
         .env("DISPLAY", &screen.name)
         .env("LC_ALL", "C.UTF-8")
@@ -500,6 +532,7 @@ fn the_example_photo_editor_cuts_and_pastes() -> io::Result<()> {
         return Ok(());
     };
     let mut running = Command::new(program)
+        .env("XDG_STATE_HOME", &*directory)
         .current_dir(&*directory)
         .env("DISPLAY", &screen.name)
         .spawn()?;
@@ -554,6 +587,7 @@ fn the_example_photo_editor_paints_a_mask() -> io::Result<()> {
         return Ok(());
     };
     let mut running = Command::new(program)
+        .env("XDG_STATE_HOME", &*directory)
         .current_dir(&*directory)
         .env("DISPLAY", &screen.name)
         .spawn()?;

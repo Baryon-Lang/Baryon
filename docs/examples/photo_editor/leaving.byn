@@ -1,8 +1,10 @@
 """What the photo editor asks when its window is closed while pictures are not saved. A window that
 was closed does not come back, so the question stands in a new one, which goes on as the editor's.
+And what it asks at the start, when an editor before it ended without closing.
 """
 
 import gui
+from keeping import Left, left_behind
 from pictures import Pictures
 
 _TITLE: Final = "Baryon photo editor"
@@ -13,16 +15,50 @@ def editor_window() -> Raises[gui.Ui, gui.WindowError]:
     return gui.open(_TITLE, 1425, 720)
 
 
-def turns(ui: InOut[gui.Ui], pictures: Pictures) -> Raises[bool, gui.WindowError | ValueError]:
+def turns(
+    ui: InOut[gui.Ui], pictures: InOut[Pictures]
+) -> Raises[bool, gui.WindowError | ValueError]:
     """`ui.frame()`, but for a closed window: it asks about `pictures` that are not saved, and the
-    editor goes on in a new window when the person goes back to them."""
-    if ui.frame():
+    editor goes on in a new window when the person goes back to them. Else their copies go. It waits
+    for the person only until a copy is due."""
+    if ui.frame(wait=pictures.wait()):
         return True
     names = pictures.unsaved()
-    if len(names) == 0:
-        return False
-    ui = editor_window()
-    return not _leaves(ui, names) and ui.frame()
+    if len(names) > 0:
+        ui = editor_window()
+        if not _leaves(ui, names) and ui.frame():
+            return True
+    pictures.keeper.drop_all()
+    return False
+
+
+def wanted(ui: InOut[gui.Ui]) -> Raises[list[Left], ValueError]:
+    """Asks what to do with the pictures that were not saved when an editor before this one ended,
+    if there are some, and gives those that the person wants now. They can also have them deleted,
+    or be asked again at the next start, as when they close the window."""
+    found = left_behind()
+    opens = len(found) == 0
+    while not opens and ui.frame():
+        later = False
+        for event in ui.events:
+            if event.kind == gui.EventKind.KEY_PRESS:
+                opens = opens or event.key == "enter"
+                later = later or event.key == "escape"
+        ui.text("The editor ended before these pictures were saved:")
+        for each in found:
+            ui.text(each.line)
+        opens = ui.button("Open them") or opens
+        ui.beside()
+        if ui.button("Ask me later") or later:
+            break
+        ui.beside()
+        if ui.button("Delete them"):
+            for each in found:
+                kept = each.kept.copy()
+                kept.drop()
+            break
+    ui.skip_turn()
+    return found if opens else []
 
 
 def _leaves(ui: InOut[gui.Ui], names: list[str]) -> Raises[bool, ValueError]:
