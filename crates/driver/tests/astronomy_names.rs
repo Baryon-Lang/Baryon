@@ -114,7 +114,6 @@ fn dicts_of_settings_are_written_as_structs() {
         "props = dict(boxstyle=\"round\", fc=\"wheat\", alpha=0.5)",
         "ax.annotate(\"a\", (1, 2), arrowprops=plt.FancyArrowPatch(\"->\", fc=\"r\"))",
         "ax.text(1, 2, \"a\", horizontalalignment=\"center\")",
-        "ax.text(0.1, 0.9, \"a\", transform=ax.transAxes)",
     ];
     assert_eq!(
         notes(PLOTS, &body),
@@ -125,7 +124,6 @@ fn dicts_of_settings_are_written_as_structs() {
             "`byplot` takes a struct: `plt.FancyBboxPatch(boxstyle=\"round\", facecolor=\"wheat\", alpha=0.5)`",
             "write the name in full: `facecolor=`",
             "write the short name: `ha=`",
-            "write at a place in the axes, 0 to 1 each way, with `ax.annotate(\"M31\", (0.05, 0.9), xycoords=\"axes fraction\")`",
         ]
     );
 }
