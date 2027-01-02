@@ -32,6 +32,8 @@ class LatinHypercube(Struct):
     """1, or 2 where pairs of dimensions are even too."""
     _seed: int
     """What the random numbers start from."""
+    _path: list[int]
+    """Which of the seed's generators this is."""
     _calls: int
     """How often points were asked for since the start."""
     _generator: Generator
@@ -51,8 +53,9 @@ class LatinHypercube(Struct):
         self._scramble = scramble
         self._strength = strength
         self._seed = own_seed(rng)
+        self._path = [0]
         self._calls = 0
-        self._generator = child(self._seed, [0])
+        self._generator = child(self._seed, self._path)
 
     def random(self: InOut[Self], n: int = 1) -> Raises[Array[f64, 2], ValueError]:
         """`n` points, one in each row, that are even among themselves. With `strength=2` raises
@@ -61,7 +64,7 @@ class LatinHypercube(Struct):
         self.num_generated += n
         if self._strength == 2:
             # SciPy spawns a generator of its own for the places inside the cells in each call.
-            inner = child(self._seed, [0, self._calls])
+            inner = child(self._seed, self._path + [self._calls])
             self._calls += 1
             return _even_pairs(self._generator, inner, n, self.d, self._scramble)
         return _slices(self._generator, n, self.d, self._scramble)
@@ -81,7 +84,23 @@ class LatinHypercube(Struct):
         """Starts again from the first random number."""
         self.num_generated = 0
         self._calls = 0
-        self._generator = child(self._seed, [0])
+        self._generator = child(self._seed, self._path)
+
+
+def latin_share(
+    points: LatinHypercube, share: int, shares: int, n: int
+) -> Raises[Array[f64, 2], ValueError]:
+    """`n` points for one of `shares` independent estimates of an integral: the next of `points` for
+    `share` 0, and those of another generator for the others. `points` stays as it is."""
+    own = points.copy()
+    if share == 0:
+        # SciPy takes the generators of the other estimates before these points are made.
+        own._calls += shares
+    else:
+        own._path = [0, points._calls + share - 1, 0]
+        own._scramble = True
+        own.reset()
+    return own.random(n)
 
 
 def _slices(generator: InOut[Generator], n: int, d: int, scramble: bool) -> Array[f64, 2]:

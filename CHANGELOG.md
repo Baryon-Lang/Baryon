@@ -77,6 +77,10 @@ each may carry new features as well as fixes.
   the time, and are the same (roadmap 4.8.243).
 
 ### Added
+- **Integrals in many dimensions**, `integrate.qmc_quad`, with SciPy's results from a seed and an
+  error beside each, some nine times as fast. Its function may also take one point at a time
+  ([reference](docs/reference/integration.md#qmc_quad-integrals-in-many-dimensions), roadmap
+  3.19.17).
 - **Quasi-random points**, `stats.qmc`: `Sobol`, `Halton` and `LatinHypercube` fill a cube evenly, so
   an integral in six dimensions over 65,536 of them is some 20 times as exact as over random
   points. A seed gives SciPy's points to the last bit, made on every core; `scale` moves them into

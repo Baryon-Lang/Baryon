@@ -189,7 +189,7 @@ function has SciPy's name and takes its arguments in SciPy's order. The differen
 | `method="LSODA"`, `"RK23"` | `"RK45"`, `"DOP853"`, and `"Radau"` and `"BDF"` for [stiff equations](../reference/differential-equations.md#stiff-equations-radau-and-bdf) | LSODA is behind [`odeint`](../reference/odeint.md); RK23 is not planned yet |
 | `quad(f, a, b, weight=kind, wvar=w)` with `kind` in a variable | `weight=` written as a literal, such as `weight="cos"` | The literal picks the QUADPACK routine and `wvar`'s type when compiling ([decision 0065](../decisions/0065-integrate-api.md), card 59) |
 | `dblquad(f, a, b, g, h)`, `tplquad` | [The same](../reference/integration.md#dblquad-double-integrals) | |
-| `nquad` | Coming | `tplquad` goes up to three variables |
+| `nquad` | [`qmc_quad`](../reference/integration.md#qmc_quad-integrals-in-many-dimensions), to fewer digits | `tplquad` goes up to three variables |
 | `simpson(y, axis=0)` on a 2-D array | `trapezoid(y, axis=0)`, or a loop over the columns | Of the fixed rules, only `trapezoid` takes a matrix so far |
 
 The values are SciPy's: `quad` and the fixed rules to the bit, `solve_ivp` to about ten digits

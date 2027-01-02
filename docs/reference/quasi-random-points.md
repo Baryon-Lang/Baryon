@@ -55,8 +55,9 @@ The error of random points falls with the square root of their number: a hundred
 for one more digit. Over 20 seeds the typical error with 65,536 points is 7e-4 for random points,
 4e-5 for Halton's and 2.5e-5 for Sobol's, which random points would need 50 million for.
 
-Each seed of `rng` gives another set of points that is as even. Work the integral out for a few
-seeds, and the spread of the answers says how exact their mean is.
+Each seed of `rng` gives another set of points that is as even. The spread of the answers for a few
+seeds says how exact their mean is:
+[`integrate.qmc_quad`](integration.md#qmc_quad-integrals-in-many-dimensions) does that for you.
 
 ## Which points to take
 
@@ -124,5 +125,4 @@ Draws of sixteen points take 1, 14 and 1 microseconds, and 2, 19 and 18 in SciPy
 - `discrepancy` adds each pair of points once and in groups, so for many points its last digits are
   nearer to the true ones: for 2,048 points nine digits are right, and eight of SciPy's.
 - Not built: `optimization=`, `PoissonDisk`, `MultivariateNormalQMC`, `MultinomialQMC`,
-  `update_discrepancy`, `geometric_discrepancy`, and `integrate.qmc_quad`, which the first example
-  does by hand.
+  `update_discrepancy` and `geometric_discrepancy`.

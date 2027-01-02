@@ -787,6 +787,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "integrate_multi_pack",
     "integrate_odeint",
     "integrate_oscillatory",
+    "integrate_qmc",
     "integrate_quad",
     "integrate_quad_weight",
     "integrate_quadpack",

@@ -7,6 +7,7 @@ interval (roadmap 3.19.4 and 3.19.5),
 [`fixed_quad`](#fixed_quad-gauss-legendre-quadrature),
 [`dblquad`](#dblquad-double-integrals) and [`tplquad`](#tplquad-triple-integrals) (roadmap
 3.19.6; `nquad` is left out of 1.0.0 per issue #2161),
+[`qmc_quad`](#qmc_quad-integrals-in-many-dimensions) for more variables (roadmap 3.19.17),
 [`solve_ivp`](differential-equations.md#solve_ivp-solving-an-ode), which solves an ordinary
 differential equation from its starting value (roadmap 3.19.7), [`odeint`](odeint.md), SciPy's
 older way to do so (roadmap 3.19.12), and the fixed rules, which
@@ -394,7 +395,59 @@ def main() -> Raises[None, IntegrationError]:
     print(tplquad(xyz, 0.0, 1.0, 0.0, top_y, 0.0, top_z))
 ```
 
-`nquad` is left out of 1.0.0 (issue #2161).
+`nquad` is left out of 1.0.0 (issue #2161). For more variables there is
+[`qmc_quad`](#qmc_quad-integrals-in-many-dimensions).
+
+## `qmc_quad`: integrals in many dimensions
+
+With more than three variables a rule that nests `quad` calls the function millions of times.
+`qmc_quad(func, a, b, *, n_estimates=8, n_points=1024, qrng=None, log=False)` takes the mean of
+`func` over [quasi-random points](quasi-random-points.md) instead, in any number of dimensions, for
+three to six digits. `a` and `b` are arrays with a bound for each variable. `func` gets many points
+at once, `x[0]` the first variable of each, and returns its value at each.
+
+How many stars of a halo lie in a box of space and velocity is an integral over six variables:
+
+```python
+from integrate import qmc_quad
+from math import exp, sqrt
+from stats.qmc import Halton
+
+
+def halo(x: Array[f64, 2]) -> Array[f64, 1]:
+    """The density of stars at a place, `x[0]` to `x[2]`, and a velocity, `x[3]` to `x[5]`."""
+    radius = sqrt(x[0] ** 2.0 + x[1] ** 2.0 + x[2] ** 2.0)
+    speed2 = x[3] ** 2.0 + x[4] ** 2.0 + x[5] ** 2.0
+    return exp(-radius - speed2 / 2.0)
+
+
+def main() -> Raises[None, ValueError]:
+    low, high = Array.fill(6, -3.0), Array.fill(6, 3.0)
+    for n in [1024, 16384, 262144]:
+        found = qmc_quad(halo, low, high, n_points=n, qrng=Halton(6, rng=1))
+        print(f"{n:>6} points: {found.integral:.3f} +- {found.standard_error:.3f}")
+```
+
+```text
+  1024 points: 273.826 +- 3.792
+ 16384 points: 274.782 +- 0.503
+262144 points: 275.006 +- 0.065
+```
+
+The result has the `integral` and its `standard_error`, which comes from `n_estimates` independent
+estimates, each over `n_points` points of its own. The true value is 275.007. For more digits
+raise `n_points`: sixteen times the points make the error some eight times smaller here, where
+random points would make it four times smaller.
+
+- A function of one point, `func(x: Array[f64, 1]) -> f64`, may be easier to write and is as fast.
+- `qrng` chooses the points: a `Halton`, as without it, a `Sobol` or a `LatinHypercube` of
+  `stats.qmc`. One made with `rng=` gives the same integral each time, SciPy's to 13 digits.
+- With `log=True` `func` returns the logarithm of its value, and the result holds the logarithms of
+  the integral and its error. Take it for likelihoods, which are often too small for a float.
+
+`func` runs in order, on one core; the points are made on every core. For the distance of two stars
+in six dimensions, 8 estimates of 65,536 points take 39 ms on one core of a 2.1 GHz Xeon, and
+335 ms in SciPy.
 
 ## `solve_ivp`: solving an ODE
 
@@ -444,6 +497,9 @@ t = 1, 5 and 10 with RK45 at `rtol=1e-6`, and within 1e-9 with DOP853 at `rtol=1
   or outer integral where SciPy warns and continues, and panic on NaN limits and on invalid
   tolerances even when `a == b`.
 - `nquad` is not built in 1.0.0 (issue #2161).
+- `qmc_quad` leaves `qrng` as it was, so a second call with the same one gives the same result;
+  SciPy goes on with its next points. A box with no inside gives 0 without SciPy's warning. The
+  logarithm of a negative integral raises `ValueError`, where SciPy's is a complex number.
 - `solve_ivp` takes an `f64`, a `Fixed` or an `Array[f64, 1]` state; SciPy also takes a list.
   SciPy's other parameters, `vectorized=`, `jac_sparsity=` and an array `atol`, are not built yet
   (ideas I.64 and I.77), and `method=` takes `"RK45"`, `"DOP853"`, `"Radau"` and `"BDF"`, not

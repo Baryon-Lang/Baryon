@@ -1,0 +1,202 @@
+"""`qmc_quad` of `integrate`: an integral in many dimensions over quasi-random points, as
+`scipy.integrate.qmc_quad` (roadmap 3.19.17). An internal file: a program imports from `integrate`.
+"""
+
+from math import exp, inf, log as logarithm, nan, sqrt
+from stats_qmc_halton import Halton, halton_share
+from stats_qmc_latin import LatinHypercube, latin_share
+from stats_qmc_sobol import Sobol, sobol_share
+
+
+class QMCQuadResult(Struct):
+    """What `qmc_quad` gives."""
+
+    integral: f64
+    """The integral, or its logarithm with `log=True`."""
+    standard_error: f64
+    """How far off the integral typically is, or the logarithm of that."""
+
+
+def qmc_quad(
+    func: Callable[[Array[f64, 2]], Array[f64, 1]],
+    a: Array[f64, 1],
+    b: Array[f64, 1],
+    *,
+    n_estimates: int = 8,
+    n_points: int = 1024,
+    qrng: Halton | Sobol | LatinHypercube | None = None,
+    log: bool = False,
+) -> Raises[QMCQuadResult, ValueError]:
+    """The integral of `func` over the box from `a` to `b`, a bound for each dimension, as
+    `scipy.integrate.qmc_quad`. `func` gets many points at once, `x[0]` the first coordinate of
+    each, `x[1]` the second, and returns its value at each.
+
+    The mean over `n_points` of `qrng`, or of `Halton` where there is none, is one estimate. Out of
+    `n_estimates`, each with points of its own, come the integral and its error. The error falls
+    faster with more points than with more estimates. With `log=True` `func` returns the logarithm
+    of a value above 0, and the result holds logarithms: for probabilities too small for a float.
+
+    Calls `func` for one estimate after the other, on one core. Raises `ValueError` where `a`, `b`
+    and `qrng` do not have the same dimensions, for no points or estimates, and for a logarithm of a
+    negative integral.
+
+    ```python
+    from integrate import qmc_quad
+    from math import exp
+
+
+    def bell(x: Array[f64, 2]) -> Array[f64, 1]:
+        return exp(-(x * x).sum(axis=0))
+
+
+    def main() -> Raises[None, ValueError]:
+        found = qmc_quad(bell, Array.zeros(5), Array.ones(5))
+        print(found.integral, found.standard_error)
+    ```
+    """
+    box = _Box(a, b, n_estimates, n_points, log)
+    estimates = Array.zeros(n_estimates)
+    for share in range(0 if box.empty else n_estimates):
+        x = box.place(_points(qrng, len(a), share, n_estimates, n_points))
+        estimates[share] = box.sum(func(x))
+    return box.result(estimates)
+
+
+def qmc_quad(
+    func: Callable[[Array[f64, 1]], f64],
+    a: Array[f64, 1],
+    b: Array[f64, 1],
+    *,
+    n_estimates: int = 8,
+    n_points: int = 1024,
+    qrng: Halton | Sobol | LatinHypercube | None = None,
+    log: bool = False,
+) -> Raises[QMCQuadResult, ValueError]:
+    """`qmc_quad` of a function that gets one point, an array of its coordinates, and returns the
+    value there."""
+    box = _Box(a, b, n_estimates, n_points, log)
+    estimates = Array.zeros(n_estimates)
+    values = Array.zeros(n_points)
+    point = Array.zeros(len(a))
+    for share in range(0 if box.empty else n_estimates):
+        x = box.place(_points(qrng, len(a), share, n_estimates, n_points))
+        for i in range(n_points):
+            for j in range(len(a)):
+                point[j] = x[j, i]
+            values[i] = func(point)
+        estimates[share] = box.sum(values)
+    return box.result(estimates)
+
+
+class _Box(Struct):
+    """The box an integral is over, and how estimates are made in it."""
+
+    low: Array[f64, 1]
+    """The lower bound of each dimension."""
+    size: Array[f64, 1]
+    """How long the box is in each dimension."""
+    sign: f64
+    """-1 where an odd number of dimensions run from the upper bound to the lower."""
+    part: f64
+    """The volume that stands for one point."""
+    empty: bool
+    """Whether the box has no inside, so that the integral is 0."""
+    log: bool
+    """Whether values are logarithms."""
+
+    def __init__(
+        self, a: Array[f64, 1], b: Array[f64, 1], n_estimates: int, n_points: int, log: bool
+    ) -> Raises[None, ValueError]:
+        """Raises `ValueError` as `qmc_quad` does."""
+        if len(a) != len(b) or len(a) == 0:
+            raise ValueError("`a` and `b` must have a bound for each dimension")
+        if n_estimates < 1 or n_points < 1:
+            raise ValueError("`n_estimates` and `n_points` must be positive")
+        self.low = a.copy()
+        self.size = Array.zeros(len(a))
+        self.sign = 1.0
+        self.empty = False
+        volume = 1.0
+        for j in range(len(a)):
+            if b[j] < a[j]:
+                self.sign = -self.sign
+                self.low[j] = b[j]
+            self.empty = self.empty or a[j] == b[j]
+            self.size[j] = abs(b[j] - a[j])
+            volume *= self.size[j]
+        self.part = volume / f64(n_points)
+        self.log = log
+        if log and self.sign < 0.0 and not self.empty:
+            raise ValueError("the integral is negative, and has no logarithm: swap `a` and `b`")
+
+    def place(self, sample: Array[f64, 2]) -> Array[f64, 2]:
+        """Points of the unit cube in the box, with a column for each point."""
+        n, d = sample.shape
+        x = Array.zeros((d, n))
+        for j in range(d):
+            for i in range(n):
+                x[j, i] = sample[i, j] * self.size[j] + self.low[j]
+        return x
+
+    def sum(self, values: Array[f64, 1]) -> f64:
+        """One estimate, from the value at each point."""
+        if self.log:
+            return _log_of_sum(values) + logarithm(self.part)
+        return (values * self.part).sum()
+
+    def result(self, estimates: Array[f64, 1]) -> QMCQuadResult:
+        """The mean of the estimates and its error."""
+        n = f64(len(estimates))
+        if self.empty:
+            return QMCQuadResult(-inf if self.log else 0.0, 0.0)
+        if not self.log:
+            mean = estimates.sum() / n
+            return QMCQuadResult(mean * self.sign, _spread(estimates, mean))
+        mean = _log_of_sum(estimates) - logarithm(n)
+        top = estimates.max()
+        if top == -inf:
+            return QMCQuadResult(-inf, -inf)
+        # The estimates over the largest, which are fit for a float.
+        spread = _spread(exp(estimates - top), exp(mean - top))
+        return QMCQuadResult(mean, logarithm(spread) + top if spread > 0.0 else spread - inf)
+
+
+def _spread(estimates: Array[f64, 1], mean: f64) -> f64:
+    """The standard error of the mean of some estimates, NaN for a single one."""
+    n = len(estimates)
+    if n == 1:
+        return nan
+    apart = estimates - mean
+    return sqrt((apart * apart).sum() / f64(n - 1)) / sqrt(f64(n))
+
+
+def _log_of_sum(values: Array[f64, 1]) -> f64:
+    """The logarithm of the sum of the numbers whose logarithms are `values`."""
+    top = values.max()
+    if top == -inf:
+        return top
+    return logarithm(exp(values - top).sum()) + top
+
+
+def _points(
+    qrng: Halton | Sobol | LatinHypercube | None, d: int, share: int, shares: int, n: int
+) -> Raises[Array[f64, 2], ValueError]:
+    """The `n` points of one of `shares` estimates."""
+    if qrng is None:
+        return Halton(d).random(n)
+    match qrng:
+        case Halton() as halton:
+            _check(halton.d, d)
+            return halton_share(halton, share, n)
+        case Sobol() as sobol:
+            _check(sobol.d, d)
+            return sobol_share(sobol, share, n)
+        case LatinHypercube() as latin:
+            _check(latin.d, d)
+            return latin_share(latin, share, shares, n)
+
+
+def _check(points: int, box: int) -> Raises[None, ValueError]:
+    """Raises `ValueError` where the points do not have the dimensions of the box."""
+    if points != box:
+        raise ValueError("`qrng` must have as many dimensions as `a`")

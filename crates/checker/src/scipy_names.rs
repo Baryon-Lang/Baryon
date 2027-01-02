@@ -23,9 +23,8 @@ pub(crate) fn module_note(module: &str, member: &str) -> Option<&'static str> {
 fn integrate_note(member: &str) -> Option<&'static str> {
     Some(match member {
         "nquad" | "cubature" => {
-            "`dblquad` and `tplquad` integrate over two and three variables; for more, call \
-             `quad` inside the function that another `quad` integrates, in a `try` that catches \
-             `IntegrationError` there"
+            "`dblquad` and `tplquad` integrate over two and three variables, and `qmc_quad` over \
+             any number, to fewer digits"
         }
         "quad_vec" => {
             "call `quad` once for each value: `[quad(f, 0, 1, args=(a,))[0] for a in values]`"
