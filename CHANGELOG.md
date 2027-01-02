@@ -701,6 +701,13 @@ each may carry new features as well as fixes.
   and inner parts of AstroPy, and [the list](docs/reference/astropy-coverage.md) says for each what
   to use instead (roadmap 4.2.11.2).
 ### Fixed
+- **Quantities inside a list, a tuple or a value that may be `None` are compared with their
+  units.** In 1.0.0 only the numbers are compared there, without an error: `[1.0 * u.m] ==
+  [1.0 * u.km]` and `1.0 in [1.0 * u.m]` are `True`, and `lengths.index(1.0 * u.km)` finds one
+  metre. Now units of one kind are converted, a length equals no time and no plain number, as in
+  Python with AstroPy, and `<` between a length and a time in two tuples stops the program.
+  `1.0 * u.m == 1.0 * u.km` outside a list was right. In 1.0.0, compare the quantities one by one
+  ([#4107](https://github.com/Baryon-Lang/Baryon/issues/4107), found by Claude, roadmap 1.9.2287).
 - **`df["name"].copy()` copies a column of text, and a column that may hold `None`.** In 1.0.0 it
   makes no copy: it shares its memory with the table. Changing the copy then changes or damages the
   table without an error, and keeping it can end the program. With a table in a list or a dict, as

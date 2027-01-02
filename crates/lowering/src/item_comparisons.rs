@@ -8,28 +8,58 @@ use mir::{
     Rvalue, TerminatorKind, UnaryOperator,
 };
 use syntax::NodeId;
-use types::{Declaration, Integer, Item, Mode, Primitive, Type, TypeKind};
+use types::{Declaration, Integer, Item, Mode, Primitive, Type, TypeDb, TypeKind};
 
 /// A value to compare: the place that holds it, and its type.
 #[derive(Clone)]
 pub(crate) struct Compared<'db> {
     /// The place, which is only read.
     pub(crate) place: Place,
-    /// The type of the value there.
+    /// The type of the value there, as it is stored: a quantity is its number.
     pub(crate) ty: Type<'db>,
+    /// The same type as the checker found it, units included.
+    pub(crate) written: Type<'db>,
 }
 
 impl<'db> Compared<'db> {
-    /// The part of the value one `step` in, which has the type `ty`.
-    pub(crate) fn part(&self, step: Projection, ty: Type<'db>) -> Self {
+    /// The value of type `ty` at `place`, which holds no quantity, or whose units are those of the
+    /// other side.
+    pub(crate) fn plain(place: Place, ty: Type<'db>) -> Self {
+        Self {
+            place,
+            ty,
+            written: ty,
+        }
+    }
+
+    /// The part of the value one `step` in, which is stored as the type `ty`.
+    pub(crate) fn part(&self, db: &'db dyn TypeDb, step: Projection, ty: Type<'db>) -> Self {
+        let written = match (&step, self.written.kind(db)) {
+            (Projection::Field(position), TypeKind::Tuple(items)) => {
+                items.get(*position as usize).copied()
+            }
+            (Projection::Index(_), &TypeKind::List(item))
+            | (Projection::Value, &TypeKind::Optional(item)) => Some(item),
+            _ => None,
+        };
         Self {
             place: self.place.clone().project(step),
             ty,
+            written: written.unwrap_or(ty),
         }
     }
 }
 
 impl<'db> Builder<'db> {
+    /// The expression `node` as a side of a comparison, its value at `place`.
+    pub(crate) fn compared_side(&self, place: Place, node: NodeId) -> Compared<'db> {
+        Compared {
+            place,
+            ty: self.ty(node),
+            written: self.written_type(node),
+        }
+    }
+
     /// `left operator right` on two texts, or two paths, whose texts are compared.
     pub(crate) fn texts_ordered(
         &mut self,

@@ -2,7 +2,6 @@
 //! or count in it (roadmap 1.7.48): `xs.sort()`, `xs.reverse()` and `xs.count(value)`.
 
 use crate::builder::Builder;
-use crate::item_comparisons::Compared;
 use mir::{
     Argument, BinaryOperator, Builtin, Callee, Constant, ConstantValue, Operand, PathMethod, Place,
     Projection, Rvalue, TerminatorKind,
@@ -119,15 +118,11 @@ impl<'db> Builder<'db> {
         let TypeKind::List(element) = *ty.kind(self.db) else {
             return self.unsupported(node, "`count` of anything but a list");
         };
-        let held = Compared {
-            place: self.borrow(list),
-            ty,
-        };
-        let sought = Compared {
-            ty: self.ty(value),
-            place: self.borrow(value),
-        };
-        let typical = held.part(Projection::Index(Vec::new()), element);
+        let side = self.borrow(list);
+        let held = self.compared_side(side, list);
+        let side = self.borrow(value);
+        let sought = self.compared_side(side, value);
+        let typical = held.part(self.db, Projection::Index(Vec::new()), element);
         if !self.items_compare(&sought, &typical, "==", node) {
             return;
         }
@@ -137,7 +132,7 @@ impl<'db> Builder<'db> {
         let equal = Place::from(self.temporary(self.boolean_type(), node));
         let length = self.length(&held.place, ty, 0, node);
         self.loop_nest(&[length], &mut Vec::new(), node, &mut |builder, indices| {
-            let item = held.part(Projection::Index(indices.to_vec()), element);
+            let item = held.part(builder.db, Projection::Index(indices.to_vec()), element);
             builder.items_equal(&equal, &item, &sought, node);
             let (add, next) = (builder.new_block(), builder.new_block());
             builder.branch(Operand::Copy(equal.clone()), (add, next), node);

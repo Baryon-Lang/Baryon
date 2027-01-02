@@ -15,6 +15,7 @@
 use crate::builder::Builder;
 use crate::item_comparisons::Compared;
 use crate::operators::comparison;
+use crate::unit_items::Meeting;
 use mir::{
     BinaryOperator, BlockId, Constant, Local, Operand, Place, Projection, Rvalue, TerminatorKind,
 };
@@ -48,15 +49,10 @@ impl<'db> Builder<'db> {
         previous: Option<Operand<'db>>,
         node: NodeId,
     ) -> Option<Operand<'db>> {
-        let (left_type, right_type) = (self.ty(left), self.ty(right));
-        let left = Compared {
-            place: self.previous_place(previous, left, node),
-            ty: left_type,
-        };
-        let right = Compared {
-            place: self.borrow(right),
-            ty: right_type,
-        };
+        let side = self.previous_place(previous, left, node);
+        let left = self.compared_side(side, left);
+        let side = self.borrow(right);
+        let right = self.compared_side(side, right);
         let symbol = operator.symbol();
         if !self.items_compare(&left, &right, symbol, node) {
             return None;
@@ -104,15 +100,10 @@ impl<'db> Builder<'db> {
         (value, container): (NodeId, NodeId),
         node: NodeId,
     ) {
-        let (value_type, container_type) = (self.ty(value), self.ty(container));
-        let sought = Compared {
-            place: self.borrow(value),
-            ty: value_type,
-        };
-        let held = Compared {
-            place: self.borrow(container),
-            ty: container_type,
-        };
+        let side = self.borrow(value);
+        let sought = self.compared_side(side, value);
+        let side = self.borrow(container);
+        let held = self.compared_side(side, container);
         let found = Place::from(self.temporary(self.boolean_type(), node));
         self.decide(&found, false, node);
         let done = self.new_block();
@@ -120,10 +111,10 @@ impl<'db> Builder<'db> {
             found: &found,
             done,
         };
-        match container_type.kind(self.db) {
+        match held.ty.kind(self.db) {
             TypeKind::Tuple(items) => {
                 for (position, &item) in (0..).zip(items) {
-                    let item = held.part(Projection::Field(position), item);
+                    let item = held.part(self.db, Projection::Field(position), item);
                     if !self.items_compare(&sought, &item, operator.symbol(), node) {
                         return;
                     }
@@ -135,13 +126,13 @@ impl<'db> Builder<'db> {
                 self.terminate(TerminatorKind::Goto(done), node);
             }
             &TypeKind::List(element) => {
-                let typical = held.part(Projection::Index(Vec::new()), element);
+                let typical = held.part(self.db, Projection::Index(Vec::new()), element);
                 if !self.items_compare(&sought, &typical, operator.symbol(), node) {
                     return;
                 }
                 let length = self.length(&held.place, held.ty, 0, node);
                 let end = self.pairs(length, node, &mut |builder, index| {
-                    let item = held.part(Projection::Index(vec![index]), element);
+                    let item = held.part(builder.db, Projection::Index(vec![index]), element);
                     builder.items_equal(walk.found, &item, &sought, node);
                     let next = builder.new_block();
                     let found = Operand::Copy(walk.found.clone());
@@ -222,6 +213,19 @@ impl<'db> Builder<'db> {
         if self.may_be_none(left.ty) || self.may_be_none(right.ty) {
             return self.present_and_equal(found, left, right, node);
         }
+        match self.units_meet(left.written, right.written) {
+            Meeting::Same => {}
+            Meeting::Left(conversion) => {
+                let left = self.in_other_unit(left, conversion, node);
+                return self.numbers_equal(found, &left, right, node);
+            }
+            Meeting::Right(conversion) => {
+                let right = self.in_other_unit(right, conversion, node);
+                return self.numbers_equal(found, left, &right, node);
+            }
+            Meeting::Units(same) => return self.decide(found, same, node),
+            Meeting::Unlike => return self.decide(found, false, node),
+        }
         let is_text = |builder: &Self, ty: Type<'db>| matches!(ty.kind(builder.db), TypeKind::Str);
         match (left.ty.kind(self.db), right.ty.kind(self.db)) {
             (TypeKind::Tuple(a), TypeKind::Tuple(b)) => {
@@ -235,8 +239,8 @@ impl<'db> Builder<'db> {
                         self.branch(Operand::Copy(found.clone()), (next, done), node);
                         self.start(next);
                     }
-                    let left = left.part(Projection::Field(position), a);
-                    let right = right.part(Projection::Field(position), b);
+                    let left = left.part(self.db, Projection::Field(position), a);
+                    let right = right.part(self.db, Projection::Field(position), b);
                     self.items_equal(found, &left, &right, node);
                 }
                 self.terminate(TerminatorKind::Goto(done), node);
@@ -282,8 +286,8 @@ impl<'db> Builder<'db> {
         self.start(walk);
         // At the end of the loop `found` is still true: every pair before was equal.
         let end = self.pairs(length, node, &mut |builder, index| {
-            let left = left.part(Projection::Index(vec![index]), a);
-            let right = right.part(Projection::Index(vec![index]), b);
+            let left = left.part(builder.db, Projection::Index(vec![index]), a);
+            let right = right.part(builder.db, Projection::Index(vec![index]), b);
             builder.items_equal(found, &left, &right, node);
             let next = builder.new_block();
             builder.branch(Operand::Copy(found.clone()), (next, done), node);
@@ -309,8 +313,8 @@ impl<'db> Builder<'db> {
         match (left.ty.kind(self.db), right.ty.kind(self.db)) {
             (TypeKind::Tuple(a), TypeKind::Tuple(b)) => {
                 for (position, (&a, &b)) in (0..).zip(a.iter().zip(b)) {
-                    let left = left.part(Projection::Field(position), a);
-                    let right = right.part(Projection::Field(position), b);
+                    let left = left.part(self.db, Projection::Field(position), a);
+                    let right = right.part(self.db, Projection::Field(position), b);
                     self.first_unequal(&Walk { found, done }, operator, (&left, &right), node);
                 }
                 self.lengths_ordered(
@@ -325,8 +329,8 @@ impl<'db> Builder<'db> {
                 let other = self.length(&right.place, right.ty, 0, node);
                 let shorter = self.shorter(length.clone(), other.clone(), node);
                 let end = self.pairs(shorter, node, &mut |builder, index| {
-                    let left = left.part(Projection::Index(vec![index]), a);
-                    let right = right.part(Projection::Index(vec![index]), b);
+                    let left = left.part(builder.db, Projection::Index(vec![index]), a);
+                    let right = right.part(builder.db, Projection::Index(vec![index]), b);
                     let walk = Walk { found, done };
                     builder.first_unequal(&walk, operator, (&left, &right), node);
                 });
@@ -336,10 +340,7 @@ impl<'db> Builder<'db> {
             (TypeKind::Str, TypeKind::Str) => {
                 self.texts_ordered(found, operator, left, right, node);
             }
-            _ => {
-                let common = self.comparison_type(left.ty, right.ty);
-                self.numbers_compared(found, (operator, common), left, right, node);
-            }
+            _ => self.numbers_ordered(found, operator, (left, right), node),
         }
         self.terminate(TerminatorKind::Goto(done), node);
         self.start(done);

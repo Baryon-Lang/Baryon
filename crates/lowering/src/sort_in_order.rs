@@ -244,7 +244,7 @@ impl<'db> Builder<'db> {
             done,
         };
         let key = |(list, ty): &(Compared<'db>, Type<'db>), at: Local| {
-            list.part(Projection::Index(vec![at]), *ty)
+            list.part(self.db, Projection::Index(vec![at]), *ty)
         };
         if let Some((last, others)) = sorting.keys.split_last() {
             for keys in others {

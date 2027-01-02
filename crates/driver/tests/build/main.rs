@@ -726,6 +726,7 @@ mod unit_scales;
 mod units;
 mod units_as_text;
 mod units_close;
+mod units_in_lists;
 mod units_integral;
 mod univariate_splines;
 mod unpacked_sizes;

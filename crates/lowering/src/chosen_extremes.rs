@@ -55,12 +55,12 @@ impl<'db> Builder<'db> {
         let Some(ty) = self.listed_keys((values, node)) else {
             let ty = self.ty(values);
             let place = self.borrow(values);
-            return Compared { place, ty };
+            return Compared::plain(place, ty);
         };
         let place = Place::from(self.temporary(ty, values));
         self.new_list(&place, values, ty, node);
         self.drop_later(place.local);
-        Compared { place, ty }
+        Compared::plain(place, ty)
     }
 
     /// Whether `values` is a list of `str`s or of tuples, or a `dict` or a `str`, whose keys and
@@ -171,15 +171,15 @@ impl<'db> Builder<'db> {
         smallest: bool,
         node: NodeId,
     ) -> Option<Local> {
-        let typical = list.part(Projection::Index(Vec::new()), element);
+        let typical = list.part(self.db, Projection::Index(Vec::new()), element);
         if !self.items_compare(&typical, &typical, "<", node) {
             return None;
         }
         let best = self.zero_index(node);
         let length = self.length(&list.place, list.ty, 0, node);
         self.index_loop((1, length), node, &mut |builder, at| {
-            let item = list.part(Projection::Index(vec![at]), element);
-            let held = list.part(Projection::Index(vec![best]), element);
+            let item = list.part(builder.db, Projection::Index(vec![at]), element);
+            let held = list.part(builder.db, Projection::Index(vec![best]), element);
             let better = Place::from(builder.temporary(builder.boolean_type(), node));
             builder.items_ordered(&better, strictly(smallest), &item, &held, node);
             let (replace, join) = (builder.new_block(), builder.new_block());
@@ -206,15 +206,12 @@ impl<'db> Builder<'db> {
         let ty = self.key_type(key)?;
         let callee = self.called_function(key);
         let best = self.zero_index(node);
-        let of = |local| Compared {
-            place: Place::from(local),
-            ty,
-        };
+        let of = |local| Compared::plain(Place::from(local), ty);
         let held = of(self.temporary(ty, node));
         if !self.items_compare(&held, &held, "<", node) {
             return None;
         }
-        let first = list.part(Projection::Index(vec![best]), element);
+        let first = list.part(self.db, Projection::Index(vec![best]), element);
         self.key_call(callee.clone(), first.place, held.place.clone(), node);
         self.drop_later(held.place.local);
         let float = self.is_float(ty);
@@ -224,7 +221,7 @@ impl<'db> Builder<'db> {
         }
         let length = self.length(&list.place, list.ty, 0, node);
         self.index_loop((1, length), node, &mut |builder, at| {
-            let item = list.part(Projection::Index(vec![at]), element);
+            let item = list.part(builder.db, Projection::Index(vec![at]), element);
             let given = of(builder.temporary(ty, node));
             builder.key_call(callee.clone(), item.place, given.place.clone(), node);
             let found = Place::from(builder.temporary(builder.boolean_type(), node));
