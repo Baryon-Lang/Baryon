@@ -24,6 +24,7 @@ Baryon. Read the first seven in order; after them, take the ones for the work yo
 | [What is checked when a program runs](runtime-checks.md) | Index bounds, integer overflow and the other checks that wait for values, and what a panic prints |
 | [Arrays and numbers](arrays-and-numbers.md) | `Array`, parallel and vector loops, `math`, exact sums, random numbers, `linalg`, `fft` and `stats` |
 | [Coming from NumPy](numpy.md) | NumPy code beside the Baryon that does the same: making arrays, slicing, broadcasting, reductions, and what is not built yet |
+| [The same program in Baryon and in Python](side-by-side.md) | Seven whole programs in both languages, from an orbit to two million weather readings, with the time each takes |
 | [NumPy's quickstart, line by line](numpy-quickstart.md) | Each line of NumPy's quickstart beside what you write in Baryon, for looking one up |
 | [NumPy's and pandas's beginner guides, line by line](beginner-guides.md) | Each line of "the absolute basics for beginners" and "10 minutes to pandas", with what you type here and what differs |
 | [pandas's getting started tutorials, line by line](pandas-tutorials.md) | The ten tutorials with the Titanic and air-quality tables, the same way |
