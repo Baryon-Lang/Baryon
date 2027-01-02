@@ -14,12 +14,12 @@ images together into the file.
 """
 
 from math import isfinite
-from backend_bases import Paper, RendererBase, Turn, turned
+from backend_bases import Paper, RendererBase, Turn, before_anchor, turned
 from colors import to_rgb
-from font import Font, load
+from font import Font, first_latin, load
 from hatch import tile
 from markers import corners
-from mathtext import Reader, is_math, line_box, plain_text, reader
+from mathtext import Reader, is_math, plain_text, reader
 from mathtext_layout import Formula
 from pdf_file import code, number, text_string, write_pdf
 
@@ -214,11 +214,12 @@ class RendererPDF(Struct, RendererBase):
     ) -> None:
         """Writes `text` in `color` as `RendererSVG.draw_text` describes, in the embedded DejaVu
         Sans with its own advances and kerning."""
+        self.font.learn(text)
         if is_math(text):
             self._formula(self.formulas.lay_out(text, size, self.font), x, y, anchor, angle, color)
             return
         shown = plain_text(text)
-        shift = _shift(anchor, self.font.width(shown) / 2048.0 * size)
+        shift = before_anchor(anchor, self.font.width(shown) / 2048.0 * size)
         turn = turned(angle)
         left = x + turn.across(-shift, 0.0)
         self._text(left, y + turn.down(-shift, 0.0), shown, size, turn, color)
@@ -228,10 +229,7 @@ class RendererPDF(Struct, RendererBase):
     ) -> tuple[f64, f64, f64]:
         """How wide `text` is in DejaVu Sans at `size` points, from the font's advances and
         kerning, and the line box `RendererSVG` gives it, as the PNG renderer measures it."""
-        if is_math(text):
-            return line_box(self.formulas.lay_out(text, size, self.font), size)
-        shown = plain_text(text)
-        return (self.font.width(shown) / 2048.0 * size, size, 492.0 / 2048.0 * size)
+        return self.formulas.measure(text, size, self.font)
 
     def print_pdf(self: Self) -> Raises[Array[u8, 1], OSError]:
         """The bytes of the PDF file: the page, the font and the images, with the page and
@@ -304,14 +302,24 @@ class RendererPDF(Struct, RendererBase):
         pieces: list[str] = []
         run: list[str] = []
         last = -1
+        latin = first_latin()
+        beyond = False  # whether the letters of `run` are in the font `/F3`
         for letter in text:
             place = self.font.place(letter)
-            self.written[place] = True
+            self._write(place)
             kern = self.font.pairs.get(1000 * last + place, 0.0)
             if kern != 0.0:
                 pieces.append(f"({''.join(run)}) {number(-kern * 1000.0 / 2048.0)} ")
                 run = []
-            run.append(text_string(letter, code(place)))
+            if (place >= latin) != beyond:
+                beyond = not beyond
+                name = "F3" if beyond else "F1"
+                pieces.append(f"({''.join(run)})] TJ /{name} {number(size)} Tf [")
+                run = []
+            if beyond:
+                run.append(text_string("", code(place - latin + 1)))
+            else:
+                run.append(text_string(letter, code(place)))
             last = place
         pieces.append(f"({''.join(run)})")
         base = self.paper.height - y
@@ -320,12 +328,18 @@ class RendererPDF(Struct, RendererBase):
         shown = "".join(pieces)
         self._add(f"{_ink(color)} BT /F1 {number(size)} Tf {matrix} Tm [{shown}] TJ ET", False)
 
+    def _write(self: InOut[Self], place: int) -> None:
+        """Notes that the glyph at `place` is in a text of the page."""
+        while len(self.written) < len(self.font.glyphs):
+            self.written.append(False)
+        self.written[place] = True
+
     def _formula(
         self: InOut[Self], line: Formula, x: f64, y: f64, anchor: str, angle: f64, color: str
     ) -> None:
         """Writes the letters of `line`, each at its own place, and fills its rules, with its anchor
         at `(x, y)`."""
-        shift = _shift(anchor, line.width)
+        shift = before_anchor(anchor, line.width)
         while len(self.signs) < len(self.formulas.math.glyphs):
             self.signs.append(False)
         turn = turned(angle)
@@ -341,8 +355,14 @@ class RendererPDF(Struct, RendererBase):
                 name = "/F2"
                 self.signs[place] = True
             else:
-                self.written[place] = True
-            shown = text_string("" if line.math[k] else line.letters[k], code(place))
+                self._write(place)
+            letter = "" if line.math[k] else line.letters[k].copy()
+            value = code(place)
+            if not line.math[k] and place >= first_latin():
+                name = "/F3"
+                letter = ""
+                value = code(place - first_latin() + 1)
+            shown = text_string(letter, value)
             start = f"{number(left)} {number(base)}"
             parts.append(f" {name} {number(line.size[k])} Tf {matrix} {start} Tm")
             parts.append(f" ({shown}) Tj")
@@ -397,15 +417,6 @@ def _ink(color: str) -> str:
 def _triple(red: f64, green: f64, blue: f64) -> str:
     """A color as PDF writes one, three numbers from 0 to 1."""
     return f"{number(red)} {number(green)} {number(blue)}"
-
-
-def _shift(anchor: str, width: f64) -> f64:
-    """How far left of its anchor a text `width` wide starts."""
-    if anchor == "middle":
-        return 0.5 * width
-    if anchor == "end":
-        return width
-    return 0.0
 
 
 def _marker(marker: str, half: f64) -> tuple[str, str]:

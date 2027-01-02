@@ -1,6 +1,6 @@
 """The `dejavu_sans_latin` library file: the outlines of DejaVu Sans for the letters and signs of
 European languages in Latin script that `dejavu_sans` leaves out, for text that a person types
-(roadmap 4.6.10).
+(roadmap 4.6.10) and for the labels of plots (roadmap 3.15.100).
 
 It is internal to the standard library: `font` decodes it, and a program cannot import it.
 

@@ -157,6 +157,46 @@ def main() -> Raises[None, OSError | ValueError]:
     assert_eq!(codes, Some(4), "a space, a 2 and two signs");
 }
 
+/// The accented letters of a label are in the PDF file as a font of their own, and in the PNG file
+/// as themselves and not the box of a character the font lacks (roadmap 3.15.100).
+#[test]
+fn accented_letters_are_drawn() {
+    let program = "\
+import byplot as plt
+
+
+def draw(name: str, file: str) -> Raises[None, OSError | ValueError]:
+    ax = plt.axes()
+    ax.set_xticks(Array.zeros(0))
+    ax.set_yticks(Array.zeros(0))
+    ax.set_title(name)
+    ax.savefig(file)
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    draw(\"São Čapek\", \"names.pdf\")
+    draw(\"ã\", \"tilde.png\")
+    draw(\"à\", \"grave.png\")
+    draw(\"ж\", \"box.png\")
+    draw(\"я\", \"other.png\")
+";
+    let (ran, directory) = run("plotting-accents", program).unwrap();
+    assert_eq!(stderr(&ran), "");
+    let file = fs::read(directory.join("names.pdf")).unwrap();
+    assert!(well_formed(&file).is_some(), "the file is not well formed");
+    let file = String::from_utf8_lossy(&file);
+    let accented = file
+        .split_once("/Name /F3")
+        .and_then(|(_, rest)| rest.split_once("/Differences ["))
+        .and_then(|(_, rest)| rest.split_once(']'))
+        .map(|(codes, _)| codes.split_whitespace().count() / 2);
+    assert_eq!(accented, Some(2), "two accented letters");
+    let png = |name: &str| fs::read(directory.join(name)).unwrap();
+    assert_eq!(png("box.png"), png("other.png"), "both are the box");
+    assert_ne!(png("tilde.png"), png("box.png"));
+    assert_ne!(png("tilde.png"), png("grave.png"));
+}
+
 /// `savefig` writes no PDF for a file it cannot create, and raises `OSError`, as it does for
 /// SVG and PNG.
 #[test]

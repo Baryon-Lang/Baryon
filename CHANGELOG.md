@@ -89,6 +89,9 @@ each may carry new features as well as fixes.
   the time, and are the same (roadmap 4.8.243).
 
 ### Added
+- **Every letter of Europe's Latin alphabets in PNG and PDF plots**: `"São Paulo"` and `"Čech"` had
+  an empty box in place of `ã` and `Č` ([Characters](docs/reference/plot-files.md#png-files),
+  roadmap 3.15.100).
 - **Errors about lines written as matplotlib writes them** name one that works for 50 more, from
   `ax.spines[["top", "right"]]` and `ax.set_title(loc=)` to `fig.legend` (roadmap 3.15.99).
 - **Places in parts of the axes**: `ax.text`, `ax.plot` and `ax.fill_between` take

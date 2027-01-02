@@ -14,13 +14,13 @@ sharp. `print_png` gives the PNG file's bytes.
 
 from math import floor, isfinite, nan
 from agg_pixels import png_of, sample
-from backend_bases import Paper, RendererBase, Turn, turned
+from backend_bases import Paper, RendererBase, Turn, before_anchor, turned
 from colors import to_rgb
 from font import Font, load
 from hatch import SIDE, tile
 from line_points import is_straight, line_in_pixels
 from markers import polygons
-from mathtext import Reader, is_math, line_box, plain_text, reader
+from mathtext import Reader, is_math, plain_text, reader
 from mathtext_layout import Formula
 from raster import bounds, clip_lines, coverage, snap, union, whole_pixel
 from raster_lines import stroke
@@ -329,11 +329,12 @@ class RendererAgg(Struct, RendererBase):
     ) -> None:
         """Draws `text` in `color` from DejaVu Sans's outlines, as `RendererSVG.draw_text`
         describes."""
+        self.font.learn(text)
         if is_math(text):
             self._formula(self.formulas.lay_out(text, size, self.font), x, y, anchor, angle, color)
             return
         shown = plain_text(text)
-        shift = _shift(anchor, self.font.width(shown) / 2048.0 * size)
+        shift = before_anchor(anchor, self.font.width(shown) / 2048.0 * size)
         turn = turned(angle)
         left = x + turn.across(-shift, 0.0)
         self._glyphs(left, y + turn.down(-shift, 0.0), shown, size, turn, color)
@@ -343,10 +344,7 @@ class RendererAgg(Struct, RendererBase):
     ) -> tuple[f64, f64, f64]:
         """How wide `text` is in DejaVu Sans at `size` points, from the font's own advances and
         kerning, and the line box `RendererSVG` gives it, as matplotlib 3.11 sizes it."""
-        if is_math(text):
-            return line_box(self.formulas.lay_out(text, size, self.font), size)
-        shown = plain_text(text)
-        return (self.font.width(shown) / 2048.0 * size, size, 492.0 / 2048.0 * size)
+        return self.formulas.measure(text, size, self.font)
 
     def print_png(self: Self) -> Raises[Array[u8, 1], OSError]:
         """The bytes of a PNG file of the image, each colour rounded to the nearest of 256
@@ -419,7 +417,7 @@ class RendererAgg(Struct, RendererBase):
         self: InOut[Self], line: Formula, x: f64, y: f64, anchor: str, angle: f64, color: str
     ) -> None:
         """Fills the letters and rules of `line` in `color`, its anchor at `(x, y)` in points."""
-        shift = _shift(anchor, line.width)
+        shift = before_anchor(anchor, line.width)
         turn = turned(angle)
         xs, ys = line.outline(
             self.font, self.formulas.math, x - self.left, y - self.top, self.scale, shift, turn
@@ -499,12 +497,3 @@ def renderer_agg(paper: Paper, dpi: f64) -> RendererAgg:
     return RendererAgg(
         pixels, load(), reader(), scale, paper.left, top, 0, 0, columns, rows, paper, bare, {}
     )
-
-
-def _shift(anchor: str, width: f64) -> f64:
-    """How far left of its anchor a text `width` wide starts."""
-    if anchor == "middle":
-        return 0.5 * width
-    if anchor == "end":
-        return width
-    return 0.0

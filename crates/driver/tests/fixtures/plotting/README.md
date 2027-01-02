@@ -260,7 +260,7 @@ ord(c) for c in chars)`. The script then writes `data`, `codes`, `kerning`, the 
 font's license notice, its `name` record 13 wrapped at 96 columns, into the file's functions and
 docstring, with each long string cut into lines of at most 88 characters joined by `+`.
 
-`crates/driver/library/dejavu_sans_latin.byn`, which only the `gui` module's text reads, holds the
+`crates/driver/library/dejavu_sans_latin.byn`, which the `gui` module's text reads and a plot whose labels need it, holds the
 letters and signs of Europe's Latin alphabets that the first file leaves out. After the script
 above, with its `glyph`, `cmap` and `chars`:
 

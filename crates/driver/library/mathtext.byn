@@ -53,6 +53,16 @@ class Reader(Struct):
         if self.problem != "":
             raise ValueError(self.problem.copy())
 
+    def measure(
+        self: InOut[Self], text: str, size: f64, font: InOut[Font]
+    ) -> tuple[f64, f64, f64]:
+        """How wide the line `text` is at `size` points by the advances and the kerning of `font`,
+        how tall its layout box and how far that reaches below the baseline."""
+        font.learn(text)
+        if is_math(text):
+            return line_box(self.lay_out(text, size, font), size)
+        return (font.width(plain_text(text)) / 2048.0 * size, size, 492.0 / 2048.0 * size)
+
 
 def reader() -> Reader:
     """A `Reader` that has read no formula yet."""

@@ -83,7 +83,8 @@ every machine whether or not the font is installed. Its widths and kerning are t
 so text is placed more exactly than in an SVG file, whose viewer draws the text. Text is not
 hinted, so small text looks a little softer than matplotlib's.
 
-A PNG or PDF file has these characters, and draws any other as the font's empty box:
+A PNG or PDF file has these characters, and draws any other, such as Cyrillic or Chinese, as the
+font's empty box:
 
 | Characters | For |
 | --- | --- |
@@ -93,6 +94,7 @@ A PNG or PDF file has these characters, and draws any other as the font's empty 
 | `° ′ ″ µ ħ ℏ ℓ ☉ †` | Units and symbols |
 | `→ ← ↔ ↑ ↓ – — …` | Arrows and dashes |
 | `Å å Ä ä Ö ö Ü ü ß É é è ç Ø ø ñ` | Names and units: `"λ (Å)"`, `"Schrödinger"` |
+| The other letters of Europe's Latin alphabets, `À` to `ž`, and `« » ¿ ¡ § © ® ¼ ¾ £ ¥ € ‘ ’ “ ” „ • ‰ ™` | Names and words: `"São Paulo"`, `"Čech"`, `"Łódź"` |
 
 A [formula](plot-formulas.md), such as `r"m$^{-2}$"`, also has slanted letters and more signs.
 

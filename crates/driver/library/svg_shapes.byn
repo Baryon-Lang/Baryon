@@ -1,0 +1,88 @@
+"""The `svg_shapes` library file: outlines as the path data of an SVG file, which `backend_svg` puts
+into its elements (decision 0046).
+
+It is internal to the standard library: the files under `byplot` import it, and a program cannot,
+so a program's own `svg_shapes.byn` is never hidden by it.
+"""
+
+from markers import corners
+from math import isfinite
+
+
+def number(value: f64) -> str:
+    """A coordinate in the SVG, to a thousandth of a point."""
+    return f"{value:.3f}"
+
+
+def outline(pieces: list[f64]) -> str:
+    """The outline `font.curves` gives, in the font's units, as an SVG path."""
+    path = ""
+    opening = True
+    for k in range(0, len(pieces), 6):
+        if not isfinite(pieces[k]):
+            path += "Z"
+            opening = True
+            continue
+        if opening:
+            path += f"M{pieces[k]:.1f} {pieces[k + 1]:.1f}"
+            opening = False
+        if isfinite(pieces[k + 2]):
+            path += f"Q{pieces[k + 2]:.1f} {pieces[k + 3]:.1f} "
+        else:
+            path += "L"
+        path += f"{pieces[k + 4]:.1f} {pieces[k + 5]:.1f}"
+    return path
+
+
+def closed_path(x: Array[f64, 1], y: Array[f64, 1]) -> str:
+    """The path of the polygons through the finite points, each closed at a point that is not
+    finite or at the end; empty when there are none."""
+    path: list[str] = []
+    pen_down = False
+    for i in range(len(x)):
+        if isfinite(x[i]) and isfinite(y[i]):
+            command = "L" if pen_down else "M"
+            path.append(f"{command}{number(x[i])} {number(y[i])}")
+            pen_down = True
+        elif pen_down:
+            path.append("Z")
+            pen_down = False
+    if pen_down:
+        path.append("Z")
+    return "".join(path)
+
+
+def marker_path(marker: str, size: f64) -> str:
+    """The SVG path of `marker` centred on 0, 0 and `size` points across, as matplotlib's
+    `MarkerStyle` shapes it. Panics on a marker it does not know."""
+    half = 0.5 * size
+    if marker == "o" or marker == ".":
+        radius = half if marker == "o" else 0.5 * half
+        return (
+            f"M{number(-radius)} 0A{number(radius)} {number(radius)} 0 1 0 "
+            + f"{number(radius)} 0A{number(radius)} {number(radius)} 0 1 0 "
+            + f"{number(-radius)} 0Z"
+        )
+    if marker == "s":
+        corner = number(-half)
+        return f"M{corner} {corner}H{number(half)}V{number(half)}H{corner}Z"
+    if marker == "^":
+        return f"M0 {number(-half)}L{number(half)} {number(half)}H{number(-half)}Z"
+    if marker == "v":
+        return f"M0 {number(half)}L{number(half)} {number(-half)}H{number(-half)}Z"
+    if marker == "+":
+        return f"M{number(-half)} 0H{number(half)}M0 {number(-half)}V{number(half)}"
+    if marker == "_":
+        return f"M{number(half)} 0H{number(-half)}"
+    if marker == "|":
+        return f"M0 {number(-half)}V{number(half)}"
+    if marker != "x":
+        across, down = corners(marker, half)
+        path = ""
+        for k in range(len(across)):
+            path += ("M" if k == 0 else "L") + f"{number(across[k])} {number(down[k])}"
+        return path if marker.startswith("caret") else path + "Z"
+    return (
+        f"M{number(-half)} {number(-half)}L{number(half)} {number(half)}"
+        + f"M{number(-half)} {number(half)}L{number(half)} {number(-half)}"
+    )

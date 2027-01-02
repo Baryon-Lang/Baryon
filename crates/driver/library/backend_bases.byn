@@ -195,3 +195,8 @@ def turned(angle: f64) -> Turn:
     if angle == 90.0:
         return Turn(0.0, 1.0)
     return Turn(cos(radians(angle)), sin(radians(angle)))
+
+
+def before_anchor(anchor: str, width: f64) -> f64:
+    """How far left of its anchor a text `width` wide starts."""
+    return 0.5 * width if anchor == "middle" else width if anchor == "end" else 0.0
