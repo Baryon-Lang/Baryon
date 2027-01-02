@@ -5,14 +5,15 @@ It is internal to the standard library: `byplot` and the files under it import i
 program cannot, so a program's own `backend_agg.byn` is never hidden by it.
 
 `RendererAgg` takes the same calls as `RendererSVG`, the trait `backend_bases.RendererBase`, in
-points from the top left corner, and draws each into an image of `dpi / 72` pixels a point:
-lines and shapes through `raster`, anti-aliased, and text from DejaVu Sans's outlines in
-`font`. Lines and rectangles whose sides all run straight across or down are moved onto the
+points from the top left corner, and draws each into an image of `dpi / 72` pixels a point: lines
+and shapes through `raster` and `raster_lines`, anti-aliased, and text from DejaVu Sans's outlines
+in `font`. Lines and rectangles whose sides all run straight across or down are moved onto the
 pixel grid first, as matplotlib's path snapping moves them, so axes, ticks and grid lines are
 sharp. `print_png` gives the PNG file's bytes.
 """
 
 from math import floor, isfinite, nan
+from agg_pixels import png_of, sample
 from backend_bases import Paper, RendererBase, Turn, turned
 from colors import to_rgb
 from font import Font, load
@@ -21,8 +22,8 @@ from line_points import is_straight, line_in_pixels
 from markers import polygons
 from mathtext import Reader, is_math, line_box, plain_text, reader
 from mathtext_layout import Formula
-from png import write_png
-from raster import bounds, clip_lines, coverage, snap, stroke, union, whole_pixel
+from raster import bounds, clip_lines, coverage, snap, union, whole_pixel
+from raster_lines import stroke
 
 
 STAMPS: Final = 1024  # how many markers a `RendererAgg` keeps
@@ -319,7 +320,7 @@ class RendererAgg(Struct, RendererBase):
             for column in range(x0, x1):
                 u = (float(column) + 0.5 - left) / across * float(columns)
                 v = (float(row) + 0.5 - top) / down * float(rows)
-                red, green, blue, alpha = _sample(pixels, u, v, smooth)
+                red, green, blue, alpha = sample(pixels, u, v, smooth)
                 self._blend(cover, column, row, 1, 1, red, green, blue, alpha, clip)
 
     def draw_text(
@@ -355,20 +356,7 @@ class RendererAgg(Struct, RendererBase):
 
         `OSError` only if `zlib` fails, which a valid image never makes it do.
         """
-        rows = self.pixels.shape[0]
-        columns = self.pixels.shape[1]
-        out: Array[u8, 3] = Array.zeros((rows, columns, 4))
-        for row in range(rows):
-            for column in range(columns):
-                shown = 1.0 if len(self.bare) == 0 else 1.0 - self.bare[row, column]
-                out[row, column, 3] = u8(floor(shown * 255.0 + 0.5))
-                for channel in range(3):
-                    if shown <= 0.0:
-                        out[row, column, channel] = u8(255)
-                        continue
-                    level = floor(self.pixels[row, column, channel] / shown * 255.0 + 0.5)
-                    out[row, column, channel] = u8(min(max(level, 0), 255))
-        return write_png(out)
+        return png_of(self.pixels, self.bare)
 
     def _points(
         self: Self, x: Array[f64, 1], y: Array[f64, 1], line: f64
@@ -433,29 +421,9 @@ class RendererAgg(Struct, RendererBase):
         """Fills the letters and rules of `line` in `color`, its anchor at `(x, y)` in points."""
         shift = _shift(anchor, line.width)
         turn = turned(angle)
-        s = self.scale
-        xs: list[f64] = []
-        ys: list[f64] = []
-        for k in range(len(line.x)):
-            along = line.x[k] - shift
-            left = s * (x - self.left + turn.across(along, line.y[k]))
-            base = s * (y - self.top + turn.down(along, line.y[k]))
-            across, down = (self.formulas.math if line.math[k] else self.font).letter_outline(
-                line.places[k], s * line.size[k], line.tall[k], left, base, turn
-            )
-            xs.extend(across)
-            ys.extend(down)
-        for k in range(0, len(line.rules), 4):
-            left, base, wide, high = (
-                line.rules[k] - shift, line.rules[k + 1], line.rules[k + 2], line.rules[k + 3]
-            )
-            for along, up in [
-                (left, base), (left + wide, base), (left + wide, base + high), (left, base + high)
-            ]:
-                xs.append(s * (x - self.left + turn.across(along, up)))
-                ys.append(s * (y - self.top + turn.down(along, up)))
-            xs.append(nan)
-            ys.append(nan)
+        xs, ys = line.outline(
+            self.font, self.formulas.math, x - self.left, y - self.top, self.scale, shift, turn
+        )
         self._fill(xs, ys, color, 1.0, False, False)
 
     def _box(
@@ -540,36 +508,3 @@ def _shift(anchor: str, width: f64) -> f64:
     if anchor == "end":
         return width
     return 0.0
-
-
-def _sample(pixels: Array[u8, 3], u: f64, v: f64, smooth: bool) -> tuple[f64, f64, f64, f64]:
-    """The colour and opacity of the image `pixels` at column `u` and row `v`, in pixels of the
-    image from its top left corner: the pixel there, or, when `smooth`, a blend of the four
-    pixels whose centres surround it."""
-    rows = pixels.shape[0]
-    columns = pixels.shape[1]
-    if not smooth:
-        row = min(floor(v), rows - 1)
-        column = min(floor(u), columns - 1)
-        return (
-            float(pixels[row, column, 0]) / 255.0,
-            float(pixels[row, column, 1]) / 255.0,
-            float(pixels[row, column, 2]) / 255.0,
-            float(pixels[row, column, 3]) / 255.0,
-        )
-    across = min(max(u - 0.5, 0.0), float(columns - 1))  # between pixel centres
-    down = min(max(v - 0.5, 0.0), float(rows - 1))
-    left = floor(across)
-    top = floor(down)
-    right = min(left + 1, columns - 1)
-    bottom = min(top + 1, rows - 1)
-    a = across - float(left)  # how far towards the right pixel
-    b = down - float(top)  # how far towards the lower pixel
-    values: list[f64] = []
-    for channel in range(4):
-        upper = (1.0 - a) * float(pixels[top, left, channel])
-        upper += a * float(pixels[top, right, channel])
-        lower = (1.0 - a) * float(pixels[bottom, left, channel])
-        lower += a * float(pixels[bottom, right, channel])
-        values.append(((1.0 - b) * upper + b * lower) / 255.0)
-    return (values[0], values[1], values[2], values[3])

@@ -14,7 +14,8 @@ from arrows import (
     Curve, check_arrow, connect, cut_start, draw_line_arrow, draw_shape, draw_simple_arrow,
     without_ends,
 )
-from artist import Text, View, check_alpha, drawn_size
+from artist import Text, check_alpha, drawn_size
+from axes_view import View
 from backend_bases import RendererBase
 from colors import to_hex
 from math import hypot, isfinite, sqrt
