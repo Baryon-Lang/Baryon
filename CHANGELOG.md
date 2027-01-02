@@ -77,6 +77,11 @@ each may carry new features as well as fixes.
   the time, and are the same (roadmap 4.8.243).
 
 ### Added
+- **Python scripts get errors that say how to lay them out**: one for all the statements outside a
+  function, which says to write `def main():`, where each line had its own before. A parameter
+  without a type is proposed the one its function uses it as, such as `Array[f64, 2]`, and a name
+  that only `main` sets is explained where another function reads it
+  ([Classes and modules](docs/guide/compiler-checks.md#5-classes-and-modules), roadmap 1.14.78).
 - **`Array.column_stack([Array.ones(len(x)), x])`, the matrix of a fit**: `column_stack` and
   `vstack` take arrays of one dimension beside matrices, each a column or a row
   ([reference](docs/reference/array-ranges.md#joining-arrays), roadmap 1.14.75).

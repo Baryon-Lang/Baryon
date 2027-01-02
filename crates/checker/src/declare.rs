@@ -7,6 +7,7 @@ use crate::lower::Lowerer;
 use crate::outline::{Base, Entry, Kind};
 use crate::traits::{Trait, user_trait};
 use crate::untyped_returns::returns_a_value;
+use crate::used_types::used_type;
 use diagnostics::Diagnostic;
 use syntax::{NodeId, Role, SyntaxKind};
 use types::{
@@ -166,7 +167,9 @@ impl<'db> Lowerer<'db> {
                 None => {
                     let message = format!("parameter `{name}` needs a type");
                     let default = self.tree.child(node, Role::Default);
-                    let example = example_type(self.tree, self.text, default, &name);
+                    let example = used_type(self.tree, self.text, (statement, &name))
+                        .filter(|_| default.is_none())
+                        .unwrap_or_else(|| example_type(self.tree, self.text, default, &name));
                     let note = format!("every parameter's type is written: `{name}: {example}`");
                     let ty = self.error(node, &message, "no type annotation", Some(&note));
                     (ty, Mode::Borrow)

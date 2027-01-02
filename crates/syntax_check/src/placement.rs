@@ -9,6 +9,14 @@ use syntax::{NodeId, Operator, Role, SyntaxKind};
 impl Checker<'_> {
     /// Checks a statement at the top level of a module, which may only define things.
     pub(crate) fn top_level(&mut self, id: NodeId, previous: Option<NodeId>) {
+        if let Some(start) = self.script
+            && self.is_script_statement(id, previous)
+        {
+            if id == start {
+                self.report_script(start);
+            }
+            return;
+        }
         let span = self.tree.span(id);
         let kind = self.tree.kind(id);
         match kind {
@@ -69,7 +77,7 @@ impl Checker<'_> {
     }
 
     /// Whether the statement `id` is only `main()`, which ends many Python programs.
-    fn calls_main(&self, id: NodeId) -> bool {
+    pub(crate) fn calls_main(&self, id: NodeId) -> bool {
         self.tree.child(id, Role::Value).is_some_and(|call| {
             self.tree.kind(call) == SyntaxKind::Call
                 && self
@@ -232,7 +240,7 @@ impl Checker<'_> {
     /// Whether `id`, an expression statement after `previous`, is a documentation string: a
     /// string literal first in a module, class or function, or right after a constant, type
     /// alias, field or enum member that it documents.
-    fn is_documentation(&self, id: NodeId, previous: Option<NodeId>) -> bool {
+    pub(crate) fn is_documentation(&self, id: NodeId, previous: Option<NodeId>) -> bool {
         let follows_declaration = previous.is_some_and(|previous| {
             matches!(
                 self.tree.kind(previous),
@@ -260,7 +268,7 @@ impl Checker<'_> {
     }
 
     /// Whether `id`, a top-level assignment, assigns one name once, as a type alias does.
-    fn assigns_one_name(&self, id: NodeId) -> bool {
+    pub(crate) fn assigns_one_name(&self, id: NodeId) -> bool {
         let mut targets = self.tree.children_with(id, Role::Target);
         let first = targets.next();
         targets.next().is_none()
@@ -271,7 +279,7 @@ impl Checker<'_> {
     /// assignment can be a type alias: a name, `a.b`, `T[...]`, `None` or `A | B`. Whether it
     /// really is a type is for the type checker to say. A value of any other shape, such as
     /// `N = 10`, makes a module-level variable, reported as one rather than as a bad type.
-    fn is_typelike(&self, id: NodeId) -> bool {
+    pub(crate) fn is_typelike(&self, id: NodeId) -> bool {
         self.tree
             .child(id, Role::Value)
             .is_some_and(|value| match self.tree.kind(value) {
@@ -285,7 +293,7 @@ impl Checker<'_> {
     }
 
     /// Whether `annotation` is `Final` or `Final[T]`.
-    fn is_final(&self, annotation: NodeId) -> bool {
+    pub(crate) fn is_final(&self, annotation: NodeId) -> bool {
         let name = match self.tree.kind(annotation) {
             SyntaxKind::Subscript => match self.tree.child(annotation, Role::Value) {
                 Some(value) => value,

@@ -395,7 +395,10 @@ impl<'a> Walker<'a> {
             let mut undefined = Diagnostic::error(format!("undefined name `{name}`"))
                 .with_primary(self.tree.span(node), "not defined in this scope");
             let known = built_in_note(name).or_else(|| import_note(name));
-            if let Some(note) = numpy_note(name, member).or(known) {
+            let known = numpy_note(name, member)
+                .or(known)
+                .or_else(|| self.main_note(name));
+            if let Some(note) = known {
                 undefined = undefined.with_note(note);
             }
             self.diagnostics.push(undefined);

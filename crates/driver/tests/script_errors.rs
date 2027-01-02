@@ -1,0 +1,166 @@
+//! Errors for a Python script brought over as it is: statements outside any function, parameters
+//! without types, and functions that read the script's variables (roadmap 1.14.78).
+
+use driver::Session;
+
+/// Checks `main.byn` and returns every diagnostic, rendered and joined by blank lines. The
+/// program's first newline is dropped.
+fn check_one(text: &str) -> String {
+    let mut session = Session::new();
+    if let Err(error) = session.add_file("main.byn", text.strip_prefix('\n').unwrap_or(text)) {
+        return error.to_string();
+    }
+    session
+        .check()
+        .iter()
+        .map(|diagnostic| diagnostics::render(diagnostic, &session).to_string())
+        .collect::<Vec<_>>()
+        .join("\n\n")
+}
+
+/// The notes of the errors in `text`, in order.
+fn notes(text: &str) -> Vec<String> {
+    check_one(text)
+        .lines()
+        .filter_map(|line| line.trim_start().strip_prefix("= note: "))
+        .map(str::to_owned)
+        .collect()
+}
+
+/// A script gets one error for all its statements, at the first, which says to write
+/// `def main():`. Its imports, functions and documentation are not part of it.
+#[test]
+fn a_script_is_told_about_main_once() {
+    let program = r#"
+"""One-dimensional diffusion."""
+import math
+
+nx = 41
+dx = 2 / (nx - 1)
+
+
+def area(radius: f64) -> f64:
+    return math.pi * radius**2
+
+
+a, b = 1, 2
+for step in range(3):
+    print(step)
+"#;
+    assert_eq!(
+        check_one(program),
+        r"error: a program's statements stand in a function
+ --> main.byn:4:1
+  |
+4 | nx = 41
+  | ^^^^^^^ the first statement outside a function
+  = note: the program starts at its `main` function: write `def main():` above this line, and indent this line and every other statement that is not an import, a function or a class
+  = note: a function sees only what it is given: pass it what `main` works out, and keep a constant that several functions read above them, as `LIMIT: Final = 10`"
+    );
+}
+
+/// A file with `main`, and a file with nothing but values written out, is no script: each
+/// variable is told about `Final`, and each other statement to move into `main`.
+#[test]
+fn a_module_is_not_taken_for_a_script() {
+    for (program, expected) in [
+        ("LIMIT = 10\nNAME = \"star\"\n", 2),
+        (
+            "LIMIT = 10\n\n\ndef main():\n    print(1)\n\n\nprint(2)\n",
+            2,
+        ),
+    ] {
+        let report = check_one(program);
+        assert!(!report.contains("def main():"), "{report}");
+        assert_eq!(report.matches("error:").count(), expected, "{report}");
+        assert!(report.contains("`LIMIT: Final = ...`"), "{report}");
+    }
+    for program in [
+        "x = Array.zeros(3)\n",
+        "print(1)\n",
+        "total = 0\nwhile total < 3:\n    total += 1\n",
+        "size: int = len(\"ab\")\n",
+    ] {
+        let report = check_one(program);
+        assert_eq!(report.matches("error:").count(), 1, "{report}");
+        assert!(report.contains("write `def main():`"), "{report}");
+    }
+}
+
+/// The type a note proposes for a parameter comes from how the function uses it: the number of
+/// indices of an array, the arguments of a function. A default value or a telling name decides
+/// where the use says nothing more.
+#[test]
+fn a_parameter_is_proposed_the_type_it_is_used_as() {
+    let program = r"
+def step(u, k, grid, cube, slope, points, line, flag=None, size=3):
+    v = u.copy()
+    v[1:-1] = k * u[1:-1] + grid[0, 1:-1] + slope(k, 1.0)
+    print(points.shape, cube[:, None, 0, 1], line[1:], flag[0], size)
+    return v
+
+
+def rate(f, text):
+    return f() + len(text)
+";
+    let types: Vec<String> = notes(program)
+        .iter()
+        .filter_map(|note| note.strip_prefix("every parameter's type is written: "))
+        .map(str::to_owned)
+        .collect();
+    assert_eq!(
+        types,
+        [
+            "`u: Array[f64, 1]`",
+            "`k: int`",
+            "`grid: Array[f64, 2]`",
+            "`cube: Array[f64, 3]`",
+            "`slope: Callable[[f64, f64], f64]`",
+            "`points: Array[f64, 1]`",
+            "`line: str`",
+            "`flag: f64 | None`",
+            "`size: int`",
+            "`f: Callable[[], f64]`",
+            "`text: str`",
+        ]
+    );
+}
+
+/// A name that only `main` sets is explained where another function reads it: a number may be a
+/// constant above the functions, and anything else is passed.
+#[test]
+fn a_name_of_main_read_elsewhere_is_explained() {
+    let program = r"
+def advance() -> f64:
+    return speed * steps + rows + total + width
+
+
+def main():
+    speed = 2.5
+    steps = len([1, 2])
+    rows, columns = 2, 3
+    total = 0
+    total += 1
+    print(advance(), columns)
+";
+    let pass = |name: &str| {
+        format!(
+            "`main` sets `{name}`, and no other function sees it: add a parameter `{name}` here, \
+             and pass it in the call"
+        )
+    };
+    assert_eq!(
+        notes(program),
+        [
+            format!(
+                "{}; or, for a constant, write `speed: Final = 2.5` above the functions, and not \
+                 in `main`",
+                pass("speed")
+            ),
+            pass("steps"),
+            pass("rows"),
+            pass("total"),
+        ]
+    );
+    assert!(check_one(program).contains("undefined name `width`"));
+}

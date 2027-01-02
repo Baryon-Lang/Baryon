@@ -34,3 +34,7 @@ def body(x: int):
     ...
     "not documentation"
     x.method()
+
+
+def main():
+    pass

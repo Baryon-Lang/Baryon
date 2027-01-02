@@ -405,9 +405,47 @@ error: `Node` contains itself, so it would be infinitely large
 checked 2 file(s): 4 error(s)
 ```
 
+A whole Python script, statements from top to bottom with no function around them, gets one error,
+at its first statement. A function of the script that reads the script's variables gets one too,
+once they stand in `main`:
+
+File `script/main.byn`:
+
+```python
+def advance(u):
+    return u[1:] * speed
+
+
+speed = 2.5
+u = Array.linspace(0.0, 1.0, 5)
+print(advance(u))
+```
+
+```text
+$ baryon check script
+error: a program's statements stand in a function
+ --> main.byn:5:1
+  |
+5 | speed = 2.5
+  | ^^^^^^^^^^^ the first statement outside a function
+  = note: the program starts at its `main` function: write `def main():` above this line, and indent this line and every other statement that is not an import, a function or a class
+  = note: a function sees only what it is given: pass it what `main` works out, and keep a constant that several functions read above them, as `LIMIT: Final = 10`
+
+error: parameter `u` needs a type
+ --> main.byn:1:13
+  |
+1 | def advance(u):
+  |             ^ no type annotation
+  = note: every parameter's type is written: `u: Array[f64, 1]`
+
+checked 1 file(s): 2 error(s)
+```
+
 | Python habit | Write instead |
 | --- | --- |
 | `count = 0` at the top of a module | `COUNT: Final = 0` for a constant; anything that changes is passed as a parameter |
+| A script without functions | `def main():` above its first statement, and its statements indented |
+| A function that reads a variable of the script | A parameter for it, or `SPEED: Final = 2.5` above the functions when it never changes |
 | `class Planet(Body):` | A trait, `class Body(Protocol)`, for shared methods; a field `body: Body`, or `base: Embed[Body]`, for shared fields ([decision 0015](../decisions/0015-no-class-inheritance.md)) |
 | `next: Node` | `next: Node \| None`, or a `list[Node]` of children |
 | An `__init__` that leaves a field unset | Set every field on every path; the error names the field |

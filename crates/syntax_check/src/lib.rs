@@ -67,6 +67,7 @@
 mod definitions;
 mod expressions;
 mod placement;
+mod scripts;
 mod statements;
 
 use diagnostics::Diagnostic;
@@ -89,7 +90,9 @@ pub fn check(tree: &SyntaxTree, source: &str) -> Vec<Diagnostic> {
         diagnostics: Vec::new(),
         taken_generator: None,
         added_generator: None,
+        script: None,
     };
+    checker.script = checker.script_start();
     let context = Context {
         scope: Scope::Module,
         in_target: false,
@@ -146,6 +149,9 @@ struct Checker<'a> {
     /// The generator expression given to the `extend` of the call being checked, whose error says
     /// what to write there.
     added_generator: Option<NodeId>,
+    /// The first statement of a file written as a Python script, with its statements outside any
+    /// function; `None` for a file that is not (see [`scripts`]).
+    script: Option<NodeId>,
 }
 
 impl<'a> Checker<'a> {
