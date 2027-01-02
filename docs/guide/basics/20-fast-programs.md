@@ -371,18 +371,19 @@ def prepare(n: int) -> Array[f64, 1]:
     return Array.linspace(0.0, 1.0, n)
 
 
-def work(values: Array[f64, 1]) -> f64:
+def work(places: Array[f64, 1]) -> f64:
     total = 0.0
-    for value in values:
-        total += value ** 1.5
+    for i in range(len(places)):
+        for j in range(i):
+            total += 1.0 / (places[i] - places[j])
     return total
 
 
 def main():
     start = perf_counter()
-    values = prepare(1000000)
+    places = prepare(10000)
     prepared = perf_counter()
-    result = work(values)
+    result = work(places)
     done = perf_counter()
     print(f"{result:.3f}")
     slowest = "work" if done - prepared > prepared - start else "prepare"
@@ -391,13 +392,14 @@ def main():
 
 ```text
 $ baryon run --release parts
-400000.100
+878672727.530
 the slowest part is: work
 ```
 
-**Discussion.** If one part takes 95% of the time, work on that part and leave the others alone.
-Making the remaining 5% twice as fast would gain you next to nothing. Then measure again, because
-the slowest part is now a different one.
+**Discussion.** `work` looks at every pair of the 10,000 places, 50 million of them, so it takes a
+thousand times as long as `prepare`. If one part takes 95% of the time, work on that part and leave
+the others alone. Making the remaining 5% twice as fast would gain you next to nothing. Then measure
+again, because the slowest part is now a different one.
 
 ## What you learned
 

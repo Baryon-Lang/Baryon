@@ -268,7 +268,11 @@ def column_refused(code: str, repeat: int, cards: list[str], number: int, path: 
             return f"an array of strings, shaped {shape}, and a frame's column holds one string"
         return ""
     if repeat != 1:
-        return f"{repeat} values in each row, and a frame's column holds one"
+        told = f"{repeat} values in each row, and a frame's column holds one"
+        if code in ["L", "X"]:
+            return told
+        name = card_text(card_value(cards, f"TTYPE{number}"))
+        return told + f"; `hdu.columns[\"{name}\"].array` of `fits.open` reads them all"
     return ""
 
 

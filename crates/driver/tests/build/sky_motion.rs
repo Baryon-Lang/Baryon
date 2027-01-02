@@ -35,23 +35,42 @@ fn agrees(got: &str, want: &str) {
     }
 }
 
-/// Nine stars turned between the fixed frames and taken into the three standards of rest and back,
-/// one at a time and as one coordinate, have `AstroPy`'s proper motions and radial velocities.
-#[test]
-fn velocities_go_through_transforms_as_in_astropy() -> io::Result<()> {
-    let program = include_str!("../fixtures/sky_motion/main.byn");
-    let directory = package("sky-motion", &[("main.byn", program)])?;
+/// Builds `program` as the package `name` and compares each line it prints with `expected`.
+fn compared(name: &str, program: &str, expected: &str) -> io::Result<()> {
+    let directory = package(name, &[("main.byn", program)])?;
     let (output, executable) = baryon_build(&directory)?;
     assert!(output.status.success(), "{}", stderr(&output));
     let ran = Command::new(&executable).output()?;
     assert!(ran.status.success(), "{}", stderr(&ran));
     let printed = String::from_utf8_lossy(&ran.stdout);
-    let expected = include_str!("../fixtures/sky_motion/expected.txt");
     assert_eq!(printed.lines().count(), expected.lines().count());
     for (got, want) in printed.lines().zip(expected.lines()) {
         agrees(got, want);
     }
     Ok(())
+}
+
+/// Nine stars turned between the fixed frames and taken into the three standards of rest and back,
+/// one at a time and as one coordinate, have `AstroPy`'s proper motions and radial velocities.
+#[test]
+fn velocities_go_through_transforms_as_in_astropy() -> io::Result<()> {
+    compared(
+        "sky-motion",
+        include_str!("../fixtures/sky_motion/main.byn"),
+        include_str!("../fixtures/sky_motion/expected.txt"),
+    )
+}
+
+/// A star that a transform brought into ICRS and that then moved is where it moved to in every frame
+/// after, one or many: the transform had left the x, y and z of one without an `obstime`, and they
+/// stayed in use (#3954).
+#[test]
+fn a_moved_star_stays_moved_through_the_next_transform() -> io::Result<()> {
+    compared(
+        "sky-motion-stays",
+        include_str!("../fixtures/sky_motion/stays.byn"),
+        include_str!("../fixtures/sky_motion/stays.txt"),
+    )
 }
 
 /// What `AstroPy` refuses with a `TypeError`, a direction or part of a velocity taken into a

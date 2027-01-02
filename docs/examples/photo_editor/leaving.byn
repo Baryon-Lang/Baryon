@@ -1,0 +1,46 @@
+"""What the photo editor asks when its window is closed while pictures are not saved. A window that
+was closed does not come back, so the question stands in a new one, which goes on as the editor's.
+"""
+
+import gui
+from pictures import Pictures
+
+_TITLE: Final = "Baryon photo editor"
+
+
+def editor_window() -> Raises[gui.Ui, gui.WindowError]:
+    """A window for the editor."""
+    return gui.open(_TITLE, 1425, 720)
+
+
+def turns(ui: InOut[gui.Ui], pictures: Pictures) -> Raises[bool, gui.WindowError | ValueError]:
+    """`ui.frame()`, but for a closed window: it asks about `pictures` that are not saved, and the
+    editor goes on in a new window when the person goes back to them."""
+    if ui.frame():
+        return True
+    names = pictures.unsaved()
+    if len(names) == 0:
+        return False
+    ui = editor_window()
+    return not _leaves(ui, names) and ui.frame()
+
+
+def _leaves(ui: InOut[gui.Ui], names: list[str]) -> Raises[bool, ValueError]:
+    """Whether the person leaves without saving the pictures called `names`, and not goes back to
+    them. Closing the window once more leaves too."""
+    while ui.frame():
+        goes_back = False
+        for event in ui.events:
+            if event.kind == gui.EventKind.KEY_PRESS:
+                goes_back = goes_back or event.key == "escape"
+        ui.text("Changes of these pictures are not saved:")
+        for name in names:
+            ui.text(name)
+        goes_back = ui.button("Go back") or goes_back
+        ui.beside()
+        if ui.button("Leave without saving"):
+            return True
+        if goes_back:
+            ui.skip_turn()
+            return False
+    return True

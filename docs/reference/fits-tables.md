@@ -202,8 +202,9 @@ These columns are a `ValueError` that names the column and says why, never read 
 
 - **More than one value in a row**, such as `3E`, a vector of three floats, `12X`, a field of
   12 bits, or `6A` with `TDIM = '(3,2)'`, an array of strings: a frame's column holds one value
-  in each row.
-- **Complex numbers**, `C` and `M`: a frame's column does not hold complex numbers yet.
+  in each row. [`hdu.columns["VEC"].array`](#a-spectrum-in-each-row) reads rows of numbers.
+- **Complex numbers**, `C` and `M`: a frame holds them, and is neither read from nor written to a
+  table of a file with them. [`BinTableHDU.from_columns`](#tables-made-of-columns) writes them.
 - **Variable-length arrays**, `P` and `Q`: roadmap 4.2.5.
 
 Writing a frame's table with a header of the program, compressed tables and memory-mapping a table
@@ -299,8 +300,8 @@ It prints:
 - **`null`** is the stored whole number that stands for a missing one, and `dim="(3,2)"` says that the
   six numbers of a cell are two rows of three.
 - **A shorter column is filled up** with 0, or empty text, to the length of the longest.
-- **`array` is not kept.** A column holds its cells as a file stores them, so that one type,
-  `fits.Column`, serves every kind and a list can mix them. Read the values from `hdu.data`.
+- **A column holds its cells as a file stores them**, so that one type, `fits.Column`, serves every
+  kind and a list can mix them. [`column.array`](#a-spectrum-in-each-row) makes numbers of them.
 - **`hdu.columns` reads no cell.** `from_columns` reads them from the file, which must still be
   there, and copies them as they are stored.
 - **A column of a list needs a copy** to go in another one, `stored["flux"].copy()`, as any element
@@ -322,6 +323,37 @@ What differs from AstroPy:
   columns of a file, and `from_columns` of one raises `ValueError`.
 
 **Cost:** each column copies its cells once and `from_columns` once more.
+
+## A spectrum in each row
+
+Spectra often come as a table with few rows and long cells: Hubble's `x1d` and `sx1` files hold
+the wavelengths, the fluxes and their errors of a whole exposure in one row, `1024D` and `1024E`. A
+frame's column holds one value in each row, so read such a column by itself (roadmap 4.2.5.21):
+
+```python
+import fits
+
+
+def main() -> Raises[None, OSError | ValueError | KeyError]:
+    table = fits.open("obrt01010_sx1.fits")[1].columns
+    wavelength = table["WAVELENGTH"].array[0].copy()
+    flux = table["FLUX"].array[0].copy()
+    print(wavelength[flux.argmax()], table["FLUX"].unit)
+```
+
+- **`column.array`** is an `Array[f64, 2]`: a row for each row of the table, with all its numbers, and
+  one number for a plain column. A cell that `TDIMn` shapes, an image in each row, is one row too:
+  `reshape` gives it its shape.
+- **The numbers are what they mean**: `TZEROn` plus `TSCALn` times what is stored, and NaN where a
+  whole number is `TNULLn`. This is AstroPy's `hdu.data["FLUX"]`; AstroPy's own `column.array` has the
+  stored numbers of a column that is scaled.
+- **Whole numbers above 2^53**, about 9e15, lose their last digits, since an `f64` has no more.
+  Read a column of large identifiers, one in each row, [into a frame](#reading-a-table) with an `i64` field.
+- **Each use reads the file**, but only the column's own bytes stay in memory. Keep the array in a
+  variable to use it twice.
+- **Text, `bool`s, complex numbers, rows of different lengths** (`P`, `Q`) and columns of an ASCII
+  table raise `ValueError`, which says what the column holds. So does a damaged header whose `TFORMn`
+  claims more bytes than a row has.
 
 ## Making an ASCII table
 
@@ -439,7 +471,8 @@ unsigned numbers, which AstroPy's cannot.
 | `Table.read("stars.fits", hdu=1)` | The same `fits.getdata` call, or [`Table.read`](astrobaryon-table-fits.md) by the same name | Missing values are masked as `Table.read` masks them |
 | `data["RA"]`, `data.field("RA")` | `stars.RA`, `stars["RA"]` | A frame's column, not a NumPy array view |
 | `fits.open(path)[1].data` | `stars: DataFrame[Star] = fits.open(path)[1].data` | The frame's type is written, and each use reads the file ([Opening a file](data-files.md#opening-a-file)) |
-| Variable-length array (`P`, `Q`), complex (`C`, `M`) and vector columns | Not built | A schema naming one is refused ([What a frame does not read yet](#what-a-frame-does-not-read-yet)) |
+| `hdu.data["FLUX"]` of a column with an array in each row | `hdu.columns["FLUX"].array` | An `Array[f64, 2]` ([A spectrum in each row](#a-spectrum-in-each-row)) |
+| Variable-length array (`P`, `Q`) and complex (`C`, `M`) columns | Not built | A schema naming one is refused ([What a frame does not read yet](#what-a-frame-does-not-read-yet)) |
 | `Table.write("bright.fits")`, `fits.writeto(path, fits_rec)` | `fits.writeto("bright.fits", frame)` | The same bytes, except an `i8` column, a missing `bool` and a missing whole number, below; a `header` goes to `fits.BinTableHDU` |
 | `BinTableHDU(table, header, name="STARS")` | `fits.BinTableHDU(frame, header, name="STARS")` | A `DataFrame` ([Writing a file of several HDUs](data-files.md#writing-a-file-of-several-hdus)) |
 | `fits.Column`, `fits.ColDefs`, `BinTableHDU.from_columns`, `hdu.columns` | The same names | [Tables made of columns](#tables-made-of-columns) |
