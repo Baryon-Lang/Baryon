@@ -206,6 +206,7 @@ mod traits;
 mod unit_text;
 mod units;
 mod untyped_returns;
+mod used_types;
 mod written_bounds;
 
 pub use builtin_functions::is_builtin;

@@ -7,7 +7,7 @@ use super::Body;
 use crate::copies::{NoCopy, no_copy};
 use database::Definition;
 use syntax::{NodeId, Operator, Role, SyntaxKind};
-use types::{Key, Type, TypeKind};
+use types::{Key, Primitive, Type, TypeKind};
 
 /// The most characters of a program's line a note repeats; a longer line shows the changed
 /// part alone.
@@ -112,10 +112,16 @@ impl<'db> Body<'db> {
             && self.tree.node(node).operator() == Operator::Divide
     }
 
-    /// How to go on when `+=` would give the whole number named at `target` a fraction: start
-    /// it as a float, `total = 0.0`, when its first line gave it a whole number, the way a
-    /// Python program starts a sum.
-    pub(super) fn starts_whole(&self, target: NodeId) -> Option<String> {
+    /// How to go on when `=` or `+=` would give the whole number named at `target` a value of the
+    /// type `given`, a float: start it as a float, `total = 0.0`, when its first line gave it a
+    /// whole number, the way a Python program starts a sum. `None` when `given` is no float.
+    pub(super) fn starts_whole(&self, target: NodeId, given: Type<'db>) -> Option<String> {
+        if !matches!(
+            given.kind(self.db),
+            TypeKind::Primitive(Primitive::Float(_))
+        ) {
+            return None;
+        }
         let Some(&Definition::Local(binding)) = self.lowerer.definition(target) else {
             return None;
         };

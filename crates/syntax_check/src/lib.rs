@@ -58,7 +58,7 @@
 //! builder.close();
 //! let tree = builder.finish();
 //!
-//! let diagnostics = syntax_check::check(&tree, text);
+//! let diagnostics = syntax_check::check(&tree, text, true);
 //! assert_eq!(diagnostics.len(), 1);
 //! assert_eq!(diagnostics[0].message(), "`del` removes only an entry of a dict or elements of a list");
 //! # Ok::<(), source::SourceError>(())
@@ -67,6 +67,7 @@
 mod definitions;
 mod expressions;
 mod placement;
+mod scripts;
 mod statements;
 
 use diagnostics::Diagnostic;
@@ -80,16 +81,24 @@ use syntax::{NodeId, Role, SyntaxKind, SyntaxTree};
 /// the bases of a class. A tree with syntax errors can be checked too; its
 /// [`SyntaxKind::Missing`] nodes are skipped, so the result holds only this stage's findings.
 ///
+/// `starts` says whether a program starts in this file: it is the package's `main.byn`, or the only
+/// file there is. Statements outside a function are then told to stand in `main`, and in any other
+/// file, a module, to become constants.
+///
 /// Cost: one pass over the tree, linear in its size, with no allocation for a file that passes.
 #[must_use]
-pub fn check(tree: &SyntaxTree, source: &str) -> Vec<Diagnostic> {
+pub fn check(tree: &SyntaxTree, source: &str, starts: bool) -> Vec<Diagnostic> {
     let mut checker = Checker {
         tree,
         source,
         diagnostics: Vec::new(),
         taken_generator: None,
         added_generator: None,
+        script: None,
     };
+    if starts {
+        checker.script = checker.script_start();
+    }
     let context = Context {
         scope: Scope::Module,
         in_target: false,
@@ -146,6 +155,9 @@ struct Checker<'a> {
     /// The generator expression given to the `extend` of the call being checked, whose error says
     /// what to write there.
     added_generator: Option<NodeId>,
+    /// The first statement of a file written as a Python script, with its statements outside any
+    /// function; `None` for a file that is not (see [`scripts`]).
+    script: Option<NodeId>,
 }
 
 impl<'a> Checker<'a> {
@@ -283,7 +295,7 @@ mod tests {
         let mut builder = TreeBuilder::new(file);
         build(&mut builder);
         let tree = builder.finish();
-        check(&tree, text)
+        check(&tree, text, true)
             .iter()
             .map(|diagnostic| diagnostic.message().to_owned())
             .collect()
@@ -315,10 +327,7 @@ mod tests {
             builder.close();
             builder.close();
         });
-        assert_eq!(
-            found,
-            ["only definitions may be at the top level of a module"]
-        );
+        assert_eq!(found, ["a program's statements stand in a function"]);
     }
 
     #[test]
@@ -364,6 +373,7 @@ mod tests {
             diagnostics: Vec::new(),
             taken_generator: None,
             added_generator: None,
+            script: None,
         };
         let fallback = Span::new(file, 0, 1);
         let found = checker.keyword("else", 0, 22, fallback);

@@ -51,6 +51,10 @@ const FUNCTIONS: &Notes = &[
     ),
     (&["full"], "it is `fill` here: `Array.fill((2, 3), 7.5)`"),
     (&["diagonal"], "it is `diag` here: `Array.diag(m)`"),
+    (
+        &["conj", "conjugate"],
+        "it is a method of an array of complex numbers: `z.conj()`",
+    ),
     (&["amax"], "it is a method here: `a.max()`"),
     (&["amin"], "it is a method here: `a.min()`"),
     (
@@ -184,6 +188,20 @@ const ARRAY_CALLS: &Notes = &[
     ),
     (&["item"], "read the element by its position: `a[0]`"),
     (&["squeeze"], "index the dimension of length 1: `a[0, :]`"),
+    (&["repeat"], "it is a function here: `Array.repeat(a, 2)`"),
+    (
+        &["searchsorted"],
+        "it is a function here: `Array.searchsorted(a, 0.5)`",
+    ),
+    (&["trace"], "it is a function here: `Array.trace(m)`"),
+    (
+        &["diagonal"],
+        "it is a function here, `diag`: `Array.diag(m)`",
+    ),
+    (
+        &["conj", "conjugate"],
+        "only complex numbers have a conjugate that differs: leave the call out",
+    ),
     (
         &["append"],
         "an array keeps its length; join two into a new one, `Array.concatenate([a, b])`, or \

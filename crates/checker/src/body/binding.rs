@@ -4,7 +4,7 @@
 use super::{Body, relations};
 use database::Definition;
 use syntax::{NodeId, Role, SyntaxKind};
-use types::{Primitive, Type, TypeKind};
+use types::{Type, TypeKind};
 
 impl<'db> Body<'db> {
     /// `a = b = value`.
@@ -412,11 +412,7 @@ impl<'db> Body<'db> {
                 self.show(result),
                 self.show(current)
             );
-            let fraction = matches!(
-                result.kind(self.db),
-                TypeKind::Primitive(Primitive::Float(_))
-            );
-            let start = self.starts_whole(target).filter(|_| fraction);
+            let start = self.starts_whole(target, result);
             let hint = start.as_deref().unwrap_or(
                 "a variable keeps one type for its whole scope; convert the value, or use a new name",
             );
@@ -496,6 +492,8 @@ impl<'db> Body<'db> {
                                 )
                             } else if let Some(note) = self.function_note(held, ty) {
                                 note
+                            } else if let Some(start) = self.starts_whole(target, ty) {
+                                start
                             } else {
                                 "a variable keeps one type for its whole scope; give this value a new name".to_owned()
                             };

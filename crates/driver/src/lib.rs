@@ -408,10 +408,11 @@ fn resolve(db: &dyn Db, package: Package, file: File) -> Resolution {
 }
 
 /// The syntax check query: runs the `syntax_check` crate on one file, reporting the Python
-/// constructs the language does not support. Cached until the file's source changes.
+/// constructs the language does not support. `starts` says whether a program starts in the file.
+/// Cached until the file's source changes.
 #[salsa::tracked(returns(ref))]
-fn unsupported(db: &dyn Db, file: File) -> Vec<Diagnostic> {
-    syntax_check::check(db.parse(file).tree(), file.source(db).text())
+fn unsupported(db: &dyn Db, file: File, starts: bool) -> Vec<Diagnostic> {
+    syntax_check::check(db.parse(file).tree(), file.source(db).text(), starts)
 }
 
 /// The declaration query: runs the `checker` on one definition. Cached until the definition's
@@ -453,7 +454,9 @@ fn problems(db: &dyn TypeDb, package: Package, file: File) -> Vec<Diagnostic> {
     if !syntax.is_empty() {
         return syntax.to_vec();
     }
-    let mut problems = unsupported(db, file).clone();
+    let alone = || database::modules(db, package).iter().nth(1).is_none();
+    let starts = file.source(db).name() == "main.byn" || alone();
+    let mut problems = unsupported(db, file, starts).clone();
     problems.extend_from_slice(db.resolve(package, file).diagnostics());
     problems.extend_from_slice(type_errors(db, package, file));
     problems

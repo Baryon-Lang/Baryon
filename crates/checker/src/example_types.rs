@@ -87,7 +87,7 @@ pub(crate) fn hidden_type_note(tree: &SyntaxTree, text: &str, name: &str) -> Opt
 
 /// The type a value called `name` most often has, for a note's example: a `str` for words that
 /// name a text or a file, an `int` for a count or a place, and `f64` otherwise.
-fn named_type(name: &str) -> &'static str {
+pub(crate) fn named_type(name: &str) -> &'static str {
     match name.rsplit('_').next().unwrap_or(name) {
         "path" | "file" | "filename" | "folder" | "directory" | "name" | "text" | "line"
         | "word" | "message" | "title" | "label" | "url" | "pattern" | "prefix" | "suffix"
