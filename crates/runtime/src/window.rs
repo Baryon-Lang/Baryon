@@ -63,8 +63,8 @@ pub(crate) enum Content {
     Text,
     /// A picture, as the bytes of a PNG file.
     Png,
-    /// The files that a person dropped on the window, which are never on the clipboard: what
-    /// [`dropped::paths`] gives.
+    /// The files that a person dropped on the window, which are never on the clipboard: the list
+    /// that [`dropped`] keeps.
     Files,
 }
 
