@@ -173,7 +173,9 @@ impl<'db> Body<'db> {
             (TypeKind::List(wanted), TypeKind::List(found)) if self.only_none(*wanted, *found) => {
                 Some(FILL_IN_A_LOOP.to_owned())
             }
-            _ => self.library_conversion_note(&value, wanted, found),
+            _ => self
+                .array_note(node, wanted, found)
+                .or_else(|| self.library_conversion_note(&value, wanted, found)),
         }
     }
 
@@ -215,7 +217,12 @@ impl<'db> Body<'db> {
     }
 
     /// How the list written `value`, whose items are `item`s, becomes an array of `element`s.
-    fn list_note(&self, value: &str, element: Type<'db>, item: Type<'db>) -> Option<String> {
+    pub(super) fn list_note(
+        &self,
+        value: &str,
+        element: Type<'db>,
+        item: Type<'db>,
+    ) -> Option<String> {
         let any = matches!(element.kind(self.db), TypeKind::Parameter { .. });
         let numbers = self.is_arithmetic_number(item);
         if element == item || any && numbers {

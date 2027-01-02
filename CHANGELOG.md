@@ -77,6 +77,12 @@ each may carry new features as well as fixes.
   the time, and are the same (roadmap 4.8.243).
 
 ### Added
+- **Errors that say what to write in place of more of NumPy and SciPy**: `np.ma`, `np.poly1d`,
+  `np.block`, `np.testing`, `scipy.sparse`, `product(*[signs] * n)`, `*args`, and a function that
+  returns a tuple where an array is needed. A call that no overload takes names the argument that
+  is wrong before it lists the overloads
+  ([Coming from NumPy](docs/guide/numpy.md#4-arithmetic-functions-and-reductions), roadmap
+  1.14.81).
 - **Arrays of positions beside other indices**: `a[rows, 0]`, `a[:, order]`, `a[rows, 1:3]` and
   `a[i, j]`, one element for each pair, read, assign and change elements as in NumPy, with arrays,
   masks or lists in any dimension

@@ -12,7 +12,7 @@ use super::Body;
 use super::calls::Arguments;
 use super::exclusive::Passed;
 use database::Definition;
-use syntax::{NodeId, Role, SyntaxKind};
+use syntax::{NodeId, Operator, Role, SyntaxKind};
 use types::{Callee, Key, Mode, Signature, Type, TypeKind};
 
 impl<'db> Body<'db> {
@@ -41,7 +41,40 @@ impl<'db> Body<'db> {
         {
             return Some(ty);
         }
-        Some(self.misplaced_star(arguments.positional[star], arguments))
+        let argument = arguments.positional[star];
+        let Some(note) = self.repeated_product(function, argument) else {
+            return Some(self.misplaced_star(argument, arguments));
+        };
+        self.untyped(arguments);
+        let message = "`*` unpacking in a call is not supported here";
+        Some(self.lowerer.error(argument, message, "", Some(&note)))
+    }
+
+    /// The note for `product(*[signs] * n)`, a call of `function` with the starred `argument`:
+    /// `product` takes the number of times itself, as Python's does (roadmap 1.14.81). `None` for
+    /// any other call.
+    fn repeated_product(&self, function: NodeId, argument: NodeId) -> Option<String> {
+        let name = self.quoted(function);
+        let repeated = self.tree.children(argument).next()?;
+        if name.rsplit('.').next() != Some("product")
+            || self.tree.kind(repeated) != SyntaxKind::BinaryOperation
+            || self.tree.node(repeated).operator() != Operator::Multiply
+        {
+            return None;
+        }
+        let sides: Vec<NodeId> = self.tree.children(repeated).collect();
+        let [list, times] = sides[..] else {
+            return None;
+        };
+        let items: Vec<NodeId> = self.tree.children(list).collect();
+        let ([item], SyntaxKind::List) = (&items[..], self.tree.kind(list)) else {
+            return None;
+        };
+        Some(format!(
+            "say how many times: `{name}({}, repeat={})`",
+            self.quoted(*item),
+            self.quoted(times)
+        ))
     }
 
     /// The error for a `*value` among `arguments` of a call of the built-in `name`, whose note
@@ -67,14 +100,22 @@ impl<'db> Body<'db> {
     /// `Callable` value's, or one whose star is not last.
     pub(super) fn misplaced_star(&mut self, argument: NodeId, arguments: &Arguments) -> Type<'db> {
         self.untyped(arguments);
+        let only = "only a tuple, as the last argument of a call to a `Callable` value, is \
+                    unpacked: `fun(t, y, *args)`; pass each other argument by position or by name";
+        let value = self.tree.children(argument).next();
+        let named = value.filter(|&value| self.tree.kind(value) == SyntaxKind::Name);
+        let note = named.map_or_else(
+            || only.to_owned(),
+            |value| {
+                let name = self.quoted(value);
+                format!("{only}, such as `{name}[0], {name}[1]`")
+            },
+        );
         self.lowerer.error(
             argument,
             "`*` unpacking in a call is not supported here",
             "",
-            Some(
-                "only a tuple, as the last argument of a call to a `Callable` value, is \
-                 unpacked: `fun(t, y, *args)`; pass each other argument by position or by name",
-            ),
+            Some(&note),
         )
     }
 

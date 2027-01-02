@@ -186,8 +186,7 @@ impl<'db> Body<'db> {
                 .filter(|&&(index, _)| wrong(index).map(|wrong| wrong.len()) == fewest)
                 .map(|&(index, place)| &candidates[index].parameters[place])
                 .collect();
-            let (reason, advised) = self.misfit(node, &parameters, &near, argument);
-            return if advised || !short { reason } else { whole };
+            return listed(self.misfit(node, &parameters, &near, argument), &whole);
         }
         if let Some(missing) = missing(candidates, given, &fits) {
             return if short {
@@ -200,10 +199,13 @@ impl<'db> Body<'db> {
         let apart = nearest(is_function, candidates, given, &fits).map(|(place, parameter)| {
             let (reason, advised) =
                 self.misfit(nodes[place], &[parameter], &[parameter], &given[place].1);
-            (format!("with the other arguments, {reason}"), advised)
+            listed(
+                (format!("with the other arguments, {reason}"), advised),
+                &whole,
+            )
         });
         match apart {
-            Some((reason, advised)) if advised || !short => reason,
+            Some(reason) => reason,
             _ if short => whole,
             _ => format!("no one overload takes these together; the parameters are {names}"),
         }
@@ -370,7 +372,10 @@ impl<'db> Body<'db> {
             .iter()
             .filter(|parameter| !same_axes || axes(parameter.ty) == axes(found))
             .filter(|parameter| !self.loses_fraction(parameter.ty, found))
-            .find_map(|parameter| self.conversion_note(node, parameter.ty, found))
+            .find_map(|parameter| {
+                self.function_note(parameter.ty, found)
+                    .or_else(|| self.conversion_note(node, parameter.ty, found))
+            })
             .or_else(|| {
                 let numbers = |parameter: &&Parameter<'db>| self.plain_numbers(node, parameter.ty);
                 let number = near.iter().find_map(numbers)?;
@@ -418,6 +423,16 @@ impl<'db> Body<'db> {
                 self.show(first.ty)
             )
         })
+    }
+}
+
+/// The note that gives `reason`, what is wrong with an argument, and after it `whole`, the list of
+/// the overloads, unless that is long or the reason says what to write.
+fn listed((reason, advised): (String, bool), whole: &str) -> String {
+    if advised || whole.len() > LONGEST {
+        reason
+    } else {
+        format!("{reason}; {whole}")
     }
 }
 

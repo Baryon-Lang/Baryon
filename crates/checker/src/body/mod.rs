@@ -30,6 +30,7 @@ mod accumulate;
 mod advice;
 mod array_bytes;
 mod array_files;
+mod array_notes;
 mod arrays;
 mod assignment;
 mod axes;

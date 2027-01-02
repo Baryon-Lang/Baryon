@@ -13,6 +13,10 @@ from integrate import trapezoid
 from stats import median, quantile, corrcoef
 
 
+def largest(row: Array[f64, 1]) -> f64:
+    return row.max()
+
+
 def main():
     a = Array([0.5, 0.25, 1.0])
     b = Array([0.5, 0.5, 1.0])
@@ -31,6 +35,12 @@ def main():
     print(a[Array([0, 2])], a[a > 0.3], m[:2, :].T, -a, radians(a), degrees(b))
     z = a * 2j
     print(Array.repeat(a, 2), Array.searchsorted(b, 0.5), Array.trace(m), Array.diag(m), z.conj())
+    x = Array.linspace(0.0, 1.0, 3)
+    c = Array([1.0, 0.0, -4.0])
+    rows, columns = Array.meshgrid(x, x, indexing=\"ij\")
+    print(rows[2, 0], columns[2, 0], Array.polyval(c, x), Array.polyder(c))
+    print(Array([largest(m[i, :]) for i in range(m.shape[0])]), Array.allclose(a, b))
+    print(Array.vstack([Array.hstack([a, b]), Array.hstack([b, a])]), a[0:0 + 3])
 ";
     let expected = "\
 [0. 0. 0.] [1. 1. 1.] [[7.5 7.5 7.5]
@@ -60,6 +70,10 @@ def main():
  [0. 1.]
  [0. 0.]] [-0.5  -0.25 -1.  ] [0.00872665 0.00436332 0.01745329] [28.64788976 28.64788976 57.29577951]
 [0.5  0.5  0.25 0.25 1.   1.  ] 0 3.0 [1. 1. 1.] [0.-1.j  0.-0.5j 0.-2.j ]
+1.0 0.0 [-4.   -3.75 -3.  ] [2. 0.]
+[1. 1. 1.] False
+[[0.5  0.25 1.   0.5  0.5  1.  ]
+ [0.5  0.5  1.   0.5  0.25 1.  ]] [0.5  0.25 1.  ]
 ";
     prints("borrowed-names-arrays", program, expected).unwrap();
 }

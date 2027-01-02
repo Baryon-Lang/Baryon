@@ -357,6 +357,6 @@ error: no overload of `jv` takes these arguments
   |
 5 |     print(jv(0, n))
   |           ^^^^^^^^ no overload fits
-  = note: the overloads are `def jv(v: f64, x: f64) -> f64`, `def jv(v: f64, z: complex128) -> complex128`"
+  = note: `x` takes `f64` or `complex128`, found `Array[i64, 1]`; the overloads are `def jv(v: f64, x: f64) -> f64`, `def jv(v: f64, z: complex128) -> complex128`"
     );
 }

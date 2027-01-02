@@ -64,7 +64,7 @@ error: no overload of `loggamma` takes these arguments
   |
 5 |     print(loggamma(\"three\"))
   |           ^^^^^^^^^^^^^^^^^ no overload fits
-  = note: the overloads are `def loggamma(x: f64) -> f64`, `def loggamma(z: complex128) -> complex128`"
+  = note: `x` takes `f64` or `complex128`, found `str`; the overloads are `def loggamma(x: f64) -> f64`, `def loggamma(z: complex128) -> complex128`"
     );
 }
 
