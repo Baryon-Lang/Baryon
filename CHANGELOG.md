@@ -68,6 +68,8 @@ each may carry new features as well as fixes.
 - **A `slice` value as the index of an array of `str`, an array with missing values or a
   `DataFrame`**, `frame[slice(-3, None)]`, and as the target of an assignment into a list
   (roadmap 3.34.6).
+- **`x[i] += v` where `__getitem__` hands the item out by `Borrow` and the item's class defines
+  `__iadd__`**: a copy is changed and then stored with `__setitem__` (roadmap 3.34.7).
 - **Bevel and emboss of a layer**: `Effect.bevel` of `images.layers` slants the edge of a layer
   inwards, outwards or to both sides, with light on one side and shadow on the other, and follows
   the layer. `.psd` files keep it, and those that Photoshop saved look as it shows them. In the

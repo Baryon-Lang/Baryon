@@ -9,13 +9,15 @@
 //!
 //! An element handed out by `Borrow` stays where it is, and `__setitem__` takes a value, so the
 //! operator cannot work on the element itself. An operator method that gives a new value only
-//! reads the element. A `str`, a list, a set, a dict or an array of numbers is copied first,
-//! which costs what `x[i] = x[i] + v` does. A struct's `__iadd__` would need a copy the program
-//! did not ask for, and is an error that says what to write.
+//! reads the element. Before any other operator the element is copied, which costs what
+//! `x[i] = x[i] + v` does: a `str`, a list, a set, a dict or an array of numbers, and a struct
+//! whose `__iadd__` changes it. In Python `__iadd__` changes the element itself and `__setitem__`
+//! then stores it where it was, which leaves the class holding the same item.
 
 use super::Body;
 use super::operator_methods::Operand;
 use super::relations;
+use crate::copies::no_copy;
 use syntax::{NodeId, Role};
 use types::{Callee, Declaration, ItemStore, Key, Mode, TypeKind};
 
@@ -100,19 +102,17 @@ impl<'db> Body<'db> {
                 ),
                 _ => false,
             };
-            if !in_place {
+            let Some(why) = no_copy(self.db, self.lowerer.package, ty).filter(|_| in_place) else {
                 return;
-            }
+            };
             let symbol = self.tree.node(statement).operator().symbol();
             let message = format!(
-                "`{symbol}=` would change `{text}`, an element handed out by `Borrow`, in place"
+                "`{symbol}=` changes a copy of `{text}`, and `{}` has no copy",
+                self.show(ty)
             );
-            let hint = format!(
-                "change a copy and store it: `item = {text}.copy()`, `item {symbol}= ...`, \
-                 `{text} = item`"
-            );
+            let reason = why.note(self.db);
             self.lowerer
-                .error(statement, &message, "not built yet", Some(&hint));
+                .error(statement, &message, "copied here", Some(&reason));
             return;
         }
         let copied = match ty.kind(self.db) {

@@ -39,6 +39,24 @@ class Sum(Struct):
         return Sum([f"{w}{other}" for w in self.words])
 
 
+class Log(Struct):
+    """Its own `copy` says what a copy is, and `__del__` shows that each value is dropped once."""
+
+    lines: list[str]
+
+    def copy(self) -> Log:
+        print("copy")
+        return Log(self.lines.copy())
+
+    def __iadd__(self: InOut[Self], line: str) -> Raises[None, ValueError]:
+        self.lines.append(line.copy())
+        if line == "":
+            raise ValueError("an empty line")
+
+    def __del__(self: InOut[Self]):
+        print("drop", len(self.lines))
+
+
 class Forces(Struct):
     items: list[Vec2]
 
@@ -125,3 +143,24 @@ def main():
     except KeyError as e:
         print("no")
     print(x.items, xs.items, arrays.items[0], grids.items[0], sorted(sets.items[0]), xs.writes)
+    updated_in_place()
+
+
+def updated_in_place():
+    """`__iadd__` changes a copy of the element, which is then stored."""
+    t = Lent([Tally([f"a{1}"]), Tally([])], 0)
+    logs = Lent([Log([f"l{1}"])], 0)
+    try:
+        t[0] += Tally([f"b{2}"])
+        t[0] += t[0]
+        t[1] += t[0]
+        t[1] += f"d{4}"
+        logs[0] += f"l{2}"
+        print("stored", logs.items[0].lines, logs.writes)
+        logs[0] += ""
+    except KeyError as e:
+        print("no")
+    except ValueError as e:
+        print("value", e)
+    print(t.items[0].names, t.items[1].names, t.writes)
+    print(logs.items[0].lines, logs.writes)

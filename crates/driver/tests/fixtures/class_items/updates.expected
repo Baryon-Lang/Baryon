@@ -7,3 +7,12 @@ value negative
 ['u'] ['t7', 's07', 'v17']
 ['x1yz2', 'y'] [[1, 2, 4], [3, 1, 2, 4]] [4. 8.] [[0. 1.]
  [2. 3.]] [1, 2, 5] 2
+copy
+drop 1
+stored ['l1', 'l2'] 1
+copy
+drop 3
+value an empty line
+['a1', 'b2', 'a1', 'b2'] ['a1', 'b2', 'a1', 'b2', 'd4'] 4
+['l1', 'l2'] 1
+drop 2

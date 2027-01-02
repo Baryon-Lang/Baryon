@@ -158,10 +158,10 @@ An item whose class defines `__iadd__` is changed by it, and the changed item is
 operator and `__setitem__` may each raise; the class keeps its old item when either does.
 
 On an element handed out by `Borrow`, the next section's form, the element itself stays as it is
-until `__setitem__` stores the new one. So a `str`, a list, a set, a dict or an array is copied
-first, which costs what `x[i] = x[i] + v` does. Where one of those is large, change it in place
-instead, `x[i].append(v)`. An element whose class defines `__iadd__` is an error, since the copy
-would be one the program does not show.
+until `__setitem__` stores the new one. So a `str`, a list, a set, a dict, an array or a struct
+whose class defines `__iadd__` is copied first, which costs what `x[i] = x[i] + v` does. Where one
+of those is large, change it in place instead, `x[i].append(v)`. A struct with no copy, such as one
+that holds a file, is an error.
 
 ## A new value, or the element itself
 
@@ -258,8 +258,6 @@ A class has the trait by naming it: `class LightCurve(Struct, Series)`.
 Each of these is a compile error that names it:
 
 - `None` or `...` in a class's index.
-- `x[i] += v` on an element handed out by `Borrow` whose class defines `__iadd__`: change a copy
-  and store it.
 - A loop that stores in an item what its elements lend, `for x[i] in words`: store a copy in the
   loop's body. New values and numbers work.
 - `x[i]` and a loop through a trait whose `__getitem__` returns `Borrow[T]`.

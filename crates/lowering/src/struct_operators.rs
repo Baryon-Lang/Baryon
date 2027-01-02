@@ -79,6 +79,13 @@ impl<'db> Builder<'db> {
         self.assign(place, Rvalue::Unary(UnaryOperator::Not, equal), node);
     }
 
+    /// Whether the method the checker recorded for the in-place operator `statement` is one that
+    /// changes its target, such as `__iadd__`.
+    pub(crate) fn changes_in_place(&self, statement: NodeId) -> bool {
+        self.operator_method(statement)
+            .is_some_and(|name| name.starts_with("__i"))
+    }
+
     /// `target op= value` on a struct, the statement `statement`. An in-place method, such as
     /// `__iadd__`, changes the target where it is and gives nothing. Any other method the
     /// checker recorded is the binary one: its result replaces the target's value, which is
@@ -88,10 +95,7 @@ impl<'db> Builder<'db> {
     /// computed once, first (roadmap 1.9.2237); each of the two checks the indices against the
     /// target's length, which the value may have changed in between.
     pub(crate) fn struct_augmented(&mut self, statement: NodeId, target: NodeId) {
-        let in_place = self
-            .operator_method(statement)
-            .is_some_and(|name| name.starts_with("__i"));
-        if in_place {
+        if self.changes_in_place(statement) {
             let nothing = Type::new(self.db, TypeKind::None);
             let result = self.temporary(nothing, statement);
             return self.call(Place::from(result), statement);

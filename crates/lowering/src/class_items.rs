@@ -93,13 +93,13 @@ impl<'db> Builder<'db> {
     /// The new item of `target op= value`, the statement `statement`, in a temporary.
     ///
     /// The operator works in place on a temporary that holds the item read. An element that
-    /// owns memory and is handed out by `Borrow` cannot be moved there: a struct's operator
-    /// method reads it where it is, and for any other operator the temporary holds a copy of it
-    /// (the checker's `item_updates` module).
+    /// owns memory and is handed out by `Borrow` cannot be moved there: an operator method that
+    /// gives a new value reads it where it is, and for any other operator, `__iadd__` included,
+    /// the temporary holds a copy of it (the checker's `item_updates` module).
     fn updated_item(&mut self, statement: NodeId, target: NodeId) -> Local {
         let ty = self.ty(target);
         let lent = self.is_class_element(target) && !self.is_copy(ty);
-        if lent && self.is_operator_call(statement) {
+        if lent && self.is_operator_call(statement) && !self.changes_in_place(statement) {
             let element = self.borrow(target);
             self.evaluated.insert(target, Evaluated::Place(element));
             let result = self.temporary(ty, statement);

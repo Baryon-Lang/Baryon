@@ -355,8 +355,10 @@ impl<'db> Body<'db> {
         // since `a += a` reads what it changes.
         let in_place =
             self.tree.kind(node) == SyntaxKind::AugmentedAssign && name.starts_with("__i");
-        // The target `x[i]` of a class is a new value, which no other operand can be part of.
-        if in_place && self.is_class_item(operands[0].0) {
+        // The target `x[i]` of a class is a new value or a copy, which no other operand can be
+        // part of.
+        let target = operands[0].0;
+        if in_place && (self.is_class_item(target) || self.is_class_element(target)) {
             self.pass(&passed[1..]);
             self.fallible_at(node, returns, &format!("`{name}` can fail with"));
             return returns;

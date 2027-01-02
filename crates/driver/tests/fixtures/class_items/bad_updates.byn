@@ -6,17 +6,27 @@ class Tally(Struct):
             self.names.append(n.copy())
 
 
+class Closing(Struct):
+    names: list[str]
+
+    def __iadd__(self: InOut[Self], name: str):
+        self.names.append(name.copy())
+
+    def __del__(self: InOut[Self]):
+        print("closed")
+
+
 class Named(Struct):
     names: list[str]
 
 
 class Lent(Struct):
-    items: list[Tally]
+    items: list[Closing]
 
-    def __getitem__(self, i: int) -> Borrow[Tally]:
+    def __getitem__(self, i: int) -> Borrow[Closing]:
         return self.items[i]
 
-    def __setitem__(self: InOut[Self], i: int, v: Owned[Tally]):
+    def __setitem__(self: InOut[Self], i: int, v: Owned[Closing]):
         self.items[i] = v
 
 
@@ -65,8 +75,8 @@ class GivesMany(Struct):
 
 
 def main():
-    a = Lent([Tally([])])
-    a[0] += Tally(["x"])
+    a = Lent([Closing([])])
+    a[0] += "x"
     b = NoStore([Tally([])])
     b[0] += Tally(["x"])
     c = Plain([])

@@ -97,13 +97,15 @@ def item_augmented():
 
 # site: item_operators once
 # `x[i] += v` with structs that own memory: a new item changed by `__iadd__`, an element handed
-# out by `Borrow` read by `__add__` where it is, a text and a list copied, and the error of an
-# operator and of a store, each of which leaves a new item to drop.
+# out by `Borrow` read by `__add__` where it is or copied for `__iadd__`, a text and a list copied,
+# and the error of an operator and of a store, each of which leaves a new item to drop.
 class Words(Struct):
     words: list[str]
 
-    def __iadd__(self: InOut[Self], word: str):
+    def __iadd__(self: InOut[Self], word: str) -> Raises[None, Oops]:
         self.words.append(word.copy())
+        if word == "":
+            raise Oops(f"empty {len(self.words)}")
 
     def __add__(self, other: Words) -> Raises[Words, Oops]:
         if len(other.words) == 0:
@@ -165,6 +167,11 @@ def item_operators():
         except Oops as e:
             print(e.what)
         try:
+            lent[i] += f"in place {i}"
+            lent[i] += ""
+        except Oops as e:
+            print(e.what)
+        try:
             texts[i] += texts[1]
             lists[i] += [f"k{i}"]
         except Oops as e:
@@ -176,6 +183,7 @@ def item_operators():
     reads = ReadItems([Words([f"o{1}"])], 0)
     try:
         reads[0] += Words([f"p{1}"])
+        reads[0] += f"q{1}"
     except Oops as e:
         print(e.what)
     print(read.items, read.stored, reads.items[0].words, reads.stored)
