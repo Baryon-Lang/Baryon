@@ -129,6 +129,26 @@ impl<'db> Body<'db> {
             || matches!(self.lowerer.definition(node), Some(Definition::Builtin(_)))
     }
 
+    /// Reports each of `arguments` that is the name of a built-in function, such as `range`, as an
+    /// argument of a function without overloads is reported. [`untyped`](Self::untyped) passes over
+    /// it, since the error it follows is another one; a call that chooses no overload because of
+    /// such an argument has reported nothing.
+    pub(super) fn report_built_in_functions(&mut self, arguments: &Arguments) {
+        let keywords = arguments.keywords.iter().map(|&(_, value)| value);
+        for node in arguments.positional.iter().copied().chain(keywords) {
+            let Some(definition @ Definition::Builtin(name)) = self.lowerer.definition(node) else {
+                continue;
+            };
+            let is_type = name.starts_with(|first: char| first.is_ascii_uppercase())
+                || matches!(*name, "str" | "list" | "dict" | "set" | "tuple")
+                || Primitive::from_name(name).is_some();
+            if !is_type {
+                let definition = definition.clone();
+                self.name_without_value(node, &definition);
+            }
+        }
+    }
+
     /// Whether `node` is the name of a class of a program or of the standard library.
     pub(super) fn names_class(&mut self, node: NodeId) -> bool {
         let Some(&Definition::Item(file, name)) = self.lowerer.definition(node) else {

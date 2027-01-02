@@ -96,13 +96,14 @@ impl<'db> Body<'db> {
     }
 
     /// Whether no arithmetic operator applies to `ty`: a struct, an enum member, a dict, a set
-    /// (two of one type combine, which the `sets` module checks first),
-    /// `None`, or a union of such (roadmap 1.9.425). Lists, tuples and text take `+` and `*`,
+    /// (two of one type combine, which the `sets` module checks first), a function that is not
+    /// called, `None`, or a union of such (roadmap 1.9.425). Lists, tuples and text take `+` and `*`,
     /// which [`Body::uncombinable`] checks.
     pub(super) fn no_arithmetic(&self, ty: Type<'db>) -> bool {
         match ty.kind(self.db) {
             TypeKind::Union(members) => members.iter().all(|&member| self.no_arithmetic(member)),
             TypeKind::Optional(_) => false,
+            TypeKind::Function { .. } | TypeKind::Callable { .. } => true,
             _ => matches!(
                 self.kind_of(ty),
                 Some(Kind::Record | Kind::Member(_) | Kind::Dict | Kind::Set | Kind::Nothing)
@@ -176,19 +177,20 @@ impl<'db> Body<'db> {
     }
 
     /// Whether `ty` holds no elements to go over or look for: a struct, an enum member, `None`,
-    /// a union of such or a number type parameter's value. A dict holds its keys.
+    /// a union of such, one quantity or a number type parameter's value. A dict holds its keys.
     pub(super) fn no_sequence_of(&self, ty: Type<'db>) -> bool {
         (self.no_arithmetic(ty) && !matches!(ty.kind(self.db), TypeKind::Dict { .. }))
             || self.scalar_parameter(ty)
+            || (self.quantity_parts(ty)).is_some_and(|(value, _)| self.is_scalar(value))
     }
 
-    /// Whether `ty` holds a type parameter inside a list, tuple, dict or struct, whose outer
+    /// Whether `ty` holds a type parameter inside a list, tuple, dict, struct or function, whose outer
     /// kind decides what an operator does with it whatever the parameter stands for (roadmap
     /// 1.9.430).
     pub(super) fn outer_kind(&self, ty: Type<'db>) -> bool {
         !matches!(ty.kind(self.db), TypeKind::Parameter { .. })
             && !relations::is_unknown(self.db, ty)
-            && self.kind_of(ty).is_some()
+            && (self.kind_of(ty).is_some() || self.no_arithmetic(ty))
     }
 
     /// Whether `ty` is a class with `__iter__` or `__next__`, which a `for` loop walks; Python
@@ -238,8 +240,13 @@ impl<'db> Body<'db> {
 
     /// Reports `sought` looked for with `in` in `container` when it can never be found there:
     /// a value of another kind than a list's elements, `"1" in [1, 2]`, or than every item of a
-    /// tuple, or anything but text in text (roadmap 1.9.423). Dicts and arrays have their own checks.
+    /// tuple, anything but text in text (roadmap 1.9.423), or a function. Dicts and arrays have their
+    /// own checks.
     pub(super) fn never_found(&mut self, node: NodeId, sought: Type<'db>, container: Type<'db>) {
+        let text = matches!(container.kind(self.db), TypeKind::Str);
+        if text && self.compares_no_function(node, "in", (sought, sought)) {
+            return;
+        }
         match container.kind(self.db) {
             TypeKind::List(element) => {
                 let items = slice::from_ref(element);

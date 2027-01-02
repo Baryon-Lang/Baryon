@@ -701,6 +701,17 @@ each may carry new features as well as fixes.
   and inner parts of AstroPy, and [the list](docs/reference/astropy-coverage.md) says for each what
   to use instead (roadmap 4.2.11.2).
 ### Fixed
+- **`baryon check` names two mistakes** that only `baryon build` refused, with a message about the
+  compiler: a function used as a number, `2.0 * half` for `2.0 * half(x)`, and an attribute of a
+  type as a type, `x: f64.T` ([#3994](https://github.com/Baryon-Lang/Baryon/issues/3994),
+  [#3995](https://github.com/Baryon-Lang/Baryon/issues/3995), found by Claude, roadmap 1.9.2278). So
+  it does several indices of a list, `rows[0, 1]`, an index of one quantity, `...` in `grid[..., 0]`
+  and a module that is called, `time()` ([#3998](https://github.com/Baryon-Lang/Baryon/issues/3998),
+  found by Claude, roadmap 1.9.2280), and says what to write.
+- **`baryon check` refuses `raise Exception("bad")`** and `Self(...)`, which only `baryon build` did,
+  with a message about the compiler, and a built-in name that makes no value, as `Raises(x)`. It says
+  what to write ([#4011](https://github.com/Baryon-Lang/Baryon/issues/4011), found by Claude, roadmap
+  1.9.2281).
 - **`df["name"].copy()` copies a column of text, and a column that may hold `None`.** In 1.0.0 it
   makes no copy: it shares its memory with the table. Changing the copy then changes or damages the
   table without an error, and keeping it can end the program. With a table in a list or a dict, as
