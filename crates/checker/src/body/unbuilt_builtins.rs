@@ -102,4 +102,43 @@ impl<'db> Body<'db> {
                 .error(node, &message, "wrong number of values", Some(hint)),
         )
     }
+
+    /// The type of the call `node` of the built-in `name`, with arguments of `types`, that no other
+    /// check took: unknown, and an error for a name that stands in types, in the bases of a class
+    /// or before a function, such as `Raises`, `Hashable` and `property`, which makes no value
+    /// (roadmap 1.9.2281).
+    pub(super) fn makes_no_value(
+        &mut self,
+        node: NodeId,
+        name: &str,
+        types: &[Type<'db>],
+    ) -> Type<'db> {
+        let hint = match name {
+            "Self" => "write the name of the class itself",
+            "Exception" | "Warning" => {
+                "write a class that says what went wrong, `ValueError(\"...\")` or one of your own"
+            }
+            "File" => "`open(path)` gives one",
+            "Borrow" | "Callable" | "Dyn" | "Final" | "InOut" | "Owned" | "Raises" => {
+                "it says something about a type, where the type is written"
+            }
+            "Copy" | "Embed" | "Enum" | "Float" | "Hashable" | "Number" | "Protocol" | "Struct"
+            | "VectorSpace" => {
+                "it says what a class or a type parameter is: `class Point(Struct):`"
+            }
+            "bench" | "builtin" | "default_types" | "elementwise" | "layout" | "property"
+            | "test" => "it stands before a function or a class, after `@`",
+            "unsafe" => "it opens a block: `with unsafe:`",
+            _ => return self.lowerer.unknown(),
+        };
+        if types.iter().any(|&ty| relations::is_unknown(self.db, ty)) {
+            return self.lowerer.unknown();
+        }
+        let (message, label) = if matches!(name, "Self" | "Exception" | "Warning") {
+            (format!("`{name}(...)` is not built yet"), "not built yet")
+        } else {
+            (format!("`{name}(...)` makes no value"), "not a function")
+        };
+        self.lowerer.error(node, &message, label, Some(hint))
+    }
 }

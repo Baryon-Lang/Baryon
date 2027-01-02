@@ -99,7 +99,9 @@ impl<'db> Body<'db> {
     /// Reports `sought in container`, or another way it is looked for that `asked` names, on a
     /// list or a tuple when no item can equal `sought`:
     /// `"1" in [1, 2]`, `(1, 2) in names`, or `"b" in (1, 2)`. `1 in (1, "a")` is right, since one
-    /// item can be equal. `items` are the types of the container's items.
+    /// item can be equal. Nothing compares a function, so one is reported too, except for
+    /// `half in [1.0]`: no number equals it, 1.0.0 builds it, and it still is `False`. `items` are
+    /// the types of the container's items.
     pub(super) fn never_an_item(
         &mut self,
         node: NodeId,
@@ -107,6 +109,12 @@ impl<'db> Body<'db> {
         sought: Type<'db>,
         (container, items): (Type<'db>, &[Type<'db>]),
     ) {
+        let in_numbers = asked == "in"
+            && matches!(container.kind(self.db), TypeKind::List(item)
+                if matches!(item.kind(self.db), TypeKind::Primitive(_)));
+        if !in_numbers && self.compares_no_function(node, asked, (sought, sought)) {
+            return;
+        }
         let array = matches!(
             sought.kind(self.db),
             TypeKind::Array { .. } | TypeKind::Fixed { .. }

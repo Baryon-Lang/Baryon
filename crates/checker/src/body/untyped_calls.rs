@@ -236,8 +236,28 @@ impl<'db> Body<'db> {
                 let member = member.clone();
                 self.missing_member(node, (module, &member), arguments)
             }
+            Some(Definition::Module(_) | Definition::Standard { .. }) => {
+                self.called_module(node, arguments)
+            }
             _ => self.untyped(arguments),
         }
+    }
+
+    /// Reports the call `node` of a module, `time()` after `import time`. Several modules of Python
+    /// hold a function or a class of their own name, which is the one meant.
+    fn called_module(&mut self, node: NodeId, arguments: &Arguments) -> Type<'db> {
+        self.untyped(arguments);
+        let function = self.tree.child(node, Role::Function);
+        let name = function.map_or("", |function| self.tree.text(function, self.text));
+        let hint = match name {
+            "time" | "datetime" | "glob" => format!(
+                "call the one inside it, `{name}.{name}(...)`, or import that: `from {name} import {name}`"
+            ),
+            _ => python_member_note(name, name)
+                .unwrap_or_else(|| format!("call a function of it: `{name}.name(...)`")),
+        };
+        let message = format!("`{name}` is a module and cannot be called");
+        self.lowerer.error(node, &message, "a module", Some(&hint))
     }
 }
 

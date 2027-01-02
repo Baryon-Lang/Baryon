@@ -360,8 +360,8 @@ impl<'db> Body<'db> {
         }
         let is_none = |index: NodeId| self.tree.kind(index) == SyntaxKind::None;
         let new_axes = indices.iter().any(|&index| is_none(index));
-        if self.unknown_item(base, &indices) {
-            return self.lowerer.unknown();
+        if let Some(error) = self.misfit_indices(node, base, &indices) {
+            return error;
         }
         for &index in indices.iter().filter(|&&index| !is_none(index)) {
             self.index(index);

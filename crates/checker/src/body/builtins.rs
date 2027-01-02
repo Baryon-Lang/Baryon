@@ -149,7 +149,7 @@ impl<'db> Body<'db> {
             ("range" | "prange" | "enumerate" | "zip" | "reversed" | "simd", _) => {
                 self.iterator_value(node, name)
             }
-            _ => self.lowerer.unknown(),
+            _ => self.makes_no_value(node, name, types),
         }
     }
 

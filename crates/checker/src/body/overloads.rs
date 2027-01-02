@@ -96,10 +96,9 @@ impl<'db> Body<'db> {
         arguments: &Arguments,
     ) -> Result<NodeId, Type<'db>> {
         let (given, failed) = self.given(arguments);
-        let unknown = |(_, given): &(Option<String>, Given<'db>)| {
-            matches!(given.ty.kind(self.db), TypeKind::Unknown)
-        };
-        if failed || given.iter().any(unknown) {
+        let mut types = given.iter().map(|(_, given)| given.ty.kind(self.db));
+        if failed || types.any(|kind| matches!(kind, TypeKind::Unknown)) {
+            self.report_built_in_functions(arguments);
             return Err(self.lowerer.unknown());
         }
         let signatures: Vec<(NodeId, Signature<'db>)> = overloads

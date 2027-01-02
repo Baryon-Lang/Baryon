@@ -273,13 +273,22 @@ impl<'db> Body<'db> {
     }
 
     /// What does the work of `left operator right`, which no operator combines: text and a
-    /// number, or a list of numbers and a number.
+    /// number, a list of numbers and a number, or a function that was not called.
     pub(super) fn combining_note(
         &self,
         operator: Operator,
         left: Type<'db>,
         right: Type<'db>,
     ) -> Option<&'static str> {
+        let function = |ty: Type<'db>| {
+            matches!(
+                ty.kind(self.db),
+                TypeKind::Function { .. } | TypeKind::Callable { .. }
+            )
+        };
+        if function(left) || function(right) {
+            return Some("a function has to be called to give a value: `f(x)`, not `f`");
+        }
         let text = |ty: Type<'db>| matches!(ty.kind(self.db), TypeKind::Str);
         let numbers = |ty: Type<'db>| matches!(ty.kind(self.db), TypeKind::List(element) if self.is_arithmetic_number(*element));
         if operator == Operator::Add
