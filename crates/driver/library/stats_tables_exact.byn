@@ -177,7 +177,7 @@ def _exact(rows: Array[int, 1], columns: Array[int, 1], limit: f64, logs: Array[
     filled = Array.zeros(len(rows), int)
     next = Array.zeros(len(rows), int)
     for column in columns[: len(columns) - 2]:
-        steps += _ways(here.left, column)
+        steps += _ways(here.left, column, _STEPS)
         if steps > _STEPS:
             return -1.0
         after = _Groups()
@@ -189,15 +189,16 @@ def _exact(rows: Array[int, 1], columns: Array[int, 1], limit: f64, logs: Array[
             here.starts.append(len(here.child))
         stages.append(here)
         here = after
-    if _ways(here.left, columns[len(columns) - 2]) > 20 * _STEPS:
+    if _ways(here.left, columns[len(columns) - 2], 20 * _STEPS) > 20 * _STEPS:
         return -1.0
     stages.append(here)
     return _add_up(stages, columns[len(columns) - 2], limit, logs)
 
 
-def _ways(groups: list[Array[int, 1]], column: int) -> f64:
+def _ways(groups: list[Array[int, 1]], column: int, most: f64) -> f64:
     """In how many ways a column with the sum `column` fits into what is left in each group, all
-    groups together."""
+    groups together. Stops at the first group that brings them past `most`: with large counts there
+    are as many groups as `column` is large, and each costs as much again."""
     total = 0.0
     ways = Array.zeros(column + 1)
     sums = Array.zeros(column + 2)
@@ -210,6 +211,8 @@ def _ways(groups: list[Array[int, 1]], column: int) -> f64:
             for rest in range(column + 1):
                 ways[rest] = sums[rest + 1] - sums[max(0, rest - left[row])]
         total += ways[column]
+        if total > most:
+            break
     return total
 
 

@@ -71,7 +71,8 @@ def main():
 }
 
 /// Where the exact sum would take too long, random tables give the p-value: near that of the
-/// chi-squared test, which is right for so many counts.
+/// chi-squared test, which is right for so many counts. With a million of them it takes as long:
+/// finding out that the sum is too long does not grow with the square of the counts.
 #[test]
 fn a_very_large_table_is_compared_with_random_ones() -> io::Result<()> {
     super::examples::prints(
@@ -84,8 +85,12 @@ def main():
     table = Array([[60, 50, 70, 40], [55, 65, 45, 60], [50, 60, 62, 58], [44, 52, 71, 49]])
     found = fisher_exact(table).pvalue
     print(abs(found - chi2_contingency(table.astype(f64)).pvalue) < 0.03)
+    n = 1_000_000
+    large = Array([[n, n + 1500, n], [n, n, n + 1000]])
+    found = fisher_exact(large).pvalue
+    print(abs(found - chi2_contingency(large.astype(f64)).pvalue) < 0.03)
 ",
-        "True\n",
+        "True\nTrue\n",
     )
 }
 
