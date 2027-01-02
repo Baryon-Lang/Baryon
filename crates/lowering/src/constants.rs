@@ -11,8 +11,8 @@ pub(crate) enum DefaultArgument<'db> {
     /// The default is a literal or a `Final` constant: this value.
     Constant(Constant<'db>),
     /// Any other default: the function that computes it, named by the parameter's `Name`
-    /// node (decision 0027).
-    Computed(Item<'db>),
+    /// node (decision 0027), and whether that function is generic as the one called is.
+    Computed(Item<'db>, bool),
 }
 
 impl<'db> Builder<'db> {
@@ -20,10 +20,9 @@ impl<'db> Builder<'db> {
     /// out. A literal or `Final` constant has the same value whenever it is evaluated, so the call
     /// writes it itself, at the type the checker gave it in `item`'s body, which is the parameter's
     /// type, unless the checker gave it a unit step. Any other default is computed by a function of
-    /// its own, called at each such call (decision 0027, the `defaults` module). A generic
-    /// function's default is built only when it is a literal or `Final` constant of a type that
-    /// names none of the function's type parameters, such as `epsabs: f64 = 1.49e-8`: its value is
-    /// the same in every instance. A default whose type is a type parameter is built when it is a
+    /// its own, called at each such call (decision 0027, the `defaults` module), which every
+    /// instance of a generic function shares, since neither the default nor its type may name a
+    /// type parameter. A default whose type is a type parameter is built when it is a
     /// number literal or that parameter's conversion of one, as `k: T = 1` or `k: T = T(1)`: the
     /// call writes the number at `ty`, the parameter's type with the call's type arguments in place
     /// (roadmap 1.7.18). `None` after reporting any other default of a generic function.
@@ -31,12 +30,10 @@ impl<'db> Builder<'db> {
         &mut self,
         item: Item<'db>,
         (position, ty): (usize, Type<'db>),
-        node: NodeId,
     ) -> Option<DefaultArgument<'db>> {
         let Declaration::Function(signature) = &self.db.declaration(item).declaration else {
             return None;
         };
-        let generic = !signature.type_parameters.is_empty();
         let declared = signature.parameters.get(position)?.ty;
         let tree = self.db.parse(item.file(self.db)).tree();
         let (function, class) = crate::definition(tree, item.name(self.db))?;
@@ -75,31 +72,16 @@ impl<'db> Builder<'db> {
         if let (Some(constant), Ok(_)) = (constant, callee.finish()) {
             return Some(DefaultArgument::Constant(constant));
         }
-        // A default of a generic class's method that names the class's type parameter,
+        // A default that names a type parameter of its function or class,
         // `x: i64 = Holder[V]().count()`, is generic though its type is not: it would be built
         // once, with `V` unknown (roadmap 1.9.894, Neon's issue #1352).
-        if generic || self.is_generic(declared) || names_class_parameter(tree, text, class, default)
-        {
-            return self.generic_default(node);
-        }
+        let around = [Some(function), class];
+        let generic =
+            self.is_generic(declared) || names_type_parameter(tree, text, around, default);
         let file = item.file(self.db);
         let name = tree.child(parameter, Role::Name)?;
-        Some(DefaultArgument::Computed(Item::new(
-            self.db,
-            item.package(self.db),
-            file,
-            name,
-        )))
-    }
-
-    /// Reports the call `node`, which leaves out a default of a generic function that is not a
-    /// constant of a type every instance shares, and returns `None`.
-    fn generic_default(&mut self, node: NodeId) -> Option<DefaultArgument<'db>> {
-        self.unsupported(
-            node,
-            "leaving out a defaulted argument of a generic function",
-        );
-        None
+        let computes = Item::new(self.db, item.package(self.db), file, name);
+        Some(DefaultArgument::Computed(computes, generic))
     }
 
     /// The default `default` of a parameter of the type-parameter type `declared`, as the
@@ -327,18 +309,18 @@ pub(crate) fn integer(written: &str) -> Option<i128> {
     i128::from_str_radix(digits, radix).ok()
 }
 
-/// Whether the expression `node` names a type parameter of `class`, the class a method is
-/// declared in: a `Name` anywhere in it with that parameter's name. `false` outside a class or
-/// for a class without type parameters.
-pub(crate) fn names_class_parameter(
+/// Whether the expression `node` names a type parameter of one of `owners`, the function or
+/// field and the class it stands in: a `Name` anywhere in it with that parameter's name.
+pub(crate) fn names_type_parameter(
     tree: &SyntaxTree,
     text: &str,
-    class: Option<NodeId>,
+    owners: [Option<NodeId>; 2],
     node: NodeId,
 ) -> bool {
-    let names: Vec<&str> = class
-        .and_then(|class| tree.child(class, Role::TypeParameters))
+    let names: Vec<&str> = owners
         .into_iter()
+        .flatten()
+        .filter_map(|owner| tree.child(owner, Role::TypeParameters))
         .flat_map(|parameters| tree.children_with(parameters, Role::Item))
         .filter_map(|parameter| tree.child(parameter, Role::Name))
         .map(|name| tree.text(name, text))

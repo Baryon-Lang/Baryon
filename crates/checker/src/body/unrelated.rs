@@ -177,11 +177,12 @@ impl<'db> Body<'db> {
     }
 
     /// Whether `ty` holds no elements to go over or look for: a struct, an enum member, `None`,
-    /// a union of such, one quantity or a number type parameter's value. A dict holds its keys.
+    /// a union of such, a unit, one quantity or a number type parameter's value. A dict holds its keys.
     pub(super) fn no_sequence_of(&self, ty: Type<'db>) -> bool {
         (self.no_arithmetic(ty) && !matches!(ty.kind(self.db), TypeKind::Dict { .. }))
             || self.scalar_parameter(ty)
             || (self.quantity_parts(ty)).is_some_and(|(value, _)| self.is_scalar(value))
+            || matches!(ty.kind(self.db), TypeKind::Unit(_))
     }
 
     /// Whether `ty` holds a type parameter inside a list, tuple, dict, struct or function, whose outer
@@ -224,7 +225,10 @@ impl<'db> Body<'db> {
     /// a type it leaves to other checks.
     fn kind_of(&self, ty: Type<'db>) -> Option<Kind<'db>> {
         Some(match ty.kind(self.db) {
-            TypeKind::Optional(value) => return self.kind_of(*value),
+            // One quantity is a number with a unit; an array of them is left to other checks.
+            TypeKind::Optional(value) | TypeKind::Quantity { value, .. } => {
+                return self.kind_of(*value);
+            }
             TypeKind::Primitive(_) => Kind::Number,
             TypeKind::Str => Kind::Text,
             TypeKind::None => Kind::Nothing,

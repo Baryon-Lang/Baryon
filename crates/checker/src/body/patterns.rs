@@ -201,6 +201,7 @@ impl<'db> Body<'db> {
                 }
             }
             SyntaxKind::PatternOr => {
+                self.alternatives_bind_nothing(node);
                 let items: Vec<NodeId> = self.tree.children_with(node, Role::Item).collect();
                 Pattern::Or(
                     items
@@ -386,7 +387,7 @@ impl<'db> Body<'db> {
 
     /// The bindings of the variables the pattern `pattern` captures into, at any depth:
     /// `case x`, `case None as x`, `case [*rest]` and `case {**rest}`.
-    fn captured_bindings(&self, pattern: NodeId) -> Vec<NodeId> {
+    pub(super) fn captured_bindings(&self, pattern: NodeId) -> Vec<NodeId> {
         let mut bindings = Vec::new();
         let mut pending = vec![pattern];
         while let Some(node) = pending.pop() {

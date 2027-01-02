@@ -168,7 +168,9 @@ impl<'db> Body<'db> {
         };
         let shared = if left == right {
             left
-        } else if number(left)? || number(right)? {
+        } else if let (left, right) = (number(left)?, number(right)?)
+            && (left || right)
+        {
             Type::new(self.db, TypeKind::Primitive(Primitive::Float(Float::F64)))
         } else {
             Type::new(

@@ -137,7 +137,7 @@ def main():
 }
 
 /// A local that holds one of two different functions, depending on a branch, would need a
-/// function value at run time, which version 0 leaves out (decision 0026): the build reports
+/// function value at run time, which version 0 leaves out (decision 0026): the check reports
 /// it rather than calling the wrong one.
 #[test]
 fn a_local_holding_either_of_two_functions_is_reported() {
@@ -166,11 +166,16 @@ def main():
     assert_eq!(
         stderr(&built),
         "\
-error: the compiler cannot handle calls of `Callable` values yet
- --> main.byn:9:5
-  |
-9 | def pick(f: Callable[[f64], f64], g: Callable[[f64], f64], first: bool) -> f64:
-  |     ^^^^ the compiler cannot handle calls of `Callable` values yet
+error: `pick` cannot take `square` as its `f` and `cube` as its `g`: `h` may hold two different functions
+  --> main.byn:17:11
+   |
+17 |     print(pick(square, cube, True))
+   |           ^^^^^^^^^^^^^^^^^^^^^^^^ called here
+  ::: main.byn:12:9
+   |
+12 |         h = f
+   |         - not one function
+   = note: which function a value holds must be known when compiling (decision 0026); call each by its own name, `f(x) if condition else g(x)`
 
 "
     );

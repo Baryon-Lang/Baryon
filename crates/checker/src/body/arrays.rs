@@ -310,11 +310,20 @@ impl<'db> Body<'db> {
 
     /// The error for `min` or `max`, `name`, at `node` on an array of complex numbers.
     fn complex_order(&mut self, node: NodeId, name: &str, arguments: &Arguments) -> Type<'db> {
+        self.untyped(arguments);
+        self.complex_without_order(node, name, "a complex array")
+    }
+
+    /// The error for `min` or `max`, `name`, of the complex numbers at `node`.
+    pub(super) fn complex_without_order(
+        &mut self,
+        node: NodeId,
+        name: &str,
+        label: &str,
+    ) -> Type<'db> {
         let message = format!("`{name}` is not defined on complex numbers");
         let hint = "complex numbers have no order; compare the moduli, `abs(z)` of each element";
-        self.untyped(arguments);
-        self.lowerer
-            .error(node, &message, "a complex array", Some(hint))
+        self.lowerer.error(node, &message, label, Some(hint))
     }
 
     /// A method call on an array or a list, `a.dot(b)` or `values.append(x)`, or `None` when
@@ -354,6 +363,9 @@ impl<'db> Body<'db> {
             _ => return None,
         };
         if let Some(refused) = self.dated_method_refused(node, name, (base, element), arguments) {
+            return Some(refused);
+        }
+        if let Some(refused) = self.method_of_numbers(node, name, (base, element), arguments) {
             return Some(refused);
         }
         let is_array = matches!(base.kind(self.db), TypeKind::Array { .. });

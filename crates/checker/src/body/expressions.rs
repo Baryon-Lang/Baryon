@@ -20,7 +20,11 @@ impl<'db> Body<'db> {
             _ if self.is_number_literal(node) => self.literal(node, expected),
             SyntaxKind::True | SyntaxKind::False => primitive(Primitive::Bool),
             SyntaxKind::None => Type::new(self.db, TypeKind::None),
-            SyntaxKind::StringLiteral => Type::new(self.db, TypeKind::Str),
+            SyntaxKind::StringLiteral => {
+                self.named_character(node);
+                Type::new(self.db, TypeKind::Str)
+            }
+            SyntaxKind::Ellipsis => self.dots_as_value(node),
             SyntaxKind::FormattedString => {
                 self.interpolations(node);
                 Type::new(self.db, TypeKind::Str)
@@ -324,6 +328,28 @@ impl<'db> Body<'db> {
         self.with_unit(item, unit)
     }
 
+    /// Checks each of `indices` into a value of type `base` but `None`, which adds a dimension,
+    /// and the `...` of an array, which the checks of arrays report.
+    fn each_index(&mut self, base: Type<'db>, indices: &[NodeId]) {
+        let array = matches!(
+            base.kind(self.db),
+            TypeKind::Array { .. }
+                | TypeKind::DeviceArray { .. }
+                | TypeKind::Fixed { .. }
+                | TypeKind::OptionalArray(_)
+                | TypeKind::TextArray
+        );
+        for &index in indices {
+            match self.tree.kind(index) {
+                SyntaxKind::None => {}
+                SyntaxKind::Ellipsis if array => {}
+                _ => {
+                    self.index(index);
+                }
+            }
+        }
+    }
+
     /// [`subscript`](Self::subscript) once the type of the indexed value, `base`, is known.
     fn array_item(
         &mut self,
@@ -358,14 +384,11 @@ impl<'db> Body<'db> {
         if let &TypeKind::Dict { key, value } = base.kind(self.db) {
             return self.keyed_item(node, base, (key, value), &indices);
         }
-        let is_none = |index: NodeId| self.tree.kind(index) == SyntaxKind::None;
-        let new_axes = indices.iter().any(|&index| is_none(index));
+        let new_axes = (indices.iter()).any(|&index| self.tree.kind(index) == SyntaxKind::None);
         if let Some(error) = self.misfit_indices(node, base, &indices) {
             return error;
         }
-        for &index in indices.iter().filter(|&&index| !is_none(index)) {
-            self.index(index);
-        }
+        self.each_index(base, &indices);
         if let Some(error) = self.unbuilt_slice_index(base, &indices) {
             return error;
         }

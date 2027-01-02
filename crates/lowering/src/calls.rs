@@ -290,6 +290,18 @@ impl<'db> Builder<'db> {
         }
     }
 
+    /// Each of `arguments` that is written, with its parameter's position, in the order of the
+    /// source, in which Python computes them.
+    fn in_source_order(&self, arguments: &[Option<NodeId>]) -> Vec<(usize, NodeId)> {
+        let mut order: Vec<(usize, NodeId)> = arguments
+            .iter()
+            .enumerate()
+            .filter_map(|(position, argument)| Some((position, (*argument)?)))
+            .collect();
+        order.sort_by_key(|&(_, argument)| self.tree.span(argument).start());
+        order
+    }
+
     /// A call of the function or method `item` at `type_arguments`, with `arguments` in its
     /// parameters' order, the receiver first for a method, and `None` for each argument left
     /// out, which takes its default. A call that can fail gets an error edge (the `errors`
@@ -323,6 +335,7 @@ impl<'db> Builder<'db> {
         // parameters (the `generics` module).
         let mut generic = self.type_parameters(item, signature);
         let mut instance = type_arguments.clone();
+        let written = generic.len().min(instance.len());
         // A trait's method names its implementer `Self`, which is the receiver's type
         // (roadmap 1.9.1040, Neon's issue #1438).
         if let Some((trait_self, receiver)) = self.trait_self(item, arguments) {
@@ -348,13 +361,7 @@ impl<'db> Builder<'db> {
         let mut passed: Vec<Option<Argument<'db>>> = vec![None; arguments.len()];
         let mut changed = Vec::new();
         let mut owned = Vec::new();
-        let mut order: Vec<(usize, NodeId)> = arguments
-            .iter()
-            .enumerate()
-            .filter_map(|(position, argument)| Some((position, (*argument)?)))
-            .collect();
-        order.sort_by_key(|&(_, argument)| self.tree.span(argument).start());
-        for (position, argument) in order {
+        for (position, argument) in self.in_source_order(arguments) {
             let Some(&(mode, ty)) = parameters.get(position) else {
                 continue;
             };
@@ -385,7 +392,12 @@ impl<'db> Builder<'db> {
         for (position, (argument, parameter)) in passed.into_iter().zip(parameters).enumerate() {
             complete.push(match argument {
                 Some(argument) => argument,
-                None => match self.default_argument(item, position, parameter, node) {
+                None => match self.default_argument(
+                    (item, &instance[..written]),
+                    position,
+                    parameter,
+                    node,
+                ) {
                     Some(argument) => argument,
                     None => return,
                 },

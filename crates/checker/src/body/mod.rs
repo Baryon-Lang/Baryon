@@ -242,6 +242,7 @@ mod text_library;
 mod text_tables;
 mod tuple_joining;
 mod unbuilt_builtins;
+mod unbuilt_forms;
 mod unchanging;
 mod unhandled;
 mod union_methods;
@@ -486,6 +487,9 @@ struct Body<'db> {
     /// `Owned` argument (the `moves` module), or changed (the `exclusive` module), rather
     /// than only lent.
     kept: BTreeSet<NodeId>,
+    /// The conditional expressions that are changed where they stand, `(a if c else b).append(1)`,
+    /// which is not built (the `unbuilt_forms` module).
+    changed_conditionals: BTreeSet<NodeId>,
     /// The conditional expressions that are changed or moved out of through a borrow, as
     /// `print(file=...)` does, so they cannot lend in place (the `conditionals` module).
     not_lendable: BTreeSet<NodeId>,

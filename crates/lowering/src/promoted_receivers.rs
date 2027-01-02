@@ -5,7 +5,7 @@
 use crate::builder::Builder;
 use mir::{Argument, Place, Projection};
 use syntax::{NodeId, Role, SyntaxKind};
-use types::Mode;
+use types::{Declaration, Item, Mode, Type, TypeKind};
 
 impl<'db> Builder<'db> {
     /// The receiver of the method call `node` when the checker found the method through
@@ -50,5 +50,50 @@ impl<'db> Builder<'db> {
                 return None;
             }
         })
+    }
+
+    /// The method `name` of the struct `member`, one of a union's, with the embedded fields its
+    /// receiver lies in, outermost first, and the type arguments to call it at: the struct's own
+    /// method, or the one the nearest embedded struct has (decision 0031). The checker has
+    /// refused a name that two embedded structs of one depth have.
+    pub(crate) fn promoted_method(
+        &self,
+        member: Type<'db>,
+        name: &str,
+    ) -> Option<(Vec<u32>, Item<'db>, Vec<Type<'db>>)> {
+        let mut depth = vec![(Vec::new(), member)];
+        while !depth.is_empty() {
+            for (path, ty) in &depth {
+                if let Some((method, type_arguments)) = self.own_method(*ty, name) {
+                    return Some((path.clone(), method, type_arguments));
+                }
+            }
+            depth = depth
+                .iter()
+                .flat_map(|(path, ty)| {
+                    self.embedded(*ty).into_iter().map(|(field, inner)| {
+                        (path.iter().copied().chain([field]).collect(), inner)
+                    })
+                })
+                .collect();
+        }
+        None
+    }
+
+    /// The embedded fields of the struct `ty`: each one's position and its type.
+    fn embedded(&self, ty: Type<'db>) -> Vec<(u32, Type<'db>)> {
+        let TypeKind::Struct(nominal) = ty.kind(self.db) else {
+            return Vec::new();
+        };
+        let class = Item::new(self.db, self.package, nominal.file, nominal.name);
+        let Declaration::Struct { fields, .. } = &self.db.declaration(class).declaration else {
+            return Vec::new();
+        };
+        (0..)
+            .zip(fields)
+            .zip(self.field_types(class, ty))
+            .filter(|((_, field), _)| field.embedded)
+            .map(|((position, _), ty)| (position, ty))
+            .collect()
     }
 }

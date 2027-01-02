@@ -134,8 +134,11 @@ impl<'db> Body<'db> {
         left: Type<'db>,
         right: Type<'db>,
     ) -> Option<Type<'db>> {
-        self.array_operation(node, operator.symbol(), left, right, |body, a, b| {
-            body.comparable(node, operator, a, b);
+        let symbol = operator.symbol();
+        self.array_operation(node, symbol, left, right, |body, a, b| {
+            if !body.compares_no_structs(node, symbol, (a, b)) {
+                body.comparable(node, operator, a, b);
+            }
             Type::new(body.db, TypeKind::Primitive(Primitive::Bool))
         })
     }
@@ -152,6 +155,9 @@ impl<'db> Body<'db> {
         mut element: impl FnMut(&mut Self, Type<'db>, Type<'db>) -> Type<'db>,
     ) -> Option<Type<'db>> {
         use TypeKind::{Array, Fixed};
+        if self.works_on_no_vectors(node, symbol, (left, right)) {
+            return Some(self.lowerer.unknown());
+        }
         let scalar = |ty: Type<'db>| matches!(ty.kind(self.db), TypeKind::Primitive(_));
         let result = match (left.kind(self.db), right.kind(self.db)) {
             (
@@ -233,6 +239,9 @@ impl<'db> Body<'db> {
         right: Type<'db>,
     ) -> Type<'db> {
         use TypeKind::{Array, Fixed};
+        if self.works_on_no_vectors(node, "@", (left, right)) {
+            return self.lowerer.unknown();
+        }
         let product = match (left.kind(self.db), right.kind(self.db)) {
             (
                 Array {

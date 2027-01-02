@@ -161,9 +161,11 @@ mod bases;
 mod body;
 mod builtin_functions;
 mod callables;
+mod caller_lines;
 mod classes;
 mod conformance;
 mod constant;
+mod copied_constants;
 mod copies;
 mod copy_types;
 mod declare;
@@ -178,6 +180,7 @@ mod fields;
 mod fixed_parameters;
 mod forms;
 mod frames;
+mod growing;
 mod growth;
 mod holding;
 mod initializers;
@@ -204,6 +207,7 @@ mod standard_types;
 mod traits;
 mod unit_text;
 mod units;
+mod unknown_functions;
 mod untyped_returns;
 mod written_bounds;
 
@@ -506,5 +510,7 @@ pub fn check_file(db: &dyn TypeDb, package: Package, file: File) -> Vec<Diagnost
         .chain(shown::check(db, package, file))
         .chain(written_bounds::check(db, package, file))
         .chain(instances::check(db, package, file))
+        .chain(caller_lines::check(db, package, file))
+        .chain(unknown_functions::check(db, package, file))
         .collect()
 }

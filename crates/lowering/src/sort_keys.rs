@@ -10,6 +10,7 @@
 //! leaves the list as it was, because nothing moves before every key is known.
 
 use crate::builder::Builder;
+use crate::frames::erase;
 use crate::item_comparisons::Compared;
 use crate::sort_in_order::Sorting;
 use mir::{
@@ -252,10 +253,12 @@ impl<'db> Builder<'db> {
             self.unsupported(key, "this `key=`");
             return None;
         };
-        match returns.kind(self.db) {
-            TypeKind::Fallible { value, .. } => Some(*value),
-            _ => Some(*returns),
-        }
+        let given = match returns.kind(self.db) {
+            TypeKind::Fallible { value, .. } => *value,
+            _ => *returns,
+        };
+        // The quantities of one sort share one unit, so their numbers order them.
+        Some(erase(self.db, given))
     }
 
     /// Adds to `columns` an empty list for the keys of type `ty` at `path` in what the key

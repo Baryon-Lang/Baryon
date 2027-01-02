@@ -80,6 +80,7 @@ impl<'db> Body<'db> {
                 | TypeKind::None
                 | TypeKind::Struct(_)
                 | TypeKind::Enum(_)
+                | TypeKind::Unit(_)
                 | TypeKind::Callable { .. }
                 | TypeKind::Function { .. }
                 | TypeKind::Standard(types::StandardType::File)

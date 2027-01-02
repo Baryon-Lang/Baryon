@@ -3,7 +3,6 @@
 //! after the arguments that were passed and in the order the fields are declared.
 
 use super::examples::prints;
-use super::{baryon_build, package, stderr};
 
 /// A struct with a literal, a `Final` constant, a call, a list and `None` as defaults, built
 /// by position and by keyword; an error type with defaults, raised and caught; a generic
@@ -156,29 +155,25 @@ rows=[[], [0], [0, 2]])\n\
     .unwrap();
 }
 
-/// Leaving out a computed default of a generic struct is a listed limit, as leaving out a
-/// computed default of a generic function's parameter is: lowering says so where the struct is
-/// built.
+/// A computed default of a generic struct is built for the types of the value made (row
+/// 1.9.2288).
 #[test]
-fn a_computed_default_of_a_generic_struct_is_not_built_yet() {
+fn a_generic_struct_computes_its_defaults() {
     let program = "\
 class Grid[T: Number](Struct):
     step: T = T(1)
     name: str = f\"{3}\"
+    rows: list[T] = [T(2), T(3)]
 
 
 def main():
     print(Grid[f64]())
+    print(Grid[i64](name=\"a\"))
 ";
-    let directory = package("field-defaults-generic", &[("main.byn", program)]).unwrap();
-    let (output, _) = baryon_build(&directory).unwrap();
-    assert!(!output.status.success());
-    assert!(
-        stderr(&output).starts_with(
-            "error: the compiler cannot handle leaving out a field default of a generic struct \
-             that is not a literal or a `Final` constant yet\n"
-        ),
-        "{}",
-        stderr(&output)
-    );
+    prints(
+        "field-defaults-generic",
+        program,
+        "Grid(step=1.0, name='3', rows=[2.0, 3.0])\nGrid(step=1, name='a', rows=[2, 3])\n",
+    )
+    .unwrap();
 }

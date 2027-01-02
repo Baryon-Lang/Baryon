@@ -552,6 +552,7 @@ mod rect_bivariate_spline;
 mod recursion;
 mod reductions;
 mod reference_edges;
+mod refused_once;
 mod regular_expressions;
 mod root_scalar;
 mod rows_as_one;

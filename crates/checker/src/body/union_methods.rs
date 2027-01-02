@@ -66,6 +66,10 @@ impl<'db> Body<'db> {
             if crate::properties::is_property(self.db, item) {
                 return self.property_called(node, name, arguments);
             }
+            if let Some(error) = self.owned_from_field(function, member, name, &signature) {
+                self.untyped(arguments);
+                return error;
+            }
             // Each member's method takes the member as its first parameter (roadmap 1.9.1036).
             if let TypeKind::Struct(nominal) = member.kind(self.db)
                 && let Some(error) =
@@ -114,6 +118,38 @@ impl<'db> Body<'db> {
             Callee::Method(item),
             arguments,
         )
+    }
+
+    /// Reports the method `name`, found in an embedded field of `member`, that takes its struct as
+    /// `Owned`, as a call on the struct itself does: it would move the field out of it.
+    fn owned_from_field(
+        &mut self,
+        function: NodeId,
+        member: Type<'db>,
+        name: &str,
+        signature: &Signature<'db>,
+    ) -> Option<Type<'db>> {
+        let TypeKind::Struct(nominal) = member.kind(self.db) else {
+            return None;
+        };
+        let Lookup::Found { path, .. } =
+            embed::lookup(self.db, self.lowerer.package, nominal, name)
+        else {
+            return None;
+        };
+        if path.is_empty() || signature.parameters.first()?.mode != Mode::Owned {
+            return None;
+        }
+        let message = format!(
+            "`{name}` takes the embedded struct of `{}` as `Owned`",
+            self.show(member)
+        );
+        Some(self.lowerer.error(
+            function,
+            &message,
+            "would move a field out of the struct",
+            Some("match on the union, and call it on the embedded field by name there"),
+        ))
     }
 
     /// The method `name` that `member` defines itself or through an embedded field, with its

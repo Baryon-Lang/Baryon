@@ -79,8 +79,13 @@ impl<'db> Body<'db> {
             base.kind(self.db),
             TypeKind::List(_) | TypeKind::Tuple(_) | TypeKind::Str
         );
-        if self.quantity_parts(base).is_some() {
+        let unit = matches!(base.kind(self.db), TypeKind::Unit(_));
+        if unit || self.quantity_parts(base).is_some() {
             let message = format!("a value of type `{shown}` cannot be indexed");
+            if unit {
+                let error = self.lowerer.error(node, &message, "not a sequence", None);
+                return Some(error);
+            }
             let hint = "it is one quantity; an array of them, `Array([1.0, 2.0]) * u.m`, has items";
             return Some(
                 self.lowerer
@@ -158,7 +163,10 @@ impl<'db> Body<'db> {
         let unknown = super::relations::is_unknown(self.db, base);
         if unknown {
             for &index in indices {
-                if !matches!(self.tree.kind(index), SyntaxKind::None | SyntaxKind::Slice) {
+                if !matches!(
+                    self.tree.kind(index),
+                    SyntaxKind::None | SyntaxKind::Slice | SyntaxKind::Ellipsis
+                ) {
                     self.expression(index, None);
                 }
             }

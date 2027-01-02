@@ -39,7 +39,10 @@ compares the two.
 An array's elements are all of one copy type: a number, `bool`, a `Fixed` array, or a struct
 declared `Copy`. `Array[Vec3, 1]` with `Vec3 = Fixed[f64, (3,)]` stores N positions as 3N
 consecutive `f64`s, with no pointers between them. An operator on the whole of such an array,
-`positions * 2.0`, is not built yet: write a loop, `positions[i] *= 2.0`.
+`positions * 2.0`, is not built yet, nor are a comparison, `in`, `sum`, `max` and the other methods
+that calculate, and `print` of the whole: each is an error that says what to write, such as a loop,
+`positions[i] *= 2.0`. Only adding into a part of an array that a parallel loop
+[accumulates](parallel-loops.md) is built, `forces[0:2] += 1.0`.
 
 Elements are copy types so that reading an element is always a copy and never a borrow, which keeps
 array code free of ownership questions. Arrays of non-copy values (an array of lists) are not in

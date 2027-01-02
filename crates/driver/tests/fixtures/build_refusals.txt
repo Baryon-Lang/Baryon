@@ -1,0 +1,828 @@
+## The check refuses each program that needs it, such as those below the text.
+this `accumulate=` entry
+    xs = [Array.zeros(3)]
+    for i in prange(3, accumulate=xs[0]):
+        xs[0][i] += 1.0
+this in-place operator on an accumulated array
+    a = Array.zeros(3)
+    for i in prange(3, accumulate=a):
+        a[i] *= 2.0
+adding into a whole accumulated array
+    a = Array.zeros(3)
+    for i in prange(3, accumulate=a):
+        a += 1.0
+joining no list
+    xs: list[Array[f64, 1]] = []
+    print(Array.concatenate(xs))
+joining no arrays
+    print(Array.vstack(()))
+`abs` of an array of this type
+    print(abs(Array(["a"])))
+`math.{member}` of arrays
+    import math
+    print(math.fma(Array([1.0]), 2.0, 3.0))
+`sum` of an array whose elements are not numbers
+    class P(Struct, Copy):
+        x: int
+
+
+    def main():
+        a: Array[P, 2] = [[P(1)]]
+        print(a.sum())
+tuple indices that are not constants
+    t = (1, 2)
+    k = True
+    print(t[k])
+indexing strings
+    s = "abc"
+    print(s[None])
+`{}` on arrays
+    a = Array([1, 2])
+    print(a << 1)
+    ---
+    a = Array([1.0])
+    print(a and a)
+`shape` indices out of range
+    a = Array.zeros((2, 3))
+    print(a.shape[2])
+`len` of this type
+    print(len(5))
+`{method}` along an axis of an array whose elements are not real numbers
+    class P(Struct, Copy):
+        x: int
+
+
+    def main():
+        a: Array[P, 2] = [[P(1)]]
+        print(a.sum(axis=0))
+    ---
+    a = Array([[1j]])
+    print(a.mean(axis=0))
+an axis that is not a literal or a `Final` constant
+    a = Array.zeros((2, 3))
+    k = 1
+    print(a.sum(axis=k))
+an axis outside the array
+    a = Array.zeros((2, 3))
+    print(a.sum(axis=2))
+`prod` of an array whose elements are not numbers
+    class P(Struct, Copy):
+        x: int
+
+
+    def main():
+        a: Array[P, 2] = [[P(1)]]
+        print(a.prod())
+in-place operators on chosen elements that are not numbers
+    a = Array([1.0, None])
+    a[[0, 1]] += 1.0
+`for` loops over values of this type
+    for x in 5:
+        print(x)
+this loop target
+    for a, b in range(3):
+        print(a)
+lending a conditional expression here
+    a = [1, 2]
+    b = [3, 4]
+    k = True
+    (a if k else b)[0] += 1
+strings with `\\N{…}` escapes or a `b` prefix
+    print("\N{BULLET}")
+    ---
+    print(b"a")
+this number literal
+    print(99999999999999999999)
+this operator on an array of dates
+    from datetime import date
+    a = Array([date(2020, 1, 1)])
+    print(a * 2)
+leaving out an `InOut` argument
+    def f(xs: InOut[list[int]] = [1]):
+        xs.append(1)
+
+
+    def main():
+        f()
+this dict
+    d = {1: 2, 3: "a"}
+    print(d)
+this set
+    s = {1, "a"}
+    print(s)
+this `except`
+    try:
+        print(1)
+    except:
+        print(2)
+this expression
+    x = ...
+    print(x)
+    ---
+    x = lambda y: y
+    print(x(1))
+changing the value of a conditional expression
+    a = [1, 2]
+    b = [3, 4]
+    k = True
+    (a if k else b).append(1)
+`{method}` of an array whose elements are not numbers
+    class P(Struct, Copy):
+        x: int
+
+
+    def main():
+        a: Array[P, 2] = [[P(1)]]
+        print(a.argmax())
+`{name}` of {sequence} whose elements are not numbers
+    class P(Struct, Copy):
+        x: int
+
+
+    def main():
+        a: Array[P, 2] = [[P(1)]]
+        print(a.min())
+    ---
+    print(max([True, "a"]))
+this mode of `open`
+    mode = "r"
+    with open("a.txt", mode) as file:
+        print(1)
+this `with` target
+    with [1] as x:
+        print(x)
+f-string text with `\\N{…}` escapes
+    print(f"\N{BULLET}{1}")
+`!a` in an f-string
+    print(f"{1!a}")
+a key of this type
+    class P(Struct, Copy):
+        x: int
+
+
+    def main():
+        a: Array[P, 1] = [P(1)]
+        print(a.unique())
+`fillna` of this value
+    a = Array([1.0, 2.0])
+    print(a.fillna(a))
+this `melt`
+    df = DataFrame({"a": [1], "b": ["x"]})
+    print(df.melt())
+this column of a `melt`
+    df = DataFrame({"a": [1], "b": ["x"]})
+    print(df.melt())
+`argsort` of this value
+    class P(Struct, Copy):
+        x: int
+
+
+    def main():
+        a: Array[P, 1] = [P(1)]
+        print(a.argsort())
+`copy` of this value
+    print((5).copy())
+`sum` of values that are not numbers from a generator
+    print(sum(x for x in ["a"]))
+`any` or `all` of this value
+    print(any([1, 2]))
+an operator on a whole array of `Fixed` arrays
+    a = Array.zeros(3, dtype=Fixed[f64, 2])
+    a += 1.0
+a list of this
+    print(list(5))
+this iterator inside `enumerate`, `zip` or `reversed`
+    for i, j in enumerate(prange(3)):
+        print(i)
+writing this value as JSON
+    import json
+    print(json.dumps({1, 2}))
+this `lambda`
+    f = lambda x: x
+    print(f(1))
+`in` on a list of `{element}`
+    print("a" in [1])
+`reverse` of anything but a list
+    t = (1, 2)
+    t.reverse()
+`count` of anything but a list
+    s = {1, 2}
+    print(s.count(1))
+assigning into a slice of a list of `{element}`
+    v = [[1], [2]]
+    v[0:1] = [[3]]
+`sorted` of these values
+    print(sorted([1j]))
+a `prange` step that is not a constant
+    k = 2
+    total = 0
+    for i in prange(0, 10, k):
+        total += i
+`for` loops over anything but `range`
+    for i in prange([1, 2]):
+        print(i)
+this context manager
+    with 5:
+        print(1)
+`round` with digits of this type
+    print(round(True, 1))
+`abs` of this type
+    print(abs(True and False, 1))
+    ---
+    print(abs("a"))
+`@` of arrays whose elements are not numbers
+    a = Array([["a"]])
+    print(a @ a)
+`dot` of vectors whose elements are not numbers
+    class P(Struct, Copy):
+        x: int
+
+
+    def main():
+        a: Array[P, 1] = [P(1)]
+        print(a.dot(a))
+`round` of this array
+    print(Array(["a"]).round(1))
+a function that warns at its caller's line as a value
+    import warnings
+
+
+    def f(x: int) -> int:
+        warnings.warn("late", stacklevel=2)
+        return x
+
+
+    def main():
+        print(sorted([2, 1], key=f))
+constants whose value is not a number
+    N: Final = "a"
+    M: Final = N + "b"
+
+
+    def main():
+        print(M)
+    ---
+    class Side(Enum):
+        LEFT = 1
+
+
+    K: Final = Side.LEFT.value
+
+
+    def main():
+        print(K)
+`next` of this iterator
+    print(next([1, 2]))
+a `.npz` file of these values
+    Array.savez("a.npz", a=[1, 2])
+`divmod` on a type parameter
+    def f[T: Number](x: T):
+        print(divmod(x, x))
+
+
+    def main():
+        f(2j)
+`{}` on a type parameter
+    def f[T](a: T, b: T) -> T:
+        return a % b
+
+
+    def main():
+        print(f(5, 3))
+operators on values other than numbers
+    print(-"a")
+    ---
+    df = DataFrame({"a": [1]})
+    print(-df)
+`{}`
+    print(1.5 & 2)
+`{symbol}`
+    print("a" is not "b")
+`{symbol}` on values of type `{}`
+    print(1j < 2j)
+`is` with neither side `None`
+    a = [1]
+    print(a is a)
+assigning an element of this array
+    a = Array(["a", None])
+    a[0] = 5
+`==` on values of type `{shown}`
+    class P(Struct):
+        f: list[int]
+
+
+    def main():
+        print([P([1])] == [P([1])])
+`prange` over integers other than `i64`
+    n: i32 = 3
+    total = 0
+    for i in prange(n):
+        total += 1
+a reduction into a borrowed element
+    a = Array.zeros((2, 2))
+    for i in prange(3):
+        a[0, 0] += 1.0
+mixed writes to a shared variable
+    s = 1
+    for i in prange(3):
+        s += 1
+        s *= 2
+this write to a shared variable
+    s = 1
+    for i in prange(3):
+        s = i
+this reduction
+    s = 1.0
+    for i in prange(3):
+        s /= 2.0
+sequence patterns on values of this type
+    match Array([1, 2]):
+        case (a, b):
+            print(a, b)
+this pattern
+    match {1: 2}:
+        case {1: x}:
+            print(x)
+`|` patterns that capture names
+    match 1:
+        case 0 | 1 as x:
+            print(1)
+    match (1, 2):
+        case (x, 1) | (1, x):
+            print(x)
+moving an embedded field out of its struct
+    class Part(Struct):
+        x: int
+
+        def take(self: Owned[Self]) -> int:
+            return self.x
+
+
+    class Whole(Struct):
+        part: Embed[Part]
+
+
+    def main():
+        print(Whole(Part(1)).take())
+`sum` of this value
+    print(sum("a"))
+`sum` of a list whose elements are not numbers
+    print(sum(["a"]))
+`in` on this value
+    print(1 in 2)
+`{symbol}` on values of type `{shown}`
+    print([1j] < [2j])
+showing this value
+    print(print)
+slices of lists and strings
+    t = {1, 2}
+    print(t[0:1])
+sorting by a value of this type
+    print(sorted([1, 2], key=lambda x: 1j * x))
+this `key=`
+    print(sorted([1, 2], key=3))
+a star target for a value of this type
+    a, *b = {1, 2}
+    print(a, b)
+this statement
+    class Inside(Struct):
+        x: int
+    print(1)
+    ---
+    global x
+this `with` item
+    with 5:
+        print(1)
+assignments to this target
+    t = (1, 2)
+    t[0] = 3
+`{}=` on chosen elements
+    a = Array(["a", "b"])
+    a[[0]] += "x"
+in-place operators on values other than numbers
+    x = True
+    x += True
+`{}=` on a type parameter
+    def f[T](a: T, b: T):
+        c = a
+        c %= b
+
+
+    def main():
+        f(5, 3)
+`{}=`
+    x = 1.5
+    x &= 2
+`raise ... from`
+    raise ValueError("a") from None
+`{method}` of an array whose elements are not real numbers
+    print(Array([1j]).median())
+`{method}` along an axis of an array whose elements are not floats
+    print(Array([[1j]]).std(axis=0))
+this keyword argument of `print`
+    print(1, x=2)
+`{}` on strings
+    print("a" - "b")
+more than one index into a `str`
+    s = "abc"
+    print(s[0, 1])
+class patterns on values other than structs
+    match "a":
+        case str():
+            print(1)
+unpacking a value of this type
+    a, b = {1, 2}
+    print(a, b)
+unpacking into a different number of targets
+    a, b = (1, 2, 3)
+    print(a, b)
+this iterator
+    class C(Struct):
+        n: int
+
+        def __iter__(self) -> list[int]:
+            return [1, 2]
+
+
+    def main():
+        for x in C(1):
+            print(x)
+`stacklevel=2` here
+    import warnings
+
+
+    class C(Struct):
+        n: int
+
+        def __init__(self, n: int):
+            warnings.warn("a", stacklevel=2)
+            self.n = n
+
+
+    def main():
+        print(C(1))
+`{operator:?}` on complex numbers
+    print(1j // 2j)
+    ---
+    print(max((1j, 2j)))
+`set.pop` on a `dict` whose values own memory
+    d = {1: "a"}
+    print(d.pop())
+`dict` keys of type `{}`
+    print({1.5: 2})
+a `prange` reduction of a `bool`
+    t = True
+    for i in prange(3):
+        t += True
+printing values of type `{}`
+    class P(Struct, Copy):
+        x: int
+
+
+    def main():
+        a: Array[P, 1] = [P(1)]
+        print(a)
+`{operator:?}` on values of type `{}`
+    print(1.5 | 2.5)
+calls of `Callable` values
+    import math
+
+
+    def pick(f: Callable[[f64], f64], g: Callable[[f64], f64], first: bool) -> f64:
+        h = f
+        if first:
+            h = g
+        return h(1.0)
+
+
+    def main():
+        print(pick(math.sin, math.cos, True))
+    ---
+    import math
+
+
+    def either(f: Callable[[f64], f64]) -> f64:
+        h = f
+        h = math.cos
+        return h(1.0)
+
+
+    def outer(g: Callable[[f64], f64]) -> f64:
+        return either(g)
+
+
+    def main():
+        print(outer(math.sin))
+    ---
+    import math
+
+
+    def both(f: Callable[[f64], f64], g: Callable[[f64], f64]) -> f64:
+        pair = (f, g)
+        return pair[0](pair[1](1.0))
+
+
+    def main():
+        print(both(math.sin, math.cos))
+
+## Open: this program passes the check, and the build refuses it.
+a `prange` reduction with `*=` on `{}`
+    product = 1j
+    for i in prange(3):
+        product *= 1j
+    print(product)
+assigning into a list at a `slice` value
+    rows = [1, 2, 3]
+    part = slice(0, 2)
+    rows[part] = [5, 6]
+
+## The sentence every refusal of lowering is put in, and the two that say that an earlier stage has a fault.
+the compiler cannot handle {what} yet
+a borrowed value of type `{}` would be read as `{}`, which is a bug in baryon
+the checker did not record this capture as a borrow of its subject, which is a bug in baryon
+
+## The standard library comes with the compiler, so a function of it that lowering calls is always found.
+`Array.where` without the standard library
+a column of dates without the standard library
+an enum lookup without the standard library
+`fits.getheader` without the standard library
+`fits.getdata` without the standard library
+a FITS HDU without the standard library
+`fits.GroupData` without the standard library
+a section of a FITS image without the library
+`fits.getdata` of a table without the library
+`hdu.write` without the standard library
+a CSV file without the standard library
+a Parquet file without the standard library
+a `DataFrame` as text without the standard library
+a compressed read without the standard library
+writing an HDF5 file without the standard library
+JSON without the standard library
+reading a `.npz` file without the standard library
+writing a `.npz` file without the standard library
+a column of a class without the standard library
+a sort without the standard library
+a conversion without the library's equivalencies
+a unit's text without the library's functions
+
+## The check judges these forms again for the types of each call of a generic function (`checker::instances`), and `monomorphize` makes one optional of two.
+`pow` on a type parameter
+converting the complex type `{}` to the real type `{}` in an instance of a type parameter, where Python raises `TypeError` (roadmap item 1.7.32)
+values of type `{shown}` with a format specification in an f-string, where Python raises `TypeError` (roadmap item 1.7.32)
+an array of `{}`, made from `Array[T, ...]` when a call fixes `T` to it,
+an optional of an optional, made from `T | None` when a call fixes `T` to `{}`,
+
+## An earlier pass of the compiler has replaced it: `monomorphize` fixes every type, and `array_expansion` writes whole arrays out as loops.
+a `*args` left by monomorphization
+a sum along an axis left by array expansion
+a smallest or largest element left by array expansion
+a question about a function's origin
+whole-array operations
+
+## A frame's function reads the frame's type from the call, and the check refuses a call without one, or with a value that is no frame.
+`fits.BinTableHDU` of a value that is not a frame
+`fits.getdata` of a table without the frame's type
+`fits.writeto` of a value that is not a frame
+a FITS file of a value that is not a frame
+`DataFrame.read_csv` without the frame's type
+`to_csv` of a value that is not a frame
+`to_csv` of a column the frame lacks
+comparing the rows of a frame with no columns
+this method of a `DataFrame`
+this frame as text
+`round` of this frame
+`equals` of this frame
+this `DataFrame`
+this `fillna` of a `DataFrame`
+`to_parquet` of a value that is not a frame
+`DataFrame.read_parquet` without the frame's type
+these columns of a `DataFrame`
+this column of a `DataFrame`
+this reduction of a `DataFrame`
+`TimeSeries.read` without the frame's type
+`Table.read` without the frame's type
+`Table.write` of a value that is not a frame
+
+## The check compares every column's type with those the function takes, and refuses a frame with a column that none takes.
+a row of this type
+this method of a column
+this method of a grouping
+this weighted reduction of a column
+a FITS table's column of this type
+this `concat`
+this `cut` of a column
+this `value_counts`
+`DataFrame.read_csv` of a column of this type
+this `describe`
+this column to compare
+the distinct elements of this value
+`equals` of this column
+this `groupby`
+this column to group by
+this reduction of a grouping
+this column of a grouping
+this `info`
+this `merge`
+this column to join on
+this column
+`to_parquet` of a column of this type
+`DataFrame.read_parquet` of a column of this type
+this column to melt
+this sort
+this column to sort by
+this column of a reduction
+a column of this type
+a column with missing values of this type
+a table's column of this type
+
+## Lowering gives every built-in function that can fail a place for its error and lists the errors, at most as many as the backend has room for.
+`{name}` with no error edge
+a `__del__` that raises this many errors
+printing an error with no value
+a function that raises this many errors
+raising `{}`, which the function does not list
+`input` with no error edge
+`Array.decode` with no error edge
+`{}` with no error edge
+`subprocess.run` with no error edge
+
+## The check counts the arguments of every function, built-in or of the library, and compares their types and the values that must be written out with what it takes.
+these arguments of `Array.frombuffer`
+these arguments of `Array.fromfile`
+these arguments of a `.npy` function
+this default for a `Callable`
+this call
+calls that leave out a defaulted argument
+this conversion
+this `map` of an array
+this call of the `gpu` module
+these arguments of `open`
+these arguments of a `fits` function
+a FITS image of these values
+`fits.getdata` with `header=True` of this type
+a call through a trait that leaves out `{}` but gives an argument after it
+these arguments of an `h5by` call
+a gzip dataset of these values
+these arguments of `create_dataset`
+this call of `list`
+this call of `math.{member}`
+these arguments of a `netCDF4` call
+a `.npz` file without a path
+this `divmod`
+this keyword argument
+these arguments of `subprocess.run`
+this `replace`
+this argument
+this conversion through equivalencies
+this question of a unit
+this format of a unit
+this precision of a quantity
+these arguments of `{name}`
+`{name}` with these arguments
+`{name}` with these cards
+`Array.frombuffer` with these arguments
+`tobytes` with these arguments
+a copy with these arguments
+`{}` with these arguments
+`dict` lookup with these arguments
+`dict` insertion with these arguments
+`dict` iteration with these arguments
+`set.pop` with these arguments
+`dict` removal with these arguments
+`list.append` with these arguments
+`list.pop` with these arguments
+a pairwise leaf with these arguments
+a pairwise combine with these arguments
+`time.sleep` with these arguments
+a system call with these arguments
+`sys.argv` item with these arguments
+`os.environ.get` with these arguments
+`sys.exit` with these arguments
+`random.Philox` with these arguments
+`Philox.uniform` with these arguments
+`sorted` with these arguments
+`round` with these arguments
+a standard stream with these arguments
+`input` with these arguments
+`{name}` with {given} arguments
+`Array.decode` with these arguments
+`{}` with {} arguments
+`str` character with these arguments
+`subprocess.run` with these arguments
+`subprocess.run` with this `env`
+`subprocess.run` with this `timeout`
+`str +=` with these arguments
+bytes of `str` with these arguments
+`str` into text array with these arguments
+text array element with these arguments
+the carrying product with these arguments
+
+## The check knows every method, attribute and function of its types and modules, and reports any other name.
+the built-in `{name}`
+a method call on this receiver
+`{function}`
+`{function}` of an array of `{}`
+the dict method `{method}`
+the set method `{method}`
+names other than variables, parameters and constants
+attributes other than struct fields
+the `File` method `{method}`
+`{method}` without an array
+this method of a list
+`math.{member}`
+the array method `{method}`
+the `Path` attribute `{other}`
+the `Path` method `{method}`
+the built-in `{owner}.{member}`
+assignments to this name
+this function of `Table`
+this method of an array of text
+the `str` method `{method}`
+a method call on a union that is not in a variable
+a method a union's member lacks
+
+## The check knows the type of the value, and refuses the form for a type it is not built for.
+`sum` of an array of complex numbers
+converting a `{from}` to `{to}`
+a section of a FITS image into no array
+`dropna` of this value
+this reduction of an array with missing values
+this array
+this tuple
+this range
+this list
+`{operation}` of a list of `{element}`
+a `prange` variable of a wider type
+`next` of this generator
+`{}` on `Path` values
+this in-place operator on missing values
+this comparison of an array with missing values
+an array with missing values of this type
+`isna` of this value
+assigning elements of this array
+this comparison of an array of `str`
+this pattern on a union
+`{name}` of an array of rank {rank}
+`{name}` of elements of type `{}`
+`Array.fromfile` of elements of type `{}`
+`Array.frombuffer` of elements with no size
+`Array.frombuffer` of big-endian elements of this size
+converting `{}` to `{}`
+copying `{}`
+a device array of this length
+a loop on a GPU that is given no array
+values of type `{}`
+
+## Lowering builds the form another way before it comes here: an index that is not written out, a target with several names and a format specification on a unit.
+`shape` indices that are not constants
+this loop target over a file
+this part of an f-string
+a format specification with a value on a unit
+`for` loops over `range` that unpack
+this `prange` loop variable
+this target of an in-place operator
+
+## Lowering alone makes this for the backend, always with the arguments, the dimensions, the owner and the kinds of number that the backend expects.
+handing out this part of `self`
+a `dict` of values that are not pairs
+this target of an add into an accumulated array
+a new array with the wrong number of lengths
+an index with the wrong number of dimensions
+`{name}` with {} subscript words
+`{name}` with a borrowed index
+`**` with other than two operands
+a `prange` loop whose body is missing
+a `dict` entry with more than one position
+a `dict` position that is not a local
+a 64-bit word
+a reduction along an axis with other arguments than an array, a divisor and a result
+a list index with more than one dimension
+`None` where a value is needed
+`{}` of complex numbers
+a complex number in a register
+`sum` with arguments other than one borrowed array
+`dot` with arguments other than two borrowed arrays
+`@` with arguments other than two borrowed matrices and a result
+`@` through BLAS with arguments other than two borrowed matrices and a result
+`@` through BLAS of arrays that are not matrices
+a reduction of no arrays
+this reduction of arrays
+a pairwise leaf with a borrowed argument
+a `prange` body that owns a shared value
+a `str` position that is not owned
+an array with too many dimensions
+a clock of `time` with arguments
+`len(sys.argv)` with arguments
+`None` where a `str` is needed
+`os.environ.copy` with arguments
+checked `{operator:?}`
+a `dict` aggregate with entries
+a flush of `print` with arguments
+`str.join` of a list that is not borrowed
+a number that is not owned
+a slice with the wrong number of dimensions
+a transpose that does not name each dimension once
+a reshape of no array
+a reshape with the wrong number of lengths
+a view with too many dimensions
+a `warnings` number that is not owned

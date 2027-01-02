@@ -42,7 +42,8 @@ impl<'db> Builder<'db> {
     fn statement(&mut self, statement: NodeId) {
         let child = |role| self.tree.child(statement, role);
         match self.tree.kind(statement) {
-            SyntaxKind::Pass => {}
+            // The resolver has bound the names an `import` inside a function brings.
+            SyntaxKind::Pass | SyntaxKind::Import | SyntaxKind::ImportFrom => {}
             SyntaxKind::ExpressionStatement => {
                 // A string on its own is a docstring or a comment, and does nothing.
                 if let Some(value) = child(Role::Value)

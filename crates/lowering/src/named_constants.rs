@@ -68,9 +68,9 @@ impl<'db> Builder<'db> {
                 self.final_constant(name, node, ty)
             }
             SyntaxKind::Attribute => {
-                let TypeKind::Enum(nominal) = ty.kind(self.db) else {
+                if !matches!(ty.kind(self.db), TypeKind::Enum(_)) {
                     return None;
-                };
+                }
                 let value = self.tree.child(node, Role::Value)?;
                 // `Side.LEFT`, or `units.Side.LEFT` through the enum's module.
                 let class = match self.tree.kind(value) {
@@ -82,20 +82,26 @@ impl<'db> Builder<'db> {
                     return None;
                 }
                 let name = self.tree.child(node, Role::Attribute)?;
-                let item = Item::new(self.db, self.package, nominal.file, nominal.name);
-                let Declaration::Enum { variants, .. } = &self.db.declaration(item).declaration
-                else {
-                    return None;
-                };
-                let wanted = self.text_of(name);
-                let position = variants.iter().position(|variant| variant == wanted)?;
                 Some(Constant {
                     ty,
-                    value: ConstantValue::Integer(i128::try_from(position).ok()?),
+                    value: self.enum_position(ty, self.text_of(name))?,
                 })
             }
             _ => None,
         }
+    }
+
+    /// The value of the member `name` of the enum `ty`: its position among the members.
+    fn enum_position(&self, ty: Type<'db>, name: &str) -> Option<ConstantValue> {
+        let TypeKind::Enum(nominal) = ty.kind(self.db) else {
+            return None;
+        };
+        let item = Item::new(self.db, self.package, nominal.file, nominal.name);
+        let Declaration::Enum { variants, .. } = &self.db.declaration(item).declaration else {
+            return None;
+        };
+        let position = variants.iter().position(|variant| variant == name)?;
+        Some(ConstantValue::Integer(i128::try_from(position).ok()?))
     }
 
     /// The `Final` constant the name `name` resolves to, as a constant of type `ty`, or `None`
@@ -123,7 +129,7 @@ impl<'db> Builder<'db> {
             Some(Value::Integer(value)) => ConstantValue::Float((*value as f64).to_bits()),
             Some(Value::Float(bits)) => ConstantValue::Float(*bits),
             None => {
-                if let Some(value) = self.written_constant(item) {
+                if let Some(value) = self.written_constant(item, ty) {
                     value
                 } else {
                     self.unsupported(node, "constants whose value is not a number");
@@ -134,9 +140,10 @@ impl<'db> Builder<'db> {
         Some(Constant { ty, value })
     }
 
-    /// The value of the `Final` constant `item` when a string or a truth value is written for
-    /// it, as in `MEAN: Final = "mean"`.
-    fn written_constant(&self, item: Item<'db>) -> Option<ConstantValue> {
+    /// The value of the `Final` constant `item`, of type `ty`, when a string, a truth value or
+    /// an enum's member is written for it, as in `MEAN: Final = "mean"` or
+    /// `START: Final = Side.LEFT`.
+    fn written_constant(&self, item: Item<'db>, ty: Type<'db>) -> Option<ConstantValue> {
         let tree = self.db.parse(item.file(self.db)).tree();
         let text = item.file(self.db).source(self.db).text();
         let statement = tree
@@ -148,6 +155,17 @@ impl<'db> Builder<'db> {
             SyntaxKind::False => Some(ConstantValue::Bool(false)),
             SyntaxKind::StringLiteral => {
                 crate::escapes::string(tree.text(value, text)).map(ConstantValue::Str)
+            }
+            // Another constant's name, whose value is written there, or an enum's member.
+            SyntaxKind::Name | SyntaxKind::Attribute => {
+                let name = tree.child(value, Role::Attribute).unwrap_or(value);
+                let resolved = self.db.resolve(self.package, item.file(self.db));
+                match resolved.definition(name) {
+                    Some(&Definition::Item(file, name)) => {
+                        self.written_constant(Item::new(self.db, self.package, file, name), ty)
+                    }
+                    _ => self.enum_position(ty, tree.text(name, text)),
+                }
             }
             _ => None,
         }

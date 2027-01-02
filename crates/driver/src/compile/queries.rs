@@ -399,7 +399,7 @@ fn base_symbol<'db>(db: &'db dyn TypeDb, package: Package, item: Item<'db>) -> S
 }
 
 /// The function `item` belongs to when it computes a default, otherwise `item` itself.
-fn owner<'db>(db: &'db dyn TypeDb, package: Package, item: Item<'db>) -> Item<'db> {
+pub(super) fn owner<'db>(db: &'db dyn TypeDb, package: Package, item: Item<'db>) -> Item<'db> {
     file_functions(db, package, item.file(db))
         .iter()
         .find(|function: &&Function<'db>| {

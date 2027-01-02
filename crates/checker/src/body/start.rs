@@ -75,6 +75,7 @@ impl<'db> Body<'db> {
             swapped: None,
             conditionals: BTreeSet::new(),
             kept: BTreeSet::new(),
+            changed_conditionals: BTreeSet::new(),
             not_lendable: BTreeSet::new(),
             typed: TypedBody::default(),
             initializer: None,

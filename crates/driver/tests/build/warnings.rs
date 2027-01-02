@@ -360,8 +360,8 @@ fn a_function_that_warns_at_its_caller_is_not_a_value_yet() {
     assert_eq!(output.status.code(), Some(1));
     assert!(
         stderr(&output).starts_with(
-            "error: the compiler cannot handle a function that warns at its caller's line as a \
-             value yet\n  --> main.byn:14:17\n"
+            "error: a function that warns at its caller's line is not built as a value yet\n  \
+             --> main.byn:14:17\n"
         ),
         "{}",
         stderr(&output)

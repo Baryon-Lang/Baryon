@@ -1,6 +1,7 @@
 //! Generic functions that call themselves with a larger type at every step (roadmap 1.9.2068,
 //! issue #2011). The compiler makes one instance for each type, so `baryon build` ran until
-//! memory was gone; it now stops with an error at the call.
+//! memory was gone; the check now stops with an error at the call, and so does the build where the
+//! check does not follow the calls so far (row 1.9.2288).
 
 use super::{baryon_build, package, stderr};
 use std::io;

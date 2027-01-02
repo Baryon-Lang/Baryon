@@ -509,10 +509,12 @@ impl<'db> Body<'db> {
     pub(super) fn change_unlent(&mut self, node: NodeId) -> bool {
         self.claimed.push((node, true));
         self.reached_through(node);
-        // Changing a conditional is reported by lowering as not built yet (roadmap 1.9.24),
-        // which says more than the lending error of the `conditionals` module would.
+        // Changing a conditional is reported as not built yet (roadmap 1.9.24), which says more
+        // than the lending error of the `conditionals` module would.
         if self.tree.kind(node) == SyntaxKind::Conditional {
             self.kept.insert(node);
+            self.changed_conditionals.insert(node);
+            return true;
         }
         if self.environ_changed(node)
             || self.class_item_changed(node)

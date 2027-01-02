@@ -247,6 +247,14 @@ impl<'db> Body<'db> {
         if operator == Operator::Negate && self.is_generic_number_array(operand) {
             return operand;
         }
+        if operator != Operator::Not && matches!(operand.kind(self.db), TypeKind::DataFrame { .. })
+        {
+            let message = format!("`{}` of a whole frame is not built yet", operator.symbol());
+            let hint = "write it for each column: `df[\"total\"] = -df[\"total\"]`";
+            return self
+                .lowerer
+                .error(node, &message, "not built yet", Some(hint));
+        }
         if relations::is_open(self.db, operand) && !self.outer_kind(operand) {
             return self.lowerer.unknown();
         }
@@ -420,6 +428,12 @@ impl<'db> Body<'db> {
                 return dated;
             }
             let sides = ((left_node, left_type), (right_node, right_type));
+            if matches!(operator, Operator::Equal | Operator::NotEqual)
+                && left_type == right_type
+                && self.compares_no_unions(comparator, operator.symbol(), left_type)
+            {
+                return boolean;
+            }
             if let Some(given) =
                 self.struct_comparison((node, comparator), operator, sides.0, sides.1)
             {

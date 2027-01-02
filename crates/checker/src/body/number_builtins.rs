@@ -92,6 +92,12 @@ impl<'db> Body<'db> {
         let types = self.operands((left, right), None);
         let sides = ((left, types.0), (right, types.1));
         if let Some(ty) = self.quantity_operator_as_call(node, name, sides) {
+            let array = self.unit_view(types.0).1.is_some() || self.unit_view(types.1).1.is_some();
+            if name == "pow" && array {
+                let message = "`pow` takes numbers, not arrays of quantities";
+                let hint = "write `a ** b`";
+                return self.lowerer.error(node, message, "an array", Some(hint));
+            }
             return ty;
         }
         let mut valid = true;

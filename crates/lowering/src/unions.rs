@@ -306,8 +306,8 @@ impl<'db> Builder<'db> {
         let name = tree.text(item.name(self.db), text);
         let mut methods = Vec::with_capacity(members.len());
         for &member in members {
-            let Some(method) = self.own_method(member, name) else {
-                self.unsupported(node, "a method a union member gets from an embedded field");
+            let Some(method) = self.promoted_method(member, name) else {
+                self.unsupported(node, "a method a union's member lacks");
                 return false;
             };
             methods.push(method);
@@ -327,9 +327,14 @@ impl<'db> Builder<'db> {
             },
             node,
         );
-        for ((position, (method, type_arguments)), block) in (0_u32..).zip(methods).zip(blocks) {
+        for ((position, (path, method, type_arguments)), block) in
+            (0_u32..).zip(methods).zip(blocks)
+        {
             self.start(block);
-            let member = base.clone().project(Projection::Member(position));
+            let member = path.into_iter().fold(
+                base.clone().project(Projection::Member(position)),
+                |place, field| place.project(Projection::Field(field)),
+            );
             let mut passed = vec![with_place(receiver, member)];
             passed.extend_from_slice(rest);
             self.terminate(
@@ -355,7 +360,11 @@ impl<'db> Builder<'db> {
     /// The method `name` the struct `member` declares itself for its receiver, and the type
     /// arguments to call it at: the member's own, as a direct call passes them (roadmap
     /// 1.9.853, Neon's issue #1306).
-    fn own_method(&self, member: Type<'db>, name: &str) -> Option<(Item<'db>, Vec<Type<'db>>)> {
+    pub(crate) fn own_method(
+        &self,
+        member: Type<'db>,
+        name: &str,
+    ) -> Option<(Item<'db>, Vec<Type<'db>>)> {
         let TypeKind::Struct(nominal) = member.kind(self.db) else {
             return None;
         };

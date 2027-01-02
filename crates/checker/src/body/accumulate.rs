@@ -61,6 +61,17 @@ impl<'db> Body<'db> {
                         "on a GPU",
                         Some("compute each element's whole sum in its own iteration, reading what it needs from the other elements"),
                     );
+                } else if matches!(ty.kind(self.db), TypeKind::Fixed { .. }) && self.addable(ty) {
+                    let message =
+                        format!("`accumulate=` into a `{}` is not built yet", self.show(ty));
+                    self.lowerer.error(
+                        item,
+                        &message,
+                        "not built yet",
+                        Some("add into an `Array` with as many elements, `total = Array.zeros(3)`"),
+                    );
+                    // The loop's own additions are not errors of their own.
+                    self.accumulate.push(item);
                 } else if !self.addable(ty) && !self.is_open(ty) {
                     let message = format!(
                         "`accumulate=` needs an array of numbers, found `{}`",
@@ -77,6 +88,18 @@ impl<'db> Body<'db> {
                 }
             }
         }
+    }
+
+    /// Whether the place `target` is, or is part of, an array that a loop around it lists in
+    /// `accumulate=`.
+    pub(super) fn accumulates(&self, target: NodeId) -> bool {
+        let Some((binding, path)) = self.path(target) else {
+            return false;
+        };
+        let listed = self.parallel.iter().flat_map(|outer| &outer.accumulate);
+        listed
+            .filter_map(|&item| self.path(item))
+            .any(|(array, steps)| array == binding && overlap(&steps, &path))
     }
 
     /// Whether `ty` is an array whose elements can be added and have a zero.

@@ -27,7 +27,8 @@ impl<'db> Body<'db> {
     }
 
     /// Checks `value in array` at the comparison `node` when `array` is an `Array` of numbers
-    /// or `bool`s: `value` must be a number or a `bool`. Any other right side is left alone.
+    /// or `bool`s: `value` must be a number or a `bool`. A `Fixed` is not searched yet. Any
+    /// other right side is left alone.
     pub(in crate::body) fn array_contains(
         &mut self,
         node: NodeId,
@@ -44,6 +45,19 @@ impl<'db> Body<'db> {
                     | Primitive::Bool
             )
         );
+        if let &TypeKind::Array { element, .. } = array.kind(self.db)
+            && !unknown
+            && self.holds_no_such(node, value, (array, element))
+        {
+            return;
+        }
+        if matches!(array.kind(self.db), TypeKind::Fixed { .. }) && !unknown {
+            let message = format!("`in` on a `{}` is not built yet", self.show(array));
+            let hint = "ask each element: `any(item == wanted for item in values)`";
+            self.lowerer
+                .error(node, &message, "not built yet", Some(hint));
+            return;
+        }
         if unknown || number || !self.is_number_array(array) {
             return;
         }
