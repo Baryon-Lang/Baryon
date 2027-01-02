@@ -121,6 +121,7 @@ pie, says so.
 | Method | Does | matplotlib |
 | --- | --- | --- |
 | `ax.plot(x, y, fmt="", color="", linewidth=1.5, linestyle=None, marker="", markersize=6.0, label="", alpha=1.0, *, markerfacecolor="", markeredgecolor="", markeredgewidth=1.0, markevery=1, drawstyle="default")` | Draws the points `(x[i], y[i])` joined by straight lines, with a marker at each when `marker` is given; [`fmt`](#short-forms) is a short form such as `"r--"` | `Axes.plot(x, y, ...)` |
+| `ax.plot(1.0, 2.0, "ro")` | Marks one point | `Axes.plot` of two numbers |
 | `ax.plot(y, ...)` | `plot` of `y` against 0, 1, 2 and so on | `Axes.plot(y, ...)` |
 | `ax.loglog(x, y, ...)`, `ax.semilogx(x, y, ...)`, `ax.semilogy(x, y, ...)` | `plot` with both axes, x or y [logarithmic](#logarithmic-axes); they take `plot`'s arguments | `Axes.loglog`, `Axes.semilogx`, `Axes.semilogy` |
 | `ax.scatter(x, y, s=36.0, color="", marker="o", label="", alpha=1.0)` | Draws a marker at each point; `s` is its area in points squared | `Axes.scatter` |

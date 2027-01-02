@@ -437,6 +437,32 @@ class AxesLines(Struct):
             markeredgewidth=markeredgewidth, zorder=zorder,
         )
 
+    def plot(
+        self: InOut[Self], x: f64, y: f64, fmt: str = "", color: str = "", linewidth: f64 = 1.5,
+        linestyle: str | None = None, marker: str = "", markersize: f64 = 6.0, label: str = "",
+        alpha: f64 = 1.0, *, markerfacecolor: str = "", markeredgecolor: str = "",
+        markeredgewidth: f64 = 1.0, zorder: f64 = nan,
+    ) -> None:
+        """`plot` of one point, as `ax.plot(1.0, 2.0, "ro")`: it needs a marker to be seen."""
+        self.plot(
+            Array([x]), Array([y]), fmt, color, linewidth, linestyle, marker, markersize, label,
+            alpha, markerfacecolor=markerfacecolor, markeredgecolor=markeredgecolor,
+            markeredgewidth=markeredgewidth, zorder=zorder,
+        )
+
+    def plot(
+        self: InOut[Self], x: f64, y: f64, fmt: str = "", color: str = "", linewidth: f64 = 1.5,
+        linestyle: str | None = None, marker: str = "", markersize: f64 = 6.0, label: str = "",
+        alpha: f64 = 1.0, *, transform: Transform, markerfacecolor: str = "",
+        markeredgecolor: str = "", markeredgewidth: f64 = 1.0, zorder: f64 = nan,
+    ) -> None:
+        """`plot` of one point with a `transform`."""
+        self.plot(
+            Array([x]), Array([y]), fmt, color, linewidth, linestyle, marker, markersize, label,
+            alpha, transform=transform, markerfacecolor=markerfacecolor,
+            markeredgecolor=markeredgecolor, markeredgewidth=markeredgewidth, zorder=zorder,
+        )
+
 
 def axes_lines() -> AxesLines:
     """An axes with nothing drawn on it."""

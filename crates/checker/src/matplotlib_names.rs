@@ -98,6 +98,10 @@ pub(crate) fn parameter_note(
             "draw the bars on their own: `ax.plot(x, y)`, then `ax.errorbar(x[::5], y[::5], \
              error[::5], fmt=\"none\")`"
         }
+        ("pcolormesh", "shading") => {
+            "leave it out: with as many x and y as cells they are the middles of the cells, with \
+             one more the edges"
+        }
         (_, "path_effects") => {
             "leave it out: draw a wider line in white first, then the line over it"
         }
