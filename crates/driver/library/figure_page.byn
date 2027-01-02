@@ -1,0 +1,276 @@
+"""The `figure_page` library file: the one renderer a figure is drawn through,
+whichever format it is saved in (decision 0046, roadmap 3.15.109).
+
+It is internal to the standard library: `figure` and the files under it import it, and a program
+cannot, so a program's own `figure_page.byn` is never hidden by it.
+
+The functions that draw are generic over the renderer, and the compiler builds one for each type it
+is called with. A `Page` holds the renderer of the format that `savefig` was asked for, or the
+`Extent` that measures, and hands each call on to it, so that all of them are built once: a program
+that saves a plot builds in half the time, for one comparison a call when it runs. Its four lists
+are empty but for one, which holds one renderer: an arm of a `match` only borrows what it matched,
+and these calls change it.
+"""
+
+from backend_agg import RendererAgg, renderer_agg
+from backend_bases import Paper, RendererBase
+from backend_pdf import RendererPDF, renderer_pdf
+from backend_svg import RendererSVG, renderer_svg
+from tight_layout import Extent, extent
+
+
+class Kind(Enum):
+    """Which of its renderers a `Page` holds."""
+
+    PNG = 0
+    PDF = 1
+    SVG = 2
+    EXTENT = 3
+
+
+class Page(Struct, RendererBase):
+    """A page in one format. Make one with `page` or `ruler`."""
+
+    kind: Kind  # which of the four lists holds the renderer
+    pixels: list[RendererAgg]  # a PNG file's
+    sheet: list[RendererPDF]  # a PDF file's
+    drawing: list[RendererSVG]  # an SVG file's
+    measure: list[Extent]  # the one that draws nothing and keeps the box around it all
+
+    def set_clip(self: InOut[Self], x: f64, y: f64, width: f64, height: f64) -> None:
+        """`set_clip` of the renderer it holds."""
+        match self.kind:
+            case Kind.PNG:
+                self.pixels[0].set_clip(x, y, width, height)
+            case Kind.PDF:
+                self.sheet[0].set_clip(x, y, width, height)
+            case Kind.SVG:
+                self.drawing[0].set_clip(x, y, width, height)
+            case Kind.EXTENT:
+                self.measure[0].set_clip(x, y, width, height)
+
+    def draw_path(
+        self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], color: str, linewidth: f64, dashes:
+        list[f64], capstyle: str, opacity: f64, clip: bool,
+    ) -> None:
+        """`draw_path` of the renderer it holds."""
+        match self.kind:
+            case Kind.PNG:
+                self.pixels[0].draw_path(x, y, color, linewidth, dashes, capstyle, opacity, clip)
+            case Kind.PDF:
+                self.sheet[0].draw_path(x, y, color, linewidth, dashes, capstyle, opacity, clip)
+            case Kind.SVG:
+                self.drawing[0].draw_path(x, y, color, linewidth, dashes, capstyle, opacity, clip)
+            case Kind.EXTENT:
+                self.measure[0].draw_path(x, y, color, linewidth, dashes, capstyle, opacity, clip)
+
+    def draw_polygon(
+        self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], fill: str, opacity: f64, clip:
+        bool,
+    ) -> None:
+        """`draw_polygon` of the renderer it holds."""
+        match self.kind:
+            case Kind.PNG:
+                self.pixels[0].draw_polygon(x, y, fill, opacity, clip)
+            case Kind.PDF:
+                self.sheet[0].draw_polygon(x, y, fill, opacity, clip)
+            case Kind.SVG:
+                self.drawing[0].draw_polygon(x, y, fill, opacity, clip)
+            case Kind.EXTENT:
+                self.measure[0].draw_polygon(x, y, fill, opacity, clip)
+
+    def draw_markers(
+        self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], marker: str, size: f64, color: str,
+        edgewidth: f64, opacity: f64, clip: bool, colors: list[str], fill: str,
+    ) -> None:
+        """`draw_markers` of the renderer it holds."""
+        match self.kind:
+            case Kind.PNG:
+                self.pixels[0].draw_markers(
+                    x, y, marker, size, color, edgewidth, opacity, clip, colors, fill
+                )
+            case Kind.PDF:
+                self.sheet[0].draw_markers(
+                    x, y, marker, size, color, edgewidth, opacity, clip, colors, fill
+                )
+            case Kind.SVG:
+                self.drawing[0].draw_markers(
+                    x, y, marker, size, color, edgewidth, opacity, clip, colors, fill
+                )
+            case Kind.EXTENT:
+                self.measure[0].draw_markers(
+                    x, y, marker, size, color, edgewidth, opacity, clip, colors, fill
+                )
+
+    def draw_rectangle(
+        self: InOut[Self], x: f64, y: f64, width: f64, height: f64, fill: str, opacity: f64, edge:
+        str, edgewidth: f64, clip: bool,
+    ) -> None:
+        """`draw_rectangle` of the renderer it holds."""
+        match self.kind:
+            case Kind.PNG:
+                self.pixels[0].draw_rectangle(
+                    x, y, width, height, fill, opacity, edge, edgewidth, clip
+                )
+            case Kind.PDF:
+                self.sheet[0].draw_rectangle(
+                    x, y, width, height, fill, opacity, edge, edgewidth, clip
+                )
+            case Kind.SVG:
+                self.drawing[0].draw_rectangle(
+                    x, y, width, height, fill, opacity, edge, edgewidth, clip
+                )
+            case Kind.EXTENT:
+                self.measure[0].draw_rectangle(
+                    x, y, width, height, fill, opacity, edge, edgewidth, clip
+                )
+
+    def draw_hatch(
+        self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], pattern: str, color: str, opacity:
+        f64, clip: bool,
+    ) -> None:
+        """`draw_hatch` of the renderer it holds."""
+        match self.kind:
+            case Kind.PNG:
+                self.pixels[0].draw_hatch(x, y, pattern, color, opacity, clip)
+            case Kind.PDF:
+                self.sheet[0].draw_hatch(x, y, pattern, color, opacity, clip)
+            case Kind.SVG:
+                self.drawing[0].draw_hatch(x, y, pattern, color, opacity, clip)
+            case Kind.EXTENT:
+                self.measure[0].draw_hatch(x, y, pattern, color, opacity, clip)
+
+    def draw_image(
+        self: InOut[Self], x: f64, y: f64, width: f64, height: f64, pixels: Array[u8, 3], smooth:
+        bool, clip: bool,
+    ) -> None:
+        """`draw_image` of the renderer it holds."""
+        match self.kind:
+            case Kind.PNG:
+                self.pixels[0].draw_image(x, y, width, height, pixels, smooth, clip)
+            case Kind.PDF:
+                self.sheet[0].draw_image(x, y, width, height, pixels, smooth, clip)
+            case Kind.SVG:
+                self.drawing[0].draw_image(x, y, width, height, pixels, smooth, clip)
+            case Kind.EXTENT:
+                self.measure[0].draw_image(x, y, width, height, pixels, smooth, clip)
+
+    def page_size(self: Self) -> tuple[f64, f64]:
+        """`page_size` of the renderer it holds."""
+        match self.kind:
+            case Kind.PNG:
+                return self.pixels[0].page_size()
+            case Kind.PDF:
+                return self.sheet[0].page_size()
+            case Kind.SVG:
+                return self.drawing[0].page_size()
+            case Kind.EXTENT:
+                return self.measure[0].page_size()
+
+    def background(self: Self) -> str:
+        """`background` of the renderer it holds."""
+        match self.kind:
+            case Kind.PNG:
+                return self.pixels[0].background()
+            case Kind.PDF:
+                return self.sheet[0].background()
+            case Kind.SVG:
+                return self.drawing[0].background()
+            case Kind.EXTENT:
+                return self.measure[0].background()
+
+    def dots_a_point(self: Self) -> f64:
+        """`dots_a_point` of the renderer it holds."""
+        match self.kind:
+            case Kind.PNG:
+                return self.pixels[0].dots_a_point()
+            case Kind.PDF:
+                return self.sheet[0].dots_a_point()
+            case Kind.SVG:
+                return self.drawing[0].dots_a_point()
+            case Kind.EXTENT:
+                return self.measure[0].dots_a_point()
+
+    def cells_read(
+        self: Self, start: f64, length: f64, count: int, along_x: bool,
+    ) -> Array[bool, 1]:
+        """`cells_read` of the renderer it holds."""
+        match self.kind:
+            case Kind.PNG:
+                return self.pixels[0].cells_read(start, length, count, along_x)
+            case Kind.PDF:
+                return self.sheet[0].cells_read(start, length, count, along_x)
+            case Kind.SVG:
+                return self.drawing[0].cells_read(start, length, count, along_x)
+            case Kind.EXTENT:
+                return self.measure[0].cells_read(start, length, count, along_x)
+
+    def draw_text(
+        self: InOut[Self], x: f64, y: f64, text: str, size: f64, anchor: str, angle: f64, color:
+        str,
+    ) -> None:
+        """`draw_text` of the renderer it holds."""
+        match self.kind:
+            case Kind.PNG:
+                self.pixels[0].draw_text(x, y, text, size, anchor, angle, color)
+            case Kind.PDF:
+                self.sheet[0].draw_text(x, y, text, size, anchor, angle, color)
+            case Kind.SVG:
+                self.drawing[0].draw_text(x, y, text, size, anchor, angle, color)
+            case Kind.EXTENT:
+                self.measure[0].draw_text(x, y, text, size, anchor, angle, color)
+
+    def get_text_width_height_descent(
+        self: InOut[Self], text: str, size: f64,
+    ) -> tuple[f64, f64, f64]:
+        """`get_text_width_height_descent` of the renderer it holds."""
+        match self.kind:
+            case Kind.PNG:
+                return self.pixels[0].get_text_width_height_descent(text, size)
+            case Kind.PDF:
+                return self.sheet[0].get_text_width_height_descent(text, size)
+            case Kind.SVG:
+                return self.drawing[0].get_text_width_height_descent(text, size)
+            case Kind.EXTENT:
+                return self.measure[0].get_text_width_height_descent(text, size)
+
+    def save(self: InOut[Self], fname: str) -> Raises[None, OSError | ValueError]:
+        """Writes the finished drawing to the file `fname`. Raises `ValueError` for a formula that
+        could not be read, and `OSError` when the file cannot be written. A page that only measured
+        writes nothing."""
+        match self.kind:
+            case Kind.PNG:
+                self.pixels[0].formulas.check()
+                self.pixels[0].print_png().tofile(fname)
+            case Kind.PDF:
+                self.sheet[0].formulas.check()
+                self.sheet[0].print_pdf().tofile(fname)
+            case Kind.SVG:
+                self.drawing[0].formulas.check()
+                with open(fname, "w") as file:
+                    file.write(self.drawing[0].tostring())
+            case Kind.EXTENT:
+                pass
+
+    def box(self: Self) -> tuple[f64, f64, f64, f64]:
+        """The left, top, right and bottom of what a `ruler` was asked to draw, in points; the left
+        is past the right when that is nothing."""
+        return (
+            self.measure[0].left, self.measure[0].top, self.measure[0].right,
+            self.measure[0].bottom,
+        )
+
+
+def page(format: str, paper: Paper, dpi: f64) -> Page:
+    """An empty page on `paper` for a file in `format`, `"png"`, at `dpi` dots an inch, `"pdf"` or
+    `"svg"`."""
+    if format == "png":
+        return Page(Kind.PNG, [renderer_agg(paper, dpi)], [], [], [])
+    if format == "pdf":
+        return Page(Kind.PDF, [], [renderer_pdf(paper)], [], [])
+    return Page(Kind.SVG, [], [], [renderer_svg(paper)], [])
+
+
+def ruler(names: Owned[list[str]]) -> Page:
+    """A page that only measures what it is asked to draw, with an `extent` of `names`."""
+    return Page(Kind.EXTENT, [], [], [], [extent(names)])

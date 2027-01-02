@@ -547,6 +547,7 @@ mod plotting_locators;
 mod plotting_log;
 mod plotting_margins;
 mod plotting_norms;
+mod plotting_once;
 mod plotting_order;
 mod plotting_patches;
 mod plotting_pdf;

@@ -109,7 +109,10 @@ class View(Struct):
             (x[0] + (self.top - y[0]) / steep, self.top),
             (x[0] + (self.bottom - y[0]) / steep, self.bottom),
         ]
-        meet.sort()
+        for last in range(3, 0, -1):  # a sort by hand: `list.sort` brings its own for long lists
+            for k in range(last):
+                if meet[k + 1] < meet[k]:
+                    meet[k], meet[k + 1] = meet[k + 1], meet[k]
         return (Array([meet[1][0], meet[2][0]]), Array([meet[1][1], meet[2][1]]))
 
     def end_x(self: Self, x: Array[f64, 1]) -> Array[f64, 1]:

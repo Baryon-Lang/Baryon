@@ -332,6 +332,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "figure_grids",
     "figure_links",
     "figure_overhangs",
+    "figure_page",
     "figure_places",
     "figure_saving",
     "fits",

@@ -10,8 +10,9 @@ the whole grid. This file moves the axes out of its way.
 
 from artist import Image
 from colorbar import Colorbar, draw_colorbar
+from figure_page import ruler
 from figure_places import Place
-from tight_layout import Overhang, extent
+from tight_layout import Overhang
 
 
 class FigureBar(Struct):
@@ -45,8 +46,9 @@ class FigureBar(Struct):
         the labels of each axes reach past its cell, and `places` where it stands. Past the last
         column, or the last row, that becomes how far the bar's own labels reach past the box
         `grid`. Between the others it grows as the gaps shrink for the bar."""
-        drawn = extent(self.colorbar.label.split("\n"))
+        drawn = ruler(self.colorbar.label.split("\n"))
         draw_colorbar(image, grid, self.colorbar, drawn)
+        _, _, right, bottom = drawn.box()
         part = self._left()
         level = self.colorbar.level
         taken = (1.0 - part) * (grid[3] - grid[1] if level else grid[2] - grid[0])
@@ -57,11 +59,11 @@ class FigureBar(Struct):
                 if places[k].bottom < places[k].rows:
                     overhangs[k].bottom /= part
                 else:
-                    overhangs[k].bottom = max(overhangs[k].bottom - taken, drawn.bottom - grid[3])
+                    overhangs[k].bottom = max(overhangs[k].bottom - taken, bottom - grid[3])
             else:
                 if places[k].left > 0:
                     overhangs[k].left /= part
                 if places[k].right < places[k].columns:
                     overhangs[k].right /= part
                 else:
-                    overhangs[k].right = max(overhangs[k].right - taken, drawn.right - grid[2])
+                    overhangs[k].right = max(overhangs[k].right - taken, right - grid[2])

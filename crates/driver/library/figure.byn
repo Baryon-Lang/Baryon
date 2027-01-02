@@ -14,10 +14,7 @@ from areas import backdrop
 from axes_draw import draw_axes, draw_heading
 from axes_texts import checked_text
 from axis import make_slant
-from backend_agg import renderer_agg
 from backend_bases import Paper, RendererBase, whole
-from backend_pdf import renderer_pdf
-from backend_svg import renderer_svg
 from artist import Text
 from math import inf
 from byplot import Axes, axes
@@ -26,13 +23,12 @@ from constrained_layout import Fit, Fitted, Loose, constrain, outside_room
 from figure_bars import FigureBar
 from figure_links import Layout, Linked, linked_axes, subplot_box
 from figure_overhangs import overhang_of
+from figure_page import page, ruler
 from figure_places import Place, box_place, cell_place, numbered_place
-from figure_saving import (
-    check_dpi, check_format, is_tight, trimmed, write_drawing, write_page, write_pixels,
-)
+from figure_saving import check_dpi, check_format, is_tight, trimmed
 from gridspec import GridSpec, SubplotSpec
 from text_box import draw_lines, text_box
-from tight_layout import Overhang, SubplotParams, extent, tight_edges
+from tight_layout import Overhang, SubplotParams, tight_edges
 
 INCH: Final = 72.0  # points in an inch
 LINE_SPACING: Final = 1.2  # from one line of a title to the next, in font sizes
@@ -379,22 +375,13 @@ class Figure(Struct):
         width, height = self._size()
         paper = whole(width, height)
         if is_tight(bbox_inches):
-            drawn = extent([])
-            self._draw(drawn, paper)
-            paper = trimmed(drawn, paper, pad_inches)
+            measured = ruler([])
+            self._draw(measured, paper)
+            paper = trimmed(measured.box(), paper, pad_inches)
         paper.transparent = transparent
-        if kind == "png":
-            pixels = renderer_agg(paper, dpi)
-            self._draw(pixels, paper)
-            write_pixels(pixels, fname)
-        elif kind == "pdf":
-            page = renderer_pdf(paper)
-            self._draw(page, paper)
-            write_page(page, fname)
-        else:
-            renderer = renderer_svg(paper)
-            self._draw(renderer, paper)
-            write_drawing(renderer, fname)
+        drawn = page(kind, paper, dpi)
+        self._draw(drawn, paper)
+        drawn.save(fname)
 
     def _covers(self: Self, k: int, background: str) -> bool:
         """Whether the axes numbered `k` can lie over others, in a box or a grid of their own on a
