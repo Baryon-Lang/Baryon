@@ -329,13 +329,14 @@ impl<'db> Builder<'db> {
             generic.push(trait_self);
             instance.push(receiver);
         }
-        let parameters: Vec<(Mode, Type<'db>)> = parameters
+        let mut parameters: Vec<(Mode, Type<'db>)> = parameters
             .into_iter()
             .map(|(mode, ty)| match ty.kind(self.db) {
                 TypeKind::Callable { .. } => (mode, ty),
                 _ => (mode, self.instantiate(ty, &generic, &instance)),
             })
             .collect();
+        self.take_over_union(item, arguments, &mut parameters);
         // Each `Callable` parameter is an implicit type parameter after the written ones, and
         // its argument is the type of the function passed (decision 0026).
         if !self.callable_arguments(item, arguments, &parameters, &mut type_arguments, node) {

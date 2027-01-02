@@ -20,7 +20,7 @@ use mir::{
     TerminatorKind, UnaryOperator,
 };
 use syntax::{NodeId, Role, SyntaxKind};
-use types::{Declaration, Item, Type, TypeKind};
+use types::{Declaration, Item, Mode, Type, TypeKind};
 
 impl<'db> Builder<'db> {
     /// Ends the block with the call of `item` at `type_arguments`, with `call`'s arguments,
@@ -35,19 +35,7 @@ impl<'db> Builder<'db> {
         call: (Vec<Argument<'db>>, Place, BlockId, Option<mir::ErrorEdge>),
         node: NodeId,
     ) -> bool {
-        // A method's receiver comes first; a function's first argument is not one, and
-        // neither is the first argument of `__init__`, which takes no receiver.
-        let tree = self.db.parse(item.file(self.db)).tree();
-        let is_method = match crate::definition(tree, item.name(self.db)) {
-            Some((function, class @ Some(_))) => {
-                let text = item.file(self.db).source(self.db).text();
-                !matches!(&self.db.declaration(item).declaration,
-                Declaration::Function(signature) if crate::initializers::is_initializer(
-                    self.db, tree, text, (function, class), signature,
-                ))
-            }
-            _ => false,
-        };
+        let is_method = self.is_method(item);
         let receiver = arguments.first().copied().flatten().filter(|_| is_method);
         if let Some(members) = receiver.and_then(|receiver| self.union_members(self.ty(receiver))) {
             // The type arguments after the first member's class's are the method's own, such
@@ -75,6 +63,40 @@ impl<'db> Builder<'db> {
             node,
         );
         true
+    }
+
+    /// Whether a call of `item` passes its receiver first: a method's does, and neither a
+    /// function's first argument nor that of `__init__`, which takes no receiver, is one.
+    pub(crate) fn is_method(&self, item: Item<'db>) -> bool {
+        let tree = self.db.parse(item.file(self.db)).tree();
+        let Some((function, class @ Some(_))) = crate::definition(tree, item.name(self.db)) else {
+            return false;
+        };
+        let text = item.file(self.db).source(self.db).text();
+        !matches!(&self.db.declaration(item).declaration,
+        Declaration::Function(signature) if crate::initializers::is_initializer(
+            self.db, tree, text, (function, class), signature,
+        ))
+    }
+
+    /// Makes the first of `parameters`, the receiver's, the union itself when the method `item`
+    /// takes over its receiver, `self: Owned[Self]`, and is called on a union: the whole union
+    /// moves into the call, and each member's own method takes the member out of it. The
+    /// declared type is the first member's alone (issue #4076).
+    pub(crate) fn take_over_union(
+        &self,
+        item: Item<'db>,
+        arguments: &[Option<NodeId>],
+        parameters: &mut [(Mode, Type<'db>)],
+    ) {
+        if let (Some((Mode::Owned, ty)), Some(&Some(receiver))) =
+            (parameters.first_mut(), arguments.first())
+            && let union = erase(self.db, self.ty(receiver))
+            && self.union_members(union).is_some()
+            && self.is_method(item)
+        {
+            *ty = union;
+        }
     }
 
     /// The members of `ty` when it is a union.

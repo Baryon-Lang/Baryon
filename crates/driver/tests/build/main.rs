@@ -718,6 +718,7 @@ mod transposes;
 mod try_else;
 mod tuple_items;
 mod union_members;
+mod union_owned_methods;
 mod union_with_none;
 mod unions;
 mod unit_functions;
