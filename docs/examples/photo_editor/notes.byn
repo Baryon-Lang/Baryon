@@ -1,0 +1,410 @@
+"""What a copy of a picture that is not saved holds (`keeping.byn`): all of an `Editor` but its
+steps, its selection, and what GIMP's plug-ins left in an opened file. A text, the filters that stay
+on a layer, a path and a guide are numbers and words; pixels, masks and the rest are in strips.
+Effects and adjustments have many kinds, so they go through a small Photoshop file, which holds them
+with 8 bits.
+"""
+
+import json
+from images import Image
+from images.captions import Caption
+from images.editing import Editor, LayerFilter, TextPart
+from images.exif import Exif
+from images.layers import (
+    Adjustment, Blend, ColorTag, Composite, Guides, Knockout, Layer, Locks, Text, open_layers,
+    save_layers,
+)
+from images.paths import Path as Outline
+from images.profiles import Profile
+from images.selections import Selection
+from pathlib import Path
+from pieces import KeptPixels, checked, image_of, kept_image, mask_of, put, put_shares, put_strip
+
+_NONE: Final = -1  # in place of the number of a picture or a mask that is not there
+
+
+class Plane(Struct, Copy):
+    """A picture or a mask of an editor."""
+
+    layer: int  # the layer that has it, or -1 for a saved selection
+    part: int  # which one that is, or of a layer 0 for its image, 1 for its mask, 2 for the image
+    # before its filters, and 3 and up for the masks of those
+
+
+class KeptPart(Struct, json.Record):
+    """A `TextPart`."""
+
+    start: int
+    end: int
+    size: f64 | None
+    color: str | None
+    font: str | None
+
+
+class KeptText(Struct, json.Record):
+    """A `Text`."""
+
+    text: str
+    size: f64
+    color: str
+    font: str
+    at: list[int]
+    align: str
+    spacing: f64
+    as_gimp: bool
+    box: list[int]
+    letter_spacing: f64
+    parts: list[KeptPart]
+    path: str | None  # as an SVG file has it
+    path_start: f64
+
+
+class KeptFilter(Struct, json.Record):
+    """A `LayerFilter`."""
+
+    name: str
+    settings: list[f64]
+    visible: bool
+    mask: int
+
+
+class KeptLayer(Struct, json.Record):
+    """A `Layer`. Its pictures and masks are numbers of `KeptPicture.pixels`."""
+
+    name: str
+    image: int
+    mask: int
+    before: int  # the image before its filters
+    before_at: list[int]
+    filters: list[KeptFilter]
+    shares: list[f64]  # opacity, fill and gamma
+    choices: list[int]  # mode, composite or -1, knockout, tag and depth
+    flags: list[bool]  # the four locks, then the others in the order of `_flags`
+    text: KeptText | None
+    has_look: bool  # whether it has effects or an adjustment
+
+
+class KeptPicture(Struct, json.Record):
+    """All of an editor."""
+
+    name: str
+    size: list[int]
+    pixels: list[KeptPixels]
+    layers: list[KeptLayer]
+    chosen: int
+    looks: str  # a small Photoshop file with the effects and adjustments of the layers, or empty
+    profile: str  # the files of the colours, the camera's notes and the caption, or empty
+    exif: str
+    caption: str
+    dpi: list[f64]
+    columns: list[int]  # the guides
+    rows: list[int]
+    path_names: list[str]
+    paths: list[str]
+    channels: list[str]  # the names of saved selections, whose masks are the last of `pixels`
+
+    def none() -> KeptPicture:
+        """Of no picture."""
+        return KeptPicture("", [], [], [], 0, "", "", "", "", [], [], [], [], [], [])
+
+    def files(self) -> list[str]:
+        """The names of all files that it needs."""
+        found = [self.looks.copy(), self.profile.copy(), self.exif.copy(), self.caption.copy()]
+        for pixels in self.pixels:
+            found.extend(pixels.strips)
+        return found
+
+
+def begin(
+    folder: Path, editor: Editor, name: str
+) -> Raises[tuple[KeptPicture, list[Plane]], OSError | ValueError]:
+    """What to note about the picture of `editor`, called `name`, before its strips, and the
+    pictures and masks that `put_plane` then puts into `folder`, in the order of their numbers."""
+    made = KeptPicture.none()
+    made.name = name.copy()
+    made.size = [editor.size[0], editor.size[1]]
+    made.chosen = editor.chosen
+    planes: list[Plane] = []
+    for i in range(len(editor.layers)):
+        made.layers.append(_noted(editor.layers[i], i, planes, made.pixels))
+    for key in editor.channels:
+        planes.append(Plane(-1, len(made.channels)))
+        made.channels.append(key.copy())
+        wide, high = editor.channels[key].size
+        made.pixels.append(KeptPixels("f32", [high, wide, 1], []))
+    for key in editor.paths:
+        made.path_names.append(key.copy())
+        made.paths.append(editor.paths[key].to_svg())
+    made.columns = editor.guides.columns.copy()
+    made.rows = editor.guides.rows.copy()
+    match editor.profile:
+        case Profile() as profile:
+            made.profile = put(folder, profile.data)
+        case None:
+            pass
+    match editor.exif:
+        case Exif() as notes:
+            made.exif = put(folder, notes.data)
+        case None:
+            pass
+    caption = editor.caption.to_xmp()
+    if len(caption) > 0:
+        made.caption = put(folder, caption)
+    dpi = editor.dpi
+    if dpi is not None:
+        made.dpi = [dpi[0], dpi[1]]
+    if any([layer.has_look for layer in made.layers]):
+        file = folder / "looks.new"
+        looks = [
+            _look(layer) for layer, noted in zip(editor.layers, made.layers) if noted.has_look
+        ]
+        save_layers(f"{file}.psd", looks, (1, 1))
+        made.looks = put(folder, Path(f"{file}.psd").read_bytes())
+    return made, planes
+
+
+def put_plane(
+    folder: Path, editor: Editor, plane: Plane, pixels: InOut[KeptPixels],
+    shares: InOut[Array[f32, 2]],
+) -> Raises[bool, OSError | ValueError]:
+    """Puts the next strip of `plane` into `folder`, and gives whether it was the last. `shares` is
+    the mask that it goes through, from the first strip on."""
+    if plane.part == 0 and plane.layer >= 0:
+        return put_strip(folder, editor.layers[plane.layer].image, pixels)
+    if plane.part == 2:
+        return put_strip(folder, editor.layers[plane.layer].filtered[0].before, pixels)
+    if len(pixels.strips) == 0:
+        shares = _shares(editor, plane)
+    return put_shares(folder, shares, pixels)
+
+
+def editor_of(folder: Path, found: KeptPicture) -> Raises[Editor, OSError | ValueError]:
+    """An editor of the picture that `found` and the files of `folder` say. The filters of its
+    layers can be changed. Of its steps it has only the one that put the last filters on."""
+    profile: Profile | None = None
+    if found.profile != "":
+        profile = Profile.from_bytes(Path(checked(folder, found.profile)).read_bytes())
+    looks: list[Layer] = []
+    if found.looks != "":
+        looks = open_layers(checked(folder, found.looks)).layers
+    layers: list[Layer] = []
+    for i, noted in enumerate(found.layers):
+        layers.append(_layer(folder, found, noted))
+        if noted.has_look:
+            look = looks.pop(0)
+            layers[i].effects = look.effects.copy()
+            layers[i].adjustment = _adjustment(look)
+    size = (found.size[0], found.size[1])
+    editor = Editor.from_layers(layers, size, profile)
+    for i, noted in enumerate(found.layers):
+        if len(noted.filters) > 0:
+            editor.choose(i)
+            filters: list[LayerFilter] = []
+            at = (noted.before_at[0], noted.before_at[1])
+            for each in noted.filters:
+                mask = _mask(folder, found, each.mask)
+                if mask is not None and mask.size != size:
+                    mask = Selection.from_image(_placed(mask.to_image(), at, size))
+                filters.append(
+                    LayerFilter(each.name.copy(), each.settings.copy(), each.visible, mask)
+                )
+            editor.change_filters(filters, image_of(folder, found.pixels[noted.image]))
+    editor.choose(found.chosen)
+    if found.exif != "":
+        editor.exif = Exif.from_bytes(Path(checked(folder, found.exif)).read_bytes())
+    if found.caption != "":
+        editor.caption = Caption.from_xmp(Path(checked(folder, found.caption)).read_bytes())
+    if len(found.dpi) == 2:
+        editor.dpi = (found.dpi[0], found.dpi[1])
+    editor.guides = Guides(found.columns.copy(), found.rows.copy())
+    for name, line in zip(found.path_names, found.paths):
+        editor.paths[name.copy()] = Outline.from_svg(line)
+    first = len(found.pixels) - len(found.channels)
+    for i, name in enumerate(found.channels):
+        channel = _mask(folder, found, first + i)
+        if channel is not None:
+            editor.channels[name.copy()] = channel
+    return editor
+
+
+def _noted(
+    layer: Layer, place: int, planes: InOut[list[Plane]], pixels: InOut[list[KeptPixels]]
+) -> KeptLayer:
+    """What to note about `layer`, the one at `place`. What of it is pixels goes into `planes` and
+    `pixels`."""
+    image = len(pixels)
+    planes.append(Plane(place, 0))
+    pixels.append(kept_image(layer.image))
+    mask = _add_mask(layer.mask, Plane(place, 1), planes, pixels)
+    before = _NONE
+    before_at = [0, 0]
+    filters: list[KeptFilter] = []
+    if len(layer.filtered) > 0:
+        before = len(pixels)
+        before_at = [layer.filtered[0].at[0], layer.filtered[0].at[1]]
+        planes.append(Plane(place, 2))
+        pixels.append(kept_image(layer.filtered[0].before))
+        for i, each in enumerate(layer.filtered[0].filters):
+            held = _add_mask(each.mask, Plane(place, 3 + i), planes, pixels)
+            filters.append(KeptFilter(each.name.copy(), each.settings.copy(), each.visible, held))
+    composite = layer.composite
+    choices = [
+        layer.mode.value, _NONE if composite is None else composite.value, layer.knockout.value,
+        layer.tag.value, layer.depth,
+    ]
+    flags = [
+        layer.locks.pixels, layer.locks.place, layer.locks.alpha, layer.locks.visibility,
+        layer.alpha_fills, layer.visible, layer.is_group, layer.pass_through, layer.is_older,
+        layer.in_numbers, layer.mask_is_off,
+    ]
+    has_look = len(layer.effects) > 0 or layer.adjustment is not None
+    return KeptLayer(
+        layer.name.copy(), image, mask, before, before_at, filters,
+        [layer.opacity, layer.fill, layer.gamma], choices, flags, _kept_text(layer.text), has_look,
+    )
+
+
+def _layer(
+    folder: Path, found: KeptPicture, noted: KeptLayer
+) -> Raises[Layer, OSError | ValueError]:
+    """The layer that `noted` says, as it was before its filters, and without effects and an
+    adjustment."""
+    at = (noted.before_at[0], noted.before_at[1])
+    image = image_of(folder, found.pixels[max(noted.before, noted.image)])  # that before is later
+    layer = Layer(_placed(image, at, _size_of(found, noted)), name=noted.name)
+    layer.mask = _mask(folder, found, noted.mask)
+    layer.opacity, layer.fill, layer.gamma = noted.shares[0], noted.shares[1], noted.shares[2]
+    layer.mode = Blend(noted.choices[0])
+    if noted.choices[1] != _NONE:
+        layer.composite = Composite(noted.choices[1])
+    layer.knockout = Knockout(noted.choices[2])
+    layer.tag = ColorTag(noted.choices[3])
+    layer.depth = noted.choices[4]
+    flags = noted.flags.copy()
+    layer.locks = Locks(flags[0], flags[1], flags[2], flags[3])
+    layer.alpha_fills, layer.visible = flags[4], flags[5]
+    layer.is_group, layer.pass_through = flags[6], flags[7]
+    layer.is_older, layer.in_numbers, layer.mask_is_off = flags[8], flags[9], flags[10]
+    layer.text = _text(noted.text)
+    return layer
+
+
+def _size_of(found: KeptPicture, noted: KeptLayer) -> tuple[int, int]:
+    """The width and height of the image of the layer that `noted` says."""
+    shape = found.pixels[noted.image].shape.copy()
+    return shape[1], shape[0]
+
+
+def _look(layer: Layer) -> Raises[Layer, ValueError]:
+    """A layer of one pixel with the effects and the adjustment of `layer`."""
+    made = Layer(Image.new("RGBA", (1, 1), "white"), name="look")
+    made.effects = layer.effects.copy()
+    made.adjustment = _adjustment(layer)
+    return made
+
+
+def _adjustment(layer: Layer) -> Adjustment | None:
+    """A copy of that of `layer`, if it has one."""
+    match layer.adjustment:
+        case Adjustment() as held:
+            return held.copy()
+        case None:
+            return None
+
+
+def _add_mask(
+    mask: Selection | None, plane: Plane, planes: InOut[list[Plane]],
+    pixels: InOut[list[KeptPixels]],
+) -> int:
+    """Adds `mask`, which is `plane`, to both lists, if there is one, and gives its number."""
+    match mask:
+        case Selection() as held:
+            planes.append(plane)
+            pixels.append(KeptPixels("f32", [held.size[1], held.size[0], 1], []))
+            return len(pixels) - 1
+        case None:
+            return _NONE
+
+
+def _shares(editor: Editor, plane: Plane) -> Raises[Array[f32, 2], ValueError]:
+    """The numbers of a mask of `editor`."""
+    if plane.layer < 0:
+        name = [key.copy() for key in editor.channels][plane.part].copy()
+        return editor.channels[name].to_array()
+    if plane.part == 1:
+        return _numbers(editor.layers[plane.layer].mask)
+    return _numbers(editor.layers[plane.layer].filtered[0].filters[plane.part - 3].mask)
+
+
+def _numbers(mask: Selection | None) -> Array[f32, 2]:
+    """Those of `mask`, or none."""
+    match mask:
+        case Selection() as held:
+            return held.to_array()
+        case None:
+            return Array.zeros((0, 0), f32)
+
+
+def _mask(
+    folder: Path, found: KeptPicture, number: int
+) -> Raises[Selection | None, OSError | ValueError]:
+    """The mask with this `number`, if it is one."""
+    return None if number == _NONE else mask_of(folder, found.pixels[number])
+
+
+def _placed(image: Image, at: tuple[int, int], size: tuple[int, int]) -> Raises[Image, ValueError]:
+    """`image` with its corner at `at` in a clear picture of `size`, or black without alpha."""
+    if at == (0, 0) and image.size == size:
+        return image.copy()
+    made = Image.new(image.mode, size)
+    made.paste(image, at)
+    return made
+
+
+def _kept_text(text: Text | None) -> KeptText | None:
+    """What to note about `text`, if there is one."""
+    match text:
+        case Text() as said:
+            line: str | None = None
+            match said.path:
+                case Outline() as path:
+                    line = path.to_svg()
+                case None:
+                    pass
+            parts = [
+                KeptPart(each.start, each.end, each.size, _same(each.color), _same(each.font))
+                for each in said.parts
+            ]
+            return KeptText(
+                said.text.copy(), said.size, said.color.copy(), said.font.copy(),
+                [said.at[0], said.at[1]], said.align.copy(), said.spacing, said.as_gimp,
+                [said.box[0], said.box[1]], said.letter_spacing, parts, line, said.path_start,
+            )
+        case None:
+            return None
+
+
+def _text(noted: KeptText | None) -> Raises[Text | None, ValueError]:
+    """The text that `noted` says, if any."""
+    match noted:
+        case KeptText() as said:
+            path: Outline | None = None
+            line = _same(said.path)
+            if line is not None:
+                path = Outline.from_svg(line)
+            parts = [
+                TextPart(each.start, each.end, each.size, _same(each.color), _same(each.font))
+                for each in said.parts
+            ]
+            return Text(
+                said.text.copy(), said.size, said.color.copy(), said.font.copy(),
+                (said.at[0], said.at[1]), said.align.copy(), said.spacing, said.as_gimp,
+                (said.box[0], said.box[1]), said.letter_spacing, parts, path, said.path_start,
+            )
+        case None:
+            return None
+
+
+def _same(words: str | None) -> str | None:
+    """A copy of `words`, if there are any."""
+    return None if words is None else words.copy()

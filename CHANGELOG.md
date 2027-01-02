@@ -77,6 +77,9 @@ each may carry new features as well as fixes.
   the time, and are the same (roadmap 4.8.243).
 
 ### Added
+- **The example photo editor finds unsaved work again** after a crash, a power cut or an end by the
+  system: it copies pictures that are not saved while nobody does anything, and asks at the next
+  start. Open recent, in its File menu, lists the last files (roadmap 4.8.298).
 - **Pictures larger than memory in an editor**: with `scratch.allow()` an `Editor` keeps the layers
   that do not fit on disk, and the example photo editor does so. Turning such a layer takes seconds
   where it took minutes ([Pictures larger than

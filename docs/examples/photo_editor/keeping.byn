@@ -1,0 +1,249 @@
+"""Copies of pictures that are not saved, which the photo editor finds again when it ended without
+closing: after a crash, a power cut, or when Linux stops it because memory ran out.
+
+A copy is a folder of its own in `unsaved`, in the folder of `recent.byn`, which only the person can
+read, and it never touches their own file. `copy.json` there says what the picture is made of, and
+its pixels are in the strips of `pieces.byn`. The copy before it stays too, as `before.json`, in
+case the power goes before the disk has the newest one.
+
+The editor writes a copy while nobody does anything, a few strips in a turn of its loop, so a stroke
+never waits for more than one of them. `notes.byn` says what a copy holds.
+"""
+
+import json
+import math
+import os
+import os.path
+import shutil
+import tempfile
+from datetime import datetime
+from images.editing import Editor
+from notes import KeptPicture, Plane, begin, editor_of, put_plane
+from pathlib import Path
+from recent import state_folder
+from subprocess import CalledProcessError, check_output
+from time import monotonic
+
+_REST: Final = 60.0  # seconds from one copy to the next
+_QUIET: Final = 1.0  # and from the last change to a copy
+TURN: Final = 0.005  # seconds of a turn in which new strips are begun
+
+
+class Copy(Struct):
+    """The copy of one picture."""
+
+    folder: str  # where it is, or empty before the first time
+    is_behind: bool  # whether the picture has changed since
+    planes: list[Plane]  # the pictures and masks of the one that is being written, or none
+    plane: int  # which of them is next
+    found: KeptPicture  # what that copy holds so far
+    shares: Array[f32, 2]  # the mask that is written just now, or no rows
+
+    def none() -> Copy:
+        """That of a picture without changes."""
+        return Copy("", False, [], 0, KeptPicture.none(), Array.zeros((0, 0), f32))
+
+    def change(self: InOut[Self]) -> None:
+        """Says that the picture is another now. A copy half done begins again, and passes quickly
+        over the strips that are there."""
+        self.is_behind = True
+        self.planes = []
+
+    def drop(self: InOut[Self]) -> None:
+        """Takes it away, once its picture is saved or nobody wants it."""
+        if self.folder != "":
+            _remove(self.folder)
+        self = Copy.none()
+
+    def step(
+        self: InOut[Self], editor: Editor, name: str, started: str
+    ) -> Raises[None, OSError | ValueError]:
+        """Writes the next strip of the picture of `editor`, called `name`, or what is left when
+        there is none. `started` is when this program did."""
+        if self.folder == "":
+            above = state_folder() / "unsaved"
+            above.mkdir(parents=True, exist_ok=True)
+            self.folder = tempfile.mkdtemp(dir=above)
+            _own(self.folder, started)
+        folder = Path(self.folder)
+        if len(self.planes) == 0:
+            self.found, self.planes = begin(folder, editor, name)
+            self.plane = 0
+        elif self.plane < len(self.planes):
+            plane = self.planes[self.plane]
+            if put_plane(folder, editor, plane, self.found.pixels[self.plane], self.shares):
+                self.plane += 1
+                self.shares = Array.zeros((0, 0), f32)
+        else:
+            _finish(folder, self.found)
+            self.is_behind = False
+            self.planes = []
+
+
+class Keeper(Struct):
+    """The copies of all open pictures, in the order of their list."""
+
+    copies: list[Copy]
+    started: str  # when this program did, as the system says it
+    last: f64  # when the last copy was whole, in seconds of a clock that never goes back
+    changed: f64  # and when a picture changed
+    is_off: bool  # whether no copy can be written, as on a full disk
+
+    def first() -> Keeper:
+        """For one picture without changes."""
+        return Keeper([Copy.none()], _started(os.getpid()), -math.inf, 0.0, False)
+
+    def change(self: InOut[Self], picture: int) -> None:
+        """Says that a `picture` changed."""
+        self.copies[picture].change()
+        self.changed = monotonic()
+
+    def next(self, shown: int) -> int:
+        """Which picture needs a copy, the one that is `shown` before others, or -1."""
+        if self.copies[shown].is_behind:
+            return shown
+        for i, copy in enumerate(self.copies):
+            if copy.is_behind:
+                return i
+        return -1
+
+    def write(self: InOut[Self], editor: Editor, picture: int, name: str) -> None:
+        """Writes the next strip of the copy of a `picture`, which `editor` has under `name`. When
+        that fails, as on a full disk, there are no copies any more."""
+        try:
+            self.copies[picture].step(editor, name, self.started)
+        except (OSError, ValueError) as error:
+            self.is_off = True
+        if self.next(picture) < 0:
+            self.last = monotonic()
+
+    def drop_all(self: InOut[Self]) -> None:
+        """Takes all copies away."""
+        for i in range(len(self.copies)):
+            self.copies[i].drop()
+
+    def wait(self, shown: int) -> f64:
+        """How many seconds from now a copy is due, or infinity."""
+        if self.is_off or self.next(shown) < 0:
+            return math.inf
+        return max(self.last + _REST, self.changed + _QUIET) - monotonic()
+
+
+class Left(Struct):
+    """A copy that an editor left behind."""
+
+    kept: Copy
+    line: str  # what a list says of it
+
+
+def left_behind() -> list[Left]:
+    """The copies of editors that run no more, the newest first. What is left of one that ended
+    before its first copy was whole goes away."""
+    found: list[tuple[f64, str]] = []
+    try:
+        for folder in (state_folder() / "unsaved").iterdir():
+            path = str(folder)
+            if not _is_over(folder):
+                continue
+            files = [str(folder / "copy.json"), str(folder / "before.json")]
+            times = [-os.path.getmtime(each) for each in files if os.path.exists(each)]
+            if len(times) == 0:
+                _remove(path)
+            else:
+                found.append((min(times), path))
+    except OSError as error:
+        pass  # there is no such folder before the first copy
+    made: list[Left] = []
+    for changed, path in sorted(found):
+        copy = Copy.none()
+        copy.folder = path.copy()
+        line = _name_in(path)
+        try:
+            when = datetime.fromtimestamp(-changed).strftime("%d %B, %H:%M")
+            line += f"   as it was on {when}"
+        except ValueError as error:
+            pass  # a clock that was set wrong
+        made.append(Left(copy, line))
+    return made
+
+
+def opened_again(copy: Copy, started: str) -> Raises[tuple[Editor, str], OSError | ValueError]:
+    """An editor of what `copy` holds, or the one before it when that is damaged, and the picture's
+    name. The copy is this program's from then on, which `started` then."""
+    folder = Path(copy.folder)
+    try:
+        found = _noted(folder / "copy.json")
+        editor = editor_of(folder, found)
+        _own(copy.folder, started)
+        return editor, found.name.copy()
+    except (OSError, ValueError) as error:
+        found = _noted(folder / "before.json")
+        editor = editor_of(folder, found)
+        _own(copy.folder, started)
+        return editor, found.name.copy()
+
+
+def _remove(folder: str) -> None:
+    """Removes `folder` with all in it, or what of it can be removed."""
+    try:
+        shutil.rmtree(folder)
+    except OSError as error:
+        pass  # the next start tries again
+
+
+def _noted(path: Path) -> Raises[KeptPicture, OSError | ValueError]:
+    """What the file at `path` says of a picture."""
+    return json.loads(path.read_text(), KeptPicture)
+
+
+def _name_in(folder: str) -> str:
+    """The name of the picture in `folder`."""
+    for file in ["copy.json", "before.json"]:
+        try:
+            return _noted(Path(folder) / file).name.copy()
+        except (OSError, ValueError) as error:
+            pass
+    return "A picture"
+
+
+def _finish(folder: Path, found: KeptPicture) -> Raises[None, OSError]:
+    """Notes that the strips of `found` are all there, and removes those that neither it nor the
+    copy before it has."""
+    fresh = folder / "copy.new"
+    fresh.write_text(json.dumps(found))
+    names = set(found.files())
+    newest = folder / "copy.json"
+    if newest.exists():
+        before = folder / "before.json"
+        newest.replace(before)
+        try:
+            names |= set(_noted(before).files())
+        except ValueError as error:
+            pass  # a damaged one needs none
+    fresh.replace(newest)
+    for path in folder.iterdir():
+        if path.suffix == ".strip" and path.name not in names:
+            path.unlink()
+
+
+def _own(folder: str, started: str) -> Raises[None, OSError]:
+    """Notes in `folder` that this program, which `started` then, writes it."""
+    (Path(folder) / "owner").write_text(f"{os.getpid()}\n{started}\n")
+
+
+def _is_over(folder: Path) -> bool:
+    """Whether the program that wrote `folder` has ended. Another may have its number by now, but
+    started at another time."""
+    try:
+        number, started = (folder / "owner").read_text().split("\n")[:2]
+        return _started(int(number)) != started
+    except (OSError, ValueError) as error:
+        return False  # it has only just begun
+
+
+def _started(number: int) -> str:
+    """When the program with this `number` started, or nothing when there is none."""
+    try:
+        return check_output(["ps", "-p", str(number), "-o", "lstart="]).strip()
+    except (CalledProcessError, OSError) as error:
+        return ""

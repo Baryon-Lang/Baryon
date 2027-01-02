@@ -17,6 +17,7 @@ fn the_example_photo_editor_draws_paths() -> io::Result<()> {
         return Ok(());
     };
     let mut running = Command::new(program)
+        .env("XDG_STATE_HOME", &*directory)
         .current_dir(&*directory)
         .env("DISPLAY", &screen.name)
         .spawn()?;
@@ -85,6 +86,7 @@ fn the_example_photo_editor_finds_edges() -> io::Result<()> {
         return Ok(());
     };
     let mut running = Command::new(program)
+        .env("XDG_STATE_HOME", &*directory)
         .current_dir(&*directory)
         .env("DISPLAY", &screen.name)
         .spawn()?;

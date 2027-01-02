@@ -109,6 +109,7 @@ fn the_example_photo_editor_types_on_the_picture() -> io::Result<()> {
         return Ok(());
     };
     let mut running = Command::new(program)
+        .env("XDG_STATE_HOME", &*directory)
         .current_dir(&*directory)
         .env("DISPLAY", &screen.name)
         .env("LC_ALL", "C.UTF-8")
@@ -167,6 +168,7 @@ fn the_example_photo_editor_writes_in_a_box() -> io::Result<()> {
         return Ok(());
     };
     let mut running = Command::new(program)
+        .env("XDG_STATE_HOME", &*directory)
         .current_dir(&*directory)
         .env("DISPLAY", &screen.name)
         .env("LC_ALL", "C.UTF-8")

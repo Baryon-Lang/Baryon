@@ -10,7 +10,10 @@ from images.exr import to_screen
 from images.gimp_filters import open_editor
 from images.layers import Layer
 from images.profiles import Profile, profile_in
+from keeping import TURN, Copy, Keeper
+from recent import choose_recent, remember
 from squares import lay_squares
+from time import monotonic
 
 # How many bytes a file with layers has at most of which the dialog shows a small picture.
 _QUICK: Final = 100_000_000
@@ -40,10 +43,11 @@ class Pictures(Struct):
     editors: list[Editor]  # those that rest, in the same order
     views: list[gui.View]  # which part of each showed
     is_warned: bool  # whether the person knows that closing the one that shows drops its changes
+    keeper: Keeper  # copies of those that are not saved, for after a crash
 
     def first(name: str) -> Pictures:
         """One, called `name`, which shows."""
-        return Pictures([name.copy()], 0, [True], [], [], False)
+        return Pictures([name.copy()], 0, [True], [], [], False, Keeper.first())
 
     def rest(self: InOut[Self], editor: Owned[Editor], view: Owned[gui.View]) -> None:
         """Takes the picture that shows, before another takes its place."""
@@ -58,7 +62,44 @@ class Pictures(Struct):
         """Says that a new picture called `name` shows, once the last one rests."""
         self.names.append(name.copy())
         self.is_saved.append(True)
+        self.keeper.copies.append(Copy.none())
         self.shown = len(self.names) - 1
+
+    def add_again(self: InOut[Self], name: str, kept: Copy) -> None:
+        """The same for one that comes from `kept`, a copy, and is still not saved."""
+        self.add(name)
+        self.is_saved[self.shown] = False
+        self.keeper.copies[self.shown] = kept.copy()
+
+    def change(self: InOut[Self]) -> None:
+        """Says that the picture that shows has changes that are not saved."""
+        self.is_saved[self.shown] = False
+        self.keeper.change(self.shown)
+
+    def save(self: InOut[Self], path: str) -> None:
+        """Says that it was saved to the file at `path`, and needs no copy any more."""
+        self.names[self.shown] = name_in(path)
+        self.is_saved[self.shown] = True
+        remember(path)
+        self.keeper.copies[self.shown].drop()
+
+    def wait(self) -> f64:
+        """How many seconds a turn may wait for the person, until a copy is due."""
+        return max(self.keeper.wait(self.shown), 0.0)
+
+    def keep(self: InOut[Self], editor: Editor) -> bool:
+        """Writes a little of the copy that is due, if one is, of the picture of `editor`, which
+        shows, or of another. Gives whether there is more to write. It takes 10 milliseconds at
+        most, and is for a turn in which the person did nothing."""
+        began = monotonic()
+        while self.keeper.wait(self.shown) <= 0.0 and monotonic() - began < TURN:
+            place = self.keeper.next(self.shown)
+            if place == self.shown:
+                self.keeper.write(editor, place, self.names[place])
+            else:
+                rests = place - int(place > self.shown)
+                self.keeper.write(self.editors[rests], place, self.names[place])
+        return self.keeper.wait(self.shown) <= 0.0
 
     def name_to_save(self) -> str:
         """A name for the file that the picture is saved to: that of its own, when it came from one
@@ -87,6 +128,8 @@ class Pictures(Struct):
         if closes:
             self.names.pop(now)
             self.is_saved.pop(now)
+            self.keeper.copies[now].drop()
+            self.keeper.copies.pop(now)
             place = min(now, len(self.names) - 1)
         else:
             place = picture - int(picture > now)
@@ -248,6 +291,14 @@ def open_file(ui: InOut[gui.Ui]) -> Raises[tuple[Editor | None, str], OSError | 
     return _opened(path)
 
 
+def open_recent(ui: InOut[gui.Ui]) -> Raises[tuple[Editor | None, str], OSError | ValueError]:
+    """The same with the files that were opened or saved last, in place of the whole disk."""
+    path = choose_recent(ui)
+    if path is None:
+        return None, ""
+    return _opened(path)
+
+
 def open_as_layer(
     ui: InOut[gui.Ui], editor: InOut[Editor]
 ) -> Raises[str, OSError | ValueError]:
@@ -274,7 +325,9 @@ def open_as_layer(
 def _opened(path: str) -> Raises[tuple[Editor | None, str], OSError | ValueError]:
     """The picture of the file at `path` and its name, or none and what to say about that."""
     try:
-        return opened(path), name_in(path)
+        editor = opened(path)
+        remember(path)
+        return editor, name_in(path)
     except OSError as error:
         if path.lower().endswith(".xcf") and " filter" in error.strerror:
             return None, "Merge its filters in GIMP first."

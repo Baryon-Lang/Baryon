@@ -4,7 +4,7 @@
 //! kept (roadmap 4.8.226).
 
 use super::gui::{BACKGROUND, first_colors, wait_for};
-use super::photo_editor::EDITOR;
+use super::photo_editor::{EDITOR, PICTURES};
 use super::window::{Screen, build_files};
 use super::{baryon_build, package, stderr};
 use std::io;
@@ -37,6 +37,7 @@ fn the_example_photo_editor_joins_two_pictures() -> io::Result<()> {
     };
     std::fs::write(directory.join("parts.bmp"), two_parts())?;
     let mut running = Command::new(program)
+        .env("XDG_STATE_HOME", &*directory)
         .current_dir(&*directory)
         .env("DISPLAY", &screen.name)
         .spawn()?;
@@ -97,6 +98,7 @@ fn the_example_photo_editor_lists_what_is_not_kept() -> io::Result<()> {
     };
     std::fs::write(directory.join("blendmodes.psd"), DISSOLVED)?;
     let mut running = Command::new(program)
+        .env("XDG_STATE_HOME", &*directory)
         .arg("blendmodes.psd")
         .current_dir(&*directory)
         .env("DISPLAY", &screen.name)
@@ -108,7 +110,7 @@ fn the_example_photo_editor_lists_what_is_not_kept() -> io::Result<()> {
     let picture = [[102; 3]];
     assert_eq!(wait_for(&screen, place, picture)?, picture);
     // The first row, once it is chosen, is blue before its words.
-    screen.act("mousemove 33 22 click 1 key End key Return")?;
+    screen.act("mousemove 33 22 click 1 key End key Up key Return")?;
     let list = wait_for(&screen, place, [[255; 3]])?;
     screen.act("mousemove 600 58 click 1")?;
     let blue = [[38, 102, 204]];
@@ -151,7 +153,7 @@ def main() -> Raises[None, OSError | ValueError]:
             EDITOR
                 .iter()
                 .copied()
-                .filter(|(name, _)| ["pictures.byn", "squares.byn"].contains(name)),
+                .filter(|(name, _)| PICTURES.contains(name)),
         )
         .collect();
     let directory = package("photo-animation", &files)?;

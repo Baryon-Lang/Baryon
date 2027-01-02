@@ -17,6 +17,7 @@ fn the_example_photo_editor_bends_by_a_cage() -> io::Result<()> {
         return Ok(());
     };
     let mut running = Command::new(program)
+        .env("XDG_STATE_HOME", &*directory)
         .current_dir(&*directory)
         .env("DISPLAY", &screen.name)
         .spawn()?;

@@ -238,6 +238,7 @@ fn the_example_photo_editor_exchanges_pictures() -> io::Result<()> {
         BufReader::new(output).read_line(&mut String::new())?;
     }
     let mut running = Command::new(program)
+        .env("XDG_STATE_HOME", &*directory)
         .current_dir(&*directory)
         .env("DISPLAY", &screen.name)
         .spawn()?;

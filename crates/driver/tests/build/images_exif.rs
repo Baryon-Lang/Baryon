@@ -92,6 +92,7 @@ fn the_example_photo_editor_asks_before_it_saves_a_photograph() -> io::Result<()
     let photograph = include_bytes!("../fixtures/images/exif_low.jpg");
     std::fs::write(directory.join("photo.jpg"), photograph)?;
     let mut running = Command::new(program)
+        .env("XDG_STATE_HOME", &*directory)
         .arg("photo.jpg")
         .current_dir(&*directory)
         .env("DISPLAY", &screen.name)

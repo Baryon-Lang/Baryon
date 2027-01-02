@@ -40,6 +40,7 @@ fn the_example_photo_editor_tries_a_filter() -> io::Result<()> {
         return Ok(());
     };
     let mut running = Command::new(program)
+        .env("XDG_STATE_HOME", &*directory)
         .current_dir(&*directory)
         .env("DISPLAY", &screen.name)
         .spawn()?;
@@ -171,6 +172,7 @@ fn the_example_photo_editor_waits_with_a_slow_filter() -> io::Result<()> {
         return Ok(());
     };
     let mut running = Command::new(program)
+        .env("XDG_STATE_HOME", &*directory)
         .current_dir(&*directory)
         .env("DISPLAY", &screen.name)
         .spawn()?;
@@ -238,6 +240,7 @@ fn the_example_photo_editor_follows_a_slider_on_a_large_picture() -> io::Result<
         return Ok(());
     };
     let mut running = Command::new(program)
+        .env("XDG_STATE_HOME", &*directory)
         .current_dir(&*directory)
         .env("DISPLAY", &screen.name)
         .spawn()?;

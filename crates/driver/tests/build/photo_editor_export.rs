@@ -3,7 +3,7 @@
 //! person writes about a picture (roadmap 4.8.10.35).
 
 use super::gui::{BACKGROUND, first_colors, wait_for};
-use super::photo_editor::EDITOR;
+use super::photo_editor::{EDITOR, PICTURES};
 use super::window::{Screen, build_files};
 use super::{baryon_build, package, stderr};
 use std::io;
@@ -22,6 +22,7 @@ fn the_example_photo_editor_saves_few_colours() -> io::Result<()> {
         return Ok(());
     };
     let mut running = Command::new(program)
+        .env("XDG_STATE_HOME", &*directory)
         .current_dir(&*directory)
         .env("DISPLAY", &screen.name)
         .spawn()?;
@@ -123,7 +124,7 @@ def main() -> Raises[None, OSError | ValueError]:
 "##;
     let files: Vec<_> = std::iter::once(("main.byn", main))
         .chain(EDITOR.iter().copied().filter(|(name, _)| {
-            ["exchange.byn", "export.byn", "pictures.byn", "squares.byn"].contains(name)
+            ["exchange.byn", "export.byn"].contains(name) || PICTURES.contains(name)
         }))
         .collect();
     let directory = package("photo-light", &files)?;
@@ -144,6 +145,7 @@ fn the_example_photo_editor_writes_a_title() -> io::Result<()> {
         return Ok(());
     };
     let mut running = Command::new(program)
+        .env("XDG_STATE_HOME", &*directory)
         .current_dir(&*directory)
         .env("DISPLAY", &screen.name)
         .spawn()?;

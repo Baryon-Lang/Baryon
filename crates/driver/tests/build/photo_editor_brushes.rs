@@ -36,6 +36,7 @@ fn the_example_photo_editor_paints_with_a_brush_file() -> io::Result<()> {
     std::fs::write(directory.join("ring.gbr"), ring())?;
     std::fs::write(directory.join("none.gbr"), b"no brush")?;
     let mut running = Command::new(program)
+        .env("XDG_STATE_HOME", &*directory)
         .current_dir(&*directory)
         .env("DISPLAY", &screen.name)
         .spawn()?;
@@ -88,6 +89,7 @@ fn the_example_photo_editor_shows_how_large_its_brush_is() -> io::Result<()> {
         return Ok(());
     };
     let mut running = Command::new(program)
+        .env("XDG_STATE_HOME", &*directory)
         .current_dir(&*directory)
         .env("DISPLAY", &screen.name)
         .spawn()?;
@@ -124,6 +126,7 @@ fn the_example_photo_editor_has_a_nib_and_tips_for_retouch() -> io::Result<()> {
         return Ok(());
     };
     let mut running = Command::new(program)
+        .env("XDG_STATE_HOME", &*directory)
         .current_dir(&*directory)
         .env("DISPLAY", &screen.name)
         .spawn()?;

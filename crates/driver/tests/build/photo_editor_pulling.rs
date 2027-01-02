@@ -19,6 +19,7 @@ fn the_example_photo_editor_pulls_a_layer_of_a_large_picture() -> io::Result<()>
         return Ok(());
     };
     let mut running = Command::new(program)
+        .env("XDG_STATE_HOME", &*directory)
         .current_dir(&*directory)
         .env("DISPLAY", &screen.name)
         .spawn()?;
@@ -71,6 +72,7 @@ fn the_example_photo_editor_pulls_what_is_under_the_mouse() -> io::Result<()> {
         return Ok(());
     };
     let mut running = Command::new(program)
+        .env("XDG_STATE_HOME", &*directory)
         .current_dir(&*directory)
         .env("DISPLAY", &screen.name)
         .spawn()?;
