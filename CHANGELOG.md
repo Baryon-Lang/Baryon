@@ -77,6 +77,9 @@ each may carry new features as well as fixes.
   the time, and are the same (roadmap 4.8.243).
 
 ### Added
+- **Files dropped on a window** come as an event of the new kind `window.EventKind.DROP`, with their
+  paths in `event.files`, on Linux and on a Mac. In the example photo editor a picture dropped on
+  the open one becomes a layer of it, and one dropped beside it opens on its own (roadmap 4.6.6.4).
 - **The example photo editor finds unsaved work again** after a crash, a power cut or an end by the
   system: it copies pictures that are not saved while nobody does anything, and asks at the next
   start. Open recent, in its File menu, lists the last files (roadmap 4.8.298).

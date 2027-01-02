@@ -22,6 +22,7 @@
 
 #[cfg(target_os = "macos")]
 mod appkit;
+mod dropped;
 mod keys;
 #[cfg(not(any(target_os = "linux", target_os = "macos")))]
 mod none;
@@ -55,13 +56,16 @@ pub(crate) enum Fault {
     WrongThread = -5,
 }
 
-/// What the clipboard may hold, by the numbers that `window.byn` gives.
+/// What may be copied or pasted, by the numbers that `window.byn` gives.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Content {
     /// Text, in UTF-8.
     Text,
     /// A picture, as the bytes of a PNG file.
     Png,
+    /// The files that a person dropped on the window, which are never on the clipboard: what
+    /// [`dropped::paths`] gives.
+    Files,
 }
 
 /// Why nothing could be pasted. `window.byn` says each in words, by its number.
@@ -115,6 +119,8 @@ pub(crate) enum EventKind {
     /// The window stopped receiving the keyboard, so keys that are down will not be seen to come
     /// up.
     Blur = 12,
+    /// Files were dropped at `x` and `y`. Pasting [`Content::Files`] gives them, once.
+    Drop = 13,
 }
 
 /// The bit of [`Event::modifiers`] for a Shift key.

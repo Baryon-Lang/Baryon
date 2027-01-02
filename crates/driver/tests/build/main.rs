@@ -140,6 +140,7 @@ mod dicts;
 mod dispatched_methods;
 mod distance_weights;
 mod drop_order;
+mod dropped_files;
 mod ds9_regions;
 mod edge_inputs;
 mod eight_lanes;

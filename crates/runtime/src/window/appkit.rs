@@ -13,10 +13,12 @@
 #![allow(unsafe_code, reason = "calls AppKit")]
 
 mod clipboard;
+mod dragging;
 mod events;
 mod keys;
 mod library;
 
+use super::dropped::Dropped;
 use super::picture::Canvas;
 use super::{Event, EventKind, Fault, Picture};
 use library::{Calls, Handle, Point, Rectangle, Selector, send};
@@ -43,7 +45,7 @@ pub(crate) fn may_use_windows() -> bool {
     unsafe { pthread_main_np() == 1 }
 }
 
-/// The class that hears the close button.
+/// The class that hears the close button and what is dropped.
 const LISTENER: &CStr = c"BaryonWindowListener";
 
 /// The type of the event that says the close button was used: `NSEventTypeApplicationDefined`.
@@ -71,6 +73,22 @@ pub(crate) struct Window {
     focused: bool,
     /// Events read and not given yet.
     waiting: VecDeque<Event>,
+    /// The files that were dropped on it.
+    dropped: Dropped,
+}
+
+/// Posts an event of the type [`CLOSING`] for the window with the system's `number`. One for no
+/// window, 0, says nothing and only ends a wait.
+fn post_closing(calls: &Calls, number: isize) {
+    let event = send!(
+        calls, calls.class(c"NSEvent"),
+        c"otherEventWithType:location:modifierFlags:timestamp:\
+          windowNumber:context:subtype:data1:data2:",
+        CLOSING => usize, Point::default() => Point, 0 => usize, 0.0 => f64, number => isize,
+        null_mut() => Handle, 0 => i16, 0 => isize, 0 => isize; Handle
+    );
+    let application = send!(calls, calls.class(c"NSApplication"), c"sharedApplication"; Handle);
+    send!(calls, application, c"postEvent:atStart:", event => Handle, false => bool; ());
 }
 
 /// Hears the close button of `window`: posts an event that [`Window::read`] takes for one, and
@@ -80,15 +98,7 @@ unsafe extern "C" fn should_close(_listener: Handle, _name: Selector, window: Ha
         return false;
     };
     let number = send!(&calls, window, c"windowNumber"; isize);
-    let event = send!(
-        &calls, calls.class(c"NSEvent"),
-        c"otherEventWithType:location:modifierFlags:timestamp:\
-          windowNumber:context:subtype:data1:data2:",
-        CLOSING => usize, Point::default() => Point, 0 => usize, 0.0 => f64, number => isize,
-        null_mut() => Handle, 0 => i16, 0 => isize, 0 => isize; Handle
-    );
-    let application = send!(&calls, calls.class(c"NSApplication"), c"sharedApplication"; Handle);
-    send!(&calls, application, c"postEvent:atStart:", event => Handle, false => bool; ());
+    post_closing(&calls, number);
     false
 }
 
@@ -131,6 +141,7 @@ impl Window {
             send!(&calls, handle, c"setAcceptsMouseMovedEvents:", true => bool; ());
             let listener = listener(&calls);
             send!(&calls, handle, c"setDelegate:", listener => Handle; ());
+            dragging::take_drops(&calls, handle);
             let view = send!(&calls, handle, c"contentView"; Handle);
             send!(&calls, view, c"setWantsLayer:", true => bool; ());
             let layer = send!(&calls, view, c"layer"; Handle);
@@ -152,6 +163,7 @@ impl Window {
             inside: false,
             focused: false,
             waiting: VecDeque::new(),
+            dropped: Dropped::default(),
         };
         window.set_title(title);
         window.present();
@@ -296,6 +308,7 @@ impl Window {
             }
         }
         self.compare();
+        self.add_drops();
         // SAFETY: the pool is the last one started, and nothing it frees is kept.
         unsafe { (self.calls.runtime.pop)(pool) };
         !event.is_null()
@@ -344,7 +357,8 @@ impl Drop for Window {
     }
 }
 
-/// A new object that hears the close button. Its class is made with the first window and stays.
+/// A new object that hears the close button and what is dropped on the window. Its
+/// class is made with the first window and stays.
 fn listener(calls: &Calls) -> Handle {
     let mut class = calls.class(LISTENER);
     if class.is_null() {
@@ -356,6 +370,7 @@ fn listener(calls: &Calls) -> Handle {
         // SAFETY: the class is not ready yet, and the text describes the function's type: a
         // `bool` from an object, a method's name and an object.
         unsafe { (calls.runtime.add_method)(class, name, hear as *const _, c"B@:@".as_ptr()) };
+        dragging::add_methods(calls, class);
         // SAFETY: the class was started above and is made ready once.
         unsafe { (calls.runtime.register)(class) };
     }

@@ -1,0 +1,47 @@
+"""Files that a person drags from another program and drops on the photo editor. On the picture they
+become layers of it, and beside it pictures of their own.
+"""
+
+import gui
+from images.editing import Editor
+from pictures import NIGHT, Pictures, add_as_layer, name_in, opened_file
+
+
+class Dropping(Struct):
+    """The dropped files that are not open yet. One opens in each turn, so that the window shows
+    what came of it, and none while the person tries a filter: they wait until that is kept or
+    not."""
+
+    paths: list[str]  # where they are, the next one first
+    is_onto: bool  # whether they were dropped on the picture
+
+    def first() -> Dropping:
+        """None."""
+        return Dropping([], False)
+
+    def hear(
+        self: InOut[Self], event: gui.Event, view: gui.View, pictures: Pictures
+    ) -> None:
+        """Takes the files of `event`. The sky that the editor starts with only stands in for a
+        picture, so as long as nothing was done to it they open beside it."""
+        if event.kind == gui.EventKind.DROP:
+            only_sky = pictures.names[pictures.shown] == NIGHT and pictures.is_saved[pictures.shown]
+            self.is_onto = view.holds(event) and not only_sky
+            self.paths.extend(event.files)
+
+    def next(
+        self: InOut[Self], ui: InOut[gui.Ui], editor: InOut[Editor]
+    ) -> Raises[tuple[Editor | None, str], OSError | ValueError]:
+        """Opens the next file: the picture and its name, or none and what to say about it, when it
+        became a layer of `editor` or does not open."""
+        editor.settle()
+        path = self.paths.pop(0)
+        if len(self.paths) > 0:
+            ui.again()
+        if self.is_onto:
+            said = add_as_layer(editor, path)
+            return None, f"{name_in(path)}: {said}" if said != "" else ""
+        fresh, name = opened_file(path)
+        if fresh is None:
+            name = f"{name_in(path)}: {name}"
+        return fresh, name

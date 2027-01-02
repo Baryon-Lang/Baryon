@@ -68,6 +68,8 @@ impl Window {
                 let delete = c_long::try_from(self.delete).unwrap_or(0);
                 if message.format == 32 && message.data[0] == delete {
                     self.waiting.push_back(Event::new(EventKind::Close));
+                } else if message.format == 32 {
+                    self.dragged(message);
                 }
             }
             _ => {}

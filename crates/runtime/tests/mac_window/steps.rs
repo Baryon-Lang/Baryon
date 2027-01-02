@@ -46,6 +46,8 @@ mod kind {
     pub(super) const TEXT: i64 = 10;
     /// The window has the keyboard.
     pub(super) const FOCUS: i64 = 11;
+    /// Files were dropped.
+    pub(super) const DROP: i64 = 13;
 }
 
 /// The code of the left arrow key, as `crates/runtime/src/window/keys.rs` counts them.
@@ -162,6 +164,7 @@ pub(crate) fn run() {
         real_input(&mut report, window, found, scale);
         second_window(&mut report, window, scale);
         clipboard(&mut report, window);
+        files(&mut report, window, found, scale);
         size_and_close(&mut report, window, found, scale);
     } else {
         report.step("find the window by its title", false, "no such window");
@@ -355,6 +358,28 @@ fn clipboard(report: &mut Report, window: i64) {
         let told = format!("{copied} {found:?} {other:?}");
         report.step(&format!("clipboard, a {name}"), right, &told);
     }
+}
+
+/// Files dropped on the window come with their names whole, and words that are dropped do not.
+fn files(report: &mut Report, window: i64, found: Found, scale: f64) {
+    let (would, took) = found.drop_files(&["/tmp/M 31 é.png", "/tmp/b%.png"]);
+    let told = events(window, 0.3);
+    let place = f64::from(HEIGHT) - 40.0 * scale;
+    let (names, again) = (pasted(window, 2), pasted(window, 2));
+    // The system may take an accent apart, which names the same file.
+    let text = String::from_utf8_lossy(names.as_deref().unwrap_or_default()).into_owned();
+    let whole = [
+        "/tmp/M 31 é.png\0/tmp/b%.png\0",
+        "/tmp/M 31 e\u{301}.png\0/tmp/b%.png\0",
+    ];
+    let right = (would, took, again) == (1, true, Err(-1))
+        && has(&told, kind::DROP, |values| at(values, 30.0 * scale, place))
+        && whole.contains(&&*text);
+    report.step("files", right, &format!("{would} {took} {text:?} {told:?}"));
+    let words = found.drop_files(&[]);
+    let told = events(window, 0.3);
+    let right = words == (0, false) && !has(&told, kind::DROP, |_| true);
+    report.step("words are no files", right, &format!("{words:?} {told:?}"));
 }
 
 /// A new size and the close button.

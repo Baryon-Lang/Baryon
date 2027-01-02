@@ -47,6 +47,11 @@ impl Window {
     }
 
     /// Never called.
+    pub(crate) fn dropped(&mut self) -> Option<Vec<u8>> {
+        match self.0 {}
+    }
+
+    /// Never called.
     pub(crate) fn scale(&self) -> f64 {
         match self.0 {}
     }

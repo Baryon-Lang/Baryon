@@ -161,12 +161,12 @@ pub(super) struct Exposed {
     pub(super) height: c_int,
 }
 
-/// A message from the window manager: `XClientMessageEvent`.
+/// A message from the window manager or another program: `XClientMessageEvent`.
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Message {
     /// What every event has.
-    any: Any,
+    pub(super) any: Any,
     /// Which message.
     pub(super) kind: Id,
     /// How `data` is split: 32 for whole numbers.
@@ -348,6 +348,11 @@ functions! {
         /// Sends an event to another program's window.
         send_event: c"XSendEvent" =>
             unsafe extern "C" fn(Handle, Id, c_int, c_long, *mut Report) -> c_int,
+        /// Where a place in one window lies in another, and the child there.
+        translate: c"XTranslateCoordinates" =>
+            unsafe extern "C" fn(
+                Handle, Id, Id, c_int, c_int, *mut c_int, *mut c_int, *mut Id,
+            ) -> c_int,
         /// Makes a held key repeat without coming up each time.
         repeat: c"XkbSetDetectableAutoRepeat" =>
             unsafe extern "C" fn(Handle, c_int, *mut c_int) -> c_int,

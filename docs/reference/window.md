@@ -86,6 +86,7 @@ has happened it waits, and the program sleeps, so a window nobody touches uses n
 | `KEY_PRESS`, `KEY_RELEASE` | A key went down or came up. A held key repeats `KEY_PRESS` | `key` |
 | `TEXT` | A character was typed | `text` |
 | `FOCUS`, `BLUR` | The window started or stopped receiving the keyboard | |
+| `DROP` | The person dragged files from another program and [dropped](#dropped-files) them on the window | `files`: their paths, `x`, `y` |
 
 Events of the mouse and the keyboard also say where the mouse was, in pixels from the window's top
 left corner, as `x` and `y`, and whether `shift`, `control`, `alt` and `command` were down before
@@ -93,7 +94,7 @@ the event. `command` is a Mac's Command key, or the Windows key.
 
 They also have `time`, when it happened in seconds. Only the difference between two such times means
 something: the system chose the moment that counts as 0. It is 0 for a new size, the keyboard coming
-or going, closing the window and a paste, which no hand did at one moment.
+or going, closing the window, a paste and a drop.
 
 ### A pen
 
@@ -172,6 +173,26 @@ program ends.
 
 40 MB go from one program to another in about 0.1 seconds.
 
+## Dropped files
+
+When a person drags files from a file manager and drops them on the window, one `DROP` event brings
+the whole path of each in `event.files`, in the order in which the other program names them. `x` and
+`y` say where they were dropped. A folder comes as its own path, without what is in it.
+
+```python
+for event in view.events():
+    if event.kind == window.EventKind.DROP:
+        for path in event.files:
+            print(path, "dropped at", event.x, event.y)
+```
+
+Another program chose the paths. Baryon checks that each is the whole path of a file on this
+machine, as UTF-8, but not that the file is there, so open it as any file that a person names.
+
+Only files are taken: a dragged text, a picture out of a web page or an address on the web brings no
+event, nor does a list of more than 1 MB. While something is dragged over the window the mouse of
+the other program shows whether a drop would do anything, but the window hears nothing until then.
+
 ## Limits
 
 - A Mac opens windows on the program's first thread only, so `window.open` inside `prange` raises
@@ -179,8 +200,11 @@ program ends.
 - `events` on one window does not wake for another. A program with several windows calls it on each
   with a short `wait`.
 - The clipboard carries text and PNG pictures, not formatted text, files or other kinds of pictures.
-- Files dropped on a window and mouse cursors of the program's own are not there yet, nor is the
-  other end of a pen, which erases: it counts as the pen.
+- Mouse cursors of the program's own are not there yet, nor is the other end of a pen, which erases:
+  it counts as the pen. Nothing can be dragged out of a window into another program.
+- On Linux the program that files are dragged from has to speak version 5 of the protocol XDND or
+  an earlier one, as GTK, Qt and the file managers do. On a Mac, drops were tested with one made by
+  a program, not by hand.
 - No one has tried a real tablet yet. The pen was tested with events made for it.
 - On Linux, a program whose screen goes away, such as when the desktop session ends, ends at once
   with the exit status 1. Nothing is raised and no `__del__` runs, so save work as it is done, not

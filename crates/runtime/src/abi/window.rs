@@ -247,12 +247,13 @@ fn described(event: Event) -> [f64; 10] {
     ]
 }
 
-/// What the clipboard is asked for by the number `content`: 0 is text and 1 the bytes of a PNG
-/// file.
+/// What is asked for by the number `content`: 0 is the text on the clipboard, 1 the bytes of a PNG
+/// file there, and 2 the files of the oldest drop on the window that was not taken yet.
 fn content(content: i64) -> Option<Content> {
     match content {
         0 => Some(Content::Text),
         1 => Some(Content::Png),
+        2 => Some(Content::Files),
         _ => None,
     }
 }
@@ -292,8 +293,9 @@ pub unsafe extern "C" fn baryon_rt_window_copy(
         .into()
 }
 
-/// Reads what the clipboard holds as `kind`, as in [`baryon_rt_window_copy`], and gives how many
-/// bytes that is, for [`baryon_rt_window_take`] to hand over. Below 0 there is none: -1 when it
+/// Reads what the clipboard holds as `kind`, as in [`baryon_rt_window_copy`], or for a kind of 2
+/// the paths of files dropped on the window, each followed by a zero byte, and gives how many bytes
+/// that is, for [`baryon_rt_window_take`] to hand over. Below 0 there is none: -1 when it
 /// holds nothing of the kind, -2 when that is more than 256 MB, and -3 when the program that has
 /// it did not give it within a second.
 ///
