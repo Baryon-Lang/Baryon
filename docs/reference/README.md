@@ -20,7 +20,7 @@ notes then say what to change.
 
 A 1.x release may add modules to the standard library. If your program already has a file of that
 name, `import` goes on finding your file. The module [`constants`](constants.md) of 1.0.0 already
-works that way, and so does [`scratch`](scratch.md).
+works that way, and so do [`scratch`](scratch.md) and [`cluster`](cluster-hierarchy.md).
 A union that a library defines, such as [`Model1D`](astrobaryon-modeling.md), may gain members in a
 1.x release, so end a `match` on one with `case _:`. A union of your own never changes by itself.
 
@@ -138,6 +138,7 @@ file, one short program each.
 | [Scattered interpolation](scattered-interpolation.md) | `griddata`, `LinearNDInterpolator`, `CloughTocher2DInterpolator` and `NearestNDInterpolator` over triangles; `RBFInterpolator`, a smooth surface through points that lie anywhere, its kernels, smoothing and cost, and the differences from SciPy |
 | [Image filters and measurements](ndimage.md) | The `ndimage` module: SciPy's Gaussian, box, rank and generic filters, correlation, edges, erosion and dilation, labelling and measuring patches, distances, and spline interpolation, zooms, shifts, rotations and affine transforms of images, with SciPy's bits, the boundary modes and what differs from SciPy |
 | [Triangles, hulls and distances](spatial-triangles.md) | `Delaunay`, `ConvexHull` and `Voronoi` of `spatial`, and `cdist`, `pdist` and 13 measures of `spatial.distance` |
+| [Clusters in a tree](cluster-hierarchy.md) | The `cluster.hierarchy` module: SciPy's `linkage` with its seven methods, `fcluster`, `dendrogram`, `cophenet` and `inconsistent`, which groups suit which method, and what differs from SciPy |
 | [Nearest neighbours](spatial.md) | The `spatial` module: SciPy's `KDTree` with `query`, `query_ball_point` and `query_pairs`, with SciPy's bits and what differs from SciPy |
 | [Root finding and curve fitting](optimize.md) | The `optimize` module: SciPy's root finders, `root_scalar`, `minimize_scalar`, `minimize` by Nelder-Mead and L-BFGS-B, `curve_fit` and `least_squares` by TRF and Levenberg-Marquardt |
 | [Gradients, equations and assignment](optimize-methods.md) | `minimize` by BFGS, conjugate gradients, Newton-CG and, with constraints, SLSQP, `nnls`, `root` and `fsolve` for systems of equations, and `linear_sum_assignment` |

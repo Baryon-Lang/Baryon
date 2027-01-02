@@ -1,0 +1,289 @@
+"""The joins of `linkage` for the methods "single", "centroid" and "median" of `cluster.hierarchy`
+(roadmap 3.22.22). An internal file: a program imports from `cluster.hierarchy`.
+
+"single" joins along the shortest tree that connects every point, found as Prim does: from the points
+connected so far to the nearest of the others. Given the points, it needs no list of distances.
+
+"centroid" and "median" can join a cluster that is nearer to a third than its parts were, so no chain
+of neighbours serves them. They keep the nearest later cluster of each, in a heap, and look again only
+where a distance has grown: the "generic" method of D. Müllner, "Modern hierarchical, agglomerative
+clustering algorithms" (arXiv:1109.2378), in the order of SciPy's steps.
+
+SciPy is copyright (c) 2001-2002 Enthought, Inc. and 2003-2026 SciPy Developers, under the BSD
+3-clause license; the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import inf, sqrt
+
+from cluster_chain import place
+
+_LEFT: Final = 0.75
+"""The points are closed up once fewer than this share of them is unconnected."""
+_NO_NUMBER: Final = "the distances contain negative entries, or too large ones to square"
+"""The message where no two clusters are left whose distance is a number."""
+_SHORT: Final = 32
+"""This few points are never closed up."""
+
+
+def tree_joins(pairs: Array[f64, 1], n: int) -> Array[f64, 2]:
+    """The joins of "single" from the distances of `n` points: the two points and how far apart they
+    are, in the order the tree grows. Costs half the square of `n`."""
+    joins = Array.zeros((n - 1, 4))
+    nearest = Array.fill(n, inf)
+    connected = Array.fill(n, False)
+    x = 0
+    for k in range(n - 1):
+        connected[x] = True
+        apart = inf
+        y = 0
+        at = x - 1
+        for i in range(n):
+            if i != x and not connected[i]:
+                length = pairs[at] if i < x else pairs[place(n, x, i)]
+                if length < nearest[i]:
+                    nearest[i] = length
+                if nearest[i] < apart:
+                    apart = nearest[i]
+                    y = i
+            at += n - i - 2
+        joins[k, 0] = f64(x)
+        joins[k, 1] = f64(y)
+        joins[k, 2] = apart
+        x = y
+    return joins
+
+
+def tree_joins_of_points(points: Array[f64, 2]) -> Array[f64, 2]:
+    """The same from the points themselves and their straight distances, which are made as they are
+    needed: memory for one copy of the points, where the list of distances takes half the square of
+    their number."""
+    n = points.shape[0]
+    dimensions = points.shape[1]
+    joins = Array.zeros((n - 1, 4))
+    nearest = Array.fill(n, inf)
+    lengths = Array.zeros(n)
+    names = Array.arange(n)
+    columns = Array.zeros((dimensions, n))
+    for i in range(n):
+        for d in range(dimensions):
+            columns[d, i] = points[i, d]
+    here = Array.zeros(dimensions)
+    m = n
+    left = n
+    x = 0
+    for k in range(n - 1):
+        name = names[x]
+        for d in range(dimensions):
+            here[d] = columns[d, x]
+            columns[d, x] = inf
+        nearest[x] = inf
+        names[x] = -1
+        left -= 1
+        if f64(left) < _LEFT * f64(m) and m > _SHORT:
+            m = _close_up_points(columns, nearest, names, m)
+        y, apart = _step(columns, here, nearest, lengths, m)
+        joins[k, 0] = f64(name)
+        joins[k, 1] = f64(names[y])
+        joins[k, 2] = apart
+        x = y
+    return joins
+
+
+def _step(
+    columns: Array[f64, 2], here: Array[f64, 1], nearest: InOut[Array[f64, 1]],
+    lengths: InOut[Array[f64, 1]], m: int,
+) -> tuple[int, f64]:
+    """Brings the distances from the tree to the first `m` points up to date with the point `here`,
+    and gives the nearest of them. A connected point is infinitely far away."""
+    for i in range(m):
+        lengths[i] = 0.0
+    for d in range(len(here)):
+        middle = here[d]
+        for i in range(m):
+            apart = middle - columns[d, i]
+            lengths[i] += apart * apart
+    for i in range(m):
+        length = sqrt(lengths[i])
+        nearest[i] = length if length < nearest[i] else nearest[i]
+    y = 0
+    apart = inf
+    for i in range(m):
+        if nearest[i] < apart:
+            apart = nearest[i]
+            y = i
+    return y, apart
+
+
+def _close_up_points(
+    columns: InOut[Array[f64, 2]], nearest: InOut[Array[f64, 1]], names: InOut[Array[int, 1]], m: int
+) -> int:
+    """Takes the connected ones out of the first `m` points. Returns how many are left."""
+    for d in range(columns.shape[0]):
+        target = 0
+        for i in range(m):
+            if names[i] >= 0:
+                columns[d, target] = columns[d, i]
+                target += 1
+    left = 0
+    for i in range(m):
+        if names[i] >= 0:
+            nearest[left] = nearest[i]
+            names[left] = names[i]
+            left += 1
+    return left
+
+
+def heap_joins(pairs: InOut[Array[f64, 1]], n: int, middle: bool) -> Array[f64, 2]:
+    """The joins of "centroid", or with `middle` of "median", in order and finished: the numbers of
+    the two clusters, their distance and the points in both. Overwrites `pairs`."""
+    joins = Array.zeros((n - 1, 4))
+    sizes = Array.ones(n)
+    names = Array.arange(n)
+    neighbors = Array.zeros(n, dtype=i64)
+    lengths = Array.zeros(n - 1)
+    for x in range(n - 1):
+        neighbors[x], lengths[x] = _nearest_after(pairs, sizes, n, x)
+    heap = _Heap(lengths)
+    heap.order()
+    for k in range(n - 1):
+        x = heap.keys[0]
+        apart = heap.values[0]
+        y = neighbors[x]
+        while y < 0 or apart != pairs[place(n, x, y)]:
+            assert apart < inf, _NO_NUMBER
+            y, apart = _nearest_after(pairs, sizes, n, x)
+            neighbors[x] = y
+            lengths[x] = apart
+            heap.change(x, apart)
+            x = heap.keys[0]
+            apart = heap.values[0]
+            y = neighbors[x]
+        heap.remove_first()
+        nx = sizes[x]
+        ny = sizes[y]
+        joins[k, 0] = f64(min(names[x], names[y]))
+        joins[k, 1] = f64(max(names[x], names[y]))
+        joins[k, 2] = apart
+        joins[k, 3] = nx + ny
+        sizes[x] = 0.0
+        sizes[y] = nx + ny
+        names[y] = n + k
+        for i in range(n):
+            if sizes[i] == 0.0 or i == y:
+                continue
+            a = pairs[place(n, min(i, x), max(i, x))]
+            at = place(n, min(i, y), max(i, y))
+            b = pairs[at]
+            pairs[at] = _middle(a, b, apart) if middle else _centroid(a, b, apart, nx, ny)
+        for i in range(x):
+            if sizes[i] > 0.0 and neighbors[i] == x:
+                neighbors[i] = y
+        for i in range(y):
+            if sizes[i] == 0.0:
+                continue
+            length = pairs[place(n, i, y)]
+            if length < lengths[i]:
+                neighbors[i] = y
+                lengths[i] = length
+                heap.change(i, length)
+        if y < n - 1:
+            i, length = _nearest_after(pairs, sizes, n, y)
+            if i != -1:
+                neighbors[y] = i
+                lengths[y] = length
+                heap.change(y, length)
+    return joins
+
+
+def _centroid(a: f64, b: f64, apart: f64, nx: f64, ny: f64) -> f64:
+    """How far a cluster's centre is from that of two joined ones of `nx` and `ny` points, which were
+    `a` and `b` from it and `apart` from each other."""
+    both = nx + ny
+    return sqrt(((nx * a * a + ny * b * b) - nx * ny * apart * apart / both) / both)
+
+
+def _middle(a: f64, b: f64, apart: f64) -> f64:
+    """The same where the joined cluster counts as lying half way between its two parts."""
+    return sqrt(0.5 * (a * a + b * b) - 0.25 * apart * apart)
+
+
+def _nearest_after(
+    pairs: Array[f64, 1], sizes: Array[f64, 1], n: int, x: int
+) -> tuple[int, f64]:
+    """The first of the clusters after `x` that are nearest to it, and how far it is: -1 where there
+    is none."""
+    y = -1
+    apart = inf
+    row = place(n, x, 0)
+    for i in range(x + 1, n):
+        if sizes[i] > 0.0 and pairs[row + i] < apart:
+            apart = pairs[row + i]
+            y = i
+    return y, apart
+
+
+class _Heap(Struct):
+    """Clusters with the smallest distance first. Equal ones come in the order that SciPy's heap
+    gives them, which decides which of two equally near pairs joins first."""
+
+    values: Array[f64, 1]
+    """The distances, each no larger than the two at twice its place."""
+    keys: Array[int, 1]
+    """Whose distance each is."""
+    places: Array[int, 1]
+    """Where each cluster's distance is."""
+    size: int
+    """How many are left."""
+
+    def __init__(self, values: Array[f64, 1]):
+        """`values`, each with its place as its key. `order` makes a heap of them."""
+        self.values = values.copy()
+        self.keys = Array.arange(len(values))
+        self.places = Array.arange(len(values))
+        self.size = len(values)
+
+    def order(self: InOut[Self]):
+        """Puts the smallest first."""
+        for i in range(self.size // 2 - 1, -1, -1):
+            self._down(i)
+
+    def remove_first(self: InOut[Self]):
+        """Takes the smallest out."""
+        self._swap(0, self.size - 1)
+        self.size -= 1
+        self._down(0)
+
+    def change(self: InOut[Self], key: int, value: f64):
+        """Gives a cluster another distance."""
+        at = self.places[key]
+        before = self.values[at]
+        self.values[at] = value
+        if value < before:
+            while at > 0 and self.values[(at - 1) // 2] > self.values[at]:
+                self._swap(at, (at - 1) // 2)
+                at = (at - 1) // 2
+        else:
+            self._down(at)
+
+    def _down(self: InOut[Self], start: int):
+        """Moves what is at `start` down until nothing below it is smaller."""
+        at = start
+        child = 2 * at + 1
+        while child < self.size:
+            if child + 1 < self.size and self.values[child + 1] < self.values[child]:
+                child += 1
+            if self.values[at] <= self.values[child]:
+                break
+            self._swap(at, child)
+            at = child
+            child = 2 * at + 1
+
+    def _swap(self: InOut[Self], i: int, j: int):
+        """Exchanges two places."""
+        self.values[i], self.values[j] = self.values[j], self.values[i]
+        a = self.keys[i]
+        b = self.keys[j]
+        self.keys[i] = b
+        self.keys[j] = a
+        self.places[a] = j
+        self.places[b] = i

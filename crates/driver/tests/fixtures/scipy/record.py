@@ -228,7 +228,27 @@ def take_numpys_least_squares():
     take_arrays_in_math()
 
 
+def take_trees_as_structs():
+    """Gives `dendrogram` a result with its dict's keys as fields and arrays of corners, as Baryon
+    does, draws nothing, and takes an empty text for no order."""
+    from types import SimpleNamespace
+
+    from scipy.cluster import hierarchy
+
+    lay_out = hierarchy.dendrogram
+
+    def tree(Z, *given, count_sort="", distance_sort=""):
+        orders = {"count_sort": count_sort or False, "distance_sort": distance_sort or False}
+        made = lay_out(Z, *given, **orders, no_plot=True)
+        made["icoord"] = np.array(made["icoord"])
+        made["dcoord"] = np.array(made["dcoord"])
+        return SimpleNamespace(**made)
+
+    hierarchy.dendrogram = tree
+
+
 PREPARE = {
+    "cluster_trees": take_trees_as_structs,
     "least_squares_of_matrices": take_numpys_least_squares,
     "histograms": take_numpys_histogram,
     "distributions": draw_by_inverse,
@@ -252,7 +272,7 @@ PREPARE = {
 
 MODULES = (
     "special", "stats", "signal", "signal.windows", "optimize", "integrate", "interpolate", "fft",
-    "linalg", "spatial", "spatial.distance",
+    "linalg", "spatial", "spatial.distance", "cluster.hierarchy",
     "ndimage",
 )
 """The parts of SciPy that programs import by Baryon's names."""

@@ -12,8 +12,10 @@ use database::{ModuleName, STANDARD_MODULES};
 use diagnostics::{Diagnostic, Severity};
 use syntax::SyntaxTree;
 
-/// The standard modules that give way. A module added in a later release belongs here.
-const YIELDING: [&str; 2] = ["constants", "scratch"];
+/// The standard modules that give way, by the first part of their names: `cluster` stands for
+/// `cluster.hierarchy`, which gives way to a program's `cluster.byn` or folder `cluster`. A module
+/// added in a later release belongs here.
+const YIELDING: [&str; 3] = ["cluster", "constants", "scratch"];
 
 /// The standard library module called `name`, if there is one, whatever files the program has.
 pub(crate) fn standard(name: &str) -> Option<&'static str> {
@@ -28,15 +30,19 @@ impl Importer<'_> {
     }
 
     /// What an import of the standard module `name` reads instead when the module gives way: the
-    /// program's file, "`constants.byn`", or its folder of modules, "the folder `constants`".
+    /// program's file, "`constants.byn`", or its folder of modules, "the folder `constants`". A
+    /// module inside a package, such as `cluster.hierarchy`, gives way to the program's `cluster`.
     fn replaced(&self, name: &str) -> Option<String> {
-        if self.in_library || !YIELDING.contains(&name) {
+        let first = name.split('.').next().unwrap_or_default();
+        if self.in_library || !YIELDING.contains(&first) || standard(name).is_none() {
             return None;
         }
-        let module = ModuleName::from_dotted(name)?;
+        let module = ModuleName::from_dotted(first)?;
         match self.modules.get(&module) {
             Some(own) => Some(format!("`{}`", own.source(self.db).name())),
-            None => self.exists(&module).then(|| format!("the folder `{name}`")),
+            None => self
+                .exists(&module)
+                .then(|| format!("the folder `{first}`")),
         }
     }
 

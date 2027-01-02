@@ -1,0 +1,21 @@
+"""The `cluster.hierarchy` module: points grouped into clusters, and clusters into larger ones, with
+`scipy.cluster.hierarchy`'s names (roadmap 3.22.22).
+
+`linkage` joins the nearest two clusters until one is left. `fcluster` cuts the tree of its joins
+into clusters, and `dendrogram` draws it. `cophenet` says how well the tree keeps the distances,
+`inconsistent` which joins stand out from those below them, and `leaves_list` in which order the
+points stand under the tree.
+
+SciPy is copyright (c) 2001-2002 Enthought, Inc. and 2003-2026 SciPy Developers, under the BSD
+3-clause license; the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from cluster_dendrogram import Dendrogram as Dendrogram
+from cluster_dendrogram import dendrogram as dendrogram
+from cluster_flat import fcluster as fcluster
+from cluster_flat import fclusterdata as fclusterdata
+from cluster_flat import inconsistent as inconsistent
+from cluster_flat import maxdists as maxdists
+from cluster_linkage import linkage as linkage
+from cluster_tree import cophenet as cophenet
+from cluster_tree import leaves_list as leaves_list

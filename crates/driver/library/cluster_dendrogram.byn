@@ -1,0 +1,230 @@
+"""`dendrogram` of `cluster.hierarchy`: the joins of `linkage` drawn as a tree (roadmap 3.22.22). An
+internal file: a program imports from `cluster.hierarchy`.
+
+SciPy is copyright (c) 2001-2002 Enthought, Inc. and 2003-2026 SciPy Developers, under the BSD
+3-clause license; the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from byplot import Axes
+from cluster_tree import check_joins
+from math import nan
+
+_COLORS: Final = 9
+"""How many colours the clusters below the threshold have, "C1" to "C9" in turn."""
+_ROOM: Final = 1.05
+"""The axis of distances reaches this much beyond the last join."""
+
+
+class Dendrogram(Struct):
+    """A tree laid out for drawing, as SciPy's dict with its keys as fields. Each join is a bracket
+    of four corners: up from its left part, across, and down to its right part. The leaves stand at
+    5, 15, 25 and so on."""
+
+    icoord: Array[f64, 2]
+    """Where the corners of each join lie along the leaves."""
+    dcoord: Array[f64, 2]
+    """Their distances, 0 at a leaf."""
+    ivl: list[str]
+    """The labels of the leaves from left to right."""
+    leaves: list[int]
+    """Which point, or which cluster where the tree is cut short, each leaf is."""
+    color_list: list[str]
+    """The colour of each join."""
+    leaves_color_list: list[str]
+    """The colour of the join each leaf hangs from."""
+
+
+def dendrogram(
+    Z: Array[f64, 2], p: int = 30, truncate_mode: str | None = None,
+    color_threshold: f64 | None = None, orientation: str = "top", labels: list[str] | None = None,
+    count_sort: str = "", distance_sort: str = "", show_leaf_counts: bool = True,
+    above_threshold_color: str = "C0", no_plot: Literal[True] = True,
+) -> Dendrogram:
+    """Lays out the tree of the joins `Z`, which come from `linkage`. With `ax=` it is drawn too.
+
+    - `truncate_mode` cuts a large tree short: "lastp" shows the last `p` joins alone, "level" those
+      up to `p` steps below the last. A leaf is a cluster then, labelled with how many points it has
+      in brackets, or with nothing when `show_leaf_counts` is false.
+    - Joins below `color_threshold`, 0.7 of the last one's distance unless given, have a colour for
+      each cluster they belong to, the others `above_threshold_color`.
+    - `labels` names the points, which are labelled with their numbers without it.
+    - `count_sort="ascending"` puts the part with fewer points on the left, "descending" the one
+      with more; `distance_sort` does so by the distance at which each part was joined.
+    - `orientation` is for drawing: where the last join stands, "top", "bottom", "left" or "right".
+
+    Panics for another `truncate_mode` or `orientation`, unless there is a label for each point, and
+    unless `Z` comes from `linkage`."""
+    _check_side(orientation)
+    check_joins(Z)
+    n = Z.shape[0] + 1
+    if labels is not None:
+        assert len(labels) == n, "Dimensions of Z and labels must be consistent."
+    mode = "none" if truncate_mode is None else truncate_mode.copy()
+    known = mode in ["none", "lastp", "level", "mtica"]
+    assert known, "Invalid truncation mode."
+    shown = p if 0 < p <= n else n
+    deepest = p if p > 0 and mode != "lastp" and mode != "none" else 2 * n
+    first_shown = 2 * n - shown if mode == "lastp" else 0
+    threshold = 0.7 * Z[:, 2].max() if color_threshold is None else color_threshold
+    by_count = _direction(count_sort)
+    by_distance = _direction(distance_sort)
+
+    names: list[str] = []
+    leaves: list[int] = []
+    colors: list[str] = []
+    corners: list[tuple[f64, f64, f64, f64, f64]] = []
+    middle = Array.zeros(2 * n - 1)
+    height = Array.zeros(2 * n - 1)
+    turn = 0
+    below = False
+    waiting = [(2 * n - 2, 0, 0, "")]
+    while len(waiting) > 0:
+        node, level, stage, color = waiting.pop()
+        if node < n or node < first_shown or (node > n and level > deepest):
+            middle[node] = f64(10 * len(leaves) + 5)
+            leaves.append(node)
+            if node >= n:
+                names.append(f"({int(Z[node - n, 3])})" if show_leaf_counts else "")
+            elif labels is not None:
+                names.append(labels[node].copy())
+            else:
+                names.append(str(node))
+            continue
+        left, right = _parts(Z, node, by_count, by_distance)
+        if stage == 0:
+            waiting.append((node, level, 1, ""))
+            waiting.append((left, level + 1, 0, ""))
+        elif stage == 1:
+            if Z[node - n, 2] >= threshold or threshold <= 0.0:
+                if below:
+                    turn = (turn + 1) % _COLORS
+                below = False
+                waiting.append((node, level, 2, above_threshold_color.copy()))
+            else:
+                below = True
+                waiting.append((node, level, 2, f"C{turn + 1}"))
+            waiting.append((right, level + 1, 0, ""))
+        else:
+            height[node] = Z[node - n, 2]
+            middle[node] = (middle[left] + middle[right]) / 2.0
+            corners.append(
+                (middle[left], middle[right], height[left], height[node], height[right])
+            )
+            colors.append(color)
+    icoord = Array.zeros((len(corners), 4))
+    dcoord = Array.zeros((len(corners), 4))
+    for k in range(len(corners)):
+        from_x, to_x, from_y, top, to_y = corners[k]
+        icoord[k, 0] = from_x
+        icoord[k, 1] = from_x
+        icoord[k, 2] = to_x
+        icoord[k, 3] = to_x
+        dcoord[k, 0] = from_y
+        dcoord[k, 1] = top
+        dcoord[k, 2] = top
+        dcoord[k, 3] = to_y
+    hues = _leaf_colors(icoord, dcoord, colors, len(leaves))
+    return Dendrogram(icoord, dcoord, names, leaves, colors, hues)
+
+
+def dendrogram(
+    Z: Array[f64, 2], p: int = 30, truncate_mode: str | None = None,
+    color_threshold: f64 | None = None, orientation: str = "top", labels: list[str] | None = None,
+    count_sort: str = "", distance_sort: str = "", show_leaf_counts: bool = True,
+    above_threshold_color: str = "C0", no_labels: bool = False, leaf_rotation: f64 | None = None,
+    *, ax: InOut[Axes],
+) -> Dendrogram:
+    """The same, drawn on `ax`: a line for each colour, the labels at the leaves unless `no_labels`,
+    and the axis of distances from 0 to a little beyond the last join. The labels are turned by
+    `leaf_rotation` degrees, or as SciPy does where there are many: 45 from 21 leaves on, 90 from
+    41. The names stand below the tree for "top" and "bottom" and left of it for the other two."""
+    tree = dendrogram(
+        Z, p, truncate_mode, color_threshold, orientation, labels, count_sort, distance_sort,
+        show_leaf_counts, above_threshold_color,
+    )
+    used: list[str] = []
+    for color in tree.color_list:
+        if color not in used and color != above_threshold_color:
+            used.append(color.copy())
+    used.append(above_threshold_color.copy())
+    upright = orientation == "top" or orientation == "bottom"
+    for color in used:
+        along, far = _outline(tree, color)
+        if len(along) > 0 and upright:
+            ax.plot(along, far, color=color)
+        elif len(along) > 0:
+            ax.plot(far, along, color=color)
+    count = len(tree.leaves)
+    reach = _ROOM * Z[:, 2].max()
+    places = [f64(10 * k + 5) for k in range(count if not no_labels else 0)]
+    names = [name.copy() for name in tree.ivl] if not no_labels else []
+    turned = 90.0 if count > 40 else 45.0 if count > 20 else 0.0
+    if upright:
+        ax.set_xlim(0.0, f64(10 * count))
+        ax.set_ylim(0.0 if orientation == "top" else reach, reach if orientation == "top" else 0.0)
+        rotation = turned if leaf_rotation is None else leaf_rotation
+        ax.set_xticks(places, names, rotation=rotation)
+        ax.tick_params(axis="x", bottom=False)
+    else:
+        ax.set_ylim(0.0, f64(10 * count))
+        mirrored = orientation == "left"
+        ax.set_xlim(reach if mirrored else 0.0, 0.0 if mirrored else reach)
+        ax.set_yticks(places, names, rotation=0.0 if leaf_rotation is None else leaf_rotation)
+        ax.tick_params(axis="y", left=False)
+    return tree
+
+
+def _check_side(orientation: str):
+    """Panics for an unknown `orientation`."""
+    known = orientation in ["top", "left", "bottom", "right"]
+    assert known, "orientation must be one of 'top', 'left', 'bottom', or 'right'"
+
+
+def _direction(sort: str) -> int:
+    """1 to put the smaller part on the left, -1 for the larger, 0 to leave them."""
+    assert sort in ["", "ascending", "descending"], "a sort is 'ascending' or 'descending'"
+    return 1 if sort == "ascending" else -1 if sort == "descending" else 0
+
+
+def _parts(Z: Array[f64, 2], node: int, by_count: int, by_distance: int) -> tuple[int, int]:
+    """The two parts of a cluster, the one to draw on the left first."""
+    n = Z.shape[0] + 1
+    a = int(Z[node - n, 0])
+    b = int(Z[node - n, 1])
+    if by_count == 0 and by_distance == 0:
+        return a, b
+    column = 3 if by_count != 0 else 2
+    alone = 1.0 if by_count != 0 else 0.0
+    of_a = Z[a - n, column] if a >= n else alone
+    of_b = Z[b - n, column] if b >= n else alone
+    smaller_first = (by_count if by_count != 0 else by_distance) > 0
+    return (b, a) if (of_a > of_b) == smaller_first else (a, b)
+
+
+def _leaf_colors(
+    icoord: Array[f64, 2], dcoord: Array[f64, 2], colors: list[str], count: int
+) -> list[str]:
+    """The colour of the join at each leaf: the one that has a corner there."""
+    result = ["" for _ in range(count)]
+    for k in range(len(colors)):
+        for corner in range(4):
+            if dcoord[k, corner] == 0.0 and icoord[k, corner] % 10.0 == 5.0:
+                result[(int(icoord[k, corner]) - 5) // 10] = colors[k].copy()
+    return result
+
+
+def _outline(tree: Dendrogram, color: str) -> tuple[Array[f64, 1], Array[f64, 1]]:
+    """Every bracket of one colour as one line, with a gap after each."""
+    count = 0
+    for hue in tree.color_list:
+        count += 1 if hue == color else 0
+    along = Array.fill(5 * count, nan)
+    far = Array.fill(5 * count, nan)
+    place = 0
+    for k in range(len(tree.color_list)):
+        if tree.color_list[k] == color:
+            for corner in range(4):
+                along[place + corner] = tree.icoord[k, corner]
+                far[place + corner] = tree.dcoord[k, corner]
+            place += 5
+    return along, far

@@ -164,7 +164,7 @@ impl<'a> Importer<'a> {
                 });
             }
         }
-        if let Some(submodule) = standard(&format!("{module}.{member}")) {
+        if let Some(submodule) = self.standard(&format!("{module}.{member}")) {
             return Ok(Definition::Standard {
                 module: submodule,
                 member: None,

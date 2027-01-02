@@ -1,0 +1,187 @@
+"""The joins of `linkage` for the methods "complete", "average", "weighted" and "ward" of
+`cluster.hierarchy` (roadmap 3.22.22). An internal file: a program imports from `cluster.hierarchy`.
+
+The method is the nearest-neighbour chain of D. Müllner, "Modern hierarchical, agglomerative
+clustering algorithms" (arXiv:1109.2378), in the order of SciPy's steps, so that ties fall the same
+way: from a cluster to its nearest one, from that to its nearest, until two are each other's nearest.
+Those two join, and the chain goes on from the one before them. A joined cluster is never nearer to a
+third than its two parts were, which is why the rest of the chain stays right.
+
+The distances are a list as `pdist` gives it. A cluster that is joined leaves its distances infinite,
+and once a quarter of the clusters is gone the list is closed up, in order, so the later joins search
+a shorter one.
+
+SciPy is copyright (c) 2001-2002 Enthought, Inc. and 2003-2026 SciPy Developers, under the BSD
+3-clause license; the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import inf, sqrt
+
+COMPLETE: Final = 1
+"""The distance of two clusters is the largest between their points."""
+AVERAGE: Final = 2
+"""It is the mean over every pair of points."""
+WEIGHTED: Final = 3
+"""It is the mean of the distances of the two parts a cluster was joined from."""
+WARD: Final = 4
+"""It is how much the spread within the clusters grows when they join."""
+_LEFT: Final = 0.75
+"""The list is closed up once fewer than this share of its clusters is left."""
+_SHORT: Final = 32
+"""A list of this few clusters is never closed up."""
+
+
+def chain_joins(pairs: InOut[Array[f64, 1]], n: int, method: int) -> Array[f64, 2]:
+    """The joins of `n` points in the order they are found, a row for each: a point of each of the
+    two clusters, their distance and a 0. Overwrites `pairs`. Costs some three searches through the
+    clusters left for every join, so the square of `n` in all."""
+    joins = Array.zeros((n - 1, 4))
+    sizes = Array.ones(n)
+    points = Array.arange(n)
+    path = Array.zeros(n, dtype=i64)
+    m = n
+    left = n
+    length = 0
+    for k in range(n - 1):
+        if f64(left) < _LEFT * f64(m) and m > _SHORT:
+            _close_up(pairs, sizes, points, path, length, m)
+            m = left
+        if length == 0:
+            path[0] = 0
+            while sizes[path[0]] == 0.0:
+                path[0] += 1
+            length = 1
+        x = 0
+        y = 0
+        apart = inf
+        while True:
+            x = path[length - 1]
+            y = x
+            apart = inf
+            if length > 1:
+                y = path[length - 2]
+                apart = pairs[place(m, min(x, y), max(x, y))]
+            y, apart = _nearest(pairs, m, x, y, apart)
+            if length > 1 and y == path[length - 2]:
+                break
+            path[length] = y
+            length += 1
+        length -= 2
+        if x > y:
+            x, y = y, x
+        joins[k, 0] = f64(points[x])
+        joins[k, 1] = f64(points[y])
+        joins[k, 2] = apart
+        _join(pairs, sizes, m, x, y, apart, method)
+        sizes[y] += sizes[x]
+        sizes[x] = 0.0
+        left -= 1
+    return joins
+
+
+def place(m: int, i: int, j: int) -> int:
+    """Where the distance of `i` and `j`, `i` the smaller, is in the list of `m` clusters."""
+    return i * (2 * m - i - 1) // 2 + j - i - 1
+
+
+def _nearest(pairs: Array[f64, 1], m: int, x: int, y: int, apart: f64) -> tuple[int, f64]:
+    """The first cluster that is nearest to `x` and how far it is, or `y` and `apart` where none is
+    nearer than that."""
+    at = x - 1
+    for i in range(x):
+        if pairs[at] < apart:
+            apart = pairs[at]
+            y = i
+        at += m - i - 2
+    row = place(m, x, 0)
+    i = x + 1
+    while i + 8 <= m:
+        # Eight at a time, and one by one only where a nearer one is among them.
+        at = row + i
+        a = min(pairs[at], pairs[at + 4])
+        b = min(pairs[at + 1], pairs[at + 5])
+        c = min(pairs[at + 2], pairs[at + 6])
+        d = min(pairs[at + 3], pairs[at + 7])
+        if min(min(a, b), min(c, d)) < apart:
+            for k in range(i, i + 8):
+                if pairs[row + k] < apart:
+                    apart = pairs[row + k]
+                    y = k
+        i += 8
+    while i < m:
+        if pairs[row + i] < apart:
+            apart = pairs[row + i]
+            y = i
+        i += 1
+    return y, apart
+
+
+def _join(
+    pairs: InOut[Array[f64, 1]], sizes: Array[f64, 1], m: int, x: int, y: int, apart: f64, method: int
+):
+    """Gives `y` the distances of the cluster joined from `x` and `y`, `x` the smaller, which were
+    `apart`, and leaves those of `x` infinite."""
+    nx = sizes[x]
+    ny = sizes[y]
+    a = x - 1
+    b = y - 1
+    for i in range(x):
+        pairs[b] = _distance(method, pairs[a], pairs[b], apart, nx, ny, sizes[i])
+        pairs[a] = inf
+        a += m - i - 2
+        b += m - i - 2
+    row = place(m, x, 0)
+    pairs[row + y] = inf
+    b += m - x - 2
+    for i in range(x + 1, y):
+        pairs[b] = _distance(method, pairs[row + i], pairs[b], apart, nx, ny, sizes[i])
+        pairs[row + i] = inf
+        b += m - i - 2
+    other = place(m, y, 0)
+    for i in range(y + 1, m):
+        pairs[other + i] = _distance(
+            method, pairs[row + i], pairs[other + i], apart, nx, ny, sizes[i]
+        )
+        pairs[row + i] = inf
+
+
+def _distance(method: int, a: f64, b: f64, apart: f64, nx: f64, ny: f64, size: f64) -> f64:
+    """How far a cluster of `size` points is from the one joined from two of `nx` and `ny` points,
+    which were `a` and `b` from it and `apart` from each other. Infinite where `a` or `b` is."""
+    if method == COMPLETE:
+        return max(a, b)
+    if method == AVERAGE:
+        return (nx * a + ny * b) / (nx + ny)
+    if method == WEIGHTED:
+        return 0.5 * (a + b)
+    t = 1.0 / (nx + ny + size)
+    return sqrt((size + nx) * t * a * a + (size + ny) * t * b * b - size * t * apart * apart)
+
+
+def _close_up(
+    pairs: InOut[Array[f64, 1]], sizes: InOut[Array[f64, 1]], points: InOut[Array[int, 1]],
+    path: InOut[Array[int, 1]], length: int, m: int,
+):
+    """Takes the joined clusters out of the list of `m`, and gives the others, in `path` too, their
+    new numbers."""
+    moved = Array.zeros(m, dtype=i64)
+    left = 0
+    for i in range(m):
+        moved[i] = left
+        if sizes[i] > 0.0:
+            left += 1
+    for c in range(length):
+        path[c] = moved[path[c]]
+    source = 0
+    target = 0
+    for i in range(m):
+        if sizes[i] > 0.0:
+            for j in range(i + 1, m):
+                if sizes[j] > 0.0:
+                    pairs[target] = pairs[source + j - i - 1]
+                    target += 1
+        source += m - 1 - i
+    for i in range(m):
+        if sizes[i] > 0.0:
+            sizes[moved[i]] = sizes[i]
+            points[moved[i]] = points[i]

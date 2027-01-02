@@ -1,0 +1,100 @@
+"""What the joins of `linkage` say about the points: `leaves_list` and `cophenet` of
+`cluster.hierarchy`, and the walk through a tree that its other functions share (roadmap 3.22.22).
+An internal file: a program imports from `cluster.hierarchy`.
+
+SciPy is copyright (c) 2001-2002 Enthought, Inc. and 2003-2026 SciPy Developers, under the BSD
+3-clause license; the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import sqrt
+
+
+def check_joins(Z: Array[f64, 2]):
+    """Panics unless `Z` is a result of `linkage`, or could be one: each cluster is used once, after
+    it was made."""
+    assert Z.shape[1] == 4, "Linkage matrix 'Z' must have 4 columns."
+    assert Z.shape[0] > 0, "Linkage must be computed on at least two observations."
+    n = Z.shape[0] + 1
+    used = Array.fill(2 * n - 1, False)
+    for i in range(n - 1):
+        assert Z[i, 2] >= 0.0, "Linkage 'Z' contains negative distances."
+        assert Z[i, 3] >= 0.0, "Linkage 'Z' contains negative counts."
+        assert Z[i, 3] <= f64(n), "Linkage 'Z' contains excessive observations in a cluster"
+        for side in range(2):
+            assert Z[i, side] >= 0.0, "Linkage 'Z' contains negative indices."
+            made = Z[i, side] < f64(n + i)
+            assert made, "Linkage 'Z' uses non-singleton cluster before it is formed."
+            child = int(Z[i, side])
+            assert not used[child], "Linkage 'Z' uses the same cluster more than once."
+            used[child] = True
+
+
+def starts(Z: Array[f64, 2]) -> tuple[Array[int, 1], Array[int, 1]]:
+    """For each point and then each cluster, where its points begin when the tree is drawn with each
+    cluster's first part on the left, and how many they are."""
+    n = Z.shape[0] + 1
+    counts = Array.fill(2 * n - 1, 1)
+    for i in range(n - 1):
+        counts[n + i] = counts[int(Z[i, 0])] + counts[int(Z[i, 1])]
+    first = Array.zeros(2 * n - 1, int)
+    for i in range(n - 2, -1, -1):
+        left = int(Z[i, 0])
+        first[left] = first[n + i]
+        first[int(Z[i, 1])] = first[n + i] + counts[left]
+    return first, counts
+
+
+def leaves_list(Z: Array[f64, 2]) -> Array[int, 1]:
+    """The points in the order `dendrogram` draws them, from left to right: neighbours in it are
+    points that were joined early. Rows of a table in this order show its clusters as blocks. Panics
+    unless `Z` comes from `linkage`."""
+    check_joins(Z)
+    n = Z.shape[0] + 1
+    first, _ = starts(Z)
+    order = Array.zeros(n, int)
+    for point in range(n):
+        order[first[point]] = point
+    return order
+
+
+def cophenet(Z: Array[f64, 2]) -> Array[f64, 1]:
+    """For every two points, the distance at which they came into one cluster, in the order of
+    `spatial.distance.pdist`: `squareform` makes a table of it. Takes time and memory for half the
+    square of the number of points. Panics unless `Z` comes from `linkage`."""
+    order = leaves_list(Z)
+    first, counts = starts(Z)
+    n = len(order)
+    result = Array.zeros(n * (n - 1) // 2)
+    for i in range(n - 1):
+        left = int(Z[i, 0])
+        right = int(Z[i, 1])
+        for p in range(first[left], first[left] + counts[left]):
+            a = order[p]
+            row = a * (2 * n - a - 1) // 2 - a - 1
+            for q in range(first[right], first[right] + counts[right]):
+                b = order[q]
+                if a < b:
+                    result[row + b] = Z[i, 2]
+                else:
+                    result[b * (2 * n - b - 1) // 2 - b - 1 + a] = Z[i, 2]
+    return result
+
+
+def cophenet(Z: Array[f64, 2], Y: Array[f64, 1]) -> tuple[f64, Array[f64, 1]]:
+    """The same, after how well these distances agree with `Y`, the list `Z` was made from: their
+    correlation, 1 where the tree keeps every distance. It says which method of `linkage` suits the
+    points. Panics where `Y` has another length."""
+    joined = cophenet(Z)
+    assert len(Y) == len(joined), "`Y` must have a distance for every two points of `Z`"
+    middle = joined.mean()
+    center = Y.mean()
+    both = 0.0
+    own = 0.0
+    given = 0.0
+    for i in range(len(Y)):
+        a = Y[i] - center
+        b = joined[i] - middle
+        both += a * b
+        given += a * a
+        own += b * b
+    return both / sqrt(given * own), joined

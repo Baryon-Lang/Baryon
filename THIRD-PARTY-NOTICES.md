@@ -401,6 +401,24 @@ license. All are part of SciPy, under the BSD 3-clause license whose text is giv
 | [`crates/driver/library/interpolate_clough.byn`](crates/driver/library/interpolate_clough.byn) | `CloughTocher2DInterpolator`, from `_interpnd.pyx` |
 | [`crates/driver/library/spatial.distance.byn`](crates/driver/library/spatial.distance.byn) | `cdist`, `pdist`, `squareform` and the measures of `scipy.spatial.distance` |
 
+## SciPy's cluster
+
+The clusters in a tree of SciPy 1.18.1's `scipy/cluster/hierarchy`, for the `cluster.hierarchy`
+module (roadmap 3.22.22): its functions, the order of their steps and the numbers they give to
+clusters. Part of SciPy, under the BSD 3-clause license whose text is given under [SciPy's FITPACK
+in C](#scipys-fitpack-in-c) above.
+
+| File | Holds |
+| --- | --- |
+| [`crates/driver/library/cluster.hierarchy.byn`](crates/driver/library/cluster.hierarchy.byn) | The names the `cluster.hierarchy` module re-exports |
+| [`crates/driver/library/cluster_chain.byn`](crates/driver/library/cluster_chain.byn) | The chain of neighbours of `_hierarchy.pyx`, `nn_chain`, and the distances of `_hierarchy_distance_update.pxi`, over a list that is closed up |
+| [`crates/driver/library/cluster_nearest.byn`](crates/driver/library/cluster_nearest.byn) | `mst_single_linkage`, `fast_linkage` and the heap of `_structures.pxi` |
+| [`crates/driver/library/cluster_linkage.byn`](crates/driver/library/cluster_linkage.byn) | `linkage` with its checks, from `_hierarchy_impl.py`, and the numbering of `label` |
+| [`crates/driver/library/cluster_tree.byn`](crates/driver/library/cluster_tree.byn) | `cophenet` and `leaves_list`, and the checks of `is_valid_linkage` |
+| [`crates/driver/library/cluster_flat.byn`](crates/driver/library/cluster_flat.byn) | `fcluster`, `fclusterdata`, `inconsistent` and `maxdists`, with the numbering of `cluster_monocrit` |
+| [`crates/driver/library/cluster_dendrogram.byn`](crates/driver/library/cluster_dendrogram.byn) | `dendrogram`, from `_hierarchy_impl.py` |
+| [`crates/driver/tests/fixtures/scipy/`](crates/driver/tests/fixtures/scipy/) | `cluster_trees.txt`, results recorded from SciPy 1.18.1 |
+
 ## ODEPACK's LSODA, by way of SciPy
 
 The solver of ordinary differential equations LSODA, of Alan C. Hindmarsh and Linda R. Petzold's
