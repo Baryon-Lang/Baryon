@@ -13,7 +13,8 @@ is called and `byplot` when the figure is written, so limits set after `clabel` 
 """
 
 from arrays_formats import format_number
-from artist import Artist, Text, View
+from artist import Artist, Text
+from axes_view import View
 from backend_bases import RendererBase
 from math import atan2, ceil, degrees, floor, hypot, inf, isfinite, isnan, nan
 from text_box import draw_lines, text_box

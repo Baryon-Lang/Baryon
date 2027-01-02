@@ -6,7 +6,8 @@ so a program's own `bars.byn` is never hidden by it.
 """
 
 from areas import hatch_boxes
-from artist import Artist, View
+from artist import Artist
+from axes_view import View
 from backend_bases import RendererBase
 from math import isfinite
 

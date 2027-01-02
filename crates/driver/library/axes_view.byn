@@ -1,0 +1,168 @@
+"""The `axes_view` library file: where the things an axes holds land on the page, as matplotlib's
+data-to-display transform (decision 0046).
+
+It is internal to the standard library: the files under `byplot` import it, and a program cannot,
+so a program's own `axes_view.byn` is never hidden by it.
+"""
+
+from artist import Artist, Kind
+from math import isfinite, log10, nan
+from symlog import SymLog
+
+BELOW: Final = 1e5  # points past the axes for a value a logarithmic axis cannot show, near
+# matplotlib's 1,000 decades: a line there looks upright, and any viewer can still place it
+
+
+class View(Struct):
+    """Where an axes sits on the page and what it shows: the box from `left` to `right` and
+    `top` to `bottom`, in points from the page's top left corner, showing x from `x0` to `x1`
+    and y from `y0` to `y1`, as matplotlib's `transData` maps them. `x0` larger than `x1`, or
+    `y0` larger than `y1`, turns that axis around. With `log_x` or `log_y` set, that axis is
+    laid out by the logarithm of the value, as matplotlib's `"log"` scale lays it; a value at
+    or below 0 then maps to no point, or for lines, areas and bars to one far past the low end.
+    `bent_x` and `bent_y` lay an axis out as its `"symlog"` scale does, where every value has a
+    place.
+    """
+
+    left: f64  # the box's left edge, in points
+    top: f64  # its top edge, in points
+    right: f64  # its right edge, in points
+    bottom: f64  # its bottom edge, in points
+    x0: f64  # the x shown at the left edge
+    x1: f64  # the x shown at the right edge
+    y0: f64  # the y shown at the bottom edge
+    y1: f64  # the y shown at the top edge
+    log_x: bool  # whether x is laid out by its logarithm
+    log_y: bool  # whether y is laid out by its logarithm
+    bent_x: SymLog = SymLog()  # how x is laid out when it goes by `"symlog"`
+    bent_y: SymLog = SymLog()  # how y is when it does
+
+    def points(self: Self, artist: Artist) -> tuple[Array[f64, 1], Array[f64, 1]]:
+        """Where the points of `artist` fall on the page, in points: across, then down. Markers
+        at or below 0 on a logarithmic axis have no point; anything else goes past its low end."""
+        if artist.kind == Kind.MARKERS or artist.kind == Kind.POINTS:
+            return (self.to_x(artist.x), self.to_y(artist.y))
+        if artist.kind == Kind.ACROSS or artist.kind == Kind.ROW:
+            across = self.left + artist.x * (self.right - self.left)
+            return (across, self.end_y(artist.y))
+        if artist.kind == Kind.UPRIGHT or artist.kind == Kind.COLUMN:
+            down = self.bottom - artist.y * (self.bottom - self.top)
+            return (self.end_x(artist.x), down)
+        if artist.kind == Kind.THROUGH:
+            return self._through(artist)
+        if artist.steps != "":
+            return self._in_steps(artist)
+        return (self.end_x(artist.x), self.end_y(artist.y))
+
+    def marks(self: Self, artist: Artist) -> tuple[Array[f64, 1], Array[f64, 1]]:
+        """Where the markers of the line `artist` fall on the page: at its points, whatever steps
+        join them, or at the first and then one of each `every`."""
+        return (
+            self.end_x(artist.x[::artist.every]), self.end_y(artist.y[::artist.every])
+        )
+
+    def _in_steps(self: Self, artist: Artist) -> tuple[Array[f64, 1], Array[f64, 1]]:
+        """`points` of a line in steps: each of its points, and the two corners between each and the
+        next, where the level changes."""
+        x = artist.x.copy()
+        y = artist.y.copy()
+        count = max(3 * len(x) - 2, 0)
+        across = Array.zeros(count)
+        level = Array.zeros(count)
+        for i in range(len(x)):
+            if i > 0:
+                at = x[i - 1] if artist.steps == "pre" else x[i]
+                if artist.steps == "mid":
+                    at = 0.5 * (x[i - 1] + x[i])
+                across[3 * i - 2] = at
+                level[3 * i - 2] = y[i - 1]
+                across[3 * i - 1] = at
+                level[3 * i - 1] = y[i]
+            across[3 * i] = x[i]
+            level[3 * i] = y[i]
+        return (self.end_x(across), self.end_y(level))
+
+    def _through(self: Self, artist: Artist) -> tuple[Array[f64, 1], Array[f64, 1]]:
+        """Where the line without ends of `artist` enters the box and leaves it, as matplotlib's
+        `AxLine` finds them: the middle two of the four places where it meets the lines its sides
+        lie on."""
+        x = self.end_x(artist.x)
+        y = self.end_y(artist.y)
+        across = 0.0
+        down = -1.0
+        if len(x) > 1:
+            across = x[1] - x[0]
+            down = y[1] - y[0]
+        elif isfinite(artist.widths[0]):
+            across = (self.right - self.left) / (self.x1 - self.x0)
+            down = -artist.widths[0] * (self.bottom - self.top) / (self.y1 - self.y0)
+        if across == 0.0:
+            return (Array([x[0], x[0]]), Array([self.bottom, self.top]))
+        if down == 0.0:
+            return (Array([self.left, self.right]), Array([y[0], y[0]]))
+        steep = down / across
+        meet = [
+            (self.left, y[0] + (self.left - x[0]) * steep),
+            (self.right, y[0] + (self.right - x[0]) * steep),
+            (x[0] + (self.top - y[0]) / steep, self.top),
+            (x[0] + (self.bottom - y[0]) / steep, self.bottom),
+        ]
+        meet.sort()
+        return (Array([meet[1][0], meet[2][0]]), Array([meet[1][1], meet[2][1]]))
+
+    def end_x(self: Self, x: Array[f64, 1]) -> Array[f64, 1]:
+        """`to_x` for the ends of lines, areas and bars: on a logarithmic axis a value at or below
+        0 is `BELOW` past the end the values fall towards, so an error bar or a line down to 0
+        leaves the axes there, as with matplotlib's `nonpositive="clip"`."""
+        places = self.to_x(x)
+        if self.log_x:
+            sink = self.left - BELOW if self.x0 < self.x1 else self.right + BELOW
+            _sink(places, x, sink)
+        return places
+
+    def end_y(self: Self, y: Array[f64, 1]) -> Array[f64, 1]:
+        """`to_y` for the ends of lines, areas and bars, as `end_x` is `to_x`."""
+        places = self.to_y(y)
+        if self.log_y:
+            _sink(places, y, self.bottom + BELOW if self.y0 < self.y1 else self.top - BELOW)
+        return places
+
+    def to_x(self: Self, x: Array[f64, 1]) -> Array[f64, 1]:
+        """Where the data `x` fall across the page, in points."""
+        if self.log_x:
+            low = log10(self.x0)
+            scale = (self.right - self.left) / (log10(self.x1) - low)
+            return self.left + (_log10(x) - low) * scale
+        if self.bent_x.is_used():
+            low = self.bent_x.place(self.x0)
+            scale = (self.right - self.left) / (self.bent_x.place(self.x1) - low)
+            return self.left + (self.bent_x.places(x) - low) * scale
+        return self.left + (x - self.x0) * ((self.right - self.left) / (self.x1 - self.x0))
+
+    def to_y(self: Self, y: Array[f64, 1]) -> Array[f64, 1]:
+        """Where the data `y` fall down the page, in points."""
+        if self.log_y:
+            low = log10(self.y0)
+            scale = (self.bottom - self.top) / (log10(self.y1) - low)
+            return self.bottom - (_log10(y) - low) * scale
+        if self.bent_y.is_used():
+            low = self.bent_y.place(self.y0)
+            scale = (self.bottom - self.top) / (self.bent_y.place(self.y1) - low)
+            return self.bottom - (self.bent_y.places(y) - low) * scale
+        return self.bottom - (y - self.y0) * ((self.bottom - self.top) / (self.y1 - self.y0))
+
+
+def _sink(places: InOut[Array[f64, 1]], values: Array[f64, 1], low: f64) -> None:
+    """Puts each of `places` whose value is at or below 0 at `low`."""
+    for i in range(len(values)):
+        if values[i] <= 0.0:
+            places[i] = low
+
+
+def _log10(values: Array[f64, 1]) -> Array[f64, 1]:
+    """The base-10 logarithm of each of `values`, NaN for one at or below 0, as matplotlib masks
+    such values on a logarithmic axis. Costs one logarithm a value."""
+    logs = Array.zeros(len(values))
+    for i in range(len(values)):
+        logs[i] = log10(values[i]) if values[i] > 0.0 else 0.0 / 0.0
+    return logs

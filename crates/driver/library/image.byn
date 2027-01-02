@@ -8,7 +8,8 @@ program cannot, so a program's own `image.byn` is never hidden by it.
 turns its values into pixels and hands them to the renderer, which embeds them as a PNG.
 """
 
-from artist import Image, View
+from artist import Image
+from axes_view import View
 from backend_bases import RendererBase
 from cm import Colormap, get_cmap
 from math import inf, isfinite, isnan, log10, nan

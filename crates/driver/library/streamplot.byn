@@ -9,7 +9,8 @@ cells, the mask, keeps them apart: a line ends where it would enter a cell that 
 through. New lines start in cells that are still free, from the edge of the plot inwards."""
 
 from arrows import check_arrow, connect, draw_line_arrow, without_ends
-from artist import Image, View
+from artist import Image
+from axes_view import View
 from backend_bases import RendererBase
 from cm import get_cmap
 from image import make_image, point_colors
