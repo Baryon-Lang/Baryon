@@ -36,6 +36,70 @@ fn what_a_column_refuses_is_told() -> io::Result<()> {
     Ok(())
 }
 
+/// `column.array` gives the numbers of every column, one or several in each row, that `AstroPy`'s
+/// `hdu.data` gives, of a file and of a column the program made, and refuses the others and a file
+/// that was cut short.
+#[test]
+fn arrays_in_each_row_are_read() -> io::Result<()> {
+    let program = include_str!("../fixtures/fits_columns/arrays.byn");
+    let files = [
+        "fits_columns/columns.fits",
+        "fits_tables/scaled.fits",
+        "fits_tables/refused.fits",
+    ];
+    let (shown, _) = run("fits-columns-arrays", program, &files, &[])?;
+    let astropy = include_str!("../fixtures/fits_columns/arrays.txt");
+    let numbers: Vec<&str> = shown
+        .lines()
+        .filter(|line| !line.starts_with("the column"))
+        .collect();
+    let (rows, last) = numbers.split_at(astropy.lines().count());
+    assert_eq!(rows, astropy.lines().collect::<Vec<_>>());
+    assert_eq!(
+        last,
+        [
+            "[[1.  2.5]",
+            " [0.1 4. ]]",
+            "the file ends before the rows of its table: 'short.fits'",
+            "[[-9.22337204e+18]",
+            " [            nan]",
+            " [ 3.00000000e+00]]",
+        ]
+    );
+    let refused: Vec<&str> = shown
+        .lines()
+        .filter(|line| line.starts_with("the column"))
+        .collect();
+    let held = [
+        ("target", "8A", "text"),
+        ("seen", "L", "`bool`s"),
+        ("lit", "L", "`bool`s"),
+        ("none", "3A", "text"),
+        ("unseen", "L", "`bool`s"),
+        ("wave", "C", "complex numbers"),
+        ("phase", "2M", "complex numbers"),
+        ("Z", "C", "complex numbers"),
+        (
+            "VLA",
+            "PJ(2)",
+            "arrays of a length of their own in each row",
+        ),
+        ("WORDS", "6A", "text"),
+        ("BITS", "12X", "`bool`s"),
+    ];
+    let expected = held.map(|(name, format, held)| {
+        format!(
+            "the column '{name}' of the format '{format}' holds {held}, and `array` gives real \
+             numbers"
+        )
+    });
+    let wide = ["300E", "3J", "30000000000E"].map(|format| {
+        format!("the column 'N' of the format '{format}' ends beyond the 8 bytes of a row")
+    });
+    assert_eq!(refused, [&expected[..], &wide[..]].concat());
+    Ok(())
+}
+
 /// The page's example runs and prints the output the page shows.
 #[test]
 fn the_page_s_example_runs() -> io::Result<()> {

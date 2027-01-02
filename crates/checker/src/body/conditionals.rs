@@ -261,7 +261,19 @@ impl<'db> Body<'db> {
         let missing = |ty: Type<'db>| matches!(ty.kind(self.db), TypeKind::None);
         let reason = match (missing(value), missing(other)) {
             (true, _) | (_, true) => {
-                let some = self.show(if missing(value) { other } else { value });
+                let some = if missing(value) { other } else { value };
+                if matches!(some.kind(self.db), TypeKind::Function { .. }) {
+                    return self.lowerer.error(
+                        node,
+                        &message,
+                        "branches differ",
+                        Some(
+                            "a function or `None` cannot be chosen by a condition yet: write the \
+                             call with it and the call without it in an `if` and its `else`",
+                        ),
+                    );
+                }
+                let some = self.show(some);
                 Some(format!(
                     "a value or `None` needs its type written where it is assigned: \
                      `name: {some} | None = ...`"

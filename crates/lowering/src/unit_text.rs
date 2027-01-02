@@ -5,8 +5,9 @@
 //! `latex_inline`. `AstroPy`'s formats for files, such as `fits`, refuse some units, and the
 //! checker says so before lowering.
 
+use crate::table_files::values_of;
 use crate::unit_names::symbol;
-use types::{Exponent, Unit};
+use types::{Exponent, Type, TypeDb, TypeKind, Unit};
 
 /// How a unit's negative powers are written.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -56,6 +57,17 @@ pub(crate) fn written(unit: &Unit, format: &str, fraction: &str) -> Option<Strin
     } else {
         text
     })
+}
+
+/// The unit of a table's column of `element`s as `unit.to_string("latex_inline")` writes it, for
+/// the tables of a paper; empty for a column without one.
+pub(crate) fn unit_of_column<'db>(db: &'db dyn TypeDb, element: Type<'db>) -> String {
+    match values_of(db, element).0.kind(db) {
+        TypeKind::Quantity { unit, .. } if !unit.to_string().is_empty() => {
+            written(unit, "latex_inline", "").unwrap_or_default()
+        }
+        _ => String::new(),
+    }
 }
 
 impl Style {

@@ -281,8 +281,8 @@ def save_layers(
     30000. Also for a layer that
     Photoshop has no room for: in the mode `HSV_HUE`, `HSV_SATURATION`, `HSV_VALUE`, `HSL_COLOR`,
     `GRAIN_EXTRACT` or `GRAIN_MERGE`, or composited by `LAYER` or `INTERSECTION`, and for one with
-    an `Adjustment` in an XCF file, which has no place for it. `OSError` when the file cannot be
-    written.
+    an `Adjustment` in an XCF file or a Photoshop file of 32 bits, which have no place for it.
+    `OSError` when the file cannot be written.
     """
     if is_listed(layers):
         whole = copied_in_groups(layers)

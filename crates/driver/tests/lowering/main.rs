@@ -19,6 +19,7 @@ mod process;
 mod random;
 mod slices;
 mod streams;
+mod units;
 mod unpacking;
 mod values;
 

@@ -10,6 +10,9 @@ program here builds and runs today, as CI checks. It assumes you have read the
 | Python library | Baryon | Reference |
 | --- | --- | --- |
 | pandas | `DataFrame`, built in | [DataFrames](../reference/dataframes.md) |
+| `pandas.read_csv`, `pandas.read_parquet` | `DataFrame.read_csv`, `DataFrame.read_parquet` | [CSV files](../reference/csv-files.md), [Parquet files](../reference/parquet-files.md) |
+| `csv` | `csv` | [Rows as text](../reference/csv-files.md#rows-as-text-the-csv-module) |
+| `datetime` | `datetime` | [Dates and times](../reference/datetime.md) |
 | `open`, `os`, `pathlib`, `sys`, `subprocess` | the same names | [Files and processes](../reference/files-and-processes.md) |
 | `numpy.loadtxt`, `numpy.save` and the rest | `Array.loadtxt`, `Array.save` | [Data files](../reference/data-files.md) |
 | `astropy.io.fits` | `fits` | [FITS files](../reference/data-files.md#fits-files) |
@@ -102,6 +105,9 @@ The calls and the printed tables are pandas's. What differs:
 - A value that may be missing is declared, as `magnitude: f64 | None`, and is `None`, never
   `NaN`. [A worked analysis with DataFrame](dataframes.md) uses one.
 
+A table mostly comes from a file: `DataFrame.read_csv(path)` and `DataFrame.read_parquet(path)` read
+one, `df.to_csv(path)` and `df.to_parquet(path)` write one. [Tables and files](tables-and-files.md)
+has a short program for each kind of file.
 [DataFrames](../reference/dataframes.md) and
 [Sorting, grouping and joining](../reference/dataframe-operations.md) list every operation.
 
@@ -143,10 +149,10 @@ def main() -> Raises[None, OSError | ValueError]:
     print(len(packed) < len(raw), crc32(decompress(packed)) == crc32(raw))
 
     # A text file, written and read back one line at a time.
-    with open(str(out / "notes.txt"), "w") as notes:
+    with open(out / "notes.txt", "w") as notes:
         notes.write(f"samples: {n}\n")
         notes.write(f"peak: {back[:, 1].max():.4f}\n")
-    with open(str(out / "notes.txt")) as notes:
+    with open(out / "notes.txt") as notes:
         for line in notes:
             print(line.strip())
     print(sorted(os.listdir(out)))
@@ -164,7 +170,8 @@ peak: 0.7988
 - **Reading and writing can fail**, so `main` declares `OSError`, and `ValueError` for a table
   that holds something other than numbers.
 - **`Array.savetxt` and `Array.save` write NumPy's bytes**, so `numpy.loadtxt` and `numpy.load`
-  read these files back, and the other way round.
+  read these files back, and the other way round. They take the path as text, `str(path)`, where
+  `open` takes a `Path` too.
 - **Compression works on byte arrays**, `Array[u8, 1]`, since there is no `bytes` type yet.
   `zlib`, `gzip`, `bz2`, `lzma` and `compression.zstd` compress and decompress.
   `with gzip.open(path) as f:` reads a large `.gz` file a block at a time with `f.read(size)`.
@@ -245,13 +252,8 @@ import byplot as plt
 
 
 def main() -> Raises[None, OSError | ValueError]:
-    n = 101
-    t = Array.zeros(n)
-    x = Array.zeros(n)
-    for i in range(n):
-        t[i] = 0.1 * f64(i)
-        x[i] = exp(-0.3 * t[i]) * sin(2.0 * t[i])
-
+    t = Array.linspace(0.0, 10.0, 101)
+    x = exp(-0.3 * t) * sin(2.0 * t)
     ax = plt.axes()
     ax.plot(t, x, label="x(t)")
     ax.set_xlabel("time (s)")
@@ -277,6 +279,68 @@ DejaVu Sans labels.
 - `scatter`, `bar`, `hist`, `errorbar`, `fill_between`, `text`, `imshow` with colormaps and a
   colorbar, `contour` and `contourf`, logarithmic axes and legends all work, with matplotlib's
   keyword arguments.
+
+### Measurements, a curve through them and what is left over
+
+A fit is judged by what it leaves: if the differences show a pattern, the curve is the wrong one.
+This program makes 80 noisy measurements of a pendulum, fits the three numbers of its swing with
+`curve_fit`, and draws the curve above the differences, over one shared time axis:
+
+File `swing/main.byn`:
+
+```python
+from math import cos, exp, sqrt
+import byplot as plt
+from optimize import curve_fit
+from random import default_rng
+
+
+def swing(t: Array[f64, 1], size: f64, decay: f64, speed: f64) -> Array[f64, 1]:
+    """Where a pendulum is at the times `t`, as it swings and slowly comes to rest."""
+    return size * exp(-t / decay) * cos(speed * t)
+
+
+def main() -> Raises[None, OSError | ValueError | RuntimeError]:
+    rng = default_rng(1)
+    t = Array.linspace(0.0, 10.0, 80)
+    measured = swing(t, 2.0, 4.0, 3.0) + rng.normal(0.0, 0.1, size=80)
+
+    best, covariance = curve_fit(swing, t, measured, p0=[1.5, 3.0, 2.9])
+    errors = sqrt(Array.diag(covariance))
+    for name, value, error in zip(["size", "decay", "speed"], best, errors):
+        print(f"{name:5s} = {value:.3f} +/- {error:.3f}")
+
+    fitted = swing(t, best[0], best[1], best[2])
+    fig = plt.subplots(2, 1, sharex=True)
+    fig.axes[0].plot(t, measured, "k.", label="measured")
+    fig.axes[0].plot(t, fitted, label="fit")
+    fig.axes[0].set_ylabel("position (cm)")
+    fig.axes[0].legend()
+    fig.axes[1].plot(t, measured - fitted, "k.")
+    fig.axes[1].axhline(0.0, color="gray")
+    fig.axes[1].set_xlabel("time (s)")
+    fig.axes[1].set_ylabel("left over (cm)")
+    fig.savefig("swing.png")
+```
+
+```text
+$ baryon run swing
+size  = 1.993 +/- 0.040
+decay = 4.191 +/- 0.132
+speed = 2.999 +/- 0.005
+```
+
+The three numbers that made the measurements were 2, 4 and 3. SciPy's `curve_fit` finds the same
+values and errors from the same random numbers. Where it differs from Python:
+
+- **The function to fit names a type for each parameter.** `t` is the whole array of times, and
+  arithmetic on it works element by element.
+- **`swing(t, *best)` is written `swing(t, best[0], best[1], best[2])`**: the compiler counts the
+  arguments of a call, and an array's length is known only when the program runs.
+- **A figure of several plots** is one value, `fig`, and each plot is `fig.axes[i]`.
+
+[Fitting curves](../reference/optimize.md#fitting-curves) has the rest of `curve_fit`, such as `sigma` for
+measurements of known error and `bounds`.
 
 [Plotting](../reference/plotting.md) lists every method and each difference from matplotlib.
 

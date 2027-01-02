@@ -86,6 +86,7 @@ def refused() -> Raises[None, OSError | ValueError]:
     said = editor.text()
     if said is None:
         return
+    said.font = ""  # not every system has the font of the file
     try:
         editor.change_text(said)
     except ValueError as error:

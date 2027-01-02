@@ -127,7 +127,7 @@ def part_of(line: Line, reached: list[f64], start: f64, end: f64) -> Line:
     while k < pieces or line.closed:
         if k == pieces:
             k = 0
-            passed = total
+            passed += total
         if passed + reached[k] >= end or passed + reached[k] >= start + total:
             break
         if passed + reached[k] > start:
@@ -139,7 +139,8 @@ def part_of(line: Line, reached: list[f64], start: f64, end: f64) -> Line:
         k += 1
     if end > start:
         piece = (k - 1 + pieces) % pieces
-        _add_place(part, line, reached, piece, end - passed if k > 0 else end)
+        # At the first place the last piece is still one of the round before.
+        _add_place(part, line, reached, piece, end - (passed if k > 0 else passed - total))
     return part
 
 

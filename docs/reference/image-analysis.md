@@ -491,8 +491,9 @@ All take grey and colour pictures, of bytes or floats.
 
 ## Measuring
 
-`regionprops(labels)` lists the objects of a labelled picture, `regionprops(labels, image)` with
-their brightness. A region works out each property when it is read:
+`regionprops(labels)` lists the objects of a labelled picture, each a `RegionProperties`,
+`regionprops(labels, image)` with their brightness. A region works out each property when it is
+read:
 
 | Property | Is |
 | --- | --- |

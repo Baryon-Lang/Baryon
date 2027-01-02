@@ -4,8 +4,8 @@ those `hdu.columns` tells of a table. `fits` re-exports both; a program cannot i
 
 A column of any type is one struct, `Column`, so a list holds columns of numbers beside columns of
 text. It keeps its cells as a FITS file stores them, which `<std>/fits_column_cells.byn` makes of
-the array it is given, and so has no `array` to read back: `hdu.data` gives a table's columns.
-A column of `hdu.columns` knows where its cells are and reads none; `from_columns` reads them.
+the array it is given. A column of `hdu.columns` knows where its cells are and reads none;
+`from_columns` reads them, and so does `array`, which makes numbers of them.
 
 AstroPy is copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license; the
 full notice is in `THIRD-PARTY-NOTICES.md`.
@@ -14,7 +14,8 @@ full notice is in `THIRD-PARTY-NOTICES.md`.
 from fits_card_class import VerifyError
 from fits_card_format import card_printable, py_repr
 from fits_column_cells import Shape, cells_of_bools, cells_of_numbers, cells_of_text
-from fits_column_cells import number_kind, shape_of, stored_width
+from fits_column_cells import first_letter, number_kind, shape_of, stored_width
+from fits_column_numbers import column_cells, column_numbers
 
 
 class Cells(Struct):
@@ -247,6 +248,46 @@ class Column(Struct):
     def format(self) -> str:
         """Its format, the card `TFORMn`. It cannot be set, as the cells are stored under it."""
         return self._cells.ascii.copy() if self._cells.ascii != "" else self._cells.format.copy()
+
+    @property
+    def array(self) -> Raises[Array[f64, 2], OSError | ValueError]:
+        """Its numbers, a row of them for each row of the table, as the astronomer means them:
+        `TZEROn` plus `TSCALn` times what is stored, and NaN where that is `TNULLn`. It reads
+        tables that hold a spectrum in each row, `"1024E"`, which a `DataFrame` cannot:
+
+        ```
+        import fits
+
+        spectra = Array([[1.0, 2.0, 4.0], [2.0, 3.0, 5.0]])
+        hdu = fits.BinTableHDU.from_columns([fits.Column(name="FLUX", format="3E", array=spectra)])
+        print(hdu.columns["FLUX"].array.shape)
+        ```
+
+        A column of one number a row has rows of one, and a cell shaped by `TDIMn` is one row.
+        AstroPy's `array` holds the stored numbers; this is what its `hdu.data["FLUX"]` gives. Each
+        use reads the file, so keep what it gives. Raises `ValueError` for a column of text, `bool`s
+        or complex numbers, for arrays of a length of their own in each row and for an ASCII
+        table, whose columns `hdu.data` reads, and `OSError` when the file cannot be read."""
+        if self.start is not None or self._cells.ascii != "":
+            name = py_repr(self.name)
+            raise ValueError(f"the column {name} is one of an ASCII table: use `data`")
+        width = self._cells.width
+        code = first_letter(self._cells.format.strip().lstrip("0123456789"))
+        if width < 0 and code in ["B", "I", "J", "K", "E", "D"]:
+            message = f"the column {py_repr(self.name)} of the format {py_repr(self._cells.format)}"
+            raise ValueError(message + f" ends beyond the {self._cells.stride} bytes of a row")
+        stored = self._cells.held.copy()
+        if self._cells.path != "" and width >= 0:
+            stored = column_cells(
+                self._cells.path, self._cells.start, self._cells.stride, self._cells.offset, width,
+                self._cells.rows,
+            )
+        scale = _number(self._cells.scale)
+        zero = _number(self._cells.zero)
+        return column_numbers(
+            self.name, self._cells.format, 1.0 if scale is None else scale,
+            0.0 if zero is None else zero, self.null, stored, self._cells.rows,
+        )
 
     @property
     def bzero(self) -> f64 | None:

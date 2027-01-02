@@ -1,7 +1,7 @@
 //! Filters that stay on a layer of an `Editor` (roadmap 4.8.12.6): through steps, moves, cuts,
 //! masks and groups, through scaling and turning (roadmap 4.8.202), and with strokes below them
 //! (roadmap 4.8.12.7); and filters that work only on the part of a layer that is not clear
-//! (roadmap 4.8.217).
+//! (roadmap 4.8.217). After a move or a cut they are used again (roadmap 4.8.281).
 
 use super::images::printed;
 use std::io;
@@ -100,6 +100,34 @@ a group (40, 40) Blur[1.0] True; Negative[] True; 7 steps
 undone (40, 40) Blur[2.0] True; Negative[] True; 7 steps
 ";
 
+/// Filters used again after a move and a cut are a part of that step: the layer shows what they
+/// make of what came into the picture, and `undo` and `redo` bring all of it back.
+#[test]
+fn an_editor_uses_filters_again_after_a_move() -> io::Result<()> {
+    let found = printed(
+        "images-editing-carried",
+        include_str!("../fixtures/images/editing_carried.byn"),
+        &[],
+    )?;
+    let expected = CARRIED.repeat(2); // without a mask and with one
+    assert_eq!(found, expected);
+    Ok(())
+}
+
+/// What `editing_carried.byn` prints: for each change the steps it made, whether the layer was cut
+/// off before its filters were used again, whether it is right then, whether the picture and the
+/// layer are as before when all is taken back, and as after when it is made again.
+const CARRIED: &str = "\
+moved ['Move'] True True True True True True
+back True True
+moved again ['Move', 'Move', 'Move'] True True True True True True
+cut ['Crop'] True True True True True True
+cut ['Crop'] True True True True True True
+other filters ['Move'] False True True True True True
+in a group ['Move'] True True True True True True
+['Move', 'Move']
+";
+
 /// A stroke, a fill and `replace` after `lift_filters` change the pixels below the filters as they
 /// change a layer without any, in one step that can be taken back and made again.
 #[test]
@@ -133,10 +161,11 @@ const BELOW: &str = "\
 5 Replace 1 (0, 0, 90, 60) True True True True True True True True
 0 False
 memory True [  0 255 255]
-left False 0 4
+after three more True 5
+left False 0 7
 back 1 True
-twice (0, 0, 0, 0) 3
-mask (0, 0, 0, 0) 3
+twice (0, 0, 0, 0) 6
+mask (0, 0, 0, 0) 6
 without (0, 0, 0, 0) False
 (10, 15) (20, 10) [  0   0 128 255] True
 (0, 0) (60, 40) [  0   0 128 104] True

@@ -29,7 +29,11 @@ impl<'db> Builder<'db> {
     ) {
         let ty = self.ty(list);
         let element = match *ty.kind(self.db) {
-            TypeKind::List(element) if !self.is_compared_in_parts(element) => element,
+            TypeKind::List(element)
+                if !self.is_compared_in_parts(element) && self.shares_unit(value, list) =>
+            {
+                element
+            }
             _ => return self.sequence_contains(place, operator, (value, list), node),
         };
         let is_text = matches!(element.kind(self.db), TypeKind::Str);
