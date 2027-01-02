@@ -20,6 +20,8 @@
 //! axis whose length is the number of arrays. The axis is a constant, as for `a.sum(axis=k)`,
 //! 0 when it is not given; the lengths along the other axes are checked when the program runs.
 
+mod blocks;
+
 use crate::body::calls::Arguments;
 use crate::body::{Body, relations};
 use syntax::{NodeId, Role, SyntaxKind};
@@ -43,21 +45,11 @@ impl<'db> Body<'db> {
         name: &str,
         arguments: &Arguments,
     ) -> Type<'db> {
+        if name == "block" {
+            return self.array_block(node, arguments);
+        }
         let Some((list, axis)) = self.joined_arguments(name, arguments) else {
-            // The arrays of a list are read here too, so that none is reported as moved.
-            let given = arguments.positional.iter().copied();
-            let given = given.chain(arguments.keywords.iter().map(|&(_, value)| value));
-            for argument in given.collect::<Vec<_>>() {
-                if self.written_out(argument) {
-                    let items: Vec<NodeId> =
-                        self.tree.children_with(argument, Role::Item).collect();
-                    for item in items {
-                        self.expression(item, None);
-                    }
-                } else {
-                    self.expression(argument, None);
-                }
-            }
+            self.read_arrays(arguments);
             let message = format!("`Array.{name}` takes the arrays to join, in one list or tuple");
             let hint = join_example(name);
             return self
@@ -83,10 +75,49 @@ impl<'db> Body<'db> {
         } else {
             format!("Array.{name}")
         };
+        let joined = self.joined_items(name, &callee, &items);
+        let Some((first, element, rank, mixed)) = joined else {
+            if let Some(axis) = axis {
+                self.expression(axis, None);
+            }
+            return self.lowerer.unknown();
+        };
+        if mixed {
+            return Type::new(self.db, TypeKind::Array { element, rank: 2 });
+        }
+        self.joined_type(name, (first, element, rank), axis)
+    }
+
+    /// Checks the arguments of a joining call that is refused. The arrays of a list are only read,
+    /// as in a call that joins them, so that none is reported as moved.
+    pub(super) fn read_arrays(&mut self, arguments: &Arguments) {
+        let given = arguments.positional.iter().copied();
+        let given = given.chain(arguments.keywords.iter().map(|&(_, value)| value));
+        for argument in given.collect::<Vec<_>>() {
+            if self.written_out(argument) {
+                let items: Vec<NodeId> = self.tree.children_with(argument, Role::Item).collect();
+                for item in items {
+                    self.expression(item, None);
+                }
+            } else {
+                self.expression(argument, None);
+            }
+        }
+    }
+
+    /// The type, the element type and the rank of the first of `items`, arrays written out in a
+    /// call of `callee`, the joining function `name`, and whether rank-1 arrays and matrices
+    /// stand among them together. `None` after reporting an item that does not join the others.
+    pub(super) fn joined_items(
+        &mut self,
+        name: &str,
+        callee: &str,
+        items: &[NodeId],
+    ) -> Option<(Type<'db>, Type<'db>, u32, bool)> {
         let mut first: Option<Type<'db>> = None;
         let mut complete = true;
         let mut mixed = false;
-        for item in items {
+        for &item in items {
             let found = self.expression(item, first);
             // A type parameter's value may stand for any type, and lowering needs each array's
             // shape, so it is reported as any other item that is not an array (roadmap 1.9.445).
@@ -115,26 +146,14 @@ impl<'db> Body<'db> {
             if found != first && self.lines_and_matrices(name, found, first) {
                 mixed = true;
             } else if found != first {
-                self.joined_mismatch(item, &callee, found, first);
+                self.joined_mismatch(item, callee, found, first);
                 complete = false;
             }
         }
-        let joined = first
-            .filter(|_| complete)
-            .and_then(|first| match first.kind(self.db) {
-                &TypeKind::Array { element, rank } => Some((first, element, rank)),
-                _ => None,
-            });
-        let Some((first, element, rank)) = joined else {
-            if let Some(axis) = axis {
-                self.expression(axis, None);
-            }
-            return self.lowerer.unknown();
-        };
-        if mixed {
-            return Type::new(self.db, TypeKind::Array { element, rank: 2 });
+        match first.filter(|_| complete)?.kind(self.db) {
+            &TypeKind::Array { element, rank } => Some((first?, element, rank, mixed)),
+            _ => None,
         }
-        self.joined_type(name, (first, element, rank), axis)
     }
 
     /// Whether the function `name` joins an array of the type `found` and one of `first` though
@@ -280,7 +299,13 @@ impl<'db> Body<'db> {
 
     /// Reports that the array `item` of the call of `callee`, of type `found`, is not of the first
     /// array's type, `first`: another rank, or another element type.
-    fn joined_mismatch(&mut self, item: NodeId, callee: &str, found: Type<'db>, first: Type<'db>) {
+    pub(super) fn joined_mismatch(
+        &mut self,
+        item: NodeId,
+        callee: &str,
+        found: Type<'db>,
+        first: Type<'db>,
+    ) {
         let rank = |ty: Type<'db>| match ty.kind(self.db) {
             TypeKind::Array { rank, .. } => *rank,
             _ => 0,

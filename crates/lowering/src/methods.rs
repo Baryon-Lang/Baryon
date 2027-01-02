@@ -103,6 +103,7 @@ impl<'db> Builder<'db> {
             ("concatenate" | "stack" | "vstack" | "hstack" | "column_stack", [_, ..]) => {
                 self.array_joined(place, method, arguments, node);
             }
+            ("block", [list]) => self.array_block(place, *list, node),
             ("astype", [array, ..]) if !fixed => self.array_astype(place, *array, node),
             ("argmax" | "argmin", _) => self.extreme_position(place, method, arguments, node),
             ("cumsum" | "cumprod", [array]) if !fixed => {

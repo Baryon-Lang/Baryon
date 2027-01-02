@@ -167,3 +167,57 @@ error: `Array.stack` joins arrays of numbers or `bool`s, found `f64`
    |                           ^^^ not joined"
     );
 }
+
+/// `Array.block` of anything but rows of arrays says what is wrong with it, and no array given is
+/// reported as moved (roadmap 1.14.83).
+#[test]
+fn refused_blocks_say_why() {
+    let program = r"
+def main() -> None:
+    a = Array.ones((2, 2))
+    n = Array([[1, 2]])
+    k = Array.ones((2, 2, 2))
+    print(Array.block([[a, a], a]))
+    print(Array.block([[a, a], [n]]))
+    print(Array.block([k]))
+    print(Array.block([[a], []]))
+    print(Array.block((a, a)))
+";
+    assert_eq!(
+        check_one(program),
+        "\
+error: `Array.block` takes rows that are all lists of arrays
+ --> main.byn:5:32
+  |
+5 |     print(Array.block([[a, a], a]))
+  |                                ^ not a list
+  = note: for example `Array.block([[a, b], [c, d]])`
+
+error: `Array.block` joins arrays of one element type: this array is `Array[i64, 2]`, the first is `Array[f64, 2]`
+ --> main.byn:6:32
+  |
+6 |     print(Array.block([[a, a], [n]]))
+  |                                ^^^ another element type
+  = note: convert one first, as in `b.astype(f64)`
+
+error: `Array.block` joins arrays of one or two dimensions, found `Array[f64, 3]`
+ --> main.byn:7:23
+  |
+7 |     print(Array.block([k]))
+  |                       ^^^ more than two dimensions
+  = note: join along the axis you mean: `Array.concatenate([a, b], axis=2)`
+
+error: `Array.block` needs at least one array in each row
+ --> main.byn:8:29
+  |
+8 |     print(Array.block([[a], []]))
+  |                             ^^ no arrays
+
+error: `Array.block` takes rows of arrays, written out in one list
+ --> main.byn:9:11
+  |
+9 |     print(Array.block((a, a)))
+  |           ^^^^^^^^^^^^^^^^^^^ wrong arguments
+  = note: for example `Array.block([[a, b], [c, d]])`"
+    );
+}

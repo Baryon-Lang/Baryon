@@ -57,8 +57,10 @@ const TYPES: [(&str, &str); 16] = [
 ];
 
 /// The functions of `Array` that programs also import by name, `from numpy import linspace`.
-const ARRAY: [&str; 18] = [
+const ARRAY: [&str; 20] = [
     "arange",
+    "atleast_1d",
+    "block",
     "column_stack",
     "concatenate",
     "diag",

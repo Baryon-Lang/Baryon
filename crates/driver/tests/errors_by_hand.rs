@@ -63,11 +63,6 @@ fn parts_of_numpy_say_what_does_their_job() {
             "write `assert Array.allclose(a, b)`, which stops the program when two arrays differ",
         ),
         (
-            "Array.block([[a]])",
-            "join each row of blocks, then the rows: `Array.vstack([Array.hstack([a, b]), \
-             Array.hstack([c, d])])`",
-        ),
-        (
             "Array.apply_along_axis(len, 0, a)",
             "call the function on each row: \
              `Array([f(m[i, :]) for i in range(m.shape[0])])`",

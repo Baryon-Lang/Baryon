@@ -146,6 +146,7 @@ no axis; so is `Array.column_stack`, and `Array([a, b])` of arrays is `Array.sta
 | `Array.vstack((a, b))` | `a` above `b`: rank-1 arrays become the rows of a matrix, others join along axis 0; a rank-1 array beside a matrix is a row of it |
 | `Array.hstack((a, b))` | `a` beside `b`: rank-1 arrays join end to end, others along axis 1 |
 | `Array.column_stack((a, b))` | `a` beside `b`: rank-1 arrays become the columns of a matrix, others join along axis 1; a rank-1 array beside a matrix is a column of it, so `Array.column_stack([Array.ones(len(x)), x])` is the matrix of a fit, for one `x` or a matrix of them |
+| `Array.block([[a, b], [c, d]])` | A matrix of blocks: `b` beside `a`, and `c` and `d` below them (roadmap 1.14.83). Blocks side by side have as many rows, and the rows of blocks the same width; a rank-1 array is a piece of one row. The lists are written out in the call, and one row alone is `Array.block([a, b])` |
 | `Array((a, b))`, `Array([a, b])` | The same as `Array.stack([a, b])` |
 
 ```python
@@ -165,6 +166,8 @@ def main() -> None:
     print(Array.hstack((morning, evening)).shape)  # (6,)
     print(Array.column_stack((morning, evening)).shape)  # (3, 2)
     print(Array((morning, evening)).shape)  # (2, 3)
+    corner = Array.zeros((2, 2))
+    print(Array.block([[corner, day], [pairs, Array.ones((3, 3))]]).shape)  # (5, 5)
 ```
 
 - **The arrays are only read.** A list or tuple written out in the call is not built, so no array

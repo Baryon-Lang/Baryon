@@ -77,6 +77,8 @@ each may carry new features as well as fixes.
   the time, and are the same (roadmap 4.8.243).
 
 ### Added
+- **`Array.block([[a, b], [c, d]])`**, a matrix made of blocks, and **`Array.atleast_1d(x)`**, as
+  NumPy's ([reference](docs/reference/array-ranges.md#joining-arrays), roadmap 1.14.83).
 - **`stats.permutation_test` of any number of samples**, given in a list, with SciPy's ways in
   SciPy's order and its samples for a seed
   ([reference](docs/reference/statistical-resampling.md#permutation_test), roadmap 1.14.85).

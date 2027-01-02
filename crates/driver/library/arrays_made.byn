@@ -2,12 +2,32 @@
 `Array.ones_like`, `Array.full_like`, `Array.eye`, `Array.identity`, `Array.diag`,
 `Array.fill_diagonal`, `Array.trace`, `Array.triu`, `Array.tril`, `Array.outer`, `Array.kron`,
 `Array.tile` and `Array.repeat` (roadmap 1.14.47), `Array.cross` (roadmap 1.14.65), and
-`Array.tri`, `Array.vander` and `Array.rot90` (roadmap 1.14.66).
+`Array.tri`, `Array.vander` and `Array.rot90` (roadmap 1.14.66), and `Array.atleast_1d` (1.14.83).
 
 Programs call them through `Array`, as every NumPy function on arrays is called (decision 0043),
 and none can import this file. The checker picks the function by the rank of the array given and
 by whether the call names a `dtype`, as the ends of the names say.
 """
+
+
+def atleast_1d_number[T: Copy](x: T) -> Array[T, 1]:
+    """`Array.atleast_1d(x)` of one value: an array that holds it, as `numpy.atleast_1d`."""
+    return Array([x])
+
+
+def atleast_1d[T: Copy](a: Array[T, 1]) -> Array[T, 1]:
+    """`atleast_1d` of an array: a copy of it, where NumPy gives the same array."""
+    return a.copy()
+
+
+def atleast_1d_matrix[T: Copy](a: Array[T, 2]) -> Array[T, 2]:
+    """`atleast_1d` of an array of two dimensions."""
+    return a.copy()
+
+
+def atleast_1d_stack[T: Copy](a: Array[T, 3]) -> Array[T, 3]:
+    """`atleast_1d` of an array of three dimensions."""
+    return a.copy()
 
 
 def zeros_like[T: Number](a: Array[T, 1]) -> Array[T, 1]:

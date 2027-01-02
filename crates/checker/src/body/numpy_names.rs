@@ -133,15 +133,6 @@ const FUNCTIONS: &Notes = &[
          `Array.column_stack([a, b])`; `np.r_[0:1:5j]` is `Array.linspace(0.0, 1.0, 5)`",
     ),
     (
-        &["block"],
-        "join each row of blocks, then the rows: \
-         `Array.vstack([Array.hstack([a, b]), Array.hstack([c, d])])`",
-    ),
-    (
-        &["atleast_1d"],
-        "a function takes a number or an array, not either: `Array([x])` holds the number `x`",
-    ),
-    (
         &["atleast_2d"],
         "index with `None`: `a[None, :]` is a row, and `a[:, None]` a column",
     ),
