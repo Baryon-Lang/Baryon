@@ -36,7 +36,7 @@ def Line2D(
         ax.savefig("slopes.svg")
     ```
 
-    What it gives is a `Patch`, as `Circle` does, so that lines and patches stand in one list.
+    What it gives is a handle for the legend, and lines and boxes stand in one list.
     Panics when `xdata` and `ydata` differ in length, and on a color, a `linestyle` or an `alpha`
     that is none, as `Axes.plot` does."""
     assert len(xdata) == len(ydata), (

@@ -778,6 +778,6 @@ def main() -> Raises[None, OSError | ValueError]:
 
 - `ax.legend(handles, ["slow", "fast"])` names the entries in place of their own labels.
 - The two lists of points that `Line2D` takes first are there as in matplotlib, and a legend shows
-  none of them. What it makes is a `Patch`, so that lines and boxes stand in one list.
+  none of them. Each entry is a handle for the legend, and lines and boxes stand in one list.
 - A `plt.Circle` or another [patch](plot-patches.md) shows as a box of its colors, as in matplotlib.
 - `plot` gives back no line, so `handles=[line]` with one it drew is not offered: give it a `label`.
