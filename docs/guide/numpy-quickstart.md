@@ -143,18 +143,19 @@ array has one owner, so it cannot happen by accident. The rules are in
 
 ### With arrays of positions
 
-An array chooses along the first axis. The error for any other choice shows the line to write.
+An array of positions may stand in any dimension. For an array of positions in rows and columns, the
+error shows the line to write.
 
 | NumPy | Baryon | What differs |
 | --- | --- | --- |
 | `a[i]` | `a[i]` | |
 | `a[j]`, with `j` a matrix | `a[j.flatten()].copy().reshape(j.shape)` | |
 | `palette[image]` | `palette[image.flatten()].copy().reshape(2, 4, 3)` | The result has the shape of `image`, 2 by 4, and a colour is 3 numbers |
-| `a[i, j]` | `Array([m[i, j] for i, j in zip(r, s)])` | |
-| `a[i, 2]` | `m[r][:, 2]` | |
-| `a[:, j]` | `m.T[s].T` | Columns are the rows of the transpose |
+| `a[i, j]` | `m[r, s]` | |
+| `a[i, 2]` | `m[r, 2]` | |
+| `a[:, j]` | `m[:, s]` | |
 | `ind = data.argmax(axis=0)`, `time_max = time[ind]` | `ind = data.argmax(axis=0)`, `time_max = time[ind]` | |
-| `data[ind, range(data.shape[1])]` | `Array([data[i, k] for k, i in enumerate(ind)])` | |
+| `data[ind, range(data.shape[1])]` | `data[ind, Array.arange(4)]` | The columns are an array, not a `range` |
 | `np.all(data_max == data.max(axis=0))` | `(data_max == data.max(axis=0)).all()` | |
 | `a[[1, 3, 4]] = 0`, `a[[0, 0, 2]] = [1, 2, 3]` | `a[[1, 3, 4]] = 0`, `a[[0, 0, 2]] = [1, 2, 3]` | |
 | `a[[0, 0, 2]] += 1` | `a[[0, 0, 2]] += 1` | The first element goes up by 1, as in NumPy |
@@ -164,9 +165,9 @@ An array chooses along the first axis. The error for any other choice shows the 
 | NumPy | Baryon | What differs |
 | --- | --- | --- |
 | `b = a > 4`, `a[b]`, `a[b] = 0` | `b = a > 4`, `a[b]`, `a[b] = 0` | |
-| `a[b1, :]`, `a[b1]` | `a[b1]` | |
-| `a[:, b2]` | `a.T[b2].T` | |
-| `a[b1, b2]` | `Array([a[r, c] for r, c in zip(b1.nonzero()[0], b2.nonzero()[0])])` | |
+| `a[b1, :]`, `a[b1]` | `a[b1, :]`, `a[b1]` | |
+| `a[:, b2]` | `a[:, b2]` | |
+| `a[b1, b2]` | `a[b1, b2]` | |
 
 The quickstart's picture of the Mandelbrot set needs three changes: the types of its parameters,
 `r + 0j` to put a real number in a complex array, and a file in place of a window.

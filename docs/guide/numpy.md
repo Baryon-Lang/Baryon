@@ -191,6 +191,7 @@ names, imported from `math` rather than called as `np.sin`
 | `v = a[:, 0]`, kept | `v = a[:, 0].copy()` | A view cannot be kept in a name yet; pass it or use it directly |
 | `x[:, None] - x[None, :]` | the same | `x[None]` works too |
 | `a[mask]`, `a[[3, 0]]`, `a[mask] = 0.0` | the same | On a matrix or higher, `m[m > 0.0]` and `m[[3, 0]]` choose as in NumPy, to read or assign, with values broadcast over the rows |
+| `a[:, j]`, `a[i, 0]`, `a[i, j]`, `a[i, 1:3] = 0.0`, with arrays or lists `i` and `j` | the same | `a[i, j]` is one element for each pair, as in NumPy ([Arrays beside other indices](../reference/array-arithmetic.md#arrays-beside-other-indices)) |
 | `a[mask] = b`, `a[mask] += 1.0`, `a[[0, 0]] += 1` | the same, on a rank-1 array | `b` is an array of `a`'s element type; a repeated position is changed once, as in NumPy |
 | `np.concatenate([a, b], axis=1)`, `np.stack([a, b])` | `Array.concatenate([a, b], axis=1)`, `Array.stack([a, b])` | Arrays of one element type and one rank, written out in a list or a tuple, or held in a list a loop filled; the axis is a constant ([Joining arrays](../reference/array-ranges.md#joining-arrays)) |
 | `np.vstack((a, b))`, `np.hstack((a, b))`, `np.column_stack((a, b))` | `Array.vstack((a, b))`, `Array.hstack((a, b))`, `Array.column_stack((a, b))` | |
@@ -276,8 +277,6 @@ These NumPy habits do not compile today. Each is a gap to be filled, not a desig
 | --- | --- |
 | `x[1:].reshape(2, 3)` | `x[1:].copy().reshape(2, 3)` |
 | `v = a[1:]`, kept | `v = a[1:].copy()` |
-| `a[:, j]`, `a[i, :]`, with arrays `i` and `j` | `a.T[j].T`, `a[i]` |
-| `a[i, j]`, one element for each pair | `Array([a[r, c] for r, c in zip(i, j)])` |
 | `palette[image]`, with `image` of 2 rows and 4 columns and `palette` of 3 | `palette[image.flatten()].copy().reshape(2, 4, 3)` |
 | `c[1, ...]` | `c[1, :, :]` |
 | `rng.gamma()`, `rng.binomial()`, `rng.normal(size=5, dtype="f4")` | the [distributions built so far](../reference/random-numbers.md#default_rng), as `f64` and `int` |

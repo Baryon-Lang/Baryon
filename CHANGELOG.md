@@ -77,6 +77,11 @@ each may carry new features as well as fixes.
   the time, and are the same (roadmap 4.8.243).
 
 ### Added
+- **Arrays of positions beside other indices**: `a[rows, 0]`, `a[:, order]`, `a[rows, 1:3]` and
+  `a[i, j]`, one element for each pair, read, assign and change elements as in NumPy, with arrays,
+  masks or lists in any dimension
+  ([Arrays beside other indices](docs/reference/array-arithmetic.md#arrays-beside-other-indices),
+  roadmap 1.14.80).
 - **A list of arrays becomes one array**: `Array(rows)`, `Array.concatenate(parts)`, `stack`,
   `vstack`, `hstack` and `column_stack` take a list that a loop filled, a function gave or a
   comprehension makes, where the arrays had to be written out in the call

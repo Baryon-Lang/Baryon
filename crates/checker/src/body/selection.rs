@@ -33,6 +33,9 @@ impl<'db> Body<'db> {
         base: Type<'db>,
         indices: &[NodeId],
     ) -> Option<Type<'db>> {
+        if let Some(chosen) = self.chosen_beside(base, indices) {
+            return Some(chosen);
+        }
         let recorded = |index: &NodeId| self.recorded(*index);
         let rank_one = |ty: Type<'db>| match ty.kind(self.db) {
             TypeKind::Array { element, rank: 1 } => Some(*element),
@@ -124,6 +127,9 @@ impl<'db> Body<'db> {
     pub(super) fn is_selection(&self, node: NodeId) -> bool {
         if self.tree.kind(node) != SyntaxKind::Subscript {
             return false;
+        }
+        if self.chooses_beside(node) {
+            return true;
         }
         let index = self.tree.child(node, Role::Index);
         let sliced = index.is_some_and(|index| self.tree.kind(index) == SyntaxKind::Slice);

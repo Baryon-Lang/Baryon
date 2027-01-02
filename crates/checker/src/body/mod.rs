@@ -60,6 +60,7 @@ mod column_weights;
 mod comparable;
 mod complex;
 mod conditionals;
+mod crossed_choices;
 mod csv_marks;
 mod date_parts;
 mod dates;

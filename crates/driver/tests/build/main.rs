@@ -124,6 +124,7 @@ mod converted_arguments;
 mod cosmology;
 mod cosmology_files;
 mod counter;
+mod crossed_choices;
 mod csv;
 mod curve_fit;
 mod curve_fit_bounds;
