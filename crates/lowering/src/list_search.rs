@@ -27,10 +27,8 @@ impl<'db> Builder<'db> {
         (value, bounds): (NodeId, &[NodeId]),
         node: NodeId,
     ) {
-        let held = Compared {
-            ty: self.ty(list),
-            place: self.borrow(list),
-        };
+        let side = self.borrow(list);
+        let held = self.compared_side(side, list);
         if let Some(position) = self.position_of(&held, value, bounds, node) {
             let found = Rvalue::Use(Operand::Copy(Place::from(position)));
             self.assign(place, found, node);
@@ -47,18 +45,15 @@ impl<'db> Builder<'db> {
         let Some(element) = self.list_element(ty, node) else {
             return;
         };
-        let Some(list) = self.changed_place(list) else {
+        let Some(source) = self.changed_place(list) else {
             return;
         };
-        let held = Compared {
-            place: list.clone(),
-            ty,
-        };
+        let held = self.compared_side(source.clone(), list);
         let Some(position) = self.position_of(&held, value, &[], node) else {
             return;
         };
         let removed = self.temporary(element, node);
-        self.take_out(Place::from(removed), list, (ty, element), position, node);
+        self.take_out(Place::from(removed), source, (ty, element), position, node);
         self.drop_later(removed);
         self.gives_none(place, node);
     }
@@ -73,11 +68,9 @@ impl<'db> Builder<'db> {
         node: NodeId,
     ) -> Option<Local> {
         let element = self.list_element(held.ty, node)?;
-        let sought = Compared {
-            ty: self.ty(value),
-            place: self.borrow(value),
-        };
-        let typical = held.part(Projection::Index(Vec::new()), element);
+        let side = self.borrow(value);
+        let sought = self.compared_side(side, value);
+        let typical = held.part(self.db, Projection::Index(Vec::new()), element);
         if !self.items_compare(&sought, &typical, "==", node) {
             return None;
         }
@@ -114,7 +107,7 @@ impl<'db> Builder<'db> {
         self.assign(more.clone(), test, node);
         self.branch(Operand::Copy(more), (body, end), node);
         self.start(body);
-        let item = held.part(Projection::Index(vec![position]), element);
+        let item = held.part(self.db, Projection::Index(vec![position]), element);
         self.items_equal(&found, &item, &sought, node);
         self.branch(Operand::Copy(found.clone()), (end, next), node);
         self.start(next);
@@ -149,7 +142,7 @@ impl<'db> Builder<'db> {
                 let (given, absent, join) = (self.new_block(), self.new_block(), self.new_block());
                 self.branch(Operand::Copy(present), (given, absent), node);
                 self.start(given);
-                let inside = sought.part(Projection::Value, inner);
+                let inside = sought.part(self.db, Projection::Value, inner);
                 let text = self.key_text(&inside.place, inner, node);
                 self.assign(Place::from(result), Rvalue::Use(text), node);
                 self.terminate(TerminatorKind::Goto(join), node);

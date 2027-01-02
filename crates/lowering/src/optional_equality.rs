@@ -33,14 +33,10 @@ impl<'db> Builder<'db> {
         previous: Option<Operand<'db>>,
         node: NodeId,
     ) -> Option<Operand<'db>> {
-        let left = Compared {
-            place: self.previous_place(previous, left, node),
-            ty: self.ty(left),
-        };
-        let right = Compared {
-            place: self.borrow(right),
-            ty: self.ty(right),
-        };
+        let side = self.previous_place(previous, left, node);
+        let left = self.compared_side(side, left);
+        let side = self.borrow(right);
+        let right = self.compared_side(side, right);
         if let Some(unbuilt) = self.unbuilt_item(left.ty, right.ty) {
             let shown = unbuilt.display(self.db);
             self.unsupported(node, &format!("`==` on values of type `{shown}`"));
@@ -107,7 +103,7 @@ impl<'db> Builder<'db> {
     /// The value inside `side`, a `T | None` that holds one, or `side` itself.
     fn value_inside(&self, side: &Compared<'db>) -> Compared<'db> {
         match self.optional_value(side.ty) {
-            Some(ty) => side.part(Projection::Value, ty),
+            Some(ty) => side.part(self.db, Projection::Value, ty),
             None => side.clone(),
         }
     }

@@ -33,10 +33,7 @@ struct Keys<'db> {
 impl<'db> Keys<'db> {
     /// The list of the keys, to compare its elements.
     fn compared(&self, db: &'db dyn TypeDb) -> Compared<'db> {
-        Compared {
-            place: self.list.clone(),
-            ty: Type::new(db, TypeKind::List(self.ty)),
-        }
+        Compared::plain(self.list.clone(), Type::new(db, TypeKind::List(self.ty)))
     }
 }
 
@@ -145,10 +142,7 @@ impl<'db> Builder<'db> {
         let reverse = self.held(boolean, flag, node);
         let length = self.length(list, ty, 0, node);
         let count = self.held(self.int_type(), length, node);
-        let elements = Compared {
-            place: list.clone(),
-            ty,
-        };
+        let elements = Compared::plain(list.clone(), ty);
         let columns = match key {
             Some(_) => self.key_columns((&elements, element), (key, key_type), count, node),
             None => Vec::new(),
