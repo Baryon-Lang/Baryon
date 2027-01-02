@@ -80,6 +80,9 @@ each may carry new features as well as fixes.
   the time, and are the same (roadmap 4.8.243).
 
 ### Added
+- **A search for launches that overtake Voyager 1**, a whole program to read and run: 30 million
+  random flights past the planets and the Sun, in 27 s on four cores, with the soonest for each time
+  limit ([bench/applications/fast_escape](bench/applications/fast_escape/README.md), roadmap 4.11.2).
 - **What eighteen everyday jobs of an astronomer missed**: `radial_velocity_correction` at many times
   without `kind=`, `fill_between(where=...)`, `errorbar(linewidth=..., elinewidth=...)`, the sum of
   two FITS headers and `angle.mas`. A frame indexed by an array of row numbers is now told of

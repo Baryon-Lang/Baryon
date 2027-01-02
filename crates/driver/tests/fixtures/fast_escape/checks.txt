@@ -1,0 +1,19 @@
+Lambert True True
+Lambert True True
+Lambert True True
+Lambert True True
+Lambert True True
+Lambert True True
+a full turn in 100 days False
+Voyager 1 2026 172.44
+Voyager 1 2030 183.55
+Voyager 1 2040 219.09
+C3 250 leaves at 17.9 km/s
+C3 400 leaves at 26.9 km/s
+C3 7000 takes 9.4 years
+32 km/s at the Sun 183 au
+45 km/s at the Sun 219 au
+slow True
+direct up to C3 400 -30 au
+one flyby, flyable today True
+one flyby and a dive, near future True

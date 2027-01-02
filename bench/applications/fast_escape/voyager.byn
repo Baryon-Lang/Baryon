@@ -1,0 +1,44 @@
+"""How far Voyager 1 is from the Sun.
+
+Since Saturn in 1980 nothing but the Sun has pulled on it noticeably, so its distance follows one
+hyperbola. NASA publishes the hyperbola's elements for 1991 January 1
+(https://science.nasa.gov/mission/voyager/planetary-voyage, "Post-Saturn"). They put Voyager 1 at
+172.44 au from the Sun on 2026 November 18, when NASA has it one light-day, 173.14 au, from the
+Earth, which is then within 1 au of that.
+"""
+
+from math import pi, sqrt
+from orbit import Orbit
+from solar_system import AU_KM, GM_SUN, day_of
+
+_AXIS: Final = 480926000.0 / AU_KM
+"""Half the axis of the hyperbola, in au."""
+_ECCENTRICITY: Final = 3.724716
+"""Its eccentricity."""
+_ANOMALY: Final = 688.967795 * pi / 180.0
+"""The mean anomaly on 1991 January 1, in radians."""
+
+
+class Voyager(Struct, Copy):
+    """Voyager 1's orbit and when it was closest to the Sun."""
+
+    orbit: Orbit
+    closest_day: f64
+    """The day of the orbit's closest point, in days from J2000.0. Voyager 1 was not there on
+    that day: it is where the orbit after Saturn starts when followed backwards."""
+
+    def distance(self, day: f64) -> f64:
+        """The distance from the Sun in au on `day`, in days from J2000.0."""
+        return self.orbit.distance_after(day - self.closest_day)
+
+    def arrives(self, distance: f64) -> f64:
+        """The day it passes `distance` au, in days from J2000.0."""
+        return self.closest_day + self.orbit.days_from_closest(distance)
+
+
+def voyager_1() -> Voyager:
+    """Voyager 1 since Saturn."""
+    orbit = Orbit(
+        0.5 * GM_SUN / _AXIS, sqrt(GM_SUN * _AXIS * (_ECCENTRICITY * _ECCENTRICITY - 1.0))
+    )
+    return Voyager(orbit, day_of(1991, 1, 1) - _ANOMALY * _AXIS * sqrt(_AXIS / GM_SUN))

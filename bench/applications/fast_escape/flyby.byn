@@ -1,0 +1,111 @@
+"""What a planet does to a flight that passes it: patched conics, in which the planet's pull is a
+turn of the velocity at one point of the orbit about the Sun."""
+
+from math import acos, asin, cos, sin, sqrt
+from solar_system import GM_SUN, Place, Planet
+from vector import Vector
+
+_STEPS: Final = 40
+"""The most steps of the searches for a closest distance and an angular momentum."""
+
+
+class Powered(Struct, Copy):
+    """A flyby with a burn at the closest point."""
+
+    possible: bool
+    """Whether the planet can turn the flight that far without touching it."""
+    distance: f64
+    """The closest distance to the planet's centre, in au."""
+    burn: f64
+    """The change of speed there, in au a day, positive when the flight leaves faster."""
+
+
+def _half_turn(planet: Planet, distance: f64, speed: f64) -> f64:
+    """The angle between the closest point's direction of flight and the far one, for a flight of
+    `speed` far from the planet."""
+    return asin(1.0 / (1.0 + distance * speed * speed / planet.gm))
+
+
+def angle_between(a: Vector, b: Vector) -> f64:
+    """The angle between two vectors, in radians."""
+    return acos(max(-1.0, min(1.0, a.dot(b) / (a.length() * b.length()))))
+
+
+def joining(planet: Planet, arriving: Vector, leaving: Vector, closest: f64) -> Powered:
+    """The flyby that turns the velocity `arriving` into `leaving`, both relative to the planet,
+    with the burn at the closest point that makes up the difference of their speeds. Possible when
+    that point is at least `closest` planet radii from the centre."""
+    slow = arriving.length()
+    fast = leaving.length()
+    wanted = angle_between(arriving, leaving)
+    low = closest * planet.radius
+    if _half_turn(planet, low, slow) + _half_turn(planet, low, fast) < wanted:
+        return Powered(False, 0.0, 0.0)
+    # The turn falls as the distance grows: bisect on its logarithm, up to a million radii.
+    high = 1e6 * planet.radius
+    for _ in range(_STEPS):
+        middle = sqrt(low * high)
+        if _half_turn(planet, middle, slow) + _half_turn(planet, middle, fast) < wanted:
+            high = middle
+        else:
+            low = middle
+    pull = 2.0 * planet.gm / low
+    return Powered(True, low, sqrt(fast * fast + pull) - sqrt(slow * slow + pull))
+
+
+def thrown_forward(
+    planet: Planet, place: Place, arriving: Vector, distance: f64, burn: f64
+) -> Vector:
+    """The velocity about the Sun after passing the planet at `distance` from its centre, on the
+    side that turns the flight toward the planet's own motion, with a `burn` at the closest point.
+    `arriving` is relative to the planet."""
+    slow = arriving.length()
+    pull = 2.0 * planet.gm / distance
+    closest_speed = sqrt(slow * slow + pull) + burn
+    fast = sqrt(closest_speed * closest_speed - pull)
+    turn = _half_turn(planet, distance, slow) + _half_turn(planet, distance, fast)
+    along = arriving.unit()
+    ahead = place.velocity - along * place.velocity.dot(along)
+    return place.velocity + (along * cos(turn) + ahead.unit() * sin(turn)) * fast
+
+
+class Dive(Struct, Copy):
+    """The start of a fall toward the Sun."""
+
+    possible: bool
+    """Whether the speed past the planet is enough to cancel its motion about the Sun."""
+    velocity: Vector
+    """The velocity about the Sun."""
+
+
+def falling(place: Place, speed: f64, closest: f64) -> Dive:
+    """The velocity about the Sun of a flight that leaves `place` at `speed` relative to the
+    planet and falls straight in, to `closest` au from the Sun. What is left of the planet's
+    motion across the line to the Sun keeps its direction."""
+    far = place.position.length()
+    outward = place.position * (1.0 / far)
+    moving_out = place.velocity.dot(outward)
+    across = place.velocity - outward * moving_out
+    ahead = across.unit()
+    square = place.velocity.dot(place.velocity)
+    for _ in range(_STEPS):
+        # The momentum that just reaches `closest` depends a little on the speed it gives.
+        momentum = closest * sqrt(square + 2.0 * GM_SUN * (1.0 / closest - 1.0 / far))
+        side = momentum / far
+        cancel = side - across.length()
+        rest = speed * speed - cancel * cancel
+        if rest <= 0.0:
+            return Dive(False, place.velocity)
+        inward = moving_out - sqrt(rest)
+        before = square
+        square = side * side + inward * inward
+        if abs(square - before) <= 1e-14 * square:
+            return Dive(inward < 0.0, ahead * side + outward * inward)
+    return Dive(False, place.velocity)
+
+
+def turns_far_enough(planet: Planet, arriving: Vector, leaving: Vector, closest: f64) -> bool:
+    """Whether the planet can turn `arriving` into `leaving`, of the same speed, from at least
+    `closest` of its radii."""
+    half = _half_turn(planet, closest * planet.radius, arriving.length())
+    return 2.0 * half >= angle_between(arriving, leaving)

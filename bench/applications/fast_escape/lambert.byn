@@ -1,0 +1,164 @@
+"""Lambert's problem: the orbit about the Sun that joins two positions in a given time, by the
+method of D. Izzo, "Revisiting Lambert's problem", Celestial Mechanics and Dynamical Astronomy
+121 (2015), written from the paper (https://arxiv.org/abs/1403.2705).
+
+The paper turns the problem into one equation, T(x) = T, whose shape depends on one number, λ,
+made from the two positions alone. Every orbit that joins them has its own x: below 1 an ellipse,
+1 a parabola, above 1 a hyperbola. Householder's iteration finds x in two or three steps.
+"""
+
+from math import acos, acosh, fabs, log, pi, sqrt
+from vector import Vector
+
+_STEPS: Final = 15
+"""The most steps of the iteration. It takes two or three without a full turn, up to eight with."""
+_NEAR: Final = 0.01
+"""How close to a parabola, in x, the time of flight comes from Battin's series."""
+
+
+class Transfer(Struct, Copy):
+    """An orbit from one position to another."""
+
+    found: bool
+    """Whether there is one: an orbit with full turns needs a flight time long enough for them."""
+    departure: Vector
+    """The velocity at the first position."""
+    arrival: Vector
+    """The velocity at the second."""
+
+
+class _Time(Struct, Copy):
+    """The paper's T at one x, less the one looked for, and its first three derivatives."""
+
+    off: f64
+    first: f64
+    second: f64
+    third: f64
+
+
+def _no_transfer() -> Transfer:
+    """The answer where no orbit fits."""
+    still = Vector(0.0, 0.0, 0.0)
+    return Transfer(False, still, still)
+
+
+def _battin(x: f64, y: f64, lam: f64) -> f64:
+    """T at an `x` near 1 and no full turn, where the closed form divides two small numbers:
+    Battin's form, with the hypergeometric function 2F1(3, 1; 5/2; z) added term by term
+    (the paper's equation 20)."""
+    eta = y - lam * x
+    z = 0.5 * (1.0 - lam - x * eta)
+    term = 1.0
+    total = 1.0
+    k = 0.0
+    while fabs(term) > 1e-17 and k < 200.0:
+        term *= (3.0 + k) / (2.5 + k) * z
+        total += term
+        k += 1.0
+    return 0.5 * (eta * eta * eta * (4.0 / 3.0) * total + 4.0 * lam * eta)
+
+
+def _time(x: f64, lam: f64, turns: f64, wanted: f64) -> _Time:
+    """T at `x` after `turns` full turns, less `wanted`, with its derivatives (the paper's
+    equations 18 and 22)."""
+    lam2 = lam * lam
+    lam3 = lam2 * lam
+    rest = 1.0 - x * x
+    y = sqrt(1.0 - lam2 * rest)
+    time = 0.0
+    if turns == 0.0 and fabs(x - 1.0) < _NEAR:
+        time = _battin(x, y, lam)
+    else:
+        angle = x * y + lam * rest
+        # Rounding may carry the cosine of an angle near 0 past 1.
+        psi = acos(min(1.0, angle)) if rest > 0.0 else acosh(max(1.0, angle))
+        time = ((psi + turns * pi) / sqrt(fabs(rest)) - x + lam * y) / rest
+    if rest == 0.0:
+        # The parabola itself: the limits of the derivatives. The third only speeds the iteration.
+        return _Time(time - wanted, 0.4 * (lam2 * lam3 - 1.0), 0.0, 0.0)
+    first = (3.0 * time * x - 2.0 + 2.0 * lam3 * x / y) / rest
+    second = (3.0 * time + 5.0 * x * first + 2.0 * (1.0 - lam2) * lam3 / (y * y * y)) / rest
+    third = (
+        7.0 * x * second + 8.0 * first - 6.0 * (1.0 - lam2) * lam2 * lam3 * x / (y ** 5)
+    ) / rest
+    return _Time(time - wanted, first, second, third)
+
+
+def _start(lam: f64, turns: f64, long_way: bool, wanted: f64) -> f64:
+    """The first guess of x (the paper's equations 30 and 31). With full turns two orbits fit, and
+    `long_way` takes the one of smaller x."""
+    if turns > 0.0:
+        part = (turns + 1.0) * pi / (8.0 * wanted) if long_way else 8.0 * wanted / (turns * pi)
+        power = part ** (2.0 / 3.0)
+        return (power - 1.0) / (power + 1.0)
+    at_zero = acos(lam) + lam * sqrt(1.0 - lam * lam)
+    at_one = 2.0 / 3.0 * (1.0 - lam * lam * lam)
+    if wanted >= at_zero:
+        return (at_zero / wanted) ** (2.0 / 3.0) - 1.0
+    if wanted < at_one:
+        return 2.5 * at_one * (at_one - wanted) / (wanted * (1.0 - lam ** 5)) + 1.0
+    # The curve through both known points, (0, at_zero) and (1, at_one).
+    return 2.0 ** (log(wanted / at_zero) / log(at_one / at_zero)) - 1.0
+
+
+def _root(lam: f64, turns: f64, long_way: bool, wanted: f64) -> f64:
+    """The x whose time of flight is `wanted`, or -1 when the iteration finds none: with full
+    turns, a time shorter than the shortest."""
+    x = _start(lam, turns, long_way, wanted)
+    enough = 1e-5 if turns == 0.0 else 1e-8
+    for _ in range(_STEPS):
+        at = _time(x, lam, turns, wanted)
+        slope = at.first * at.first
+        step = (
+            at.off
+            * (slope - 0.5 * at.off * at.second)
+            / (at.first * (slope - at.off * at.second) + at.third * at.off * at.off / 6.0)
+        )
+        x -= step
+        if not x > -1.0 or (turns > 0.0 and x >= 1.0):
+            return -1.0
+        if fabs(step) < enough:
+            return x
+    return -1.0
+
+
+def lambert(
+    gm: f64, start: Vector, end: Vector, days: f64, turns: int = 0, long_way: bool = False
+) -> Transfer:
+    """The orbit from `start` to `end` in `days` about a body of mass parameter `gm`, in au³ a
+    day², that goes round counterclockwise seen from the north, as the planets do. `turns` counts
+    the full turns on the way. With any, two orbits take the same time: `long_way` chooses the one
+    of smaller x, which spends more of its last turn on the far side of its ellipse.
+
+    Not found when `days` is too short for the turns, and when the positions are on one line with
+    the Sun, which leaves the orbit's plane open."""
+    r1 = start.length()
+    r2 = end.length()
+    normal = start.cross(end)
+    if days <= 0.0 or normal.length() <= 1e-9 * r1 * r2:
+        return _no_transfer()
+    chord = (end - start).length()
+    half = 0.5 * (r1 + r2 + chord)
+    lam = sqrt(max(0.0, 1.0 - chord / half))
+    up = normal.unit()
+    if normal.z < 0.0:
+        # More than half a turn: the orbit's own normal still points north.
+        lam = -lam
+        up = up * -1.0
+    wanted = sqrt(2.0 * gm / (half * half * half)) * days
+    x = _root(lam, f64(turns), long_way, wanted)
+    if x <= -1.0:
+        return _no_transfer()
+    y = sqrt(1.0 - lam * lam * (1.0 - x * x))
+    speed = sqrt(0.5 * gm * half)
+    lean = (r1 - r2) / chord
+    out1 = speed * ((lam * y - x) - lean * (lam * y + x)) / r1
+    out2 = -speed * ((lam * y - x) + lean * (lam * y + x)) / r2
+    across = speed * sqrt(max(0.0, 1.0 - lean * lean)) * (y + lam * x)
+    along1 = start * (1.0 / r1)
+    along2 = end * (1.0 / r2)
+    return Transfer(
+        True,
+        along1 * out1 + up.cross(along1) * (across / r1),
+        along2 * out2 + up.cross(along2) * (across / r2),
+    )

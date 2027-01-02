@@ -1,0 +1,124 @@
+"""The survey: rounds of random flights, each round drawn around the best of the one before.
+
+Every layer and capability tier is a cell with an equal share of the samples, so a rare family
+is searched as hard as a common one. After a round the best one per cent of a cell's samples become
+parents, and the next round draws each sample around one of them, within a range a fifth as wide
+as before. That is the cross-entropy method with the parents themselves as the new distribution:
+it can follow several good families at once, where one mean and one width could not.
+"""
+
+from choices import GENES, Genes, drawn, drawn_around
+from flight import Flight, fly
+from limits import BOUNDS, LAYERS, TIERS, YEAR, bound_days, limits_of
+from orbit import NEVER
+from random import Philox
+from solar_system import day_of
+from voyager import Voyager
+
+_AIMS: Final = 5
+"""What a flight is judged by: how soon it passes Voyager 1, and how far it is past it, or short of
+it, after 10, 15, 20 and 25 years."""
+_YEARS: Final = 13
+"""The launch years, 2028 to 2040. Every pair of an aim and a launch year gives as many parents as
+any other: the planets line up again and again, and a search led by the best alone would end in
+one window."""
+_PARENTS: Final = 0.01
+"""The share of a cell's samples that become parents."""
+_NARROWER: Final = 0.2
+"""How much narrower each round's ranges are than those of the round before."""
+
+
+class Found(Struct, Copy):
+    """A flight the survey kept."""
+
+    layer: int
+    genes: Genes
+    """The sample, from which `fly` makes the same flight again."""
+    flight: Flight
+
+
+class Survey(Struct):
+    """What a survey comes to."""
+
+    kept: list[Found]
+    """Every round's best, by each aim in turn."""
+    flew: list[int]
+    """How many samples of each cell flew, over all rounds: layer by layer, tier by tier."""
+
+
+def _sample(
+    seed: int, stream: int, parents: Array[f64, 2], width: f64
+) -> Genes:
+    """Sample `stream` of a run: anywhere, or around one of `parents` when there are any."""
+    generator = Philox(seed, stream=stream)
+    count = parents.shape[0]
+    if count == 0:
+        return drawn(generator)
+    chosen = min(count - 1, int(generator.uniform() * f64(count)))
+    parent = Genes.zeros()
+    for i in range(GENES):
+        parent[i] = parents[chosen, i]
+    return drawn_around(generator, parent, width)
+
+
+def _best(aims: Array[f64, 2], launches: Array[f64, 1], count: int) -> list[int]:
+    """The samples with the `count` smallest values in each column of `aims` among those of each
+    launch year, without those that do not fly. `launches` are the launch years from 0."""
+    best: list[int] = []
+    for aim in range(_AIMS):
+        column = aims[:, aim].copy()
+        order = column.argsort()
+        taken = [0 for _ in range(_YEARS)]
+        full = 0
+        for i in order:
+            if launches[i] < 0.0 or full == _YEARS:
+                break
+            year = min(_YEARS - 1, int(launches[i]))
+            if taken[year] < count:
+                best.append(i)
+                taken[year] += 1
+                full += 1 if taken[year] == count else 0
+    return best
+
+
+def surveyed(seed: int, samples: int, rounds: int, voyager: Voyager) -> Survey:
+    """The best flights of `rounds` rounds of `samples` samples. The same seed gives the same
+    flights on any number of cores: each sample has a stream of random numbers of its own."""
+    share = samples // (LAYERS * TIERS)
+    count = max(1, int(_PARENTS * f64(share)) // (_AIMS * _YEARS))
+    opening = day_of(2028, 1, 1)
+    kept: list[Found] = []
+    flew = [0 for _ in range(LAYERS * TIERS)]
+    for cell in range(LAYERS * TIERS):
+        layer = cell // TIERS
+        limits = limits_of(cell % TIERS)
+        parents: Array[f64, 2] = Array.zeros((0, GENES))
+        width = 1.0
+        for turn in range(rounds):
+            first = (turn * LAYERS * TIERS + cell) * share
+            aims: Array[f64, 2] = Array.fill((share, _AIMS), NEVER)
+            launches: Array[f64, 1] = Array.fill(share, -1.0)
+            flying = 0
+            for i in prange(share):
+                flight = fly(layer, limits, _sample(seed, first + i, parents, width))
+                if flight.flies:
+                    flying += 1
+                    launches[i] = (flight.launch - opening) / YEAR
+                    aims[i, 0] = flight.overtakes(voyager)
+                    for bound in range(BOUNDS):
+                        day = flight.launch + bound_days(bound)
+                        ahead = flight.distance(day) - voyager.distance(day)
+                        aims[i, 1 + bound] = -ahead
+            flew[cell] += flying
+            best = _best(aims, launches, count)
+            if len(best) == 0:
+                break
+            chosen: Array[f64, 2] = Array.zeros((len(best), GENES))
+            for i in range(len(best)):
+                genes = _sample(seed, first + best[i], parents, width)
+                kept.append(Found(layer, genes, fly(layer, limits, genes)))
+                for j in range(GENES):
+                    chosen[i, j] = genes[j]
+            parents = chosen
+            width *= _NARROWER
+    return Survey(kept, flew)

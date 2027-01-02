@@ -1,0 +1,105 @@
+"""The report: the soonest flights past Voyager 1's distance for each time bound, reading and
+tier, or the nearest misses."""
+
+from choices import body, flybys
+from limits import DIVE, TIERS, bound_days, limits_of
+from orbit import NEVER
+from solar_system import planet_name
+from survey import Found
+from voyager import Voyager
+
+ROWS: Final = 10
+"""How many flights a table lists."""
+_ALIKE: Final = 30.0
+"""Two flights of one layer and flyby order count as the same when they launch within this many
+days, and a table lists the better one."""
+
+
+def route(found: Found) -> str:
+    """The planets a flight passes and the Sun, by their first letters: `E-V-E-J-Sun`."""
+    text = "E"
+    for i in range(flybys(found.genes)):
+        text += "-" + planet_name(body(found.genes, i))[:1]
+    return text + "-Sun" if found.layer == DIVE else text
+
+
+def within(found: Found, tier: int) -> bool:
+    """Whether a flight keeps within the limits of `tier`."""
+    limits = limits_of(tier)
+    flight = found.flight
+    return (
+        flight.energy <= limits.launch
+        and flight.burn <= limits.burn
+        and flight.closest >= limits.closest * (1.0 - 1e-9)
+    )
+
+
+def lowest_tier(found: Found) -> int:
+    """The lowest tier whose limits a flight meets."""
+    for tier in range(TIERS):
+        if within(found, tier):
+            return tier
+    return TIERS - 1
+
+
+class Ranked(Struct, Copy):
+    """A flight's place in a table."""
+
+    at: int
+    """Which flight of the survey."""
+    passes: f64
+    """The day it passes Voyager 1's distance."""
+    ahead: f64
+    """How far it is past that distance at the time bound, in au, negative when short of it."""
+
+
+class Table(Struct):
+    """One table of the report."""
+
+    hit: bool
+    """Whether its flights make it in time. Otherwise they are the nearest misses."""
+    rows: list[Ranked]
+
+
+def table_of(
+    kept: list[Found], tiers: list[int], tier: int, bound: int, moving: bool, voyager: Voyager
+) -> Table:
+    """The best flights of `tier` for time bound `bound`: those that pass Voyager 1's distance in
+    time, the soonest first, or when none does, the nearest misses. `moving` is the distance on
+    the day of passing, otherwise the one on launch day."""
+    days = bound_days(bound)
+    hits: list[Ranked] = []
+    misses: list[Ranked] = []
+    for i in range(len(kept)):
+        if tiers[i] != tier:
+            continue
+        flight = kept[i].flight
+        end = flight.launch + days
+        target = voyager.distance(end if moving else flight.launch)
+        ahead = flight.distance(end) - target
+        if ahead >= 0.0:
+            passes = flight.overtakes(voyager) if moving else flight.arrives(target)
+            hits.append(Ranked(i, passes, ahead))
+        elif len(hits) == 0:
+            misses.append(Ranked(i, NEVER, ahead))
+    hit = len(hits) > 0
+    if hit:
+        hits.sort(key=lambda row: (row.passes, row.at))
+    else:
+        misses.sort(key=lambda row: (-row.ahead, row.at))
+    rows: list[Ranked] = []
+    for row in hits if hit else misses:
+        if len(rows) == ROWS:
+            break
+        if not any(_same(kept[row.at], kept[other.at]) for other in rows):
+            rows.append(row)
+    return Table(hit, rows)
+
+
+def _same(a: Found, b: Found) -> bool:
+    """Whether two flights are the same find."""
+    return (
+        a.layer == b.layer
+        and abs(a.flight.launch - b.flight.launch) < _ALIKE
+        and route(a) == route(b)
+    )

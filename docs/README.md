@@ -130,6 +130,7 @@ through a first program there.
 | [`bench/astrobaryon/pipelines/README.md`](../bench/astrobaryon/pipelines/README.md) | Three end-to-end AstroBaryon pipelines against AstroPy 8, stage by stage, on one core and four |
 | [`bench/astrobaryon/README.md`](../bench/astrobaryon/README.md) | The AstroBaryon prototype against AstroPy 8: what is timed, how, and the recorded numbers, slower cases included |
 | [`bench/applications/tess/README.md`](../bench/applications/tess/README.md) | The TESS period search, a whole program against the same one in AstroPy: how to run it on 1,000 real light curves, the measured times, and the planets it finds |
+| [`bench/applications/fast_escape/README.md`](../bench/applications/fast_escape/README.md) | The fast-escape search: which launches pass Voyager 1's distance within 10 to 25 years, how to run it, and what it finds |
 | [`bench/frame_matching/README.md`](../bench/frame_matching/README.md) | `match_frames` against scikit-image on drawn planets and ground: how often each finds the shift, how accurate it is and how long it takes |
 | [`bench/star_matching/README.md`](../bench/star_matching/README.md) | `match_stars` against astroalign on the same pairs of star lists: how often each is right, wrong or gives up, how accurate it is and how long it takes |
 | [`bench/photutils/README.md`](../bench/photutils/README.md) | Photutils-Baryon against Photutils 3.1.1 on a large crowded field: backgrounds, star finding, segmentation, apertures and star fitting, on one core and four |

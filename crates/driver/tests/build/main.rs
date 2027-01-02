@@ -159,6 +159,7 @@ mod examples;
 mod expression_extremes;
 mod extreme_arguments;
 mod extremes;
+mod fast_escape;
 mod fft;
 mod fft_axis;
 mod fft_lines;

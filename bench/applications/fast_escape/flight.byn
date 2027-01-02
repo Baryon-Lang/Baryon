@@ -1,0 +1,265 @@
+"""One flight, from launch to the coast out of the solar system, as patched conics: Lambert's
+problem between the planets, a turn at each, and one hyperbola at the end."""
+
+from choices import (
+    Genes, Times, Turns, body, burn, flybys, last_distance, launch_day, launch_energy, leg_days,
+    leg_times, leg_turns, sun_distance
+)
+from flyby import falling, joining, thrown_forward, turns_far_enough
+from lambert import Transfer, lambert
+from limits import DIVE, Limits, POWERED
+from math import fabs, sqrt
+from orbit import NEVER, Orbit, orbit_of
+from solar_system import EARTH, GM_SUN, KM_S, Place, SUN_RADIUS, planet, planet_at
+from vector import Vector
+from voyager import Voyager
+
+CLOSEST: Final = 1.1
+"""The closest a flyby comes to a planet's centre, in its radii."""
+_SLOWEST: Final = 1.0 / KM_S
+"""The least speed a flight leaves or meets a planet at, relative to it: 1 km/s. Slower, the planet
+holds it, and the one path from a planet back to itself that always exists is to stay with it."""
+_SPEED_MATCH: Final = 1e-8
+"""How closely a flyby without a burn keeps its speed, in au a day: 0.02 m/s."""
+_MATCH_STEPS: Final = 12
+"""The most steps in the search for the flight time that keeps the speed."""
+
+
+class Flight(Struct, Copy):
+    """What one sample comes to."""
+
+    flies: bool
+    """Whether the flight exists and keeps within its limits. The rest counts only then."""
+    launch: f64
+    """The launch day, from J2000.0."""
+    energy: f64
+    """The launch energy C3, in km²/s²."""
+    burn: f64
+    """The burns after launch, in all, in km/s."""
+    closest: f64
+    """The closest distance to the Sun, in its radii."""
+    last_day: f64
+    """The day of the last flyby or burn, after which the flight coasts."""
+    orbit: Orbit
+    """The orbit it leaves on."""
+    closest_day: f64
+    """The day of that orbit's closest point, from which its distances are counted."""
+
+    def distance(self, day: f64) -> f64:
+        """The distance from the Sun on `day`, in au, or 0 while the flight is still on its way
+        through the planets: what it reaches by then does not count."""
+        if day < self.last_day:
+            return 0.0
+        return self.orbit.distance_after(day - self.closest_day)
+
+    def arrives(self, distance: f64) -> f64:
+        """The day the flight passes `distance` au on its way out."""
+        return self.closest_day + self.orbit.days_from_closest(distance)
+
+    def overtakes(self, voyager: Voyager) -> f64:
+        """The day the flight passes Voyager 1's distance of that same day, or `NEVER`. Newton's
+        iteration on the distance at which both are on the same day."""
+        if self.orbit.energy <= voyager.orbit.energy:
+            return NEVER
+        distance = voyager.distance(self.launch)
+        for _ in range(60):
+            late = self.arrives(distance) - voyager.arrives(distance)
+            gain = (
+                1.0 / voyager.orbit.speed_outward(distance)
+                - 1.0 / self.orbit.speed_outward(distance)
+            )
+            step = late / gain
+            distance += step
+            if fabs(step) < 1e-9 * distance:
+                break
+        return self.arrives(distance)
+
+
+class _Leg(Struct, Copy):
+    """The way to the next planet."""
+
+    found: bool
+    days: f64
+    place: Place
+    """Where that planet is on arrival."""
+    transfer: Transfer
+
+
+def _grounded() -> Flight:
+    """The answer for a sample that does not fly."""
+    return Flight(False, 0.0, 0.0, 0.0, 0.0, 0.0, Orbit(0.0, 0.0), 0.0)
+
+
+def _leg(number: int, start: Place, day: f64, days: f64, turns: Turns) -> _Leg:
+    """The leg from `start` on `day` to planet `number`, `days` later."""
+    place = planet_at(number, day + days)
+    transfer = lambert(
+        GM_SUN, start.position, place.position, days, turns.count, turns.long_way
+    )
+    return _Leg(transfer.found, days, place, transfer)
+
+
+def _matched(
+    number: int, start: Place, day: f64, guess: f64, turns: Turns, speed: f64, times: Times
+) -> _Leg:
+    """The leg whose flight time, near `guess`, lets the flight leave `start` at `speed` relative to
+    the planet there, by the secant method: a flyby without a burn keeps that speed."""
+    days = guess
+    leg = _leg(number, start, day, days, turns)
+    if not leg.found:
+        return leg
+    off = (leg.transfer.departure - start.velocity).length() - speed
+    last_days = days
+    last_off = off
+    days = guess * 1.001
+    for _ in range(_MATCH_STEPS):
+        leg = _leg(number, start, day, days, turns)
+        if not leg.found:
+            return leg
+        off = (leg.transfer.departure - start.velocity).length() - speed
+        if fabs(off) < _SPEED_MATCH:
+            return leg
+        slope = off - last_off
+        if slope == 0.0:
+            break
+        next_days = days - off * (days - last_days) / slope
+        if not (next_days > times.least and next_days < times.most):
+            break
+        last_days = days
+        last_off = off
+        days = next_days
+    return _Leg(False, days, leg.place, leg.transfer)
+
+
+def _closest_on(orbit: Orbit) -> f64:
+    """The closest distance of an orbit to the Sun, in au."""
+    level = orbit.momentum * orbit.momentum / GM_SUN
+    return level / (1.0 + sqrt(max(0.0, 1.0 + 2.0 * orbit.energy * level / GM_SUN)))
+
+
+def _leg_closest(start: Place, leg: _Leg, turns: Turns) -> f64:
+    """The closest a leg comes to the Sun, in au: an end of it, or the closest point of its orbit
+    when it passes that on the way."""
+    passes = turns.count > 0 or (
+        start.position.dot(leg.transfer.departure) < 0.0
+        and leg.place.position.dot(leg.transfer.arrival) > 0.0
+    )
+    if passes:
+        return _closest_on(orbit_of(start.position, leg.transfer.departure))
+    return min(start.position.length(), leg.place.position.length())
+
+
+def _coasting(
+    limits: Limits, launch: f64, energy: f64, burns: f64, closest: f64, place: Vector,
+    velocity: Vector, day: f64
+) -> Flight:
+    """The flight that leaves `place` with `velocity` on `day` and is not touched again, if it
+    escapes within its limits."""
+    orbit = orbit_of(place, velocity)
+    if orbit.energy <= 0.0:
+        return _grounded()
+    since = orbit.days_from_closest(place.length())
+    near = closest
+    if place.dot(velocity) < 0.0:
+        since = -since
+        near = min(near, _closest_on(orbit))
+    near /= SUN_RADIUS
+    if energy > limits.launch or burns > limits.burn or near < limits.closest:
+        return _grounded()
+    return Flight(True, launch, energy, burns, near, day, orbit, day - since)
+
+
+def _dived(
+    limits: Limits, launch: f64, energy: f64, closest: f64, place: Place, speed: f64, day: f64,
+    genes: Genes, arriving: Vector, number: int
+) -> Flight:
+    """The flight that falls to the Sun from `place`, where it moves at `speed` relative to the
+    planet, and burns at the closest point. From the Earth at launch, `number` is 0; otherwise
+    planet `number` has to be able to turn it there from `arriving`."""
+    near = sun_distance(genes, limits) * SUN_RADIUS
+    dive = falling(place, speed, near)
+    if not dive.possible:
+        return _grounded()
+    leaving = dive.velocity - place.velocity
+    if number > 0 and not turns_far_enough(planet(number), arriving, leaving, CLOSEST):
+        return _grounded()
+    fall = orbit_of(place.position, dive.velocity)
+    arrival = day + fall.days_from_closest(place.position.length())
+    push = burn(genes, limits)
+    speed_there = fall.momentum / near + push / KM_S
+    orbit = Orbit(0.5 * speed_there * speed_there - GM_SUN / near, near * speed_there)
+    lowest = min(closest, near) / SUN_RADIUS
+    # The dive's own distance is the limit at the edge of its range, give or take rounding.
+    if orbit.energy <= 0.0 or energy > limits.launch or lowest < limits.closest * (1.0 - 1e-9):
+        return _grounded()
+    return Flight(True, launch, energy, push, lowest, arrival, orbit, arrival)
+
+
+def fly(layer: int, limits: Limits, genes: Genes) -> Flight:
+    """The flight of a sample in `layer`, as far as `limits` let it go."""
+    launch = launch_day(genes)
+    count = flybys(genes)
+    start = planet_at(EARTH, launch)
+    still = Vector(0.0, 0.0, 0.0)
+    if count == 0:
+        energy = launch_energy(genes, limits)
+        speed = sqrt(energy) / KM_S
+        if layer == DIVE:
+            return _dived(
+                limits, launch, energy, start.position.length(), start, speed, launch, genes,
+                still, 0
+            )
+        ahead = start.velocity + start.velocity.unit() * speed
+        return _coasting(
+            limits, launch, energy, 0.0, start.position.length(), start.position, ahead, launch
+        )
+    day = launch
+    number = EARTH
+    energy = 0.0
+    burns = 0.0
+    closest = start.position.length()
+    arriving = still
+    for i in range(count):
+        target = body(genes, i)
+        times = leg_times(planet(number), planet(target))
+        turns = leg_turns(genes, i, planet(number), planet(target))
+        days = leg_days(genes, i, times)
+        if i == 0 or layer == POWERED:
+            leg = _leg(target, start, day, days, turns)
+        else:
+            leg = _matched(target, start, day, days, turns, arriving.length(), times)
+        if not leg.found:
+            return _grounded()
+        leaving = leg.transfer.departure - start.velocity
+        if leaving.length() < _SLOWEST:
+            return _grounded()
+        if i == 0:
+            energy = (leaving * KM_S).dot(leaving * KM_S)
+            if energy > limits.launch:
+                return _grounded()
+        else:
+            passed = joining(planet(number), arriving, leaving, CLOSEST)
+            if not passed.possible:
+                return _grounded()
+            burns += fabs(passed.burn) * KM_S
+            if burns > limits.burn:
+                return _grounded()
+        closest = min(closest, _leg_closest(start, leg, turns))
+        if closest < limits.closest * SUN_RADIUS:
+            return _grounded()
+        day += leg.days
+        start = leg.place
+        arriving = leg.transfer.arrival - start.velocity
+        if arriving.length() < _SLOWEST:
+            return _grounded()
+        number = target
+    last = planet(number)
+    if layer == DIVE:
+        return _dived(
+            limits, launch, energy, closest, start, arriving.length(), day, genes, arriving, number
+        )
+    push = burn(genes, limits) if layer == POWERED else 0.0
+    velocity = thrown_forward(last, start, arriving, last_distance(genes, last), push / KM_S)
+    return _coasting(
+        limits, launch, energy, burns + push, closest, start.position, velocity, day
+    )

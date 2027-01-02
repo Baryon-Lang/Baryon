@@ -1,0 +1,53 @@
+"""What the search is allowed to ask for: the capability tiers, set in this one place."""
+
+LAYERS: Final = 3
+"""The layers of the survey: flyby chains, powered flybys and Sun dives."""
+CHAIN: Final = 0
+"""The layer of flybys without a burn."""
+POWERED: Final = 1
+"""The layer of flybys with a burn at each closest point."""
+DIVE: Final = 2
+"""The layer that falls to the Sun and burns there."""
+TIERS: Final = 3
+"""The capability tiers, A to C."""
+BOUNDS: Final = 4
+"""The flight times a flight is held against: 10, 15, 20 and 25 years."""
+YEAR: Final = 365.25
+"""One year, in days."""
+
+
+class Limits(Struct, Copy):
+    """What one capability tier can do."""
+
+    launch: f64
+    """The most launch energy C3, in km²/s²."""
+    burn: f64
+    """The most change of speed by burns after launch, in all, in km/s."""
+    closest: f64
+    """The closest a flight may come to the Sun, in the Sun's radii."""
+
+
+def limits_of(tier: int) -> Limits:
+    """The limits of tier 0, A, flyable today; 1, B, near future; and 2, C, exotic."""
+    if tier == 0:
+        return Limits(200.0, 3.0, 10.0)
+    if tier == 1:
+        return Limits(400.0, 10.0, 4.0)
+    return Limits(10000.0, 50.0, 2.0)
+
+
+def layer_name(layer: int) -> str:
+    """What a layer is called in the report."""
+    names = ["flyby chain", "powered flybys", "Sun dive"]
+    return names[layer].copy()
+
+
+def tier_name(tier: int) -> str:
+    """What a tier is called in the report."""
+    names = ["A, flyable today", "B, near future", "C, exotic"]
+    return names[tier].copy()
+
+
+def bound_days(bound: int) -> f64:
+    """The longest flight of time bound 0 to 3, in days."""
+    return (10.0 + 5.0 * f64(bound)) * YEAR

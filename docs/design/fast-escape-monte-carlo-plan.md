@@ -8,8 +8,8 @@ document is that plan: what the question asks of physics, what the program sampl
 follows each trajectory, which Baryon features it uses, how its answers are checked, how big a run
 is, where Baryon should beat the Python way of doing it, and its rows in
 [`ROADMAP.md`](../../ROADMAP.md) (row 4.11), which stays the source of truth; this file cites the
-rows and never copies their status. It was brought up to date on 2026-12-31, after 1.0.0; nothing
-of the program itself is built.
+rows and never copies their status. The first stage is built, and
+[its README](../../bench/applications/fast_escape/README.md) has what it finds.
 
 A *Monte Carlo* search draws many random candidates, here launch dates, launch energies, flyby
 geometries and engine settings, follows each one, and counts how many succeed. The fraction that
@@ -280,8 +280,9 @@ and comparing its numbers imposes nothing, but its source must not be read for t
 translated, which nothing here needs. Using REBOUND loses no accuracy; avoiding its code costs
 nothing, since IAS15 is published.
 
-Voyager 1's distance is recorded from a JPL Horizons table, fetched once with its date written
-beside it, in the test data.
+Voyager 1's distance follows the orbit whose elements NASA publishes for the time after Saturn
+([planetary voyage](https://science.nasa.gov/mission/voyager/planetary-voyage)). It gives 172.44 au
+from the Sun for 2026 November 18 and the distances in the tables above.
 
 ## Run size and speed
 

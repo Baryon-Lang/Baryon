@@ -1,0 +1,67 @@
+"""Times and distances along one orbit about the Sun, in closed form."""
+
+from math import asinh, atan2, cosh, fabs, sinh, sqrt
+from solar_system import GM_SUN
+from vector import Vector
+
+NEVER: Final = 1e300
+"""The time of something that does not happen."""
+_PARABOLA: Final = 1e-6
+"""The share of energy, in units of the Sun's pull at that distance, below which an orbit is
+followed as a parabola: the error of that is of this size, and the exact form loses more."""
+
+
+class Orbit(Struct, Copy):
+    """The size and shape of an orbit: all that times along it depend on."""
+
+    energy: f64
+    """Half the square of the speed less the Sun's pull, in au²/day²."""
+    momentum: f64
+    """The angular momentum, in au²/day."""
+
+    def speed_outward(self, distance: f64) -> f64:
+        """The speed away from the Sun at `distance`, 0 where the orbit does not get that far."""
+        turning = self.momentum / distance
+        square = 2.0 * (self.energy + GM_SUN / distance) - turning * turning
+        return sqrt(square) if square > 0.0 else 0.0
+
+    def days_from_closest(self, distance: f64) -> f64:
+        """The days from the closest point to `distance`, on the way out."""
+        rising = distance * self.speed_outward(distance)
+        pull = 2.0 * fabs(self.energy) * distance / GM_SUN
+        if pull < _PARABOLA:
+            closest = 0.5 * self.momentum * self.momentum / GM_SUN
+            return rising * (distance + 2.0 * closest) / (3.0 * GM_SUN)
+        axis = 0.5 * GM_SUN / fabs(self.energy)
+        across = rising / sqrt(GM_SUN * axis)
+        period = axis * sqrt(axis / GM_SUN)
+        if self.energy < 0.0:
+            return period * (atan2(across, 1.0 - distance / axis) - across)
+        # The hyperbola's e cosh F is 1 + r/a, so its e is found without subtracting.
+        level = 1.0 + distance / axis
+        stretch = sqrt(level * level - across * across)
+        return period * (across - asinh(across / stretch))
+
+    def distance_after(self, days: f64) -> f64:
+        """The distance from the Sun `days` after the closest point of an orbit that escapes, or as
+        many days before it when `days` is negative: Kepler's equation for a hyperbola, by Newton's
+        iteration. Its curve bends one way only, so the iteration closes in from any start."""
+        axis = 0.5 * GM_SUN / self.energy
+        stretch = sqrt(1.0 + self.momentum * self.momentum / (GM_SUN * axis))
+        mean = fabs(days) * sqrt(GM_SUN / axis) / axis
+        angle = asinh(mean / stretch) + 1.0
+        for _ in range(60):
+            rise = stretch * cosh(angle) - 1.0
+            step = (stretch * sinh(angle) - angle - mean) / rise
+            angle -= step
+            if fabs(step) < 1e-12:
+                break
+        return axis * (stretch * cosh(angle) - 1.0)
+
+
+def orbit_of(position: Vector, velocity: Vector) -> Orbit:
+    """The orbit through `position` with `velocity`."""
+    return Orbit(
+        0.5 * velocity.dot(velocity) - GM_SUN / position.length(),
+        position.cross(velocity).length(),
+    )

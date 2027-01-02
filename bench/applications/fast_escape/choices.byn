@@ -1,0 +1,141 @@
+"""What one sample chooses, as numbers from 0 to 1 that the rounds of the search draw and narrow,
+and what each of them stands for."""
+
+from limits import Limits
+from math import exp, fabs, log, pi, sqrt
+from random import Philox
+from solar_system import GM_SUN, Planet, day_of
+
+MOST_FLYBYS: Final = 4
+"""The most planets a flight passes."""
+GENES: Final = 18
+"""How many numbers make a sample."""
+Genes = Fixed[f64, (18,)]
+"""One sample: launch date, count of flybys, four planets, four leg times, four choices of full
+turns, closest distance at the last planet, closest distance to the Sun, launch energy, burn."""
+_PLANETS: Final = 2
+"""Where the planets start in `Genes`."""
+_TIMES: Final = 6
+"""Where the leg times start."""
+_TURNS: Final = 10
+"""Where the full turns start."""
+_INNER: Final = 2.0
+"""The au within which a planet counts as an inner one: between two of these a flight may go round
+the Sun once or twice before it arrives, as it does to meet the Earth again."""
+_KEPT: Final = 0.85
+"""How often a resampled flight keeps each planet, and the count of them, of the one it is drawn
+around."""
+
+
+class Turns(Struct, Copy):
+    """Full turns about the Sun on a leg."""
+
+    count: int
+    long_way: bool
+
+
+class Times(Struct, Copy):
+    """The shortest and the longest flight time of a leg, in days."""
+
+    least: f64
+    most: f64
+
+
+def _between(share: f64, low: f64, high: f64) -> f64:
+    """The number `share` of the way from `low` to `high`."""
+    return low + share * (high - low)
+
+
+def _between_log(share: f64, low: f64, high: f64) -> f64:
+    """The number `share` of the way from `low` to `high` on a logarithmic scale."""
+    return exp(_between(share, log(low), log(high)))
+
+
+def _whole(share: f64, count: int) -> int:
+    """`share` as one of `count` equal parts, from 0."""
+    return min(count - 1, int(share * f64(count)))
+
+
+def launch_day(genes: Genes) -> f64:
+    """The launch date, from 2028 January 1 to 2040 December 31, in days from J2000.0."""
+    return _between(genes[0], day_of(2028, 1, 1), day_of(2041, 1, 1))
+
+
+def flybys(genes: Genes) -> int:
+    """How many planets the flight passes."""
+    return _whole(genes[1], MOST_FLYBYS + 1)
+
+
+def body(genes: Genes, place: int) -> int:
+    """The planet passed at `place`, from Venus to Neptune."""
+    return 2 + _whole(genes[_PLANETS + place], 7)
+
+
+def leg_times(start: Planet, end: Planet) -> Times:
+    """The flight times tried between two planets: a quarter to twice those of the Hohmann
+    transfer, the cheapest path between two circles, and up to four times as long between inner
+    planets, which leaves room for full turns."""
+    axis = 0.5 * (start.axis + end.axis)
+    hohmann = pi * axis * sqrt(axis / GM_SUN)
+    inner = start.axis < _INNER and end.axis < _INNER
+    return Times(0.25 * hohmann, (4.0 if inner else 2.0) * hohmann)
+
+
+def leg_days(genes: Genes, place: int, times: Times) -> f64:
+    """The flight time to the planet at `place`, in days."""
+    return _between(genes[_TIMES + place], times.least, times.most)
+
+
+def leg_turns(genes: Genes, place: int, start: Planet, end: Planet) -> Turns:
+    """The full turns on the way to the planet at `place`: none half of the time and always when
+    an outer planet is at either end, else one or two."""
+    share = genes[_TURNS + place]
+    if share < 0.5 or start.axis > _INNER or end.axis > _INNER:
+        return Turns(0, False)
+    kind = _whole(2.0 * share - 1.0, 4)
+    return Turns(1 + kind // 2, kind % 2 == 1)
+
+
+def last_distance(genes: Genes, last: Planet) -> f64:
+    """The closest distance to the centre of the last planet: 1.1 to 10 radii, and to 30 of
+    Jupiter, in au."""
+    most = 30.0 if last.axis > 5.0 and last.axis < 6.0 else 10.0
+    return last.radius * _between_log(genes[14], 1.1, most)
+
+
+def sun_distance(genes: Genes, limits: Limits) -> f64:
+    """The closest distance to the Sun of a Sun dive, in its radii: from the tier's limit to 20."""
+    return _between_log(genes[15], limits.closest, 20.0)
+
+
+def launch_energy(genes: Genes, limits: Limits) -> f64:
+    """The launch energy C3 of a flight without flybys, in km²/s². With one, it follows from the
+    dates."""
+    return genes[16] * limits.launch
+
+
+def burn(genes: Genes, limits: Limits) -> f64:
+    """The burn at the last planet or at the Sun, in km/s."""
+    return genes[17] * limits.burn
+
+
+def drawn(generator: InOut[Philox]) -> Genes:
+    """A sample of the first round, anywhere in the ranges."""
+    genes = Genes.zeros()
+    for i in range(GENES):
+        genes[i] = generator.uniform()
+    return genes
+
+
+def drawn_around(generator: InOut[Philox], parent: Genes, width: f64) -> Genes:
+    """A sample near `parent`: every number within `width` of it, folded back at 0 and 1, but the
+    planets and their count, which stay or are drawn again."""
+    genes = Genes.zeros()
+    for i in range(GENES):
+        fresh = generator.uniform()
+        if i >= 1 and i < _TIMES:
+            genes[i] = parent[i] if generator.uniform() < _KEPT else fresh
+        else:
+            moved = fabs(parent[i] + width * (2.0 * fresh - 1.0))
+            genes[i] = 2.0 - moved if moved > 1.0 else moved
+    return genes

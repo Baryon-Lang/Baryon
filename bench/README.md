@@ -13,9 +13,11 @@ baselines here are the numbers it must match. Roadmap item 1.18 turns that compa
 gate. The reasoning behind the suite's shape is in
 [decision record 0003](../docs/decisions/0003-benchmark-suite.md).
 
-Whole programs timed against their originals are in `applications/`:
+Whole programs are in `applications/`:
 [`applications/tess/`](applications/tess/README.md) searches a thousand of NASA's light curves for
-planets, beside the same search in AstroPy.
+planets, beside the same search in AstroPy, and
+[`applications/fast_escape/`](applications/fast_escape/README.md) searches millions of launches for
+the ones that overtake Voyager 1.
 
 ## Quick start
 
