@@ -66,6 +66,12 @@ def date_ticks(low: f64, high: f64, ahead: int) -> Ticks:
     return _named(_even(start, end, _step(span, steps, 8)), ahead, "%M:%S.%f")
 
 
+def day_ticks(at: Array[f64, 1], ahead: int) -> Ticks:
+    """Ticks at the places `at` that a program chose, each named by its day, as matplotlib names
+    them."""
+    return Ticks(at.copy(), _named([_moment(day) + ahead for day in at], ahead, "%Y-%m-%d").labels)
+
+
 def _moment(days: f64) -> int:
     """The microsecond nearest to `days`, as matplotlib's `num2date` rounds it: far from 1970 an
     `f64` holds a time to about 20 microseconds, so there it is a multiple of 20."""

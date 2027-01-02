@@ -99,8 +99,8 @@ def main() -> Raises[None, ValueError]:
         messages(&check_one(program)),
         [
             "error: no overload of `errorbar` takes these arguments",
-            "   = note: `x` takes `Array[f64, 1]`, found `Array[i64, 1]`; convert it: \
-             `counts.astype(f64)`",
+            "   = note: `x` takes `Array[f64, 1]` or `Array[datetime, 1]` or `list[D]`, found \
+             `Array[i64, 1]`; convert it: `counts.astype(f64)`",
             "error: no overload of `plot` takes these arguments",
             "   = note: with the other arguments, `y` takes `Array[f64, 1]`, found `list[f64]`; an \
              array is made from a list: `Array([1.0, 2.0, 3.0])`",

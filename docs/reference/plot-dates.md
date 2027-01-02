@@ -8,8 +8,12 @@ continues [Plotting](plotting.md), which covers the `byplot` module
 | Call | Does | matplotlib |
 | --- | --- | --- |
 | `ax.plot(x, y, ...)`, `ax.scatter(x, y, ...)`, `ax.fill_between(x, y1, y2, ...)` | Draws against a list of `date` or `datetime`, or an `Array[datetime, 1]` such as a column of dates | The same names |
+| `ax.bar(x, height, width=0.8, ...)` | Draws bars at days or moments. `width` is in days, so bars an hour apart take a `width` below 0.04 | `Axes.bar` |
+| `ax.step(x, y, ...)`, `ax.errorbar(x, y, yerr, ...)` | Draws steps, or markers with errors up and down, against the same kinds of x | The same names |
 | `ax.axvline(x, ...)`, `ax.axvspan(xmin, xmax, ...)` | Draws a line up the axes at a day or a moment, or a band between two | The same names |
 | `ax.set_xlim(left, right)` | Shows x from one day or moment to another | `Axes.set_xlim` |
+| `ax.text(x, y, s, ...)`, `ax.annotate(text, xy, xytext, ...)` | Writes at a day or a moment. `xy` is a pair such as `(date(2026, 1, 9), 6.0)`; `xytext` is such a pair too, or two numbers with `textcoords="offset points"` | The same names |
+| `ax.set_xticks(ticks, labels)` | Puts the ticks at the days or moments of a list, named `2026-01-09` unless `labels` names them | `Axes.set_xticks` |
 | `fig.autofmt_xdate(bottom=0.2, rotation=30.0, ha="right")` | Turns the names of the ticks so that they fit side by side, and makes room for them. In a figure with several rows only the lowest keeps its names | `Figure.autofmt_xdate` |
 | `ax.xaxis_date()`, `ax.yaxis_date()` | Reads an axis's numbers as the days since January 1, 1970 began, and names its ticks by dates | The same names |
 
@@ -33,6 +37,27 @@ def main() -> Raises[None, OSError | ValueError]:
 
 A column of dates read from a file is drawn as it is, `ax.plot(table.when, table.flux)`; see
 [Columns of dates](dataframes.md#columns-of-dates).
+
+Bars, a note and ticks of your own choice, all at days:
+
+```python
+import byplot as plt
+from datetime import date, timedelta
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    nights = [date(2026, 1, 5) + timedelta(days=k) for k in range(6)]
+    ax = plt.axes()
+    ax.bar(nights, [3, 5, 2, 4, 6, 1])
+    ax.annotate(
+        "best night", xy=(nights[4], 6.0), xytext=(date(2026, 1, 6), 6.5),
+        arrowprops=plt.FancyArrowPatch("->"),
+    )
+    ax.set_ylim(0.0, 7.0)
+    ax.set_xticks([nights[0], nights[2], nights[4]])
+    ax.set_ylabel("galaxies observed")
+    ax.savefig("galaxies.svg")
+```
 
 ## Where the ticks go
 
@@ -82,7 +107,10 @@ first one drawn. One without is placed as if it were UTC.
 - Dates go along x. `yaxis_date` reads numbers along y as dates, but no method takes a `date` for
   a y.
 - The `matplotlib.dates` module is not offered: no locators or formatters of your own, and no
-  `ax.xaxis`. Put other ticks with `ax.set_xticks(places, names)`, the places in days since 1970.
+  `ax.xaxis`. Put other ticks with `ax.set_xticks(days, names)`.
+- `hist`, `barh`, `stem`, `loglog` and the two others with a log axis, `hlines` and `vlines` take
+  numbers alone. Count dates by month with a [group of a
+  table](dataframes.md#columns-of-dates) and draw the counts with `bar`.
 - Far from 1970 a tick is named by its own moment. matplotlib names it by the nearest number it can
   hold, and writes `14:28:29` at 14:28:30 in the year 5749.
 - A range outside the years 1 to 9999 has ticks only inside them, where matplotlib raises
