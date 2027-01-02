@@ -75,6 +75,9 @@ each may carry new features as well as fixes.
   photo editor saving a black and white JPEG takes 0.5 s where it took 1.8 (roadmap 4.8.213).
 - **Long lines without a space**, as Chinese has them: the places of 2,000 letters take a tenth of
   the time, and are the same (roadmap 4.8.243).
+- **Release builds of large programs** on x86-64 leave out a step of `clang` that only debuggers
+  need, and give the same program: a photo editor of 352 lines builds in 28.0 s on four cores where
+  it took 29.2 (roadmap 2.80).
 
 ### Added
 - **What eighteen everyday jobs of an astronomer missed**: `radial_velocity_correction` at many times
