@@ -10,8 +10,34 @@ unsafe extern "C" {
     fn pthread_get_stackaddr_np(thread: *mut c_void) -> *mut c_void;
     /// The length of a thread's stack in bytes.
     fn pthread_get_stacksize_np(thread: *mut c_void) -> usize;
+    /// The kernel's name for a thread.
+    fn pthread_mach_thread_np(thread: usize) -> u32;
+    /// Writes what the kernel knows of `thread` to `info`, `count` 32-bit numbers: its room before,
+    /// what it wrote after.
+    fn thread_info(thread: u32, kind: u32, info: *mut [u32; BASIC], count: *mut u32) -> i32;
     /// `mprotect(2)`.
     fn mprotect(address: *mut c_void, length: usize, protection: i32) -> i32;
+}
+
+/// The length of a `thread_basic_info`, in 32-bit numbers. It starts with the seconds and the
+/// microseconds of the time in the program, then of that in the system.
+const BASIC: usize = 10;
+
+/// The processor time that `thread`, what `pthread_self` gives in it, has used, in microseconds, or
+/// `None` when the system does not say. `thread` has not ended.
+pub(super) fn processor_time(thread: usize) -> Option<u64> {
+    /// `THREAD_BASIC_INFO`.
+    const KIND: u32 = 3;
+    let mut info = [0; BASIC];
+    let mut count = 10;
+    // SAFETY: the caller names a thread that is there.
+    let name = unsafe { pthread_mach_thread_np(thread) };
+    // SAFETY: `info` has room for the `count` numbers of this kind.
+    if unsafe { thread_info(name, KIND, &raw mut info, &raw mut count) } != 0 {
+        return None;
+    }
+    let [seconds, micros, system_seconds, system_micros, ..] = info.map(u64::from);
+    Some((seconds + system_seconds) * 1_000_000 + micros + system_micros)
 }
 
 /// Forbids the last [`GUARD`](super::GUARD) bytes of this worker's stack. On failure the guard

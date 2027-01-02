@@ -51,7 +51,7 @@ from images_endings import written_as
 from images_exif_files import with_exif
 from images_files import all_samples_in, file_of, format_in, samples_in
 from images_fonts_setting import DefaultFont, Setting, TextFont
-from images_gif_parts import changed_frame, screen_of, whole_frame
+from images_gif_parts import changed_frame, screen_of, whole_frame, wiped_frame
 from images_index import check_indexes, chosen, looked_up
 from images_matrices import convolved, kernel_named
 from images_limit import MOST_PIXELS
@@ -2260,7 +2260,7 @@ class Image(Struct):
         shown, before = Array.zeros((0, 0, 3), u8), Array.zeros((0, 0, 3), u8)
         for frame in frames:
             if not solid:
-                held.append(frame._gif_frame(duration // 10))
+                held.append(wiped_frame(frame._gif_frame(duration // 10)))
                 continue
             now = regrouped(frame._seen(), 3)
             if len(held) == 0:

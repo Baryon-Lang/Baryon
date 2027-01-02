@@ -11,6 +11,7 @@ space on the right of the axes, and `draw_colorbar` draws it there.
 from artist import Colorbar, Image
 from axis import YAxis
 from backend_bases import RendererBase
+from contour import is_even
 from image import colormap_strip
 from ticker import MaxNLocator, ScalarFormatter
 
@@ -46,7 +47,7 @@ def band_colorbar(
                 first = start
         chosen = levels[first::step].copy()
     names = ticklabels.copy()
-    if image.vmin == levels[0] and image.vmax == levels[len(levels) - 1]:
+    if is_even(levels) and image.vmin == levels[0] and image.vmax == levels[len(levels) - 1]:
         return make_colorbar(label, chosen, names, place)
     places = Array.zeros(len(chosen))
     for k in range(len(chosen)):

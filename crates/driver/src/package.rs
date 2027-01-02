@@ -81,6 +81,41 @@ pub(crate) fn list(root: &Path) -> Result<Vec<PathBuf>, String> {
     }
 }
 
+/// Whether a build may write its executable to `output`, asked before anything is compiled: the
+/// linker's own message would come last, and says nothing about what to type.
+///
+/// # Errors
+///
+/// Fails with a message for a folder, such as the package's own in `baryon build hello hello`, for a
+/// file in a folder that does not exist, and for a source file, which the executable would
+/// replace.
+pub(crate) fn may_write(output: &Path) -> Result<(), String> {
+    let shown = output.display();
+    if output.is_dir() {
+        return Err(format!(
+            "{shown} is a folder; name a file for the program, such as `{}`",
+            output.join("program").display()
+        ));
+    }
+    // The parent of a bare name is empty: the current folder.
+    let folder = output
+        .parent()
+        .filter(|folder| !folder.as_os_str().is_empty());
+    match folder {
+        Some(folder) if !folder.is_dir() => Err(format!(
+            "there is no folder {} to write {shown} in; make it first: `mkdir -p {}`",
+            folder.display(),
+            folder.display()
+        )),
+        _ if output.extension().is_some_and(|ending| ending == EXTENSION) && output.is_file() => {
+            Err(format!(
+                "{shown} is a source file, which the program would replace; name another file"
+            ))
+        }
+        _ => Ok(()),
+    }
+}
+
 /// Every source file of the package rooted at `root`, as its name in the package
 /// ([`module_path()`]) and its text.
 ///

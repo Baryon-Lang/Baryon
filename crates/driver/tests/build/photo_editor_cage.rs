@@ -1,7 +1,7 @@
 //! Bending a part of a layer by the corners of a cage in the window of the example photo editor
 //! (`docs/examples/photo_editor`, roadmap 4.8.10.25).
 
-use super::gui::{BACKGROUND, wait_for};
+use super::gui::{BACKGROUND, first_colors, wait_for};
 use super::photo_editor::EDITOR;
 use super::photo_editor_guides::hide_rulers;
 use super::window::{Screen, build_files};
@@ -25,7 +25,7 @@ fn the_example_photo_editor_bends_by_a_cage() -> io::Result<()> {
     hide_rulers(&screen)?;
     // In the box, and in it once it is wider.
     let places = [(430, 330), (550, 330)];
-    let night = screen.colors(places)?;
+    let night = first_colors(&screen, places)?;
     let yellow = [255, 208, 96];
     let blue = [38, 102, 204];
     screen.act("mousemove 60 269 click 1")?;

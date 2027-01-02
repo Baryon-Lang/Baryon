@@ -6,7 +6,7 @@ them. Internal to `astrobaryon.wcs`; `WCS.pixel_to_world` and `WCS.world_to_pixe
 """
 
 from astrobaryon import units as u
-from coordinates_frames import FK5, Galactic, ICRS
+from coordinates_frames import FK5, GALACTIC_FRAME, Galactic, ICRS, ICRS_FRAME
 from coordinates_frames_fk4 import FK4, FK4NoETerms
 from coordinates_sky import SkyCoord
 from coordinates_sky_many import many_latitudes, many_longitudes
@@ -106,6 +106,24 @@ def _moved(frame: CelestialFrame, coordinate: SkyCoord) -> Raises[SkyCoord, Valu
     if frame.name == "galactic":
         return coordinate.transform_to(Galactic())
     return coordinate.transform_to(ICRS())
+
+
+def in_frame(frame: CelestialFrame, coordinates: SkyCoord[Array[f64, 1]]) -> bool:
+    """Whether the angles `coordinates` holds are the ones `framed_many` gives: in degrees, the
+    longitudes from 0 to 360, in `frame` itself, ICRS or Galactic, which have no equinox or time
+    that could differ. The caller then reads them where they lie. Cost: a look at each longitude."""
+    code = GALACTIC_FRAME if frame.name == "galactic" else ICRS_FRAME
+    if frame.name != "galactic" and frame.name != "icrs":
+        return False
+    if coordinates._frame_code != code or coordinates._position.unit_code != 0:
+        return False
+    if coordinates._attributes.offset is not None or coordinates._attributes.dated is not None:
+        return False
+    outside = False
+    for angle in coordinates._position.lon:
+        if angle < 0.0 or angle >= 360.0:
+            outside = True
+    return not outside
 
 
 def framed_many(

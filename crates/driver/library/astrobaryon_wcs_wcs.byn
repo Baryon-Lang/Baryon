@@ -26,7 +26,7 @@ from astrobaryon_wcs_scales import proj_plane_pixel_area, proj_plane_pixel_scale
 from astrobaryon_wcs_shown import keywords_text
 from astrobaryon_wcs_sip import Sip, inverse_pixels, moved_sip, relative_focal
 from astrobaryon_wcs_sky import axis_order, celestial_frame, framed_degrees, framed_many
-from astrobaryon_wcs_sky import sky_position, sky_positions
+from astrobaryon_wcs_sky import in_frame, sky_position, sky_positions
 from astrobaryon_wcs_slice import cut_keywords, cut_sip, cut_tables, cuts, one
 from astrobaryon_wcs_solve import MANY, NoConvergence, failure, focal
 from astrobaryon_wcs_steps import to_offsets, to_world
@@ -790,7 +790,15 @@ class WCS(Struct):
     ) -> Raises[tuple[Array[f64, 1], Array[f64, 1]], ValueError]:
         """The 0-based pixels of the positions one `SkyCoord` holds, as `world_to_pixel` gives
         one."""
-        first, second = framed_many(celestial_frame(self.wcs), setup(self.wcs), coordinates)
+        frame = celestial_frame(self.wcs)
+        ready = setup(self.wcs)
+        if in_frame(frame, coordinates):
+            if ready.lng == 1:
+                return self.world_to_pixel_values(
+                    coordinates._position.lat, coordinates._position.lon,
+                )
+            return self.world_to_pixel_values(coordinates._position.lon, coordinates._position.lat)
+        first, second = framed_many(frame, ready, coordinates)
         return self.world_to_pixel_values(first, second)
 
     def array_index_to_world_values(self, i: int, j: int) -> Raises[tuple[f64, f64], ValueError]:

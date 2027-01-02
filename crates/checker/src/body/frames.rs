@@ -59,6 +59,18 @@ impl<'db> Body<'db> {
         })
     }
 
+    /// Whether `ty` is an array of whole numbers, which name rows for `take` and choose none in
+    /// brackets.
+    fn holds_numbers_of_rows(&self, ty: Type<'db>) -> bool {
+        let TypeKind::Array { element, .. } = ty.kind(self.db) else {
+            return false;
+        };
+        matches!(
+            element.kind(self.db),
+            TypeKind::Primitive(Primitive::Integer(_))
+        )
+    }
+
     /// `df[index]` where `index` is not a column's name: a whole number gives that row, a new
     /// value of the struct `row` that names the rows of the frame type `base`. A frame whose
     /// columns the compiler worked out has no such struct, so its rows are reached by column.
@@ -87,6 +99,9 @@ impl<'db> Body<'db> {
             let hint = if matches!(found.kind(self.db), TypeKind::Parameter { .. }) {
                 "a type parameter may stand for another type; give the index the type `i64` or \
                  `Array[bool, 1]`, or write the column's name as a string literal"
+            } else if self.holds_numbers_of_rows(found) {
+                "rows are chosen by their numbers with `take`, `df.take(rows)`, and by a mask, an \
+                 `Array[bool, 1]` such as `df[df.price > 100.0]`"
             } else {
                 "write a column's name as a string literal, `df[\"price\"]`, a row's number, \
                  `df[0]`, a mask, an `Array[bool, 1]` such as `df[df.price > 100.0]`, or a \

@@ -50,6 +50,10 @@ class Pictures(Struct):
         self.editors.insert(self.shown, editor)
         self.views.insert(self.shown, view)
 
+    def unsaved(self) -> list[str]:
+        """The names of the pictures with changes that are not saved."""
+        return [name.copy() for name, is_saved in zip(self.names, self.is_saved) if not is_saved]
+
     def add(self: InOut[Self], name: str) -> None:
         """Says that a new picture called `name` shows, once the last one rests."""
         self.names.append(name.copy())

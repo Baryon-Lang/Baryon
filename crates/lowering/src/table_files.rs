@@ -28,6 +28,7 @@ use crate::builder::Builder;
 use crate::frame_parquet::suffix;
 use crate::frames::erase;
 use crate::optional_arrays::{VALIDITY, VALUES};
+use crate::unit_text::unit_of_column;
 use mir::{Argument, Constant, ConstantValue, Local, Operand, Place, Projection, Rvalue};
 use syntax::{NodeId, Role};
 use types::{Column, Float, Primitive, Type, TypeDb, TypeKind};
@@ -218,7 +219,7 @@ impl<'db> Builder<'db> {
             |builder| {
                 builder.table_write_ecsv(
                     place,
-                    (source, columns),
+                    (source, columns, checked),
                     (&file[..2], overwrite),
                     &fields,
                     node,
@@ -227,13 +228,14 @@ impl<'db> Builder<'db> {
         );
     }
 
-    /// `Table.write` of the frame `frame`, stored at `stored`, whose columns are `columns`, to the
-    /// ECSV file whose path and `format=` are at `file`; `overwrite` is whether it replaces a file
-    /// there already. Gives nothing, into `place`.
+    /// `Table.write` of the frame `frame`, stored at `stored`, whose columns are `columns`, as the
+    /// checker found them `checked`, to the ECSV file whose path and `format=` are at
+    /// `file`; `overwrite` is whether it replaces a file there already. Gives nothing, into
+    /// `place`.
     fn table_write_ecsv(
         &mut self,
         place: Place,
-        ((frame, stored), columns): ((NodeId, Place), &[Column<'db>]),
+        ((frame, stored), columns, checked): ((NodeId, Place), &[Column<'db>], &[Column<'db>]),
         (file, overwrite): (&[Place], Place),
         fields: &TableFields,
         node: NodeId,
@@ -266,12 +268,17 @@ impl<'db> Builder<'db> {
         let rows = stored.project(Projection::Field(0));
         let rows = self.column_length(rows, first, node);
         let rows = Place::from(self.held(self.int_type(), rows, node));
+        let in_latex = checked
+            .iter()
+            .map(|column| self.table_text_constant(&unit_of_column(self.db, column.element)))
+            .collect();
+        let in_latex = Place::from(self.table_list(text, in_latex, node));
         let given = file
             .iter()
             .cloned()
             .chain([overwrite])
             .chain(fields.iter().copied().map(Place::from))
-            .chain([Place::from(kinds), Place::from(table), rows])
+            .chain([Place::from(kinds), Place::from(table), rows, in_latex])
             .map(Argument::Borrow)
             .collect();
         self.csv_call("ecsv_write", given, place, node);

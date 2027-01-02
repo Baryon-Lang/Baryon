@@ -136,6 +136,15 @@ def main() -> Raises[None, ValueError]:
     put_back(editor)
     editor.limit_steps(2_000_000_000)
     print("memory", editor.steps_memory < 1_000_000, editor.flat[500, 510, :])
+    # Nor does it keep more once others follow, though they take the filters off again.
+    for k in range(3):
+        editor.lift_filters()
+        editor.begin()
+        editor.paint((600.0, 500.0 + 40.0 * float(k)), (620.0, 500.0), Brush(20.0), "red")
+        put_back(editor)
+        editor.settle()
+    editor.limit_steps(2_000_000_000)
+    print("after three more", editor.steps_memory < 2_000_000, len(editor.steps()))
 
     # Another step leaves the layer without them, and `undo` brings them back.
     editor.lift_filters()

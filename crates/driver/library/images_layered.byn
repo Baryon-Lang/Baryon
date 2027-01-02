@@ -38,6 +38,7 @@ from images_blend import (
     usual_composite,
 )
 from images_colors import linear
+from images_effect_shapes import settled
 from images_effect_sheets import has_effects, sheets_of
 from images_effected import Manner, lay_effected
 from images_effects import Effect, check_effect
@@ -55,6 +56,7 @@ from images_numbers import has_own_fill, laid_over_as_numbers, laid_over_numbers
 from images_shapes import check_place
 from images_layer_filters import Filtered
 from images_locks import ColorTag, Locks
+from images_tables import both_ways_tables
 from images_texts import Text
 
 
@@ -455,6 +457,7 @@ def _lay(
     clears = composite == Composite.LAYER or composite == Composite.INTERSECTION
     shares = shown_shares(layer)
     is_masked = shares.shape[0] > 0
+    tables = both_ways_tables(light.size if is_older and mode == Blend.NORMAL else 0)
     for row in prange(rows):
         for column in range(columns):
             y, x = row - top, column - left
@@ -484,7 +487,7 @@ def _lay(
                     below, above, mode, share, composite, fill, alpha_fills, layer.gamma
                 )
             elif is_older:
-                made = laid_over_older(below, above, mode, share)
+                made = laid_over_older(below, above, mode, share, tables)
             else:
                 made = laid_over(below, above, mode, share, composite)
             picture[row, column, 0] = f32(made[0])
@@ -509,9 +512,9 @@ def _lay_effects(
     for row in prange(high):
         for column in range(wide):
             if is_masked:
-                shape[row, column] = shares[row, column]
+                shape[row, column] = settled(shares[row, column])
             if channels == 4 and not alpha_fills:
-                shape[row, column] *= light[row, column, 3]
+                shape[row, column] *= settled(light[row, column, 3])
     sheets = sheets_of(layer.effects, shape, (left, top), (columns, rows), not in_numbers)
     mode = Blend.NORMAL if is_lowest or layer.pass_through else layer.mode
     manner = Manner(
