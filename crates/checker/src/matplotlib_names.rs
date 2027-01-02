@@ -54,10 +54,6 @@ pub(crate) fn parameter_note(
             "write the ratios on their own, `plt.subplots(2, 1, height_ratios=[3, 1])`, and the \
              gaps after it, `fig.subplots_adjust(hspace=0)`"
         }
-        ("text", "transform") => {
-            "`ax.annotate(\"M31\", (0.05, 0.9), xycoords=\"axes fraction\")` writes at a place in the \
-             axes, 0 to 1 each way"
-        }
         ("set_xscale" | "set_yscale", "base") => {
             "a logarithmic axis goes by powers of ten; its ticks can stand at any values: \
              `ax.set_xticks([1, 2, 4, 8])`"
@@ -76,6 +72,45 @@ pub(crate) fn parameter_note(
             "leave it out: `ax.colorbar(label=\"counts\")` belongs to the axes it is called on and \
              `fig.colorbar(label=\"counts\")` to all the axes of a figure, and each shows the \
              last image drawn there"
+        }
+        ("legend", "handles" | "labels") => {
+            "give each thing its `label=` as it is drawn, then `ax.legend()` lists them; \
+             `ax.plot(Array.zeros(0), Array.zeros(0), \"k--\", label=\"model\")` adds a sample \
+             of a line that is not there"
+        }
+        ("set_title", "loc" | "y" | "x" | "pad") => {
+            "the title is centred above the axes; `ax.text(0.0, 1.02, \"left\", fontsize=12, \
+             transform=ax.transAxes)` writes one at any place beside them"
+        }
+        ("set_xlabel" | "set_ylabel", "loc" | "x" | "y") => {
+            "the label is at the middle of its axis; `ax.text(1.0, -0.12, \"time\", \
+             ha=\"right\", va=\"top\", transform=ax.transAxes)` writes one at any place"
+        }
+        ("tick_params", "grid_color" | "grid_alpha" | "grid_linestyle" | "grid_linewidth") => {
+            "`grid` takes them: `ax.grid(color=\"0.8\", linestyle=\":\", alpha=0.5)`"
+        }
+        ("pie", "shadow") => "leave it out: `byplot` draws no shadows",
+        ("hist", "align") => {
+            "move the edges of the bins: `bins=edges - 0.5` has its bars centred on whole \
+             numbers"
+        }
+        ("errorbar", "errorevery") => {
+            "draw the bars on their own: `ax.plot(x, y)`, then `ax.errorbar(x[::5], y[::5], \
+             error[::5], fmt=\"none\")`"
+        }
+        ("pcolormesh", "shading") => {
+            "leave it out: with as many x and y as cells they are the middles of the cells, with \
+             one more the edges"
+        }
+        (_, "path_effects") => {
+            "leave it out: draw a wider line in white first, then the line over it"
+        }
+        (_, "family" | "fontfamily" | "fontname" | "font" | "labelfontfamily" | "fontstyle") => {
+            "leave it out: every text is in DejaVu Sans, matplotlib's default"
+        }
+        (_, "transform") => {
+            "`text`, `plot` and `fill_between` take a `transform`, such as `ax.transAxes`; \
+             other things are drawn at places on the two axes"
         }
         (
             _,
@@ -96,10 +131,6 @@ pub(crate) fn member_note(class: &str, wanted: &str) -> Option<&'static str> {
         ("Axes" | "WCSAxes", "figure" | "get_figure") => {
             "the axes save themselves, `ax.savefig(\"plot.png\")`, and draw their own colour bar, \
              `ax.colorbar(label=\"counts\")`"
-        }
-        ("Axes" | "WCSAxes", "transAxes") => {
-            "write at a place in the axes, 0 to 1 each way, with `ax.annotate(\"M31\", (0.05, 0.9), \
-             xycoords=\"axes fraction\")`"
         }
         ("Axes" | "WCSAxes", "add_artist") => "a shape is drawn with `ax.add_patch(...)`",
         ("Axes" | "WCSAxes", "pcolor") => "`ax.pcolormesh(X, Y, C)` draws the same cells",
@@ -125,6 +156,29 @@ pub(crate) fn member_note(class: &str, wanted: &str) -> Option<&'static str> {
             "give the labels with the ticks, `ax.set_xticks(places, names)`, or leave the numbers \
              out with `ax.tick_params(labelbottom=False, labelleft=False)`"
         }
+        ("Figure", "legend") => {
+            "each axes has its own, which can lie outside it: \
+             `fig.axes[0].legend(bbox_to_anchor=(1.02, 1.0), loc=\"upper left\")`"
+        }
+        ("Figure", "subfigures" | "add_subfigure") => {
+            "axes of several sizes come from `fig = plt.subplot_mosaic(\"AAB;CCB\")`, or stand \
+             anywhere with `fig.add_axes((left, bottom, width, height))`"
+        }
+        ("Figure", "canvas") => "leave it out: `fig.savefig(\"plot.png\")` draws the figure",
+        ("Figure", "align_labels" | "align_xlabels" | "align_ylabels") => {
+            "give the labels one distance from the numbers by hand: \
+             `fig.axes[0].set_ylabel(\"flux\", labelpad=12)`"
+        }
+        ("Figure", "set_size_inches" | "set_figwidth" | "set_figheight") => {
+            "give the size as the figure is made: `plt.subplots(1, 2, figsize=(8.0, 4.0))`"
+        }
+        ("Figure", "add_artist") => {
+            "draw on an axes, `fig.axes[0].add_patch(...)`; `fig.text(x, y, words)` writes \
+             anywhere"
+        }
+        ("Figure", "get_axes") => "they are a list: `fig.axes`",
+        ("Figure", "delaxes") => "hide the axes that stay empty: `fig.axes[3].axis(\"off\")`",
+        ("Figure", "dpi" | "set_dpi") => "`fig.savefig(\"plot.png\", dpi=200)` sets it",
         ("Axis", "set_ticklabels" | "set_ticks") => {
             "give the names with the ticks: `ax.set_xticks(places, names)`, or `ax.set_yticks`"
         }
@@ -160,6 +214,60 @@ fn plot_note(wanted: &str) -> Option<&'static str> {
         "broken_barh" => {
             "level bars begin where `left` says: `ax.barh([1.0, 1.0], widths, left=starts)`"
         }
+        "get_xaxis" | "get_yaxis" => "the axes have them as `ax.xaxis` and `ax.yaxis`",
+        "arrow" => {
+            "`ax.annotate(\"\", (x + dx, y + dy), (x, y), \
+             arrowprops=plt.FancyArrowPatch(arrowstyle=\"->\"))` draws an arrow from `(x, y)`"
+        }
+        "get_xticklabels" | "get_yticklabels" => {
+            "style them all at once: `ax.tick_params(axis=\"x\", labelrotation=45, \
+             labelsize=8)`"
+        }
+        "set_facecolor" | "patch" => {
+            "fill the axes beneath everything: `ax.fill_between(Array([0.0, 1.0]), 0, 1, \
+             color=\"0.9\", zorder=-1, transform=ax.transAxes)`"
+        }
+        "set_box_aspect" => {
+            "the size of the figure decides it, `plt.subplots(1, 1, figsize=(6.0, 6.0))`; \
+             `ax.set_aspect(\"equal\")` gives x and y units of one length"
+        }
+        "set_prop_cycle" => "give each line its color: `ax.plot(x, y, color=\"C1\")`",
+        "magnitude_spectrum" | "angle_spectrum" | "phase_spectrum" => {
+            "find the spectrum first: `from fft import rfft, rfftfreq`, then \
+             `ax.plot(rfftfreq(len(x), 1.0 / rate), abs(rfft(x)))`"
+        }
+        "xcorr" | "acorr" => {
+            "find it first: `from signal import correlate`, then `ax.plot(correlate(x, y))`"
+        }
+        "add_collection" | "add_line" | "add_image" | "add_container" => {
+            "the axes draw things themselves: `ax.plot(...)` a line, `ax.scatter(...)` markers, \
+             `ax.imshow(...)` an image and `ax.add_patch(...)` a shape"
+        }
+        "set_xbound" | "set_ybound" => {
+            "`ax.set_xlim(low, high)` and `ax.set_ylim(low, high)` set the range shown"
+        }
+        "autoscale" | "autoscale_view" | "relim" => {
+            "leave it out: the range shown follows all that is drawn until `ax.set_xlim` fixes \
+             it"
+        }
+        "locator_params" => {
+            "`ax.xaxis.set_major_locator(plt.MaxNLocator(4))` sets how many ticks there are"
+        }
+        "ticklabel_format" => {
+            "give the numbers a form: `ax.xaxis.set_major_formatter(\"{x:.1e}\")`"
+        }
+        "sharex" | "sharey" => {
+            "axes share a range from the start: `plt.subplots(2, 1, sharex=True)`"
+        }
+        "get_legend_handles_labels" | "get_legend" => {
+            "`ax.legend()` finds every `label=` itself, and takes the looks: \
+             `ax.legend(title=\"models\", fontsize=8)`"
+        }
+        "get_position" | "set_position" => {
+            "give the place as the axes are made: `fig.add_axes((left, bottom, width, \
+             height))`, in parts of the figure"
+        }
+        "bxp" => "`ax.boxplot(data)` works out the boxes from the data and draws them",
         "barbs" => "`ax.quiver(x, y, u, v)` draws the wind as arrows",
         "psd" => {
             "find the spectrum first: `from signal import welch`, `freq, power = \
@@ -201,6 +309,10 @@ pub(crate) fn empty_note(callee: &str) -> Option<String> {
     matches!(callee, "set_xticks" | "set_yticks")
         .then(|| format!("an empty array leaves the ticks out: `ax.{callee}(Array.zeros(0))`"))
 }
+
+/// What to write for several edges of the box at once.
+pub(crate) const SPINES_NOTE: &str = "take the edges one at a time: `for edge in [\"top\", \
+     \"right\"]:`, and in the loop `ax.spines[edge].set_visible(False)`";
 
 /// What to write instead of a function that names the ticks.
 const FUNCTION_NOTE: &str = "give the names with the ticks: `ax.set_xticks(places, \
@@ -294,6 +406,16 @@ pub(crate) fn module_note(member: &str) -> Option<String> {
         "LogNorm" => {
             "name it: `ax.imshow(data, norm=\"log\", vmin=1, vmax=1000)` spreads the colors as \
              `LogNorm(1, 1000)` does"
+        }
+        "setp" => "each method sets its own, as in `ax.tick_params(axis=\"x\", labelrotation=45)`",
+        "Normalize" => "give the two ends where it is used: `ax.imshow(data, vmin=0.0, vmax=1.0)`",
+        "Line2D" => {
+            "`ax.plot(x, y)` draws a line; with two empty arrays and a `label=` it only adds a \
+             sample to the legend"
+        }
+        "figtext" => {
+            "the figure has it: `fig = plt.subplots(1, 2)`, then `fig.text(0.5, 0.02, \"May \
+             2026\")`"
         }
         "close" | "clf" | "cla" | "ion" | "ioff" | "draw" | "pause" => {
             "leave it out: a figure is a value, drawn when it is saved and freed when its \

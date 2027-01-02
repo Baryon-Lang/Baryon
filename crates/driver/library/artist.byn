@@ -43,6 +43,8 @@ class Kind(Enum):
     # the slope that `widths` holds
     SEGMENTS = 20  # the lines of `hlines`, `vlines` and the error bars of `bar`, which stop at
     # their ends; NaN between them
+    WITHIN = 21  # a line whose x and y are both fractions of the axes, from `plot(transform=)`
+    PANEL = 22  # a filled area whose x and y both are, from `fill_between(transform=)`
 
 
 class Artist(Struct):
@@ -197,6 +199,8 @@ class Text(Struct):
 def is_line(kind: Kind) -> bool:
     """Whether `kind` is a line from `plot`, `axhline`, `axvline` or `axline`, or the
     segments of `hlines` and `vlines`."""
+    if kind == Kind.WITHIN:
+        return True
     straight = kind == Kind.ACROSS or kind == Kind.UPRIGHT or kind == Kind.THROUGH
     return kind == Kind.LINE or kind == Kind.SEGMENTS or straight
 
@@ -222,6 +226,8 @@ def is_bars(kind: Kind) -> bool:
 
 def is_area(kind: Kind) -> bool:
     """Whether `kind` is a filled area from `fill_between`, `axvspan` or `axhspan`."""
+    if kind == Kind.PANEL:
+        return True
     return kind == Kind.FILL or kind == Kind.COLUMN or kind == Kind.ROW
 
 
@@ -420,3 +426,15 @@ def filled(
     up = Array(outline_y)
     hue = color.copy()
     return Artist(Kind.FILL, across, up, Array.zeros(0), hue, 0.0, [], "", 0.0, "", alpha)
+
+
+def skips_width(kind: Kind) -> bool:
+    """Whether the x of a `kind` are parts of the width of the axes, whatever range they show."""
+    within = kind == Kind.WITHIN or kind == Kind.PANEL
+    return within or kind == Kind.ACROSS or kind == Kind.ROW
+
+
+def skips_height(kind: Kind) -> bool:
+    """Whether the y of a `kind` are parts of the height of the axes."""
+    within = kind == Kind.WITHIN or kind == Kind.PANEL
+    return within or kind == Kind.UPRIGHT or kind == Kind.COLUMN

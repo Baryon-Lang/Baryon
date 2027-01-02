@@ -8,7 +8,7 @@ cannot, so a program's own `axes_ticks.byn` is never hidden by it.
 
 from artist import TickInk, Ticks, check_alpha, dashes, drawn_size, is_unseen
 from axes_extras import GridLines, StyledTicks
-from axes_lines import AxesLines, axes_lines
+from axes_logs import AxesLogs, axes_logs
 from axis import make_slant, make_ticks
 from axis_sides import side_style
 from colors import to_hex
@@ -18,10 +18,10 @@ from tick_marks import restyled, tick_style
 
 
 class AxesTicks(Struct):
-    """An `AxesLines` with the methods that change its ticks. Make an empty one with
+    """An `AxesLogs` with the methods that change its ticks. Make an empty one with
     `axes_ticks()`."""
 
-    base: Embed[AxesLines]  # the lines, titles, ranges and scales
+    base: Embed[AxesLogs]  # the lines, titles, ranges and scales
 
     def set_xticks(self: InOut[Self], ticks: Array[f64, 1], labels: list[str] = []) -> None:
         """Puts the x axis's ticks at `ticks`, none when it is empty, as matplotlib's
@@ -464,7 +464,7 @@ def _inked(
 
 def axes_ticks() -> AxesTicks:
     """An axes with nothing drawn on it."""
-    return AxesTicks(axes_lines())
+    return AxesTicks(axes_logs())
 
 
 def _names(labels: list[str] | None) -> list[str]:

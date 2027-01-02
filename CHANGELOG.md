@@ -89,6 +89,12 @@ each may carry new features as well as fixes.
   the time, and are the same (roadmap 4.8.243).
 
 ### Added
+- **Errors about lines written as matplotlib writes them** name one that works for 50 more, from
+  `ax.spines[["top", "right"]]` and `ax.set_title(loc=)` to `fig.legend` (roadmap 3.15.99).
+- **Places in parts of the axes**: `ax.text`, `ax.plot` and `ax.fill_between` take
+  `transform=ax.transAxes`, `ax.get_xaxis_transform()` and `ax.get_yaxis_transform()`, and
+  `fig.text` writes at a part of the figure
+  ([Where a place is](docs/reference/plot-annotations.md#where-a-place-is), roadmap 3.15.99).
 - **Ticks, numbers and labels along the top and the right**: `ax.xaxis.tick_top()`,
   `ax.yaxis.tick_right()`, `set_label_position`, and `labeltop` and `labelright` of `tick_params`.
   `ax.xaxis.set_visible(False)` hides an axis

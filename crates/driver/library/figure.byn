@@ -11,6 +11,7 @@ axes to `draw_axes` of `axes_draw`, each with its cell of the figure.
 import warnings
 
 from axes_draw import draw_axes, draw_heading
+from axes_texts import checked_text
 from axis import make_slant
 from backend_agg import renderer_agg
 from backend_bases import Paper, RendererBase, whole
@@ -55,6 +56,7 @@ class Figure(Struct):
     _bar: list[FigureBar] = []  # the colorbar of all the axes, or nothing
     _fit: Fit = Loose()  # whether the axes are moved for their labels when the figure is drawn
     _places: list[Place] = []  # where each axes stands; empty when each has one cell of the grid
+    _texts: list[Text] = []  # what `text` wrote, placed as the title is
 
     def add_axes(self: InOut[Self], rect: tuple[f64, f64, f64, f64]) -> None:
         """Adds empty axes in the box `rect`, its left and lower sides, its width and its height as
@@ -167,6 +169,15 @@ class Figure(Struct):
         """Sets one label for the y axes of the whole figure, reading upwards along its left side,
         as matplotlib's `supylabel`: its left side lies at `x` and its middle at `y`."""
         self._beside = Text(x, y, t.copy(), fontsize, "left", "center", "#000000", 90.0)
+
+    def text(
+        self: InOut[Self], x: f64, y: f64, s: str, fontsize: f64 = 10.0, ha: str = "left",
+        va: str = "baseline", color: str = "k", *, rotation: f64 = 0.0,
+    ) -> None:
+        """Writes `s` at `x` and `y`, parts of the figure's width and height from its lower left
+        corner, over all the axes, as matplotlib's `Figure.text`. The other arguments are those of
+        `Axes.text`. `tight_layout` leaves no room for it."""
+        self._texts.append(checked_text(x, y, s, fontsize, ha, va, color, rotation))
 
     def tight_layout(
         self: InOut[Self], pad: f64 = 1.08, h_pad: f64 | None = None, w_pad: f64 | None = None,
@@ -402,6 +413,8 @@ class Figure(Struct):
             draw_heading(renderer, self.title, self.title_size, middle * paper.width, last)
         _draw_outside(self._below, paper, renderer)
         _draw_outside(self._beside, paper, renderer)
+        for note in self._texts:
+            _draw_outside(note, paper, renderer)
 
 
 def axes_at(place: Place) -> Axes:

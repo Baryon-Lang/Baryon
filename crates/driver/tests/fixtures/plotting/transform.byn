@@ -1,0 +1,42 @@
+"""Places given in parts of the axes and of the figure (roadmap 3.15.99)."""
+
+import byplot as plt
+from datetime import date
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    fig = plt.subplots(2, 2, figsize=(8.0, 6.0))
+    t = Array.linspace(0.0, 10.0, 21)
+    fig.axes[0].plot(t, t**2, "o-")
+    fig.axes[0].plot([0, 1], [0, 1], "k--", transform=fig.axes[0].transAxes)
+    fig.axes[0].text(0.05, 0.95, "(a)", va="top", fontsize=14, transform=fig.axes[0].transAxes)
+    fig.axes[0].text(
+        0.95, 0.05, "n = 21\nboxed", ha="right", transform=fig.axes[0].transAxes,
+        bbox=plt.FancyBboxPatch(boxstyle="round", facecolor="wheat", alpha=0.5),
+    )
+    fig.axes[0].text(2.0, 50.0, "data", transform=fig.axes[0].transData)
+
+    across = fig.axes[1].get_xaxis_transform()
+    up = fig.axes[1].get_yaxis_transform()
+    whole = fig.axes[3].transAxes
+    fig.axes[1].semilogy(t, 10.0**t, color="C2")
+    fig.axes[1].fill_between(
+        t, 0, 1, where=(t > 3.0) & (t < 6.0), color="C1", alpha=0.3,
+        transform=across,
+    )
+    fig.axes[1].plot(Array([4.5, 4.5]), Array([0.2, 0.8]), "r^-", transform=across)
+    fig.axes[1].text(4.5, 0.9, "band", ha="center", transform=across)
+    fig.axes[1].text(1.01, 1e5, "level", color="b", rotation=90, transform=up)
+    fig.axes[1].plot([0.5, 1.0], [1e5, 1e5], "b:", transform=up)
+
+    days = [date(2026, 1, 1), date(2026, 1, 11), date(2026, 1, 21)]
+    fig.axes[2].plot(days, [1.0, 3.0, 2.0])
+    fig.axes[2].text(date(2026, 1, 11), 0.5, "peak", transform=fig.axes[2].get_xaxis_transform())
+
+    fig.axes[3].fill_between(Array([0.25, 0.75]), 0.25, 0.75, transform=whole, color="0.8")
+    fig.axes[3].annotate(
+        "corner", (1, 1), (-5, -5), "axes fraction", "offset points", ha="right", va="top"
+    )
+    fig.text(0.5, 0.5, "over the figure", ha="center", va="center", fontsize=16, color="r")
+    fig.text(0.01, 0.01, "left")
+    fig.savefig("transform.svg")

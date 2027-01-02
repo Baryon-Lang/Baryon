@@ -102,11 +102,131 @@ fn each_matplotlib_line_that_stops_names_one_that_works() {
             "`Array([(0.0, 0.0), (1.0, 0.0), (0.5, 1.0)])`",
         ),
     ];
+    assert_notes(&cases);
+}
+
+/// Asserts that the error of each line of `cases` holds the words beside it.
+///
+/// # Panics
+///
+/// Panics when one does not.
+fn assert_notes(cases: &[(&str, &str)]) {
     for (line, note) in cases {
         let report = check_plot(&[line]);
         let words = report.split_whitespace().collect::<Vec<_>>().join(" ");
         assert!(words.contains(note), "{line}\n{report}");
     }
+}
+
+/// The same for rarer lines: places, the looks of an axes, and the parts of a figure.
+#[test]
+fn rarer_matplotlib_lines_name_one_that_works() {
+    let cases = [
+        (
+            "ax.spines.top.set_visible(False)",
+            "one edge is `ax.spines[\"top\"]`, by its name in quotes",
+        ),
+        (
+            "ax.spines[[\"top\", \"right\"]].set_visible(False)",
+            "`for edge in [\"top\", \"right\"]:`, and in the loop `ax.spines[edge].set_visible(False)`",
+        ),
+        (
+            "ax.get_xaxis().set_visible(False)",
+            "`ax.xaxis` and `ax.yaxis`",
+        ),
+        (
+            "ax.set_title(\"a\", loc=\"left\")",
+            "`ax.text(0.0, 1.02, \"left\", fontsize=12, transform=ax.transAxes)`",
+        ),
+        (
+            "ax.set_xlabel(\"a\", loc=\"right\")",
+            "`ax.text(1.0, -0.12, \"time\", ha=\"right\", va=\"top\", transform=ax.transAxes)`",
+        ),
+        (
+            "ax.axvspan(0.1, 0.2, transform=ax.transAxes)",
+            "`text`, `plot` and `fill_between` take a `transform`",
+        ),
+        (
+            "ax.add_patch(plt.Circle((0.5, 0.5), 0.1, transform=ax.transAxes))",
+            "`text`, `plot` and `fill_between` take a `transform`",
+        ),
+        (
+            "ax.arrow(0.0, 0.0, 1.0, 1.0)",
+            "`ax.annotate(\"\", (x + dx, y + dy), (x, y), arrowprops=plt.FancyArrowPatch(arrowstyle=\"->\"))`",
+        ),
+        (
+            "ax.legend(handles=[1])",
+            "give each thing its `label=` as it is drawn",
+        ),
+        ("ax.hist(x, align=\"left\")", "`bins=edges - 0.5`"),
+        (
+            "ax.errorbar(x, y, 0.1, errorevery=2)",
+            "`ax.errorbar(x[::5], y[::5], error[::5], fmt=\"none\")`",
+        ),
+        (
+            "ax.tick_params(grid_color=\"r\")",
+            "`ax.grid(color=\"0.8\", linestyle=\":\", alpha=0.5)`",
+        ),
+        (
+            "ax.set_facecolor(\"r\")",
+            "`ax.fill_between(Array([0.0, 1.0]), 0, 1, color=\"0.9\", zorder=-1, transform=ax.transAxes)`",
+        ),
+        ("ax.set_xbound(1.0, 2.0)", "`ax.set_xlim(low, high)`"),
+        (
+            "ax.relim()",
+            "leave it out: the range shown follows all that is drawn",
+        ),
+        (
+            "ax.locator_params(nbins=4)",
+            "`ax.xaxis.set_major_locator(plt.MaxNLocator(4))`",
+        ),
+        (
+            "ax.ticklabel_format(style=\"sci\")",
+            "`ax.xaxis.set_major_formatter(\"{x:.1e}\")`",
+        ),
+        ("ax.acorr(x)", "`from signal import correlate`"),
+        (
+            "ax.magnitude_spectrum(x)",
+            "`from fft import rfft, rfftfreq`",
+        ),
+    ];
+    assert_notes(&cases);
+}
+
+/// The same for the lines about a figure and its parts.
+#[test]
+fn figure_lines_name_one_that_works() {
+    let cases = [
+        (
+            "ax.set_position([0.1, 0.1, 0.5, 0.5])",
+            "`fig.add_axes((left, bottom, width, height))`",
+        ),
+        (
+            "plt.setp(ax, \"a\")",
+            "`ax.tick_params(axis=\"x\", labelrotation=45)`",
+        ),
+        (
+            "plt.Normalize(0.0, 1.0)",
+            "`ax.imshow(data, vmin=0.0, vmax=1.0)`",
+        ),
+        (
+            "plt.figtext(0.5, 0.5, \"a\")",
+            "`fig.text(0.5, 0.02, \"May 2026\")`",
+        ),
+        (
+            "plt.subplots(1, 2).legend()",
+            "`fig.axes[0].legend(bbox_to_anchor=(1.02, 1.0), loc=\"upper left\")`",
+        ),
+        (
+            "plt.subplots(1, 2).set_size_inches(5, 5)",
+            "`plt.subplots(1, 2, figsize=(8.0, 4.0))`",
+        ),
+        (
+            "plt.subplots(1, 2).canvas.draw()",
+            "`fig.savefig(\"plot.png\")` draws the figure",
+        ),
+    ];
+    assert_notes(&cases);
 }
 
 /// `[]` has no type of its own, and `set_xticks` takes numbers, dates or names, so the error shows

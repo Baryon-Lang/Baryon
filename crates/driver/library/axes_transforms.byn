@@ -1,0 +1,38 @@
+"""The `axes_transforms` library file: what the numbers of a place on an axes are measured in, as
+matplotlib's `transform=` says it (decision 0046).
+
+It is internal to the standard library: `byplot` and the files under it import it, and a program
+cannot, so a program's own `axes_transforms.byn` is never hidden by it. A program takes a
+`Transform` from its axes: `ax.transAxes`, `ax.transData`, `ax.get_xaxis_transform()` or
+`ax.get_yaxis_transform()`.
+"""
+
+from artist import Kind
+
+
+class Transform(Struct):
+    """How the `x` and the `y` of a place on an axes are read: as data, or as a part of the
+    axes from 0 at the left or the bottom to 1 at the other edge. matplotlib's transforms are
+    functions that can be put together in any way; these are the four that plots use."""
+
+    of_width: bool  # whether `x` is a part of the width
+    of_height: bool  # whether `y` is a part of the height
+
+    def words(self: Self) -> tuple[str, str]:
+        """What `x` and `y` are measured in, in the words of `annotate`'s `textcoords`."""
+        return (
+            "axes fraction" if self.of_width else "data",
+            "axes fraction" if self.of_height else "data",
+        )
+
+    def line(self: Self) -> Kind:
+        """The kind of a line whose points are read this way."""
+        if self.of_width:
+            return Kind.WITHIN if self.of_height else Kind.ACROSS
+        return Kind.UPRIGHT if self.of_height else Kind.LINE
+
+    def area(self: Self) -> Kind:
+        """The kind of a filled area whose corners are read this way."""
+        if self.of_width:
+            return Kind.PANEL if self.of_height else Kind.ROW
+        return Kind.COLUMN if self.of_height else Kind.FILL

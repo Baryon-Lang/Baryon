@@ -5,7 +5,7 @@ It is internal to the standard library: the files under `byplot` import it, and 
 so a program's own `axes_view.byn` is never hidden by it.
 """
 
-from artist import Artist, Kind
+from artist import Artist, Kind, skips_height, skips_width
 from math import isfinite, log10, nan
 from symlog import SymLog
 
@@ -42,10 +42,12 @@ class View(Struct):
         at or below 0 on a logarithmic axis have no point; anything else goes past its low end."""
         if artist.kind == Kind.MARKERS or artist.kind == Kind.POINTS:
             return (self.to_x(artist.x), self.to_y(artist.y))
-        if artist.kind == Kind.ACROSS or artist.kind == Kind.ROW:
+        if skips_width(artist.kind):
             across = self.left + artist.x * (self.right - self.left)
+            if skips_height(artist.kind):
+                return (across, self.bottom - artist.y * (self.bottom - self.top))
             return (across, self.end_y(artist.y))
-        if artist.kind == Kind.UPRIGHT or artist.kind == Kind.COLUMN:
+        if skips_height(artist.kind):
             down = self.bottom - artist.y * (self.bottom - self.top)
             return (self.end_x(artist.x), down)
         if artist.kind == Kind.THROUGH:
