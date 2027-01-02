@@ -24,6 +24,7 @@ impl<'db> Builder<'db> {
         self.tree.kind(node) == SyntaxKind::Subscript
             && self.tree.child(node, Role::Index).is_some_and(|index| {
                 self.is_array(self.ty(index))
+                    || self.chooses_beside(node)
                     || self.is_chooser_list(index)
                     || self.optional_array_element(index).is_some()
                     || self.is_text_slice(node)
@@ -385,6 +386,18 @@ impl<'db> Builder<'db> {
         length: &Operand<'db>,
         node: NodeId,
     ) -> Local {
+        self.position_within(by, indices, (0, length), node)
+    }
+
+    /// [`chosen_position`](Self::chosen_position) along the dimension `dimension`, which is
+    /// `length` long.
+    pub(crate) fn position_within(
+        &mut self,
+        by: &Place,
+        indices: &[Local],
+        (dimension, length): (u32, &Operand<'db>),
+        node: NodeId,
+    ) -> Local {
         let (int, boolean) = (self.int_type(), self.boolean_type());
         let position = self.temporary(int, node);
         let entry = by.clone().project(Projection::Index(indices.to_vec()));
@@ -423,7 +436,7 @@ impl<'db> Builder<'db> {
         self.then(node, |target| TerminatorKind::Assert {
             condition: Operand::Copy(Place::from(inside)),
             check: Check::IndexInBounds {
-                dimension: 0,
+                dimension,
                 index: copy,
                 length,
             },

@@ -282,6 +282,9 @@ impl<'db> Body<'db> {
         let Some(index) = self.tree.child(node, Role::Index) else {
             return false;
         };
+        if self.chooses_beside(node) {
+            return false;
+        }
         let slice =
             |part: NodeId| self.tree.kind(part) == SyntaxKind::None || self.takes_range(part);
         slice(index)

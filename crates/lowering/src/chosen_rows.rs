@@ -41,6 +41,9 @@ impl<'db> Builder<'db> {
         (value, index): (NodeId, NodeId),
         node: NodeId,
     ) {
+        if self.chooses_beside(node) {
+            return self.crossed_selection(place, (value, index), node);
+        }
         let (ty, from_type) = (self.ty(node), self.ty(value));
         let source = self.borrow(value);
         let choice = self.choice_of_rank(&source, from_type, index);

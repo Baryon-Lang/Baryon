@@ -20,8 +20,8 @@ fn check_one(text: &str) -> String {
         .join("\n\n")
 }
 
-/// Choosing columns, pairs and by a table of positions says how each is written along the first
-/// axis.
+/// Choosing by a table of positions says how it is written with the positions in one row; rows,
+/// columns and pairs are chosen as `NumPy`'s quickstart writes them (roadmap 1.14.80).
 #[test]
 fn choices() {
     let program = r"
@@ -37,56 +37,7 @@ def main() -> None:
 ";
     assert_eq!(
         check_one(program),
-        r"error: `Array[i64, 2]` cannot be indexed by `Array[i64, 1]`
- --> main.byn:5:11
-  |
-5 |     print(a[i, :], a[:, j], a[i, j], a[i, 2])
-  |           ^^^^^^^ not a choice of elements
-  = note: rows are chosen with one index: `a[i]`
-
-error: `Array[i64, 2]` cannot be indexed by `Array[i64, 1]`
- --> main.byn:5:20
-  |
-5 |     print(a[i, :], a[:, j], a[i, j], a[i, 2])
-  |                    ^^^^^^^ not a choice of elements
-  = note: columns are the rows of the transpose: `a.T[j].T`
-
-error: `Array[i64, 2]` cannot be indexed by `Array[i64, 1]`
- --> main.byn:5:29
-  |
-5 |     print(a[i, :], a[:, j], a[i, j], a[i, 2])
-  |                             ^^^^^^^ not a choice of elements
-  = note: read one element for each pair: `Array([a[r, c] for r, c in zip(i, j)])`
-
-error: `Array[i64, 2]` cannot be indexed by `Array[i64, 1]`
- --> main.byn:5:38
-  |
-5 |     print(a[i, :], a[:, j], a[i, j], a[i, 2])
-  |                                      ^^^^^^^ not a choice of elements
-  = note: choose the rows first: `a[i][:, 2]`
-
-error: `Array[i64, 2]` cannot be indexed by `Array[bool, 1]`
- --> main.byn:7:11
-  |
-7 |     print(a[keep, :], a[:, Array([True, False, True])], a[keep, j])
-  |           ^^^^^^^^^^ not a choice of elements
-  = note: rows are chosen with one index: `a[keep]`
-
-error: `Array[i64, 2]` cannot be indexed by `Array[bool, 1]`
- --> main.byn:7:23
-  |
-7 |     print(a[keep, :], a[:, Array([True, False, True])], a[keep, j])
-  |                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ not a choice of elements
-  = note: columns are the rows of the transpose: `a.T[Array([True, False, True])].T`
-
-error: `Array[i64, 2]` cannot be indexed by `Array[bool, 1]`
- --> main.byn:7:57
-  |
-7 |     print(a[keep, :], a[:, Array([True, False, True])], a[keep, j])
-  |                                                         ^^^^^^^^^^ not a choice of elements
-  = note: read one element for each pair: `Array([a[r, c] for r, c in zip(keep.nonzero()[0], j)])`
-
-error: `Array[i64, 1]` cannot be indexed by `Array[i64, 2]`
+        r"error: `Array[i64, 1]` cannot be indexed by `Array[i64, 2]`
  --> main.byn:9:11
   |
 9 |     print(j[table], a[table])
@@ -111,8 +62,8 @@ fn notes(program: &str) -> Vec<String> {
         .collect()
 }
 
-/// A store through arrays of positions is a loop, since a choice along the first axis is a new
-/// array, which a store would leave the matrix without.
+/// A store through a table of positions is a loop, since a choice by the positions in one row is
+/// a new array, which a store would leave the matrix without.
 #[test]
 fn stores() {
     let program = r"
@@ -128,26 +79,18 @@ def main() -> None:
     a[:, j] = 0
     a[i, 2] = 0
     a[keep, 1:3] = 0
+    a[i, :] = 4
+    a[[0, 1], j] = 4
     a[table] = 3
     v[table] = 3
     a[i, j], n = 1, 2
-    a[i, :] = 4
-    a[[0, 1], j] = 4
 ";
-    let pairs = "store in a loop, `for r, c in zip(i, j):`, with `a[r, c]` as the target";
     assert_eq!(
         notes(program),
         [
-            pairs,
-            pairs,
-            "store in a loop, `for c in j:`, with `a[:, c]` as the target",
-            "store in a loop, `for r in i:`, with `a[r, 2]` as the target",
-            "store in a loop, `for r in keep.nonzero()[0]:`, with `a[r, 1:3]` as the target",
             "store in a loop, `for k in table.flatten():`, with `a[k, :]` as the target",
             "store in a loop, `for k in table.flatten():`, with `v[k]` as the target",
-            pairs,
-            "rows are chosen with one index: `a[i]`",
-            "store in a loop, `for r, c in zip([0, 1], j):`, with `a[r, c]` as the target",
+            "assign it in a statement of its own: `a[i, j] = value`",
         ]
     );
 }
@@ -166,18 +109,13 @@ def main() -> None:
     print((c + c)[0, ...], a[i, table], a[i, None])
     print(c[..., ...])
 ";
-    let general = "an `Array` takes one array: a mask of `bool`s of its shape, `a[a > 0.0]`, or \
-                   a rank-1 mask or `i64` positions choosing along its first axis, `a[order]`";
+    let general = "an `Array` takes a mask of `bool`s of its shape, `a[a > 0.0]`, or rank-1 \
+                   masks or `i64` positions, each for one dimension, `a[order]` or `a[:, order]`";
     assert_eq!(
         notes(program),
         [
-            "columns are the rows of the transpose: `(a + a).T[i].T`",
-            "choose the rows first: `(a + a)[i][:, 1:3]`",
-            "read one element for each pair: `Array([(-a)[r, c] for r, c in zip(i, i)])`",
             "choose with the positions in one row, then give the result its shape: \
              `a[(table + 0).flatten()].copy().reshape(...)`",
-            "read one element for each pair: \
-             `Array([a[r, c] for r, c in zip((i > 0).nonzero()[0], i)])`",
             "take a row or column with a slice: `(c + c)[0, :, :]`",
             general,
             general,

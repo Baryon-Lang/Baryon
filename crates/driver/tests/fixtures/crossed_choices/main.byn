@@ -1,0 +1,37 @@
+"""Arrays of positions, masks and lists beside other indices of a matrix and of a stack of
+matrices, read, assigned and changed in place. `output.txt` is what the same lines print with
+NumPy 2.5.3.
+"""
+
+
+def last(n: int) -> list[int]:
+    return [n - 1, 0]
+
+
+def main():
+    a = Array.arange(12).reshape(3, 4).copy()
+    rows = Array([2, 0])
+    order = Array([3, 1, 1])
+    print(a[rows, 0], a[rows, -1], a[1, order])
+    print(a[:, order])
+    print(a[rows, 1:3], a[::2, order], a[1:, [0, 3]])
+    print(a[rows, [1, 2]], a[rows, [3]], a[last(3), last(4)])
+    print(a[a[:, 0] > 3, 1], a[:, [True, False, False, True]])
+    c = Array.arange(24).reshape(2, 3, 4).copy()
+    print(c[:, rows, 1], c[0, :, order].shape, c[:, rows].shape, c[:, :, order].shape)
+    print(c[0, :, order])
+    print(c[rows[1:], :, order].shape, c[1, rows], c[1, rows, order[:2]], c[:, rows, order[:2]])
+    b = a.astype(f64)
+    b[rows, 0] = 9.5
+    b[:, [1, 2]] = 0.25
+    b[1, order] = Array([1.0, 2.0, 3.0])
+    print(b)
+    b[rows, 1:3] = Array([[7.0], [8.0]])
+    b[:, order] += 100.0
+    b[[0, 1], [0, 0]] *= 2.0
+    b[b[:, 0] > 10.0, 3] = -1.0
+    print(b)
+    a[rows, a[1, :2] - 4] = a[0, 1:3].copy()
+    print(a, rows, order, a[rows, 0].sum(), (a[rows, 0] * 2).max())
+    for x in a[rows, 1]:
+        print(x)

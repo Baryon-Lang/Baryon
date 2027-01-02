@@ -146,28 +146,28 @@ def mistakes(a: InOut[Array[f64, 1]], grid: InOut[Array[f64, 2]]):
   |
 2 |     b = grid[Array([[[True]]])]
   |         ^^^^^^^^^^^^^^^^^^^^^^^ not a choice of elements
-  = note: an `Array` takes one array: a mask of `bool`s of its shape, `a[a > 0.0]`, or a rank-1 mask or `i64` positions choosing along its first axis, `a[order]`
+  = note: an `Array` takes a mask of `bool`s of its shape, `a[a > 0.0]`, or rank-1 masks or `i64` positions, each for one dimension, `a[order]` or `a[:, order]`
 
 error: `Array[f64, 1]` cannot be indexed by `Array[f64, 1]`
  --> main.byn:3:9
   |
 3 |     c = a[Array([1.0])]
   |         ^^^^^^^^^^^^^^^ not a choice of elements
-  = note: an `Array` takes one array: a mask of `bool`s of its shape, `a[a > 0.0]`, or a rank-1 mask or `i64` positions choosing along its first axis, `a[order]`
+  = note: an `Array` takes a mask of `bool`s of its shape, `a[a > 0.0]`, or rank-1 masks or `i64` positions, each for one dimension, `a[order]` or `a[:, order]`
 
 error: `Array[f64, 1]` cannot be indexed by `Array[bool, 1]`
  --> main.byn:4:9
   |
 4 |     d = a[a < 0.0, 1]
   |         ^^^^^^^^^^^^^ not a choice of elements
-  = note: an `Array` takes one array: a mask of `bool`s of its shape, `a[a > 0.0]`, or a rank-1 mask or `i64` positions choosing along its first axis, `a[order]`
+  = note: an `Array` takes a mask of `bool`s of its shape, `a[a > 0.0]`, or rank-1 masks or `i64` positions, each for one dimension, `a[order]` or `a[:, order]`
 
 error: `list[i64]` cannot be indexed by `Array[i64, 1]`
  --> main.byn:5:9
   |
 5 |     e = [1, 2][Array([0])]
   |         ^^^^^^^^^^^^^^^^^^ not a choice of elements
-  = note: an `Array` takes one array: a mask of `bool`s of its shape, `a[a > 0.0]`, or a rank-1 mask or `i64` positions choosing along its first axis, `a[order]`
+  = note: an `Array` takes a mask of `bool`s of its shape, `a[a > 0.0]`, or rank-1 masks or `i64` positions, each for one dimension, `a[order]` or `a[:, order]`
 
 error: the chosen elements take one `f64` or an `Array[f64, 1]`, found `list[list[f64]]`
  --> main.byn:6:18

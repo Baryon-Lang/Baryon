@@ -22,7 +22,7 @@ use syntax::{NodeId, Role};
 use types::{Type, TypeKind};
 
 /// What a store writes into each chosen place.
-enum Source<'db> {
+pub(crate) enum Source<'db> {
     /// One value for all of them.
     One(Local),
     /// An array of values that broadcasts over the chosen units, and one step for each of its
@@ -57,13 +57,24 @@ impl<'db> Builder<'db> {
             let operand = self.operand_as(value, element);
             self.assign(Place::from(stored), Rvalue::Use(operand), value);
             let destination = self.borrow(array);
+            let source = Source::One(stored);
+            if self.chooses_beside(target) {
+                let crossing = self.crossing(&destination, ty, index);
+                return self.scatter_crossed(&destination, &crossing, &source, target);
+            }
             let choice = self.choice_of_rank(&destination, ty, index);
-            return self.scatter(&destination, &choice, &Source::One(stored), target);
+            return self.scatter(&destination, &choice, &source, target);
         }
         let (mut values, values_type) = self.stored_values(value, target);
         let destination = self.borrow(array);
         if values.local == destination.local {
             values = self.array_copied(&values, values_type, value);
+        }
+        if self.chooses_beside(target) {
+            let crossing = self.crossing(&destination, ty, index);
+            let steps = self.broadcast_steps(&crossing.shape, (&values, values_type), value);
+            let source = Source::Each(values, steps);
+            return self.scatter_crossed(&destination, &crossing, &source, target);
         }
         let choice = self.choice_of_rank(&destination, ty, index);
         let steps = self.fitted(&choice, (&values, values_type), value);
@@ -90,21 +101,25 @@ impl<'db> Builder<'db> {
             return self.unsupported(statement, what);
         }
         let destination = self.borrow(array);
-        let choice = self.choice_of_rank(&destination, ty, index);
         let gathered_type = self.ty(target);
         let gathered = self.temporary(gathered_type, statement);
+        let one = Operand::Constant(Constant::integer(self.int_type(), 1));
+        let steps = vec![one; self.rank(gathered_type) as usize];
+        let source = Source::Each(Place::from(gathered), steps);
+        if self.chooses_beside(target) {
+            let crossing = self.crossing(&destination, ty, index);
+            self.gather_crossed(gathered, &destination, &crossing, statement);
+            self.drop_later(gathered);
+            let place = Place::from(gathered);
+            self.augmented_array(place, gathered_type, operator, value, statement);
+            return self.scatter_crossed(&destination, &crossing, &source, statement);
+        }
+        let choice = self.choice_of_rank(&destination, ty, index);
         self.gather(gathered, &destination, &choice, statement);
         self.drop_later(gathered);
         let place = Place::from(gathered);
-        self.augmented_array(place.clone(), gathered_type, operator, value, statement);
-        let one = Operand::Constant(Constant::integer(self.int_type(), 1));
-        let steps = vec![one; self.rank(gathered_type) as usize];
-        self.scatter(
-            &destination,
-            &choice,
-            &Source::Each(place, steps),
-            statement,
-        );
+        self.augmented_array(place, gathered_type, operator, value, statement);
+        self.scatter(&destination, &choice, &source, statement);
     }
 
     /// Whether the value `value` stored into a choice of an array of `element`s gives each
@@ -202,6 +217,17 @@ impl<'db> Builder<'db> {
         if choice.rows {
             shape.extend_from_slice(&choice.lengths[1..]);
         }
+        self.broadcast_steps(&shape, (values, ty), node)
+    }
+
+    /// Checks that the array `values` of type `ty` broadcasts over `shape`, its lengths lined up
+    /// with the last ones, and gives the step each of its dimensions is read with.
+    pub(crate) fn broadcast_steps(
+        &mut self,
+        shape: &[Operand<'db>],
+        (values, ty): (&Place, Type<'db>),
+        node: NodeId,
+    ) -> Vec<Operand<'db>> {
         let skipped = shape.len().saturating_sub(self.rank(ty) as usize);
         (0_u32..)
             .zip(&shape[skipped..])
@@ -216,7 +242,7 @@ impl<'db> Builder<'db> {
     /// Checks that `found`, a length of the values, is `expected`, the chosen units' length in
     /// dimension `dimension`, or 1, and gives the step the values are read with along it: 0
     /// for a length of 1, which serves every position, and 1 otherwise.
-    fn broadcast_step(
+    pub(crate) fn broadcast_step(
         &mut self,
         dimension: u32,
         expected: Operand<'db>,
@@ -315,7 +341,7 @@ impl<'db> Builder<'db> {
     /// The element of unit `unit` of `source` at `inner` within the unit: the one value, or
     /// the element of the values whose position in each dimension is that of the unit, then
     /// `inner`, that the dimension lines up with, times the dimension's step.
-    fn unit_value(
+    pub(crate) fn unit_value(
         &mut self,
         source: &Source<'db>,
         unit: Local,

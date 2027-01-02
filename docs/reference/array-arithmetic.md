@@ -259,12 +259,46 @@ def main() -> None:
   fit panics before anything is written, naming the dimension. A row repeated among the
   positions keeps the last row written to it, and `m[rows] op= x` changes it once, as in
   NumPy.
-- For now an array chooses along the first axis only. Columns are the rows of the transpose,
-  `m.T[columns].T`, where NumPy also writes `m[:, columns]`, and one element for each pair of
-  positions is `Array([m[r, c] for r, c in zip(rows, columns)])`; the errors say so (roadmap
-  1.14.36).
 - For now a mask of a rank between 1 and the array's, which NumPy takes for the leading axes,
-  is an error, and so is a `Fixed` array.
+  is an error, and so are positions in an array of rank 2, for which the error shows the line to
+  write (roadmap 1.14.36), and a `Fixed` array.
+
+#### Arrays beside other indices
+
+An array of positions, a rank-1 mask or a `list` of either may also stand in any dimension, beside
+numbers, slices and other such arrays, as in NumPy (roadmap 1.14.80):
+
+```python
+def main() -> None:
+    m = Array.arange(12).reshape(3, 4).copy()
+    rows = Array([2, 0])
+    print(m[rows, 1])               # [9 1]
+    print(m[:, [3, 0]])             # the last column, then the first
+    print(m[rows, 1:3])             # [[ 9 10]
+                                    #  [ 1  2]]
+    print(m[rows, [0, 3]])          # [8 3], the elements m[2, 0] and m[0, 3]
+    m[m[:, 0] > 3, 0] = -1          # in the rows that start above 3
+    m[:, [1, 2]] *= 10
+    print(m)                        # [[  0  10  20   3]
+                                    #  [ -1  50  60   7]
+                                    #  [ -1  90 100  11]]
+```
+
+- **Several arrays go in pairs.** `m[rows, columns]` takes one element for each pair of positions,
+  not every row with every column. The arrays have one length, or one position that serves all;
+  other lengths panic, where NumPy raises `IndexError`.
+- **The arrays make one dimension of the result**, and every slice and every dimension left out at
+  the end keeps its own. The one dimension stands where the first array stands. When a slice lies
+  between two arrays it comes first, and a number counts as an array for this: `c[0, :, order]` of
+  a 2 × 3 × 4 array has the shape `(len(order), 3)`, as in NumPy.
+- **Each is a new array**, and assigning follows the rules above: one value, an array that
+  broadcasts, or `op=`, which changes a position that repeats once.
+- Every position is checked before anything is read or written, so a position out of bounds leaves
+  the array as it was.
+
+Cost: one allocation, a pass over each array of positions to check it, and one copy of each
+element. A mask is turned into an array of positions first. `m[:, columns]` reads the matrix row
+by row, in the order it is stored.
 
 Cost: `a[positions]` is one loop and one allocation. `a[mask]` reads the mask twice, once to
 count and once to copy, so the result is allocated once at its final size. Assigning an array

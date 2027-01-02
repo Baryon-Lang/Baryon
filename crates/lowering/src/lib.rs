@@ -339,6 +339,7 @@ mod conditionals;
 mod constant_integers;
 mod constants;
 mod creation;
+mod crossed_choices;
 mod csv_ahead;
 mod csv_marks;
 mod dates;
