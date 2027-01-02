@@ -7,6 +7,12 @@ each may carry new features as well as fixes.
 
 ## Unreleased
 ### Faster programs
+- **A new frame made of an old one** moves the columns it leaves as they are where nothing reads the
+  old frame again, and each old column is freed once it has been read. For 50 million rows of twenty
+  columns on four cores, `df = df.fillna(0.0)` with nothing missing takes 0.15 s where it took 3.8,
+  `df.dropna()` 0.38 where it took 1.9, and `df = df[mask]` needs 0.4 GB beside the frame where it
+  needed 4.0. [What a new frame costs](docs/reference/dataframes.md#what-a-new-frame-costs) says when
+  (roadmap 3.13.48).
 - **Expressions on arrays with short rows**, such as positions of shape `(n, 3)`, run as one loop
   over all the elements where the arrays lie in one piece. With rows of three numbers, arithmetic
   takes 0.4 of the time it did and `exp` 0.3 (roadmap 2.76).

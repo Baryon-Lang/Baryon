@@ -338,7 +338,8 @@ print(trades[::-1].head(2))
   list as long as the frame is fine.
 - **The result is a new frame.** Its columns are copies of the rows chosen, at the cost of one
   pass over each column, so changing it does not change the frame it came from. To keep only
-  some rows of a frame, assign the result back: `trades = trades[trades.volume > 0]`.
+  some rows of a frame, assign the result back: `trades = trades[trades.volume > 0]`. The old
+  columns are then freed [one by one](#what-a-new-frame-costs), each once its rows are chosen.
 - **Rows are numbered again from 0**, since a frame has no row index
   ([decision 0045](../decisions/0045-dataframe.md)). pandas would print `busy` with the number
   1, the row's number in `trades`.
@@ -492,6 +493,29 @@ print(value)
   `DataFrame[price: f64, volume: i64, notional: f64]` in messages. Assign it to a variable,
   pass it or return it as `DataFrame[Priced]`, where the struct `Priced` lists the same
   columns in the same order, and `df[i]` and `itertuples` give `Priced` values.
+
+### What a new frame costs
+
+Every method that gives a new frame leaves the old one as it was, which takes a copy of each column
+that stays whole. The compiler leaves the copy out where nothing reads the old frame again:
+
+```python
+def cleaned(path: str) -> Raises[DataFrame[Trade], OSError | ValueError]:
+    trades: DataFrame[Trade] = read_csv(path)
+    trades = trades.fillna(0.0)              # every column moves on, and prices lose their NaNs
+    trades = trades.round(2)                 # volume, whole numbers, moves on
+    return trades[trades.volume > 0]         # each old column is freed once its rows are chosen
+```
+
+- **It counts for a frame that the function owns**: a variable, the result of a call or an
+  `Owned[DataFrame[Trade]]` parameter. A name of its own does as well, `filled = trades.fillna(0.0)`,
+  when `trades` is not read below.
+- **A frame that a caller lends stays the caller's.** `def priced(trades: DataFrame[Trade])` copies
+  the columns in `trades.copy().assign(...)`, also when the caller is done with them. Take
+  `Owned[DataFrame[Trade]]` instead, and the columns move.
+- **Memory:** choosing rows, rounding or filling a large frame needs room for the frame and about one
+  more column, not for two frames. A sort needs its order of the rows too, 8 bytes for each.
+- **The results are the same** either way.
 
 ## Sorting, grouping and joining
 

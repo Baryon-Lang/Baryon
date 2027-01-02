@@ -62,7 +62,9 @@ impl<'db> Builder<'db> {
     }
 
     /// `df.round(decimals)`: a new frame whose columns of numbers are rounded, to whole numbers
-    /// when `decimals` is left out, and whose other columns are copied.
+    /// when `decimals` is left out, and whose other columns are copied. Whole numbers stay as they
+    /// are unless `decimals` is below 0, so their columns are copied too when it is written as a
+    /// number from 0 on.
     fn frame_round(&mut self, place: Place, frame: NodeId, decimals: Option<NodeId>, node: NodeId) {
         let int = self.int_type();
         let Some(columns) = self.frame_columns(frame) else {
@@ -72,6 +74,13 @@ impl<'db> Builder<'db> {
             Some(decimals) => self.operand_as(decimals, int),
             None => Operand::Constant(Constant::integer(int, 0)),
         };
+        let keeps_whole = matches!(
+            &decimals,
+            Operand::Constant(Constant {
+                value: ConstantValue::Integer(0..),
+                ..
+            })
+        );
         let decimals = self.held(int, decimals, node);
         let source = self.borrow(frame);
         let mut made = Vec::with_capacity(columns.len());
@@ -82,7 +91,7 @@ impl<'db> Builder<'db> {
                 TypeKind::Optional(element) => (element, true),
                 _ => (column.element, false),
             };
-            if !self.rounds(element) {
+            if !self.rounds(element) || (keeps_whole && !self.is_a_float(element)) {
                 made.push(self.column_copy(from, stored, node));
                 continue;
             }

@@ -151,10 +151,31 @@ def number_block[T: Number](
             at += 1
 
 
-def nan_filled[T: Number](values: Array[T, 1], value: T) -> Array[T, 1]:
-    """A copy of `values` with `value` in place of each NaN: `fillna(value)` of an array that
-    holds no `None`."""
-    return Array([given if given == given else value for given in values])
+def fill_nans[T: Number](values: InOut[Array[T, 1]], value: T):
+    """Writes `value` in place of each NaN of `values`: `fillna(value)` of an array that holds no
+    `None`, whose copy the compiler gives, or the array itself when nothing reads it again.
+
+    Cost: one pass that looks for a NaN, which the compiler vectorizes, and a second when there is
+    one, each on every core from two blocks of 65,536 elements on."""
+    count = len(values)
+    if count <= 65536:
+        if has_nan(values, 0, count):
+            # SAFETY: `at` stays below `count`.
+            with unsafe:
+                for at in range(count):
+                    if values.unchecked[at] != values.unchecked[at]:
+                        values.unchecked[at] = value
+        return
+    found = 0
+    for block in prange((count + 65535) // 65536):
+        first = block * 65536
+        found += int(has_nan(values, first, min(65536, count - first)))
+    if found > 0:
+        # SAFETY: `at` stays below `count`.
+        with unsafe:
+            for at in prange(count):
+                if values.unchecked[at] != values.unchecked[at]:
+                    values.unchecked[at] = value
 
 
 def gaps_filled[T: Number](values: Array[T, 1], bits: Array[u8, 1], value: T) -> Array[T, 1]:
