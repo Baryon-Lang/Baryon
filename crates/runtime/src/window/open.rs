@@ -98,13 +98,21 @@ fn with_held<T>(number: i64, use_held: impl FnOnce(&mut Held) -> T) -> Option<T>
     Some(use_held(&mut held))
 }
 
-/// Pastes `content` in the window `number`, keeps it for [`take`] and gives how many bytes it is.
+/// Pastes `content` in the window `number`, or takes the files of a drop on it, keeps it for
+/// [`take`] and gives how many bytes it is.
 ///
 /// # Errors
 ///
 /// The [`NoPaste`] of [`Window::paste`], and [`NoPaste::Nothing`] for a window that is not open.
 pub(crate) fn paste(number: i64, content: Content) -> Result<usize, NoPaste> {
     with_held(number, |held| held.pasted = Vec::new()).ok_or(NoPaste::Nothing)?;
+    if content == Content::Files {
+        return with_held(number, |held| {
+            held.pasted = held.window.dropped().ok_or(NoPaste::Nothing)?;
+            Ok(held.pasted.len())
+        })
+        .unwrap_or(Err(NoPaste::Nothing));
+    }
     // A window of this program answers others only while it reads its events, which it does not do
     // now, so what it copied is taken from it. One that another thread waits on does answer.
     let windows: Vec<_> = locked(&WINDOWS).open.values().map(Arc::clone).collect();

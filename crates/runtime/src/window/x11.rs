@@ -13,6 +13,7 @@
 #![allow(unsafe_code, reason = "calls Xlib")]
 
 mod clipboard;
+mod dragging;
 mod events;
 mod keys;
 mod library;
@@ -20,9 +21,11 @@ mod pen;
 mod settings;
 mod typing;
 
+use super::dropped::Dropped;
 use super::picture::{Area, Canvas};
 use super::{Event, EventKind, Fault, Picture};
 use clipboard::Clipboard;
+use dragging::Dragging;
 use library::{Calls, Handle, Id, Image};
 use pen::Pens;
 use std::collections::VecDeque;
@@ -80,6 +83,10 @@ pub(crate) struct Window {
     clipboard: Clipboard,
     /// The pens of drawing tablets.
     pens: Pens,
+    /// What a person drags over it now.
+    dragging: Dragging,
+    /// The files that were dropped on it.
+    dropped: Dropped,
 }
 
 /// Carries on after the server refuses a request, such as one about a window that another
@@ -119,6 +126,8 @@ impl Window {
             waiting: VecDeque::new(),
             clipboard: Clipboard::default(),
             pens: Pens::none(),
+            dragging: Dragging::default(),
+            dropped: Dropped::default(),
         };
         window.create(width, height)?;
         window.set_title(title);
@@ -162,6 +171,7 @@ impl Window {
         self.delete = self.name(c"WM_DELETE_WINDOW");
         // SAFETY: the connection and the window are open, and the list holds the one name.
         unsafe { (calls.protocols)(display, self.window, &raw mut self.delete, 1) };
+        self.take_drops();
         // SAFETY: the connection is open, and null asks for no answer.
         unsafe { (calls.repeat)(display, 1, null_mut()) };
         Ok(())
@@ -283,6 +293,7 @@ impl Window {
             while unsafe { (self.calls.pending)(self.display) } > 0 {
                 self.read();
             }
+            self.fetch_drop();
             if let Some(event) = self.waiting.pop_front() {
                 return event;
             }

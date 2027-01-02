@@ -52,6 +52,7 @@ class EventKind(Enum):
     TEXT = 10  # `text`, one character, was typed
     FOCUS = 11  # the window started to receive the keyboard
     BLUR = 12  # it stopped; keys that are down will not be seen to come up
+    DROP = 13  # the person dropped `files` on the window, at `x` and `y`
 
 
 class Event(Struct):
@@ -74,6 +75,7 @@ class Event(Struct):
     time: f64 = 0.0  # when, in seconds from a moment the system chose: for the mouse and keys
     pressure: f64 = 1.0  # how hard the pen is pressed, from 0 to 1; 1.0 for a mouse
     tilt: f64 = 0.0  # how far the pen leans, in degrees from upright
+    files: list[str] = []  # the whole paths of the files and folders that were dropped
 
 
 class Window(Struct):
@@ -218,7 +220,17 @@ class Window(Struct):
             pen=self._numbers[7] != 0.0,
             pressure=self._numbers[8],
             tilt=self._numbers[9],
+            files=self._dropped() if kind == 13 else [],
         )
+
+    def _dropped(self) -> list[str]:
+        """The paths of the files that the oldest drop not yet asked for brought."""
+        data: Array[u8, 1] = Array.zeros(max(_paste(self._handle, 2), 0), dtype=u8)
+        _take(self._handle, data)
+        try:
+            return data.decode().split("\0")[:-1]  # a zero byte ends each
+        except ValueError:
+            return []  # the runtime gives UTF-8 only
 
 
 def open(title: str, width: int, height: int) -> Raises[Window, WindowError]:
@@ -264,6 +276,7 @@ def _kind(number: int) -> EventKind:
         EventKind.TEXT,
         EventKind.FOCUS,
         EventKind.BLUR,
+        EventKind.DROP,
     ]
     return kinds[number]
 
@@ -365,7 +378,8 @@ def _copy(handle: int, kind: int, data: Array[u8, 1]) -> int:
 @builtin
 def _paste(handle: int, kind: int) -> int:
     """Reads the clipboard and gives how many bytes `_take` hands over, or a number below 0: -1
-    without anything of the kind, -2 for more than 256 MB, -3 after a second without an answer."""
+    without anything of the kind, -2 for more than 256 MB, -3 after a second without an answer. A
+    kind of 2 gives the files of a drop in place of the clipboard, a zero byte after each path."""
     ...
 
 

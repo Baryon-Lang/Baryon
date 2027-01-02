@@ -100,6 +100,7 @@ fn forms(content: Content) -> &'static [&'static CStr] {
     match content {
         Content::Text => &[c"UTF8_STRING", c"text/plain;charset=utf-8"],
         Content::Png => &[c"image/png"],
+        Content::Files => &[c"text/uri-list"],
     }
 }
 
@@ -145,6 +146,22 @@ impl Window {
     /// A [`NoPaste`] when there is nothing of that kind, it is too large, or the other program does
     /// not give all of it within [`PATIENCE`].
     pub(crate) fn paste(&mut self, content: Content) -> Result<Vec<u8>, NoPaste> {
+        self.ask(c"CLIPBOARD", content, self.clipboard.time, MOST_BYTES)
+    }
+
+    /// What another program offers as `content`, at most `most` bytes, by way of `selection`: the
+    /// clipboard, or what is being dropped. `time` is when the person asked for it.
+    ///
+    /// # Errors
+    ///
+    /// As [`Window::paste`].
+    pub(super) fn ask(
+        &mut self,
+        selection: &CStr,
+        content: Content,
+        time: c_ulong,
+        most: usize,
+    ) -> Result<Vec<u8>, NoPaste> {
         let end = Instant::now() + PATIENCE;
         let form = self.name(forms(content)[0]);
         let property = self.name(PLACES[self.clipboard.count % PLACES.len()]);
@@ -156,27 +173,18 @@ impl Window {
             answered: None,
             written: false,
         });
-        let clipboard = self.name(c"CLIPBOARD");
+        let selection = self.name(selection);
         // SAFETY: the connection and the window are open.
-        unsafe {
-            (self.calls.convert)(
-                self.display,
-                clipboard,
-                form,
-                property,
-                self.window,
-                self.clipboard.time,
-            )
-        };
-        let result = self.receive(property, end);
+        unsafe { (self.calls.convert)(self.display, selection, form, property, self.window, time) };
+        let result = self.receive(property, end, most);
         self.clipboard.asked = None;
         // Whatever is left of an answer that was too large or too late.
         self.forget(property);
         result
     }
 
-    /// Waits for the answer in `property` until `end`, and gives all of it.
-    fn receive(&mut self, property: Id, end: Instant) -> Result<Vec<u8>, NoPaste> {
+    /// Waits for the answer in `property` until `end`, and gives all of it, at most `most` bytes.
+    fn receive(&mut self, property: Id, end: Instant, most: usize) -> Result<Vec<u8>, NoPaste> {
         if !self.wait_for(end, |asked| asked.answered.is_some()) {
             return Err(NoPaste::Late);
         }
@@ -188,7 +196,7 @@ impl Window {
         if answered != Some(true) {
             return Err(NoPaste::Nothing);
         }
-        let mut all = match self.take(property, MOST_BYTES)? {
+        let mut all = match self.take(property, most)? {
             Found::Bytes(bytes) => return Ok(bytes),
             Found::Pieces => Vec::new(),
         };
@@ -197,7 +205,7 @@ impl Window {
             if !self.wait_for(end, |asked| asked.written) {
                 return Err(NoPaste::Late);
             }
-            match self.take(property, MOST_BYTES - all.len())? {
+            match self.take(property, most - all.len())? {
                 Found::Bytes(piece) if piece.is_empty() => return Ok(all),
                 Found::Bytes(piece) => all.extend(piece),
                 Found::Pieces => return Err(NoPaste::Nothing),
@@ -381,7 +389,7 @@ impl Window {
     }
 
     /// Writes `values`, whole numbers of the server's, in a property of another program's window.
-    fn write_numbers(&self, window: Id, property: Id, kind: Id, values: &[c_ulong]) {
+    pub(super) fn write_numbers(&self, window: Id, property: Id, kind: Id, values: &[c_ulong]) {
         let count = c_int::try_from(values.len()).unwrap_or(0);
         // SAFETY: as in `write`. Xlib takes values of 32 bits from an array of C's `long`.
         unsafe {

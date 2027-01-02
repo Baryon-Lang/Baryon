@@ -105,7 +105,7 @@ minute, so that it is there again after a crash or a power cut: the next start a
 it. A copy is a folder in `~/.local/state/baryon/photo_editor/unsaved`, which goes once the picture
 is saved or the window closed; the person's own file is never touched. `keeping.byn`, `notes.byn`
 and `pieces.byn` do this. Open recent, in the File menu, lists the files opened or saved last, by
-`recent.byn`.
+`recent.byn`. Files dropped on the window open by `dropping.byn`.
 
 What it does to a picture is `Editor` of `images.editing`; this program is the window around it.
 Painting stays quick on a photograph of 24 million pixels, because each touch of the brush puts
@@ -123,6 +123,7 @@ from cage import Cage
 from captions import Captioning
 from colors import choose_colors, palette, seen_at
 from counting import Histogram
+from dropping import Dropping
 from effects import Effects
 from exchange import Exchange
 from export import Export
@@ -138,8 +139,8 @@ from leaving import editor_window, turns, wanted
 from lining import Lining, show_small, show_whole
 from listing import WIDTH, Listing, list_steps, named
 from pictures import (
-    UNSAVED, Pictures, name_in, night, open_as_layer, open_file, open_recent, opened, said_of,
-    show_left_out,
+    NIGHT, UNSAVED, Pictures, name_in, night, open_as_layer, open_file, open_recent, opened,
+    said_of, show_left_out,
 )
 from presets import Presets
 from printing import Printing
@@ -178,7 +179,7 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
     tools = tool_names()
     if len(sys.argv) > 1:
         remember(sys.argv[1])
-    pictures = Pictures.first(name_in(sys.argv[1]) if len(sys.argv) > 1 else "Night sky")
+    pictures = Pictures.first(name_in(sys.argv[1]) if len(sys.argv) > 1 else NIGHT)
     listing = Listing.first()
     is_new = True  # whether a picture shows that did not in the last turn
     retouch = Retouch.first()
@@ -208,6 +209,7 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
         "New", "Open", "Save as", "Title and author", "Close", "Open as layer", "Not kept",
         "Open recent",
     ]
+    dropping = Dropping.first()
     exchange = Exchange.first()  # what was cut or copied last, here or in another program
     brushes = [Tool.PAINT, Tool.ERASE, Tool.RETOUCH, Tool.FILL, Tool.GRADIENT]  # change pixels
     snapping = [Tool.PAINT, Tool.ERASE, Tool.SELECT, Tool.GRADIENT]  # to the guides
@@ -237,6 +239,7 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
         goes_on = False  # whether the person did something beside the controls at the left
         tip: tuple[f64, f64] | None = None  # where the brush went in this turn
         for event in ui.events:
+            dropping.hear(event, view, pictures)
             # Typing is one step, so that undo does not go letter by letter.
             is_key = event.kind == gui.EventKind.KEY_PRESS and not ui.is_typing()
             if trial is None and (event.kind == gui.EventKind.PRESS or is_key):
@@ -456,6 +459,10 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
         elif asked == 1 or asked == 7 or shortcut == "o":
             fresh, name = open_recent(ui) if asked == 7 else open_file(ui)
             said = name.copy() if fresh is None and name != "" else said
+        elif len(dropping.paths) > 0:
+            fresh, name = dropping.next(ui, editor)
+            said = name.copy() if fresh is None and name != "" else said
+            everything = True
         if fresh is not None:
             exchange.turn_to(fresh, editor)
             listing.waiting = None  # a slider that is held is not for this picture

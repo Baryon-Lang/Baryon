@@ -33,6 +33,14 @@ unsafe extern "C" {
     fn objc_msgSend();
     fn objc_autoreleasePoolPush() -> Handle;
     fn objc_autoreleasePoolPop(pool: Handle);
+    fn objc_allocateClassPair(base: Handle, name: *const c_char, room: usize) -> Handle;
+    fn objc_registerClassPair(class: Handle);
+    fn class_addMethod(
+        class: Handle,
+        name: Handle,
+        function: *const c_void,
+        kinds: *const c_char,
+    ) -> bool;
     fn dlsym(library: Handle, name: *const c_char) -> *const c_void;
 }
 
@@ -124,7 +132,83 @@ pub(crate) fn find(title: &str) -> Option<Found> {
     all(title).into_iter().find(shown)
 }
 
+/// The name of the clipboard that [`Found::drop_files`] puts its files on.
+const DRAGGED: &str = "Baryon drop";
+
+/// The files that a made-up drag carries.
+unsafe extern "C" fn carried(_drag: Handle, _name: Handle) -> Handle {
+    send!(class(c"NSPasteboard"), c"pasteboardWithName:", object(DRAGGED) => Handle; Handle)
+}
+
+/// Where it is, in units from the bottom left of the window.
+unsafe extern "C" fn carried_to(_drag: Handle, _name: Handle) -> Pair {
+    Pair(30.0, 40.0)
+}
+
+/// The window it is over, the one that has the keyboard.
+unsafe extern "C" fn carried_over(_drag: Handle, _name: Handle) -> Handle {
+    send!(application(), c"keyWindow"; Handle)
+}
+
+/// A drag as the system describes one to a window.
+fn drag() -> Handle {
+    let name = c"BaryonTestDrag";
+    if class(name).is_null() {
+        // SAFETY: the base class exists, and the name ends in a zero byte and is new.
+        let new = unsafe { objc_allocateClassPair(class(c"NSObject"), name.as_ptr(), 0) };
+        for (method, function, kinds) in [
+            (c"draggingPasteboard", carried as *const c_void, c"@@:"),
+            (
+                c"draggingLocation",
+                carried_to as *const c_void,
+                c"{CGPoint=dd}@:",
+            ),
+            (
+                c"draggingDestinationWindow",
+                carried_over as *const c_void,
+                c"@@:",
+            ),
+        ] {
+            // SAFETY: the name ends in a zero byte.
+            let method = unsafe { sel_registerName(method.as_ptr()) };
+            // SAFETY: the class is not ready yet, and the text describes the function's type.
+            unsafe { class_addMethod(new, method, function, kinds.as_ptr()) };
+        }
+        // SAFETY: the class was started above and is made ready once.
+        unsafe { objc_registerClassPair(new) };
+    }
+    send!(class(name), c"new"; Handle)
+}
+
 impl Found {
+    /// Drops the files at `paths` on the window, which has the keyboard, 30 units from its left
+    /// and 40 from its bottom, as the system tells it. Gives what it said it would do with them,
+    /// 1 for a copy, and whether it took them.
+    pub(crate) fn drop_files(self, paths: &[&str]) -> (usize, bool) {
+        let drag = drag();
+        let board = send!(drag, c"draggingPasteboard"; Handle);
+        let files = send!(class(c"NSMutableArray"), c"array"; Handle);
+        for path in paths {
+            let file = send!(
+                class(c"NSURL"), c"fileURLWithPath:", object(path) => Handle; Handle
+            );
+            send!(files, c"addObject:", file => Handle; ());
+        }
+        send!(board, c"clearContents"; isize);
+        if paths.is_empty() {
+            send!(
+                board, c"setString:forType:",
+                object("words") => Handle, object("public.utf8-plain-text") => Handle; bool
+            );
+        } else {
+            send!(board, c"writeObjects:", files => Handle; bool);
+        }
+        let listener = send!(self.0, c"delegate"; Handle);
+        let would = send!(listener, c"draggingEntered:", drag => Handle; usize);
+        let took = send!(listener, c"performDragOperation:", drag => Handle; bool);
+        (would, took)
+    }
+
     /// Its number in the system's list of windows.
     fn number(self) -> i64 {
         send!(self.0, c"windowNumber"; i64)

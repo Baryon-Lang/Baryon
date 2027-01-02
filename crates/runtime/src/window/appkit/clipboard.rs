@@ -14,6 +14,7 @@ fn name(content: Content) -> &'static str {
     match content {
         Content::Text => "public.utf8-plain-text",
         Content::Png => "public.png",
+        Content::Files => "public.file-url",
     }
 }
 

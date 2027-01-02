@@ -104,6 +104,10 @@ pub(super) const EDITOR: &[(&str, &str)] = &[
         include_str!("../../../../docs/examples/photo_editor/tracing.byn"),
     ),
     (
+        "dropping.byn",
+        include_str!("../../../../docs/examples/photo_editor/dropping.byn"),
+    ),
+    (
         "counting.byn",
         include_str!("../../../../docs/examples/photo_editor/counting.byn"),
     ),

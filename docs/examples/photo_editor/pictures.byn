@@ -21,6 +21,7 @@ _LAYERED: Final = ".xcf .psd .psb"  # how files with layers end
 _LIGHT: Final = ".exr .hdr"  # and those whose numbers are light
 _SEVERAL: Final = ".gif .webp .tif .tiff"  # and those that can hold several pictures
 _FIRST: Final = "Picture 1"  # the name of the lowest layer of such a file
+NIGHT: Final = "Night sky"  # the name of the picture that stands in for one
 UNSAVED: Final = "Not saved. Close it again to drop it."
 
 
@@ -288,7 +289,7 @@ def open_file(ui: InOut[gui.Ui]) -> Raises[tuple[Editor | None, str], OSError | 
     path = gui.open_file(ui, "Open a picture", endings=known_endings(), preview=preview_of)
     if path is None:
         return None, ""
-    return _opened(path)
+    return opened_file(path)
 
 
 def open_recent(ui: InOut[gui.Ui]) -> Raises[tuple[Editor | None, str], OSError | ValueError]:
@@ -296,18 +297,25 @@ def open_recent(ui: InOut[gui.Ui]) -> Raises[tuple[Editor | None, str], OSError 
     path = choose_recent(ui)
     if path is None:
         return None, ""
-    return _opened(path)
+    return opened_file(path)
 
 
 def open_as_layer(
     ui: InOut[gui.Ui], editor: InOut[Editor]
 ) -> Raises[str, OSError | ValueError]:
-    """Asks for a file and puts its picture on a layer above the chosen one, in the middle and in
-    the colours of `editor`. Gives what to say about it."""
+    """Asks for a file and adds it as `add_as_layer` does. Gives what to say about it."""
     path = gui.open_file(ui, "Open as a layer", endings=known_endings(), preview=preview_of)
     if path is None:
         return ""
-    other, name = _opened(path)
+    return add_as_layer(editor, path)
+
+
+def add_as_layer(
+    editor: InOut[Editor], path: str
+) -> Raises[str, OSError | ValueError]:
+    """Puts the picture of the file at `path` on a layer above the chosen one, in the middle and in
+    the colours of `editor`. Gives what to say about it."""
+    other, name = opened_file(path)
     match other:
         case Editor() as found:
             (width, height), (columns, rows) = found.size, editor.size
@@ -322,7 +330,7 @@ def open_as_layer(
             return name
 
 
-def _opened(path: str) -> Raises[tuple[Editor | None, str], OSError | ValueError]:
+def opened_file(path: str) -> Raises[tuple[Editor | None, str], OSError | ValueError]:
     """The picture of the file at `path` and its name, or none and what to say about that."""
     try:
         editor = opened(path)
