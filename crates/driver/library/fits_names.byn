@@ -1,0 +1,66 @@
+"""The names of the HDUs of a FITS file, what `EXTNAME` says, and the HDU of a name, as
+`fits.getdata(path, "EVENTS")` and `Table.read(path, hdu="EVENTS")` look for it (roadmap 4.2.5.28).
+
+It is internal to the standard library: the compiler and the files that read FITS import it, and a
+program cannot, so a program's own `fits_names.byn` is never hidden by it.
+"""
+
+import os
+
+from fits_gzip import gzip_headers, gzipped
+from fits_tiles_header import data_bytes, header_at, hdu_name, whole
+from frame_fits import fits_table_hdu
+
+
+def hdu_named(path: str, name: str) -> Raises[int, OSError | KeyError]:
+    """The number of the HDU of the FITS file `path` that is named `name` and has the version 1, as
+    one without the card `EXTVER` has. The compiler asks for it where `ext` of `fits.getdata`,
+    `getheader` or `getval` is a text. Raises AstroPy's `KeyError` when there is none, and what
+    `hdu_names` raises."""
+    headers = _headers(path)
+    for at in range(len(headers)):
+        if _is_named(hdu_name(headers[at]), at, name):
+            if whole(headers[at], "EXTVER", 1, path) == 1:
+                return at
+    raise KeyError(f"Extension ({name!r}, 1) not found.")
+
+
+def place_named(names: list[str], name: str) -> int:
+    """The place in `names`, those of the HDUs of a file, of the first that is `name`, or -1."""
+    for at in range(len(names)):
+        if _is_named(names[at], at, name):
+            return at
+    return -1
+
+
+def hdu_names(path: str) -> Raises[list[str], OSError]:
+    """The name of each HDU of the FITS file `path`, `""` for one without. Raises `OSError` for a
+    file that is not FITS. Cost: the headers are read, and in a gzipped file all of it is
+    unzipped."""
+    return [hdu_name(cards) for cards in _headers(path)]
+
+
+def _is_named(held: str, at: int, name: str) -> bool:
+    """Whether the HDU in the place `at`, whose header names it `held`, is the one a program means
+    by `name`: in any case, and `PRIMARY` is also the first HDU of a file, whatever its name."""
+    wanted = name.strip().upper()
+    return held.strip().upper() == wanted or at == 0 and wanted == "PRIMARY"
+
+
+def _headers(path: str) -> Raises[list[list[str]], OSError]:
+    """The cards of each HDU of the FITS file `path`."""
+    fits_table_hdu(path)  # raises when the file is not FITS
+    if gzipped(path):
+        return gzip_headers(path)
+    size = os.path.getsize(path)
+    headers: list[list[str]] = []
+    at = 0
+    while at + 2880 <= size:
+        cards, length = header_at(path, at, size)
+        left = size - at - length
+        data = data_bytes(cards, path)
+        headers.append(cards.copy())
+        if data >= left:
+            break
+        at += length + (data + 2879) // 2880 * 2880
+    return headers

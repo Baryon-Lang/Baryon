@@ -12,7 +12,8 @@ from colors import to_hex
 from datetime import datetime
 from datetime_calendar import DateLike
 from hist_bars import (
-    adjust, columns_of, counting, filled_part, given, group_bars, level_bars, numbered,
+    adjust, bins_drawn, check_sets, columns_of, counting, filled_part, given, group_bars,
+    level_bars, numbered,
 )
 from math import nan
 from stats_histogram import counted, histogram
@@ -102,6 +103,38 @@ class AxesHist(Struct):
             edgecolor=edgecolor, linewidth=linewidth, orientation=orientation,
             cumulative=cumulative, weights=weights, range=range, log=log, rwidth=rwidth,
             zorder=zorder, hatch=hatch,
+        )
+
+    def hist(
+        self: InOut[Self], x: Array[f64, 1], bins: str, color: str = "", label: str = "",
+        density: bool = False, alpha: f64 = 1.0, *,
+        histtype: str = "bar", edgecolor: str = "", linewidth: f64 = 1.0,
+        orientation: str = "vertical", cumulative: bool = False,
+        range: tuple[f64, f64] | None = None, log: bool = False, rwidth: f64 | None = None,
+        zorder: f64 = nan, hatch: str = "",
+    ) -> tuple[Array[f64, 1], Array[f64, 1]]:
+        """`hist` in as many bins as a rule gives, `"auto"` or another of `stats.histogram`'s. The
+        rules take no `weights`, as in matplotlib."""
+        return self.hist(
+            x, bins_drawn(x, bins, range, False), color, label, density, alpha, histtype=histtype,
+            edgecolor=edgecolor, linewidth=linewidth, orientation=orientation,
+            cumulative=cumulative, range=range, log=log, rwidth=rwidth, zorder=zorder, hatch=hatch,
+        )
+
+    def hist(
+        self: InOut[Self], x: Array[i64, 1], bins: str, color: str = "", label: str = "",
+        density: bool = False, alpha: f64 = 1.0, *,
+        histtype: str = "bar", edgecolor: str = "", linewidth: f64 = 1.0,
+        orientation: str = "vertical", cumulative: bool = False,
+        range: tuple[f64, f64] | None = None, log: bool = False, rwidth: f64 | None = None,
+        zorder: f64 = nan, hatch: str = "",
+    ) -> tuple[Array[f64, 1], Array[f64, 1]]:
+        """`hist` of whole numbers in as many bins as a rule gives, each at least 1 wide."""
+        values = x.astype(f64)
+        return self.hist(
+            values, bins_drawn(values, bins, range, True), color, label, density, alpha,
+            histtype=histtype, edgecolor=edgecolor, linewidth=linewidth, orientation=orientation,
+            cumulative=cumulative, range=range, log=log, rwidth=rwidth, zorder=zorder, hatch=hatch,
         )
 
     def hist(
@@ -292,19 +325,7 @@ class AxesHist(Struct):
     ) -> tuple[Array[f64, 2], Array[f64, 1]]:
         """`hist` of several sets of data between the edges `bins`."""
         sets = len(x)
-        assert len(color) == 0 or len(color) == sets, (
-            f"hist needs a color for each of {sets} sets, not {len(color)}"
-        )
-        assert len(label) <= sets, f"hist has {len(label)} labels for {sets} sets"
-        assert len(weights) == 0 or len(weights) == sets, (
-            f"hist needs weights for each of {sets} sets, not {len(weights)}"
-        )
-        known = orientation in ["vertical", "horizontal"]
-        assert known, f"{orientation!r} is not an orientation: use 'vertical' or 'horizontal'"
-        known = histtype in ["bar", "barstacked", "step", "stepfilled"]
-        assert known, (
-            f"{histtype!r} is not a histtype: use 'bar', 'barstacked', 'step' or 'stepfilled'"
-        )
+        check_sets(sets, len(color), len(label), len(weights), orientation, histtype)
         check_alpha(alpha)
         piled = stacked or histtype == "barstacked"
         heights = Array.zeros((sets, len(bins) - 1))

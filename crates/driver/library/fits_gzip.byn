@@ -18,15 +18,7 @@ from fits import Header
 from fits_image_header import compressed, header_cards, image_cards
 from fits_make import layout_of
 from fits_open import HDU, Place
-from fits_tiles_header import (
-    cards_added,
-    damaged,
-    data_bytes,
-    hdu_name,
-    packed_twice,
-    text,
-    value,
-)
+from fits_tiles_header import cards_added, damaged, data_bytes, packed_twice, text, value
 from frame_fits_write import fits_card, fits_header
 from gzip_reader import Reader, reader
 
@@ -168,15 +160,15 @@ def gzip_table(path: str) -> Raises[int, OSError]:
         number += 1
 
 
-def gzip_names(path: str) -> Raises[list[str], OSError]:
-    """The name of each HDU of the gzipped file `path`, `""` for one without."""
+def gzip_headers(path: str) -> Raises[list[list[str]], OSError]:
+    """The cards of each HDU of the gzipped file `path`."""
     file = _unzipped(path)
-    names: list[str] = []
+    headers: list[list[str]] = []
     while True:
-        cards, size = file.header(len(names))
+        cards, size = file.header(len(headers))
         if len(cards) == 0:
-            return names
-        names.append(hdu_name(cards))
+            return headers
+        headers.append(cards.copy())
         file.skip(size + _filled(size))
 
 

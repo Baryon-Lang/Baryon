@@ -60,8 +60,9 @@ These are the values `Table.read("stars.fits")` of AstroPy gives, its masked val
   else the one with that name in any case, as AstroPy finds a column, so a field `ra` reads the
   column `RA`. A column the schema does not name is never decoded.
 - **The HDU is `ext`, as in AstroPy.** `fits.getdata(path, 2)` or `ext=2` reads HDU 2, and
-  `ext=-1` the last HDU. With no `ext`, it reads the primary HDU, or HDU 1 when the primary HDU
-  has no data, which is where a catalogue file keeps its table, as AstroPy chooses.
+  `ext=-1` the last HDU, and `fits.getdata(path, "EVENTS")` the one of
+  [that name](data-files.md#fits-files). With no `ext`, it reads the primary HDU, or HDU 1 when the
+  primary HDU has no data, which is where a catalogue file keeps its table, as AstroPy chooses.
 
 ## Column types
 

@@ -64,8 +64,9 @@ impl<'db> Body<'db> {
         let Some(header) = self.library_class_in("fits", "Header") else {
             return self.lowerer.unknown();
         };
+        let ext = given[1];
         self.record_fits(node, "fits.getdata_header", given);
         let pair = Type::new(self.db, TypeKind::Tuple(vec![image, header]));
-        self.raises_library_error(node, pair, "OSError")
+        self.raises_fits_errors(node, pair, &["OSError"], ext)
     }
 }

@@ -54,7 +54,7 @@ impl<'db> Body<'db> {
             arguments: given.iter().map(|argument| argument.map(Key)).collect(),
         };
         self.typed.calls.insert(Key(node), call);
-        self.raises_library_errors(node, frame, &["OSError", "ValueError"])
+        self.raises_fits_errors(node, frame, &["OSError", "ValueError"], given[1])
     }
 
     /// The call `node` of `fits.writeto` whose `data` is the frame of type `frame`, its path,

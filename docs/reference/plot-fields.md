@@ -11,7 +11,7 @@ continues [Plotting](plotting.md), which covers the `byplot` module that draws t
 | `ax.contourf(x, y, Z, levels=Array.zeros(0), cmap="viridis", alpha=1.0, *, extend="neither", norm="linear", vmin=None, vmax=None, hatches=None, colors="")` | Fills the bands between neighbouring levels, and with `extend` what lies past them, with [patterns](#patterns-over-the-bands) if asked, in [colors by logarithms](#logarithmic-colors) or [another scale](#other-scales-of-color) | `Axes.contourf` |
 | `ax.pcolormesh(X, Y, C, cmap="viridis", vmin=None, vmax=None, alpha=1.0)` | Draws a colored cell for each element of `C`; with `X` and `Y` of two dimensions the cells may be [slanted](#slanted-cells) | `Axes.pcolormesh` |
 | `ax.hexbin(x, y, C=None, gridsize=100, bins=None, *, xscale="linear", yscale="linear", extent=None, cmap="viridis", norm="linear", vmin=None, vmax=None, alpha=1.0, linewidths=1.0, edgecolors="face", reduce_C_function=mean, mincnt=None)` | Counts points in the cells of [a honeycomb](#points-in-a-honeycomb) | `Axes.hexbin` |
-| `ax.quiver(X, Y, U, V, C=None, *, angles="uv", scale=None, scale_units="width", width=None, pivot="tail", color="k", cmap="viridis", alpha=1.0)` | Draws an arrow at each point | `Axes.quiver` |
+| `ax.quiver(X, Y, U, V, C=None, *, angles="uv", scale=None, scale_units="width", width=None, pivot="tail", color="k", cmap="viridis", alpha=1.0, headwidth=3.0, headlength=5.0, headaxislength=4.5)` | Draws an arrow at each point | `Axes.quiver` |
 | `ax.quiverkey(Q, X, Y, U, label, *, angle=0.0, coordinates="axes", color="", labelsep=0.1, labelpos="N", labelcolor="k")` | Draws an arrow that says how long `U` is on `Q`, what `quiver` returned | `Axes.quiverkey` |
 | `ax.streamplot(x, y, u, v, density=1.0, linewidth=1.5, color="", cmap="viridis", *, arrowsize=1.0, arrowstyle="-\|>", minlength=0.1, start_points=Array.zeros((0, 2)), maxlength=4.0, integration_direction="both", broken_streamlines=True, num_arrows=1)` | Draws the lines a flow follows | `Axes.streamplot` |
 | `ax.colorbar(label="")` | Shows the colors of the last of them, or of the last image, beside the axes | `Figure.colorbar(cs, ax=ax)` |
@@ -239,7 +239,9 @@ def main() -> Raises[None, OSError | ValueError]:
 - `scale` is how much of `U` and `V` one unit of length holds, so a **larger** one makes **shorter**
   arrows. The unit is the width of the axes, or `scale_units`: `"height"`, `"inches"`, `"dots"`,
   `"x"`, `"y"` or `"xy"`.
-- `width` is the shaft's, as a part of the axes' width, about 0.003.
+- `width` is the shaft's, as a part of the axes' width, about 0.003. `headwidth`, `headlength` and
+  `headaxislength`, where the shaft meets the head, count in widths of the shaft. All three 0 leave
+  the heads out, as for a polarization, which has a direction but no sense.
 - `pivot` is the part of the arrow at its point: `"tail"`, `"middle"` or `"tip"`.
 - `C`, a value for each arrow, colors them through `cmap`: `ax.quiver(X, Y, U, V, hypot(U, V))`.
 - An arrow with a NaN part is left out. The range shown holds the points, not the tips, as

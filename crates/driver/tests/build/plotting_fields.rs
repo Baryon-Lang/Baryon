@@ -39,9 +39,10 @@ fn filled_outlines(svg: &str) -> Vec<String> {
     outlines
 }
 
-/// Four fields of arrows: matplotlib's defaults with a NaN arrow, vectors in the units of the axes
-/// about their middles, tips at the points of 1-D axes with a scale in inches, and arrows colored by
-/// a value. Every corner of every arrow is where matplotlib puts it, to a thousandth of a point.
+/// Six fields of arrows: matplotlib's defaults with a NaN arrow, vectors in the units of the axes
+/// about their middles, tips at the points of 1-D axes with a scale in inches, arrows colored by
+/// a value, lines without heads, and wide heads. Every corner of every arrow is where matplotlib
+/// puts it, to a thousandth of a point.
 #[test]
 fn arrows_are_where_matplotlib_draws_them() {
     let program = "\
@@ -70,6 +71,12 @@ def main() -> Raises[None, OSError | ValueError]:
     values = plt.axes()
     values.quiver(X, Y, U, V, hypot(X, Y), scale=30.0, scale_units=\"height\")
     values.savefig(\"values.svg\")
+    bare = plt.axes()
+    bare.quiver(X, Y, U, V, headwidth=0, headlength=0, headaxislength=0, pivot=\"middle\")
+    bare.savefig(\"bare.svg\")
+    wide = plt.axes()
+    wide.quiver(X, Y, U, V, headwidth=6, headlength=8, headaxislength=6, width=0.005)
+    wide.savefig(\"wide.svg\")
 ";
     let (ran, directory) = run("plotting-arrows", program).unwrap();
     assert_eq!(stderr(&ran), "");
@@ -78,7 +85,7 @@ def main() -> Raises[None, OSError | ValueError]:
         "/tests/fixtures/plotting/matplotlib_arrows.txt"
     ));
     let mut drawn = String::new();
-    for name in ["uv", "xy", "tip", "values"] {
+    for name in ["uv", "xy", "tip", "values", "bare", "wide"] {
         let svg = fs::read_to_string(directory.join(format!("{name}.svg"))).unwrap();
         for outline in filled_outlines(&svg) {
             drawn.push_str(name);

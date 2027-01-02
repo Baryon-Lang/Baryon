@@ -89,6 +89,13 @@ each may carry new features as well as fixes.
   the time, and are the same (roadmap 4.8.243).
 
 ### Added
+- **HDUs by name**: `fits.getdata(path, "EVENTS")`, or `extname=`, and the same in `getheader` and
+  `getval`. A name the file does not have raises `KeyError`, as in AstroPy (roadmap 4.2.5.28).
+- **`bins="auto"`** and NumPy's seven other rules in `stats.histogram` and `ax.hist`, with NumPy's
+  numbers of bins (roadmap 3.16.6).
+- **`ax.imshow` of a camera's numbers**: images of `u8`, `i16`, `u16`, `i32` and `f32` as they are
+  (roadmap 3.15.107). **`ax.quiver`** takes `headwidth`, `headlength` and `headaxislength`, all 0
+  for lines without heads (roadmap 3.15.108).
 - **`savefig` of a sky plot** takes `bbox_inches="tight"`, `pad_inches=` and `transparent=`, as
   other plots do, so that the name at the right of a second system of coordinates stays whole
   (roadmap 4.2.10.14).

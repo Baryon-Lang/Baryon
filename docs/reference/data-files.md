@@ -285,13 +285,18 @@ with the header and a new card, as the same lines with `from astropy.io import f
 
 | Call | Gives | Does |
 | --- | --- | --- |
-| `fits.getdata(filename, ext=None, *, checksum=False)` | `Array[T, rank]` | reads the image of HDU `ext` into a new array: with no `ext`, the primary HDU, or HDU 1 when the primary HDU has no axes, as AstroPy chooses; -1 is the last HDU, -2 the one before it; with `checksum=True`, checks the file's [checksums](fits-compressed.md#checksums) first |
+| `fits.getdata(filename, ext=None, *, checksum=False)` | `Array[T, rank]` | reads the image of HDU `ext` into a new array: with no `ext`, the primary HDU, or HDU 1 when the primary HDU has no axes, as AstroPy chooses; -1 is the last HDU, -2 the one before it, and a name is taken too; with `checksum=True`, checks the file's [checksums](fits-compressed.md#checksums) first |
 | `data, header = fits.getdata(filename, ext=None, header=True)` | `tuple[Array[T, rank], fits.Header]` | reads the image and the header of the same HDU; `True` is written out, since it decides the type. For an image other than an `Array[f64, 2]`, give the pair its type |
 | `fits.getdata(filename, ext)` | `DataFrame[S]` | reads the binary table of HDU `ext` into a frame, where the context names one: see [FITS binary tables](fits-tables.md) |
 | `fits.getheader(filename, ext=0)` | `fits.Header` | reads the cards of HDU `ext`, counted from the end when it is negative |
 | `fits.writeto(filename, data, header=None, overwrite=False, *, checksum=False)` | `None` | writes `data` as the image of a new file, with `header`'s cards after the ones the image needs, and [checksum cards](fits-compressed.md#checksums) when `checksum=True` |
 | `fits.writeto(filename, frame, overwrite=False)` | `None` | writes a frame as a binary table: see [Writing a table](fits-tables.md#writing-a-table) |
 
+- **`ext` may be a name**, what the card `EXTNAME` says, in any case: `fits.getdata(path,
+  "EVENTS")`, or `extname="EVENTS"`, and the same in `getheader` and `getval`. It is the HDU of
+  that name whose version, `EXTVER`, is 1, as in AstroPy, and `"PRIMARY"` is the first HDU. The
+  call can then also raise `KeyError`, for a name the file does not have. Another version is read
+  through `fits.open`: `hdul["SCI", 2]`. A name reads every header of the file first.
 - **The image's element type and rank come from the context**, as `Array.load`'s do:
   `image: Array[f32, 2] = fits.getdata(path)`. With no context the result is an
   `Array[f64, 2]`. The shape is the FITS axes reversed, as AstroPy gives it, so `image[y, x]` is
@@ -771,7 +776,7 @@ No.    Name      Ver    Type      Cards   Dimensions   Format
   deletes the card, which AstroPy writes back. In a compressed image AstroPy drops both cards.
 - **A compressed image** changes the cards of the table that holds it, which `fits.getheader`
   reads.
-- **`ext`** is a number. AstroPy's `extname=` and `extver=`, an index for `before` and `after`,
+- **`ext`** is a number here. AstroPy's `extname=` and `extver=`, an index for `before` and `after`,
   and `info`'s `output=` are not built.
 
 ### Coming

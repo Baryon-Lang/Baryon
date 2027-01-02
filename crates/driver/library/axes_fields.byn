@@ -253,6 +253,66 @@ class AxesFields(Struct):
         )
 
     def imshow(
+        self: InOut[Self], X: Array[u8, 2], cmap: str = "viridis", vmin: f64 | None = None,
+        vmax: f64 | None = None, origin: str = "upper", aspect: str = "equal",
+        extent: tuple[f64, f64, f64, f64] | None = None, alpha: f64 = 1.0, norm: str = "linear",
+        *, interpolation: str = "auto", zorder: f64 = nan,
+    ) -> None:
+        """`imshow` of whole numbers from 0 to 255."""
+        self.imshow(
+            X.astype(f64), cmap, vmin, vmax, origin, aspect, extent, alpha, norm,
+            interpolation=interpolation, zorder=zorder,
+        )
+
+    def imshow(
+        self: InOut[Self], X: Array[i16, 2], cmap: str = "viridis", vmin: f64 | None = None,
+        vmax: f64 | None = None, origin: str = "upper", aspect: str = "equal",
+        extent: tuple[f64, f64, f64, f64] | None = None, alpha: f64 = 1.0, norm: str = "linear",
+        *, interpolation: str = "auto", zorder: f64 = nan,
+    ) -> None:
+        """`imshow` of 16-bit whole numbers, as FITS keeps a raw image."""
+        self.imshow(
+            X.astype(f64), cmap, vmin, vmax, origin, aspect, extent, alpha, norm,
+            interpolation=interpolation, zorder=zorder,
+        )
+
+    def imshow(
+        self: InOut[Self], X: Array[u16, 2], cmap: str = "viridis", vmin: f64 | None = None,
+        vmax: f64 | None = None, origin: str = "upper", aspect: str = "equal",
+        extent: tuple[f64, f64, f64, f64] | None = None, alpha: f64 = 1.0, norm: str = "linear",
+        *, interpolation: str = "auto", zorder: f64 = nan,
+    ) -> None:
+        """`imshow` of the whole numbers a camera writes."""
+        self.imshow(
+            X.astype(f64), cmap, vmin, vmax, origin, aspect, extent, alpha, norm,
+            interpolation=interpolation, zorder=zorder,
+        )
+
+    def imshow(
+        self: InOut[Self], X: Array[i32, 2], cmap: str = "viridis", vmin: f64 | None = None,
+        vmax: f64 | None = None, origin: str = "upper", aspect: str = "equal",
+        extent: tuple[f64, f64, f64, f64] | None = None, alpha: f64 = 1.0, norm: str = "linear",
+        *, interpolation: str = "auto", zorder: f64 = nan,
+    ) -> None:
+        """`imshow` of 32-bit whole numbers."""
+        self.imshow(
+            X.astype(f64), cmap, vmin, vmax, origin, aspect, extent, alpha, norm,
+            interpolation=interpolation, zorder=zorder,
+        )
+
+    def imshow(
+        self: InOut[Self], X: Array[f32, 2], cmap: str = "viridis", vmin: f64 | None = None,
+        vmax: f64 | None = None, origin: str = "upper", aspect: str = "equal",
+        extent: tuple[f64, f64, f64, f64] | None = None, alpha: f64 = 1.0, norm: str = "linear",
+        *, interpolation: str = "auto", zorder: f64 = nan,
+    ) -> None:
+        """`imshow` of 32-bit floats, as most FITS images hold."""
+        self.imshow(
+            X.astype(f64), cmap, vmin, vmax, origin, aspect, extent, alpha, norm,
+            interpolation=interpolation, zorder=zorder,
+        )
+
+    def imshow(
         self: InOut[Self], X: Array[u8, 3], *, origin: str = "upper", aspect: str = "equal",
         extent: tuple[f64, f64, f64, f64] | None = None, alpha: f64 = 1.0,
         interpolation: str = "auto", zorder: f64 = nan,

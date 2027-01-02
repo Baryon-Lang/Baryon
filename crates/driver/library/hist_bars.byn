@@ -6,6 +6,38 @@ a program's own `hist_bars.byn` is never hidden by it.
 """
 
 from artist import Artist, Kind
+from stats_bins import bins_by_rule
+
+
+def bins_drawn(
+    x: Array[f64, 1], rule: str, range: tuple[f64, f64] | None, whole: bool
+) -> int:
+    """How many bins `rule`, such as `"auto"`, gives the elements of `x` that are not NaN, which
+    matplotlib's `hist` leaves out; `whole` says that they were whole numbers."""
+    known = x == x
+    if range is not None or known.all():
+        return bins_by_rule(x, rule, range, whole)
+    return bins_by_rule(x[known], rule, None, whole)
+
+
+def check_sets(
+    sets: int, colors: int, labels: int, weights: int, orientation: str, histtype: str
+) -> None:
+    """Panics unless `hist` of `sets` sets of data got as many colors, labels and weights, or none,
+    and an `orientation` and a `histtype` that matplotlib knows."""
+    assert colors == 0 or colors == sets, (
+        f"hist needs a color for each of {sets} sets, not {colors}"
+    )
+    assert labels <= sets, f"hist has {labels} labels for {sets} sets"
+    assert weights == 0 or weights == sets, (
+        f"hist needs weights for each of {sets} sets, not {weights}"
+    )
+    known = orientation in ["vertical", "horizontal"]
+    assert known, f"{orientation!r} is not an orientation: use 'vertical' or 'horizontal'"
+    known = histtype in ["bar", "barstacked", "step", "stepfilled"]
+    assert known, (
+        f"{histtype!r} is not a histtype: use 'bar', 'barstacked', 'step' or 'stepfilled'"
+    )
 
 
 def counting(count: int) -> list[int]:

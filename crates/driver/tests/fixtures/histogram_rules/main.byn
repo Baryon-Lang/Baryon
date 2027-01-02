@@ -1,0 +1,31 @@
+"""The bins that rules choose, as `numpy_lines.py` takes them."""
+
+from math import nan, sin
+from stats import histogram
+
+
+def row(a: Array[f64, 1]) -> None:
+    """Prints how many bins each rule gives `a`, and the first two edges of `"auto"`."""
+    counts: list[int] = []
+    for rule in ["auto", "doane", "fd", "rice", "scott", "sqrt", "stone", "sturges"]:
+        counts.append(len(histogram(a, rule)[0]))
+    _, edges = histogram(a, bins="auto")
+    print(counts, edges[0], edges[1])
+
+
+def main() -> None:
+    for n in [1, 2, 3, 10, 57, 1000, 20000]:
+        at = Array.arange(0, n).astype(f64)
+        row((at * 7919.0 % 101.0) * 0.1)
+        row(at ** 3 / 1000.0)
+        row(Array([sin(one * 1.7) ** 5 for one in at]))
+    row(Array([2.0, 2.0, 2.0]))
+    row(Array([1.0, 1.0, 1.0, 1.0, 1.0, 9.0]))
+    values = Array.arange(0, 500).astype(f64) ** 2 / 1000.0
+    counts, edges = histogram(values, "auto", (10.0, 90.0))
+    print(len(counts), counts.sum(), edges[1])
+    shares, edges = histogram(values, "fd", density=True)
+    print(shares[0], edges[1])
+    values[3] = nan
+    print(len(histogram(values, "scott", (0.0, 200.0))[0]))
+    print(len(histogram(Array.zeros(0), "auto")[0]))

@@ -251,3 +251,31 @@ def _getval_int(filename: str, keyword: str, ext: int = 0) -> Raises[int, OSErro
 def _getval_bool(filename: str, keyword: str, ext: int = 0) -> Raises[bool, OSError | KeyError]:
     """`fits.getval(filename, keyword, ext)` where the context needs a `bool`."""
     return value_bool(fits.getheader(filename, ext)._cards, keyword)
+
+
+def _getval_str_named(
+    filename: str, keyword: str, ext: str
+) -> Raises[str, OSError | KeyError]:
+    """`_getval_str` of the HDU named `ext`."""
+    return value_str(fits.getheader(filename, ext)._cards, keyword)
+
+
+def _getval_float_named(
+    filename: str, keyword: str, ext: str
+) -> Raises[float, OSError | KeyError]:
+    """`_getval_float` of the HDU named `ext`."""
+    return value_float(fits.getheader(filename, ext)._cards, keyword)
+
+
+def _getval_int_named(
+    filename: str, keyword: str, ext: str
+) -> Raises[int, OSError | KeyError]:
+    """`_getval_int` of the HDU named `ext`."""
+    return value_int(fits.getheader(filename, ext)._cards, keyword)
+
+
+def _getval_bool_named(
+    filename: str, keyword: str, ext: str
+) -> Raises[bool, OSError | KeyError]:
+    """`_getval_bool` of the HDU named `ext`."""
+    return value_bool(fits.getheader(filename, ext)._cards, keyword)
