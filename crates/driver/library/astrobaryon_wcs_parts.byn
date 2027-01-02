@@ -149,7 +149,7 @@ class Prjprm(Struct):
 
     prj = Prjprm()
     prj.code = "ZEA"
-    print(prj.name, prj.equiareal)  # zenithal/azimuthal equal area True
+    print(prj.name, prj.equiareal)  # zenithal equal-area True
     phi, theta = prj.prjx2s(Array([1.0]), Array([3.0]))
     ```
     """

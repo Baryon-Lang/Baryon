@@ -43,6 +43,12 @@ def headers(case: int) -> Raises[None, KeyError | ValueError]:
     print(WCS(header).naxis)
 
 
+def unpaired() -> Raises[None, KeyError | ValueError]:
+    cube = WCS(naxis=3)
+    cube.wcs.ctype = [\"FREQ\", \"RA---TAN\", \"DEC--SIN\"]
+    cube.pixel_to_world_values(Array([1.0]), Array([1.0]), Array([1.0]))
+
+
 def iterated(maxiter: int, far: f64, adaptive: bool) -> Raises[None, KeyError | ValueError]:
     header = fits.Header([\"CTYPE1  = 'RA---TAN-SIP'\", \"CTYPE2  = 'DEC--TAN-SIP'\"])
     for name in [\"CRPIX1\", \"CRPIX2\"]:
@@ -71,6 +77,10 @@ def main() -> Raises[None, KeyError | ValueError]:
             headers(case)
         except ValueError as error:
             print(error)
+    try:
+        unpaired()
+    except ValueError as error:
+        print(error)
     iterated(2, 3.0, True)
     iterated(20, 400.0, False)
 ";
@@ -86,6 +96,7 @@ the SIP distortion has a card A_ORDER and no B_ORDER: it needs both
 the SIP distortion has a card BP_ORDER and no AP_ORDER: it needs both
 a SIP distortion is counted from the reference pixel: add the cards CRPIX1 and CRPIX2
 each point needs all three coordinates, and there are 2, 2 and 1 of them
+RA---TAN goes with DEC--TAN, not DEC--SIN
 1 of 2 points are not yet within `tolerance` after 2 steps: raise `maxiter` or `tolerance`
 1 of 2 points did not settle on a pixel within 2 steps: raise `maxiter`, try `adaptive=True`, or \
 leave out those in `divergent`, mostly far from the image

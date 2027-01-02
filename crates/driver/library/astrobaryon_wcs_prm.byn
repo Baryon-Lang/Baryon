@@ -420,9 +420,7 @@ def _set_up(prm: Wcsprm, matrix: Owned[Array[f64, 2]]) -> Raises[Setup, ValueErr
         raise ValueError(UNPAIRED)
     if not are_partners(prm.ctype[0], prm.ctype[1]):
         expected = partner_type(prm.ctype[0][:8])
-        raise ValueError(
-            f"CTYPE1 is {prm.ctype[0]}, so CTYPE2 must be {expected}, not {prm.ctype[1]}"
-        )
+        raise ValueError(f"{prm.ctype[0]} goes with {expected}, not {prm.ctype[1]}")
     lng = 0
     lat = 1
     if first == 2:

@@ -128,8 +128,8 @@ fn bad_systems_raise_their_errors() -> io::Result<()> {
         "astrobaryon-wcs-errors",
         include_str!("../fixtures/wcs/errors.byn"),
         "a TPV distortion without PV1_1 is not built: the convention takes it as 1, AstroPy as 0\n\
-         CTYPE1 is RA---TAN, so CTYPE2 must be DEC--TAN, not GLAT-TAN\n\
-         CTYPE1 is RA---TAN, so CTYPE2 must be DEC--TAN, not DEC--SIN\n\
+         RA---TAN goes with DEC--TAN, not GLAT-TAN\n\
+         RA---TAN goes with DEC--TAN, not DEC--SIN\n\
          the matrix has no inverse: no CDELTi may be 0, and no row of PCi_j or CDi_j all 0, \
          not a number, or a multiple of another\n\
          no map has its reference point at latitude 10.0, in CRVALi, with LONPOLE 90.0: change \

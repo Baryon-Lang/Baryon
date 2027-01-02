@@ -66,7 +66,7 @@ HDU 14 (LETTER):
 
 HDU 15 (PAIR):
   WCS key ' ':
-    - CTYPE1 is RA---TAN, so CTYPE2 must be DEC--TAN, not DEC--SIN
+    - RA---TAN goes with DEC--TAN, not DEC--SIN
 
 HDU 16 (ALONE):
   WCS key ' ':
@@ -99,7 +99,7 @@ HDU 20 (OTHER):
   WCS key ' ':
     No issues.
   WCS key 'A':
-    - CTYPE1A is RA---TAN, so CTYPE2A must be DEC--TAN, not DEC--SIN
+    - RA---TAN goes with DEC--TAN, not DEC--SIN
 21 1 2 1
 HDU 2 (UNITS):
   WCS key ' ':
