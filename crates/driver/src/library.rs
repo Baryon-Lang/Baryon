@@ -893,6 +893,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "json_write",
     "layout_margins",
     "legend",
+    "legend_handles",
     "linalg",
     "linalg_banded",
     "linalg_bidiagonal",

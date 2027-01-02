@@ -39,6 +39,8 @@ from figure_grids import subplot_mosaic as subplot_mosaic
 from figure_grids import subplots as subplots
 from figure_saving import save_axes
 from legend import LegendStyle, location_code
+from legend_handles import Line2D as Line2D
+from legend_handles import handle_artists
 from math import inf, isfinite, nan
 from norms import BoundaryNorm as BoundaryNorm
 from norms import CenteredNorm as CenteredNorm
@@ -254,6 +256,22 @@ class Axes(Struct):
             loc, title=title, ncols=ncols, frameon=frameon, fontsize=fontsize, fancybox=fancybox,
             framealpha=framealpha, bbox_to_anchor=bbox_to_anchor, borderaxespad=borderaxespad,
         )
+
+    def legend(
+        self: InOut[Self], handles: list[Patch], labels: list[str] = [], loc: str = "best", *,
+        title: str = "", ncols: int = 1, frameon: bool = True, fontsize: f64 = 10.0,
+        fancybox: bool = True, framealpha: f64 = 0.8,
+        bbox_to_anchor: tuple[f64, f64] | None = None, borderaxespad: f64 = 0.5,
+    ) -> None:
+        """`legend` of entries made for it with `Line2D` and `Patch`, in place of what is drawn, as
+        matplotlib's `legend(handles=)`. `labels` names them in turn, in place of their own."""
+        self.legend(
+            loc, title=title, ncols=ncols, frameon=frameon, fontsize=fontsize, fancybox=fancybox,
+            framealpha=framealpha, bbox_to_anchor=bbox_to_anchor, borderaxespad=borderaxespad,
+        )
+        self._legend.handles = handle_artists(handles, labels)
+        if len(self._legend.handles) == 0:
+            self._legend.loc = ""  # no legend, rather than one of what is drawn
 
     def twiny(self: InOut[Self], top: Owned[Axes]) -> None:
         """Attaches `top`, axes that are already drawn, over these: they keep their own x axis,

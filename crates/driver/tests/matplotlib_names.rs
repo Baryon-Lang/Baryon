@@ -159,10 +159,6 @@ fn rarer_matplotlib_lines_name_one_that_works() {
             "ax.arrow(0.0, 0.0, 1.0, 1.0)",
             "`ax.annotate(\"\", (x + dx, y + dy), (x, y), arrowprops=plt.FancyArrowPatch(arrowstyle=\"->\"))`",
         ),
-        (
-            "ax.legend(handles=[1])",
-            "give each thing its `label=` as it is drawn",
-        ),
         ("ax.hist(x, align=\"left\")", "`bins=edges - 0.5`"),
         (
             "ax.barh(x, y, align=\"center\")",
@@ -221,6 +217,10 @@ fn figure_lines_name_one_that_works() {
         (
             "plt.figtext(0.5, 0.5, \"a\")",
             "`fig.text(0.5, 0.02, \"May 2026\")`",
+        ),
+        (
+            "plt.Line2D([0], [0], lw=4)",
+            "write the name in full: `linewidth=`",
         ),
         (
             "plt.subplots(1, 2).legend()",
@@ -428,4 +428,19 @@ def main() -> Raises[None, OSError | ValueError]:
         .map(|diagnostic| diagnostics::render(diagnostic, &session).to_string())
         .collect();
     assert!(reports.is_empty(), "{}", reports.join("\n\n"));
+}
+
+/// matplotlib's modules of lines and patches are one import away.
+#[test]
+fn the_modules_of_lines_and_patches_name_what_byplot_has() {
+    for import in [
+        "from matplotlib.lines import Line2D",
+        "import matplotlib.patches as mpatches",
+    ] {
+        let report = rendered(&format!("{import}\n\n\ndef main():\n    print(1)\n"));
+        assert!(
+            report.contains("then `plt.Line2D`, `plt.Patch`"),
+            "{report}"
+        );
+    }
 }

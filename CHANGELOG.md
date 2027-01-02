@@ -89,6 +89,9 @@ each may carry new features as well as fixes.
   the time, and are the same (roadmap 4.8.243).
 
 ### Added
+- **A legend of your own**: `ax.legend(handles=[plt.Line2D([0], [0], color="r", label="warm"),
+  plt.Patch(color="0.8", label="no data")])` shows these entries in place of what is drawn
+  (roadmap 3.15.103).
 - **Small gaps of plots**: `plot(clip_on=False)` draws the whole of a marker on the edge of the
   axes, `text` and `annotate` take an `alpha`, the colormap `binary` runs from white to black, and a
   formula may hold `\binom{n}{k}` (roadmap 3.15.102).

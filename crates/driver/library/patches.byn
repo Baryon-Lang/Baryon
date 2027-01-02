@@ -22,16 +22,24 @@ SEGMENTS: Final = 128  # the sides of the polygon a circle or an ellipse is draw
 class Patch(Struct):
     """A shape drawn on an axes in data coordinates, as matplotlib's `Patch`: its outline and
     how it is painted. Make one with `Circle`, `Ellipse`, `Rectangle` or `Polygon`, and draw
-    it with `Axes.add_patch`."""
+    it with `Axes.add_patch`. `Patch(color="r", label="warm")`, with no outline, is an entry for
+    `Axes.legend(handles=)`, as in matplotlib."""
 
-    x: Array[f64, 1]  # the outline's x, each loop closed, NaN between loops
-    y: Array[f64, 1]  # the outline's y
-    facecolor: str  # the fill's SVG color, `#rrggbb`; "" for no fill
-    edgecolor: str  # the edge's SVG color; "" for no edge
-    linewidth: f64  # the edge's width in points
-    alpha: f64  # the fill's opacity, from 0 to 1; the edge is opaque
+    x: Array[f64, 1] = Array.zeros(0)  # the outline's x, each loop closed, NaN between loops
+    y: Array[f64, 1] = Array.zeros(0)  # the outline's y
+    facecolor: str = ""  # the fill's color, `#rrggbb` for an outline; "" for none there, and in a
+    # legend's entry for `color`
+    edgecolor: str = ""  # the edge's color, in the same way; "" for no edge
+    linewidth: f64 = 1.0  # the edge's width in points
+    alpha: f64 = 1.0  # the fill's opacity, from 0 to 1; the edge is opaque
     zorder: f64 = nan  # its place in the order of drawing, as an `Artist`'s; NaN for 1
-    hatch: Plain | Hatch = Plain()  # the pattern over its inside
+    pattern: Plain | Hatch = Plain()  # the pattern over its inside
+    label: str = ""  # its name in `Axes.legend(handles=)`
+    color: str = ""  # of a legend's entry, the face and the edge where they have none; "" for blue
+    # with no edge
+    fill: bool = True  # whether a legend's entry has a face
+    hatch: str = ""  # the signs of a legend's entry's pattern, as `hatched` reads them
+    sample: list[Artist] = []  # of an entry that `Line2D` made, the line it shows; else none
 
 
 def Circle(
@@ -71,7 +79,7 @@ def Ellipse(
         Array(xs), Array(ys), fill, color, edgecolor, facecolor, linewidth, alpha
     )
     patch.zorder = zorder
-    patch.hatch = hatched(hatch, patch.edgecolor, alpha)
+    patch.pattern = hatched(hatch, patch.edgecolor, alpha)
     return patch
 
 
@@ -96,7 +104,7 @@ def Rectangle(
         Array(xs), Array(ys), fill, color, edgecolor, facecolor, linewidth, alpha
     )
     patch.zorder = zorder
-    patch.hatch = hatched(hatch, patch.edgecolor, alpha)
+    patch.pattern = hatched(hatch, patch.edgecolor, alpha)
     return patch
 
 
@@ -121,7 +129,7 @@ def Polygon(
         Array(xs), Array(ys), fill, color, edgecolor, facecolor, linewidth, alpha
     )
     patch.zorder = zorder
-    patch.hatch = hatched(hatch, patch.edgecolor, alpha)
+    patch.pattern = hatched(hatch, patch.edgecolor, alpha)
     return patch
 
 
@@ -155,7 +163,7 @@ def add_patch_artists(drawn: InOut[list[Artist]], patch: Patch) -> None:
     edge."""
     bare = True
     pattern: Plain | Hatch = Plain()
-    match patch.hatch:
+    match patch.pattern:
         case Hatch() as held:
             bare = False
             pattern = held.copy()

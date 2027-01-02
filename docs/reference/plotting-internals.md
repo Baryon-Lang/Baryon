@@ -115,6 +115,7 @@ backends to come.
 | `to_rgb(c)` | A color's red, green and blue, each from 0 to 1 | `colors.to_rgb` |
 | `css_color(name)` | The `rrggbb` of a CSS color name, or `""`; `images` reads its names here too | `colors.CSS4_COLORS` |
 | `draw_legend(artists, loc, layout, view, renderer)` | Draws a legend of the labelled artists at `loc`, `"best"` included | `legend.Legend` |
+| `handle_artists(handles, labels)` | The artists whose samples a legend of entries made by the program shows | `Legend._init_legend_box` |
 | `location_code(loc)` | matplotlib's number for a legend place: 0 for `"best"`, 1 to 10, or -1 | `Legend.codes` |
 | `make_picture(X, origin, extent, alpha)`, `picture_bytes(X)`, `cell_color(image, i, j)`, `check_interpolation(interpolation)` | The `Image` of a picture with its own colors; colors from 0 to 1 as bytes; the color of one cell; the kind of blending `imshow` was asked for | `image.AxesImage`, `ScalarMappable.to_rgba` |
 | `Image(data, cmap, vmin, vmax, extent, upper, log, alpha)`, `Colorbar(label, ticks, ticklabels, image)` of `colorbar`, `form_of(pattern)` | An image, and a colorbar, as an axes keeps it; the formatter that `format` names | `image.AxesImage`, `colorbar.Colorbar` |

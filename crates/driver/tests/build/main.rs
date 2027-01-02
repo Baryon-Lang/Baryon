@@ -535,6 +535,7 @@ mod plotting_images;
 mod plotting_inks;
 mod plotting_label_lines;
 mod plotting_layout;
+mod plotting_legend_handles;
 mod plotting_legend_places;
 mod plotting_limits;
 mod plotting_lists;

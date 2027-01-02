@@ -713,3 +713,38 @@ matplotlib's has. `fancybox=False` leaves the corners square, as journals often 
 A legend names lines, markers and bands first and what `bar` and `errorbar` drew after them, as
 matplotlib's does. `ncols` fills each column before the next. `frameon=False` leaves out the white box,
 and `fontsize` sizes the labels and the space around them.
+
+`handles` lists the entries yourself, in place of what is drawn, for ten lines that need three names
+or a color that stands for a group:
+
+| Entry | Shows |
+| --- | --- |
+| `plt.Line2D([0], [0], *, color="C0", linewidth=1.5, linestyle="-", marker="", markersize=6.0, markeredgewidth=1.0, markeredgecolor="", markerfacecolor="", alpha=1.0, label="")` | A line, or with a `marker` and `linestyle=""` a marker alone |
+| `plt.Patch(color="", facecolor="", edgecolor="", fill=True, linewidth=1.0, alpha=1.0, hatch="", label="")` | A filled box |
+
+```python
+import byplot as plt
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    x = Array.linspace(0.0, 10.0, 50)
+    ax = plt.axes()
+    for k in range(6):
+        ax.plot(x, f64(k) * x, color="C0" if k < 3 else "C3", linewidth=1.0)
+    ax.axvspan(4.0, 6.0, color="0.85")
+    ax.legend(
+        handles=[
+            plt.Line2D([0], [0], color="C0", linewidth=3.0, label="slow"),
+            plt.Line2D([0], [0], color="C3", linewidth=3.0, label="fast"),
+            plt.Patch(color="0.85", label="no data"),
+        ],
+        loc="upper left",
+    )
+    ax.savefig("groups.svg")
+```
+
+- `ax.legend(handles, ["slow", "fast"])` names the entries in place of their own labels.
+- The two lists of points that `Line2D` takes first are there as in matplotlib, and a legend shows
+  none of them. Each entry is a handle for the legend, and lines and boxes stand in one list.
+- A `plt.Circle` or another [patch](plot-patches.md) shows as a box of its colors, as in matplotlib.
+- `plot` gives back no line, so `handles=[line]` with one it drew is not offered: give it a `label`.
