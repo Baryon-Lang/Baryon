@@ -1,0 +1,161 @@
+"""The distributions behind the tests that compare many means at once: how far apart the means of
+several samples lie by chance alone, for `tukey_hsd`, and how far the means of several lie from one
+control, for `dunnett` (roadmap 3.23.11). An internal file: a program imports from `stats`.
+
+Both are an integral inside another. The inner one takes the standard deviation as known, and the
+outer one averages it over the deviations that a sample with `df` degrees of freedom can show. Each
+is a sum over equal steps, the trapezoidal rule: the functions are smooth and vanish at both ends,
+where halving the step about doubles the digits that are right (Trefethen and Weideman, SIAM Review
+56, 2014). All of it is for the probability of lying *beyond* a distance, never 1 minus the rest, so
+a tiny p-value keeps its digits.
+"""
+
+from math import exp, expm1, inf, isnan, log, log1p, nan, sqrt
+
+from special import gammaln, ndtr
+
+# 1 / sqrt(2 pi), the normal density's height.
+_HEIGHT: Final[f64] = 0.3989422804014327
+
+
+def _over_scales(df: f64, beyond: Callable[[f64], f64]) -> f64:
+    """The mean of `beyond(s)` where `s` is a sample's standard deviation over the true one and has
+    `df` degrees of freedom. Sums over the logarithm of `s`, from the likeliest value outwards, and
+    halves the step until the sum stands still; only the new points are worked out each time."""
+    half = 0.5 * df
+    # The density of the logarithm u of s is exp(level + df u - half (exp(2 u) - 1)).
+    level = half * log(half) - half - gammaln(half) + log(2.0)
+    step = 0.5 / sqrt(2.0 * df + 1.0)
+    total = 0.0
+    before = nan
+    first = 0.0
+    stride = 1.0
+    for _halving in range(8):
+        for side in [1.0, -1.0]:
+            place = first if first > 0.0 else (0.0 if side > 0.0 else 1.0)
+            largest = 0.0
+            while True:
+                u = side * place * step
+                density = exp(level + df * u - half * expm1(2.0 * u))
+                part = density * beyond(exp(u))
+                total += part
+                largest = max(largest, part)
+                if part < 1e-18 * largest or density == 0.0:
+                    break
+                place += stride
+        now = total * step
+        if abs(now - before) <= 1e-9 * now:
+            return now
+        before = now
+        step *= 0.5
+        first = 1.0
+        stride = 2.0
+    return before
+
+
+def _known_range(
+    w: f64, step: f64, weights: Array[f64, 1], below: Array[f64, 1], others: f64
+) -> f64:
+    """The probability that the largest and the smallest of `others + 1` standard normal values lie
+    more than `w` apart: the sum over where the largest lies. `weights` holds the chance of it in
+    each step and `below` that of a value under it."""
+    total = 0.0
+    for i in range(len(weights)):
+        share = ndtr(step * f64(i) - 9.0 - w) / below[i]
+        total += weights[i] * -expm1(others * log1p(-share))
+    return total
+
+
+def _known_control(
+    t: f64, ratios: Array[f64, 1], step: f64, weights: Array[f64, 1], two_sided: bool
+) -> f64:
+    """The probability that the mean of one sample or more is over `t` standard errors above the
+    control's, or also below it where `two_sided`, with the true deviation known: the sum over
+    where the control's mean lies, which leaves the samples independent of each other."""
+    total = 0.0
+    middle = f64(len(weights) - 1) / 2.0
+    for i in range(len(weights)):
+        z = step * (f64(i) - middle)
+        inside = 0.0
+        for ratio in ratios:
+            edge = t * sqrt(1.0 + ratio * ratio)
+            outside = ndtr(ratio * z - edge)
+            if two_sided:
+                outside += ndtr(-ratio * z - edge)
+            inside += log1p(-min(outside, 1.0))
+        total += weights[i] * -expm1(inside)
+    return total
+
+
+def range_beyond(q: f64, count: int, df: f64) -> f64:
+    """The probability that the means of `count` samples of one normal distribution spread over more
+    than `q` standard errors, where the error comes from the samples with `df` degrees of freedom:
+    `scipy.stats.studentized_range.sf(q, count, df)`. For up to some tens of samples."""
+    if isnan(q) or isnan(df):
+        return nan
+    if q <= 0.0:
+        return 1.0
+    if q == inf:
+        return 0.0
+    step = 0.4
+    nodes = int((18.0 + min(0.5 * q, 29.0)) / step) + 1
+    others = f64(count) - 1.0
+    weights = Array.zeros(nodes)
+    below = Array.zeros(nodes)
+    for i in range(nodes):
+        z = step * f64(i) - 9.0
+        below[i] = ndtr(z)
+        density = _HEIGHT * exp(-0.5 * z * z)
+        weights[i] = step * f64(count) * density * below[i] ** others
+    return _over_scales(df, lambda scale: _known_range(q * scale, step, weights, below, others))
+
+
+def control_beyond(t: f64, ratios: Array[f64, 1], df: f64, two_sided: bool) -> f64:
+    """The probability that one sample's mean or more lies over `t` standard errors above the
+    control's, or also below it where `two_sided`, when all come from one normal distribution.
+    `ratios` holds for each sample the square root of its size over the control's."""
+    if isnan(t) or isnan(df):
+        return nan
+    if abs(t) == inf:
+        return 0.0 if t > 0.0 else 1.0
+    largest = ratios.max()
+    step = 0.4 / sqrt(1.0 + largest * largest)
+    reach = 9.0 + min(abs(t), 29.0)
+    nodes = int(2.0 * reach / step) + 1
+    weights = Array.zeros(nodes)
+    for i in range(nodes):
+        z = step * (f64(i) - f64(nodes - 1) / 2.0)
+        weights[i] = step * _HEIGHT * exp(-0.5 * z * z)
+    return _over_scales(df, lambda s: _known_control(t * s, ratios, step, weights, two_sided))
+
+
+def critical(level: f64, beyond: Callable[[f64], f64]) -> f64:
+    """Where the falling probability `beyond` is `level`, to the last digits: steps from 0 until the
+    answer is enclosed, then false position on the logarithms, with the weight of an end that
+    stays halved (the Illinois method)."""
+    goal = log(level)
+    low = 0.0
+    low_value = log(beyond(low)) - goal
+    step = 1.0 if low_value > 0.0 else -1.0
+    high = step
+    high_value = log(beyond(high)) - goal
+    while high_value * low_value > 0.0:
+        low = high
+        low_value = high_value
+        high += step
+        step *= 2.0
+        high_value = log(beyond(high)) - goal
+    for _round in range(100):
+        guess = high - high_value * (high - low) / (high_value - low_value)
+        value = log(beyond(guess)) - goal
+        if value * high_value < 0.0:
+            low = high
+            low_value = high_value
+        else:
+            low_value *= 0.5
+        moved = abs(guess - high)
+        high = guess
+        high_value = value
+        if moved <= 1e-14 * abs(guess) or value == 0.0:
+            break
+    return high

@@ -138,5 +138,5 @@ to 12 digits, and the odds ratios to 9.
   numbers of `resample` differ from SciPy's for a seed, and `integrate_gaussian`, `integrate_kde`,
   `integrate_box` and `marginal` are not built.
 - `odds_ratio` is in `stats`, where SciPy has `stats.contingency`.
-- Not built: `boschloo_exact`, `dunnett`, `goodness_of_fit`, `power`, `scipy.stats.qmc` and the
-  `method=` that gives another test a resampling method.
+- Not built: `goodness_of_fit`, `power`, `scipy.stats.qmc` and the `method=` that gives another
+  test a resampling method.

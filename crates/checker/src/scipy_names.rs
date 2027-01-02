@@ -173,14 +173,7 @@ fn stats_note(member: &str) -> Option<&'static str> {
         "tmean" | "tvar" | "tstd" | "tmin" | "tmax" | "tsem" => {
             "choose the values first: `x[(x >= low) & (x <= high)].mean()`"
         }
-        "anderson" | "cramervonmises" => {
-            "write `shapiro(x)` to test for a normal distribution, or `ks_1samp(x, cdf)` for \
-             another"
-        }
         "median_test" => "write `kruskal(a, b, c)`",
-        "tukey_hsd" | "dunnett" => {
-            "write `ttest_ind(a, b).pvalue` for each pair, times the number of pairs"
-        }
         "relfreq" | "cumfreq" => {
             "write `histogram(x, bins=10)`, whose counts and edges give the rest"
         }

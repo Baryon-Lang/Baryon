@@ -1,0 +1,197 @@
+"""Which of several samples differ, once `f_oneway` says that some do: `tukey_hsd`, which compares
+each pair, and `dunnett`, which compares each with a control, as `scipy.stats` has them (roadmap
+3.23.11). An internal file: a program imports from `stats`.
+
+Testing ten pairs at 5 % each finds a difference by chance in far more than 5 % of cases. Both tests
+ask instead how likely the largest difference among all pairs is, so their p-values hold together.
+"""
+
+from math import inf, sqrt
+
+from stats_comparisons import control_beyond, critical, range_beyond
+from stats_groups import gathered
+from stats_results import ConfidenceIntervals, side
+
+_LEVEL: Final = "Confidence level must be between 0 and 1."
+
+
+class PairIntervals(Struct):
+    """A range for the difference between each two means."""
+
+    low: Array[f64, 2]
+    """The lower ends: `low[i, j]` is for the mean of sample `i` minus that of sample `j`."""
+    high: Array[f64, 2]
+    """The upper ends."""
+
+
+class TukeyHSDResult(Struct):
+    """What `tukey_hsd` gives: a row and a column for each sample."""
+
+    statistic: Array[f64, 2]
+    """The mean of sample `i` minus that of sample `j`."""
+    pvalue: Array[f64, 2]
+    """The probability that some pair of means lies this far apart where all samples come from
+    distributions with the same mean."""
+    _df: Array[f64, 2]
+    """The degrees of freedom of each pair."""
+    _error: Array[f64, 2]
+    """The standard error each difference is measured by."""
+
+    def confidence_interval(self, confidence_level: f64 = 0.95) -> PairIntervals:
+        """The ranges that hold all the true differences at once with probability
+        `confidence_level`. Panics for a level that is not between 0 and 1."""
+        assert confidence_level > 0.0 and confidence_level < 1.0, _LEVEL
+        count = self.pvalue.shape[0]
+        reach = Array.zeros((count, count))
+        known = 0.0
+        value = 0.0
+        for i in range(count):
+            for j in range(i, count):
+                df = self._df[i, j]
+                if df != known:
+                    value = critical(1.0 - confidence_level, lambda q: range_beyond(q, count, df))
+                    known = df
+                reach[i, j] = value * self._error[i, j]
+                reach[j, i] = reach[i, j]
+        return PairIntervals(self.statistic - reach, self.statistic + reach)
+
+    def __str__(self) -> str:
+        """SciPy's table, with the ranges for a level of 95 %."""
+        ranges = self.confidence_interval()
+        out = "Pairwise Group Comparisons (95.0% Confidence Interval)\n"
+        out += "Comparison  Statistic  p-value  Lower CI  Upper CI\n"
+        count = self.pvalue.shape[0]
+        for i in range(count):
+            for j in range(count):
+                if i != j:
+                    out += f" ({i} - {j}) {self.statistic[i, j]:>10.3f}{self.pvalue[i, j]:>10.3f}"
+                    out += f"{ranges.low[i, j]:>10.3f}{ranges.high[i, j]:>10.3f}\n"
+        return out
+
+
+def tukey_hsd(
+    a: Array[f64, 1],
+    b: Array[f64, 1],
+    c: Array[f64, 1] | None = None,
+    d: Array[f64, 1] | None = None,
+    e: Array[f64, 1] | None = None,
+    f: Array[f64, 1] | None = None,
+    *,
+    equal_var: bool = True,
+) -> TukeyHSDResult:
+    """Which of two to six samples have different means, as `scipy.stats.tukey_hsd`: Tukey's test
+    of every pair, by Kramer's form where the sizes differ. `equal_var=False` is the test of Games
+    and Howell, for samples whose variances may differ. Each needs two values or more."""
+    samples = gathered(a, b, c, d, e, f)
+    count = len(samples)
+    spread = Array([sample.var(ddof=1) for sample in samples])
+    size = Array([f64(len(sample)) for sample in samples])
+    free = size.sum() - f64(count)
+    pooled = (spread * (size - 1.0)).sum() / free
+    differences = Array.zeros((count, count))
+    chances = Array.zeros((count, count))
+    degrees = Array.fill((count, count), free)
+    errors = Array.zeros((count, count))
+    for i in range(count):
+        for j in range(i, count):
+            one = (pooled if equal_var else spread[i]) / size[i]
+            other = (pooled if equal_var else spread[j]) / size[j]
+            if not equal_var:
+                lost = one * one / (size[i] - 1.0) + other * other / (size[j] - 1.0)
+                degrees[i, j] = (one + other) * (one + other) / lost
+            error = sqrt(0.5 * (one + other))
+            apart = samples[i].mean() - samples[j].mean()
+            differences[i, j] = apart
+            differences[j, i] = -apart if j > i else apart
+            # A sample is no distance from itself, also where its values are all equal.
+            distance = abs(apart) / error if j > i else 0.0
+            chances[i, j] = range_beyond(distance, count, degrees[i, j])
+            chances[j, i] = chances[i, j]
+            degrees[j, i] = degrees[i, j]
+            errors[i, j] = error
+            errors[j, i] = error
+    return TukeyHSDResult(differences, chances, degrees, errors)
+
+
+class DunnettResult(Struct):
+    """What `dunnett` gives: a number for each sample."""
+
+    statistic: Array[f64, 1]
+    """How many standard errors the sample's mean lies above the control's."""
+    pvalue: Array[f64, 1]
+    """The probability that some sample lies this far from the control where all come from
+    distributions with the same mean."""
+    _alternative: int
+    """-1 where the test was for "less", 1 for "greater" and 0 for "two-sided"."""
+    _difference: Array[f64, 1]
+    """The sample's mean minus the control's."""
+    _error: Array[f64, 1]
+    """The standard error of that difference."""
+    _ratios: Array[f64, 1]
+    """The square root of the sample's size over the control's."""
+    _df: f64
+    """The degrees of freedom of the error."""
+
+    def confidence_interval(self, confidence_level: f64 = 0.95) -> ConfidenceIntervals:
+        """The ranges that hold every true difference from the control's mean at once with
+        probability `confidence_level`. One end is infinite after a one-sided test. Panics for a
+        level that is not between 0 and 1."""
+        assert confidence_level > 0.0 and confidence_level < 1.0, _LEVEL
+        both = self._alternative == 0
+        ratios = self._ratios.copy()
+        df = self._df
+        found = critical(1.0 - confidence_level, lambda t: control_beyond(t, ratios, df, both))
+        low = self._difference - found * self._error
+        high = self._difference + found * self._error
+        if self._alternative < 0:
+            low = Array.fill(len(low), -inf)
+        if self._alternative > 0:
+            high = Array.fill(len(high), inf)
+        return ConfidenceIntervals(low, high)
+
+    def __str__(self) -> str:
+        """SciPy's table, with the ranges for a level of 95 %."""
+        ranges = self.confidence_interval()
+        out = "Dunnett's test (95.0% Confidence Interval)\n"
+        out += "Comparison               Statistic  p-value  Lower CI  Upper CI\n"
+        for i in range(len(self.pvalue)):
+            out += f" (Sample {i} - Control) {self.statistic[i]:>10.3f}{self.pvalue[i]:>10.3f}"
+            out += f"{ranges.low[i]:>10.3f}{ranges.high[i]:>10.3f}\n"
+        return out
+
+
+def dunnett(
+    a: Array[f64, 1],
+    b: Array[f64, 1] | None = None,
+    c: Array[f64, 1] | None = None,
+    d: Array[f64, 1] | None = None,
+    e: Array[f64, 1] | None = None,
+    f: Array[f64, 1] | None = None,
+    *,
+    control: Array[f64, 1],
+    alternative: str = "two-sided",
+) -> DunnettResult:
+    """Which of one to six samples have another mean than `control`, as `scipy.stats.dunnett`:
+    treatments against none, say. It finds smaller differences than `tukey_hsd`, which also compares
+    the samples with each other. `alternative` "greater" asks whether a sample's mean is above the
+    control's and "less" whether it is below."""
+    way = side(alternative)
+    samples = gathered(control, a, b, c, d, e)
+    if f is not None:
+        samples.append(f.copy())
+    size = Array([f64(len(sample)) for sample in samples])
+    mean = Array([sample.mean() for sample in samples])
+    squares = 0.0
+    for i in range(len(samples)):
+        inside = samples[i] - mean[i]
+        squares += inside.dot(inside)
+    df = size.sum() - f64(len(samples))
+    differences = mean[1:] - mean[0]
+    errors = sqrt(squares / df * (1.0 / size[1:] + 1.0 / size[0]))
+    ratios = sqrt(size[1:] / size[0])
+    statistic = differences / errors
+    chances = Array.zeros(len(statistic))
+    for i in range(len(statistic)):
+        distance = abs(statistic[i]) if way == 0 else f64(way) * statistic[i]
+        chances[i] = control_beyond(distance, ratios, df, way == 0)
+    return DunnettResult(statistic, chances, way, differences, errors, ratios, df)

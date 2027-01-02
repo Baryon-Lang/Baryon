@@ -1,0 +1,145 @@
+"""Boschloo's exact test of a 2 by 2 table, `boschloo_exact` of the `stats` module, as
+`scipy.stats` has it (roadmap 3.23.11). An internal file: a program imports from `stats`.
+"""
+
+from math import nan, pi, sin, sqrt
+
+from stats_densities import binomial_probability
+from stats_results import SignificanceResult, side
+from stats_tables import hypergeometric
+
+# The golden section, by which the search for the largest p-value narrows.
+_GOLDEN: Final[f64] = 0.6180339887498949
+
+
+def boschloo_exact(table: Array[int, 2], alternative: str = "two-sided") -> SignificanceResult:
+    """Whether two groups, the columns of a 2 by 2 table, have the same share in the first row, as
+    `scipy.stats.boschloo_exact`. The statistic is the p-value of `fisher_exact`, and the p-value
+    the probability of one as small, for the common share that makes it largest. Unlike Fisher's
+    test it does not take the sums of the rows as given, so it finds smaller differences.
+    `alternative` "less" asks whether the first column's share is the smaller one and "greater"
+    whether it is the larger; "two-sided" is twice the smaller of both p-values. NaN where a column
+    is all 0. Panics for another shape and for a negative count."""
+    rows, columns = table.shape
+    assert rows == 2 and columns == 2, "The input `table` must be of shape (2, 2)."
+    a = table[0, 0]
+    b = table[0, 1]
+    first = a + table[1, 0]
+    second = b + table[1, 1]
+    assert min(min(a, b), min(table[1, 0], table[1, 1])) >= 0, _NEGATIVE
+    way = side(alternative)
+    if first == 0 or second == 0:
+        return SignificanceResult(nan, nan)
+    if way < 0:
+        return _one_sided(a, b, first, second)
+    if way > 0:
+        return _one_sided(b, a, second, first)
+    less = _one_sided(a, b, first, second)
+    greater = _one_sided(b, a, second, first)
+    chosen = less if less.pvalue < greater.pvalue else greater
+    return SignificanceResult(chosen.statistic, min(2.0 * chosen.pvalue, 1.0))
+
+
+_NEGATIVE: Final = "All values in `table` must be nonnegative."
+
+
+def _one_sided(a: int, b: int, first: int, second: int) -> SignificanceResult:
+    """The test that the group with `a` of `first` has a smaller share than that with `b` of
+    `second`."""
+    fisher = _chance_below(a, a + b, first, second)
+    # Tables as unlikely as this one count too: the margin is for the rounding of their chances.
+    limit = fisher * (1.0 + 1e-13)
+    total = first + second
+    shares = Array.zeros(total + 1)
+    for drawn in range(total + 1):
+        shares[drawn] = _largest_share(limit, drawn, first, second)
+    # In the angle the curve's bends are all about 1 / sqrt(total) wide or wider.
+    points = 16 * int(sqrt(f64(total))) + 32
+    step = 0.5 * pi / f64(points)
+    heights = Array([_chance(shares, step * f64(i)) for i in range(points + 1)])
+    best = heights.max()
+    close = 0.98 * best
+    for i in range(points + 1):
+        before = heights[max(i - 1, 0)]
+        after = heights[min(i + 1, points)]
+        if heights[i] >= close and heights[i] >= before and heights[i] >= after:
+            low = step * f64(max(i - 1, 0))
+            best = max(best, _top(shares, low, step * f64(min(i + 1, points))))
+    return SignificanceResult(fisher, min(best, 1.0))
+
+
+def _chance_below(a: int, drawn: int, first: int, second: int) -> f64:
+    """The probability that at most `a` of `drawn` things, taken from `first` of one kind and
+    `second` of another, are of the first."""
+    total = 0.0
+    for k in range(max(drawn - second, 0), min(a, drawn) + 1):
+        total += hypergeometric(k, first, second, drawn)
+    return total
+
+
+def _largest_share(limit: f64, drawn: int, first: int, second: int) -> f64:
+    """The largest `_chance_below` of `drawn` things that is not over the `limit`: the share of
+    the tables with this row that are as unlikely as the one tested."""
+    total = 0.0
+    for k in range(max(drawn - second, 0), min(first, drawn) + 1):
+        more = total + hypergeometric(k, first, second, drawn)
+        if more > limit:
+            break
+        total = more
+    return total
+
+
+def _chance(shares: Array[f64, 1], angle: f64) -> f64:
+    """The probability of a table as unlikely where the share of both groups is the square of
+    `sin(angle)`: over each sum of the first row, its binomial chance times its share in `shares`.
+    Goes out from the likeliest sum, each chance from the one before."""
+    n = f64(len(shares) - 1)
+    root = sin(angle)
+    other = sin(0.5 * pi - angle)
+    p = root * root
+    q = other * other
+    if p == 0.0:
+        return shares[0]
+    if q <= 1e-32:
+        return shares[len(shares) - 1]
+    middle = min(int((n + 1.0) * p), len(shares) - 1)
+    peak = binomial_probability(f64(middle), n, p, q)
+    total = peak * shares[middle]
+    chance = peak
+    for k in range(middle + 1, len(shares)):
+        chance *= (n - f64(k) + 1.0) / f64(k) * (p / q)
+        total += chance * shares[k]
+        if chance < 1e-18 * peak:
+            break
+    chance = peak
+    for k in range(middle - 1, -1, -1):
+        chance *= f64(k + 1) / (n - f64(k)) * (q / p)
+        total += chance * shares[k]
+        if chance < 1e-18 * peak:
+            break
+    return total
+
+
+def _top(shares: Array[f64, 1], low: f64, high: f64) -> f64:
+    """The largest `_chance` between two angles around a top, by golden sections. Near a top the
+    height changes with the square of the distance, so half the digits of the angle are enough."""
+    a = low
+    b = high
+    one = b - _GOLDEN * (b - a)
+    two = a + _GOLDEN * (b - a)
+    height_one = _chance(shares, one)
+    height_two = _chance(shares, two)
+    while b - a > 1e-9:
+        if height_one >= height_two:
+            b = two
+            two = one
+            height_two = height_one
+            one = b - _GOLDEN * (b - a)
+            height_one = _chance(shares, one)
+        else:
+            a = one
+            one = two
+            height_one = height_two
+            two = a + _GOLDEN * (b - a)
+            height_two = _chance(shares, two)
+    return max(height_one, height_two)

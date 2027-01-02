@@ -1,5 +1,6 @@
-"""Tests of counts: `chisquare`, `chi2_contingency` and `fisher_exact` of the `stats` module, as
-`scipy.stats` has them (roadmap 3.23.2). An internal file: a program imports from `stats`.
+"""Tests of counts: `chisquare`, `power_divergence`, `chi2_contingency` and `fisher_exact` of the
+`stats` module, as `scipy.stats` has them (roadmap 3.23.2). An internal file: a program imports from
+`stats`.
 """
 
 from math import copysign, inf, log, nan
@@ -35,11 +36,16 @@ def chisquare(f_obs: Array[f64, 1], ddof: int = 0) -> SignificanceResult:
 def chisquare(f_obs: Array[f64, 1], f_exp: Array[f64, 1], ddof: int = 0) -> SignificanceResult:
     """Whether the counts `f_obs` could come from what expects `f_exp`. Panics where the two have
     different lengths or sums, which the test cannot compare."""
+    _check_expected(f_obs, f_exp)
+    return _compared(f_obs, f_exp, ddof)
+
+
+def _check_expected(f_obs: Array[f64, 1], f_exp: Array[f64, 1]):
+    """Panics where the counts and those expected have different lengths or sums."""
     assert len(f_obs) == len(f_exp), "`f_obs` and `f_exp` must have the same length"
     seen = f_obs.sum()
     expected = f_exp.sum()
     assert abs(seen - expected) <= 1.5e-8 * min(abs(seen), abs(expected)), _SUMS
-    return _compared(f_obs, f_exp, ddof)
 
 
 _SUMS: Final = "the sum of the observed counts must agree with the sum of the expected ones"
@@ -49,6 +55,40 @@ def _compared(f_obs: Array[f64, 1], f_exp: Array[f64, 1], ddof: int) -> Signific
     """The chi-squared statistic of counts against those expected, and its p-value."""
     apart = f_obs - f_exp
     total = (apart * apart / f_exp).sum()
+    return SignificanceResult(total, chdtrc(f64(len(f_obs) - 1 - ddof), total))
+
+
+def power_divergence(
+    f_obs: Array[f64, 1],
+    f_exp: Array[f64, 1] | None = None,
+    ddof: int = 0,
+    *,
+    lambda_: str | None = None,
+) -> SignificanceResult:
+    """`chisquare` with another statistic of the Cressie-Read family, as
+    `scipy.stats.power_divergence`. `lambda_` names it, as in `chi2_contingency`: "log-likelihood"
+    is the G-test, and `None` is "pearson". Equally likely things where there is no `f_exp`.
+    Panics for another name, and where `f_exp` has another length or sum than `f_obs`."""
+    return power_divergence(f_obs, f_exp, ddof, lambda_=_power(lambda_))
+
+
+def power_divergence(
+    f_obs: Array[f64, 1],
+    f_exp: Array[f64, 1] | None = None,
+    ddof: int = 0,
+    *,
+    lambda_: f64,
+) -> SignificanceResult:
+    """`power_divergence` with the power itself: 1 is Pearson's statistic and 0 the G-test."""
+    expected = f_obs * 0.0 + f_obs.mean()
+    if f_exp is not None:
+        _check_expected(f_obs, f_exp)
+        expected = f_exp.copy()
+    if lambda_ == 1.0:
+        return _compared(f_obs, expected, ddof)
+    total = 0.0
+    for i in range(len(f_obs)):
+        total += _divergence(f_obs[i], expected[i], lambda_)
     return SignificanceResult(total, chdtrc(f64(len(f_obs) - 1 - ddof), total))
 
 
@@ -139,23 +179,23 @@ def fisher_exact(table: Array[int, 2], alternative: str = "two-sided") -> Signif
     middle = min(max(int(likely), low), high)
     total = 0.0
     if high - low < SHORT:
-        here = _hypergeometric(a, first, second, drawn) * (1.0 + 1.0e-14)
+        here = hypergeometric(a, first, second, drawn) * (1.0 + 1.0e-14)
         for k in range(low, high + 1):
-            chance = _hypergeometric(k, first, second, drawn)
+            chance = hypergeometric(k, first, second, drawn)
             if chance <= here if way == 0 else (k - a) * way >= 0:
                 total += chance
     elif way == 0:
-        here = _hypergeometric(a, first, second, drawn) * (1.0 + 1.0e-14)
+        here = hypergeometric(a, first, second, drawn) * (1.0 + 1.0e-14)
         step = 1 if a >= middle else -1
         total = _tail(a, high if step == 1 else low, first, second, drawn)
         # Chances fall from the middle to the other end: halve to the first no larger than `here`.
         # Where the middle is no more likely than `a`, every other table counts.
-        above = a if _hypergeometric(middle, first, second, drawn) <= here else middle
+        above = a if hypergeometric(middle, first, second, drawn) <= here else middle
         end = low if step == 1 else high
         below = end - step
         while abs(above - below) > 1:
             half = (above + below) // 2
-            if _hypergeometric(half, first, second, drawn) <= here:
+            if hypergeometric(half, first, second, drawn) <= here:
                 below = half
             else:
                 above = half
@@ -173,7 +213,7 @@ def fisher_exact(table: Array[int, 2], alternative: str = "two-sided") -> Signif
 
 
 def _tail(start: int, end: int, first: int, second: int, drawn: int) -> f64:
-    """The sum of `_hypergeometric` from `start` to `end`, both counted, where `end` is farther from
+    """The sum of `hypergeometric` from `start` to `end`, both counted, where `end` is farther from
     the most likely count. Each chance is a smaller part of the one before than that was of its
     own, so what is left is at most a geometric series: the sum stops once that is below the last
     bit, or once a chance is too small for an `f64`."""
@@ -181,7 +221,7 @@ def _tail(start: int, end: int, first: int, second: int, drawn: int) -> f64:
     total = 0.0
     before = 0.0
     for k in range(start, end + step, step):
-        chance = _hypergeometric(k, first, second, drawn)
+        chance = hypergeometric(k, first, second, drawn)
         total += chance
         if chance == 0.0:
             return total
@@ -191,7 +231,7 @@ def _tail(start: int, end: int, first: int, second: int, drawn: int) -> f64:
     return total
 
 
-def _hypergeometric(k: int, first: int, second: int, drawn: int) -> f64:
+def hypergeometric(k: int, first: int, second: int, drawn: int) -> f64:
     """The probability that `k` of `drawn` things, taken from `first` of one kind and `second` of
     another, are of the first: three binomial probabilities, by Loader's formula."""
     p = f64(drawn) / f64(first + second)
