@@ -724,8 +724,9 @@ each may carry new features as well as fixes.
   statements such as `matrix @= matrix` and a class inside a function
   ([#4117](https://github.com/Baryon-Lang/Baryon/issues/4117)), and a name that may hold
   one of two functions a call passes
-  ([#4118](https://github.com/Baryon-Lang/Baryon/issues/4118)). A generic function that nothing calls
-  was never built, so one with `a @= b` or a `prange` step that is no constant passed until now.
+  ([#4118](https://github.com/Baryon-Lang/Baryon/issues/4118)). In what a program does not
+  use, such as a generic function that nothing calls, they stay allowed, and the check reports the
+  first use.
   A test lists all 389 errors a build can give, each with the reason no program reaches it. All
   found by Claude, roadmap 1.9.2288.
 - **The compiler ends on every function that calls itself.** One that passed on a function of `math`

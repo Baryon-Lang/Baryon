@@ -83,13 +83,13 @@ impl<'db> Body<'db> {
         if unit || self.quantity_parts(base).is_some() {
             let message = format!("a value of type `{shown}` cannot be indexed");
             if unit {
-                let error = self.lowerer.error(node, &message, "not a sequence", None);
+                let error = self.lowerer.unbuilt(node, &message, "not a sequence", None);
                 return Some(error);
             }
             let hint = "it is one quantity; an array of them, `Array([1.0, 2.0]) * u.m`, has items";
             return Some(
                 self.lowerer
-                    .error(node, &message, "not a sequence", Some(hint)),
+                    .unbuilt(node, &message, "not a sequence", Some(hint)),
             );
         }
         let dots = indices.iter().find(is_dots).copied();
@@ -98,7 +98,7 @@ impl<'db> Body<'db> {
             let hint = "`...` stands for the dimensions of an array that are not written";
             return Some(
                 self.lowerer
-                    .error(dots, &message, "not an array", Some(hint)),
+                    .unbuilt(dots, &message, "not an array", Some(hint)),
             );
         }
         let rank = match base.kind(self.db) {
@@ -124,7 +124,7 @@ impl<'db> Body<'db> {
                 self.quoted_value(value),
                 written.join(", ")
             );
-            return Some(self.lowerer.error(
+            return Some(self.lowerer.unbuilt(
                 dots,
                 "`...` in a subscript is not built yet",
                 "not built yet",
@@ -152,7 +152,7 @@ impl<'db> Body<'db> {
         });
         Some(
             self.lowerer
-                .error(node, &several, "one index too many", hint.as_deref()),
+                .unbuilt(node, &several, "one index too many", hint.as_deref()),
         )
     }
 

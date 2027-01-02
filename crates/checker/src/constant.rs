@@ -238,7 +238,7 @@ impl Lowerer<'_> {
                     "`{written}` is a `{}`, so it is not a number",
                     ty.display(self.db)
                 );
-                self.error(node, &message, "used in a constant expression", None);
+                self.unbuilt(node, &message, "used in a constant expression", None);
                 None
             }
             Declaration::Constant { value, .. } => value,

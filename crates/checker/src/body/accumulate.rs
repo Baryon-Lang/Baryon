@@ -64,7 +64,7 @@ impl<'db> Body<'db> {
                 } else if matches!(ty.kind(self.db), TypeKind::Fixed { .. }) && self.addable(ty) {
                     let message =
                         format!("`accumulate=` into a `{}` is not built yet", self.show(ty));
-                    self.lowerer.error(
+                    self.lowerer.unbuilt(
                         item,
                         &message,
                         "not built yet",

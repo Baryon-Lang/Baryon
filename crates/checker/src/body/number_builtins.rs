@@ -96,7 +96,7 @@ impl<'db> Body<'db> {
             if name == "pow" && array {
                 let message = "`pow` takes numbers, not arrays of quantities";
                 let hint = "write `a ** b`";
-                return self.lowerer.error(node, message, "an array", Some(hint));
+                return self.lowerer.unbuilt(node, message, "an array", Some(hint));
             }
             return ty;
         }

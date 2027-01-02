@@ -69,7 +69,7 @@ impl<'db> Body<'db> {
                 right
             };
             let message = format!("`{symbol}` cannot order `{}` values", self.show(unordered));
-            self.lowerer.error(node, &message, "no order", None);
+            self.refused(node, (&message, "no order"), None, &[left, right]);
             return true;
         }
         let (Some(left_kind), Some(right_kind)) = (self.kind_of(left), self.kind_of(right)) else {
@@ -89,16 +89,16 @@ impl<'db> Body<'db> {
                     matches!(right_kind, Kind::Member(_))
                         .then_some("an enum member equals only a member of its own enum")
                 });
-            self.lowerer.error(node, &message, "different types", hint);
+            self.refused(node, (&message, "different types"), hint, &[left, right]);
             return true;
         }
         false
     }
 
-    /// Whether no arithmetic operator applies to `ty`: a struct, an enum member, a dict, a set
-    /// (two of one type combine, which the `sets` module checks first), a function that is not
-    /// called, `None`, or a union of such (roadmap 1.9.425). Lists, tuples and text take `+` and `*`,
-    /// which [`Body::uncombinable`] checks.
+    /// Whether no arithmetic operator applies to `ty`: a struct, an enum member, a dict, a set (two
+    /// of one type combine, which the `sets` module checks first), a function that is not called,
+    /// `None`, or a union of such (roadmap 1.9.425). Lists, tuples and text take `+` and `*`, which
+    /// [`Body::uncombinable`] checks.
     pub(super) fn no_arithmetic(&self, ty: Type<'db>) -> bool {
         match ty.kind(self.db) {
             TypeKind::Union(members) => members.iter().all(|&member| self.no_arithmetic(member)),
@@ -170,14 +170,59 @@ impl<'db> Body<'db> {
                 self.show(right)
             );
             let hint = self.combining_note(operator, left, right);
-            self.lowerer
-                .error(node, &message, "no such operation", hint);
+            self.refused(node, (&message, "no such operation"), hint, &[left, right]);
         }
         refused
     }
 
-    /// Whether `ty` holds no elements to go over or look for: a struct, an enum member, `None`,
-    /// a union of such, a unit, one quantity or a number type parameter's value. A dict holds its keys.
+    /// Reports `message` at `node`, with its label: an operation that no value of one of `types`
+    /// has.
+    ///
+    /// Only a build found one on a function, a unit or one quantity until the check did, so those
+    /// are reported where the program uses them, as [`unbuilt`](crate::lower::Lowerer::unbuilt)
+    /// says.
+    pub(super) fn refused(
+        &mut self,
+        node: NodeId,
+        (message, label): (&str, &str),
+        hint: Option<&str>,
+        types: &[Type<'db>],
+    ) -> Type<'db> {
+        if types.iter().any(|&ty| self.left_to_builds(ty)) {
+            self.lowerer.unbuilt(node, message, label, hint)
+        } else {
+            self.lowerer.error(node, message, label, hint)
+        }
+    }
+
+    /// Reports as [`refused`](Self::refused) does where `ty` holds a type parameter, and as an
+    /// error where it holds none: the check has always found `sum` and `sorted` of a function.
+    pub(super) fn refused_if_open(
+        &mut self,
+        node: NodeId,
+        report: (&str, &str),
+        ty: Type<'db>,
+    ) -> Type<'db> {
+        if relations::is_open(self.db, ty) {
+            self.refused(node, report, None, &[ty])
+        } else {
+            self.lowerer.error(node, report.0, report.1, None)
+        }
+    }
+
+    /// Whether `ty` is a function, a unit or one quantity, or a union or an optional of one.
+    fn left_to_builds(&self, ty: Type<'db>) -> bool {
+        match ty.kind(self.db) {
+            TypeKind::Union(members) => members.iter().any(|&member| self.left_to_builds(member)),
+            TypeKind::Optional(value) => self.left_to_builds(*value),
+            TypeKind::Function { .. } | TypeKind::Callable { .. } | TypeKind::Unit(_) => true,
+            _ => self.quantity_parts(ty).is_some(),
+        }
+    }
+
+    /// Whether `ty` holds no elements to go over or look for: a struct, an enum member, `None`, a
+    /// union of such, a unit, one quantity or a number type parameter's value. A dict holds its
+    /// keys.
     pub(super) fn no_sequence_of(&self, ty: Type<'db>) -> bool {
         (self.no_arithmetic(ty) && !matches!(ty.kind(self.db), TypeKind::Dict { .. }))
             || self.scalar_parameter(ty)
@@ -185,8 +230,8 @@ impl<'db> Body<'db> {
             || matches!(ty.kind(self.db), TypeKind::Unit(_))
     }
 
-    /// Whether `ty` holds a type parameter inside a list, tuple, dict, struct or function, whose outer
-    /// kind decides what an operator does with it whatever the parameter stands for (roadmap
+    /// Whether `ty` holds a type parameter inside a list, tuple, dict, struct or function, whose
+    /// outer kind decides what an operator does with it whatever the parameter stands for (roadmap
     /// 1.9.430).
     pub(super) fn outer_kind(&self, ty: Type<'db>) -> bool {
         !matches!(ty.kind(self.db), TypeKind::Parameter { .. })
@@ -242,13 +287,13 @@ impl<'db> Body<'db> {
         })
     }
 
-    /// Reports `sought` looked for with `in` in `container` when it can never be found there:
-    /// a value of another kind than a list's elements, `"1" in [1, 2]`, or than every item of a
-    /// tuple, anything but text in text (roadmap 1.9.423), or a function. Dicts and arrays have their
-    /// own checks.
+    /// Reports `sought` looked for with `in` in `container` when it can never be found there: a
+    /// value of another kind than a list's elements, `"1" in [1, 2]`, or than every item of a
+    /// tuple, anything but text in text (roadmap 1.9.423), or a function. Dicts and arrays have
+    /// their own checks.
     pub(super) fn never_found(&mut self, node: NodeId, sought: Type<'db>, container: Type<'db>) {
         let text = matches!(container.kind(self.db), TypeKind::Str);
-        if text && self.compares_no_function(node, "in", (sought, sought)) {
+        if text && self.looks_for_no_function(node, "in", sought) {
             return;
         }
         match container.kind(self.db) {
@@ -268,7 +313,7 @@ impl<'db> Body<'db> {
                 if (kind.is_some() && kind != Some(Kind::Text)) || array {
                     let message =
                         format!("`in` on text looks for text, found `{}`", self.show(sought));
-                    self.lowerer.error(node, &message, "not text", None);
+                    self.refused(node, (&message, "not text"), None, &[sought]);
                 }
             }
             _ if self.iterator_class(container) => {
@@ -288,7 +333,7 @@ impl<'db> Body<'db> {
                     self.show(container)
                 );
                 let hint = self.class_hint(container, "__contains__");
-                self.lowerer.error(node, &message, "not a container", hint);
+                self.refused(node, (&message, "not a container"), hint, &[container]);
             }
             _ => {}
         }

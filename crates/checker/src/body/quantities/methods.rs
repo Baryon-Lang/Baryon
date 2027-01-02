@@ -109,7 +109,7 @@ impl<'db> Body<'db> {
                 let hint = "for a value at each place, write `Array.where(a.isna(), other, a)`";
                 let error = self
                     .lowerer
-                    .error(argument, message, "an array", Some(hint));
+                    .unbuilt(argument, message, "an array", Some(hint));
                 self.checked_early.insert(argument, error);
                 continue;
             }

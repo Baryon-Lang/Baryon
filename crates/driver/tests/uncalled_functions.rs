@@ -69,17 +69,18 @@ def main():
     values = Array([1.0, 2.0])
     total = values[0]
     total += half
-    print(half - 1, values * half, [1, 2] + half, -half, twice(half, 1.0))
+    print(half - 1, values * half, [1, 2] + half, -half)
+    print(twice(half, 1.0), mapped(half, 1.0))
 "
         ),
         [
-            "`+` cannot combine `Callable[[f64], f64]` and `f64`",
-            "`+` cannot combine `Callable[[T], T]` and `i64`",
             "`+` cannot combine `f64` and `Callable[[f64], f64]`",
             "`-` cannot combine `Callable[[f64], f64]` and `i64`",
             "`*` cannot combine `Array[f64, 1]` and `Callable[[f64], f64]`",
             "`+` cannot combine `list[i64]` and `Callable[[f64], f64]`",
             "`-` does not apply to `Callable[[f64], f64]`",
+            "`twice` cannot be used: `+` cannot combine `Callable[[f64], f64]` and `f64`",
+            "`mapped` cannot be used: `+` cannot combine `Callable[[T], T]` and `i64`",
         ]
     );
 }
@@ -104,6 +105,32 @@ def main():
             "`in` cannot compare functions yet",
             "`in` needs a list, dict, tuple, text or array, found `Callable[[f64], f64]`",
             "`index` cannot compare functions yet",
+        ]
+    );
+}
+
+/// A function has no methods, `copy` included.
+#[test]
+fn a_function_has_no_methods() {
+    assert_eq!(
+        messages(
+            "def half(x: f64) -> f64:
+    return x / 2.0
+
+
+def kept(f: Callable[[f64], f64]):
+    print(f.sum())
+
+
+def main():
+    handed = half
+    print(handed.copy())
+    kept(half)
+"
+        ),
+        [
+            "`Callable[[f64], f64]` has no method `copy`",
+            "`kept` cannot be used: `Callable[[f64], f64]` has no method `sum`",
         ]
     );
 }
@@ -137,41 +164,57 @@ class Point(Struct):
     x: f64
 
 
-def first[T](a: T.Item, b: list[Point.x], c: f64.T[3]) -> random.Philox:
+def first(a: str.Item, b: list[Point.x], c: f64.T[3]) -> random.Philox:
     return random.Philox(1)
+
+
+def second[T](a: T, b: T.Item):
+    print(1)
 
 
 def main():
     count: int.x = 3
+    second(1, 2)
 "
         ),
         "\
 error: this is not a type
- --> main.byn:8:17
+ --> main.byn:8:14
   |
-8 | def first[T](a: T.Item, b: list[Point.x], c: f64.T[3]) -> random.Philox:
-  |                 ^^^^^^ expected a type
+8 | def first(a: str.Item, b: list[Point.x], c: f64.T[3]) -> random.Philox:
+  |              ^^^^^^^^ expected a type
   = note: a type is a name such as `f64` or `Particle`, or one built from them, such as `Array[f64, 1]`
 
 error: this is not a type
- --> main.byn:8:33
+ --> main.byn:8:32
   |
-8 | def first[T](a: T.Item, b: list[Point.x], c: f64.T[3]) -> random.Philox:
-  |                                 ^^^^^^^ expected a type
+8 | def first(a: str.Item, b: list[Point.x], c: f64.T[3]) -> random.Philox:
+  |                                ^^^^^^^ expected a type
   = note: a type is a name such as `f64` or `Particle`, or one built from them, such as `Array[f64, 1]`
 
 error: this is not a type
- --> main.byn:8:46
+ --> main.byn:8:45
   |
-8 | def first[T](a: T.Item, b: list[Point.x], c: f64.T[3]) -> random.Philox:
-  |                                              ^^^^^^^^ expected a type
+8 | def first(a: str.Item, b: list[Point.x], c: f64.T[3]) -> random.Philox:
+  |                                             ^^^^^^^^ expected a type
   = note: a type is a name such as `f64` or `Particle`, or one built from them, such as `Array[f64, 1]`
 
 error: this is not a type
-  --> main.byn:13:12
+  --> main.byn:17:12
    |
-13 |     count: int.x = 3
+17 |     count: int.x = 3
    |            ^^^^^ expected a type
+   = note: a type is a name such as `f64` or `Particle`, or one built from them, such as `Array[f64, 1]`
+
+error: `second` cannot be used: this is not a type
+  --> main.byn:18:5
+   |
+18 |     second(1, 2)
+   |     ^^^^^^ used here
+  ::: main.byn:12:24
+   |
+12 | def second[T](a: T, b: T.Item):
+   |                        ------ expected a type
    = note: a type is a name such as `f64` or `Particle`, or one built from them, such as `Array[f64, 1]`"
     );
 }

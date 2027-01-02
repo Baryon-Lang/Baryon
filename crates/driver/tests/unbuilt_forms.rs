@@ -333,20 +333,14 @@ def warner(x: f64) -> f64:
 
 def main():
     cleared()
-    print(sorted([1.0], key=warner))
+    print(sorted([1.0], key=warner), B)
 
     class Inner(Struct):
         x: int
 "#;
 
 /// What the check says of [`DECLARATIONS`].
-const DECLARATIONS_REPORT: &str = r"error: `A` is a `str`, so it is not a number
- --> main.byn:4:12
-  |
-4 | B: Final = A + 1
-  |            ^ used in a constant expression
-
-error: a call cannot leave out `xs`, which `cleared` changes
+const DECLARATIONS_REPORT: &str = r"error: a call cannot leave out `xs`, which `cleared` changes
   --> main.byn:17:5
    |
 17 |     cleared()
@@ -363,9 +357,19 @@ error: a class inside a function is not built yet
 error: a function that warns at its caller's line is not built as a value yet
   --> main.byn:18:29
    |
-18 |     print(sorted([1.0], key=warner))
+18 |     print(sorted([1.0], key=warner), B)
    |                             ^^^^^^ its caller is not known here
-   = note: call it directly, pass a `lambda` that calls it, or leave out `stacklevel=2`";
+   = note: call it directly, pass a `lambda` that calls it, or leave out `stacklevel=2`
+
+error: `B` cannot be used: `A` is a `str`, so it is not a number
+  --> main.byn:18:38
+   |
+18 |     print(sorted([1.0], key=warner), B)
+   |                                      ^ used here
+  ::: main.byn:4:12
+   |
+ 4 | B: Final = A + 1
+   |            - used in a constant expression";
 
 /// Every error of [`DECLARATIONS`], as the check shows it.
 #[test]

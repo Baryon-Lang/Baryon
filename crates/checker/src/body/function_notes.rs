@@ -12,6 +12,9 @@ use crate::passing::one_way;
 use syntax::NodeId;
 use types::{Type, TypeKind};
 
+/// Why two functions are not compared, as a hint.
+const FUNCTIONS_KNOWN: &str = "which function a name holds is known when compiling (decision 0026)";
+
 impl<'db> Body<'db> {
     /// Reports `found` where `expected` is needed, at `node`. `context` says where the expected
     /// type comes from, such as "the function returns". Two types that print alike because they
@@ -226,12 +229,26 @@ impl<'db> Body<'db> {
             return false;
         }
         let message = format!("`{symbol}` cannot compare functions yet");
-        self.lowerer.error(
-            node,
-            &message,
-            "a function",
-            Some("which function a name holds is known when compiling (decision 0026)"),
-        );
+        self.lowerer
+            .error(node, &message, "a function", Some(FUNCTIONS_KNOWN));
+        true
+    }
+
+    /// Reports `node`, which looks by `asked`, such as `in`, for `sought`, when that is or holds a
+    /// function, and returns whether it did. Only a build found this until the check did, so it is
+    /// reported where the program uses it.
+    pub(super) fn looks_for_no_function(
+        &mut self,
+        node: NodeId,
+        asked: &str,
+        sought: Type<'db>,
+    ) -> bool {
+        if !super::relations::holds_function(self.db, sought) {
+            return false;
+        }
+        let message = format!("`{asked}` cannot compare functions yet");
+        self.lowerer
+            .unbuilt(node, &message, "a function", Some(FUNCTIONS_KNOWN));
         true
     }
 

@@ -257,7 +257,8 @@ impl<'db> Body<'db> {
                 .unwrap_or_else(|| format!("call a function of it: `{name}.name(...)`")),
         };
         let message = format!("`{name}` is a module and cannot be called");
-        self.lowerer.error(node, &message, "a module", Some(&hint))
+        self.lowerer
+            .unbuilt(node, &message, "a module", Some(&hint))
     }
 }
 

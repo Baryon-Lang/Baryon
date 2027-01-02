@@ -139,6 +139,6 @@ impl<'db> Body<'db> {
         } else {
             (format!("`{name}(...)` makes no value"), "not a function")
         };
-        self.lowerer.error(node, &message, label, Some(hint))
+        self.lowerer.unbuilt(node, &message, label, Some(hint))
     }
 }

@@ -112,7 +112,7 @@ impl<'db> Body<'db> {
         let in_numbers = asked == "in"
             && matches!(container.kind(self.db), TypeKind::List(item)
                 if matches!(item.kind(self.db), TypeKind::Primitive(_)));
-        if !in_numbers && self.compares_no_function(node, asked, (sought, sought)) {
+        if !in_numbers && self.looks_for_no_function(node, asked, sought) {
             return;
         }
         let array = matches!(

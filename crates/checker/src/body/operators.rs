@@ -253,7 +253,7 @@ impl<'db> Body<'db> {
             let hint = "write it for each column: `df[\"total\"] = -df[\"total\"]`";
             return self
                 .lowerer
-                .error(node, &message, "not built yet", Some(hint));
+                .unbuilt(node, &message, "not built yet", Some(hint));
         }
         if relations::is_open(self.db, operand) && !self.outer_kind(operand) {
             return self.lowerer.unknown();
@@ -319,9 +319,12 @@ impl<'db> Body<'db> {
                 .then(|| self.tree.child(node, Role::Value))
                 .flatten()
                 .and_then(|value| self.negation_note(value, operand));
-            return self
-                .lowerer
-                .error(node, &message, "no such operation", advice.as_deref());
+            let label = "no such operation";
+            return if operator == Operator::Not {
+                self.lowerer.error(node, &message, label, advice.as_deref())
+            } else {
+                self.refused(node, (&message, label), advice.as_deref(), &[operand])
+            };
         }
         if self.is_scalar(operand) {
             operand

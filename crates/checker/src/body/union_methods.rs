@@ -144,7 +144,7 @@ impl<'db> Body<'db> {
             "`{name}` takes the embedded struct of `{}` as `Owned`",
             self.show(member)
         );
-        Some(self.lowerer.error(
+        Some(self.lowerer.unbuilt(
             function,
             &message,
             "would move a field out of the struct",

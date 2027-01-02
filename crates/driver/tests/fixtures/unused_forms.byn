@@ -1,0 +1,66 @@
+"""Forms that no stage builds, each in something that the program does not use."""
+
+import math
+
+NAME: Final = "probe"
+LONGER: Final = NAME + 1
+
+
+def times[T: Copy](label: T, left: InOut[Array[f64, 2]], right: Array[f64, 2]):
+    """A generic function."""
+    left @= right
+
+
+def twice[T: Copy](label: T, function: Callable[[f64], f64]) -> f64:
+    """A generic function that takes a function."""
+    return 2.0 * function
+
+
+def outer[T: Copy](label: T):
+    """A generic function that calls one."""
+    half = math.sin
+    print(twice(label, half))
+
+
+def first[T: Copy](count: T):
+    """One of two functions that call each other."""
+    second(count)
+    for step in math.sin:
+        print(step)
+
+
+def second[T: Copy](count: T):
+    """The other one."""
+    first(count)
+
+
+def applied(function: Callable[[f64], f64]):
+    """A function that takes a function, without type parameters."""
+    print(-function)
+
+
+def scaled(value: f64, by: f64 = 2.0 * math.sin) -> f64:
+    """A function with a default value."""
+    return value * by
+
+
+class Pair[T: Copy](Struct):
+    """A generic struct with a method."""
+
+    left: T
+    right: T
+
+    def total(self) -> f64:
+        """The sum."""
+        return 1.0 + math.sin
+
+
+class Scale[T: Copy](Struct):
+    """A generic struct with a default value."""
+
+    value: T
+    by: f64 = 2.0 * math.sin
+
+
+def main():
+    print("nothing used")

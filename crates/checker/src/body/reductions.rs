@@ -51,10 +51,8 @@ impl<'db> Body<'db> {
                     "`sum` adds a list or an array of numbers, found `{}`",
                     self.show(ty)
                 );
-                return Some(
-                    self.lowerer
-                        .error(sequence, &message, "not a sequence", None),
-                );
+                let report = (&*message, "not a sequence");
+                return Some(self.refused_if_open(sequence, report, ty));
             }
             _ => return None,
         };
@@ -254,8 +252,7 @@ impl<'db> Body<'db> {
                     "`sorted` needs a sequence of one type, found `{}`",
                     self.show(ty)
                 );
-                self.lowerer
-                    .error(*sequence, &message, "not a sequence", None)
+                self.refused_if_open(*sequence, (&message, "not a sequence"), ty)
             }
         }
     }

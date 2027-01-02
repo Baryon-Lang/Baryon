@@ -55,7 +55,7 @@ impl<'db> Body<'db> {
             let message = format!("`in` on a `{}` is not built yet", self.show(array));
             let hint = "ask each element: `any(item == wanted for item in values)`";
             self.lowerer
-                .error(node, &message, "not built yet", Some(hint));
+                .unbuilt(node, &message, "not built yet", Some(hint));
             return;
         }
         if unknown || number || !self.is_number_array(array) {

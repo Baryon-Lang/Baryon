@@ -53,6 +53,9 @@ const ARRAY_METHODS: &str = concat!(
     "`between`, `ffill`, `bfill`, `interpolate`, `abs` and `tolist`"
 );
 
+/// What the errors for the smallest and the largest of complex numbers say to do.
+const MODULI: &str = "complex numbers have no order; compare the moduli, `abs(z)` of each element";
+
 impl<'db> Body<'db> {
     /// Reports `Array.name(...)`, a function `Array` does not have, with what to write instead.
     fn no_array_function(&mut self, node: NodeId, name: &str, arguments: &Arguments) -> Type<'db> {
@@ -311,19 +314,16 @@ impl<'db> Body<'db> {
     /// The error for `min` or `max`, `name`, at `node` on an array of complex numbers.
     fn complex_order(&mut self, node: NodeId, name: &str, arguments: &Arguments) -> Type<'db> {
         self.untyped(arguments);
-        self.complex_without_order(node, name, "a complex array")
+        let message = format!("`{name}` is not defined on complex numbers");
+        self.lowerer
+            .error(node, &message, "a complex array", Some(MODULI))
     }
 
     /// The error for `min` or `max`, `name`, of the complex numbers at `node`.
-    pub(super) fn complex_without_order(
-        &mut self,
-        node: NodeId,
-        name: &str,
-        label: &str,
-    ) -> Type<'db> {
+    pub(super) fn complex_without_order(&mut self, node: NodeId, name: &str) -> Type<'db> {
         let message = format!("`{name}` is not defined on complex numbers");
-        let hint = "complex numbers have no order; compare the moduli, `abs(z)` of each element";
-        self.lowerer.error(node, &message, label, Some(hint))
+        self.lowerer
+            .unbuilt(node, &message, "complex numbers", Some(MODULI))
     }
 
     /// A method call on an array or a list, `a.dot(b)` or `values.append(x)`, or `None` when

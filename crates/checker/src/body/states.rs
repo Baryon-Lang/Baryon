@@ -91,8 +91,12 @@ impl<'db> Body<'db> {
             let hint = self
                 .class_hint(ty, "__len__")
                 .unwrap_or("`len` takes a `str`, a `list`, a `dict`, an array or a frame");
-            self.lowerer
-                .error(argument, &message, "not a sequence", Some(hint));
+            let label = "not a sequence";
+            if matches!(ty.kind(self.db), TypeKind::Unit(_)) {
+                self.lowerer.unbuilt(argument, &message, label, Some(hint));
+            } else {
+                self.lowerer.error(argument, &message, label, Some(hint));
+            }
         } else if matches!(ty.kind(self.db), TypeKind::Parameter { .. })
             && self.trait_of(ty) != Some(Trait::VectorSpace)
         {

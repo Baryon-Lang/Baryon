@@ -81,6 +81,11 @@ such a use where the value printed starts at a parameter, `value`, `xs[0]` or `p
 copied into a local variable first, or passed to another generic function, is not seen and
 prints the parts the compiler stores it in. Showing them through a type parameter is idea I.71.
 
+A generic function is built for its calls alone. So a form in its body that Baryon does not build
+yet, such as `left @= right`, stops no program that never calls the function: `baryon check`
+reports the first use instead, `` `step` cannot be used: `@=` is not built yet ``, and shows the
+form. Call each generic function of a library once, in a test, to find such a form early.
+
 A generic struct's method called through its class finds the class's type arguments the same
 way, from all its arguments: `Pair.both(1.5)` is the `both` of `Pair[f64]`, and
 `Pair.total(p)` takes them from `p`. The class's type parameters come first, then the method's

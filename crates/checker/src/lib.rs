@@ -198,6 +198,7 @@ mod photutils_names;
 mod pillow_names;
 mod properties;
 mod quantity_constants;
+mod reached;
 mod receivers;
 mod records;
 mod scipy_names;
@@ -484,22 +485,11 @@ pub fn check_file(db: &dyn TypeDb, package: Package, file: File) -> Vec<Diagnost
     let items = outline::outline(db, file).entries().iter();
     standard_members::check(db, package, file)
         .into_iter()
-        .chain(items.flat_map(|entry| {
-            let item = Item::new(db, package, file, entry.name);
-            let mut diagnostics = db.declaration(item).diagnostics.clone();
-            if entry.kind == Kind::Function {
-                diagnostics.extend(db.body(item).diagnostics.iter().cloned());
-            }
-            diagnostics
-        }))
+        .chain(items.flat_map(|entry| reached::reported(db, package, file, entry)))
         .chain(
             field_defaults::names(db, file)
                 .into_iter()
-                .flat_map(|name| {
-                    db.body(Item::new(db, package, file, name))
-                        .diagnostics
-                        .clone()
-                }),
+                .flat_map(|name| reached::default(db, package, file, name)),
         )
         .chain(builtin_functions::check(db, package, file))
         .chain(classes::check(db, package, file))
@@ -510,7 +500,7 @@ pub fn check_file(db: &dyn TypeDb, package: Package, file: File) -> Vec<Diagnost
         .chain(shown::check(db, package, file))
         .chain(written_bounds::check(db, package, file))
         .chain(instances::check(db, package, file))
-        .chain(caller_lines::check(db, package, file))
         .chain(unknown_functions::check(db, package, file))
+        .chain(reached::check(db, package, file))
         .collect()
 }

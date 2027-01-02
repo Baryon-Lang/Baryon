@@ -102,6 +102,9 @@ impl<'db> Body<'db> {
             }
             _ => return None,
         };
+        if matches!(name, "list" | "min" | "max") {
+            return Some(self.refused(argument, (&message, label), None, &[ty]));
+        }
         Some(self.lowerer.error(argument, &message, label, None))
     }
 
@@ -172,7 +175,7 @@ impl<'db> Body<'db> {
             return self.lowerer.unknown();
         }
         if items.iter().any(|&item| self.complex(item).is_some()) {
-            return self.complex_without_order(argument, name, "complex numbers");
+            return self.complex_without_order(argument, name);
         }
         match items {
             [] => {

@@ -14,6 +14,7 @@
 
 use crate::body::relations;
 use crate::outline::{Kind, outline};
+use crate::reached;
 use database::{Definition, File, Package, Resolution};
 use diagnostics::Diagnostic;
 use source::Span;
@@ -44,8 +45,8 @@ pub(crate) fn check(db: &dyn TypeDb, package: Package, file: File) -> Vec<Diagno
             continue;
         }
         let item = Item::new(db, package, file, entry.name);
-        // A function with `Callable` parameters is judged where it is called.
-        if !callables(db, item).is_empty() {
+        // A generic function, one with `Callable` parameters included, is judged where it is called.
+        if reached::is_open(db, item) {
             continue;
         }
         let Some(reader) = Reader::new(db, item, Received::new()) else {
@@ -62,7 +63,10 @@ pub(crate) fn check(db: &dyn TypeDb, package: Package, file: File) -> Vec<Diagno
 
 /// The `Callable` parameters of `item`, by position: the name of each and its type. Empty for
 /// anything but a function.
-fn callables<'db>(db: &'db dyn TypeDb, item: Item<'db>) -> BTreeMap<usize, (NodeId, Type<'db>)> {
+pub(crate) fn callables<'db>(
+    db: &'db dyn TypeDb,
+    item: Item<'db>,
+) -> BTreeMap<usize, (NodeId, Type<'db>)> {
     let Declaration::Function(signature) = &db.declaration(item).declaration else {
         return BTreeMap::new();
     };
@@ -164,7 +168,7 @@ impl<'db> Followed<'db> {
         if let Some(known) = self.known.get(&key) {
             return known.clone();
         }
-        if depth > DEEPEST || received.is_empty() {
+        if depth > DEEPEST {
             return None;
         }
         self.known.insert(key.clone(), None);
@@ -392,7 +396,7 @@ impl<'db> Reader<'db> {
                     received.insert(name, one);
                 }
             }
-            if !received.is_empty() {
+            if !received.is_empty() || reached::is_open(self.db, callee) {
                 found.push((tree.span(node.0), callee, received));
             }
         }

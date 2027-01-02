@@ -20,6 +20,7 @@
 use crate::body::{self, relations};
 use crate::growing::{self, Sizes};
 use crate::outline::{Entry, Kind, outline, type_parameters};
+use crate::reached;
 use crate::traits::{self, Trait};
 use database::{File, Package};
 use diagnostics::{Diagnostic, Severity};
@@ -84,7 +85,9 @@ pub(crate) fn check(db: &dyn TypeDb, package: Package, file: File) -> Vec<Diagno
         if entry.kind != Kind::Function {
             continue;
         }
-        let typed = db.body(Item::new(db, package, file, entry.name));
+        let item = Item::new(db, package, file, entry.name);
+        let typed = db.body(item);
+        let open = reached::is_open(db, item);
         for (node, call) in &typed.calls {
             let Some((callee, arguments)) = instance(db, (tree, typed), node.0, call) else {
                 continue;
@@ -92,7 +95,9 @@ pub(crate) fn check(db: &dyn TypeDb, package: Package, file: File) -> Vec<Diagno
             if arguments.iter().any(|&ty| relations::is_open(db, ty)) {
                 continue;
             }
-            if let Some(fault) = judge.fault(callee, &arguments, 0) {
+            if let Some(fault) = judge.fault(callee, &arguments, 0)
+                && !(open && fault.unbuilt)
+            {
                 let error = if fault.endless {
                     fault.error
                 } else {
@@ -166,6 +171,9 @@ struct Fault {
     /// Whether the error is that types grow for ever, which is a mistake in the body whatever the
     /// first call's types are.
     endless: bool,
+    /// Whether the error is a form that no stage builds, which is judged where the program calls
+    /// the function that holds it ([`reached`]).
+    unbuilt: bool,
 }
 
 impl Fault {
@@ -253,6 +261,7 @@ impl<'db> Judge<'db> {
                 error: Diagnostic::error(message)
                     .with_primary(db.parse(file).tree().span(node.0), "an array of them"),
                 endless: false,
+                unbuilt: true,
             })
         })
     }
@@ -292,22 +301,32 @@ impl<'db> Judge<'db> {
             return Some(Fault {
                 error,
                 endless: false,
+                unbuilt: false,
             });
         }
+        // A form that no stage builds for any type is the `reached` module's to report.
+        let noted = |span: Span| {
+            let mut places = open.diagnostics.iter().filter_map(Diagnostic::primary);
+            places.any(|label| label.span() == span)
+        };
         typed
             .diagnostics
             .into_iter()
             .find(|error| {
-                failed(error) && error.primary().is_some_and(|label| within(label.span()))
+                error.severity() != Severity::Warning
+                    && error
+                        .primary()
+                        .is_some_and(|label| within(label.span()) && !noted(label.span()))
             })
             .map(|error| Fault {
-                error,
+                unbuilt: error.severity() == Severity::Note,
+                error: reached::as_error(&error),
                 endless: false,
             })
     }
 
     /// The fault of a function that `item` calls with types that depend on its own type
-    /// parameters. A call with other types is judged where the file that holds it is checked.
+    /// parameters.
     fn called_fault(
         &mut self,
         item: Item<'db>,
@@ -320,8 +339,12 @@ impl<'db> Judge<'db> {
         let (tree, typed) = (db.parse(file).tree(), db.body(item));
         typed.calls.iter().find_map(|(node, call)| {
             let (callee, given) = instance(db, (tree, typed), node.0, call)?;
+            // A call with other types is judged where the file that holds it is checked, unless
+            // what it asks for is not built.
             if !given.iter().any(|&ty| relations::is_open(db, ty)) {
-                return None;
+                return self
+                    .fault(callee, &given, depth + 1)
+                    .filter(|fault| fault.unbuilt);
             }
             let given: Vec<Type<'db>> = given
                 .into_iter()
@@ -333,6 +356,7 @@ impl<'db> Judge<'db> {
                 return Some(Fault {
                     error,
                     endless: true,
+                    unbuilt: false,
                 });
             }
             if given.iter().any(|&ty| relations::is_open(db, ty)) {

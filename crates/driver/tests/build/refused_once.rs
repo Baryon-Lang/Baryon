@@ -167,3 +167,11 @@ fn a_union_calls_what_its_members_embed() -> io::Result<()> {
     let expected = "(3, 11) (4, 14)\n(3, 13) (4, 14)\n";
     prints("union-of-embedded", UNION_OF_EMBEDDED, expected)
 }
+
+/// A program of 1.0.0 may hold a form no stage builds in what it does not use, and still builds.
+/// The check's reports of its first use are in `tests/unused_forms.rs`.
+#[test]
+fn forms_in_what_nothing_uses_do_not_stop_a_build() -> io::Result<()> {
+    let program = include_str!("../fixtures/unused_forms.byn");
+    prints("unused-forms", program, "nothing used\n")
+}

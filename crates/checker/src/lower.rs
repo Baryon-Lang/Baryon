@@ -10,7 +10,7 @@ use crate::outline::{Base, Kind, outline};
 use crate::standard_types::named_standard;
 use crate::written_bounds::Bounds;
 use database::{Definition, File, Package, Resolution};
-use diagnostics::Diagnostic;
+use diagnostics::{Diagnostic, Severity};
 use std::collections::HashMap;
 use syntax::{Flags, NodeId, Operator, Role, SyntaxKind, SyntaxTree};
 use types::{Declaration, Item, Mode, Nominal, Primitive, Type, TypeDb, TypeKind, Unit};
@@ -176,12 +176,12 @@ impl<'db> Lowerer<'db> {
                 self.bare_pack(node, ty)
             }
             SyntaxKind::Attribute => match self.tree.child(node, Role::Attribute) {
-                Some(_) if self.names_no_member(node) => self.not_a_type(node),
+                Some(_) if self.names_no_member(node) => self.no_member_type(node),
                 Some(attribute) => self.named(node, attribute, None),
                 None => self.unknown(),
             },
             SyntaxKind::Subscript => match self.name_of(node) {
-                Some(_) if self.names_no_member(node) => self.not_a_type(node),
+                Some(_) if self.names_no_member(node) => self.no_member_type(node),
                 Some(name) => self.named(node, name, Some(node)),
                 None => self.not_a_type(node),
             },
@@ -543,6 +543,38 @@ impl<'db> Lowerer<'db> {
             "expected a type",
             Some("a type is a name such as `f64` or `Particle`, or one built from them, such as `Array[f64, 1]`"),
         )
+    }
+
+    /// Reports an attribute of something else than a module, which means no type, as
+    /// [`unbuilt`](Self::unbuilt) does.
+    fn no_member_type(&mut self, node: NodeId) -> Type<'db> {
+        self.unbuilt(
+            node,
+            "this is not a type",
+            "expected a type",
+            Some("a type is a name such as `f64` or `Particle`, or one built from them, such as `Array[f64, 1]`"),
+        )
+    }
+
+    /// Records, as [`error`](Self::error) does, a form at `node` that no stage builds.
+    ///
+    /// Only what a program uses is built: nothing builds a generic function that nobody calls, and
+    /// a program that holds one with such a form has always built. So this is a note, which the
+    /// `reached` module makes an error where the program uses what holds it.
+    pub(crate) fn unbuilt(
+        &mut self,
+        node: NodeId,
+        message: &str,
+        label: &str,
+        hint: Option<&str>,
+    ) -> Type<'db> {
+        let mut diagnostic =
+            Diagnostic::new(Severity::Note, message).with_primary(self.tree.span(node), label);
+        if let Some(hint) = hint {
+            diagnostic = diagnostic.with_note(hint);
+        }
+        self.diagnostics.push(diagnostic);
+        self.unknown()
     }
 
     /// Records an error pointing at `node`, with `label` under it and `hint` as a note, and

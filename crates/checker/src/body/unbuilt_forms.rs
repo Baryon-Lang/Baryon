@@ -60,7 +60,7 @@ impl<'db> Body<'db> {
         let message = format!("`{symbol}` on `{}` is not built yet", self.show(array));
         let hint = "work on one element at a time: `for i in range(len(r)): r[i] += v[i] * step`";
         self.lowerer
-            .error(node, &message, "not built yet", Some(hint));
+            .unbuilt(node, &message, "not built yet", Some(hint));
         true
     }
 
@@ -77,7 +77,7 @@ impl<'db> Body<'db> {
         let message = format!("`{symbol}` on `{}` is not built yet", self.show(ty));
         let hint = "find out which member each is with `match`, and compare those";
         self.lowerer
-            .error(node, &message, "not built yet", Some(hint));
+            .unbuilt(node, &message, "not built yet", Some(hint));
         true
     }
 
@@ -107,7 +107,7 @@ impl<'db> Body<'db> {
         };
         Some(
             self.lowerer
-                .error(node, &message, "not numbers", Some(hint)),
+                .unbuilt(node, &message, "not numbers", Some(hint)),
         )
     }
 
@@ -129,7 +129,7 @@ impl<'db> Body<'db> {
         let message = format!("`{symbol}` on an array of `{shown}` is not built yet");
         let hint = "compare element by element: `Array([a == b for a, b in zip(first, second)])`";
         self.lowerer
-            .error(node, &message, "not built yet", Some(hint));
+            .unbuilt(node, &message, "not built yet", Some(hint));
         true
     }
 
@@ -163,7 +163,7 @@ impl<'db> Body<'db> {
         } else {
             return false;
         };
-        self.lowerer.error(node, &message, label, hint);
+        self.lowerer.unbuilt(node, &message, label, hint);
         true
     }
 
@@ -176,7 +176,7 @@ impl<'db> Body<'db> {
         let message = format!("an array of `{}` cannot be shown yet", self.show(element));
         let hint = "show its elements: `for item in items: print(item)`";
         self.lowerer
-            .error(node, &message, "not built yet", Some(hint));
+            .unbuilt(node, &message, "not built yet", Some(hint));
     }
 
     /// The element type of the first array of structs, `Fixed` arrays or enum members that `ty` is, or holds in a
@@ -209,7 +209,7 @@ impl<'db> Body<'db> {
              at `i`"
         );
         self.lowerer
-            .error(iterator, &message, "not built yet", Some(&hint));
+            .unbuilt(iterator, &message, "not built yet", Some(&hint));
     }
 
     /// Reports what `prange` cannot count yet: integers of a type `element` other than `i64`, and
@@ -223,7 +223,7 @@ impl<'db> Body<'db> {
             let message = format!("`prange` counts in `i64`, found `{}`", self.show(element));
             let hint = format!("convert it: `int({})`", self.quoted(bound));
             self.lowerer
-                .error(bound, &message, "another integer type", Some(&hint));
+                .unbuilt(bound, &message, "another integer type", Some(&hint));
         }
         let Some(&step) = arguments.get(2) else {
             return;
@@ -242,7 +242,7 @@ impl<'db> Body<'db> {
                  `i = start + k * step`",
             ),
         };
-        self.lowerer.error(step, message, label, Some(hint));
+        self.lowerer.unbuilt(step, message, label, Some(hint));
     }
 
     /// Reports the pattern `node`, several patterns joined by `|`, when one of them binds a name.
@@ -250,7 +250,7 @@ impl<'db> Body<'db> {
         if self.captured_bindings(node).is_empty() {
             return;
         }
-        self.lowerer.error(
+        self.lowerer.unbuilt(
             node,
             "a pattern with `|` that binds a name is not built yet",
             "binds a name",
@@ -303,7 +303,7 @@ impl<'db> Body<'db> {
         let message = format!("`{name}` does not take `{}`", self.show(value));
         Some(
             self.lowerer
-                .error(node, &message, "not a number", Some(hint)),
+                .unbuilt(node, &message, "not a number", Some(hint)),
         )
     }
 
@@ -312,12 +312,12 @@ impl<'db> Body<'db> {
         let (target, value) = (self.quoted(target), self.quoted(value));
         let hint = format!("write the product out: `{target} = {target} @ {value}`");
         self.lowerer
-            .error(node, "`@=` is not built yet", "not built yet", Some(&hint));
+            .unbuilt(node, "`@=` is not built yet", "not built yet", Some(&hint));
     }
 
     /// Reports the class that the statement `node` defines inside a function.
     pub(super) fn class_in_function(&mut self, node: NodeId) {
-        self.lowerer.error(
+        self.lowerer.unbuilt(
             node,
             "a class inside a function is not built yet",
             "not built yet",
@@ -328,7 +328,7 @@ impl<'db> Body<'db> {
     /// The type of `...` at `node` where a value is meant, which is not built: unknown, after the
     /// error.
     pub(super) fn dots_as_value(&mut self, node: NodeId) -> Type<'db> {
-        self.lowerer.error(
+        self.lowerer.unbuilt(
             node,
             "`...` is not built as a value",
             "not a value yet",
@@ -339,7 +339,7 @@ impl<'db> Body<'db> {
     /// Reports the change of the conditional expression `node`: `(a if c else b).append(1)` would
     /// change the variable that its branch names.
     pub(super) fn conditional_changed(&mut self, node: NodeId) {
-        self.lowerer.error(
+        self.lowerer.unbuilt(
             node,
             "changing the value of a conditional expression is not built yet",
             "not built yet",
@@ -352,7 +352,7 @@ impl<'db> Body<'db> {
         if !names_character(self.tree.text(node, self.text)) {
             return;
         }
-        self.lowerer.error(
+        self.lowerer.unbuilt(
             node,
             "a character written by its name, `\\N{...}`, is not built yet",
             "not built yet",
@@ -377,7 +377,7 @@ impl<'db> Body<'db> {
         if let Some(name) = changed {
             let message = format!("a call cannot leave out `{name}`, which `{callee}` changes");
             let hint = format!("pass a variable for it: `{name}=work`");
-            self.lowerer.error(
+            self.lowerer.unbuilt(
                 node,
                 &message,
                 "an `InOut` argument is missing",
