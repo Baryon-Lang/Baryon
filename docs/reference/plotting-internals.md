@@ -135,7 +135,7 @@ backends to come.
 | `renderer.cells_read(start, length, count, along_x)` | Which columns or rows of an image the finished picture shows, so that `draw_image` of `image` colors no others | `_image.resample` |
 | `renderer.draw_image(x, y, width, height, pixels, smooth, clip)` | Draws an `Array[u8, 3]` of RGBA pixels stretched over a rectangle | `RendererSVG.draw_image` |
 | `encode(pixels)` | The bytes of a PNG file of an `Array[u8, 3]` of RGBA pixels, its data uncompressed, as an SVG file embeds it | `_png.write_png` |
-| `write_png(pixels)` | The same PNG, as `savefig` writes it. Both pack their data with `compressed` of `zlib_pieces`, in pieces on every core | `_png.write_png` |
+| `write_png(pixels)` | The same PNG, as `savefig` writes it. Both pack their data with `compressed` of `zlib_pieces`, in pieces on every core, or below 2 MB with `zlib.compress` | `_png.write_png` |
 | `renderer_agg(paper, dpi)` | An image of a `Paper` at `dpi` dots an inch, which takes the same calls as `RendererSVG`; `renderer.print_png()` gives its PNG file, which `png_of` of `agg_pixels` makes | `backend_agg.RendererAgg` |
 | `line_in_pixels(x, y, left, top, scale, seen)` | Of `line_points`: a line in pixels, without the points too dense to tell apart and those past the edges | `Path.cleaned(simplify=True)` |
 | `coverage(x, y, left, top, width, height)`, `stroke(x, y, width, dashes, projecting)` of `raster_lines`, `circle(cx, cy, radius, xs, ys)`, `bounds(x, y)`, `snap(value, line)` | How much of each pixel of a box polygons cover, exactly; the pieces that cover a line; a circle as a polygon; the box around points; a place moved onto the pixel grid | The Anti-Grain Geometry rasterizer and its `vcgen_stroke` |
