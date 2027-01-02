@@ -271,11 +271,11 @@ error: `axis` and `nan_policy` of `stats.linregress` are passed by name only
    |                                                                               ^ passed by position
    = note: `axis` and `nan_policy` stand after `*` in the definition: if you mean them, write `stats.linregress(a, a, "less", axis=(0), nan_policy="omit")`
 
-error: `initial` of `cumulative_trapezoid` is passed by name only
-  --> main.byn:16:46
+error: no overload of `cumulative_trapezoid` takes these arguments
+  --> main.byn:16:11
    |
 16 |     print(cumulative_trapezoid(a, None, 1.0, 0.0))
-   |                                              ^^^ passed by position
+   |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no overload fits
    = note: `initial` stands after `*` in the definition: if you mean it, write `cumulative_trapezoid(a, None, 1.0, initial=0.0)`
 
 error: no overload of `signal.istft` takes these arguments

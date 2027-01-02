@@ -791,6 +791,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "integrate_quad_weight",
     "integrate_quadpack",
     "integrate_radau",
+    "integrate_samples",
     "integrate_solution",
     "integrate_stiff",
     "integrate_tplquad",

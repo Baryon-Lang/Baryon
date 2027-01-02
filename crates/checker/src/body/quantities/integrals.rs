@@ -29,7 +29,7 @@ impl<'db> Body<'db> {
         (file, name): (File, NodeId),
         arguments: &Arguments,
     ) -> Option<Type<'db>> {
-        if self.library_function("integrate", "trapezoid") != Some((file, name)) {
+        if self.library_function("integrate_samples", "trapezoid") != Some((file, name)) {
             return None;
         }
         let (types, failed) = self.given(arguments);
