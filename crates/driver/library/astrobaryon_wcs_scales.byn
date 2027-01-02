@@ -6,6 +6,7 @@ on the projection plane, as `AstroPy`'s `astropy.wcs.utils` gives them. Internal
 from astrobaryon import units as u
 from math import exp, log, sqrt
 
+from astrobaryon_wcs_types import NO_INVERSE, NO_SKY
 from astrobaryon_wcs_wcs import WCS
 
 
@@ -40,9 +41,9 @@ def proj_plane_pixel_area(wcs: WCS) -> Raises[f64, ValueError]:
     `pixel_scale_matrix`, found as NumPy's `det` finds it, so it has `AstroPy`'s bits: LAPACK's
     LU decomposition with partial pivoting, which scales by the pivot's reciprocal, then the
     exponential of the sum of the logarithms of its diagonal; 0 for a matrix with no inverse.
-    Raises `AstroPy`'s `ValueError` for a system without celestial axes."""
+    Raises `ValueError` for a system without celestial axes."""
     if not wcs.has_celestial:
-        raise ValueError("Pixel area is defined only for 2D pixels.")
+        raise ValueError(NO_SKY)
     if wcs.naxis != 2:
         return proj_plane_pixel_area(wcs.celestial)
     matrix = wcs.pixel_scale_matrix
@@ -62,13 +63,13 @@ def is_proj_plane_distorted(wcs: WCS, maxerr: f64 = 1.0e-5) -> Raises[bool, Valu
     system has a distortion. The projection's own bending of the sky is not counted. Raises
     `ValueError` for a system without celestial axes and for a singular matrix."""
     if not wcs.has_celestial:
-        raise ValueError("WCS should contain celestial component")
+        raise ValueError(NO_SKY)
     if wcs.naxis != 2:
         return is_proj_plane_distorted(wcs.celestial, maxerr)
     matrix = wcs.pixel_scale_matrix
     area = proj_plane_pixel_area(wcs)
     if area == 0.0:
-        raise ValueError("CD (or PC) matrix is singular.")
+        raise ValueError(NO_INVERSE)
     worst = 0.0
     for i in range(2):
         for j in range(2):
@@ -83,14 +84,17 @@ def non_celestial_pixel_scales(inwcs: WCS) -> Raises[Quantity[Array[f64, 1], u.d
     for a celestial system, whose scales `proj_plane_pixel_scales` gives, and for one that is
     rotated."""
     if inwcs.has_celestial:
-        raise ValueError("WCS is celestial, use celestial_pixel_scales instead")
+        raise ValueError("the system is of the sky: its scales are `proj_plane_pixel_scales(wcs)`")
     matrix = inwcs.pixel_scale_matrix
     axes = matrix.shape[0]
     scales: Array[f64, 1] = Array.zeros(axes)
     for i in range(axes):
         for j in range(axes):
             if i != j and not abs(matrix[i, j]) <= 1.0e-8:  # NumPy's `allclose`
-                raise ValueError("WCS is rotated, cannot determine consistent pixel scales")
+                raise ValueError(
+                    "the matrix turns the pixels away from the axes, so that no pixel axis has a "
+                    "scale of its own: read `pixel_scale_matrix`"
+                )
         scales[i] = abs(matrix[i, i])
     return scales * u.deg
 

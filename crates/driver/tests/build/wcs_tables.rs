@@ -173,7 +173,7 @@ fn a_table_that_is_not_there_is_named() -> io::Result<()> {
          D2IMDIS1 False\n\
          the lookup table CPDIS1 names is in the file: give WCS the file's HDUs too, \
          WCS(header, hdul), or delete the CPDIS cards to leave out shifts of up to 0.125 pixels\n\
-         \"Keyword 'DP1.AXIS.1' not found.\"\n\
+         'the header has no record DP1.AXIS.1, which axis of the table goes along axis 1'\n\
          False\n\
          \"Extension ('WCSDVARR', 3) not found.\"\n\
          CPDIS1: the distortion 'Polynomial' is not built, only 'Lookup'\n",

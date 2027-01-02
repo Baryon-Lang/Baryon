@@ -7,6 +7,28 @@ from math import nan, pi
 from astrobaryon_wcs_project import projection_code
 from astrobaryon_wcs_shapes import shape_code
 
+# What is wrong where several steps find the same fault, and what to do about it.
+NO_SKY: Final = (
+    "the system has no longitude and latitude: set CTYPEi, such as 'RA---TAN' and 'DEC--TAN'"
+)
+UNPAIRED: Final = (
+    "a longitude or a latitude is alone: the CTYPEi need one of each, such as 'RA---TAN' and "
+    "'DEC--TAN'"
+)
+NO_INVERSE: Final = (
+    "the matrix has no inverse: no CDELTi may be 0, and no row of PCi_j or CDi_j all 0, not a "
+    "number, or a multiple of another"
+)
+
+
+def check_lengths(first: Array[f64, 1], second: Array[f64, 1]) -> Raises[None, ValueError]:
+    """Raises `ValueError` unless the two coordinates of the same points are as many."""
+    if len(first) != len(second):
+        raise ValueError(
+            f"each point needs both coordinates, and there are {len(first)} of the first and "
+            f"{len(second)} of the second"
+        )
+
 
 def axis_kind(ctype: str) -> int:
     """1 for a longitude axis type with a projection (`RA---TAN`, `GLON-CAR`, `HPLN-TAN` and the
@@ -114,8 +136,8 @@ def _velocity_scale(unit: str) -> f64:
 def check_linear(ctype: str, unit: str, axis: int) -> Raises[None, ValueError]:
     """Raises `ValueError` for the type of an axis, numbered from 1, that names a projection or an
     algorithm but no celestial axis, and for a spectral axis in a `unit` that is not its kind's.
-    The first has wcslib's message where wcslib raises: `"ra---tan"`, whose case matters,
-    `"XXXX-TAN"`, or `"WAVE-LOG"`, which is not built. The old `"FREQ-LSR"` and `"VELO-HEL"`, which
+    The first are such as `"ra---tan"`, whose case matters, `"XXXX-TAN"`, and `"WAVE-LOG"`, which
+    is not built. The old `"FREQ-LSR"` and `"VELO-HEL"`, which
     name an observer's frame, are linear."""
     si = spectral_unit(ctype)
     if si != "" and unit != si:
@@ -134,8 +156,14 @@ def check_linear(ctype: str, unit: str, axis: int) -> Raises[None, ValueError]:
     if grism or code == "LOG" or code == "TAB" or code[1:2] == "2":
         raise ValueError(f"the axis type {ctype} is not built yet")
     if projection_code(code) != 0 or shape_code(code) != 0:
-        raise ValueError(f"Unrecognized celestial type ({ctype} in CTYPE{axis}).")
-    raise ValueError(f"Unrecognized projection code ({code} in CTYPE{axis}).")
+        raise ValueError(
+            f"CTYPE{axis} is {ctype!r}, a {code} map of no longitude or latitude: start it with "
+            "one, such as 'RA---' or 'GLAT-'"
+        )
+    raise ValueError(
+        f"CTYPE{axis} is {ctype!r}, and no projection has the code {code!r}: write a code such as "
+        "'TAN', in capitals"
+    )
 
 
 def projection_of(ctype: str) -> str:

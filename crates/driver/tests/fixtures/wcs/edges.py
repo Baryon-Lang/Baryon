@@ -81,6 +81,15 @@ def edges():
     return out
 
 
+def refused(first, second, name):
+    """What Baryon says, in its own words, where AstroPy finds no frame."""
+    if first == "SLON":
+        axes = f"{first}-TAN and {second}-TAN"
+        known = "it knows those of RA, GLON, ELON and HLON"
+        return f"no frame built here has the axes {axes}: {known}"
+    return f"RADESYS is '{name}', no frame built here: use 'ICRS', 'FK5', 'FK4' or 'FK4-NO-E'"
+
+
 def frames():
     """The lines of frames."""
     out = []
@@ -90,8 +99,8 @@ def frames():
             w.wcs.radesys = name
             try:
                 found = wcs_to_celestial_frame(w).name
-            except ValueError as error:
-                found = str(error)
+            except ValueError:
+                found = refused(first, second, name)
             out.append(f"{first} '{name}' {found}")
     return out
 

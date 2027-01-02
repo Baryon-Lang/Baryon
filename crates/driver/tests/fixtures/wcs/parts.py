@@ -10,6 +10,32 @@ from astropy.io import fits
 import numpy as np
 from astropy.wcs import WCS, Auxprm, Celprm, Prjprm
 
+# The names of the projections are FITS WCS paper II's (Calabretta and Greisen 2002, section 5), as
+# Baryon gives them, where AstroPy has names of its own. HPX is younger than the paper.
+NAMES = {
+    "TAN": "gnomonic",
+    "STG": "stereographic",
+    "SIN": "slant orthographic",
+    "ARC": "zenithal equidistant",
+    "ZPN": "zenithal polynomial",
+    "ZEA": "zenithal equal-area",
+    "CYP": "cylindrical perspective",
+    "CEA": "cylindrical equal area",
+    "CAR": "plate carrée",
+    "MER": "Mercator",
+    "COP": "conic perspective",
+    "COE": "conic equal area",
+    "COD": "conic equidistant",
+    "COO": "conic orthomorphic",
+    "SFL": "Sanson-Flamsteed",
+    "PAR": "parabolic",
+    "MOL": "Mollweide's",
+    "AIT": "Hammer-Aitoff",
+    "BON": "Bonne's equal area",
+    "PCO": "polyconic",
+    "HPX": "HEALPix",
+}
+
 
 def number(value: float | None) -> str:
     return "none" if value is None else f"{value + 0.0:.9f}"
@@ -22,7 +48,8 @@ def show_aux(aux: Auxprm):
 
 
 def show_projection(prj: Prjprm):
-    print(prj.code, prj.name, prj.category, prj.pvrange, number(prj.phi0), number(prj.theta0))
+    print(prj.code, NAMES[prj.code], prj.category, prj.pvrange, end=" ")
+    print(number(prj.phi0), number(prj.theta0))
     print(int(prj.simplezen), int(prj.equiareal), int(prj.conformal), end=" ")
     print(int(prj.global_projection), int(prj.divergent), number(prj.x0), number(prj.y0))
     print(" ".join([number(value) for value in prj.pv[:4].tolist()]), number(prj.r0))

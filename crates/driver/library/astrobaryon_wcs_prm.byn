@@ -12,7 +12,8 @@ from astrobaryon_wcs_sphere import pole, pole_at
 from astrobaryon_wcs_steps import Setup
 from astrobaryon_wcs_tpv import no_tpv, tpv_of
 from astrobaryon_wcs_trig import cosd, sind
-from astrobaryon_wcs_types import angle_scale, are_partners, axis_kind, check_linear
+from astrobaryon_wcs_types import NO_INVERSE, UNPAIRED, angle_scale, are_partners, axis_kind
+from astrobaryon_wcs_types import check_linear
 from astrobaryon_wcs_types import names_projection, partner_type, plain_kind, projection_of
 from astrobaryon_wcs_types import spectral_scale, spectral_unit
 
@@ -284,14 +285,15 @@ def normalized(prm: Wcsprm) -> Wcsprm:
 
 
 def _check_parameters(prm: Wcsprm) -> Raises[None, ValueError]:
-    """Raises `ValueError` for a `PVi_m` no projection takes, as wcslib does: `m` of 5 or more of a
-    TAN axis or of the longitude of any other projection. wcslib ignores one of any other latitude
-    or a linear axis."""
+    """Raises `ValueError` for a `PVi_m` no projection takes, where wcslib does: `m` of 5 or more of
+    a TAN axis or of the longitude of any other projection. wcslib ignores one of any other
+    latitude or a linear axis."""
     for axis, number, _ in prm.pv:
         name = projection_of(prm.ctype[axis - 1])
         if number >= 5 and (name == "TAN" or axis_kind(prm.ctype[axis - 1]) == 1):
-            message = "Unrecognized coordinate transformation parameter."
-            raise ValueError(f"PV{axis}_{number}: {message}")
+            raise ValueError(
+                f"{prm.ctype[axis - 1]} has no parameter PV{axis}_{number}: delete its card"
+            )
 
 
 def _celprm(given: Wcsprm) -> Celprm:
@@ -395,7 +397,7 @@ def _set_up(prm: Wcsprm, matrix: Owned[Array[f64, 2]]) -> Raises[Setup, ValueErr
     second = axis_kind(prm.ctype[1])
     det = matrix[0, 0] * matrix[1, 1] - matrix[0, 1] * matrix[1, 0]
     if det == 0.0 or not isfinite(det):
-        raise ValueError("PCi_ja matrix is singular.")
+        raise ValueError(NO_INVERSE)
     inverse: Array[f64, 2] = Array.zeros((2, 2))
     inverse[0, 0] = matrix[1, 1] / det
     inverse[0, 1] = -matrix[0, 1] / det
@@ -415,12 +417,10 @@ def _set_up(prm: Wcsprm, matrix: Owned[Array[f64, 2]]) -> Raises[Setup, ValueErr
             has_tpv=False, tpv=no_tpv(),
         )
     if first == 0 or second == 0:
-        raise ValueError("Unmatched celestial axes.")
+        raise ValueError(UNPAIRED)
     if not are_partners(prm.ctype[0], prm.ctype[1]):
         expected = partner_type(prm.ctype[0][:8])
-        raise ValueError(
-            f"Inconsistent projection types (expected {expected}, got {prm.ctype[1]} in CTYPE2)."
-        )
+        raise ValueError(f"{prm.ctype[0]} goes with {expected}, not {prm.ctype[1]}")
     lng = 0
     lat = 1
     if first == 2:

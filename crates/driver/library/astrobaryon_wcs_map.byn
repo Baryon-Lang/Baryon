@@ -9,14 +9,14 @@ from astrobaryon_wcs_sip import Sip
 from astrobaryon_wcs_solve import Solution, solve
 from astrobaryon_wcs_steps import Setup
 from astrobaryon_wcs_tables import Tables
+from astrobaryon_wcs_types import check_lengths
 
 
 def world_to_pixels(
     ready: Setup, first: Array[f64, 1], second: Array[f64, 1], origin: int,
 ) -> Raises[tuple[Array[f64, 1], Array[f64, 1]], ValueError]:
     """The pixels, counted from `origin`, of each world coordinate `(first[k], second[k])`."""
-    if first.shape[0] != second.shape[0]:
-        raise ValueError("Coordinate arrays are not broadcastable to each other")
+    check_lengths(first, second)
     return pixels_of(ready, first, second, 1.0 - float(origin))
 
 
@@ -50,6 +50,5 @@ def distorted_to_world(
 ) -> Raises[tuple[Array[f64, 1], Array[f64, 1]], ValueError]:
     """The world coordinates of each pixel `(x[k], y[k])` counted from `origin`, moved first
     by the distortions `sip` and `tables` where they are."""
-    if x.shape[0] != y.shape[0]:
-        raise ValueError("Coordinate arrays are not broadcastable to each other")
+    check_lengths(x, y)
     return worlds_of(ready, sip, tables, x, y, 1.0 - float(origin))

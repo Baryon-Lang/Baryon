@@ -53,6 +53,6 @@
     (184.55741631, -5.78442196)>
 <SkyCoord (Galactic): (l, b) in deg
     [(120.6179194 , -21.62035126), (309.51587092,  19.41738878)]>
-Could not determine celestial frame corresponding to the specified WCS object
-Could not determine celestial frame corresponding to the specified WCS object
-Could not determine celestial frame corresponding to the specified WCS object
+the system has no longitude and latitude: set CTYPEi, such as 'RA---TAN' and 'DEC--TAN'
+RADESYS is 'banana', no frame built here: use 'ICRS', 'FK5', 'FK4' or 'FK4-NO-E'
+no frame built here has the axes SLON-TAN and SLAT-TAN: it knows those of RA, GLON, ELON and HLON

@@ -364,14 +364,15 @@ class WCS(Struct):
             start = view[k].start
             if k < count and sizes[count - 1 - k] == 0 and start is not None and start < 0:
                 raise ValueError(
-                    f"Cannot use a negative index for dimension {k} since its size is not known"
+                    f"index {k} counts from the end of an axis whose size is not known: set "
+                    "`pixel_shape` first"
                 )
         part = self._part(view, True)
         kept = [i + 1 for i in range(count) if count - 1 - i not in numbers]
         if len(kept) == 0:
             raise ValueError(
-                "Cannot slice WCS: the resulting WCS should have at least one pixel and one world "
-                "dimension."
+                "a number for every axis leaves no axis: keep one with a slice, such as `5:6`, or "
+                "map the pixel with `pixel_to_world_values`"
             )
         for k in numbers:
             size = sizes[count - 1 - k]
@@ -496,7 +497,7 @@ class WCS(Struct):
         `ValueError` for a system that cannot transform, and without a size."""
         shape = self.pixel_shape if axes is None else axes
         if shape is None:
-            raise ValueError("Image size could not be determined.")
+            raise ValueError("the size of the image is not known: give `axes` or set `pixel_shape`")
         low = 1.0 if center else 0.5
         right, top = float(shape[0]) + 1.0 - low, float(shape[1]) + 1.0 - low
         x, y = Array([low, low, right, right]), Array([low, top, top, low])

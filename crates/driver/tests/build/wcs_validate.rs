@@ -1,13 +1,14 @@
-//! `validate`, what is wrong with a file's coordinates (roadmap 3.32.5), against what `AstroPy`
-//! 8.0.3 prints, on a file on disk, and the reference page's example.
+//! `validate`, what is wrong with a file's coordinates (roadmap 3.32.5): the faults `AstroPy` 8.0.3
+//! finds, in Baryon's words, on a file on disk, and the reference page's example.
 
 use super::examples::prints;
 use std::io;
 
-/// Twenty HDUs, with one fault, several or none, are reported as `AstroPy` reports them, and
-/// the first HDU, which has no data, is left out.
+/// Twenty HDUs, with one fault, several or none, are reported with the faults, the dates and the
+/// units `AstroPy` reports, in its order and layout, and the first HDU, which has no data, is left
+/// out.
 #[test]
-fn each_fault_of_a_header_is_told_as_astropy_tells_it() -> io::Result<()> {
+fn each_fault_of_a_header_is_told() -> io::Result<()> {
     prints(
         "astrobaryon-wcs-validate",
         include_str!("../fixtures/wcs/validate.byn"),

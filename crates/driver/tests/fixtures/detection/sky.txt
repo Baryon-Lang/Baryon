@@ -48,4 +48,4 @@ id x_peak y_peak skycoord_peak peak_value x_centroid y_centroid skycoord_centroi
 9 9 88.54931870790186 icrs nan nan 9.300000000 8.800000000 icrs nan nan
 31 12 47.78493896473649 icrs 228.35683432095 -64.59213010917 30.600000000 12.450000000 icrs 250.904106025 -62.027808915
 22 27 69.65087354348778 icrs 57.55177386293 70.90295230845 22.000000001 27.199999999 icrs 63.809930638 72.925141844
-WCS should contain celestial component
+the system has no longitude and latitude: set CTYPEi, such as 'RA---TAN' and 'DEC--TAN'

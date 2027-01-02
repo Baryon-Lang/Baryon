@@ -26,7 +26,7 @@ class NoConvergence(Exception):
     when `maxiter` ran out and `divergent` the points whose steps grew or that left the
     image's numbers; each list is empty where AstroPy gives None."""
 
-    message: str  # AstroPy's text
+    message: str  # what went wrong, empty when nothing did
     best_solution_x: Array[f64, 1]  # the first pixel coordinate found for each point
     best_solution_y: Array[f64, 1]  # the second pixel coordinate found for each point
     accuracy_x: Array[f64, 1]  # the size of each point's last step along the first axis
@@ -191,7 +191,7 @@ def _judged(
     iterations: int,
     maxiter: int,
 ) -> Solution:
-    """The solution with AstroPy's error when a point diverged or converged too slowly."""
+    """The solution, with a message when a point diverged or converged too slowly."""
     divergent: list[int] = []
     slow: list[int] = []
     for k in range(x.shape[0]):
@@ -208,14 +208,14 @@ def _judged(
     message = ""
     if len(slow) > 0:
         message = (
-            "'WCS.all_world2pix' failed to converge to the requested accuracy after "
-            f"{iterations} iterations."
+            f"{len(slow)} of {x.shape[0]} points are not yet within `tolerance` after {iterations} "
+            "steps: raise `maxiter` or `tolerance`"
         )
     if len(divergent) > 0:
         message = (
-            "'WCS.all_world2pix' failed to converge to the requested accuracy.\n"
-            f"After {iterations} iterations, the solution is diverging at least for one "
-            "input point."
+            f"{len(divergent)} of {x.shape[0]} points did not settle on a pixel within "
+            f"{iterations} steps: raise `maxiter`, try `adaptive=True`, or leave out those in "
+            "`divergent`, mostly far from the image"
         )
     return Solution(
         x=x, y=y, accuracy_x=accuracy_x, accuracy_y=accuracy_y, niter=iterations,

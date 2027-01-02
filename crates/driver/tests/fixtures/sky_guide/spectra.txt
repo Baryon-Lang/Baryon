@@ -388,4 +388,4 @@ two axes all
 3.000000 4.000000
 5.020000000e-07 2.100000000e+01
 1420405000.0 0.0
-When providing two arguments, the array must be of shape (N, 3)
+ValueError

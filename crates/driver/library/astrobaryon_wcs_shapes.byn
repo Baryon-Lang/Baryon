@@ -67,25 +67,37 @@ def shape_of(code: int, values: list[tuple[int, f64]]) -> Raises[Shape, ValueErr
         made.first = _given(first, 0.0)
         made.second = _given(second, 0.0)
         if not isfinite(made.second):  # the cotangent of a reference latitude of 0
-            raise ValueError("Invalid projection: NCP blows up on the equator.")
+            raise ValueError(
+                "an NCP map cannot touch the sky on the equator: its reference latitude, in "
+                "CRVALi, must not be 0"
+            )
     elif code == CEA:
         made.first = _given(first, 1.0)
         if made.first <= 0.0 or made.first > 1.0:
-            raise ValueError("Invalid parameters for cylindrical equal area projection.")
+            raise ValueError(
+                f"CEA takes a PVi_1 above 0 and up to 1, the squared cosine of the latitude with "
+                f"true scale, not {made.first}"
+            )
     elif code == CYP:
         made.first = _given(first, 1.0)
         made.second = _given(second, 1.0)
         if made.second == 0.0 or made.first == 0.0 - made.second:
-            raise ValueError("Invalid parameters for cylindrical perspective projection.")
+            raise ValueError(
+                f"CYP takes a PVi_2 that is not 0 and not PVi_1 with the sign changed; here PVi_1 "
+                f"is {made.first} and PVi_2 {made.second}"
+            )
     elif code == HPX:
         made.first = _given(first, 4.0)
         made.second = _given(second, 3.0)
         if made.first <= 0.0 or made.second <= 0.0:
-            raise ValueError("Invalid parameters for HEALPix projection.")
+            raise ValueError(
+                f"HPX takes a PVi_1 and a PVi_2 above 0, its facets around and its rows, not "
+                f"{made.first} and {made.second}"
+            )
         made.fourth = asind((made.second - 1.0) / made.second)
     elif code == BON:
         if first != first:
-            raise ValueError("Invalid parameters for Bonne's projection.")
+            raise ValueError("BON needs its standard latitude, PVi_1 of the latitude axis")
         made.first = first
         if first == 0.0:
             made.code = SFL
@@ -99,7 +111,10 @@ def shape_of(code: int, values: list[tuple[int, f64]]) -> Raises[Shape, ValueErr
             coefficients[number] = value
         made.terms = polynomial_of(coefficients)
         if len(made.terms.values) < 2:
-            raise ValueError("Invalid parameters for zenithal/azimuthal polynomial projection.")
+            raise ValueError(
+                "ZPN needs its polynomial: a PVi_m of the latitude axis that is not 0, with m "
+                "above 0"
+            )
     elif code >= COP and code <= COO:
         _set_cone(made, first, _given(second, 0.0))
     return made
@@ -122,7 +137,7 @@ def _set_cone(made: InOut[Shape], middle: f64, half: f64) -> Raises[None, ValueE
     """Sets the constants of a conic projection whose standard parallels are `middle - half` and
     `middle + half`: the cone's C, the distance of its apex from the reference point and its
     scale. Raises `ValueError` without a middle latitude, and for parallels with no cone."""
-    names = ["conic perspective", "conic equal area", "conic equidistant", "conic orthomorphic"]
+    names = ["COP", "COE", "COD", "COO"]
     low = middle - half
     high = middle + half
     slope = sind(middle)
@@ -139,7 +154,11 @@ def _set_cone(made: InOut[Shape], middle: f64, half: f64) -> Raises[None, ValueE
         slope = log(cosd(high) / cosd(low)) / log(tand((90.0 - high) / 2.0) / low_reach)
     if not isfinite(slope) or slope == 0.0:
         name = names[made.code - COP].copy()
-        raise ValueError(f"Invalid parameters for {name} projection.")
+        raise ValueError(
+            f"{name} has no cone with PVi_1 {middle} and PVi_2 {half}: PVi_1 of the latitude axis, "
+            "halfway between its two standard latitudes, must be given, not be 0, and keep both of "
+            "them between the poles"
+        )
     made.theta0 = middle
     made.first = slope
     if made.code == COP:

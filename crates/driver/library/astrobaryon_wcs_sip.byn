@@ -11,6 +11,7 @@ AstroPy's to the bit.
 import fits
 
 from astrobaryon_wcs_prm import Wcsprm
+from astrobaryon_wcs_types import check_lengths
 
 # The highest order a header may give a polynomial, far above any camera's: one from damaged bytes
 # would ask for gigabytes of coefficients.
@@ -50,17 +51,17 @@ class Sip(Struct):
         bp: Array[f64, 2] | None,
         crpix: Array[f64, 1],
     ) -> Raises[None, ValueError]:
-        """The distortion of copies of the given polynomials about `crpix`. Raises AstroPy's
-        `ValueError`s for a polynomial that is not square, `crpix` not of two numbers, or one
+        """The distortion of copies of the given polynomials about `crpix`. Raises
+        `ValueError` for a polynomial that is not square, `crpix` not of two numbers, or one
         of a pair given without the other."""
         if not _square(a) or not _square(b) or not _square(ap) or not _square(bp):
-            raise ValueError("Matrix must be square.")
+            raise ValueError("a SIP polynomial has as many rows as columns, its order plus 1")
         if crpix.shape[0] != 2:
-            raise ValueError("CRPIX wrong length")
+            raise ValueError(f"`crpix` has the reference pixel's two numbers, not {crpix.shape[0]}")
         if (a is None) != (b is None):
-            raise ValueError("Both A and B SIP transform must be defined.")
+            raise ValueError("`a` and `b` go together: give zeros for an axis that stays")
         if (ap is None) != (bp is None):
-            raise ValueError("Both AP and BP SIP transform must be defined.")
+            raise ValueError("`ap` and `bp` go together: give zeros for an axis that stays")
         self.a = a.copy() if a is not None else None
         self.b = b.copy() if b is not None else None
         self.ap = ap.copy() if ap is not None else None
@@ -95,10 +96,8 @@ class Sip(Struct):
         `ValueError` without `a` and `b`, or for arrays of different lengths. Cost: one
         polynomial per point and axis."""
         if self.a is None or self.b is None:
-            raise ValueError(
-                "SIP object does not have coefficients for pix2foc transformation (A and B)"
-            )
-        _same_length(x, y)
+            raise ValueError("`pix2foc` needs the polynomials `a` and `b`, and there are none")
+        check_lengths(x, y)
         shift = 1.0 - float(origin)
         u: Array[f64, 1] = Array.zeros(x.shape[0])
         v: Array[f64, 1] = Array.zeros(x.shape[0])
@@ -115,10 +114,8 @@ class Sip(Struct):
         `crpix`, through the inverse polynomials, as AstroPy's `Sip.foc2pix` gives them. Raises
         `ValueError` without `ap` and `bp`, or for arrays of different lengths."""
         if self.ap is None or self.bp is None:
-            raise ValueError(
-                "SIP object does not have coefficients for foc2pix transformation (AP and BP)"
-            )
-        _same_length(u, v)
+            raise ValueError("`foc2pix` needs the polynomials `ap` and `bp`, and there are none")
+        check_lengths(u, v)
         shift = 1.0 - float(origin)
         x: Array[f64, 1] = Array.zeros(u.shape[0])
         y: Array[f64, 1] = Array.zeros(u.shape[0])
@@ -190,16 +187,10 @@ def _order(coefficients: Array[f64, 2] | None) -> int:
     return coefficients.shape[0] - 1
 
 
-def _same_length(first: Array[f64, 1], second: Array[f64, 1]) -> Raises[None, ValueError]:
-    """Raises `ValueError` when the two coordinate arrays differ in length."""
-    if first.shape[0] != second.shape[0]:
-        raise ValueError("Coordinate arrays are not broadcastable to each other")
-
-
 def header_sip(header: fits.Header, prm: Wcsprm) -> Raises[Sip | None, KeyError | ValueError]:
     """The SIP distortion `header`'s cards give, as AstroPy's `WCS._read_sip_kw` reads them:
     `A_ORDER` above 1 with `A_p_q` and `B_ORDER` with `B_p_q`, and the same for `AP` and `BP`;
-    a pair whose second order is 1 or less is dropped. None without any. Raises AstroPy's
+    a pair whose second order is 1 or less is dropped. None without any. Raises
     `ValueError` for an order without its partner or a distortion without `CRPIX1` and
     `CRPIX2` or of another number of axes than two, `ValueError` for an order above 99, and
     `KeyError` for a card of the wrong type."""
@@ -211,7 +202,9 @@ def header_sip(header: fits.Header, prm: Wcsprm) -> Raises[Sip | None, KeyError 
         message = f"a SIP distortion is of two axes, and the header has {prm.naxis}: "
         raise ValueError(message + "take the image's with `naxis=2`")
     if "CRPIX1" not in header or "CRPIX2" not in header:
-        raise ValueError("Header has SIP keywords without CRPIX keywords")
+        raise ValueError(
+            "a SIP distortion is counted from the reference pixel: add the cards CRPIX1 and CRPIX2"
+        )
     return Sip(a, b, ap, bp, prm.crpix.copy())
 
 
@@ -219,7 +212,7 @@ def _pair(
     header: fits.Header, first: str, second: str,
 ) -> Raises[tuple[Array[f64, 2] | None, Array[f64, 2] | None], KeyError | ValueError]:
     """The polynomials `first` and `second` of one pair, both None unless both orders are
-    above 1. Raises `ValueError` in AstroPy's words when one order is above 1 and the other
+    above 1. Raises `ValueError` when one order is above 1 and the other
     card is missing, and for an order above 99."""
     first_order: int = header.get(f"{first}_ORDER", 0)
     second_order: int = header.get(f"{second}_ORDER", 0)
@@ -229,19 +222,18 @@ def _pair(
         raise ValueError(f"{name} is {highest}, and the highest order read is 99")
     if first_order > 1:
         if f"{second}_ORDER" not in header:
-            raise ValueError(
-                f"{first}_ORDER provided without corresponding {second}_ORDER keyword for SIP "
-                "distortion"
-            )
+            raise ValueError(_without(first, second))
         if second_order <= 1:
             return (None, None)
         return (_read(header, first, first_order), _read(header, second, second_order))
     if second_order > 1:
-        raise ValueError(
-            f"{second}_ORDER provided without corresponding {first}_ORDER keyword for SIP "
-            "distortion"
-        )
+        raise ValueError(_without(second, first))
     return (None, None)
+
+
+def _without(given: str, missing: str) -> str:
+    """What is wrong with a header that has the polynomial `given` and not its partner."""
+    return f"the SIP distortion has a card {given}_ORDER and no {missing}_ORDER: it needs both"
 
 
 def _read(header: fits.Header, name: str, order: int) -> Raises[Array[f64, 2], KeyError]:

@@ -7,7 +7,7 @@ the stars' distances on the sky, then, with a `sip_degree`, over those and the S
 together, by their distances on the projection plane.
 """
 
-from math import ceil, cos, fabs, inf, isinf, isnan, nan, radians
+from math import ceil, cos, fabs, inf, isfinite, nan, radians
 
 from astrobaryon import units as u
 from coordinates_sky import SkyCoord
@@ -146,7 +146,7 @@ def _empty(world_coords: SkyCoord[Array[f64, 1]], projection: str) -> Raises[WCS
     """An empty system in the positions' frame under the projection with the code `projection`."""
     if projection not in _PROJECTIONS.split(", "):
         raise ValueError(
-            "Must specify valid projection code from list of supported types: " + _PROJECTIONS
+            f"no projection has the code {projection!r}: give `projection` one of " + _PROJECTIONS
         )
     return wcs_of_code(
         world_coords._frame_code, world_coords._equinox1, world_coords._equinox2, projection,
@@ -161,15 +161,13 @@ def _begun(projection: WCS) -> WCS:
 
 
 def _check_pixels(x: Array[f64, 1], y: Array[f64, 1]) -> Raises[None, ValueError]:
-    """Raises `ValueError` for a pixel no image has: with AstroPy's message for one that is NaN or
-    infinite, its `OverflowError` for the second, and for one past `_LARGEST_PIXEL`, where AstroPy
-    fits numbers that mean nothing."""
+    """Raises `ValueError` for a pixel no image has: one that is NaN or infinite, as AstroPy, whose
+    error for the second is `OverflowError`, and one past `_LARGEST_PIXEL`, where AstroPy fits
+    numbers that mean nothing."""
     for values in [x.copy(), y.copy()]:
         for value in values:
-            if isnan(value):
-                raise ValueError("cannot convert float NaN to integer")
-            if isinf(value):
-                raise ValueError("cannot convert float infinity to integer")
+            if not isfinite(value):
+                raise ValueError(f"a star's pixel is {value}: leave that star out of the fit")
             if fabs(value) > _LARGEST_PIXEL:
                 raise ValueError(f"the pixel {value} is too far from the image to fit")
 
@@ -264,7 +262,10 @@ def _fit_linear(
     low = Array([-inf, -inf, -inf, -inf, limits[0], limits[2]])
     high = Array([inf, inf, inf, inf, limits[1], limits[3]])
     if not (limits[0] <= crpix[0] <= limits[1] and limits[2] <= crpix[1] <= limits[3]):
-        raise ValueError("Initial guess is outside of provided bounds")
+        raise ValueError(
+            "the stars are less than 2 pixels apart in x or in y: a fit needs stars spread over "
+            "the image both ways"
+        )
     prm = copied(fitted.wcs)
     best = least_squares(
         _linear_residuals, start, bounds=(low, high),

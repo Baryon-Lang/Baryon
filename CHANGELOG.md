@@ -569,8 +569,8 @@ each may carry new features as well as fixes.
   `transform_to` takes it, so a catalog goes into an image's frame without asking which it is
   ([The frame of an image](docs/reference/astrobaryon-wcs.md#the-frame-of-an-image), roadmap
   3.32.7).
-- `validate("image.fits")` says what is wrong with the coordinates of a FITS file, in AstroPy's
-  words: old dates, units in capitals, axes that don't belong together
+- `validate("image.fits")` says what is wrong with the coordinates of a FITS file, as AstroPy's
+  does: old dates, units in capitals, axes that don't belong together
   ([Checking a file's coordinates](docs/reference/astrobaryon-wcs.md#checking-a-files-coordinates),
   roadmap 3.32.5).
 - AstroPy's models take `fixed=` and `bounds=` when they are made, and polynomials their
@@ -1414,7 +1414,8 @@ each may carry new features as well as fixes.
   `<photutils.aperture.CircularAperture>` for `Aperture: CircularAperture`, for one. Only a program
   that reads or compares printed text notices
   ([how the classes print](docs/reference/photutils-printing.md), roadmap 4.7.103).
-
+- The error messages of `astrobaryon.wcs` have new wording and say what to change. Only a program
+  that compares their text notices: the same mistakes raise the same errors (roadmap 3.32.10).
 
 - `Editor.save` of `images.editing` gives a picture that is clear in part an alpha in PNG, TIFF,
   BMP, TGA, QOI, PAM, SGI, ICO and GIF files, where 1.0.0 laid it on black. Such a file reads back

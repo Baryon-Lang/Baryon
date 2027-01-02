@@ -1,17 +1,17 @@
 Residuals are not finite in the initial point.
-Must specify valid projection code from list of supported types: AZP, SZP, TAN, STG, SIN, ARC, ZEA, AIR, CYP, CEA, CAR, MER, SFL, PAR, MOL, AIT, COP, COE, COD, COO, BON, PCO, TSC, CSC, QSC, HPX, XPH
+no projection has the code 'sin': give `projection` one of AZP, SZP, TAN, STG, SIN, ARC, ZEA, AIR, CYP, CEA, CAR, MER, SFL, PAR, MOL, AIT, COP, COE, COD, COO, BON, PCO, TSC, CSC, QSC, HPX, XPH
 the TSC projection is not built yet
 3 x and 1 y pixels cannot be paired with 3 positions
-Could not determine WCS corresponding to the specified coordinate frame.
-WCS should contain celestial component
-WCS is celestial, use celestial_pixel_scales instead
-WCS is rotated, cannot determine consistent pixel scales
-WCS should contain celestial component
-cannot convert float NaN to integer
-cannot convert float infinity to integer
+FITS headers have no name for this frame: change the positions to ICRS, FK5, FK4 or Galactic
+the system has no longitude and latitude: set CTYPEi, such as 'RA---TAN' and 'DEC--TAN'
+the system is of the sky: its scales are `proj_plane_pixel_scales(wcs)`
+the matrix turns the pixels away from the axes, so that no pixel axis has a scale of its own: read `pixel_scale_matrix`
+the system has no longitude and latitude: set CTYPEi, such as 'RA---TAN' and 'DEC--TAN'
+a star's pixel is nan: leave that star out of the fit
+a star's pixel is -inf: leave that star out of the fit
 the pixel 1e+300 is too far from the image to fit
-Initial guess is outside of provided bounds
-Initial guess is outside of provided bounds
-Initial guess is outside of provided bounds
-Ill-conditioned coordinate transformation parameters
+the stars are less than 2 pixels apart in x or in y: a fit needs stars spread over the image both ways
+the stars are less than 2 pixels apart in x or in y: a fit needs stars spread over the image both ways
+the stars are less than 2 pixels apart in x or in y: a fit needs stars spread over the image both ways
+the reference latitude, in CRVALi, is nan, not from -90 to 90
 a fit needs at least one point

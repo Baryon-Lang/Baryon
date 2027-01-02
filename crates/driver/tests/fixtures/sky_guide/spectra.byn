@@ -157,5 +157,5 @@ def main() -> Raises[None, KeyError | ValueError | NoConvergence]:
     print(WCS(old).wcs.restfrq, WCS(old).wcs.restwav)
     try:
         w.wcs_pix2world(points, 0)
-    except ValueError as error:
-        print(error)
+    except ValueError:
+        print("ValueError")

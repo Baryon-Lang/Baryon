@@ -107,10 +107,11 @@ const PLANES_SAID: &str = "\
 the index of axis 0 is past its end, 64
 the index of axis 0 is past its end, 64
 a row or column of the sky has two world coordinates for each pixel; keep both axes with `5:6`
-Cannot slice WCS: the resulting WCS should have at least one pixel and one world dimension.
-The dimensionality of the basic index can not be greater than the dimensionality (3) of the data.
-Cannot use a negative index for dimension 0 since its size is not known
-Non-zero off-diagonal matrix elements excluded from the subimage.
+a number for every axis leaves no axis: keep one with a slice, such as `5:6`, or map the pixel \
+with `pixel_to_world_values`
+4 slices are too many for 3 axes: give one for each at most
+index 0 counts from the end of an axis whose size is not known: set `pixel_shape` first
+the matrix joins axis 1 to axis 3, which would be left out: keep both
 a row or column of the sky has two world coordinates for each pixel; keep both axes with `5:6`
 ";
 
@@ -160,17 +161,16 @@ def said(w: WCS, rows: slice, columns: slice):
         print(e)
 ";
 
-/// A slice the system cannot be cut by says why, in `AstroPy`'s words.
+/// A slice the system cannot be cut by says why, and what to do.
 #[test]
 fn slices_that_cannot_be_taken_say_why() -> io::Result<()> {
     prints(
         "astrobaryon-wcs-slices-refused",
         REFUSED,
-        "Cannot use a negative slice start for dimension 0 since its size is not known\n\
-         slice step cannot be zero\n\
-         Reversing an axis is not implemented.\n\
-         The dimensionality of the basic index can not be greater than the dimensionality (2) of \
-         the data.\n\
+        "slice 0 counts from the end of an axis whose size is not known: set `pixel_shape` first\n\
+         the step of a slice of a system is 1 or more, not 0\n\
+         the step of a slice of a system is 1 or more, not -1\n\
+         3 slices are too many for 2 axes: give one for each at most\n\
          (18, 0) (18, 5)\n",
     )
 }

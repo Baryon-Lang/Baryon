@@ -78,12 +78,7 @@ def wcs_to_celestial_frame(wcs: WCS) -> Raises[HeaderFrame, ValueError]:
     Raises `ValueError` for a system without celestial axes and for axes of another frame, the
     Earth's or a planet's among them.
     """
-    try:
-        found = celestial_frame(wcs.wcs)
-    except ValueError:
-        raise ValueError(
-            "Could not determine celestial frame corresponding to the specified WCS object"
-        )
+    found = celestial_frame(wcs.wcs)
     if found.name == "fk5":
         return FK5(equinox=found.equinox)
     if found.name == "fk4":
@@ -107,8 +102,8 @@ def wcs_of_code(
     code: int, equinox1: f64, equinox2: f64, projection: str,
 ) -> Raises[WCS, ValueError]:
     """The system for the frame numbered `code` in `coordinates_frames`, at the equinox
-    `equinox1 + equinox2`, a Julian date. Raises AstroPy's `ValueError` for a frame FITS headers
-    have no name for."""
+    `equinox1 + equinox2`, a Julian date. Raises `ValueError` for a frame FITS headers have no
+    name for."""
     if code == GALACTIC_FRAME:
         return celestial_frame_to_wcs(Galactic(), projection)
     if code == ICRS_FRAME:
@@ -122,5 +117,6 @@ def wcs_of_code(
         made.wcs.equinox = epb(equinox1, equinox2)
         return made
     raise ValueError(
-        "Could not determine WCS corresponding to the specified coordinate frame."
+        "FITS headers have no name for this frame: change the positions to ICRS, FK5, FK4 or "
+        "Galactic"
     )

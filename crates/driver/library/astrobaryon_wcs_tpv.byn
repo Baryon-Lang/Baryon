@@ -57,14 +57,17 @@ def no_tpv() -> Tpv:
 
 def tpv_of(terms: list[tuple[int, int, f64]]) -> Raises[Tpv, ValueError]:
     """The distortion of the `PVi_m` cards `terms`, each `(i, m, value)`. One not given is 0, as in
-    AstroPy. Raises `ValueError` for an `m` of 40 or more, with wcslib's message, and for an axis
+    AstroPy. Raises `ValueError` for an `m` of 40 or more, and for an axis
     without `PVi_1`: the convention takes it as 1 and AstroPy as 0, which puts the whole image on a
     line."""
     made = Tpv(powers=Array.zeros((2, SIDE, SIDE)), radial=Array.zeros((2, 4)), order=1)
     scaled = [False, False]
     for axis, number, value in terms:
         if number >= TERMS:
-            raise ValueError(f"Invalid parameter number ({number}) for TPV on axis {axis}.")
+            raise ValueError(
+                f"a TPV distortion has the terms PV{axis}_0 to PV{axis}_39: delete the card "
+                f"PV{axis}_{number}"
+            )
         if number == 1:
             scaled[axis - 1] = True
         degree = 0

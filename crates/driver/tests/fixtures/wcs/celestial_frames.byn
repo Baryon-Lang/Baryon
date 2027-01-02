@@ -1,6 +1,7 @@
 """The frame of a header's axes and what `transform_to` makes of it (roadmap 3.32.7), as AstroPy 8.0.3
 prints them. One text differs: AstroPy writes the equinox of such a frame as a year, `2000.0`, where
-Baryon keeps `J2000.000`. Compared by `../../build/wcs_celestial_frame.rs`."""
+Baryon keeps `J2000.000`; and the errors are in Baryon's own words. Compared by
+`../../build/wcs_celestial_frame.rs`."""
 
 from astrobaryon import units as u
 from astrobaryon.coordinates import SkyCoord

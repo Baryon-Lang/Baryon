@@ -15,6 +15,7 @@ from math import isnan
 
 from astrobaryon_wcs_prm import Wcsprm, setup, sky_axes
 from astrobaryon_wcs_steps import Setup
+from astrobaryon_wcs_types import NO_SKY
 
 
 class CelestialFrame(Struct):
@@ -36,7 +37,7 @@ def celestial_frame(prm: Wcsprm) -> Raises[CelestialFrame, ValueError]:
     such as `SLON` and `SLAT`."""
     ready = setup(prm)
     if sky_axes(prm)[0] < 0:
-        raise ValueError("WCS should contain celestial component")
+        raise ValueError(NO_SKY)
     lng = prm.ctype[ready.lng].copy()
     lat = prm.ctype[ready.lat].copy()
     system = prm.radesys.copy()
@@ -45,7 +46,8 @@ def celestial_frame(prm: Wcsprm) -> Raises[CelestialFrame, ValueError]:
         return CelestialFrame(name="galactic", equinox=None)
     if not equatorial:
         raise ValueError(
-            "Could not determine celestial frame corresponding to the specified WCS object"
+            f"no frame built here has the axes {lng} and {lat}: it knows those of RA, GLON, ELON "
+            "and HLON"
         )
     if system == "":
         system = "ICRS"
@@ -64,7 +66,7 @@ def celestial_frame(prm: Wcsprm) -> Raises[CelestialFrame, ValueError]:
     if system == "ICRS":
         return CelestialFrame(name="icrs", equinox=None)
     raise ValueError(
-        "Could not determine celestial frame corresponding to the specified WCS object"
+        f"RADESYS is {system!r}, no frame built here: use 'ICRS', 'FK5', 'FK4' or 'FK4-NO-E'"
     )
 
 
@@ -156,6 +158,6 @@ def axis_order(ready: Setup, lon: f64, lat: f64) -> tuple[f64, f64]:
 
 
 def check_mode(mode: str) -> Raises[None, ValueError]:
-    """Raises AstroPy's `ValueError` for a `mode` other than `"all"` and `"wcs"`."""
+    """Raises `ValueError` for a `mode` other than `"all"` and `"wcs"`."""
     if mode != "all" and mode != "wcs":
-        raise ValueError("mode should be either 'all' or 'wcs'")
+        raise ValueError(f"`mode` is 'all', with the distortion, or 'wcs', without, not {mode!r}")
