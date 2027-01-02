@@ -14,6 +14,7 @@ mod dicts;
 mod eight_lanes;
 mod errors;
 mod files;
+mod first_fields;
 mod late_checks;
 mod lines;
 mod lists;
@@ -460,11 +461,10 @@ bb0:
   %t4 = xor i1 %t3, true
   br i1 %t4, label %bb1, label %p0
 bb1:
-  %t5 = getelementptr inbounds { i64, i1 }, ptr %_3, i32 0, i32 0
-  %t6 = load i64, ptr %t5
-  store i64 %t6, ptr %a1
-  %t7 = load i64, ptr %a1
-  call void @report(i64 %t7)
+  %t5 = load i64, ptr %_3
+  store i64 %t5, ptr %a1
+  %t6 = load i64, ptr %a1
+  call void @report(i64 %t6)
   br label %bb2
 bb2:
   ret void

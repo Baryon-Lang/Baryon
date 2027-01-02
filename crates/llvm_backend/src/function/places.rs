@@ -75,8 +75,14 @@ impl<'db> Function<'_, '_, 'db> {
                     continue;
                 }
             };
-            let container = self.types.value(ty)?;
+            let outer = ty;
             ty = self.types.field(ty, *position)?;
+            // The first field starts where its struct does. A struct that embeds another in its
+            // first field, at every depth of a chain, needs no step per depth (roadmap 2.82).
+            if *position == 0 {
+                continue;
+            }
+            let container = self.types.value(outer)?;
             let field = self.fresh();
             self.line(&format!(
                 "{field} = getelementptr inbounds {container}, ptr {address}, i32 0, i32 {position}"
