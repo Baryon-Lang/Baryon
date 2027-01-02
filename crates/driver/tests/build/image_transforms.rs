@@ -212,6 +212,56 @@ cubic | 0.81 | 0.64
 lanczos | 0.89 | 0.79
 ";
 
+/// A large picture is turned and blurred a part at a time, so that one on disk is read in order
+/// (roadmap 4.8.105). The seams between the parts do not show: a turn is the same when only its
+/// right side is asked for, and a blur in color, of 17 million numbers, is that of the same picture
+/// in grey, which is small enough to be done at once.
+#[test]
+fn the_parts_of_a_large_picture_have_no_seams() -> io::Result<()> {
+    let expected = "True True\nTrue True\nTrue True\n";
+    assert_eq!(printed("image-transforms-parts", PARTS)?, expected);
+    Ok(())
+}
+
+/// The program of [`the_parts_of_a_large_picture_have_no_seams`].
+const PARTS: &str = r#"
+from images import Image
+from images.filters import gaussian_blur, unsharp_mask
+from images.transforms import Transform, resample
+
+
+def pattern(width: int, height: int) -> Array[u8, 2]:
+    grey: Array[u8, 2] = Array.zeros((height, width), dtype=u8)
+    for i in prange(height):
+        for j in range(width):
+            grey[i, j] = u8((i * i // 99 + 3 * j + i * j // 1000) % 256)
+    return grey
+
+
+def main() -> Raises[None, OSError | RuntimeError | ValueError]:
+    # A turn in strips of 1024 pixels: the same as of its right part alone.
+    picture = Image.fromarray(pattern(1500, 300)).convert("RGBA")
+    turn = Transform.rotation(25.0)
+    whole = resample(picture, turn, (1500, 300)).to_array(u8)
+    right = resample(picture, turn.then(Transform.shift(-700.0, 0.0)), (800, 300)).to_array(u8)
+    print((whole[:, 700:1500, :] == right).all(), whole.max() > 200)
+
+    # Blurs of 64 strips at a time, in color, and of all at once, in grey.
+    grey = Image.fromarray(pattern(2400, 2400))
+    color = grey.convert("RGB")
+    for (one, three) in [
+        (gaussian_blur(grey, 3.0), gaussian_blur(color, 3.0)),
+        (unsharp_mask(grey), unsharp_mask(color)),
+    ]:
+        most = 0
+        small, large = one.to_array(u8), three.to_array(u8)
+        for i in range(2400):
+            for j in range(2400):
+                for k in range(3):
+                    most = max(most, abs(int(large[i, j, k]) - int(small[i, j, 0])))
+        print(most <= 1, small.min() < small.max())
+"#;
+
 /// Each program of the reference page prints what the page says.
 #[test]
 fn the_reference_programs_print_what_the_page_says() -> io::Result<()> {

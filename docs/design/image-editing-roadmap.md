@@ -291,7 +291,7 @@ as current limits, worded as the AstroBaryon roadmap words them.
 
 - **Headless and batch first.** Every operation is a library call, runnable in a compiled
   program with `prange`, where GIMP's scripting crosses a process boundary for each call.
-- **Images larger than memory**, in tiles swapped to disk, with `f64` available where science
+- **Images larger than memory**, kept on disk by `scratch` where they do not fit, with `f64` available where science
   needs it.
 - **No copy between images and arrays**, so image editing and numerical work share one program.
 

@@ -102,9 +102,11 @@ the window while one of them is not saved asks first, by `leaving.byn`.
 
 What it does to a picture is `Editor` of `images.editing`; this program is the window around it.
 Painting stays quick on a photograph of 24 million pixels, because each touch of the brush puts
-together only the pixels under it.
+together only the pixels under it. Pictures and layers that do not fit in memory lie in a file
+without a name in `/var/tmp`, by `scratch`, and are gone when the window closes.
 """
 
+import scratch
 import sys
 import gui
 from adjusting import Adjusting, add_table, adjustments
@@ -152,6 +154,10 @@ _LEAST_ZOOM: Final = 0.01
 
 
 def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError]:
+    try:
+        scratch.allow()
+    except OSError:
+        pass  # without a disk for them, all pictures have to fit in memory
     editor = opened(sys.argv[1]) if len(sys.argv) > 1 else Editor.from_image(night())
     said = said_of(editor)
     ui = editor_window()
