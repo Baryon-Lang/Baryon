@@ -82,9 +82,10 @@ fn files_dropped_on_a_window_arrive() -> io::Result<()> {
     assert_eq!(source.drop((50, 60), "text/plain", "words")?, "not taken");
     let nothing = "https://example.org/a.png\r\n";
     assert_eq!(source.drop((50, 60), "text/uri-list", nothing)?, "given up");
-    let many: String = (0..1500)
+    let many = (0..1500)
         .map(|k| format!("file:///many/{k:060}\n"))
-        .collect();
+        .collect::<Vec<_>>()
+        .concat();
     assert_eq!(source.drop((40, 30), "text/uri-list", &many)?, "dropped");
     screen.act("key Escape")?;
     let output = running.wait_with_output()?;
