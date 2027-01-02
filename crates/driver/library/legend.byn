@@ -9,9 +9,10 @@ lays it out from the axes' artists and draws it.
 """
 
 from artist import (
-    Artist, Kind, Text, View, is_area, is_bars, is_based, is_line, marker_inks, pixel_or,
+    Artist, Kind, Text, is_area, is_bars, is_based, is_line, marker_inks, pixel_or,
     scatter_edge,
 )
+from axes_view import View
 from bars import bar_sides
 from backend_bases import RendererBase
 from error_limits import has_arrow, has_cap

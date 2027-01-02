@@ -8,7 +8,8 @@ cannot, so a program's own `quiver.byn` is never hidden by it.
 the axes and the range they show, so `draw_arrows` works its outline out when the figure is drawn,
 by the rules of matplotlib's `Quiver._make_verts` and `Quiver._h_arrows`. """
 
-from artist import Image, View, check_alpha
+from artist import Image, check_alpha
+from axes_view import View
 from backend_bases import RendererBase
 from image import point_colors
 from math import atan2, cos, hypot, inf, isfinite, nan, pi, sin, sqrt
