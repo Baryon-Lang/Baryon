@@ -77,6 +77,8 @@ each may carry new features as well as fixes.
   the time, and are the same (roadmap 4.8.243).
 
 ### Added
+- **`Array.meshgrid` of quantities**: each of the two arrays keeps the unit of its own argument, as
+  with AstroPy (roadmap 3.35.22).
 - **What eighteen everyday jobs of an astronomer missed**: `radial_velocity_correction` at many times
   without `kind=`, `fill_between(where=...)`, `errorbar(linewidth=..., elinewidth=...)`, the sum of
   two FITS headers and `angle.mas`. A frame indexed by an array of row numbers is now told of

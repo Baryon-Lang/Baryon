@@ -29,7 +29,7 @@ const ASTYPE: &str = "for example `a.astype(f32)` or `a.astype(int)`";
 impl<'db> Body<'db> {
     /// `Array.arange(…)`, `Array.interp(…)`, `Array.indices(…)` and the others of `module`, the
     /// function `name`, checked as that library file's function of the name.
-    pub(super) fn array_library(
+    pub(in crate::body) fn array_library(
         &mut self,
         node: NodeId,
         module: &str,
