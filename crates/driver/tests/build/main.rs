@@ -556,6 +556,7 @@ mod plotting_streams;
 mod plotting_symlog;
 mod plotting_tight;
 mod plotting_touches;
+mod plotting_transform;
 mod plotting_tutorial;
 mod plotting_twins;
 mod plotting_values;

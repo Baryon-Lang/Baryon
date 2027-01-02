@@ -17,8 +17,15 @@ use types::{Callee, Nominal, Parameter, Type, TypeKind};
 fn is_byplot(module: &str) -> bool {
     matches!(
         module,
-        "byplot" | "figure" | "annotation" | "axis_places" | "astrobaryon_axes_wcsaxes"
+        "byplot"
+            | "figure"
+            | "annotation"
+            | "axis_places"
+            | "astrobaryon_axes_wcsaxes"
+            | "patches"
+            | "spines"
     ) || module.starts_with("axes_")
+        || module.starts_with("figure_")
 }
 
 /// Whether the library file `module` is one of the modules with `SciPy`'s names, or a part of one,
@@ -101,6 +108,16 @@ impl<'db> Body<'db> {
             module if module.starts_with("photutils") => photutils_names::member_note(wanted),
             _ => None,
         }
+    }
+
+    /// What to write for several values at once of a dict that holds `value`s, when matplotlib's
+    /// object in its place takes that: `ax.spines[["top", "right"]]`.
+    pub(super) fn library_dict_note(&self, value: Type<'db>) -> Option<&'static str> {
+        let TypeKind::Struct(nominal) = value.kind(self.db) else {
+            return None;
+        };
+        (self.is_plotting(nominal.file) && self.class_name(nominal) == "Spine")
+            .then_some(matplotlib_names::SPINES_NOTE)
     }
 
     /// [`library_member_note`](Self::library_member_note) for a value of the type `nominal`.

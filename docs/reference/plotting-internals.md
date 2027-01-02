@@ -56,9 +56,12 @@ backends to come.
 | `axes_levels()`, `AxesLevels`, `part(values, i, count, name)` | An empty `AxesLevels`, between `AxesBars` and `AxesBarParts`, with the method that draws level bars; the number of one bar among those given for all | `axes._axes.Axes` |
 | `axes_hist()`, `AxesHist` | An empty `AxesHist`, between `AxesBarParts` and `AxesMarks`, with the methods that draw histograms | `axes._axes.Axes` |
 | `columns_of(table)`, `adjust(heights, edges, density, stacked, cumulative)`, `group_bars(low, tall, edges, part, full, level, color, label)`, `level_bars(heights, edges, color, label)`, `given(some)`, `given_list(some)` | Of `hist_bars`: the sets of a table; the heights of several sets from their counts; the bars of one of them, upright or lying; the array or the list a call gave for an argument, or an empty array | `axes._axes.Axes.hist` |
-| `axes_marks()`, `AxesMarks` | An empty `AxesMarks`, between `AxesHist` and `AxesTicks`, with the methods that draw steps, bands, lines and text | `axes._axes.Axes` |
-| `axes_lines()`, `AxesLines` | An empty `AxesLines`, between `AxesTicks` and `AxesBase`, with `plot`, `loglog`, `semilogx` and `semilogy` | `axes._axes.Axes` |
-| `axes_ticks()`, `AxesTicks` | An empty `AxesTicks`, between `AxesMarks` and `AxesLines`, with the methods that place, name and style ticks, and `grid` | `axes._axes.Axes` |
+| `axes_marks()`, `AxesMarks` | An empty `AxesMarks`, between `AxesHist` and `AxesTexts`, with the methods that draw steps, bands and lines | `axes._axes.Axes` |
+| `axes_texts()`, `AxesTexts` | An empty `AxesTexts`, between `AxesMarks` and `AxesTicks`, with `text` and `annotate` | `axes._axes.Axes` |
+| `Transform` | What the numbers of a place are measured in, from `ax.transAxes` and its like | `transforms.Transform` |
+| `axes_logs()`, `AxesLogs` | An empty `AxesLogs`, between `AxesTicks` and `AxesLines`, with `loglog`, `semilogx` and `semilogy` | `axes._axes.Axes` |
+| `axes_lines()`, `AxesLines` | An empty `AxesLines`, between `AxesLogs` and `AxesBase`, with `plot` | `axes._axes.Axes` |
+| `axes_ticks()`, `AxesTicks` | An empty `AxesTicks`, between `AxesTexts` and `AxesLogs`, with the methods that place, name and style ticks, and `grid` | `axes._axes.Axes` |
 | `AxisInk(label, label_size, label_pad, major, minor)`, `TickInk(mark, name, size, length, width, pad)` | The colors and sizes of an axis's label, of its ticks and of their numbers | `Axis.set_tick_params`, `Axis.label` |
 | `draw_layers(ax, span, view, xaxis, yaxis, renderer)` | Of `axes_layers`: draws the images, the marks and the grid of an axes whose place in the order of drawing is within `span` | `Axes.draw` |
 | `draw_grid(lines, ticks, along_x, view, renderer)`, `draw_minor_grid(ticks, wanted, xaxis, yaxis, view, renderer)` | Draws the grid lines at one axis's ticks; those at the minor ticks of both | `Axis.grid` |

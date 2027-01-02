@@ -6,7 +6,7 @@ It is internal to the standard library: `axes_draw` imports it, and a program ca
 program's own `aspect.byn` is never hidden by it.
 """
 
-from artist import Kind
+from artist import skips_height, skips_width
 from byplot import Axes
 from math import inf, isfinite
 from symlog import scaled, unscaled
@@ -68,9 +68,7 @@ def _data_length(ax: Axes, along_x: bool) -> f64:
     log = ax.xlog if along_x else ax.ylog
     bent = ax._bent_x if along_x else ax._bent_y
     for artist in ax.artists:
-        across = artist.kind == Kind.ACROSS or artist.kind == Kind.ROW
-        upright = artist.kind == Kind.UPRIGHT or artist.kind == Kind.COLUMN
-        if across and along_x or upright and not along_x:
+        if skips_width(artist.kind) if along_x else skips_height(artist.kind):
             continue
         for i in range(len(artist.x)):
             if isfinite(artist.x[i]) and isfinite(artist.y[i]):

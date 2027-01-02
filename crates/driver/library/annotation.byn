@@ -98,7 +98,7 @@ class Annotation(Struct):
     text: Text  # what it says, at its place in `textcoords`
     xy: tuple[f64, f64]  # the point it is about, in `xycoords`
     xycoords: str  # what `xy` is measured in
-    textcoords: str  # what the text's place is measured in
+    textcoords: tuple[str, str]  # what the text's x and y are measured in
     arrow: FancyArrowPatch | None  # the arrow from the text to the point
     box: FancyBboxPatch | None  # the box behind the text
     clipped: bool  # whether nothing is drawn when the point is outside the axes
@@ -107,7 +107,8 @@ class Annotation(Struct):
 def check_annotation(note: Annotation) -> None:
     """Panics on what matplotlib raises `ValueError` for, and on the styles `byplot` lacks."""
     _check_place(note.xycoords, False)
-    _check_place(note.textcoords, True)
+    _check_place(note.textcoords[0], True)
+    _check_place(note.textcoords[1], True)
     match note.arrow:
         case None:
             pass
@@ -133,7 +134,8 @@ def draw_annotation[R: RendererBase](note: Annotation, view: View, renderer: InO
     size = note.text.size
     at_x, at_y = _place(note.xycoords, note.xy, view, (0.0, 0.0), size)
     placed = (note.text.x, note.text.y)
-    text_x, text_y = _place(note.textcoords, placed, view, (at_x, at_y), size)
+    text_x, _ = _place(note.textcoords[0], placed, view, (at_x, at_y), size)
+    _, text_y = _place(note.textcoords[1], placed, view, (at_x, at_y), size)
     if not (isfinite(at_x + at_y) and isfinite(text_x + text_y)):
         return
     if note.clipped:

@@ -246,13 +246,19 @@ impl<'db> Body<'db> {
                 Some("a key of several parts is a tuple: `d[(i, j)]`"),
             );
         };
+        let several = self.library_dict_note(value);
         if self.tree.kind(*index) == SyntaxKind::Slice {
             return self.lowerer.error(
                 node,
                 "a dict cannot be sliced",
                 "a slice",
-                Some("a dict is looked up by key: `d[k]`"),
+                Some(several.unwrap_or("a dict is looked up by key: `d[k]`")),
             );
+        }
+        if several.is_some() && self.tree.kind(*index) == SyntaxKind::List {
+            return self
+                .lowerer
+                .error(node, "a dict takes one key", "a list of keys", several);
         }
         let found = self.expression(*index, Some(key));
         self.expect(*index, key, found, "the dict's keys are");

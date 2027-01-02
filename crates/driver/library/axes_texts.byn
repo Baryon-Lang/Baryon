@@ -1,0 +1,212 @@
+"""The `axes_texts` library file: the `Axes` methods that write text, `text` and `annotate`, as
+matplotlib's `axes/_axes.py` has them (decision 0046).
+
+It is internal to the standard library: `byplot` and the files under it import it, and a program
+cannot, so a program's own `axes_texts.byn` is never hidden by it.
+
+`AxesTexts` embeds the `AxesTicks` of lines, titles, ranges and ticks, and `axes_marks`'s
+`AxesMarks` embeds it.
+"""
+
+from annotation import Annotation, FancyArrowPatch, FancyBboxPatch, check_annotation
+from artist import Text
+from axes_ticks import AxesTicks, axes_ticks
+from axes_transforms import Transform
+from colors import to_hex
+from datetime_calendar import DateLike
+from math import inf, isfinite, nan
+
+
+class AxesTexts(Struct):
+    """An `AxesTicks` with the methods that write text. Make an empty one with `axes_texts()`."""
+
+    base: Embed[AxesTicks]  # the lines, titles, ranges, scales and ticks
+
+    def text(
+        self: InOut[Self], x: f64, y: f64, s: str, fontsize: f64 = 10.0, ha: str = "left",
+        va: str = "baseline", color: str = "k", *, rotation: f64 = 0.0, zorder: f64 = nan,
+    ) -> None:
+        """Writes `s` at the data point `(x, y)`, `fontsize` points tall, as matplotlib's `text`:
+        `ha` puts its `"left"`, `"center"` or `"right"` side at `x`, and `va` puts its
+        `"baseline"`, `"bottom"`, `"center"` or `"top"` at `y`. The text is not clipped to the
+        axes and leaves the range shown alone. It is black unless `color` says otherwise. A size
+        below 1 is drawn at 1, as matplotlib draws it. Text at a NaN or infinite `x` or `y`
+        draws nothing, as in matplotlib. `rotation` turns it by so many degrees
+        anticlockwise, 90 to read upwards, and `ha` and `va` then place the upright box around it.
+        Panics on any other `ha` or `va`, or a NaN or infinite `fontsize` or `rotation`."""
+        said = checked_text(x, y, s, fontsize, ha, va, color, rotation)
+        said.zorder = zorder
+        self._extras.append(said)
+
+    def text(
+        self: InOut[Self], x: int, y: int, s: str, fontsize: f64 = 10.0, ha: str = "left",
+        va: str = "baseline", color: str = "k", *, rotation: f64 = 0.0, zorder: f64 = nan,
+    ) -> None:
+        """`text` at a place in whole numbers, as in a loop over the cells of a table."""
+        self.text(f64(x), f64(y), s, fontsize, ha, va, color, rotation=rotation, zorder=zorder)
+
+    def text(
+        self: InOut[Self], x: int, y: f64, s: str, fontsize: f64 = 10.0, ha: str = "left",
+        va: str = "baseline", color: str = "k", *, rotation: f64 = 0.0, zorder: f64 = nan,
+    ) -> None:
+        """`text` at a whole number across, as over the bars of `bar`."""
+        self.text(f64(x), y, s, fontsize, ha, va, color, rotation=rotation, zorder=zorder)
+
+    def text(
+        self: InOut[Self], x: f64, y: int, s: str, fontsize: f64 = 10.0, ha: str = "left",
+        va: str = "baseline", color: str = "k", *, rotation: f64 = 0.0, zorder: f64 = nan,
+    ) -> None:
+        """`text` at a whole number up."""
+        self.text(x, f64(y), s, fontsize, ha, va, color, rotation=rotation, zorder=zorder)
+
+    def text(
+        self: InOut[Self], x: f64, y: f64, s: str, fontsize: f64 = 10.0, ha: str = "left",
+        va: str = "baseline", color: str = "k", *, bbox: FancyBboxPatch, rotation: f64 = 0.0,
+        zorder: f64 = nan,
+    ) -> None:
+        """`text` in a box, matplotlib's `bbox=dict(...)`:
+        `ax.text(1.0, 2.0, "M31", bbox=plt.FancyBboxPatch(boxstyle="round", facecolor="w"))`. The
+        box is drawn behind the text, 4 points around it unless its `boxstyle` or `pad` says
+        otherwise."""
+        self.annotate(
+            s, (x, y), annotation_clip=False, fontsize=fontsize, ha=ha, va=va, color=color,
+            bbox=bbox.copy(), rotation=rotation, zorder=zorder,
+        )
+
+    def text[D: DateLike](
+        self: InOut[Self], x: D, y: f64, s: str, fontsize: f64 = 10.0, ha: str = "left",
+        va: str = "baseline", color: str = "k", *, rotation: f64 = 0.0, zorder: f64 = nan,
+    ) -> None:
+        """`text` at a `date` or a `datetime`."""
+        at = self._day(x._fields(), True)
+        self.text(at, y, s, fontsize, ha, va, color, rotation=rotation, zorder=zorder)
+
+    def text[D: DateLike](
+        self: InOut[Self], x: f64, y: D, s: str, fontsize: f64 = 10.0, ha: str = "left",
+        va: str = "baseline", color: str = "k", *, rotation: f64 = 0.0, zorder: f64 = nan,
+    ) -> None:
+        """`text` at a `date` or a `datetime` up the axes."""
+        at = self._day(y._fields(), False)
+        self.text(x, at, s, fontsize, ha, va, color, rotation=rotation, zorder=zorder)
+
+    def text(
+        self: InOut[Self], x: f64, y: f64, s: str, fontsize: f64 = 10.0, ha: str = "left",
+        va: str = "baseline", color: str = "k", *, transform: Transform,
+        bbox: FancyBboxPatch | None = None, rotation: f64 = 0.0, zorder: f64 = nan,
+    ) -> None:
+        """`text` at a place that `transform` says how to read: with `ax.transAxes` `x` and `y` are
+        parts of the axes, from 0 at the left and the bottom to 1, whatever range they show:
+        `ax.text(0.05, 0.95, "(a)", va="top", transform=ax.transAxes)`. With
+        `ax.get_xaxis_transform()` `x` is a place along the axis and `y` a part of the height, and
+        with `ax.get_yaxis_transform()` the other way round."""
+        said = checked_text(x, y, s, fontsize, ha, va, color, rotation)
+        said.zorder = zorder
+        box: FancyBboxPatch | None = None
+        if bbox is not None:
+            box = bbox.copy()
+        note = Annotation(said, (x, y), "data", transform.words(), None, box, False)
+        check_annotation(note)
+        self._extras.append(note)
+
+    def text[D: DateLike](
+        self: InOut[Self], x: D, y: f64, s: str, fontsize: f64 = 10.0, ha: str = "left",
+        va: str = "baseline", color: str = "k", *, transform: Transform,
+        bbox: FancyBboxPatch | None = None, rotation: f64 = 0.0, zorder: f64 = nan,
+    ) -> None:
+        """`text` at a `date` or a `datetime` and a part of the height, with
+        `transform=ax.get_xaxis_transform()`. Panics with one that reads `x` as a part of the
+        width."""
+        assert not transform.of_width, "a date is no part of the width: use get_xaxis_transform()"
+        at = self._day(x._fields(), True)
+        self.text(
+            at, y, s, fontsize, ha, va, color, transform=transform, bbox=bbox, rotation=rotation,
+            zorder=zorder,
+        )
+
+    def annotate(
+        self: InOut[Self], text: str, xy: tuple[f64, f64], xytext: tuple[f64, f64] | None = None,
+        xycoords: str = "data", textcoords: str | None = None,
+        arrowprops: FancyArrowPatch | None = None, annotation_clip: bool | None = None, *,
+        fontsize: f64 = 10.0, ha: str = "left", va: str = "baseline", color: str = "k",
+        bbox: FancyBboxPatch | None = None, rotation: f64 = 0.0, zorder: f64 = nan,
+    ) -> None:
+        """Writes `text` about the point `xy`, as matplotlib's `annotate`: at `xytext`, or at the
+        point itself without one, and with `arrowprops` an arrow from the text to the point.
+        matplotlib's `arrowprops=dict(arrowstyle="->")` is
+        `arrowprops=plt.FancyArrowPatch(arrowstyle="->")`, and its `bbox=dict(...)` is
+        `bbox=plt.FancyBboxPatch(...)`.
+
+        `xycoords` is what `xy` is measured in: `"data"`; `"axes fraction"`, from 0 at the left or
+        bottom edge of the axes to 1 at the other; `"axes points"`; or `"axes pixels"`, a hundredth
+        of an inch. `textcoords` is the same for `xytext`, `xycoords` unless given, and may also be
+        `"offset points"`, `"offset pixels"` or `"offset fontsize"`, from the point `xy`.
+
+        A point in data coordinates that is outside the axes is left out with its text, unless
+        `annotation_clip` is `False`; `True` leaves out one in other coordinates too. The other
+        arguments are `text`'s. The range shown does not change. Panics on what matplotlib raises
+        `ValueError` for, and on an arrow or box style that `byplot` lacks."""
+        place = xy if xytext is None else xytext
+        said = checked_text(place[0], place[1], text, fontsize, ha, va, color, rotation)
+        said.zorder = zorder
+        arrow: FancyArrowPatch | None = None
+        if arrowprops is not None:
+            arrow = arrowprops.copy()
+        box: FancyBboxPatch | None = None
+        if bbox is not None:
+            box = bbox.copy()
+        measured = xycoords.copy() if textcoords is None else textcoords.copy()
+        note = Annotation(
+            said, xy, xycoords.copy(), (measured.copy(), measured.copy()), arrow, box,
+            xycoords == "data" if annotation_clip is None else annotation_clip,
+        )
+        check_annotation(note)
+        self._extras.append(note)
+
+    def annotate[D: DateLike](
+        self: InOut[Self], text: str, xy: tuple[D, f64], xytext: tuple[D, f64],
+        xycoords: str = "data", textcoords: str | None = None,
+        arrowprops: FancyArrowPatch | None = None, annotation_clip: bool | None = None, *,
+        fontsize: f64 = 10.0, ha: str = "left", va: str = "baseline", color: str = "k",
+        bbox: FancyBboxPatch | None = None, rotation: f64 = 0.0, zorder: f64 = nan,
+    ) -> None:
+        """`annotate` of a point at a `date` or a `datetime`, with the text at another."""
+        at = (self._day(xy[0]._fields(), True), xy[1])
+        place = (self._day(xytext[0]._fields(), True), xytext[1])
+        self.annotate(
+            text, at, place, xycoords, textcoords, arrowprops, annotation_clip, fontsize=fontsize,
+            ha=ha, va=va, color=color, bbox=bbox, rotation=rotation, zorder=zorder,
+        )
+
+    def annotate[D: DateLike](
+        self: InOut[Self], text: str, xy: tuple[D, f64], xytext: tuple[f64, f64] | None = None,
+        xycoords: str = "data", textcoords: str | None = None,
+        arrowprops: FancyArrowPatch | None = None, annotation_clip: bool | None = None, *,
+        fontsize: f64 = 10.0, ha: str = "left", va: str = "baseline", color: str = "k",
+        bbox: FancyBboxPatch | None = None, rotation: f64 = 0.0, zorder: f64 = nan,
+    ) -> None:
+        """`annotate` of a point at a `date` or a `datetime`, with the text there or, as with
+        `textcoords="offset points"`, at a place in other coordinates."""
+        at = (self._day(xy[0]._fields(), True), xy[1])
+        self.annotate(
+            text, at, xytext, xycoords, textcoords, arrowprops, annotation_clip, fontsize=fontsize,
+            ha=ha, va=va, color=color, bbox=bbox, rotation=rotation, zorder=zorder,
+        )
+
+
+def axes_texts() -> AxesTexts:
+    """An axes with nothing drawn on it."""
+    return AxesTexts(axes_ticks())
+
+
+def checked_text(
+    x: f64, y: f64, text: str, fontsize: f64, ha: str, va: str, color: str, rotation: f64
+) -> Text:
+    """The `Text` that `Axes.text` writes. Panics on an alignment, size, color or angle it lacks."""
+    across = ha == "left" or ha == "center" or ha == "right"
+    assert across, f"{ha!r} is not a horizontal alignment: use 'left', 'center' or 'right'"
+    assert fontsize < inf, f"fontsize ({fontsize}) is not a size"
+    up = va == "baseline" or va == "bottom" or va == "center" or va == "top"
+    assert up, f"{va!r} is not a vertical alignment: 'baseline', 'bottom', 'center' or 'top'"
+    assert isfinite(rotation), f"rotation ({rotation}) is not an angle"
+    size = max(fontsize, 1.0)
+    return Text(x, y, text.copy(), size, ha.copy(), va.copy(), to_hex(color), rotation)

@@ -27,6 +27,8 @@ def main() -> Raises[None, OSError | ValueError]:
 | --- | --- | --- |
 | `ax.annotate(text, xy, xytext=None, xycoords="data", textcoords=None, arrowprops=None, annotation_clip=None, *, fontsize=10.0, ha="left", va="baseline", color="k", bbox=None, rotation=0.0)` | Writes `text` at `xytext`, or at `xy` without it, about the point `xy`, with an arrow from one to the other when `arrowprops` is given | `Axes.annotate` |
 | `ax.text(x, y, s, ..., *, bbox=plt.FancyBboxPatch(...))` | Writes `s` in a box | `Axes.text` with `bbox` |
+| `ax.text(x, y, s, ..., *, transform=ax.transAxes)` | Writes `s` at a [part of the axes](#where-a-place-is), in a box with `bbox` too | `Axes.text` with `transform` |
+| `fig.text(x, y, s, fontsize=10.0, ha="left", va="baseline", color="k", *, rotation=0.0)` | Writes `s` at a part of the figure | `Figure.text` |
 
 In matplotlib `arrowprops` and `bbox` are dicts. The values of a Baryon `dict` have one type, so
 here they are the structs matplotlib builds from those dicts, whose arguments are the dict's keys.
@@ -54,8 +56,36 @@ anticlockwise. `ha` and `va` then place the upright rectangle around the turned 
 | `"axes points"`, `"axes pixels"` | Points, or dots of 1/100 inch, from the axes' lower left corner |
 | `"offset points"`, `"offset pixels"`, `"offset fontsize"` | The same, or font sizes, from `xy`; for `textcoords` alone |
 
-`ax.text(0.05, 0.9, "M31", transform=ax.transAxes)` is written
-`ax.annotate("M31", (0.05, 0.9), xycoords="axes fraction")`.
+`text` says the same with `transform=`, and `plot` and `fill_between` take it too:
+
+| `transform=` | `x` | `y` |
+| --- | --- | --- |
+| `ax.transAxes` | 0 at the left edge to 1 at the right | 0 at the bottom edge to 1 at the top |
+| `ax.get_xaxis_transform()` | A value on the x axis | 0 to 1, as above |
+| `ax.get_yaxis_transform()` | 0 to 1, as above | A value on the y axis |
+| `ax.transData` | A value on the x axis, as without `transform=` | A value on the y axis |
+
+What is a part of the axes leaves the range shown alone:
+
+```python
+import byplot as plt
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    hours = Array.linspace(0.0, 48.0, 97)
+    flux = 100.0 + 0.02 * hours**2
+    ax = plt.axes()
+    ax.plot(hours, flux)
+    night = (hours % 24.0 < 6.0) | (hours % 24.0 > 20.0)
+    ax.fill_between(hours, 0, 1, where=night, color="0.9", transform=ax.get_xaxis_transform())
+    ax.text(25.0, 0.05, "night", ha="center", transform=ax.get_xaxis_transform())
+    ax.plot([0, 1], [0, 1], "k--", linewidth=0.8, transform=ax.transAxes)
+    ax.text(0.03, 0.95, "(a)", va="top", fontsize=14, transform=ax.transAxes)
+    ax.savefig("nights.svg")
+```
+
+`fig.text(0.5, 0.02, "data of May 2026", ha="center")` writes at a place in the whole figure, from
+its lower left corner at `(0, 0)` to its upper right one at `(1, 1)`.
 
 ## Arrows
 
@@ -88,8 +118,11 @@ shrinkB=0))`.
 ## Differences from matplotlib
 
 - The other styles, `"fancy"`, `"wedge"`, `"]-["`, `"angle3"`, `"larrow"` and the rest are not built;
-  naming one panics with the styles that are. `"figure fraction"`, and a pair of names as
-  `xycoords` are not built either.
+  naming one panics with the styles that are. `"figure fraction"`, a pair of names
+  and a transform as `xycoords` are not built either.
+- A `transform=` is one of the four above. They cannot be added or joined to others, and shapes such
+  as `plt.Rectangle`, `vlines` and `imshow` do not take one. `plot` with one takes no `markevery`
+  and no `drawstyle`.
 - In an SVG file the viewer draws the text, so its width is estimated: a box can be a few points
   wider or narrower than its text, and an arrow start as far off. PNG and PDF files measure it.
 - `tight_layout` does not make room for a label outside the axes.

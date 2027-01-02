@@ -8,7 +8,7 @@ program cannot, so a program's own `transforms.byn` is never hidden by it.
 others from the data with `autoscale` when a figure is drawn.
 """
 
-from artist import Artist, Image, Kind, is_based
+from artist import Artist, Image, Kind, is_based, skips_height, skips_width
 from math import ceil, floor, inf, isfinite, isnan, log10
 from symlog import SymLog, scaled, unscaled
 
@@ -76,9 +76,9 @@ def autoscale(
                 high = max(high, last)
                 sticky.append(last)
             continue
-        if along_x and (artist.kind == Kind.ACROSS or artist.kind == Kind.ROW):
-            continue  # a line or a band across the axes, whatever range they show
-        if not along_x and (artist.kind == Kind.UPRIGHT or artist.kind == Kind.COLUMN):
+        if skips_width(artist.kind) if along_x else skips_height(artist.kind):
+            # A line or a band across the axes, whatever range they show.
+            drawn = drawn or artist.kind == Kind.WITHIN or artist.kind == Kind.PANEL
             continue
         drawn = True
         if artist.kind == Kind.STREAMS:

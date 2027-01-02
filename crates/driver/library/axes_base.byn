@@ -12,6 +12,7 @@ from artist import (
     Artist, AxisInk, Kind, Slant, Ticks, check_alpha, dashes, drawn_size, is_bars, is_unseen,
 )
 from axes_extras import Dated, Extra, GridLines
+from axes_transforms import Transform
 from axis import make_ticks
 from axis_places import Axis
 from axis_sides import Sides
@@ -76,6 +77,26 @@ class AxesBase(Struct):
     spines: dict[str, Spine]  # the lines of the box: `"left"`, `"right"`, `"bottom"` and `"top"`
     xaxis: Axis  # the rules of the x axis's ticks, when a program gives any
     yaxis: Axis  # those of the y axis's
+
+    @property
+    def transAxes(self: Self) -> Transform:
+        """What `text`, `plot` and `fill_between` take as `transform=` to read a place as parts of
+        the axes: `(0, 0)` is their lower left corner and `(1, 1)` the upper right one."""
+        return Transform(True, True)
+
+    @property
+    def transData(self: Self) -> Transform:
+        """The `transform=` that reads a place as data, as without one."""
+        return Transform(False, False)
+
+    def get_xaxis_transform(self: Self) -> Transform:
+        """The `transform=` that reads `x` as data and `y` as a part of the height of the axes: for
+        names and bands at places along x."""
+        return Transform(False, True)
+
+    def get_yaxis_transform(self: Self) -> Transform:
+        """The `transform=` that reads `y` as data and `x` as a part of the width of the axes."""
+        return Transform(True, False)
 
     def add_patch(self: InOut[Self], p: Patch) -> None:
         """Draws the patch `p`, a `Circle`, `Ellipse`, `Rectangle` or `Polygon`, in data

@@ -308,6 +308,9 @@ impl<'db> Body<'db> {
                 "a list has methods, which are called, and no attributes; `len(xs)` counts its \
                  items, and `Array(xs)` makes an array of them, which has `shape`"
             }
+            TypeKind::Dict { value, .. } if self.library_dict_note(*value).is_some() => {
+                "one edge is `ax.spines[\"top\"]`, by its name in quotes"
+            }
             TypeKind::Dict { .. } => {
                 "a dict has methods, which are called, and no attributes; read the value of a key \
                  with `d[key]`"

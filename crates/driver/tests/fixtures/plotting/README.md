@@ -866,3 +866,7 @@ matplotlib's drawing of the same calls.
 `sides.svg` is the drawing of `sides.byn`, which was laid beside the picture of matplotlib 3.11.2 that the same
 calls make after `matplotlib.rcdefaults()`: every box, tick, number and label lies within two pixels of
 matplotlib's.
+
+`transform.svg` is the drawing of `transform.byn`, which was laid beside the picture of matplotlib 3.11.2 that the
+same calls make after `matplotlib.rcdefaults()`: every text, line, band and box lies within two pixels of
+matplotlib's.

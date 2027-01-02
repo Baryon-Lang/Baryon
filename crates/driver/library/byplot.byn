@@ -28,6 +28,7 @@ from axes_areas import stepped
 from axes_events import AxesEvents, axes_events
 from axes_ranges import shown_range
 from axes_role import Alone, First, Inset, Role, Second
+from axes_transforms import Transform as _Transform
 from axis import copied_ticks
 from colors import to_hex
 from datetime import datetime as _datetime
@@ -146,6 +147,21 @@ class Axes(Struct):
             x, low, high, color, alpha, label, where, step=step, facecolor=facecolor,
             edgecolor=edgecolor, linewidth=linewidth, zorder=zorder, hatch=hatch,
         )
+
+    def fill_between(
+        self: InOut[Self], x: Array[f64, 1], y1: f64, y2: f64, color: str = "", alpha: f64 = 1.0,
+        label: str = "", where: Array[bool, 1] = Array.fill(0, False), *, transform: _Transform,
+        step: str = "", facecolor: str = "", edgecolor: str = "", linewidth: f64 = 1.0,
+        zorder: f64 = nan, hatch: str = "",
+    ) -> None:
+        """`fill_between` of places that `transform` says how to read, as `text` takes it. With
+        `ax.get_xaxis_transform()` `ax.fill_between(t, 0.0, 1.0, where=night, ...)` shades the
+        nights over the whole height of the axes and leaves the range alone."""
+        self.fill_between(
+            x, y1, y2, color, alpha, label, where, step=step, facecolor=facecolor,
+            edgecolor=edgecolor, linewidth=linewidth, zorder=zorder, hatch=hatch,
+        )
+        self.artists[-1].kind = transform.area()
 
     def fill_between(
         self: InOut[Self], x: Array[_datetime, 1], y1: Array[f64, 1],
