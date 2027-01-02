@@ -26,6 +26,7 @@ SUP: Final = 845.824 / 2048.0  # how far a superscript is raised
 SUB: Final = 307.199 / 2048.0  # how far a subscript alone is lowered
 SUB_BOTH: Final = 632.832 / 2048.0  # how far a subscript under a superscript is lowered
 NUMERATOR: Final = 868.352 / 2048.0  # how far a numerator is raised, in a small fraction
+NUMERATOR_BARE: Final = 970.752 / 2048.0  # the same over no line, as in `\\binom`
 DENOMINATOR: Final = 768.0 / 2048.0  # how far a denominator is lowered, in a small fraction
 NUMERATOR_LARGE: Final = 1529.86 / 2048.0  # the same in a `\\dfrac`
 DENOMINATOR_LARGE: Final = 1548.29 / 2048.0
@@ -195,6 +196,51 @@ class Formula(Struct):
         padded = self.box(box, wide, max(box.height, 0.0), max(box.depth, 0.0))
         padded.stacked = False
         return padded
+
+    def fraction(self: InOut[Self], above: Box, below: Box, large: bool, lined: bool) -> Box:
+        """`above` over `below`, in smaller letters or, when `large` is set, at full size, with a
+        line between them when `lined` is."""
+        scale = 1.0 if large else SHRINK
+        up = NUMERATOR_LARGE if large else SHRINK * (NUMERATOR if lined else NUMERATOR_BARE)
+        down = DENOMINATOR_LARGE if large else SHRINK * DENOMINATOR
+        width = scale * max(above.advance, below.advance)
+        if lined:
+            clear = 3.0 * RULE if large else RULE  # the least gap between the line and a part
+            over = max(up - scale * above.depth - (AXIS + 0.5 * RULE), clear)
+            under = max(AXIS - 0.5 * RULE - (scale * below.height - down), clear)
+            up = AXIS + 0.5 * RULE + over + scale * above.depth
+            down = scale * below.height + under + 0.5 * RULE - AXIS
+        else:
+            gap = up - scale * above.depth - (scale * below.height - down)
+            short = max((7.0 if large else 3.0) * RULE - gap, 0.0)
+            up += 0.5 * short
+            down += 0.5 * short
+        self.move(above, scale, RULE + 0.5 * (width - scale * above.advance), up)
+        self.move(below, scale, RULE + 0.5 * (width - scale * below.advance), -down)
+        if lined:
+            self.rule(RULE, AXIS - 0.5 * RULE, width)
+        return self.box(
+            above, width + 2.0 * RULE, up + scale * above.height, down + scale * below.depth
+        )
+
+    def between(
+        self: InOut[Self], body: Box, opening: str, closing: str, font: Font, math: Font
+    ) -> Box:
+        """`body` between two brackets as tall as it is; `"."` stands for none."""
+        left = self.empty()
+        if opening != ".":
+            left = self.stretched(opening, body.height, body.depth, font, math)
+        right = self.empty()
+        if closing != ".":
+            right = self.stretched(closing, body.height, body.depth, font, math)
+        self.move(body, 1.0, left.advance, 0.0)
+        self.move(right, 1.0, left.advance + body.advance, 0.0)
+        return self.box(
+            body,
+            left.advance + body.advance + right.advance,
+            max(body.height, max(left.height, right.height)),
+            max(body.depth, max(left.depth, right.depth)),
+        )
 
     def scripts(
         self: InOut[Self], nucleus: Box, below: Box, above: Box, primes: Box, has_below: bool,

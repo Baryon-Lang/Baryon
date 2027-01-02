@@ -34,6 +34,7 @@ Letters are slanted, digits and signs upright, and spaces do not count.
 | --- | --- |
 | `x^2`, `x_i`, `x_i^2`, `10^{-17}` | A superscript, a subscript, both, and one of several characters |
 | `\frac{a}{b}`, `\dfrac{a}{b}` | A fraction, in smaller letters or in full size |
+| `\binom{n}{k}` | A binomial coefficient |
 | `\sqrt{x}`, `\sqrt[3]{x}` | A root |
 | `\mathrm{km}`, `{\rm eff}`, `\text{for all }` | Upright letters; `\text` keeps its spaces |
 | `\mathit`, `\mathnormal`, `\mathregular`, `\mathdefault`, `\mathsf` | matplotlib's other styles, all drawn slanted or upright in DejaVu Sans |
@@ -64,7 +65,7 @@ cannot draw the label `$\alhpa$`: `\alhpa` is not a command Baryon draws
 
 - Bold and other alphabets, `\mathbf`, `\mathcal`, `\mathbb`, `\mathfrak`, `\mathscr` and
   `\mathtt`, are not drawn: each raises. So do the other commands that are not in the table, such as
-  `\binom`, `\overline`, `\substack` and `\overset`.
+  `\genfrac`, `\overline`, `\substack` and `\overset`.
 - Brackets and roots are DejaVu Sans's own, stretched to the height they need, where matplotlib
   takes taller ones from the STIX fonts. A tall root or bracket is up to a fifth of the font size
   wider or narrower.

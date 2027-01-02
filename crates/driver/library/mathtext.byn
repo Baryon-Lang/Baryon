@@ -12,8 +12,8 @@ size and each rule, such as a fraction's line. `mathtext_layout` places them, an
 
 from font import UNITS, Font, empty_font, load_math
 from mathtext_layout import (
-    AXIS, DENOMINATOR, DENOMINATOR_LARGE, LETTER, LIMITS, NUMERATOR, NUMERATOR_LARGE, PRIME_DROP,
-    QUAD, RULE, SHRINK, THIN, Box, Formula, bounds, empty_formula, is_latin, kern
+    LETTER, LIMITS, PRIME_DROP, QUAD, RULE, SHRINK, THIN, Box, Formula, bounds, empty_formula,
+    is_latin, kern
 )
 from mathtext_symbols import (
     accent_mark, is_digit, is_function, is_open, is_relation, is_spaced, letter_style, space_width,
@@ -328,6 +328,8 @@ class Parser(Struct):
         self.at += 1 + len(name)
         if name == "frac" or name == "dfrac":
             return self._fraction(name == "dfrac", font, math)
+        if name == "binom":
+            return self._binomial(font, math)
         if name == "sqrt":
             return self._root(font, math)
         if name == "left":
@@ -394,21 +396,16 @@ class Parser(Struct):
         below = self._group(font, math)
         if len(self.layout.x) == above.first:
             raise ValueError("a fraction needs something above and below its line")
-        scale = 1.0 if large else SHRINK
-        up = NUMERATOR_LARGE if large else SHRINK * NUMERATOR
-        down = DENOMINATOR_LARGE if large else SHRINK * DENOMINATOR
-        clear = 3.0 * RULE if large else RULE  # the least gap between the line and a part
-        width = scale * max(above.advance, below.advance)
-        over = max(up - scale * above.depth - (AXIS + 0.5 * RULE), clear)
-        under = max(AXIS - 0.5 * RULE - (scale * below.height - down), clear)
-        up = AXIS + 0.5 * RULE + over + scale * above.depth
-        down = scale * below.height + under + 0.5 * RULE - AXIS
-        self.layout.move(above, scale, RULE + 0.5 * (width - scale * above.advance), up)
-        self.layout.move(below, scale, RULE + 0.5 * (width - scale * below.advance), -down)
-        self.layout.rule(RULE, AXIS - 0.5 * RULE, width)
-        return self.layout.box(
-            above, width + 2.0 * RULE, up + scale * above.height, down + scale * below.depth
-        )
+        return self.layout.fraction(above, below, large, True)
+
+    def _binomial(self: InOut[Self], font: Font, math: Font) -> Raises[Box, ValueError]:
+        """`\\binom{above}{below}`: a small fraction without its line, in round brackets."""
+        above = self._group(font, math)
+        below = self._group(font, math)
+        if len(self.layout.x) == above.first:
+            raise ValueError("`\\binom` needs something above and below")
+        body = self.layout.fraction(above, below, False, False)
+        return self.layout.between(body, "(", ")", font, math)
 
     def _root(self: InOut[Self], font: Font, math: Font) -> Raises[Box, ValueError]:
         """`\\sqrt{body}`, or `\\sqrt[index]{body}`: the sign as tall as the body asks, and a line
@@ -438,20 +435,7 @@ class Parser(Struct):
         opening = self._bracket()
         body = self.sequence("\\right", font, math)
         closing = self._bracket()
-        left = self.layout.empty()
-        if opening != ".":
-            left = self.layout.stretched(opening, body.height, body.depth, font, math)
-        right = self.layout.empty()
-        if closing != ".":
-            right = self.layout.stretched(closing, body.height, body.depth, font, math)
-        self.layout.move(body, 1.0, left.advance, 0.0)
-        self.layout.move(right, 1.0, left.advance + body.advance, 0.0)
-        return self.layout.box(
-            body,
-            left.advance + body.advance + right.advance,
-            max(body.height, max(left.height, right.height)),
-            max(body.depth, max(left.depth, right.depth)),
-        )
+        return self.layout.between(body, opening, closing, font, math)
 
     def _bracket(self: InOut[Self]) -> Raises[str, ValueError]:
         """The bracket after `\\left` or `\\right`."""

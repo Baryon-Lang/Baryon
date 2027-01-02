@@ -238,7 +238,8 @@ def _draw_lines[R: RendererBase](
             if artist.linewidth > 0.0:
                 width = artist.linewidth
                 renderer.draw_path(
-                    px, py, artist.color, width, artist.dashes, cap, artist.alpha, True
+                    px, py, artist.color, width, artist.dashes, cap, artist.alpha,
+                    artist.beyond == 0,
                 )
             limited = artist.kind == Kind.ERRORS and len(artist.widths) > 0  # drawn as `Limits`
             if not limited and artist.marker != "" and artist.markersize > 0.0:
@@ -247,7 +248,7 @@ def _draw_lines[R: RendererBase](
                 if artist.every > 1 or artist.steps != "":
                     px, py = view.marks(artist)
                 renderer.draw_markers(
-                    px, py, marker, size, rim, edge, artist.alpha, True, [], face
+                    px, py, marker, size, rim, edge, artist.alpha, artist.beyond == 0, [], face
                 )
     for extra in ax._extras:
         if _extra_order(extra, ax.artists) != level:

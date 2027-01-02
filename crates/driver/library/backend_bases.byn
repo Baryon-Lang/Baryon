@@ -160,8 +160,9 @@ class RendererBase(Protocol):
         color: str,
     ) -> None:
         """Writes `text` in DejaVu Sans with its baseline at `(x, y)`, anchored at `"start"`,
-        `"middle"` or `"end"`, turned about it by `angle` degrees anticlockwise, in `color`. A
-        formula within dollar signs is drawn as `mathtext` lays it out."""
+        `"middle"` or `"end"`, turned about it by `angle` degrees anticlockwise, in `color`,
+        which `see_through` reads. A formula within dollar signs is drawn as `mathtext` lays it
+        out."""
         ...
 
     def get_text_width_height_descent(
@@ -195,6 +196,15 @@ def turned(angle: f64) -> Turn:
     if angle == 90.0:
         return Turn(0.0, 1.0)
     return Turn(cos(radians(angle)), sin(radians(angle)))
+
+
+def see_through(color: str) -> tuple[str, f64]:
+    """The color of a text, `"#rrggbb"`, and its opacity: what `"#rrggbbaa"` says, or 1."""
+    if len(color) < 9:
+        return (color.copy(), 1.0)
+    digits = "0123456789abcdef"
+    level = 16 * digits.find(color[7]) + digits.find(color[8])
+    return (color[0:7], f64(level) / 255.0)
 
 
 def before_anchor(anchor: str, width: f64) -> f64:

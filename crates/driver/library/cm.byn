@@ -84,6 +84,9 @@ def get_cmap(name: str) -> Colormap:
     """
     reverse = name.endswith("_r")
     base = name[0 : len(name) - 2] if reverse else name.copy()
+    if base == "binary":  # the grays from white to black
+        base = "gray"
+        reverse = not reverse
     table = _table(base)
     if len(table) == 0:
         few = linear_table(base, reverse)
@@ -94,7 +97,7 @@ def get_cmap(name: str) -> Colormap:
     known = len(table) == 1536
     assert known, (
         f"{name!r} is not a colormap: use 'viridis', 'plasma', 'inferno', 'magma', 'cividis', "
-        + "'gray', 'Greys', 'Blues', 'Reds', 'Greens', 'YlOrRd', 'Spectral', 'coolwarm', "
+        + "'gray', 'binary', 'Greys', 'Blues', 'Reds', 'Greens', 'YlOrRd', 'Spectral', 'coolwarm', "
         + "'RdBu', 'seismic', 'bwr', 'hot', 'jet' or 'hsv', or one of them with '_r'"
     )
     colors: Array[u8, 2] = Array.zeros((256, 4))

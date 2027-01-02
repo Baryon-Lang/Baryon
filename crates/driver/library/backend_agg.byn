@@ -14,7 +14,7 @@ sharp. `print_png` gives the PNG file's bytes.
 
 from math import floor, isfinite, nan
 from agg_pixels import png_of, sample
-from backend_bases import Paper, RendererBase, Turn, before_anchor, turned
+from backend_bases import Paper, RendererBase, Turn, before_anchor, see_through, turned
 from colors import to_rgb
 from font import Font, load
 from hatch import SIDE, tile
@@ -401,8 +401,9 @@ class RendererAgg(Struct, RendererBase):
             cover = union(x, y, left, top, across, down)
         else:
             cover = coverage(x, y, left, top, across, down)
-        red, green, blue = to_rgb(color)
-        self._blend(cover, left, top, across, down, red, green, blue, opacity, clip)
+        hue, faint = see_through(color)
+        red, green, blue = to_rgb(hue)
+        self._blend(cover, left, top, across, down, red, green, blue, faint * opacity, clip)
 
     def _glyphs(
         self: InOut[Self], x: f64, y: f64, text: str, size: f64, turn: Turn, color: str

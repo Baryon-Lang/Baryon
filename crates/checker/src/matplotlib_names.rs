@@ -90,6 +90,10 @@ pub(crate) fn parameter_note(
             "`grid` takes them: `ax.grid(color=\"0.8\", linestyle=\":\", alpha=0.5)`"
         }
         ("pie", "shadow") => "leave it out: `byplot` draws no shadows",
+        ("bar" | "barh", "align") => {
+            "leave out `align=\"center\"`, which is what it does; for `align=\"edge\"` move the \
+             places by half a width: `ax.bar(x + 0.5 * width, height, width)`"
+        }
         ("hist", "align") => {
             "move the edges of the bins: `bins=edges - 0.5` has its bars centred on whole \
              numbers"

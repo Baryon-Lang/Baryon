@@ -10,7 +10,7 @@ piece to a `RendererSVG`; `tostring` then gives the file's text. `RendererSVG` h
 take too, so `byplot` lays a figure out once for every format.
 """
 
-from backend_bases import Paper, RendererBase, before_anchor, turned
+from backend_bases import Paper, RendererBase, before_anchor, see_through, turned
 from font import UNITS, Font, approximate_width, curves, empty_font, load
 from hatch import SIDE, tile
 from math import isfinite
@@ -266,7 +266,7 @@ class RendererSVG(Struct, RendererBase):
             place = f'transform="translate({number(x)} {number(y)}) rotate({-angle:g})"'
         self.elements.append(
             f'<text {place} font-family="DejaVu Sans, Bitstream Vera Sans, Arial, Helvetica, '
-            + f'sans-serif" font-size="{size}" text-anchor="{anchor}" fill="{color}">'
+            + f'sans-serif" font-size="{size}" text-anchor="{anchor}" {_ink(color)}>'
             + f"{_escape(shown)}</text>"
         )
 
@@ -305,7 +305,7 @@ class RendererSVG(Struct, RendererBase):
         left = x + turn.across(-shift, 0.0)
         base = y + turn.down(-shift, 0.0)
         spin = f" rotate({-angle:g})" if angle != 0.0 else ""
-        start = f'transform="translate({number(left)} {number(base)}){spin}" fill="{color}"'
+        start = f'transform="translate({number(left)} {number(base)}){spin}" {_ink(color)}'
         text = (
             f'<text {start} font-family="DejaVu Sans, Bitstream Vera Sans, Arial, Helvetica, '
             + 'sans-serif">'
@@ -420,6 +420,13 @@ def _clip_id(clips: int) -> str:
     """The SVG id of the clip rectangle numbered `clips`: `axes` for the first, as a figure of
     one axes has, then `axes2`, `axes3` and so on."""
     return "axes" if clips <= 1 else f"axes{clips}"
+
+
+def _ink(color: str) -> str:
+    """The attributes that fill a text with `color`."""
+    hue, opacity = see_through(color)
+    faint = f' fill-opacity="{number(opacity)}"' if opacity < 1.0 else ""
+    return f'fill="{hue}"{faint}'
 
 
 def _escape(text: str) -> str:

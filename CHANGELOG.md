@@ -89,6 +89,9 @@ each may carry new features as well as fixes.
   the time, and are the same (roadmap 4.8.243).
 
 ### Added
+- **Small gaps of plots**: `plot(clip_on=False)` draws the whole of a marker on the edge of the
+  axes, `text` and `annotate` take an `alpha`, the colormap `binary` runs from white to black, and a
+  formula may hold `\binom{n}{k}` (roadmap 3.15.102).
 - **Every letter of Europe's Latin alphabets in PNG and PDF plots**: `"São Paulo"` and `"Čech"` had
   an empty box in place of `ã` and `Č` ([Characters](docs/reference/plot-files.md#png-files),
   roadmap 3.15.100).
