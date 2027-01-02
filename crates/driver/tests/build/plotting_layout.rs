@@ -480,6 +480,7 @@ fn the_examples_of_the_page_run() {
         "levels.svg",
         "photons.svg",
         "wavebands.svg",
+        "spare-and-short.svg",
         "steps-of-data.svg",
         "filled-star.svg",
         "groups.svg",

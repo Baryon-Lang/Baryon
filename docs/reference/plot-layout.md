@@ -25,7 +25,7 @@ and results are matplotlib's.
 | `ax.axline(xy1, xy2=None, *, slope=None, color="C0", linewidth=1.5, linestyle="-", label="", alpha=1.0)` | Draws a [line without ends](#areas-and-lines-without-ends) through two points, or through one with a slope | `Axes.axline` |
 | `ax.stairs(values, edges=None, *, orientation="vertical", baseline=0.0, fill=False, color="", linewidth=1.0, linestyle="-", label="", alpha=1.0)` | Draws the outline of a histogram that is already counted, or fills it | `Axes.stairs` |
 | `ax.ecdf(x, weights=Array.zeros(0), *, complementary=False, orientation="vertical", color="", linewidth=1.5, linestyle="-", label="", alpha=1.0)` | Draws the part of the data that is at most each value, [stepping up from 0 to 1](#areas-and-lines-without-ends) | `Axes.ecdf` |
-| `ax.stackplot(x, y, *, labels=[], colors=[], alpha=1.0, baseline="zero")` | Fills an area for each row of `y`, each on the one before | `Axes.stackplot` |
+| `ax.stackplot(x, y, *, labels=[], colors=[], alpha=1.0, baseline="zero", hatch=[])` | Fills an area for each row of `y`, each on the one before | `Axes.stackplot` |
 | `ax.fill_betweenx(y, x1, x2=Array.zeros(0), color="", alpha=1.0, label="", where=..., *, step="")` | `fill_between` on its side: fills across from `x1` to `x2` | `Axes.fill_betweenx` |
 | `ax.fill(x, y, fmt="", *, color="", facecolor="", edgecolor="", linewidth=1.0, alpha=1.0, label="")` | Fills the [polygon](#areas-and-lines-without-ends) whose corners are `(x[i], y[i])` | `Axes.fill` |
 | `ax.label_outer(remove_inner_ticks=False)` | Leaves out the labels and numbers that the axes below or to the left show too | `Axes.label_outer` |
@@ -192,8 +192,8 @@ corner, so that two grids with `right=0.48` and `left=0.55` stand side by side.
 - `fig.tight_layout()` moves the axes of grids, several grids together when one's rows and columns
   divide the other's. It leaves the axes of `add_axes` where they are and warns that they may be in
   the way, as matplotlib does.
-- A grid or a mosaic inside another, and the looks that `add_axes(facecolor=...)` sets are not
-  offered.
+- `add_subplot` and `add_axes` take `facecolor`, the color inside the box: `facecolor="0.9"`.
+- A grid or a mosaic inside another is not offered.
 
 ## Room for every label
 
@@ -684,14 +684,43 @@ def main() -> Raises[None, OSError | ValueError]:
 - `stairs` needs one edge more than values. A value of NaN leaves a gap, `fill=True` fills the
   steps, `baseline=None` leaves out the lines down at both ends, and `orientation="horizontal"`
   lays them on their side.
+- `stackplot(hatch=["//", "", "x"])` lays [patterns](plot-patches.md#patterns) over the areas, taken
+  in turn.
 - `axline` goes from edge to edge whatever range is shown, and the range holds the points you give.
   Two points also work on [logarithmic axes](plotting.md#logarithmic-axes), where the line is
   straight on the page; a `slope` does not, as in matplotlib.
 - `fill_betweenx` takes the arguments of
-  [`fill_between`](plotting.md#error-bars-filled-areas-and-text), `where` and `step` among them.
+  [`fill_between`](plotting.md#error-bars-filled-areas-and-text), `where`, `step` and
+  `interpolate` among them.
 - `ecdf` shows all of the data with no bins to choose: where the line crosses 0.5 is the median.
   `complementary=True` draws the part that is greater, and `weights` says how much each element
   counts. Equal elements make one step, so there is no `compress`.
+
+Where one curve is above another, in two colors that meet where the curves cross:
+
+```python
+import byplot as plt
+from math import sin
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    day = Array.linspace(0.0, 12.0, 25)
+    supply = Array([4.0 + 2.0 * sin(0.8 * one) for one in day])
+    demand = Array.fill(25, 4.0)
+    ax = plt.axes(facecolor="0.95")
+    ax.fill_between(
+        day, supply, demand, where=supply > demand, interpolate=True, color="C2", label="spare"
+    )
+    ax.fill_between(
+        day, supply, demand, where=supply < demand, interpolate=True, color="C3", label="short"
+    )
+    ax.plot(day, supply, "k")
+    ax.legend()
+    ax.savefig("spare-and-short.svg")
+```
+
+Without `interpolate=True` each area ends at the last point that `where` holds for, which leaves a
+white wedge at every crossing. The range shown holds the crossings, which matplotlib's leaves out.
 
 Two sets of data compared, and a day's forecast whose values hold for three hours each:
 

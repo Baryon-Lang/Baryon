@@ -6,7 +6,7 @@ them. This page continues [Plotting](plotting.md), which covers the `byplot` mod
 
 | Call | Does | matplotlib |
 | --- | --- | --- |
-| `ax.pie(x, *, explode=[], labels=[], colors=[], autopct="", pctdistance=0.6, labeldistance=1.1, startangle=0.0, radius=1.0, counterclock=True, width=None, edgecolor="none", linewidth=1.0, alpha=1.0, fontsize=10.0, center=(0.0, 0.0), normalize=True)` | Draws [a circle cut into shares](#pies) of a list or an array of numbers | `Axes.pie` |
+| `ax.pie(x, *, explode=[], labels=[], colors=[], autopct="", pctdistance=0.6, labeldistance=1.1, startangle=0.0, radius=1.0, counterclock=True, width=None, edgecolor="none", linewidth=1.0, alpha=1.0, fontsize=10.0, center=(0.0, 0.0), normalize=True, hatch=[])` | Draws [a circle cut into shares](#pies) of a list or an array of numbers | `Axes.pie` |
 | `ax.violinplot(dataset, positions=[], *, orientation="vertical", widths=0.5, showmeans=False, showextrema=True, showmedians=False, quantiles=[], points=100, bw_method=None, side="both", facecolor="", linecolor="")` | Draws [a violin](#violins) for each array of `dataset`, for each column of an array of two dimensions, or for one array | `Axes.violinplot` |
 
 ## Pies
@@ -29,6 +29,8 @@ def main() -> Raises[None, OSError | ValueError]:
 Each number takes as large a part of the circle as it is of their sum, from `startangle` on, in
 degrees from the right and against the clock. `autopct` writes the shares, with the letters of
 Python's `%` formatting. `explode` moves wedges out, by parts of the radius.
+`hatch=["//", "", "x"]` lays [patterns](plot-patches.md#patterns) over the wedges in turn, in the
+color of their edges, which tells them apart in black and white.
 
 `labels` stand beside the wedges. `labeldistance=None` leaves them to `ax.legend()` alone, which
 suits many small wedges. `normalize=False` takes numbers that sum to less than 1 as they are and
@@ -72,7 +74,8 @@ elements are left out. A violin of 100,000 elements takes 10 million steps.
 
 - matplotlib's `wedgeprops=dict(width=0.4, edgecolor="w", linewidth=2)` is `width=0.4,
   edgecolor="w", linewidth=2.0`, and its `textprops=dict(fontsize=14)` is `fontsize=14.0`.
-- `pie` has no `shadow`, `hatch`, `rotatelabels` or `frame`, `autopct` takes no function, and a pie
+- `hatch` is always a list, `hatch=["//"]` for one pattern.
+- `pie` has no `shadow`, `rotatelabels` or `frame`, `autopct` takes no function, and a pie
   that reaches more than 1.25 from its `center` is cut off there.
 - `pie` and `violinplot` return nothing, so colors are given in the call.
 - `violinplot` takes one width and one color for all the violins of a call, and `bw_method` as a

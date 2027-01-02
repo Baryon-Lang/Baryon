@@ -523,6 +523,7 @@ mod plotting_fields;
 mod plotting_figure_bar;
 mod plotting_figure_labels;
 mod plotting_figures;
+mod plotting_finer_gaps;
 mod plotting_formatters;
 mod plotting_formulas;
 mod plotting_free_places;

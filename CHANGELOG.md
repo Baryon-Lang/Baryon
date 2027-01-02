@@ -89,6 +89,10 @@ each may carry new features as well as fixes.
   the time, and are the same (roadmap 4.8.243).
 
 ### Added
+- **Small gaps in plots**: `ax.set_facecolor` and `facecolor=` of `plt.axes`, `add_axes` and
+  `add_subplot`; `fill_between(interpolate=True)`, up to where the curves cross;
+  `errorbar(errorevery=5)`, and `errorbar` of lists; `hatch=["//", "x"]` of `pie` and `stackplot`
+  (roadmap 3.15.105).
 - **`plt.GridSpec` and `fig.add_gridspec`**: axes over any block of a grid, `fig.add_subplot(gs[0,
   1:])`, with rows and columns of any size, and edges and gaps of the grid's own (roadmap 3.15.104).
 - **A legend of your own**: `ax.legend(handles=[plt.Line2D([0], [0], color="r", label="warm"),

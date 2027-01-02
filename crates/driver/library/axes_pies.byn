@@ -9,6 +9,7 @@ from arrays_formats import format_number
 from artist import Artist, Kind, drawn_size
 from axes_areas import AxesAreas, axes_areas
 from colors import to_hex
+from hatch import hatched
 from math import ceil, cos, inf, nan, pi, sin
 
 SIDES: Final = 180.0  # the straight sides of a whole circle
@@ -26,6 +27,7 @@ class AxesPies(Struct):
         counterclock: bool = True, width: f64 | None = None, edgecolor: str = "none",
         linewidth: f64 = 1.0, alpha: f64 = 1.0, fontsize: f64 = 10.0,
         center: tuple[f64, f64] = (0.0, 0.0), normalize: bool = True,
+        hatch: list[str] = [],
     ) -> None:
         """Draws a circle about `center` with a wedge for each number of `x`, as large a part of it
         as the number is of their sum, as matplotlib's `pie`. Bars show small differences better,
@@ -41,7 +43,8 @@ class AxesPies(Struct):
 
         `width` leaves a ring that wide, and `edgecolor` and `linewidth` draw the edges of the
         wedges, where matplotlib takes them in `wedgeprops=dict(...)`. `normalize=False` takes `x`
-        as the parts themselves, so that a sum below 1 leaves a gap.
+        as the parts themselves, so that a sum below 1 leaves a gap. `hatch` lays patterns over the
+        wedges, taken in turn as `colors` are: `hatch=["//", "", "x"]`, in the color of the edges.
 
         The axes lose their box and ticks, show the same length the same size both ways, and reach
         1.25 from `center`, which cuts off a larger pie. Panics on what matplotlib raises
@@ -78,6 +81,8 @@ class AxesPies(Struct):
                     label.copy(), alpha,
                 )
             )
+            if len(hatch) > 0:
+                self.artists[-1].hatch = hatched(hatch[k % len(hatch)], edge, alpha)
             if edge != "none" and linewidth > 0.0:
                 self.artists.append(
                     Artist(
@@ -117,6 +122,7 @@ class AxesPies(Struct):
         counterclock: bool = True, width: f64 | None = None, edgecolor: str = "none",
         linewidth: f64 = 1.0, alpha: f64 = 1.0, fontsize: f64 = 10.0,
         center: tuple[f64, f64] = (0.0, 0.0), normalize: bool = True,
+        hatch: list[str] = [],
     ) -> None:
         """`pie` of the numbers of a list."""
         self.pie(
@@ -124,6 +130,7 @@ class AxesPies(Struct):
             pctdistance=pctdistance, labeldistance=labeldistance, startangle=startangle,
             radius=radius, counterclock=counterclock, width=width, edgecolor=edgecolor,
             linewidth=linewidth, alpha=alpha, fontsize=fontsize, center=center, normalize=normalize,
+            hatch=hatch,
         )
 
 

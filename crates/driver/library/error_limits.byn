@@ -51,7 +51,7 @@ def limits_of(count: int, lower: Array[bool, 1], upper: Array[bool, 1]) -> Array
 def error_bars(
     x: Array[f64, 1], y: Array[f64, 1], low: Array[f64, 1], high: Array[f64, 1], across: bool,
     color: str, capsize: f64, alpha: f64, linewidth: f64 = 1.5, capthick: f64 = 1.0,
-    limits: Array[int, 1] = Array.fill(0, 0), fill: str = "none",
+    limits: Array[int, 1] = Array.fill(0, 0), fill: str = "none", every: int = 1,
 ) -> Artist:
     """`byplot.errorbar`'s bars about each point `(x[i], y[i])`, from `low[i]` below it to `high[i]`
     above, across in x when `across` is set and up and down in y otherwise, in `color` at opacity
@@ -59,8 +59,9 @@ def error_bars(
     as matplotlib's `errorbar` draws them: three points a bar, the low end, the high end and a NaN
     to lift the pen. `limits`, unless it is empty, says for each bar whether it ends in an arrow, as
     `limits_of` numbers them: a lower limit has no low side, an upper one no high side; `fill` is
-    the color inside the arrows. Panics when an error is missing for a point or one is below 0,
-    where matplotlib raises `ValueError`."""
+    the color inside the arrows. Only every point `every` after the one before, from the first, has
+    a bar. Panics when an error is missing for a point or one is below 0, where matplotlib raises
+    `ValueError`."""
     which = "xerr" if across else "yerr"
     _check_errors(which, low, len(x))
     _check_errors(which, high, len(x))
@@ -68,7 +69,7 @@ def error_bars(
     widths = Array.zeros(len(limits))
     ends_x = Array.fill(3 * len(x), nan)
     ends_y = Array.fill(3 * len(x), nan)
-    for i in range(len(x)):
+    for i in range(0, len(x), every):
         under = low[i]
         over = high[i]
         if len(limits) > 0:

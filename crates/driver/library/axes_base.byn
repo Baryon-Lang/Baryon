@@ -8,6 +8,7 @@ program cannot, so a program's own `axes_base.byn` is never hidden by it.
 adds the methods that draw other data.
 """
 
+from areas import backdrop
 from artist import (
     Artist, AxisInk, Kind, Slant, Ticks, check_alpha, dashes, drawn_size, is_bars, is_unseen,
 )
@@ -77,6 +78,7 @@ class AxesBase(Struct):
     spines: dict[str, Spine]  # the lines of the box: `"left"`, `"right"`, `"bottom"` and `"top"`
     xaxis: Axis  # the rules of the x axis's ticks, when a program gives any
     yaxis: Axis  # those of the y axis's
+    _backdrop: str = ""  # the color inside the box, `"none"` for none, or `""` for the page's own
 
     @property
     def transAxes(self: Self) -> Transform:
@@ -97,6 +99,13 @@ class AxesBase(Struct):
     def get_yaxis_transform(self: Self) -> Transform:
         """The `transform=` that reads `y` as data and `x` as a part of the width of the axes."""
         return Transform(True, False)
+
+    def set_facecolor(self: InOut[Self], color: str) -> None:
+        """Colors the inside of the box of the axes, as matplotlib's `set_facecolor`, beneath all
+        that is drawn there: `ax.set_facecolor("0.9")`. `"none"` leaves it clear. `axis("off")`
+        hides it, `savefig(transparent=True)` leaves it out, and axes that `twinx` or `twiny`
+        attached have none. Panics on a word that is no color."""
+        self._backdrop = backdrop(color)
 
     def add_patch(self: InOut[Self], p: Patch) -> None:
         """Draws the patch `p`, a `Circle`, `Ellipse`, `Rectangle` or `Polygon`, in data

@@ -17,6 +17,11 @@ def painted(color: str) -> str:
     return "none" if color == "none" else to_hex(color)
 
 
+def backdrop(color: str) -> str:
+    """The `color` behind axes as they hold it: `painted`, or `""` for that of the page."""
+    return "" if color == "" else painted(color)
+
+
 def edge_area(
     area: InOut[Artist], edgecolor: str, linewidth: f64, hatch: str, color: str
 ) -> None:

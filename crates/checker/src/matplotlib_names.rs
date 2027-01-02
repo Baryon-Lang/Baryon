@@ -96,10 +96,6 @@ pub(crate) fn parameter_note(
             "move the edges of the bins: `bins=edges - 0.5` has its bars centred on whole \
              numbers"
         }
-        ("errorbar", "errorevery") => {
-            "draw the bars on their own: `ax.plot(x, y)`, then `ax.errorbar(x[::5], y[::5], \
-             error[::5], fmt=\"none\")`"
-        }
         ("pcolormesh", "shading") => {
             "leave it out: with as many x and y as cells they are the middles of the cells, with \
              one more the edges"
@@ -221,10 +217,7 @@ fn plot_note(wanted: &str) -> Option<&'static str> {
             "style them all at once: `ax.tick_params(axis=\"x\", labelrotation=45, \
              labelsize=8)`"
         }
-        "set_facecolor" | "patch" => {
-            "fill the axes beneath everything: `ax.fill_between(Array([0.0, 1.0]), 0, 1, \
-             color=\"0.9\", zorder=-1, transform=ax.transAxes)`"
-        }
+        "patch" => "color the inside of the box with `ax.set_facecolor(\"0.9\")`",
         "set_box_aspect" => {
             "the size of the figure decides it, `plt.subplots(1, 1, figsize=(6.0, 6.0))`; \
              `ax.set_aspect(\"equal\")` gives x and y units of one length"
