@@ -2,8 +2,9 @@
 //! into parts, and each row has to be the one that was written, wherever the cuts fall.
 
 use super::{baryon_build, package, stderr};
-use std::io;
+use std::path::Path;
 use std::process::Command;
+use std::{fs, io};
 
 /// Writes a table of 20,000 rows line by line in seven ways and reads each back: with spaces and
 /// with commas between the fields, with each kind of line end, with line ends inside quotes, with
@@ -79,16 +80,31 @@ def main() -> Raises[None, OSError | ValueError]:
         print(error.message)
 "##;
 
-/// Every row of a long file is read as it was written, and a row with a field too few is named.
+/// The command that runs `executable` on `one_core`, which is how a program gets one thread: the
+/// runtime takes a thread for each core that the system lends the process, and reads no variable.
+/// Only Linux can lend a process one core, so elsewhere the program runs on all of them.
+fn run_on(executable: &Path, one_core: bool) -> io::Result<Command> {
+    if !(one_core && cfg!(target_os = "linux")) {
+        return Ok(Command::new(executable));
+    }
+    let status = fs::read_to_string("/proc/self/status")?;
+    let allowed = (status.lines()).find_map(|line| line.strip_prefix("Cpus_allowed_list:"));
+    let first = allowed.and_then(|list| list.trim().split(['-', ',']).next());
+    let mut command = Command::new("taskset");
+    command.args(["-c", first.unwrap_or("0")]).arg(executable);
+    Ok(command)
+}
+
+/// Every row of a long file is read as it was written, and a row with a field too few is named,
+/// with the file cut in parts for several threads and read by one.
 #[test]
 fn a_long_ecsv_file_is_read_whole() -> io::Result<()> {
     let directory = package("table-ecsv-parts", &[("main.byn", PROGRAM.trim_start())])?;
     let (output, executable) = baryon_build(&directory)?;
     assert!(output.status.success(), "{}", stderr(&output));
-    for threads in ["1", "4"] {
-        let run = Command::new(&executable)
+    for one_core in [true, false] {
+        let run = run_on(&executable, one_core)?
             .current_dir(&directory)
-            .env("BARYON_NUM_THREADS", threads)
             .output()?;
         assert_eq!(stderr(&run), "");
         assert_eq!(
