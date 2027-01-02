@@ -1,8 +1,10 @@
-"""Writes `images.txt` and `damaged.txt`: TIFF files in hexadecimal, and what a reader should find.
+"""Writes `images.txt`, `jpeg.txt` and `damaged.txt`: TIFF files in hexadecimal, and what a reader
+should find.
 
-Needs NumPy, tifffile and imagecodecs; `README.md` says which versions. Each picture starts as an
-array. tifffile, or `made` below for the layouts tifffile does not write, stores it, and the array
-says what a reader should give. tifffile must read each file back to that array too.
+Needs NumPy, tifffile, imagecodecs and Pillow; `README.md` says which versions. Each picture of the
+first list starts as an array. tifffile, or `made` below for the layouts tifffile does not write,
+stores it, and the array says what a reader should give. tifffile must read each file back to that
+array too.
 """
 
 import io
@@ -12,6 +14,7 @@ import zlib
 import imagecodecs
 import numpy as np
 import tifffile
+from PIL import Image
 
 SHORT, LONG = 3, 4  # the kinds of number that `made` writes
 
@@ -199,6 +202,89 @@ def pictures():
     for i, pixels in enumerate(several):
         yield f"page{i}", out.getvalue(), i, pixels
 
+    for name, options in {
+        "strips": {"rowsperstrip": 5}, "tiles": {"tile": (16, 16)},
+        "big": {"rowsperstrip": 7, "byteorder": ">"},
+    }.items():
+        for kind, number in kinds.items():
+            pixels = picture(source, 19, 21, 3, number)
+            floats = number in (np.float16, np.float32)
+            yield f"{kind}-{name}-zstd", written(
+                pixels, photometric="rgb", compression="zstd", predictor=3 if floats else 2,
+                **options), 0, pixels
+    pixels = picture(source, 6, 5, 1, np.uint8)
+    frame = imagecodecs.zstd_encode(pixels.tobytes())
+    yield "old-zstd", made({256: 5, 257: 6, 258: 8, 259: 34926, 262: 1}, [frame]), 0, pixels
+
+    numbers = {
+        "i8": np.int8, "i16": np.int16, "i32": np.int32, "u32": np.uint32, "f64": np.float64}
+    for name, kind in numbers.items():
+        for layout, options in {
+            "strips": {"rowsperstrip": 5}, "big": {"rowsperstrip": 4, "byteorder": ">"},
+            "tiles": {"tile": (16, 16)},
+            "apart": {"rowsperstrip": 5, "planarconfig": "separate"},
+            "differences": {"rowsperstrip": 5, "compression": "lzw",
+                            "predictor": 3 if kind == np.float64 else 2},
+        }.items():
+            pixels = source.integers(-(1 << 24), 1 << 24, (19, 21, 3))
+            if name in ("i8", "i16"):
+                pixels = pixels % (1 << (4 * kind().itemsize + 3)) * (-1) ** (pixels % 2)
+            elif name == "u32":
+                pixels = abs(pixels)
+            held = (pixels / 1024 if name == "f64" else pixels).astype(kind)
+            file = np.moveaxis(held, 2, 0) if layout == "apart" else held
+            yield f"{name}-{layout}", written(file, photometric="rgb", **options), 0, held
+    for width in (4, 7):
+        pixels = source.integers(0, 4096, (5, width, 1))
+        rows = packed(pixels[:, :, 0], 12)
+        tags = {256: width, 257: 5, 258: 12, 262: 1}
+        spread = (pixels * 16 + pixels // 256).astype(np.uint16)
+        yield f"12-bits-w{width}", made(tags, [rows.tobytes()]), 0, spread
+        yield f"12-bits-w{width}-white", made(tags | {262: 0}, [rows.tobytes()], ">"), 0, (
+            65535 - spread)
+
+
+def smooth(height, width, channels):
+    """A picture that JPEG keeps well."""
+    rows, columns = np.mgrid[:height, :width]
+    waves = [np.sin(columns / 9 + i) * np.cos(rows / 11) for i in range(channels)]
+    return (127.5 + 120 * np.stack(waves, 2)).astype(np.uint8)
+
+
+def photographs():
+    """Yields the name and bytes of each file with JPEG data, and what libjpeg makes of it, which
+    may differ by a few levels from what another decoder does."""
+    wide = smooth(37, 50, 3)
+    for name, options in {
+        "strips": {"rowsperstrip": 16},
+        "tiles": {"tile": (32, 32)},
+        "halved": {"tile": (32, 32), "subsampling": (2, 2)},
+        "halved-across": {"rowsperstrip": 24, "subsampling": (2, 1)},
+    }.items():
+        yield name, encoded(wide, photometric="ycbcr", compression="jpeg", **options)
+    yield "rgb", encoded(
+        wide, photometric="rgb", compression="jpeg", rowsperstrip=24,
+        compressionargs={"outcolorspace": "rgb"})
+    yield "apart", encoded(
+        np.moveaxis(wide, 2, 0), photometric="rgb", planarconfig="separate", compression="jpeg",
+        rowsperstrip=24)
+    yield "grey", encoded(wide[:, :, 0], photometric="minisblack", compression="jpeg")
+    # libtiff, by way of Pillow: the tables that the strips share stand in a tag.
+    for name, picture, options in (
+        ("libtiff", Image.fromarray(wide), {278: 16}),
+        ("libtiff-grey", Image.fromarray(wide[:, :, 1]), {278: 24}),
+    ):
+        out = io.BytesIO()
+        picture.save(out, "TIFF", compression="jpeg", quality=90, tiffinfo=options)
+        yield name, out.getvalue()
+
+
+def encoded(array, **options):
+    """The TIFF file that tifffile makes of `array` with a compression that loses something."""
+    out = io.BytesIO()
+    tifffile.imwrite(out, array, metadata=None, software=False, **options)
+    return out.getvalue()
+
 
 def changed(data, tag, value, field=8):
     """`data`, a file of `made`, with 4 bytes at `field` of the entry of `tag` set to `value`."""
@@ -238,11 +324,16 @@ def damaged():
     yield "outside-tag", changed(good, 258, 1 << 30)
     yield "text-width", changed(good, 256, 0x10002, 2)
     yield "mixed-sizes", made(tags | {258: [5, 6, 5]}, [rows])
-    yield "12-bits", made(grey | {258: 12}, [rows])
-    yield "32-bits", made(grey | {258: 32}, [rows * 2])
-    yield "signed", made(grey | {258: 16, 339: 2}, [rows])
+    yield "24-bits", made(grey | {258: 24}, [rows])
+    yield "12-bit-predictor", made(grey | {258: 12, 317: 2}, [rows])
+    yield "large-32-bits", made(grey | {258: 32}, [rows * 2])
+    yield "signed-64", made(grey | {258: 64, 339: 2}, [rows * 4])
+    yield "signed-alpha", made(grey | {258: 16, 277: 2, 338: 2, 339: 2}, [rows * 2])
     yield "complex", made(grey | {258: 64, 339: 6}, [rows * 4])
-    yield "doubles", made(grey | {258: 64, 339: 3}, [rows * 4])
+    yield "fine-doubles", made(
+        grey | {258: 64, 339: 3}, [np.array([0.5, np.nan, np.inf, 1e30 * 0, -3] * 4).tobytes()])
+    yield "long-doubles", made(grey | {258: 64, 339: 3}, [np.full(20, 0.1).tobytes()])
+    yield "large-doubles", made(grey | {258: 64, 339: 3}, [np.full(20, 1e300).tobytes()])
     yield "no-meaning", made(tags | {262: None}, [rows])
     for meaning in (4, 5, 6, 8, 32803, 32844):
         yield f"meaning-{meaning}", made(tags | {262: meaning}, [rows])
@@ -273,20 +364,39 @@ def damaged():
     yield "short-lzw", made(tags | {259: 5}, [imagecodecs.lzw_encode(rows[:59])])
     yield "old-lzw", made(tags | {259: 5}, [b"\0\1" + rows])
     yield "bad-lzw", made(tags | {259: 5}, [b"\x80\x7f\xff\xff"])
+    frame = imagecodecs.zstd_encode(rows + rows)
+    yield "long-zstd", made(tags | {259: 50000}, [frame])
+    yield "short-zstd", made(tags | {259: 50000}, [imagecodecs.zstd_encode(rows[:59])])
+    yield "cut-zstd", made(tags | {259: 50000}, [frame[:-9]])
+    small = imagecodecs.jpeg_encode(smooth(4, 4, 3), outcolorspace="ycbcr")
+    yield "small-jpeg", made(tags | {259: 7, 262: 6}, [small])
+    yield "cut-jpeg", made(tags | {259: 7, 262: 6}, [small[:-40]])
+    yield "grey-in-jpeg", made(tags | {259: 7}, [imagecodecs.jpeg_encode(smooth(4, 5, 1)[:, :, 0])])
+    yield "deep-jpeg", made(grey | {258: 16, 259: 7}, [small])
+    yield "ycbcr-apart", made(
+        tags | {259: 7, 262: 6, 284: 2, 273: [8] * 3, 279: [60] * 3}, [rows])
     yield "fine-orientation", made(tags | {274: 9}, [rows])
     yield "fine-trailing-bytes", good + b"more"
 
 
 def main():
-    """Writes both files."""
+    """Writes the three files."""
     with open("images.txt", "w") as out:
         for name, data, page, pixels in pictures():
-            if pixels.dtype == np.float16:
+            if pixels.dtype not in (np.uint8, np.uint16, np.float32):
+                assert np.array_equal(pixels.astype(np.float32), pixels)
                 pixels = pixels.astype(np.float32)
             height, width, channels = pixels.shape
             crc = zlib.crc32(np.ascontiguousarray(pixels).tobytes())
             print(name, data.hex(), page, height, width, channels,
                   pixels.dtype.itemsize * 8, crc, file=out)
+    with open("jpeg.txt", "w") as out:
+        for name, data in photographs():
+            pixels = tifffile.imread(io.BytesIO(data))
+            if name == "apart":
+                pixels = np.moveaxis(pixels, 0, 2)
+            pixels = pixels.reshape(*pixels.shape[:2], -1)
+            print(name, data.hex(), *pixels.shape, pixels.tobytes().hex(), file=out)
     with open("damaged.txt", "w") as out:
         for name, data in damaged():
             print(name, data.hex() or "-", file=out)

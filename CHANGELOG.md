@@ -93,6 +93,13 @@ each may carry new features as well as fixes.
   `Table.write` of `astrobaryon.table` take the plain text files that astronomers pass around, with
   the names in the first line or in a line that starts with `#`, or without names
   ([reference](docs/reference/astrobaryon-table.md#columns-split-by-spaces), roadmap 4.2.6.31).
+- **TIFF files of 12-bit samples, 32-bit whole numbers, numbers with a sign and 64-bit floats** open
+  with `Image.open`, as microscopes and science cameras write them. 12 bits become 16, and the
+  others 32-bit floats of the same value; a file with a value that would be rounded is an error
+  ([reference](docs/reference/images.md#opening-a-file), roadmap 4.6.13.6).
+- **TIFF files with JPEG or Zstandard compression** open with `Image.open`, as scanners, microscopes
+  and Pillow write them: grey, RGB and YCbCr, in strips or tiles
+  ([reference](docs/reference/images.md#opening-a-file), roadmap 4.6.13.5).
 - **Locks and colour tags of layers**: `layer.locks` and `layer.tag` of `images.layers` say which
   layers a person locked and how they marked them. `.psd` and `.xcf` files both keep them, also from
   one to the other; until now a Photoshop file lost them

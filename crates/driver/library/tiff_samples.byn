@@ -7,7 +7,8 @@ channels that are not alpha are left out, as TIFF 6.0 asks of a reader that does
 """
 
 from half_floats import from_half
-from tiff_read import INDEXED, MULTIPLIED, NO_ALPHA, RGB, WHITE_IS_ZERO, TiffPage
+from tiff_kinds import INDEXED, MULTIPLIED, NO_ALPHA, RGB, WHITE_IS_ZERO
+from tiff_read import TiffPage
 
 
 def tiff_bytes(page: TiffPage) -> Array[u8, 3]:
