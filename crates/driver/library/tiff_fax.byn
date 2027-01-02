@@ -1,0 +1,290 @@
+"""Internal file of the image library (roadmap 4.6.13.7): decodes the fax compression that scanners
+and document archives keep black and white pages in. A program cannot import this file.
+
+A row is the lengths of its runs, white first. Compression 2 of TIFF stores each length by a code of
+its own, and compression 3 puts a mark before each row. Compression 4, and some rows of 3, store
+where a run ends by where one ends in the row above. The codes and the steps are those of ITU-T
+Recommendation T.6 (1988), and how a strip is laid out is from TIFF 6.0, sections 10 and 11.
+"""
+
+from tiff_codes import CUT, NO_SUCH_CODE, UNCOMPRESSED
+
+HUFFMAN: Final = 2  # the numbers of the compressions: rows by themselves, each from a whole byte
+GROUP_3: Final = 3  # rows with a mark before each, and some that lean on the row above
+GROUP_4: Final = 4  # every row leans on the one above
+
+# The codes of the runs of 0 to 63 pixels, then of 64 to 1728 in steps of 64: T.6, tables 2 and 3.
+_WHITE: Final = (
+    "00110101 000111 0111 1000 1011 1100 1110 1111 10011 10100 00111 01000 001000 000011 "
+    "110100 110101 101010 101011 0100111 0001100 0001000 0010111 0000011 0000100 0101000 "
+    "0101011 0010011 0100100 0011000 00000010 00000011 00011010 00011011 00010010 00010011 "
+    "00010100 00010101 00010110 00010111 00101000 00101001 00101010 00101011 00101100 "
+    "00101101 00000100 00000101 00001010 00001011 01010010 01010011 01010100 01010101 "
+    "00100100 00100101 01011000 01011001 01011010 01011011 01001010 01001011 00110010 "
+    "00110011 00110100 11011 10010 010111 0110111 00110110 00110111 01100100 01100101 "
+    "01101000 01100111 011001100 011001101 011010010 011010011 011010100 011010101 011010110 "
+    "011010111 011011000 011011001 011011010 011011011 010011000 010011001 010011010 011000 "
+    "010011011"
+)
+_BLACK: Final = (
+    "0000110111 010 11 10 011 0011 0010 00011 000101 000100 0000100 0000101 0000111 00000100 "
+    "00000111 000011000 0000010111 0000011000 0000001000 00001100111 00001101000 00001101100 "
+    "00000110111 00000101000 00000010111 00000011000 000011001010 000011001011 000011001100 "
+    "000011001101 000001101000 000001101001 000001101010 000001101011 000011010010 "
+    "000011010011 000011010100 000011010101 000011010110 000011010111 000001101100 "
+    "000001101101 000011011010 000011011011 000001010100 000001010101 000001010110 "
+    "000001010111 000001100100 000001100101 000001010010 000001010011 000000100100 "
+    "000000110111 000000111000 000000100111 000000101000 000001011000 000001011001 "
+    "000000101011 000000101100 000001011010 000001100110 000001100111 0000001111 000011001000 "
+    "000011001001 000001011011 000000110011 000000110100 000000110101 0000001101100 "
+    "0000001101101 0000001001010 0000001001011 0000001001100 0000001001101 0000001110010 "
+    "0000001110011 0000001110100 0000001110101 0000001110110 0000001110111 0000001010010 "
+    "0000001010011 0000001010100 0000001010101 0000001011010 0000001011011 0000001100100 "
+    "0000001100101"
+)
+# Those of 1792 to 2560 in steps of 64, in either colour.
+_LONG: Final = (
+    "00000001000 00000001100 00000001101 000000010010 000000010011 000000010100 000000010101 "
+    "000000010110 000000010111 000000011100 000000011101 000000011110 000000011111"
+)
+_LONGEST: Final = 13  # the bits of the longest code
+_MARK: Final = 11  # a row's mark is this many zeros or more, and a one
+
+
+class FaxTables(Struct):
+    """What the next 13 bits stand for, in white and in black: a run times 16, and how many bits its
+    code has; 0 when no code starts so."""
+
+    white: Array[u16, 1]
+    black: Array[u16, 1]
+
+
+class _Bits(Struct):
+    """Where the decoder is in a strip."""
+
+    data: Array[u8, 1]  # with three zeros after its end
+    at: int  # the next bit, the highest of a byte first
+    end: int  # how many bits there are
+
+
+def fax_tables() -> FaxTables:
+    """The tables, made once for all strips of a page."""
+    return FaxTables(_table(_WHITE), _table(_BLACK))
+
+
+def _table(codes: str) -> Array[u16, 1]:
+    """The table of one colour, whose own `codes` are given."""
+    table: Array[u16, 1] = Array.zeros(1 << _LONGEST, u16)
+    run = 0
+    for code in (codes + " " + _LONG).split():
+        free = _LONGEST - len(code)
+        first = _number(code) << free
+        table[first : first + (1 << free)] = u16(run * 16 + len(code))
+        run += 1 if run < 64 else 64
+    return table
+
+
+def _number(code: str) -> int:
+    """The number that the zeros and ones of `code` spell."""
+    value = 0
+    for digit in code.encode():
+        value = 2 * value + int(digit) - 48
+    return value
+
+
+def unfaxed(
+    data: Array[u8, 1], tables: FaxTables, compression: int, leans: bool, size: tuple[int, int]
+) -> tuple[Array[u8, 1], int]:
+    """The rows that `data`, a strip or tile of `size` pixels across and down, holds, eight pixels a
+    byte with black as 1, and a code that `tiff_codes.problem_in` turns into words, 0 for none.
+
+    `leans` says whether compression 3 marks rows that lean on the one above."""
+    width, height = size
+    row_size = (width + 7) // 8
+    out: Array[u8, 1] = Array.zeros(row_size * height, u8)
+    padded: Array[u8, 1] = Array.zeros(len(data) + 3, u8)
+    padded[: len(data)] = data
+    bits = _Bits(padded, 0, 8 * len(data))
+    # Where the colour changes in a row, to black first; then the width, for what follows its end.
+    above: Array[int, 1] = Array.fill((width + 4,), width)
+    changes: Array[int, 1] = Array.fill((width + 4,), width)
+    for row in range(height):
+        is_alone = compression != GROUP_4
+        if compression == GROUP_3:
+            is_marked = _skip_mark(bits)
+            if is_marked and _next(bits, _MARK) == 0:
+                return (out, CUT)  # a second mark ends the page
+            if leans:
+                if not is_marked:
+                    return (out, NO_SUCH_CODE)
+                is_alone = _next(bits, 1) == 1
+                bits.at += 1
+        count = 0
+        if is_alone:
+            count = _row_alone(bits, tables, changes, width)
+        else:
+            count = _row_leaning(bits, tables, above, changes, width)
+        if bits.at > bits.end:
+            return (out, CUT)
+        if count < 0:
+            return (out, count)
+        if compression == HUFFMAN:
+            bits.at = (bits.at + 7) // 8 * 8
+        for i in range(0, count, 2):
+            _blacken(out, 8 * row_size * row + changes[i], 8 * row_size * row + changes[i + 1])
+        above, changes = changes, above
+    return (out, 0)
+
+
+def _next(bits: _Bits, count: int) -> int:
+    """The next `count` bits, 16 at most, which stay unread. Zeros follow the end."""
+    at = min(bits.at, bits.end)
+    byte = at // 8
+    three = (int(bits.data[byte]) << 16) | (int(bits.data[byte + 1]) << 8)
+    three |= int(bits.data[byte + 2])
+    return (three >> (24 - at % 8 - count)) & ((1 << count) - 1)
+
+
+def _skip_mark(bits: InOut[_Bits]) -> bool:
+    """Skips the mark before a row, if there is one, with the zeros that fill it up."""
+    if _next(bits, _MARK) != 0:
+        return False
+    bits.at += _MARK
+    while bits.at < bits.end and _next(bits, 1) == 0:
+        bits.at += 1
+    bits.at += 1
+    return True
+
+
+def _run(bits: InOut[_Bits], table: Array[u16, 1]) -> int:
+    """The length of the run that comes next, in the colour of `table`, or a code below 0."""
+    total = 0
+    while True:
+        found = int(table[_next(bits, _LONGEST)])
+        if found == 0:
+            return CUT if _next(bits, _MARK) == 0 else NO_SUCH_CODE
+        bits.at += found % 16
+        total += found // 16
+        if found // 16 < 64:
+            return total
+
+
+def _added(changes: InOut[Array[int, 1]], count: int, at: int) -> int:
+    """How many `changes` there are once the colour changes at pixel `at` after the first `count`. A
+    run without pixels is no run, so a second change at one place takes the first back."""
+    if count > 0 and changes[count - 1] == at:
+        return count - 1
+    changes[count] = at
+    return count + 1
+
+
+def _ended(changes: InOut[Array[int, 1]], count: int, width: int) -> int:
+    """Puts the `width` after the first `count` changes of a whole row, as often as a reader of the
+    next row looks past them, and gives how many changes come before it."""
+    inside = count
+    if count > 0 and changes[count - 1] == width:
+        inside -= 1
+    changes[inside : inside + 3] = width
+    return inside
+
+
+def _row_alone(
+    bits: InOut[_Bits], tables: FaxTables, changes: InOut[Array[int, 1]], width: int
+) -> int:
+    """Reads a row of runs into `changes`, as `_ended` leaves them, and gives how many there are, or
+    a code below 0."""
+    count = 0
+    at = 0
+    is_black = False
+    while at < width:
+        run = _run(bits, tables.black if is_black else tables.white)
+        if run < 0:
+            return run
+        at += run
+        if at > width:
+            return NO_SUCH_CODE
+        count = _added(changes, count, at)
+        is_black = not is_black
+    return _ended(changes, count, width)
+
+
+def _row_leaning(
+    bits: InOut[_Bits],
+    tables: FaxTables,
+    above: Array[int, 1],
+    changes: InOut[Array[int, 1]],
+    width: int,
+) -> int:
+    """The same for a row stored by the changes of the row `above`.
+
+    `at` is a0 of the Recommendation, the pixel reached; `above[i]` is b1, the first change above to
+    the right of it and into the other colour; and `above[i + 1]` is b2."""
+    count = 0
+    at = -1  # just before the row
+    is_black = False
+    i = 0
+    while at < width:
+        while i > 0 and above[i - 1] > at:
+            i -= 1
+        while above[i] <= at:
+            i += 1
+        if (i % 2 == 1) != is_black:
+            i += 1
+        code = _next(bits, 7)
+        if 16 <= code < 32:  # 001: two runs by their lengths
+            bits.at += 3
+            first = _run(bits, tables.black if is_black else tables.white)
+            if first < 0:
+                return first
+            second = _run(bits, tables.white if is_black else tables.black)
+            if second < 0:
+                return second
+            at = max(at, 0) + first
+            if at + second > width:
+                return NO_SUCH_CODE
+            count = _added(changes, count, at)
+            at += second
+            count = _added(changes, count, at)
+            continue
+        if 8 <= code < 16:  # 0001: the next run above ends before this one does
+            bits.at += 4
+            at = above[i + 1]
+            continue
+        if code < 2:
+            if code == 1:
+                return UNCOMPRESSED if _next(bits, 10) == 15 else NO_SUCH_CODE
+            return CUT if _next(bits, _MARK) == 0 else NO_SUCH_CODE
+        size, shift = _shift(code)
+        bits.at += size
+        place = above[i] + shift
+        if place < max(at, 0) or place > width:
+            return NO_SUCH_CODE
+        at = place
+        count = _added(changes, count, at)
+        is_black = not is_black
+    return _ended(changes, count, width)
+
+
+def _shift(code: int) -> tuple[int, int]:
+    """For the next 7 bits `code`, when they say where a run ends: how many bits say so, and how far
+    to the right of the change above the end is."""
+    if code >= 64:
+        return (1, 0)
+    if code >= 32:
+        return (3, 1 if code >= 48 else -1)
+    if code >= 4:
+        return (6, 2 if code >= 6 else -2)
+    return (7, 3 if code == 3 else -3)
+
+
+def _blacken(out: InOut[Array[u8, 1]], start: int, stop: int):
+    """Sets the bits from `start` to before `stop`, which lies after it, the highest of a byte
+    first."""
+    first, last = start // 8, (stop - 1) // 8
+    head, tail = 255 >> (start % 8), 255 & (255 << (7 - (stop - 1) % 8))
+    if first == last:
+        out[first] |= u8(head & tail)
+        return
+    out[first] |= u8(head)
+    out[first + 1 : last] = u8(255)
+    out[last] |= u8(tail)

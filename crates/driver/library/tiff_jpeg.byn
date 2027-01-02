@@ -1,0 +1,47 @@
+"""Internal file of the image library (roadmap 4.6.13.5): decodes a strip or tile of a TIFF file
+that is stored as a JPEG picture of its own, as Adobe's TIFF Technical Note 2 (1995) has it.
+Scanners and microscopes of whole slides write such files. A program cannot import this file.
+
+The tables that all strips share stand once in the page's tag JPEGTables. Whether the colours are
+red, green and blue or YCbCr is said by the page too, not by the JPEG data.
+"""
+
+from jpeg_read import read_jpeg
+from jpeg_scan import bad_jpeg
+
+
+def with_tables(data: Array[u8, 1], tables: Array[u8, 1]) -> Array[u8, 1]:
+    """The strip or tile `data` as a JPEG file that has the `tables` of its page: theirs without the
+    marker at their end, and then `data` without the one at its start."""
+    if len(tables) < 4 or len(data) < 2:
+        return data.copy()
+    shared = len(tables) - 2
+    whole: Array[u8, 1] = Array.zeros(shared + len(data) - 2, u8)
+    whole[:shared] = tables[:shared]
+    whole[shared:] = data[2:]
+    return whole
+
+
+def jpeg_samples(
+    data: Array[u8, 1], size: tuple[int, int], channels: int, is_ycc: bool
+) -> Raises[Array[u8, 1], OSError]:
+    """The samples of a strip or tile of `size`, its columns and rows, in the JPEG file `data`, row
+    by row. Three `channels` are red, green and blue, turned into them when the data `is_ycc`. A
+    picture may be larger than `size`, as the last strip of some writers is.
+
+    # Errors
+
+    `OSError` with the kind `INVALID_DATA` as for `read_jpeg`, and for a picture that is smaller
+    than `size` or has another number of channels."""
+    columns, rows = size
+    picture = read_jpeg(data, 1 << 32, is_ycc)
+    high, wide, found = picture.shape
+    if high < rows or wide < columns or found != channels:
+        raise bad_jpeg("it has another size than its strip or tile")
+    made: Array[u8, 1] = Array.zeros(rows * columns * channels, u8)
+    line = columns * channels
+    for row in range(rows):
+        for column in range(columns):
+            for channel in range(channels):
+                made[row * line + column * channels + channel] = picture[row, column, channel]
+    return made

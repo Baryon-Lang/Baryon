@@ -8,7 +8,8 @@ The lowest byte always comes first, and pages are cut into strips, which every r
 
 from tiff_codes import DEFLATE, DIFFERENCES, FLOAT_DIFFERENCES, LZW, PACKBITS, RAW
 from tiff_encode import differences, most_room, packed
-from tiff_read import BLACK_IS_ZERO, INDEXED, NO_ALPHA, PLAIN, RGB, TiffPage
+from tiff_kinds import BLACK_IS_ZERO, INDEXED, NO_ALPHA, PLAIN, RGB
+from tiff_read import TiffPage
 
 LARGEST: Final = 0xFFFFFFFF  # a file of more bytes needs BigTIFF's longer offsets
 _STRIP: Final = 65536  # about how many bytes a strip has before it is compressed
