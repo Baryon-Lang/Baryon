@@ -387,3 +387,81 @@ fn a_list_that_does_not_join_panics() {
         assert_eq!(errors, expected, "{name}");
     }
 }
+
+/// Matrices made of blocks, and arrays of at least one dimension, print what `NumPy` prints, and
+/// the blocks are used again without a copy (roadmap 1.14.83).
+#[test]
+fn blocks_make_a_matrix_as_numpys() {
+    let program = "\
+def total(a: Array[f64, 1]) -> f64:
+    return Array.atleast_1d(a).sum()
+
+
+def main() -> None:
+    a = Array.ones((2, 2))
+    b = Array([[2.0], [3.0]])
+    c = Array([[4.0, 5.0]])
+    d = Array([[6.0]])
+    print(Array.block([[a, b], [c, d]]))
+    print(Array.block([a, b * 2.0]))
+    x = Array([1.0, 2.0])
+    print(Array.block([x, x[:1]]), Array.block([[x], [x * 2.0]]))
+    print(Array.block([[x, d[0, :]], [a, b]]))
+    print(Array.block([[a[:, :1], a, b]]).shape, Array.block([[a, b], [c, d]]).sum())
+    print(Array.block([[a > 0.5, b > 2.0]]))
+    print(a.shape, b[1, 0], x)
+    print(Array.atleast_1d(2.5), Array.atleast_1d(3), Array.atleast_1d(x), Array.atleast_1d(a).shape, total(x))
+    y = Array.atleast_1d(1.5 - x.sum())
+    print(y, Array.atleast_1d(True))
+";
+    let (status, printed, errors) = run("array-joining-blocks", program).unwrap();
+    assert_eq!((status, errors.as_str()), (Some(0), ""));
+    assert_eq!(
+        printed,
+        "\
+[[1. 1. 2.]
+ [1. 1. 3.]
+ [4. 5. 6.]]
+[[1. 1. 4.]
+ [1. 1. 6.]]
+[1. 2. 1.] [[1. 2.]
+ [2. 4.]]
+[[1. 2. 6.]
+ [1. 1. 2.]
+ [1. 1. 3.]]
+(2, 4) 24.0
+[[ True  True False]
+ [ True  True  True]]
+(2, 2) 3.0 [1. 2.]
+[2.5] [3] [1. 2.] (2, 2) 3.0
+[-1.5] [ True]
+"
+    );
+}
+
+/// Blocks that don't fit panic with the two lengths: another height side by side, or another
+/// width below.
+#[test]
+fn blocks_that_do_not_fit_panic() {
+    for (name, rows, expected) in [
+        (
+            "height",
+            "[[a, a], [a, b]]",
+            "panic: array lengths differ in dimension 0: 2 and 3",
+        ),
+        (
+            "width",
+            "[[a, a], [a, b[:2, :]]]",
+            "panic: array lengths differ in dimension 1: 4 and 3",
+        ),
+    ] {
+        let program = format!(
+            "def main() -> None:\n    a = Array.ones((2, 2))\n    b = Array.ones((3, 1))\n    \
+             print(Array.block({rows}))\n"
+        );
+        let (status, printed, errors) =
+            run(&format!("array-joining-blocks-{name}"), &program).unwrap();
+        assert_eq!((status, printed.as_str()), (Some(101), ""), "{name}");
+        assert_eq!(errors, expected, "{name}");
+    }
+}

@@ -195,6 +195,7 @@ names, imported from `math` rather than called as `np.sin`
 | `a[mask] = b`, `a[mask] += 1.0`, `a[[0, 0]] += 1` | the same, on a rank-1 array | `b` is an array of `a`'s element type; a repeated position is changed once, as in NumPy |
 | `np.concatenate([a, b], axis=1)`, `np.stack([a, b])` | `Array.concatenate([a, b], axis=1)`, `Array.stack([a, b])` | Arrays of one element type and one rank, written out in a list or a tuple, or held in a list a loop filled; the axis is a constant ([Joining arrays](../reference/array-ranges.md#joining-arrays)) |
 | `np.vstack((a, b))`, `np.hstack((a, b))`, `np.column_stack((a, b))` | `Array.vstack((a, b))`, `Array.hstack((a, b))`, `Array.column_stack((a, b))` | |
+| `np.block([[a, b], [c, d]])`, `np.atleast_1d(x)` | `Array.block([[a, b], [c, d]])`, `Array.atleast_1d(x)` | Blocks are arrays of one or two dimensions, written out in the call |
 | `np.array((a, b))` of two arrays, `np.array([(1.5, 2), (3, 4)])` | `Array((a, b))`, `Array([(1.5, 2), (3, 4)])` | Arrays are stacked, `Array(rows)` of a list of arrays too; tuples are read as lists |
 | `a.flatten()`, `a.ravel()` | `a.flatten()`, `a.reshape(-1)` | `flatten` copies and the other is a view, as in NumPy |
 | `a.ndim`, `len(a.shape)` | the same | |
@@ -262,7 +263,7 @@ checked 1 file(s): 1 error(s)
 | `np.allclose(a, b)`, `np.sign(a)`, `np.angle(z)`, `np.roots(p)`, `np.bincount(k)` | `Array.allclose(a, b)`, `Array.sign(a)` and so on; `Array.roots` always gives complex numbers |
 | `np.linalg.solve`, `np.linalg.norm`, `np.fft.rfft` | `solve` and `norm` from `linalg`, `rfft` from `fft` |
 | `rng = np.random.default_rng(42)`, `rng.normal(0, 1, (3, 4))`, `rng.integers(6, size=5)`, `rng.poisson(image)` | `rng = default_rng(42)` from `random`, then the same calls, which draw the same numbers |
-| `np.r_[0:1:5j]`, `np.block([[a, b], [c, d]])`, `np.apply_along_axis(f, 1, m)` | `Array.linspace(0.0, 1.0, 5)`, `Array.vstack([Array.hstack([a, b]), Array.hstack([c, d])])`, `Array([f(m[i, :]) for i in range(m.shape[0])])` |
+| `np.r_[0:1:5j]`, `np.apply_along_axis(f, 1, m)` | `Array.linspace(0.0, 1.0, 5)`, `Array([f(m[i, :]) for i in range(m.shape[0])])` |
 | `np.poly1d(c)(x)`, `np.poly1d(c).deriv()`, `np.poly1d(c).roots` | `Array.polyval(c, x)`, `Array.polyder(c)`, `Array.roots(c)` |
 | `np.ma.masked_where(a < 0, a).mean()`, `np.testing.assert_allclose(a, b)` | `a[a >= 0.0].mean()`, `assert Array.allclose(a, b)` |
 | `np.random.Generator(np.random.Philox(key=seed))` | `Philox(seed)` from `random`, which draws the same numbers |

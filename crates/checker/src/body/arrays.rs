@@ -86,7 +86,7 @@ impl<'db> Body<'db> {
             "load" => return self.array_load(node, arguments, expected),
             "save" => return self.array_save(node, arguments),
             "savez" | "savez_compressed" => return self.array_savez(node, name, arguments),
-            "concatenate" | "stack" | "vstack" | "hstack" | "column_stack" => {
+            "concatenate" | "stack" | "vstack" | "hstack" | "column_stack" | "block" => {
                 return self.array_joined(node, name, arguments);
             }
             "arange" | "linspace" | "logspace" => {

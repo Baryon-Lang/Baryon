@@ -56,7 +56,8 @@ const ONE_FORM: [(&str, &[&str]); 7] = [
 
 /// The functions with one library function for each rank, the library file of each, and the
 /// highest rank it takes.
-const BY_RANK: [(&str, &str, u32); 11] = [
+const BY_RANK: [(&str, &str, u32); 12] = [
+    ("atleast_1d", "arrays_made", 3),
     ("zeros_like", "arrays_made", 3),
     ("ones_like", "arrays_made", 3),
     ("full_like", "arrays_made", 3),
@@ -158,7 +159,9 @@ impl<'db> Body<'db> {
         let along = self.keyword_value(arguments, "axis").is_some();
         let typed = matches!(name, "zeros_like" | "ones_like")
             && (self.keyword_value(arguments, "dtype").is_some() || arguments.positional.len() > 1);
+        let array = found.is_none_or(|ty| matches!(ty.kind(self.db), TypeKind::Array { .. }));
         let form = match name {
+            "atleast_1d" if !array => "_number",
             "ptp" | "gradient" if along && rank == 2 => "_axis",
             _ => RANKS[rank as usize - 1],
         };
