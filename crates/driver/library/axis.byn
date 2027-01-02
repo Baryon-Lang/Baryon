@@ -99,7 +99,7 @@ class XAxis(Struct):
         if self.bare:
             labels = ["" for _ in labels]
             named = True
-            reach = self.bottom
+            reach = self.bottom + down * _bare_reach(usual, self.outward[0])
         low = scaled(self.vmin, self.log, self.bent)
         scale = (self.right - self.left) / (scaled(self.vmax, self.log, self.bent) - low)
         for k in range(len(ticks) + len(minor)):
@@ -218,7 +218,7 @@ class YAxis(Struct):
         if self.bare:
             labels = ["" for _ in labels]
             named = True
-            reach = self.left
+            reach = self.left + outward * _bare_reach(first, self.outward[0])
         for k in range(len(ticks) + len(minor)):
             major = k < len(ticks)
             value = ticks[k] if major else minor[k - len(ticks)]
@@ -253,6 +253,12 @@ class YAxis(Struct):
             color = self.ink.major.name.copy()
             renderer.draw_text(self.left, above, offset, FONT_SIZE, side, 0.0, color)
         return reach
+
+
+def _bare_reach(ink: TickInk, part: f64) -> f64:
+    """How far ticks without numbers reach from their axis, in points, and so where its label
+    starts: the `part` of their length outside the axes, or nothing when they are not drawn."""
+    return part * ink.length if ink.width > 0.0 else 0.0
 
 
 def _slanted[R: RendererBase](

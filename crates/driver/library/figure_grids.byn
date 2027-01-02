@@ -1,0 +1,230 @@
+"""The `figure_grids` library file: the functions that make a figure, empty, with a grid of axes or
+laid out by a picture, as matplotlib's `pyplot` has them (decision 0046).
+
+It is internal to the standard library: `byplot` hands its functions on, and a program cannot import
+it, so a program's own `figure_grids.byn` is never hidden by it.
+"""
+
+from artist import Text
+from byplot import Axes
+from figure import Figure, axes_at
+from figure_links import Apart, make_linked
+from figure_places import cell_place, mosaic_places, mosaic_rows
+from math import inf
+from tight_layout import default_params
+
+
+def figure(figsize: tuple[f64, f64] = (6.4, 4.8)) -> Figure:
+    """A new figure with no axes, as matplotlib's `pyplot.figure`; `figsize` is its width and height
+    in inches. Give it axes with `add_axes` and `add_subplot`, and draw on them in `fig.axes`.
+    Panics when either size is not a positive number, where matplotlib raises `ValueError`.
+
+    ```python
+    import byplot as plt
+
+    def main() -> Raises[None, OSError | ValueError]:
+        fig = plt.figure(figsize=(7.0, 5.0))
+        fig.add_subplot(212)
+        fig.axes[0].plot([0.0, 1.0], [0.0, 1.0])
+        fig.savefig("lower.svg")
+    ```
+    """
+    sized = 0.0 < figsize[0] < inf and 0.0 < figsize[1] < inf
+    assert sized, f"figure size must be positive finite not {figsize}"
+    none = Text(0.0, 0.0, "", 12.0, "center", "bottom", "#000000", 0.0)
+    return Figure(
+        [], 1, 1, figsize, "", 12.0, (0.5, 0.98), none.copy(), none, default_params(), Apart(),
+    )
+
+
+def subplots(
+    nrows: int = 1, ncols: int = 1, figsize: tuple[f64, f64] = (6.4, 4.8),
+) -> Figure:
+    """A new figure with a grid of `nrows` by `ncols` empty axes, as matplotlib's
+    `pyplot.subplots`, which returns the figure and the axes; here the axes are `fig.axes`
+    (decision 0046). `figsize` is the figure's width and height in inches. The grid
+    fills matplotlib's default space, with gaps of a fifth of an axes between them. Panics when
+    either count is below 1 or either size is not a positive number, where matplotlib raises
+    `ValueError`.
+
+    ```python
+    import byplot as plt
+
+    def main() -> Raises[None, OSError | ValueError]:
+        fig = plt.subplots(2, 1)
+        fig.axes[0].plot(Array([0.0, 1.0]), Array([0.0, 1.0]))
+        fig.axes[1].set_title("below")
+        fig.savefig("two.svg")
+    ```
+    """
+    assert nrows >= 1, f"Number of rows must be a positive integer, not {nrows}"
+    assert ncols >= 1, f"Number of columns must be a positive integer, not {ncols}"
+    fig = figure(figsize)
+    fig.nrows = nrows
+    fig.ncols = ncols
+    for k in range(nrows * ncols):
+        fig.axes.append(axes_at(cell_place(k, nrows, ncols)))
+    return fig
+
+
+def subplots(
+    nrows: int = 1, ncols: int = 1, figsize: tuple[f64, f64] = (6.4, 4.8), *, sharex: bool,
+    sharey: bool = False, height_ratios: list[f64] = [], width_ratios: list[f64] = [],
+) -> Figure:
+    """`subplots` whose axes share their x axis when `sharex` is true and their y axis when `sharey`
+    is, as matplotlib's: they all show one range, which holds the data of all, or the one any of
+    them fixed with `set_xlim`, and a logarithmic scale or ticks set on one hold for all. Only the
+    bottom row then has numbers along x, and only the left column along y.
+
+    `height_ratios` gives each row's height and `width_ratios` each column's width, in any unit,
+    as `[3, 1]` for a plot over its residuals a third as tall; left out, all are the same size.
+    Panics as `subplots` does, and when there is not one positive ratio a row or column.
+
+    ```python
+    import byplot as plt
+
+    def main() -> Raises[None, OSError | ValueError]:
+        t = Array.linspace(0.0, 1.0, 50)
+        fig = plt.subplots(2, 1, sharex=True, height_ratios=[3, 1])
+        fig.axes[0].plot(t, t * t)
+        fig.axes[1].plot(t, t * t - t)
+        fig.savefig("fit.svg")
+    ```
+    """
+    fig = subplots(nrows, ncols, figsize)
+    fig._layout = make_linked(
+        (nrows, ncols), _all_or_none(sharex), _all_or_none(sharey), height_ratios, width_ratios
+    )
+    return fig
+
+
+def subplots(
+    nrows: int = 1, ncols: int = 1, figsize: tuple[f64, f64] = (6.4, 4.8), *, sharey: bool,
+    height_ratios: list[f64] = [], width_ratios: list[f64] = [],
+) -> Figure:
+    """`subplots` whose axes share only their y axis."""
+    fig = subplots(nrows, ncols, figsize)
+    fig._layout = make_linked(
+        (nrows, ncols), "none", _all_or_none(sharey), height_ratios, width_ratios
+    )
+    return fig
+
+
+def subplots(
+    nrows: int = 1, ncols: int = 1, figsize: tuple[f64, f64] = (6.4, 4.8), *, sharex: str,
+    sharey: bool = False, height_ratios: list[f64] = [], width_ratios: list[f64] = [],
+) -> Figure:
+    """`subplots` whose axes share their x axis within each column, `sharex="col"`, within each row,
+    `"row"`, or `"all"` or `"none"` of them, as matplotlib's. Panics on any other word, where
+    matplotlib raises `ValueError`."""
+    return subplots(
+        nrows, ncols, figsize, sharex=sharex, sharey="all" if sharey else "none",
+        height_ratios=height_ratios, width_ratios=width_ratios,
+    )
+
+
+def subplots(
+    nrows: int = 1, ncols: int = 1, figsize: tuple[f64, f64] = (6.4, 4.8), *, sharex: bool,
+    sharey: str, height_ratios: list[f64] = [], width_ratios: list[f64] = [],
+) -> Figure:
+    """`subplots` whose axes share their y axis within each row, `sharey="row"`, or column."""
+    return subplots(
+        nrows, ncols, figsize, sharex="all" if sharex else "none", sharey=sharey,
+        height_ratios=height_ratios, width_ratios=width_ratios,
+    )
+
+
+def subplots(
+    nrows: int = 1, ncols: int = 1, figsize: tuple[f64, f64] = (6.4, 4.8), *, sharey: str,
+    height_ratios: list[f64] = [], width_ratios: list[f64] = [],
+) -> Figure:
+    """`subplots` whose axes share only their y axis, within each row or column."""
+    return subplots(
+        nrows, ncols, figsize, sharex="none", sharey=sharey, height_ratios=height_ratios,
+        width_ratios=width_ratios,
+    )
+
+
+def subplots(
+    nrows: int = 1, ncols: int = 1, figsize: tuple[f64, f64] = (6.4, 4.8), *, sharex: str,
+    sharey: str, height_ratios: list[f64] = [], width_ratios: list[f64] = [],
+) -> Figure:
+    """`subplots` with a word for each axis: `sharex="col", sharey="row"` lets a grid of plots line
+    up, with its numbers along the outside alone."""
+    fig = subplots(nrows, ncols, figsize)
+    fig._layout = make_linked((nrows, ncols), sharex, sharey, height_ratios, width_ratios)
+    return fig
+
+
+def subplots(
+    nrows: int = 1, ncols: int = 1, figsize: tuple[f64, f64] = (6.4, 4.8), *,
+    height_ratios: list[f64], width_ratios: list[f64] = [],
+) -> Figure:
+    """`subplots` with rows of different heights, and columns of different widths."""
+    fig = subplots(nrows, ncols, figsize)
+    fig._layout = make_linked((nrows, ncols), "none", "none", height_ratios, width_ratios)
+    return fig
+
+
+def subplots(
+    nrows: int = 1, ncols: int = 1, figsize: tuple[f64, f64] = (6.4, 4.8), *,
+    width_ratios: list[f64],
+) -> Figure:
+    """`subplots` with columns of different widths."""
+    fig = subplots(nrows, ncols, figsize)
+    fig._layout = make_linked((nrows, ncols), "none", "none", [], width_ratios)
+    return fig
+
+
+def subplot_mosaic(
+    mosaic: str, *, sharex: bool = False, sharey: bool = False, width_ratios: list[f64] = [],
+    height_ratios: list[f64] = [], empty_sentinel: str = ".", figsize: tuple[f64, f64] = (6.4, 4.8),
+) -> Figure:
+    """A new figure laid out as the picture `mosaic` shows, as matplotlib's `pyplot.subplot_mosaic`:
+    a letter stands for each axes and covers the cells it is written in, and `empty_sentinel` leaves
+    a cell empty. Rows are lines, or parted by `;`. matplotlib gives the axes by their letters; here
+    they are `fig.axes`, in the order in which the letters are first met row by row.
+
+    `sharex`, `sharey` and the ratios are as `subplots` has them. Panics when the rows differ in
+    length or a letter fills no rectangle, where matplotlib raises `ValueError`.
+
+    ```python
+    import byplot as plt
+
+    def main() -> Raises[None, OSError | ValueError]:
+        fig = plt.subplot_mosaic("AB;CC")
+        fig.axes[2].plot([0.0, 1.0], [0.0, 1.0])
+        fig.savefig("wide.svg")
+    ```
+    """
+    return subplot_mosaic(
+        mosaic_rows(mosaic), sharex=sharex, sharey=sharey, width_ratios=width_ratios,
+        height_ratios=height_ratios, empty_sentinel=empty_sentinel, figsize=figsize,
+    )
+
+
+def subplot_mosaic(
+    mosaic: list[list[str]], *, sharex: bool = False, sharey: bool = False,
+    width_ratios: list[f64] = [], height_ratios: list[f64] = [], empty_sentinel: str = ".",
+    figsize: tuple[f64, f64] = (6.4, 4.8),
+) -> Figure:
+    """`subplot_mosaic` of rows of names, `[["map", "map"], ["cut", "."]]`."""
+    fig = figure(figsize)
+    fig._places = mosaic_places(mosaic, empty_sentinel)
+    fig.nrows = len(mosaic)
+    fig.ncols = len(mosaic[0])
+    for place in fig._places:
+        fig.axes.append(axes_at(place))
+    linked = make_linked(
+        (fig.nrows, fig.ncols), _all_or_none(sharex), _all_or_none(sharey), height_ratios,
+        width_ratios,
+    )
+    linked.count = len(fig.axes)
+    fig._layout = linked
+    return fig
+
+
+
+def _all_or_none(shared: bool) -> str:
+    """The word for what matplotlib's `sharex=True` and `sharex=False` mean."""
+    return "all" if shared else "none"

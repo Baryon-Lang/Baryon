@@ -1,0 +1,106 @@
+"""The `figure_places` library file: where the axes of a figure stand when they are not one in each
+cell of a grid, as matplotlib's `SubplotSpec` and `Figure.add_axes` place them (decision 0046).
+
+It is internal to the standard library: `figure` imports it, and a program cannot, so a program's
+own `figure_places.byn` is never hidden by it.
+"""
+
+from math import inf
+from textwrap import dedent
+
+
+class Place(Struct, Copy):
+    """Where one axes stands: over some cells of a grid that fills the figure's own space, or in a
+    box of its own."""
+
+    rows: int  # how many rows the grid has; 0 for a box of its own
+    columns: int  # how many columns
+    top: int  # the first row it covers, from the top
+    bottom: int  # one past the last
+    left: int  # the first column it covers
+    right: int  # one past the last
+    x: f64 = 0.0  # the left side of its own box, as a part of the figure's width
+    y: f64 = 0.0  # the lower side, as a part of its height
+    width: f64 = 0.0  # how wide the box is
+    height: f64 = 0.0  # how tall
+
+    def is_free(self: Self) -> bool:
+        """Whether it is a box of its own and no part of a grid."""
+        return self.rows == 0
+
+
+def cell_place(k: int, rows: int, columns: int) -> Place:
+    """The cell numbered `k`, row by row, of a grid of `rows` and `columns`."""
+    row = k // columns
+    column = k % columns
+    return Place(rows, columns, row, row + 1, column, column + 1)
+
+
+def box_place(rect: tuple[f64, f64, f64, f64]) -> Place:
+    """The box `rect`: its left and lower sides, its width and its height, as parts of the figure.
+    Panics when it has no size, where matplotlib raises `ValueError` or draws nothing."""
+    x, y, width, height = rect
+    known = -inf < x < inf and -inf < y < inf and 0.0 < width < inf and 0.0 < height < inf
+    assert known, f"all entries in rect must be finite not {rect}, and its width and height not 0"
+    return Place(0, 0, 0, 0, 0, 0, x, y, width, height)
+
+
+def numbered_place(rows: int, columns: int, first: int, last: int) -> Place:
+    """The cells from the one numbered `first` to the one numbered `last` of a grid of `rows` and
+    `columns`, counted from 1 row by row, as `Figure.add_subplot` counts them. Panics on a number
+    that the grid hasn't, where matplotlib raises `ValueError`."""
+    assert rows >= 1, f"Number of rows must be a positive integer, not {rows}"
+    assert columns >= 1, f"Number of columns must be a positive integer, not {columns}"
+    count = rows * columns
+    known = 1 <= first <= last <= count
+    assert known, f"num must be an integer with 1 <= num <= {count}, not {(first, last)}"
+    start = cell_place(first - 1, rows, columns)
+    end = cell_place(last - 1, rows, columns)
+    left = min(start.left, end.left)
+    return Place(rows, columns, start.top, end.bottom, left, max(start.right, end.right))
+
+
+def mosaic_rows(mosaic: str) -> list[list[str]]:
+    """The names in a picture of a layout, a letter a cell, whose rows are lines or parted by `;`,
+    as `pyplot.subplot_mosaic` reads it: `"AB;CC"` is two rows of two."""
+    text = mosaic.replace(";", "\n") if ";" in mosaic else dedent(mosaic)
+    rows: list[list[str]] = []
+    for line in text.strip("\n").split("\n"):
+        rows.append([letter.copy() for letter in line.strip()])
+    return rows
+
+
+def mosaic_places(mosaic: list[list[str]], empty: str) -> list[Place]:
+    """A place for each name in the grid `mosaic`, in the order they are first met row by row; the
+    cells named `empty` stay so. Panics when the rows differ in length or a name fills no whole
+    rectangle, where matplotlib raises `ValueError`."""
+    rows = len(mosaic)
+    columns = len(mosaic[0]) if rows > 0 else 0
+    assert columns > 0, "a mosaic needs a row with a name in it"
+    names: list[str] = []
+    places: list[Place] = []
+    for row in range(rows):
+        same = len(mosaic[row]) == columns
+        assert same, (
+            "All of the rows must be the same length, however the first row has length "
+            + f"{columns} and row {row} has length {len(mosaic[row])}"
+        )
+        for column in range(columns):
+            name = mosaic[row][column].copy()
+            if name == empty:
+                continue
+            if name in names:
+                k = names.index(name)
+                places[k].bottom = max(places[k].bottom, row + 1)
+                places[k].left = min(places[k].left, column)
+                places[k].right = max(places[k].right, column + 1)
+            else:
+                names.append(name)
+                places.append(Place(rows, columns, row, row + 1, column, column + 1))
+    for k in range(len(names)):
+        for row in range(places[k].top, places[k].bottom):
+            for column in range(places[k].left, places[k].right):
+                assert mosaic[row][column] == names[k], (
+                    f"{names[k]!r} does not fill a rectangle in the mosaic"
+                )
+    return places

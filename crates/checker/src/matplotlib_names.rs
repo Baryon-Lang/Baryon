@@ -99,7 +99,14 @@ pub(crate) fn member_note(class: &str, wanted: &str) -> Option<&'static str> {
         ("Axes" | "WCSAxes", "pcolor") => "`ax.pcolormesh(X, Y, C)` draws the same cells",
         ("Axes" | "WCSAxes", "matshow") => "`ax.imshow(matrix)` draws the same picture",
         ("Axes" | "WCSAxes", "clear" | "cla") => "start again with new axes: `ax = plt.axes()`",
-        ("Figure", "add_subplot" | "add_axes" | "add_gridspec" | "gca") => {
+        ("Figure", "gca" | "sca") => {
+            "there are no current axes: the last ones added are `fig.axes[-1]`"
+        }
+        ("Figure", "add_gridspec") => {
+            "the grid is made with its axes: `fig = plt.subplot_mosaic(\"AAB;CCB\")`, where a \
+             letter covers the cells it fills, or `fig.add_subplot(2, 3, (1, 2))`"
+        }
+        ("Figure", "subplots" | "subplot_mosaic") => {
             "the figure is made with its grid of axes: `fig = plt.subplots(2, 1)`, then \
              `fig.axes[0].plot(x, y)`"
         }
@@ -228,15 +235,14 @@ pub(crate) fn module_note(member: &str) -> Option<String> {
             "write it on the axes, and look at the file: `ax = plt.axes()`, then \
              `ax.savefig(\"plot.png\")`"
         }
-        "figure" => {
-            "`ax = plt.axes()` is a figure with one set of axes, and \
-             `fig = plt.subplots(1, 1, figsize=(8.0, 6.0))` one of another size, drawn on with \
-             `fig.axes[0].plot(x, y)`"
-        }
-        "subplot" | "subplot_mosaic" => {
-            "the figure is made with its grid of axes: `fig = plt.subplots(2, 1)`, then \
-             `fig.axes[0].plot(x, y)`; for an image with sky coordinates, `ax = WCSAxes(wcs)`, \
+        "subplot" => {
+            "add it to a figure: `fig = plt.figure()`, `fig.add_subplot(2, 1, 1)`, then \
+             `fig.axes[-1].plot(x, y)`; for an image with sky coordinates, `ax = WCSAxes(wcs)`, \
              from `astrobaryon.visualization.wcsaxes`"
+        }
+        "GridSpec" | "subplot2grid" => {
+            "a letter covers the cells it fills in `fig = plt.subplot_mosaic(\"AAB;CCB\")`, which \
+             takes `height_ratios` and `width_ratios`"
         }
         "gca" | "gcf" => {
             "there are no current axes: keep the ones you make, `ax = plt.axes()`, and draw on them"

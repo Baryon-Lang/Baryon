@@ -12,6 +12,7 @@ the boxes into the grid's edges and gaps.
 import warnings
 
 from backend_bases import RendererBase, turned
+from figure_places import Place
 from font import Font, load
 from math import inf, isfinite, nan
 from mathtext import Reader, is_math, line_box, plain_text, reader
@@ -212,19 +213,42 @@ class Overhang(Struct, Copy):
 
 def tight_edges(
     overhangs: list[Overhang],
-    grid: tuple[int, int],
+    places: list[Place],
     figure: tuple[f64, f64],
     outside: tuple[f64, f64, f64],
     pads: tuple[f64, f64, f64],
 ) -> SubplotParams | None:
-    """The edges and gaps that leave just enough room for the `overhangs` of every axes, row by row
-    in a `grid` of rows and columns, with the paddings `pads` around the grid, between its rows and
-    between its columns, in font sizes, as matplotlib's `_auto_adjust_subplotpars` finds them. The
-    `figure` is its width and height, and `outside` the height of its title and of its label along x
-    and the width of its label along y, each 0 for none, in points.
-    `None`, with matplotlib's warning, when the labels leave no room for the axes.
+    """The edges and gaps that leave just enough room for the `overhangs` of every axes, which
+    stand at `places` of one grid or of several that divide each other, with the paddings `pads`
+    around the grid, between its rows and between its columns, in font sizes, as matplotlib's
+    `_auto_adjust_subplotpars` finds them. The `figure` is its width and height, and `outside`
+    the height of its title and of its label along x and the width of its label along y, each 0
+    for none, in points.
+    `None` when no axes stands in a grid, and, with matplotlib's warning, when the labels leave no
+    room for the axes.
     """
-    rows, columns = grid
+    rows = 1
+    columns = 1
+    free = 0
+    for place in places:
+        rows = max(rows, place.rows)
+        columns = max(columns, place.columns)
+        free += 1 if place.is_free() else 0
+    if free > 0:
+        warnings.warn(
+            "This figure includes Axes that are not compatible with tight_layout, so results might "
+            + "be incorrect.", UserWarning,
+        )
+    if free == len(places):
+        return None
+    for place in places:
+        if not place.is_free() and (rows % place.rows > 0 or columns % place.columns > 0):
+            what = "rows" if rows % place.rows > 0 else "columns"
+            warnings.warn(
+                f"tight_layout not applied: number of {what} in subplot specifications must be "
+                + "multiples of one another.", UserWarning,
+            )
+            return None
     width, height = figure
     pad = pads[0] * FONT_SIZE
     # The room needed before each column and after the last, and above each row and below the last:
@@ -232,12 +256,17 @@ def tight_edges(
     beside = Array.zeros((rows, columns + 1))
     between = Array.zeros((rows + 1, columns))
     for k in range(len(overhangs)):
-        row = k // columns
-        column = k % columns
-        beside[row, column] += overhangs[k].left
-        beside[row, column + 1] += overhangs[k].right
-        between[row, column] += overhangs[k].top
-        between[row + 1, column] += overhangs[k].bottom
+        place = places[k]
+        if place.is_free():
+            continue
+        down = rows // place.rows  # how many rows of the finest grid one of this grid is
+        across = columns // place.columns
+        for row in range(place.top * down, place.bottom * down):
+            beside[row, place.left * across] += overhangs[k].left
+            beside[row, place.right * across] += overhangs[k].right
+        for column in range(place.left * across, place.right * across):
+            between[place.top * down, column] += overhangs[k].top
+            between[place.bottom * down, column] += overhangs[k].bottom
     left = (max(beside[:, 0].max(), 0.0) + pad) / width
     if outside[2] > 0.0:
         left += (outside[2] + pad) / width

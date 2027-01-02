@@ -31,6 +31,7 @@ class Linked(Struct):
     sharey: str  # which show one y range
     heights: list[f64]  # each row's height, in units of their mean
     widths: list[f64]  # each column's width, in units of their mean
+    count: int  # how many axes share: those the figure was made with, and none added later
 
     def resized(
         self: Self, cell: tuple[f64, f64, f64, f64], place: tuple[int, int], grid: tuple[int, int]
@@ -67,7 +68,7 @@ def make_linked(
     rows, columns = grid
     return Linked(
         sharex.copy(), sharey.copy(), _shares(heights, rows, "height_ratios", "rows"),
-        _shares(widths, columns, "width_ratios", "columns"),
+        _shares(widths, columns, "width_ratios", "columns"), rows * columns,
     )
 
 
@@ -116,18 +117,18 @@ def linked_axes(grid: list[Axes], ncols: int, layout: Linked) -> list[Axes]:
         if which == "none":
             continue
         # How many groups share, and the one that the axes numbered `k` are in.
-        groups = 1 if which == "all" else len(out) // ncols if which == "row" else ncols
+        groups = 1 if which == "all" else layout.count // ncols if which == "row" else ncols
         for group in range(groups):
             members: list[int] = []
-            for k in range(len(out)):
+            for k in range(layout.count):
                 place = 0 if which == "all" else k // ncols if which == "row" else k % ncols
                 if place == group:
                     members.append(k)
             _share(out, members, along_x)
-        for k in range(len(out)):
-            if along_x and which != "row" and k < len(out) - ncols:
+        for k in range(layout.count):
+            if along_x and which != "row" and not out[k]._lowest:
                 out[k]._bare_x = True
-            if not along_x and which != "col" and k % ncols > 0:
+            if not along_x and which != "col" and not out[k]._leftmost:
                 out[k]._bare_y = True
     return out
 

@@ -10,6 +10,7 @@ the whole grid. This file moves the axes out of its way.
 
 from artist import Image
 from colorbar import Colorbar, draw_colorbar
+from figure_places import Place
 from tight_layout import Overhang, extent
 
 
@@ -37,11 +38,11 @@ class FigureBar(Struct):
         return (grid[0] + part * (left - grid[0]), top, grid[0] + part * (right - grid[0]), bottom)
 
     def spread(
-        self: Self, overhangs: InOut[list[Overhang]], columns: int,
+        self: Self, overhangs: InOut[list[Overhang]], places: list[Place],
         grid: tuple[f64, f64, f64, f64], image: Image,
     ) -> None:
         """Makes `tight_layout` leave room for the bar of `image` as well. `overhangs` has how far
-        the labels of each axes reach past its cell, row by row in so many `columns`. Past the last
+        the labels of each axes reach past its cell, and `places` where it stands. Past the last
         column, or the last row, that becomes how far the bar's own labels reach past the box
         `grid`. Between the others it grows as the gaps shrink for the bar."""
         drawn = extent(self.colorbar.label.split("\n"))
@@ -49,19 +50,18 @@ class FigureBar(Struct):
         part = self._left()
         level = self.colorbar.level
         taken = (1.0 - part) * (grid[3] - grid[1] if level else grid[2] - grid[0])
-        rows = len(overhangs) // columns
         for k in range(len(overhangs)):
             if level:
-                if k // columns > 0:
+                if places[k].top > 0:
                     overhangs[k].top /= part
-                if k // columns < rows - 1:
+                if places[k].bottom < places[k].rows:
                     overhangs[k].bottom /= part
                 else:
                     overhangs[k].bottom = max(overhangs[k].bottom - taken, drawn.bottom - grid[3])
             else:
-                if k % columns > 0:
+                if places[k].left > 0:
                     overhangs[k].left /= part
-                if k % columns < columns - 1:
+                if places[k].right < places[k].columns:
                     overhangs[k].right /= part
                 else:
                     overhangs[k].right = max(overhangs[k].right - taken, drawn.right - grid[2])

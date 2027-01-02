@@ -461,6 +461,8 @@ fn the_examples_of_the_page_run() {
     let pictures = [
         "fit.png",
         "tides.svg",
+        "orbit-and-parts.svg",
+        "decay.svg",
         "ticks.svg",
         "galaxy-types.svg",
         "noise.svg",

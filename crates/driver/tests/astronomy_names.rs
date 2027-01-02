@@ -134,7 +134,8 @@ fn dicts_of_settings_are_written_as_structs() {
 #[test]
 fn figures_and_colour_bars_have_another_form() {
     let body = [
-        "wide = plt.figure(figsize=(8, 6))",
+        "plt.subplot(212)",
+        "plt.subplot2grid((3, 3), (0, 0))",
         "fig = plt.subplots(1, 1)",
         "ax = fig.axes[0]",
         "picture = fig.axes[0].imshow(Array.zeros((2, 2)))",
@@ -145,7 +146,8 @@ fn figures_and_colour_bars_have_another_form() {
     assert_eq!(
         notes(PLOTS, &body),
         [
-            "`ax = plt.axes()` is a figure with one set of axes, and `fig = plt.subplots(1, 1, figsize=(8.0, 6.0))` one of another size, drawn on with `fig.axes[0].plot(x, y)`",
+            "add it to a figure: `fig = plt.figure()`, `fig.add_subplot(2, 1, 1)`, then `fig.axes[-1].plot(x, y)`; for an image with sky coordinates, `ax = WCSAxes(wcs)`, from `astrobaryon.visualization.wcsaxes`",
+            "a letter covers the cells it fills in `fig = plt.subplot_mosaic(\"AAB;CCB\")`, which takes `height_ratios` and `width_ratios`",
             "the figure keeps its axes: draw on them there, `fig.axes[0].plot(x, y)`",
             "`colorbar(label=\"counts\")` shows the last image drawn on the axes, or on those of the figure, so it needs no picture",
             "`colorbar(label=\"counts\")` shows the last image drawn on the axes, or on those of the figure, so it needs no picture",
