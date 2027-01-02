@@ -1189,6 +1189,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "stats_normality",
     "stats_odds",
     "stats_pareto",
+    "stats_permutations",
     "stats_poisson",
     "stats_powerlaw",
     "stats_pvalues",

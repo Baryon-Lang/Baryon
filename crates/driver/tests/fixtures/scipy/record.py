@@ -164,6 +164,18 @@ def seed_the_samplers():
     stats.monte_carlo_test = seeded
 
 
+def take_samples_in_a_list():
+    """Hands the statistic of `permutation_test` all samples in one list."""
+    from scipy import stats
+
+    test = stats.permutation_test
+
+    def listed(data, statistic, **options):
+        return test(data, lambda *samples: statistic(samples), vectorized=False, **options)
+
+    stats.permutation_test = listed
+
+
 def take_all_of_optimize():
     """All that the programs of `optimize` need."""
     take_options_as_keywords()
@@ -239,6 +251,7 @@ PREPARE = {
     "programs": take_bounds_as_a_pair,
     "searches": take_searches_as_keywords,
     "resampling": seed_the_samplers,
+    "permutations": take_samples_in_a_list,
     "linear_systems": take_arrays_in_math,
     "roots": take_options_as_keywords,
     "guide_integrate": name_the_error_of_quad,

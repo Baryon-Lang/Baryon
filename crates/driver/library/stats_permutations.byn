@@ -1,0 +1,178 @@
+"""The samples that `stats.permutation_test` makes from a list of any number of samples (roadmap
+1.14.85). An internal file: a program imports from `stats`.
+
+The ways come in the order of SciPy 1.18's Python (`scipy/stats/_resampling.py`, BSD licence), and
+the random ones draw the same numbers, so `null_distribution` is SciPy's.
+"""
+
+from random import Generator
+
+
+def next_choice(chosen: InOut[Array[int, 1]], n: int) -> bool:
+    """The next choice of places out of `n`, in the order of a dictionary, or the first again and
+    False."""
+    k = len(chosen)
+    i = k - 1
+    while i >= 0 and chosen[i] == n - k + i:
+        i -= 1
+    more = i >= 0
+    first = chosen[i] + 1 if more else 0
+    for j in range(max(i, 0), k):
+        chosen[j] = first + j - max(i, 0)
+    return more
+
+
+def next_order(order: InOut[Array[int, 1]]) -> bool:
+    """The next order of the numbers in `order`, as a dictionary has them, or the first again and
+    False."""
+    n = len(order)
+    i = n - 2
+    while i >= 0 and order[i] >= order[i + 1]:
+        i -= 1
+    if i >= 0:
+        j = n - 1
+        while order[j] <= order[i]:
+            j -= 1
+        order[i], order[j] = order[j], order[i]
+    low = i + 1
+    high = n - 1
+    while low < high:
+        order[low], order[high] = order[high], order[low]
+        low += 1
+        high -= 1
+    return i >= 0
+
+
+def choices(n: int, k: int, limit: int) -> int:
+    """The number of ways to choose `k` of `n`, or -1 where that is above `limit`."""
+    count = 1
+    for i in range(min(k, n - k)):
+        count = count * (n - i) // (i + 1)
+        if count > limit:
+            return -1
+    return count
+
+
+def orders(n: int, several: int, limit: int) -> int:
+    """The number of ways to order `several` rows of `n` values each, or -1 where that is above
+    `limit`."""
+    count = 1
+    for i in range(1, n):
+        for _ in range(several):
+            count *= i + 1
+            if count > limit:
+                return -1
+    return count
+
+
+def _ways_to_share(data: list[Array[f64, 1]], limit: int) -> int:
+    """The number of ways to share the values among samples of these sizes, or -1 where that is
+    above `limit`."""
+    count = 1
+    total = 0
+    for sample in data:
+        total += len(sample)
+        ways = choices(total, len(sample), limit)
+        if ways < 0 or count * ways > limit:
+            return -1
+        count *= ways
+    return count
+
+
+def _places(chosen: list[Array[int, 1]], order: InOut[Array[int, 1]]):
+    """Sets `order` to the places of the values of each sample, one sample after the other. The
+    choice of each is among the places that those before it leave."""
+    left = Array.arange(len(order))
+    count = len(order)
+    at = 0
+    for choice in chosen:
+        for i in range(len(choice)):
+            order[at + i] = left[choice[i]]
+        taken = 0
+        for i in range(count):
+            if taken < len(choice) and choice[taken] == i:
+                taken += 1
+            else:
+                left[i - taken] = left[i]
+        count -= taken
+        at += taken
+
+
+def shared_out(
+    data: list[Array[f64, 1]],
+    statistic: Callable[[list[Array[f64, 1]]], f64],
+    n_resamples: int,
+    generator: InOut[Generator],
+) -> tuple[Array[f64, 1], bool]:
+    """The statistic of samples of the same sizes among which all the values are shared out: every
+    way and True where there are at most `n_resamples`, or that many at random and False."""
+    every: list[f64] = []
+    chosen: list[Array[int, 1]] = []
+    made: list[Array[f64, 1]] = []
+    for sample in data:
+        chosen.append(Array.arange(len(sample)))
+        made.append(sample.copy())
+        for value in sample:
+            every.append(value)
+    values = Array(every)
+    order = Array.arange(len(values))
+    count = _ways_to_share(data, n_resamples)
+    drawn = Array.zeros(n_resamples if count < 0 else count)
+    for k in range(len(drawn)):
+        if count < 0:
+            order = generator.permutation(len(values))
+        else:
+            _places(chosen, order)
+        at = 0
+        for s in range(len(made)):
+            for i in range(len(made[s])):
+                made[s][i] = values[order[at + i]]
+            at += len(made[s])
+        drawn[k] = statistic(made)
+        # The choice of the last sample runs fastest.
+        s = len(chosen) - 1
+        free = 0
+        while count >= 0 and s >= 0:
+            free += len(chosen[s])
+            if next_choice(chosen[s], free):
+                break
+            s -= 1
+    return drawn, count >= 0
+
+
+def exchanged(
+    data: list[Array[f64, 1]],
+    statistic: Callable[[list[Array[f64, 1]]], f64],
+    within: bool,
+    n_resamples: int,
+    generator: InOut[Generator],
+) -> tuple[Array[f64, 1], bool]:
+    """The statistic of samples of one length whose values are put in another order, each sample
+    `within` itself, or the values at each place among the samples: every way and True where there
+    are at most `n_resamples`, or that many at random and False. One sample alone changes its signs
+    in place of the second."""
+    length = len(data[0])
+    made: list[Array[f64, 1]] = [sample.copy() for sample in data]
+    source: list[Array[f64, 1]] = [sample.copy() for sample in data]
+    if not within and len(source) == 1:
+        source.append(-data[0])
+    rows = len(source) if within else length
+    size = length if within else len(source)
+    lines: list[Array[int, 1]] = [Array.arange(size) for _ in range(rows)]
+    count = orders(size, rows, n_resamples)
+    drawn = Array.zeros(n_resamples if count < 0 else count)
+    for k in range(len(drawn)):
+        if count < 0:
+            for row in range(rows):
+                for i in range(size):
+                    lines[row][i] = i
+                generator.shuffle(lines[row])
+        for s in range(len(made)):
+            for i in range(length):
+                made[s][i] = source[s][lines[s][i]] if within else source[lines[i][s]][i]
+        drawn[k] = statistic(made)
+        # The last row runs fastest.
+        row = rows - 1
+        while count >= 0 and row >= 0 and not next_order(lines[row]):
+            row -= 1
+    return drawn, count >= 0

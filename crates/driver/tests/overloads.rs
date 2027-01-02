@@ -486,6 +486,34 @@ error: no overload of `curve_fit` takes these arguments
     );
 }
 
+/// A statistic of `permutation_test` that takes three samples one by one is told to take them in a
+/// list, as the overload for any number does (roadmap 1.14.85).
+#[test]
+fn a_statistic_of_three_samples_is_told_of_the_list() {
+    let program = "\
+from stats import permutation_test
+
+
+def gap(a: Array[f64, 1], b: Array[f64, 1], c: Array[f64, 1]) -> f64:
+    return a.mean() - b.mean() + c.mean()
+
+
+def main() -> Raises[None, ValueError]:
+    permutation_test([Array([1.0]), Array([2.0]), Array([3.0])], gap)
+";
+    assert_eq!(
+        check_one(program),
+        "\
+error: no overload of `permutation_test` takes these arguments
+ --> main.byn:9:5
+  |
+9 |     permutation_test([Array([1.0]), Array([2.0]), Array([3.0])], gap)
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no overload fits
+  = note: `statistic` takes a function of 1 to 2 values, found one of 3; let it take more in one list, \
+            `Callable[[list[Array[f64, 1]]], f64]`"
+    );
+}
+
 /// A model of `curve_fit` with one parameter takes its guess and its bounds as numbers. Given in a
 /// list or an array, as most `SciPy` scripts write them, the note shows the number to write, not
 /// that the model should take an array (roadmap 3.20.18). A number that would be refused without

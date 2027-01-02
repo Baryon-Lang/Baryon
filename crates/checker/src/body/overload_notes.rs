@@ -393,34 +393,46 @@ impl<'db> Body<'db> {
     }
 
     /// The note for a function that takes more values than any overload's `Callable`, where those
-    /// differ in how many they take, as `curve_fit`'s do; `None` otherwise. The first overload is
-    /// the one that takes any number of parameters, as one array.
+    /// differ in how many they take, as `curve_fit`'s do; `None` otherwise. The overload for any
+    /// number of them takes a list, as `permutation_test`'s does, or is the first and takes one
+    /// array.
     fn too_many_values(
         &self,
         parameters: &[&Parameter<'db>],
         argument: &Given<'db>,
     ) -> Option<String> {
-        let takes = |ty: Type<'db>| match ty.kind(self.db) {
-            TypeKind::Callable { parameters, .. } => Some(parameters.len()),
-            TypeKind::Function { callable, .. } => match callable.kind(self.db) {
-                TypeKind::Callable { parameters, .. } => Some(parameters.len()),
+        let values = |ty: Type<'db>| {
+            let callable = match ty.kind(self.db) {
+                TypeKind::Function { callable, .. } => *callable,
+                _ => ty,
+            };
+            match callable.kind(self.db) {
+                TypeKind::Callable { parameters, .. } => Some(parameters),
                 _ => None,
-            },
-            _ => None,
+            }
         };
+        let takes = |ty: Type<'db>| values(ty).map(Vec::len);
         let counts: Vec<usize> = parameters
             .iter()
             .map(|parameter| takes(parameter.ty))
             .collect::<Option<_>>()?;
         let (least, most) = (*counts.iter().min()?, *counts.iter().max()?);
         let given = argument.lambda.or_else(|| takes(argument.ty))?;
-        let first = parameters.first()?;
+        let listed = parameters.iter().find(|parameter| {
+            values(parameter.ty).is_some_and(|values| {
+                matches!(values.as_slice(), [one] if matches!(one.kind(self.db), TypeKind::List(_)))
+            })
+        });
+        let (any, way) = match listed {
+            Some(listed) => (listed, "let it take more in one list"),
+            None => (parameters.first()?, "pass more numbers to it as one array"),
+        };
         (least < most && given > most).then(|| {
             format!(
-                "`{}` takes a function of {least} to {most} values, found one of {given}; pass \
-                 more numbers to it as one array, `{}`",
-                first.name,
-                self.show(first.ty)
+                "`{}` takes a function of {least} to {most} values, found one of {given}; {way}, \
+                 `{}`",
+                any.name,
+                self.show(any.ty)
             )
         })
     }

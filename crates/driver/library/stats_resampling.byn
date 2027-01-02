@@ -7,6 +7,7 @@ numbers in the same order, so a seed gives SciPy's samples.
 
 from math import isnan, nan
 from random import Generator, default_rng
+from stats_permutations import choices, exchanged, next_choice, next_order, orders, shared_out
 
 
 class ResamplingResult(Struct):
@@ -54,50 +55,6 @@ def _compared(
     return ResamplingResult(seen, nan if isnan(seen) else min(chance, 1.0), drawn)
 
 
-def _choices(n: int, k: int, limit: int) -> int:
-    """The number of ways to choose `k` of `n`, or -1 where that is above `limit`."""
-    count = 1
-    for i in range(min(k, n - k)):
-        count = count * (n - i) // (i + 1)
-        if count > limit:
-            return -1
-    return count
-
-
-def _next_choice(chosen: InOut[Array[int, 1]], n: int):
-    """The next choice of places out of `n`, in the order of a dictionary."""
-    k = len(chosen)
-    i = k - 1
-    while i >= 0 and chosen[i] == n - k + i:
-        i -= 1
-    if i < 0:
-        return
-    chosen[i] += 1
-    for j in range(i + 1, k):
-        chosen[j] = chosen[j - 1] + 1
-
-
-def _next_order(order: InOut[Array[int, 1]]) -> bool:
-    """The next order of the numbers in `order`, as a dictionary has them, or the first again and
-    False."""
-    n = len(order)
-    i = n - 2
-    while i >= 0 and order[i] >= order[i + 1]:
-        i -= 1
-    if i >= 0:
-        j = n - 1
-        while order[j] <= order[i]:
-            j -= 1
-        order[i], order[j] = order[j], order[i]
-    low = i + 1
-    high = n - 1
-    while low < high:
-        order[low], order[high] = order[high], order[low]
-        low += 1
-        high -= 1
-    return i >= 0
-
-
 def _all_choices(
     x: Array[f64, 1], y: Array[f64, 1], statistic: Callable[[Array[f64, 1], Array[f64, 1]], f64],
     count: int,
@@ -118,19 +75,8 @@ def _all_choices(
             else:
                 second[place - i] = value
         drawn[k] = statistic(first, second)
-        _next_choice(chosen, n)
+        next_choice(chosen, n)
     return drawn
-
-
-def _few_orders(n: int, limit: int) -> int:
-    """The number of orders of two samples of `n` values each, or -1 where that is above
-    `limit`."""
-    count = 1
-    for i in range(n):
-        count *= (i + 1) * (i + 1)
-        if count > limit:
-            return -1
-    return count
 
 
 def permutation_test(
@@ -185,7 +131,7 @@ def permutation_test(
     seen = statistic(x, y)
     generator = default_rng() if rng is None else default_rng(rng)
     if permutation_type == "independent":
-        count = _choices(len(x) + len(y), len(x), n_resamples)
+        count = choices(len(x) + len(y), len(x), n_resamples)
         if count > 0:
             return _compared(seen, _all_choices(x, y, statistic, count), alternative, 0)
         both = Array.concatenate([x.copy(), y.copy()])
@@ -212,7 +158,7 @@ def permutation_test(
         raise ValueError(
             "`permutation_type` must be in {'samples', 'pairings', 'independent'}."
         )
-    count = _few_orders(len(x), n_resamples)
+    count = orders(len(x), 2, n_resamples)
     drawn = Array.zeros(n_resamples if count < 0 else count)
     if count < 0:
         for k in range(n_resamples):
@@ -226,8 +172,8 @@ def permutation_test(
     other = Array.arange(len(y))
     for k in range(count):
         drawn[k] = statistic(taken(x, one), taken(y, other))
-        if not _next_order(other):
-            _next_order(one)
+        if not next_order(other):
+            next_order(one)
     return _compared(seen, drawn, alternative, 0)
 
 
@@ -283,6 +229,65 @@ def permutation_test(
                 signed[i] = -x[i]
         drawn[k] = statistic(signed)
     return _compared(statistic(x), drawn, alternative, 0 if every else 1)
+
+
+def permutation_test(
+    data: list[Array[f64, 1]],
+    statistic: Callable[[list[Array[f64, 1]]], f64],
+    *,
+    permutation_type: str = "independent",
+    n_resamples: int = 9999,
+    alternative: str = "two-sided",
+    rng: int | None = None,
+) -> Raises[ResamplingResult, ValueError]:
+    """`permutation_test` for a list of any number of samples. `statistic(samples)` takes them in
+    one list, where SciPy gives it one argument for each. For a statistic that is large whenever the
+    samples differ, as those of `f_oneway` and `kruskal`, take `alternative="greater"`.
+
+    # Errors
+
+    Raises `ValueError` as for two samples, and for a list of one whose type is `"independent"`.
+
+    # Examples
+
+    ```python
+    from stats import permutation_test
+
+
+    def spread(samples: list[Array[f64, 1]]) -> f64:
+        means = Array([sample.mean() for sample in samples])
+        return means.max() - means.min()
+
+
+    def main() -> Raises[None, ValueError]:
+        samples = [Array([1.0, 2.0]), Array([5.0, 6.0]), Array([8.0, 9.0])]
+        found = permutation_test(samples, spread, alternative="greater")
+        assert len(found.null_distribution) == 90
+        assert abs(found.pvalue - 6.0 / 90.0) < 1e-15  # these three pairs, in any order
+    ```
+    """
+    known(alternative)
+    if permutation_type not in ["samples", "pairings", "independent"]:
+        raise ValueError(
+            "`permutation_type` must be in {'samples', 'pairings', 'independent'}."
+        )
+    if len(data) < 1 or (len(data) == 1 and permutation_type == "independent"):
+        raise ValueError("`data` must contain at least two samples")
+    for sample in data:
+        if len(sample) < 2:
+            raise ValueError("each sample in `data` must contain two or more observations.")
+        if permutation_type != "independent" and len(sample) != len(data[0]):
+            raise ValueError("samples that are paired must have the same length")
+    if n_resamples <= 0:
+        raise ValueError("`n_resamples` must be a positive integer.")
+    generator = default_rng() if rng is None else default_rng(rng)
+    if permutation_type == "independent":
+        drawn, every = shared_out(data, statistic, n_resamples, generator)
+    else:
+        drawn, every = exchanged(
+            data, statistic, permutation_type == "pairings", n_resamples, generator
+        )
+    return _compared(statistic(data), drawn, alternative, 0 if every else 1)
 
 
 def monte_carlo_test(

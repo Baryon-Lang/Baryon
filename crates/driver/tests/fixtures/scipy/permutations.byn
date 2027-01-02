@@ -1,0 +1,82 @@
+"""`permutation_test` of two samples and more in a list: every type and alternative, with all the
+ways and with some."""
+
+from stats import f_oneway, friedmanchisquare, permutation_test
+
+
+def leaning(samples: list[Array[f64, 1]]) -> f64:
+    """A statistic that changes with the order of the samples and of the values in each."""
+    total = 0.0
+    weight = 1.0
+    for sample in samples:
+        for i in range(len(sample)):
+            total += weight * (i + 1) * sample[i]
+        weight *= -1.7
+    return total
+
+
+def apart(samples: list[Array[f64, 1]]) -> f64:
+    """One that changes with the order of the samples alone."""
+    return samples[0].sum() - 1.7 * samples[1].sum() + 2.3 * samples[2].max()
+
+
+def between(samples: list[Array[f64, 1]]) -> f64:
+    """The statistic of an analysis of variance of three samples."""
+    return f_oneway(samples[0], samples[1], samples[2]).statistic
+
+
+def alike(samples: list[Array[f64, 1]]) -> f64:
+    """Friedman's statistic of three samples in rows."""
+    return friedmanchisquare(samples[0], samples[1], samples[2]).statistic
+
+
+def show(values: Array[f64, 1]):
+    """The first and last few and two sums that change with any value and any order."""
+    weights = Array.arange(len(values)) + 1.0
+    parts = [values[:5].copy(), values[len(values) - 3 :].copy()]
+    parts.append(Array([values.sum(), (values * weights).sum() / len(values)]))
+    for part in parts:
+        print(" ".join([f"{value:.10g}" for value in part]))
+
+
+def main() -> Raises[None, ValueError]:
+    a = Array([4.1, 5.25, 6.3, 5.85])
+    b = Array([1.1, 2.05, 4.7])
+    c = Array([8.9, 7.35])
+    groups = [a.copy(), b.copy(), c.copy()]
+    rows = [a[:3].copy(), b.copy(), Array([8.9, 7.35, 3.15])]
+    many = [a[:2].copy(), b[:2].copy(), c.copy(), a[2:].copy()]
+    for alternative in ["two-sided", "less", "greater"]:
+        # All the ways to share values out come in the order of a set of Python's, so sort them.
+        shared = permutation_test(groups, apart, alternative=alternative)
+        print(len(shared.null_distribution), f"{shared.statistic:.10g} {shared.pvalue:.10g}")
+        show(Array.sort(shared.null_distribution))
+        some = permutation_test(groups, leaning, alternative=alternative, n_resamples=200, rng=4)
+        print(f"{some.statistic:.10g} {some.pvalue:.10g}")
+        show(some.null_distribution)
+        for count in [9999, 200]:
+            for kind in ["samples", "pairings"]:
+                placed = permutation_test(
+                    rows, leaning, permutation_type=kind, alternative=alternative,
+                    n_resamples=count, rng=5,
+                )
+                print(len(placed.null_distribution), f"{placed.pvalue:.10g}")
+                show(placed.null_distribution)
+    for count in [9999, 50]:
+        four = permutation_test(many, leaning, n_resamples=count, rng=6)
+        show(four.null_distribution)
+        two = permutation_test([a.copy(), b.copy()], leaning, n_resamples=count // 2, rng=7)
+        show(two.null_distribution)
+        signs = permutation_test(
+            [Array([4.1, -5.25, 6.3, 5.85, 0.5, -1.5])], leaning, permutation_type="samples",
+            n_resamples=count, rng=8,
+        )
+        show(signs.null_distribution)
+        alone = permutation_test(
+            [a.copy()], leaning, permutation_type="pairings", n_resamples=count // 3, rng=9
+        )
+        show(alone.null_distribution)
+    found = permutation_test(groups, between, alternative="greater")
+    print(f"{found.statistic:.10g} {found.pvalue:.10g}")
+    found = permutation_test(rows, alike, permutation_type="samples", alternative="greater")
+    print(f"{found.statistic:.10g} {found.pvalue:.10g}")
