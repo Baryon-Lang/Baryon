@@ -51,7 +51,7 @@ fn each_matplotlib_line_that_stops_names_one_that_works() {
         ),
         (
             "ax.pie([1.0, 2.0], hatch=\"/\")",
-            "leave it out: `byplot` does not change that yet",
+            "`[\"/\"]` a list of one text",
         ),
         (
             "ax.set_xscale(\"log\", base=2)",
