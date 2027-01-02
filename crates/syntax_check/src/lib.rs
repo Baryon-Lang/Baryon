@@ -321,10 +321,7 @@ mod tests {
             builder.close();
             builder.close();
         });
-        assert_eq!(
-            found,
-            ["only definitions may be at the top level of a module"]
-        );
+        assert_eq!(found, ["a program's statements stand in a function"]);
     }
 
     #[test]
@@ -370,6 +367,7 @@ mod tests {
             diagnostics: Vec::new(),
             taken_generator: None,
             added_generator: None,
+            script: None,
         };
         let fallback = Span::new(file, 0, 1);
         let found = checker.keyword("else", 0, 22, fallback);

@@ -96,9 +96,15 @@ impl Checker<'_> {
         }
     }
 
-    /// Whether a call stands anywhere in the expression `id`.
+    /// Whether a call stands anywhere in the expression `id` but in a comprehension, such as the
+    /// `range(3)` of a table written out, `{n: n * n for n in range(3)}`.
     fn holds_call(&self, id: NodeId) -> bool {
-        self.tree.kind(id) == SyntaxKind::Call
-            || self.tree.children(id).any(|child| self.holds_call(child))
+        match self.tree.kind(id) {
+            SyntaxKind::Call => true,
+            SyntaxKind::ListComprehension
+            | SyntaxKind::DictionaryComprehension
+            | SyntaxKind::SetComprehension => false,
+            _ => self.tree.children(id).any(|child| self.holds_call(child)),
+        }
     }
 }

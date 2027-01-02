@@ -29,6 +29,8 @@ def main():
     print(median(a), quantile(a, 0.5), a.argmax(), a.argmin(), Array.diff(a), corrcoef(a, b))
     print(Array.concatenate([Array([nan]), a[:-1]]), (a >= 1.0) & (a <= 2.0), isnan(a), ~isnan(a), a.astype(f32))
     print(a[Array([0, 2])], a[a > 0.3], m[:2, :].T, -a, radians(a), degrees(b))
+    z = a * 2j
+    print(Array.repeat(a, 2), Array.searchsorted(b, 0.5), Array.trace(m), Array.diag(m), z.conj())
 ";
     let expected = "\
 [0. 0. 0.] [1. 1. 1.] [[7.5 7.5 7.5]
@@ -57,6 +59,7 @@ def main():
 [0.5 1. ] [0.5 1. ] [[1. 0.]
  [0. 1.]
  [0. 0.]] [-0.5  -0.25 -1.  ] [0.00872665 0.00436332 0.01745329] [28.64788976 28.64788976 57.29577951]
+[0.5  0.5  0.25 0.25 1.   1.  ] 0 3.0 [1. 1. 1.] [0.-1.j  0.-0.5j 0.-2.j ]
 ";
     prints("borrowed-names-arrays", program, expected).unwrap();
 }

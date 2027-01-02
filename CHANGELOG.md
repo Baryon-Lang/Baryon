@@ -80,7 +80,8 @@ each may carry new features as well as fixes.
 - **Python scripts get errors that say how to lay them out**: one for all the statements outside a
   function, which says to write `def main():`, where each line had its own before. A parameter
   without a type is proposed the one its function uses it as, such as `Array[f64, 2]`, and a name
-  that only `main` sets is explained where another function reads it
+  that only `main` sets is explained where another function reads it. `change = 1` that later holds
+  a float is told to start as `1.0`, and `a.repeat(2)` that it is `Array.repeat(a, 2)` here
   ([Classes and modules](docs/guide/compiler-checks.md#5-classes-and-modules), roadmap 1.14.78).
 - **`Array.column_stack([Array.ones(len(x)), x])`, the matrix of a fit**: `column_stack` and
   `vstack` take arrays of one dimension beside matrices, each a column or a row

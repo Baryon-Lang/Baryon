@@ -164,3 +164,49 @@ def main():
     );
     assert!(check_one(program).contains("undefined name `width`"));
 }
+
+/// A variable that starts as a whole number and is given a float later, as a loop's remainder
+/// often is, is told to start as one.
+#[test]
+fn a_whole_start_is_written_as_a_float() {
+    let program = r"
+def main():
+    change = 1
+    while change > 0.25:
+        change = change / 2
+    print(change)
+    count = 1
+    count = 'one'
+";
+    assert_eq!(
+        notes(program),
+        [
+            "`change` started as a whole number; start it as a float: `change = 1.0`",
+            "a variable keeps one type for its whole scope; give this value a new name",
+        ]
+    );
+}
+
+/// Methods of `NumPy`'s arrays that are functions here, and the conjugate, which is a method here.
+#[test]
+fn a_method_that_is_a_function_is_named() {
+    let program = r"
+def main():
+    a = Array([1.0, 2.0])
+    m = Array.zeros((2, 2))
+    print(a.repeat(2), a.searchsorted(1.5), m.trace(), m.diagonal(), a.conj())
+    print(Array.conj(a), Array.conjugate(a))
+";
+    assert_eq!(
+        notes(program),
+        [
+            "it is a function here: `Array.repeat(a, 2)`",
+            "it is a function here: `Array.searchsorted(a, 0.5)`",
+            "it is a function here: `Array.trace(m)`",
+            "it is a function here, `diag`: `Array.diag(m)`",
+            "only complex numbers have a conjugate that differs: leave the call out",
+            "it is a method of an array of complex numbers: `z.conj()`",
+            "it is a method of an array of complex numbers: `z.conj()`",
+        ]
+    );
+}

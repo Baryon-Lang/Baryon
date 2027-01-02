@@ -372,6 +372,11 @@ impl<'db> Lowerer<'db> {
         if let Some(unit) = self.unit_declaration(value) {
             return unit;
         }
+        // `size: int = read()` is no constant, and the syntax check has said so already.
+        if self.tree.kind(value) == SyntaxKind::Call && !self.is_final(statement) {
+            let ty = self.unknown();
+            return Declaration::Constant { ty, value: None };
+        }
         let computed = self.evaluate(value);
         let (ty, value) = match (declared, computed) {
             (_, None) => (declared.unwrap_or_else(|| self.unknown()), None),
@@ -389,6 +394,18 @@ impl<'db> Lowerer<'db> {
             },
         };
         Declaration::Constant { ty, value }
+    }
+
+    /// Whether the annotation of `statement` is `Final` or `Final[T]`.
+    fn is_final(&self, statement: NodeId) -> bool {
+        let Some(annotation) = self.tree.child(statement, Role::Annotation) else {
+            return false;
+        };
+        let name = match self.tree.kind(annotation) {
+            SyntaxKind::Subscript => self.tree.child(annotation, Role::Value),
+            _ => Some(annotation),
+        };
+        name.is_some_and(|name| self.tree.text(name, self.text) == "Final")
     }
 
     /// The `T` in `Final[T]`, or `None` for a bare `Final`.
