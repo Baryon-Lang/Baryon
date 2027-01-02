@@ -87,9 +87,8 @@ each may carry new features as well as fixes.
 - **Images in two units of one kind add and subtract**: `ccd.add(other)` of `Jy` and `mJy` converts
   the pixels and the uncertainty of the second, with AstroPy's digits
   ([reference](docs/reference/astrobaryon-nddata.md#arithmetic), roadmap 4.2.15.15).
-- **Sky plots take a coordinate by name**, `ax.coords["dec"]`, and mark one position with
-  `scatter_coord` and `plot_coord`
-  ([reference](docs/reference/astrobaryon-sky-axes.md#the-two-coordinates), roadmap 4.2.10.11).
+- **Sky plots mark one position**: `scatter_coord` takes a `SkyCoord` of one position too
+  ([reference](docs/reference/astrobaryon-sky-axes.md), roadmap 4.2.10.11).
 - **Errors that say what to write** for four mistakes of AstroPy's users: `cosmo = Planck18` without
   its `()`, an array of one axis where a function reads two, `Angle` with a unit it does not take,
   and an image of whole numbers where one of floats is needed (roadmap 4.2.19.47).

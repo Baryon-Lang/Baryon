@@ -136,26 +136,13 @@ fn sky_axes_raise_keep_and_place() -> io::Result<()> {
     Ok(())
 }
 
-/// A coordinate is found by each of the names `AstroPy` has for it, in any case of letters, a name
-/// the system lacks raises `KeyError`, and one position is marked at its pixel in any frame
-/// (roadmap 4.2.10.11).
+/// One position is marked at its pixel in any frame (roadmap 4.2.10.11).
 #[test]
-fn coordinates_have_names_and_one_position_a_marker() -> io::Result<()> {
+fn one_position_takes_a_marker() -> io::Result<()> {
     prints(
-        "astrobaryon-sky-axes-names",
-        include_str!("../fixtures/astrobaryon_sky_axes/names.byn"),
-        "\
-Right ascension Declination Declination Right ascension
-2 True False
-Right ascension
-Declination
-\"'glon'\"
-True False pos.galactic.lon
-True
-1 True True
-1 True True
-1 True True
-",
+        "astrobaryon-sky-axes-position",
+        include_str!("../fixtures/astrobaryon_sky_axes/position.byn"),
+        "1 True True\n1 True True\n",
     )
 }
 

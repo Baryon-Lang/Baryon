@@ -1,0 +1,25 @@
+"""Markers of a `WCSAxes` at one position (roadmap 4.2.10.11)."""
+
+from astrobaryon import units as u
+from astrobaryon.coordinates import SkyCoord
+from astrobaryon.visualization.wcsaxes import WCSAxes
+from astrobaryon.wcs import WCS
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    wcs = WCS(naxis=2)
+    wcs.wcs.ctype = ["RA---TAN", "DEC--TAN"]
+    wcs.wcs.crval = Array([30.0, 20.0])
+    wcs.wcs.crpix = Array([20.5, 15.5])
+    wcs.wcs.cdelt = Array([-0.1, 0.1])
+    ax = WCSAxes(wcs)
+    ax.imshow(Array.zeros((30, 40)))
+
+    # One position is marked at its pixel, whatever its frame.
+    star = SkyCoord(30.5 * u.deg, 20.4 * u.deg)
+    ax.scatter_coord(star, s=100.0, color="r")
+    ax.scatter_coord(star.galactic, 100.0, edgecolors="r", facecolors="none")
+    x, y = ax.wcs.world_to_pixel(star)
+    for artist in ax.artists:
+        print(len(artist.x), abs(artist.x[0] - x) < 1.0e-9, abs(artist.y[0] - y) < 1.0e-9)
+    ax.savefig("position.svg")
