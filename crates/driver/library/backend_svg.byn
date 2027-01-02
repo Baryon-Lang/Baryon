@@ -10,14 +10,14 @@ piece to a `RendererSVG`; `tostring` then gives the file's text. `RendererSVG` h
 take too, so `byplot` lays a figure out once for every format.
 """
 
-from backend_bases import Paper, RendererBase, turned
+from backend_bases import Paper, RendererBase, before_anchor, turned
 from font import UNITS, Font, approximate_width, curves, empty_font, load
 from hatch import SIDE, tile
 from math import isfinite
-from markers import corners
 from mathtext import Reader, is_math, line_box, plain_text, reader
 from mathtext_layout import Formula
 from png import encode
+from svg_shapes import closed_path, marker_path, number, outline
 
 
 class RendererSVG(Struct, RendererBase):
@@ -41,8 +41,8 @@ class RendererSVG(Struct, RendererBase):
         first is called `axes` in the file, the next `axes2` and so on."""
         self.clips += 1
         self.elements.append(
-            f'<clipPath id="{_clip_id(self.clips)}"><rect x="{_number(x)}" y="{_number(y)}" '
-            + f'width="{_number(width)}" height="{_number(height)}"/></clipPath>'
+            f'<clipPath id="{_clip_id(self.clips)}"><rect x="{number(x)}" y="{number(y)}" '
+            + f'width="{number(width)}" height="{number(height)}"/></clipPath>'
         )
 
     def draw_path(
@@ -68,7 +68,7 @@ class RendererSVG(Struct, RendererBase):
         for i in range(len(x)):
             if isfinite(x[i]) and isfinite(y[i]):
                 command = "L" if pen_down else "M"
-                path.append(f"{command}{_number(x[i])} {_number(y[i])}")
+                path.append(f"{command}{number(x[i])} {number(y[i])}")
                 pen_down = True
             else:
                 pen_down = False
@@ -76,7 +76,7 @@ class RendererSVG(Struct, RendererBase):
             return
         pattern = ""
         if len(dashes) > 0:
-            pattern = ' stroke-dasharray="' + ",".join([_number(d) for d in dashes]) + '"'
+            pattern = ' stroke-dasharray="' + ",".join([number(d) for d in dashes]) + '"'
         if opacity < 1.0:
             pattern += f' stroke-opacity="{opacity}"'
         self.elements.append(
@@ -92,7 +92,7 @@ class RendererSVG(Struct, RendererBase):
         """Fills the polygons through the points `(x[i], y[i])`, in `fill` at `opacity` from 0
         to 1, with no edge, as matplotlib fills a `PolyCollection`. A point with a NaN or
         infinite coordinate closes the polygon so far, and the next point starts a new one."""
-        path = _closed_path(x, y)
+        path = closed_path(x, y)
         if path == "":
             return
         cut = _clip(clip, self.clips)  # the clip attribute, if any
@@ -137,16 +137,16 @@ class RendererSVG(Struct, RendererBase):
         # Round joins, so that a star's points are not drawn out.
         join = ' stroke-linejoin="round"' if marker == "*" else ""
         self.elements.append(
-            f'<defs><path id="{name}" d="{_marker_path(marker, size)}" {paint}'
+            f'<defs><path id="{name}" d="{marker_path(marker, size)}" {paint}'
             + f'stroke-width="{edgewidth}"{join}{shade}/></defs>'
         )
         group: list[str] = [f"<g{cut}>"]
         for i in range(len(x)):
             if isfinite(x[i]) and isfinite(y[i]):
                 if len(colors) == 0:
-                    group.append(f'<use href="#{name}" x="{_number(x[i])}" y="{_number(y[i])}"/>')
+                    group.append(f'<use href="#{name}" x="{number(x[i])}" y="{number(y[i])}"/>')
                     continue
-                place = f'x="{_number(x[i])}" y="{_number(y[i])}"'
+                place = f'x="{number(x[i])}" y="{number(y[i])}"'
                 own = f'fill="{colors[i]}" stroke="{colors[i]}"'
                 group.append(f'<use href="#{name}" {place} {own}/>')
         group.append("</g>")
@@ -178,8 +178,8 @@ class RendererSVG(Struct, RendererBase):
         if opacity < 1.0:
             shade = f' fill-opacity="{opacity}"'
         self.elements.append(
-            f'<rect x="{_number(left)}" y="{_number(top)}" width="{_number(abs(width))}" '
-            + f'height="{_number(abs(height))}"{cut} fill="{fill}"{shade}{stroke}/>'
+            f'<rect x="{number(left)}" y="{number(top)}" width="{number(abs(width))}" '
+            + f'height="{number(abs(height))}"{cut} fill="{fill}"{shade}{stroke}/>'
         )
 
     def draw_hatch(
@@ -188,17 +188,17 @@ class RendererSVG(Struct, RendererBase):
     ) -> None:
         """Lays `pattern` over the polygons in `color` at `opacity`, as `RendererBase.draw_hatch`
         says, as an SVG `<pattern>` that the viewer repeats, as matplotlib writes it."""
-        path = _closed_path(x, y)
+        path = closed_path(x, y)
         if path == "":
             return
         cut = _clip(clip, self.clips)  # the clip attribute, if any
         name = f"hatch{len(self.elements)}"
         xs, ys = tile(pattern)
-        side = _number(SIDE)
+        side = number(SIDE)
         shade = f' fill-opacity="{opacity}"' if opacity < 1.0 else ""
         self.elements.append(
             f'<defs><pattern id="{name}" patternUnits="userSpaceOnUse" x="0" y="0" '
-            + f'width="{side}" height="{side}"><path d="{_closed_path(Array(xs), Array(ys))}" '
+            + f'width="{side}" height="{side}"><path d="{closed_path(Array(xs), Array(ys))}" '
             + f'fill="{color}"/></pattern></defs>'
             + f'<path d="{path}"{cut} fill="url(#{name})"{shade}/>'
         )
@@ -241,8 +241,8 @@ class RendererSVG(Struct, RendererBase):
         cut = _clip(clip, self.clips)  # the clip attribute, if any
         sharp = "" if smooth else ' style="image-rendering:pixelated"'
         self.elements.append(
-            f'<image x="{_number(x)}" y="{_number(y)}" width="{_number(width)}" '
-            + f'height="{_number(height)}" preserveAspectRatio="none"{cut}{sharp} '
+            f'<image x="{number(x)}" y="{number(y)}" width="{number(width)}" '
+            + f'height="{number(height)}" preserveAspectRatio="none"{cut}{sharp} '
             + f'href="data:image/png;base64,{_base64(encode(pixels))}"/>'
         )
 
@@ -261,9 +261,9 @@ class RendererSVG(Struct, RendererBase):
             self._formula(self._lay_out(text, size), x, y, anchor, angle, color)
             return
         shown = plain_text(text)
-        place = f'x="{_number(x)}" y="{_number(y)}"'
+        place = f'x="{number(x)}" y="{number(y)}"'
         if angle != 0.0:
-            place = f'transform="translate({_number(x)} {_number(y)}) rotate({-angle:g})"'
+            place = f'transform="translate({number(x)} {number(y)}) rotate({-angle:g})"'
         self.elements.append(
             f'<text {place} font-family="DejaVu Sans, Bitstream Vera Sans, Arial, Helvetica, '
             + f'sans-serif" font-size="{size}" text-anchor="{anchor}" fill="{color}">'
@@ -292,6 +292,7 @@ class RendererSVG(Struct, RendererBase):
         """The line `text`, with its formulas, laid out by the font's own widths."""
         if len(self.font.glyphs) == 0:
             self.font = load()
+        self.font.learn(text)
         return self.formulas.lay_out(text, size, self.font)
 
     def _formula(
@@ -299,12 +300,12 @@ class RendererSVG(Struct, RendererBase):
     ) -> None:
         """Draws `line` as `draw_text` describes: one text element, from whose origin, the left end
         of the baseline, each run of letters has its place, then the outlines and rules if any."""
-        shift = _shift(anchor, line.width)
+        shift = before_anchor(anchor, line.width)
         turn = turned(angle)
         left = x + turn.across(-shift, 0.0)
         base = y + turn.down(-shift, 0.0)
         spin = f" rotate({-angle:g})" if angle != 0.0 else ""
-        start = f'transform="translate({_number(left)} {_number(base)}){spin}" fill="{color}"'
+        start = f'transform="translate({number(left)} {number(base)}){spin}" fill="{color}"'
         text = (
             f'<text {start} font-family="DejaVu Sans, Bitstream Vera Sans, Arial, Helvetica, '
             + 'sans-serif">'
@@ -320,10 +321,10 @@ class RendererSVG(Struct, RendererBase):
             size = line.size[k]
             if line.tall[k] != 1.0 or "∑∏∫∮".find(line.letters[k]) >= 0:
                 scale = size / UNITS
-                place = f"translate({_number(line.x[k])} {_number(0.0 - line.y[k])})"
+                place = f"translate({number(line.x[k])} {number(0.0 - line.y[k])})"
                 grow = f"scale({scale:.6f} {-scale * line.tall[k]:.6f})"
                 glyph = curves((self.formulas.math if math else self.font).glyphs[line.places[k]])
-                shapes += f'<path transform="{place} {grow}" d="{_outline(glyph)}"/>'
+                shapes += f'<path transform="{place} {grow}" d="{outline(glyph)}"/>'
                 k += 1
                 continue
             style = ' font-style="italic"' if math and _is_letter(line.letters[k]) else ""
@@ -345,13 +346,13 @@ class RendererSVG(Struct, RendererBase):
                 wide = (self.formulas.math if math else self.font).glyphs[place_of].advance
                 pen = line.x[k] + wide / UNITS * size
                 k += 1
-            at = f'x="{_number(line.x[first])}" y="{_number(0.0 - line.y[first])}"'
-            text += f'<tspan {at} font-size="{_number(size)}"{style}>{run}</tspan>'
+            at = f'x="{number(line.x[first])}" y="{number(0.0 - line.y[first])}"'
+            text += f'<tspan {at} font-size="{number(size)}"{style}>{run}</tspan>'
         for k in range(0, len(line.rules), 4):
             top = 0.0 - line.rules[k + 1] - line.rules[k + 3]
             shapes += (
-                f'<rect x="{_number(line.rules[k])}" y="{_number(top)}" '
-                + f'width="{_number(line.rules[k + 2])}" height="{_number(line.rules[k + 3])}"/>'
+                f'<rect x="{number(line.rules[k])}" y="{number(top)}" '
+                + f'width="{number(line.rules[k + 2])}" height="{number(line.rules[k + 3])}"/>'
             )
         self.elements.append(text + "</text>")
         if shapes != "":
@@ -362,14 +363,14 @@ class RendererSVG(Struct, RendererBase):
         every element in the order drawn."""
         width, height = self.paper.size()
         cut = self.paper.left != 0.0 or self.paper.top != 0.0
-        corner = f"{_number(self.paper.left)} {_number(self.paper.top)}" if cut else "0 0"
+        corner = f"{number(self.paper.left)} {number(self.paper.top)}" if cut else "0 0"
         head = [
             '<?xml version="1.0" encoding="utf-8" standalone="no"?>',
             f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}pt" height="{height}pt" '
             + f'viewBox="{corner} {width} {height}" version="1.1">',
         ]
         if not self.paper.transparent:
-            at = f'x="{_number(self.paper.left)}" y="{_number(self.paper.top)}" ' if cut else ""
+            at = f'x="{number(self.paper.left)}" y="{number(self.paper.top)}" ' if cut else ""
             head.append(f'<rect {at}width="{width}" height="{height}" fill="#ffffff"/>')
         return "\n".join(head) + "\n" + "\n".join(self.elements) + "\n</svg>\n"
 
@@ -379,40 +380,10 @@ def renderer_svg(paper: Paper) -> RendererSVG:
     return RendererSVG(paper, [], 0, empty_font(), reader())
 
 
-def _shift(anchor: str, width: f64) -> f64:
-    """How far left of its anchor a line `width` wide starts."""
-    return 0.5 * width if anchor == "middle" else width if anchor == "end" else 0.0
-
-
 def _is_letter(letter: str) -> bool:
     """Whether `letter`, from the font of formulas, is one of its slanted letters: Latin, Greek or
     `Å`, `ħ` and `ℓ`, but not a sign."""
     return letter.isalpha() and letter != "Υ"
-
-
-def _outline(pieces: list[f64]) -> str:
-    """The outline `font.curves` gives, in the font's units, as an SVG path."""
-    path = ""
-    opening = True
-    for k in range(0, len(pieces), 6):
-        if not isfinite(pieces[k]):
-            path += "Z"
-            opening = True
-            continue
-        if opening:
-            path += f"M{pieces[k]:.1f} {pieces[k + 1]:.1f}"
-            opening = False
-        if isfinite(pieces[k + 2]):
-            path += f"Q{pieces[k + 2]:.1f} {pieces[k + 3]:.1f} "
-        else:
-            path += "L"
-        path += f"{pieces[k + 4]:.1f} {pieces[k + 5]:.1f}"
-    return path
-
-
-def _number(value: f64) -> str:
-    """A coordinate in the SVG, to a thousandth of a point."""
-    return f"{value:.3f}"
 
 
 def _base64(data: list[u8]) -> str:
@@ -439,24 +410,6 @@ def _cap(capstyle: str) -> str:
     return "square" if capstyle == "projecting" else capstyle.copy()
 
 
-def _closed_path(x: Array[f64, 1], y: Array[f64, 1]) -> str:
-    """The path of the polygons through the finite points, each closed at a point that is not
-    finite or at the end; empty when there are none."""
-    path: list[str] = []
-    pen_down = False
-    for i in range(len(x)):
-        if isfinite(x[i]) and isfinite(y[i]):
-            command = "L" if pen_down else "M"
-            path.append(f"{command}{_number(x[i])} {_number(y[i])}")
-            pen_down = True
-        elif pen_down:
-            path.append("Z")
-            pen_down = False
-    if pen_down:
-        path.append("Z")
-    return "".join(path)
-
-
 def _clip(clip: bool, clips: int) -> str:
     """The attribute that clips an element to the clip rectangle numbered `clips`, the last one
     set, or nothing."""
@@ -472,39 +425,3 @@ def _clip_id(clips: int) -> str:
 def _escape(text: str) -> str:
     """`text` with XML's special characters escaped, so it is safe inside an element."""
     return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-
-
-def _marker_path(marker: str, size: f64) -> str:
-    """The SVG path of `marker` centred on 0, 0 and `size` points across, as matplotlib's
-    `MarkerStyle` shapes it. Panics on a marker it does not know."""
-    half = 0.5 * size
-    if marker == "o" or marker == ".":
-        radius = half if marker == "o" else 0.5 * half
-        return (
-            f"M{_number(-radius)} 0A{_number(radius)} {_number(radius)} 0 1 0 "
-            + f"{_number(radius)} 0A{_number(radius)} {_number(radius)} 0 1 0 "
-            + f"{_number(-radius)} 0Z"
-        )
-    if marker == "s":
-        corner = _number(-half)
-        return f"M{corner} {corner}H{_number(half)}V{_number(half)}H{corner}Z"
-    if marker == "^":
-        return f"M0 {_number(-half)}L{_number(half)} {_number(half)}H{_number(-half)}Z"
-    if marker == "v":
-        return f"M0 {_number(half)}L{_number(half)} {_number(-half)}H{_number(-half)}Z"
-    if marker == "+":
-        return f"M{_number(-half)} 0H{_number(half)}M0 {_number(-half)}V{_number(half)}"
-    if marker == "_":
-        return f"M{_number(half)} 0H{_number(-half)}"
-    if marker == "|":
-        return f"M0 {_number(-half)}V{_number(half)}"
-    if marker != "x":
-        across, down = corners(marker, half)
-        path = ""
-        for k in range(len(across)):
-            path += ("M" if k == 0 else "L") + f"{_number(across[k])} {_number(down[k])}"
-        return path if marker.startswith("caret") else path + "Z"
-    return (
-        f"M{_number(-half)} {_number(-half)}L{_number(half)} {_number(half)}"
-        + f"M{_number(-half)} {_number(half)}L{_number(half)} {_number(-half)}"
-    )

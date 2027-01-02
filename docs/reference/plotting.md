@@ -23,7 +23,7 @@ They are internal, so a program's own `colors.byn` or `image.byn` is never hidde
 | `figure`, `figure_grids`, `figure_places`, `figure_bars`, `figure_links`, `constrained_layout`, `layout_margins`, `figure_saving`, `axes_draw`, `axes_layers`, `axes_role`, `axis`, `axis_sides`, `legend`, `image`, `colorbar` | Lay axes out in a figure; make a figure and its grid; say where in it each axes stands; make room for a colorbar of them all; share ranges and size rows and columns; move the axes for their labels; size the lines of a grid by what its labels need; draw one axes and those attached to it; draw what it holds in order; say which is attached to which; draw an axis's ticks and numbers, choose its edge, draw a legend, an image and a colorbar |
 | `round_box` | Gives the outline of the box with round corners around a legend or a text |
 | `backend_bases` | Lists the calls every renderer takes |
-| `backend_svg` | Writes the SVG file |
+| `backend_svg`, `svg_shapes` | Writes the SVG file, with outlines as its path data |
 | `backend_agg`, `line_points`, `raster`, `font`, `dejavu_sans`, `png` | Draw the PNG image: `line_points` leaves out the points of a line that do not show, `raster` turns shapes into pixels, `font` reads DejaVu Sans's outlines from `dejavu_sans`, and `png` writes the file |
 | `backend_pdf`, `pdf_file` | Draw a PDF page and write it |
 

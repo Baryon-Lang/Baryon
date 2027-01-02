@@ -16,7 +16,7 @@ code 1 and the other characters follow from code 128.
 from math import isfinite
 from dejavu_sans import unicodes
 from dejavu_sans_math import unicodes as math_unicodes
-from font import UNITS, Font, curves
+from font import UNITS, Font, curves, first_latin, latin_part, latin_unicodes
 from hatch import SIDE
 from zlib import compress
 from zlib_pieces import compressed
@@ -69,9 +69,9 @@ def write_pdf(
     whose images `/I0`, `/I1` and so on are `images`, each stretched smoothly when `smooth`
     says so, whose fill opacities `/A0`, `/A1` and so on are `opacities`, and whose font `/F1`
     is `font`, of which the file holds the outlines at the places `used`. `/F2` is `math`, the font
-    of formulas, with the outlines at the places `signs`, and left out when there are none. Each of
-    `patterns` draws the tile of `hatch` at the top left of the page, and `/P0`, `/P1` and so on
-    repeat it.
+    of formulas, with the outlines at the places `signs`, and left out when there are none; `/F3`
+    has the letters of `dejavu_sans_latin`, likewise. Each of `patterns` draws the tile of `hatch`
+    at the top left of the page, and `/P0`, `/P1` and so on repeat it.
 
     # Errors
 
@@ -84,15 +84,23 @@ def write_pdf(
     _put(out, "%PDF-1.4\n%", bytes_of)
     for value in [226, 227, 207, 211, 10]:  # marks the file as binary for old transfer tools
         out.append(u8(value))
-    first_image = 8 + len(used)  # objects 1 to 6, the glyphs, then the Unicode map
-    second = f" /F2 {first_image + 2 * len(images)} 0 R" if len(signs) > 0 else ""
+    plain = [place for place in used if place < first_latin()]
+    accented = [place - first_latin() + 1 for place in used if place >= first_latin()]
+    first_image = 8 + len(plain)  # objects 1 to 6, the glyphs, then the Unicode map
+    next_font = first_image + 2 * len(images)
+    others = ""
+    if len(signs) > 0:
+        others = f" /F2 {next_font} 0 R"
+        next_font += 3 + len(signs)
+    if len(accented) > 0:
+        others += f" /F3 {next_font} 0 R"
+        next_font += 3 + len(accented)
     names: list[str] = []
     for k in range(len(images)):
         names.append(f"/I{k} {first_image + 2 * k} 0 R")
-    first_pattern = first_image + 2 * len(images) + (3 + len(signs) if len(signs) > 0 else 0)
     tiles: list[str] = []
     for k in range(len(patterns)):
-        tiles.append(f"/P{k} {first_pattern + k} 0 R")
+        tiles.append(f"/P{k} {next_font + k} 0 R")
     repeated = f" /Pattern << {' '.join(tiles)} >>" if len(tiles) > 0 else ""
     states: list[str] = []
     for k in range(len(opacities)):
@@ -104,16 +112,18 @@ def write_pdf(
         out,
         starts,
         f"<< /Type /Page /Parent 2 0 R /MediaBox [{sides}] "
-        + f"/Contents 4 0 R /Resources << /Font << /F1 5 0 R{second} >> "
+        + f"/Contents 4 0 R /Resources << /Font << /F1 5 0 R{others} >> "
         + f"/XObject << {' '.join(names)} >> /ExtGState << {' '.join(states)} >>{repeated} >> >>",
         bytes_of,
     )
     _stream(out, starts, "", compress(_bytes(operators, bytes_of)), bytes_of)
-    _put_font(out, starts, "F1", font, used, unicodes(), bytes_of)
+    _put_font(out, starts, "F1", font, plain, unicodes(), bytes_of)
     for k in range(len(images)):
         _image(out, starts, images[k], smooth[k], first_image + 2 * k + 1, bytes_of)
     if len(signs) > 0:
         _put_font(out, starts, "F2", math, signs, math_unicodes(), bytes_of)
+    if len(accented) > 0:
+        _put_font(out, starts, "F3", latin_part(font), accented, latin_unicodes(), bytes_of)
     for drawn in patterns:
         corner = f"0 {number(box[3] - SIDE)} {number(SIDE)} {number(box[3])}"
         repeats = (

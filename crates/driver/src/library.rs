@@ -1258,6 +1258,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "style_text",
     "subprocess",
     "sun_files",
+    "svg_shapes",
     "symlog",
     "symlog_ticks",
     "sys",
