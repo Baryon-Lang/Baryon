@@ -5,8 +5,8 @@ It is internal to the standard library: `axes_draw` imports it, and a program ca
 own `axes_grid.byn` is never hidden by it.
 """
 
-from artist import View
 from axes_extras import GridLines, StyledTicks
+from axes_view import View
 from axis import XAxis, YAxis, is_shown
 from backend_bases import RendererBase
 from tick_marks import minor_places

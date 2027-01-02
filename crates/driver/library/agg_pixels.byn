@@ -1,0 +1,67 @@
+"""The `agg_pixels` library file: reads the pixels of an image that is drawn into a figure, and
+makes a PNG file of the figure's own (decision 0046).
+
+It is internal to the standard library: `backend_agg` uses it, and a program cannot import it, so a
+program's own `agg_pixels.byn` is never hidden by it.
+"""
+
+from math import floor
+from png import write_png
+
+
+def png_of(pixels: Array[f64, 3], bare: Array[f64, 2]) -> Raises[Array[u8, 1], OSError]:
+    """The bytes of a PNG file of `pixels`, red, green and blue from 0 to 1, each rounded to the
+    nearest of 256 levels, compressed with `zlib`. `bare` is how much of each pixel nothing covers,
+    or empty for an opaque image. Costs one step a pixel, and the compression.
+
+    # Errors
+
+    `OSError` only if `zlib` fails, which a valid image never makes it do.
+    """
+    rows = pixels.shape[0]
+    columns = pixels.shape[1]
+    out: Array[u8, 3] = Array.zeros((rows, columns, 4))
+    for row in range(rows):
+        for column in range(columns):
+            shown = 1.0 if len(bare) == 0 else 1.0 - bare[row, column]
+            out[row, column, 3] = u8(floor(shown * 255.0 + 0.5))
+            for channel in range(3):
+                if shown <= 0.0:
+                    out[row, column, channel] = u8(255)
+                    continue
+                level = floor(pixels[row, column, channel] / shown * 255.0 + 0.5)
+                out[row, column, channel] = u8(min(max(level, 0), 255))
+    return write_png(out)
+
+
+def sample(pixels: Array[u8, 3], u: f64, v: f64, smooth: bool) -> tuple[f64, f64, f64, f64]:
+    """The colour and opacity of the image `pixels` at column `u` and row `v`, in pixels of the
+    image from its top left corner: the pixel there, or, when `smooth`, a blend of the four
+    pixels whose centres surround it."""
+    rows = pixels.shape[0]
+    columns = pixels.shape[1]
+    if not smooth:
+        row = min(floor(v), rows - 1)
+        column = min(floor(u), columns - 1)
+        return (
+            float(pixels[row, column, 0]) / 255.0,
+            float(pixels[row, column, 1]) / 255.0,
+            float(pixels[row, column, 2]) / 255.0,
+            float(pixels[row, column, 3]) / 255.0,
+        )
+    across = min(max(u - 0.5, 0.0), float(columns - 1))  # between pixel centres
+    down = min(max(v - 0.5, 0.0), float(rows - 1))
+    left = floor(across)
+    top = floor(down)
+    right = min(left + 1, columns - 1)
+    bottom = min(top + 1, rows - 1)
+    a = across - float(left)  # how far towards the right pixel
+    b = down - float(top)  # how far towards the lower pixel
+    values: list[f64] = []
+    for channel in range(4):
+        upper = (1.0 - a) * float(pixels[top, left, channel])
+        upper += a * float(pixels[top, right, channel])
+        lower = (1.0 - a) * float(pixels[bottom, left, channel])
+        lower += a * float(pixels[bottom, right, channel])
+        values.append(((1.0 - b) * upper + b * lower) / 255.0)
+    return (values[0], values[1], values[2], values[3])
