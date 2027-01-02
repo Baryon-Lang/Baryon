@@ -1,0 +1,100 @@
+"""A second system of coordinates over an AstroBaryon `WCSAxes`, as AstroPy 8.0.3's
+`get_coords_overlay` draws it (roadmap 4.2.10.13): its two coordinates, and the grid, ticks, labels
+and names it adds to the plot. Internal to `astrobaryon.visualization.wcsaxes`.
+"""
+
+from artist import Artist
+from astrobaryon_axes_helper import CoordinateHelper, angle_helper, grid_artist
+from astrobaryon_axes_locator import shortened, tick_labels, tick_places
+from astrobaryon_axes_reading import Other, Reading
+from astrobaryon_axes_ticks import coordinate_ranges, crossings, edge_world, grid_line, within
+from astrobaryon_wcs_wcs import WCS
+from axis import make_ticks
+from byplot import Axes, axes
+from coordinates_frames import (
+    GALACTIC_FRAME, GALACTIC_LSR_FRAME, GALACTOCENTRIC_FRAME, SUPERGALACTIC_FRAME, frame_code,
+    frame_name,
+)
+
+
+class CoordinatesOverlay(Struct):
+    """A second system of coordinates over a `WCSAxes`, one of `ax.overlays`. `overlay[0]` is its
+    longitude, marked along the top edge, and `overlay[1]` its latitude, marked at the right; each
+    is a `CoordinateHelper`, as the plot's own two are."""
+
+    _helpers: list[CoordinateHelper]  # the longitude, then the latitude
+    _reading: Reading  # the frame
+
+    def __len__(self) -> int:
+        """Two, the longitude and the latitude."""
+        return len(self._helpers)
+
+    def __getitem__(self, index: int) -> Borrow[CoordinateHelper]:
+        """The longitude for 0 and the latitude for 1, counted from the end below 0. Another index
+        panics, as in a list."""
+        return self._helpers[index if index >= 0 else len(self._helpers) + index]
+
+    def grid(
+        self: InOut[Self], draw_grid: bool = True, *, color: str = "#b0b0b0",
+        linestyle: str = "-", linewidth: f64 = 0.8,
+    ) -> None:
+        """Draws the grid of both coordinates, as `ax.grid` does those of the plot's own."""
+        for k in range(len(self._helpers)):
+            self._helpers[k].grid(
+                draw_grid, color=color, linestyle=linestyle, linewidth=linewidth
+            )
+
+
+def coordinates_overlay(frame: str) -> Raises[CoordinatesOverlay, ValueError]:
+    """The overlay of the frame called `frame`, its coordinates named as AstroPy names them, `l` and
+    `b` in Galactic ones, and both written in degrees. Raises `ValueError` for a name that is no
+    frame, and for Galactocentric, which has no longitude."""
+    code = frame_code(frame)
+    if code == GALACTOCENTRIC_FRAME:
+        raise ValueError("galactocentric positions have no longitude and latitude")
+    names = ("ra", "dec")
+    if code == GALACTIC_FRAME or code == GALACTIC_LSR_FRAME:
+        names = ("l", "b")
+    elif code == SUPERGALACTIC_FRAME:
+        names = ("sgl", "sgb")
+    elif "ecliptic" in frame_name(code):
+        names = ("lon", "lat")
+    return CoordinatesOverlay([angle_helper(names[0]), angle_helper(names[1])], Other(frame.copy()))
+
+
+def lay_over(
+    ax: InOut[Axes], wcs: WCS, overlay: CoordinatesOverlay, view: tuple[f64, f64, f64, f64],
+    lines: InOut[list[Artist]], marked: bool,
+) -> Raises[None, ValueError]:
+    """Adds the grid of `overlay` over the pixels `view` of `wcs` to `lines`. If `marked`, the
+    ticks, labels and name of its longitude go along the top edge of `ax` and its latitude's at the
+    right, each on empty axes attached to `ax`, as `twiny` and `twinx` attach them."""
+    ranges = coordinate_ranges(wcs, overlay._reading, view, 0)
+    x0, x1, y0, y1 = view
+    for axis in range(2):
+        low, high = ranges[axis]
+        ticks, step = tick_places(overlay[axis].locator, low, high)
+        if overlay[axis]._grid_on:
+            for tick in ticks:
+                x, y = grid_line(wcs, overlay._reading, ranges, axis, tick, 0)
+                lines.append(grid_artist(overlay[axis], within(x, y, view)))
+        if not marked:
+            continue
+        along, first, second = edge_world(wcs, overlay._reading, view, "t" if axis == 0 else "r")
+        found = crossings(along, first if axis == 0 else second, ticks, axis == 0)
+        values = [crossing.value for crossing in found]
+        places = Array([crossing.place for crossing in found])
+        texts = shortened(tick_labels(overlay[axis].locator, values, step))
+        edge = axes()
+        edge.set_xlim(x0, x1)
+        edge.set_ylim(y0, y1)
+        # As in AstroPy, an edge that no tick reaches has no name either.
+        label = overlay[axis].label.copy() if len(found) > 0 else ""
+        if axis == 0:
+            edge.xticks = make_ticks(places, texts)
+            edge.xlabel = label
+            ax.twiny(edge)
+        else:
+            edge.yticks = make_ticks(places, texts)
+            edge.ylabel = label
+            ax.twinx(edge)

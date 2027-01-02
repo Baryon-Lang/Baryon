@@ -9,6 +9,7 @@ through 1,000 points, so the cost does not grow with the image.
 
 from math import hypot, inf, isnan, nan, trunc
 
+from astrobaryon_axes_reading import Reading, pixels_at, world_at
 from astrobaryon_wcs_wcs import WCS
 from coordinates_sky_parts import vincenty
 
@@ -22,17 +23,18 @@ LAST_LONGITUDE: Final = 359.99999999999994  # the largest `f64` below 360
 class Crossing(Struct, Copy):
     """A tick: where one of its coordinate's ticks crosses an edge."""
 
-    place: f64  # the pixel along the edge, x on the bottom one and y on the left one
+    place: f64  # the pixel along the edge, x on the bottom and top ones and y on the others
     value: f64  # the tick's coordinate, in degrees, a longitude from 0 to 360
-    along: f64  # how far along the edge, the bottom one rightwards and the left one downwards
+    along: f64  # how far along the edge, in the direction `edge_world` runs
 
 
 def coordinate_ranges(
-    wcs: WCS, view: tuple[f64, f64, f64, f64], longitude: int,
+    wcs: WCS, reading: Reading, view: tuple[f64, f64, f64, f64], longitude: int,
 ) -> Raises[list[tuple[f64, f64]], ValueError]:
-    """The lowest and highest value of each of the two coordinates over the pixels `view`, in
-    degrees and widened by a tenth each way; `longitude` is the axis that is one. A longitude
-    that covers more than 300 degrees gets the whole turn, and one across 0 may start below it.
+    """The lowest and highest value of each of the two coordinates over the pixels `view`, read in
+    `reading`, in degrees and widened by a tenth each way; `longitude` is the axis that is one. A
+    longitude that covers more than 300 degrees gets the whole turn, and one across 0 may start
+    below it.
     Raises `ValueError` as `WCS.pixel_to_world_values` does, and when no point of `view` is on
     the sky, where AstroPy draws no ticks."""
     x0, x1, y0, y1 = view
@@ -44,7 +46,7 @@ def coordinate_ranges(
     for k in range(n * n):
         x[k] = across[k % n]
         y[k] = up[k // n]
-    first, second = wcs.pixel_to_world_values(x, y)
+    first, second = world_at(wcs, reading, x, y)
     ranges = [_range(first, longitude == 0), _range(second, longitude == 1)]
     for low, high in ranges:
         if not low <= high:
@@ -112,19 +114,29 @@ def _extremes(values: Array[f64, 1]) -> tuple[f64, f64]:
 
 
 def edge_world(
-    wcs: WCS, view: tuple[f64, f64, f64, f64], left: bool,
+    wcs: WCS, reading: Reading, view: tuple[f64, f64, f64, f64], edge: str,
 ) -> Raises[tuple[Array[f64, 1], Array[f64, 1], Array[f64, 1]], ValueError]:
-    """The points of the bottom edge of `view` from the left, or of its left edge from the top:
-    the pixel along the edge and the two coordinates of each."""
+    """The points of one edge of `view`, `"b"`, `"r"`, `"t"` or `"l"` as AstroPy calls them: the
+    pixel along the edge and the two coordinates of each, read in `reading`. They go round the
+    image from its lower left corner, the bottom edge rightwards and the left one downwards."""
     x0, x1, y0, y1 = view
-    part = Array.linspace(0.0, 1.0, EDGE_POINTS)
-    along = part * (y0 - y1) + y1 if left else part * (x1 - x0) + x0
-    along[EDGE_POINTS - 1] = y0 if left else x1
-    fixed = Array.fill(EDGE_POINTS, x0 if left else y0)
-    if left:
-        first, second = wcs.pixel_to_world_values(fixed, along)
+    upright = edge == "l" or edge == "r"
+    start = y0 if upright else x0
+    end = y1 if upright else x1
+    if edge == "t" or edge == "l":
+        start, end = end, start
+    along = Array.linspace(0.0, 1.0, EDGE_POINTS) * (end - start) + start
+    along[EDGE_POINTS - 1] = end
+    fixed = x0 if edge == "l" else y0
+    if edge == "r":
+        fixed = x1
+    elif edge == "t":
+        fixed = y1
+    across = Array.fill(EDGE_POINTS, fixed)
+    if upright:
+        first, second = world_at(wcs, reading, across, along)
         return (along, first, second)
-    first, second = wcs.pixel_to_world_values(along, fixed)
+    first, second = world_at(wcs, reading, along, across)
     return (along, first, second)
 
 
@@ -164,19 +176,20 @@ def crossings(
 
 
 def grid_line(
-    wcs: WCS, ranges: list[tuple[f64, f64]], axis: int, tick: f64, longitude: int,
+    wcs: WCS, reading: Reading, ranges: list[tuple[f64, f64]], axis: int, tick: f64,
+    longitude: int,
 ) -> Raises[tuple[Array[f64, 1], Array[f64, 1]], ValueError]:
-    """The pixels of the line on which coordinate `axis` is `tick`, over the other one's range,
-    with a NaN point wherever the line breaks: where the projection has no pixel or folds the
-    point back onto another, and where a step is ten times the one before it."""
+    """The pixels of the line on which coordinate `axis` is `tick`, read in `reading`, over the
+    other one's range, with a NaN point wherever the line breaks: where the projection has no pixel
+    or folds the point back onto another, and where a step is ten times the one before it."""
     n = LINE_POINTS
     low, high = ranges[1 - axis]
     fixed = Array.fill(n, tick)
     running = Array.linspace(low, high, n)
     first = fixed.copy() if axis == 0 else running.copy()
     second = running if axis == 0 else fixed
-    x, y = wcs.world_to_pixel_values(first, second)
-    back_first, back_second = wcs.pixel_to_world_values(x, y)
+    x, y = pixels_at(wcs, reading, first, second)
+    back_first, back_second = world_at(wcs, reading, x, y)
     scale = _apart(longitude, (first[0], second[0]), (first[1], second[1]))
     out_x: list[f64] = []
     out_y: list[f64] = []

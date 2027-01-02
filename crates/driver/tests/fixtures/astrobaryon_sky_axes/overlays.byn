@@ -1,0 +1,113 @@
+"""The ticks, labels and grid lines of the overlays `record_overlays.py` draws with AstroPy, in its
+words."""
+
+from astrobaryon.visualization.wcsaxes import WCSAxes
+from astrobaryon.wcs import WCS
+from byplot import Axes
+from math import cos, pi, sin
+
+
+def image(
+    names: tuple[str, str], size: tuple[int, int], at: tuple[f64, f64], step: f64,
+    turn: f64 = 0.0,
+) -> Raises[WCSAxes, ValueError]:
+    """The axes of an image of `size` pixels centred on `at`, `step` degrees a pixel, turned by
+    `turn` degrees."""
+    w = WCS(naxis=2)
+    w.wcs.ctype = [names[0].copy(), names[1].copy()]
+    w.wcs.crval = Array([at[0], at[1]])
+    w.wcs.crpix = Array([float(size[0]) / 2.0 + 0.5, float(size[1]) / 2.0 + 0.5])
+    w.wcs.cdelt = Array([-step, step])
+    c = cos(turn * pi / 180.0)
+    s = sin(turn * pi / 180.0)
+    w.wcs.pc = Array([[c, -s], [s, c]])
+    ax = WCSAxes(w)
+    ax.set_xlim(-0.5, float(size[0]) - 0.5)
+    ax.set_ylim(-0.5, float(size[1]) - 0.5)
+    return ax
+
+
+def figure(name: str) -> Raises[WCSAxes, ValueError]:
+    """The figure called `name`."""
+    tan = ("RA---TAN", "DEC--TAN")
+    plane = ("GLON-CAR", "GLAT-CAR")
+    frame = "galactic"
+    if name == "galactic over a field":
+        ax = image(tan, (200, 100), (202.47, 47.2), 0.01)
+    elif name == "fk4 over a field":
+        ax = image(tan, (200, 100), (202.47, 47.2), 0.01)
+        frame = "fk4"
+    elif name == "ecliptic over a turned field":
+        ax = image(tan, (400, 400), (83.8, -5.4), 0.002, 30.0)
+        frame = "barycentricmeanecliptic"
+    elif name.startswith("icrs over the galactic plane"):
+        ax = image(plane, (400, 100), (30.0, 0.0), 0.01)
+        frame = "icrs"
+    elif name == "supergalactic near the pole":
+        ax = image(tan, (200, 200), (40.0, 89.7), 0.005)
+        frame = "supergalactic"
+    elif name == "fk5 over the galactic pole":
+        ax = image(("GLON-TAN", "GLAT-TAN"), (100, 100), (0.0, 89.9), 0.05)
+        frame = "fk5"
+    elif name == "icrs over itself":
+        ax = image(tan, (200, 100), (202.47, 47.2), 0.01)
+        frame = "icrs"
+    else:
+        ax = image(("RA---AIT", "DEC--AIT"), (360, 180), (0.0, 0.0), 1.0)
+    ax.get_coords_overlay(frame)
+    ax.overlays[-1].grid()
+    if name.endswith("chosen"):
+        ax.overlays[0][0].set_ticks(number=3)
+        ax.overlays[0][0].set_major_formatter("hh:mm:ss")
+        ax.overlays[0][0].set_axislabel("RA")
+        ax.overlays[0][1].set_major_formatter("d.dd")
+    return ax
+
+
+def show_above(edge: Axes) -> None:
+    """Prints the ticks along the top edge, which `edge` holds."""
+    match edge.xticks:
+        case None:
+            pass
+        case ticks:
+            for k in range(len(ticks.at)):
+                print("t", ticks.at[k], ticks.labels[k])
+
+
+def show_right(edge: Axes) -> None:
+    """Prints the ticks at the right, which `edge` holds."""
+    match edge.yticks:
+        case None:
+            pass
+        case ticks:
+            for k in range(len(ticks.at)):
+                print("r", ticks.at[k], ticks.labels[k])
+
+
+def show_lines(plain: Axes) -> None:
+    """Prints how many pieces of each grid line of `plain` are drawn, and the sum of the places
+    they end at."""
+    for artist in plain.artists:
+        count = 0
+        total = 0.0
+        for k in range(1, len(artist.x)):
+            piece = abs(artist.x[k] - artist.x[k - 1]) + abs(artist.y[k] - artist.y[k - 1])
+            if piece > 1.0e-6:  # not NaN, nor the rounding of the one point a pole is
+                count += 1
+                total += artist.x[k] + artist.y[k]
+        print("line", count, total)
+
+
+def main() -> Raises[None, ValueError]:
+    for name in [
+        "galactic over a field", "fk4 over a field", "ecliptic over a turned field",
+        "icrs over the galactic plane", "icrs over the galactic plane, chosen",
+        "supergalactic near the pole", "fk5 over the galactic pole",
+        "icrs over itself", "galactic over all the sky",
+    ]:
+        print(f"== {name}")
+        plain = figure(name).finished()
+        print(plain._twins[0].xlabel, plain._twins[1].ylabel)
+        show_above(plain._twins[0])
+        show_right(plain._twins[1])
+        show_lines(plain)

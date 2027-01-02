@@ -144,12 +144,40 @@ fn figures_and_colour_bars_have_another_form() {
     assert_eq!(
         notes(PLOTS, &body),
         [
-            "add it to a figure: `fig = plt.figure()`, `fig.add_subplot(2, 1, 1)`, then `fig.axes[-1].plot(x, y)`; for an image with sky coordinates, `ax = WCSAxes(wcs)`, from `astrobaryon.visualization.wcsaxes`",
+            "add it to a figure: `fig = plt.figure()`, `fig.add_subplot(2, 1, 1)`, then `fig.axes[-1].plot(x, y)`; for an image with sky coordinates, `ax = WCSAxes(wcs)`, from `astrobaryon.visualization.wcsaxes`, and for a map of the whole sky `WCSAxes(wcs, frame_class=EllipticalFrame)`",
             "make the figure, then its blocks: `fig = plt.figure()`, `gs = plt.GridSpec(3, 3)`, `fig.add_subplot(gs[0, 1:])` for two columns of the first row",
             "the figure keeps its axes: draw on them there, `fig.axes[0].plot(x, y)`",
             "`colorbar(label=\"counts\")` shows the last image drawn on the axes, or on those of the figure, so it needs no picture",
             "`colorbar(label=\"counts\")` shows the last image drawn on the axes, or on those of the figure, so it needs no picture",
             "give the labels with the ticks, `ax.set_xticks(places, names)`, or leave the numbers out with `ax.tick_params(labelbottom=False, labelleft=False)`",
+        ]
+    );
+}
+
+/// A map of the whole sky is the plot of a system, and a second system of coordinates is kept by
+/// the plot it is laid over.
+#[test]
+fn maps_and_overlays_have_another_form() {
+    let body = [
+        "fig = plt.figure()",
+        "fig.add_subplot(111, projection=\"mollweide\")",
+        "ax = plt.axes(projection=\"aitoff\")",
+        "sky = WCSAxes(WCS(naxis=2))",
+        "overlay = sky.get_coords_overlay(\"galactic\")",
+        "overlay.grid(color=\"white\")",
+        "sky.overlays[-1].grid(color=\"white\")",
+    ];
+    let imports = format!(
+        "{PLOTS}\nfrom astrobaryon.visualization.wcsaxes import WCSAxes\n\
+         from astrobaryon.wcs import WCS"
+    );
+    let map = "an image with sky coordinates has its own axes: `from astrobaryon.visualization.wcsaxes import WCSAxes`, then `ax = WCSAxes(wcs)`; so has a map of the whole sky, `\"aitoff\"` or `\"mollweide\"`: `ax = WCSAxes(wcs, frame_class=EllipticalFrame)`, with a `wcs` of the types `\"RA---AIT\"` and `\"DEC--AIT\"`, or `\"RA---MOL\"` and `\"DEC--MOL\"`";
+    assert_eq!(
+        notes(&imports, &body),
+        [
+            map,
+            map,
+            "the call that gave this value returns nothing: what it made is kept where it was called, as `fig.axes[-1]` after `fig.add_subplot(...)` and `ax.overlays[-1]` after `ax.get_coords_overlay(...)`",
         ]
     );
 }

@@ -89,6 +89,9 @@ each may carry new features as well as fixes.
   the time, and are the same (roadmap 4.8.243).
 
 ### Added
+- **A second system of coordinates over a sky plot**: `ax.get_coords_overlay("galactic")` marks it
+  along the top and the right, and `ax.overlays[-1].grid()` draws its grid, with AstroPy's ticks,
+  labels and lines (roadmap 4.2.10.13).
 - **Small gaps in plots**: `ax.set_facecolor` and `facecolor=` of `plt.axes`, `add_axes` and
   `add_subplot`; `fill_between(interpolate=True)`, up to where the curves cross;
   `errorbar(errorevery=5)`, and `errorbar` of lists; `hatch=["//", "x"]` of `pie` and `stackplot`

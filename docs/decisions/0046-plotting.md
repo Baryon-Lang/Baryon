@@ -203,3 +203,24 @@ at different midnights.
 Two other places were weighed. In `ticker`, where the other locators are, the names would be found
 only by who knows that they moved. A module `dates`, which gives way to a program's own file, is
 shorter but says nothing of plots.
+
+## Amendment, 2027-01-02: a sky plot keeps its overlays
+
+Proposed. The chief designer has not accepted it yet.
+
+AstroPy's `overlay = ax.get_coords_overlay("fk5")` lays a second system of coordinates over a sky
+plot and returns it, and the program goes on drawing on what the plot holds too. A value in Baryon
+has one owner, and a method cannot hand out a part of its object ([decision
+0101](0101-indexing-on-user-classes.md) allows that for an index alone). So the call adds the
+overlay to the plot and returns nothing, and the program reaches it there, as it reaches the axes of
+a figure after `fig.add_subplot(...)`:
+
+```python
+ax.get_coords_overlay("fk5")
+ax.overlays[-1].grid(color="white")
+ax.overlays[-1][0].set_axislabel("RA")
+```
+
+`overlays` is a name that AstroPy does not have. The alternative without one was `ax.coords[2]` and
+`ax.coords[3]`, after the plot's own two: a loop over `ax.coords` would then see four, and the
+number says nothing to a reader.

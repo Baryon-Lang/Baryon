@@ -994,6 +994,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 | [`crates/driver/library/astrobaryon_models_voigt.byn`](crates/driver/library/astrobaryon_models_voigt.byn) | `Voigt1D` of `astropy/modeling/functional_models.py` |
 | [`crates/driver/library/astrobaryon.visualization.wcsaxes.utils.byn`](crates/driver/library/astrobaryon.visualization.wcsaxes.utils.byn) | `select_step_degree`, `select_step_hour` and `select_step_scalar` of `astropy/visualization/wcsaxes/utils.py` |
 | [`crates/driver/library/astrobaryon_axes_corners.byn`](crates/driver/library/astrobaryon_axes_corners.byn) | `add_beam` and `add_scalebar` of `astropy/visualization/wcsaxes/helpers.py` |
+| [`crates/driver/library/astrobaryon_axes_overlay.byn`](crates/driver/library/astrobaryon_axes_overlay.byn) | `get_coords_overlay` of `astropy/visualization/wcsaxes/core.py` and the names of a frame's coordinates in `wcsaxes/utils.py` |
 | [`crates/driver/library/astrobaryon_axes_shapes.byn`](crates/driver/library/astrobaryon_axes_shapes.byn) | `SphericalCircle` and `Quadrangle` of `astropy/visualization/wcsaxes/patches.py`, and the transforms of `wcsaxes/wcsapi.py` |
 | [`crates/driver/library/astrobaryon_table_near.byn`](crates/driver/library/astrobaryon_table_near.byn) | `join_skycoord` and `join_distance` of `astropy/table/operations.py` |
 | [`crates/driver/library/astrobaryon_models_polynomials.byn`](crates/driver/library/astrobaryon_models_polynomials.byn) | `Polynomial1D` and `Chebyshev1D` of `astropy/modeling/polynomial.py` |

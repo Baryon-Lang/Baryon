@@ -6,7 +6,7 @@ a declination or a spectrum's wavelength is ticked, labelled and gridded (roadma
 from math import isfinite
 
 from astrobaryon import units as u
-from artist import drawn_size
+from artist import Artist, Kind, dashes, drawn_size
 from astrobaryon_axes_locator import DEGREE, HOUR, Locator, set_format
 from astrobaryon_axes_plain import PlainAxis, in_format, shown_in
 from colors import to_hex
@@ -119,9 +119,16 @@ def sky_helper(ctype: str) -> CoordinateHelper:
         if name == known:
             label = called.copy()
     unit = HOUR if name == "RA" else DEGREE
+    made = angle_helper(label)
+    made.locator.unit = unit
+    return made
+
+
+def angle_helper(label: str) -> CoordinateHelper:
+    """A coordinate of the sky called `label`, written in degrees."""
     return CoordinateHelper(
-        Locator(5, None, unit, 0, 0, False, False), label, "#b0b0b0", "-", 0.8, None, False,
-        False,
+        Locator(5, None, DEGREE, 0, 0, False, False), label.copy(), "#b0b0b0", "-", 0.8, None,
+        False, False,
     )
 
 
@@ -130,4 +137,19 @@ def spectrum_helper(plain: Owned[PlainAxis]) -> CoordinateHelper:
     return CoordinateHelper(
         Locator(5, None, DEGREE, 0, 0, False, False), plain.name.copy(), "#b0b0b0", "-", 0.8,
         plain, False, False,
+    )
+
+
+def grid_artist(
+    helper: CoordinateHelper, points: Owned[tuple[Array[f64, 1], Array[f64, 1]]],
+) -> Artist:
+    """The grid line through `points`, drawn as `helper` says."""
+    x, y = points
+    width = 0.0 if helper._grid_linestyle in ["", "None"] else helper._grid_linewidth
+    pattern: list[f64] = []
+    if width > 0.0:
+        pattern = dashes(helper._grid_linestyle, width)
+    return Artist(
+        Kind.CONTOUR, x, y, Array.zeros(0), helper._grid_color.copy(), width, pattern, "", 0.0, "",
+        1.0,
     )

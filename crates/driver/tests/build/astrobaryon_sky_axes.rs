@@ -18,7 +18,7 @@ const TOLERANCE: f64 = 1e-7;
 fn measured(line: &str) -> Option<(f64, f64, Vec<&str>)> {
     let mut words: Vec<&str> = line.split(' ').collect();
     match words[0] {
-        "b" | "l" => Some((words.remove(1).parse().ok()?, 1.0, words)),
+        "b" | "l" | "t" | "r" => Some((words.remove(1).parse().ok()?, 1.0, words)),
         "line" => {
             let count: f64 = words[1].parse().ok()?;
             Some((words.remove(2).parse().ok()?, count.max(1.0), words))
@@ -37,6 +37,38 @@ fn ticks_labels_and_grids_match_astropy() -> io::Result<()> {
         include_str!("../fixtures/astrobaryon_sky_axes/ticks.byn"),
         include_str!("../fixtures/astrobaryon_sky_axes/ticks.txt"),
     )
+}
+
+/// Nine overlays, from a field to all the sky, over a pole, in six frames and with chosen formats
+/// and counts, have `AstroPy`'s labels, names, ticks and grid lines at the top and the right.
+#[test]
+fn overlays_match_astropy() -> io::Result<()> {
+    same_ticks(
+        "astrobaryon-sky-overlays",
+        include_str!("../fixtures/astrobaryon_sky_axes/overlays.byn"),
+        include_str!("../fixtures/astrobaryon_sky_axes/overlays.txt"),
+    )
+}
+
+/// An overlay refuses a frame without angles and a spectrum, is drawn the same again after the plot
+/// is written, leaves the axes the program attached alone, measures a longitude where the
+/// declination comes first, and has only its grid on an oval map.
+#[test]
+fn overlays_raise_keep_and_measure() -> io::Result<()> {
+    let program = include_str!("../fixtures/astrobaryon_sky_axes/overlays_behaviour.byn");
+    let directory = package(
+        "astrobaryon-sky-overlays-behaviour",
+        &[("main.byn", program)],
+    )?;
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = Command::new(&executable).current_dir(&directory).output()?;
+    assert_eq!(stderr(&ran), "");
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout),
+        include_str!("../fixtures/astrobaryon_sky_axes/overlays_behaviour.txt")
+    );
+    Ok(())
 }
 
 /// Plots over fifteen systems of one axis, wavelengths, frequencies, velocities and others, forward
@@ -109,6 +141,32 @@ fn the_page_s_spectrum_is_drawn() -> io::Result<()> {
     let drawn = fs::read_to_string(directory.join("spectrum.svg"))?;
     for text in [">6500<", ">6600<", ">Wavelength (Å)<", ">Flux<"] {
         assert!(drawn.contains(text), "{text}");
+    }
+    Ok(())
+}
+
+/// The reference page's overlay is drawn with its names and the labels the page tells of.
+#[test]
+fn the_page_s_overlay_is_drawn() -> io::Result<()> {
+    let page = include_str!("../../../../docs/reference/astrobaryon-sky-axes.md");
+    let section = page
+        .split("## A second system of coordinates\n")
+        .nth(1)
+        .unwrap_or_default();
+    let block = section.split("```python\n").nth(1).unwrap_or_default();
+    let program = &block[..block.find("```").unwrap_or_default()];
+    let directory = package("astrobaryon-sky-overlay-page", &[("main.byn", program)])?;
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = Command::new(&executable).current_dir(&directory).output()?;
+    assert!(ran.status.success(), "{}", stderr(&ran));
+    let drawn = fs::read_to_string(directory.join("both.svg"))?;
+    for text in ["104°", "107°", "68°40'", "69°20'"] {
+        assert!(drawn.contains(&format!(">{text}<")), "{text}");
+        assert!(page.contains(&format!("`{text}`")), "{text}");
+    }
+    for name in [">Galactic longitude<", ">Galactic latitude<"] {
+        assert!(drawn.contains(name), "{name}");
     }
     Ok(())
 }

@@ -1,0 +1,55 @@
+"""How AstroBaryon's `WCSAxes` reads its pixels: in the image's own coordinates, or in the frame of
+a second system laid over them (roadmap 4.2.10.13). Internal to
+`astrobaryon.visualization.wcsaxes`.
+"""
+
+from astrobaryon import units as u
+from astrobaryon_wcs_wcs import WCS
+from coordinates_frames import default_equinox, frame_code
+from coordinates_sky import SkyCoord
+from coordinates_sky_many import many_latitudes, many_longitudes
+
+
+class Own(Struct):
+    """Positions are read in the image's own coordinates."""
+
+
+class Other(Struct):
+    """Positions are read in another frame."""
+
+    frame: str  # its name, as `SkyCoord` takes it
+
+
+# What a position is read in. The arm of a `match` for `Other` costs nothing in a program that lays
+# no second system over its plots.
+Reading = Own | Other
+
+
+def world_at(
+    wcs: WCS, reading: Reading, x: Array[f64, 1], y: Array[f64, 1],
+) -> Raises[tuple[Array[f64, 1], Array[f64, 1]], ValueError]:
+    """The two coordinates, in degrees, of the 0-based pixels `(x, y)` of `wcs`, read in `reading`:
+    in the order of the system's axes in its own, longitude first in another frame. NaN for a pixel
+    off the sky. Raises `ValueError` as `WCS.pixel_to_world_values`."""
+    match reading:
+        case Own():
+            return wcs.pixel_to_world_values(x, y)
+        case Other() as other:
+            code = frame_code(other.frame)
+            places = wcs.pixel_to_world(x, y)._into(code, True, default_equinox(code), None)
+            longitude = many_longitudes(places._position).degree
+            return (longitude, many_latitudes(places._position).degree)
+
+
+def pixels_at(
+    wcs: WCS, reading: Reading, first: Array[f64, 1], second: Array[f64, 1],
+) -> Raises[tuple[Array[f64, 1], Array[f64, 1]], ValueError]:
+    """The 0-based pixels of `wcs` at the coordinates that `world_at` gives, NaN for a position the
+    projection does not hold. Raises `ValueError` as `WCS.world_to_pixel`."""
+    match reading:
+        case Own():
+            return wcs.world_to_pixel_values(first, second)
+        case Other() as other:
+            return wcs.world_to_pixel(
+                SkyCoord(first * u.deg, second * u.deg, frame=other.frame)
+            )
