@@ -59,7 +59,7 @@ def main():
     print(abs(points), abs(spins), abs(places))
     print(round(Array([1.5]), 1), round(place, 1), round(True, 1), round(Spin.UP, 1))
     shape: Ball | Box = Ball(1.0)
-    print(shape == shape)
+    print(shape == shape, round(shape, 1))
     for i, k in enumerate(prange(3)):
         print(i, k)
     for i in prange(2.0):
@@ -228,9 +228,16 @@ error: `round` does not take `Spin`
 error: `==` on `Ball | Box` is not built yet
   --> main.byn:37:16
    |
-37 |     print(shape == shape)
+37 |     print(shape == shape, round(shape, 1))
    |                ^^^^^^^^^ not built yet
    = note: find out which member each is with `match`, and compare those
+
+error: `round` does not take `Ball | Box`
+  --> main.byn:37:27
+   |
+37 |     print(shape == shape, round(shape, 1))
+   |                           ^^^^^^^^^^^^^^^ not a number
+   = note: `round` takes a number and how many digits to keep: `round(2.718, 2)`
 
 error: `prange` inside another iterator is not built yet
   --> main.byn:38:27

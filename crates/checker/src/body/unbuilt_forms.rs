@@ -9,8 +9,8 @@
 //! error: a `prange` loop inside `enumerate` is not built yet
 //! ```
 
-use super::Body;
 use super::calls::Arguments;
+use super::{Body, relations};
 
 use syntax::{NodeId, Role};
 use types::{Integer, Mode, Parameter, Primitive, Type, TypeKind, Value};
@@ -290,17 +290,12 @@ impl<'db> Body<'db> {
             TypeKind::Primitive(Primitive::Bool) if name == "round" => {
                 "a `bool` has no digits to round; `int(value)` is the number"
             }
-            TypeKind::Enum(_)
-            | TypeKind::Struct(_)
-            | TypeKind::List(_)
-            | TypeKind::Tuple(_)
-            | TypeKind::Dict { .. }
-            | TypeKind::Str
-            | TypeKind::None
-            | TypeKind::Function { .. }
-            | TypeKind::Callable { .. }
-                if name == "round" =>
-            {
+            // An optional is reported as one that may be `None`, and a number has digits.
+            TypeKind::Primitive(_)
+            | TypeKind::Quantity { .. }
+            | TypeKind::Parameter { .. }
+            | TypeKind::Optional(_) => return None,
+            _ if name == "round" && !relations::is_unknown(self.db, value) => {
                 "`round` takes a number and how many digits to keep: `round(2.718, 2)`"
             }
             _ => return None,
