@@ -20,8 +20,9 @@ matplotlib's.
 | `ax.hlines(y, xmin, xmax, colors="C0", linestyles="solid", label="", *, linewidth=1.5, alpha=1.0)`, `ax.vlines(x, ymin, ymax, ...)` | Draws a line at each value of an array or a list, between two ends | `Axes.hlines`, `Axes.vlines` |
 | `ax.axline(xy1, xy2=None, *, slope=None, color="C0", linewidth=1.5, linestyle="-", label="", alpha=1.0)` | Draws a [line without ends](#areas-and-lines-without-ends) through two points, or through one with a slope | `Axes.axline` |
 | `ax.stairs(values, edges=None, *, orientation="vertical", baseline=0.0, fill=False, color="", linewidth=1.0, linestyle="-", label="", alpha=1.0)` | Draws the outline of a histogram that is already counted, or fills it | `Axes.stairs` |
+| `ax.ecdf(x, weights=Array.zeros(0), *, complementary=False, orientation="vertical", color="", linewidth=1.5, linestyle="-", label="", alpha=1.0)` | Draws the part of the data that is at most each value, [stepping up from 0 to 1](#areas-and-lines-without-ends) | `Axes.ecdf` |
 | `ax.stackplot(x, y, *, labels=[], colors=[], alpha=1.0, baseline="zero")` | Fills an area for each row of `y`, each on the one before | `Axes.stackplot` |
-| `ax.fill_betweenx(y, x1, x2=Array.zeros(0), color="", alpha=1.0, label="", where=...)` | `fill_between` on its side: fills across from `x1` to `x2` | `Axes.fill_betweenx` |
+| `ax.fill_betweenx(y, x1, x2=Array.zeros(0), color="", alpha=1.0, label="", where=..., *, step="")` | `fill_between` on its side: fills across from `x1` to `x2` | `Axes.fill_betweenx` |
 | `ax.fill(x, y, fmt="", *, color="", facecolor="", edgecolor="", linewidth=1.0, alpha=1.0, label="")` | Fills the [polygon](#areas-and-lines-without-ends) whose corners are `(x[i], y[i])` | `Axes.fill` |
 | `ax.label_outer(remove_inner_ticks=False)` | Leaves out the labels and numbers that the axes below or to the left show too | `Axes.label_outer` |
 | `ax.legend(loc="best", *, title="", ncols=1, frameon=True, fontsize=10.0, fancybox=True, framealpha=0.8)` | A legend with a title, in columns, with or without its box, whose corners are round and whose opacity is `framealpha` | `Axes.legend` |
@@ -485,7 +486,32 @@ def main() -> Raises[None, OSError | ValueError]:
   Two points also work on [logarithmic axes](plotting.md#logarithmic-axes), where the line is
   straight on the page; a `slope` does not, as in matplotlib.
 - `fill_betweenx` takes the arguments of
-  [`fill_between`](plotting.md#error-bars-filled-areas-and-text), `where` among them.
+  [`fill_between`](plotting.md#error-bars-filled-areas-and-text), `where` and `step` among them.
+- `ecdf` shows all of the data with no bins to choose: where the line crosses 0.5 is the median.
+  `complementary=True` draws the part that is greater, and `weights` says how much each element
+  counts. Equal elements make one step, so there is no `compress`.
+
+Two sets of data compared, and a day's forecast whose values hold for three hours each:
+
+```python
+from random import default_rng
+
+import byplot as plt
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    rng = default_rng(5)
+    fig = plt.subplots(1, 2, figsize=(9.0, 4.0))
+    fig.axes[0].ecdf(rng.normal(10.0, 2.0, 200), label="before")
+    fig.axes[0].ecdf(rng.normal(12.0, 3.0, 80), label="after")
+    fig.axes[0].legend()
+    hours = Array.linspace(0.0, 24.0, 9)
+    low = Array([8.0, 7.0, 7.5, 11.0, 15.0, 16.0, 13.0, 10.0, 9.0])
+    fig.axes[1].fill_between(hours, low, low + 3.0, step="post", alpha=0.4)
+    fig.axes[1].set_ylabel("temperature (°C)")
+    fig.savefig("steps-of-data.svg")
+```
+
 - `fill` joins the last corner to the first. `ax.fill(x, y, "r")` colors the inside alone, and
   `color="r"` the edge too; `facecolor` and `edgecolor` name one of them, and `"none"` leaves it
   out. `alpha` holds for both, where a [patch](plot-patches.md) keeps its edge opaque. The corners

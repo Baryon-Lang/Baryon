@@ -151,10 +151,6 @@ fn plot_note(wanted: &str) -> Option<&'static str> {
             "give second axes the same range in the other unit: `right = plt.axes()`, \
              `right.set_ylim(low, high)`, then `ax.twinx(right)`"
         }
-        "ecdf" => {
-            "a histogram with many bins draws it: `ax.hist(x, 200, density=True, \
-             cumulative=True, histtype=\"step\")`"
-        }
         "broken_barh" => {
             "level bars begin where `left` says: `ax.barh([1.0, 1.0], widths, left=starts)`"
         }
@@ -224,7 +220,7 @@ pub(crate) fn module_note(member: &str) -> Option<String> {
         | "axvline" | "bar" | "pcolormesh" | "quiver" | "contour" | "contourf" | "fill_between"
         | "hist2d" | "hexbin" | "loglog" | "semilogx" | "semilogy" | "text" | "axis" | "step"
         | "hlines" | "vlines" | "axhspan" | "axvspan" | "axline" | "stairs" | "stackplot"
-        | "fill_betweenx" => {
+        | "fill_betweenx" | "ecdf" => {
             return Some(format!(
                 "write it on the axes: `ax = plt.axes()`, then `ax.{member}(...)`"
             ));

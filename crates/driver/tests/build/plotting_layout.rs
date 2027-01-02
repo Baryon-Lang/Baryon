@@ -474,6 +474,7 @@ fn the_examples_of_the_page_run() {
         "orbit.png",
         "levels.svg",
         "wavebands.svg",
+        "steps-of-data.svg",
         "filled-star.svg",
     ];
     let programs: Vec<&str> = page

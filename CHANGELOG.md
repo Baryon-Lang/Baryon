@@ -86,6 +86,10 @@ each may carry new features as well as fixes.
   the time, and are the same (roadmap 4.8.243).
 
 ### Added
+- **`ax.ecdf`** draws the part of the data that is at most each value, `fill_between(step="post")`
+  fills under level steps, and `hist(rwidth=0.8)` leaves a gap between the bars
+  ([Areas and lines without ends](docs/reference/plot-layout.md#areas-and-lines-without-ends),
+  roadmap 3.15.88).
 - **`byplot.dates`**, `matplotlib.dates`' rules for an axis of dates: ticks at months, weekdays,
   days or hours with `MonthLocator`, `WeekdayLocator`, `DayLocator`, `HourLocator` and four
   others, and their names by `DateFormatter` and `ConciseDateFormatter`

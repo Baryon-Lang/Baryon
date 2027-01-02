@@ -238,3 +238,81 @@ fn areas_refuse_what_matplotlib_refuses() -> io::Result<()> {
     }
     Ok(())
 }
+
+/// Distributions, bars narrower than their bins and areas under steps, beside a NaN and with
+/// `where`, as the reference file has them, which was laid beside matplotlib's.
+#[test]
+fn steps_of_data_are_drawn_as_the_reference_file() -> io::Result<()> {
+    let (ran, directory) = run(
+        "plot-data-steps",
+        include_str!("../fixtures/plotting/data_steps.byn"),
+    )?;
+    assert!(ran.status.success(), "{}", stderr(&ran));
+    let drawn = fs::read_to_string(directory.join("data_steps.svg"))?;
+    let expected = include_str!("../fixtures/plotting/data_steps.svg");
+    assert_eq!(
+        drawn, expected,
+        "data_steps.svg differs from the reference file"
+    );
+    Ok(())
+}
+
+/// Equal elements make one step, a list and whole numbers draw the same line, and dates take
+/// `step` too.
+#[test]
+fn equal_elements_make_one_step() -> io::Result<()> {
+    let program = r#"
+from datetime import date
+
+import byplot as plt
+
+
+def main() -> Raises[None, ValueError]:
+    ax = plt.axes()
+    ax.ecdf([2.0, 1.0, 2.0, 5.0])
+    ax.ecdf(Array([2, 1, 2, 5]), complementary=True)
+    ax.fill_between([date(1970, 1, 1), date(1970, 1, 3)], Array([1.0, 2.0]), step="mid")
+    for one in ax.artists:
+        if len(one.x) > 1:
+            print(one.x, one.y)
+"#;
+    let (ran, _directory) = run("plot-equal-steps", program)?;
+    assert!(ran.status.success(), "{}", stderr(&ran));
+    let printed = String::from_utf8_lossy(&ran.stdout);
+    assert_eq!(
+        printed,
+        "[1. 1. 2. 5.] [0.   0.25 0.75 1.  ]\n\
+         [1. 2. 5. 5.] [1.   0.75 0.25 0.  ]\n\
+         [ 0.  1.  1.  2.  2.  1.  1.  0. nan] [ 1.  1.  2.  2.  0.  0.  0.  0. nan]\n"
+    );
+    Ok(())
+}
+
+/// What is no distribution and no kind of step is refused with what is wrong.
+#[test]
+fn data_without_steps_panics() -> io::Result<()> {
+    let cases = [
+        ("ecdf(Array.zeros(0))", "ecdf needs at least one element"),
+        ("ecdf([1.0, nan])", "ecdf() does not support NaNs"),
+        (
+            "ecdf([1.0, 2.0], [1.0])",
+            "ecdf needs a weight for each of 2 elements, not 1",
+        ),
+        ("ecdf([1.0], [0.0])", "the weights add up to 0.0"),
+        (
+            "fill_between(Array([1.0]), Array([1.0]), step=\"steps\")",
+            "'steps' is not a step: use 'pre', 'post' or 'mid'",
+        ),
+    ];
+    for (k, (call, message)) in cases.iter().enumerate() {
+        let program = format!(
+            "from math import nan\n\nimport byplot as plt\n\n\n\
+             def main():\n    ax = plt.axes()\n    print(len(ax.artists), nan)\n    ax.{call}\n"
+        );
+        let (ran, _directory) = run(&format!("plot-no-steps-{k}"), &program)?;
+        assert_eq!(ran.status.code(), Some(101), "{call}");
+        let report = panic_report(&ran);
+        assert!(report.contains(message), "{report}");
+    }
+    Ok(())
+}

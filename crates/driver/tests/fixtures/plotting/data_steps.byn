@@ -1,0 +1,30 @@
+"""Distributions, histograms with narrower bars, and areas under steps."""
+
+import byplot as plt
+from math import nan
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    """Draws nine axes of steps."""
+    data = Array([f64((37 * k * k + 11 * k) % 101) / 10.0 for k in range(60)])
+    more = Array([f64((53 * k * k + 7 * k) % 97) / 12.0 + 2.0 for k in range(80)])
+    few = Array([3.0, 1.0, 4.0, 1.0, 5.0, 9.0, 2.0, 6.0])
+    fig = plt.subplots(3, 3, figsize=(12.0, 9.0))
+    fig.axes[0].ecdf(data, label="data")
+    fig.axes[0].ecdf(more, complementary=True, color="C3", linestyle="--", label="more")
+    fig.axes[0].legend()
+    fig.axes[1].ecdf(few, Array([1.0, 2.0, 1.0, 1.0, 0.5, 1.0, 3.0, 1.0]), orientation="horizontal")
+    fig.axes[1].ecdf(few, complementary=True, orientation="horizontal", linewidth=3.0, alpha=0.5)
+    fig.axes[2].hist(data, 8, rwidth=0.7)
+    fig.axes[3].hist(data, 8, rwidth=0.5, orientation="horizontal", edgecolor="black", density=True)
+    fig.axes[4].hist([data.copy(), more.copy()], 10, rwidth=0.95, label=["a", "b"])
+    fig.axes[4].legend()
+    fig.axes[5].hist([data.copy(), more.copy()], 10, rwidth=0.6, stacked=True)
+    x = Array.linspace(0.0, 8.0, 9)
+    y = Array([1.0, 3.0, 2.0, 4.0, nan, 3.0, 5.0, 2.0, 1.0])
+    fig.axes[6].fill_between(x, y, step="pre", alpha=0.5)
+    fig.axes[6].fill_between(x, y + 3.0, 6.0, step="post", color="C2")
+    fig.axes[7].fill_between(x, y, y * 0.5, step="mid", where=x != 2.0)
+    fig.axes[8].fill_betweenx(x, y, step="post")
+    fig.axes[8].fill_betweenx(x, y + 4.0, y + 6.0, step="mid", color="C1")
+    fig.savefig("data_steps.svg")
