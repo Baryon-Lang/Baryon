@@ -11,6 +11,7 @@
 
 use llvm_backend::without_masks;
 use std::collections::HashMap;
+use std::ops::RangeInclusive;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::time::{Duration, Instant};
@@ -117,6 +118,18 @@ const OPTIMIZE: &[&str] = &[
 /// to the bit. `clang` ends with 1 for a crash as for a module it refuses, so either gets the
 /// second try, and the first message is the one reported.
 const WITHOUT_SLP: &str = "-fno-slp-vectorize";
+
+/// Leaves out a pass of `clang` on x86-64 that follows each source variable through the registers
+/// and the stack for a debugger (roadmap 2.80). Baryon names lines to `clang`, never variables, so
+/// the pass writes nothing, but it reads each function several times to find that out: 3 to 4% of
+/// the processor time of a large release build. The object files are the same to the byte
+/// without it.
+///
+/// The option is LLVM's own and may go in any release, so only a `clang` in [`WITH_TRACES`] gets it.
+const WITHOUT_TRACES: [&str; 2] = ["-mllvm", "-experimental-debug-variable-locations=false"];
+
+/// The major versions of `clang` that were seen to take [`WITHOUT_TRACES`].
+const WITH_TRACES: RangeInclusive<u32> = MINIMUM_CLANG..=20;
 
 /// What `clang` is asked for in a debug build: no optimization, so the module becomes machine
 /// code about five times sooner, and the program runs up to an order of magnitude slower
@@ -346,7 +359,11 @@ fn compile_objects(
     optimize: bool,
     kept: Option<&Objects>,
 ) -> Result<usize, String> {
-    let Clang { name: clang, masks } = clang;
+    let Clang {
+        name: clang,
+        masks,
+        traces,
+    } = clang;
     let written = |path: &Path, bytes: &[u8]| {
         fs::write(path, bytes).map_err(|error| format!("{}: {error}", path.display()))
     };
@@ -365,6 +382,7 @@ fn compile_objects(
         let mut command = Command::new(clang);
         command
             .args(if optimize { OPTIMIZE } else { DEBUG })
+            .args(WITHOUT_TRACES.iter().filter(|_| optimize && *traces))
             .args(["-g", "-Wno-override-module", "-fno-crash-diagnostics", "-c"])
             .arg(&source)
             .arg("-o")
@@ -446,6 +464,8 @@ struct Clang {
     name: String,
     /// Whether it is at least version [`CLANG_WITH_MASKS`].
     masks: bool,
+    /// Whether it takes [`WITHOUT_TRACES`] and would run that pass.
+    traces: bool,
 }
 
 /// The `clang` to compile and link with: the first of `clang`, then `clang-30` down to
@@ -476,7 +496,13 @@ fn find_clang() -> Result<Clang, String> {
             }
             major => {
                 let masks = major.is_none_or(|major| major >= CLANG_WITH_MASKS);
-                return Ok(Clang { name, masks });
+                let traces = cfg!(target_arch = "x86_64")
+                    && major.is_some_and(|major| WITH_TRACES.contains(&major));
+                return Ok(Clang {
+                    name,
+                    masks,
+                    traces,
+                });
             }
         }
     }
@@ -577,6 +603,50 @@ mod tests {
         assert_eq!(major_version(""), None);
         assert_eq!(major_version("gcc (Ubuntu 13.2.0) 13.2.0\n"), None);
     }
+
+    /// The object file of `module`, compiled by `clang` with `options`.
+    fn object(module: &str, options: &[&str]) -> Vec<u8> {
+        let mut clang = Command::new(find_clang().unwrap().name)
+            .args(OPTIMIZE)
+            .args(options)
+            .args([
+                "-g",
+                "-Wno-override-module",
+                "-c",
+                "-x",
+                "ir",
+                "-",
+                "-o",
+                "-",
+            ])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut input = clang.stdin.take().unwrap();
+        input.write_all(module.as_bytes()).unwrap();
+        drop(input);
+        let output = clang.wait_with_output().unwrap();
+        assert!(output.status.success());
+        output.stdout
+    }
+
+    /// Without the pass that follows variables for debuggers the machine code and the line tables
+    /// are the same.
+    #[test]
+    fn leaving_out_the_traces_of_variables_changes_no_byte() {
+        if !find_clang().unwrap().traces {
+            return;
+        }
+        let example = include_str!("../../../docs/examples/lorenz_rk4.byn");
+        let mut session = crate::Session::new();
+        session.add_file("main.byn", example).unwrap();
+        let module = session.compile(None, crate::Profile::Release).unwrap();
+        let with = object(&module, &[]);
+        assert!(!with.is_empty());
+        assert_eq!(with, object(&module, &WITHOUT_TRACES));
+    }
+
     /// The steps of a system of three numbers work on one number at a time: packing two of them
     /// into a vector saves an instruction here and there and makes each step wait for the moves.
     #[test]
