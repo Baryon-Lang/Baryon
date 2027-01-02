@@ -16,7 +16,7 @@ from math import floor, isfinite, nan
 from backend_bases import Paper, RendererBase, Turn, turned
 from colors import to_rgb
 from font import Font, load
-from line_points import thinned
+from line_points import is_straight, line_in_pixels
 from markers import polygons
 from mathtext import Reader, is_math, line_box, plain_text, reader
 from mathtext_layout import Formula
@@ -80,11 +80,18 @@ class RendererAgg(Struct, RendererBase):
     ) -> None:
         """Strokes the line as `RendererSVG.draw_path` describes, with round joins."""
         width = linewidth * self.scale
-        xs, ys = self._points(x, y, width)
         margin = width + float(self.pixels.shape[0] + self.pixels.shape[1])
+        xs: list[f64] = []
+        ys: list[f64] = []
+        if len(dashes) > 0 or is_straight(x, y):  # a dash falls where the points left out put it
+            xs, ys = self._points(x, y, width)
+        else:
+            x0, y0, x1, y1 = self._box(0, 0, self.pixels.shape[1], self.pixels.shape[0], clip)
+            seen = (
+                float(x0) - width, float(y0) - width, float(x1) + width, float(y1) + width
+            )
+            xs, ys = line_in_pixels(x, y, self.left, self.top, self.scale, seen)
         xs, ys = clip_lines(xs, ys, -margin, margin)
-        if len(dashes) == 0:  # a dash falls where the points left out put it
-            xs, ys = thinned(xs, ys)
         lengths = [length * self.scale for length in dashes]
         outline_x, outline_y = stroke(xs, ys, width, lengths, capstyle == "projecting")
         self._fill(outline_x, outline_y, color, opacity, clip, True)
@@ -223,6 +230,25 @@ class RendererAgg(Struct, RendererBase):
         """How many pixels a point is, from the dots an inch asked for."""
         return self.scale
 
+    def cells_read(
+        self: Self, start: f64, length: f64, count: int, along_x: bool
+    ) -> Array[bool, 1]:
+        """Which columns, or rows, of an image the pixels of `draw_image` look at: an image of 4096
+        by 4096 in 500 pixels has 16 million cells, and no more than a million are read."""
+        read = Array.fill(count, False)
+        first = ((start - self.left) if along_x else (start - self.top)) * self.scale
+        size = length * self.scale
+        x0, y0, x1, y1 = self._box(0, 0, self.pixels.shape[1], self.pixels.shape[0], True)
+        low, high = (x0, x1) if along_x else (y0, y1)
+        for dot in range(low, high):
+            at = (float(dot) + 0.5 - first) / size * float(count)
+            # The cell there, and, for a blend, the one before it or the one after it.
+            if -1.0 <= at <= float(count) + 1.0:
+                for near in range(floor(at) - 1, floor(at) + 2):
+                    if 0 <= near < count:
+                        read[near] = True
+        return read
+
     def draw_image(
         self: InOut[Self],
         x: f64,
@@ -313,10 +339,7 @@ class RendererAgg(Struct, RendererBase):
     ) -> tuple[list[f64], list[f64]]:
         """The points in pixels; on the pixel grid, as `snap` puts them, when every segment
         runs straight across or down, as matplotlib's automatic snapping does."""
-        straight = True
-        for k in range(1, len(x)):
-            if x[k] != x[k - 1] and y[k] != y[k - 1] and isfinite(x[k]) and isfinite(x[k - 1]):
-                straight = False
+        straight = is_straight(x, y)
         xs: list[f64] = []
         ys: list[f64] = []
         for k in range(len(x)):

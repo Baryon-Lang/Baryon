@@ -15,6 +15,10 @@ row, as the font renderer `font-rs` does it, which fills by the nonzero rule as 
 
 from math import ceil, cos, floor, isfinite, nan, pi, sin, sqrt
 
+_APART: Final = 29  # of so many polygons in a row, `union` draws one first
+_MANY: Final = 2000  # from so many on, it draws them on every core
+_BANDS: Final = 16  # in so many bands of rows
+
 
 def coverage(
     x: list[f64], y: list[f64], left: int, top: int, width: int, height: int
@@ -123,28 +127,94 @@ def union(
     the most any of them gives a pixel. Summing would count an edge pixel once for each piece
     of a line that reaches it, and a line of many short overlapping pieces would draw thick
     and hard edged. Costs one step a pixel of the box around each polygon."""
-    covered = Array.zeros(width * height)
+    pieces = _Pieces([], [], [], [], [], [])
     first = 0
     for k in range(len(x) + 1):
         if k == len(x) or not (isfinite(x[k]) and isfinite(y[k])):
             if k > first:
-                piece_x = x[first:k]
-                piece_y = y[first:k]
-                x0, x1, y0, y1 = bounds(piece_x, piece_y)
-                piece_left = max(whole_pixel(x0), left)
-                piece_top = max(whole_pixel(y0), top)
-                across = min(whole_pixel(x1) + 1, left + width) - piece_left
-                down = min(whole_pixel(y1) + 1, top + height) - piece_top
-                if across > 0 and down > 0:
-                    part = coverage(piece_x, piece_y, piece_left, piece_top, across, down)
-                    for row in range(down):
-                        at = (piece_top - top + row) * width + piece_left - left
-                        for column in range(across):
-                            value = part[row * across + column]
-                            if value > covered[at + column]:
-                                covered[at + column] = value
+                pieces.add(x, y, first, k)
             first = k + 1
-    return covered
+    if len(pieces.start) < _MANY:
+        covered = Array.zeros((height, width))
+        _cover(covered, x, y, pieces, left, top)
+        return covered.reshape(-1).copy()
+    # Each band of rows is a picture of its own. Their number does not depend on the computer, and
+    # so neither does the last digit of any pixel.
+    rows = (height + _BANDS - 1) // _BANDS
+    bands = Array.zeros((_BANDS, rows, width))
+    for band in prange(_BANDS):
+        _cover(bands[band], x, y, pieces, left, top + band * rows)
+    return bands.reshape(-1)[: width * height].copy()
+
+
+class _Pieces(Struct):
+    """Where polygons are in the lists of their points, and the box of whole pixels around each."""
+
+    start: list[int]  # the place of the first point
+    end: list[int]  # the one after the last
+    left: list[int]  # the first column
+    right: list[int]  # the one after the last
+    top: list[int]  # the first row
+    bottom: list[int]  # the one after the last
+
+    def add(self: InOut[Self], x: list[f64], y: list[f64], start: int, end: int) -> None:
+        """Adds the polygon through the points from `start` to `end` of `x` and `y`."""
+        x0, x1, y0, y1 = (x[start], x[start], y[start], y[start])
+        for k in range(start + 1, end):
+            x0 = min(x0, x[k])
+            x1 = max(x1, x[k])
+            y0 = min(y0, y[k])
+            y1 = max(y1, y[k])
+        self.start.append(start)
+        self.end.append(end)
+        self.left.append(whole_pixel(x0))
+        self.right.append(whole_pixel(x1) + 1)
+        self.top.append(whole_pixel(y0))
+        self.bottom.append(whole_pixel(y1) + 1)
+
+
+def _cover(
+    covered: InOut[Array[f64, 2]], x: list[f64], y: list[f64], pieces: _Pieces, left: int, top: int
+) -> None:
+    """Writes into `covered`, whose first pixel is at `(left, top)`, the most that any of `pieces`
+    covers of each pixel.
+
+    Most strokes of a dense line lie on others. One polygon in `_APART` is drawn first, and then
+    those between, so the later ones find most of their pixels covered, and only the rows that are
+    not are worked out."""
+    height, width = covered.shape
+    for turn in range(_APART):
+        for which in range(turn, len(pieces.start), _APART):
+            low = max(pieces.left[which], left) - left
+            high = min(pieces.right[which], left + width) - left
+            first = max(pieces.top[which], top) - top
+            last = min(pieces.bottom[which], top + height) - top
+            if low >= high:
+                continue
+            while first < last and _is_covered(covered, first, low, high):
+                first += 1
+            while first < last and _is_covered(covered, last - 1, low, high):
+                last -= 1
+            if first >= last:
+                continue
+            start, end = pieces.start[which], pieces.end[which]
+            part = coverage(
+                x[start:end], y[start:end], left + low, top + first, high - low, last - first
+            )
+            for row in range(first, last):
+                for column in range(low, high):
+                    value = part[(row - first) * (high - low) + column - low]
+                    if value > covered[row, column]:
+                        covered[row, column] = value
+
+
+def _is_covered(covered: Array[f64, 2], row: int, low: int, high: int) -> bool:
+    """Whether the pixels of `row` from column `low` to `high` are covered whole, but for
+    rounding."""
+    for column in range(low, high):
+        if covered[row, column] < 1.0 - 1e-9:
+            return False
+    return True
 
 
 def bounds(x: list[f64], y: list[f64]) -> tuple[f64, f64, f64, f64]:

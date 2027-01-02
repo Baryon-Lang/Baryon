@@ -7,6 +7,9 @@ each may carry new features as well as fixes.
 
 ## Unreleased
 ### Faster programs
+- **PNG files of large images and of long noisy lines**, with the same pixels: an image of
+  4096 × 4096 takes 0.07 s on four cores where it took 0.19, a line of a million points 0.05 where
+  it took 0.17 (roadmap 3.15.89).
 - **Large images in the SVG and PDF files of plots** are packed on every core: 3000 × 3000 pixels of
   noise take 1.7 s in an SVG file where they took 4.1, and 1.1 in a PDF file where they took 2.7
   (roadmap 3.15.71).

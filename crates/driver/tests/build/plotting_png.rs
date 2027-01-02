@@ -241,6 +241,50 @@ def main() -> Raises[None, OSError | ValueError]:
     assert_eq!(String::from_utf8_lossy(&ran.stdout), line.repeat(2));
 }
 
+/// A plot zoomed into a fifth of 200,001 points, or into a part of a large image, looks as the plot
+/// of that part alone: what lies past the edges is left out early, and nothing that shows is.
+#[test]
+fn a_zoomed_plot_shows_what_its_part_shows() {
+    let program = r#"
+from images import Image, ImageChops
+from random import default_rng
+
+import byplot as plt
+
+
+def same() -> Raises[bool, OSError | ValueError]:
+    whole = Image.open("whole.png").convert("RGB")
+    apart = ImageChops.difference(whole, Image.open("part.png").convert("RGB")).convert("L")
+    return apart.getextrema()[0][1] <= 1 and whole.convert("L").getextrema()[0][0] < 100
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    rng = default_rng(7)
+    time = Array.linspace(0.0, 1.0, 200_001)
+    flux = rng.normal(0.0, 1.0, 200_001)
+    for (name, first, last) in [("whole.png", 0, 200_001), ("part.png", 79_990, 120_011)]:
+        ax = plt.axes()
+        ax.plot(time[first:last], flux[first:last])
+        ax.set_xlim(0.4, 0.6)
+        ax.set_ylim(-1.0, 1.5)
+        ax.savefig(name)
+    print(same())
+    cells = rng.normal(0.0, 1.0, (1024, 1024))
+    for (name, first, last) in [("whole.png", 0, 1024), ("part.png", 256, 512)]:
+        ax = plt.axes()
+        edges = (f64(first), f64(last), f64(first), f64(last))
+        part = cells[first:last, first:last].copy()
+        ax.imshow(part, origin="lower", extent=edges, vmin=-3.0, vmax=3.0)
+        ax.set_xlim(300.0, 450.0)
+        ax.set_ylim(300.0, 450.0)
+        ax.savefig(name)
+    print(same())
+"#;
+    let (ran, _directory) = run("plotting-zoomed-part", program, &[]).unwrap();
+    assert_eq!(stderr(&ran), "");
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), "True\nTrue\n");
+}
+
 /// A `scatter` with a size for each of 200 points draws each as wide as asked, the last ones too,
 /// whose sizes are rounded to a part of a pixel: across its middle row a marker covers its size and
 /// the width of its edge, within a pixel and a half.

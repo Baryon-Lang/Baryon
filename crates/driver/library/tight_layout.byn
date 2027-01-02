@@ -124,6 +124,12 @@ class Extent(Struct, RendererBase):
         """How many pixels a point is, at matplotlib's default of 100 an inch."""
         return 100.0 / 72.0
 
+    def cells_read(
+        self: Self, start: f64, length: f64, count: int, along_x: bool
+    ) -> Array[bool, 1]:
+        """None: only the place of an image counts."""
+        return Array.fill(count, False)
+
     def draw_image(
         self: InOut[Self],
         x: f64,

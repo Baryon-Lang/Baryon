@@ -138,6 +138,15 @@ class RendererBase(Protocol):
         file that a viewer draws at any size."""
         ...
 
+    def cells_read(
+        self: Self, start: f64, length: f64, count: int, along_x: bool
+    ) -> Array[bool, 1]:
+        """Which of the `count` columns of an image, or of its rows, `draw_image` reads when they
+        are spread over `length` from `start`, so that no other needs a color: all of them for a
+        file that keeps the image, and those under the middle of a pixel, and the ones next to them,
+        for a picture."""
+        ...
+
     def draw_text(
         self: InOut[Self], x: f64, y: f64, text: str, size: f64, anchor: str, angle: f64,
         color: str,
