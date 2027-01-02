@@ -110,3 +110,60 @@ a
 [0, 5]
 [250.+123500.j 250.+124750.j 250.+125000.j 250.+125250.j]
 ";
+
+/// A method that the first member of a union has from a generic struct it embeds, and one that a
+/// generic first member has from a plain struct, each also with a `Callable` parameter, which is
+/// counted after the type arguments of the class that defines the method.
+const UNION_OF_EMBEDDED: &str = r#"class Held[T: Copy](Struct):
+    value: T
+
+    def get(self) -> T:
+        return self.value
+
+    def through(self, f: Callable[[int], int], k: int) -> int:
+        return f(k) + 1
+
+
+class Plain(Struct):
+    value: int
+
+    def get(self) -> int:
+        return self.value
+
+    def through(self, f: Callable[[int], int], k: int) -> int:
+        return f(k) + self.value
+
+
+class Named(Struct):
+    name: str
+    held: Embed[Held[int]]
+
+
+class Scaled[T: Copy](Struct):
+    factor: T
+    plain: Embed[Plain]
+
+
+def double(x: int) -> int:
+    return 2 * x
+
+
+def named(box: Named | Plain) -> tuple[int, int]:
+    return box.get(), box.through(double, 5)
+
+
+def scaled(box: Scaled[f64] | Plain) -> tuple[int, int]:
+    return box.get(), box.through(double, 5)
+
+
+def main():
+    print(named(Named("a", Held(3))), named(Plain(4)))
+    print(scaled(Scaled(1.5, Plain(3))), scaled(Plain(4)))
+"#;
+
+/// [`UNION_OF_EMBEDDED`] calls each member's method at its own class's type arguments.
+#[test]
+fn a_union_calls_what_its_members_embed() -> io::Result<()> {
+    let expected = "(3, 11) (4, 14)\n(3, 13) (4, 14)\n";
+    prints("union-of-embedded", UNION_OF_EMBEDDED, expected)
+}

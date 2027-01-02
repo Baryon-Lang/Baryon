@@ -50,13 +50,15 @@ impl<'db> Builder<'db> {
         };
         let receiver = arguments.first().copied().flatten().filter(|_| is_method);
         if let Some(members) = receiver.and_then(|receiver| self.union_members(self.ty(receiver))) {
-            // The type arguments after the first member's class's are the method's own, such
-            // as the function a `Callable` parameter is given; each member's method takes them
-            // after its own class's (roadmap 1.9.1210).
-            let class = match members.first().map(|first| first.kind(self.db)) {
-                Some(TypeKind::Struct(nominal)) => nominal.arguments.len(),
-                _ => 0,
-            };
+            // The type arguments after those of the class whose method the first member has,
+            // its own or an embedded struct's, are the method's own, such as the function a
+            // `Callable` parameter is given; each member's method takes them after its own
+            // class's (roadmap 1.9.1210).
+            let text = item.file(self.db).source(self.db).text();
+            let name = tree.text(item.name(self.db), text);
+            let class = (members.first())
+                .and_then(|&first| self.promoted_method(first, name))
+                .map_or(0, |(_, _, arguments)| arguments.len());
             let own = type_arguments.get(class..).unwrap_or_default();
             return self.member_calls((item, own), members, call, node);
         }
