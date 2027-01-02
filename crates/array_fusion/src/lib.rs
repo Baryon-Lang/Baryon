@@ -56,6 +56,14 @@
 //! On a conjugate-gradient-style update of 4 million elements this took 100 steps from 1.90 s to
 //! 1.40 s: no array is allocated, filled with fresh pages and freed each step.
 //!
+//! # What is handed on
+//!
+//! A copy of an array that nothing reads again, such as `b = a.copy()` at the end of `a`'s use or
+//! a column that `df = df.fillna(0.0)` leaves alone, becomes a move. And an array that is a part
+//! of a tuple, as a column of a frame is, is dropped after the last statement that reads it, so
+//! `df = df[mask]` never holds both frames (roadmap 3.13.48). For ten million rows of twenty
+//! columns `fillna` went from 603 ms to 35 and needs no second table.
+//!
 //! # Why it changes nothing a program can see
 //!
 //! Each element is computed by the same operations on the same values in the same order, so
@@ -138,8 +146,11 @@
 //! ```
 
 mod copies;
+mod flow;
 mod fusion;
+mod handed_on;
 mod in_place;
+mod touches;
 
 use mir::Body;
 
@@ -165,6 +176,8 @@ pub fn fuse<'db>(db: &'db dyn salsa::Database, body: &mut Body<'db>) {
         }
         block += 1;
     }
+    handed_on::move_copies(db, body);
+    handed_on::free_early(db, body);
 }
 
 /// How many times each local of `body` is named, by its statements and terminators.

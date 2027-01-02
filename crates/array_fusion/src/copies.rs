@@ -41,17 +41,17 @@ pub(crate) fn read_in_place(db: &dyn salsa::Database, body: &mut Body<'_>, menti
 }
 
 /// A call of [`Builtin::Copy`] at the end of a block.
-struct ArrayCopy {
+pub(crate) struct ArrayCopy {
     /// The array it copies.
-    array: Place,
+    pub(crate) array: Place,
     /// The local it copies into.
-    into: Local,
+    pub(crate) into: Local,
     /// The block it goes to.
-    next: BlockId,
+    pub(crate) next: BlockId,
 }
 
 /// The copy that ends `block` of `body`; `None` for any other terminator.
-fn copy_at(body: &Body<'_>, block: usize) -> Option<ArrayCopy> {
+pub(crate) fn copy_at(body: &Body<'_>, block: usize) -> Option<ArrayCopy> {
     match &body.blocks[block].terminator.kind {
         TerminatorKind::Call {
             callee: Callee::Builtin(Builtin::Copy),

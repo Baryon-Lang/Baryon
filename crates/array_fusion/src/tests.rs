@@ -441,9 +441,10 @@ fn a_copy_read_once_is_read_where_it_is() {
     );
 }
 
-/// The copy is made as written when a statement between the two names the array, when another
-/// block enters the reader's too, when nothing reads it in an expression, and when the array is a
-/// borrowed parameter, which may be a view.
+/// The copy is made as written when another block enters the reader's too, when nothing reads it in
+/// an expression, and when the array is a borrowed parameter, which may be a view. When a
+/// statement between the two drops the array, the reader gets the array itself instead (roadmap
+/// 3.13.48).
 #[test]
 fn a_copy_something_may_tell_apart_is_made() {
     let database = Database::default();
@@ -457,8 +458,15 @@ fn a_copy_something_may_tell_apart_is_made() {
     let mut unread = product_of_a_copy(&database, 3, Vec::new());
     unread.body.blocks[1].statements = vec![store(0, 6)];
     let borrowed = product_of_a_copy(&database, 1, Vec::new());
-    for builder in [changed, entered, unread, borrowed] {
+    for builder in [entered, unread, borrowed] {
         let before = builder.body.display(&database).to_string();
         assert_eq!(builder.fused(), before);
     }
+    let handed_on = changed.body.display(&database).to_string().replace(
+        "_6 = call copy through a type parameter(_3) -> [return: bb1];",
+        "_6 = move _3;\n        goto -> bb1;",
+    );
+    assert_eq!(changed.fused(), handed_on);
 }
+
+mod handed_on;

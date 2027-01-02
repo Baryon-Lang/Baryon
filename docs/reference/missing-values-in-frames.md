@@ -135,7 +135,7 @@ This prints:
   or one the frame does not have, is a compile error.
 - **The result is an ordinary frame** once no column may hold `None`: it prints, sorts,
   groups and joins. A partial fill leaves a frame that still has such a column.
-- **A frame with nothing missing** is copied by both, so code written for any frame can call
+- **A frame with nothing missing** may be given to both, so code written for any frame can call
   them.
 - **`subset=` names the columns `dropna` looks at**, one name or a list, written as string
   literals: `quotes.dropna(subset=["bid"])` keeps the rows that have a bid. Only the columns
@@ -147,4 +147,6 @@ This prints:
   type depends on them. pandas's `thresh=` and `axis=` are not built.
 - **Cost:** `dropna` makes one pass over each column it looks at that may miss a value, and one
   over each column to copy it. When a row is dropped it also makes a mask of a byte for each row
-  for each column looked at, which it frees. `fillna` copies every column.
+  for each column looked at, which it frees. `fillna` copies every column and makes one pass over
+  each that it fills. When nothing reads the old frame again, as in `df = df.fillna(0.0)`,
+  [neither copies a column](dataframes.md#what-a-new-frame-costs) that stays whole.
