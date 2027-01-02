@@ -56,15 +56,17 @@ impl Builder<'_> {
         self.assign(place, Rvalue::Aggregate(ty, chosen), node);
     }
 
-    /// Whether the frame `value` is made where it is written, by a call or by choosing rows or
-    /// columns of another, `df[mask]`, so that no variable, field or element holds it.
+    /// Whether the frame or column `value` is made where it is written, by a call or by choosing
+    /// rows or columns of another frame, `df[mask]`, so that no variable, field or element holds it.
+    /// `df["name"]` chooses too, but what it gives is the column itself, which the frame holds.
     pub(crate) fn is_made_here(&self, value: NodeId) -> bool {
         match self.tree.kind(value) {
             SyntaxKind::Call => true,
-            SyntaxKind::Subscript => self
-                .tree
-                .child(value, Role::Value)
-                .is_some_and(|chosen| self.frame_columns(chosen).is_some()),
+            SyntaxKind::Subscript => {
+                let chosen = self.tree.child(value, Role::Value);
+                chosen.is_some_and(|chosen| self.frame_columns(chosen).is_some())
+                    && self.frame_columns(value).is_some()
+            }
             _ => false,
         }
     }
