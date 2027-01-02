@@ -70,8 +70,8 @@ def write_pdf(
     says so, whose fill opacities `/A0`, `/A1` and so on are `opacities`, and whose font `/F1`
     is `font`, of which the file holds the outlines at the places `used`. `/F2` is `math`, the font
     of formulas, with the outlines at the places `signs`, and left out when there are none; `/F3`
-    has the letters of `dejavu_sans_latin`, likewise. Each of `patterns` draws the tile of `hatch` at the top left of the page, and `/P0`, `/P1` and so on
-    repeat it.
+    has the letters of `dejavu_sans_latin`, likewise. Each of `patterns` draws the tile of `hatch`
+    at the top left of the page, and `/P0`, `/P1` and so on repeat it.
 
     # Errors
 
