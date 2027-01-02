@@ -7,7 +7,7 @@ use std::io;
 use std::process::Command;
 
 /// Draws each in a file of its own.
-const PROGRAM: &str = r##"import byplot as plt
+const PROGRAM: &str = r#"import byplot as plt
 
 
 def main() -> Raises[None, OSError | ValueError]:
@@ -30,7 +30,7 @@ def main() -> Raises[None, OSError | ValueError]:
     ax = plt.axes()
     ax.text(0.0, 0.0, r"$\binom{n_i}{k^2} p^k$", fontsize=100.0)
     ax.savefig("binomial.svg")
-"##;
+"#;
 
 /// The x and y of the letter `letter` of `drawing` at the font size `size`.
 fn place(drawing: &str, letter: &str, size: &str) -> Option<(f64, f64)> {
