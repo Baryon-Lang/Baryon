@@ -6,8 +6,9 @@ into clusters, and `dendrogram` draws it. `cophenet` says how well the tree keep
 `inconsistent` which joins stand out from those below them, and `leaves_list` in which order the
 points stand under the tree.
 
-SciPy is copyright (c) 2001-2002 Enthought, Inc. and 2003-2026 SciPy Developers, under the BSD
-3-clause license; the full notice is in `THIRD-PARTY-NOTICES.md`.
+SciPy is copyright (c) 2001-2002 Enthought, Inc. and 2003-2026 SciPy Developers, and its
+`_hierarchy_impl.py` copyright (c) 2007, 2008, Damian Eads, both under the BSD 3-clause license; the
+full notices are in `THIRD-PARTY-NOTICES.md`.
 """
 
 from cluster_dendrogram import Dendrogram as Dendrogram

@@ -1,8 +1,9 @@
 """`dendrogram` of `cluster.hierarchy`: the joins of `linkage` drawn as a tree (roadmap 3.22.22). An
 internal file: a program imports from `cluster.hierarchy`.
 
-SciPy is copyright (c) 2001-2002 Enthought, Inc. and 2003-2026 SciPy Developers, under the BSD
-3-clause license; the full notice is in `THIRD-PARTY-NOTICES.md`.
+SciPy is copyright (c) 2001-2002 Enthought, Inc. and 2003-2026 SciPy Developers, and its
+`_hierarchy_impl.py` copyright (c) 2007, 2008, Damian Eads, both under the BSD 3-clause license; the
+full notices are in `THIRD-PARTY-NOTICES.md`.
 """
 
 from byplot import Axes
