@@ -193,6 +193,9 @@ Only files are taken: a dragged text, a picture out of a web page or an address 
 event, nor does a list of more than 1 MB. While something is dragged over the window the mouse of
 the other program shows whether a drop would do anything, but the window hears nothing until then.
 
+`DROP` is newer than Baryon 1.0.0. A `match` that names every `EventKind` needs a case for it, or a
+`case _:`, which also covers kinds that come later.
+
 ## Limits
 
 - A Mac opens windows on the program's first thread only, so `window.open` inside `prange` raises
@@ -203,8 +206,8 @@ the other program shows whether a drop would do anything, but the window hears n
 - Mouse cursors of the program's own are not there yet, nor is the other end of a pen, which erases:
   it counts as the pen. Nothing can be dragged out of a window into another program.
 - On Linux the program that files are dragged from has to speak version 5 of the protocol XDND or
-  an earlier one, as GTK, Qt and the file managers do. On a Mac, drops were tested with one made by
-  a program, not by hand.
+  an earlier one, as GTK, Qt and the file managers do. No one has dropped a file on a window of a
+  Mac by hand yet.
 - No one has tried a real tablet yet. The pen was tested with events made for it.
 - On Linux, a program whose screen goes away, such as when the desktop session ends, ends at once
   with the exit status 1. Nothing is raised and no `__del__` runs, so save work as it is done, not
