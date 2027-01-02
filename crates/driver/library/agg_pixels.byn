@@ -6,32 +6,40 @@ program's own `agg_pixels.byn` is never hidden by it.
 """
 
 from math import floor
-from png import write_png
+from png import png_of_rows
 
 
-def png_of(pixels: Array[f64, 3], bare: Array[f64, 2]) -> Raises[Array[u8, 1], OSError]:
+def png_of(pixels: Array[f64, 3], bare: Array[f64, 2]) -> Array[u8, 1]:
     """The bytes of a PNG file of `pixels`, red, green and blue from 0 to 1, each rounded to the
     nearest of 256 levels, compressed with `zlib`. `bare` is how much of each pixel nothing covers,
-    or empty for an opaque image. Costs one step a pixel, and the compression.
-
-    # Errors
-
-    `OSError` only if `zlib` fails, which a valid image never makes it do.
-    """
+    or empty for an opaque image. Costs one step a pixel, on every core, and the compression."""
     rows = pixels.shape[0]
     columns = pixels.shape[1]
-    out: Array[u8, 3] = Array.zeros((rows, columns, 4))
-    for row in range(rows):
+    # As PNG has a row: a byte of 0, which says that no filter is used, then four for a pixel.
+    raw: Array[u8, 2] = Array.zeros((rows, 4 * columns + 1), u8)
+    if len(bare) == 0:
+        for row in prange(rows):
+            for column in range(columns):
+                at = 4 * column + 1
+                raw[row, at] = _level(pixels[row, column, 0])
+                raw[row, at + 1] = _level(pixels[row, column, 1])
+                raw[row, at + 2] = _level(pixels[row, column, 2])
+                raw[row, at + 3] = u8(255)
+        return png_of_rows(raw.reshape(-1), columns, rows)
+    for row in prange(rows):
         for column in range(columns):
-            shown = 1.0 if len(bare) == 0 else 1.0 - bare[row, column]
-            out[row, column, 3] = u8(floor(shown * 255.0 + 0.5))
+            shown = 1.0 - bare[row, column]
+            at = 4 * column + 1
             for channel in range(3):
-                if shown <= 0.0:
-                    out[row, column, channel] = u8(255)
-                    continue
-                level = floor(pixels[row, column, channel] / shown * 255.0 + 0.5)
-                out[row, column, channel] = u8(min(max(level, 0), 255))
-    return write_png(out)
+                level = pixels[row, column, channel] / shown if shown > 0.0 else 1.0
+                raw[row, at + channel] = _level(level)
+            raw[row, at + 3] = _level(shown)
+    return png_of_rows(raw.reshape(-1), columns, rows)
+
+
+def _level(share: f64) -> u8:
+    """`share`, from 0 to 1, as the nearest of 256 levels."""
+    return u8(int(min(max(share * 255.0 + 0.5, 0.0), 255.0)))
 
 
 def sample(pixels: Array[u8, 3], u: f64, v: f64, smooth: bool) -> tuple[f64, f64, f64, f64]:

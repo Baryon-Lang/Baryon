@@ -346,14 +346,9 @@ class RendererAgg(Struct, RendererBase):
         kerning, and the line box `RendererSVG` gives it, as matplotlib 3.11 sizes it."""
         return self.formulas.measure(text, size, self.font)
 
-    def print_png(self: Self) -> Raises[Array[u8, 1], OSError]:
+    def print_png(self: Self) -> Array[u8, 1]:
         """The bytes of a PNG file of the image, each colour rounded to the nearest of 256
-        levels, compressed with `zlib`. It is opaque, but for transparent paper.
-
-        # Errors
-
-        `OSError` only if `zlib` fails, which a valid image never makes it do.
-        """
+        levels, compressed with `zlib`. It is opaque, but for transparent paper."""
         return png_of(self.pixels, self.bare)
 
     def _points(

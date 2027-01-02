@@ -9,8 +9,8 @@ writes, compress the rows with `zlib_pieces` at `zlib`'s default level, and take
 from `zlib.crc32` (idea I.54, roadmap 3.15.9).
 """
 
-from zlib import crc32
-from zlib_pieces import compressed
+from zlib import compress, crc32
+from zlib_pieces import PIECE, compressed
 
 
 def encode(pixels: Array[u8, 3]) -> list[u8]:
@@ -19,16 +19,38 @@ def encode(pixels: Array[u8, 3]) -> list[u8]:
     level, as the images inside an SVG file are written. Costs one pass of `compressed` over
     about 4 bytes a pixel, on every core; a plot's image of smooth colours shrinks to a fraction of
     that."""
-    data = [byte for byte in compressed(_rows(pixels))]
-    return _assemble(pixels.shape[1], pixels.shape[0], data)
+    return _assemble(pixels.shape[1], pixels.shape[0], _packed(_rows(pixels)))
 
 
 def write_png(pixels: Array[u8, 3]) -> Array[u8, 1]:
     """The bytes of a PNG file holding `pixels`, as `encode` lays them out, its data compressed
     with `zlib` at its default level, as a PNG file `savefig` writes. A plot, mostly white,
     shrinks to about a twentieth of its 4 bytes a pixel."""
-    packed = [byte for byte in compressed(_rows(pixels))]
-    return Array(_assemble(pixels.shape[1], pixels.shape[0], packed))
+    return png_of_rows(_rows(pixels), pixels.shape[1], pixels.shape[0])
+
+
+def png_of_rows(raw: Array[u8, 1], width: int, height: int) -> Array[u8, 1]:
+    """The same file of an image whose rows are laid out as PNG compresses them, each a byte of 0
+    and then four for a pixel."""
+    return Array(_assemble(width, height, _packed(raw)))
+
+
+def _packed(raw: Array[u8, 1]) -> list[u8]:
+    """`raw` as a zlib stream at the default level. A second piece of less than `PIECE` bytes, as
+    a plot of the usual size would have, costs more than another core takes off, so below two whole
+    pieces there is one.
+
+    # Panics
+
+    Only if `zlib.compress` raises at its default level and window, which it never does."""
+    if len(raw) >= 2 * PIECE:
+        return [byte for byte in compressed(raw)]
+    data: list[u8] = []
+    try:
+        data = [byte for byte in compress(raw)]
+    except OSError:
+        assert False, "zlib.compress at its default level never fails"
+    return data
 
 
 def _rows(pixels: Array[u8, 3]) -> Array[u8, 1]:
