@@ -62,25 +62,39 @@ class LegendStyle(Struct):
     size: f64 = FONT_SIZE  # the labels' font size, in points, which the spacing grows with
     anchor: tuple[f64, f64] = (nan, nan)  # the point it stands at, or NaN for inside the axes
     pad: f64 = 0.5  # how far from there or from the axes' edge it stays, in font sizes
+    handles: list[Artist] = []  # what it shows in place of the axes' artists; empty for those
 
 
 def draw_legend[R: RendererBase](
-    artists: list[Artist], style: LegendStyle, view: View, renderer: InOut[R]
+    drawn: list[Artist], style: LegendStyle, view: View, renderer: InOut[R]
 ) -> None:
-    """Draws a legend of the `artists` with a label at `style.loc`, inside the axes `view` shows, as
-    matplotlib's `Legend` draws one with its default spacing: 4 points of padding, a 20 point
-    sample of each artist, 8 points before its label and 5 between rows, 5 points in from the
-    axes' edge, or from the point `style.anchor`, in a white box at 80% opacity with a light gray
-    edge. `style` holds its title, centred over the rest, how many columns the labels stand in, 20
-    points apart, each filled before the next, whether it has the box, and the labels' size, which
-    all of these lengths grow with. Draws nothing when no artist has a label.
+    """Draws a legend of the artists `drawn` with a label, or of `style.handles` when there are
+    any, at `style.loc`, inside the axes `view` shows, as matplotlib's `Legend` draws one with its
+    default spacing: 4 points of padding, a 20 point sample of each artist, 8 points before its
+    label and 5 between rows, 5 points in from the axes' edge, or from the point `style.anchor`, in
+    a white box at 80% opacity with a light gray edge. `style` holds its title, centred over the
+    rest, how many columns the labels stand in, 20 points apart, each filled before the next,
+    whether it has the box, and the labels' size, which all of these lengths grow with. Draws
+    nothing when no artist has a label.
 
     `style.loc` is `"best"` or one of the places `location_code` knows; `"best"` costs ten passes
     over every point drawn.
     """
-    order = legend_order(artists)
-    if len(order) == 0:
+    if len(style.handles) > 0:
+        order = [k for k in range(len(style.handles))]
+        _lay_out(style.handles, order, drawn, style, view, renderer)
         return
+    order = legend_order(drawn)
+    if len(order) > 0:
+        _lay_out(drawn, order, drawn, style, view, renderer)
+
+
+def _lay_out[R: RendererBase](
+    artists: list[Artist], order: list[int], drawn: list[Artist], style: LegendStyle, view: View,
+    renderer: InOut[R],
+) -> None:
+    """Draws the legend of `artists`, at least one, in the `order` given, over the artists `drawn`,
+    which its place `"best"` steers clear of."""
     title = style.title.copy()
     size = style.size
     em = size / 10.0  # the spacing is matplotlib's for labels of 10 points, times this
@@ -124,7 +138,7 @@ def draw_legend[R: RendererBase](
         held.right = held.left
         held.bottom = held.top
     if code == 0:
-        code = _best(artists, view, held, width, height, style.pad * size)
+        code = _best(drawn, view, held, width, height, style.pad * size)
     left, top = corner_of(code, held, width, height, style.pad * size)
     if style.framed:
         _draw_box(left, top, width, height, size, style, renderer)

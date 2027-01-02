@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8" standalone="no"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="460.8pt" height="345.6pt" viewBox="0 0 460.8 345.6" version="1.1">
+<rect width="460.8" height="345.6" fill="#ffffff"/>
+<clipPath id="axes"><rect x="57.600" y="41.472" width="357.120" height="266.112"/></clipPath>
+<rect x="57.600" y="41.472" width="357.120" height="266.112" fill="none" stroke="#000000" stroke-width="0.8" stroke-linejoin="miter"/>
+<path d="M57.600 307.584L57.600 311.084" fill="none" stroke="#000000" stroke-width="0.8" stroke-linecap="butt" stroke-linejoin="round"/>
+<text x="57.600" y="322.182" font-family="DejaVu Sans, Bitstream Vera Sans, Arial, Helvetica, sans-serif" font-size="10.0" text-anchor="middle" fill="#000000">0.0</text>
+<path d="M129.024 307.584L129.024 311.084" fill="none" stroke="#000000" stroke-width="0.8" stroke-linecap="butt" stroke-linejoin="round"/>
+<text x="129.024" y="322.182" font-family="DejaVu Sans, Bitstream Vera Sans, Arial, Helvetica, sans-serif" font-size="10.0" text-anchor="middle" fill="#000000">0.2</text>
+<path d="M200.448 307.584L200.448 311.084" fill="none" stroke="#000000" stroke-width="0.8" stroke-linecap="butt" stroke-linejoin="round"/>
+<text x="200.448" y="322.182" font-family="DejaVu Sans, Bitstream Vera Sans, Arial, Helvetica, sans-serif" font-size="10.0" text-anchor="middle" fill="#000000">0.4</text>
+<path d="M271.872 307.584L271.872 311.084" fill="none" stroke="#000000" stroke-width="0.8" stroke-linecap="butt" stroke-linejoin="round"/>
+<text x="271.872" y="322.182" font-family="DejaVu Sans, Bitstream Vera Sans, Arial, Helvetica, sans-serif" font-size="10.0" text-anchor="middle" fill="#000000">0.6</text>
+<path d="M343.296 307.584L343.296 311.084" fill="none" stroke="#000000" stroke-width="0.8" stroke-linecap="butt" stroke-linejoin="round"/>
+<text x="343.296" y="322.182" font-family="DejaVu Sans, Bitstream Vera Sans, Arial, Helvetica, sans-serif" font-size="10.0" text-anchor="middle" fill="#000000">0.8</text>
+<path d="M414.720 307.584L414.720 311.084" fill="none" stroke="#000000" stroke-width="0.8" stroke-linecap="butt" stroke-linejoin="round"/>
+<text x="414.720" y="322.182" font-family="DejaVu Sans, Bitstream Vera Sans, Arial, Helvetica, sans-serif" font-size="10.0" text-anchor="middle" fill="#000000">1.0</text>
+<path d="M57.600 307.584L54.100 307.584" fill="none" stroke="#000000" stroke-width="0.8" stroke-linecap="butt" stroke-linejoin="round"/>
+<text x="50.600" y="311.383" font-family="DejaVu Sans, Bitstream Vera Sans, Arial, Helvetica, sans-serif" font-size="10.0" text-anchor="end" fill="#000000">0.0</text>
+<path d="M57.600 254.362L54.100 254.362" fill="none" stroke="#000000" stroke-width="0.8" stroke-linecap="butt" stroke-linejoin="round"/>
+<text x="50.600" y="258.160" font-family="DejaVu Sans, Bitstream Vera Sans, Arial, Helvetica, sans-serif" font-size="10.0" text-anchor="end" fill="#000000">0.2</text>
+<path d="M57.600 201.139L54.100 201.139" fill="none" stroke="#000000" stroke-width="0.8" stroke-linecap="butt" stroke-linejoin="round"/>
+<text x="50.600" y="204.938" font-family="DejaVu Sans, Bitstream Vera Sans, Arial, Helvetica, sans-serif" font-size="10.0" text-anchor="end" fill="#000000">0.4</text>
+<path d="M57.600 147.917L54.100 147.917" fill="none" stroke="#000000" stroke-width="0.8" stroke-linecap="butt" stroke-linejoin="round"/>
+<text x="50.600" y="151.716" font-family="DejaVu Sans, Bitstream Vera Sans, Arial, Helvetica, sans-serif" font-size="10.0" text-anchor="end" fill="#000000">0.6</text>
+<path d="M57.600 94.694L54.100 94.694" fill="none" stroke="#000000" stroke-width="0.8" stroke-linecap="butt" stroke-linejoin="round"/>
+<text x="50.600" y="98.493" font-family="DejaVu Sans, Bitstream Vera Sans, Arial, Helvetica, sans-serif" font-size="10.0" text-anchor="end" fill="#000000">0.8</text>
+<path d="M57.600 41.472L54.100 41.472" fill="none" stroke="#000000" stroke-width="0.8" stroke-linecap="butt" stroke-linejoin="round"/>
+<text x="50.600" y="45.271" font-family="DejaVu Sans, Bitstream Vera Sans, Arial, Helvetica, sans-serif" font-size="10.0" text-anchor="end" fill="#000000">1.0</text>
+<path d="M186.840 107.480L186.871 107.011L186.965 106.605L187.121 106.261L187.340 105.980L187.621 105.761L187.965 105.605L188.371 105.511L188.840 105.480L283.480 105.480L283.949 105.511L284.355 105.605L284.699 105.761L284.980 105.980L285.199 106.261L285.355 106.605L285.449 107.011L285.480 107.480L285.480 241.720L285.449 242.189L285.355 242.595L285.199 242.939L284.980 243.220L284.699 243.439L284.355 243.595L283.949 243.689L283.480 243.720L188.840 243.720L188.371 243.689L187.965 243.595L187.621 243.439L187.340 243.220L187.121 242.939L186.965 242.595L186.871 242.189L186.840 241.720Z" fill="#ffffff" fill-opacity="0.8"/>
+<path d="M186.840 107.480L186.871 107.011L186.965 106.605L187.121 106.261L187.340 105.980L187.621 105.761L187.965 105.605L188.371 105.511L188.840 105.480L283.480 105.480L283.949 105.511L284.355 105.605L284.699 105.761L284.980 105.980L285.199 106.261L285.355 106.605L285.449 107.011L285.480 107.480L285.480 241.720L285.449 242.189L285.355 242.595L285.199 242.939L284.980 243.220L284.699 243.439L284.355 243.595L283.949 243.689L283.480 243.720L188.840 243.720L188.371 243.689L187.965 243.595L187.621 243.439L187.340 243.220L187.121 242.939L186.965 242.595L186.871 242.189L186.840 241.720L186.840 107.480L186.871 107.011" fill="none" stroke="#cccccc" stroke-width="1.0" stroke-linecap="butt" stroke-linejoin="round" stroke-opacity="0.8"/>
+<path d="M190.570 114.528L210.570 114.528" fill="none" stroke="#0000ff" stroke-width="4.0" stroke-linecap="square" stroke-linejoin="round"/>
+<text x="218.570" y="117.126" font-family="DejaVu Sans, Bitstream Vera Sans, Arial, Helvetica, sans-serif" font-size="10.0" text-anchor="start" fill="#000000">Line</text>
+<path d="M190.570 129.528L210.570 129.528" fill="none" stroke="#ffffff" stroke-width="1.5" stroke-linecap="square" stroke-linejoin="round"/>
+<defs><path id="marker31" d="M-7.500 0A7.500 7.500 0 1 0 7.500 0A7.500 7.500 0 1 0 -7.500 0Z" fill="#008000" stroke="#ffffff" stroke-width="1.0"/></defs>
+<g><use href="#marker31" x="200.570" y="129.528"/></g>
+<text x="218.570" y="132.126" font-family="DejaVu Sans, Bitstream Vera Sans, Arial, Helvetica, sans-serif" font-size="10.0" text-anchor="start" fill="#000000">Scatter</text>
+<rect x="190.570" y="141.028" width="20.000" height="7.000" fill="#ffa500" stroke="#ff0000" stroke-width="1.0" stroke-linejoin="miter"/>
+<text x="218.570" y="147.126" font-family="DejaVu Sans, Bitstream Vera Sans, Arial, Helvetica, sans-serif" font-size="10.0" text-anchor="start" fill="#000000">Color Patch</text>
+<rect x="190.570" y="156.028" width="20.000" height="7.000" fill="#ff0000" fill-opacity="0.3"/>
+<text x="218.570" y="162.126" font-family="DejaVu Sans, Bitstream Vera Sans, Arial, Helvetica, sans-serif" font-size="10.0" text-anchor="start" fill="#000000">faint</text>
+<rect x="190.570" y="171.028" width="20.000" height="7.000" fill="#1f77b4"/>
+<text x="218.570" y="177.126" font-family="DejaVu Sans, Bitstream Vera Sans, Arial, Helvetica, sans-serif" font-size="10.0" text-anchor="start" fill="#000000">plain</text>
+<rect x="190.570" y="186.028" width="20.000" height="7.000" fill="none" stroke="#000000" stroke-width="1.0" stroke-linejoin="miter"/>
+<text x="218.570" y="192.126" font-family="DejaVu Sans, Bitstream Vera Sans, Arial, Helvetica, sans-serif" font-size="10.0" text-anchor="start" fill="#000000">empty</text>
+<rect x="190.570" y="201.028" width="20.000" height="7.000" fill="#ffffff" stroke="#000000" stroke-width="1.0" stroke-linejoin="miter"/>
+<defs><pattern id="hatch43" patternUnits="userSpaceOnUse" x="0" y="0" width="72.000" height="72.000"><path d="M-35.646 36.354L36.354 -35.646L35.646 -36.354L-36.354 35.646ZM-29.646 42.354L42.354 -29.646L41.646 -30.354L-30.354 41.646ZM-23.646 48.354L48.354 -23.646L47.646 -24.354L-24.354 47.646ZM-17.646 54.354L54.354 -17.646L53.646 -18.354L-18.354 53.646ZM-11.646 60.354L60.354 -11.646L59.646 -12.354L-12.354 59.646ZM-5.646 66.354L66.354 -5.646L65.646 -6.354L-6.354 65.646ZM0.354 72.354L72.354 0.354L71.646 -0.354L-0.354 71.646ZM6.354 78.354L78.354 6.354L77.646 5.646L5.646 77.646ZM12.354 84.354L84.354 12.354L83.646 11.646L11.646 83.646ZM18.354 90.354L90.354 18.354L89.646 17.646L17.646 89.646ZM24.354 96.354L96.354 24.354L95.646 23.646L23.646 95.646ZM30.354 102.354L102.354 30.354L101.646 29.646L29.646 101.646ZM36.354 108.354L108.354 36.354L107.646 35.646L35.646 107.646Z" fill="#000000"/></pattern></defs><path d="M190.570 201.028L210.570 201.028L210.570 208.028L190.570 208.028Z" fill="url(#hatch43)"/>
+<text x="218.570" y="207.126" font-family="DejaVu Sans, Bitstream Vera Sans, Arial, Helvetica, sans-serif" font-size="10.0" text-anchor="start" fill="#000000">hatched</text>
+<rect x="190.570" y="216.028" width="20.000" height="7.000" fill="#2ca02c" stroke="#2ca02c" stroke-width="1.0" stroke-linejoin="miter"/>
+<text x="218.570" y="222.126" font-family="DejaVu Sans, Bitstream Vera Sans, Arial, Helvetica, sans-serif" font-size="10.0" text-anchor="start" fill="#000000"></text>
+<path d="M190.570 234.528L210.570 234.528" fill="none" stroke="#000000" stroke-width="1.5" stroke-linecap="butt" stroke-linejoin="round" stroke-dasharray="5.550,2.400"/>
+<text x="218.570" y="237.126" font-family="DejaVu Sans, Bitstream Vera Sans, Arial, Helvetica, sans-serif" font-size="10.0" text-anchor="start" fill="#000000">Gaps</text>
+</svg>

@@ -1,0 +1,102 @@
+"""The `legend_handles` library file: the entries a program makes itself for a legend, as
+matplotlib's `Line2D` and `Patch` given to `Axes.legend(handles=)` (roadmap 3.15.103).
+
+It is internal to the standard library: `byplot` re-exports `Line2D`, and turns the entries into
+the artists that `draw_legend` takes its samples from.
+"""
+
+from artist import Artist, Kind, check_alpha, dashes, drawn_size, is_unseen
+from colors import named_ink, to_hex
+from hatch import Hatch, Plain, hatched
+from patches import Patch
+
+
+def Line2D(
+    xdata: list[f64], ydata: list[f64], *, linewidth: f64 = 1.5, linestyle: str = "-",
+    color: str = "C0", marker: str = "", markersize: f64 = 6.0, markeredgewidth: f64 = 1.0,
+    markeredgecolor: str = "", markerfacecolor: str = "", alpha: f64 = 1.0, label: str = "",
+) -> Patch:
+    """The entry of a legend that shows a line, a marker or both, as matplotlib's `Line2D` in
+    `ax.legend(handles=[...])`; `label` is its name, and the rest is as in `Axes.plot`.
+
+    `xdata` and `ydata` are there so that matplotlib's `Line2D([0], [0], ...)` stays as it is: a
+    legend shows a sample of the line, never its points, and `Axes.plot` draws a line.
+
+    ```python
+    import byplot as plt
+
+    def main() -> Raises[None, OSError | ValueError]:
+        ax = plt.axes()
+        for slope in range(4):
+            ax.plot([0.0, 1.0], [0.0, f64(slope)], "r-" if slope < 2 else "b--")
+        ax.legend(handles=[
+            plt.Line2D([0], [0], color="r", label="slow"),
+            plt.Line2D([0], [0], color="b", linestyle="--", label="fast"),
+        ])
+        ax.savefig("slopes.svg")
+    ```
+
+    What it gives is a `Patch`, as `Circle` does, so that lines and patches stand in one list.
+    Panics when `xdata` and `ydata` differ in length, and on a color, a `linestyle` or an `alpha`
+    that is none, as `Axes.plot` does."""
+    assert len(xdata) == len(ydata), (
+        f"Line2D needs as many x as y: it has {len(xdata)} and {len(ydata)}"
+    )
+    check_alpha(alpha)
+    width = 0.0 if is_unseen(linestyle) else drawn_size(linewidth)
+    pattern: list[f64] = []
+    if width > 0.0:
+        pattern = dashes(linestyle, width)
+    sample = Artist(
+        Kind.LINE, Array.zeros(0), Array.zeros(0), Array.zeros(0), named_ink(color), width,
+        pattern, marker.copy(), drawn_size(markersize), label.copy(), alpha,
+        edgewidth=drawn_size(markeredgewidth), face=named_ink(markerfacecolor),
+        rim=named_ink(markeredgecolor),
+    )
+    return Patch(label=label.copy(), sample=[sample])
+
+
+def handle_artists(handles: list[Patch], labels: list[str]) -> list[Artist]:
+    """The artists whose samples a legend of `handles` shows, each named by its own label, or the
+    first ones by `labels` when there are any. One whose name begins with `_` is left out, as in
+    matplotlib."""
+    found: list[Artist] = []
+    for k in range(len(handles)):
+        if len(labels) > 0 and k >= len(labels):
+            break
+        label = labels[k].copy() if len(labels) > 0 else handles[k].label.copy()
+        if label.startswith("_"):
+            continue
+        artist = handles[k].sample[0].copy() if len(handles[k].sample) > 0 else _area(handles[k])
+        artist.label = label
+        found.append(artist)
+    return found
+
+
+def _area(patch: Patch) -> Artist:
+    """The filled area that stands for `patch` in a legend: its face and edge, where one given no
+    outline, as `Patch(color="r")`, takes matplotlib's for the colors it leaves out."""
+    check_alpha(patch.alpha)
+    face = named_ink(patch.facecolor)
+    edge = named_ink(patch.edgecolor)
+    if len(patch.x) == 0:
+        shared = named_ink(patch.color)
+        if edge == "" and patch.alpha == 1.0:
+            edge = shared.copy()  # a see-through one of the same color cannot be told from the face
+        if not patch.fill:
+            face = "none"
+            if edge == "":
+                edge = shared.copy() if shared != "" else to_hex("k")
+        elif face == "":
+            face = shared.copy() if shared != "" else to_hex("C0")
+    pattern = hatched(patch.hatch, edge, patch.alpha)
+    match patch.pattern:
+        case Hatch() as held:
+            pattern = held.copy()
+        case Plain():
+            pass
+    return Artist(
+        Kind.FILL, Array.zeros(0), Array.zeros(0), Array.zeros(0), face if face != "" else "none",
+        drawn_size(patch.linewidth), [], "", 0.0, "", patch.alpha,
+        edge=edge if edge != "" else "none", hatch=pattern,
+    )

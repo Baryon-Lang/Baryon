@@ -34,8 +34,9 @@ def main() -> Raises[None, OSError | ValueError]:
 matplotlib draws a circle or an ellipse with Bézier curves; `byplot` draws it as a polygon of
 128 sides, which looks the same at any size a figure is drawn. The range shown takes in the
 whole of each patch, where matplotlib takes in a turned ellipse only at eight points of its
-outline, so a range matplotlib picks can be a little narrower. Patches do not appear in a
-legend yet, and `PathPatch`, `Wedge` and `Arrow` are not offered.
+outline, so a range matplotlib picks can be a little narrower. A patch
+takes no `label`; `plt.Patch(color="r", label="warm")` is an entry for
+[a legend of your own](plot-layout.md#legends). `PathPatch`, `Wedge` and `Arrow` are not offered.
 
 ## Patterns
 

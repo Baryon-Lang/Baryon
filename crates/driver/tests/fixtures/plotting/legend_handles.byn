@@ -1,0 +1,32 @@
+import byplot as plt
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    ax = plt.axes()
+    ax.legend(
+        handles=[
+            plt.Line2D([0], [0], color="b", linewidth=4, label="Line"),
+            plt.Line2D(
+                [0], [0], marker="o", color="w", label="Scatter", markerfacecolor="g",
+                markersize=15,
+            ),
+            plt.Patch(facecolor="orange", edgecolor="r", label="Color Patch"),
+            plt.Patch(color="red", alpha=0.3, label="faint"),
+            plt.Patch(label="plain"),
+            plt.Patch(fill=False, label="empty"),
+            plt.Patch(facecolor="w", edgecolor="k", hatch="//", label="hatched"),
+            plt.Circle((0.0, 0.0), 1.0, color="C2"),
+            plt.Line2D([], [], linestyle="--", color="k", label="Gaps"),
+        ],
+        loc="center",
+    )
+    ax.savefig("entries.svg")
+    ax = plt.axes()
+    ax.plot([0.0, 1.0], [0.0, 1.0], label="drawn")
+    lines = [plt.Line2D([0], [0], color="r", label="own"), plt.Line2D([0.5], [0.0], color="b")]
+    ax.legend(lines, ["Cold", "Hot"], loc="upper left", title="T")
+    ax.savefig("named.svg")
+    ax.legend(handles=[plt.Patch(label="_no")])
+    ax.savefig("hidden.svg")
+    ax.legend()
+    ax.savefig("drawn.svg")

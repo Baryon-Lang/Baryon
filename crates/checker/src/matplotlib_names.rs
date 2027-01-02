@@ -73,11 +73,6 @@ pub(crate) fn parameter_note(
              `fig.colorbar(label=\"counts\")` to all the axes of a figure, and each shows the \
              last image drawn there"
         }
-        ("legend", "handles" | "labels") => {
-            "give each thing its `label=` as it is drawn, then `ax.legend()` lists them; \
-             `ax.plot(Array.zeros(0), Array.zeros(0), \"k--\", label=\"model\")` adds a sample \
-             of a line that is not there"
-        }
         ("set_title", "loc" | "y" | "x" | "pad") => {
             "the title is centred above the axes; `ax.text(0.0, 1.02, \"left\", fontsize=12, \
              transform=ax.transAxes)` writes one at any place beside them"
@@ -413,10 +408,6 @@ pub(crate) fn module_note(member: &str) -> Option<String> {
         }
         "setp" => "each method sets its own, as in `ax.tick_params(axis=\"x\", labelrotation=45)`",
         "Normalize" => "give the two ends where it is used: `ax.imshow(data, vmin=0.0, vmax=1.0)`",
-        "Line2D" => {
-            "`ax.plot(x, y)` draws a line; with two empty arrays and a `label=` it only adds a \
-             sample to the legend"
-        }
         "figtext" => {
             "the figure has it: `fig = plt.subplots(1, 2)`, then `fig.text(0.5, 0.02, \"May \
              2026\")`"
