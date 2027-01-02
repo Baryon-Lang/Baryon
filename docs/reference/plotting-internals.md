@@ -112,8 +112,9 @@ backends to come.
 | `Dated(along_x, ahead)`, `is_dated(ax, along_x)` | Marks an axis as one of dates, among an axes's extras; whether one is | `Axis.axis_date` |
 | `shown_range(ax, along_x)` | The range an axes shows, which holds the data of the attached axes that share it | `Axes.get_xlim`, `Axes.get_ylim` |
 | `check_format(fname)` | The format the file's extension names, `"svg"`, `"png"` or `"pdf"`; raises `savefig`'s `ValueError` for any other | `FigureCanvasBase.savefig`'s check |
-| `save_axes(ax, fname, dpi, bbox_inches, pad_inches, transparent)`, `write_pixels(pixels, fname)`, `write_page(page, fname)`, `write_drawing(drawing, fname)` | Of `figure_saving`: writes a figure of one axes in the format the name picks; write a finished PNG, PDF or SVG drawing | `Axes.savefig` |
-| `is_tight(bbox_inches)`, `trimmed(drawn, paper, pad_inches)` | Whether the page is to be cut; the page cut to what an `Extent` holds | `Figure.get_tightbbox` |
+| `save_axes(ax, fname, dpi, bbox_inches, pad_inches, transparent)` | Of `figure_saving`: writes a figure of one axes in the format the name picks | `Axes.savefig` |
+| `page(format, paper, dpi)`, `ruler(names)`, `page.save(fname)`, `page.box()` | Of `figure_page`: the one renderer all figures are drawn through, which holds that of the format and hands each call on, so the compiler builds the drawing functions once; one that only measures; writes the file; the box around what was measured | `FigureCanvasBase._switch_canvas_and_return_print_method` |
+| `is_tight(bbox_inches)`, `trimmed(drawn, paper, pad_inches)` | Whether the page is to be cut; the page cut to the box `drawn` | `Figure.get_tightbbox` |
 | `renderer_pdf(paper)` | An empty page for a `Paper`, which takes the same calls as `RendererSVG`; `renderer.print_pdf()` gives its PDF file | `backend_pdf.RendererPdf` |
 | `write_pdf(box, operators, images, smooth, opacities, font, used, math, signs)`, `code(place)`, `text_string(letter, value)`, `number(value)` | A one-page PDF file of drawing operators, images and the fonts; a character's code in the font; a character inside a PDF string; a number as PDF writes it | `backend_pdf.PdfFile` |
 | `curves(glyph)` | A glyph's outline as lines and quadratic curves, for the PNG and PDF renderers | `ft2font`'s outline decomposition |

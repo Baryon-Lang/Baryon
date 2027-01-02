@@ -7,7 +7,8 @@ own `figure_overhangs.byn` is never hidden by it.
 
 from axes_draw import draw_axes
 from byplot import Axes
-from tight_layout import Overhang, extent
+from figure_page import ruler
+from tight_layout import Overhang
 
 
 def _names(ax: Axes) -> list[str]:
@@ -26,6 +27,7 @@ def _names(ax: Axes) -> list[str]:
 def overhang_of(ax: Axes, cell: tuple[f64, f64, f64, f64]) -> Overhang:
     """How far the labels of `ax` reach past its `cell`."""
     left, top, right, bottom = cell
-    drawn = extent(_names(ax))
+    drawn = ruler(_names(ax))
     draw_axes(ax, cell, drawn)
-    return Overhang(left - drawn.left, top - drawn.top, drawn.right - right, drawn.bottom - bottom)
+    west, north, east, south = drawn.box()
+    return Overhang(left - west, top - north, east - right, south - bottom)

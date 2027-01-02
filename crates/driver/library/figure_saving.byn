@@ -5,19 +5,17 @@ It is internal to the standard library: `byplot` and `figure` import it, and a p
 program's own `figure_saving.byn` is never hidden by it.
 
 `save_axes` is `Axes.savefig`. `Figure.savefig` takes the same steps for its grid: `is_tight` and
-`trimmed` find the part of the page to write, and `write_pixels`, `write_page` and `write_drawing`
-end a PNG, a PDF and an SVG file.
+`trimmed` find the part of the page to write, which a `Page` of `figure_page` then draws and
+saves.
 """
 
 from axes_draw import draw_axes
-from backend_agg import RendererAgg, renderer_agg
 from backend_bases import Paper, whole
-from backend_pdf import RendererPDF, renderer_pdf
-from backend_svg import RendererSVG, renderer_svg
 from byplot import Axes
 from figure_links import subplot_box
+from figure_page import page, ruler
 from math import inf
-from tight_layout import Extent, default_params, extent
+from tight_layout import default_params
 
 WIDTH: Final = 460.8  # the width in points of the figure of lone axes: 6.4 inches
 HEIGHT: Final = 345.6  # its height in points: 4.8 inches
@@ -32,44 +30,13 @@ def save_axes(
     cell = subplot_box((0, 0), (1, 1), default_params(), WIDTH, HEIGHT)
     paper = whole(WIDTH, HEIGHT)
     if is_tight(bbox_inches):
-        drawn = extent([])
-        draw_axes(ax, cell, drawn)
-        paper = trimmed(drawn, paper, pad_inches)
+        measured = ruler([])
+        draw_axes(ax, cell, measured)
+        paper = trimmed(measured.box(), paper, pad_inches)
     paper.transparent = transparent
-    if kind == "png":
-        pixels = renderer_agg(paper, dpi)
-        draw_axes(ax, cell, pixels)
-        write_pixels(pixels, fname)
-    elif kind == "pdf":
-        page = renderer_pdf(paper)
-        draw_axes(ax, cell, page)
-        write_page(page, fname)
-    else:
-        renderer = renderer_svg(paper)
-        draw_axes(ax, cell, renderer)
-        write_drawing(renderer, fname)
-
-
-def write_pixels(pixels: InOut[RendererAgg], fname: str) -> Raises[None, OSError | ValueError]:
-    """Writes the finished image `pixels` to the PNG file `fname`; raises `ValueError` for a
-    formula that could not be read."""
-    pixels.formulas.check()
-    pixels.print_png().tofile(fname)
-
-
-def write_page(page: InOut[RendererPDF], fname: str) -> Raises[None, OSError | ValueError]:
-    """Writes the finished `page` to the PDF file `fname`, as `write_pixels` does."""
-    page.formulas.check()
-    page.print_pdf().tofile(fname)
-
-
-def write_drawing(
-    drawing: InOut[RendererSVG], fname: str
-) -> Raises[None, OSError | ValueError]:
-    """Writes the finished `drawing` to the SVG file `fname`, as `write_pixels` does."""
-    drawing.formulas.check()
-    with open(fname, "w") as file:
-        file.write(drawing.tostring())
+    drawn = page(kind, paper, dpi)
+    draw_axes(ax, cell, drawn)
+    drawn.save(fname)
 
 
 def is_tight(bbox_inches: str | None) -> bool:
@@ -81,16 +48,18 @@ def is_tight(bbox_inches: str | None) -> bool:
     return True
 
 
-def trimmed(drawn: Extent, paper: Paper, pad_inches: f64) -> Paper:
-    """`paper` cut, or widened, to what is `drawn` and `pad_inches` around it, as matplotlib's
-    `get_tightbbox` finds it; `paper` itself when nothing is drawn."""
+def trimmed(drawn: tuple[f64, f64, f64, f64], paper: Paper, pad_inches: f64) -> Paper:
+    """`paper` cut, or widened, to the box `drawn`, as `Page.box` gives it, and
+    `pad_inches` around it, as matplotlib's `get_tightbbox` finds it; `paper` itself when nothing is
+    drawn."""
     assert -inf < pad_inches < inf, f"pad_inches must be a finite number, not {pad_inches}"
-    if drawn.left > drawn.right:
+    left, top, right, bottom = drawn
+    if left > right:
         return paper
     pad = 72.0 * pad_inches
     found = Paper(
-        paper.width, paper.height, round(drawn.left - pad, 3), round(drawn.top - pad, 3),
-        round(drawn.right + pad, 3), round(drawn.bottom + pad, 3), False,
+        paper.width, paper.height, round(left - pad, 3), round(top - pad, 3),
+        round(right + pad, 3), round(bottom + pad, 3), False,
     )
     wide, tall = found.size()
     assert wide > 0.0 and tall > 0.0, f"pad_inches={pad_inches} leaves nothing of the figure"

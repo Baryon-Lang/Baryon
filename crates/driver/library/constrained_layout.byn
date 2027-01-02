@@ -17,10 +17,10 @@ from colorbar import Colorbar, draw_colorbar
 from figure import Figure, LINE_SPACING
 from figure_links import Linked, linked_axes
 from figure_overhangs import overhang_of
+from figure_page import ruler
 from figure_places import Place, box_place
 from layout_margins import PAD, Lines, Needs, Span, gather, padding
 from text_box import text_box
-from tight_layout import extent
 
 
 class Loose(Struct):
@@ -64,9 +64,9 @@ def outside_room(fig: Figure) -> tuple[f64, f64, f64]:
     if fig.title != "":
         lines = f64(len(fig.title.split("\n")) - 1)
         heading = (1.0 + lines * LINE_SPACING) * fig.title_size
-    ruler = extent([])
-    below = text_box(fig._below, 0.0, 0.0, ruler)
-    beside = text_box(fig._beside, 0.0, 0.0, ruler)
+    measured = ruler([])
+    below = text_box(fig._below, 0.0, 0.0, measured)
+    beside = text_box(fig._beside, 0.0, 0.0, measured)
     return (
         heading, below.bottom - below.top if fig._below.text != "" else 0.0,
         beside.right - beside.left if fig._beside.text != "" else 0.0,
@@ -312,11 +312,12 @@ def _around(members: list[int], boxes: list[_Box]) -> _Box:
 
 def _drawn(fig: Figure, bar: _Bar) -> _Box:
     """The box around `bar` with its numbers and its label."""
-    drawn = extent(bar.colorbar.label.split("\n"))
+    drawn = ruler(bar.colorbar.label.split("\n"))
     image = fig.axes[bar.image].images[bar.colorbar.image].copy()
     room = (bar.room.left, bar.room.top, bar.room.right, bar.room.bottom)
     draw_colorbar(image, room, bar.colorbar, drawn)
-    return _Box(drawn.left, drawn.top, drawn.right, drawn.bottom)
+    left, top, right, bottom = drawn.box()
+    return _Box(left, top, right, bottom)
 
 
 def _move(bar: InOut[_Bar], axes: _Box, edge: tuple[f64, f64]) -> None:
