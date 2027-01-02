@@ -162,35 +162,6 @@ class AxesTexts(Struct):
         check_annotation(note)
         self._extras.append(note)
 
-    def annotate[D: DateLike](
-        self: InOut[Self], text: str, xy: tuple[D, f64], xytext: tuple[D, f64],
-        xycoords: str = "data", textcoords: str | None = None,
-        arrowprops: FancyArrowPatch | None = None, annotation_clip: bool | None = None, *,
-        fontsize: f64 = 10.0, ha: str = "left", va: str = "baseline", color: str = "k",
-        bbox: FancyBboxPatch | None = None, rotation: f64 = 0.0, zorder: f64 = nan,
-    ) -> None:
-        """`annotate` of a point at a `date` or a `datetime`, with the text at another."""
-        at = (self._day(xy[0]._fields(), True), xy[1])
-        place = (self._day(xytext[0]._fields(), True), xytext[1])
-        self.annotate(
-            text, at, place, xycoords, textcoords, arrowprops, annotation_clip, fontsize=fontsize,
-            ha=ha, va=va, color=color, bbox=bbox, rotation=rotation, zorder=zorder,
-        )
-
-    def annotate[D: DateLike](
-        self: InOut[Self], text: str, xy: tuple[D, f64], xytext: tuple[f64, f64] | None = None,
-        xycoords: str = "data", textcoords: str | None = None,
-        arrowprops: FancyArrowPatch | None = None, annotation_clip: bool | None = None, *,
-        fontsize: f64 = 10.0, ha: str = "left", va: str = "baseline", color: str = "k",
-        bbox: FancyBboxPatch | None = None, rotation: f64 = 0.0, zorder: f64 = nan,
-    ) -> None:
-        """`annotate` of a point at a `date` or a `datetime`, with the text there or, as with
-        `textcoords="offset points"`, at a place in other coordinates."""
-        at = (self._day(xy[0]._fields(), True), xy[1])
-        self.annotate(
-            text, at, xytext, xycoords, textcoords, arrowprops, annotation_clip, fontsize=fontsize,
-            ha=ha, va=va, color=color, bbox=bbox, rotation=rotation, zorder=zorder,
-        )
 
 
 def axes_texts() -> AxesTexts:

@@ -392,11 +392,6 @@ class Axes(Struct):
         first = now[0] if left is None else left
         self._fix(first, now[1] if right is None else right, True, kept)
 
-    def set_xlim[D: _DateLike](self: InOut[Self], left: D, right: D) -> None:
-        """`set_xlim` from one `date` or `datetime` to another."""
-        first, last = (self._day(left._fields(), True), self._day(right._fields(), True))
-        self._fix(first, last, True, (False, False))
-
     def set_ylim(
         self: InOut[Self], bottom: f64 | None = None, top: f64 | None = None
     ) -> None:
@@ -408,11 +403,6 @@ class Axes(Struct):
         kept = (bottom is None, top is None)
         first = now[0] if bottom is None else bottom
         self._fix(first, now[1] if top is None else top, False, kept)
-
-    def set_ylim[D: _DateLike](self: InOut[Self], bottom: D, top: D) -> None:
-        """`set_ylim` from one `date` or `datetime` to another."""
-        first, last = (self._day(bottom._fields(), False), self._day(top._fields(), False))
-        self._fix(first, last, False, (False, False))
 
     def get_xlim(self: Self) -> tuple[f64, f64]:
         """The left and the right end of the x that these axes show now, as matplotlib's `get_xlim`:

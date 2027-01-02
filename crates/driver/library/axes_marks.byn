@@ -12,8 +12,6 @@ from areas import edge_area, painted
 from artist import Artist, Kind, check_alpha, dashes, drawn_size
 from axes_texts import AxesTexts, axes_texts
 from colors import to_hex
-from datetime import datetime
-from datetime_calendar import DateLike
 from math import isfinite, nan
 
 
@@ -41,32 +39,6 @@ class AxesMarks(Struct):
             drawstyle="steps-" + where, zorder=zorder,
         )
 
-    def step(
-        self: InOut[Self], x: Array[datetime, 1], y: Array[f64, 1], fmt: str = "", *,
-        where: str = "pre", color: str = "", linewidth: f64 = 1.5, linestyle: str | None = None,
-        marker: str = "", markersize: f64 = 6.0, label: str = "", alpha: f64 = 1.0,
-        zorder: f64 = nan,
-    ) -> None:
-        """`step` along moments, as of a column of dates."""
-        self.step(
-            self._days(x, True), y, fmt, where=where, color=color, linewidth=linewidth,
-            linestyle=linestyle, marker=marker, markersize=markersize, label=label, alpha=alpha,
-            zorder=zorder,
-        )
-
-    def step[D: DateLike](
-        self: InOut[Self], x: list[D], y: Array[f64, 1], fmt: str = "", *,
-        where: str = "pre", color: str = "", linewidth: f64 = 1.5, linestyle: str | None = None,
-        marker: str = "", markersize: f64 = 6.0, label: str = "", alpha: f64 = 1.0,
-        zorder: f64 = nan,
-    ) -> None:
-        """`step` along a list of `date` or `datetime`."""
-        self.step(
-            Array([self._day(one._fields(), True) for one in x]), y, fmt, where=where, color=color,
-            linewidth=linewidth, linestyle=linestyle, marker=marker, markersize=markersize,
-            label=label, alpha=alpha, zorder=zorder,
-        )
-
     def axvspan(
         self: InOut[Self], xmin: f64, xmax: f64, ymin: f64 = 0.0, ymax: f64 = 1.0,
         color: str = "", alpha: f64 = 1.0, label: str = "", *, facecolor: str = "",
@@ -84,19 +56,6 @@ class AxesMarks(Struct):
         band.zorder = zorder
         self.artists.append(band)
 
-    def axvspan[D: DateLike](
-        self: InOut[Self], xmin: D, xmax: D, ymin: f64 = 0.0, ymax: f64 = 1.0,
-        color: str = "", alpha: f64 = 1.0, label: str = "", *, facecolor: str = "",
-        edgecolor: str = "", linewidth: f64 = 1.0, zorder: f64 = nan, hatch: str = "",
-    ) -> None:
-        """`axvspan` from one `date` or `datetime` to another."""
-        first = self._day(xmin._fields(), True)
-        last = self._day(xmax._fields(), True)
-        self.axvspan(
-            first, last, ymin, ymax, color, alpha, label, facecolor=facecolor, edgecolor=edgecolor,
-            linewidth=linewidth, zorder=zorder, hatch=hatch,
-        )
-
     def axhspan(
         self: InOut[Self], ymin: f64, ymax: f64, xmin: f64 = 0.0, xmax: f64 = 1.0,
         color: str = "", alpha: f64 = 1.0, label: str = "", *, facecolor: str = "",
@@ -110,19 +69,6 @@ class AxesMarks(Struct):
         edge_area(band, edgecolor, linewidth, hatch, color)
         band.zorder = zorder
         self.artists.append(band)
-
-    def axhspan[D: DateLike](
-        self: InOut[Self], ymin: D, ymax: D, xmin: f64 = 0.0, xmax: f64 = 1.0,
-        color: str = "", alpha: f64 = 1.0, label: str = "", *, facecolor: str = "",
-        edgecolor: str = "", linewidth: f64 = 1.0, zorder: f64 = nan, hatch: str = "",
-    ) -> None:
-        """`axhspan` from one `date` or `datetime` to another."""
-        first = self._day(ymin._fields(), False)
-        last = self._day(ymax._fields(), False)
-        self.axhspan(
-            first, last, xmin, xmax, color, alpha, label, facecolor=facecolor, edgecolor=edgecolor,
-            linewidth=linewidth, zorder=zorder, hatch=hatch,
-        )
 
     def hlines(
         self: InOut[Self], y: Array[f64, 1], xmin: Array[f64, 1], xmax: Array[f64, 1],

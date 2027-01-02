@@ -48,7 +48,7 @@ its own:
 | Method | What it does |
 | --- | --- |
 | `WCSAxes(wcs, frame_class)` | An empty plot marked in `wcs`, which it takes over. `frame_class=EllipticalFrame` puts it in an oval, for [a map of the whole sky](#maps-of-the-whole-sky). A system of one axis makes [a spectrum's plot](#a-spectrum). `ValueError` for a system of more axes without a longitude and a latitude |
-| `ax.imshow(X, cmap, vmin, vmax, aspect, alpha, origin="lower", norm="linear")` | Draws `X` with row 0 at the bottom, so `X[i, j]` lies on the pixel `(j, i)` that `wcs` measures from; `norm` also takes [a scale of colors](plot-fields.md#other-scales-of-color) |
+| `ax.imshow(X, cmap, vmin, vmax, aspect, alpha, origin="lower", norm="linear")` | Draws `X` with row 0 at the bottom, so `X[i, j]` lies on the pixel `(j, i)` that `wcs` measures from; [a scale of colors](plot-fields.md#other-scales-of-color) goes to `ax.axes.imshow` |
 | `ax.scatter_coord(coordinates, s, color, marker, label)` | Marks the positions of a `SkyCoord` holding many, in whatever frame they are; `edgecolors="r", facecolors="none"` draws a ring round each, as a finder chart has |
 | `ax.plot_coord(coordinates, color, linewidth, linestyle, ...)` | Joins them with lines, straight on the page |
 | `ax.grid(draw_grid, *, color, linestyle, linewidth)` | Draws the grid of both coordinates, over images and markers and under lines |

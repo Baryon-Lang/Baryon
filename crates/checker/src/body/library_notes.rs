@@ -387,6 +387,35 @@ impl<'db> Body<'db> {
             )
     }
 
+    /// The note for a `date` or a `datetime`, alone, in a pair or in a list, given to a method of
+    /// `byplot` in `file` that takes numbers: how to write the day as the number the axis counts.
+    pub(super) fn day_note(&self, file: Option<File>, found: Type<'db>) -> Option<&'static str> {
+        if !file.is_some_and(|file| self.is_plotting(file)) {
+            return None;
+        }
+        let (moment, several) = match found.kind(self.db) {
+            TypeKind::Tuple(elements) => (*elements.first()?, false),
+            TypeKind::List(element) | TypeKind::Array { element, .. } => (*element, true),
+            _ => (found, false),
+        };
+        let class = self.show(moment);
+        match class.as_str() {
+            "date" | "datetime" if several => Some(
+                "`plot`, `scatter`, `bar`, `errorbar` and `fill_between` take dates; for steps write \
+                 `ax.plot(days, y, drawstyle=\"steps-pre\")`",
+            ),
+            "date" => Some(
+                "a day is a number here, the days since 1970: \
+                 `float((day - date(1970, 1, 1)).days)`",
+            ),
+            "datetime" => Some(
+                "a moment is a number here, the days since 1970: \
+                 `(moment - datetime(1970, 1, 1)).total_seconds() / 86400.0`",
+            ),
+            _ => None,
+        }
+    }
+
     /// The note for a set of axes taken out of its figure, `ax = fig.axes[0]`, written `value`: a
     /// copy would be drawn on and never saved. `None` for a value of any other type.
     pub(super) fn axes_note(&self, ty: Type<'db>, value: &str) -> Option<String> {
