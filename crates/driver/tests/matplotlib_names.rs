@@ -102,6 +102,15 @@ fn each_matplotlib_line_that_stops_names_one_that_works() {
             "`Array([(0.0, 0.0), (1.0, 0.0), (0.5, 1.0)])`",
         ),
     ];
+    assert_notes(&cases);
+}
+
+/// Asserts that the error of each line of `cases` holds the words beside it.
+///
+/// # Panics
+///
+/// Panics when one does not.
+fn assert_notes(cases: &[(&str, &str)]) {
     for (line, note) in cases {
         let report = check_plot(&[line]);
         let words = report.split_whitespace().collect::<Vec<_>>().join(" ");
@@ -180,6 +189,14 @@ fn rarer_matplotlib_lines_name_one_that_works() {
             "ax.magnitude_spectrum(x)",
             "`from fft import rfft, rfftfreq`",
         ),
+    ];
+    assert_notes(&cases);
+}
+
+/// The same for the lines about a figure and its parts.
+#[test]
+fn figure_lines_name_one_that_works() {
+    let cases = [
         (
             "ax.set_position([0.1, 0.1, 0.5, 0.5])",
             "`fig.add_axes((left, bottom, width, height))`",
@@ -209,11 +226,7 @@ fn rarer_matplotlib_lines_name_one_that_works() {
             "`fig.savefig(\"plot.png\")` draws the figure",
         ),
     ];
-    for (line, note) in cases {
-        let report = check_plot(&[line]);
-        let words = report.split_whitespace().collect::<Vec<_>>().join(" ");
-        assert!(words.contains(note), "{line}\n{report}");
-    }
+    assert_notes(&cases);
 }
 
 /// `[]` has no type of its own, and `set_xticks` takes numbers, dates or names, so the error shows
