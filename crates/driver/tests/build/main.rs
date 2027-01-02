@@ -456,6 +456,7 @@ mod overloaded_values;
 mod own_functions_in_order;
 mod owned_arguments;
 mod ownership;
+mod ownership_columns;
 mod ownership_program;
 mod panic_order;
 mod parallel;
