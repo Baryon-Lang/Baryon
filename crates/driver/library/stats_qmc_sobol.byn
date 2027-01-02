@@ -1,0 +1,199 @@
+"""Sobol's sequence, `Sobol` of `stats.qmc`, as `scipy.stats.qmc` has it (roadmap 3.23.12). An
+internal file: a program imports from `stats.qmc`.
+
+A point's coordinates are whole numbers of `bits` bits over 2 to the `bits`. Each is the direction
+numbers of its dimension that the bits of the point's place choose, joined by exclusive or. The
+bits are those of the place's Gray code, as in SciPy, where one changes from point to point.
+"""
+
+from stats_qmc_draws import child, own_seed, whole_numbers
+from stats_qmc_numbers import first_numbers, polynomials
+
+
+class Sobol(Struct):
+    """Sobol's sequence in `d` dimensions, up to 1,024: points that fill the unit cube more evenly
+    than random ones, best where their number is a power of 2. `scramble` mixes the digits at
+    random (Owen; Matoušek, 1998), which keeps the evenness and leaves out the point at 0; `rng` is
+    the seed for it, and a seed gives SciPy's points. `bits` is how many bits a coordinate has, up
+    to 62: there are 2 to the `bits` points.
+
+    ```python
+    from stats.qmc import Sobol
+
+
+    def main() -> Raises[None, ValueError]:
+        points = Sobol(2, scramble=False)
+        print(points.random(4))
+    ```
+    """
+
+    d: int
+    """The number of dimensions."""
+    num_generated: int
+    """How many points were made so far."""
+    _bits: int
+    """The bits of a coordinate."""
+    _numbers: Array[u64, 2]
+    """The direction numbers: a row for each bit of a place, a column for each dimension."""
+    _shift: Array[u64, 1]
+    """The first point, which every other is mixed with."""
+
+    def __init__(
+        self, d: int, *, scramble: bool = True, bits: int = 30, rng: int | None = None
+    ) -> Raises[None, ValueError]:
+        """Raises `ValueError` for no dimension or more than 1,024, for `bits` that are not from 1
+        to 62, and for a negative seed."""
+        if d < 1 or d > 1024:
+            raise ValueError("Sobol's sequence has from 1 to 1024 dimensions.")
+        if bits < 1 or bits > 62:
+            raise ValueError("`bits` must be from 1 to 62.")
+        self.d = d
+        self.num_generated = 0
+        self._bits = bits
+        self._numbers = _directions(d, bits)
+        self._shift = Array.zeros(d, u64)
+        if scramble:
+            generator = child(own_seed(rng), [0])
+            for j in range(d):
+                drawn = generator.integers(0, 2, size=bits)
+                for i in range(bits):
+                    self._shift[j] = self._shift[j] | u64(drawn[i]) << u64(i)
+            for j in range(d):
+                _mix(self._numbers, j, generator.integers(0, 2, size=(bits, bits)))
+
+    def random(self: InOut[Self], n: int = 1) -> Raises[Array[f64, 2], ValueError]:
+        """The next `n` points, one in each row, made on every core. Raises `ValueError` past the
+        last of the 2 to the `bits` points."""
+        first = self.num_generated
+        self.fast_forward(n)
+        return _points(self._numbers, self._shift, first, n, 1.0 / f64(1 << self._bits))
+
+    def random_base2(self: InOut[Self], m: int) -> Raises[Array[f64, 2], ValueError]:
+        """The next 2 to the `m` points. Raises `ValueError` where the number of all points made
+        so far would then not be a power of 2, which their evenness needs."""
+        n = 1 << m
+        total = self.num_generated + n
+        if total & (total - 1) != 0:
+            raise ValueError(
+                "The balance properties of Sobol' points require n to be a power of 2."
+                f" {self.num_generated} points have been previously generated, then:"
+                f" n={self.num_generated}+2**{m}={total}. If you still want to do this, the"
+                " function 'Sobol.random()' can be used."
+            )
+        return self.random(n)
+
+    def integers(
+        self: InOut[Self], l_bounds: int, *, u_bounds: int, n: int = 1, endpoint: bool = False
+    ) -> Raises[Array[int, 2], ValueError]:
+        """The next `n` points as whole numbers from `l_bounds` up to but not `u_bounds`, which may
+        come too with `endpoint`."""
+        return whole_numbers(self.random(n), l_bounds, u_bounds, endpoint)
+
+    def fast_forward(self: InOut[Self], n: int) -> Raises[None, ValueError]:
+        """Skips `n` points, at no cost."""
+        assert n >= 0, "a number of points must not be negative"
+        if self.num_generated + n > 1 << self._bits:
+            raise ValueError(
+                f"At most 2**{self._bits}={1 << self._bits} distinct points can be generated."
+                f" {self.num_generated} points have been previously generated, then:"
+                f" n={self.num_generated}+{n}={self.num_generated + n}."
+                " Consider increasing `bits`."
+            )
+        self.num_generated += n
+
+    def reset(self: InOut[Self]):
+        """Starts again from the first point, with the same mixing."""
+        self.num_generated = 0
+
+
+def _directions(d: int, bits: int) -> Array[u64, 2]:
+    """The direction numbers of `d` dimensions, a row for each of the `bits`: those of Joe and Kuo,
+    continued by the recurrence of Bratley and Fox (Algorithm 659, 1988), and shifted so that the
+    first has its one bit at the top."""
+    numbers: Array[u64, 2] = Array.zeros((bits, d), u64)
+    shapes = polynomials()
+    starts = first_numbers()
+    place = 0
+    for j in range(d):
+        degree = 0
+        while shapes[j] >> u64(degree + 1) > u64(0):
+            degree += 1
+        for i in range(bits):
+            numbers[i, j] = u64(1)
+            if i > 0 and i < degree:
+                numbers[i, j] = starts[place + i - 1]
+            if i >= degree and j > 0:
+                value = numbers[i - degree, j]
+                for k in range(degree):
+                    if shapes[j] >> u64(degree - 1 - k) & u64(1) == u64(1):
+                        value = value ^ numbers[i - k - 1, j] << u64(k + 1)
+                numbers[i, j] = value
+        place += max(degree - 1, 0)
+    for i in range(bits):
+        for j in range(d):
+            numbers[i, j] = numbers[i, j] << u64(bits - 1 - i)
+    return numbers
+
+
+def _mix(numbers: InOut[Array[u64, 2]], j: int, drawn: Array[int, 2]):
+    """Multiplies the direction numbers of dimension `j`, as bits, by the lower triangle of `drawn`
+    with ones on its diagonal. A bit of the product is 1 where an odd number of bits meet."""
+    bits = numbers.shape[0]
+    rows: Array[u64, 1] = Array.zeros(bits, u64)
+    for p in range(bits):
+        row = u64(1)
+        for k in range(p):
+            row = row | u64(drawn[p, k]) << u64(p - k)
+        rows[p] = row << u64(bits - 1 - p)
+    for i in range(bits):
+        before = numbers[i, j]
+        after = u64(0)
+        for p in range(bits):
+            after = after << u64(1) | _parity(rows[p] & before)
+        numbers[i, j] = after
+
+
+def _parity(value: u64) -> u64:
+    """1 where an odd number of the bits of `value` are 1, and 0 otherwise."""
+    folded = value ^ value >> u64(32)
+    folded = folded ^ folded >> u64(16)
+    folded = folded ^ folded >> u64(8)
+    folded = folded ^ folded >> u64(4)
+    folded = folded ^ folded >> u64(2)
+    return (folded ^ folded >> u64(1)) & u64(1)
+
+
+def _points(
+    numbers: Array[u64, 2], shift: Array[u64, 1], first: int, n: int, unit: f64
+) -> Array[f64, 2]:
+    """`n` points from place `first` on, each coordinate times `unit`. What a place's low bits and
+    its high bits choose are two tables, so that a coordinate is one exclusive or on any core."""
+    d = len(shift)
+    low_bits = 0
+    while low_bits < 9 and 4 << low_bits < n:
+        low_bits += 1
+    size = 1 << low_bits
+    low = _chosen(numbers, 0, size, 1)
+    high = _chosen(numbers, first // size, (first + n) // size - first // size + 1, size)
+    out = Array.zeros((n, d))
+    for i in prange(n):
+        place = first % size + i
+        for j in range(d):
+            mixed = shift[j] ^ low[place % size, j] ^ high[place // size, j]
+            out[i, j] = f64(mixed) * unit
+    return out
+
+
+def _chosen(numbers: Array[u64, 2], first: int, count: int, step: int) -> Array[u64, 2]:
+    """For `count` places from `first` on, each times `step`, the direction numbers that its Gray
+    code chooses, joined by exclusive or."""
+    bits, d = numbers.shape
+    found: Array[u64, 2] = Array.zeros((count, d), u64)
+    for row in range(count):
+        place = (first + row) * step
+        code = place ^ place >> 1
+        for bit in range(bits):
+            if code >> bit & 1 == 1:
+                for j in range(d):
+                    found[row, j] = found[row, j] ^ numbers[bit, j]
+    return found

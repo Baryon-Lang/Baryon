@@ -1,0 +1,52 @@
+"""Points of `stats.qmc` from a seed (roadmap 3.23.12), to their last bit. `record.py` records
+SciPy's lines."""
+
+from stats.qmc import Halton, LatinHypercube, Sobol, scale
+
+
+def show(points: Array[f64, 2]):
+    """The first and last rows, in their first and last dimensions, and a sum over all."""
+    n, d = points.shape
+    for i in [0, 1, n // 2, n - 1]:
+        print(i, points[i, 0], points[i, d // 2], points[i, d - 1])
+    total = 0.0
+    for i in range(n):
+        for j in range(d):
+            total += points[i, j]
+    print(total)
+
+
+def main() -> Raises[None, ValueError]:
+    sobol = Sobol(7, rng=3)
+    show(sobol.random(5))
+    sobol.fast_forward(1000)
+    show(sobol.random(3000))
+    print(sobol.num_generated)
+    sobol.reset()
+    show(sobol.random_base2(4))
+    show(Sobol(1024, rng=12345678901, bits=40).random(100))
+    show(Sobol(21, scramble=False, bits=62).random(600))
+    halton = Halton(9, rng=3)
+    show(halton.random(7))
+    halton.fast_forward(5000)
+    show(halton.random(4500))
+    halton.reset()
+    show(halton.random(3))
+    show(Halton(200, scramble=False).random(60))
+    latin = LatinHypercube(6, rng=3)
+    show(latin.random(50))
+    show(latin.random(20))
+    latin.reset()
+    show(latin.random(50))
+    show(LatinHypercube(6, rng=3, scramble=False).random(10))
+    pairs = LatinHypercube(6, rng=3, strength=2)
+    show(pairs.random(49))
+    show(pairs.random(121))
+    box = scale(Sobol(2, rng=5).random(8), Array([-1.0, 10.0]), Array([1.0, 30.0]))
+    show(box)
+    show(scale(box, Array([-1.0, 10.0]), Array([1.0, 30.0]), reverse=True))
+    show(scale(Halton(3, rng=5).random(8), -2.0, 4.0))
+    whole = Sobol(3, rng=5).integers(-3, u_bounds=9, n=16)
+    print(whole[0, 0], whole[3, 1], whole[9, 2], whole.sum(), whole.min(), whole.max())
+    whole = Halton(3, rng=5).integers(1, u_bounds=6, n=50, endpoint=True)
+    print(whole[0, 0], whole[3, 1], whole[9, 2], whole.sum(), whole.min(), whole.max())

@@ -77,6 +77,11 @@ each may carry new features as well as fixes.
   the time, and are the same (roadmap 4.8.243).
 
 ### Added
+- **Quasi-random points**, `stats.qmc`: `Sobol`, `Halton` and `LatinHypercube` fill a cube evenly, so
+  an integral in six dimensions over 65,536 of them is some 20 times as exact as over random
+  points. A seed gives SciPy's points to the last bit, made on every core; `scale` moves them into
+  a box and `discrepancy` says how even they are
+  ([reference](docs/reference/quasi-random-points.md), roadmap 3.23.12).
 - **Which means differ, and four more tests** of `scipy.stats` in `stats`: `tukey_hsd` and `dunnett`
   after `f_oneway`, `cramervonmises` and `cramervonmises_2samp`, `anderson`, `power_divergence` and
   `boschloo_exact`. `dunnett`'s p-value is worked out and not drawn at random, so it is the same in
