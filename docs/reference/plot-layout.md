@@ -199,8 +199,8 @@ def main() -> Raises[None, OSError | ValueError]:
 - `fig.subplots_adjust` has no say in a constrained figure, and warns so, and `fig.tight_layout()`
   ends its constrained layout, as in matplotlib.
 - A figure too small for its labels keeps its axes in place, with matplotlib's `UserWarning`.
-- It costs a copy of what the axes hold and two passes over their labels: a figure of four lines of a
-  million points each is saved as a PNG file in 0.26 s, where one without a layout takes 0.12.
+- It costs a copy of what the axes hold and two passes over their labels: a figure of four lines of
+  a million points each is saved as a PNG file in 0.26 s, where one without a layout takes 0.12.
 - `layout="compressed"` and the paddings of matplotlib's `ConstrainedLayoutEngine` are not offered.
 
 ## Ticks

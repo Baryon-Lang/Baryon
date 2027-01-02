@@ -73,7 +73,7 @@ fn attribute(line: &str, name: &str) -> f64 {
 }
 
 /// Shared axes with titles of the figure, a mosaic, colorbars of every axes and of all of them, and
-/// two grids: each box is within 1.3 points of matplotlib's, which measures letters in whole pixels.
+/// two grids: each box is within 1.3 points of matplotlib's, which measures letters in pixels.
 #[test]
 fn axes_make_room_as_matplotlib_does() -> io::Result<()> {
     let program = include_str!("../fixtures/plotting/constrained.byn");
