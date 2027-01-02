@@ -23,6 +23,27 @@ fn groups_are_counted_as_in_matplotlib() -> io::Result<()> {
     Ok(())
 }
 
+/// The columns of a table are sets too: their heights and edges, with weights and between edges as
+/// well, are matplotlib's, and so is the drawing, which the reference file holds.
+#[test]
+fn columns_of_a_table_are_sets() -> io::Result<()> {
+    let program = include_str!("../fixtures/plotting/hist_columns.byn");
+    let directory = package("plot-hist-columns", &[("main.byn", program)])?;
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = Command::new(&executable).current_dir(&directory).output()?;
+    assert!(ran.status.success(), "{}", stderr(&ran));
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout),
+        include_str!("../fixtures/plotting/matplotlib_hist_columns.txt")
+    );
+    assert_eq!(
+        fs::read_to_string(directory.join("hist_columns.svg"))?,
+        include_str!("../fixtures/plotting/hist_columns.svg")
+    );
+    Ok(())
+}
+
 /// Draws bars of each place, and lines with markers, into pictures of their own.
 const PICTURES: &str = r#"
 import byplot as plt

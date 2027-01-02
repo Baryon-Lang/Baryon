@@ -1,0 +1,110 @@
+"""The `hist_bars` library file: the heights and the bars of a histogram's sets of data, which
+`Axes.hist` of `axes_hist` draws (decision 0046).
+
+It is internal to the standard library: the files under `byplot` import it, and a program cannot, so
+a program's own `hist_bars.byn` is never hidden by it.
+"""
+
+from artist import Artist, Kind
+
+
+def counting(count: int) -> list[int]:
+    """The numbers from 0 to before `count`, for the methods whose `range` is matplotlib's."""
+    return [k for k in range(count)]
+
+
+def given(some: Array[f64, 1] | None) -> Array[f64, 1]:
+    """The array `some`, or an empty one where a call left it out. A function that takes any kind
+    of date cannot have an empty array as its default."""
+    if some is None:
+        return Array.zeros(0)
+    return some.copy()
+
+
+def given_list(some: list[f64] | None) -> Array[f64, 1]:
+    """The numbers of `some` as an array, empty where a call left them out, as in `given`."""
+    if some is None:
+        return Array.zeros(0)
+    return Array(some)
+
+
+def columns_of(table: Array[f64, 2]) -> list[Array[f64, 1]]:
+    """Each column of `table`, none of an empty one."""
+    return [table[:, k].copy() for k in range(table.shape[1])]
+
+
+def numbered(x: Array[f64, 1], weights: Array[f64, 1]) -> Array[bool, 1]:
+    """Which elements of `x` are not NaN. Panics unless each has a weight, where matplotlib raises
+    `ValueError`."""
+    assert len(weights) == len(x), "weights should have the same shape as x"
+    return x == x
+
+
+def adjust(
+    heights: InOut[Array[f64, 2]], edges: Array[f64, 1], density: bool, stacked: bool,
+    cumulative: bool,
+) -> None:
+    """Turns the counts of several sets of data, a row for each, into the heights `hist` draws,
+    each on the ones before when `stacked`, in matplotlib's order of steps."""
+    sets, count = heights.shape
+    for k in range(sets):
+        if stacked and k > 0:
+            for i in range(count):
+                heights[k, i] += heights[k - 1, i]
+    total = heights[sets - 1, :].sum() if sets > 0 else 0.0
+    for k in range(sets):
+        if density and not stacked:
+            total = heights[k, :].sum()
+        running = 0.0
+        for i in range(count):
+            wide = edges[i + 1] - edges[i]
+            if density:
+                heights[k, i] = heights[k, i] / wide / total
+            if cumulative:
+                running += heights[k, i] * (wide if density else 1.0)
+                heights[k, i] = running
+
+
+def filled_part(rwidth: f64 | None, sets: int) -> f64:
+    """The part of a bin that `sets` bars side by side fill: `rwidth`, as matplotlib from 0 to 1, or
+    all of it for one bar and four fifths for more."""
+    if rwidth is None:
+        return 0.8 if sets > 1 else 1.0
+    return min(1.0, max(0.0, rwidth))
+
+
+def group_bars(
+    low: Array[f64, 1], tall: Array[f64, 1], edges: Array[f64, 1], part: tuple[int, int],
+    full: f64, level: bool, color: str, label: str,
+) -> Artist:
+    """The bars of one set of data, `tall[i]` from `low[i]` on, lying down when `level` is set. With
+    `part` `(k, n)` each takes the place of the `k`th of `n` side by side, which fill the part
+    `full` of a bin between them."""
+    k, sets = part
+    count = len(tall)
+    along = Array.zeros(count)
+    sizes = Array.zeros(2 * count)
+    for i in range(count):
+        wide = edges[i + 1] - edges[i]
+        own = full * wide / f64(sets)
+        along[i] = edges[i] + 0.5 * (1.0 - full) * wide + f64(k) * own
+        sizes[i] = tall[i] if level else own
+        sizes[count + i] = own if level else tall[i]
+    return Artist(
+        Kind.LEVEL if level else Kind.BASED, low.copy() if level else along.copy(),
+        along if level else low.copy(), sizes, color.copy(), 0.0, [], "", 0.0, label.copy(), 1.0,
+    )
+
+
+def level_bars(heights: Array[f64, 1], edges: Array[f64, 1], color: str, label: str) -> Artist:
+    """The bars of `histogram_bars` lying down: `heights[k]` long from `edges[k]` up to
+    `edges[k + 1]`."""
+    count = len(heights)
+    sizes = Array.zeros(2 * count)
+    for k in range(count):
+        sizes[k] = heights[k]
+        sizes[count + k] = edges[k + 1] - edges[k]
+    return Artist(
+        Kind.LEVEL, Array.zeros(count), edges[0:count].copy(), sizes, color.copy(), 0.0, [], "",
+        0.0, label.copy(), 1.0,
+    )

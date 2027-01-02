@@ -7,9 +7,9 @@ cannot, so a program's own `axes_levels.byn` is never hidden by it.
 
 from artist import Kind, uneven
 from axes_bar_parts import AxesBarParts, BarContainer, axes_bar_parts, check_names
-from axes_hist import given, given_list
 from datetime import datetime
 from datetime_calendar import DateLike
+from hist_bars import given, given_list
 from math import nan
 
 
