@@ -1,0 +1,60 @@
+"""A star that a transform brought into ICRS, moved to a time and for a span of time, and then seen
+in other frames; its place in one of them asked for before the move; the same of a star without an
+`obstime`, whose x, y and z a transform keeps; and two stars as one coordinate (roadmap 1.9.2277).
+`as_python.py stays` records what AstroPy prints."""
+
+from astrobaryon import units as u
+from astrobaryon.coordinates import SkyCoord
+from astrobaryon.time import Time
+
+
+def show(name: str, moved: SkyCoord, star: SkyCoord) -> Raises[None, ValueError]:
+    """Prints where `moved` is in two other frames, and how far from `star`."""
+    there = moved.galactic
+    print(name, "galactic", there.l.degree, there.b.degree, there.distance.value)
+    there = moved.fk5
+    print(name, "fk5", there.ra.degree, there.dec.degree, there.distance.value)
+    print(name, "apart", moved.galactic.separation(star).degree)
+
+
+def main() -> Raises[None, ValueError | IndexError]:
+    star = SkyCoord(
+        ra=10.0 * u.deg, dec=20.0 * u.deg, distance=10.0 * u.pc, pm_ra_cosdec=500.0 * u.mas / u.yr,
+        pm_dec=-300.0 * u.mas / u.yr, radial_velocity=9.0 * u.km / u.s,
+        obstime=Time("2016-01-01", scale="tdb"),
+    )
+    later = Time("2096-01-01", scale="tdb")
+    show("made here", star.apply_space_motion(later), star)
+    for name, here in [("galactic", star.galactic.icrs), ("fk5", star.fk5.icrs)]:
+        print(name, "before", here.supergalactic.sgl.degree)
+        show(name + " time", here.apply_space_motion(later), star)
+        show(name + " span", here.apply_space_motion(dt=-80.0 * u.yr), star)
+    undated = SkyCoord(
+        ra=star.ra, dec=star.dec, distance=star.distance, pm_ra_cosdec=star.pm_ra_cosdec,
+        pm_dec=star.pm_dec, radial_velocity=star.radial_velocity,
+    )
+    for name, here in [("galactic", undated.galactic.icrs), ("fk5", undated.fk5.icrs)]:
+        print(name, "before", here.supergalactic.sgl.degree)
+        show(name + " undated", here.apply_space_motion(dt=-80.0 * u.yr), undated)
+        again = here.apply_space_motion(dt=-80.0 * u.yr).apply_space_motion(dt=80.0 * u.yr)
+        show(name + " again", again, undated)
+    many = SkyCoord(
+        ra=Array([10.0, 200.0]) * u.deg, dec=Array([20.0, -70.0]) * u.deg,
+        distance=Array([10.0, 3.0]) * u.pc, pm_ra_cosdec=Array([500.0, -900.0]) * u.mas / u.yr,
+        pm_dec=Array([-300.0, 40.0]) * u.mas / u.yr,
+        radial_velocity=Array([9.0, -30.0]) * u.km / u.s,
+        obstime=Time(["2016-01-01", "2016-01-01"], scale="tdb"),
+    ).galactic.icrs
+    moved = many.apply_space_motion(later).galactic
+    back = many.apply_space_motion(dt=-80.0 * u.yr).fk5
+    for i in range(2):
+        print("many", moved[i].l.degree, moved[i].b.degree, moved[i].distance.value)
+        print("many", back[i].ra.degree, back[i].dec.degree, back[i].distance.value)
+    bare = SkyCoord(
+        ra=many.ra, dec=many.dec, distance=many.distance, pm_ra_cosdec=many.pm_ra_cosdec,
+        pm_dec=many.pm_dec, radial_velocity=many.radial_velocity,
+    ).galactic.icrs
+    gone = bare.apply_space_motion(dt=80.0 * u.yr).fk5
+    one = bare[1].apply_space_motion(dt=80.0 * u.yr).fk5
+    print("bare", gone[1].ra.degree, gone[1].dec.degree, gone[1].distance.value)
+    print("bare one", one.ra.degree, one.dec.degree, one.distance.value)

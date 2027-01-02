@@ -103,6 +103,18 @@ def refused(name: str, frames: list[Image], duration: int, loop: int) -> Raises[
         print(error.message)
 
 
+def cleared() -> Raises[None, OSError | ValueError]:
+    """Prints the first two pixels of each picture where a solid one comes before one with a clear
+    pixel, through which nothing of it may show."""
+    solid = Image.new("RGBA", (4, 1), "#ff0000")
+    part = solid.copy()
+    part.putpixel((0, 0), (0, 0, 0, 0))
+    Image.save_all("part.gif", [solid.copy(), part, solid], 50)
+    for each in Image.open_all("part.gif"):
+        seen = each.convert("RGBA").to_array(u8)
+        print(seen[0, 0, :], seen[0, 1, :])
+
+
 def main() -> Raises[None, OSError | ValueError]:
     """Writes each animation."""
     counts = [1, 2, 3, 4, 5, 8, 9, 16, 17, 33, 100, 255, 256]
@@ -129,3 +141,4 @@ def main() -> Raises[None, OSError | ValueError]:
     refused("a.gif", [still.copy()], 100, 65536)
     line: Array[u8, 2] = Array.zeros((1, 65536), u8)
     refused("a.gif", [Image.fromarray(line)], 100, 0)
+    cleared()

@@ -2,7 +2,7 @@
 //! (`docs/examples/photo_editor`, roadmap 4.8.201), for its filters Levels and White
 //! balance, and the exact colour that a person types (roadmap 4.8.224).
 
-use super::gui::{BACKGROUND, wait_for};
+use super::gui::{BACKGROUND, first_colors, wait_for};
 use super::photo_editor::EDITOR;
 use super::window::{Screen, build_files};
 use super::{baryon_build, package, stderr};
@@ -116,7 +116,7 @@ fn the_example_photo_editor_picks_a_grey_in_the_window() -> io::Result<()> {
     wait_for(&screen, [(2, 2)], [BACKGROUND])?;
     // Beside the letters that say what to do, the paper of the chart, and a place in the sky.
     let places = [(60, 126), (500, 300)];
-    let sky = screen.colors(places)?[1];
+    let sky = first_colors(&screen, places)?[1];
     let chart = [250; 3];
     // The picture's own layer, below the clear one.
     screen.act("key Next")?;

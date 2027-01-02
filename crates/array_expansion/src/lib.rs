@@ -20,7 +20,11 @@
 //!    `Array`, the loop nest is written twice: the plain nest, which indexes every array by
 //!    the loop indices, and the broadcasting nest, which multiplies the index of each array
 //!    that may repeat by 0 or 1. A flag computed before the loops runs the plain nest unless
-//!    some array repeats, so the common case keeps the loop the optimizer vectorizes best;
+//!    some array repeats, so the common case keeps the loop the optimizer vectorizes best. With
+//!    two dimensions or more, the plain nest over `Array`s of the result's rank first compares
+//!    their strides with those of arrays in one piece. Where all are, it runs as one loop over
+//!    every element, in the same order, so rows of three numbers cost no more per element than
+//!    rows of a thousand (roadmap 2.76);
 //! 5. moves the result into the destination, and drops each array the expression moved.
 //!
 //! A [`Fused`](mir::Elementwise::Fused) subexpression, a statement that array fusion moved into

@@ -412,7 +412,8 @@ t = 1, 5 and 10 with RK45 at `rtol=1e-6`, and within 1e-9 with DOP853 at `rtol=1
 
 ## Differences from SciPy
 
-- The samples are rank-1. SciPy's `axis=` and arrays of higher rank are not built yet.
+- `trapezoid` takes a matrix and an `axis`; the samples of `cumulative_trapezoid`, `simpson` and
+  `romb` are rank-1. Arrays of higher rank are not built yet.
 - `x` must be an array; SciPy also takes a list.
 - `quad` raises `IntegrationError` where SciPy warns, and panics where SciPy raises
   `ValueError`. The panic for too many break points leaves out the two numbers SciPy's message

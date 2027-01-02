@@ -325,7 +325,8 @@ takes 1.71 s.
 
 The rows of boxes, and then the rows of the maps, are shared among every core. Each box's pixels
 are copied and sorted once, so making the meshes costs about `N log b` for an
-image of `N` pixels in boxes of `b`, and one copy of a box at a time. Filling, filtering and
+image of `N` pixels in boxes of `b`, and one copy of a box at a time: 2048 by 2048 pixels in boxes
+of 50 take 0.21 s on one core with AVX2 or AVX-512, maps included. Filling, filtering and
 resampling work on the mesh, `N / b` values, and the resampling on its spline's coefficients.
 The finished object holds three full-size maps, the background, the noise and the counts, so it
 takes about three times the image's memory. Photutils makes its maps when they are first asked

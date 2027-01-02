@@ -77,6 +77,44 @@ fn the_z_keywords_describe_the_image_and_a_negative_hdu_counts_from_the_end() {
     fs::remove_file(path).unwrap();
 }
 
+/// An image of several pieces, which every core converts, reads as the same numbers one at a time:
+/// scaled, and NaN where the number is the header's blank, wherever in a piece that is.
+#[test]
+fn a_long_decoded_image_converts_in_pieces() {
+    let path = compressed("pieces");
+    let mut image = read_hdu(&path, 1).unwrap().tiled().unwrap().unwrap();
+    let count: u16 = 40_000;
+    image.axes = vec![usize::from(count), 5];
+    image.size = 5 * 2 * u64::from(count);
+    (image.bscale, image.bzero, image.blank) = (0.25, 3.5, Some(-7));
+    let blanks = [0, 255, 256, 32_767, 32_768, 199_999];
+    let stored: Vec<i16> = (0..5 * usize::from(count))
+        .map(
+            |index| match i16::try_from(index % 30_011).unwrap() - 15_000 {
+                _ if blanks.contains(&index) => -7,
+                -7 => 8,
+                number => number,
+            },
+        )
+        .collect();
+    let decoded: Vec<u8> = stored
+        .iter()
+        .flat_map(|value| value.to_ne_bytes())
+        .collect();
+    let mut doubles = vec![0_u8; 8 * stored.len()];
+    read_decoded(&path, &image, Pixel::F64, &mut doubles, &decoded).unwrap();
+    for (index, (element, number)) in doubles.as_chunks::<8>().0.iter().zip(&stored).enumerate() {
+        let value = f64::from_ne_bytes(*element);
+        if blanks.contains(&index) {
+            assert!(value.is_nan(), "{index}");
+        } else {
+            let expected = f64::from(*number) * 0.25 + 3.5;
+            assert_eq!(value.to_bits(), expected.to_bits(), "{index}");
+        }
+    }
+    fs::remove_file(path).unwrap();
+}
+
 #[test]
 fn decoded_pixels_convert_as_a_plain_image_s_do() {
     let path = compressed("decoded");

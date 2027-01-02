@@ -260,3 +260,108 @@ def main():
         "panic: integer division by zero\n  --> main.byn:26:11\n"
     );
 }
+
+/// Expressions that read copies of arrays of two dimensions, in places where reading the array
+/// itself must give what its copy would: the statement writes the array, a function changes it
+/// after the copy, the array is a view or is updated in a loop.
+const COPIES: &str = "\
+def raised(x: InOut[Array[f64, 2]]) -> None:
+    x += 100.0
+
+
+def scaled(x: Array[f64, 2]) -> Array[f64, 2]:
+    return x.copy() * 3.0
+
+
+def main() -> None:
+    a = Array([[1.0, 2.0], [3.0, 4.0]])
+    print((a.astype(f64) * 2.0 + a))
+    print((a.copy() / 2.0 - a.astype(float)))
+    b = a.copy()
+    b = b.astype(f64) * 2.0 + b
+    print(b)
+    b[1:, :] = b[:-1, :].astype(f64) * 2.0
+    print(b)
+    b[:, ::-1] = b.copy() + 1.0
+    print(b)
+    b = a.copy()
+    c = b.copy()
+    raised(b)
+    print((c * 1.0 + b))
+    c = b.astype(f64) + 0.5
+    b[0, 0] = 7.0
+    print(c, b)
+    print((scaled(a.T).astype(f64) - 1.0))
+    b = a[:1, :].copy()
+    b = b.copy() + a
+    for _ in range(2):
+        b = b.copy() * 0.5 + b.T
+    print(b)
+    small = a.astype(f32)
+    print((small.astype(f32) * f32(2.0)), (a.astype(f64) * 2.0).sum())
+";
+
+/// A copy that one expression reads gives what the copy itself would (roadmap 3.1.34). The
+/// numbers are `NumPy`'s.
+#[test]
+fn copies_read_in_place_give_the_same() {
+    let (code, stdout, report) = run("fusion-copies", COPIES).unwrap();
+    assert_eq!((code, report.as_str()), (Some(0), ""));
+    assert_eq!(
+        stdout,
+        "\
+[[ 3.  6.]
+ [ 9. 12.]]
+[[-0.5 -1. ]
+ [-1.5 -2. ]]
+[[ 3.  6.]
+ [ 9. 12.]]
+[[ 3.  6.]
+ [ 6. 12.]]
+[[ 7.  4.]
+ [13.  7.]]
+[[102. 104.]
+ [106. 108.]]
+[[101.5 102.5]
+ [103.5 104.5]] [[  7. 102.]
+ [103. 104.]]
+[[ 2.  8.]
+ [ 5. 11.]]
+[[ 4.5  9. ]
+ [ 9.  13.5]]
+[[2. 4.]
+ [6. 8.]] 20.0
+"
+    );
+}
+
+/// `a.copy() / 2.0` of a variable makes one array, the result, as `a / 2.0` does. Of a borrowed
+/// parameter, which may be a view, it makes the copy too.
+#[test]
+fn copies_read_in_place_are_not_made() {
+    let copies = |program: &str| {
+        let mut session = driver::Session::new();
+        session.add_file("main.byn", program).unwrap();
+        assert!(session.check().is_empty());
+        let module = session.compile(None, driver::Profile::Debug).unwrap();
+        module.matches("call ptr @baryon_rt_allocate_array").count()
+    };
+    let variable = "\
+def main():
+    a = Array.zeros((2, 2))
+    print((a.copy() / 2.0))
+";
+    let written = copies(&variable.replace(".copy()", ""));
+    assert_eq!(copies(variable), written);
+    assert_eq!(copies(&variable.replace("copy()", "astype(f64)")), written);
+    let parameter = "\
+def half(a: Array[f64, 2]) -> Array[f64, 2]:
+    return a.copy() / 2.0
+
+
+def main():
+    print(half(Array.zeros((2, 2))))
+";
+    let written = copies(&parameter.replace(".copy()", ""));
+    assert_eq!(copies(parameter), written + 1);
+}

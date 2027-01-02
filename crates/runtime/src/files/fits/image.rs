@@ -104,7 +104,7 @@ pub(crate) fn read_image<'a>(
 /// # Errors
 ///
 /// Fails with the error of the first piece whose `turn` fails, as turning them in order does.
-fn on_every_core(
+pub(super) fn on_every_core(
     memory: &mut [u8],
     size: usize,
     turn: &(impl Fn(usize, &mut [u8]) -> io::Result<()> + Sync),
@@ -171,17 +171,36 @@ fn blanked(stored: &[u8], width: usize, blank: i64, pixel: Pixel, elements: &mut
     if !held {
         return;
     }
-    let bytes = blank.to_be_bytes();
-    let number = &bytes[8 - width..];
-    for (element, _) in elements
-        .chunks_exact_mut(pixel.size())
-        .zip(stored.chunks_exact(width))
-        .filter(|(_, candidate)| *candidate == number)
-    {
-        match pixel {
-            Pixel::F32 => element.copy_from_slice(&f32::NAN.to_ne_bytes()),
-            Pixel::F64 => element.copy_from_slice(&f64::NAN.to_ne_bytes()),
-            _ => {}
+    match width {
+        1 => mark::<1>(stored, blank, pixel, elements),
+        2 => mark::<2>(stored, blank, pixel, elements),
+        4 => mark::<4>(stored, blank, pixel, elements),
+        _ => mark::<8>(stored, blank, pixel, elements),
+    }
+}
+
+/// [`blanked`] of numbers of `W` bytes, the last `W` bytes of `blank` the missing one. A piece
+/// without one is only looked through, several numbers at a time.
+fn mark<const W: usize>(stored: &[u8], blank: i64, pixel: Pixel, elements: &mut [u8]) {
+    /// The numbers looked through at once.
+    const PIECE: usize = 256;
+    let mut number = [0; W];
+    number.copy_from_slice(&blank.to_be_bytes()[8 - W..]);
+    let size = pixel.size();
+    let pieces = stored.as_chunks::<W>().0.chunks(PIECE);
+    for (numbers, elements) in pieces.zip(elements.chunks_mut(PIECE * size)) {
+        let found: usize = numbers.iter().map(|one| usize::from(*one == number)).sum();
+        if found == 0 {
+            continue;
+        }
+        for (element, _) in (elements.chunks_exact_mut(size).zip(numbers))
+            .filter(|(_, candidate)| **candidate == number)
+        {
+            match pixel {
+                Pixel::F32 => element.copy_from_slice(&f32::NAN.to_ne_bytes()),
+                Pixel::F64 => element.copy_from_slice(&f64::NAN.to_ne_bytes()),
+                _ => {}
+            }
         }
     }
 }

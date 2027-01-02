@@ -27,6 +27,12 @@
 //! 3. no statement between the two names a local the expression reads;
 //! 4. it reads no [lent](mir::Body::lent) local, whose value another name may change meanwhile.
 //!
+//! A copy of such an array, `a.copy()` or `a.astype(f64)` of `f64`s, counts as an expression that
+//! reads `a` (roadmap 3.1.34): `y = a.astype(f64) / 2.0` reads `a` where it is and stores no
+//! second array. A copy that no expression reads, or that something between the two may see
+//! change, is made as written, and so is a copy of a view or of a borrowed parameter, whose
+//! elements may lie apart.
+//!
 //! # What is written in place
 //!
 //! `x = d + x * k` and every other whole-array assignment whose expression reads the array it
@@ -131,6 +137,7 @@
 //! assert!(!text.contains("_3 = "));
 //! ```
 
+mod copies;
 mod fusion;
 mod in_place;
 
@@ -147,6 +154,7 @@ pub fn fuse<'db>(db: &'db dyn salsa::Database, body: &mut Body<'db>) {
         fuse(db, outlined);
     }
     let mentions = mentions(body);
+    copies::read_in_place(db, body, &mentions);
     // Blocks that hold an update as it was, for when broadcasting changes its shape.
     let mut fallbacks = Vec::new();
     let mut block = 0;

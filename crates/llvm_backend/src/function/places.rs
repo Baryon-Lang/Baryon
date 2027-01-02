@@ -143,6 +143,9 @@ impl<'db> Function<'_, '_, 'db> {
         }
         let (address, ty) = self.place(place)?;
         let group = self.group(place);
+        if self.as_byte(place) {
+            return Ok(Some((self.load_flag(&address, &group), ty)));
+        }
         Ok(self
             .load_marked(&address, ty, &group)?
             .map(|value| (value, ty)))

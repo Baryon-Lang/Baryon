@@ -105,6 +105,15 @@ def float_tables_there() -> Tables:
     return Tables(light, none.copy(), Array.zeros(0, int), none)
 
 
+def both_ways_tables(size: int) -> Tables:
+    """The tables for `fine_number` and `fine_light` for a picture of `size` samples. For fewer than
+    `MANY_FLOATS` it is `no_tables`."""
+    if size < MANY_FLOATS:
+        return no_tables()
+    there = float_tables_there()
+    return Tables(there.light.copy(), there.ends.copy(), there.starts.copy(), _curve())
+
+
 def float_tables_back(size: int) -> Tables:
     """The tables for `store_float` for a picture of `size` samples, which `load_float` does not
     look into. For fewer than `MANY_FLOATS` it is `no_tables`."""
