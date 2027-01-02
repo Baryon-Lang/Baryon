@@ -145,7 +145,7 @@ fn figures_and_colour_bars_have_another_form() {
         notes(PLOTS, &body),
         [
             "add it to a figure: `fig = plt.figure()`, `fig.add_subplot(2, 1, 1)`, then `fig.axes[-1].plot(x, y)`; for an image with sky coordinates, `ax = WCSAxes(wcs)`, from `astrobaryon.visualization.wcsaxes`",
-            "a letter covers the cells it fills in `fig = plt.subplot_mosaic(\"AAB;CCB\")`, which takes `height_ratios` and `width_ratios`",
+            "make the figure, then its blocks: `fig = plt.figure()`, `gs = plt.GridSpec(3, 3)`, `fig.add_subplot(gs[0, 1:])` for two columns of the first row",
             "the figure keeps its axes: draw on them there, `fig.axes[0].plot(x, y)`",
             "`colorbar(label=\"counts\")` shows the last image drawn on the axes, or on those of the figure, so it needs no picture",
             "`colorbar(label=\"counts\")` shows the last image drawn on the axes, or on those of the figure, so it needs no picture",

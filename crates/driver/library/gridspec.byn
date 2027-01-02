@@ -1,0 +1,148 @@
+"""The `gridspec` library file: a grid of cells in a figure, any block of which an axes may fill, as
+matplotlib's `GridSpec` (roadmap 3.15.104, decision 0046).
+
+It is internal to the standard library: `byplot` re-exports `GridSpec`, `Figure.add_subplot` takes a
+block of one, and a program cannot import it, so a program's own `gridspec.byn` is never hidden by
+it.
+"""
+
+from figure_links import resized_cell, shares, subplot_box
+from figure_places import Place
+from tight_layout import SubplotParams
+
+
+class GridSpec(Struct):
+    """A grid of `nrows` by `ncols` cells, as matplotlib's `GridSpec`. Index it for the cells that
+    an axes fills: `gs[0, :]` is the whole first row, `gs[1:, -1]` the last column from the second
+    row on, and `gs[2]` the third cell, row by row.
+
+    `width_ratios` and `height_ratios` give the columns and the rows their sizes, in any unit, as
+    `[2, 1]`. `left`, `right`, `bottom` and `top`, parts of the figure from its lower left corner,
+    are the edges of the grid, and `wspace` and `hspace` the gaps between its columns and between
+    its rows, as parts of an average cell. What is left out follows the figure and its
+    `subplots_adjust`.
+
+    ```python
+    import byplot as plt
+
+    def main() -> Raises[None, OSError | ValueError]:
+        fig = plt.figure()
+        gs = plt.GridSpec(2, 2, width_ratios=[2, 1])
+        fig.add_subplot(gs[0, :])
+        fig.add_subplot(gs[1, 0])
+        fig.add_subplot(gs[1, 1])
+        fig.axes[0].plot([0.0, 1.0], [0.0, 1.0])
+        fig.savefig("blocks.svg")
+    ```
+    """
+
+    nrows: int  # how many rows of cells
+    ncols: int  # how many columns
+    left: f64 | None = None  # the left edge, as a part of the figure's width
+    bottom: f64 | None = None  # the lower edge, as a part of its height
+    right: f64 | None = None  # the right edge
+    top: f64 | None = None  # the upper edge
+    wspace: f64 | None = None  # the gap between columns, as a part of an average column
+    hspace: f64 | None = None  # the gap between rows, as a part of an average row
+    width_ratios: list[f64] = []  # the columns' widths; empty for one size
+    height_ratios: list[f64] = []  # the rows' heights; empty for one size
+
+    def __getitem__(self, cells: tuple[int, int]) -> SubplotSpec:
+        """The cell at a row and a column, each counted from the end when it is negative. Panics on
+        one that the grid hasn't, where matplotlib raises `IndexError`."""
+        return self._block(_one(cells[0], self.nrows, "axis 0"), _one(cells[1], self.ncols, "axis 1"))
+
+    def __getitem__(self, cells: tuple[int, slice]) -> SubplotSpec:
+        """Some columns of one row."""
+        return self._block(_one(cells[0], self.nrows, "axis 0"), _some(cells[1], self.ncols))
+
+    def __getitem__(self, cells: tuple[slice, int]) -> SubplotSpec:
+        """One column of some rows."""
+        return self._block(_some(cells[0], self.nrows), _one(cells[1], self.ncols, "axis 1"))
+
+    def __getitem__(self, cells: tuple[slice, slice]) -> SubplotSpec:
+        """Some columns of some rows. Panics when that is no cell at all."""
+        return self._block(_some(cells[0], self.nrows), _some(cells[1], self.ncols))
+
+    def __getitem__(self, cell: int) -> SubplotSpec:
+        """The cell numbered `cell` from 0, row by row."""
+        k, _ = _one(cell, self.nrows * self.ncols, "GridSpec")
+        row = k // self.ncols
+        column = k % self.ncols
+        return self._block((row, row + 1), (column, column + 1))
+
+    def _block(self: Self, rows: tuple[int, int], columns: tuple[int, int]) -> SubplotSpec:
+        """The cells from the first of `rows` and of `columns` to before the second."""
+        grid = self.copy()
+        grid.width_ratios = shares(self.width_ratios, self.ncols, "width_ratios", "columns")
+        grid.height_ratios = shares(self.height_ratios, self.nrows, "height_ratios", "rows")
+        place = Place(self.nrows, self.ncols, rows[0], rows[1], columns[0], columns[1])
+        place.fixed = not (
+            self.left is None and self.bottom is None and self.right is None and self.top is None
+            and self.wspace is None and self.hspace is None
+        )
+        return SubplotSpec(grid, place)
+
+    def __eq__(self, other: GridSpec) -> bool:
+        """Whether both have the same cells in the same places."""
+        edges = (
+            self.left == other.left and self.bottom == other.bottom and self.right == other.right
+            and self.top == other.top
+        )
+        gaps = self.wspace == other.wspace and self.hspace == other.hspace
+        ratios = (
+            self.width_ratios == other.width_ratios and self.height_ratios == other.height_ratios
+        )
+        cells = self.nrows == other.nrows and self.ncols == other.ncols
+        return cells and edges and gaps and ratios
+
+    def cell_box(
+        self: Self, place: tuple[int, int], around: SubplotParams, across: f64, down: f64
+    ) -> tuple[f64, f64, f64, f64]:
+        """The box of the cell at the row and column `place` in a figure `across` by `down` points,
+        whose own edges and gaps `around` are: left, top, right and bottom, in points. Panics when
+        an edge of the grid is past the one opposite, where matplotlib raises `ValueError`."""
+        left, bottom, right, top = (self.left, self.bottom, self.right, self.top)
+        wspace, hspace = (self.wspace, self.hspace)
+        params = SubplotParams(
+            around.left if left is None else left, around.right if right is None else right,
+            around.bottom if bottom is None else bottom, around.top if top is None else top,
+            around.wspace if wspace is None else wspace, around.hspace if hspace is None else hspace,
+        )
+        assert params.left < params.right, "left cannot be >= right"
+        assert params.bottom < params.top, "bottom cannot be >= top"
+        cell = subplot_box(place, (self.nrows, self.ncols), params, across, down)
+        return resized_cell(cell, place, self.height_ratios, self.width_ratios)
+
+
+class SubplotSpec(Struct):
+    """A block of cells of a `GridSpec`, for `Figure.add_subplot`, as matplotlib's `SubplotSpec`.
+    Index a `GridSpec` to make one."""
+
+    grid: GridSpec  # the grid, with a ratio for every row and column in units of their mean
+    place: Place  # the cells
+
+
+def _one(k: int, size: int, what: str) -> tuple[int, int]:
+    """The row or column `k` of `size`, and the one after it."""
+    known = -size <= k < size
+    assert known, f"index {k} is out of bounds for {what} with size {size}"
+    first = k + size if k < 0 else k
+    return (first, first + 1)
+
+
+def _some(part: slice, size: int) -> tuple[int, int]:
+    """The first of the `size` rows or columns that `part` names, and the one after the last. A
+    bound past the ends stands for the end, as in Python, and a step is left out, as in
+    matplotlib."""
+    start = part.start
+    stop = part.stop
+    first = 0 if start is None else _bound(start, size)
+    end = size if stop is None else _bound(stop, size)
+    assert first < end, "GridSpec slice would result in no space allocated for subplot"
+    return (first, end)
+
+
+def _bound(k: int, size: int) -> int:
+    """Where the bound `k` of a slice lies among `size`, counted from the end when negative."""
+    return min(max(k + size if k < 0 else k, 0), size)

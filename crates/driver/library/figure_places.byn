@@ -23,10 +23,12 @@ class Place(Struct, Copy):
     y: f64 = 0.0  # the lower side, as a part of its height
     width: f64 = 0.0  # how wide the box is
     height: f64 = 0.0  # how tall
+    grid: int = -1  # the number of its `GridSpec` in the figure, or -1 for a grid like the figure's
+    fixed: bool = False  # whether that has edges or gaps of its own, which `tight_layout` leaves
 
     def is_free(self: Self) -> bool:
-        """Whether it is a box of its own and no part of a grid."""
-        return self.rows == 0
+        """Whether it stands apart from the grids that `tight_layout` moves."""
+        return self.rows == 0 or self.fixed
 
 
 def cell_place(k: int, rows: int, columns: int) -> Place:

@@ -14,8 +14,9 @@ import warnings
 
 from byplot import Axes
 from colorbar import Colorbar, draw_colorbar
-from figure import Figure, LINE_SPACING, overhang_of
+from figure import Figure, LINE_SPACING
 from figure_links import Linked, linked_axes
+from figure_overhangs import overhang_of
 from figure_places import Place, box_place
 from layout_margins import PAD, Lines, Needs, Span, gather, padding
 from text_box import text_box
@@ -76,7 +77,7 @@ def constrain(fig: InOut[Figure]) -> None:
     """Moves the axes, the colorbars and the titles of `fig` where matplotlib's
     `do_constrained_layout` puts them. Axes of `add_axes` stay. Warns in matplotlib's words, and
     leaves the axes as they were, when the labels leave them no room."""
-    shapes: list[tuple[int, int]] = []  # the rows and columns of each grid
+    shapes: list[tuple[int, int, int]] = []  # the rows, columns and `Place.grid` of each grid
     spans = _spans(fig, shapes)
     boxes = _boxes(fig)
     bars = _bars(fig)
@@ -137,7 +138,7 @@ def _settle(fig: InOut[Figure], boxes: list[_Box], bars: list[_Bar]) -> None:
     stands: list[Place] = []
     for k in range(len(rooms)):
         place = fig._place(k)
-        if not place.is_free():
+        if place.rows > 0:
             room = rooms[k]
             wide = (room.right - room.left) / width
             tall = (room.bottom - room.top) / height
@@ -146,15 +147,15 @@ def _settle(fig: InOut[Figure], boxes: list[_Box], bars: list[_Bar]) -> None:
     fig._places = stands
 
 
-def _spans(fig: Figure, shapes: InOut[list[tuple[int, int]]]) -> list[tuple[Span, Span]]:
+def _spans(fig: Figure, shapes: InOut[list[tuple[int, int, int]]]) -> list[tuple[Span, Span]]:
     """The columns and the rows that each axes of `fig` covers. Adds the rows and columns of each
     grid to `shapes`."""
     spans: list[tuple[Span, Span]] = []
     for k in range(len(fig.axes)):
         place = fig._place(k)
-        shape = (place.rows, place.columns)
+        shape = (place.rows, place.columns, place.grid)
         grid = -1
-        if not place.is_free():
+        if place.rows > 0:
             if shape not in shapes:
                 shapes.append(shape)
             grid = shapes.index(shape)
@@ -174,12 +175,16 @@ def _joined(spans: list[Span]) -> Span:
     return whole
 
 
-def _ratios(fig: Figure, shape: tuple[int, int]) -> tuple[list[f64], list[f64]]:
+def _ratios(fig: Figure, shape: tuple[int, int, int]) -> tuple[list[f64], list[f64]]:
     """The widths of the columns and the heights of the rows of a grid of `shape`, as parts of one
-    another: the figure's own for a grid like its own, and else all the same."""
+    another: those of its `GridSpec`, the figure's own for a grid like its own, and else all the
+    same."""
+    if shape[2] >= 0:
+        grid = fig._grids[shape[2]].copy()
+        return (grid.width_ratios.copy(), grid.height_ratios.copy())
     match fig._layout:
         case Linked() as linked:
-            if shape == (fig.nrows, fig.ncols):
+            if shape[0] == fig.nrows and shape[1] == fig.ncols:
                 return (linked.widths.copy(), linked.heights.copy())
         case _:
             pass
@@ -207,13 +212,13 @@ def _bars(fig: Figure) -> list[_Bar]:
     bars: list[_Bar] = []
     for k in range(len(fig.axes)):
         for colorbar in fig.axes[k]._colorbars:
-            if not fig._place(k).is_free():
+            if fig._place(k).rows > 0:
                 left, top, right, bottom = fig._cell(k)
                 room = _Box(left, top, right, bottom)
                 bars.append(_make_bar(colorbar, room, k, [k], True))
     for whole in fig._bar:
         left, top, right, bottom = fig._grid()
-        members = [k for k in range(len(fig.axes)) if not fig._place(k).is_free()]
+        members = [k for k in range(len(fig.axes)) if fig._place(k).rows > 0]
         if len(members) > 0:
             room = _Box(left, top, right, bottom)
             bars.append(_make_bar(whole.colorbar, room, whole.axes, members, False))

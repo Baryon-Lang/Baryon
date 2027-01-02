@@ -73,6 +73,10 @@ pub(crate) fn module_note(path: &str) -> Option<String> {
             "`byplot` has them itself: `import byplot as plt`, then `plt.Line2D`, `plt.Patch`, \
              `plt.Circle`, `plt.Ellipse`, `plt.Rectangle` and `plt.Polygon`"
         }
+        "matplotlib" if rest == "gridspec" => {
+            "`byplot` has it itself: `import byplot as plt`, then `gs = plt.GridSpec(2, 2)` and \
+             `fig.add_subplot(gs[0, :])`"
+        }
         "matplotlib" => {
             "`byplot` draws with matplotlib's names: `import byplot as plt`, then \
              `ax = plt.axes()` and `ax.plot(x, y)` (reference, \"Plotting\")"

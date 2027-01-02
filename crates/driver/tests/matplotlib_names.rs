@@ -223,6 +223,10 @@ fn figure_lines_name_one_that_works() {
             "write the name in full: `linewidth=`",
         ),
         (
+            "plt.GridSpec(2, 2, figure=plt.figure())",
+            "the grid belongs to the figure whose `add_subplot` takes its cells",
+        ),
+        (
             "plt.subplots(1, 2).legend()",
             "`fig.axes[0].legend(bbox_to_anchor=(1.02, 1.0), loc=\"upper left\")`",
         ),
@@ -443,4 +447,15 @@ fn the_modules_of_lines_and_patches_name_what_byplot_has() {
             "{report}"
         );
     }
+}
+
+/// So is its grid.
+#[test]
+fn the_module_of_the_grid_names_what_byplot_has() {
+    let report =
+        rendered("from matplotlib.gridspec import GridSpec\n\n\ndef main():\n    print(1)\n");
+    assert!(
+        report.contains("then `gs = plt.GridSpec(2, 2)`"),
+        "{report}"
+    );
 }

@@ -22,6 +22,7 @@ fn is_byplot(module: &str) -> bool {
             | "annotation"
             | "axis_places"
             | "astrobaryon_axes_wcsaxes"
+            | "gridspec"
             | "legend_handles"
             | "patches"
             | "spines"

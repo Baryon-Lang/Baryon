@@ -1,0 +1,31 @@
+"""The `figure_overhangs` library file: how far the labels of an axes reach past its place in a figure,
+which `tight_layout` and `constrained_layout` make room for (decision 0046).
+
+It is internal to the standard library: `figure` imports it, and a program cannot, so a program's
+own `figure_overhangs.byn` is never hidden by it.
+"""
+
+from axes_draw import draw_axes
+from byplot import Axes
+from tight_layout import Overhang, extent
+
+
+def _names(ax: Axes) -> list[str]:
+    """The titles and axis labels of `ax`, of its colorbars and of the axes attached to it."""
+    names = ax.title.split("\n")
+    names.extend(ax.xlabel.split("\n"))
+    names.extend(ax.ylabel.split("\n"))
+    for colorbar in ax._colorbars:
+        names.extend(colorbar.label.split("\n"))
+    for twin in ax._twins:
+        for name in _names(twin):
+            names.append(name.copy())
+    return names
+
+
+def overhang_of(ax: Axes, cell: tuple[f64, f64, f64, f64]) -> Overhang:
+    """How far the labels of `ax` reach past its `cell`."""
+    left, top, right, bottom = cell
+    drawn = extent(_names(ax))
+    draw_axes(ax, cell, drawn)
+    return Overhang(left - drawn.left, top - drawn.top, drawn.right - right, drawn.bottom - bottom)

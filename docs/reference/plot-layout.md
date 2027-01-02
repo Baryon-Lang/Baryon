@@ -9,7 +9,7 @@ and results are matplotlib's.
 | --- | --- | --- |
 | `plt.subplots(nrows, ncols, figsize, *, sharex=False, sharey=False, height_ratios=[], width_ratios=[])` | A grid whose axes share x, y or both, all of them or those of a row or column, with rows and columns of the sizes you give | `pyplot.subplots` |
 | `layout="constrained"` or `"tight"` of `subplots`, `figure` and `subplot_mosaic`, `fig.set_layout_engine("constrained")` | Makes [room for every label](#room-for-every-label) each time the figure is saved | `pyplot.subplots`, `Figure.set_layout_engine` |
-| `plt.figure(figsize=(6.4, 4.8))`, `fig.add_subplot(212)`, `fig.add_subplot(nrows, ncols, index)`, `fig.add_axes((left, bottom, width, height))` | Makes an empty figure and adds axes to it, in cells of any grid or [at any place](#axes-of-any-size) | `pyplot.figure`, `Figure.add_subplot`, `Figure.add_axes` |
+| `plt.figure(figsize=(6.4, 4.8))`, `fig.add_subplot(212)`, `fig.add_subplot(nrows, ncols, index)`, `fig.add_subplot(gs[0, 1:])` of `gs = plt.GridSpec(nrows, ncols)`, `fig.add_axes((left, bottom, width, height))` | Makes an empty figure and adds axes to it, in cells of any grid or [at any place](#axes-of-any-size) | `pyplot.figure`, `Figure.add_subplot`, `GridSpec`, `Figure.add_axes` |
 | `plt.subplot_mosaic(mosaic, *, sharex=False, sharey=False, width_ratios=[], height_ratios=[], empty_sentinel=".", figsize=(6.4, 4.8))` | Lays axes out [as a picture of letters shows them](#axes-of-any-size) | `pyplot.subplot_mosaic` |
 | `ax.axis("equal")`, `ax.set_aspect("equal")` | Makes a unit of x and of y the same length, by widening a range or by narrowing the box | `Axes.axis`, `Axes.set_aspect` |
 | `ax.tick_params(axis="x", *, rotation=45.0)` or `labelrotation=45.0`, `ax.set_xticks(ticks, labels, *, rotation=45.0, ha="right")`, `ax.set_yticks(...)` | Turns the numbers or names at the ticks | `Axes.tick_params`, `Axes.set_xticks` |
@@ -153,13 +153,46 @@ def main() -> Raises[None, OSError | ValueError]:
     fig.savefig("decay.svg")
 ```
 
+`plt.GridSpec(nrows, ncols, left=None, bottom=None, right=None, top=None, wspace=None, hspace=None,
+width_ratios=[], height_ratios=[])` is a grid whose cells you take by row and column, as those of an
+array, and hand to `fig.add_subplot`; `fig.add_gridspec` makes the same:
+
+```python
+from random import default_rng
+
+import byplot as plt
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    rng = default_rng(7)
+    x = rng.normal(0.0, 1.0, 500)
+    y = 0.5 * x + rng.normal(0.0, 0.6, 500)
+    fig = plt.figure(figsize=(6.0, 6.0))
+    gs = plt.GridSpec(2, 2, wspace=0.05, hspace=0.05, width_ratios=[4, 1], height_ratios=[1, 4])
+    fig.add_subplot(gs[1, 0])
+    fig.axes[-1].scatter(x, y, s=8.0)
+    fig.add_subplot(gs[0, 0])
+    fig.axes[-1].hist(x, bins=25)
+    fig.axes[-1].tick_params(labelbottom=False)
+    fig.add_subplot(gs[1, 1])
+    fig.axes[-1].hist(y, bins=25, orientation="horizontal")
+    fig.axes[-1].tick_params(labelleft=False)
+    fig.savefig("scatter-and-counts.svg")
+```
+
+`gs[0, :]` is the whole first row, `gs[1:, -1]` the last column from the second row on and `gs[2]`
+the third cell, counted from 0 row by row. The edges are parts of the figure from its lower left
+corner, so that two grids with `right=0.48` and `left=0.55` stand side by side.
+
+- A grid with edges or gaps of its own stays as it is under `tight_layout`, which warns so, and
+  `layout="constrained"` fills the figure with it whatever its edges are, both as in matplotlib.
 - In matplotlib `add_subplot` and `add_axes` return the axes. Here the figure owns them, and the
   ones added last are `fig.axes[-1]`.
 - Axes added later lie over those before them, on a white ground.
 - `fig.tight_layout()` moves the axes of grids, several grids together when one's rows and columns
   divide the other's. It leaves the axes of `add_axes` where they are and warns that they may be in
   the way, as matplotlib does.
-- `GridSpec`, a mosaic inside a mosaic, and the looks that `add_axes(facecolor=...)` sets are not
+- A grid or a mosaic inside another, and the looks that `add_axes(facecolor=...)` sets are not
   offered.
 
 ## Room for every label

@@ -528,6 +528,7 @@ mod plotting_formulas;
 mod plotting_free_places;
 mod plotting_gallery;
 mod plotting_gaps;
+mod plotting_gridspec;
 mod plotting_groups;
 mod plotting_hard;
 mod plotting_hexagons;

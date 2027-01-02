@@ -24,10 +24,12 @@ from colorbar import draw_colorbar
 from constrained_layout import Fit, Fitted, Loose, constrain, outside_room
 from figure_bars import FigureBar
 from figure_links import Layout, Linked, linked_axes, subplot_box
+from figure_overhangs import overhang_of
 from figure_places import Place, box_place, cell_place, numbered_place
 from figure_saving import (
     check_dpi, check_format, is_tight, trimmed, write_drawing, write_page, write_pixels,
 )
+from gridspec import GridSpec, SubplotSpec
 from text_box import draw_lines, text_box
 from tight_layout import Overhang, SubplotParams, extent, tight_edges
 
@@ -57,6 +59,7 @@ class Figure(Struct):
     _fit: Fit = Loose()  # whether the axes are moved for their labels when the figure is drawn
     _places: list[Place] = []  # where each axes stands; empty when each has one cell of the grid
     _texts: list[Text] = []  # what `text` wrote, placed as the title is
+    _grids: list[GridSpec] = []  # those with ratios or edges of their own that axes stand in
 
     def add_axes(self: InOut[Self], rect: tuple[f64, f64, f64, f64]) -> None:
         """Adds empty axes in the box `rect`, its left and lower sides, its width and its height as
@@ -104,6 +107,28 @@ class Figure(Struct):
     ) -> None:
         """Adds empty axes over the cells from the first of `index` to the last."""
         self._add(numbered_place(nrows, ncols, index[0], index[1]))
+
+    def add_subplot(self: InOut[Self], subplotspec: SubplotSpec) -> None:
+        """Adds empty axes over the cells of a `GridSpec`, as `fig.add_subplot(gs[0, 1:])`."""
+        place = subplotspec.place
+        grid = subplotspec.grid.copy()
+        if place.fixed or max(grid.width_ratios) > 1.0 or max(grid.height_ratios) > 1.0:
+            if grid not in self._grids:
+                self._grids.append(grid.copy())
+            place.grid = self._grids.index(grid)
+        self._add(place)
+
+    def add_gridspec(
+        self: Self, nrows: int = 1, ncols: int = 1, *, left: f64 | None = None,
+        bottom: f64 | None = None, right: f64 | None = None, top: f64 | None = None,
+        wspace: f64 | None = None, hspace: f64 | None = None, width_ratios: list[f64] = [],
+        height_ratios: list[f64] = [],
+    ) -> GridSpec:
+        """A `GridSpec` for the `add_subplot` of this figure, as matplotlib's `add_gridspec`."""
+        return GridSpec(
+            nrows, ncols, left, bottom, right, top, wspace, hspace, width_ratios.copy(),
+            height_ratios.copy(),
+        )
 
     def _add(self: InOut[Self], place: Place) -> None:
         """Adds empty axes at `place`."""
@@ -272,7 +297,7 @@ class Figure(Struct):
         slant = make_slant(rotation, ha)
         for k in range(len(self.axes)):
             place = self._place(k)
-            if place.is_free():
+            if place.rows == 0:
                 continue
             if place.bottom == place.rows:
                 self.axes[k]._slant_x = slant.copy()
@@ -291,30 +316,30 @@ class Figure(Struct):
         from the first cell it covers to the last, as `subplot_box` gives them."""
         width, height = self._size()
         place = self._place(k)
-        if place.is_free():
+        if place.rows == 0:
             left = place.x * width
             bottom = (1.0 - place.y) * height
             return (left, bottom - place.height * height, left + place.width * width, bottom)
-        grid = (place.rows, place.columns)
-        cell = self._one_cell((place.top, place.left), grid)
+        cell = self._one_cell((place.top, place.left), place)
         if place.bottom - place.top > 1 or place.right - place.left > 1:
-            last = self._one_cell((place.bottom - 1, place.right - 1), grid)
+            last = self._one_cell((place.bottom - 1, place.right - 1), place)
             cell = (cell[0], cell[1], last[2], last[3])
-        if len(self._bar) > 0:
+        if len(self._bar) > 0 and not place.fixed:
             cell = self._bar[0].beside(cell, self._grid())
         return cell
 
-    def _one_cell(
-        self: Self, place: tuple[int, int], grid: tuple[int, int]
-    ) -> tuple[f64, f64, f64, f64]:
-        """The cell at the row and column `place` of a `grid` of rows and columns in the figure's
-        space. The figure's own ratios hold for a grid of its own shape."""
+    def _one_cell(self: Self, at: tuple[int, int], place: Place) -> tuple[f64, f64, f64, f64]:
+        """The cell at the row and column `at` of the grid that `place` is in. The figure's own
+        ratios hold for a grid of its own shape."""
         width, height = self._size()
-        cell = subplot_box(place, grid, self.subplotpars, width, height)
+        if place.grid >= 0:
+            return self._grids[place.grid].cell_box(at, self.subplotpars, width, height)
+        grid = (place.rows, place.columns)
+        cell = subplot_box(at, grid, self.subplotpars, width, height)
         match self._layout:
             case Linked() as linked:
                 if grid == (self.nrows, self.ncols):
-                    return linked.resized(cell, place, grid)
+                    return linked.resized(cell, at, grid)
             case _:
                 pass
         return cell
@@ -363,7 +388,7 @@ class Figure(Struct):
         """Whether the axes numbered `k` can lie over others, in a box or a grid of their own on a
         page with a `background`, and so hide what is under them, as matplotlib's do."""
         place = self._place(k)
-        own = place.rows == self.nrows and place.columns == self.ncols
+        own = place.rows == self.nrows and place.columns == self.ncols and place.grid < 0
         return background != "none" and not own
 
     def _draw[R: RendererBase](
@@ -445,27 +470,6 @@ def _clear[R: RendererBase](
     renderer.draw_rectangle(
         left, top, right - left, bottom - top, "#ffffff", 1.0, "none", 0.0, False
     )
-
-
-def _names(ax: Axes) -> list[str]:
-    """The titles and axis labels of `ax`, of its colorbars and of the axes attached to it."""
-    names = ax.title.split("\n")
-    names.extend(ax.xlabel.split("\n"))
-    names.extend(ax.ylabel.split("\n"))
-    for colorbar in ax._colorbars:
-        names.extend(colorbar.label.split("\n"))
-    for twin in ax._twins:
-        for name in _names(twin):
-            names.append(name.copy())
-    return names
-
-
-def overhang_of(ax: Axes, cell: tuple[f64, f64, f64, f64]) -> Overhang:
-    """How far the labels of `ax` reach past its `cell`."""
-    left, top, right, bottom = cell
-    drawn = extent(_names(ax))
-    draw_axes(ax, cell, drawn)
-    return Overhang(left - drawn.left, top - drawn.top, drawn.right - right, drawn.bottom - bottom)
 
 
 def is_log(value: str) -> bool:

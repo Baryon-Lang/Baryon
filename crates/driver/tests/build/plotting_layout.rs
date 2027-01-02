@@ -463,6 +463,7 @@ fn the_examples_of_the_page_run() {
         "tides.svg",
         "orbit-and-parts.svg",
         "decay.svg",
+        "scatter-and-counts.svg",
         "waves.svg",
         "ticks.svg",
         "galaxy-types.svg",
