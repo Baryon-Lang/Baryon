@@ -163,3 +163,98 @@ fn a_copy_of_a_column_by_name_shares_nothing() -> io::Result<()> {
     assert_eq!(printed, expected);
     Ok(())
 }
+
+/// Columns of frames that stand in a list, a dict, a generic struct and a tuple, where a copy that
+/// shared the column freed it twice even when nothing was changed.
+const HELD: &str = r#"
+class Row(Struct):
+    text: str
+    text_or_none: str | None
+    whole_or_none: int | None
+    number_or_none: f64 | None
+    flag_or_none: bool | None
+
+
+class Holder[T](Struct):
+    value: T
+
+
+def make(n: int) -> DataFrame[Row]:
+    made: DataFrame[Row] = DataFrame({
+        "text": Array([f"n{n}", f"long {n}"]),
+        "text_or_none": Array([f"t{n}", None]),
+        "whole_or_none": Array([n, None]),
+        "number_or_none": Array([f64(n) + 0.5, None]),
+        "flag_or_none": Array([n > 1, None]),
+    })
+    return made
+
+
+def main() -> Raises[None, KeyError]:
+    xs = [make(1)]
+    ds = {"a": make(2)}
+    h = Holder(make(3))
+    nest = ([make(4)], make(5))
+    for k in range(2):
+        print(xs[0]["text"].copy(), ds["a"]["text"].copy(), h.value["text"].copy())
+        print(xs[0]["text_or_none"].copy(), ds["a"]["text_or_none"].copy())
+        print(h.value["text_or_none"].copy(), nest[0][0]["text_or_none"].copy())
+        print(xs[0]["whole_or_none"].copy(), ds["a"]["whole_or_none"].copy())
+        print(h.value["whole_or_none"].copy(), nest[1]["whole_or_none"].copy())
+        print(xs[0]["number_or_none"].copy(), ds["a"]["number_or_none"].copy())
+        print(h.value["number_or_none"].copy(), h.value["flag_or_none"].copy())
+        print(xs[0]["flag_or_none"].copy(), ds["a"]["flag_or_none"].copy())
+        u = xs[0]["text"].copy() if k == 0 else ds["a"]["text"].copy()
+        u[0] = f"new {k}"
+        v = ds["a"]["whole_or_none"].copy()
+        v[0] = None
+        w = h.value["text_or_none"].copy()
+        w[1] = "there"
+        print(u, v, w)
+    print(xs[0], ds["a"], h.value, nest[0][0], nest[1], sep="\n")
+"#;
+
+/// What the program prints: the same in both passes but for what it changes in the copies, and
+/// every frame as it was made.
+const HELD_PRINTED: &str = r"['n1' 'long 1'] ['n2' 'long 2'] ['n3' 'long 3']
+['t1' None] ['t2' None]
+['t3' None] ['t4' None]
+[1 None] [2 None]
+[3 None] [5 None]
+[1.5 None] [2.5 None]
+[3.5 None] [True None]
+[False None] [True None]
+['new 0' 'long 1'] [None None] ['t3' 'there']
+['n1' 'long 1'] ['n2' 'long 2'] ['n3' 'long 3']
+['t1' None] ['t2' None]
+['t3' None] ['t4' None]
+[1 None] [2 None]
+[3 None] [5 None]
+[1.5 None] [2.5 None]
+[3.5 None] [True None]
+[False None] [True None]
+['new 1' 'long 2'] [None None] ['t3' 'there']
+     text text_or_none  whole_or_none  number_or_none  flag_or_none
+0      n1           t1              1             1.5         False
+1  long 1         <NA>           <NA>            <NA>          <NA>
+     text text_or_none  whole_or_none  number_or_none  flag_or_none
+0      n2           t2              2             2.5          True
+1  long 2         <NA>           <NA>            <NA>          <NA>
+     text text_or_none  whole_or_none  number_or_none  flag_or_none
+0      n3           t3              3             3.5          True
+1  long 3         <NA>           <NA>            <NA>          <NA>
+     text text_or_none  whole_or_none  number_or_none  flag_or_none
+0      n4           t4              4             4.5          True
+1  long 4         <NA>           <NA>            <NA>          <NA>
+     text text_or_none  whole_or_none  number_or_none  flag_or_none
+0      n5           t5              5             5.5          True
+1  long 5         <NA>           <NA>            <NA>          <NA>
+";
+
+/// The same under Valgrind for the columns of frames that another value holds.
+#[test]
+fn a_copy_of_a_column_of_a_held_frame_shares_nothing() -> io::Result<()> {
+    let (printed, _) = run("ownership-held-columns", HELD, &[], &[])?;
+    assert_eq!(printed, HELD_PRINTED);
+    Ok(())
+}
