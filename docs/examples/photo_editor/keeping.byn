@@ -84,7 +84,7 @@ class Keeper(Struct):
     """The copies of all open pictures, in the order of their list."""
 
     copies: list[Copy]
-    started: str  # when this program did, as the system says it
+    started: str  # when this program did, as `_started` has it
     last: f64  # when the last copy was whole, in seconds of a clock that never goes back
     changed: f64  # and when a picture changed
     is_off: bool  # whether no copy can be written, as on a full disk
@@ -242,8 +242,21 @@ def _is_over(folder: Path) -> bool:
 
 
 def _started(number: int) -> str:
-    """When the program with this `number` started, or nothing when there is none."""
+    """What tells the program with this `number` from every other that has had it, or nothing when
+    there is none. Linux has the ticks from the start of the system to that of the program, and a
+    name of its own for each start of the system. What `ps` says there is worked out from the clock,
+    so it is another once the clock is set. macOS notes the time itself, which `ps` tells in the
+    time zone and the language it is asked in."""
+    if Path("/proc/self/stat").exists():
+        try:
+            fields = Path(f"/proc/{number}/stat").read_text()
+            after = fields[fields.rfind(")") + 1:].split()  # its name can hold spaces
+            return f"{after[19]} {Path('/proc/sys/kernel/random/boot_id').read_text().strip()}"
+        except (OSError, ValueError) as error:
+            return ""
     try:
-        return check_output(["ps", "-p", str(number), "-o", "lstart="]).strip()
+        return check_output(
+            ["env", "TZ=UTC", "LC_ALL=C", "ps", "-p", str(number), "-o", "lstart="]
+        ).strip()
     except (CalledProcessError, OSError) as error:
         return ""
