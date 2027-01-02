@@ -1,0 +1,500 @@
+"""The `figure_window` library file: figures in windows, which a person moves, enlarges and saves,
+as matplotlib's `show` and its toolbar do (decision 0046, roadmap 4.6.9.1).
+
+It is internal to the standard library: `figure` and `byplot` import it, and a program cannot, so a
+program's own `figure_window.byn` is never hidden by it.
+
+A window asks what happened, changes the limits of the axes and draws the figure again, once for all
+that came since the last time, so a slow figure falls behind the mouse by one picture and not by a
+queue of them (decision 0107). Nothing is drawn while nothing happens. What a movement means for the
+limits is worked out in `figure_moves`, the text under the mouse in `figure_readout` and the
+toolbar in `figure_toolbar`.
+"""
+
+from byplot import Axes
+from backend_agg import RendererAgg, renderer_agg
+from backend_bases import whole
+from axes_extras import GridLines
+from figure import INCH, Figure
+from figure_moves import (
+    Limits, about, give_ticks, held_to, limited, limits_of, outward, part_at, set_limits, show_part,
+    take_far_ticks, views_of,
+)
+from figure_links import Linked, linked_axes, sharing
+from figure_readout import readout
+from figure_saving import write_pixels
+from figure_toolbar import BAR, Toolbar, to_bytes, toolbar
+from artist import View
+from math import inf
+from os import ErrorKind
+from window import Event, EventKind, Window, WindowError, open as open_window
+
+_DOTS: Final = 100.0  # pixels an inch on a screen of scale 1, as matplotlib's windows have
+_WHEEL: Final = 0.85  # what is left of the range after one step of the wheel
+_CLICK: Final = 5.0  # a box less than this many pixels across or down was no box
+_LEAST: Final = 40  # the least height and width of the figure, in pixels
+_SEVERAL: Final = 0.01  # seconds to wait for one of several windows before asking the next
+
+
+class _Drag(Struct):
+    """What the mouse holds while a button is down."""
+
+    which: int  # the axes it went down in
+    button: int  # the button: 1 for the left, 3 for the right
+    x: f64  # where it went down, in pixels
+    y: f64  # where it went down, in pixels
+    views: list[View]  # what those axes, and the ones attached to them, showed then
+
+
+class _Shown(Struct):
+    """A figure in its window."""
+
+    window: Window  # where it is
+    figure: int  # which of the figures it is
+    renderer: RendererAgg  # what draws it, kept for its font and its markers
+    picture: Array[u8, 3]  # the figure as last drawn
+    bar: Toolbar  # the buttons under it
+    views: list[list[View]]  # how each axes lay their data on that picture
+    history: list[list[Limits]]  # the limits after each change, the first as the program left them
+    at: int  # which of them is shown
+    mode: str  # what the left button does: `"pan"`, `"zoom"` or nothing, `""`
+    drag: _Drag | None  # what the mouse holds
+    held: str  # the key of an axis that is down, `"x"` or `"y"`, or `""`
+    mouse: tuple[f64, f64]  # where the mouse is, in pixels; -1 outside
+    note: str  # what the toolbar says instead of the place of the mouse; "" for nothing
+    wheel: bool  # whether the last change was made with the wheel
+    is_stale: bool  # whether the figure must be drawn again
+    is_boxed: bool  # whether the box or what it covered must be
+    is_saving: bool  # whether the picture is to be written to a file once it is drawn
+
+
+def show_figures(figs: InOut[list[Figure]]) -> Raises[None, OSError | ValueError]:
+    """Shows each of `figs` in a window of its own and returns once all are closed, as
+    `byplot.show` says."""
+    shown: list[_Shown] = []
+    for k in range(len(figs)):
+        shown.append(_open(figs[k], k))
+    while len(shown) > 0:
+        for k in range(len(shown) - 1, -1, -1):
+            which = shown[k].figure
+            # One window sleeps until something happens; several are asked in turn.
+            if not _turn(shown[k], figs[which], inf if len(shown) == 1 else _SEVERAL):
+                shown.pop(k)
+
+
+def show_figure(fig: InOut[Figure]) -> Raises[None, OSError | ValueError]:
+    """Shows `fig` in a window and returns once it is closed, as `Figure.show` says."""
+    shown = _open(fig, 0)
+    while _turn(shown, fig, inf):
+        pass
+
+
+def _open(fig: InOut[Figure], which: int) -> Raises[_Shown, OSError | ValueError]:
+    """Opens a window of the size of `fig`, which is number `which`, and draws it there."""
+    name = f"Figure {which + 1}"
+    width = int(round(fig.figsize[0] * _DOTS))
+    height = int(round(fig.figsize[1] * _DOTS))
+    window: Window
+    try:
+        window = open_window(name, width, height + int(BAR))
+    except WindowError as error:
+        told = f"{error.message}; `savefig(\"plot.png\")` writes the figure to a file instead"
+        raise OSError(ErrorKind.OTHER, i32(0), told, "")
+    scale = window.scale
+    shown = _Shown(
+        window=window, figure=which, renderer=renderer_agg(whole(1.0, 1.0), INCH),
+        picture=Array.zeros((0, 0, 3), dtype=u8), bar=toolbar(scale), views=[],
+        history=[limits_of(fig)], at=0, mode="", drag=None, held="", wheel=False,
+        mouse=(-1.0, -1.0), is_stale=True, is_boxed=False, is_saving=False,
+        note="",
+    )
+    _draw(shown, fig)
+    return shown
+
+
+def _turn(shown: InOut[_Shown], fig: InOut[Figure], wait: f64) -> Raises[bool, ValueError]:
+    """Waits at most `wait` seconds for what happens in a window, does it and draws the result.
+    `False` once the window is to be closed."""
+    for event in shown.window.events(wait=wait):
+        if event.kind == EventKind.PRESS or event.kind == EventKind.KEY_PRESS:
+            _draw(shown, fig)  # a press counts from what the events before it did
+        if event.kind == EventKind.CLOSE or _take(shown, fig, event):
+            return False
+    _draw(shown, fig)
+    return True
+
+
+def _take(shown: InOut[_Shown], fig: InOut[Figure], event: Event) -> bool:
+    """Does what `event` asks for; whether that is to close the window."""
+    if event.kind == EventKind.RESIZE:
+        shown.is_stale = True
+    elif event.kind == EventKind.MOVE:
+        shown.mouse = (event.x, event.y)
+        shown.note = ""
+        _pull(shown, fig, event)
+    elif event.kind == EventKind.LEAVE:
+        shown.mouse = (-1.0, -1.0)
+    elif event.kind == EventKind.PRESS:
+        shown.mouse = (event.x, event.y)
+        if event.button == 8:
+            _go(shown, fig, shown.at - 1)
+        elif event.button == 9:
+            _go(shown, fig, shown.at + 1)
+        elif event.y >= float(shown.picture.shape[0]):
+            _use(shown, fig, shown.bar.button_at(event.x))
+        elif event.button == 1 or event.button == 3:
+            _grasp(shown, event)
+    elif event.kind == EventKind.RELEASE:
+        _let_go(shown, fig, event)
+    elif event.kind == EventKind.SCROLL:
+        _turn_wheel(shown, fig, event)
+    elif event.kind == EventKind.KEY_PRESS:
+        return _press(shown, fig, event)
+    elif event.kind == EventKind.KEY_RELEASE:
+        if event.key == shown.held:
+            shown.held = ""
+    elif event.kind == EventKind.BLUR:
+        shown.held = ""
+    return False
+
+
+def _press(shown: InOut[_Shown], fig: InOut[Figure], event: Event) -> bool:
+    """Does what matplotlib does for a key; whether that is to close the window."""
+    key = event.key.copy()
+    if event.control or event.command:
+        if key == "s":
+            _use(shown, fig, "Save")
+        return key == "w"
+    if key == "q":
+        return True
+    if key == "x" or key == "y":
+        shown.held = key
+    elif key == "h" or key == "r" or key == "home":
+        _use(shown, fig, "Home")
+    elif key == "left" or key == "c" or key == "backspace":
+        _use(shown, fig, "Back")
+    elif key == "right" or key == "v":
+        _use(shown, fig, "Forward")
+    elif key == "p":
+        _use(shown, fig, "Pan")
+    elif key == "o":
+        _use(shown, fig, "Zoom")
+    elif key == "s":
+        _use(shown, fig, "Save")
+    else:
+        which = _axes_at(shown, shown.mouse[0], shown.mouse[1])
+        if which >= 0:
+            _change_axes(shown, fig, which, key, event.shift)
+    return False
+
+
+def _change_axes(
+    shown: InOut[_Shown], fig: InOut[Figure], which: int, key: str, shift: bool
+) -> None:
+    """Changes the grid of axes number `which`, or the scale of one of their axes, for the keys that
+    do so."""
+    if key == "g" and not shift:
+        along_x = fig.axes[which].grid_x is not None
+        up = fig.axes[which].grid_y is not None
+        # As matplotlib: none, the lines of x, both, the lines of y, and none again.
+        fig.axes[which].grid_x = None if up else _grid_lines()
+        fig.axes[which].grid_y = _grid_lines() if along_x else None
+    elif key == "k" or key == "l":
+        along = key == "k" or shift
+        if (fig.axes[which]._bent_x if along else fig.axes[which]._bent_y).is_used():
+            return
+        log = shown.views[which][0].log_x if along else shown.views[which][0].log_y
+        for k in range(len(fig.axes)):
+            if sharing(fig._layout, fig.ncols, which, k, along):
+                if along:
+                    fig.axes[k].xlog = not log
+                else:
+                    fig.axes[k].ylog = not log
+    else:
+        return
+    shown.is_stale = True
+
+
+def _grid_lines() -> GridLines:
+    """The lines that `grid` draws when it is told nothing else."""
+    return GridLines("#b0b0b0", 0.8, [], 1.0)
+
+
+def _use(shown: InOut[_Shown], fig: InOut[Figure], name: str) -> None:
+    """Does what the button `name` of the toolbar does; nothing for `""`."""
+    if name == "Home":
+        if shown.at > 0:
+            set_limits(fig, shown.history[0])
+            _remember(shown, fig, False)
+            shown.is_stale = True
+    elif name == "Back":
+        _go(shown, fig, shown.at - 1)
+    elif name == "Forward":
+        _go(shown, fig, shown.at + 1)
+    elif name == "Pan":
+        shown.mode = "" if shown.mode == "pan" else "pan"
+    elif name == "Zoom":
+        shown.mode = "" if shown.mode == "zoom" else "zoom"
+    elif name == "Save":
+        shown.is_saving = True  # once what else happened is drawn
+
+
+def _save(pixels: InOut[RendererAgg]) -> str:
+    """Writes the figure as it is drawn in `pixels` to a new PNG file in the folder the program runs
+    in, and gives what to say about it."""
+    number = 1
+    while _is_taken(f"Figure_{number}.png"):
+        number += 1
+    name = f"Figure_{number}.png"
+    try:
+        write_pixels(pixels, name)
+    except OSError as error:
+        return f"not saved: {error}"
+    except ValueError as error:
+        return f"not saved: {error}"
+    return f"saved {name}"
+
+
+def _is_taken(name: str) -> bool:
+    """Whether there is a file called `name` in the folder the program runs in."""
+    try:
+        with open(name, "r") as _:
+            return True
+    except OSError:
+        return False
+
+
+def _go(shown: InOut[_Shown], fig: InOut[Figure], to: int) -> None:
+    """Shows the limits number `to` again, when there are any."""
+    if 0 <= to < len(shown.history):
+        shown.at = to
+        shown.wheel = False
+        set_limits(fig, shown.history[to])
+        shown.is_stale = True
+
+
+def _remember(shown: InOut[_Shown], fig: Figure, wheel: bool) -> None:
+    """Keeps the limits that `fig` has now as one change, in place of all that were undone. Steps of
+    the `wheel` that follow each other are one change."""
+    if not (wheel and shown.wheel and shown.at == len(shown.history) - 1 and shown.at > 0):
+        shown.at += 1
+    while len(shown.history) > shown.at:
+        shown.history.pop()
+    shown.history.append(limits_of(fig))
+    shown.wheel = wheel
+
+
+def _axes_at(shown: _Shown, x: f64, y: f64) -> int:
+    """The last of the axes whose box holds the pixel `(x, y)`, or -1."""
+    found = -1
+    scale = shown.renderer.scale
+    for k in range(len(shown.views)):
+        view = shown.views[k][0].copy()
+        across, down = x / scale, y / scale
+        if view.left <= across <= view.right and view.top <= down <= view.bottom:
+            found = k
+    return found
+
+
+def _grasp(shown: InOut[_Shown], event: Event) -> None:
+    """Begins to move the axes under the mouse, or a box in them."""
+    which = _axes_at(shown, event.x, event.y)
+    if which >= 0 and shown.mode != "":
+        views = shown.views[which].copy()
+        shown.drag = _Drag(which, event.button, event.x, event.y, views)
+
+
+def _held(shown: _Shown) -> _Drag | None:
+    """A copy of what the mouse holds."""
+    match shown.drag:
+        case None:
+            return None
+        case drag:
+            return drag.copy()
+
+
+def _pull(shown: InOut[_Shown], fig: InOut[Figure], event: Event) -> None:
+    """Moves what the mouse holds to where it is now."""
+    drag = _held(shown)
+    if drag is None:
+        return
+    if shown.mode == "zoom":
+        shown.is_boxed = True
+        return
+    main = drag.views[0].copy()
+    scale = shown.renderer.scale
+    wide = (main.right - main.left) * scale
+    high = (main.bottom - main.top) * scale
+    x, y = held_to(event.x - drag.x, drag.y - event.y, shown.held, event.control, event.shift)
+    if drag.button == 1:
+        part_x = (-x / wide, 1.0 - x / wide)
+        part_y = (-y / high, 1.0 - y / high)
+        show_part(fig, drag.which, drag.views, part_x, part_y)
+    else:
+        # The right button enlarges about the place it went down at: ten times for a whole box.
+        x, y = held_to(x / wide, y / high, shown.held, event.control, event.shift)
+        if fig.axes[drag.which]._aspect > 0.0:
+            x = 0.5 * (x + y)
+            y = x
+        from_x, from_y = part_at(main, scale, drag.x, drag.y)
+        show_part(
+            fig, drag.which, drag.views, about(from_x, 10.0**-x), about(from_y, 10.0**-y)
+        )
+    shown.is_stale = True
+
+
+def _let_go(shown: InOut[_Shown], fig: InOut[Figure], event: Event) -> None:
+    """Ends what the mouse held: a movement becomes one change, and a box what the axes show."""
+    drag = _held(shown)
+    if drag is None:
+        return
+    if shown.mode == "zoom" and event.button == drag.button:
+        box = _box(shown, drag, (event.x, event.y))
+        if box is not None:
+            left, lower = part_at(drag.views[0], shown.renderer.scale, box.left, box.bottom)
+            right, upper = part_at(drag.views[0], shown.renderer.scale, box.right, box.top)
+            x, y = (left, right), (lower, upper)
+            if drag.button == 3:
+                x, y = outward(x), outward(y)
+            show_part(fig, drag.which, drag.views, x, y)
+            _remember(shown, fig, False)
+            shown.is_stale = True
+    elif shown.mode == "pan" and (event.x != drag.x or event.y != drag.y):
+        _remember(shown, fig, False)
+    shown.drag = None
+    shown.is_boxed = True
+
+
+class _Box(Struct, Copy):
+    """A box drawn with the mouse, in pixels."""
+
+    left: f64  # its left side
+    top: f64  # its top
+    right: f64  # its right side
+    bottom: f64  # its bottom
+
+
+def _box(shown: _Shown, drag: _Drag, mouse: tuple[f64, f64]) -> _Box | None:
+    """The box from where the button went down to the `mouse`, cut to the axes, and as wide or as
+    high as they are while the key of the other axis is held; `None` for one too small to mean."""
+    main = drag.views[0].copy()
+    scale = shown.renderer.scale
+    left, right = main.left * scale, main.right * scale
+    top, bottom = main.top * scale, main.bottom * scale
+    x = min(max(mouse[0], left), right)
+    y = min(max(mouse[1], top), bottom)
+    small = _CLICK * shown.window.scale
+    if (abs(x - drag.x) < small and shown.held != "y") or (
+        abs(y - drag.y) < small and shown.held != "x"
+    ):
+        return None
+    box = _Box(min(x, drag.x), min(y, drag.y), max(x, drag.x), max(y, drag.y))
+    if shown.held == "x":
+        return _Box(box.left, top, box.right, bottom)
+    if shown.held == "y":
+        return _Box(left, box.top, right, box.bottom)
+    return box
+
+
+def _turn_wheel(shown: InOut[_Shown], fig: InOut[Figure], event: Event) -> None:
+    """Enlarges the axes under the mouse, or shows more of them, about the mouse."""
+    which = _axes_at(shown, event.x, event.y)
+    if which < 0 or event.down == 0.0 or shown.drag is not None:
+        return
+    views = shown.views[which].copy()
+    x, y = part_at(views[0], shown.renderer.scale, event.x, event.y)
+    factor = _WHEEL**-event.down
+    along = (0.0, 1.0) if shown.held == "y" else about(x, factor)
+    up = (0.0, 1.0) if shown.held == "x" else about(y, factor)
+    show_part(fig, which, views, along, up)
+    # The next step can come before the figure is drawn, and counts from this one.
+    shown.views[which][0] = limited(views[0], fig.axes[which])
+    for j in range(len(fig.axes[which]._twins)):
+        shown.views[which][j + 1] = limited(views[j + 1], fig.axes[which]._twins[j])
+    _remember(shown, fig, True)
+    shown.is_stale = True
+
+
+def _draw(shown: InOut[_Shown], fig: InOut[Figure]) -> Raises[None, ValueError]:
+    """Draws what changed in a window since the last time."""
+    if shown.is_stale:
+        _draw_figure(shown, fig)
+    if shown.is_stale or shown.is_boxed:
+        _show_picture(shown)
+    shown.is_stale = False
+    shown.is_boxed = False
+    if shown.is_saving:
+        shown.note = _save(shown.renderer)
+        shown.is_saving = False
+    words = shown.note.copy()
+    which = _axes_at(shown, shown.mouse[0], shown.mouse[1])
+    if words == "" and which >= 0:
+        x, y = part_at(
+            shown.views[which][0], shown.renderer.scale, shown.mouse[0], shown.mouse[1]
+        )
+        words = readout(fig.axes[which], shown.views[which], shown.renderer.scale, x, y)
+    top = shown.picture.shape[0]
+    if shown.bar.draw(shown.window.width, shown.mode, words):
+        shown.window.show(shown.bar.picture, 0, top)
+
+
+def _draw_figure(shown: InOut[_Shown], fig: InOut[Figure]) -> Raises[None, ValueError]:
+    """Draws `fig` in the size of its window, as `savefig` draws a PNG file."""
+    dots = _DOTS * shown.window.scale
+    width = max(shown.window.width, _LEAST)
+    height = max(shown.window.height - shown.bar.height(), _LEAST)
+    if shown.picture.shape[0] != height or shown.picture.shape[1] != width:
+        fig.figsize = (float(width) / dots, float(height) / dots)
+        shown.renderer = renderer_agg(
+            whole(float(width) * INCH / dots, float(height) * INCH / dots), dots
+        )
+        shown.picture = Array.zeros((height, width, 3), dtype=u8)
+    else:
+        shown.renderer.pixels[:, :, :] = 1.0
+    had = take_far_ticks(fig) if shown.at > 0 or shown.drag is not None else []
+    match fig._layout:
+        case Linked() as linked:
+            _draw_grid(shown, fig, linked_axes(fig.axes, fig.ncols, linked))
+        case _:
+            _draw_grid(shown, fig, fig.axes)
+    if len(had) > 0:
+        give_ticks(fig, had)
+    shown.renderer.formulas.check()
+    to_bytes(shown.renderer, shown.picture)
+
+
+def _draw_grid(shown: InOut[_Shown], fig: Figure, grid: list[Axes]) -> None:
+    """Draws the axes of `grid`, those of `fig` or what sharing makes of them, and keeps where."""
+    shown.views = views_of(fig, grid)
+    paper = shown.renderer.paper
+    fig._draw_grid(grid, shown.renderer, paper)
+
+
+def _show_picture(shown: InOut[_Shown]) -> Raises[None, ValueError]:
+    """Puts the figure as last drawn into its window, with the box that is being drawn on it."""
+    drag = _held(shown)
+    if drag is None or shown.mode != "zoom":
+        shown.window.show(shown.picture)
+        return
+    box = _box(shown, drag, shown.mouse)
+    if box is None:
+        shown.window.show(shown.picture)
+        return
+    marked = shown.picture.copy()
+    left, right = int(box.left), min(int(box.right), marked.shape[1] - 1)
+    top, bottom = int(box.top), min(int(box.bottom), marked.shape[0] - 1)
+    for column in range(left, right + 1):
+        _mark(marked, top, column)
+        _mark(marked, bottom, column)
+    for row in range(top, bottom + 1):
+        _mark(marked, row, left)
+        _mark(marked, row, right)
+    shown.window.show(marked)
+
+
+def _mark(picture: InOut[Array[u8, 3]], row: int, column: int) -> None:
+    """Draws one pixel of a side of the box: dashes, black and white in turn, to be seen on any
+    picture."""
+    level = 0 if (row + column) % 8 < 4 else 255
+    for channel in range(3):
+        picture[row, column, channel] = u8(level)

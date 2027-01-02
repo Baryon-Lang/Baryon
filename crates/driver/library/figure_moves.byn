@@ -1,0 +1,240 @@
+"""The `figure_moves` library file: what the axes of a figure in a window show when a person moves
+or enlarges it, as matplotlib's `drag_pan` and `_set_view_from_bbox` work it out (decision 0046).
+
+It is internal to the standard library: `figure_window` imports it, and a program cannot, so a
+program's own `figure_moves.byn` is never hidden by it.
+
+A change is two parts of each side of the axes' box, 0 at its left or lower end and 1 at the other,
+which become the new ends. A drag, a turn of the wheel and a box all come down to that, and it holds
+on an even axis as on a logarithmic one.
+"""
+
+from artist import Ticks, View
+from axes_draw import twin_view, view_of
+from axes_extras import GridLines
+from axes_ranges import keeps
+from axis import copied_ticks
+from byplot import Axes
+from figure import Figure
+from figure_links import sharing
+from math import isfinite
+from symlog import SymLog, scaled, unscaled
+
+_CLOSEST: Final = 1e-12  # the least range shown, as a part of its larger end
+
+
+class Limits(Struct):
+    """What the limits of one axes were: see the fields of `Axes` with these names."""
+
+    xlim: tuple[f64, f64] | None  # the x range when fixed
+    ylim: tuple[f64, f64] | None  # the y range when fixed
+    kept_x: tuple[bool, bool]  # which ends of `xlim` the program left out
+    kept_y: tuple[bool, bool]  # which of `ylim`
+
+
+def views_of(fig: Figure, grid: list[Axes]) -> list[list[View]]:
+    """How each axes of `grid`, those of `fig` or what sharing makes of them, lay their data on the
+    page, and after them the axes attached to them. Costs a pass over the data of every axis without
+    fixed limits."""
+    found: list[list[View]] = []
+    for k in range(len(grid)):
+        view = view_of(grid[k], fig._cell(k))
+        views = [view.copy()]
+        for twin in grid[k]._twins:
+            views.append(twin_view(twin, view))
+        found.append(views)
+    return found
+
+
+def limits_of(fig: Figure) -> list[Limits]:
+    """The limits of every axes of `fig`, each followed by those of the axes attached to them."""
+    found: list[Limits] = []
+    for ax in fig.axes:
+        found.append(Limits(ax.xlim, ax.ylim, ax._kept_x, ax._kept_y))
+        for twin in ax._twins:
+            found.append(Limits(twin.xlim, twin.ylim, twin._kept_x, twin._kept_y))
+    return found
+
+
+def set_limits(fig: InOut[Figure], limits: list[Limits]) -> None:
+    """Gives the axes of `fig` the `limits` that `limits_of` found."""
+    at = 0
+    for k in range(len(fig.axes)):
+        _restore(fig.axes[k], limits[at])
+        at += 1
+        for j in range(len(fig.axes[k]._twins)):
+            _restore(fig.axes[k]._twins[j], limits[at])
+            at += 1
+
+
+def _restore(ax: InOut[Axes], limits: Limits) -> None:
+    """Gives `ax` its `limits` back."""
+    ax.xlim = limits.xlim
+    ax.ylim = limits.ylim
+    ax._kept_x = limits.kept_x
+    ax._kept_y = limits.kept_y
+
+
+def keep_changes(ax: InOut[Axes], shown: Axes) -> None:
+    """Gives `ax` all that a window can have changed in its copy `shown`: the limits, the scales and
+    the grid.
+
+    To take the copy out of its figure instead would build every struct that axes can hold into the
+    program, in the eyes of the compiler, and all that draws them."""
+    _restore(ax, Limits(shown.xlim, shown.ylim, shown._kept_x, shown._kept_y))
+    ax.xlog = shown.xlog
+    ax.ylog = shown.ylog
+    ax.grid_x = _copied(shown.grid_x)
+    ax.grid_y = _copied(shown.grid_y)
+
+
+def _copied(lines: GridLines | None) -> GridLines | None:
+    """A copy of `lines`."""
+    return None if lines is None else lines.copy()
+
+
+def show_part(
+    fig: InOut[Figure], which: int, views: list[View], x: tuple[f64, f64], y: tuple[f64, f64]
+) -> None:
+    """Makes the parts `x` and `y` of the box of axes number `which` its new ends, where `views` are
+    those of these axes and of the ones attached to them that the parts are counted in. The axes
+    that share an axis with them follow. A range too narrow for `f64`, or past its largest number,
+    changes nothing."""
+    main = views[0].copy()
+    across = _part(main.x0, main.x1, main.log_x, main.bent_x, x)
+    up = _part(main.y0, main.y1, main.log_y, main.bent_y, y)
+    for k in range(len(fig.axes)):
+        if sharing(fig._layout, fig.ncols, which, k, True):
+            _narrow(fig.axes[k], across, True)
+        if sharing(fig._layout, fig.ncols, which, k, False):
+            _narrow(fig.axes[k], up, False)
+    for j in range(len(fig.axes[which]._twins)):
+        own = views[j + 1].copy()
+        if keeps(fig.axes[which]._twins[j], True):
+            part = _part(own.x0, own.x1, own.log_x, own.bent_x, x)
+            _narrow(fig.axes[which]._twins[j], part, True)
+        else:
+            part = _part(own.y0, own.y1, own.log_y, own.bent_y, y)
+            _narrow(fig.axes[which]._twins[j], part, False)
+
+
+def _part(
+    first: f64, last: f64, log: bool, bent: SymLog, part: tuple[f64, f64]
+) -> tuple[f64, f64]:
+    """The values at the two places `part` along an axis from `first` to `last`; the two it has when
+    the new ones are too close, or too far, to draw."""
+    if part[0] == 0.0 and part[1] == 1.0:
+        return (first, last)
+    start = value_at(first, last, log, bent, part[0])
+    end = value_at(first, last, log, bent, part[1])
+    far = max(abs(start), abs(end))
+    if not (isfinite(start) and isfinite(end)) or abs(end - start) <= _CLOSEST * far:
+        return (first, last)
+    if log and min(start, end) <= 0.0:
+        return (first, last)
+    return (start, end)
+
+
+def value_at(first: f64, last: f64, log: bool, bent: SymLog, part: f64) -> f64:
+    """The value at the place `part` along an axis from `first`, 0, to `last`, 1."""
+    low = scaled(first, log, bent)
+    return unscaled(low + (scaled(last, log, bent) - low) * part, log, bent)
+
+
+def _narrow(ax: InOut[Axes], limits: tuple[f64, f64], along_x: bool) -> None:
+    """Fixes one axis of `ax` at `limits`."""
+    if along_x:
+        ax.xlim = limits
+        ax._kept_x = (False, False)
+    else:
+        ax.ylim = limits
+        ax._kept_y = (False, False)
+
+
+def part_at(view: View, scale: f64, x: f64, y: f64) -> tuple[f64, f64]:
+    """Where the pixel `(x, y)` lies in the box of `view`, from 0 to 1 across and up it, with
+    `scale` pixels a point."""
+    return (
+        (x / scale - view.left) / (view.right - view.left),
+        (view.bottom - y / scale) / (view.bottom - view.top),
+    )
+
+
+def held_to(x: f64, y: f64, held: str, control: bool, shift: bool) -> tuple[f64, f64]:
+    """A movement by `x` and `y`, kept to one axis while the key of it is `held`, to the same on
+    both with Control, and to the nearest of level, upright and slanting with Shift, as matplotlib
+    keeps it."""
+    if held == "x":
+        return (x, 0.0)
+    if held == "y":
+        return (0.0, y)
+    if control:
+        return (x, x) if abs(x) > abs(y) else (y, y)
+    if shift:
+        if 2.0 * abs(x) < abs(y):
+            return (0.0, y)
+        if 2.0 * abs(y) < abs(x):
+            return (x, 0.0)
+        far = max(abs(x), abs(y))
+        return (far if x > 0.0 else -far, far if y > 0.0 else -far)
+    return (x, y)
+
+
+def about(at: f64, factor: f64) -> tuple[f64, f64]:
+    """The ends of an axis whose range is `factor` times as long and keeps what is at the place
+    `at` there."""
+    return (at - at * factor, at + (1.0 - at) * factor)
+
+
+def outward(part: tuple[f64, f64]) -> tuple[f64, f64]:
+    """The ends of an axis that put all it shows now into its `part`."""
+    factor = 1.0 / (part[1] - part[0])
+    return (-factor * part[0], 1.0 + factor * (1.0 - part[1]))
+
+
+def limited(view: View, ax: Axes) -> View:
+    """`view` with the limits that `ax` has now, where they are fixed."""
+    now = view.copy()
+    across = ax.xlim
+    if across is not None:
+        now.x0, now.x1 = across
+    up = ax.ylim
+    if up is not None:
+        now.y0, now.y1 = up
+    return now
+
+
+def take_far_ticks(fig: InOut[Figure]) -> list[Ticks | None]:
+    """Takes the ticks outside the limits from every axis whose ticks a program fixed, which would
+    widen the range to hold them, and gives back what each had, for `give_ticks`."""
+    had: list[Ticks | None] = []
+    for k in range(len(fig.axes)):
+        had.append(copied_ticks(fig.axes[k].xticks))
+        had.append(copied_ticks(fig.axes[k].yticks))
+        fig.axes[k].xticks = _within(fig.axes[k].xticks, fig.axes[k].xlim)
+        fig.axes[k].yticks = _within(fig.axes[k].yticks, fig.axes[k].ylim)
+    return had
+
+
+def give_ticks(fig: InOut[Figure], had: list[Ticks | None]) -> None:
+    """Gives the axes of `fig` back the ticks that `take_far_ticks` found."""
+    for k in range(len(fig.axes)):
+        fig.axes[k].xticks = copied_ticks(had[2 * k])
+        fig.axes[k].yticks = copied_ticks(had[2 * k + 1])
+
+
+def _within(ticks: Ticks | None, limits: tuple[f64, f64] | None) -> Ticks | None:
+    """Those of `ticks` that lie within `limits`."""
+    if ticks is None:
+        return None
+    if limits is None:
+        return ticks.copy()
+    low, high = min(limits[0], limits[1]), max(limits[0], limits[1])
+    at: list[f64] = []
+    labels: list[str] = []
+    for k in range(len(ticks.at)):
+        if low <= ticks.at[k] <= high:
+            at.append(ticks.at[k])
+            if k < len(ticks.labels):
+                labels.append(ticks.labels[k].copy())
+    return Ticks(Array(at) if len(at) > 0 else Array.zeros(0), labels)

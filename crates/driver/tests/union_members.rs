@@ -127,7 +127,7 @@ fn a_plot_without_a_second_axis_leaves_its_drawing_out() -> Result<(), String> {
     let plain = "import byplot as plt\n\n\ndef main() -> Raises[None, OSError | ValueError]:\n    \
                  ax = plt.axes()\n    ax.savefig(\"plot.svg\")\n";
     let second = plain.replace("    ax.savefig", "    ax.twiny(plt.axes())\n    ax.savefig");
-    let drawing = ["_joint_range", "_draw_top", "_draw_right", "_twin_view"];
+    let drawing = ["_joint_range", "_draw_top", "_draw_right", "twin_view"];
     for (program, compiled) in [(plain, false), (second.as_str(), true)] {
         let mut session = Session::new();
         session

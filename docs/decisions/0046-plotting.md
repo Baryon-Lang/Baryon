@@ -203,3 +203,21 @@ at different midnights.
 Two other places were weighed. In `ticker`, where the other locators are, the names would be found
 only by who knows that they moved. A module `dates`, which gives way to a program's own file, is
 shorter but says nothing of plots.
+
+## Amendment, 2027-01-02: figures in windows
+
+Proposed. The chief designer has not accepted it yet.
+
+Point 9 leaves interactive windows and `plt.show()` out of scope. They come in, as `ax.show()`,
+`fig.show()` and `plt.show([first, second])`: each shows figures in windows with matplotlib's
+toolbar, mouse and keys, and returns once they are closed. `plt.show()` without an argument stays
+out, because there is no current figure and no list of those a script has made; it is an error that
+writes the line with the script's own name for its plot. So a matplotlib script changes one word.
+
+The axes keep the limits a person left them with, as in matplotlib, so `show` takes its figure as
+`InOut`. A window asks what happened and draws again, as decision 0107 has it; `ion`, `pause`,
+`mpl_connect`, animation and polar axes stay out. Without a screen `show` raises an `OSError` that
+names `savefig`, which is what a script on a server needs to be told.
+
+The alternative for `plt.show()` was a list of figures kept by the runtime, which is the hidden
+state this record decided against.

@@ -131,13 +131,13 @@ def draw_axes[R: RendererBase](
     """Draws `ax` in its `cell` of the figure, from `subplot_box`, then the axes attached to it by
     `twinx` and `twiny` over it, in the order attached. Costs a few operations a point of each
     artist and a byte or so of the file for each."""
-    view = _view_of(ax, cell)
+    view = view_of(ax, cell)
     above = _draw_one(ax, view, cell, renderer)
     match ax._role:
         case First():
             for twin in ax._twins:
                 if shares(twin, True) or shares(twin, False):
-                    above = min(above, _draw_one(twin, _twin_view(twin, view), cell, renderer))
+                    above = min(above, _draw_one(twin, twin_view(twin, view), cell, renderer))
             # The titles go over an axis along the top, so they waited for it.
             _draw_title(ax, view, above, renderer)
             for twin in ax._twins:
@@ -150,7 +150,7 @@ def draw_axes[R: RendererBase](
             pass
 
 
-def _view_of(ax: Axes, cell: tuple[f64, f64, f64, f64]) -> View:
+def view_of(ax: Axes, cell: tuple[f64, f64, f64, f64]) -> View:
     """How `ax` in its `cell` of the figure lay their data on the page."""
     x0, x1 = shown_range(ax, True)
     y0, y1 = shown_range(ax, False)
@@ -173,7 +173,7 @@ def _draw_inset[R: RendererBase](
     left = outer.left + inset.bounds[0] * wide
     bottom = outer.bottom - inset.bounds[1] * tall
     cell = (left, bottom - inset.bounds[3] * tall, left + inset.bounds[2] * wide, bottom)
-    view = _view_of(ax, cell)
+    view = view_of(ax, cell)
     if inset.edge != "":
         px, py = zoom_frame(view, outer)
         renderer.draw_path(
@@ -186,7 +186,7 @@ def _draw_inset[R: RendererBase](
     _draw_one(ax, view, cell, renderer)
 
 
-def _twin_view(twin: Axes, view: View) -> View:
+def twin_view(twin: Axes, view: View) -> View:
     """How the attached axes `twin` lay their data in the box of `view`, whose axes they are
     attached to: with their own range along the edge they are at, and the shared one across."""
     if keeps(twin, True):

@@ -104,18 +104,39 @@ impl<'db> Body<'db> {
         &self,
         callee: &str,
         parameters: &[Parameter<'db>],
-    ) -> Option<&'static str> {
-        let attached = parameters.last()?.ty;
-        match callee {
-            "twiny" if self.show(attached) == "Axes" => Some(
+    ) -> Option<String> {
+        let attached = self.show(parameters.last()?.ty);
+        match (callee, attached.as_str()) {
+            ("twiny", "Axes") => Some(
                 "draw the second axes, then attach them: `top = plt.axes()`, `top.plot(x, y)`, \
-                 then `ax.twiny(top)`",
+                 then `ax.twiny(top)`"
+                    .to_owned(),
             ),
-            "twinx" if self.show(attached) == "Axes" => Some(
+            ("twinx", "Axes") => Some(
                 "draw the second axes, then attach them: `right = plt.axes()`, \
-                 `right.plot(x, y)`, then `ax.twinx(right)`",
+                 `right.plot(x, y)`, then `ax.twinx(right)`"
+                    .to_owned(),
             ),
+            (_, "list[Figure]") if callee.ends_with("show") => Some(self.show_hint(callee)),
             _ => None,
         }
+    }
+
+    /// What to write for a bare `callee`, `byplot.show`, which in matplotlib shows every figure the
+    /// script has made: the same with the figures of this function, or the first of its axes.
+    fn show_hint(&self, callee: &str) -> String {
+        let names = |wanted: &str| -> Vec<&str> {
+            self.locals
+                .iter()
+                .filter(|&(_, &ty)| self.show(ty) == wanted)
+                .map(|(&name, _)| self.tree.text(name, self.text))
+                .collect()
+        };
+        let call = match (names("Figure").as_slice(), names("Axes").as_slice()) {
+            ([], axes) => format!("{}.show()", axes.first().unwrap_or(&"ax")),
+            ([figure], _) => format!("{figure}.show()"),
+            (figures, _) => format!("{callee}([{}])", figures.join(", ")),
+        };
+        format!("no figure is the current one, so say which: `{call}`")
     }
 }
