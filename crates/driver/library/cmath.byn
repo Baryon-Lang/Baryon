@@ -11,6 +11,9 @@ Each function of a complex number has a form for a real one, for calls such as
 `sqrt(b * b - 4.0 * a * c)`.
 
 Where Python raises `ValueError` or `OverflowError`, these give an infinity or NaN, as `math` does.
+
+Each but `polar` and `isclose` also takes an array, of complex or of real numbers, and gives the
+array of its results, as NumPy's `exp(1j * x)` does (roadmap 1.14.82).
 """
 
 import math
@@ -33,31 +36,37 @@ _LOG_2: Final = 0.6931471805599453
 _LOG_10: Final = 2.302585092994046
 
 
+@elementwise
 def isfinite(z: complex128) -> bool:
     """Whether both parts of `z` are finite."""
     return math.isfinite(z.real) and math.isfinite(z.imag)
 
 
+@elementwise
 def isfinite(x: f64) -> bool:
     """The same of the real number `x`."""
     return isfinite(complex(x, 0.0))
 
 
+@elementwise
 def isinf(z: complex128) -> bool:
     """Whether a part of `z` is an infinity."""
     return math.isinf(z.real) or math.isinf(z.imag)
 
 
+@elementwise
 def isinf(x: f64) -> bool:
     """The same of the real number `x`."""
     return isinf(complex(x, 0.0))
 
 
+@elementwise
 def isnan(z: complex128) -> bool:
     """Whether a part of `z` is NaN."""
     return math.isnan(z.real) or math.isnan(z.imag)
 
 
+@elementwise
 def isnan(x: f64) -> bool:
     """The same of the real number `x`."""
     return isnan(complex(x, 0.0))
@@ -77,11 +86,13 @@ def isclose(
     return apart <= rel_tol * abs(b) or apart <= rel_tol * abs(a) or apart <= abs_tol
 
 
+@elementwise
 def phase(z: complex128) -> f64:
     """The angle of `z` from the real axis, in radians from -pi to pi."""
     return math.atan2(z.imag, z.real)
 
 
+@elementwise
 def phase(x: f64) -> f64:
     """The same of the real number `x`."""
     return phase(complex(x, 0.0))
@@ -97,6 +108,7 @@ def polar(x: f64) -> tuple[f64, f64]:
     return polar(complex(x, 0.0))
 
 
+@elementwise
 def rect(r: f64, phi: f64) -> complex128:
     """The number of size `r` at the angle `phi` radians: the inverse of `polar`."""
     if phi == 0.0:
@@ -111,6 +123,7 @@ def rect(r: f64, phi: f64) -> complex128:
     return complex(r * math.copysign(1.0, math.cos(phi)), r * math.copysign(1.0, math.sin(phi)))
 
 
+@elementwise
 def exp(z: complex128) -> complex128:
     """`e` to the power `z`."""
     x = z.real
@@ -131,6 +144,7 @@ def exp(z: complex128) -> complex128:
     return complex(size * math.cos(y), size * math.sin(y))
 
 
+@elementwise
 def exp(x: f64) -> complex128:
     """The same of the real number `x`."""
     return exp(complex(x, 0.0))
@@ -152,6 +166,7 @@ def _log_size(x: f64, y: f64) -> f64:
     return math.log(size)
 
 
+@elementwise
 def log(z: complex128) -> complex128:
     """The natural logarithm of `z`, its imaginary part from -pi to pi."""
     if isinf(z):
@@ -161,27 +176,32 @@ def log(z: complex128) -> complex128:
     return complex(_log_size(z.real, z.imag), phase(z))
 
 
+@elementwise
 def log(x: f64) -> complex128:
     """The same of the real number `x`."""
     return log(complex(x, 0.0))
 
 
+@elementwise
 def log(z: complex128, base: complex128) -> complex128:
     """The logarithm of `z` to `base`."""
     return log(z) / log(base)
 
 
+@elementwise
 def log10(z: complex128) -> complex128:
     """The logarithm of `z` to base 10."""
     natural = log(z)
     return complex(natural.real / _LOG_10, natural.imag / _LOG_10)
 
 
+@elementwise
 def log10(x: f64) -> complex128:
     """The same of the real number `x`."""
     return log10(complex(x, 0.0))
 
 
+@elementwise
 def sqrt(z: complex128) -> complex128:
     """The square root of `z` whose real part is not negative."""
     x = z.real
@@ -209,6 +229,7 @@ def sqrt(z: complex128) -> complex128:
     return complex(d, math.copysign(s, y))
 
 
+@elementwise
 def sqrt(x: f64) -> complex128:
     """The same of the real number `x`."""
     return sqrt(complex(x, 0.0))
@@ -224,6 +245,7 @@ def _turned_back(z: complex128) -> complex128:
     return complex(z.imag, -z.real)
 
 
+@elementwise
 def cosh(z: complex128) -> complex128:
     """The hyperbolic cosine of `z`."""
     x = z.real
@@ -245,11 +267,13 @@ def cosh(z: complex128) -> complex128:
     return complex(math.cos(y) * math.cosh(x), math.sin(y) * math.sinh(x))
 
 
+@elementwise
 def cosh(x: f64) -> complex128:
     """The same of the real number `x`."""
     return cosh(complex(x, 0.0))
 
 
+@elementwise
 def sinh(z: complex128) -> complex128:
     """The hyperbolic sine of `z`."""
     x = z.real
@@ -271,11 +295,13 @@ def sinh(z: complex128) -> complex128:
     return complex(math.cos(y) * math.sinh(x), math.sin(y) * math.cosh(x))
 
 
+@elementwise
 def sinh(x: f64) -> complex128:
     """The same of the real number `x`."""
     return sinh(complex(x, 0.0))
 
 
+@elementwise
 def tanh(z: complex128) -> complex128:
     """The hyperbolic tangent of `z`."""
     x = z.real
@@ -296,36 +322,43 @@ def tanh(z: complex128) -> complex128:
     return complex(a * (1.0 + b * b) / d, b / d * c * c)
 
 
+@elementwise
 def tanh(x: f64) -> complex128:
     """The same of the real number `x`."""
     return tanh(complex(x, 0.0))
 
 
+@elementwise
 def cos(z: complex128) -> complex128:
     """The cosine of `z`."""
     return cosh(_turned(z))
 
 
+@elementwise
 def cos(x: f64) -> complex128:
     """The same of the real number `x`."""
     return cos(complex(x, 0.0))
 
 
+@elementwise
 def sin(z: complex128) -> complex128:
     """The sine of `z`."""
     return _turned_back(sinh(_turned(z)))
 
 
+@elementwise
 def sin(x: f64) -> complex128:
     """The same of the real number `x`."""
     return sin(complex(x, 0.0))
 
 
+@elementwise
 def tan(z: complex128) -> complex128:
     """The tangent of `z`."""
     return _turned_back(tanh(_turned(z)))
 
 
+@elementwise
 def tan(x: f64) -> complex128:
     """The same of the real number `x`."""
     return tan(complex(x, 0.0))
@@ -347,6 +380,7 @@ def _signed(size: f64, side: f64) -> f64:
     return size if math.isnan(side) else math.copysign(size, side)
 
 
+@elementwise
 def acos(z: complex128) -> complex128:
     """The angle whose cosine is `z`, its real part from 0 to pi."""
     if _is_large(z):
@@ -359,11 +393,13 @@ def acos(z: complex128) -> complex128:
     return complex(2.0 * math.atan2(below.real, above.real), math.asinh(side))
 
 
+@elementwise
 def acos(x: f64) -> complex128:
     """The same of the real number `x`."""
     return acos(complex(x, 0.0))
 
 
+@elementwise
 def acosh(z: complex128) -> complex128:
     """The inverse hyperbolic cosine of `z`, its real part not negative."""
     if _is_large(z):
@@ -374,11 +410,13 @@ def acosh(z: complex128) -> complex128:
     return complex(math.asinh(size), 2.0 * math.atan2(below.imag, above.real))
 
 
+@elementwise
 def acosh(x: f64) -> complex128:
     """The same of the real number `x`."""
     return acosh(complex(x, 0.0))
 
 
+@elementwise
 def asinh(z: complex128) -> complex128:
     """The inverse hyperbolic sine of `z`."""
     if _is_large(z):
@@ -392,11 +430,13 @@ def asinh(z: complex128) -> complex128:
     return complex(math.asinh(size), math.atan2(z.imag, side))
 
 
+@elementwise
 def asinh(x: f64) -> complex128:
     """The same of the real number `x`."""
     return asinh(complex(x, 0.0))
 
 
+@elementwise
 def atanh(z: complex128) -> complex128:
     """The inverse hyperbolic tangent of `z`."""
     if _signed(1.0, z.real) < 0.0:
@@ -421,26 +461,31 @@ def atanh(z: complex128) -> complex128:
     return complex(size, -side / 2.0)
 
 
+@elementwise
 def atanh(x: f64) -> complex128:
     """The same of the real number `x`."""
     return atanh(complex(x, 0.0))
 
 
+@elementwise
 def asin(z: complex128) -> complex128:
     """The angle whose sine is `z`, its real part from -pi/2 to pi/2."""
     return _turned_back(asinh(_turned(z)))
 
 
+@elementwise
 def asin(x: f64) -> complex128:
     """The same of the real number `x`."""
     return asin(complex(x, 0.0))
 
 
+@elementwise
 def atan(z: complex128) -> complex128:
     """The angle whose tangent is `z`, its real part from -pi/2 to pi/2."""
     return _turned_back(atanh(_turned(z)))
 
 
+@elementwise
 def atan(x: f64) -> complex128:
     """The same of the real number `x`."""
     return atan(complex(x, 0.0))

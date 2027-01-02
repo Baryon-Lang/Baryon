@@ -77,6 +77,9 @@ each may carry new features as well as fixes.
   the time, and are the same (roadmap 4.8.243).
 
 ### Added
+- **`exp(1j * k * x)` of an array**: the functions of `cmath` take arrays of complex or real numbers,
+  as NumPy's do, and join the expression they stand in. On one core `exp` takes 0.6 of NumPy's time
+  ([`cmath`](docs/reference/python-modules.md#cmath), roadmap 1.14.82).
 - **Errors that say what to write in place of more of NumPy and SciPy**: `np.ma`, `np.poly1d`,
   `np.block`, `np.testing`, `scipy.sparse`, `product(*[signs] * n)`, `*args`, and a function that
   returns a tuple where an array is needed. A call that no overload takes names the argument that

@@ -1,6 +1,7 @@
 """NumPy's quickstart, section by section, as Baryon writes it."""
 
-from math import cos, exp, floor, pi, sin, sqrt
+import cmath
+from math import exp, floor, pi, sin, sqrt
 
 import byplot as plt
 from random import default_rng
@@ -63,7 +64,7 @@ def operations() -> Raises[None, ValueError]:
     m += n.astype(int)
     print(m)
     angles = Array.ones(3, dtype=i32) + Array.linspace(0, pi, 3)
-    print(angles, cos(angles) + sin(angles) * 1j)
+    print(angles, cmath.exp(angles * 1j))
     m = Array.arange(12).reshape(3, 4)
     print(m.sum(axis=0), m.min(axis=1), m.cumsum(axis=1))
     x = Array.arange(3)

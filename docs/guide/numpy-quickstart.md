@@ -81,7 +81,7 @@ $ baryon run quickstart
 | `a *= 3`, `b += a` | `m *= 3`, `n += m` | |
 | `a += b`, floats into whole numbers | `m += n.astype(int)` | NumPy raises an error when the line runs; here it does not compile |
 | `np.ones(3, dtype=np.int32) + np.linspace(0, pi, 3)` | `Array.ones(3, dtype=i32) + Array.linspace(0, pi, 3)` | |
-| `d = np.exp(c * 1j)` | `cos(angles) + sin(angles) * 1j` | `exp` takes real numbers |
+| `d = np.exp(c * 1j)` | `cmath.exp(angles * 1j)` | The `exp` of `math` takes real numbers, and that of `cmath` complex ones |
 | `a.sum()`, `a.min()`, `a.max()` | `n.sum()`, `n.min()`, `n.max()` | |
 | `b.sum(axis=0)`, `b.min(axis=1)`, `b.cumsum(axis=1)` | `m.sum(axis=0)`, `m.min(axis=1)`, `m.cumsum(axis=1)` | |
 

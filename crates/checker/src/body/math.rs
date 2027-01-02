@@ -223,11 +223,11 @@ impl<'db> Body<'db> {
                         &TypeKind::OptionalArray(element) => {
                             Some(self.filling_note(argument, element))
                         }
-                        TypeKind::Primitive(Primitive::Complex(_)) if member == "exp" => Some(
-                            "with `z` complex, write `exp(z.real) * (cos(z.imag) + sin(z.imag) * \
-                             1j)`"
-                                .to_owned(),
-                        ),
+                        TypeKind::Primitive(Primitive::Complex(_)) if COMPLEX.contains(&member) => {
+                            Some(format!(
+                                "`cmath` has it for complex numbers: `from cmath import {member}`"
+                            ))
+                        }
                         _ => None,
                     };
                     return self.lowerer.error(
@@ -283,6 +283,12 @@ impl<'db> Body<'db> {
         Some(parameter)
     }
 }
+
+/// The functions of `math` that `cmath` has for complex numbers and arrays of them.
+const COMPLEX: [&str; 19] = [
+    "acos", "acosh", "asin", "asinh", "atan", "atanh", "cos", "cosh", "exp", "isfinite", "isinf",
+    "isnan", "log", "log10", "sin", "sinh", "sqrt", "tan", "tanh",
+];
 
 /// What a `math` function returns, before number mixing picks the float type.
 #[derive(Clone, Copy)]

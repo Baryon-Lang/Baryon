@@ -203,6 +203,18 @@ fn complex_maths_is_pythons() {
     .unwrap();
 }
 
+/// The functions of `cmath` on arrays give what each gives for the numbers one by one, and print as
+/// `NumPy` 2.5.3's do (roadmap 1.14.82).
+#[test]
+fn complex_maths_takes_arrays() {
+    prints(
+        "module-cmath-arrays",
+        include_str!("../fixtures/everyday_modules/cmath_arrays.byn"),
+        include_str!("../fixtures/everyday_modules/cmath_arrays.txt"),
+    )
+    .unwrap();
+}
+
 /// A factorial past the largest `int` panics, in a `--release` build too, where a plain `*` wraps.
 #[test]
 fn a_factorial_too_large_panics() -> io::Result<()> {

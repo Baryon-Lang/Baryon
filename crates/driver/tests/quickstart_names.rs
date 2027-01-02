@@ -242,6 +242,6 @@ error: `exp` takes a real number, not `complex128`
    |
 11 |     print(exp(a * 1j))
    |               ^^^^^^ not an integer or a float
-   = note: with `z` complex, write `exp(z.real) * (cos(z.imag) + sin(z.imag) * 1j)`"
+   = note: `cmath` has it for complex numbers: `from cmath import exp`"
     );
 }
