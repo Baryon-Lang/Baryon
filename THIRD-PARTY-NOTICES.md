@@ -403,10 +403,11 @@ license. All are part of SciPy, under the BSD 3-clause license whose text is giv
 
 ## SciPy's cluster
 
-The clusters in a tree of SciPy 1.18.1's `scipy/cluster/hierarchy`, for the `cluster.hierarchy`
-module (roadmap 3.22.22): its functions, the order of their steps and the numbers they give to
-clusters. Part of SciPy, under the BSD 3-clause license whose text is given under [SciPy's FITPACK
-in C](#scipys-fitpack-in-c) above.
+The clusters in a tree and round centres of SciPy 1.18.1's `scipy/cluster/hierarchy` and
+`scipy/cluster/vq`, for the `cluster.hierarchy` and `cluster.vq` modules (roadmap 3.22.22 and
+3.22.23): their functions, the order of their steps and the numbers they give to clusters. Part of
+SciPy, under the BSD 3-clause license whose text is given under [SciPy's FITPACK in
+C](#scipys-fitpack-in-c) above.
 
 | File | Holds |
 | --- | --- |
@@ -417,7 +418,10 @@ in C](#scipys-fitpack-in-c) above.
 | [`crates/driver/library/cluster_tree.byn`](crates/driver/library/cluster_tree.byn) | `cophenet` and `leaves_list`, and the checks of `is_valid_linkage` |
 | [`crates/driver/library/cluster_flat.byn`](crates/driver/library/cluster_flat.byn) | `fcluster`, `fclusterdata`, `inconsistent` and `maxdists`, with the numbering of `cluster_monocrit` |
 | [`crates/driver/library/cluster_dendrogram.byn`](crates/driver/library/cluster_dendrogram.byn) | `dendrogram`, from `_hierarchy_impl.py` |
-| [`crates/driver/tests/fixtures/scipy/`](crates/driver/tests/fixtures/scipy/) | `cluster_trees.txt`, results recorded from SciPy 1.18.1 |
+| [`crates/driver/library/cluster.vq.byn`](crates/driver/library/cluster.vq.byn) | The names the `cluster.vq` module re-exports |
+| [`crates/driver/library/cluster_codes.byn`](crates/driver/library/cluster_codes.byn) | `whiten` and `vq`, from `_vq_impl.py` |
+| [`crates/driver/library/cluster_kmeans.byn`](crates/driver/library/cluster_kmeans.byn) | `kmeans` and `kmeans2` with their starts, from `_vq_impl.py` |
+| [`crates/driver/tests/fixtures/scipy/`](crates/driver/tests/fixtures/scipy/) | `cluster_trees.txt` and `cluster_centres.txt`, results recorded from SciPy 1.18.1 |
 
 `_hierarchy_impl.py` derives from Damian Eads's `hierarchy.py` and carries this notice of its own:
 

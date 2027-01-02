@@ -46,4 +46,5 @@ The standard library gains `cluster`, as 0054 has it.
 
 - `cluster` becomes a name of the standard library for good.
 - What `scipy.cluster` has and `cluster` lacks is listed in the reference, on
-  [Clusters in a tree](../reference/cluster-hierarchy.md).
+  [Clusters in a tree](../reference/cluster-hierarchy.md) and
+  [Clusters round centres](../reference/cluster-vq.md).

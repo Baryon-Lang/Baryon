@@ -1,0 +1,14 @@
+"""The `cluster.vq` module: points grouped round a number of centres, with `scipy.cluster.vq`'s
+names (roadmap 3.22.23).
+
+`kmeans2` and `kmeans` find the centres, `vq` says which centre is nearest to each point, and
+`whiten` divides each column by its spread first, so that every coordinate counts the same.
+
+SciPy is copyright (c) 2001-2002 Enthought, Inc. and 2003-2026 SciPy Developers, under the BSD
+3-clause license; the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from cluster_codes import vq as vq
+from cluster_codes import whiten as whiten
+from cluster_kmeans import kmeans as kmeans
+from cluster_kmeans import kmeans2 as kmeans2

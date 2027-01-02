@@ -1,0 +1,333 @@
+"""`whiten` and `vq` of `cluster.vq`, and the nearest centre of each point, which `kmeans` shares
+(roadmap 3.22.23). An internal file: a program imports from `cluster.vq`.
+
+SciPy is copyright (c) 2001-2002 Enthought, Inc. and 2003-2026 SciPy Developers, under the BSD
+3-clause license; the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import inf, sqrt
+import warnings
+
+_BLOCK: Final = 256
+"""How many points a core takes at a time."""
+_SMALL: Final = 20000
+"""How many differences are worth more than one core."""
+_WIDE: Final = 10
+"""From this many coordinates on a matrix product finds the centres that can be the nearest. With 5
+it took up to 1.8 times as long as measuring them all, with 50 and 400 centres a third."""
+_MANY: Final = 8
+"""The product pays from this many centres on."""
+_EPS: Final = 2.220446049250313e-16
+"""The distance from 1 to the next larger number."""
+_LESS: Final = 1.0 - 1e-9
+"""Takes more from a distance than rounding can add to it, for up to a million coordinates."""
+_MORE: Final = 1.0 + 1e-9
+"""The same for a distance that is taken away."""
+
+
+def whiten(obs: Array[f64, 1]) -> Array[f64, 1]:
+    """The values divided by their standard deviation."""
+    check_finite(obs.copy().reshape((len(obs), 1)))
+    spread = obs.std()
+    if spread == 0.0:
+        _warn_constant()
+        return obs.copy()
+    return obs / spread
+
+
+def whiten(obs: Array[f64, 2]) -> Array[f64, 2]:
+    """Each column of `obs` divided by its standard deviation, so that every coordinate counts the
+    same in a distance. A row is a point. A constant column stays as it is, with a
+    `RuntimeWarning`. Panics for values that are not finite."""
+    check_finite(obs)
+    spread = obs.std(axis=0)
+    constant = False
+    for f in range(len(spread)):
+        if spread[f] == 0.0:
+            spread[f] = 1.0
+            constant = True
+    if constant:
+        _warn_constant()
+    return obs / spread
+
+
+def _warn_constant():
+    """SciPy's warning for a column without spread."""
+    warnings.warn(
+        "Some columns have standard deviation zero. The values of these columns will not change.",
+        RuntimeWarning,
+    )
+
+
+def check_finite(values: Array[f64, 2]):
+    """Panics for an infinite value or a NaN."""
+    nothing = 0.0
+    for i in range(values.shape[0]):
+        for f in range(values.shape[1]):
+            nothing += values[i, f] * 0.0
+    assert nothing == 0.0, "array must not contain infs or NaNs"
+
+
+def vq(obs: Array[f64, 1], code_book: Array[f64, 1]) -> tuple[Array[int, 1], Array[f64, 1]]:
+    """The same for points on a line."""
+    return vq(obs.copy().reshape((len(obs), 1)), code_book.copy().reshape((len(code_book), 1)))
+
+
+def vq(obs: Array[f64, 2], code_book: Array[f64, 2]) -> tuple[Array[int, 1], Array[f64, 1]]:
+    """Which row of `code_book` is nearest to each row of `obs`, the first of equally near ones, and
+    how far away it is in a straight line.
+
+    Costs the rows of one times the other's times their columns, on every core. Panics for rows of
+    different lengths, an empty `code_book`, and values that are not finite."""
+    assert obs.shape[1] == code_book.shape[1], (
+        "obs and code should have same number of features (columns)"
+    )
+    assert code_book.shape[0] > 0, "code_book is empty"
+    check_finite(obs)
+    check_finite(code_book)
+    return nearest(obs, code_book)
+
+
+def nearest(obs: Array[f64, 2], book: Array[f64, 2]) -> tuple[Array[int, 1], Array[f64, 1]]:
+    """`vq` of arrays that are known to fit."""
+    search = started(obs.shape[0])
+    step(search, obs, book, False)
+    n = obs.shape[0]
+    return numbers(search, n), distances(search, n)
+
+
+class Search(Struct):
+    """Where a search for centres stands: for each point, `_BLOCK` in a row."""
+
+    codes: Array[int, 2]
+    """The number of its nearest centre."""
+    apart: Array[f64, 2]
+    """How far away that one is."""
+    beyond: Array[f64, 2]
+    """A distance that no other centre is nearer than. Below 0 where nothing is known."""
+    book: Array[f64, 2]
+    """The centres that `beyond` was measured to."""
+
+
+def started(n: int) -> Search:
+    """A search for `n` points of which nothing is known."""
+    blocks = (n + _BLOCK - 1) // _BLOCK
+    unknown = Array.zeros((blocks, _BLOCK)) - 1.0
+    return Search(
+        Array.zeros((blocks, _BLOCK), dtype=i64), Array.zeros((blocks, _BLOCK)), unknown,
+        Array.zeros((0, 0)),
+    )
+
+
+def numbers(search: Search, n: int) -> Array[int, 1]:
+    """The number of the centre of each of the `n` points."""
+    result = Array.zeros(n, dtype=i64)
+    for i in range(n):
+        result[i] = search.codes[i // _BLOCK, i % _BLOCK]
+    return result
+
+
+def distances(search: Search, n: int) -> Array[f64, 1]:
+    """How far each of the `n` points is from its centre."""
+    result = Array.zeros(n)
+    for i in range(n):
+        result[i] = search.apart[i // _BLOCK, i % _BLOCK]
+    return result
+
+
+def step(search: InOut[Search], obs: Array[f64, 2], book: Array[f64, 2], again: bool):
+    """Finds the centre in `book` nearest to each point. With `again`, for another step with centres
+    moved a little, it skips the points whose centre is still nearer than any other can have come
+    (Hamerly 2010), and remembers what the next step needs for that."""
+    n = obs.shape[0]
+    k = book.shape[0]
+    d = book.shape[1]
+    turned = Array.zeros((d, k))
+    lengths = Array.zeros(k)
+    for j in range(k):
+        for f in range(d):
+            turned[f, j] = book[j, f]
+            lengths[j] += book[j, f] * book[j, f]
+    moved = _furthest(search.book, book) if search.book.shape[0] == k else inf
+    centres = Centres(
+        turned, lengths, lengths.max(), d >= _WIDE and k >= _MANY and n * k * d >= _SMALL, moved
+    )
+    blocks = search.codes.shape[0]
+    if n * k * d < _SMALL:
+        for b in range(blocks):
+            _block(
+                search.codes[b, :], search.apart[b, :], search.beyond[b, :], obs, centres,
+                b * _BLOCK, again,
+            )
+    else:
+        for b in prange(blocks):
+            _block(
+                search.codes[b, :], search.apart[b, :], search.beyond[b, :], obs, centres,
+                b * _BLOCK, again,
+            )
+    if again:
+        search.book = book.copy()
+
+
+class Centres(Struct):
+    """The centres of one step, as the cores share them."""
+
+    turned: Array[f64, 2]
+    """Their coordinates, a row for each coordinate."""
+    lengths: Array[f64, 1]
+    """The square of each one's distance from 0."""
+    longest: f64
+    """The largest of these."""
+    product: bool
+    """Whether a matrix product finds the near ones."""
+    moved: f64
+    """How far the one that moved most has come since the step before."""
+
+
+def _furthest(before: Array[f64, 2], now: Array[f64, 2]) -> f64:
+    """The longest way from a row of one to the same row of the other."""
+    longest = 0.0
+    for j in range(now.shape[0]):
+        squares = 0.0
+        for f in range(now.shape[1]):
+            gap = now[j, f] - before[j, f]
+            squares += gap * gap
+        longest = max(longest, squares)
+    return sqrt(longest)
+
+
+def _block(
+    codes: InOut[Array[int, 1]], apart: InOut[Array[f64, 1]], beyond: InOut[Array[f64, 1]],
+    obs: Array[f64, 2], centres: Centres, start: int, again: bool,
+):
+    """`step` for the points from `start` on."""
+    d = centres.turned.shape[0]
+    count = min(_BLOCK, obs.shape[0] - start)
+    left = Array.zeros(count, dtype=i64)
+    many = 0
+    for i in range(count):
+        if again and beyond[i] > centres.moved:
+            squares = 0.0
+            for f in range(d):
+                gap = obs[start + i, f] - centres.turned[f, codes[i]]
+                squares += gap * gap
+            own = sqrt(squares)
+            beyond[i] = beyond[i] * _LESS - centres.moved * _MORE
+            if own < beyond[i]:
+                apart[i] = own
+                continue
+        left[many] = i
+        many += 1
+    if centres.product and many >= _MANY:
+        _sift(codes, apart, beyond, obs, centres, start, left[:many], again)
+    else:
+        _measure(codes, apart, beyond, obs, centres, start, left[:many], again)
+
+
+def _measure(
+    codes: InOut[Array[int, 1]], apart: InOut[Array[f64, 1]], beyond: InOut[Array[f64, 1]],
+    obs: Array[f64, 2], centres: Centres, start: int, left: Array[int, 1], again: bool,
+):
+    """The nearest centres of the points `left`, each distance measured."""
+    d = centres.turned.shape[0]
+    k = centres.turned.shape[1]
+    sums = Array.zeros(k)
+    for i in left:
+        first = obs[start + i, 0]
+        for j in range(k):
+            gap = first - centres.turned[0, j]
+            sums[j] = gap * gap
+        for f in range(1, d):
+            at = obs[start + i, f]
+            for j in range(k):
+                gap = at - centres.turned[f, j]
+                sums[j] += gap * gap
+        best, least = _first_least(sums)
+        codes[i] = best
+        apart[i] = sqrt(least)
+        if again:
+            sums[best] = inf
+            beyond[i] = sqrt(_least(sums)) * _LESS
+
+
+def _sift(
+    codes: InOut[Array[int, 1]], apart: InOut[Array[f64, 1]], beyond: InOut[Array[f64, 1]],
+    obs: Array[f64, 2], centres: Centres, start: int, left: Array[int, 1], again: bool,
+):
+    """The same by a matrix product, `|x|² + |c|² - 2xc`, which rounds: every centre within its
+    error of the least is measured, so that the answer is `_measure`'s to the last bit."""
+    d = centres.turned.shape[0]
+    k = centres.turned.shape[1]
+    points = Array.zeros((len(left), d))
+    for row in range(len(left)):
+        for f in range(d):
+            points[row, f] = obs[start + left[row], f]
+    products = points @ centres.turned
+    sums = Array.zeros(k)
+    for row in range(len(left)):
+        i = left[row]
+        length = 0.0
+        for f in range(d):
+            length += points[row, f] * points[row, f]
+        for j in range(k):
+            sums[j] = centres.lengths[j] - 2.0 * products[row, j]
+        error = 4.0 * f64(d + 4) * _EPS * (length + centres.longest)
+        bound = _least(sums) + error
+        least = inf
+        for j in range(k):
+            if not sums[j] > bound:
+                measured = 0.0
+                for f in range(d):
+                    gap = points[row, f] - centres.turned[f, j]
+                    measured += gap * gap
+                if measured < least:
+                    least = measured
+                    codes[i] = j
+        apart[i] = sqrt(least)
+        if again:
+            sums[codes[i]] = inf
+            beyond[i] = sqrt(max(_least(sums) + length - error, 0.0)) * _LESS
+
+
+def _first_least(sums: Array[f64, 1]) -> tuple[int, f64]:
+    """The first of the least values, and the value."""
+    best = 0
+    least = inf
+    j = 0
+    while j + 8 <= len(sums):
+        # Eight at a time, and one by one only where a smaller one is among them.
+        a = min(sums[j], sums[j + 4])
+        b = min(sums[j + 1], sums[j + 5])
+        c = min(sums[j + 2], sums[j + 6])
+        e = min(sums[j + 3], sums[j + 7])
+        if min(min(a, b), min(c, e)) < least:
+            for s in range(j, j + 8):
+                if sums[s] < least:
+                    least = sums[s]
+                    best = s
+        j += 8
+    while j < len(sums):
+        if sums[j] < least:
+            least = sums[j]
+            best = j
+        j += 1
+    return best, least
+
+
+def _least(sums: Array[f64, 1]) -> f64:
+    """The least value."""
+    a = inf
+    b = inf
+    c = inf
+    e = inf
+    j = 0
+    while j + 4 <= len(sums):
+        a = min(a, sums[j])
+        b = min(b, sums[j + 1])
+        c = min(c, sums[j + 2])
+        e = min(e, sums[j + 3])
+        j += 4
+    while j < len(sums):
+        a = min(a, sums[j])
+        j += 1
+    return min(min(a, b), min(c, e))
