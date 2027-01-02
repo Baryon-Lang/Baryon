@@ -7,10 +7,10 @@ cannot, so a program's own `axes_bars.byn` is never hidden by it.
 
 from artist import Kind, plot_format, uneven
 from axes_bar_parts import BarContainer, check_names
-from axes_hist import given, given_list
 from axes_levels import AxesLevels, axes_levels, part
 from datetime import datetime
 from datetime_calendar import DateLike
+from hist_bars import given, given_list
 from math import nan
 
 

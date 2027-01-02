@@ -89,6 +89,8 @@ each may carry new features as well as fixes.
   the time, and are the same (roadmap 4.8.243).
 
 ### Added
+- **`ax.hist(table)`** of an `Array[f64, 2]` counts each column as a set of data of its own, as
+  matplotlib does (roadmap 3.15.92).
 - **`fig.colorbar(label="counts")`** draws one colorbar for a whole grid of plots, as matplotlib's
   `fig.colorbar(im, ax=fig.axes)`, and `format="{x:.0f} K"` of a colorbar writes the numbers at its
   ticks (roadmap 3.15.90).

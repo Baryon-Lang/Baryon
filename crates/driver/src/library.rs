@@ -469,6 +469,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "heapq",
     "hexagons",
     "hdr_files",
+    "hist_bars",
     "html",
     "icon_files",
     "image",
