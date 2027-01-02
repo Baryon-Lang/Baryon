@@ -282,8 +282,10 @@ Dierckx's FITPACK, as SciPy 1.18.1 carries them translated to C in
 `scipy/interpolate/src/dfitpack.c`, ported to Baryon step for step for `interpolate.splrep`,
 `splev`, `UnivariateSpline` and `RectBivariateSpline` (roadmap 3.21.4 and 3.21.7), with the
 argument checks of SciPy's wrappers in `scipy/interpolate/_fitpack_impl.py`, `_fitpack2.py` and
-`src/_fitpackmodule.c`. The C translation is part of SciPy, under SciPy's BSD 3-clause license,
-whose text, from SciPy 1.18.1's `LICENSE.txt`, is:
+`src/_fitpackmodule.c`. The C translation is part of SciPy, under SciPy's BSD 3-clause license.
+Where a file of SciPy names further authors, their notices are under
+[Authors named in SciPy's files](#authors-named-in-scipys-files). The license's text, from SciPy
+1.18.1's `LICENSE.txt`, is:
 
 ```text
 Copyright (c) 2001-2002 Enthought, Inc. 2003, SciPy Developers.
@@ -330,6 +332,163 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 | [`crates/driver/library/interpolate_regrid.byn`](crates/driver/library/interpolate_regrid.byn) | `regrid`, `fpregr` and `fpgrre` (for `s = 0`) |
 | [`crates/driver/library/interpolate_bispev.byn`](crates/driver/library/interpolate_bispev.byn) | `fpbisp`, `bispev`, `bispeu`, `pardtc`, `parder`, `pardeu`, `fpintb` and `dblint` |
 | [`crates/driver/library/interpolate_bivariate.byn`](crates/driver/library/interpolate_bivariate.byn) | `RectBivariateSpline` validation and `parder` / `pardeu` error messages |
+
+## Authors named in SciPy's files
+
+Some of SciPy's files that `spatial.distance`, `ndimage`, `stats`, `interpolate`, `optimize`,
+`signal` and `special` follow name authors of their own beside SciPy's developers. Their notices, as
+SciPy 1.18.1's files carry them, apply to what follows those files. The tables of the SciPy
+sections after this one say which of Baryon's files those are.
+
+The distances of `spatial.distance`, from `scipy/spatial/distance.py` and `src/distance_impl.h`:
+
+```text
+Copyright (c) 2007, 2008, Damian Eads. All rights reserved.
+Adapted for incorporation into Scipy, April 9, 2008.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions
+are met:
+  - Redistributions of source code must retain the above
+    copyright notice, this list of conditions and the
+    following disclaimer.
+  - Redistributions in binary form must reproduce the above copyright
+    notice, this list of conditions and the following disclaimer
+    in the documentation and/or other materials provided with the
+    distribution.
+  - Neither the name of the author nor the names of its
+    contributors may be used to endorse or promote products derived
+    from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
+`scipy/ndimage`: its `_filters.py`, `_interpolation.py`, `_measurements.py` and `_morphology.py`,
+and the C files under `src/`. The sliding minimum and maximum in `src/ni_filters.c` are adapted
+from code by Richard Harter.
+
+```text
+Copyright (C) 2003-2005 Peter J. Verveer
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions
+are met:
+
+1. Redistributions of source code must retain the above copyright
+   notice, this list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above
+   copyright notice, this list of conditions and the following
+   disclaimer in the documentation and/or other materials provided
+   with the distribution.
+
+3. The name of the author may not be used to endorse or promote
+   products derived from this software without specific prior
+   written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE AUTHOR ``AS IS'' AND ANY EXPRESS
+OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ARE DISCLAIMED. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY
+DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE
+GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY,
+WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
+NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
+`scipy/stats/_stats_py.py`:
+
+```text
+Copyright 2002 Gary Strangman.  All rights reserved
+Copyright 2002-2016 The SciPy Developers
+
+The original code from Gary Strangman was heavily adapted for
+use in SciPy by Travis Oliphant.  The original code came with the
+following disclaimer:
+
+This software is provided "as-is".  There are no expressed or implied
+warranties of any kind, including, but not limited to, the warranties
+of merchantability and fitness for a given application.  In no event
+shall Gary Strangman be liable for any direct, indirect, incidental,
+special, exemplary or consequential damages (including, but not limited
+to, loss of use, data or profits, or business interruption) however
+caused and on any theory of liability, whether in contract, strict
+liability or tort (including negligence or otherwise) arising in any way
+out of the use of this software, even if advised of the possibility of
+such damage.
+```
+
+`scipy/optimize/_optimize.py`, which the minimizers and the simplex method follow:
+
+```text
+******NOTICE***************
+optimize.py module by Travis E. Oliphant
+
+You may copy and use this module as you see fit with no
+guarantee implied provided you keep this notice in all copies.
+*****END NOTICE************
+```
+
+`scipy/optimize/_lbfgsb_py.py`, SciPy's Python side of L-BFGS-B. L-BFGS-B itself, version 3.0, is by
+Ciyou Zhu, Richard Byrd, Jorge Nocedal and Jose Luis Morales, under the BSD 3-clause license.
+
+```text
+Copyright (c) 2004 David M. Cooke <cookedm@physics.mcmaster.ca>
+
+Permission is hereby granted, free of charge, to any person obtaining a
+copy of this software and associated documentation files (the "Software"),
+to deal in the Software without restriction, including without limitation
+the rights to use, copy, modify, merge, publish, distribute, sublicense,
+and/or sell copies of the Software, and to permit persons to whom the
+Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+```
+
+These files are under SciPy's own license, given under [SciPy's FITPACK in C](#scipys-fitpack-in-c),
+and add these lines:
+
+- `scipy/interpolate/_fitpack_impl.py`: Copyright 2002 Pearu Peterson all rights reserved.
+- `scipy/interpolate/_interpnd.pyx`: Copyright (C) Pauli Virtanen, 2010.
+- `scipy/optimize/_dual_annealing.py`: Copyright (c) 2018 Sylvain Gubian, Yang Xiang. Author:
+  Sylvain Gubian, Yang Xiang, PMP S.A.
+- `scipy/spatial/_hausdorff.pyx`: Copyright (C) Tyler Reddy, Richard Gowers, and Max Linke, 2016.
+- `scipy/stats/_kde.py`: written by Robert Kern; Copyright 2004-2005 by Enthought, Inc.
+
+And these name who wrote them or the code they are based on:
+
+- `scipy/interpolate/_rgi.py`: based on `regulargrid` by Johannes Buchner.
+- `scipy/interpolate/_cubic.py`: `Akima1DInterpolator` after a MATLAB program by N. Shamsundar, under
+  a BSD license.
+- `scipy/signal/_czt.py`: Paul Kienzle and Nadav Horesh, who put it in the public domain.
+- `scipy/signal/_ltisys.py`, `_signaltools.py` and `_waveforms.py`: Travis Oliphant and others.
+- `scipy/signal/_max_len_seq.py`: Eric Larson.
+- `scipy/stats/_mstats_basic.py`: Pierre Gérard-Marchant.
+- The estimate of how many Mathieu coefficients matter, in `special_mathieu_radial.byn`: from
+  *Computation of Special Functions* (Wiley, 1996) by Shanjie Zhang and Jianming Jin, who keep the
+  copyright and permit the use of their code in programs.
 
 ## SciPy's interpolate
 
@@ -1051,6 +1210,136 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 | [`crates/driver/tests/fixtures/astrobaryon_equivalencies/record.py`](crates/driver/tests/fixtures/astrobaryon_equivalencies/record.py) | The script that records AstroPy's equivalencies |
 | [`crates/driver/tests/fixtures/astrobaryon_units/record.py`](crates/driver/tests/fixtures/astrobaryon_units/record.py) | The script that records AstroPy's units |
 
+## Authors named in AstroPy's files
+
+AstroPy carries code that began in other projects, and keeps their notices. Where Baryon follows that
+code, they apply here too. The tables of the AstroPy sections say which of Baryon's files those are.
+
+`astropy/io/fits` began as PyFITS, of the Space Telescope Science Institute. Its license, which
+AstroPy 8.0.3 carries as `licenses/PYFITS.rst`, applies to the files listed under
+[AstroPy's FITS headers](#astropys-fits-headers) and
+[AstroPy's compressed images](#astropys-compressed-images):
+
+```text
+Copyright (C) 2014 Association of Universities for Research in Astronomy (AURA)
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+    1. Redistributions of source code must retain the above copyright
+       notice, this list of conditions and the following disclaimer.
+
+    2. Redistributions in binary form must reproduce the above
+       copyright notice, this list of conditions and the following
+       disclaimer in the documentation and/or other materials provided
+       with the distribution.
+
+    3. The name of AURA and its representatives may not be used to
+       endorse or promote products derived from this software without
+       specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY AURA ``AS IS'' AND ANY EXPRESS OR IMPLIED
+WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL AURA BE LIABLE FOR ANY DIRECT, INDIRECT,
+INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING,
+BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS
+OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
+ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR
+TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE
+USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH
+DAMAGE.
+```
+
+`astropy/stats/bayesian_blocks.py`, `astropy/stats/histogram.py` and `astropy/visualization/hist.py`
+were ported from [astroML](https://github.com/astroML/astroML):
+
+```text
+Copyright (c) 2012-2013, Jacob Vanderplas
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without modification, are permitted
+provided that the following conditions are met:
+
+Redistributions of source code must retain the above copyright notice, this list of conditions
+and the following disclaimer.
+Redistributions in binary form must reproduce the above copyright notice, this list of
+conditions and the following disclaimer in the documentation and/or other materials provided
+with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR
+IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND
+FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR
+CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR
+OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+POSSIBILITY OF SUCH DAMAGE.
+```
+
+`astropy/timeseries/periodograms/lombscargle_multiband/` comes from gatspy, whose license AstroPy
+carries as `licenses/GATSPY_LICENSE.rst`:
+
+```text
+Copyright (c) 2014, Jake Vanderplas
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+* Redistributions of source code must retain the above copyright notice, this
+  list of conditions and the following disclaimer.
+
+* Redistributions in binary form must reproduce the above copyright notice,
+  this list of conditions and the following disclaimer in the documentation
+  and/or other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
+The low-rank transform in `astropy/timeseries/periodograms/lombscargle/implementations/utils.py` is
+based on [FastTransforms.jl](https://github.com/JuliaApproximation/FastTransforms.jl), under the MIT
+license:
+
+```text
+Copyright (c) 2016-2019: Richard Mikael Slevinsky and other contributors:
+
+https://github.com/JuliaApproximation/FastTransforms.jl/graphs/contributors
+
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of this software and associated documentation files (the
+"Software"), to deal in the Software without restriction, including
+without limitation the rights to use, copy, modify, merge, publish,
+distribute, sublicense, and/or sell copies of the Software, and to
+permit persons to whom the Software is furnished to do so, subject to
+the following conditions:
+
+The above copyright notice and this permission notice shall be
+included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
+TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
+SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+```
+
+`astropy/units` is adapted from the units module of pynbody by Andrew Pontzen, who gave the AstroPy
+project permission to use it under a BSD license. `sip.c`, `sip_wrap.c` and `distortion.c` of
+`astropy/wcs/src/` are by Michael Droettboom of the Space Telescope Science Institute.
+
 ## Apache parquet-testing
 
 Ten Parquet files of the Apache Parquet project's
@@ -1230,7 +1519,7 @@ Licensee agrees to be bound by the terms and conditions of this License
 Agreement.
 ```
 
-The colors of `RdBu` and `Greys` are ColorBrewer's, by Cynthia Brewer, which matplotlib carries
+The colors of `RdBu`, `Greys`, `Blues`, `Reds`, `Greens`, `YlOrRd` and `Spectral` are ColorBrewer's, by Cynthia Brewer, which matplotlib carries
 under this notice; the Apache License 2.0 it names is in [`LICENSE`](LICENSE). Those of `coolwarm` are
 Kenneth Moreland's, from "Diverging Color Maps for Scientific Visualization".
 
@@ -2130,6 +2419,7 @@ L.A.Cosmic, which finds the cosmic rays of one frame, ported from `astroscrappy.
 astroscrappy 1.3.0 for `ccdproc.cosmicray_lacosmic` (roadmap 4.2.15.8), under astroscrappy's BSD
 3-clause license, in
 [`crates/driver/library/ccdproc_lacosmic.byn`](crates/driver/library/ccdproc_lacosmic.byn).
+L.A.Cosmic is Pieter van Dokkum's, and astroscrappy was first adapted from Malte Tewes's `cosmics.py`.
 
 ```text
 Copyright (c) 2015-2018, Curtis McCully
@@ -2222,7 +2512,7 @@ in [NumPy's random numbers](#numpys-random-numbers). NumPy is under the BSD 3-cl
 | [`crates/driver/library/photutils_polygon.byn`](crates/driver/library/photutils_polygon.byn) | NumPy's pairwise `sum`, which Photutils' polygon overlap calls |
 | [`crates/driver/library/arrays_grids.byn`](crates/driver/library/arrays_grids.byn) | `interp`, NumPy's C loop step for step, and `indices` and `meshgrid` |
 | [`crates/runtime/src/files/npy.rs`](crates/runtime/src/files/npy.rs) | The header of an `.npy` file, laid out as `numpy/lib/format.py` lays it out |
-| [`crates/runtime/src/print_array.rs`](crates/runtime/src/print_array.rs) | How an array prints, after `numpy/_core/arrayprint.py` |
+| [`crates/runtime/src/print_array.rs`](crates/runtime/src/print_array.rs) | How an array prints, after `numpy/_core/arrayprint.py`, written by Konrad Hinsen with Jim Hugunin, Perry Greenfield and Travis Oliphant |
 | [`crates/runtime/src/sum.rs`](crates/runtime/src/sum.rs) | The pairwise sum |
 
 ```text
@@ -2339,6 +2629,7 @@ PCG64:
 PCG Random Number Generation for C.
 
 Copyright 2014 Melissa O'Neill <oneill@pcg-random.org>
+Copyright 2015 Robert Kern <robert.kern@gmail.com>
 
 Permission is hereby granted, free of charge, to any person obtaining
 a copy of this software and associated documentation files (the "Software"),
@@ -2762,7 +3053,8 @@ its own names (roadmap 4.8.38 and 4.8.39). The steps in which `Image.reduce` and
 The places `Image.rotate` and `Image.transform` read are those of
 its `Geometry.c` and `Image.py` (roadmap 4.8.69). How the fields of the IPTC's older form lie one
 after another is taken from its `IptcImagePlugin.py` (roadmap 4.8.24.1).
-Pillow is under the MIT-CMU license below.
+Pillow is under the MIT-CMU license below. Its `UnsharpMask.c` is by Kevin Cazabon, copyright 2003,
+who gave it to Pillow's project under the same license in 2009.
 
 | File | Holds |
 | --- | --- |
@@ -2819,7 +3111,8 @@ PERFORMANCE OF THIS SOFTWARE.
 
 `images.analysis` follows scikit-image 0.26.0 (roadmap 4.8.42, 4.8.43, 4.8.46, 4.8.47, 4.8.49 to
 4.8.56, 4.8.67, 4.8.68, 4.8.70, 4.8.73, 4.8.74): the steps of its functions, their settings and its messages. scikit-image is under the BSD licenses below,
-whose copyright lines are those its `LICENSE.txt` gives for the files followed.
+whose copyright lines are those its `LICENSE.txt` gives for the files followed. Its `radon` is
+based on code of Justin K. Romberg, and its `hessian` was written by Marc Schrijver and D. J. Kroon.
 
 | File | Holds |
 | --- | --- |

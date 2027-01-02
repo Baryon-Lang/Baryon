@@ -838,6 +838,10 @@ each may carry new features as well as fixes.
   ([#3713](https://github.com/Baryon-Lang/Baryon/issues/3713), roadmap 1.9.2270).
 - A compressed FITS image whose `ZQUANTIZ` card holds no text raises an `OSError`, where its pixels
   kept their dither ([#3714](https://github.com/Baryon-Lang/Baryon/issues/3714), roadmap 1.9.2271).
+- **Notices that 1.0.0 lacked**: [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md) now also carries the
+  licences of authors whom files of SciPy and AstroPy name themselves, such as Damian Eads for
+  `spatial.distance` and Peter Verveer for `ndimage`. If you share a program built with 1.0.0, send
+  this file with it in place of the older one (roadmap 0.11.11).
 
 ### Speed
 - The first `baryon run` of a program shows its output some milliseconds sooner: the program starts
