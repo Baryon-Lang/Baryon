@@ -9,19 +9,23 @@ from artist import Artist, View
 from backend_bases import RendererBase
 
 
-def draw_steps[R: RendererBase](bars: Artist, view: View, renderer: InOut[R]) -> None:
-    """Draws the line from the base at the left of the first of `bars` over the top of each to the
-    base at the right of the last. On a logarithmic axis the base is far past the low end."""
+def draw_steps[R: RendererBase](
+    bars: Artist, level: bool, view: View, renderer: InOut[R]
+) -> None:
+    """Draws the line from the base at the start of the first of `bars` over the end of each to the
+    base at the end of the last, upright or, when `level` is set, lying on its side. On a
+    logarithmic axis the base is far past the low end."""
     count = len(bars.x)
-    x = Array.zeros(2 * count + 2)
-    y = Array.zeros(2 * count + 2)
+    along = Array.zeros(2 * count + 2)
+    out = Array.zeros(2 * count + 2)
     for k in range(count):
-        x[2 * k + 1] = bars.x[k]
-        x[2 * k + 2] = bars.x[k] + bars.widths[k]
-        y[2 * k + 1] = bars.y[k]
-        y[2 * k + 2] = bars.y[k]
-    x[0] = bars.x[0]
-    x[2 * count + 1] = x[2 * count]
-    across = view.end_x(x)
-    down = view.end_y(y)
+        start = bars.y[k] if level else bars.x[k]
+        along[2 * k + 1] = start
+        along[2 * k + 2] = start + bars.widths[count + k if level else k]
+        out[2 * k + 1] = bars.widths[k] if level else bars.y[k]
+        out[2 * k + 2] = out[2 * k + 1]
+    along[0] = along[1]
+    along[2 * count + 1] = along[2 * count]
+    across = view.end_x(out if level else along)
+    down = view.end_y(along if level else out)
     renderer.draw_path(across, down, bars.color, bars.linewidth, [], "butt", bars.alpha, True)

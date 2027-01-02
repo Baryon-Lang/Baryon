@@ -83,7 +83,8 @@ def autoscale(
             sticky.append(artist.widths[0 if along_x else 2])
             sticky.append(artist.widths[1 if along_x else 3])
         bars = artist.kind == Kind.BARS or artist.kind == Kind.STEPS
-        based = is_based(artist.kind)
+        level = artist.kind == Kind.LEVEL or artist.kind == Kind.LEVEL_STEPS
+        based = level or is_based(artist.kind)
         for i in range(len(artist.x)):
             if isfinite(artist.x[i]) and isfinite(artist.y[i]):
                 if bars and not isfinite(artist.widths[i]):
@@ -102,7 +103,7 @@ def autoscale(
                         continue
                     first = min(first, first + size)
                     last = max(last, last + size)
-                    if along_x == (artist.kind == Kind.LEVEL):
+                    if along_x == level:
                         sticky.append(artist.x[i] if along_x else artist.y[i])
                 if log and first <= 0.0:
                     first = last

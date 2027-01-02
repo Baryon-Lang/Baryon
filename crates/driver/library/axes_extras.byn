@@ -51,7 +51,8 @@ class Dated(Struct):
 class Steps(Struct):
     """The outline of the bars of `hist(histtype="step")`."""
 
-    which: int  # how many `Kind.STEPS` come before it in the axes' artists
+    which: int  # how many of its kind come before it in the axes' artists
+    level: bool  # whether it lies on its side: `Kind.LEVEL_STEPS`, not `Kind.STEPS`
 
 
 Extra = (

@@ -260,8 +260,9 @@ def _draw_one[R: RendererBase](
             case Arrows() as arrows:
                 draw_arrows(arrows, ax.images, view, renderer)
             case Steps() as steps:
-                place = place_of(ax.artists, Kind.STEPS, steps.which)
-                draw_steps(ax.artists[place], view, renderer)
+                kind = Kind.LEVEL_STEPS if steps.level else Kind.STEPS
+                place = place_of(ax.artists, kind, steps.which)
+                draw_steps(ax.artists[place], steps.level, view, renderer)
             case Points() as points:
                 place = place_of(ax.artists, Kind.POINTS, points.which)
                 draw_points(points, ax.artists[place], ax.images, view, renderer)

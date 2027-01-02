@@ -50,42 +50,10 @@ class AxesBoxes(Struct):
         An empty array, or one with a NaN, has no box. Costs a copy of each array and what its
         quartiles do. Panics when there are not as many `positions` or `tick_labels` as arrays, or
         on another `orientation`, where matplotlib raises `ValueError`."""
-        known = orientation in ["vertical", "horizontal"]
-        assert known, f"{orientation!r} is not an orientation: use 'vertical' or 'horizontal'"
-        count = len(x)
-        places = Array([f64(k + 1) for k in range(count)])
-        if len(positions) > 0:
-            assert len(positions) == count, _uneven("positions", len(positions), count)
-            places = Array(positions)
-        assert len(tick_labels) in [0, count], _uneven("tick_labels", len(tick_labels), count)
-        if count == 0:
-            return
-        upright = orientation == "vertical"
-        spread = places.max() - places.min()
-        wide = min(max(0.15 * spread, 0.15), 0.5) if widths is None else widths
-        inside = 0.0
-        for k in range(count):
-            box = _spread(x[k], whis)
-            if box.median == box.median:
-                inside = box.median
-            named = label.copy() if k == 0 else ""
-            self._box(box, places[k], wide, upright, notch, patch_artist, named)
-            self._whisker(box.first, box.low, places[k], wide, upright, showcaps)
-            self._whisker(box.third, box.high, places[k], wide, upright, showcaps)
-            reach = (0.25 if notch else 0.5) * wide
-            across = Array([places[k] - reach, places[k] + reach])
-            level = Array([box.median, box.median])
-            self._trace(across, level, upright, "C1", "" if patch_artist else named)
-            if showmeans:
-                at = Array([places[k]])
-                mean = Array([box.mean])
-                self.plot(
-                    at if upright else mean, mean if upright else at, color="C2", linestyle="",
-                    marker="^",
-                )
-            if showfliers and len(box.beyond) > 0:
-                self._beyond(box.beyond, places[k], upright, sym)
-        self._stand_at(places, tick_labels, upright, inside)
+        self._boxes(
+            x, notch, sym, orientation, whis, None, positions, widths, patch_artist, showmeans,
+            showcaps, showfliers, tick_labels, label,
+        )
 
     def boxplot(
         self: InOut[Self], x: Array[f64, 2], notch: bool = False, sym: str | None = None, *,
@@ -129,6 +97,112 @@ class AxesBoxes(Struct):
             positions=positions, widths=widths, patch_artist=patch_artist, showmeans=showmeans,
             showcaps=showcaps, showfliers=showfliers, tick_labels=tick_labels, label=label,
         )
+
+    def boxplot(
+        self: InOut[Self], x: list[Array[f64, 1]], notch: bool = False, sym: str | None = None, *,
+        whis: tuple[f64, f64], orientation: str = "vertical", positions: list[f64] = [],
+        widths: f64 | None = None, patch_artist: bool = False, showmeans: bool = False,
+        showcaps: bool = True, showfliers: bool = True, tick_labels: list[str] = [],
+        label: str = "",
+    ) -> None:
+        """`boxplot` with whiskers to the furthest elements between two percentiles, as in
+        `whis=(5, 95)`; `(0, 100)` takes them to the least and the greatest. Panics unless they
+        rise from 0 to 100."""
+        assert 0.0 <= whis[0] and whis[0] <= whis[1] and whis[1] <= 100.0, (
+            f"whis ({whis[0]}, {whis[1]}) is not a pair of percentiles from 0 to 100"
+        )
+        self._boxes(
+            x, notch, sym, orientation, 0.0, whis, positions, widths, patch_artist, showmeans,
+            showcaps, showfliers, tick_labels, label,
+        )
+
+    def boxplot(
+        self: InOut[Self], x: Array[f64, 2], notch: bool = False, sym: str | None = None, *,
+        whis: tuple[f64, f64], orientation: str = "vertical", positions: list[f64] = [],
+        widths: f64 | None = None, patch_artist: bool = False, showmeans: bool = False,
+        showcaps: bool = True, showfliers: bool = True, tick_labels: list[str] = [],
+        label: str = "",
+    ) -> None:
+        """The same with a box for each column of `x`."""
+        self.boxplot(
+            [x[:, j].copy() for j in range(x.shape[1])], notch, sym, whis=whis,
+            orientation=orientation, positions=positions, widths=widths,
+            patch_artist=patch_artist, showmeans=showmeans, showcaps=showcaps,
+            showfliers=showfliers, tick_labels=tick_labels, label=label,
+        )
+
+    def boxplot(
+        self: InOut[Self], x: Array[f64, 1], notch: bool = False, sym: str | None = None, *,
+        whis: tuple[f64, f64], orientation: str = "vertical", positions: list[f64] = [],
+        widths: f64 | None = None, patch_artist: bool = False, showmeans: bool = False,
+        showcaps: bool = True, showfliers: bool = True, tick_labels: list[str] = [],
+        label: str = "",
+    ) -> None:
+        """The same for one array."""
+        self.boxplot(
+            [x.copy()], notch, sym, whis=whis, orientation=orientation,
+            positions=positions, widths=widths, patch_artist=patch_artist, showmeans=showmeans,
+            showcaps=showcaps, showfliers=showfliers, tick_labels=tick_labels, label=label,
+        )
+
+    def boxplot(
+        self: InOut[Self], x: list[list[f64]], notch: bool = False, sym: str | None = None, *,
+        whis: tuple[f64, f64], orientation: str = "vertical", positions: list[f64] = [],
+        widths: f64 | None = None, patch_artist: bool = False, showmeans: bool = False,
+        showcaps: bool = True, showfliers: bool = True, tick_labels: list[str] = [],
+        label: str = "",
+    ) -> None:
+        """The same with a box for each list of `x`."""
+        self.boxplot(
+            [Array(values) for values in x], notch, sym, whis=whis, orientation=orientation,
+            positions=positions, widths=widths, patch_artist=patch_artist, showmeans=showmeans,
+            showcaps=showcaps, showfliers=showfliers, tick_labels=tick_labels, label=label,
+        )
+
+    def _boxes(
+        self: InOut[Self], x: list[Array[f64, 1]], notch: bool, sym: str | None, orientation: str,
+        whis: f64, percents: tuple[f64, f64] | None, positions: list[f64], widths: f64 | None,
+        patch_artist: bool, showmeans: bool, showcaps: bool, showfliers: bool,
+        tick_labels: list[str], label: str,
+    ) -> None:
+        """Draws the boxes of `boxplot`, whose whiskers reach as far as `percents`, or `whis` when
+        those are `None`, lets them."""
+        known = orientation in ["vertical", "horizontal"]
+        assert known, f"{orientation!r} is not an orientation: use 'vertical' or 'horizontal'"
+        count = len(x)
+        places = Array([f64(k + 1) for k in range(count)])
+        if len(positions) > 0:
+            assert len(positions) == count, _uneven("positions", len(positions), count)
+            places = Array(positions)
+        assert len(tick_labels) in [0, count], _uneven("tick_labels", len(tick_labels), count)
+        if count == 0:
+            return
+        upright = orientation == "vertical"
+        spread = places.max() - places.min()
+        wide = min(max(0.15 * spread, 0.15), 0.5) if widths is None else widths
+        inside = 0.0
+        for k in range(count):
+            box = _spread(x[k], whis, percents)
+            if box.median == box.median:
+                inside = box.median
+            named = label.copy() if k == 0 else ""
+            self._box(box, places[k], wide, upright, notch, patch_artist, named)
+            self._whisker(box.first, box.low, places[k], wide, upright, showcaps)
+            self._whisker(box.third, box.high, places[k], wide, upright, showcaps)
+            reach = (0.25 if notch else 0.5) * wide
+            across = Array([places[k] - reach, places[k] + reach])
+            level = Array([box.median, box.median])
+            self._trace(across, level, upright, "C1", "" if patch_artist else named)
+            if showmeans:
+                at = Array([places[k]])
+                mean = Array([box.mean])
+                self.plot(
+                    at if upright else mean, mean if upright else at, color="C2", linestyle="",
+                    marker="^",
+                )
+            if showfliers and len(box.beyond) > 0:
+                self._beyond(box.beyond, places[k], upright, sym)
+        self._stand_at(places, tick_labels, upright, inside)
 
     def _box(
         self: InOut[Self], box: _Spread, at: f64, wide: f64, upright: bool, notch: bool,
@@ -229,9 +303,9 @@ class AxesBoxes(Struct):
             self.yticks = ticks
 
 
-def _spread(x: Array[f64, 1], whis: f64) -> _Spread:
-    """What the box of `x` shows, by the rules of matplotlib's `boxplot_stats`; NaN for an empty
-    array and for one that holds a NaN."""
+def _spread(x: Array[f64, 1], whis: f64, percents: tuple[f64, f64] | None) -> _Spread:
+    """What the box of `x` shows, with whiskers as far as `_boxes` says, by the
+    rules of matplotlib's `boxplot_stats`; NaN for an empty array and for one that holds a NaN."""
     if len(x) == 0:
         return _Spread(nan, nan, nan, nan, nan, nan, 0, Array.zeros(0))
     quartiles = percentile(x, Array([25.0, 50.0, 75.0]))
@@ -239,6 +313,9 @@ def _spread(x: Array[f64, 1], whis: f64) -> _Spread:
     # matplotlib's order of the sums, so that an element at the very limit falls on the same side.
     lowest = first - whis * (third - first)
     highest = third + whis * (third - first)
+    if percents is not None:
+        limits = percentile(x, Array([percents[0], percents[1]]))
+        lowest, highest = (limits[0], limits[1])
     low, high = (first, third)
     for value in x:
         if value >= lowest:

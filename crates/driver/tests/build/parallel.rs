@@ -438,11 +438,12 @@ def main():
     assert_eq!(
         stderr(&built),
         "\
-error: the compiler cannot handle a `prange` reduction with `*=` on `complex128` yet
- --> main.byn:2:5
+error: `*=` of a complex number shared by a parallel loop is not built yet
+ --> main.byn:5:9
   |
-2 | def main():
-  |     ^^^^ the compiler cannot handle a `prange` reduction with `*=` on `complex128` yet
+5 |         z *= complex(1.0, 2.0)
+  |         ^ shared by the iterations
+  = note: multiply in a plain `for` loop, or store each factor in an array and multiply them after this loop
 
 "
     );

@@ -8,8 +8,8 @@ a program's own `tick_marks.byn` is never hidden by it.
 `draw_tick_marks` draws the rest, only in programs that ask for it.
 """
 
-from artist import View
-from axis import MINOR_LENGTH, TICK_LENGTH, XAxis, YAxis, is_shown
+from artist import TickInk, View
+from axis import XAxis, YAxis, is_shown
 from backend_bases import RendererBase
 from math import inf, isfinite, log10
 
@@ -128,33 +128,31 @@ def draw_tick_marks[R: RendererBase](
             if not is_shown(value, low, high, log):
                 continue
             marks = style.major if major else style.minor
-            length = TICK_LENGTH if major else MINOR_LENGTH
-            width = 0.8 if major else 0.6
-            color = ink.major.mark.copy() if major else ink.minor.mark.copy()
+            one = ink.major.copy() if major else ink.minor.copy()
             at = view.to_x(Array([value]))[0] if along_x else view.to_y(Array([value]))[0]
-            inside = length * marks.inside
-            outside = length * marks.outside
+            inside = one.length * marks.inside
+            outside = one.length * marks.outside
             if marks.near:
                 drawn = outside if even and not major else 0.0
                 edge, inwards = (view.bottom, -1.0) if along_x else (view.left, 1.0)
                 start = edge - inwards * drawn
-                _tick(at, start, edge + inwards * inside, along_x, width, color, renderer)
+                _tick(at, start, edge + inwards * inside, along_x, one, renderer)
             if marks.far:
                 edge, inwards = (view.top, 1.0) if along_x else (view.right, -1.0)
                 start = edge - inwards * outside
-                _tick(at, start, edge + inwards * inside, along_x, width, color, renderer)
+                _tick(at, start, edge + inwards * inside, along_x, one, renderer)
 
 
 def _tick[R: RendererBase](
-    at: f64, start: f64, end: f64, along_x: bool, width: f64, color: str,
-    renderer: InOut[R],
+    at: f64, start: f64, end: f64, along_x: bool, ink: TickInk, renderer: InOut[R],
 ) -> None:
-    """Draws one tick from `start` to `end` across an axis, nothing when they are the same."""
-    if start == end:
+    """Draws one tick from `start` to `end` across an axis, nothing when they are the same
+    or the tick has no width."""
+    if start == end or ink.width <= 0.0:
         return
     along = Array([at, at])
     across = Array([start, end])
     if along_x:
-        renderer.draw_path(along, across, color, width, [], "butt", 1.0, False)
+        renderer.draw_path(along, across, ink.mark, ink.width, [], "butt", 1.0, False)
     else:
-        renderer.draw_path(across, along, color, width, [], "butt", 1.0, False)
+        renderer.draw_path(across, along, ink.mark, ink.width, [], "butt", 1.0, False)

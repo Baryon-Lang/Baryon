@@ -181,8 +181,7 @@ several histograms share one plot, and `"stepfilled"` fills it. An `edgecolor` d
 edge, or that outline's, `linewidth` points wide; `alpha` leaves an edge opaque, where matplotlib's
 fades with the bar. `orientation="horizontal"` lays the bars along y, as beside a scatter plot;
 `cumulative=True` adds to each bin all those before it, and with `density` ends at 1; and `weights`
-holds what each element counts for, such as the mass of a particle. A level histogram has no
-`"step"` outline yet.
+holds what each element counts for, such as the mass of a particle.
 
 ```python
 import byplot as plt

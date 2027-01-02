@@ -141,8 +141,8 @@ fn wrong_choices_are_named() {
             "'up' is not an orientation: use 'vertical' or 'horizontal'",
         ),
         (
-            "ax.hist([1.0, 2.0], orientation=\"horizontal\", histtype=\"step\")",
-            "hist draws no level outline: use barh",
+            "ax.tick_params(length=-1)",
+            "-1.0 points is not a tick's size",
         ),
         (
             "ax.hist([1.0, 2.0], weights=Array([1.0]))",

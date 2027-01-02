@@ -17,10 +17,6 @@ from text_box import draw_lines, text_box
 from ticker import LogFormatterSciNotation, LogLocator, MaxNLocator, ScalarFormatter
 
 FONT_SIZE: Final = 10.0  # the offset text, in points, and the tick labels of `AxisInk()`
-TICK_LENGTH: Final = 3.5  # a major tick, drawn outward, in points
-TICK_PAD: Final = 3.5  # the gap between a tick and its label, in points
-MINOR_LENGTH: Final = 2.0  # a minor tick, drawn outward, in points
-MINOR_PAD: Final = 3.4  # the gap between a minor tick and its label, in points
 OFFSET_PAD: Final = 3.0  # the gap between the tick labels or the axes and the offset text
 
 
@@ -85,7 +81,8 @@ class XAxis(Struct):
         for label in _labels(self.vmin, self.vmax, minor, self.log):
             labels.append(label.copy())
         _, height, descent = renderer.get_text_width_height_descent("0", self.ink.major.size)
-        reach = self.bottom + down * (TICK_LENGTH * self.outward[0] + TICK_PAD + height)
+        usual = self.ink.major.copy()
+        reach = self.bottom + down * (usual.length * self.outward[0] + usual.pad + height)
         if self.bare:
             labels = ["" for _ in labels]
             named = True
@@ -97,16 +94,15 @@ class XAxis(Struct):
             value = ticks[k] if major else minor[k - len(ticks)]
             if is_shown(value, self.vmin, self.vmax, self.log):
                 part = self.outward[0] if major else self.outward[1]
-                length = part * (TICK_LENGTH if major else MINOR_LENGTH)
+                ink = self.ink.major.copy() if major else self.ink.minor.copy()
+                length = part * ink.length
                 at = self.left + (_scaled(value, self.log) - low) * scale
                 ends = Array([self.bottom, self.bottom + down * length])
-                width = 0.8 if major else 0.6
-                ink = self.ink.major.copy() if major else self.ink.minor.copy()
-                if part > 0.0:
+                if length > 0.0 and ink.width > 0.0:
                     renderer.draw_path(
-                        Array([at, at]), ends, ink.mark, width, [], "butt", 1.0, False
+                        Array([at, at]), ends, ink.mark, ink.width, [], "butt", 1.0, False
                     )
-                edge = self.bottom + down * (length + (TICK_PAD if major else MINOR_PAD))
+                edge = self.bottom + down * (length + ink.pad)
                 _, tall, deep = renderer.get_text_width_height_descent(labels[k], ink.size)
                 baseline = edge + tall - deep if down > 0.0 else edge - deep
                 if labels[k] != "" and not self.slant.plain():
@@ -192,7 +188,8 @@ class YAxis(Struct):
         anchor = "end" if outward < 0.0 else "start"
         low = _scaled(self.vmin, self.log)
         scale = (self.bottom - self.top) / (_scaled(self.vmax, self.log) - low)
-        reach = self.left + outward * (TICK_LENGTH * self.outward[0] + TICK_PAD)
+        first = self.ink.major.copy()
+        reach = self.left + outward * (first.length * self.outward[0] + first.pad)
         if self.bare:
             labels = ["" for _ in labels]
             named = True
@@ -202,16 +199,15 @@ class YAxis(Struct):
             value = ticks[k] if major else minor[k - len(ticks)]
             if is_shown(value, self.vmin, self.vmax, self.log):
                 part = self.outward[0] if major else self.outward[1]
-                length = part * (TICK_LENGTH if major else MINOR_LENGTH)
+                ink = self.ink.major.copy() if major else self.ink.minor.copy()
+                length = part * ink.length
                 at = self.bottom - (_scaled(value, self.log) - low) * scale
                 ends = Array([self.left, self.left + outward * length])
-                width = 0.8 if major else 0.6
-                ink = self.ink.major.copy() if major else self.ink.minor.copy()
-                if part > 0.0:
+                if length > 0.0 and ink.width > 0.0:
                     renderer.draw_path(
-                        ends, Array([at, at]), ink.mark, width, [], "butt", 1.0, False
+                        ends, Array([at, at]), ink.mark, ink.width, [], "butt", 1.0, False
                     )
-                edge = self.left + outward * (length + (TICK_PAD if major else MINOR_PAD))
+                edge = self.left + outward * (length + ink.pad)
                 wide, tall, deep = renderer.get_text_width_height_descent(labels[k], ink.size)
                 middle = at + 0.5 * (tall - deep)
                 if labels[k] != "" and not self.slant.plain():

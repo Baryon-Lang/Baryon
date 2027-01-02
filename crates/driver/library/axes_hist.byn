@@ -222,9 +222,6 @@ class AxesHist(Struct):
         known = orientation in ["vertical", "horizontal"]
         assert known, f"{orientation!r} is not an orientation: use 'vertical' or 'horizontal'"
         level = orientation == "horizontal"
-        outlined = histtype == "step" or edgecolor != ""
-        if level:
-            assert histtype == "bar" or not outlined, "hist draws no level outline: use barh"
         known = histtype in ["bar", "step", "stepfilled"]
         assert known, f"{histtype!r} is not a histtype: use 'bar', 'step' or 'stepfilled'"
         hue = self._color(color, True)
@@ -240,11 +237,14 @@ class AxesHist(Struct):
             self.artists.append(bars)
         if histtype == "step" or (histtype == "stepfilled" and edge != "none"):
             line = hue if edge == "none" else edge
-            outline = histogram_bars(heights, edges, line, label if histtype == "step" else "")
-            outline.kind = Kind.STEPS
+            named = label.copy() if histtype == "step" else ""
+            outline = histogram_bars(heights, edges, line, named)
+            if level:
+                outline = _level_bars(heights, edges, line, named)
+            outline.kind = Kind.LEVEL_STEPS if level else Kind.STEPS
             outline.alpha = alpha
             outline.linewidth = drawn_size(linewidth)
-            self._extras.append(Steps(count_of(self.artists, Kind.STEPS)))
+            self._extras.append(Steps(count_of(self.artists, outline.kind), level))
             self.artists.append(outline)
         return (heights, edges.copy())
 

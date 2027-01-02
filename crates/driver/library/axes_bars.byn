@@ -52,12 +52,10 @@ class AxesBars(Struct):
             self._from_zero(
                 middle - 0.5 * wide, height, wide, color, label, alpha, edgecolor, linewidth
             )
-        ends = start + height
+        bars = BarContainer(height.copy(), "vertical", middle, start, start + height)
         if len(yerr) > 0:
-            self._whiskers(middle, ends, yerr, capsize, ecolor)
-            for i in range(len(x)):
-                ends[i] += yerr[i] if height[i] >= 0.0 else -yerr[i]
-        return BarContainer(height.copy(), "vertical", middle, start, ends)
+            return self._with_errors(bars, yerr, yerr, capsize, ecolor)
+        return bars
 
     def bar(
         self: InOut[Self], x: list[str], height: Array[f64, 1], width: f64 = 0.8,
@@ -345,6 +343,60 @@ class AxesBars(Struct):
             at, Array(height).astype(f64), width, color, label, alpha, bottom=given_list(bottom),
             align=align, yerr=given_list(yerr), capsize=capsize, ecolor=ecolor, edgecolor=edgecolor,
             linewidth=linewidth,
+        )
+
+    def bar(
+        self: InOut[Self], x: Array[f64, 1], height: Array[f64, 1], width: f64 = 0.8,
+        color: str = "", label: str = "", alpha: f64 = 1.0, *, yerr: Array[f64, 2],
+        bottom: Array[f64, 1] = Array.zeros(0), align: str = "center", capsize: f64 = 0.0,
+        ecolor: str = "black", edgecolor: str = "", linewidth: f64 = 1.0,
+    ) -> BarContainer:
+        """`bar` with errors that differ below the end of a bar, the first row of `yerr`, and
+        above it, the second, as matplotlib takes them. Panics on any other number of rows."""
+        assert yerr.shape[0] == 2, f"bar needs two rows of errors, not {yerr.shape[0]}"
+        bars = self.bar(
+            x, height, width, color, label, alpha, bottom=bottom, align=align,
+            edgecolor=edgecolor, linewidth=linewidth,
+        )
+        return self._with_errors(bars, yerr[0].copy(), yerr[1].copy(), capsize, ecolor)
+
+    def bar(
+        self: InOut[Self], x: Array[f64, 1], height: Array[f64, 1], width: f64 = 0.8,
+        color: str = "", label: str = "", alpha: f64 = 1.0, *, yerr: list[Array[f64, 1]],
+        bottom: Array[f64, 1] = Array.zeros(0), align: str = "center", capsize: f64 = 0.0,
+        ecolor: str = "black", edgecolor: str = "", linewidth: f64 = 1.0,
+    ) -> BarContainer:
+        """`bar` with the errors below the end of each bar and those above, `yerr=[lower, upper]`.
+        Panics on any other number of them."""
+        assert len(yerr) == 2, f"bar needs errors below and above, not {len(yerr)} of them"
+        bars = self.bar(
+            x, height, width, color, label, alpha, bottom=bottom, align=align,
+            edgecolor=edgecolor, linewidth=linewidth,
+        )
+        return self._with_errors(bars, yerr[0], yerr[1], capsize, ecolor)
+
+    def bar(
+        self: InOut[Self], x: list[str], height: Array[f64, 1], width: f64 = 0.8,
+        color: str = "", label: str = "", alpha: f64 = 1.0, *, yerr: Array[f64, 2],
+        bottom: Array[f64, 1] = Array.zeros(0), align: str = "center", capsize: f64 = 0.0,
+        ecolor: str = "black", edgecolor: str = "", linewidth: f64 = 1.0,
+    ) -> BarContainer:
+        """`bar` over named categories with errors that differ below and above."""
+        return self.bar(
+            self._places(x, True), height, width, color, label, alpha, bottom=bottom, align=align,
+            yerr=yerr, capsize=capsize, ecolor=ecolor, edgecolor=edgecolor, linewidth=linewidth,
+        )
+
+    def bar(
+        self: InOut[Self], x: list[str], height: Array[f64, 1], width: f64 = 0.8,
+        color: str = "", label: str = "", alpha: f64 = 1.0, *, yerr: list[Array[f64, 1]],
+        bottom: Array[f64, 1] = Array.zeros(0), align: str = "center", capsize: f64 = 0.0,
+        ecolor: str = "black", edgecolor: str = "", linewidth: f64 = 1.0,
+    ) -> BarContainer:
+        """`bar` over named categories with `yerr=[lower, upper]`."""
+        return self.bar(
+            self._places(x, True), height, width, color, label, alpha, bottom=bottom, align=align,
+            yerr=yerr, capsize=capsize, ecolor=ecolor, edgecolor=edgecolor, linewidth=linewidth,
         )
 
     def stem(

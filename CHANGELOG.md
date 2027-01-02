@@ -84,6 +84,10 @@ each may carry new features as well as fixes.
 - **Dates up an axis and counted**: `plot`, `scatter`, `barh`, `text`, `axhline`, `axhspan`,
   `set_ylim` and `set_yticks` take dates as y, `hist` counts dates, and `pcolormesh` takes them
   along either axis (roadmap 3.15.41).
+- `tick_params` takes the `length`, the `width` and the `pad` of the ticks, `bar` takes errors that
+  differ below and above, `barh` takes `xerr`, `hist(histtype="step")` lies on its side with
+  `orientation="horizontal"`, and `boxplot(whis=(5, 95))` ends the whiskers at percentiles (roadmap
+  3.15.42).
 - **Box plots**: `ax.boxplot` draws a box and whiskers for each list, array or column, with
   matplotlib's quartiles, whiskers, notches and elements beyond (roadmap 3.15.37).
 - **Grids, labels and ticks of a plot in full**: `ax.grid(which="minor")`, a `color`, a `fontsize`
