@@ -11,7 +11,7 @@ impl<'db> Body<'db> {
     /// module knows no way.
     ///
     /// Cost: a few comparisons, and only when a program has an error already.
-    pub(super) fn array_note(
+    pub(super) fn made_array_note(
         &self,
         node: NodeId,
         wanted: Type<'db>,
