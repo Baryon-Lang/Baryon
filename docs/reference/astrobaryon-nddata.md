@@ -634,7 +634,7 @@ is not symmetric gives an `AstropyUserWarning` and its upper triangle counts, un
 | `NDData(data, uncertainty=array)` | `NDData(data, UnknownUncertainty(array))` | AstroPy makes the unknown uncertainty of a plain array itself |
 | `multiply` or `divide` with a correlation when one image has no uncertainty | The correlation changes nothing | AstroPy stops with `UnboundLocalError` |
 | A smaller image's mask or uncertainty in a sum with a larger one | Repeated with its pixels | AstroPy raises for the mask, and keeps the uncertainty in the smaller shape |
-| `handle_mask`, `compare_wcs`, a function as `handle_meta`, an array as `uncertainty_correlation`, a `Quantity` or an `NDData` operand | Not built | The masks are joined and the first `wcs` kept, AstroPy's defaults |
+| `handle_mask`, `compare_wcs`, a function as `handle_meta`, an array as `uncertainty_correlation`, a `Quantity` or an `NDData` operand | Not built | For a quantity write an image of one pixel, `ccd.multiply(CCDData(Array([[1.5]]), unit="electron / adu"))`; for a gain there is [`ccdproc.gain_correct`](ccdproc.md). The masks are joined and the first `wcs` kept, AstroPy's defaults |
 | `ccd.sum()`, `mean`, `min`, `max` | Not built | `ccd.data.sum()` adds every pixel, the masked ones too |
 | `block_reduce(data, 2, func=np.mean)` | `block_reduce(data, 2, mean)`, with your own `mean` | `func` gets one block at a time, not every block with an `axis=` |
 | `reshape_as_blocks(data, 2)` is a view | A copy | Writing to it does not change the image |

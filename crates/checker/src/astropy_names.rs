@@ -55,6 +55,32 @@ pub(crate) fn table_attribute_note(wanted: &str) -> Option<&'static str> {
     })
 }
 
+/// The note for `model.wanted`, `model` of the class `class` of the modeling module, when
+/// `AstroPy`'s has it: what a fit leaves on its model, and the numbered parameters of a compound
+/// one, whose class is the same whatever its parts are.
+pub(crate) fn model_note(class: &str, wanted: &str) -> Option<&'static str> {
+    if matches!(wanted, "cov_matrix" | "stds") {
+        return Some(
+            "the fitter keeps it: `LevMarLSQFitter(calc_uncertainties=True)`, then \
+             `fitter.fit_info.param_cov` after the fit, whose diagonal holds the squares of the \
+             errors",
+        );
+    }
+    let (_, number) = wanted.rsplit_once('_')?;
+    let numbered = !number.is_empty() && number.bytes().all(|byte| byte.is_ascii_digit());
+    (class.starts_with("CompoundModel") && numbered).then_some(
+        "its parameters go by name: `both.value(\"amplitude_0\")` is the number, and \
+         `both.parameter(\"amplitude_0\")`, changed and given back with \
+         `both.set_parameter(\"amplitude_0\", it)`, holds or limits it in a fit",
+    )
+}
+
+/// What to write for a `CCDData` and a quantity, which `AstroPy` multiplies, divides, adds and
+/// subtracts.
+pub(crate) const IMAGE_AND_QUANTITY: &str = "make an image of one pixel of the quantity, which \
+     keeps its unit: `ccd.multiply(CCDData(Array([[1.5]]), unit=\"electron / adu\"))`; for a \
+     detector's gain there is `ccdproc.gain_correct`";
+
 /// The note for `<module>.<member>`, or the `member` imported from it, that Baryon does not have.
 pub(crate) fn module_note(module: &str, member: &str) -> Option<&'static str> {
     Some(match (module, member) {
