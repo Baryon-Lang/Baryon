@@ -116,15 +116,24 @@ impl<'db> Builder<'db> {
         value: Operand<'db>,
         node: NodeId,
     ) -> Option<Operand<'db>> {
-        let mut arguments = floats.arguments();
-        arguments.push(Place::from(self.held(floats.element, value, node)));
-        let name = if floats.bits.is_some() {
-            "gaps_filled"
-        } else {
-            "nan_filled"
-        };
-        let returns = self.array_of(floats.element);
-        let filled = self.frame_call(name, vec![floats.element], arguments, returns, node)?;
+        let value = Place::from(self.held(floats.element, value, node));
+        let array = self.array_of(floats.element);
+        if floats.bits.is_some() {
+            let arguments = floats.arguments().into_iter().chain([value]).collect();
+            let types = vec![floats.element];
+            let filled = self.frame_call("gaps_filled", types, arguments, array, node)?;
+            return Some(Operand::Move(Place::from(filled)));
+        }
+        // Filled in place, since most columns without `None` have no NaN either: when nothing reads
+        // the old column again the copy is the column itself (roadmap 3.13.48).
+        let filled = self.copy_view(floats.values.clone(), array, node);
+        let changed = vec![Place::from(filled)];
+        self.frame_update(
+            "fill_nans",
+            vec![floats.element],
+            (changed, vec![value]),
+            node,
+        );
         Some(Operand::Move(Place::from(filled)))
     }
 
