@@ -47,7 +47,8 @@ fn the_example_photo_editor_fills_and_lays_a_gradient() -> io::Result<()> {
     screen.act("mousemove 410 270 mousedown 1 mousemove 430 275 mousemove 440 270 mouseup 1")?;
     let laid = [white, white, night[2]];
     assert_eq!(wait_for(&screen, places, laid)?, laid);
-    let start = screen.colors([(404, 350)])?;
+    // The two places look so at the drag's second point already, before its last is drawn.
+    let start = wait_for(&screen, [(404, 350)], [black])?;
     assert_eq!(start, [black], "before its start the first colour stays");
     screen.act("key ctrl+z")?;
     assert_eq!(wait_for(&screen, places, painted)?, painted, "one step");
