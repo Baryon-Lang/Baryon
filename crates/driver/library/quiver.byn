@@ -14,9 +14,6 @@ from backend_bases import RendererBase
 from image import point_colors
 from math import atan2, cos, hypot, inf, isfinite, nan, pi, sin, sqrt
 
-HEAD_WIDTH: Final = 3.0  # across an arrow's head, in widths of its shaft
-HEAD_LENGTH: Final = 5.0  # from the tip to the back of the head, in the same
-HEAD_AXIS: Final = 4.5  # from the tip to where the shaft meets the head, in the same
 CORNERS: Final = 8  # the points of one arrow's outline
 
 
@@ -36,6 +33,9 @@ class Arrows(Struct):
     alpha: f64  # their opacity, from 0 to 1
     mapped: int  # the place in the axes' images of the `Image` that colors each arrow, or -1
     zorder: f64 = nan  # their place in the order of drawing, as an `Artist`'s; NaN for 1
+    headwidth: f64 = 3.0  # across an arrow's head, in widths of its shaft
+    headlength: f64 = 5.0  # from the tip to the back of the head, in the same
+    headaxislength: f64 = 4.5  # from the tip to where the shaft meets the head, in the same
 
 
 def check_arrows(arrows: Arrows) -> None:
@@ -132,7 +132,7 @@ def arrow_outlines(
         if not (isfinite(lengths[i]) and isfinite(tails_x[i]) and isfinite(tails_y[i])):
             continue
         length = lengths[i] * per_length / (scale * width) if scale != 0.0 else 0.0
-        x, y = _outline(min(max(length, 0.0), 65536.0), arrows.pivot)
+        x, y = _outline(min(max(length, 0.0), 65536.0), arrows)
         c = cos(angles[i])
         s = sin(angles[i])
         for k in range(CORNERS):
@@ -165,22 +165,23 @@ def _points_in(units: str, view: View) -> f64:
     return wide / abs(view.x1 - view.x0) if units == "x" else tall / abs(view.y1 - view.y0)
 
 
-def _outline(length: f64, pivot: str) -> tuple[list[f64], list[f64]]:
-    """The corners of an arrow `length` long that points right from 0, in widths of its shaft. One
-    shorter than its head is shrunk whole, and one shorter than a width is a dot, as matplotlib's
-    are."""
-    x = [0.0, length - HEAD_AXIS, length - HEAD_LENGTH, length]
-    tip = length
+def _outline(length: f64, arrows: Arrows) -> tuple[list[f64], list[f64]]:
+    """The corners of one of `arrows`, `length` long, that points right from 0, in widths of its
+    shaft. One shorter than its head is shrunk whole, and one shorter than a width is a dot, as
+    matplotlib's are."""
+    head = arrows.headlength
+    axis = arrows.headaxislength
+    x = [0.0, length - axis, length - head, length]
     size = 1.0
-    if length < HEAD_LENGTH:
-        size = length / HEAD_LENGTH
-        x = [0.0, size * (HEAD_LENGTH - HEAD_AXIS), 0.0, length]
+    if length < head:
+        size = length / head
+        x = [0.0, size * (head - axis), 0.0, length]
     half = 0.5 * size
-    side = half * HEAD_WIDTH
+    side = half * arrows.headwidth
     along = [x[0], x[1], x[2], x[3], x[2], x[1], x[0], x[0]]
     beside = [half, half, side, 0.0, -side, -half, -half, half]
-    if pivot != "tail":
-        back = tip if pivot == "tip" else 0.5 * tip
+    if arrows.pivot != "tail":
+        back = length if arrows.pivot == "tip" else 0.5 * length
         along = [corner - back for corner in along]
     if length < 1.0:
         along = [0.5 * cos(f64(k) * pi / 3.0) for k in range(CORNERS)]

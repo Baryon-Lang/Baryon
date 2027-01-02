@@ -1,12 +1,14 @@
 """`histogram` and `histogram2d` of the `stats` module, with NumPy's names, edges and counts
 (decision 0042, roadmap 3.23.5).
 
-`histogram` has six overloads, told apart by `bins`, a number of equal bins or an array of edges,
-by a literal `density=True`, which gives an `f64` for each bin where a plain call counts in `int`,
-and by `weights=`. An internal file: a program imports both names from `stats`.
+`histogram` has eight overloads, told apart by `bins`, a number of equal bins, an array of edges
+or the name of a rule, by a literal `density=True`, which gives an `f64` for each bin where a
+plain call counts in `int`, and by `weights=`. An internal file: a program imports both names from
+`stats`.
 """
 
 from math import isfinite, isnan, trunc
+from stats_bins import bins_by_rule
 
 _PART: Final = 32768  # the fewest elements worth giving to a core
 _MOST_PARTS: Final = 64  # the most parts a count is cut into
@@ -119,6 +121,29 @@ def histogram(
         if index >= 0:
             totals[index] += weight
     return (_density(totals, bins) if density else totals), bins.copy()
+
+
+def histogram(
+    a: Array[f64, 1],
+    bins: str,
+    range: tuple[f64, f64] | None = None,
+    density: Literal[False] = False,
+) -> tuple[Array[int, 1], Array[f64, 1]]:
+    """`histogram` in as many equal bins as a rule gives: `"auto"`, which is right for most data,
+    `"fd"`, `"scott"`, `"sturges"`, `"rice"`, `"sqrt"`, `"doane"` or `"stone"`, as in NumPy. Panics
+    on any other name. `stats_bins` says what each costs; `"auto"` copies `a` twice."""
+    return histogram(a, bins_by_rule(a, bins, range), range)
+
+
+def histogram(
+    a: Array[f64, 1],
+    bins: str,
+    range: tuple[f64, f64] | None = None,
+    *,
+    density: Literal[True],
+) -> tuple[Array[f64, 1], Array[f64, 1]]:
+    """`histogram` with the name of a rule and `density=True`."""
+    return histogram(a, bins_by_rule(a, bins, range), range, density=True)
 
 
 def counted(

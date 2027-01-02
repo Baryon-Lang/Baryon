@@ -1,0 +1,97 @@
+"""The `stats_bins` library file: how many equal bins a histogram gets by a rule's name, such as
+`"auto"`, as `numpy.histogram_bin_edges` counts them (roadmap 3.16.6).
+
+It is internal to the standard library: `stats_histogram` and the plots import it, and a program
+cannot, so a program's own `stats_bins.byn` is never hidden by it.
+
+Each rule gives the width of a bin from the data: Sturges' from their number alone, Scott's from
+their standard deviation, Freedman and Diaconis' from the distance between their quartiles, Doane's
+from their skewness, and Stone's by the error the bins leave. The names and the formulas are those
+of NumPy's documentation.
+"""
+
+from math import ceil, isfinite, log2, pi, sqrt
+from stats_histogram import histogram
+from stats_select import quantile_of
+
+RULES: Final = "'auto', 'doane', 'fd', 'rice', 'scott', 'sqrt', 'stone' or 'sturges'"
+
+
+def bins_by_rule(
+    a: Array[f64, 1], rule: str, range: tuple[f64, f64] | None = None, whole: bool = False
+) -> int:
+    """How many equal bins over `range`, or from the smallest to the largest element of `a`, the
+    rule named `rule` gives. Elements outside `range`, and NaN ones when there is a `range`, do not
+    count. `whole` says that `a` holds whole numbers, whose bins are at least 1 wide. Panics on a
+    name that is no rule, and on NaN or infinite elements without a `range`, where NumPy raises
+    `ValueError`. Copies `a` once or twice; `"stone"` makes 100 histograms of it, or the square root
+    of its length when that is more."""
+    known = rule in ["auto", "doane", "fd", "rice", "scott", "sqrt", "stone", "sturges"]
+    assert known, f"{rule!r} is not a rule for bins: use " + RULES
+    if len(a) == 0:
+        return 1
+    first, last = a.min(), a.max()
+    values = a.copy()
+    if range is not None:
+        first, last = range
+        values = a[(a >= first) & (a <= last)]
+    if len(values) == 0 or not isfinite(last - first):
+        return 1  # the histogram itself refuses what is not finite
+    wide = _width(values, rule, first, last)
+    if not wide > 0.0:
+        return 1
+    if whole and wide < 1.0:
+        wide = 1.0
+    return max(int(ceil((last - first) / wide)), 1)
+
+
+def _width(a: Array[f64, 1], rule: str, first: f64, last: f64) -> f64:
+    """The width of a bin by `rule` for the elements `a`, all from `first` to `last`; 0 for data
+    the rule says nothing of."""
+    n = f64(len(a))
+    spread = a.max() - a.min()
+    if rule == "sturges":
+        return spread / (log2(n) + 1.0)
+    if rule == "sqrt":
+        return spread / sqrt(n)
+    if rule == "rice":
+        return spread / (2.0 * n ** (1.0 / 3.0))
+    if rule == "scott":
+        return (24.0 * sqrt(pi) / n) ** (1.0 / 3.0) * a.std()
+    if rule == "doane":
+        return _doane(a, n, spread)
+    if rule == "stone":
+        return _stone(a, n, spread, first, last)
+    ordered = a.copy()
+    quartiles = quantile_of(ordered, 0.75) - quantile_of(ordered, 0.25)
+    by_quartiles = 2.0 * quartiles * n ** (-1.0 / 3.0)
+    if rule == "fd":
+        return by_quartiles
+    return min(max(by_quartiles, spread / sqrt(n) / 2.0), spread / (log2(n) + 1.0))
+
+
+def _doane(a: Array[f64, 1], n: f64, spread: f64) -> f64:
+    """Doane's width: Sturges' with more bins the more skew the data are."""
+    deviation = a.std()
+    if n <= 2.0 or not deviation > 0.0:
+        return 0.0
+    usual = sqrt(6.0 * (n - 2.0) / ((n + 1.0) * (n + 3.0)))
+    middle = a.mean()
+    skewness = (((a - middle) / deviation) ** 3).mean()
+    return spread / (1.0 + log2(n) + log2(1.0 + abs(skewness) / usual))
+
+
+def _stone(a: Array[f64, 1], n: f64, spread: f64, first: f64, last: f64) -> f64:
+    """Stone's width: of the numbers of bins up to 100, or the square root of `n`, the one whose
+    estimated squared error, found by leaving out one element at a time, is smallest."""
+    if n <= 1.0 or spread == 0.0:
+        return 0.0
+    best = 1
+    least = 0.0
+    for bins in range(1, max(100, int(sqrt(n))) + 1):
+        shares = histogram(a, bins, (first, last))[0].astype(f64) / n
+        error = (2.0 - (n + 1.0) * shares.dot(shares)) / (spread / bins)
+        if bins == 1 or error < least:
+            best = bins
+            least = error
+    return spread / best

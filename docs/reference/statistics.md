@@ -229,9 +229,34 @@ def main() -> None:
     print(counts)  # [2 3]
 ```
 
-Bins named by a rule, `bins="auto"`, are in
-[`astrobaryon.stats`](astrobaryon-blocks.md) for the blocks, Knuth, Scott and Freedman rules; count
-the bins yourself for the others.
+### Bins by a rule
+
+`bins=` also takes the name of a rule that says from the data how many equal bins to make, with
+NumPy's names and numbers of bins. `byplot`'s `ax.hist` takes the same names.
+
+| Rule | The width of a bin follows | Good for |
+| --- | --- | --- |
+| `"auto"` | the narrower of `"sturges"` and `"fd"`, with at most about `2 * sqrt(n)` bins | most data |
+| `"fd"` | the distance between the quartiles, `2 * iqr / n ** (1/3)` (Freedman and Diaconis) | data with outliers |
+| `"scott"` | the standard deviation over `n ** (1/3)` | data near a normal distribution |
+| `"sturges"` | the number of elements, `log2(n) + 1` bins | few elements |
+| `"doane"` | `"sturges"`, with more bins the more skew the data are | skew data |
+| `"rice"`, `"sqrt"` | the number of elements, `2 * n ** (1/3)` and `sqrt(n)` bins | a quick look |
+| `"stone"` | the smallest estimated error of 100 histograms, or of `sqrt(n)` | an exact choice, slowly |
+
+```python
+from stats import histogram
+
+
+def main() -> None:
+    lifetimes = Array.arange(0, 400).astype(f64) ** 2 / 1000.0
+    counts, edges = histogram(lifetimes, bins="auto")
+    print(len(counts), edges[1])  # 10 15.9201
+```
+
+With `range=`, only the elements inside it choose the bins. A rule takes no `weights`, as in NumPy,
+and a name that is no rule panics. The block, Knuth and other rules of AstroPy are in
+[`astrobaryon.stats`](astrobaryon-blocks.md).
 
 ## `histogram2d`
 
@@ -287,5 +312,5 @@ def correlation(x: Array[f64, 1], y: Array[f64, 1]) -> f64:
 The first version takes rank-1 `f64` arrays. NumPy's `axis=` argument, several quantiles in
 one call, its other quantile methods, and arrays of other element types are not built: they need
 functions that accept arrays of any rank or element type, which the standard library cannot
-write yet. `histogram2d`'s bins from edges, bins chosen by a rule such as `"auto"`, `range=`,
+write yet. `histogram2d`'s bins from edges, `range=`,
 `weights=` and `density=`, and `cov` and `corrcoef` of more than two variables are not built either.

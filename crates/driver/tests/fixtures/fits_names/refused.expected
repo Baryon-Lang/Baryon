@@ -1,0 +1,27 @@
+error: `fits.getdata` can fail with `KeyError`, which is not handled here
+ --> main.byn:7:28
+  |
+7 |     image: Array[f64, 2] = fits.getdata("a.fits", "SCI")
+  |                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ can fail with `KeyError`
+  = note: catch it with `try:` and `except KeyError:`, or let it pass on by declaring `-> Raises[None, OSError | KeyError]`
+
+error: `fits.getdata` can fail with `KeyError`, which is not handled here
+ --> main.byn:9:28
+  |
+9 |     other: Array[f64, 2] = fits.getdata("a.fits", extname="SCI")
+  |                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ can fail with `KeyError`
+  = note: catch it with `try:` and `except KeyError:`, or let it pass on by declaring `-> Raises[None, OSError | KeyError]`
+
+error: expected `i64`, found `tuple[str, i64]`
+  --> main.byn:10:51
+   |
+10 |     third: Array[f64, 2] = fits.getdata("a.fits", ("SCI", 2))
+   |                                                   ^^^^^^^^^^ an HDU number is `i64`
+
+error: expected `str`, found `i64`
+  --> main.byn:11:60
+   |
+11 |     fourth: Array[f64, 2] = fits.getdata("a.fits", extname=2)
+   |                                                            ^ an HDU's name is `str`
+   = note: give a number as `ext=`
+

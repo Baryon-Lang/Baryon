@@ -82,7 +82,7 @@ impl<'db> Body<'db> {
     }
 
     /// `fits.getdata(filename, ext=0, *, checksum=False)`. The recorded arguments are the
-    /// path, the HDU number and `checksum`, each `None` when left out.
+    /// path, the HDU's number or name and `checksum`, each `None` when left out.
     pub(super) fn fits_getdata(
         &mut self,
         node: NodeId,
@@ -118,7 +118,7 @@ impl<'db> Body<'db> {
             Err(unknown) => return unknown,
         };
         self.record_fits(node, "fits.getdata", given.to_vec());
-        self.raises_library_error(node, array, "OSError")
+        self.raises_fits_errors(node, array, &["OSError"], given[1])
     }
 
     /// The array type that `name`, the call or the subscript `node`, reads an image into: the
@@ -169,8 +169,9 @@ impl<'db> Body<'db> {
                 Some("the compiler adds the library's files to every package (decision 0038)"),
             );
         };
+        let ext = given[1];
         self.record_fits(node, "fits.getheader", given);
-        self.raises_library_error(node, header, "OSError")
+        self.raises_fits_errors(node, header, &["OSError"], ext)
     }
 
     /// `fits.getval(filename, keyword, ext=0)`: a value of a header, typed by the context
@@ -199,7 +200,15 @@ impl<'db> Body<'db> {
             positional: given[1..].iter().copied().flatten().collect(),
             keywords: Vec::new(),
         };
-        let function = format!("_getval_{kind}");
+        let ext = Arguments {
+            positional: given[2].into_iter().collect(),
+            keywords: Vec::new(),
+        };
+        let (types, _) = self.given(&ext);
+        let by_name = types
+            .first()
+            .is_some_and(|(_, ext)| matches!(ext.ty.kind(self.db), TypeKind::Str));
+        let function = format!("_getval_{kind}{}", if by_name { "_named" } else { "" });
         self.header_call(node, &function, (path, str), &rest)
     }
 
@@ -295,8 +304,26 @@ impl<'db> Body<'db> {
         )
     }
 
-    /// Types the path, the HDU number and `checksum` of `getdata` or `getheader`, in the order
-    /// they are written.
+    /// `value`, which the call `node` of a `fits` function reads, in a `Raises` of `errors`, and of
+    /// `KeyError` where `ext`, already typed, is the name of an HDU, which a file may not have
+    /// (roadmap 4.2.5.28).
+    pub(super) fn raises_fits_errors(
+        &mut self,
+        node: NodeId,
+        value: Type<'db>,
+        errors: &[&str],
+        ext: Option<NodeId>,
+    ) -> Type<'db> {
+        let named = ext.and_then(|ext| self.typed.expression(ext));
+        let mut errors = errors.to_vec();
+        if named.is_some_and(|ty| matches!(ty.kind(self.db), TypeKind::Str)) {
+            errors.push("KeyError");
+        }
+        self.raises_library_errors(node, value, &errors)
+    }
+
+    /// Types the path, the HDU's number or name and `checksum` of `getdata` or `getheader`, in the
+    /// order they are written.
     pub(super) fn fits_path_and_ext(&mut self, given: &[Option<NodeId>]) {
         for position in self.source_order(given) {
             match (position, given[position]) {
@@ -309,7 +336,9 @@ impl<'db> Body<'db> {
                     let int = TypeKind::Primitive(Primitive::Integer(Integer::I64));
                     let int = Type::new(self.db, int);
                     let found = self.expression(ext, Some(int));
-                    self.expect(ext, int, found, "an HDU number is");
+                    if !matches!(found.kind(self.db), TypeKind::Str) {
+                        self.expect(ext, int, found, "an HDU number is");
+                    }
                 }
                 (2, Some(checksum)) => self.fits_flag(checksum, "`checksum` is"),
                 _ => {}
@@ -341,7 +370,15 @@ impl<'db> Body<'db> {
         }
         let mut not_taken = None;
         for &(name, value) in &arguments.keywords {
-            let written = self.tree.text(name, self.text);
+            let mut written = self.tree.text(name, self.text);
+            // `extname="SCI"` is the HDU that the name `"SCI"` in the place of `ext` gives.
+            if written == "extname" && callee.starts_with("fits.get") {
+                if !self.fits_name_given(value) {
+                    self.untyped(arguments);
+                    return None;
+                }
+                written = "ext";
+            }
             if let Some(index) = names.iter().position(|&known| known == written) {
                 wrong |= slots[index].replace(value).is_some();
             } else {
@@ -384,6 +421,30 @@ impl<'db> Body<'db> {
                 .error(node, &message, "wrong arguments", Some(&hint));
         }
         None
+    }
+
+    /// Whether `value`, given as `extname=`, is a text, or has an error of its own; reports
+    /// anything else.
+    fn fits_name_given(&mut self, value: NodeId) -> bool {
+        let alone = Arguments {
+            positional: vec![value],
+            keywords: Vec::new(),
+        };
+        let (types, _) = self.given(&alone);
+        let Some(found) = types.first().map(|(_, given)| given.ty) else {
+            return true;
+        };
+        if matches!(found.kind(self.db), TypeKind::Str | TypeKind::Unknown) {
+            return true;
+        }
+        let message = format!("expected `str`, found `{}`", self.show(found));
+        self.lowerer.error(
+            value,
+            &message,
+            "an HDU's name is `str`",
+            Some("give a number as `ext=`"),
+        );
+        false
     }
 
     /// Whether a FITS image can hold elements of type `ty`: an integer or a float.

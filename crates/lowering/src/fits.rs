@@ -3,7 +3,8 @@
 //! writes of a `Header`'s values, each a call of a library function.
 //!
 //! - `fits.getheader(filename, ext)` reads the HDU's cards, a `list[str]`, and moves them into
-//!   the `Header`'s one field. An `ext` left out is 0, the primary HDU. The cards of a
+//!   the `Header`'s one field. An `ext` left out is 0, the primary HDU, and
+//!   one that is a text is the HDU of that name (roadmap 4.2.5.28). The cards of a
 //!   tile-compressed image go through `<std>/fits_gzip.byn`'s `cards_read` on the way, which
 //!   gives the image's instead of its table's (roadmap 4.2.19.26), and reads those of a gzipped
 //!   file (roadmap 4.2.19.29).
@@ -92,11 +93,11 @@ impl<'db> Builder<'db> {
         let given = match (name, arguments) {
             ("fits.getheader", &[Some(path), ext]) => {
                 let path = self.borrow(path);
-                let ext = ext.map_or_else(
-                    || Operand::Constant(Constant::integer(int, 0)),
-                    |ext| self.operand_as(ext, int),
-                );
-                let ext = Place::from(self.held(int, ext, node));
+                let given = ext.and_then(|ext| self.fits_given_hdu(&path, ext, node));
+                let ext = given.unwrap_or_else(|| {
+                    let primary = Operand::Constant(Constant::integer(int, 0));
+                    Place::from(self.held(int, primary, node))
+                });
                 let ty = self.ty(node);
                 return self.fits_getheader(place, (path, ext), ty, node);
             }
@@ -250,16 +251,36 @@ impl<'db> Builder<'db> {
             let number = held.clone().project(Projection::Field(1));
             return (Some(hdu), held.project(Projection::Field(0)), Some(number));
         }
-        let given = self.fits_given_hdu(ext, node);
-        (None, self.borrow(path), given)
+        let path = self.borrow(path);
+        let given = ext.and_then(|ext| self.fits_given_hdu(&path, ext, node));
+        (None, path, given)
     }
 
-    /// The HDU number that `ext`, the argument of the `fits.getdata` call `node`, gives, held in
-    /// a temporary; `None` when the call has no `ext`.
-    pub(crate) fn fits_given_hdu(&mut self, ext: Option<NodeId>, node: NodeId) -> Option<Place> {
+    /// The HDU number that `ext`, the argument of the `fits` call `node`, gives for the file
+    /// `path`, held in a temporary: its own value, or for a text the HDU of that name, which
+    /// `<std>/fits_names.byn`'s `hdu_named` finds or raises `KeyError` for (roadmap 4.2.5.28).
+    /// `None` after a report.
+    ///
+    /// Cost at run time: a name reads every header of the file first.
+    fn fits_given_hdu(&mut self, path: &Place, ext: NodeId, node: NodeId) -> Option<Place> {
         let int = self.int_type();
-        let number = self.operand_as(ext?, int);
-        Some(Place::from(self.held(int, number, node)))
+        if !matches!(self.ty(ext).kind(self.db), TypeKind::Str) {
+            let number = self.operand_as(ext, int);
+            return Some(Place::from(self.held(int, number, node)));
+        }
+        let Some(item) = self.library_item("fits_names", "hdu_named") else {
+            self.unsupported(node, "an HDU's name without the standard library");
+            return None;
+        };
+        let name = self.borrow(ext);
+        let hdu = Place::from(self.temporary(int, node));
+        let callee = Callee::Function {
+            item,
+            type_arguments: Vec::new(),
+        };
+        let given = vec![Argument::Borrow(path.clone()), Argument::Borrow(name)];
+        self.raising_callee(callee, given, hdu.clone(), node);
+        Some(hdu)
     }
 
     /// The HDU that a `fits.getdata` call `node` without an `ext` reads of the file `path`: what

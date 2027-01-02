@@ -302,10 +302,10 @@ data = ",".join(["AA"] + glyphs)
 
 The empty outline `AA` comes first, for a character the font lacks.
 
-`matplotlib_arrows.txt` holds the corners of the arrows of four `quiver` calls, a line an arrow: the
+`matplotlib_arrows.txt` holds the corners of the arrows of six `quiver` calls, a line an arrow: the
 name of the picture, then across and down for each of eight corners, in points from the figure's top
 left. The build tests in [`../../build/plotting_fields.rs`](../../build/plotting_fields.rs) draw the
-same four and compare. matplotlib 3.11.2 wrote it with:
+same six and compare. matplotlib 3.11.2 wrote it with:
 
 ```text
 import matplotlib
@@ -317,7 +317,9 @@ matplotlib.rcdefaults()
 x=np.linspace(-2,2,5);y=np.linspace(-1,1,4);X,Y=np.meshgrid(x,y);U=-Y;V=X.copy();V[0,0]=np.nan
 out=[]
 for name,args,kw in [("uv",(X,Y,U,V),{}),("xy",(X,Y,U,V),dict(angles="xy",scale_units="xy",scale=2,pivot="middle",width=.01)),
-  ("tip",(x,y,U,V),dict(angles="xy",pivot="tip",scale_units="inches")),("values",(X,Y,U,V,np.hypot(X,Y)),dict(scale=30,scale_units="height"))]:
+  ("tip",(x,y,U,V),dict(angles="xy",pivot="tip",scale_units="inches")),("values",(X,Y,U,V,np.hypot(X,Y)),dict(scale=30,scale_units="height")),
+  ("bare",(X,Y,U,V),dict(headwidth=0,headlength=0,headaxislength=0,pivot="middle")),
+  ("wide",(X,Y,U,V),dict(headwidth=6,headlength=8,headaxislength=6,width=.005))]:
     fig,ax=plt.subplots();q=ax.quiver(*args,**kw);fig.canvas.draw()
     v=q._make_verts(q.XY,q.U,q.V,q.angles); v=np.ma.filled(v,np.nan)
     p=v*q._trans_scale+ax.transData.transform(q.XY)[:,None,:]

@@ -1,0 +1,57 @@
+"""HDUs asked for by name, as `astropy_lines.py` does in Python."""
+
+import fits
+from fits import VerifyError
+
+
+class Event(Struct):
+    """A photon's time and energy."""
+
+    TIME: f64
+    PI: i32
+
+
+def write(path: str) -> Raises[None, OSError | ValueError | VerifyError]:
+    """Writes a file of a primary HDU, the two versions of an image and a table, each
+    with a name."""
+    image = Array([[1.5, 2.5], [3.5, 4.5]])
+    photons: DataFrame[Event] = DataFrame({"TIME": [0.5, 1.25], "PI": Array([7, 9]).astype(i32)})
+    science = fits.ImageHDU(image, name="sci")
+    science.header["EXPTIME"] = 30.0
+    table = fits.BinTableHDU(photons, name="EVENTS")
+    second = fits.ImageHDU(-image, name="sci", ver=2)
+    fits.HDUList([fits.PrimaryHDU(), second, science, table]).writeto(path, overwrite=True)
+
+
+def show(path: str) -> Raises[None, OSError | ValueError | VerifyError | KeyError]:
+    """Prints what `getdata`, `getheader` and `getval` give for names."""
+    image: Array[f64, 2] = fits.getdata(path, "SCI")
+    print(image.sum())
+    events: DataFrame[Event] = fits.getdata(path, "events")
+    print(events.TIME.sum(), events.PI.max())
+    rows: int = fits.getheader(path, extname="EVENTS")["NAXIS2"]
+    print(rows)
+    seconds: float = fits.getval(path, "EXPTIME", "sci")
+    print(seconds)
+    name = "sci"
+    data, header = fits.getdata(path, name, header=True)
+    named: str = header["EXTNAME"]
+    print(data[1, 1], named)
+    print(len(fits.getheader(path, "PRIMARY")) > 3)
+
+
+def main() -> Raises[None, OSError | ValueError | VerifyError | KeyError]:
+    write("named.fits")
+    show("named.fits")
+    write("named.fits.gz")
+    show("named.fits.gz")
+    try:
+        image: Array[f64, 2] = fits.getdata("named.fits", "ERR")
+        print(image[0, 0])
+    except KeyError as missing:
+        print(missing)
+    try:
+        events: DataFrame[Event] = fits.getdata("named.fits", "GTI")
+        print(len(events))
+    except KeyError as missing:
+        print(missing)

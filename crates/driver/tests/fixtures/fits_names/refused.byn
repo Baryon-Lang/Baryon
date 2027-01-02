@@ -1,0 +1,11 @@
+"""Names of HDUs that the compiler refuses."""
+
+import fits
+
+
+def main() -> Raises[None, OSError]:
+    image: Array[f64, 2] = fits.getdata("a.fits", "SCI")
+    print(image[0, 0])
+    other: Array[f64, 2] = fits.getdata("a.fits", extname="SCI")
+    third: Array[f64, 2] = fits.getdata("a.fits", ("SCI", 2))
+    fourth: Array[f64, 2] = fits.getdata("a.fits", extname=2)
