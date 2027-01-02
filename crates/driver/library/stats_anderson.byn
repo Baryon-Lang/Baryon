@@ -1,0 +1,141 @@
+"""The Anderson-Darling test of the `stats` module, `anderson`, as `scipy.stats` has it (roadmap
+3.23.11). An internal file: a program imports from `stats`.
+
+The critical values are Stephens' (1974, 1977 and 1979), as SciPy rounds them, for a distribution
+whose parameters come from the sample itself, which is what makes them smaller than those for one
+known beforehand.
+"""
+
+from math import exp, isnan, log, log1p, nan, pi, sqrt, tanh
+
+from special import log_ndtr
+from stats_gumbel_r import gumbel_r
+from stats_logistic import logistic
+
+
+class AndersonResult(Struct):
+    """What `anderson` gives."""
+
+    statistic: f64
+    """How far the sample lies from the distribution, its tails counted most."""
+    pvalue: f64
+    """The probability of a statistic at least as large, read off between the critical values: at
+    most the largest and at least the smallest of `significance_level`, over 100."""
+    critical_values: Array[f64, 1]
+    """The statistic that each significance level asks for, for a sample of this size."""
+    significance_level: Array[f64, 1]
+    """The significance levels, in percent."""
+
+
+def anderson(
+    x: Array[f64, 1], dist: str = "norm", *, method: str = "interpolate"
+) -> AndersonResult:
+    """Whether the sample `x` could come from a distribution of the kind `dist`, whose parameters it
+    finds from `x`, as `scipy.stats.anderson`: "norm", "expon", "logistic", "gumbel_r", "gumbel_l",
+    or "gumbel" and "extreme1", which mean "gumbel_l". Gives the p-value of SciPy's
+    `method="interpolate"`, the only method here, and the critical values of its older form
+    together. NaN where the values are all equal or one is NaN. Panics for another `dist` or
+    `method`."""
+    assert method == "interpolate", "method must be 'interpolate'"
+    n = f64(len(x))
+    y = Array.sort(x)
+    levels = Array([15.0, 10.0, 5.0, 2.5, 1.0])
+    usable = len(y) > 1 and not isnan(x.sum() * 0.0) and y[0] < y[len(y) - 1]
+    if dist == "norm":
+        w = (y - x.mean()) / x.std(ddof=1)
+        below = Array([log_ndtr(value) for value in w])
+        above = Array([log_ndtr(-value) for value in w])
+        limits = Array([0.561, 0.631, 0.752, 0.873, 1.035]) / (1.0 + 0.75 / n + 2.25 / n / n)
+    elif dist == "expon":
+        w = y / x.mean()
+        below = Array([log1p(-exp(-value)) for value in w])
+        above = -w
+        limits = Array([0.916, 1.062, 1.321, 1.591, 1.959]) / (1.0 + 0.6 / n)
+    elif dist == "logistic":
+        middle, scale = _logistic_fit(y) if usable else (nan, nan)
+        below = logistic.logcdf(y, middle, scale)
+        above = logistic.logsf(y, middle, scale)
+        levels = Array([25.0, 10.0, 5.0, 2.5, 1.0, 0.5])
+        limits = Array([0.426, 0.563, 0.66, 0.769, 0.906, 1.01]) / (1.0 + 0.25 / n)
+    else:
+        mirrored = dist == "gumbel_l" or dist == "gumbel" or dist == "extreme1"
+        assert mirrored or dist == "gumbel_r", _KINDS
+        if mirrored:
+            y = -y[::-1]
+        mode, scale = _gumbel_fit(y) if usable else (nan, nan)
+        below = gumbel_r.logcdf(y, mode, scale)
+        above = gumbel_r.logsf(y, mode, scale)
+        levels = Array([25.0, 10.0, 5.0, 2.5, 1.0])
+        limits = Array([0.474, 0.637, 0.757, 0.877, 1.038]) / (1.0 + 0.2 / sqrt(n))
+    limits = limits.round(3)
+    if not usable:
+        return AndersonResult(nan, nan, limits, levels)
+    total = 0.0
+    for i in range(len(y)):
+        total += (2.0 * f64(i) + 1.0) / n * (below[i] + above[len(y) - 1 - i])
+    statistic = -n - total
+    return AndersonResult(statistic, _between(statistic, limits, levels) / 100.0, limits, levels)
+
+
+_KINDS: Final = (
+    "dist must be 'norm', 'expon', 'logistic', 'gumbel_r', 'gumbel_l', 'gumbel' or 'extreme1'."
+)
+
+
+def _between(value: f64, limits: Array[f64, 1], levels: Array[f64, 1]) -> f64:
+    """The level at `value`, on the straight line between the two limits around it."""
+    last = len(limits) - 1
+    if value <= limits[0]:
+        return levels[0]
+    for i in range(last):
+        if value < limits[i + 1]:
+            slope = (levels[i + 1] - levels[i]) / (limits[i + 1] - limits[i])
+            return slope * (value - limits[i]) + levels[i]
+    return levels[last]
+
+
+def _gumbel_fit(x: Array[f64, 1]) -> tuple[f64, f64]:
+    """The mode and scale of the right-skewed Gumbel distribution that `x` is likeliest under, by
+    Newton's method on the equation for the scale (Evans, Hastings and Peacock, 2000, page 101)."""
+    mean = x.mean()
+    scale = x.std() * sqrt(6.0) / pi
+    least = x.min()
+    for _step in range(100):
+        weights = exp((least - x) / scale)
+        total = weights.sum()
+        center = weights.dot(x) / total
+        apart = x - center
+        spread = weights.dot(apart * apart) / total
+        change = (mean - center - scale) / (1.0 + spread / (scale * scale))
+        scale = max(scale + change, 0.5 * scale)
+        if abs(change) <= 1e-15 * scale:
+            break
+    share = exp((least - x) / scale).mean()
+    return least - scale * log(share), scale
+
+
+def _logistic_fit(x: Array[f64, 1]) -> tuple[f64, f64]:
+    """The middle and scale of the logistic distribution that `x` is likeliest under. With the
+    values written `t = slope * z - offset` the likelihood has one top and bends down everywhere, so
+    Newton's method finds it; `z` is `x` in standard deviations from its mean."""
+    mean = x.mean()
+    unit = x.std()
+    z = (x - mean) / unit
+    n = f64(len(x))
+    slope = pi / sqrt(3.0)
+    offset = 0.0
+    for _step in range(100):
+        bend = tanh(0.5 * (slope * z - offset))
+        weight = 0.5 * (1.0 - bend * bend)
+        rise = n / slope - bend.dot(z)
+        side = bend.sum()
+        first = weight.dot(z * z) + n / (slope * slope)
+        mixed = weight.dot(z)
+        second = weight.sum()
+        size = first * second - mixed * mixed
+        change = (second * rise + mixed * side) / size
+        offset += (mixed * rise + first * side) / size
+        slope = max(slope + change, 0.5 * slope)
+        if abs(change) <= 1e-15 * slope:
+            break
+    return mean + unit * offset / slope, unit / slope

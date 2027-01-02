@@ -77,6 +77,11 @@ each may carry new features as well as fixes.
   the time, and are the same (roadmap 4.8.243).
 
 ### Added
+- **Which means differ, and four more tests** of `scipy.stats` in `stats`: `tukey_hsd` and `dunnett`
+  after `f_oneway`, `cramervonmises` and `cramervonmises_2samp`, `anderson`, `power_divergence` and
+  `boschloo_exact`. `dunnett`'s p-value is worked out and not drawn at random, so it is the same in
+  every run, and tiny p-values of `tukey_hsd` keep their digits
+  ([reference](docs/reference/statistical-tests.md#which-means-differ), roadmap 3.23.11).
 - **What eighteen everyday jobs of an astronomer missed**: `radial_velocity_correction` at many times
   without `kind=`, `fill_between(where=...)`, `errorbar(linewidth=..., elinewidth=...)`, the sum of
   two FITS headers and `angle.mas`. A frame indexed by an array of row numbers is now told of

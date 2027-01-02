@@ -558,6 +558,7 @@ mod scipy;
 mod scipy_distributions;
 mod scipy_guide;
 mod scipy_hard_inputs;
+mod scipy_more_tests;
 mod scipy_refused_values;
 mod scipy_splines;
 mod scratch;

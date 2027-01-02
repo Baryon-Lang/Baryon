@@ -1,0 +1,244 @@
+"""The Cramér-von Mises tests of the `stats` module, `cramervonmises` and `cramervonmises_2samp`,
+as `scipy.stats` has them (roadmap 3.23.11). An internal file: a program imports from `stats`.
+
+Where the Kolmogorov-Smirnov tests look at the largest distance between two distribution functions,
+these add up the squares of all of them, so they see two samples that differ a little everywhere.
+"""
+
+from math import exp, floor, gamma, gcd, isnan, nan, pi, sqrt
+
+from special import kve
+from stats_expon import expon
+from stats_norm import norm
+from stats_results import SignificanceResult
+from stats_uniform import uniform
+
+
+def cramervonmises(rvs: Array[f64, 1], cdf: Callable[[f64], f64]) -> SignificanceResult:
+    """Whether the sample `rvs` could come from the distribution with the distribution function
+    `cdf`, a function of the program's own, as `scipy.stats.cramervonmises`. Sorts a copy of `rvs`.
+    The p-value is from the distribution for large samples with its correction for a sample of
+    `len(rvs)` (Csörgő and Faraway, 1996). NaN for fewer than two values or where one is NaN."""
+    return _against(Array([cdf(value) for value in Array.sort(rvs)]))
+
+
+def cramervonmises(
+    rvs: Array[f64, 1], cdf: str, args: tuple[f64, f64] = (0.0, 1.0)
+) -> SignificanceResult:
+    """Whether the sample `rvs` could come from the distribution named `cdf`: "norm", "uniform" or
+    "expon", with `args` its `loc` and `scale`. Panics for another name: pass that distribution's
+    function instead."""
+    loc, scale = args
+    ordered = Array.sort(rvs)
+    if cdf == "norm":
+        return _against(norm.cdf(ordered, loc, scale))
+    if cdf == "uniform":
+        return _against(uniform.cdf(ordered, loc, scale))
+    assert cdf == "expon", "cdf must be 'norm', 'uniform' or 'expon'; pass others as a function"
+    return _against(expon.cdf(ordered, loc, scale))
+
+
+def _against(chances: Array[f64, 1]) -> SignificanceResult:
+    """The test from the distribution function at the values in order."""
+    count = len(chances)
+    n = f64(count)
+    if count < 2 or isnan(chances.sum()):
+        return SignificanceResult(nan, nan)
+    statistic = 1.0 / (12.0 * n)
+    for i in range(count):
+        apart = (2.0 * f64(i) + 1.0) / (2.0 * n) - chances[i]
+        statistic += apart * apart
+    if statistic >= n / 3.0:
+        return SignificanceResult(statistic, 0.0)
+    if statistic <= 1.0 / (12.0 * n):
+        return SignificanceResult(statistic, 1.0)
+    below = _limit(statistic) * (1.0 + 1.0 / (12.0 * n)) - _correction(statistic) / n
+    return SignificanceResult(statistic, max(1.0 - below, 0.0))
+
+
+def _limit(x: f64) -> f64:
+    """The distribution function of the statistic for endless samples, at `x`: the series (1.3) of
+    Csörgő and Faraway (1996). Its terms fall at least e-fold, so a few are enough."""
+    total = 0.0
+    k = 0.0
+    while True:
+        y = 4.0 * k + 1.0
+        q = y * y / (16.0 * x)
+        scale = gamma(k + 0.5) / gamma(k + 1.0) / (pi * sqrt(pi) * sqrt(x))
+        term = scale * sqrt(y) * exp(-2.0 * q) * kve(0.25, q)
+        total += term
+        if term <= 1e-17 * total or k > 100.0:
+            return total
+        k += 1.0
+
+
+def _correction(x: f64) -> f64:
+    """What a sample of `n` takes off `_limit`, times `n`: minus the function psi 1 of Csörgő and
+    Faraway (1996), without its part that is a twelfth of `_limit`."""
+    total = 0.0
+    k = 0.0
+    root = 2.0 * sqrt(x)
+    quarter = sqrt(sqrt(x))
+    single = quarter * quarter * quarter
+    double = single * sqrt(x)
+    while True:
+        m = 2.0 * k + 1.0
+        low = gamma(k + 0.5)
+        high = gamma(k + 1.5)
+        term = m * low * _second((4.0 * k + 3.0) / root) / (9.0 * single)
+        term += low * _third((4.0 * k + 1.0) / root) / (72.0 * double)
+        term += 2.0 * (m + 2.0) * high * _third((4.0 * k + 5.0) / root) / (12.0 * double)
+        term += 7.0 * m * low * _second((4.0 * k + 1.0) / root) / (144.0 * single)
+        term += 7.0 * m * low * _second((4.0 * k + 5.0) / root) / (144.0 * single)
+        term /= pi * gamma(k + 1.0)
+        total += term
+        if abs(term) <= 1e-17 * abs(total) or k > 100.0:
+            return total
+        k += 1.0
+
+
+def _second(y: f64) -> f64:
+    """The function E D2 of Csörgő and Faraway (1996)."""
+    z = y * y / 4.0
+    both = kve(0.25, z) + kve(0.75, z)
+    return exp(-2.0 * z) * (y / 2.0) ** 1.5 * both / sqrt(pi)
+
+
+def _third(y: f64) -> f64:
+    """The function E D3 of Csörgő and Faraway (1996)."""
+    z = y * y / 4.0
+    all_three = 2.0 * kve(0.25, z) + 3.0 * kve(0.75, z) - kve(1.25, z)
+    return exp(-2.0 * z) * (y / 2.0) ** 2.5 * all_three / sqrt(pi)
+
+
+def cramervonmises_2samp(
+    x: Array[f64, 1], y: Array[f64, 1], method: str = "auto"
+) -> SignificanceResult:
+    """Whether two samples come from the same distribution, as
+    `scipy.stats.cramervonmises_2samp`. The p-value counts every way to mix the two where neither
+    has more than 20 values, and is that for large samples otherwise; `method` "exact" and
+    "asymptotic" choose one. NaN for a sample of fewer than two values or with a NaN. Panics for
+    another `method`."""
+    exact = method == "exact" or method == "auto" and max(len(x), len(y)) <= 20
+    assert exact or method == "auto" or method == "asymptotic", _METHODS
+    if len(x) < 2 or len(y) < 2 or isnan(x.sum() - x.sum() + y.sum() - y.sum()):
+        return SignificanceResult(nan, nan)
+    nx = f64(len(x))
+    ny = f64(len(y))
+    spread = _spread(Array.sort(x), Array.sort(y))
+    product = nx * ny
+    total = nx + ny
+    statistic = spread / (product * total) - (4.0 * product - 1.0) / (6.0 * total)
+    if exact:
+        return SignificanceResult(statistic, _share_beyond(spread, len(x), len(y)))
+    mean = (1.0 + 1.0 / total) / 6.0
+    variance = (total + 1.0) * (
+        4.0 * product * total - 3.0 * (nx * nx + ny * ny) - 2.0 * product
+    ) / (180.0 * total * total * product)
+    moved = 1.0 / 6.0 + (statistic - mean) / sqrt(45.0 * variance)
+    chance = 1.0 - _limit(moved) if moved >= 0.003 else 1.0
+    return SignificanceResult(statistic, max(chance, 0.0))
+
+
+_METHODS: Final = "method must be either auto, exact or asymptotic."
+
+
+def _spread(x: Array[f64, 1], y: Array[f64, 1]) -> f64:
+    """Anderson's sum U (1962) of two samples in order: how far each value's rank among all lies
+    from its rank in its own sample, squared, times the size of that sample. Equal values share the
+    mean of their ranks."""
+    total = 0.0
+    i = 0
+    j = 0
+    while i < len(x) or j < len(y):
+        value = x[i] if j == len(y) or i < len(x) and x[i] <= y[j] else y[j]
+        first = i
+        while i < len(x) and x[i] == value:
+            i += 1
+        second = j
+        while j < len(y) and y[j] == value:
+            j += 1
+        rank = f64(first + second + i + j + 1) / 2.0
+        for own in range(first, i):
+            apart = rank - f64(own + 1)
+            total += f64(len(x)) * apart * apart
+        for own in range(second, j):
+            apart = rank - f64(own + 1)
+            total += f64(len(y)) * apart * apart
+    return total
+
+
+class _Counts(Struct):
+    """How many ways lead to one mixture of the first values, by what they add up to."""
+
+    sums: Array[f64, 1]
+    """The sums below the goal, rising."""
+    ways: Array[f64, 1]
+    """How many ways have each."""
+    beyond: f64
+    """How many ways have reached the goal: sums only grow, so they stay there."""
+
+
+def _share_beyond(spread: f64, m: int, n: int) -> f64:
+    """The share of all orders of `m` and `n` values whose sum is at least that of `spread`, by the
+    recurrence of Xiao, Gordon and Yakovlev (2006). All sums are whole numbers, exact in `f64`, and
+    so are the ways up to 2 to the 53."""
+    common = m // gcd(m, n) * n
+    a = f64(common // m)
+    b = f64(common // n)
+    product = f64(m) * f64(n)
+    top = f64(common) * f64(common) * f64(m + n) * (6.0 * spread - product * (4.0 * product - 1.0))
+    goal = f64(floor(top / (6.0 * product * product)))
+    if goal <= 0.0:
+        return 1.0
+    row = [_Counts(Array([0.0]), Array([1.0]), 0.0)]
+    for v in range(1, m + 1):
+        step = a * f64(v)
+        row.append(_moved(row[v - 1].sums, row[v - 1].ways, row[v - 1].beyond, step * step, goal))
+    for u in range(1, n + 1):
+        height = b * f64(u)
+        row[0] = _moved(row[0].sums, row[0].ways, row[0].beyond, height * height, goal)
+        for v in range(1, m + 1):
+            step = a * f64(v) - height
+            row[v] = _merged(row[v], row[v - 1], step * step, goal)
+    last = row[m].copy()
+    return last.beyond / (last.beyond + last.ways.sum())
+
+
+def _moved(
+    sums: Array[f64, 1], ways: Array[f64, 1], beyond: f64, step: f64, goal: f64
+) -> _Counts:
+    """The ways with `step` added to each sum; those that reach the `goal` are only counted."""
+    kept = 0
+    while kept < len(sums) and sums[kept] + step < goal:
+        kept += 1
+    return _Counts(sums[:kept] + step, ways[:kept].copy(), beyond + ways[kept:].sum())
+
+
+def _merged(one: _Counts, other: _Counts, step: f64, goal: f64) -> _Counts:
+    """The ways of both, added where the sums are equal, with `step` added to each sum."""
+    size = len(one.sums) + len(other.sums)
+    sums = Array.zeros(size)
+    ways = Array.zeros(size)
+    beyond = one.beyond + other.beyond
+    i = 0
+    j = 0
+    kept = 0
+    while i < len(one.sums) or j < len(other.sums):
+        from_one = j == len(other.sums) or i < len(one.sums) and one.sums[i] <= other.sums[j]
+        from_other = i == len(one.sums) or j < len(other.sums) and other.sums[j] <= one.sums[i]
+        value = (one.sums[i] if from_one else other.sums[j]) + step
+        count = 0.0
+        if from_one:
+            count += one.ways[i]
+            i += 1
+        if from_other:
+            count += other.ways[j]
+            j += 1
+        if value < goal:
+            sums[kept] = value
+            ways[kept] = count
+            kept += 1
+        else:
+            beyond += count
+    return _Counts(sums[:kept].copy(), ways[:kept].copy(), beyond)

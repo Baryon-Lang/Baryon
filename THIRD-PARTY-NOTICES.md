@@ -425,7 +425,8 @@ The exact distribution of Kendall's tau, `_kendall_p_exact` of SciPy 1.18.1's
 `scipy/stats/_ksstats.py`, and the steps and constants of `shapiro` from its
 `scipy/stats/_ansari_swilk_statistics.pyx`, ported to Baryon for the `stats` module (roadmap
 3.23.2), with the resampling of its `scipy/stats/_resampling.py` (roadmap 3.23.3),
-and the measures, slopes and p-values listed below (roadmap 3.23.9). They are part of SciPy, under
+the measures, slopes and p-values listed below (roadmap 3.23.9), and parts of the tests of means
+and distributions (roadmap 3.23.11). They are part of SciPy, under
 the BSD 3-clause license whose text is given under
 [SciPy's FITPACK in C](#scipys-fitpack-in-c) above.
 
@@ -442,6 +443,9 @@ the BSD 3-clause license whose text is given under
 | [`crates/driver/library/stats_measures.byn`](crates/driver/library/stats_measures.byn) | The formulas of `median_abs_deviation`, `sigmaclip`, `gstd`, `wasserstein_distance` and `percentileofscore` from `scipy/stats/_stats_py.py`, of `variation` from `_variation.py` and of `entropy` from `_entropy.py` |
 | [`crates/driver/library/stats_pvalues.byn`](crates/driver/library/stats_pvalues.byn) | `combine_pvalues` and `false_discovery_control`, from `scipy/stats/_stats_py.py` and `_morestats.py` |
 | [`crates/driver/library/stats_slopes.byn`](crates/driver/library/stats_slopes.byn) | `theilslopes` and `siegelslopes`, from `scipy/stats/_correlation.py` |
+| [`crates/driver/library/stats_anderson.byn`](crates/driver/library/stats_anderson.byn) | The critical values and the interpolated p-value of `anderson`, from `scipy/stats/_morestats.py` |
+| [`crates/driver/library/stats_cramer.byn`](crates/driver/library/stats_cramer.byn) | The statistics and the two series of `cramervonmises` and `cramervonmises_2samp`, from `_cdf_cvm_inf` and `_psi1_mod` of `scipy/stats/_hypotests.py` |
+| [`crates/driver/library/stats_pairs.byn`](crates/driver/library/stats_pairs.byn) | The errors, degrees of freedom and printed tables of `tukey_hsd` and `dunnett`, from `scipy/stats/_hypotests.py` and `_multicomp.py` |
 | [`crates/driver/tests/fixtures/scipy/`](crates/driver/tests/fixtures/scipy/) | Results recorded from SciPy 1.18.1, and the programs that check against them |
 
 ## Boost.Math's Bessel functions

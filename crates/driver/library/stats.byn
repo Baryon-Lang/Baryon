@@ -7,17 +7,21 @@ distributions and tests, each in a file of its own, have `scipy.stats`' names (r
 
 from math import isnan, nan, sqrt
 
+from stats_anderson import AndersonResult as AndersonResult, anderson as anderson
 from stats_beta import beta as beta
 from stats_binned import BinnedStatisticResult as BinnedStatisticResult
 from stats_binned import binned_statistic as binned_statistic
 from stats_binom import binom as binom
 from stats_binomtest import BinomTestResult as BinomTestResult, binomtest as binomtest
 from stats_bootstrap import BootstrapResult as BootstrapResult, bootstrap as bootstrap
+from stats_boschloo import boschloo_exact as boschloo_exact
 from stats_cauchy import cauchy as cauchy
 from stats_chi2 import chi2 as chi2
 from stats_circular import circmean as circmean, circstd as circstd, circvar as circvar
 from stats_correlation import kendalltau as kendalltau, linregress as linregress
 from stats_correlation import pearsonr as pearsonr, rankdata as rankdata, spearmanr as spearmanr
+from stats_cramer import cramervonmises as cramervonmises
+from stats_cramer import cramervonmises_2samp as cramervonmises_2samp
 from stats_expon import expon as expon
 from stats_f import f as f
 from stats_gamma import gamma as gamma
@@ -48,6 +52,8 @@ from stats_norm import norm as norm
 from stats_normality import jarque_bera as jarque_bera, kurtosistest as kurtosistest
 from stats_normality import normaltest as normaltest, shapiro as shapiro, skewtest as skewtest
 from stats_odds import OddsRatioResult as OddsRatioResult, odds_ratio as odds_ratio
+from stats_pairs import DunnettResult as DunnettResult, TukeyHSDResult as TukeyHSDResult
+from stats_pairs import dunnett as dunnett, tukey_hsd as tukey_hsd
 from stats_pareto import pareto as pareto
 from stats_poisson import poisson as poisson
 from stats_powerlaw import powerlaw as powerlaw
@@ -69,7 +75,7 @@ from stats_slopes import TheilslopesResult as TheilslopesResult
 from stats_slopes import siegelslopes as siegelslopes, theilslopes as theilslopes
 from stats_t import t as t
 from stats_tables import chi2_contingency as chi2_contingency, chisquare as chisquare
-from stats_tables import fisher_exact as fisher_exact
+from stats_tables import fisher_exact as fisher_exact, power_divergence as power_divergence
 from stats_triang import triang as triang
 from stats_truncnorm import truncnorm as truncnorm
 from stats_ttest import ttest_1samp as ttest_1samp, ttest_ind as ttest_ind

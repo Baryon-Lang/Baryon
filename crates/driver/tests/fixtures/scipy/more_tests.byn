@@ -1,0 +1,71 @@
+"""The tests of roadmap 3.23.11 in `stats`: which means differ, and whole distributions, counts and
+shares compared another way. `record.py` records SciPy's lines."""
+
+from random import default_rng
+from stats import anderson, boschloo_exact, cramervonmises, cramervonmises_2samp, power_divergence
+from stats import t, tukey_hsd
+
+
+def heavy(x: f64) -> f64:
+    """The distribution function of Student's t with 4 degrees of freedom."""
+    return t.cdf(x, 4.0)
+
+
+def show_pairs(a: Array[f64, 1], b: Array[f64, 1], c: Array[f64, 1]):
+    """Every pair of three samples, as a table and as numbers."""
+    print(tukey_hsd(a, b, c))
+    for equal_var in [True, False]:
+        r = tukey_hsd(a, b, c[0:7], equal_var=equal_var)
+        level = r.confidence_interval(0.9)
+        for i in range(3):
+            for j in range(3):
+                print(r.statistic[i, j], r.pvalue[i, j], level.low[i, j], level.high[i, j])
+
+
+def show_distributions(a: Array[f64, 1], b: Array[f64, 1]):
+    """Samples against a distribution and against each other."""
+    r = cramervonmises(a, heavy)
+    print(r.statistic, r.pvalue)
+    r = cramervonmises(a, "norm")
+    print(r.statistic, r.pvalue)
+    for name in ["uniform", "expon"]:
+        r = cramervonmises(a, name, (-2.0, 3.0))
+        print(r.statistic, r.pvalue)
+    for method in ["auto", "exact", "asymptotic"]:
+        r = cramervonmises_2samp(a[0:11], b[0:9].round(0), method)
+        print(r.statistic, r.pvalue)
+        r = cramervonmises_2samp(a, b[0:5], method)
+        print(r.statistic, r.pvalue)
+    for dist in ["norm", "expon", "gumbel", "gumbel_r"]:
+        found = anderson(a + 4.0, dist, method="interpolate")
+        print(found.statistic, found.pvalue)
+        found = anderson(a * a, dist, method="interpolate")
+        print(found.statistic, found.pvalue)
+
+
+def show_counts():
+    """Counts against those expected, and shares in two groups."""
+    seen = Array([16.0, 18.0, 16.0, 14.0, 12.0, 12.0])
+    expected = Array([16.0, 16.0, 16.0, 16.0, 16.0, 8.0])
+    r = power_divergence(seen)
+    print(r.statistic, r.pvalue)
+    for lambda_ in ["log-likelihood", "freeman-tukey", "mod-log-likelihood", "neyman"]:
+        r = power_divergence(seen, expected, 1, lambda_=lambda_)
+        print(r.statistic, r.pvalue)
+    r = power_divergence(seen, expected, lambda_=0.3)
+    print(r.statistic, r.pvalue)
+    for alternative in ["less", "greater", "two-sided"]:
+        r = boschloo_exact(Array([[74, 31], [43, 32]]), alternative)
+        print(r.statistic, r.pvalue)
+        r = boschloo_exact(Array([[0, 5], [9, 4]]), alternative)
+        print(r.statistic, r.pvalue)
+
+
+def main() -> Raises[None, ValueError]:
+    rng = default_rng(20)
+    a = rng.normal(0.0, 1.0, size=30)
+    b = rng.normal(0.9, 1.5, size=24)
+    c = rng.normal(0.2, 1.0, size=18)
+    show_pairs(a, b, c)
+    show_distributions(a, b)
+    show_counts()
