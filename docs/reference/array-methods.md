@@ -601,9 +601,11 @@ give the same bits as NumPy, because they round in the same places NumPy does:
 On a column of a `DataFrame` both need `ddof` written, since pandas's default is 1:
 [Columns](dataframes.md#columns).
 
-`var` and `std` take arrays of floats; `mean` takes integers too. The mean of an integer array
-narrower than 64 bits sums the integers exactly, in `i64`, as `a.sum()` does, and converts the
-total to `f64` once, which has NumPy's bits while the total stays below 2⁵³. The mean of `i64` or
+All three take whole numbers too, such as the `u16` pixels of a camera, and give an `f64` with
+NumPy's bits. `var` and `std` convert each element as they read it, so the image is not copied;
+with `axis=` they take floats. The mean of an integer array narrower than 64 bits sums the
+integers exactly, in `i64`, as `a.sum()` does, and converts the total to `f64` once, which has
+NumPy's bits while the total stays below 2⁵³. The mean of `i64` or
 `u64` elements converts each one to `f64` and adds them in order, so it never wraps either:
 nanosecond timestamps average to the right size. Each addition rounds once, so for totals past 2⁵³
 the last bits can differ from NumPy's, which adds the same floats pairwise. `mean` of a complex

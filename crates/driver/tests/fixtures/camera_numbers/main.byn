@@ -1,0 +1,29 @@
+"""The spread and the median of whole numbers, as `numpy_lines.py` takes them."""
+
+from stats import median
+
+Four = Fixed[i64, (4,)]
+
+
+def main() -> None:
+    light = Array.arange(0, 120000) * 7919 % 65521
+    frame = light.astype(u16).reshape(300, 400)
+    print(frame.std(), frame.var(), frame.std(ddof=1), frame.mean())
+    print(median(frame), median(frame[frame > 60000]))
+    cards: Array[i16, 2] = (light.reshape(300, 400) - 32760).astype(i16)
+    print(cards.std(), cards.var(ddof=1), median(cards))
+    small = frame[:5, :6].copy()
+    print(median(small, axis=0), median(small, axis=1))
+    picture = (light % 256).astype(u8).reshape(300, 400)
+    print(picture.std(), median(picture))
+    stack = light[:60].copy().reshape(3, 4, 5)
+    print(stack.std(), median(stack), median(stack, axis=0)[1, 2])
+    exposures = stack.astype(u16)
+    print(exposures.var(), median(exposures, axis=0)[3, 4], median(exposures))
+    long = (light * 30000).astype(i32)
+    print(long.std(), median(long), median(long.reshape(300, 400)))
+    print((frame > 30000).std(), Array.zeros(0, u16).std())
+    near = Array([4000000000000000001, 4000000000000000003])
+    print(near.std(), near.var())
+    held = Four(1, 2, 4, 9)
+    print(held.std(), held.var(ddof=1))

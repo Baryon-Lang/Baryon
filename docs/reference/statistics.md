@@ -24,10 +24,14 @@ For a list, [Python's `statistics` module](python-modules.md#statistics) has `me
 `stdev` and the rest under Python's names.
 
 Each takes rank-1 `Array[f64, 1]`s, `median` and the `nan` functions a matrix or a stack of images
-too, and `percentile` a matrix; and each gives the bits NumPy gives for the same arrays: it
-rounds in the same places, not just to the same precision, so a test can compare a result with
-NumPy's using `==`. The one exception is the last bit of `cov` and `corrcoef`, where NumPy's
-order depends on the machine; see [`cov` and `corrcoef`](#cov-and-corrcoef).
+too, and `percentile` a matrix. `median` also takes whole numbers, `u8`, `i16`, `u16`, `i32` and
+`i64`, such as a raw image, and gives `f64`. `median`, `quantile`, `percentile`, `average` and the
+`nan` functions keep the [unit](quantity-functions.md#statistics) of their values.
+
+Each gives the bits NumPy gives for the same arrays: it rounds in the same places, not just to the
+same precision, so a test can compare a result with NumPy's using `==`. The one exception is the
+last bit of `cov` and `corrcoef`, where NumPy's order depends on the machine; see [`cov` and
+`corrcoef`](#cov-and-corrcoef).
 
 The module also has the [probability distributions](probability-distributions.md) of `scipy.stats`,
 such as `norm` and `t`, and its [tests](statistical-tests.md), such as `ttest_ind` and `linregress`,
@@ -284,8 +288,9 @@ def correlation(x: Array[f64, 1], y: Array[f64, 1]) -> f64:
 
 ## Coming
 
-The first version takes rank-1 `f64` arrays. NumPy's `axis=` argument, several quantiles in
-one call, its other quantile methods, and arrays of other element types are not built: they need
-functions that accept arrays of any rank or element type, which the standard library cannot
-write yet. `histogram2d`'s bins from edges, bins chosen by a rule such as `"auto"`, `range=`,
-`weights=` and `density=`, and `cov` and `corrcoef` of more than two variables are not built either.
+The first version takes rank-1 `f64` arrays, and `median` more. NumPy's `axis=` argument, several
+quantiles in one call, its other quantile methods, and arrays of other element types are not
+built: they need functions that accept arrays of any rank or element type, which the standard
+library cannot write yet. `histogram2d`'s bins from edges, bins chosen by a rule such as `"auto"`,
+`range=`, `weights=` and `density=`, and `cov` and `corrcoef` of more than two variables are not
+built either.
