@@ -1,7 +1,7 @@
 //! The tool Select in the window of the example photo editor (`docs/examples/photo_editor`, roadmap
 //! 4.8.86).
 
-use super::gui::{BACKGROUND, wait_for};
+use super::gui::{BACKGROUND, first_colors, wait_for};
 use super::photo_editor::EDITOR;
 use super::photo_editor_guides::hide_rulers;
 use super::window::{Screen, build_files};
@@ -24,7 +24,7 @@ fn the_example_photo_editor_joins_selections() -> io::Result<()> {
     wait_for(&screen, [(2, 2)], [BACKGROUND])?;
     // In the box, in the triangle beside it, and in the triangle once it is moved.
     let places = [(420, 270), (600, 330), (600, 430)];
-    let night = screen.colors(places)?;
+    let night = first_colors(&screen, places)?;
     let yellow = [255, 208, 96];
     let blue = [38, 102, 204];
     screen.act("mousemove 60 269 click 1")?;
@@ -85,7 +85,7 @@ fn the_example_photo_editor_crops_to_a_colour() -> io::Result<()> {
     hide_rulers(&screen)?;
     let places = [(500, 300), (500, 400)];
     let yellow = [255, 208, 96];
-    let around = screen.colors([(500, 30)])?[0];
+    let around = first_colors(&screen, [(500, 30)])?[0];
     screen.act("mousemove 400 300 mousedown 1 mousemove 600 300 mouseup 1")?;
     let painted = wait_for(&screen, places, [yellow, [19, 30, 78]])?;
     // Select the stroke, and cut to it: what is left lies in the middle of the grey.
@@ -118,7 +118,7 @@ fn the_example_photo_editor_keeps_a_selection() -> io::Result<()> {
     screen.act("search --sync --onlyvisible --name Baryon windowfocus --sync")?;
     wait_for(&screen, [(305, 440)], [BACKGROUND])?;
     let places = [(520, 250), (430, 400)];
-    let [first, second] = screen.colors(places)?;
+    let [first, second] = first_colors(&screen, places)?;
     let yellow = [255, 208, 96];
     let fill = "mousemove 118 22 click 1 mousemove 118 169 click 1";
     screen.act("key r mousemove 480 200 mousedown 1 mousemove 560 300 mouseup 1")?;
@@ -159,7 +159,7 @@ fn the_example_photo_editor_selects_fixed_shapes() -> io::Result<()> {
     wait_for(&screen, [(2, 2)], [BACKGROUND])?;
     // In the square, beside it, in the upright box, and below that.
     let places = [(430, 280), (520, 280), (530, 400), (530, 445)];
-    let night = screen.colors(places)?;
+    let night = first_colors(&screen, places)?;
     let yellow = [255, 208, 96];
     let blue = [38, 102, 204];
     screen.act("mousemove 60 269 click 1")?;

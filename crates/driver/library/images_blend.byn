@@ -22,12 +22,16 @@ page on compositing of GIMP's developer site, and `sources.md` has what that pag
 
 from images_colors import encoded, hsl_to_rgb, hsv_to_rgb, linear, rgb_to_hsl, rgb_to_hsv
 from images_hues import lch_to_light, light_to_lch
+from images_tables import Tables, fine_light, fine_number
 from images_tones import luminance
 
 _MOST: Final = 1e6  # what dividing by nothing gives, so that no infinity spreads
 _TIE: Final = 1e-9  # how far rounding may bring a sum of exactly 1 below it
 _MIDDLE: Final = 128.0 / 255.0  # the middle of 8-bit numbers as the older modes take it
 _NO_HUE: Final = 1e-6  # the chroma up to which a colour is a grey; rounding alone gives 1e-13
+# What the light of `_older_normal` is off by at most, and four times as much: the curve of sRGB
+# makes the error of a number, itself a twentieth of `FINE_ERROR`, up to 2.3 times as large.
+_OLDER_ERROR: Final = 1e-12
 
 
 class Blend(Enum):
@@ -140,12 +144,17 @@ def laid_over_older(
     above: tuple[f64, f64, f64, f64],
     mode: Blend,
     opacity: f64,
+    tables: Tables,
 ) -> tuple[f64, f64, f64, f64]:
     """`laid_over` as GIMP 2.8 and before did it, for a mode that `has_older`. The colours still go
     in and come out as linear light, but all mixing is of their sRGB numbers.
 
     Normal adds the layer to the picture. Every other mode keeps the alpha of the picture, and the
-    layer counts by the smaller of the two alphas."""
+    layer counts by the smaller of the two alphas.
+
+    The caller keeps the colours as `f32`s, so for Normal, the mode of nearly every layer, they are
+    worked out just well enough to know which `f32` is nearest. The `tables` are those of
+    `both_ways_tables`; without them every colour takes its powers."""
     old = below[3]
     if mode == Blend.NORMAL:
         new = above[3] * opacity
@@ -158,6 +167,13 @@ def laid_over_older(
     if whole == 0.0 or new == 0.0:
         return below
     share = new / whole
+    if mode == Blend.NORMAL:
+        return (
+            _older_normal(below[0], above[0], share, tables),
+            _older_normal(below[1], above[1], share, tables),
+            _older_normal(below[2], above[2], share, tables),
+            alpha,
+        )
     first = (number_of(below[0]), number_of(below[1]), number_of(below[2]))
     second = (number_of(above[0]), number_of(above[1]), number_of(above[2]))
     red, green, blue = _blended_older(mode, first, second)
@@ -167,6 +183,28 @@ def laid_over_older(
         light_of(first[2] + (blue - first[2]) * share),
         alpha,
     )
+
+
+def _older_normal(below: f64, above: f64, share: f64, tables: Tables) -> f64:
+    """One channel of `laid_over_older` in Normal: the light, as the nearest `f32`, of the sRGB
+    number that is `share` of the way from that of `below` to that of `above`.
+
+    Close to the middle between two floats, where the last digits decide, and outside 0 to 1 it
+    takes the powers."""
+    # NaN fails the comparisons.
+    if tables.light.size > 0 and 0.0 <= below <= 1.0 and 0.0 <= above <= 1.0:
+        first = fine_number(below, tables)
+        number = first + (fine_number(above, tables) - first) * share
+        light = -1.0
+        if 0.04046 < number <= 1.0:
+            light = fine_light(number, tables)
+        elif 0.0 <= number < 0.04044:
+            light = number / 12.92
+        low = f32(light - _OLDER_ERROR)
+        if light >= 0.0 and low == f32(light + _OLDER_ERROR):
+            return f64(low)
+    first = number_of(below)
+    return f64(f32(light_of(first + (number_of(above) - first) * share)))
 
 
 def blended(

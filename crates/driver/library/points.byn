@@ -100,8 +100,6 @@ def _outline(marker: str, half: f64) -> tuple[list[f64], list[f64]]:
         return ([0.0, half, -half], [-half, half, half])
     if marker == "v":
         return ([0.0, half, -half], [half, -half, -half])
-    if marker == "D":
-        return ([0.0, half, 0.0, -half], [-half, 0.0, half, 0.0])
     if marker != "o" and marker != ".":
         return corners(marker, half)
     reach = half if marker == "o" else 0.5 * half

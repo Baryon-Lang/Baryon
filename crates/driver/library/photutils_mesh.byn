@@ -21,6 +21,7 @@ from photutils_estimators import (
 from photutils_idw import filled_mesh
 
 _RUN: Final = 8  # the values sorted by insertion before any are merged
+_FEW: Final = 100  # the most values that merges sort as fast as `Array.sort` on every processor
 
 
 class Mesh(Struct):
@@ -58,10 +59,13 @@ def _sorted_values(
 
 
 def sort_values(values: InOut[Array[f64, 1]], count: int) -> None:
-    """Sorts the first `count` of `values`, none of them NaN, rising: runs of `_RUN` by insertion,
-    then merges of two runs at a time. A box's pixels are noise, whose order no processor can
-    guess, so the merge picks each value without a branch, which makes it several times faster
-    than `argsort`."""
+    """Sorts the first `count` of `values`, none of them NaN, rising: more than `_FEW` by
+    `Array.sort`, and fewer by runs of `_RUN` by insertion, then merges of two runs at a time. A
+    box's pixels are noise, whose order no processor can guess, so the merge picks each value
+    without a branch. Both ways keep the order of `-0.0` and `0.0`."""
+    if count > _FEW:
+        values[:count].sort()
+        return
     for low in range(0, count, _RUN):
         for at in range(low + 1, min(low + _RUN, count)):
             value = values[at]
