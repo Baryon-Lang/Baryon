@@ -9,22 +9,22 @@ natural, NumPy and pandas where those do the work.
 
 | Program | Baryon, 1 core | Python, 1 core | Baryon, 4 cores | Python, 4 cores |
 | --- | --- | --- | --- | --- |
-| `orbit` | 65 ms | 2.7 s (+8%) | 66 ms | 2.7 s (+18%) |
-| `plate` | 1.2 s | 7.4 s | 1.2 s (+11%) | 7.2 s |
-| `magnet` | 120 ms (+27%) | 3.5 s (+23%) | 120 ms (+29%) | 3.5 s (+21%) |
-| `collatz` | 130 ms (+25%) | 7.4 s (+7%) | 45 ms (+10%) | 2.3 s (+16%) |
-| `drum` | 960 ms | 690 ms (+9%) | 630 ms (+8%) | 340 ms (+12%) |
-| `median` | 250 ms (+28%) | 1.4 s (+7%) | 250 ms (+45%) | 1.3 s (+15%) |
-| `stations` | 750 ms (+11%) | 2.0 s (+16%) | 450 ms (+10%) | 2.0 s (+15%) |
+| `orbit` | 64 ms | 3.2 s | 53 ms (+23%) | 2.6 s |
+| `plate` | 1.2 s | 7.5 s | 1.2 s | 7.4 s |
+| `magnet` | 120 ms | 3.4 s (+21%) | 120 ms (+22%) | 3.6 s (+10%) |
+| `collatz` | 130 ms | 7.8 s | 48 ms | 2.4 s |
+| `drum` | 990 ms | 710 ms | 680 ms | 360 ms |
+| `median` | 280 ms | 1.4 s | 290 ms | 1.4 s |
+| `stations` | 830 ms | 1.9 s (+15%) | 490 ms | 1.8 s |
 
-Each time is that of the whole program, the fastest of seven runs, on one core and on four of an
-Intel Xeon at 2.1 GHz, a shared machine in the cloud, with Python 3.13.18, NumPy 2.5.3 and pandas
-3.0.5. Where the middle run took more than 5% longer than the fastest, the table says by how much.
-Python's times hold its start, 14 ms, and the import of NumPy, about 70 ms more, or of pandas,
-270 ms more. The Baryon programs were built from `main` on January 2, 2027 (`982da3ba64`) with
-`baryon build --release`. To measure them on your machine, run
-`python3 bench/side_by_side/run.py` from the repository;
-[its README](../../bench/side_by_side/README.md) says how it measures.
+Each time is that of the whole program, on one core and on four of an Intel Xeon at 2.1 GHz, a
+shared machine in the cloud, with Python 3.13.18, NumPy 2.5.5 and pandas 3.1.2. The two languages
+ran in turn, ten times each, and the table has the fastest run, which other work on the machine
+disturbs least. Where the next one took over 10% longer, it says by how much. Python's times hold
+its start, 11 ms, and the import of NumPy, 70 ms more, or of pandas, 250 ms more. The Baryon
+programs were built from `main` on January 2, 2027 (`982da3ba64`) with `baryon build --release`. To
+measure them on your machine, run `python3 bench/side_by_side/run.py` from the repository; [its
+README](../../bench/side_by_side/README.md) says how it measures.
 
 Three things decide how much you gain:
 
@@ -36,6 +36,26 @@ Three things decide how much you gain:
 
 Each Baryon program is one file, `main.byn`, in a folder of its own. Run it with `baryon run`, or
 build it once with `baryon build --release` and run the program that makes.
+
+### And with Numba
+
+[Numba](https://numba.pydata.org) compiles Python functions made of loops, so it is the closest
+rival for `orbit`, `magnet` and `collatz`. Their [Numba
+versions](https://github.com/Baryon-Lang/Baryon/tree/main/bench/side_by_side/numba) keep the numbers
+in NumPy arrays and mark each function that has loops with `@njit(cache=True)`; `collatz` has a
+parallel loop, `prange`, in place of `multiprocessing`. They print the same results, with Numba
+0.68.1:
+
+| Numba | 1 core, first run | 1 core, later | 4 cores, first run | 4 cores, later |
+| --- | --- | --- | --- | --- |
+| `orbit` | 1.1 s | 600 ms | 1.2 s (+11%) | 650 ms (+10%) |
+| `magnet` | 1.6 s | 770 ms | 1.6 s | 710 ms (+13%) |
+| `collatz` | 1.3 s | 740 ms | 1.3 s | 680 ms |
+
+Numba compiles in the first run and keeps the result for later ones. The loops themselves take about
+50, 180 and 130 ms on one core, as long as the Baryon programs do. The rest is the start: Python,
+the import of Numba, and the compiled code read back. So a long calculation should take about as
+long in both, and these short ones are done five to ten times sooner in Baryon on one core.
 
 ## Physics: does Jupiter shake the Earth?
 
