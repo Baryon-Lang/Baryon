@@ -23,6 +23,7 @@ from axes_role import First, Inset, Second
 from axes_view import View
 from axis import XAxis, YAxis, copied_ticks, names_of
 from axis_places import ruled_minor, ruled_ticks, write_x, write_y
+from axis_sides import draw_labelled, side_style
 from backend_bases import RendererBase
 from byplot import Axes
 from colorbar import draw_colorbar
@@ -299,9 +300,9 @@ def _draw_one[R: RendererBase](
             else:
                 _draw_right(ax, view, renderer)
         case First():
-            _draw_labelled(ax, view, xaxis, yaxis, renderer)
+            above = draw_labelled(ax, view, xaxis, yaxis, renderer)
         case _:
-            _draw_labelled(ax, view, xaxis, yaxis, renderer)
+            above = draw_labelled(ax, view, xaxis, yaxis, renderer)
             _draw_title(ax, view, above, renderer)
     draw_layers(ax, (2.5, 3.0), view, xaxis, yaxis, renderer)
     for extra in ax._extras:
@@ -313,7 +314,10 @@ def _draw_one[R: RendererBase](
                 draw_level_labels(labels, view, renderer)
             case StyledTicks() as ticks:
                 if not ax._hidden:
-                    draw_tick_marks((ticks.x, ticks.y), xaxis, yaxis, view, renderer)
+                    styles = (
+                        side_style(ticks.x, ax.xaxis._sides), side_style(ticks.y, ax.yaxis._sides)
+                    )
+                    draw_tick_marks(styles, xaxis, yaxis, view, renderer)
             case Annotation() as note:
                 if note.text.zorder != note.text.zorder:
                     draw_annotation(note, view, renderer)
@@ -332,27 +336,6 @@ def _draw_one[R: RendererBase](
         image = ax._colorbars[last].image
         draw_colorbar(ax.images[image], cell, ax._colorbars[last], renderer)
     return above
-
-
-def _draw_labelled[R: RendererBase](
-    ax: Axes, view: View, xaxis: XAxis, yaxis: YAxis, renderer: InOut[R]
-) -> None:
-    """Draws the x axis along the bottom and the y axis along the left, each with its label, unless
-    `axis("off")` hides them."""
-    if ax._hidden:
-        return
-    below = xaxis.draw(renderer)
-    beside = yaxis.draw(renderer)
-    if ax.xlabel != "":
-        ink = ax._ink_x.copy()
-        edge = below + ink.label_pad
-        middle = (view.left + view.right) / 2.0
-        draw_label(ax.xlabel, ink.label_size, ink.label, "bottom", edge, middle, renderer)
-    if ax.ylabel != "":
-        ink = ax._ink_y.copy()
-        edge = beside - ink.label_pad
-        middle = (view.top + view.bottom) / 2.0
-        draw_label(ax.ylabel, ink.label_size, ink.label, "left", edge, middle, renderer)
 
 
 def draw_heading[R: RendererBase](

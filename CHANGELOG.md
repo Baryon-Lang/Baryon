@@ -89,6 +89,10 @@ each may carry new features as well as fixes.
   the time, and are the same (roadmap 4.8.243).
 
 ### Added
+- **Ticks, numbers and labels along the top and the right**: `ax.xaxis.tick_top()`,
+  `ax.yaxis.tick_right()`, `set_label_position`, and `labeltop` and `labelright` of `tick_params`.
+  `ax.xaxis.set_visible(False)` hides an axis
+  ([The other edges](docs/reference/plot-layout.md#the-other-edges), roadmap 3.15.98).
 - **`layout="constrained"`** of `plt.subplots`, `plt.figure` and `plt.subplot_mosaic` gives every
   label, title and colorbar room each time the figure is saved and keeps the axes of a row and a
   column one size, as matplotlib's does; `layout="tight"` calls `tight_layout` by itself

@@ -1,0 +1,36 @@
+"""Ticks, numbers and labels on the other edges of an axes (roadmap 3.15.98)."""
+
+import byplot as plt
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    t = Array.linspace(0.0, 5.0, 11)
+    fig = plt.subplots(2, 2, layout="constrained", figsize=(7.0, 6.0))
+    fig.axes[0].plot(t, t)
+    fig.axes[0].xaxis.tick_top()
+    fig.axes[0].xaxis.set_label_position("top")
+    fig.axes[0].set_xlabel("time")
+    fig.axes[0].set_title("moved")
+    fig.axes[0].yaxis.tick_right()
+    fig.axes[0].yaxis.set_label_position("right")
+    fig.axes[0].set_ylabel("height")
+    fig.axes[1].plot(t, t * t)
+    fig.axes[1].tick_params(
+        top=True, labeltop=True, right=True, labelright=True, direction="inout"
+    )
+    fig.axes[1].set_title("both")
+    fig.axes[1].set_xlabel("time")
+    fig.axes[2].plot(t, t)
+    fig.axes[2].grid(True)
+    fig.axes[2].xaxis.set_visible(False)
+    fig.axes[2].set_xlabel("unseen")
+    fig.axes[2].set_ylabel("height")
+    fig.axes[2].yaxis.set_label_position("right")
+    fig.axes[3].semilogy(t, t + 1.0)
+    fig.axes[3].tick_params(labeltop=True, labelbottom=False, pad=8, which="both")
+    fig.axes[3].yaxis.set_ticks_position("right")
+    fig.axes[3].tick_params(
+        axis="y", which="both", labelright=True, left=True, color="r", direction="in"
+    )
+    fig.axes[3].set_title("log")
+    fig.savefig("sides.svg")

@@ -113,6 +113,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "axes_violins",
     "axis",
     "axis_places",
+    "axis_sides",
     "backend_agg",
     "backend_bases",
     "backend_pdf",

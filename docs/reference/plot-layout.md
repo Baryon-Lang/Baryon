@@ -31,7 +31,8 @@ and results are matplotlib's.
 | `ax.label_outer(remove_inner_ticks=False)` | Leaves out the labels and numbers that the axes below or to the left show too | `Axes.label_outer` |
 | `ax.legend(loc="best", *, title="", ncols=1, frameon=True, fontsize=10.0, fancybox=True, framealpha=0.8)` | A legend with a title, in columns, with or without its box, whose corners are round and whose opacity is `framealpha` | `Axes.legend` |
 | `fig.subplots_adjust(left=None, bottom=None, right=None, top=None, wspace=None, hspace=None)` | Moves the edges of the grid and sets the gaps in it | `Figure.subplots_adjust` |
-| `ax.tick_params(axis="both", *, which="major", direction="", bottom=None, top=None, left=None, right=None, labelbottom=None, labelleft=None, color="", labelcolor="", colors="", labelsize=None, rotation=None, length=None, width=None, pad=None)` | Says where the ticks stand, which way they point, how long and wide they are, and the color, size, turn and distance of their numbers | `Axes.tick_params` |
+| `ax.tick_params(axis="both", *, which="major", direction="", bottom=None, top=None, left=None, right=None, labelbottom=None, labelleft=None, labeltop=None, labelright=None, color="", labelcolor="", colors="", labelsize=None, rotation=None, length=None, width=None, pad=None)` | Says where the ticks stand, which way they point, how long and wide they are, and the color, size, turn and distance of their numbers | `Axes.tick_params` |
+| `ax.xaxis.tick_top()`, `ax.yaxis.tick_right()`, `.set_label_position("top")`, `.set_visible(False)` | Moves the ticks with their numbers, and the label, [to the other edge](#the-other-edges); hides an axis | `Axis.tick_top`, `Axis.set_label_position`, `Axis.set_visible` |
 | `ax.minorticks_on()` | Draws minor ticks on even axes too | `Axes.minorticks_on` |
 
 ## A fit over its residuals
@@ -243,7 +244,7 @@ def main() -> Raises[None, OSError | ValueError]:
     ax.savefig("galaxy-types.svg")
 ```
 
-`labeltop`, `labelright` and the grid's settings of matplotlib's `tick_params` are not offered. A
+The grid's settings of matplotlib's `tick_params` are not offered: `ax.grid` has them. A
 [second axis](plot-second-axes.md) keeps its ticks outside.
 
 `ax.grid(which="minor")` draws lines at the minor ticks, and `which="both"` at all of them, so a
@@ -282,6 +283,37 @@ def main() -> Raises[None, OSError | ValueError]:
 makes room for them below the plot. To have the end of a name at its tick, give the ticks and names
 yourself:
 `ax.set_xticks([0, 1, 2], names, rotation=45, ha="right")`.
+
+## The other edges
+
+A matrix is read from its top left corner, so its columns are often numbered along the top:
+
+```python
+import byplot as plt
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    found = Array([[41.0, 3.0, 0.0], [5.0, 30.0, 2.0], [1.0, 4.0, 52.0]])
+    kinds = ["star", "galaxy", "quasar"]
+    ax = plt.axes()
+    ax.imshow(found, cmap="Blues")
+    ax.set_xticks([0.0, 1.0, 2.0], kinds)
+    ax.set_yticks([0.0, 1.0, 2.0], kinds)
+    ax.xaxis.tick_top()
+    ax.xaxis.set_label_position("top")
+    ax.set_xlabel("found as")
+    ax.set_ylabel("is a")
+    ax.savefig("confusion.svg")
+```
+
+- `tick_top` and `tick_right` move the ticks and their numbers, `tick_bottom` and `tick_left` move
+  them back, and `set_label_position` moves the label alone. A title goes above all of them.
+- `ax.tick_params(labeltop=True, labelright=True)` writes the numbers on both edges, and
+  `top=True, right=True` draws the ticks there.
+- `ax.xaxis.set_visible(False)` hides the ticks, the numbers, the label and the grid lines of one
+  axis. The box stays; `ax.axis("off")` hides everything.
+- `set_ticks_position` takes one edge. matplotlib's `"both"`, `"default"` and `"none"` are what
+  `tick_params` does.
 
 ## Ticks by rule
 

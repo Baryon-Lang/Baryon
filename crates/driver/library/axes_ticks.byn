@@ -10,6 +10,7 @@ from artist import TickInk, Ticks, check_alpha, dashes, drawn_size, is_unseen
 from axes_extras import GridLines, StyledTicks
 from axes_lines import AxesLines, axes_lines
 from axis import make_slant, make_ticks
+from axis_sides import side_style
 from colors import to_hex
 from datetime_calendar import DateLike
 from math import inf, isfinite, isnan, nan
@@ -203,11 +204,13 @@ class AxesTicks(Struct):
         right: bool | None = None, labelbottom: bool | None = None, labelleft: bool | None = None,
         color: str = "", labelcolor: str = "", colors: str = "", labelsize: f64 | None = None,
         rotation: f64 | None = None, labelrotation: f64 | None = None, length: f64 | None = None,
-        width: f64 | None = None, pad: f64 | None = None,
+        width: f64 | None = None, pad: f64 | None = None, labeltop: bool | None = None,
+        labelright: bool | None = None,
     ) -> None:
         """Changes how the ticks are drawn, as matplotlib's `tick_params`: `direction` points them
         `"in"`, `"out"` or `"inout"`; `bottom`, `top`, `left` and `right` say which edges have them,
-        and `labelbottom=False` and `labelleft=False` leave out the numbers. `color` is the ticks'
+        `labelbottom=False` and `labelleft=False` leave out the numbers, and `labeltop=True` and
+        `labelright=True` write them along the top and the right as well. `color` is the ticks'
         color, `labelcolor` that of their numbers or names, `colors` both, and `labelsize` how tall
         those are, in points: a larger size leaves room for fewer ticks. `rotation` turns them by so
         many degrees anticlockwise, so that names too long to stand side by side fit. Each stays
@@ -228,6 +231,12 @@ class AxesTicks(Struct):
         for measure in [length, width]:
             assert measure is None or 0.0 <= measure < inf, f"{measure} points is not a tick's size"
         assert pad is None or isfinite(pad), f"pad ({pad}) is not a gap"
+        for edge in [bottom, top, labelbottom, labeltop]:
+            if edge is not None and axis != "y" and self.xaxis._sides.moved:
+                self._settle(True)
+        for edge in [left, right, labelleft, labelright]:
+            if edge is not None and axis != "x" and self.yaxis._sides.moved:
+                self._settle(False)
         sides = [bottom, top, left, right]
         if direction != "" or len([side for side in sides if side is not None]) > 0:
             self._stand(axis, which, direction, sides)
@@ -249,6 +258,10 @@ class AxesTicks(Struct):
             self._bare_x = not labelbottom
         if labelleft is not None and axis != "x":
             self._bare_y = not labelleft
+        if labeltop is not None and axis != "y":
+            self.xaxis._sides.numbers_far = labeltop
+        if labelright is not None and axis != "x":
+            self.yaxis._sides.numbers_far = labelright
         angle = labelrotation if rotation is None else rotation
         if angle is not None:
             if axis != "y":
@@ -327,6 +340,22 @@ class AxesTicks(Struct):
         self._style(ticks)
         self.xaxis._minor = []
         self.yaxis._minor = []
+
+    def _settle(self: InOut[Self], along_x: bool) -> None:
+        """Writes down, for each edge, what `tick_top` or `tick_right` made of one axis, so that
+        `tick_params` can change one edge alone."""
+        ticks = self._styled()
+        if along_x:
+            ticks.x = side_style(ticks.x, self.xaxis._sides)
+            self.xaxis._sides.moved = False
+            self.xaxis._sides.numbers_far = not self._bare_x
+            self._bare_x = True
+        else:
+            ticks.y = side_style(ticks.y, self.yaxis._sides)
+            self.yaxis._sides.moved = False
+            self.yaxis._sides.numbers_far = not self._bare_y
+            self._bare_y = True
+        self._style(ticks)
 
     def _stand(
         self: InOut[Self], axis: str, which: str, direction: str, sides: list[bool | None]

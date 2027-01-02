@@ -862,3 +862,7 @@ for one in (FixedLocator(marks), FixedLocator(marks, nbins=3), FixedLocator(mark
 
 `rules.svg` is the drawing of `rules.byn`, nine axes whose ticks stand by rule, which was laid beside
 matplotlib's drawing of the same calls.
+
+`sides.svg` is the drawing of `sides.byn`, which was laid beside the picture of matplotlib 3.11.2 that the same
+calls make after `matplotlib.rcdefaults()`: every box, tick, number and label lies within two pixels of
+matplotlib's.

@@ -191,17 +191,18 @@ def _draw_grids[R: RendererBase](
     ax: Axes, view: View, xaxis: XAxis, yaxis: YAxis, renderer: InOut[R]
 ) -> None:
     """Draws the grid at the major ticks and the one at the minor ticks."""
+    across = keeps(ax, True) and ax.xaxis._sides.shown
+    up = keeps(ax, False) and ax.yaxis._sides.shown
     draw_grid(
-        ax.grid_x if keeps(ax, True) else None, xaxis.get_majorticklocs(), True, view, renderer
+        ax.grid_x if across else None, xaxis.get_majorticklocs(), True, view, renderer
     )
     draw_grid(
-        ax.grid_y if keeps(ax, False) else None, yaxis.get_majorticklocs(), False, view,
+        ax.grid_y if up else None, yaxis.get_majorticklocs(), False, view,
         renderer,
     )
     for extra in ax._extras:
         match extra:
             case StyledTicks() as ticks:
-                across, up = (keeps(ax, True), keeps(ax, False))
                 draw_minor_grid(ticks, (across, up), xaxis, yaxis, view, renderer)
             case _:
                 pass

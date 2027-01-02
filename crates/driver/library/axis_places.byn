@@ -11,6 +11,7 @@ program that never makes its locator or formatter.
 
 from artist import Ticks
 from axis import XAxis, YAxis, is_shown
+from axis_sides import Sides
 from symlog import SymLog, scaled
 from date_rules import (
     AutoDateLocator, ConciseDateFormatter, DateFormatter, DateLocator, auto_ticks, concise_offset,
@@ -43,6 +44,44 @@ class Axis(Struct):
     _minor: list[Rule] = []  # the rule of the shorter ticks between them, or nothing for the usual
     _major_form: list[Form] = []  # what writes the ticks with numbers, or nothing for the usual
     _minor_form: list[Form] = []  # what writes the shorter ones, or nothing
+    _sides: Sides = Sides()  # on which edges the ticks, the numbers and the label stand
+
+    def tick_top(self: InOut[Self]) -> None:
+        """Moves the ticks and the numbers of an x axis to the top, as matplotlib's `tick_top`. The
+        label stays: `set_label_position("top")` moves it. Panics on a y axis."""
+        self.set_ticks_position("top")
+
+    def tick_bottom(self: InOut[Self]) -> None:
+        """Moves the ticks and the numbers of an x axis back to the bottom. Panics on a y axis."""
+        self.set_ticks_position("bottom")
+
+    def tick_right(self: InOut[Self]) -> None:
+        """Moves the ticks and the numbers of a y axis to the right, as matplotlib's `tick_right`.
+        The label stays: `set_label_position("right")` moves it. Panics on an x axis."""
+        self.set_ticks_position("right")
+
+    def tick_left(self: InOut[Self]) -> None:
+        """Moves the ticks and the numbers of a y axis back to the left. Panics on an x axis."""
+        self.set_ticks_position("left")
+
+    def set_ticks_position(self: InOut[Self], position: str) -> None:
+        """Moves the ticks and the numbers to one edge, as matplotlib's `set_ticks_position`:
+        `"bottom"` or `"top"` of an x axis, `"left"` or `"right"` of a y axis. For ticks on both
+        edges use `ax.tick_params(top=True, right=True)`. Panics on any other word, where
+        matplotlib raises `ValueError`."""
+        self._sides.moved = self._sides.far(position, "set_ticks_position")
+        self._sides.numbers_far = False
+
+    def set_label_position(self: InOut[Self], position: str) -> None:
+        """Writes the label at one edge, as matplotlib's `set_label_position`: `"bottom"` or `"top"`
+        for an x axis, `"left"` or `"right"` for a y axis. Panics on any other word, where
+        matplotlib raises `ValueError`."""
+        self._sides.label_far = self._sides.far(position, "set_label_position")
+
+    def set_visible(self: InOut[Self], b: bool) -> None:
+        """Shows the axis, or hides its ticks, its numbers, its label and its lines of the grid, as
+        matplotlib's `set_visible`. The box stays: `ax.spines` has its lines."""
+        self._sides.shown = b
 
     def set_major_locator(
         self: InOut[Self],

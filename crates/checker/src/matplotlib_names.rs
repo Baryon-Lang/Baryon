@@ -128,14 +128,6 @@ pub(crate) fn member_note(class: &str, wanted: &str) -> Option<&'static str> {
         ("Axis", "set_ticklabels" | "set_ticks") => {
             "give the names with the ticks: `ax.set_xticks(places, names)`, or `ax.set_yticks`"
         }
-        ("Axis", "set_visible") => {
-            "leave out the ticks and the numbers: `ax.tick_params(axis=\"x\", bottom=False, \
-             labelbottom=False)`"
-        }
-        ("Axis", "tick_top" | "tick_right" | "set_ticks_position" | "set_label_position") => {
-            "`ax.tick_params(top=True, bottom=False)` moves the ticks, but the numbers stay where \
-             they are"
-        }
         ("Axis", "set_tick_params") => "the axes have it: `ax.tick_params(axis=\"x\", ...)`",
         ("Axis", "grid") => "the axes have it: `ax.grid(axis=\"x\")`",
         ("Axis", "set_inverted") => {
