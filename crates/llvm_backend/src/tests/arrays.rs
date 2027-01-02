@@ -259,6 +259,27 @@ fn a_long_fixed_array_stays_in_memory() {
     assert!(!text.contains("load [257 x double]"), "{text}");
 }
 
+/// A tuple of more than 16 numbers is passed on as memory: loaded and stored as one value, a debug
+/// build moved it number by number. One of 16 stays a value.
+#[test]
+fn a_tuple_of_many_parts_stays_in_memory() {
+    let database = Database::default();
+    let types = Types::new(&database);
+    for (parts, in_memory) in [(17, true), (16, false)] {
+        let many = Type::new(&database, TypeKind::Tuple(vec![types.f64; parts]));
+        let mut filled = body(many, &[(types.f64, Mode::Borrow)], Vec::new());
+        let value = Operand::Copy(Place::from(Local::new(1)));
+        filled.blocks[0].statements = vec![assign(
+            Local::RETURN,
+            Rvalue::Aggregate(many, vec![value; parts]),
+        )];
+        let text = super::module(&database, &[("filled", filled)]);
+        let returned = text.contains("define void @filled(ptr noalias");
+        assert_eq!(returned, in_memory, "{text}");
+        assert_eq!(text.contains("insertvalue"), !in_memory, "{text}");
+    }
+}
+
 /// `def corner(i: i64, j: i64) -> f64: m = Mat2(1.0, 2.0, 3.0, 4.0); return m[i, j]`: a `Fixed`
 /// array is nested LLVM arrays, built element by element in row-major order and indexed in
 /// place with one `getelementptr`.

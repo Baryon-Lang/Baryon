@@ -14,6 +14,7 @@ mod dicts;
 mod eight_lanes;
 mod errors;
 mod files;
+mod large_arguments;
 mod late_checks;
 mod lines;
 mod lists;

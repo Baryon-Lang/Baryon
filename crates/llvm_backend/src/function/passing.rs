@@ -10,7 +10,12 @@
 //! (roadmap 1.9.161). A parameter this module finds changed is copied into a slot of its own on
 //! entry instead; one the body only reads keeps the caller's pointer and costs no copy.
 //!
-//! Both pointers are `nocapture`: no function keeps the address of what it borrows, since a
+//! A [large](crate::ty::Types::large) `Owned` parameter arrives as a pointer too, `noalias`, to
+//! memory that the caller does not read again: where the value was before it was moved, or a copy
+//! of it. A struct of 521 numbers and pointers used to arrive as 521 arguments, and `clang` took
+//! time that grows with the square of them, at each call and in the function (roadmap 2.79).
+//!
+//! All these pointers are `nocapture`: no function keeps the address of what it borrows, since a
 //! reference cannot be stored, and a method that hands out a `Borrow[T]` returns the element's
 //! position, not its address (decision 0101). LLVM works that out for most functions, but not for
 //! one that calls itself (the [`cycles`](crate::cycles) module). There it took every element
@@ -30,10 +35,11 @@ use types::{Mode, Type, TypeKind};
 pub(super) enum Passing {
     /// Not a parameter, or a parameter passed by value: the local is a stack slot.
     Slot,
-    /// A borrow passed as a pointer: the local is the caller's memory, at the parameter.
+    /// A borrow passed as a pointer, or a large value that the function owns: the local is the
+    /// caller's memory, at the parameter.
     Pointer,
-    /// A borrow passed as a pointer that the body changes: the local is a stack slot that
-    /// the entry block fills from the caller's memory.
+    /// A borrow, or a large value of a copied type, passed as a pointer that the body changes:
+    /// the local is a stack slot that the entry block fills from the caller's memory.
     Copied,
 }
 
@@ -84,7 +90,7 @@ impl Function<'_, '_, '_> {
             };
             let argument = format!("%a{index}");
             match mode {
-                Mode::Borrow if !self.types.by_value(local.ty) => {
+                Mode::Borrow | Mode::Owned if self.types.lent(local.ty, *mode) => {
                     let pointee = self.types.pointee(local.ty);
                     parameters.push(format!(
                         "ptr noalias nocapture readonly{pointee} {argument}"
@@ -106,12 +112,12 @@ impl Function<'_, '_, '_> {
                         Passing::Pointer
                     };
                 }
-                Mode::InOut => {
+                _ if *mode == Mode::InOut || self.types.large(local.ty) => {
                     let pointee = self.types.pointee(local.ty);
                     parameters.push(format!("ptr noalias nocapture{pointee} {argument}"));
                     self.passing[index] = Passing::Pointer;
                 }
-                Mode::Borrow | Mode::Owned => {
+                _ => {
                     parameters.push(format!("{ty} {argument}"));
                     if !promoted {
                         let _ = writeln!(entry, "  {slot} = alloca {ty}");

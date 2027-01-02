@@ -75,6 +75,13 @@ each may carry new features as well as fixes.
   photo editor saving a black and white JPEG takes 0.5 s where it took 1.8 (roadmap 4.8.213).
 - **Long lines without a space**, as Chinese has them: the places of 2,000 letters take a tenth of
   the time, and are the same (roadmap 4.8.243).
+- **Programs with large structs build sooner.** Values of more than 16 numbers are copied as memory,
+  not part by part: the example photo editor builds in 9.7 s where it took 11.4, and with
+  `--release` in 50 s where it took 58. `docs/examples/night_sky.byn` builds with `--release` in
+  2.0 s where it took 3.7 (roadmap 2.77).
+- **Functions that take a large struct as `Owned`** take its memory, not each of its numbers, so
+  that `clang` needs less time for a large program: 50.3 s where it took 52.1 for the example photo
+  editor with `--release` (roadmap 2.79).
 
 ### Added
 - **What eighteen everyday jobs of an astronomer missed**: `radial_velocity_correction` at many times

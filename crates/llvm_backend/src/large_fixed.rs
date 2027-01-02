@@ -10,7 +10,9 @@
 //! A value that holds that many numbers does not travel in registers either: a function takes it
 //! as a pointer to the caller's memory, as it takes a struct, and returns it through a pointer to
 //! a stack slot of the caller's, its first parameter. LLVM would put it in memory all the same,
-//! after taking it apart, in time that grows with the square of its length again.
+//! after taking it apart, in time that grows with the square of its length again. So does a struct,
+//! a tuple, an optional or a union of more than [`PARTS`] numbers and pointers. One that the
+//! function will own stays where the caller moved it from ([`Function::large_argument`]).
 
 use crate::Unsupported;
 use crate::function::{Destination, Function};
@@ -21,6 +23,13 @@ use types::{Type, TypeKind};
 /// The most elements a `Fixed` array is built with as one LLVM value, a 16 by 16 matrix. Up to
 /// here `clang` takes less than 0.1 s for one, and what it writes for the array is unchanged.
 pub(crate) const REGISTERS: usize = 256;
+
+/// The most numbers and pointers a struct, a tuple, an optional or a union is one LLVM value with. A
+/// debug build loads and stores such a value part by part, so a function that moved a struct of 90
+/// parts about was twice as long as one that copies its memory, and took `clang` as much longer:
+/// the example photo editor built in 11.4 s and builds in 9.7. An optimized build returns a value of
+/// more than a few parts through memory anyway.
+const PARTS: u64 = 16;
 
 /// The constants LLVM writes for a zero of any number type and for `False`.
 const ZEROS: [&str; 4] = ["0", "0x0000000000000000", "false", "zeroinitializer"];
@@ -39,10 +48,14 @@ pub(crate) struct LargeLoad {
 }
 
 impl<'db> Types<'_, 'db> {
-    /// Whether a value of `ty` holds more than [`REGISTERS`] numbers, so functions take and return
-    /// it through memory.
+    /// Whether a value of `ty` holds more than [`REGISTERS`] numbers, or [`PARTS`] when it is not a
+    /// `Fixed` array, so functions take and return it through memory.
     pub(crate) fn large(&self, ty: Type<'db>) -> bool {
-        self.numbers(ty) > REGISTERS as u64
+        let most = match ty.kind(self.db) {
+            TypeKind::Fixed { .. } => REGISTERS as u64,
+            _ => PARTS,
+        };
+        self.numbers(ty) > most
     }
 
     /// How many numbers and pointers LLVM takes a value of `ty` apart into, near enough: a
@@ -220,6 +233,28 @@ impl<'db> Function<'_, '_, 'db> {
         let slot = self.slot(&llvm);
         self.store_from(&slot, (ty, &llvm), value, None)?;
         Ok(Some(slot))
+    }
+
+    /// The memory in which a function takes the large value `value`, of type `ty`, that it will own:
+    /// where the value was just loaded from when it is `moved` away from there, since nothing reads
+    /// that place before it is assigned again, and a slot with a copy otherwise. `None` for a value
+    /// that is not large.
+    pub(crate) fn large_argument(
+        &mut self,
+        value: &str,
+        ty: Type<'db>,
+        moved: bool,
+    ) -> Result<Option<String>, Unsupported> {
+        let end = self.code.len();
+        let whole = |load: &LargeLoad| load.value == value && load.end == end;
+        if moved && self.large_load.as_ref().is_some_and(whole) {
+            return self.large_address(value, ty);
+        }
+        let slot = self.large_copied(value, ty)?;
+        if let Some(slot) = &slot {
+            self.zero_padding(slot, ty)?;
+        }
+        Ok(slot)
     }
 
     /// Writes `value`, of type `ty` and LLVM type `llvm`, to `address`: a copy of the memory at

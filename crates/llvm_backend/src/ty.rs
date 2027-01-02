@@ -26,7 +26,7 @@
 
 use crate::text::TEXT;
 use crate::{ClassNames, Unsupported};
-use types::{Declared, Float, Nominal, Primitive, Type, TypeKind};
+use types::{Declared, Float, Mode, Nominal, Primitive, Type, TypeKind};
 
 /// What representing and printing a type needs: the database types are read from, what each
 /// struct and enum declares, and the names `print` writes for it.
@@ -270,6 +270,17 @@ impl<'db> Types<'_, 'db> {
     /// that is not [large](Self::large).
     pub(crate) fn by_value(&self, ty: Type<'db>) -> bool {
         self.copied(ty) && !self.large(ty)
+    }
+
+    /// Whether a parameter of `ty` in `mode` is a pointer to memory that the function only reads: a
+    /// borrowed one that is not passed [by value](Self::by_value), and a [large](Self::large) one
+    /// of a [copied](Self::copied) type that the function owns.
+    pub(crate) fn lent(&self, ty: Type<'db>, mode: Mode) -> bool {
+        match mode {
+            Mode::Borrow => !self.by_value(ty),
+            Mode::Owned => self.copied(ty) && self.large(ty),
+            Mode::InOut => false,
+        }
     }
 
     /// Whether `ty` is one of the copy types (decision 0006, language reference "Copy types") a
