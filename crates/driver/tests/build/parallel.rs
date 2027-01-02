@@ -251,15 +251,19 @@ def main():
         v[1] -= 0.5
     print(v[0][0], v[0][2], v[1][1])
     w: Array[Vec3, 1] = Array.zeros(3, dtype=Vec3)
+    w_step = Array([Vec3(1.0, 0.0, 2.0), Vec3(0.0, 1.0, 0.0)])
     for j in prange(5, accumulate=w):
         w[0:2] += 2.0
     print(w[0][1], w[1][2], w[2][0])
+    for j in prange(5, accumulate=w):
+        w[1:3] -= w_step[0:2]
+    print(w[0], w[1], w[2])
     p: Array[Pair, 1] = Array.zeros(1, dtype=Pair)
     for k in prange(3, accumulate=p):
         p[0] += 2
     print(p[0][0, 0], p[0][1, 1], p[0][0, 1])
 ",
-        "4.0 4.0 -2.0\n10.0 10.0 0.0\n6 6 6\n",
+        "4.0 4.0 -2.0\n10.0 10.0 0.0\n[10. 10. 10.] [ 5. 10.  0.] [ 0. -5.  0.]\n6 6 6\n",
     )
     .unwrap();
 }

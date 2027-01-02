@@ -10,10 +10,11 @@
 //! can raise, since a constructor raises nothing, so the call has no error path.
 
 use crate::builder::Builder;
+use crate::constants::names_type_parameter;
 use diagnostics::Diagnostic;
 use mir::{Argument, Body, Callee, Operand, Place, Rvalue, TerminatorKind};
 use syntax::{NodeId, Role, SyntaxKind, SyntaxTree};
-use types::{Declaration, Item, Type, TypeDb};
+use types::{Declaration, Item, Type, TypeDb, TypeKind};
 
 /// The class and the `AnnotatedAssign` of the field whose `Name` node is `name`, when the
 /// field has a default, among the classes at the top level of `tree`.
@@ -126,9 +127,9 @@ impl<'db> Builder<'db> {
     /// The value a constructor of the struct `class`, of type `ty` at this call, passes for its
     /// field at `position`, which the call `node` leaves out: the default's constant, or the
     /// value its own function computes, in a temporary that moves into the struct. `None`
-    /// after reporting what lowering cannot build yet: a default of a generic struct other
-    /// than `None`, a literal, a `Final` constant, or a number at a type parameter, `T(2)`, as
-    /// for a generic function's parameter.
+    /// after reporting what lowering cannot build yet: a computed default that depends on a
+    /// type parameter of the struct, other than a number at one, `T(2)`, as for a generic
+    /// function's parameter.
     pub(crate) fn field_default(
         &mut self,
         class: Item<'db>,
@@ -182,21 +183,20 @@ impl<'db> Builder<'db> {
             self.assign(Place::from(temporary), converted, node);
             return Some(self.take(Place::from(temporary), ty));
         }
-        if tree.child(definition, Role::TypeParameters).is_some() {
-            self.unsupported(
-                node,
-                "leaving out a field default of a generic struct that is not a literal or a \
-                 `Final` constant",
-            );
-            return None;
-        }
+        let text = file.source(db).text();
+        let generic = self.is_generic(declared)
+            || names_type_parameter(tree, text, [None, Some(definition)], value);
+        let type_arguments = match self.ty(node).kind(db) {
+            TypeKind::Struct(built) if generic => built.arguments.clone(),
+            _ => Vec::new(),
+        };
         let temporary = self.temporary(ty, node);
         let next = self.new_block();
         self.terminate(
             TerminatorKind::Call {
                 callee: Callee::Function {
                     item,
-                    type_arguments: Vec::new(),
+                    type_arguments,
                 },
                 arguments: Vec::new(),
                 destination: Place::from(temporary),

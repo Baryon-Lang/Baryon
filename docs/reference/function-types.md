@@ -40,11 +40,9 @@ def main():
 - In a generic function or a generic class's `__init__`, a parameter of a type parameter's type
   may default to a number literal or the type parameter's conversion of one, as in
   `def scaled[T: Number](x: T, k: T = T(1)) -> T`. A call that leaves `k` out gets the number at
-  the type that call gives `T`: `scaled(2.0)` passes `1.0`, and `scaled(3)` passes `1`. Leaving
-  out a default of a generic function in any other form, such as `k: T = T(1) + x`, is a
-  [listed limit](status.md) of building today. So is leaving out a default of a generic class's
-  method that names the class's type parameter, `x: i64 = Holder[V]().count()`, whatever its
-  type.
+  the type that call gives `T`: `scaled(2.0)` passes `1.0`, and `scaled(3)` passes `1`. Any other
+  default is computed for the types of the call too, `items: list[T] = []`, and so is one of a
+  generic class's method that names the class's type parameter, `x: i64 = Holder[V]().count()`.
 - A `Callable` parameter may default to the name of a module-level function that fits it, as
   Photutils writes `centroid_func=centroid_com`
   ([decision 0026](../decisions/0026-functions-as-arguments.md), amended 2026-12-20). A call
@@ -140,9 +138,9 @@ function is inlined and the call costs nothing ([decision
   chooses between two, `applied(sq if k > 0 else cube)`, is an error; call each in its own branch,
   `applied(sq) if k > 0 else applied(cube)`. So is a variable declared `f: Callable[...]` without
   its function. A variable, a tuple or a struct given one `Callable` parameter and then another, in
-  an `if` statement or by a second assignment, is reported when building, and so is any assignment
-  to a `Callable` parameter, `f = g`: the parameter holds the function passed for the whole call.
-  That report comes from the backend, which "does not compile" a `Callable` value yet.
+  an `if` statement or by a second assignment, is an error at each call that passes two different
+  functions. So is any assignment to a `Callable` parameter, `f = g`: the parameter holds the
+  function passed for the whole call.
 - **In a tuple**, a function keeps its own type, so `t = (sq, 2.0)` and then `t[0](t[1])` is a
   direct call of `sq`. A list may hold such tuples when they all hold one function, and so may a
   struct's generic field: with `b = Box((sq, 2.0))`, `b.value[0](3.0)` calls `sq`. A `Callable`
@@ -152,7 +150,7 @@ function is inlined and the call costs nothing ([decision
   straight from a struct and then uses, `for h, n in b.items`: write `items = b.items` and then
   `for h, n in items`. So is `(f, 1) if k > 0 else (g, 1)`, or both tuples in one list, for two
   parameters. Two `Callable`
-  parameters of one signature that receive different functions are reported when building if either
+  parameters of one signature that receive different functions are an error at the call if either
   is put in a tuple, `t = (f, 1)` or `t = (f, g)`, even one that is never put in a list or a struct;
   call each by its own name instead. A list or a `dict` of functions themselves, `[sq]`, a `dict` of
   such tuples, and an annotation such as `list[Callable[[f64], f64]]` or
@@ -436,8 +434,8 @@ where the value is called. The tuple's type names the function it holds, so `(sq
 cannot hold both, and no function may return either; each is an error that names the functions.
 Still not built: a parameter whose written type holds a `Callable`, such as
 `args: tuple[f64, Callable[[f64], f64]]`, and a generic body that puts two of its `Callable`
-parameters of one signature in one tuple when they received different functions, which the build
-reports.
+parameters of one signature in one tuple when they received different functions, which is an error
+at the call.
 
 ## Overloaded library functions
 

@@ -43,6 +43,7 @@ impl<'db> Body<'db> {
                     }
                 }
                 SyntaxKind::FormatSpecification => self.interpolations(part),
+                SyntaxKind::FormattedText => self.named_character(part),
                 _ => {}
             }
         }

@@ -63,9 +63,18 @@ impl Body<'_> {
                 self.jump(statement);
                 return false;
             }
+            SyntaxKind::ClassDefinition => self.class_in_function(statement),
             SyntaxKind::ExpressionStatement => {
                 if let Some(value) = child(Role::Value) {
+                    let reported = self.lowerer.diagnostics.len();
                     self.expression(value, None);
+                    // A docstring and the `...` of an empty body are no values that are built.
+                    if matches!(
+                        self.tree.kind(value),
+                        SyntaxKind::Ellipsis | SyntaxKind::StringLiteral
+                    ) {
+                        self.lowerer.diagnostics.truncate(reported);
+                    }
                     return !self.ends_program(value);
                 }
             }

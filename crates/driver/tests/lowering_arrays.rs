@@ -502,11 +502,16 @@ def known(code: int) -> bool:
     );
 }
 
-/// An operator on a whole array of `Fixed` arrays is reported where it stands: beside a number or
-/// another array, in a comparison, and in place on all of the array or a part of it.
+/// An operator on a whole array of `Fixed` arrays is reported by the check where it stands: beside
+/// a number or another array, in a comparison, and in place on all of the array or a part of it.
 #[test]
-fn operators_on_an_array_of_fixed_arrays_are_not_lowered() {
-    for operation in ["c = a * 2.0", "c = a == b", "a += b", "a[1:] *= 2.0"] {
+fn operators_on_an_array_of_fixed_arrays_are_not_built() {
+    for (operation, symbol, place) in [
+        ("c = a * 2.0", "*", "a * 2.0"),
+        ("c = a == b", "==", " == b"),
+        ("a += b", "+", "a += b"),
+        ("a[1:] *= 2.0", "*", "a[1:] *= 2.0"),
+    ] {
         let program = format!(
             "
 def main():
@@ -515,19 +520,18 @@ def main():
     {operation}
 "
         );
-        let place = operation.trim_start_matches("c = ");
         let column = 5 + operation.len() - place.len();
         let (space, carets) = (" ".repeat(column - 1), "^".repeat(place.len()));
         assert_eq!(
             lower(&program, &["main"]),
             format!(
                 "\
-error: the compiler cannot handle an operator on a whole array of `Fixed` arrays yet
+error: `{symbol}` on `Array[Fixed[f64, (2,)], 1]` is not built yet
  --> main.byn:4:{column}
   |
 4 |     {operation}
   | {space}{carets} not built yet
-  = note: this is a gap in the compiler, not a mistake in the program: write this part another way for now"
+  = note: work on one element at a time: `for i in range(len(r)): r[i] += v[i] * step`"
             ),
             "{operation}"
         );

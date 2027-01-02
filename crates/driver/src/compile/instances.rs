@@ -348,7 +348,10 @@ pub(crate) fn ready<'db>(
         // A lambda is generic in what the function around it writes (the decision 0026 amendment of
         // 2026-12-23).
         let around = super::functions::around_lambda(db, instance.item);
-        let function = around.unwrap_or(instance.item);
+        // So is the function that computes a default of a generic one, `items: list[T] = []`.
+        let defaulted = super::queries::owner(db, instance.item.package(db), instance.item);
+        let computes_default = defaulted != instance.item;
+        let function = around.unwrap_or(defaulted);
         let Declaration::Function(signature) = &db.declaration(function).declaration else {
             return Err(Vec::new());
         };
@@ -364,7 +367,9 @@ pub(crate) fn ready<'db>(
                         .iter()
                         .map(|parameter| parameter.ty)
                         .filter(|ty| {
-                            around.is_none() && matches!(ty.kind(db), TypeKind::Callable { .. })
+                            around.is_none()
+                                && !computes_default
+                                && matches!(ty.kind(db), TypeKind::Callable { .. })
                         }),
                 )
                 .chain(around.into_iter().flat_map(|function| {

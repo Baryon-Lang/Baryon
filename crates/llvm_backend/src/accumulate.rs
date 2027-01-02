@@ -85,7 +85,8 @@ struct Scalars {
     change: String,
     /// The size in bytes of a change in a chunk's copy.
     bytes: u64,
-    /// The lengths of a `Fixed` element, outermost first; empty for a number.
+    /// The lengths of a `Fixed` element, outermost first, then 2 where its scalars are the parts
+    /// of complex numbers; empty for a real number.
     shape: Vec<u64>,
 }
 
@@ -101,10 +102,15 @@ impl<'db> Function<'_, '_, 'db> {
     /// them.
     fn scalars(&self, ty: Type<'db>) -> Result<Scalars, Unsupported> {
         let (element, _) = self.array(ty)?;
-        let (scalar, shape) = match element.kind(self.types.db) {
+        let (mut scalar, mut shape) = match element.kind(self.types.db) {
             TypeKind::Fixed { element, shape } => (*element, shape.lengths().to_vec()),
             _ => (element, Vec::new()),
         };
+        // A complex number's two parts add up apart.
+        if let Some(&part) = self.types.fields(scalar).first() {
+            scalar = part;
+            shape.push(2);
+        }
         let (number, llvm) = self.scalar(scalar)?;
         let (change, bytes) = match number {
             Number::Integer { bits, .. } => (format!("i{}", 2 * bits), u64::from(bits / 4)),
@@ -234,26 +240,33 @@ impl<'db> Function<'_, '_, 'db> {
         }
         let lanes = scalars.lanes();
         let first = self.emit(&format!("mul i64 {position}, {lanes}"));
-        let (value, _) = self.value(value)?;
+        let (value, added) = self.value(value)?;
+        let mut lane = "0".to_owned();
+        let inner = inner.map_or(&[][..], Vec::as_slice);
+        for (&index, length) in inner.iter().zip(&scalars.shape) {
+            let index = self.index(index)?;
+            let scaled = self.emit(&format!("mul i64 {lane}, {length}"));
+            lane = self.emit(&format!("add i64 {scaled}, {index}"));
+        }
+        // What is left of the element is added whole, each of its scalars apart.
+        let paths = lane_paths(scalars.shape.get(inner.len()..).unwrap_or_default());
+        if paths.len() > 1 && !inner.is_empty() {
+            lane = self.emit(&format!("mul i64 {lane}, {}", paths.len()));
+        }
+        let added = self.types.value(added)?;
         let mut lane_values = Vec::new();
-        if let Some(inner) = inner {
-            let mut lane = "0".to_owned();
-            for (&index, length) in inner.iter().zip(&scalars.shape) {
-                let index = self.index(index)?;
-                let scaled = self.emit(&format!("mul i64 {lane}, {length}"));
-                lane = self.emit(&format!("add i64 {scaled}, {index}"));
-            }
-            lane_values.push((lane, value));
-        } else {
-            let element = self.types.value(self.array(ty)?.0)?;
-            for (lane, path) in lane_paths(&scalars.shape).into_iter().enumerate() {
-                let scalar = if path.is_empty() {
-                    value.clone()
-                } else {
-                    self.emit(&format!("extractvalue {element} {value}, {path}"))
-                };
-                lane_values.push((lane.to_string(), scalar));
-            }
+        for (part, path) in paths.into_iter().enumerate() {
+            let scalar = if path.is_empty() {
+                value.clone()
+            } else {
+                self.emit(&format!("extractvalue {added} {value}, {path}"))
+            };
+            let lane = match (inner.is_empty(), part) {
+                (true, _) => part.to_string(),
+                (false, 0) => lane.clone(),
+                (false, _) => self.emit(&format!("add i64 {lane}, {part}")),
+            };
+            lane_values.push((lane, scalar));
         }
         self.declare("baryon_rt_accumulator_slot", SLOT);
         self.declare("baryon_rt_accumulator_table", TABLE);

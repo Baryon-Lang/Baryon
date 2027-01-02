@@ -380,7 +380,13 @@ impl<'db> Body<'db> {
     }
 
     /// Reports the parameters of `callee` with no default that no argument was `given` for.
-    fn missing(&mut self, node: NodeId, callee: &str, parameters: &[Parameter], given: &[bool]) {
+    fn missing(
+        &mut self,
+        node: NodeId,
+        callee: &str,
+        parameters: &[Parameter<'db>],
+        given: &[bool],
+    ) {
         let missing: Vec<String> = parameters
             .iter()
             .zip(given)
@@ -397,6 +403,7 @@ impl<'db> Body<'db> {
             self.lowerer
                 .error(node, &message, "missing arguments", hint);
         }
+        self.leaves_out_changed(node, callee, parameters, given);
     }
 
     /// Checks a call's arguments against `signature`, and returns the call's type. A method

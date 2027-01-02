@@ -97,7 +97,7 @@ fn a_function_value_takes_the_function_it_is_called_with() {
 }
 
 /// Two `Callable` parameters of one signature, given different functions, put in one tuple: the
-/// instance's types cannot say which item holds which, so the build reports it.
+/// instance's types cannot say which item holds which, so the check reports it.
 #[test]
 fn two_received_functions_in_one_tuple_are_reported() {
     let program = "\
@@ -129,7 +129,8 @@ def main():
     assert!(!output.status.success());
     assert!(
         stderr(&output).starts_with(
-            "error: the compiler cannot handle values of type `Callable[[f64], f64]` yet\n"
+            "error: `both` cannot take `square` as its `f` and `cube` as its `g`: a tuple cannot \
+             hold `f` while another parameter of its signature holds another function\n"
         ),
         "{}",
         stderr(&output)
@@ -293,12 +294,12 @@ fn an_expression_that_gives_a_function_is_computed() {
 }
 
 /// A name, an argument or a tuple item that may be a named function or the one the caller
-/// received (roadmap 1.9.492, issue #1797) is refused when building, as the reference says; it
-/// ran the received function before. The checker refuses the one a conditional expression chooses
+/// received (roadmap 1.9.492, issue #1797) is refused at the call, as the reference says; it
+/// ran the received function before. The one a conditional expression chooses is refused there
 /// (issue #1959).
 #[test]
 fn a_value_that_may_be_two_functions_is_reported() {
-    let backend = "error: the compiler cannot handle";
+    let twice = "`h` may hold two different functions";
     let programs = [
         (
             "chosen",
@@ -330,7 +331,7 @@ def main() -> None:
         ),
         (
             "rebound",
-            backend,
+            twice,
             "\
 def square(x: i64) -> i64:
     return x * x
@@ -360,7 +361,7 @@ def main() -> None:
         ),
         (
             "tupled",
-            backend,
+            twice,
             "\
 def square(x: i64) -> i64:
     return x * x
@@ -481,4 +482,32 @@ def main():
         "4.0 1\n4.0 1.0 1.0 4\n2.0 0.5\n24.0\n",
     )
     .unwrap();
+}
+
+/// A function of `math` passed on by a function that calls itself is one instance for each
+/// function, however deep the calls go (row 1.9.2288): the signature in the function's type was
+/// taken for the parameter, so each step made a new type and the build never ended.
+#[test]
+fn a_recursive_function_passes_a_function_of_math_on() {
+    let program = "\
+import math
+
+
+def stepped(f: Callable[[f64], f64], n: i64) -> f64:
+    if n == 0:
+        return f(0.0)
+    return f(0.0) + stepped(math.cos, n - 1)
+
+
+def swapped(f: Callable[[f64], f64], g: Callable[[f64], f64], n: i64) -> f64:
+    if n == 0:
+        return f(0.0)
+    return swapped(g, f, n - 1)
+
+
+def main():
+    print(stepped(math.sin, 3))
+    print(swapped(math.sin, math.cos, 2), swapped(math.sin, math.cos, 3))
+";
+    prints("callables-recursive-math", program, "3.0\n0.0 1.0\n").unwrap();
 }

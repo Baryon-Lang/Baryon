@@ -352,8 +352,10 @@ impl<'db> Lowerer<'db> {
             SyntaxKind::True | SyntaxKind::False => Some(TypeKind::Primitive(Primitive::Bool)),
             _ => None,
         };
-        if let Some(kind) = literal {
-            let ty = Type::new(self.db, kind);
+        let worded = literal
+            .map(|kind| Type::new(self.db, kind))
+            .or_else(|| self.copied_constant(value));
+        if let Some(ty) = worded {
             if let Some(declared) = declared
                 && declared != ty
                 && declared.kind(self.db) != &TypeKind::Unknown

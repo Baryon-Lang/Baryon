@@ -196,6 +196,7 @@ impl Lowerer<'_> {
         }
         let written = self.tree.text(node, self.text);
         let (file, name) = match self.definition(node) {
+            None if self.is_read_from_value(node) => return self.not_constant(node),
             None => return None,
             Some(_) if self.refused_import(node) => return None,
             Some(&Definition::Item(file, name)) => (file, name),
@@ -232,8 +233,32 @@ impl Lowerer<'_> {
                 );
                 None
             }
+            Declaration::Constant { ty, value: None } if ty.kind(self.db) != &TypeKind::Unknown => {
+                let message = format!(
+                    "`{written}` is a `{}`, so it is not a number",
+                    ty.display(self.db)
+                );
+                self.error(node, &message, "used in a constant expression", None);
+                None
+            }
             Declaration::Constant { value, .. } => value,
             _ => None,
+        }
+    }
+
+    /// Whether `node` is `value.name` where the value is no module: a class, a constant or
+    /// what one of them holds, `Side.LEFT.value`. The
+    /// resolver has reported a name that a module lacks.
+    fn is_read_from_value(&self, node: NodeId) -> bool {
+        let Some(value) = self.tree.child(node, Role::Value) else {
+            return false;
+        };
+        match self.definition(value) {
+            Some(definition) => matches!(definition, Definition::Item(..)),
+            None => match self.tree.kind(value) {
+                SyntaxKind::Attribute => self.is_read_from_value(value),
+                kind => kind != SyntaxKind::Name,
+            },
         }
     }
 

@@ -3,7 +3,7 @@
 
 use super::{Body, relations};
 use database::Definition;
-use syntax::{NodeId, Role, SyntaxKind};
+use syntax::{NodeId, Operator, Role, SyntaxKind};
 use types::{Primitive, Type, TypeKind};
 
 impl<'db> Body<'db> {
@@ -397,6 +397,10 @@ impl<'db> Body<'db> {
         }
         // `bids += 1.0` is `bids = bids + 1.0` for an array with missing values.
         let sides = ((target, current), (value, operand));
+        if operator == Operator::MatrixMultiply {
+            self.product_in_place(statement, (target, value));
+            return;
+        }
         let result = if gaps {
             self.optional_array_arithmetic(statement, operator, current, operand)
         } else if let Some(result) = self.unit_binary(statement, operator, sides.0, sides.1) {

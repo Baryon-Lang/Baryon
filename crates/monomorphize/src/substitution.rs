@@ -55,11 +55,14 @@ impl<'db> Substitution<'_, 'db> {
         else {
             return callable;
         };
+        let parameters = parameters.iter().map(|&ty| self.ty(ty)).collect();
+        // A bound `*Ts` becomes its types in place (the 0026 amendment).
+        let (parameters, modes) = types::spliced_callable(self.db, parameters, modes.clone());
         Type::new(
             self.db,
             TypeKind::Callable {
-                parameters: parameters.iter().map(|&ty| self.ty(ty)).collect(),
-                modes: modes.clone(),
+                parameters,
+                modes,
                 returns: self.ty(*returns),
             },
         )
@@ -91,7 +94,6 @@ impl<'db> Substitution<'_, 'db> {
             | TypeKind::Unknown => {
                 return ty;
             }
-            // A bound `*Ts` becomes its types in place (the 0026 amendment).
             TypeKind::Tuple(items) => TypeKind::Tuple(types::spliced(self.db, list(items))),
             TypeKind::Unpacked(pack) => TypeKind::Unpacked(self.ty(*pack)),
             TypeKind::List(item) => TypeKind::List(self.ty(*item)),
@@ -123,19 +125,7 @@ impl<'db> Substitution<'_, 'db> {
             },
             TypeKind::Struct(nominal) => TypeKind::Struct(self.nominal(nominal)),
             TypeKind::Enum(nominal) => TypeKind::Enum(self.nominal(nominal)),
-            TypeKind::Callable {
-                parameters,
-                modes,
-                returns,
-            } => {
-                let (parameters, modes) =
-                    types::spliced_callable(self.db, list(parameters), modes.clone());
-                TypeKind::Callable {
-                    parameters,
-                    modes,
-                    returns: self.ty(*returns),
-                }
-            }
+            TypeKind::Callable { .. } => return self.signature(ty),
             TypeKind::Fallible { value, errors } => TypeKind::Fallible {
                 value: self.ty(*value),
                 errors: list(errors),
@@ -155,7 +145,10 @@ impl<'db> Substitution<'_, 'db> {
                 TypeKind::Function {
                     item: *item,
                     type_arguments: list(type_arguments),
-                    callable: self.ty(*callable),
+                    // Its signature, which may be that of a `Callable` parameter too, stands for
+                    // no other function: `cos` in the place of `sin`'s signature would make a new
+                    // type at each step of a function that calls itself with `cos`, without end.
+                    callable: self.signature(*callable),
                     captures: list(captures),
                 }
             }

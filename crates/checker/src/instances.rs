@@ -18,6 +18,7 @@
 //! what is built. Only a function that holds one of these forms is checked again.
 
 use crate::body::{self, relations};
+use crate::growing::{self, Sizes};
 use crate::outline::{Entry, Kind, outline, type_parameters};
 use crate::traits::{self, Trait};
 use database::{File, Package};
@@ -27,14 +28,14 @@ use std::collections::HashMap;
 use syntax::{NodeId, Operator, Role, SyntaxKind, SyntaxTree};
 use types::{Call, Callee, Item, Primitive, Type, TypeDb, TypeKind, TypedBody};
 
-/// How many generic calls deep a call is followed. A chain that goes deeper, such as a function
-/// that calls itself with ever larger types, is reported by the build (roadmap 1.9.2068).
-const DEEPEST: usize = 32;
+/// How many generic calls deep a call is followed: past the levels
+/// that [`Sizes`] lets a type nest, so a chain that makes its
+/// types larger at every step is found.
+const DEEPEST: usize = 80;
 
-/// How many instances the calls of one file are followed through. A function that calls itself
-/// with two larger types makes twice as many at each step, which the build reports too (roadmap
-/// 1.9.2073); a program with more than this many is judged by the build alone past them.
-const MOST: usize = 2_000;
+/// How many instances the calls of one file are followed through; a program with more than this
+/// many is judged by the build alone past them.
+const MOST: usize = 4_000;
 
 /// The `Name` node of each type parameter in scope in the body of `entry`, a function or method
 /// in `file`: its class's first, then its own.
@@ -75,6 +76,7 @@ pub(crate) fn check(db: &dyn TypeDb, package: Package, file: File) -> Vec<Diagno
     let mut judge = Judge {
         db,
         known: HashMap::new(),
+        sizes: Sizes::default(),
     };
     let tree = db.parse(file).tree();
     let mut found = Vec::new();
@@ -91,7 +93,14 @@ pub(crate) fn check(db: &dyn TypeDb, package: Package, file: File) -> Vec<Diagno
                 continue;
             }
             if let Some(fault) = judge.fault(callee, &arguments, 0) {
-                found.push(fault.at(db, tree.span(node.0), callee, &arguments));
+                let error = if fault.endless {
+                    fault.error
+                } else {
+                    fault.at(db, tree.span(node.0), callee, &arguments)
+                };
+                if !found.contains(&error) {
+                    found.push(error);
+                }
             }
         }
     }
@@ -145,6 +154,8 @@ struct Judge<'db> {
     /// What was found for each instance; `None` too for one still being judged, whose own calls
     /// of itself add nothing.
     known: HashMap<(Item<'db>, Vec<Type<'db>>), Option<Fault>>,
+    /// How large the types of the calls have grown.
+    sizes: Sizes<'db>,
 }
 
 /// Why a function cannot be compiled for the types a call gives it.
@@ -152,6 +163,9 @@ struct Judge<'db> {
 struct Fault {
     /// The error found in the body, whose types are the call's.
     error: Diagnostic,
+    /// Whether the error is that types grow for ever, which is a mistake in the body whatever the
+    /// first call's types are.
+    endless: bool,
 }
 
 impl Fault {
@@ -204,10 +218,43 @@ impl<'db> Judge<'db> {
         }
         self.known.insert(key.clone(), None);
         let found = self
-            .own_fault(item, arguments)
+            .element_fault(item, arguments)
+            .or_else(|| self.own_fault(item, arguments))
             .or_else(|| self.called_fault(item, arguments, depth));
         self.known.insert(key, found.clone());
         found
+    }
+
+    /// The error of an array of `T` in the body of `item` whose `T` the types make a tuple or an
+    /// optional. An array of tuples is not built, and one of `f64 | None` written out is an array
+    /// with missing values, which is stored in another way (issue #975).
+    fn element_fault(&self, item: Item<'db>, arguments: &[Type<'db>]) -> Option<Fault> {
+        let db = self.db;
+        let file = item.file(db);
+        let parameters = in_scope(db, file, outline(db, file).get(item.name(db))?);
+        let held =
+            |ty: Type<'db>| matches!(ty.kind(db), TypeKind::Tuple(_) | TypeKind::Optional(_));
+        if !arguments.iter().any(|&ty| held(ty)) {
+            return None;
+        }
+        db.body(item).expressions.iter().find_map(|(node, ty)| {
+            let TypeKind::Array { element, .. } = ty.kind(db) else {
+                return None;
+            };
+            if !matches!(element.kind(db), TypeKind::Parameter { .. }) {
+                return None;
+            }
+            let element = relations::substitute(db, *element, file, &parameters, arguments);
+            let message = format!(
+                "an array in generic code cannot hold `{}` yet",
+                element.display(db)
+            );
+            held(element).then(|| Fault {
+                error: Diagnostic::error(message)
+                    .with_primary(db.parse(file).tree().span(node.0), "an array of them"),
+                endless: false,
+            })
+        })
     }
 
     /// The first error in the body of `item` at a form that depends on the types.
@@ -242,7 +289,10 @@ impl<'db> Judge<'db> {
         };
         let typed = body_at(db, item, arguments);
         if let Some(error) = complex_modulus(db, (tree, open), &typed) {
-            return Some(Fault { error });
+            return Some(Fault {
+                error,
+                endless: false,
+            });
         }
         typed
             .diagnostics
@@ -250,7 +300,10 @@ impl<'db> Judge<'db> {
             .find(|error| {
                 failed(error) && error.primary().is_some_and(|label| within(label.span()))
             })
-            .map(|error| Fault { error })
+            .map(|error| Fault {
+                error,
+                endless: false,
+            })
     }
 
     /// The fault of a function that `item` calls with types that depend on its own type
@@ -274,6 +327,14 @@ impl<'db> Judge<'db> {
                 .into_iter()
                 .map(|ty| relations::substitute(db, ty, file, &parameters, arguments))
                 .collect();
+            let known = self.known.contains_key(&(callee, given.clone()));
+            if !known && self.sizes.is_endless(db, callee, &given) {
+                let error = growing::endless(db, callee, tree.span(node.0));
+                return Some(Fault {
+                    error,
+                    endless: true,
+                });
+            }
             if given.iter().any(|&ty| relations::is_open(db, ty)) {
                 return None;
             }
@@ -323,9 +384,9 @@ fn complex_modulus<'db>(
 }
 
 /// The places in the function `statement`, whose checked body is `typed`, that hold a form
-/// judged for each instance: a comparison, `//`, `%`, a built-in that compares or adds, a
-/// conversion or a format specification on a value whose type a type parameter is part of.
-/// Showing and copying one have checks of their own, and a `VectorSpace` state has what its bound
+/// judged for each instance: a comparison, `//`, `%`, `*=`, a built-in that compares or adds, a
+/// conversion, a format specification or the text of an array, on a value whose type a type
+/// parameter is part of. Showing any other value and copying one have checks of their own, and a `VectorSpace` state has what its bound
 /// lists whatever its type.
 fn judged<'db>(
     db: &'db dyn TypeDb,
@@ -340,6 +401,13 @@ fn judged<'db>(
                 && !matches!(ty.kind(db), TypeKind::Parameter { file, name }
                     if traits::bound(db, package, *file, *name) == Some(Trait::VectorSpace))
         })
+    };
+    // The text of an array of structs or enum members is not built.
+    let shows_array = |node: NodeId| {
+        open(node)
+            && typed.expression(node).is_some_and(|ty| {
+                relations::contains(db, ty, &|ty| matches!(ty.kind(db), TypeKind::Array { .. }))
+            })
     };
     let mut found = Vec::new();
     let mut stack = vec![statement];
@@ -356,16 +424,19 @@ fn judged<'db>(
                     .any(|link| left || tree.children(link).any(open))
             }
             SyntaxKind::BinaryOperation | SyntaxKind::AugmentedAssign => {
-                matches!(
-                    tree.node(node).operator(),
-                    Operator::FloorDivide | Operator::Modulo
-                ) && tree.children(node).any(open)
+                // A complex number has no `//` and `%`, and no `*=` in a parallel loop.
+                let asks = match tree.node(node).operator() {
+                    Operator::FloorDivide | Operator::Modulo => true,
+                    Operator::Multiply => tree.kind(node) == SyntaxKind::AugmentedAssign,
+                    _ => false,
+                };
+                asks && tree.children(node).any(open)
             }
-            SyntaxKind::Interpolation => {
-                tree.child(node, Role::Format).is_some()
-                    && tree.child(node, Role::Value).is_some_and(open)
-            }
+            SyntaxKind::Interpolation => tree.child(node, Role::Value).is_some_and(|value| {
+                open(value) && (tree.child(node, Role::Format).is_some() || shows_array(value))
+            }),
             SyntaxKind::Call => typed.call(node).is_some_and(|call| {
+                let arguments = || call.arguments.iter().flatten().map(|key| key.0);
                 let judged = match &call.callee {
                     Callee::Builtin(name) => matches!(
                         name.rsplit('.').next(),
@@ -386,7 +457,9 @@ fn judged<'db>(
                     Callee::Conversion(_) => true,
                     _ => false,
                 };
-                judged && call.arguments.iter().flatten().any(|key| open(key.0))
+                let shown = matches!(&call.callee, Callee::Builtin(name)
+                    if matches!(name.as_str(), "print" | "repr" | "str"));
+                judged && arguments().any(open) || shown && arguments().any(shows_array)
             }),
             _ => false,
         };

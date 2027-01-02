@@ -13,7 +13,7 @@ use mir::{
     BinaryOperator, BlockId, Check, Constant, ConstantValue, Local, Operand, Place, Projection,
     Rvalue, TerminatorKind,
 };
-use syntax::{NodeId, Role};
+use syntax::{NodeId, Role, SyntaxKind};
 use types::{Type, TypeKind};
 
 /// What one pass of a loop runs, from the current block: the body of a `for` statement, or the
@@ -139,8 +139,17 @@ impl<'db> Builder<'db> {
         iterator: NodeId,
         pass: Pass<'_, 'db>,
     ) {
-        let Some(variable) = self.target_variable(target) else {
-            return self.unsupported(target, "`for` loops over `range` that unpack");
+        // `for point.x in range(3)` stores each number through a variable of its own.
+        let (variable, stored) = match self.target_variable(target) {
+            Some(variable) => (variable, false),
+            None if matches!(
+                self.tree.kind(target),
+                SyntaxKind::Attribute | SyntaxKind::Subscript
+            ) && !self.is_prange(iterator) =>
+            {
+                (self.temporary(self.int_type(), target), true)
+            }
+            None => return self.unsupported(target, "`for` loops over `range` that unpack"),
         };
         let (iterator, vectorized) = match self.simd_range(iterator) {
             Some(range) => (range, true),
@@ -225,6 +234,9 @@ impl<'db> Builder<'db> {
         self.start(body);
         let value = self.coerce(Operand::Copy(Place::from(counter)), ty, wanted);
         self.assign(Place::from(variable), value, target);
+        if stored {
+            self.assign_part(target, Place::from(variable), wanted);
+        }
         pass(self, next, end);
         self.start(next);
         self.advance(counter, (ty, step), (header, end), (iterator, statement));

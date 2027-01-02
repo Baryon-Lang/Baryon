@@ -134,7 +134,7 @@ impl<'db> Builder<'db> {
     /// reporting what lowering cannot build yet.
     pub(crate) fn default_argument(
         &mut self,
-        item: Item<'db>,
+        (item, type_arguments): (Item<'db>, &[Type<'db>]),
         position: usize,
         (mode, ty): (Mode, Type<'db>),
         node: NodeId,
@@ -159,7 +159,7 @@ impl<'db> Builder<'db> {
                 Argument::Borrow(Place::from(temporary))
             });
         }
-        let value = match self.default_value(item, (position, ty), node)? {
+        let (value, generic) = match self.default_value(item, (position, ty))? {
             DefaultArgument::Constant(constant) => {
                 // The constant has its literal's type, which can be narrower than the
                 // parameter's: `None` or `5` for an `int | None`.
@@ -176,7 +176,7 @@ impl<'db> Builder<'db> {
                     Argument::Borrow(Place::from(temporary))
                 });
             }
-            DefaultArgument::Computed(function) => function,
+            DefaultArgument::Computed(function, generic) => (function, generic),
         };
         // A default's function raises what its callee declares, in the same order, so an
         // error it raises is handled as one the call raised.
@@ -194,7 +194,11 @@ impl<'db> Builder<'db> {
             TerminatorKind::Call {
                 callee: Callee::Function {
                     item: value,
-                    type_arguments: Vec::new(),
+                    type_arguments: if generic {
+                        type_arguments.to_vec()
+                    } else {
+                        Vec::new()
+                    },
                 },
                 arguments: Vec::new(),
                 destination: Place::from(temporary),

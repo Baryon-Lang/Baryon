@@ -168,6 +168,12 @@ impl<'db> Body<'db> {
         argument: NodeId,
         items: &[Type<'db>],
     ) -> Type<'db> {
+        if items.iter().any(|&item| self.maybe_none(argument, item)) {
+            return self.lowerer.unknown();
+        }
+        if items.iter().any(|&item| self.complex(item).is_some()) {
+            return self.complex_without_order(argument, name, "complex numbers");
+        }
         match items {
             [] => {
                 let message = format!("`{name}` of an empty tuple has no value");

@@ -257,8 +257,8 @@ def main():
 
 /// A generic `Array[T, 1]` whose call fixes `T` to a tuple or an optional is not built: written,
 /// the checker refuses an array of either, and the optional one is not the array with missing
-/// values of the same printed name (issue #975). The build reports it at each function that
-/// holds such an array.
+/// values of the same printed name (issue #975). The check reports the call (row
+/// 1.9.2288).
 #[test]
 fn an_array_of_tuples_or_optionals_through_a_bound_is_not_built() -> io::Result<()> {
     let program = "\
@@ -282,22 +282,24 @@ def main():
 
 /// What [`an_array_of_tuples_or_optionals_through_a_bound_is_not_built`] reports.
 const NOT_COPY_ELEMENTS: &str = "\
-error: the compiler cannot handle an array of `tuple[i64, f64]`, made from `Array[T, ...]` when a call fixes `T` to it, yet
- --> main.byn:5:5
+error: `filled` cannot take `tuple[i64, f64]` as its `T`: an array in generic code cannot hold `tuple[i64, f64]` yet
+ --> main.byn:6:13
   |
-5 | def main():
-  |     ^^^^ the compiler cannot handle an array of `tuple[i64, f64]`, made from `Array[T, ...]` when a call fixes `T` to it, yet
+6 |     pairs = filled((1, 2.5), 3)
+  |             ^^^^^^^^^^^^^^^^^^^ called here
+ ::: main.byn:2:12
+  |
+2 |     return Array([x for i in range(n)])
+  |            ---------------------------- an array of them
 
-error: the compiler cannot handle an array of `tuple[i64, f64]`, made from `Array[T, ...]` when a call fixes `T` to it, yet
- --> main.byn:1:5
+error: `filled` cannot take `f64 | None` as its `T`: an array in generic code cannot hold `f64 | None` yet
+ --> main.byn:9:12
   |
-1 | def filled[T: Copy](x: T, n: i64) -> Array[T, 1]:
-  |     ^^^^^^ the compiler cannot handle an array of `tuple[i64, f64]`, made from `Array[T, ...]` when a call fixes `T` to it, yet
-
-error: the compiler cannot handle an array of `f64 | None`, made from `Array[T, ...]` when a call fixes `T` to it, yet
- --> main.byn:1:5
+9 |     gaps = filled(gap, 2)
+  |            ^^^^^^^^^^^^^^ called here
+ ::: main.byn:2:12
   |
-1 | def filled[T: Copy](x: T, n: i64) -> Array[T, 1]:
-  |     ^^^^^^ the compiler cannot handle an array of `f64 | None`, made from `Array[T, ...]` when a call fixes `T` to it, yet
+2 |     return Array([x for i in range(n)])
+  |            ---------------------------- an array of them
 
 ";

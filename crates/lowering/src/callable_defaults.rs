@@ -28,7 +28,7 @@ impl<'db> Builder<'db> {
                 continue;
             }
             let Some(argument) = argument else {
-                match self.default_value(item, (position, ty), node) {
+                match self.default_value(item, (position, ty)) {
                     Some(DefaultArgument::Constant(constant))
                         if matches!(constant.ty.kind(self.db), TypeKind::Function { .. }) =>
                     {

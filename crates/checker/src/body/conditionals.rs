@@ -35,6 +35,9 @@ impl<'db> Body<'db> {
     /// reported. Runs once the body is checked, when every keeping use has been seen. A
     /// conditional inside a branch of another is judged with it.
     pub(super) fn lent_conditionals(&mut self) {
+        for node in std::mem::take(&mut self.changed_conditionals) {
+            self.conditional_changed(node);
+        }
         let nested: BTreeSet<NodeId> = self
             .conditionals
             .iter()
@@ -127,6 +130,7 @@ impl<'db> Body<'db> {
     pub(super) fn borrowed_while_changed(&mut self, node: NodeId) {
         if self.tree.kind(node) == SyntaxKind::Conditional {
             self.kept.remove(&node);
+            self.changed_conditionals.remove(&node);
             self.not_lendable.insert(node);
         }
     }

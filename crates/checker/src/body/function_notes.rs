@@ -183,6 +183,7 @@ impl<'db> Body<'db> {
         self.shows_no_path(node, ty);
         self.shows_no_text_array(node, ty);
         self.shows_no_device_array(node, ty);
+        self.shows_no_struct_array(node, ty);
         self.shows_no_function(node, ty);
     }
 

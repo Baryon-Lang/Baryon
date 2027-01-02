@@ -80,7 +80,12 @@ impl<'db> Builder<'db> {
             let ty = self.through_promotion(ty, &promotion).unwrap_or(ty);
             // A call on a union is recorded as its first member's method (decision 0032).
             let ty = match ty.kind(self.db) {
-                TypeKind::Union(members) => members.first().copied().unwrap_or(ty),
+                TypeKind::Union(members) => {
+                    let name = tree.text(item.name(self.db), text);
+                    return self
+                        .promoted_method(*members.first()?, name)
+                        .map(|(_, _, type_arguments)| type_arguments);
+                }
                 _ => ty,
             };
             match ty.kind(self.db) {

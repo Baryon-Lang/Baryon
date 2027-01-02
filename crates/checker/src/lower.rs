@@ -176,10 +176,12 @@ impl<'db> Lowerer<'db> {
                 self.bare_pack(node, ty)
             }
             SyntaxKind::Attribute => match self.tree.child(node, Role::Attribute) {
+                Some(_) if self.names_no_member(node) => self.not_a_type(node),
                 Some(attribute) => self.named(node, attribute, None),
                 None => self.unknown(),
             },
             SyntaxKind::Subscript => match self.name_of(node) {
+                Some(_) if self.names_no_member(node) => self.not_a_type(node),
                 Some(name) => self.named(node, name, Some(node)),
                 None => self.not_a_type(node),
             },
@@ -189,6 +191,26 @@ impl<'db> Lowerer<'db> {
             SyntaxKind::Missing => self.unknown(),
             _ => self.not_a_type(node),
         }
+    }
+
+    /// Whether `node`, or the value that it subscripts, is the attribute of something else than a
+    /// module, `f64.T`, which means no type. The resolver reports a member that a module does not
+    /// have, and leaves every other attribute to the checker.
+    fn names_no_member(&self, node: NodeId) -> bool {
+        let attribute = match self.tree.kind(node) {
+            SyntaxKind::Subscript => self.tree.child(node, Role::Value),
+            _ => Some(node),
+        };
+        attribute
+            .filter(|&node| self.tree.kind(node) == SyntaxKind::Attribute)
+            .and_then(|node| self.tree.child(node, Role::Value))
+            .and_then(|value| self.definition(value))
+            .is_some_and(|definition| {
+                !matches!(
+                    definition,
+                    Definition::Module(_) | Definition::Standard { member: None, .. }
+                )
+            })
     }
 
     /// The `Name` node that names the type being subscripted: `Array` in `Array[f64, 1]`, or

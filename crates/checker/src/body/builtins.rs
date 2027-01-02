@@ -138,6 +138,17 @@ impl<'db> Body<'db> {
             {
                 self.round_one(all[0], *value, int)
             }
+            // Python counts `True` as 1, so its absolute value is a whole number.
+            ("abs", [value])
+                if matches!(value.kind(self.db), TypeKind::Primitive(Primitive::Bool)) =>
+            {
+                int
+            }
+            ("abs" | "round", [value, ..])
+                if let Some(refused) = self.no_size_of(node, name, *value) =>
+            {
+                refused
+            }
             ("abs", [value]) => *value,
             ("round", [value, digits]) => self.round_to_digits(all[1], *value, *digits),
             ("min" | "max", [first, rest @ ..]) if !rest.is_empty() => {
@@ -149,7 +160,7 @@ impl<'db> Body<'db> {
             ("range" | "prange" | "enumerate" | "zip" | "reversed" | "simd", _) => {
                 self.iterator_value(node, name)
             }
-            _ => self.lowerer.unknown(),
+            _ => self.makes_no_value(node, name, types),
         }
     }
 
@@ -252,12 +263,15 @@ impl<'db> Body<'db> {
                     }
                 }
                 if *name == "prange" {
+                    self.wrapped_loop_kind(iterator, name);
+                    self.prange_counts(&arguments.positional, element.unwrap_or(int));
                     self.prange_keywords(&arguments);
                 }
                 self.range_count(iterator, name, arguments.positional.len());
                 Some(element.unwrap_or(int))
             }
             "simd" => {
+                self.wrapped_loop_kind(iterator, name);
                 let range = match arguments.positional.as_slice() {
                     [range]
                         if arguments.keywords.is_empty() && self.calls_builtin(*range, "range") =>
@@ -275,11 +289,9 @@ impl<'db> Body<'db> {
                     }
                     return Some(element);
                 }
-                for &argument in &arguments.positional {
+                let keywords = arguments.keywords.iter().map(|&(_, value)| value);
+                for argument in arguments.positional.iter().copied().chain(keywords) {
                     self.expression(argument, None);
-                }
-                for &(_, value) in &arguments.keywords {
-                    self.expression(value, None);
                 }
                 self.lowerer.error(
                     iterator,

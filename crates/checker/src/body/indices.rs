@@ -15,6 +15,14 @@
 //! error: tuple index out of range
 //! ```
 //!
+//! A value takes as many indices as it has dimensions: one for a list, a tuple or a text, and none
+//! for one number, a quantity included. What a subscript does not fit is reported here as well
+//! (roadmap 1.9.2280):
+//!
+//! ```text
+//! error: `list[list[f64]]` takes one index, found 2
+//! ```
+//!
 //! So is a constant index into a `Fixed` array past its dimension's length, which Python's
 //! `NumPy` raises as `IndexError` and which, unchecked, would write past the array (roadmap
 //! 1.9.878):
@@ -51,14 +59,114 @@ impl<'db> Body<'db> {
         ))
     }
 
+    /// The error for the subscript `node` whose `indices` a value of type `base` cannot take
+    /// whatever they are: several of a list, a tuple or a text, any of one quantity, and `...`,
+    /// which is not built. The unknown type where that of the value is unknown. `None` for the rest,
+    /// which is judged index by index.
+    pub(super) fn misfit_indices(
+        &mut self,
+        node: NodeId,
+        base: Type<'db>,
+        indices: &[NodeId],
+    ) -> Option<Type<'db>> {
+        if self.unknown_item(base, indices) {
+            return Some(self.lowerer.unknown());
+        }
+        let value = self.tree.child(node, Role::Value)?;
+        let is_dots = |index: &&NodeId| self.tree.kind(**index) == SyntaxKind::Ellipsis;
+        let shown = self.show(base);
+        let sequence = matches!(
+            base.kind(self.db),
+            TypeKind::List(_) | TypeKind::Tuple(_) | TypeKind::Str
+        );
+        let unit = matches!(base.kind(self.db), TypeKind::Unit(_));
+        if unit || self.quantity_parts(base).is_some() {
+            let message = format!("a value of type `{shown}` cannot be indexed");
+            if unit {
+                let error = self.lowerer.error(node, &message, "not a sequence", None);
+                return Some(error);
+            }
+            let hint = "it is one quantity; an array of them, `Array([1.0, 2.0]) * u.m`, has items";
+            return Some(
+                self.lowerer
+                    .error(node, &message, "not a sequence", Some(hint)),
+            );
+        }
+        let dots = indices.iter().find(is_dots).copied();
+        if let Some(dots) = dots.filter(|_| sequence) {
+            let message = format!("`...` cannot index a value of type `{shown}`");
+            let hint = "`...` stands for the dimensions of an array that are not written";
+            return Some(
+                self.lowerer
+                    .error(dots, &message, "not an array", Some(hint)),
+            );
+        }
+        let rank = match base.kind(self.db) {
+            TypeKind::Array { rank, .. } => *rank as usize,
+            TypeKind::Fixed { shape, .. } => shape.rank(),
+            TypeKind::TextArray | TypeKind::OptionalArray(_) => 1,
+            _ => 0,
+        };
+        let axes = |index: &&NodeId| self.tree.kind(**index) != SyntaxKind::None;
+        if let Some(dots) = dots.filter(|_| indices.iter().filter(axes).count() == rank) {
+            let written: Vec<String> = indices
+                .iter()
+                .map(|index| {
+                    if is_dots(&index) {
+                        ":".to_owned()
+                    } else {
+                        self.quoted(*index)
+                    }
+                })
+                .collect();
+            let hint = format!(
+                "write the `:` it stands for: `{}[{}]`",
+                self.quoted_value(value),
+                written.join(", ")
+            );
+            return Some(self.lowerer.error(
+                dots,
+                "`...` in a subscript is not built yet",
+                "not built yet",
+                Some(&hint),
+            ));
+        }
+        if !sequence || indices.len() < 2 {
+            return None;
+        }
+        let several = format!("`{shown}` takes one index, found {}", indices.len());
+        let nested = matches!(base.kind(self.db), TypeKind::List(item)
+            if matches!(item.kind(self.db), TypeKind::List(_) | TypeKind::Tuple(_)));
+        let hint = nested.then(|| {
+            if indices.iter().any(|&index| self.takes_range(index)) {
+                return "a row or a column is a slice of an array, `Array(rows)[:, 0]`; of a list it is \
+                        `[row[0] for row in rows]`"
+                    .to_owned();
+            }
+            let each: Vec<String> = indices.iter().map(|&index| self.quoted(index)).collect();
+            format!(
+                "give each level its own brackets, `{}[{}]`, or make an array, which takes `[i, j]`",
+                self.quoted_value(value),
+                each.join("][")
+            )
+        });
+        Some(
+            self.lowerer
+                .error(node, &several, "one index too many", hint.as_deref()),
+        )
+    }
+
     /// Checks `indices` of a value whose type `base` is unknown, and returns whether it is. What
     /// it takes as an index is unknown too, so its own error stands alone: `df["mag"]` after a
     /// failed import is not also "an index must be an integer" (roadmap 1.7.90).
-    pub(super) fn unknown_item(&mut self, base: Type<'db>, indices: &[NodeId]) -> bool {
+    fn unknown_item(&mut self, base: Type<'db>, indices: &[NodeId]) -> bool {
         let unknown = super::relations::is_unknown(self.db, base);
         if unknown {
             for &index in indices {
-                if !matches!(self.tree.kind(index), SyntaxKind::None | SyntaxKind::Slice) {
+                if !matches!(
+                    self.tree.kind(index),
+                    SyntaxKind::None | SyntaxKind::Slice | SyntaxKind::Ellipsis
+                ) {
                     self.expression(index, None);
                 }
             }

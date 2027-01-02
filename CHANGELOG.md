@@ -701,6 +701,37 @@ each may carry new features as well as fixes.
   and inner parts of AstroPy, and [the list](docs/reference/astropy-coverage.md) says for each what
   to use instead (roadmap 4.2.11.2).
 ### Fixed
+- **`baryon check` names two mistakes** that only `baryon build` refused, with a message about the
+  compiler: a function used as a number, `2.0 * half` for `2.0 * half(x)`, and an attribute of a
+  type as a type, `x: f64.T` ([#3994](https://github.com/Baryon-Lang/Baryon/issues/3994),
+  [#3995](https://github.com/Baryon-Lang/Baryon/issues/3995), found by Claude, roadmap 1.9.2278). So
+  it does several indices of a list, `rows[0, 1]`, an index of one quantity, `...` in `grid[..., 0]`
+  and a module that is called, `time()` ([#3998](https://github.com/Baryon-Lang/Baryon/issues/3998),
+  found by Claude, roadmap 1.9.2280), and says what to write.
+- **`baryon check` refuses `raise Exception("bad")`** and `Self(...)`, which only `baryon build` did,
+  with a message about the compiler, and a built-in name that makes no value, as `Raises(x)`. It says
+  what to write ([#4011](https://github.com/Baryon-Lang/Baryon/issues/4011), found by Claude, roadmap
+  1.9.2281).
+- **What `baryon check` accepts, `baryon build` builds.** Some 80 forms passed the check and were then
+  refused with a message about the compiler. Those whose meaning in Python is clear now build:
+  defaults of generic functions and structs that are computed, such as `items: list[T] = []`,
+  `LABEL: Final = NAME`, `accumulate=` into arrays of complex numbers, a method that a member of a
+  union has from an embedded struct, a sort by a quantity, and `import` inside a function
+  ([#4119](https://github.com/Baryon-Lang/Baryon/issues/4119)).
+  The check refuses the others and says what to write: arithmetic, `in`, `sum` and `print` of arrays
+  of structs, enum members or `Fixed` arrays
+  ([#4116](https://github.com/Baryon-Lang/Baryon/issues/4116)),
+  statements such as `matrix @= matrix` and a class inside a function
+  ([#4117](https://github.com/Baryon-Lang/Baryon/issues/4117)), and a name that may hold
+  one of two functions a call passes
+  ([#4118](https://github.com/Baryon-Lang/Baryon/issues/4118)). A test lists all 389 errors
+  a build can give, each with the reason no program reaches it. All found by Claude, roadmap
+  1.9.2288.
+- **The compiler ends on every function that calls itself.** One that passed on a function of `math`
+  took memory until none was left, and one that calls itself with ever larger types kept `baryon
+  check` busy for ever
+  ([#4120](https://github.com/Baryon-Lang/Baryon/issues/4120), found by Claude, roadmap
+  1.9.2288).
 - **`df["name"].copy()` copies a column of text, and a column that may hold `None`.** In 1.0.0 it
   makes no copy: it shares its memory with the table. Changing the copy then changes or damages the
   table without an error, and keeping it can end the program. With a table in a list or a dict, as

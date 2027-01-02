@@ -455,9 +455,8 @@ error: a `lambda` is written as an argument of a call
 checked 1 file(s): 2 error(s)
 ```
 
-A few things pass `baryon check` and stop when the program is built instead, because the
-language allows them and the code generator does not handle them yet. Changing a list picked by a
-conditional expression is one; the message names the form, and
+A few things are allowed in Baryon, but the compiler does not build them yet. Changing a list
+picked by a conditional expression is one; the message names the form and says what to write, and
 [What works and what is coming](../reference/status.md) lists every such gap.
 
 File `rows/main.byn`:
@@ -472,14 +471,15 @@ def main():
 ```
 
 ```text
-$ baryon run rows
-error: the compiler cannot handle changing the value of a conditional expression yet
+$ baryon check rows
+error: changing the value of a conditional expression is not built yet
  --> main.byn:5:6
   |
 5 |     (evens if number % 2 == 0 else odds).append(number)
   |      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ not built yet
-  = note: this is a gap in the compiler, not a mistake in the program: write this part another way for now
+  = note: choose with an `if` statement, and change each value in its own branch
 
+checked 1 file(s): 1 error(s)
 ```
 
 ## What next

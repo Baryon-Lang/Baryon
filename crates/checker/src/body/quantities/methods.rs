@@ -104,6 +104,15 @@ impl<'db> Body<'db> {
             .collect();
         for &argument in &given {
             let found = self.expression(argument, Some(element));
+            if name == "fillna" && self.unit_view(found).1.is_some() {
+                let message = "`fillna` takes one quantity, not an array of them";
+                let hint = "for a value at each place, write `Array.where(a.isna(), other, a)`";
+                let error = self
+                    .lowerer
+                    .error(argument, message, "an array", Some(hint));
+                self.checked_early.insert(argument, error);
+                continue;
+            }
             let number = match self.side(found) {
                 Side::Quantity(value, other) => {
                     if self.converts(node, (argument, found), &other, &unit) {

@@ -177,6 +177,6 @@ def main():
     assert!(!built.status.success());
     assert_eq!(
         stderr(&built),
-        "error: the compiler cannot handle changing the value of a conditional expression yet\n --> main.byn:8:12\n  |\n8 |     print((a if len(a) > 5 else b).pop())\n  |            ^^^^^^^^^^^^^^^^^^^^^^ not built yet\n  = note: this is a gap in the compiler, not a mistake in the program: write this part another way for now\n\nerror: the compiler cannot handle changing the value of a conditional expression yet\n  --> main.byn:11:10\n   |\n11 |     bump(c if c > 0 else d)\n   |          ^^^^^^^^^^^^^^^^^ not built yet\n   = note: this is a gap in the compiler, not a mistake in the program: write this part another way for now\n\n"
+        "error: changing the value of a conditional expression is not built yet\n --> main.byn:8:12\n  |\n8 |     print((a if len(a) > 5 else b).pop())\n  |            ^^^^^^^^^^^^^^^^^^^^^^ not built yet\n  = note: choose with an `if` statement, and change each value in its own branch\n\nerror: changing the value of a conditional expression is not built yet\n  --> main.byn:11:10\n   |\n11 |     bump(c if c > 0 else d)\n   |          ^^^^^^^^^^^^^^^^^ not built yet\n   = note: choose with an `if` statement, and change each value in its own branch\n\n"
     );
 }

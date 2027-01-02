@@ -83,7 +83,7 @@ impl<'db> Builder<'db> {
         self.is_sequence(ty)
             || matches!(
                 ty.kind(self.db),
-                TypeKind::Struct(_) | TypeKind::Optional(_)
+                TypeKind::Struct(_) | TypeKind::Optional(_) | TypeKind::None
             )
     }
 

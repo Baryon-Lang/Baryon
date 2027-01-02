@@ -198,12 +198,10 @@ def main():
 }
 
 /// A default of a generic class's method that names the class's type parameter,
-/// `x: i64 = Holder[V]().count()`, is the error for a computed default of a generic function
-/// when a call leaves it out (roadmap 1.9.894, Neon's issue #1352): it was built once, with
-/// `V` unknown, and the backend stopped on `V`. Passing the argument, and a default that names
-/// no type parameter, still build and run.
+/// `x: i64 = Holder[V]().count()`, is computed for the class of each call (roadmap 1.9.894,
+/// Neon's issue #1352, and row 1.9.2288).
 #[test]
-fn a_default_naming_the_class_type_parameter_is_not_built() {
+fn a_default_may_name_the_class_type_parameter() {
     let program = "\
 class Holder[T](Struct):
     xs: list[T]
@@ -227,24 +225,43 @@ class Box[V](Struct):
 
 def main():
     b = Box[f64](1.0)
-    print(b.plain(), b.get(4))
+    print(b.plain(), b.get(4), b.get())
 ";
     let printed = output("default-class-parameter", &[("main.byn", program)]).unwrap();
-    assert_eq!(printed, "2 4\n");
-    let left_out = program.replace("b.get(4)", "b.get()");
-    let directory = package(
-        "default-class-parameter-left-out",
-        &[("main.byn", &left_out)],
-    )
-    .unwrap();
-    let (built, _) = baryon_build(&directory).unwrap();
-    assert!(!built.status.success());
-    assert!(
-        stderr(&built).starts_with(
-            "error: the compiler cannot handle leaving out a defaulted argument of a generic \
-             function yet\n  --> main.byn:23:22\n"
-        ),
-        "{}",
-        stderr(&built)
-    );
+    assert_eq!(printed, "2 4 0\n");
+}
+
+/// A computed default of a generic function that a call leaves out is built for the types of that
+/// call, a new value each time, and so is one that calls the program's own function (row
+/// 1.9.2288).
+#[test]
+fn a_generic_function_computes_its_defaults() {
+    let program = "\
+def base() -> list[i64]:
+    print(\"base\")
+    return [7]
+
+
+def gathered[T: Number](x: T, items: list[T] = [], step: T = T(1) + T(2)) -> list[T]:
+    return items + [x, step]
+
+
+def longest[T](x: T, others: list[i64] = base()) -> i64:
+    return len(others)
+
+
+class Scale[T: Number](Struct):
+    by: T
+
+    def times(self, x: T, offset: T = T(2) * T(5)) -> T:
+        return self.by * x + offset
+
+
+def main():
+    print(gathered(1.5), gathered(2), gathered(2, [9]))
+    print(longest(\"a\"), longest(1.0, [1, 2]))
+    print(Scale(3).times(4), Scale(0.5).times(1.0, 0.25))
+";
+    let printed = output("default-generic-computed", &[("main.byn", program)]).unwrap();
+    assert_eq!(printed, "[1.5, 3.0] [2, 3] [9, 2, 3]\nbase\n1 2\n22 0.75\n");
 }
