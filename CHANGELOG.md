@@ -77,6 +77,10 @@ each may carry new features as well as fixes.
   the time, and are the same (roadmap 4.8.243).
 
 ### Added
+- **`ttest_ind` with `trim=`** of `stats` leaves out the lowest and highest values of each sample,
+  so that an outlier does not hide a difference (Yuen's test), and **`fisher_exact` takes tables of
+  any size**. Its p-value is exact, where SciPy counts 9,999 random tables
+  ([reference](docs/reference/statistical-tests.md#samples-with-outliers), roadmap 3.23.13).
 - **Integrals in many dimensions**, `integrate.qmc_quad`, with SciPy's results from a seed and an
   error beside each, some nine times as fast. Its function may also take one point at a time
   ([reference](docs/reference/integration.md#qmc_quad-integrals-in-many-dimensions), roadmap

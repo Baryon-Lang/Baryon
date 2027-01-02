@@ -1,0 +1,444 @@
+"""Fisher's exact test of tables larger than 2 by 2 for the `stats` module (roadmap 3.23.13). An
+internal file: a program imports from `stats`.
+
+The test adds up the chance of every table with the same sums of rows and columns that is no more
+likely than the one seen. There are far too many to write out, so the sum goes through them column
+by column, after Mehta and Patel (A network algorithm for performing Fisher's exact test in r x c
+contingency tables, Journal of the American Statistical Association 78, 1983). Tables that have the
+same numbers left in their rows go on together, and a group is finished early once the most likely
+way to end it is unlikely enough to count, or the least likely is too likely.
+"""
+
+from math import exp, inf, log
+from random import Generator, default_rng
+
+# How many steps the exact sum may take, and the random tables in its place beyond that.
+_STEPS: Final = 500000.0
+_RANDOM: Final = 9999
+# Logarithms that differ by less are of equally likely tables.
+_EQUAL: Final = 1.0e-9
+
+
+class _Groups(Struct):
+    """The groups of tables after some columns: those with the same numbers left in their rows."""
+
+    left: list[Array[int, 1]]
+    """What is left in the rows of each group, the smallest first."""
+    place: dict[int, int]
+    """Where the group with a key is."""
+    starts: list[int]
+    """The first step of each group, and one past the last of all."""
+    child: list[int]
+    """The group each step leads to, with one way to fill the next column."""
+    weight: list[f64]
+    """The logarithm of one over the factorials of the numbers in that column."""
+    chance: list[f64]
+    """The probability of that column among all that fit."""
+    most: list[f64]
+    """The largest sum of `weight` on the way from each group to the end."""
+    least: list[f64]
+    """The smallest such sum."""
+
+    def __init__(self):
+        """No groups."""
+        self.left = []
+        self.place = {}
+        self.starts = [0]
+        self.child = []
+        self.weight = []
+        self.chance = []
+        self.most = []
+        self.least = []
+
+
+class _Mass(Struct):
+    """The tables of one group that are not decided yet, sorted by their `weight` so far."""
+
+    weight: list[f64]
+    """The sums of `weight` of the columns so far."""
+    chance: list[f64]
+    """The probability of the tables with each sum."""
+
+    def __init__(self):
+        """No tables."""
+        self.weight = []
+        self.chance = []
+
+
+class _Ends(Struct):
+    """The ways to fill the last two columns of a group."""
+
+    weight: list[f64]
+    """The logarithm of one over the factorials of the numbers in both, for each way."""
+    chance: list[f64]
+    """The probability of each way."""
+
+    def __init__(self):
+        """No ways."""
+        self.weight = []
+        self.chance = []
+
+    def share(self, mass: _Mass, limit: f64) -> f64:
+        """The probability of the tables of `mass` with an end for which the whole `weight` is at
+        most `limit`."""
+        found = 0.0
+        if len(mass.weight) < 20:
+            for k in range(len(mass.weight)):
+                part = 0.0
+                for way in range(len(self.weight)):
+                    if self.weight[way] <= limit - mass.weight[k]:
+                        part += self.chance[way]
+                found += mass.chance[k] * part
+            return found
+        # The heavier the tables are, the fewer ends count: go through both in order once.
+        order = Array(self.weight).argsort()
+        part = 0.0
+        way = 0
+        for k in range(len(mass.weight) - 1, -1, -1):
+            while way < len(order) and self.weight[order[way]] <= limit - mass.weight[k]:
+                part += self.chance[order[way]]
+                way += 1
+            found += mass.chance[k] * part
+        return found
+
+
+def log_factorials(n: int) -> Array[f64, 1]:
+    """The logarithms of the factorials from 0 to `n`, each rounded once or twice."""
+    found = Array.zeros(n + 1)
+    total = 0.0
+    lost = 0.0
+    for k in range(1, n + 1):
+        # Kahan's sum, which carries on what rounding loses.
+        part = log(f64(k)) - lost
+        grown = total + part
+        lost = grown - total - part
+        total = grown
+        found[k] = total
+    return found
+
+
+def larger_table(table: Array[int, 2]) -> tuple[f64, f64]:
+    """The probability of `table` among those with its sums, and that of all no more likely."""
+    logs = log_factorials(table.sum())
+    rows = _sums(table)
+    columns = _sums(table.T.copy())
+    seen = 0.0
+    for i in range(table.shape[0]):
+        for j in range(table.shape[1]):
+            seen -= logs[table[i, j]]
+    whole = -logs[table.sum()]
+    for count in rows:
+        whole += logs[count]
+    for count in columns:
+        whole += logs[count]
+    statistic = min(exp(whole + seen), 1.0)
+    # The groups are fewest with few rows, and the steps with the largest columns first.
+    if len(rows) > len(columns):
+        rows, columns = columns, rows
+    exact = _exact(rows, columns[::-1].copy(), seen + _EQUAL, logs)
+    if exact >= 0.0:
+        # Rounding must not hide that every table counts.
+        return statistic, 1.0 if exact > 1.0 - 1.0e-12 else exact
+    return statistic, _drawn(rows, columns, seen + _EQUAL, logs)
+
+
+def _sums(table: Array[int, 2]) -> Array[int, 1]:
+    """The sums of the rows that are not 0, the smallest first."""
+    found: list[int] = []
+    for i in range(table.shape[0]):
+        total = 0
+        for j in range(table.shape[1]):
+            total += table[i, j]
+        if total > 0:
+            found.append(total)
+    return Array(sorted(found))
+
+
+def _key(left: Array[int, 1], base: int) -> int:
+    """One number for what is left in the rows."""
+    key = 0
+    for count in left:
+        key = key * base + count
+    return key
+
+
+def _exact(rows: Array[int, 1], columns: Array[int, 1], limit: f64, logs: Array[f64, 1]) -> f64:
+    """The probability of the tables whose `weight` is at most `limit`, or -1 where there are too
+    many groups or steps."""
+    base = len(logs)
+    if f64(len(rows)) * log(f64(base)) > 42.0:
+        return -1.0  # the keys would not fit
+    if len(rows) < 2:
+        return 1.0
+    stages: list[_Groups] = []
+    here = _Groups()
+    here.left.append(rows.copy())
+    steps = 0.0
+    filled = Array.zeros(len(rows), int)
+    next = Array.zeros(len(rows), int)
+    for column in columns[: len(columns) - 2]:
+        steps += _ways(here.left, column, _STEPS)
+        if steps > _STEPS:
+            return -1.0
+        after = _Groups()
+        for group in range(len(here.left)):
+            left = here.left[group].copy()
+            total = left.sum()
+            share = logs[column] + logs[total - column] - logs[total]
+            _fill(here, after, left, filled, next, 0, column, total, share, logs)
+            here.starts.append(len(here.child))
+        stages.append(here)
+        here = after
+    if _ways(here.left, columns[len(columns) - 2], 20 * _STEPS) > 20 * _STEPS:
+        return -1.0
+    stages.append(here)
+    return _add_up(stages, columns[len(columns) - 2], limit, logs)
+
+
+def _ways(groups: list[Array[int, 1]], column: int, most: f64) -> f64:
+    """In how many ways a column with the sum `column` fits into what is left in each group, all
+    groups together. Stops at the first group that brings them past `most`: with large counts there
+    are as many groups as `column` is large, and each costs as much again."""
+    total = 0.0
+    ways = Array.zeros(column + 1)
+    sums = Array.zeros(column + 2)
+    for left in groups:
+        for rest in range(column + 1):
+            ways[rest] = 1.0 if rest <= left[0] else 0.0
+        for row in range(1, len(left)):
+            for rest in range(column + 1):
+                sums[rest + 1] = sums[rest] + ways[rest]
+            for rest in range(column + 1):
+                ways[rest] = sums[rest + 1] - sums[max(0, rest - left[row])]
+        total += ways[column]
+        if total > most:
+            break
+    return total
+
+
+def _fill(
+    here: InOut[_Groups],
+    after: InOut[_Groups],
+    left: Array[int, 1],
+    filled: InOut[Array[int, 1]],
+    next: InOut[Array[int, 1]],
+    row: int,
+    rest: int,
+    room: int,
+    share: f64,
+    logs: Array[f64, 1],
+):
+    """Adds a step to `here`, and its group to `after`, for every way to put `rest` into the rows
+    from `row` on, which have `room`."""
+    if row == len(left):
+        weight = 0.0
+        chance = share
+        for i in range(row):
+            weight -= logs[filled[i]]
+            chance += logs[left[i]] - logs[left[i] - filled[i]]
+            # What is left goes into its place among the rows before it.
+            over = left[i] - filled[i]
+            place = i
+            while place > 0 and next[place - 1] > over:
+                next[place] = next[place - 1]
+                place -= 1
+            next[place] = over
+        key = _key(next, len(logs))
+        child = after.place.get(key, -1)
+        if child < 0:
+            child = len(after.left)
+            after.place[key] = child
+            after.left.append(next.copy())
+        here.child.append(child)
+        here.weight.append(weight)
+        here.chance.append(exp(chance + weight))
+        return
+    room -= left[row]
+    for count in range(max(0, rest - room), min(left[row], rest) + 1):
+        filled[row] = count
+        _fill(here, after, left, filled, next, row + 1, rest - count, room, share, logs)
+
+
+def _add_up(
+    stages: InOut[list[_Groups]], column: int, limit: f64, logs: Array[f64, 1]
+) -> f64:
+    """The probability of the tables whose `weight` is at most `limit`, or -1 after too many steps.
+    The last stage has two columns to fill, the first with the sum `column`."""
+    last = len(stages) - 1
+    ends: list[_Ends] = []
+    for left in stages[last].left:
+        ends.append(_ends_of(left, column, logs))
+        newest = len(ends) - 1
+        stages[last].most.append(max(ends[newest].weight))
+        stages[last].least.append(min(ends[newest].weight))
+    for stage in range(last - 1, -1, -1):
+        for group in range(len(stages[stage].left)):
+            most = -inf
+            least = inf
+            for step in range(stages[stage].starts[group], stages[stage].starts[group + 1]):
+                child = stages[stage].child[step]
+                weight = stages[stage].weight[step]
+                most = max(most, weight + stages[stage + 1].most[child])
+                least = min(least, weight + stages[stage + 1].least[child])
+            stages[stage].most.append(most)
+            stages[stage].least.append(least)
+    start = _Mass()
+    start.weight.append(0.0)
+    start.chance.append(1.0)
+    masses = [start]
+    found = 0.0
+    steps = 0.0
+    for stage in range(last):
+        after: list[_Mass] = []
+        for _ in range(len(stages[stage + 1].left)):
+            after.append(_Mass())
+        for group in range(len(masses)):
+            _sort(masses[group])
+            count = len(masses[group].weight)
+            if count == 0:
+                continue
+            for step in range(stages[stage].starts[group], stages[stage].starts[group + 1]):
+                child = stages[stage].child[step]
+                weight = stages[stage].weight[step]
+                chance = stages[stage].chance[step]
+                decided = limit - weight - stages[stage + 1].most[child]
+                dropped = limit - weight - stages[stage + 1].least[child]
+                for k in range(count):
+                    so_far = masses[group].weight[k]
+                    if so_far > dropped:
+                        break
+                    if so_far <= decided:
+                        found += masses[group].chance[k] * chance
+                    else:
+                        after[child].weight.append(so_far + weight)
+                        after[child].chance.append(masses[group].chance[k] * chance)
+                steps += f64(count)
+            if steps > 20 * _STEPS:
+                return -1.0
+        masses = after
+    for group in range(len(masses)):
+        _sort(masses[group])
+        found += ends[group].share(masses[group], limit)
+    return found
+
+
+def _ends_of(left: Array[int, 1], column: int, logs: Array[f64, 1]) -> _Ends:
+    """Every way to fill the last two columns, the first with the sum `column`."""
+    rows = len(left)
+    widest = left.max() + 1
+    # What each number in the first column adds for its row, and its part of the probability, over
+    # the largest of the row so that no product gets too small.
+    weight = Array.zeros((rows, widest))
+    chance = Array.zeros((rows, widest))
+    total = left.sum()
+    scale = logs[column] + logs[total - column] - logs[total]
+    for i in range(rows):
+        top = -logs[left[i] // 2] - logs[left[i] - left[i] // 2]
+        scale += top + logs[left[i]]
+        for count in range(left[i] + 1):
+            weight[i, count] = -logs[count] - logs[left[i] - count]
+            chance[i, count] = exp(weight[i, count] - top)
+    found = _Ends()
+    _end(found, left, weight, chance, 0, column, total, 0.0, exp(scale))
+    return found
+
+
+def _end(
+    found: InOut[_Ends],
+    left: Array[int, 1],
+    weight: Array[f64, 2],
+    chance: Array[f64, 2],
+    row: int,
+    rest: int,
+    room: int,
+    so_far: f64,
+    part: f64,
+):
+    """Adds to `found` every way to put `rest` into the rows from `row` on, which have `room`."""
+    room -= left[row]
+    low = max(0, rest - room)
+    high = min(left[row], rest)
+    if row == len(left) - 2:
+        for count in range(low, high + 1):
+            other = rest - count
+            found.weight.append(so_far + weight[row, count] + weight[row + 1, other])
+            found.chance.append(part * chance[row, count] * chance[row + 1, other])
+        return
+    for count in range(low, high + 1):
+        _end(
+            found, left, weight, chance, row + 1, rest - count, room,
+            so_far + weight[row, count], part * chance[row, count],
+        )
+
+
+def _sort(mass: InOut[_Mass]):
+    """Sorts the tables by `weight` and joins those of the same."""
+    order = Array(mass.weight).argsort()
+    weight: list[f64] = []
+    chance: list[f64] = []
+    for place in order:
+        if len(weight) > 0 and mass.weight[place] - weight[len(weight) - 1] < _EQUAL:
+            chance[len(chance) - 1] += mass.chance[place]
+        else:
+            weight.append(mass.weight[place])
+            chance.append(mass.chance[place])
+    mass.weight = weight
+    mass.chance = chance
+
+
+def _drawn(rows: Array[int, 1], columns: Array[int, 1], limit: f64, logs: Array[f64, 1]) -> f64:
+    """The share of random tables whose `weight` is at most `limit`, with the one seen among
+    them."""
+    generator = default_rng()
+    below = 1
+    for _ in range(_RANDOM):
+        left = columns.copy()
+        room = columns.sum()
+        weight = 0.0
+        for count in rows:
+            # A row takes its number at random from what is left in the columns, one by one.
+            rest = count
+            others = room
+            for j in range(len(left)):
+                others -= left[j]
+                taken = _taken(generator, left[j], others, rest, logs)
+                weight -= logs[taken]
+                left[j] -= taken
+                rest -= taken
+            room -= count
+        if weight <= limit:
+            below += 1
+    return f64(below) / f64(_RANDOM + 1)
+
+
+def _taken(
+    generator: InOut[Generator], good: int, bad: int, drawn: int, logs: Array[f64, 1]
+) -> int:
+    """How many of `good` are among `drawn` taken at random from `good` and `bad`: it goes out from
+    the most likely number to both sides until the chances add up to a random number."""
+    low = max(0, drawn - bad)
+    high = min(good, drawn)
+    if low == high:
+        return low
+    down = min(max((drawn + 1) * (good + 1) // (good + bad + 2), low), high)
+    up = down
+    chance = exp(
+        logs[good] - logs[down] - logs[good - down] + logs[bad] - logs[drawn - down]
+        - logs[bad - drawn + down] - logs[good + bad] + logs[drawn] + logs[good + bad - drawn]
+    )
+    below = chance
+    rest = generator.random() - chance
+    while rest > 0.0 and (down > low or up < high):
+        if up < high:
+            chance *= f64((good - up) * (drawn - up)) / f64((up + 1) * (bad - drawn + up + 1))
+            up += 1
+            rest -= chance
+            if rest <= 0.0:
+                return up
+        if down > low:
+            below *= f64(down * (bad - drawn + down)) / f64((good - down + 1) * (drawn - down + 1))
+            down -= 1
+            rest -= below
+            if rest <= 0.0:
+                return down
+    return down if rest <= 0.0 or up == high else up
