@@ -68,7 +68,7 @@ class RendererAgg(Struct, RendererBase):
         xs, ys = clip_lines(xs, ys, -margin, margin)
         lengths = [length * self.scale for length in dashes]
         outline_x, outline_y = stroke(xs, ys, width, lengths, capstyle == "projecting")
-        self._fill(outline_x, outline_y, color, opacity, clip, True)
+        self._fill(outline_x, outline_y, color, opacity, clip, False)
 
     def draw_polygon(
         self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], fill: str, opacity: f64, clip: bool
@@ -162,7 +162,7 @@ class RendererAgg(Struct, RendererBase):
             around_x = [x0, x1, x1, x0, x0, x1]  # once round, and on to join the first corner
             around_y = [y0, y0, y1, y1, y0, y0]
             outline_x, outline_y = stroke(around_x, around_y, line, [], False)
-            self._fill(outline_x, outline_y, edge, 1.0, clip, True)
+            self._fill(outline_x, outline_y, edge, 1.0, clip, False)
 
     def draw_image(
         self: InOut[Self],
@@ -276,7 +276,7 @@ class RendererAgg(Struct, RendererBase):
         pieces: bool,
     ) -> None:
         """Lays the polygons through `x` and `y`, in pixels, over the image in `color` at
-        `opacity`, within the box around them: their union when they are `pieces` of a line,
+        `opacity`, within the box around them: their union when they are the `pieces` of a marker,
         from `raster.union`, and otherwise by the nonzero rule, from `raster.coverage`."""
         x0, x1, y0, y1 = bounds(x, y)
         if x0 > x1:

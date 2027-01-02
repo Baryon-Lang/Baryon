@@ -197,3 +197,41 @@ def main() -> Raises[None, OSError | ValueError]:
         assert_ne!(picture, &pictures[0], "title {k} is drawn as the box");
     }
 }
+
+/// How dark a curve is in the picture does not depend on how many points it goes through, and is
+/// what matplotlib 3.11.2 draws, 609,573 for 200 points and 609,545 for 20,000, to one in a hundred
+/// (issue #3974).
+#[test]
+fn a_line_is_as_dark_through_many_points() {
+    let program = r#"
+import byplot as plt
+from images import Image
+from math import pi, sin
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    for count in [200, 2000, 20000]:
+        x = Array.linspace(0.0, 2.0 * pi, count)
+        ax = plt.axes()
+        ax.plot(x, sin(x), color="k")
+        ax.plot(x, 0.5 * sin(x), color="k", linewidth=0.8)
+        ax.savefig("curve.png")
+        picture = Image.open("curve.png")
+        dark = 0
+        for y in range(62, 420):
+            for column in range(90, 570):
+                dark += 255 - picture.getpixel((column, y))[0]
+        print(dark)
+"#;
+    let (ran, _directory) = run("plotting-png-dark", program, &[]).unwrap();
+    assert_eq!(stderr(&ran), "");
+    let printed = String::from_utf8_lossy(&ran.stdout).into_owned();
+    let found: Vec<i64> = printed
+        .lines()
+        .filter_map(|line| line.parse().ok())
+        .collect();
+    assert_eq!(found.len(), 3, "{printed}");
+    for dark in found {
+        assert!((dark - 609_573).abs() < 6_000, "{printed}");
+    }
+}
