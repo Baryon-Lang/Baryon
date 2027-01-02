@@ -1,0 +1,100 @@
+"""The `areas` library file: paints filled areas, with their edges and the patterns over them, and
+the patterns over bars, as matplotlib's `Patch` and `PolyCollection` do (decision 0046).
+
+It is internal to the standard library: `byplot` and the files under it import it, and a program
+cannot, so a program's own `areas.byn` is never hidden by it.
+"""
+
+from artist import Artist, Kind, drawn_size
+from backend_bases import RendererBase
+from colors import to_hex
+from hatch import Hatch, Plain, hatched
+from math import isfinite, nan
+
+
+def painted(color: str) -> str:
+    """`color` as an artist holds it, `"none"` for none."""
+    return "none" if color == "none" else to_hex(color)
+
+
+def edge_area(
+    area: InOut[Artist], edgecolor: str, linewidth: f64, hatch: str, color: str
+) -> None:
+    """Gives `area` an edge in `edgecolor`, `linewidth` points wide, or none when that is `""` or
+    `"none"`, and the pattern `hatch` in the edge's color, else in `color`, else in black."""
+    if edgecolor != "":
+        area.edge = painted(edgecolor)
+    if area.edge != "none":
+        area.linewidth = drawn_size(linewidth)
+    ink = area.edge.copy() if edgecolor != "" or color == "" else painted(color)
+    if ink == "none" and area.kind == Kind.FILL:
+        ink = "#000000"  # as see-through as the area, as matplotlib's `fill_between` has it
+    area.hatch = hatched(hatch, ink, area.alpha)
+
+
+def draw_area[R: RendererBase](
+    area: Artist, x: Array[f64, 1], y: Array[f64, 1], renderer: InOut[R]
+) -> None:
+    """Draws `area`, whose corners are `(x[i], y[i])` on the page with a NaN between polygons: its
+    inside, the pattern over that, then its edge."""
+    if area.color != "none":
+        renderer.draw_polygon(x, y, area.color, area.alpha, True)
+    draw_hatch(area.hatch, x, y, True, renderer)
+    if area.edge != "none" and area.linewidth > 0.0:
+        around_x, around_y = _closed(x, y)
+        renderer.draw_path(
+            around_x, around_y, area.edge, area.linewidth, [], "butt", area.alpha, True
+        )
+
+
+def draw_hatch[R: RendererBase](
+    hatch: Plain | Hatch, x: Array[f64, 1], y: Array[f64, 1], clip: bool, renderer: InOut[R]
+) -> None:
+    """Draws the pattern `hatch`, if it is one, within the polygons through the points."""
+    match hatch:
+        case Hatch() as held:
+            renderer.draw_hatch(x, y, held.pattern, held.color, held.alpha, clip)
+        case Plain():
+            pass
+
+
+def hatch_boxes[R: RendererBase](
+    hatch: Plain | Hatch, left: Array[f64, 1], top: Array[f64, 1], right: Array[f64, 1],
+    bottom: Array[f64, 1], clip: bool, renderer: InOut[R],
+) -> None:
+    """Draws the pattern `hatch`, if it is one, within rectangles with these sides, leaving out any
+    with a side that is not finite."""
+    match hatch:
+        case Hatch():
+            xs: list[f64] = []
+            ys: list[f64] = []
+            for i in range(len(left)):
+                if isfinite(left[i] + right[i]) and isfinite(top[i] + bottom[i]):
+                    west, east = (min(left[i], right[i]), max(left[i], right[i]))
+                    north, south = (min(top[i], bottom[i]), max(top[i], bottom[i]))
+                    xs.extend([west, east, east, west, nan])
+                    ys.extend([north, north, south, south, nan])
+            draw_hatch(hatch, Array(xs), Array(ys), clip, renderer)
+        case Plain():
+            pass
+
+
+def _closed(x: Array[f64, 1], y: Array[f64, 1]) -> tuple[Array[f64, 1], Array[f64, 1]]:
+    """The polygons through the points as lines that come back to where they start."""
+    xs: list[f64] = []
+    ys: list[f64] = []
+    first = 0
+    for k in range(len(x) + 1):
+        if k < len(x) and isfinite(x[k]) and isfinite(y[k]):
+            xs.append(x[k])
+            ys.append(y[k])
+            continue
+        if k > first:
+            # Once round, and on to the second corner, so that the first is joined as the others.
+            for again in range(first, min(first + 2, k)):
+                xs.append(x[again])
+                ys.append(y[again])
+        xs.append(nan)
+        ys.append(nan)
+        first = k + 1
+    return (Array(xs), Array(ys))

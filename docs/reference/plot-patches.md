@@ -35,4 +35,48 @@ matplotlib draws a circle or an ellipse with Bézier curves; `byplot` draws it a
 128 sides, which looks the same at any size a figure is drawn. The range shown takes in the
 whole of each patch, where matplotlib takes in a turned ellipse only at eight points of its
 outline, so a range matplotlib picks can be a little narrower. Patches do not appear in a
-legend yet, and `PathPatch`, `Wedge`, `Arrow` and hatching are not offered.
+legend yet, and `PathPatch`, `Wedge` and `Arrow` are not offered.
+
+## Patterns
+
+`hatch` lays a pattern over the inside of a patch, of the bars of `bar`, `barh` and `hist`, and of
+the areas of `fill_between`, `fill_betweenx`, `fill`, `axvspan` and `axhspan`, for a figure that is
+printed without colors or an area that marks where a result is not significant. Its signs are
+matplotlib's:
+
+| Sign | Pattern |
+| --- | --- |
+| `/`, `\` | Lines that rise, or fall, to the right; a backslash in a string is written `"\\"` |
+| `-`, `\|` | Level lines, upright lines |
+| `+`, `x`, `X` | Both of the first kind, both of the second; `x` and `X` are the same |
+| `o`, `O`, `.` | Small circles, large circles, dots |
+| `*` | Stars |
+
+A sign given again makes its pattern closer, so `"//"` has twice the lines of `"/"`, and signs
+together draw their patterns over one another, as `"x-"` does. Another sign stops the program.
+
+```python
+import byplot as plt
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    x = Array([0.0, 1.0, 2.0, 3.0])
+    trend = Array([1.0, 2.0, 1.5, 3.0])
+    ax = plt.axes()
+    ax.bar(x, trend, color="w", edgecolor="C0", hatch="//", label="observed")
+    ax.fill_between(x, 3.5, 4.0, facecolor="none", edgecolor="C3", hatch="..", label="uncertain")
+    ax.axvspan(1.5, 2.5, alpha=0.2, hatch="x")
+    ax.add_patch(plt.Circle((0.0, 2.5), 0.4, fill=False, hatch="*"))
+    ax.legend()
+    ax.savefig("patterns.svg")
+```
+
+The pattern has the color of the edge and the opacity of the shape. Where there is no edge it has
+the `color` given to an area, and black otherwise, which is opaque over bars, bands and patches
+whatever their `alpha`. An area takes `facecolor` and `edgecolor` for this, and `linewidth` for its
+edge; `facecolor="none"` leaves only the pattern. The lines are a point wide, and run on from one
+bar to the next, as they do in matplotlib.
+
+`hatch` is one pattern for all the bars of a call, where matplotlib takes a list too: draw each bar
+with a call of its own. `pie`, `stackplot`, `grouped_bar` and `contourf`, whose `hatches` has a
+pattern for each band, do not take one yet.

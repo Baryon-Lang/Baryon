@@ -1,6 +1,7 @@
 //! Patches (roadmap 4.7.4, decision 0046), built and run: `byplot`'s `Circle`, `Ellipse`,
 //! `Rectangle` and `Polygon` and `Axes.add_patch` draw as matplotlib 3.11's patches, with
-//! matplotlib's default colors, filled or not.
+//! matplotlib's default colors, filled or not. Patterns over them and over bars and areas (roadmap
+//! 3.15.91).
 //!
 //! The reference file in `tests/fixtures/plotting` was written by this program and checked
 //! against matplotlib's drawing of the same patches; its `README.md` says how.
@@ -82,4 +83,57 @@ def main():
         "{}",
         panic_report(&ran)
     );
+}
+
+/// Each pattern darkens an inch of a PNG file as much as matplotlib 3.11.2's does, within a
+/// hundredth, a star by three, whose points matplotlib's PNG files cut short and its SVG files do
+/// not. Patterns over bars, areas, histograms and patches are drawn as the reference file, and a
+/// PDF file holds one pattern for each that differs in its signs or its color.
+#[test]
+fn patterns_are_drawn_as_matplotlib_draws_them() {
+    let program = include_str!("../fixtures/plotting/hatches.byn");
+    let (ran, directory) = run("plotting-hatches", program).unwrap();
+    assert_eq!(stderr(&ran), "");
+    assert_eq!(ran.status.code(), Some(0));
+    let printed = String::from_utf8_lossy(&ran.stdout).into_owned();
+    let expected = include_str!("../fixtures/plotting/matplotlib_hatches.txt");
+    assert_eq!(printed.lines().count(), expected.lines().count());
+    for (ours, theirs) in printed.lines().zip(expected.lines()) {
+        let (sign, dark) = ours.split_once(' ').unwrap();
+        let (same, wanted) = theirs.split_once(' ').unwrap();
+        assert_eq!(sign, same);
+        let apart = (dark.parse::<f64>().unwrap() - wanted.parse::<f64>().unwrap()).abs();
+        let allowed = if sign == "*" { 0.03 } else { 0.01 };
+        assert!(apart <= allowed, "{ours} where matplotlib has {wanted}");
+    }
+    let drawn = fs::read_to_string(directory.join("hatches.svg")).unwrap();
+    let reference = fs::read_to_string(fixtures().join("hatches.svg")).unwrap();
+    assert_eq!(drawn, reference, "hatches.svg differs from the reference");
+    let page = fs::read(directory.join("hatches.pdf")).unwrap();
+    let repeated = page
+        .windows(18)
+        .filter(|part| part == b"/Type /Pattern /Pa")
+        .count();
+    assert_eq!(repeated, 16);
+}
+
+/// A sign that is no pattern stops the program with matplotlib's words.
+#[test]
+fn a_sign_that_is_no_pattern_panics() {
+    let program = "\
+import byplot as plt
+
+
+def main():
+    plt.axes().bar(Array([1.0]), Array([2.0]), hatch=\"/#\")
+";
+    let (ran, _directory) = run("plotting-hatch-sign", program).unwrap();
+    assert_eq!(ran.status.code(), Some(101));
+    let said = "panic: assertion failed: hatch must consist of a string of";
+    assert!(
+        panic_report(&ran).starts_with(said),
+        "{}",
+        panic_report(&ran)
+    );
+    assert!(panic_report(&ran).contains("invalid value '#'"));
 }

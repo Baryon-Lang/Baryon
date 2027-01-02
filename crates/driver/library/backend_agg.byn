@@ -17,6 +17,7 @@ from agg_pixels import png_of, sample
 from backend_bases import Paper, RendererBase, Turn, turned
 from colors import to_rgb
 from font import Font, load
+from hatch import SIDE, tile
 from line_points import is_straight, line_in_pixels
 from markers import polygons
 from mathtext import Reader, is_math, line_box, plain_text, reader
@@ -218,6 +219,41 @@ class RendererAgg(Struct, RendererBase):
             around_y = [y0, y0, y1, y1, y0, y0]
             outline_x, outline_y = stroke(around_x, around_y, line, [], False)
             self._fill(outline_x, outline_y, edge, 1.0, clip, True)
+
+    def draw_hatch(
+        self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], pattern: str, color: str,
+        opacity: f64, clip: bool,
+    ) -> None:
+        """Lays `pattern` over the polygons in `color` at `opacity`, as `RendererBase.draw_hatch`
+        says: one tile is drawn, a whole number of pixels across as matplotlib's is, and read for
+        each pixel of the box around the polygons."""
+        xs, ys = self._points(x, y, 0.0)
+        x0, x1, y0, y1 = bounds(xs, ys)
+        if x0 > x1:
+            return
+        left, top, right, bottom = self._box(
+            whole_pixel(x0), whole_pixel(y0), whole_pixel(x1) + 1, whole_pixel(y1) + 1, clip
+        )
+        if left >= right or top >= bottom:
+            return
+        across = right - left
+        down = bottom - top
+        cover = coverage(xs, ys, left, top, across, down)
+        side = max(whole_pixel(SIDE * self.scale + 0.5), 1)
+        grow = f64(side) / SIDE
+        marks_x, marks_y = tile(pattern)
+        marks = union(
+            [grow * mark for mark in marks_x], [grow * mark for mark in marks_y], 0, 0, side, side
+        )
+        # Where the image starts on the page, which the tiles are laid over.
+        first_row = top + whole_pixel(self.top * self.scale + 0.5)
+        first_column = left + whole_pixel(self.left * self.scale + 0.5)
+        for row in range(down):
+            from_row = (first_row + row) % side * side
+            for column in range(across):
+                cover[row * across + column] *= marks[from_row + (first_column + column) % side]
+        red, green, blue = to_rgb(color)
+        self._blend(cover, left, top, across, down, red, green, blue, opacity, clip)
 
     def page_size(self: Self) -> tuple[f64, f64]:
         """The width and the height of the figure, in points."""

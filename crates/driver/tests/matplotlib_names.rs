@@ -45,7 +45,7 @@ fn each_matplotlib_line_that_stops_names_one_that_works() {
             "give the heights as one list: `ax.stackplot(x, [first.copy(), second.copy()])`",
         ),
         (
-            "ax.bar([\"a\"], [1.0], hatch=\"/\")",
+            "ax.pie([1.0, 2.0], hatch=\"/\")",
             "leave it out: `byplot` does not change that yet",
         ),
         (

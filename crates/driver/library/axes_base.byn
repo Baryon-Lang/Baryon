@@ -9,7 +9,7 @@ adds the methods that draw other data.
 """
 
 from artist import (
-    Artist, AxisInk, Kind, Slant, Ticks, check_alpha, dashes, drawn_size, is_unseen,
+    Artist, AxisInk, Kind, Slant, Ticks, check_alpha, dashes, drawn_size, is_bars, is_unseen,
 )
 from axes_extras import Dated, Extra, GridLines
 from axis import make_ticks
@@ -20,6 +20,7 @@ from datetime import datetime
 from datetime_calendar import DateLike, Fields
 from figure import is_log
 from math import inf, isfinite, nan
+from hatch import hatched
 from patches import Patch, add_patch_artists
 from spines import Spine, make_spines
 from symlog import SymLog, make_symlog
@@ -87,6 +88,22 @@ class AxesBase(Struct):
         """Gives the artists from place `first` on their `zorder`, NaN for that of their kind."""
         for k in range(first, len(self.artists)):
             self.artists[k].zorder = zorder
+
+    def _cover(self: InOut[Self], first: int, zorder: f64, hatch: str) -> None:
+        """Gives the bars from place `first` on their `zorder`, as `_lift` does, and the pattern
+        `hatch`, in the color of their edge where they have one."""
+        self._lift(first, zorder)
+        if hatch == "":
+            return
+        for k in range(first, len(self.artists)):
+            kind = self.artists[k].kind
+            alpha = self.artists[k].alpha
+            if is_bars(kind):
+                self.artists[k].hatch = hatched(hatch, self.artists[k].edge, alpha)
+            elif kind == Kind.STEPS or kind == Kind.LEVEL_STEPS:
+                # An outline alone holds the pattern; one around filled bars gives it its color.
+                place = k - 1 if k > first and is_bars(self.artists[k - 1].kind) else k
+                self.artists[place].hatch = hatched(hatch, self.artists[k].color, alpha)
 
     def axhline(
         self: InOut[Self], y: f64 = 0.0, xmin: f64 = 0.0, xmax: f64 = 1.0, color: str = "C0",

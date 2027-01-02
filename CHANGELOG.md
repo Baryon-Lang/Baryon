@@ -89,6 +89,10 @@ each may carry new features as well as fixes.
   the time, and are the same (roadmap 4.8.243).
 
 ### Added
+- **`hatch="//"`** lays matplotlib's patterns over the bars of `bar`, `barh` and `hist`, over filled
+  areas and over patches, in PNG, SVG and PDF files, and `facecolor` and `edgecolor` of
+  `fill_between` and `axvspan` color the inside and the edge
+  ([Patterns](docs/reference/plot-patches.md#patterns), roadmap 3.15.91).
 - **`ax.hist(table)`** of an `Array[f64, 2]` counts each column as a set of data of its own, as
   matplotlib does (roadmap 3.15.92).
 - **`fig.colorbar(label="counts")`** draws one colorbar for a whole grid of plots, as matplotlib's

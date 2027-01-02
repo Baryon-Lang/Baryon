@@ -8,6 +8,7 @@ program cannot, so a program's own `legend.byn` is never hidden by it.
 lays it out from the axes' artists and draws it.
 """
 
+from areas import hatch_boxes
 from artist import (
     Artist, Kind, Text, is_area, is_bars, is_based, is_line, marker_inks, pixel_or,
     scatter_edge,
@@ -235,6 +236,9 @@ def _draw_sample[R: RendererBase](
             start, middle - 3.5 * em, 20.0 * em, 7.0 * em, "none", 1.0, artist.color,
             artist.linewidth, False,
         )
+    sides = (Array([start]), Array([middle - 3.5 * em]))
+    ends = (Array([start + 20.0 * em]), Array([middle + 3.5 * em]))
+    hatch_boxes(artist.hatch, sides[0], sides[1], ends[0], ends[1], False, renderer)
     _draw_errors(artists, index, start + 10.0 * em, middle, renderer)
     if is_line(artist.kind) and artist.linewidth > 0.0:
         across = Array([start, start + 20.0 * em])

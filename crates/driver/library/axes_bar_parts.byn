@@ -110,7 +110,7 @@ class AxesBarParts(Struct):
     ) -> None:
         """Adds upright bars from 0 to `height[i]`, each `width` wide from `left[i]`."""
         check_alpha(alpha)
-        hue = self._fill(color)
+        hue = self._face(color)
         edge = "none" if edgecolor == "" else to_hex(edgecolor)
         self.artists.append(
             Artist(
@@ -138,7 +138,7 @@ class AxesBarParts(Struct):
             + f"{starts}"
         )
         check_alpha(alpha)
-        hue = self._fill(color)
+        hue = self._face(color)
         edge = "none" if edgecolor == "" else to_hex(edgecolor)
         sizes = Array.zeros(2 * count)
         for i in range(count):
@@ -152,7 +152,7 @@ class AxesBarParts(Struct):
             )
         )
 
-    def _fill(self: InOut[Self], color: str) -> str:
+    def _face(self: InOut[Self], color: str) -> str:
         """What bars are filled with: `color`, the next one of the cycle when it is `""`, or
         nothing, `"none"`, which matplotlib writes too."""
         if color == "none":

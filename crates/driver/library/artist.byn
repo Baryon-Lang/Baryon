@@ -12,6 +12,7 @@ figure is drawn, a `View` of the file `axes_view` maps data to points on the pag
 
 from cm import Colormap
 from colors import find_color
+from hatch import Hatch, Plain
 from math import inf, isfinite, nan
 
 
@@ -73,14 +74,15 @@ class Artist(Struct):
     edgewidth: f64 = 1.0  # how wide the edge of its markers or an error bar's caps are, in points
     face: str = ""  # the color inside its markers, or `"none"`; "" for `color`
     rim: str = ""  # the color of the edge of its markers, or `"none"`; "" for `color`
-    edge: str = "none"  # the color of a bar's or a point's edge, `linewidth` wide, or `"none"`;
-    # for error bars, what the arrows of their limits are filled with
+    edge: str = "none"  # the color of a bar's, an area's or a point's edge, `linewidth` wide, or
+    # `"none"`; for error bars, what the arrows of their limits are filled with
     steps: str = ""  # `"pre"`, `"mid"` or `"post"` for a line that goes in level steps, as `step`'s
     # `where` says; "" for a straight one
     every: int = 1  # how many points of a line there are for each that has a marker
     under: int = 0  # how many sets of bars lie under these in a pile; the margin beside the data
     # passes their bases when there are any
     zorder: f64 = nan  # its place in the order of drawing, lowest first; NaN for `order_of`'s
+    hatch: Plain | Hatch = Plain()  # the pattern over the inside of bars, an area or an outline
 
 
 def histogram_bars(heights: Array[f64, 1], edges: Array[f64, 1], color: str, label: str) -> Artist:

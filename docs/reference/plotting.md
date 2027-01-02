@@ -15,6 +15,7 @@ They are internal, so a program's own `colors.byn` or `image.byn` is never hidde
 | `axes_base`, `artist`, `contour`, `contour_trace`, `contour_fill`, `transforms`, `axes_ranges` | Hold an axes's titles, ranges, scales and ticks; hold what it draws; find contour lines and bands; color the bands; find the ranges an axes shows |
 | `axes_lines`, `date_ticks` | Hold the methods that draw lines; place and name the ticks of an axis of dates |
 | `axes_areas` | Holds the methods that draw areas on their side, on one another and inside corners, outlines of steps, and lines without ends |
+| `areas`, `hatch` | Paint areas with their edges; hold the patterns of `hatch=` |
 | `axes_pies`, `axes_violins` | Hold the methods that draw pies, and violins |
 | `axes_ticks`, `spines`, `axes_points`, `axes_errors`, `error_limits` | Hold the methods that place and style ticks, the lines of the box, and those that draw markers and error bars |
 | `axes_marks`, `axes_hist`, `hist_bars`, `axes_levels`, `axes_bars`, `axes_groups`, `bars`, `aspect` | Hold the methods that draw steps and bands, histograms, with their heights and bars worked out, level bars, upright bars and stems, and bars in groups; draw bars that start anywhere; widen a range so units have one length |
@@ -111,8 +112,8 @@ moved script is never drawn wrong in silence.
 
 The error names what to write instead wherever `byplot` has a way to the same plot: `ax.spy(matrix)`
 is answered with the `imshow` that draws it, `mfc=` with `markerfacecolor=`, and the list of corners
-of a `plt.Polygon` with the array it becomes. What there is no way to yet, such as hatching, says
-so.
+of a `plt.Polygon` with the array it becomes. What there is no way to yet, such as the shadow of a
+pie, says so.
 
 ## `Axes`
 
@@ -141,6 +142,7 @@ so.
 | `ax.axline(xy1, xy2)`, `ax.stairs(values, edges)`, `ax.ecdf(x)`, `ax.stackplot(x, y)`, `ax.fill_betweenx(y, x1, x2)`, `ax.fill(x, y)` | Draws [lines without ends, steps and areas](plot-layout.md#areas-and-lines-without-ends) | The same names |
 | `ax.text(x, y, s, fontsize=10.0, ha="left", va="baseline", color="k")` | Writes `s` at the data point `(x, y)`; a size below 1 is drawn at 1, and `"\n"` starts a new line; `rotation` turns it by degrees anticlockwise, and `bbox` puts it [in a box](plot-annotations.md#boxes) | `Axes.text` |
 | `ax.annotate(text, xy, xytext, arrowprops=plt.FancyArrowPatch("->"))` | Writes `text` at `xytext` with an [arrow](plot-annotations.md) to the point `xy` | `Axes.annotate` |
+| `hatch="//"` of `bar`, `barh`, `hist`, `fill_between`, `fill_betweenx`, `fill`, `axvspan`, `axhspan` and the patches | Lays [a pattern](plot-patches.md#patterns) over the inside | The same name |
 | `zorder=3` of these methods, `ax.set_axisbelow(True)` | Says [what is drawn over what](plot-layout.md#what-is-drawn-over-what) | The same names |
 | `ax.add_patch(p)` | Draws the [patch](#patches) `p` in data coordinates | `Axes.add_patch` |
 | `ax.contour(x, y, Z, levels=Array.zeros(0), colors="", cmap="viridis", linewidths=1.5, *, norm="linear", vmin=None, vmax=None, linestyles="", alpha=1.0)` | Draws the lines where the `Array[f64, 2]` `Z` crosses each level | `Axes.contour(x, y, Z, ...)` |

@@ -9,6 +9,7 @@ cannot, so a program's own `axes_marks.byn` is never hidden by it.
 """
 
 from annotation import Annotation, FancyArrowPatch, FancyBboxPatch, check_annotation
+from areas import edge_area, painted
 from artist import Artist, Kind, Text, check_alpha, dashes, drawn_size
 from axes_ticks import AxesTicks, axes_ticks
 from colors import to_hex
@@ -205,45 +206,60 @@ class AxesMarks(Struct):
 
     def axvspan(
         self: InOut[Self], xmin: f64, xmax: f64, ymin: f64 = 0.0, ymax: f64 = 1.0,
-        color: str = "C0", alpha: f64 = 1.0, label: str = "", *, zorder: f64 = nan,
+        color: str = "", alpha: f64 = 1.0, label: str = "", *, facecolor: str = "",
+        edgecolor: str = "", linewidth: f64 = 1.0, zorder: f64 = nan, hatch: str = "",
     ) -> None:
         """Fills the band from `xmin` to `xmax` over the whole height of the axes, or from `ymin` to
         `ymax` of it, 0 at the bottom edge and 1 at the top, as matplotlib's `axvspan`. The x range
         shown holds the band; the y range is left alone. The color is `"C0"`, blue, unless given.
-        Panics on a color it does not know or an `alpha` outside 0 to 1."""
+        `facecolor`, `edgecolor`, `linewidth` and `hatch` are `fill_between`'s. Panics on a color it
+        does not know or an `alpha` outside 0 to 1."""
         x = Array([xmin, xmax, xmax, xmin])
         y = Array([ymin, ymin, ymax, ymax])
-        self.artists.append(_band(Kind.COLUMN, x, y, color, alpha, label))
-        self._lift(len(self.artists) - 1, zorder)
+        band = _band(Kind.COLUMN, x, y, facecolor if facecolor != "" else color, alpha, label)
+        edge_area(band, edgecolor, linewidth, hatch, color)
+        band.zorder = zorder
+        self.artists.append(band)
 
     def axvspan[D: DateLike](
         self: InOut[Self], xmin: D, xmax: D, ymin: f64 = 0.0, ymax: f64 = 1.0,
-        color: str = "C0", alpha: f64 = 1.0, label: str = "", *, zorder: f64 = nan,
+        color: str = "", alpha: f64 = 1.0, label: str = "", *, facecolor: str = "",
+        edgecolor: str = "", linewidth: f64 = 1.0, zorder: f64 = nan, hatch: str = "",
     ) -> None:
         """`axvspan` from one `date` or `datetime` to another."""
         first = self._day(xmin._fields(), True)
         last = self._day(xmax._fields(), True)
-        self.axvspan(first, last, ymin, ymax, color, alpha, label, zorder=zorder)
+        self.axvspan(
+            first, last, ymin, ymax, color, alpha, label, facecolor=facecolor, edgecolor=edgecolor,
+            linewidth=linewidth, zorder=zorder, hatch=hatch,
+        )
 
     def axhspan(
         self: InOut[Self], ymin: f64, ymax: f64, xmin: f64 = 0.0, xmax: f64 = 1.0,
-        color: str = "C0", alpha: f64 = 1.0, label: str = "", *, zorder: f64 = nan,
+        color: str = "", alpha: f64 = 1.0, label: str = "", *, facecolor: str = "",
+        edgecolor: str = "", linewidth: f64 = 1.0, zorder: f64 = nan, hatch: str = "",
     ) -> None:
         """Fills the band from `ymin` to `ymax` over the whole width of the axes, or from `xmin` to
         `xmax` of it, as `axvspan` fills one up."""
         x = Array([xmin, xmax, xmax, xmin])
         y = Array([ymin, ymin, ymax, ymax])
-        self.artists.append(_band(Kind.ROW, x, y, color, alpha, label))
-        self._lift(len(self.artists) - 1, zorder)
+        band = _band(Kind.ROW, x, y, facecolor if facecolor != "" else color, alpha, label)
+        edge_area(band, edgecolor, linewidth, hatch, color)
+        band.zorder = zorder
+        self.artists.append(band)
 
     def axhspan[D: DateLike](
         self: InOut[Self], ymin: D, ymax: D, xmin: f64 = 0.0, xmax: f64 = 1.0,
-        color: str = "C0", alpha: f64 = 1.0, label: str = "", *, zorder: f64 = nan,
+        color: str = "", alpha: f64 = 1.0, label: str = "", *, facecolor: str = "",
+        edgecolor: str = "", linewidth: f64 = 1.0, zorder: f64 = nan, hatch: str = "",
     ) -> None:
         """`axhspan` from one `date` or `datetime` to another."""
         first = self._day(ymin._fields(), False)
         last = self._day(ymax._fields(), False)
-        self.axhspan(first, last, xmin, xmax, color, alpha, label, zorder=zorder)
+        self.axhspan(
+            first, last, xmin, xmax, color, alpha, label, facecolor=facecolor, edgecolor=edgecolor,
+            linewidth=linewidth, zorder=zorder, hatch=hatch,
+        )
 
     def hlines(
         self: InOut[Self], y: Array[f64, 1], xmin: Array[f64, 1], xmax: Array[f64, 1],
@@ -477,7 +493,8 @@ def _band(
     check_alpha(alpha)
     assert isfinite(x.sum()) and isfinite(y.sum()), "a band needs finite edges"
     return Artist(
-        kind, x, y, Array.zeros(0), to_hex(color), 0.0, [], "", 0.0, label.copy(), alpha
+        kind, x, y, Array.zeros(0), painted(color if color != "" else "C0"), 0.0, [],
+        "", 0.0, label.copy(), alpha,
     )
 
 

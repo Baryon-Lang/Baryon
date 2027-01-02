@@ -5,6 +5,7 @@ It is internal to the standard library: the files under `byplot` import it, and 
 a program's own `steps.byn` is never hidden by it.
 """
 
+from areas import draw_hatch
 from artist import Artist
 from axes_view import View
 from backend_bases import RendererBase
@@ -29,4 +30,5 @@ def draw_steps[R: RendererBase](
     along[2 * count + 1] = along[2 * count]
     across = view.end_x(out if level else along)
     down = view.end_y(along if level else out)
+    draw_hatch(bars.hatch, across, down, True, renderer)
     renderer.draw_path(across, down, bars.color, bars.linewidth, [], "butt", bars.alpha, True)

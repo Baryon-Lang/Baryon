@@ -13,6 +13,7 @@ figure's size. As matplotlib's, a filled patch is blue, `"C0"`, with no edge, an
 
 from artist import Artist, Kind, drawn_size
 from colors import to_hex
+from hatch import Hatch, Plain, hatched
 from math import cos, nan, pi, sin
 
 SEGMENTS: Final = 128  # the sides of the polygon a circle or an ellipse is drawn as
@@ -30,27 +31,29 @@ class Patch(Struct):
     linewidth: f64  # the edge's width in points
     alpha: f64  # the fill's opacity, from 0 to 1; the edge is opaque
     zorder: f64 = nan  # its place in the order of drawing, as an `Artist`'s; NaN for 1
+    hatch: Plain | Hatch = Plain()  # the pattern over its inside
 
 
 def Circle(
     xy: tuple[f64, f64], radius: f64 = 5.0, fill: bool = True, color: str = "",
     edgecolor: str = "", facecolor: str = "", linewidth: f64 = 1.0, alpha: f64 = 1.0,
-    *, zorder: f64 = nan,
+    *, zorder: f64 = nan, hatch: str = "",
 ) -> Patch:
     """The circle of `radius` about `xy`, as matplotlib's `Circle`. `color` sets both the face
     and the edge color, which `facecolor` and `edgecolor` override; with `fill=False` only the
-    edge is drawn. `zorder` is its place in the order of drawing, 1 unless given: above 2 it goes
-    over the lines. Panics on a color that is not a color, as `to_hex` does."""
+    edge is drawn. `hatch` lays a pattern over it, such as `"//"`, in the color of the edge, or in
+    black when it has none. `zorder` is its place in the order of drawing, 1 unless given: above 2
+    it goes over the lines. Panics on a color that is not a color, as `to_hex` does."""
     return Ellipse(
         xy, 2.0 * radius, 2.0 * radius, 0.0, fill, color, edgecolor, facecolor, linewidth, alpha,
-        zorder=zorder,
+        zorder=zorder, hatch=hatch,
     )
 
 
 def Ellipse(
     xy: tuple[f64, f64], width: f64, height: f64, angle: f64 = 0.0, fill: bool = True,
     color: str = "", edgecolor: str = "", facecolor: str = "", linewidth: f64 = 1.0,
-    alpha: f64 = 1.0, *, zorder: f64 = nan,
+    alpha: f64 = 1.0, *, zorder: f64 = nan, hatch: str = "",
 ) -> Patch:
     """The ellipse about `xy`, `width` across along x and `height` along y before it is turned
     `angle` degrees counterclockwise, as matplotlib's `Ellipse`; painted as `Circle` says."""
@@ -68,13 +71,14 @@ def Ellipse(
         Array(xs), Array(ys), fill, color, edgecolor, facecolor, linewidth, alpha
     )
     patch.zorder = zorder
+    patch.hatch = hatched(hatch, patch.edgecolor, alpha)
     return patch
 
 
 def Rectangle(
     xy: tuple[f64, f64], width: f64, height: f64, angle: f64 = 0.0, fill: bool = True,
     color: str = "", edgecolor: str = "", facecolor: str = "", linewidth: f64 = 1.0,
-    alpha: f64 = 1.0, *, zorder: f64 = nan,
+    alpha: f64 = 1.0, *, zorder: f64 = nan, hatch: str = "",
 ) -> Patch:
     """The rectangle whose corner before turning is `xy`, `width` along x and `height` along y,
     turned `angle` degrees counterclockwise about `xy`, as matplotlib's `Rectangle`; painted
@@ -92,13 +96,14 @@ def Rectangle(
         Array(xs), Array(ys), fill, color, edgecolor, facecolor, linewidth, alpha
     )
     patch.zorder = zorder
+    patch.hatch = hatched(hatch, patch.edgecolor, alpha)
     return patch
 
 
 def Polygon(
     xy: Array[f64, 2], closed: bool = True, fill: bool = True, color: str = "",
     edgecolor: str = "", facecolor: str = "", linewidth: f64 = 1.0, alpha: f64 = 1.0,
-    *, zorder: f64 = nan,
+    *, zorder: f64 = nan, hatch: str = "",
 ) -> Patch:
     """The polygon through the rows `(x, y)` of `xy`, back to the first when `closed`, as
     matplotlib's `Polygon`; painted as `Circle` says. Panics with matplotlib's message when
@@ -116,6 +121,7 @@ def Polygon(
         Array(xs), Array(ys), fill, color, edgecolor, facecolor, linewidth, alpha
     )
     patch.zorder = zorder
+    patch.hatch = hatched(hatch, patch.edgecolor, alpha)
     return patch
 
 
@@ -147,10 +153,19 @@ def outline_patch(
 def add_patch_artists(drawn: InOut[list[Artist]], patch: Patch) -> None:
     """Appends to `drawn` the artists `Axes.add_patch` draws for `patch`: its fill, then its
     edge."""
-    if patch.facecolor != "":
+    bare = True
+    pattern: Plain | Hatch = Plain()
+    match patch.hatch:
+        case Hatch() as held:
+            bare = False
+            pattern = held.copy()
+        case Plain():
+            pass
+    if patch.facecolor != "" or not bare:
+        face = patch.facecolor.copy() if patch.facecolor != "" else "none"
         drawn.append(Artist(
-            Kind.FILL, patch.x.copy(), patch.y.copy(), Array.zeros(0), patch.facecolor.copy(),
-            0.0, [], "", 0.0, "", patch.alpha,
+            Kind.FILL, patch.x.copy(), patch.y.copy(), Array.zeros(0), face,
+            0.0, [], "", 0.0, "", patch.alpha, hatch=pattern,
         ))
     width = drawn_size(patch.linewidth)
     if patch.edgecolor != "" and width > 0.0:
