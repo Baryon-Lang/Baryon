@@ -221,8 +221,8 @@ pub const BUILTINS: [&str; 84] = [
 /// of complex numbers. `tempfile` is roadmap 1.7.157's folders for a while. `shlex`, `calendar`,
 /// `html` and `colorsys` are roadmap 1.7.161's. `urllib.parse` is roadmap 1.7.162's text of web
 /// addresses. `scratch` is roadmap 4.8.184's large arrays on disk. `cluster.hierarchy` is roadmap
-/// 3.22.22's clusters of points.
-pub const STANDARD_MODULES: [&str; 139] = [
+/// 3.22.22's clusters of points, and `cluster.vq` 3.22.23's.
+pub const STANDARD_MODULES: [&str; 140] = [
     "math",
     "cmath",
     "random",
@@ -274,6 +274,7 @@ pub const STANDARD_MODULES: [&str; 139] = [
     "spatial",
     "spatial.distance",
     "cluster.hierarchy",
+    "cluster.vq",
     "signal",
     "signal.windows",
     "optimize",

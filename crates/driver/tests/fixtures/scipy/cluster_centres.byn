@@ -1,0 +1,66 @@
+from cluster.vq import kmeans, kmeans2, vq, whiten
+
+
+def points(n: int, steps: int, d: int) -> Array[f64, 2]:
+    result = Array.zeros((n, d))
+    s = 12345
+    for i in range(n):
+        for j in range(d):
+            s = (s * 1103515245 + 12345) % 2147483648
+            result[i, j] = f64(s * steps // 2147483648) if steps > 0 else f64(s) / 2147483648.0
+    return result
+
+
+def show(values: Array[f64, 2]):
+    for i in range(values.shape[0]):
+        print(" ".join([str(values[i, j]) for j in range(values.shape[1])]))
+
+
+def count(values: Array[int, 1]):
+    print(" ".join([str(value) for value in values]))
+
+
+def main():
+    for steps in [0, 3]:
+        for n, k, d in [(8, 2, 1), (40, 3, 2), (60, 9, 3), (300, 12, 7)]:
+            x = points(n, steps, d)
+            codes, apart = vq(x, x[:k, :].copy())
+            count(codes)
+            print((apart * apart).sum(), apart.max())
+            y = whiten(x)
+            print(y.sum(), y[1, 0])
+            book, distortion = kmeans(x, x[:k, :].copy())
+            show(book)
+            print(distortion)
+            book, distortion = kmeans(x, k, iter=4, rng=7)
+            show(book)
+            print(distortion)
+            book, codes = kmeans2(x, x[:k, :].copy(), iter=3)
+            show(book)
+            count(codes)
+            for seed in [2]:
+                book, codes = kmeans2(x, k, minit="random", rng=seed)
+                show(book)
+                count(codes)
+                book, codes = kmeans2(x, k, minit="points", rng=seed)
+                show(book)
+                count(codes)
+                book, codes = kmeans2(x, k, minit="++", rng=seed)
+                show(book)
+                count(codes)
+    line = Array([1.0, 1.5, 2.0, 7.0, 8.0, 8.5, 20.0, 21.0])
+    codes, apart = vq(line, Array([2.0, 9.0]))
+    count(codes)
+    print(apart)
+    print(whiten(line))
+    print(whiten(Array([3.0, 3.0])))
+    middles, distortion = kmeans(line, 3, rng=1)
+    print(middles, distortion)
+    middles, distortion = kmeans(line, Array([1.0, 30.0]))
+    print(middles, distortion)
+    middles, codes = kmeans2(line, 2, rng=1)
+    print(middles)
+    count(codes)
+    middles, codes = kmeans2(line, Array([0.0, 10.0, 90.0]))
+    print(middles)
+    count(codes)

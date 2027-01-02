@@ -82,6 +82,9 @@ each may carry new features as well as fixes.
   joins are SciPy's to the last bit, for 20,000 points in half the time and half the memory. A
   program's own `cluster.byn` goes on being the one it imports
   ([reference](docs/reference/cluster-hierarchy.md), roadmap 3.22.22).
+- **`cluster.vq`**: points grouped round centres with `kmeans`, `kmeans2`, `vq` and `whiten` as in
+  `scipy.cluster.vq`, with SciPy's centres for the same seed in a fraction of its time
+  ([reference](docs/reference/cluster-vq.md), roadmap 3.22.23).
 - **What eighteen everyday jobs of an astronomer missed**: `radial_velocity_correction` at many times
   without `kind=`, `fill_between(where=...)`, `errorbar(linewidth=..., elinewidth=...)`, the sum of
   two FITS headers and `angle.mas`. A frame indexed by an array of row numbers is now told of

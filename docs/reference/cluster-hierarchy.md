@@ -169,7 +169,7 @@ SciPy takes 3.2, and 44,000 take 8 GB. Given a list of distances instead of the 
 copies it and needs twice that. `"single"` of points and straight distances makes each distance when
 it is needed: 14 MB for 20,000 points, and a million points fit, though their time grows with the
 square of their number. For such numbers group with [`KDTree.query_pairs`](spatial.md) where only
-near points matter.
+near points matter, or round [a number of centres](cluster-vq.md).
 
 ## What differs from SciPy
 

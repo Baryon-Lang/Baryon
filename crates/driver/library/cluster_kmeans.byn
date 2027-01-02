@@ -1,0 +1,302 @@
+"""`kmeans` and `kmeans2` of `cluster.vq` (roadmap 3.22.23). An internal file: a program imports
+from `cluster.vq`.
+
+SciPy is copyright (c) 2001-2002 Enthought, Inc. and 2003-2026 SciPy Developers, under the BSD
+3-clause license; the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from cluster_codes import check_finite, distances, numbers, started, step
+from linalg import LinAlgError, cholesky, svd
+from math import inf, sqrt
+from random import Generator, default_rng
+import warnings
+
+_EMPTY: Final = "One of the clusters is empty. Re-run kmeans with a different initialization."
+"""The message for a centre to which no point is nearest."""
+
+
+def kmeans(
+    obs: Array[f64, 1], k_or_guess: int, iter: int = 20, thresh: f64 = 1e-5, *,
+    rng: int | None = None,
+) -> tuple[Array[f64, 1], f64]:
+    """The same for points on a line."""
+    book, apart = kmeans(obs.copy().reshape((len(obs), 1)), k_or_guess, iter, thresh, rng=rng)
+    return book[:, 0].copy(), apart
+
+
+def kmeans(
+    obs: Array[f64, 1], k_or_guess: Array[f64, 1], iter: int = 20, thresh: f64 = 1e-5, *,
+    rng: int | None = None,
+) -> tuple[Array[f64, 1], f64]:
+    """The same for points on a line, from given centres."""
+    guess = k_or_guess.copy().reshape((len(k_or_guess), 1))
+    book, apart = kmeans(obs.copy().reshape((len(obs), 1)), guess, iter, thresh, rng=rng)
+    return book[:, 0].copy(), apart
+
+
+def kmeans(
+    obs: Array[f64, 2], k_or_guess: int, iter: int = 20, thresh: f64 = 1e-5, *,
+    rng: int | None = None,
+) -> tuple[Array[f64, 2], f64]:
+    """The best of `iter` searches for `k_or_guess` centres, each from as many points picked at
+    random: the centres, a row for each, and the mean distance of a point from the nearest. A search
+    ends when that mean changes by no more than `thresh`.
+
+    Divide the points by `whiten` first where their columns differ in scale. The seed `rng` gives
+    the same centres each time, SciPy's for it, and None others. A centre to which no point is
+    nearest is left out, so there can be fewer than asked for. Costs the number of points times the
+    centres times the columns, for each step of each search. Panics for fewer points than centres,
+    `k_or_guess` or `iter` below 1, and values that are not finite."""
+    check_finite(obs)
+    assert iter > 0, f"iter must be at least 1, got {iter}"
+    assert k_or_guess > 0, f"Asked for {k_or_guess} clusters."
+    stream = _stream(rng)
+    best = Array.zeros((0, obs.shape[1]))
+    least = inf
+    for _ in range(iter):
+        book, apart = _searched(obs, _picked(obs, k_or_guess, stream), thresh)
+        if apart < least:
+            best = book
+            least = apart
+    return best, least
+
+
+def kmeans(
+    obs: Array[f64, 2], k_or_guess: Array[f64, 2], iter: int = 20, thresh: f64 = 1e-5, *,
+    rng: int | None = None,
+) -> tuple[Array[f64, 2], f64]:
+    """One search, from the centres in the rows of `k_or_guess`. `iter` and `rng` have no effect, as
+    in SciPy."""
+    check_finite(obs)
+    check_finite(k_or_guess)
+    assert iter > 0, f"iter must be at least 1, got {iter}"
+    assert k_or_guess.shape[0] > 0, "Asked for 0 clusters."
+    assert obs.shape[1] == k_or_guess.shape[1], (
+        "obs and code should have same number of features (columns)"
+    )
+    return _searched(obs, k_or_guess.copy(), thresh)
+
+
+def _searched(obs: Array[f64, 2], guess: Array[f64, 2], thresh: f64) -> tuple[Array[f64, 2], f64]:
+    """Moves each centre to the middle of the points nearest to it until their mean distance
+    stays."""
+    n = obs.shape[0]
+    book = guess.copy()
+    search = started(n)
+    before = inf
+    while True:
+        step(search, obs, book, True)
+        apart = distances(search, n).mean()
+        middles, counts = _middles(obs, search.codes, book.shape[0])
+        book = _without_empty(middles, counts)
+        # The first step has nothing to compare with.
+        if not abs(before - apart) > thresh:
+            break
+        before = apart
+    step(search, obs, book, True)
+    return book, distances(search, n).mean()
+
+
+def _without_empty(middles: Array[f64, 2], counts: Array[int, 1]) -> Array[f64, 2]:
+    """The rows of `middles` that stand for a point or more."""
+    kept = [j for j in range(len(counts)) if counts[j] > 0]
+    if len(kept) == len(counts):
+        return middles.copy()
+    result = Array.zeros((len(kept), middles.shape[1]))
+    for row in range(len(kept)):
+        result[row, :] = middles[kept[row], :]
+    return result
+
+
+def _middles(
+    obs: Array[f64, 2], codes: Array[int, 2], k: int
+) -> tuple[Array[f64, 2], Array[int, 1]]:
+    """The mean of the points of each centre, 0 for one without points, and how many it has."""
+    d = obs.shape[1]
+    middles = Array.zeros((k, d))
+    counts = Array.zeros(k, dtype=i64)
+    n = obs.shape[0]
+    at = 0
+    for b in range(codes.shape[0]):
+        for i in range(min(codes.shape[1], n - at)):
+            j = codes[b, i]
+            counts[j] += 1
+            for f in range(d):
+                middles[j, f] += obs[at + i, f]
+        at += codes.shape[1]
+    for j in range(k):
+        if counts[j] > 0:
+            for f in range(d):
+                middles[j, f] /= f64(counts[j])
+    return middles, counts
+
+
+def kmeans2(
+    data: Array[f64, 1], k: int, iter: int = 10, thresh: f64 = 1e-5,
+    minit: str = "random", missing: str = "warn", *, rng: int | None = None,
+) -> tuple[Array[f64, 1], Array[int, 1]]:
+    """The same for points on a line."""
+    table = data.copy().reshape((len(data), 1))
+    book, codes = kmeans2(table, k, iter, thresh, minit, missing, rng=rng)
+    return book[:, 0].copy(), codes
+
+
+def kmeans2(
+    data: Array[f64, 1], k: Array[f64, 1], iter: int = 10, thresh: f64 = 1e-5,
+    minit: str = "matrix", missing: str = "warn", *, rng: int | None = None,
+) -> tuple[Array[f64, 1], Array[int, 1]]:
+    """The same for points on a line, from given centres."""
+    table = data.copy().reshape((len(data), 1))
+    guess = k.copy().reshape((len(k), 1))
+    book, codes = kmeans2(table, guess, iter, thresh, minit, missing, rng=rng)
+    return book[:, 0].copy(), codes
+
+
+def kmeans2(
+    data: Array[f64, 2], k: int, iter: int = 10, thresh: f64 = 1e-5,
+    minit: str = "random", missing: str = "warn", *, rng: int | None = None,
+) -> tuple[Array[f64, 2], Array[int, 1]]:
+    """`iter` steps of one search for `k` centres: the centres, a row for each, and the number of
+    the centre nearest to each point at the last step.
+
+    `minit` says where the search starts: "random" from normal numbers with the mean and covariance
+    of the points, "points" from points picked at random, "++" from points far from each other,
+    which usually ends best. `thresh` has no effect, as in SciPy. A centre to which no point is
+    nearest stays where it was, with a `UserWarning`, or stops the program with `missing="raise"`.
+    The seed `rng` gives the same result each time, SciPy's for it, and None others.
+
+    Costs `iter` times the points times the centres times the columns. Panics for no points, `k` or
+    `iter` below 1, values that are not finite, and "random" for points that all lie in a plane of
+    fewer dimensions than they have columns."""
+    _check_call(data, iter, missing)
+    assert k > 0, f"Cannot ask kmeans2 for {k} clusters (k was {k})"
+    stream = _stream(rng)
+    if minit == "points":
+        return _stepped(data, _picked(data, k, stream), iter, missing)
+    if minit == "++":
+        return _stepped(data, _spread(data, k, stream), iter, missing)
+    assert minit == "random", f"Unknown init method '{minit}'"
+    return _stepped(data, _normal(data, k, stream), iter, missing)
+
+
+def kmeans2(
+    data: Array[f64, 2], k: Array[f64, 2], iter: int = 10, thresh: f64 = 1e-5,
+    minit: str = "matrix", missing: str = "warn", *, rng: int | None = None,
+) -> tuple[Array[f64, 2], Array[int, 1]]:
+    """The same from the centres in the rows of `k`, whatever `minit` and `rng` say."""
+    _check_call(data, iter, missing)
+    check_finite(k)
+    assert k.shape[0] > 0, "Empty input is not supported."
+    assert k.shape[1] == data.shape[1], "k array doesn't match data dimension"
+    return _stepped(data, k.copy(), iter, missing)
+
+
+def _check_call(data: Array[f64, 2], iter: int, missing: str):
+    """Panics for the steps and points that `kmeans2` can't take, and an unknown `missing`."""
+    assert iter > 0, f"Invalid iter ({iter}), must be a positive integer."
+    assert missing == "warn" or missing == "raise", f"Unknown missing method '{missing}'"
+    assert data.size > 0, "Empty input is not supported."
+    check_finite(data)
+
+
+def _stepped(
+    data: Array[f64, 2], guess: Array[f64, 2], iter: int, missing: str
+) -> tuple[Array[f64, 2], Array[int, 1]]:
+    """`iter` steps from the centres `guess`."""
+    book = guess.copy()
+    search = started(data.shape[0])
+    for _ in range(iter):
+        step(search, data, book, True)
+        middles, counts = _middles(data, search.codes, book.shape[0])
+        if counts.min() == 0:
+            assert missing != "raise", _EMPTY
+            warnings.warn(_EMPTY, UserWarning)
+        for j in range(len(counts)):
+            if counts[j] > 0:
+                book[j, :] = middles[j, :]
+    return book, numbers(search, data.shape[0])
+
+
+def _stream(rng: int | None) -> Generator:
+    """The random numbers of a seed. Panics for a negative one."""
+    if rng is None:
+        return default_rng()
+    try:
+        return default_rng(rng)
+    except ValueError as error:
+        assert False, str(error)
+    return default_rng()
+
+
+def _picked(data: Array[f64, 2], k: int, stream: InOut[Generator]) -> Array[f64, 2]:
+    """`k` different points, as SciPy picks them."""
+    n = data.shape[0]
+    assert k <= n, "Cannot take a larger sample than population when 'replace=False'"
+    result = Array.zeros((k, data.shape[1]))
+    try:
+        rows = stream.choice(n, k, replace=False)
+        for j in range(k):
+            result[j, :] = data[rows[j], :]
+    except ValueError as error:
+        assert False, str(error)
+    return result
+
+
+def _spread(data: Array[f64, 2], k: int, stream: InOut[Generator]) -> Array[f64, 2]:
+    """k-means++ of Arthur and Vassilvitskii (2007): `k` points, each picked with a chance that
+    grows with the square of its distance from those before it."""
+    n = data.shape[0]
+    d = data.shape[1]
+    result = Array.zeros((k, d))
+    apart = Array.zeros(n) + inf
+    for j in range(k):
+        row = 0
+        try:
+            if j == 0:
+                row = stream.integers(n)
+            else:
+                row = _drawn(apart, stream.uniform())
+        except ValueError as error:
+            assert False, str(error)
+        result[j, :] = data[row, :]
+        for i in range(n):
+            squares = 0.0
+            for f in range(d):
+                gap = data[i, f] - data[row, f]
+                squares += gap * gap
+            apart[i] = min(apart[i], squares)
+    return result
+
+
+def _drawn(weights: Array[f64, 1], draw: f64) -> int:
+    """The first place where the running sum of the weights, divided by their sum, reaches `draw`.
+    The first of all where every weight is 0."""
+    total = weights.sum()
+    climbed = 0.0
+    for i in range(len(weights)):
+        climbed += weights[i] / total
+        if not climbed < draw:
+            return i
+    return len(weights) - 1
+
+
+def _normal(data: Array[f64, 2], k: int, stream: InOut[Generator]) -> Array[f64, 2]:
+    """`k` normal points with the mean and the covariance of `data`."""
+    n = data.shape[0]
+    d = data.shape[1]
+    middle = data.mean(axis=0)
+    centred = data - middle
+    try:
+        if d == 1:
+            variance = (centred.T @ centred)[0, 0] / f64(n - 1)
+            return stream.standard_normal((k, 1)) * sqrt(variance) + middle
+        if d > n:
+            _, s, vh = svd(centred, full_matrices=False)
+            for row in range(len(s)):
+                vh[row, :] = vh[row, :] * (s[row] / sqrt(f64(n) - 1.0))
+            return stream.standard_normal((k, len(s))) @ vh + middle
+        factor = cholesky((centred.T @ centred) / f64(n - 1))
+        return stream.standard_normal((k, d)) @ factor.T + middle
+    except LinAlgError as error:
+        assert False, f"{error}: start from minit='points' or '++'"
+    return centred

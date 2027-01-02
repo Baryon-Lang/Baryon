@@ -112,6 +112,7 @@ mod class_items;
 mod classic;
 mod clipboard;
 mod cluster_hierarchy;
+mod cluster_vq;
 mod collections;
 mod column_maps;
 mod column_walks;
