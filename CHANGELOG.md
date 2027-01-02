@@ -701,6 +701,11 @@ each may carry new features as well as fixes.
   and inner parts of AstroPy, and [the list](docs/reference/astropy-coverage.md) says for each what
   to use instead (roadmap 4.2.11.2).
 ### Fixed
+- **`df["name"].copy()` copies a column of text, and a column that may hold `None`.** In 1.0.0 it
+  makes no copy: it shares its memory with the table. Changing the copy then changes or damages the
+  table without an error, and keeping it can end the program. In 1.0.0, write
+  `df["name"][:].copy()`. Columns of numbers that can't hold `None` were right
+  ([#4089](https://github.com/Baryon-Lang/Baryon/issues/4089), found by Claude, roadmap 1.9.2285).
 - **`linalg.eig` and `eigvals` of a matrix of low rank**, such as one whose rows repeat, give its
   eigenvalues, and so do those of an `f32` matrix whose rows differ by 20 powers of ten or more.
   From about 60 rows on, and from 30 in `f32`, they could raise "Eigenvalues did not converge";
