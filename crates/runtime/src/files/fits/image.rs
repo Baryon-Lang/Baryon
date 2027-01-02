@@ -109,21 +109,36 @@ pub(super) fn on_every_core(
     size: usize,
     turn: &(impl Fn(usize, &mut [u8]) -> io::Result<()> + Sync),
 ) -> io::Result<()> {
-    let mut pieces = memory.chunks_mut(size).enumerate();
+    let pieces = memory.chunks_mut(size).collect();
+    on_every_piece(pieces, &|index, piece| turn(index, piece))
+}
+
+/// Calls `turn` with the number of each of `pieces` and the piece, as [`on_every_core`] does with
+/// those of one memory: a piece may be memory of several arrays.
+///
+/// # Errors
+///
+/// Fails as [`on_every_core`] does.
+pub(super) fn on_every_piece<T: Send>(
+    mut pieces: Vec<T>,
+    turn: &(impl Fn(usize, &mut T) -> io::Result<()> + Sync),
+) -> io::Result<()> {
     if pieces.len() <= FEW {
+        let mut pieces = pieces.iter_mut().enumerate();
         return pieces.try_for_each(|(index, piece)| turn(index, piece));
     }
     // Each lock is taken once, by the thread that turns the piece: it only proves to the compiler
     // that no two threads write one piece.
-    let pieces: Vec<Mutex<(&mut [u8], io::Result<()>)>> = pieces
-        .map(|(_, piece)| Mutex::new((piece, Ok(()))))
+    let pieces: Vec<Mutex<(T, io::Result<()>)>> = pieces
+        .into_iter()
+        .map(|piece| Mutex::new((piece, Ok(()))))
         .collect();
     let count = i64::try_from(pieces.len()).unwrap_or(i64::MAX);
     parallel::run(count, &|chunk| {
         for index in chunk.start..chunk.end {
             let index = usize::try_from(index).unwrap_or(usize::MAX);
             let mut piece = pieces[index].lock().unwrap_or_else(PoisonError::into_inner);
-            piece.1 = turn(index, piece.0);
+            piece.1 = turn(index, &mut piece.0);
         }
     });
     pieces.into_iter().try_for_each(|piece| {

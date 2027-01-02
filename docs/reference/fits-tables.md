@@ -224,6 +224,26 @@ bytes of any other column are kept until its values are made from them. The tabl
 in memory whole: a frame costs its own size, one chunk, and the stored bytes of those of its
 columns that are not floats.
 
+When the schema names a quarter of the table's bytes or less, every core reads chunks of its own,
+with 4 MiB of cells beside the frame (roadmap 4.2.5.27). Where 128 KiB or more of each row lie
+between two columns of the schema, such as the spectra of a radio telescope, they are not read at
+all. So two columns of a table larger than memory need the memory of two columns:
+
+| Two `D` columns of a table of | Baryon | AstroPy 8.0.3, `memmap=True` |
+| --- | --- | --- |
+| 1.2 GB, 100 `D` columns, 1,500,000 rows, in the system's cache | 0.06 s, 35 MB | 0.04 s, 1,217 MB |
+| The same, from an SSD | 0.69 s, 35 MB | 0.72 s, 1,217 MB |
+| 20 GB, 100 `D` columns, 25,000,000 rows | 4.3 s, 0.40 GB | 12.6 s, 9.8 GB |
+| 20 GB, with a spectrum of 32,768 channels in each of 152,000 rows | 0.05 s, 29 MB | 0.28 s, 5.7 GB |
+
+The memory is the most the process had, and AstroPy's holds the parts of the file it touched, which
+the system can take back. The files of 20 GB are empty but for their headers, since the machine's
+disk has no room for more, so their times leave the disk out.
+
+**A file that is cut short**, by a full disk or while another program is still writing it, is an
+`OSError` in every way of reading a table, also when only bytes that nobody asked for are missing.
+It never gives zeros.
+
 Built with `--release` on a four-core Linux x86-64 container, a table of three columns, two `D`
 and one `E`, reads 1,000,000 rows in 0.019 seconds and 10,000,000 rows in 0.18 seconds. In
 AstroPy 8.0.2 on the same machine, `fits.getdata`, which maps the file into memory, followed by
@@ -322,7 +342,8 @@ What differs from AstroPy:
   several strings in a cell, `bscale=`, `ascii=`, `nrows=` and `fill=`. `hdu.columns` names such
   columns of a file, and `from_columns` of one raises `ValueError`.
 
-**Cost:** each column copies its cells once and `from_columns` once more.
+**Cost:** each column copies its cells once and `from_columns` once more. Of a file's table it reads
+only the columns it is given.
 
 ## A spectrum in each row
 
@@ -349,8 +370,8 @@ def main() -> Raises[None, OSError | ValueError | KeyError]:
   stored numbers of a column that is scaled.
 - **Whole numbers above 2^53**, about 9e15, lose their last digits, since an `f64` has no more.
   Read a column of large identifiers, one in each row, [into a frame](#reading-a-table) with an `i64` field.
-- **Each use reads the file**, but only the column's own bytes stay in memory. Keep the array in a
-  variable to use it twice.
+- **Each use reads the file**, on every core, but only the column's own bytes stay in memory, and
+  128 KiB or more of a row beside them are not read. Keep the array in a variable to use it twice.
 - **Text, `bool`s, complex numbers, rows of different lengths** (`P`, `Q`) and columns of an ASCII
   table raise `ValueError`, which says what the column holds. So does a damaged header whose `TFORMn`
   claims more bytes than a row has.

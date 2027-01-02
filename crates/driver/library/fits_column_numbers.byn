@@ -3,7 +3,7 @@
 spectrum in each row, which a frame's column cannot. A program cannot import this file.
 
 A table is damaged as easily as it is large, so the file's size is looked at before anything is
-made for the cells. The rows are read a block at a time, and only the column's bytes are kept.
+made for the cells. The runtime reads the cells on every core, and nothing else of a row is kept.
 """
 
 import os
@@ -11,57 +11,47 @@ from math import nan
 from os import ErrorKind
 
 from fits_card_format import py_repr
-from fits_column_cells import first_letter
-
-_BLOCK: Final = 16777216  # the bytes of a table read at once
-
-
-def column_cells(
-    path: str, start: int, stride: int, offset: int, width: int, rows: int
-) -> Raises[Array[u8, 1], OSError]:
-    """The cells, `width` bytes each, that stand `offset` bytes into each of the `rows` rows of the
-    file `path`, which start at byte `start` and are `stride` bytes long. Raises `OSError` when
-    the file cannot be read or ends before its rows do."""
-    left = os.path.getsize(path) - start
-    if stride > 0 and rows > left // stride:
-        message = "the file ends before the rows of its table"
-        raise OSError(ErrorKind.INVALID_DATA, i32(0), message, path.copy())
-    out: Array[u8, 1] = Array.zeros(rows * width, u8)
-    if rows * width == 0:
-        return out
-    block = max(1, _BLOCK // stride)
-    for first in range(0, rows, block):
-        count = min(block, rows - first)
-        read = Array.fromfile(
-            path, u8, count=(count - 1) * stride + width, offset=start + first * stride + offset,
-        )
-        for row in range(count):
-            to = (first + row) * width
-            out[to : to + width] = read[row * stride : row * stride + width]
-    return out
+from fits_column_cells import first_letter, stored_width
+from fits_columns import Cells
+from frame_fits_columns import cells_path
 
 
 def column_numbers(
-    name: str, format: str, scale: f64, zero: f64, null: int | None, cells: Array[u8, 1], rows: int
-) -> Raises[Array[f64, 2], ValueError]:
+    name: str, format: str, scale: f64, zero: f64, null: int | None, cells: Cells,
+) -> Raises[Array[f64, 2], OSError | ValueError]:
     """The numbers of the column `name` of the `TFORM` `format`, whose cells are `cells`, a row for
-    each of the table's `rows`: `zero` and `scale` times what is stored, and NaN where that is
-    `null`. Raises `ValueError` for a column that holds no real numbers."""
-    code = first_letter(format.strip().lstrip("0123456789"))
+    each of the table's rows: `zero` and `scale` times what is stored, and NaN where that is `null`.
+    Raises `ValueError` for a column that holds no real numbers, and `OSError` when the file cannot
+    be read or ends before its rows do."""
+    # A column of another type, whose letter has no width, is an error on the next line.
+    each = cells.width // max(1, stored_width(_code(format))) if cells.rows > 0 else 0
+    return _line(name, format, scale, zero, null, cells).reshape((cells.rows, each))
+
+
+def _code(format: str) -> str:
+    """The type code of the `TFORM` `format`, `"E"` of `"3E"`."""
+    return first_letter(format.strip().lstrip("0123456789"))
+
+
+def _line(
+    name: str, format: str, scale: f64, zero: f64, null: int | None, cells: Cells,
+) -> Raises[Array[f64, 1], OSError | ValueError]:
+    """`column_numbers`, one row after the other."""
+    code = _code(format)
     raw = Array.zeros(0)
     whole: Array[i64, 1] = Array.zeros(0, i64)
     if code == "D":
-        raw = Array.frombuffer(cells, f64, byteorder=">")
+        raw = _stored(cells, f64, 8)
     elif code == "E":
-        raw = Array.frombuffer(cells, f32, byteorder=">").astype(f64)
+        raw = _stored(cells, f32, 4).astype(f64)
     elif code == "B":
-        whole = cells.astype(i64)
+        whole = _stored(cells, u8, 1).astype(i64)
     elif code == "I":
-        whole = Array.frombuffer(cells, i16, byteorder=">").astype(i64)
+        whole = _stored(cells, i16, 2).astype(i64)
     elif code == "J":
-        whole = Array.frombuffer(cells, i32, byteorder=">").astype(i64)
+        whole = _stored(cells, i32, 4).astype(i64)
     elif code == "K":
-        whole = Array.frombuffer(cells, i64, byteorder=">").copy()
+        whole = _stored(cells, i64, 8)
     else:
         held = "text" if code == "A" else "`bool`s" if code in ["L", "X"] else "complex numbers"
         if code == "P" or code == "Q":
@@ -74,6 +64,22 @@ def column_numbers(
             # The stored numbers are compared: two of them above 2**53 may be the same `f64`.
             for at in range(len(whole)):
                 raw[at] = nan if whole[at] == null else raw[at]
-    if scale != 1.0 or zero != 0.0:
-        raw = raw * scale + zero
-    return raw.reshape((rows, len(raw) // rows if rows > 0 else 0)).copy()
+    return raw * scale + zero if scale != 1.0 or zero != 0.0 else raw
+
+
+def _stored[T: Number](
+    cells: Cells, kind: type[T], size: int
+) -> Raises[Array[T, 1], OSError | ValueError]:
+    """The numbers that `cells` hold, of `size` bytes each, in the machine's order."""
+    if cells.path == "":
+        held = cells.held.copy()
+        turned = Array.zeros(len(held), u8)
+        turned.reshape(len(held) // size, size)[:, ::-1] = held.reshape(len(held) // size, size)
+        return Array.frombuffer(turned, T)
+    left = os.path.getsize(cells.path) - cells.start
+    if cells.stride > 0 and cells.rows > left // cells.stride:
+        message = "the file ends before the rows of its table"
+        raise OSError(ErrorKind.INVALID_DATA, i32(0), message, cells.path.copy())
+    source = cells_path(cells.stride, [(cells.offset, cells.width, size)], cells.path)
+    count = cells.rows * cells.width // size
+    return Array.fromfile(source, T, count=count, offset=cells.start)

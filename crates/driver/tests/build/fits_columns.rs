@@ -100,6 +100,17 @@ fn arrays_in_each_row_are_read() -> io::Result<()> {
     Ok(())
 }
 
+/// Columns beside a spectrum of 160,000 bytes in each row, which the reader passes over, have their
+/// numbers in a frame, in `column.array` and in a table made of them, and a file without its last
+/// byte is an error in all three, though two columns are whole.
+#[test]
+fn columns_far_apart_are_read() -> io::Result<()> {
+    let program = include_str!("../fixtures/fits_columns/far.byn");
+    let (shown, _) = run("fits-columns-far", program, &[], &[])?;
+    assert_eq!(shown, include_str!("../fixtures/fits_columns/far.txt"));
+    Ok(())
+}
+
 /// The page's example runs and prints the output the page shows.
 #[test]
 fn the_page_s_example_runs() -> io::Result<()> {

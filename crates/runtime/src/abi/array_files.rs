@@ -51,6 +51,9 @@ pub struct ElementLayout {
 /// it is 0. Returns `true`, with the error at `error`, when the operating system refuses, when
 /// the bytes are not a whole number of elements, or when there are fewer than `count` elements.
 ///
+/// A path that starts with a NUL, `cells` and a NUL, which no path holds, is for the library's FITS
+/// tables (`files/fits/cells.rs`, roadmap 4.2.5.27): the array is some columns of a table.
+///
 /// Cost: one allocation and one pass over the bytes, read straight into the array.
 ///
 /// # Panics
@@ -101,8 +104,14 @@ pub unsafe extern "C" fn baryon_rt_array_from_file(
 ) -> bool {
     // SAFETY: the caller guarantees `length` readable bytes of UTF-8 at `path`.
     let path = unsafe { text(path, length) };
+    let source = path
+        .strip_prefix("\0cells\0")
+        .and_then(fits::Wanted::parse)
+        .map_or(Source::File(path, offset), |wanted| {
+            Source::Cells(wanted, offset)
+        });
     // SAFETY: the caller guarantees a readable layout at `element`.
-    let (result, data) = unsafe { read_elements(Source::File(path, offset), element, count) };
+    let (result, data) = unsafe { read_elements(source, element, count) };
     let write = |elements: usize| {
         let header = ArrayHeader {
             data,
@@ -199,12 +208,13 @@ pub unsafe extern "C" fn baryon_rt_array_to_file(
 }
 
 /// Where [`read_elements`] reads an array's elements.
-#[derive(Clone, Copy)]
 pub(super) enum Source<'a> {
     /// The file at a path, from this many bytes into it on.
     File(&'a str, i64),
     /// These bytes, which came out of the archive at a path, the one its errors name.
     Memory(&'a str, &'a [u8]),
+    /// These cells of a FITS table, whose first row starts this many bytes into its file.
+    Cells(fits::Wanted<'a>, i64),
 }
 
 /// Reads elements of the layout at `element` from `source`, a file as
@@ -240,7 +250,7 @@ pub(super) unsafe fn read_elements(
         bools,
     };
     let mut allocated = None;
-    let allocate = |elements: usize| {
+    let mut allocate = |elements: usize| {
         let count = i64::try_from(elements).unwrap_or(i64::MAX);
         let memory = memory::array_layout(count, layout.size, layout.align)
             .and_then(|array| Ok((memory::allocate_zeroed(array)?, array)));
@@ -257,6 +267,11 @@ pub(super) unsafe fn read_elements(
         Source::File(path, offset) => arrays::read(path, described, count, offset, allocate),
         Source::Memory(path, bytes) => arrays::read_bytes(bytes, described, count, allocate)
             .map_err(|message| OsFailure::new(ErrorKind::InvalidData, message, path)),
+        Source::Cells(wanted, start) => {
+            let elements = usize::try_from(count).unwrap_or(0);
+            let start = u64::try_from(start).unwrap_or(u64::MAX);
+            fits::read_cells(&wanted, start, allocate(elements)).map(|()| elements)
+        }
     };
     let data = match (allocated, &result) {
         (Some((pointer, _)), Ok(_)) => pointer.as_ptr(),
