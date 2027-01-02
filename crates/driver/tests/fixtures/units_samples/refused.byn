@@ -1,0 +1,12 @@
+"""Statistics of quantities that the compiler refuses."""
+
+from astrobaryon import units as u
+from stats import average, median, nansum
+
+
+def main() -> None:
+    flux = Array([3.5, 1.25, 8.0]) * u.Jy
+    far: u.Quantity[u.m] = median(flux)
+    weighed = average(flux, flux)
+    bright = Array([12.5, 13.0]) * u.mag(u.ct / u.s)
+    print(far, weighed, nansum(bright), median(flux) > 2.0)

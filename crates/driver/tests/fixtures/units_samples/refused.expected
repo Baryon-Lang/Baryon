@@ -1,0 +1,28 @@
+error: `Jy` and `m` are different kinds of unit
+ --> main.byn:9:28
+  |
+9 |     far: u.Quantity[u.m] = median(flux)
+  |                            ^^^^^^^^^^^^ cannot be converted
+  = note: `Jy` reduces to `0.00000000000000000000000001 kg / s2` and `m` to `m`
+
+error: `weights` has type `Array[f64, 1]`, found `Quantity[Array[f64, 1], Jy]`
+  --> main.byn:10:29
+   |
+10 |     weighed = average(flux, flux)
+   |                             ^^^^ type `Quantity[Array[f64, 1], Jy]`
+   = note: `flux.value` is the number alone, in `Jy`; `.to_value(...)` gives it in a unit you name
+
+error: `nansum` does not take a quantity in `mag(ct / s)`
+  --> main.byn:12:25
+   |
+12 |     print(far, weighed, nansum(bright), median(flux) > 2.0)
+   |                         ^^^^^^^^^^^^^^ a logarithm with a reference
+   = note: take its number with `.value`, the flux it stands for with `.to(...)`, or first a difference of two, which has no reference
+
+error: `>` cannot compare `Quantity[f64, Jy]` and `f64`
+  --> main.byn:12:53
+   |
+12 |     print(far, weighed, nansum(bright), median(flux) > 2.0)
+   |                                                     ^^^^^^ not two quantities
+   = note: two quantities of one kind compare, and two units with `==` or `!=`
+

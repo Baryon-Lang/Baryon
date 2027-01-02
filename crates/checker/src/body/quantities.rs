@@ -16,6 +16,7 @@ pub(super) mod magnitudes;
 mod members;
 mod methods;
 mod operators;
+mod samples;
 mod standing;
 mod systems;
 pub(super) mod written_calls;

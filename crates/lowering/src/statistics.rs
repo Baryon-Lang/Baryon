@@ -13,6 +13,8 @@
 //!   array expansion sums them in one pass without storing them (decision 0041), with the bits
 //!   of summing the stored array.
 //! - `a.std(ddof)` is the square root of `a.var(ddof)`.
+//! - Whole numbers, such as a camera's pixels, and `bool`s are converted to `f64` one by one as the
+//!   pass over the squares reads them (roadmap 3.16.5), so nothing wraps and nothing is copied.
 //!
 //! An empty array's mean is NaN, 0 / 0, as `NumPy`'s is; it warns where this is silent. A
 //! variance whose `n - ddof` is 0 or less divides by 0, giving infinity or NaN as `NumPy`'s does.
@@ -27,7 +29,7 @@ use mir::{
     Place, Projection, Rvalue, SliceIndex, TerminatorKind,
 };
 use syntax::NodeId;
-use types::{Type, TypeKind};
+use types::{Float, Primitive, Type, TypeKind};
 
 impl<'db> Builder<'db> {
     /// `a.mean()`, `a.var(ddof)` or `a.std(ddof)`, each with an optional axis, the method
@@ -204,12 +206,37 @@ impl<'db> Builder<'db> {
             Box::new(Elementwise::Leaf(Operand::Copy(Place::from(mean)))),
             Box::new(Elementwise::Leaf(Operand::Copy(source.clone()))),
         );
+        let ty = self.float_array(ty);
         let squares = Elementwise::Binary(
             BinaryOperator::Multiply,
             Box::new(deviation.clone()),
             Box::new(deviation),
         );
         self.expression_total(total, (squares, ty), node);
+    }
+
+    /// The type of the deviations of an array of type `ty` from its mean: `ty` itself for floats,
+    /// and for whole numbers and `bool`s an array of `f64` of the same rank.
+    fn float_array(&self, ty: Type<'db>) -> Type<'db> {
+        let float = |element| {
+            if self.is_float(element) || self.is_float_parameter(element) {
+                element
+            } else {
+                Type::new(self.db, TypeKind::Primitive(Primitive::Float(Float::F64)))
+            }
+        };
+        let kind = match ty.kind(self.db) {
+            TypeKind::Array { element, rank } => TypeKind::Array {
+                element: float(*element),
+                rank: *rank,
+            },
+            TypeKind::Fixed { element, shape } => TypeKind::Fixed {
+                element: float(*element),
+                shape: shape.clone(),
+            },
+            _ => return ty,
+        };
+        Type::new(self.db, kind)
     }
 
     /// The sum of `expression`, a whole-array expression whose value is of the float array type

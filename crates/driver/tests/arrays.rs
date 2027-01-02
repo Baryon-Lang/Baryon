@@ -409,7 +409,7 @@ def clean(a: Array[f64, 2], s: Array[f32, 1], n: Array[i64, 1], v: Fixed[f64, (3
 def mistakes(a: Array[f64, 2], n: Array[i64, 2], z: Array[complex128, 1]):
     b = a.mean(ddof=1)
     c = a.var(0, 1)
-    d = n.var()
+    d = n.var(axis=1)
     e = z.std()
     f = a.std(ddof=0.5)
     g = n.mean(axis=0)
@@ -431,19 +431,19 @@ error: `var` takes an axis, `ddof`, both or neither
   |         ^^^^^^^^^^^ wrong arguments
   = note: write `a.var()` for the whole array, or `a.var(axis=0)` along the first axis; `ddof=1` divides by n - 1
 
-error: `var` of `Array[i64, 2]` is not built
+error: `var` along an axis of `Array[i64, 2]` is not built
  --> main.byn:4:9
   |
-4 |     d = n.var()
-  |         ^^^^^^^ not floats
-  = note: `var` and `std` take an array of floats
+4 |     d = n.var(axis=1)
+  |         ^^^^^^^^^^^^^ not floats
+  = note: along an axis it takes an array of floats: `a.astype(f64).var(axis=1)`
 
 error: `std` of `Array[complex128, 1]` is not built
  --> main.byn:5:9
   |
 5 |     e = z.std()
-  |         ^^^^^^^ not floats
-  = note: `var` and `std` take an array of floats
+  |         ^^^^^^^ not real numbers
+  = note: `std` takes an array of integers or floats
 
 error: expected `i64`, found `f64`
  --> main.byn:6:20

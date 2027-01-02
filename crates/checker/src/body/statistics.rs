@@ -2,10 +2,10 @@
 //! `a.std(ddof=0)` on an `Array` or a `Fixed` array, of the whole array or along one axis, with
 //! `NumPy`'s names and results.
 //!
-//! `a.mean()` takes real numbers, as `numpy.mean` does: the mean of floats keeps their type, and
-//! the mean of integers is an `f64`, as is that of `bool`s, the part of them that is `True`.
-//! `a.var()` and `a.std()` take floats; `ddof`, the "delta degrees of freedom" subtracted from the
-//! count, is an `int` keyword argument, so `a.var(ddof=1)` is the sample variance. An axis,
+//! Each takes real numbers, as `NumPy`'s do: the result of floats keeps their type, and that of
+//! integers is an `f64`, as is that of `bool`s, whose mean is the part of them that is `True`.
+//! `ddof` of `var` and `std`, the "delta degrees of freedom" subtracted from the count, is an
+//! `int` keyword argument, so `a.var(ddof=1)` is the sample variance. An axis,
 //! written as for `a.sum(axis=k)`, positional or `axis=`, reduces along that axis only and takes
 //! floats; the result's type is `a.sum(axis=k)`'s. `keepdims=True` keeps each reduced axis with
 //! length 1, as for `a.sum`. Any
@@ -32,23 +32,19 @@ impl<'db> Body<'db> {
         );
         let float = match element.kind(self.db) {
             TypeKind::Primitive(Primitive::Float(_)) => Some(element),
-            TypeKind::Primitive(Primitive::Integer(_) | Primitive::Bool) if name == "mean" => Some(
-                Type::new(self.db, TypeKind::Primitive(Primitive::Float(Float::F64))),
-            ),
+            TypeKind::Primitive(Primitive::Integer(_) | Primitive::Bool) => Some(Type::new(
+                self.db,
+                TypeKind::Primitive(Primitive::Float(Float::F64)),
+            )),
             _ => None,
         };
         let Some(whole) = float else {
             self.untyped(arguments);
             let message = format!("`{name}` of `{}` is not built", self.show(base));
-            let (label, hint) = if name == "mean" {
-                (
-                    "not real numbers",
-                    "`mean` takes an array of integers or floats",
-                )
-            } else {
-                ("not floats", "`var` and `std` take an array of floats")
-            };
-            return self.lowerer.error(node, &message, label, Some(hint));
+            let hint = format!("`{name}` takes an array of integers or floats");
+            return self
+                .lowerer
+                .error(node, &message, "not real numbers", Some(&hint));
         };
         let Some((axis, ddof, keepdims)) = self.statistic_arguments(name, arguments) else {
             self.untyped(arguments);
@@ -81,10 +77,10 @@ impl<'db> Body<'db> {
                     node,
                     &message,
                     "not floats",
-                    Some(
+                    Some(&format!(
                         "along an axis it takes an array of floats: \
-                         `a.astype(f64).mean(axis=1)`",
-                    ),
+                         `a.astype(f64).{name}(axis=1)`"
+                    )),
                 );
             }
             Some(_) => self.axis_reduction(node, (base, element), name, axis, arguments),

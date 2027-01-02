@@ -206,6 +206,25 @@ erg s-1 cm-2
 This text is made when the program runs, in about a microsecond, and so are those of `"vounit"` and
 of `precision=`.
 
+## Statistics
+
+Functions of [`stats`](statistics.md) that give a value among the samples keep the samples' unit:
+`median`, with `axis=` too, `quantile`, `percentile`, `average`, `nansum`, `nanmean`, `nanstd`,
+`nanmin`, `nanmax`, `nanmedian` and `nanpercentile`.
+
+```python
+from astrobaryon import units as u
+from stats import median, percentile
+
+
+def main():
+    flux = Array([3.5, 1.25, 8.0, 2.0, 7.5, 4.0]) * u.Jy
+    print(median(flux))                               # 3.75 Jy
+    print(percentile(flux, [16.0, 84.0]))             # [1.85 7.6 ] Jy
+```
+
+The weights of `average` are plain numbers: `w.value` takes the unit off.
+
 ## Where the answers differ from AstroPy's
 
 - **`min` and `max` of quantities in two units** give the first one's unit. Python's functions give

@@ -77,6 +77,11 @@ each may carry new features as well as fixes.
   the time, and are the same (roadmap 4.8.243).
 
 ### Added
+- **The spread and the median of whole numbers**, such as the `u16` pixels of a camera: `a.std()`,
+  `a.var()` and `stats.median(a)`, also with `axis=`, without `.astype(float)` and with NumPy's
+  digits. `std` makes no copy: 16.8 million pixels take 18 ms where NumPy takes 51 (roadmap 3.16.5).
+- **`median`, `percentile`, `average` and the `nan` functions of `stats` keep a unit**:
+  `median(flux)` of values in `u.Jy` is in `u.Jy`, as in AstroPy (roadmap 3.35.23).
 - **What eighteen everyday jobs of an astronomer missed**: `radial_velocity_correction` at many times
   without `kind=`, `fill_between(where=...)`, `errorbar(linewidth=..., elinewidth=...)`, the sum of
   two FITS headers and `angle.mas`. A frame indexed by an array of row numbers is now told of

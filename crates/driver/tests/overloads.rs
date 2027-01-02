@@ -105,8 +105,8 @@ def main() -> Raises[None, ValueError]:
             "   = note: with the other arguments, `y` takes `Array[f64, 1]`, found `list[f64]`; an \
              array is made from a list: `Array([1.0, 2.0, 3.0])`",
             "error: no overload of `median` takes these arguments",
-            "   = note: `a` takes `Array[f64, 1]` or `Array[f64, 2]` or `Array[f64, 3]`, found \
-             `list[f64]`; an array is made from a list: `Array([1.0, 2.0])`",
+            "   = note: `a` takes `Array[f64, 1]` or `Array[f64, 2]` or `Array[f64, 3]` or 15 \
+             more, found `list[f64]`; an array is made from a list: `Array([1.0, 2.0])`",
             "error: no overload of `normal` takes these arguments",
             "   = note: `size` takes `i64` or `tuple[i64, i64]` or `tuple[i64, i64, i64]`, found \
              `list[i64]`; write a tuple: `(3, 3)`",

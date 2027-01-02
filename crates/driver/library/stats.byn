@@ -134,6 +134,132 @@ def median(a: Array[f64, 3], axis: int) -> Array[f64, 2]:
     return stack_medians(a, axis + 3 if axis < 0 else axis, False)
 
 
+def median(a: Array[u8, 1]) -> f64:
+    """The median of whole numbers, such as the pixels of a camera, in `f64`, as NumPy's is.
+    Copies `a` once, as `f64`s, here and in the forms below."""
+    return median(a.astype(f64))
+
+
+def median(a: Array[u8, 2]) -> f64:
+    """The median of every pixel of an image of `u8`s."""
+    return median(a.astype(f64))
+
+
+def median(a: Array[u8, 2], axis: int) -> Array[f64, 1]:
+    """The median along one axis of an image of `u8`s."""
+    return median(a.astype(f64), axis)
+
+
+def median(a: Array[u8, 3]) -> f64:
+    """The median of every pixel of a stack of images of `u8`s."""
+    return median(a.astype(f64))
+
+
+def median(a: Array[u8, 3], axis: int) -> Array[f64, 2]:
+    """The median along one axis of a stack of images of `u8`s."""
+    return median(a.astype(f64), axis)
+
+
+def median(a: Array[i16, 1]) -> f64:
+    """The median of whole numbers, such as the pixels of a camera, in `f64`, as NumPy's is."""
+    return median(a.astype(f64))
+
+
+def median(a: Array[i16, 2]) -> f64:
+    """The median of every pixel of an image of `i16`s."""
+    return median(a.astype(f64))
+
+
+def median(a: Array[i16, 2], axis: int) -> Array[f64, 1]:
+    """The median along one axis of an image of `i16`s."""
+    return median(a.astype(f64), axis)
+
+
+def median(a: Array[i16, 3]) -> f64:
+    """The median of every pixel of a stack of images of `i16`s."""
+    return median(a.astype(f64))
+
+
+def median(a: Array[i16, 3], axis: int) -> Array[f64, 2]:
+    """The median along one axis of a stack of images of `i16`s."""
+    return median(a.astype(f64), axis)
+
+
+def median(a: Array[u16, 1]) -> f64:
+    """The median of whole numbers, such as the pixels of a camera, in `f64`, as NumPy's is."""
+    return median(a.astype(f64))
+
+
+def median(a: Array[u16, 2]) -> f64:
+    """The median of every pixel of an image of `u16`s."""
+    return median(a.astype(f64))
+
+
+def median(a: Array[u16, 2], axis: int) -> Array[f64, 1]:
+    """The median along one axis of an image of `u16`s."""
+    return median(a.astype(f64), axis)
+
+
+def median(a: Array[u16, 3]) -> f64:
+    """The median of every pixel of a stack of images of `u16`s."""
+    return median(a.astype(f64))
+
+
+def median(a: Array[u16, 3], axis: int) -> Array[f64, 2]:
+    """The median along one axis of a stack of images of `u16`s."""
+    return median(a.astype(f64), axis)
+
+
+def median(a: Array[i32, 1]) -> f64:
+    """The median of whole numbers, such as the pixels of a camera, in `f64`, as NumPy's is."""
+    return median(a.astype(f64))
+
+
+def median(a: Array[i32, 2]) -> f64:
+    """The median of every pixel of an image of `i32`s."""
+    return median(a.astype(f64))
+
+
+def median(a: Array[i32, 2], axis: int) -> Array[f64, 1]:
+    """The median along one axis of an image of `i32`s."""
+    return median(a.astype(f64), axis)
+
+
+def median(a: Array[i32, 3]) -> f64:
+    """The median of every pixel of a stack of images of `i32`s."""
+    return median(a.astype(f64))
+
+
+def median(a: Array[i32, 3], axis: int) -> Array[f64, 2]:
+    """The median along one axis of a stack of images of `i32`s."""
+    return median(a.astype(f64), axis)
+
+
+def median(a: Array[i64, 1]) -> f64:
+    """The median of whole numbers, such as the pixels of a camera, in `f64`, as NumPy's is."""
+    return median(a.astype(f64))
+
+
+def median(a: Array[i64, 2]) -> f64:
+    """The median of every pixel of an image of `i64`s."""
+    return median(a.astype(f64))
+
+
+def median(a: Array[i64, 2], axis: int) -> Array[f64, 1]:
+    """The median along one axis of an image of `i64`s."""
+    return median(a.astype(f64), axis)
+
+
+def median(a: Array[i64, 3]) -> f64:
+    """The median of every pixel of a stack of images of `i64`s."""
+    return median(a.astype(f64))
+
+
+def median(a: Array[i64, 3], axis: int) -> Array[f64, 2]:
+    """The median along one axis of a stack of images of `i64`s."""
+    return median(a.astype(f64), axis)
+
+
 def quantile(a: Array[f64, 1], q: f64) -> f64:
     """The `q` quantile of `a`, for `q` from 0 to 1, as `numpy.quantile` with its default
     method, "linear": the element at the fractional position `(n - 1) * q` of `a` sorted,
