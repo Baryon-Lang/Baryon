@@ -90,6 +90,29 @@ multiply, and the result is a quantity whose unit is the plain number one. So `5
 An angle is not a plain number here, as in AstroPy: `u.rad` is a base unit. Where a plain `f64`
 is wanted, take `.value` or `.to_value(...)`.
 
+Inside a list, a tuple or a value that may be `None`, quantities compare by the same conversions,
+in `==`, `!=`, `<` and the other orders, and for `in`, `index`, `count` and `remove`. There a
+quantity of another kind, or a plain number, is not a compile error: it is unequal, as in Python
+with AstroPy.
+
+```python
+from astrobaryon import units as u
+
+
+def main():
+    lengths = [1.0 * u.m, 2000.0 * u.m]
+    print(lengths == [0.001 * u.km, 2.0 * u.km])     # True
+    print(lengths.index(2.0 * u.km))                 # 1
+    print(lengths == [1.0 * u.s, 2000.0 * u.s])      # False: lengths and times
+    print(1.0 in lengths)                            # False: 1 is no length
+    print((1.0 * u.km, 2) > (900.0 * u.m, 5))        # True
+```
+
+Two kinds of unit have no order: where `(1.0 * u.m, 2) < (1.0 * u.s, 2)` comes to the length and
+the time, the program stops with a panic that names both, where AstroPy raises
+`UnitConversionError`. Quantities of one unit cost what plain numbers cost; another unit costs one
+multiplication for each item compared.
+
 ## Where a unit is converted for you
 
 Where the program names a unit in a type, a quantity of the same kind is converted to it

@@ -233,7 +233,7 @@ impl<'db> Builder<'db> {
 
 /// Whether one of `left` is one of `right`, within the rounding `AstroPy` allows when it compares
 /// units (`is_effectively_unity`): four units in the last place.
-fn same_unit(left: &Unit, right: &Unit) -> bool {
+pub(crate) fn same_unit(left: &Unit, right: &Unit) -> bool {
     let one = Unit::number();
     let reference = |unit: &Unit| unit.reference().unwrap_or(&one).clone();
     if left.reference() != right.reference() {
