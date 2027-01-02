@@ -173,5 +173,5 @@ fn a_union_calls_what_its_members_embed() -> io::Result<()> {
 #[test]
 fn forms_in_what_nothing_uses_do_not_stop_a_build() -> io::Result<()> {
     let program = include_str!("../fixtures/unused_forms.byn");
-    prints("unused-forms", program, "nothing used\n")
+    prints("unused-forms", program, "nothing used\n3\n")
 }

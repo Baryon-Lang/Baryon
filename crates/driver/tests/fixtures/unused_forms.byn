@@ -55,6 +55,41 @@ class Pair[T: Copy](Struct):
         return 1.0 + math.sin
 
 
+class Label[T: Copy](Struct):
+    """A generic struct that says how it is written."""
+
+    value: T
+
+    def __str__(self) -> str:
+        """The text."""
+        return f"{math.sin + 1.0}"
+
+
+class Plain(Struct):
+    """A struct that is no label."""
+
+    value: int
+
+    def shown(self) -> int:
+        """The value."""
+        return self.value
+
+
+class Bent[T: Copy](Struct):
+    """A generic struct with the same method."""
+
+    value: T
+
+    def shown(self) -> int:
+        """Not the value."""
+        return 1 + math.sin
+
+
+def either(one: Plain | Bent[int]) -> int:
+    """Calls the method of a union, of which the program makes the first member alone."""
+    return one.shown()
+
+
 class Scale[T: Copy](Struct):
     """A generic struct with a default value."""
 
@@ -64,3 +99,4 @@ class Scale[T: Copy](Struct):
 
 def main():
     print("nothing used")
+    print(either(Plain(3)))

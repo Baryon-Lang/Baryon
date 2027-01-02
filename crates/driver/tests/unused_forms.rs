@@ -13,15 +13,15 @@ const UNUSED: &str = include_str!("fixtures/unused_forms.byn");
 
 /// The report of two calls of one function with such a form.
 const FIRST_USE: &str = "error: `times` cannot be used: `@=` is not built yet
-  --> main.byn:67:5
-   |
-67 |     times(1, grid, grid.copy())
-   |     ^^^^^ used here
-  ::: main.byn:11:5
-   |
-11 |     left @= right
-   |     ------------- not built yet
-   = note: write the product out: `left = left @ right`";
+   --> main.byn:102:5
+    |
+102 |     times(1, grid, grid.copy())
+    |     ^^^^^ used here
+   ::: main.byn:11:5
+    |
+ 11 |     left @= right
+    |     ------------- not built yet
+    = note: write the product out: `left = left @ right`";
 
 /// Checks [`UNUSED`] with `uses` as the lines of its `main`, and returns every diagnostic, rendered
 /// and joined by blank lines.
@@ -86,6 +86,9 @@ fn each_way_to_use_is_reported() {
         ("applied(math.sin)", "applied"),
         ("print(Pair(1, 2).total())", "total"),
         ("print(LONGER)", "LONGER"),
+        ("print(Label(1))", "__str__"),
+        ("print(f\"a {Label(1)}\")", "__str__"),
+        ("print(str(Label(1)))", "__str__"),
         ("print(scaled(1.0))", "scaled"),
         ("print(Scale(1).by)", "Scale"),
     ];

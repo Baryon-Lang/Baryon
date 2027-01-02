@@ -14,13 +14,14 @@
 use crate::caller_lines;
 use crate::field_defaults;
 use crate::outline::{Entry, Kind, outline, type_parameters};
+use crate::shown::shown_by;
 use crate::unknown_functions::callables;
-use database::{Definition, File, Package};
+use database::{Definition, File, LIBRARY_ROOT, Package};
 use diagnostics::{Diagnostic, Severity};
 use source::Span;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use syntax::{NodeId, Role, SyntaxKind, SyntaxTree};
-use types::{Callee, Declaration, Item, TypeDb};
+use types::{Callee, Declaration, Item, Key, TypeDb, TypeKind};
 
 /// Whether `item` is a function that is built for its calls alone: one with type parameters, its
 /// class's included, or with a `Callable` parameter (decision 0026).
@@ -33,6 +34,11 @@ pub(crate) fn is_open<'db>(db: &'db dyn TypeDb, item: Item<'db>) -> bool {
         && (is_generic(db, file, entry.class)
             || !type_parameters(db.parse(file).tree(), entry.statement).is_empty()
             || !callables(db, item).is_empty())
+}
+
+/// Whether `file` is one of the standard library.
+fn is_library(db: &dyn TypeDb, file: File) -> bool {
+    file.source(db).name().starts_with(LIBRARY_ROOT)
 }
 
 /// Whether the class whose `Name` node is `class` has type parameters.
@@ -73,7 +79,8 @@ fn described(mut error: Diagnostic, found: &Diagnostic, primary: bool) -> Diagno
 }
 
 /// The diagnostics of the declaration of `entry`, a definition in `file`, and, for a function, of
-/// its body: a form that no stage builds only where the build always reaches it.
+/// its body: a form that no stage builds only where the build always reaches it. The library holds
+/// none at all, which its own test checks, so what a program uses of it is not followed.
 pub(crate) fn reported(
     db: &dyn TypeDb,
     package: Package,
@@ -82,11 +89,15 @@ pub(crate) fn reported(
 ) -> Vec<Diagnostic> {
     let item = Item::new(db, package, file, entry.name);
     let mut found = db.declaration(item).diagnostics.clone();
-    if entry.kind != Kind::Function {
+    let strict = is_library(db, file);
+    if entry.kind != Kind::Function && !strict {
         found.retain(|one| one.severity() != Severity::Note);
         return found;
     }
     found.extend(db.body(item).diagnostics.iter().cloned());
+    if strict {
+        return found.iter().map(as_error).collect();
+    }
     if is_open(db, item) {
         found.retain(|one| one.severity() != Severity::Note);
         return found;
@@ -226,118 +237,208 @@ impl<'db> Followed<'db> {
         found.or_else(|| self.uses(item).into_iter().next().map(|(.., fault)| fault))
     }
 
-    /// What `item` uses that holds a form no stage builds, in the order of the source: the
-    /// constants and classes it names, the generic functions it calls or hands on, and the
-    /// default values its calls leave out.
+    /// What `item` uses that holds a form no stage builds, in the order of the source.
     fn uses(&mut self, item: Item<'db>) -> Vec<Use<'db>> {
-        let (db, package, file) = (self.db, item.package(self.db), item.file(self.db));
-        let Some(entry) = outline(db, file).get(item.name(db)) else {
-            return Vec::new();
-        };
-        let tree = db.parse(file).tree();
-        let resolution = db.resolve(package, file);
-        let mut used: Vec<(Span, Item<'db>)> = Vec::new();
-        let mut nodes = vec![entry.statement];
-        while let Some(node) = nodes.pop() {
-            // The methods of a class are used by their calls.
-            let method =
-                node != entry.statement && tree.kind(node) == SyntaxKind::FunctionDefinition;
-            if !method {
-                nodes.extend(tree.children(node));
-            }
-            if let Some(&Definition::Item(other, name)) = resolution.definition(node)
-                && name != entry.name
-            {
-                used.push((tree.span(node), Item::new(db, package, other, name)));
-            }
-        }
+        let db = self.db;
         let mut found = Vec::new();
-        if entry.kind == Kind::Function {
-            for (node, call) in &db.body(item).calls {
-                let place = tree.span(node.0);
-                match call.callee {
-                    Callee::Function(callee) | Callee::Method(callee) => {
-                        used.push((place, callee));
-                        if let Some(fault) = self.left_out(callee, &call.arguments) {
-                            found.push((place, callee, fault));
-                        }
-                    }
-                    Callee::Constructor(class) => {
-                        if let Some(fault) = self.field_left_out(class, &call.arguments) {
-                            found.push((place, class, fault));
-                        }
-                    }
-                    _ => {}
-                }
+        for used in named(db, item) {
+            let left_out = used.left_out.clone();
+            if let Some(fault) = left_out.or_else(|| self.fault(used.item)) {
+                found.push((used.place, used.item, fault));
             }
         }
-        for (place, one) in used {
-            let closed = outline(db, one.file(db))
-                .get(one.name(db))
-                .is_none_or(|entry| entry.kind == Kind::Function && !is_open(db, one));
-            if !closed && let Some(fault) = self.fault(one) {
-                found.push((place, one, fault));
-            }
-        }
-        found.sort_by_key(|(place, ..)| place.start());
         found
     }
+}
 
-    /// The form no stage builds in a default value of `callee` that a call with `arguments` leaves
-    /// out.
-    fn left_out(&self, callee: Item<'db>, arguments: &[Option<types::Key>]) -> Option<Diagnostic> {
-        let db = self.db;
-        let Declaration::Function(signature) = &db.declaration(callee).declaration else {
-            return None;
-        };
-        let file = callee.file(db);
-        let (tree, text) = (db.parse(file).tree(), file.source(db).text());
-        let entry = outline(db, file).get(callee.name(db))?;
-        let notes = db.body(callee).diagnostics.iter();
-        let mut notes = notes.filter(|one| one.severity() == Severity::Note);
-        notes
-            .find(|note| {
-                parameters(tree, entry.statement).any(|parameter| {
-                    let name = tree.child(parameter, Role::Name);
-                    let name = name.map(|name| tree.text(name, text));
-                    let position = signature
-                        .parameters
-                        .iter()
-                        .position(|one| Some(one.name.as_str()) == name);
-                    let given = position.and_then(|position| arguments.get(position)?.as_ref());
-                    given.is_none() && is_within(tree, tree.child(parameter, Role::Default), note)
-                })
-            })
-            .cloned()
-    }
+/// Something that an item names or calls.
+#[derive(Clone, Debug, PartialEq, Eq, salsa::SalsaValue)]
+struct Named<'db> {
+    /// Where the item uses it.
+    place: Span,
+    /// What it is.
+    item: Item<'db>,
+    /// The form no stage builds in a default value of it that this call leaves out.
+    left_out: Option<Diagnostic>,
+}
 
-    /// The form no stage builds in the default of a field of the generic struct `class` that its
-    /// constructor, called with `arguments`, leaves out.
-    fn field_left_out(
-        &self,
-        class: Item<'db>,
-        arguments: &[Option<types::Key>],
-    ) -> Option<Diagnostic> {
-        let (db, file) = (self.db, class.file(self.db));
-        let Declaration::Struct { fields, .. } = &db.declaration(class).declaration else {
-            return None;
-        };
-        if !is_generic(db, file, Some(class.name(db))) {
-            return None;
+/// What `item` uses that the build may not reach otherwise, in the order of the source: the
+/// constants and classes it names, the generic functions it calls or hands on, and, with the form
+/// no stage builds that it holds, each default value that its calls leave out. Cached, since every
+/// file of a program uses the same functions of the library.
+#[salsa::tracked(returns(ref))]
+fn named<'db>(db: &'db dyn TypeDb, item: Item<'db>) -> Vec<Named<'db>> {
+    let (package, file) = (item.package(db), item.file(db));
+    let Some(entry) = outline(db, file).get(item.name(db)) else {
+        return Vec::new();
+    };
+    let tree = db.parse(file).tree();
+    let resolution = db.resolve(package, file);
+    let mut used = Vec::new();
+    let mut add = |place, item, left_out| {
+        used.push(Named {
+            place,
+            item,
+            left_out,
+        });
+    };
+    let mut nodes = vec![entry.statement];
+    while let Some(node) = nodes.pop() {
+        // The methods of a class are used by their calls.
+        let method = node != entry.statement && tree.kind(node) == SyntaxKind::FunctionDefinition;
+        if !method {
+            nodes.extend(tree.children(node));
         }
-        let (tree, text) = (db.parse(file).tree(), file.source(db).text());
-        field_defaults::names(db, file)
-            .into_iter()
-            .find_map(|name| {
-                let (of, _) = field_defaults::find(tree, name)?;
-                let position =
-                    (fields.iter()).position(|field| field.name == tree.text(name, text))?;
-                if of != class.name(db) || arguments.get(position).is_some_and(Option::is_some) {
-                    return None;
-                }
-                let body = db.body(Item::new(db, class.package(db), file, name));
-                let mut notes = body.diagnostics.iter();
-                notes.find(|one| one.severity() == Severity::Note).cloned()
-            })
+        if tree.kind(node) == SyntaxKind::Interpolation
+            && let Some(value) = tree.child(node, Role::Value)
+            && let Some(method) = written_by(db, item, Key(value))
+        {
+            add(tree.span(value), method, None);
+        }
+        if let Some(&Definition::Item(other, name)) = resolution.definition(node)
+            && name != entry.name
+            && !is_library(db, other)
+        {
+            add(tree.span(node), Item::new(db, package, other, name), None);
+        }
     }
+    if entry.kind == Kind::Function {
+        called(db, item, tree, &mut add);
+    }
+    // Only the first use of each is reported.
+    used.sort_by_key(|one| (one.place.start(), one.left_out.is_none()));
+    let mut seen = HashSet::new();
+    used.retain(|one| {
+        let left_out = one.left_out.is_some();
+        (left_out || !is_settled(db, one.item)) && seen.insert((one.item, left_out))
+    });
+    used
+}
+
+/// Gives `add` what the calls and the `print`s of the function `item`, of a file
+/// whose tree is `tree`, use, as [`named`] lists it.
+fn called<'db>(
+    db: &'db dyn TypeDb,
+    item: Item<'db>,
+    tree: &SyntaxTree,
+    add: &mut impl FnMut(Span, Item<'db>, Option<Diagnostic>),
+) {
+    let body = db.body(item);
+    let type_of = |key: &Key| body.expressions.get(key).map(|ty| ty.kind(db));
+    for (node, call) in &body.calls {
+        let place = tree.span(node.0);
+        match &call.callee {
+            Callee::Function(callee) | Callee::Method(callee) if !is_library_item(db, *callee) => {
+                // The build leaves out the method of a union's member that the program never
+                // makes, so a call through a union says nothing about any one of them.
+                let receiver = call.arguments.first().and_then(Option::as_ref);
+                let through_union = matches!(call.callee, Callee::Method(_))
+                    && matches!(receiver.and_then(type_of), Some(TypeKind::Union(_)));
+                if !through_union {
+                    add(place, *callee, None);
+                    if let Some(fault) = left_out(db, *callee, &call.arguments) {
+                        add(place, *callee, Some(fault));
+                    }
+                }
+            }
+            Callee::Constructor(class) if !is_library_item(db, *class) => {
+                if let Some(fault) = field_left_out(db, *class, &call.arguments) {
+                    add(place, *class, Some(fault));
+                }
+            }
+            Callee::Builtin(name) if matches!(name.as_str(), "print" | "str") => {
+                for key in call.arguments.iter().flatten() {
+                    if let Some(method) = written_by(db, item, *key) {
+                        add(tree.span(key.0), method, None);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// The method that writes the value of the expression `key` of the function `item`: the `__str__` of
+/// a struct, or its `__repr__` without one (the `shown` module).
+fn written_by<'db>(db: &'db dyn TypeDb, item: Item<'db>, key: Key) -> Option<Item<'db>> {
+    match db.body(item).expressions.get(&key)?.kind(db) {
+        TypeKind::Struct(nominal) => shown_by(db, item.package(db), nominal, false),
+        _ => None,
+    }
+}
+
+/// Whether `item` is the library's.
+fn is_library_item<'db>(db: &'db dyn TypeDb, item: Item<'db>) -> bool {
+    is_library(db, item.file(db))
+}
+
+/// Whether `item` need not be followed: a function that is not built for its calls, whose own forms
+/// are reported in it, or one of the library, which has none.
+fn is_settled<'db>(db: &'db dyn TypeDb, item: Item<'db>) -> bool {
+    if is_library(db, item.file(db)) {
+        return true;
+    }
+    outline(db, item.file(db))
+        .get(item.name(db))
+        .is_none_or(|entry| entry.kind == Kind::Function && !is_open(db, item))
+}
+
+/// The form no stage builds in a default value of `callee` that a call with `arguments` leaves
+/// out.
+fn left_out<'db>(
+    db: &'db dyn TypeDb,
+    callee: Item<'db>,
+    arguments: &[Option<Key>],
+) -> Option<Diagnostic> {
+    let Declaration::Function(signature) = &db.declaration(callee).declaration else {
+        return None;
+    };
+    let file = callee.file(db);
+    let (tree, text) = (db.parse(file).tree(), file.source(db).text());
+    let entry = outline(db, file).get(callee.name(db))?;
+    let notes = db.body(callee).diagnostics.iter();
+    let mut notes = notes.filter(|one| one.severity() == Severity::Note);
+    notes
+        .find(|note| {
+            parameters(tree, entry.statement).any(|parameter| {
+                let name = tree.child(parameter, Role::Name);
+                let name = name.map(|name| tree.text(name, text));
+                let position = signature
+                    .parameters
+                    .iter()
+                    .position(|one| Some(one.name.as_str()) == name);
+                let given = position.and_then(|position| arguments.get(position)?.as_ref());
+                given.is_none() && is_within(tree, tree.child(parameter, Role::Default), note)
+            })
+        })
+        .cloned()
+}
+
+/// The form no stage builds in the default of a field of the generic struct `class` that its
+/// constructor, called with `arguments`, leaves out.
+fn field_left_out<'db>(
+    db: &'db dyn TypeDb,
+    class: Item<'db>,
+    arguments: &[Option<Key>],
+) -> Option<Diagnostic> {
+    let file = class.file(db);
+    let Declaration::Struct { fields, .. } = &db.declaration(class).declaration else {
+        return None;
+    };
+    if !is_generic(db, file, Some(class.name(db))) {
+        return None;
+    }
+    let (tree, text) = (db.parse(file).tree(), file.source(db).text());
+    field_defaults::names(db, file)
+        .into_iter()
+        .find_map(|name| {
+            let (of, _) = field_defaults::find(tree, name)?;
+            let position = (fields.iter()).position(|field| field.name == tree.text(name, text))?;
+            if of != class.name(db) || arguments.get(position).is_some_and(Option::is_some) {
+                return None;
+            }
+            let body = db.body(Item::new(db, class.package(db), file, name));
+            let mut notes = body.diagnostics.iter();
+            notes.find(|one| one.severity() == Severity::Note).cloned()
+        })
 }
