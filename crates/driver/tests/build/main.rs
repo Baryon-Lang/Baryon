@@ -536,6 +536,7 @@ mod plotting_twins;
 mod plotting_values;
 mod png;
 mod polynomial_fit;
+mod polynomials;
 mod position_columns;
 mod powers;
 mod preview_edges;

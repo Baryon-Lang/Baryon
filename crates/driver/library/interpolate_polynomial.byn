@@ -1,0 +1,485 @@
+"""`Polynomial` for `interpolate` (roadmap 1.14.84): one polynomial with its arithmetic, NumPy's
+`numpy.polynomial.Polynomial`. Coefficients go from the lowest power up, the other way round from
+`Array.polyfit` and `Array.polyval`.
+
+A polynomial carries a `domain` and a `window`: a point is first moved from the one onto the other
+along a straight line, `u = offset + scale * x`, and the coefficients are those of `u`. `fit` sets
+the domain to the range of its points and the window to -1 to 1, where the powers stay small. So
+the `coef` of a fit are not those of the powers of `x`; `convert()` gives these.
+
+Every routine follows the order of operations of NumPy 2.5, so values, sums, quotients, derivatives
+and integrals have its bits. Products, fits and roots agree to rounding. The compiler reads this
+file for `<std>/interpolate.byn`; a program cannot import it.
+"""
+
+from arrays_signals import convolve
+from linalg import LinAlgError, eigvals
+from math import isinf, isnan
+
+# The points evaluated together: their powers stay in the cache nearest to the core.
+_RUN: Final[int] = 1024
+# The multiply-adds from which on the runs of an array are shared among the cores.
+_SHARED: Final[int] = 65536
+# The exponents 0 to 9 as `print` writes them.
+_RAISED: Final[str] = "⁰¹²³⁴⁵⁶⁷⁸⁹"
+# The longest line `print` writes, NumPy's `linewidth`.
+_WIDTH: Final[int] = 75
+
+
+class Polynomial(Struct):
+    """A polynomial, `c[0] + c[1]*x + c[2]*x**2 + ...`, NumPy's `Polynomial(coef)`: called like a
+    function, added, multiplied, differentiated and integrated. Changing one in place is not
+    offered: every operation gives a new one."""
+
+    # The coefficients, lowest power first.
+    coef: Array[f64, 1]
+    # The ends that are moved onto those of `window` before the powers are taken.
+    domain: tuple[f64, f64]
+    # Where the ends of `domain` go.
+    window: tuple[f64, f64]
+
+    def __init__(
+        self,
+        coef: Array[f64, 1],
+        domain: tuple[f64, f64] | None = None,
+        window: tuple[f64, f64] | None = None,
+    ):
+        """The polynomial with the coefficients `coef`, lowest power first, which it copies.
+        `domain` and `window` are -1 to 1 unless given, so that `x` is taken as it is. Panics
+        without a coefficient, where NumPy raises `ValueError`."""
+        assert len(coef) > 0, "Coefficient array is empty"
+        self.coef = coef.copy()
+        self.domain = (-1.0, 1.0) if domain is None else domain
+        self.window = (-1.0, 1.0) if window is None else window
+
+    def __init__(
+        self,
+        coef: list[f64],
+        domain: tuple[f64, f64] | None = None,
+        window: tuple[f64, f64] | None = None,
+    ):
+        """The same from a list, `Polynomial([1, 2, 3])` for `1 + 2*x + 3*x**2`."""
+        assert len(coef) > 0, "Coefficient array is empty"
+        self.coef = Array(coef)
+        self.domain = (-1.0, 1.0) if domain is None else domain
+        self.window = (-1.0, 1.0) if window is None else window
+
+    def fit(
+        x: Array[f64, 1],
+        y: Array[f64, 1],
+        deg: int,
+        domain: tuple[f64, f64] | None = None,
+        rcond: f64 | None = None,
+        *,
+        w: Array[f64, 1] | None = None,
+        window: tuple[f64, f64] | None = None,
+    ) -> Raises[Polynomial, LinAlgError]:
+        """`Polynomial.fit(x, y, deg)`: the polynomial of degree `deg` nearest to the points
+        `(x[i], y[i])` by least squares, as NumPy's.
+
+        `domain` is the range of `x` unless given, and is moved onto `window`, -1 to 1 unless given,
+        before the fit, which keeps it exact for years and wavelengths. `coef` belongs to the moved
+        points: `convert().coef` are the coefficients of the powers of `x` itself. `w` and `rcond`
+        are those of `Array.polyfit`, as are the errors, the warning and the cost.
+        """
+        assert deg >= 0, "expected deg >= 0"
+        assert len(x) > 0, "expected non-empty vector for x"
+        ends = _range(x) if domain is None else domain
+        onto = (-1.0, 1.0) if window is None else window
+        offset, scale = _line(ends, onto)
+        moved = offset + scale * x
+        # Points that are all moved to 0 settle the constant alone.
+        degree = 0 if moved.min() == 0.0 and moved.max() == 0.0 else deg
+        found = Array.polyfit(moved, y, degree, rcond, w=w)
+        coef = Array.zeros(deg + 1)
+        coef[:degree + 1] = found[::-1]
+        return Polynomial(coef, ends, onto)
+
+    def __call__(self, arg: f64) -> f64:
+        """The value at the number `arg`, by Horner's scheme: a multiply-add a coefficient."""
+        offset, scale = self.mapparms()
+        u = offset + scale * arg
+        value = self.coef[len(self.coef) - 1] + u * 0.0
+        for k in range(len(self.coef) - 2, -1, -1):
+            value = self.coef[k] + value * u
+        return value
+
+    def __call__(self, arg: complex128) -> complex128:
+        """The value at a complex number."""
+        return self(Array([arg]))[0]
+
+    def __call__(self, arg: Array[f64, 1]) -> Array[f64, 1]:
+        """The value at each element of `arg`, in a new array. A long array is shared among the
+        cores; the values do not depend on how many there are."""
+        offset, scale = self.mapparms()
+        return _values(self.coef, offset, scale, arg)
+
+    def __call__(self, arg: Array[complex128, 1]) -> Array[complex128, 1]:
+        """The value at each complex number of `arg`."""
+        offset, scale = self.mapparms()
+        return _values(self.coef.astype(complex128), complex(offset), complex(scale), arg)
+
+    def __call__(self, arg: Array[f64, 2]) -> Array[f64, 2]:
+        """The value at each element of a matrix."""
+        return self(arg.copy().reshape((arg.size,))).reshape(arg.shape)
+
+    def __call__(self, arg: Array[complex128, 2]) -> Array[complex128, 2]:
+        """The value at each complex number of a matrix, such as the points of a plane."""
+        return self(arg.copy().reshape((arg.size,))).reshape(arg.shape)
+
+    def __call__(self, arg: Polynomial) -> Polynomial:
+        """The polynomial of a polynomial, `p(q)`, with the domain and window of `q`."""
+        offset, scale = self.mapparms()
+        u = _sum(Array([offset]), _product(Array([scale]), arg.coef))
+        last = len(self.coef) - 1
+        value = _sum(Array([self.coef[last]]), u * 0.0)
+        for k in range(last - 1, -1, -1):
+            value = _sum(Array([self.coef[k]]), _product(value, u))
+        return Polynomial(value, arg.domain, arg.window)
+
+    def _like(self, coef: Array[f64, 1]) -> Polynomial:
+        """The polynomial with the coefficients `coef` and this one's domain and window."""
+        return Polynomial(coef, self.domain, self.window)
+
+    def _fits(self, other: Polynomial):
+        """Panics, where NumPy raises `TypeError`, if the coefficients of `other` are not those of
+        the same moved points."""
+        assert self.domain == other.domain, "Domains differ"
+        assert self.window == other.window, "Windows differ"
+
+    def __neg__(self) -> Polynomial:
+        """Every coefficient with its sign turned."""
+        return self._like(-self.coef)
+
+    def __add__(self, other: Polynomial) -> Polynomial:
+        """The sum. Like every operation of two polynomials, it panics if their domains or windows
+        differ; `convert` one of them first."""
+        self._fits(other)
+        return self._like(_sum(self.coef, other.coef))
+
+    def __add__(self, other: f64) -> Polynomial:
+        """The polynomial with `other` added to its constant."""
+        return self._like(_sum(self.coef, Array([other])))
+
+    def __radd__(self, other: f64) -> Polynomial:
+        """`other + p`."""
+        return self._like(_sum(Array([other]), self.coef))
+
+    def __sub__(self, other: Polynomial) -> Polynomial:
+        """The difference."""
+        self._fits(other)
+        return self._like(_sum(self.coef, -other.coef))
+
+    def __sub__(self, other: f64) -> Polynomial:
+        """The polynomial with `other` taken from its constant."""
+        return self._like(_sum(self.coef, Array([-other])))
+
+    def __rsub__(self, other: f64) -> Polynomial:
+        """`other - p`."""
+        return self._like(_sum(Array([other]), -self.coef))
+
+    def __mul__(self, other: Polynomial) -> Polynomial:
+        """The product. Cost: the product of the two numbers of coefficients."""
+        self._fits(other)
+        return self._like(_product(self.coef, other.coef))
+
+    def __mul__(self, other: f64) -> Polynomial:
+        """Every coefficient times `other`."""
+        return self._like(_product(self.coef, Array([other])))
+
+    def __rmul__(self, other: f64) -> Polynomial:
+        """`other * p`."""
+        return self._like(_product(Array([other]), self.coef))
+
+    def __truediv__(self, other: f64) -> Polynomial:
+        """Every coefficient divided by `other`. Panics for 0, where NumPy raises
+        `ZeroDivisionError`."""
+        return self._like(_divided(self.coef, Array([other]))[0])
+
+    def __floordiv__(self, other: Polynomial) -> Polynomial:
+        """The quotient without the remainder. Panics for a divisor of 0."""
+        self._fits(other)
+        return self._like(_divided(self.coef, other.coef)[0])
+
+    def __mod__(self, other: Polynomial) -> Polynomial:
+        """What is left of the division, of a lower degree than `other`."""
+        self._fits(other)
+        return self._like(_divided(self.coef, other.coef)[1])
+
+    def __pow__(self, other: int) -> Polynomial:
+        """The product of `other` copies. Panics for a negative power."""
+        assert other >= 0, "Power must be a non-negative integer."
+        if other == 0:
+            return self._like(Array([1.0]))
+        base = _trimmed(self.coef)
+        result = base.copy()
+        for _ in range(other - 1):
+            result = convolve(result, base)
+        return self._like(result)
+
+    def __eq__(self, other: Polynomial) -> bool:
+        """Whether both have the same coefficients, domain and window."""
+        if self.domain != other.domain or self.window != other.window:
+            return False
+        return Array.array_equal(self.coef, other.coef)
+
+    def __len__(self) -> int:
+        """The number of coefficients."""
+        return len(self.coef)
+
+    def copy(self) -> Polynomial:
+        """A copy."""
+        return self._like(self.coef)
+
+    def degree(self) -> int:
+        """The highest power that has a coefficient, one of 0 included."""
+        return len(self.coef) - 1
+
+    def trim(self, tol: f64 = 0.0) -> Polynomial:
+        """The polynomial without the highest powers whose coefficients are at most `tol` from 0."""
+        assert tol >= 0.0, "tol must be non-negative"
+        count = len(self.coef)
+        while count > 0 and not abs(self.coef[count - 1]) > tol:
+            count -= 1
+        if count == 0:
+            return self._like(self.coef[:1] * 0.0)
+        return self._like(self.coef[:count])
+
+    def mapparms(self) -> tuple[f64, f64]:
+        """The `offset` and `scale` by which a point is moved, `offset + scale * x`."""
+        return _line(self.domain, self.window)
+
+    def convert(
+        self, domain: tuple[f64, f64] | None = None, window: tuple[f64, f64] | None = None
+    ) -> Polynomial:
+        """The same polynomial for another domain and window. With neither, `coef` are the
+        coefficients of the powers of `x`. Digits are lost where these are large and cancel."""
+        ends = (-1.0, 1.0) if domain is None else domain
+        onto = (-1.0, 1.0) if window is None else window
+        offset, scale = _line(onto, ends)
+        straight = Array([offset]) if scale == 0.0 else Array([offset, scale])
+        return self(Polynomial(straight, ends, onto))
+
+    def deriv(self, m: int = 1) -> Polynomial:
+        """The `m`-th derivative with respect to `x`. Panics for a negative `m`."""
+        assert m >= 0, "The order of derivation must be non-negative"
+        if m >= len(self.coef):
+            return self._like(self.coef[:1] * 0.0)
+        scale = self.mapparms()[1]
+        coef = self.coef.copy()
+        for _ in range(m):
+            count = len(coef) - 1
+            lower = Array.zeros(count)
+            for j in range(count):
+                lower[j] = f64(j + 1) * (coef[j + 1] * scale)
+            coef = lower
+        return self._like(coef)
+
+    def integ(self, m: int = 1, k: f64 = 0.0, lbnd: f64 | None = None) -> Polynomial:
+        """The integral, `k` at `x = lbnd`. For `m` above 1 it is taken `m` times over, with `k`
+        the first time and 0 then; NumPy's list of constants is not taken. Without `lbnd` the
+        integral is `k` at the middle of the window. Panics for a negative `m`."""
+        assert m >= 0, "The order of integration must be non-negative"
+        offset, scale = self.mapparms()
+        start = 0.0 if lbnd is None else offset + scale * lbnd
+        stretch = 1.0 / scale
+        coef = self.coef.copy()
+        constant = k
+        for _ in range(m):
+            count = len(coef)
+            if count == 1 and coef[0] * stretch == 0.0:
+                coef[0] = coef[0] * stretch + constant
+            else:
+                higher = Array.zeros(count + 1)
+                higher[0] = coef[0] * stretch * 0.0
+                for j in range(count):
+                    higher[j + 1] = coef[j] * stretch / f64(j + 1)
+                higher[0] += constant - Polynomial(higher)(start)
+                coef = higher
+            constant = 0.0
+        return self._like(coef)
+
+    def roots(self) -> Raises[Array[complex128, 1], LinAlgError]:
+        """The numbers at which the polynomial is 0, sorted by their real parts: the eigenvalues of
+        its companion matrix. They are complex numbers, also when all are real, where NumPy then
+        gives floats; `.real` gives those. None for a polynomial that is a number. A root that is
+        there twice has about half the digits. Raises `LinAlgError` for a coefficient that is
+        infinite or NaN. Cost: about ten times the cube of the degree."""
+        coef = _trimmed(self.coef)
+        degree = len(coef) - 1
+        if degree == 0:
+            return Array.zeros(0, complex128)
+        companion = Array.zeros((degree, degree))
+        for i in range(1, degree):
+            companion[i, i - 1] = 1.0
+        for i in range(degree):
+            companion[i, degree - 1] -= coef[i] / coef[degree]
+        offset, scale = _line(self.window, self.domain)
+        found = [complex(companion[0, 0])] if degree == 1 else list(eigvals(companion))
+        ordered = sorted(found, key=_parts)
+        return complex(offset) + complex(scale) * Array(ordered)
+
+    def linspace(
+        self, n: int = 100, domain: tuple[f64, f64] | None = None
+    ) -> tuple[Array[f64, 1], Array[f64, 1]]:
+        """`n` even steps through the domain and the values there, ready to plot."""
+        ends = self.domain if domain is None else domain
+        x = Array.linspace(ends[0], ends[1], n)
+        y = self(x)
+        return x, y
+
+    def __str__(self) -> str:
+        """The polynomial as NumPy prints it, `1.0 + 2.0·x + 3.0·x²`, eight digits after the
+        point; `x` stands as `(offset + scale x)` where the domain is moved."""
+        offset, scale = self.mapparms()
+        name = "x"
+        if scale != 1.0:
+            name = _number(scale, False) + name
+        if offset != 0.0:
+            name = f"{_number(offset, False)} + {name}"
+        if offset != 0.0 or scale != 1.0:
+            name = f"({name})"
+        text = _number(self.coef[0], False)
+        line = len(text)
+        for k in range(1, len(self.coef)):
+            value = self.coef[k]
+            sign = "+ " if value >= 0.0 else "- "
+            size = value if value >= 0.0 else -value
+            term = f"{sign}{_number(size, True)}·{name}{_raised(k)}"
+            # Every term but the last is followed by the sign of the next.
+            following = 2 if k < len(self.coef) - 1 else 0
+            if line + 1 + len(term) + following >= _WIDTH:
+                text += f" {sign[:1]}\n{term[2:]}"
+                line = len(term) - 2
+            else:
+                text += " " + term
+                line += 1 + len(term)
+        return text
+
+    def __repr__(self) -> str:
+        """The call that makes it, `Polynomial([1.0, 2.0], domain=(-1.0, 1.0), window=(-1.0, 1.0))`,
+        with every digit."""
+        given = f"domain={self.domain}, window={self.window}"
+        return f"Polynomial({self.coef.tolist()}, {given})"
+
+
+def _parts(z: complex128) -> tuple[f64, f64]:
+    """The key that sorts complex numbers as NumPy does."""
+    return (z.real, z.imag)
+
+
+def _range(x: Array[f64, 1]) -> tuple[f64, f64]:
+    """The smallest and the largest of `x`, moved apart by 1 each where they are the same."""
+    low = x.min()
+    high = x.max()
+    return (low - 1.0, high + 1.0) if low == high else (low, high)
+
+
+def _line(old: tuple[f64, f64], new: tuple[f64, f64]) -> tuple[f64, f64]:
+    """The `offset` and `scale` of the line that takes the ends of `old` to those of `new`."""
+    length = old[1] - old[0]
+    offset = (old[1] * new[0] - old[0] * new[1]) / length
+    return offset, (new[1] - new[0]) / length
+
+
+def _trimmed(c: Array[f64, 1]) -> Array[f64, 1]:
+    """A copy of `c` without the zeros at its end, one coefficient at least."""
+    count = len(c)
+    while count > 1 and c[count - 1] == 0.0:
+        count -= 1
+    return c[:count].copy()
+
+
+def _sum(a: Array[f64, 1], b: Array[f64, 1]) -> Array[f64, 1]:
+    """The coefficients of the sum of two polynomials, without zeros at the end."""
+    result = _trimmed(a)
+    other = _trimmed(b)
+    if len(other) > len(result):
+        other[:len(result)] += result
+        return _trimmed(other)
+    result[:len(other)] += other
+    return _trimmed(result)
+
+
+def _product(a: Array[f64, 1], b: Array[f64, 1]) -> Array[f64, 1]:
+    """The coefficients of the product of two polynomials, without zeros at the end."""
+    return _trimmed(convolve(_trimmed(a), _trimmed(b)))
+
+
+def _divided(a: Array[f64, 1], b: Array[f64, 1]) -> tuple[Array[f64, 1], Array[f64, 1]]:
+    """The coefficients of the quotient and the remainder of `a` by `b`."""
+    rest = _trimmed(a)
+    divisor = _trimmed(b)
+    last = len(divisor) - 1
+    top = divisor[last]
+    assert top != 0.0, "division of a polynomial by zero"
+    if len(rest) <= last:
+        return rest[:1] * 0.0, rest
+    if last == 0:
+        return rest / top, rest[:1] * 0.0
+    lower = divisor[:last] / top
+    for i in range(len(rest) - 1 - last, -1, -1):
+        factor = rest[i + last]
+        for j in range(last):
+            rest[i + j] -= lower[j] * factor
+    return rest[last:] / top, _trimmed(rest[:last])
+
+
+def _values[T: Number](c: Array[T, 1], offset: T, scale: T, x: Array[T, 1]) -> Array[T, 1]:
+    """The value at each of `x` of the polynomial with the coefficients `c`."""
+    count = len(x)
+    if count <= _RUN:
+        return _run(c, offset, scale, x)
+    runs = (count + _RUN - 1) // _RUN
+    values: Array[T, 2] = Array.zeros((runs, _RUN), T)
+    if count * len(c) < _SHARED:
+        for run in range(runs):
+            start = run * _RUN
+            length = min(_RUN, count - start)
+            values[run, :length] = _run(c, offset, scale, x[start:start + length])
+    else:
+        for run in prange(runs):
+            start = run * _RUN
+            length = min(_RUN, count - start)
+            values[run, :length] = _run(c, offset, scale, x[start:start + length])
+    return values.reshape((runs * _RUN,))[:count].copy()
+
+
+def _run[T: Number](c: Array[T, 1], offset: T, scale: T, x: Array[T, 1]) -> Array[T, 1]:
+    """The value at each of a few points: Horner's scheme, a power of all points at a time."""
+    last = len(c) - 1
+    u = x.copy()
+    values = x.copy()
+    for i in range(len(x)):
+        u[i] = offset + scale * x[i]
+        values[i] = c[last] + u[i] * T(0)
+    for k in range(last - 1, -1, -1):
+        term = c[k]
+        for i in range(len(values)):
+            values[i] = term + values[i] * u[i]
+    return values
+
+
+def _raised(power: int) -> str:
+    """`power` as an exponent, nothing for 1."""
+    if power == 1:
+        return ""
+    return "".join([_RAISED[ord(digit) - ord("0")] for digit in str(power)])
+
+
+def _number(x: f64, parted: bool) -> str:
+    """A coefficient with as few digits as tell it apart, eight after the point at most, and with an
+    exponent from 1e8 on and below 1e-4, in parentheses if `parted`."""
+    if isnan(x) or isinf(x):
+        return str(x)
+    if x != 0.0 and (abs(x) >= 1e8 or abs(x) < 1e-4):
+        digits, exponent = f"{x:.8e}".split("e")
+        text = f"{_short(digits)}e{exponent}"
+        return f"({text})" if parted else text
+    return _short(f"{x:.8f}")
+
+
+def _short(digits: str) -> str:
+    """`digits` without the zeros at the end, but for one after the point."""
+    kept = digits.rstrip("0")
+    return kept + "0" if kept.endswith(".") else kept

@@ -22,12 +22,14 @@ grid (roadmap 3.21.7), `RBFInterpolator` through scattered points (roadmap 3.21.
 curve through points with `splprep`, the zeros of a spline, and `make_splrep` (roadmap 3.21.10),
 and a smooth surface through scattered points with `bisplrep` (roadmap 3.21.11), and
 `CubicHermiteSpline` for known slopes and the one polynomial through every point, with
-`KroghInterpolator` and `BarycentricInterpolator` (roadmap 3.21.14).
+`KroghInterpolator` and `BarycentricInterpolator` (roadmap 3.21.14), and `Polynomial`, one
+polynomial with its arithmetic, from `numpy.polynomial` (roadmap 1.14.84).
 NumPy's linear interpolation is `Array.interp` (roadmap 3.21.1).
 """
 
 from interpolate_ppoly import PPoly as PPoly
 from interpolate_cubic import CubicSpline as CubicSpline
+from interpolate_polynomial import Polynomial as Polynomial
 from interpolate_hermite import Akima1DInterpolator as Akima1DInterpolator
 from interpolate_hermite import PchipInterpolator as PchipInterpolator
 from interpolate_hermite import pchip_interpolate as pchip_interpolate

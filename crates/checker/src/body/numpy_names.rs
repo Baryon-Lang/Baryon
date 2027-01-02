@@ -151,8 +151,8 @@ const FUNCTIONS: &Notes = &[
     ),
     (
         &["poly1d", "polynomial"],
-        "a polynomial is an array of its coefficients, the highest power first: \
-         `Array.polyval(c, x)`, `Array.polyder(c)` and `Array.roots(c)`",
+        "`from interpolate import Polynomial`, whose coefficients start at the lowest power; of an \
+         array `c` with the highest power first, `Array.polyval(c, x)` gives the values",
     ),
     (
         &["ma"],

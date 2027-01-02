@@ -263,7 +263,8 @@ checked 1 file(s): 1 error(s)
 | `np.linalg.solve`, `np.linalg.norm`, `np.fft.rfft` | `solve` and `norm` from `linalg`, `rfft` from `fft` |
 | `rng = np.random.default_rng(42)`, `rng.normal(0, 1, (3, 4))`, `rng.integers(6, size=5)`, `rng.poisson(image)` | `rng = default_rng(42)` from `random`, then the same calls, which draw the same numbers |
 | `np.r_[0:1:5j]`, `np.block([[a, b], [c, d]])`, `np.apply_along_axis(f, 1, m)` | `Array.linspace(0.0, 1.0, 5)`, `Array.vstack([Array.hstack([a, b]), Array.hstack([c, d])])`, `Array([f(m[i, :]) for i in range(m.shape[0])])` |
-| `np.poly1d(c)(x)`, `np.poly1d(c).deriv()`, `np.poly1d(c).roots` | `Array.polyval(c, x)`, `Array.polyder(c)`, `Array.roots(c)` |
+| `np.polynomial.Polynomial([1, 2, 3])`, `Polynomial.fit(x, y, 2)`, `p(x)`, `p.deriv()` | `Polynomial` [from `interpolate`](../reference/polynomials.md), then the same calls |
+| `np.poly1d(c)(x)`, `np.poly1d(c).deriv()`, `np.poly1d(c).roots` | `Array.polyval(c, x)`, `Array.polyder(c)`, `Array.roots(c)`, or a `Polynomial(c[::-1].copy())` |
 | `np.ma.masked_where(a < 0, a).mean()`, `np.testing.assert_allclose(a, b)` | `a[a >= 0.0].mean()`, `assert Array.allclose(a, b)` |
 | `np.random.Generator(np.random.Philox(key=seed))` | `Philox(seed)` from `random`, which draws the same numbers |
 
