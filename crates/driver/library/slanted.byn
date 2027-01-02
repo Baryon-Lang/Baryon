@@ -10,7 +10,8 @@ The cells are painted on a fine even grid, which the renderer draws as one image
 matplotlib writes, would make the file as many times larger, and leave hairlines between the cells.
 """
 
-from artist import Image, View
+from artist import Image
+from axes_view import View
 from backend_bases import RendererBase
 from image import cell_color
 from math import ceil, inf, isfinite

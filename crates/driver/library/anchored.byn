@@ -9,7 +9,8 @@ How large the shape is on the page, and so where it goes, is known only when the
 `draw_anchored` works it out then, by the steps of matplotlib's `AnchoredOffsetbox` and `VPacker`.
 """
 
-from artist import Text, View, drawn_size
+from artist import Text, drawn_size
+from axes_view import View
 from backend_bases import RendererBase
 from legend import corner_of
 from math import inf, isfinite

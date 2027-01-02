@@ -8,7 +8,8 @@ a program's own `tick_marks.byn` is never hidden by it.
 `draw_tick_marks` draws the rest, only in programs that ask for it.
 """
 
-from artist import TickInk, View
+from artist import TickInk
+from axes_view import View
 from axis import XAxis, YAxis, is_shown
 from backend_bases import RendererBase
 from math import inf, isfinite, log10
