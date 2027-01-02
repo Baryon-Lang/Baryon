@@ -81,7 +81,10 @@ The same server answers, and the client asks on its own once the server says it 
 - **Go to Definition** and completion;
 - inlay hints: the inferred type of each variable, after its name;
 - **Rename Symbol** (`F2`);
-- a **Run test** link above each test.
+- a **Run test** link above each test;
+- a **Show how the loops run** link above `main`, which writes
+  [why each loop is slow or fast](../../docs/reference/remarks.md#in-the-editor) at the end of its
+  line.
 
 The one piece of code beyond starting the server is the `baryon.runTest` command that link
 calls, which runs `baryon test -k <name>` as a task in the terminal panel.

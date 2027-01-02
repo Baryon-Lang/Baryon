@@ -67,6 +67,9 @@ each may carry new features as well as fixes.
   runs, such as "this loop runs one element at a time, because the index in `a[index[i]]` is checked
   on every pass", and what to change where that is certain. Without the flag nothing changes
   (roadmap 3.7).
+- **How each loop runs, in the editor**: the link "Show how the loops run" above `main` builds the
+  program beside your editing and writes each remark at the end of its loop's line
+  ([reference](docs/reference/remarks.md#in-the-editor), roadmap 3.38).
 - **Locks and colour tags of layers**: `layer.locks` and `layer.tag` of `images.layers` say which
   layers a person locked and how they marked them. `.psd` and `.xcf` files both keep them, also from
   one to the other; until now a Photoshop file lost them

@@ -187,7 +187,7 @@ fn main() -> ExitCode {
         [flag] if flag == "--help" || flag == "-h" || flag == "help" => {
             println_to_stdout(&usage::help())
         }
-        [command] if command == "lsp" => lsp::serve(io::stdin().lock(), io::stdout().lock())
+        [command] if command == "lsp" => lsp::serve(io::stdin().lock(), io::stdout())
             .map(ExitCode::from)
             .map_err(|error| format!("lsp: {error}")),
         _ => Err(usage::wrong(&arguments)),

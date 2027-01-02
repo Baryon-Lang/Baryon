@@ -1,6 +1,6 @@
 //! The requests about a place in a document: hover, go to definition and completion, each a
 //! translation of the [`Session`](driver::Session) query of the same name into the protocol;
-//! and the one about a whole document, its inlay hints.
+//! and those about a whole document, its inlay hints and links.
 
 use super::{Server, convert};
 use serde_json::{Value, json};
@@ -71,7 +71,7 @@ impl Server {
     /// ([`Session::inlay_hints`](driver::Session::inlay_hints)). Every hint of the document is
     /// sent whatever range the editor asks for, since a document's hints cost one walk of its
     /// functions and the editor keeps those it shows. A document the server does not know has
-    /// none.
+    /// none. Once the editor has asked how the loops run, the line of each says so too.
     pub(super) fn inlay_hints(&self, params: &Value) -> Result<Value, (i64, String)> {
         let uri = params["textDocument"]["uri"].as_str().ok_or_else(|| {
             (
@@ -84,12 +84,10 @@ impl Server {
         };
         let file = self.documents[index].file;
         let source = self.session.file(self.session.file_id(file));
+        let types = self.session.inlay_hints(file);
+        let types = types.iter().map(|hint| convert::inlay_hint(source, hint));
         Ok(Value::Array(
-            self.session
-                .inlay_hints(file)
-                .iter()
-                .map(|hint| convert::inlay_hint(source, hint))
-                .collect(),
+            types.chain(self.loops.hints(source)).collect(),
         ))
     }
 
@@ -135,11 +133,12 @@ impl Server {
         Ok(json!({"changes": changes}))
     }
 
-    /// Answers `textDocument/codeLens`: a "Run test" lens above each test of the document
-    /// ([`Session::test_lenses`](driver::Session::test_lenses)). The lens names the command
-    /// `baryon.runTest` with the test's full name; the VS Code extension registers that command
-    /// and runs `baryon test -k <name>` in a terminal, so the server itself runs nothing.
-    pub(super) fn test_lenses(&self, params: &Value) -> Result<Value, (i64, String)> {
+    /// Answers `textDocument/codeLens`: a "Run test" link above each test of the document
+    /// ([`Session::test_lenses`](driver::Session::test_lenses)), and above the program's `main` the
+    /// link that shows how its loops run. The first names the command `baryon.runTest` with the
+    /// test's full name; the VS Code extension registers that command and runs
+    /// `baryon test -k <name>` in a terminal. The second names a command of the server's own.
+    pub(super) fn lenses(&self, params: &Value) -> Result<Value, (i64, String)> {
         let uri = params["textDocument"]["uri"].as_str().ok_or_else(|| {
             (
                 INVALID_PARAMS,
@@ -150,21 +149,39 @@ impl Server {
             return Ok(Value::Array(Vec::new()));
         };
         let file = self.documents[index].file;
-        Ok(Value::Array(
-            self.session
-                .test_lenses(file)
-                .iter()
-                .map(|lens| {
-                    json!({
-                        "range": convert::range(&self.session, lens.span),
-                        "command": {
-                            "title": "Run test",
-                            "command": "baryon.runTest",
-                            "arguments": [lens.name],
-                        },
-                    })
-                })
-                .collect(),
-        ))
+        let tests = self.session.test_lenses(file).into_iter().map(|lens| {
+            let command = json!({
+                "title": "Run test",
+                "command": "baryon.runTest",
+                "arguments": [lens.name],
+            });
+            (lens.span, command)
+        });
+        let main = self.session.main_name(file);
+        let links = tests.chain(main.map(|span| (span, self.loops.link())));
+        Ok(links
+            .map(|(span, command)| {
+                json!({"range": convert::range(&self.session, span), "command": command})
+            })
+            .collect())
+    }
+
+    /// Answers `workspace/executeCommand`, whose one command is [`COMMAND`](super::loops::COMMAND):
+    /// starts the build that says how the loops of the package run, as the editor has it now.
+    pub(super) fn execute(&mut self, params: &Value) -> Result<Value, (i64, String)> {
+        let command = params["command"].as_str().unwrap_or_default();
+        if command != super::loops::COMMAND {
+            return Err((
+                INVALID_PARAMS,
+                format!("`{command}` is not a command of the server"),
+            ));
+        }
+        let files = self.documents.iter().map(|document| {
+            let source = self.session.file(self.session.file_id(document.file));
+            (source.name().to_owned(), source.text().to_owned())
+        });
+        let files = files.collect();
+        self.show_loops(files);
+        Ok(Value::Null)
     }
 }

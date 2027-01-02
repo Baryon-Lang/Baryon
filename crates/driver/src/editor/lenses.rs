@@ -1,5 +1,6 @@
-//! Run Test lenses: a "Run test" link the editor shows above each test, which runs that test
-//! alone with `baryon test -k` (roadmap 2.4.3).
+//! What the links an editor shows above a line stand on: each test, for a "Run test" link that runs
+//! it alone with `baryon test -k` (roadmap 2.4.3), and `main`, for the link that shows how the
+//! program's loops run (roadmap 3.38).
 
 use crate::Session;
 use crate::compile::functions::is_test;
@@ -54,6 +55,34 @@ impl Session {
             })
             .collect()
     }
+
+    /// The span of the name of the program's `main` in `file`, when `file` is `main.byn` and
+    /// defines one.
+    ///
+    /// Cost: one walk of the file's top-level statements, on the parsed tree.
+    ///
+    /// ```
+    /// use driver::Session;
+    ///
+    /// let mut session = Session::new();
+    /// let file = session.add_file("main.byn", "def main():\n    print(1)\n")?;
+    /// assert_eq!(session.main_name(file).map(|span| span.start()), Some(4));
+    /// # Ok::<(), source::SourceError>(())
+    /// ```
+    #[must_use]
+    pub fn main_name(&self, file: File) -> Option<Span> {
+        let db: &dyn Db = &self.database;
+        let source = file.source(db);
+        if source.name() != "main.byn" {
+            return None;
+        }
+        let tree = db.parse(file).tree();
+        tree.children_with(tree.root(), Role::Body)
+            .filter(|&statement| tree.kind(statement) == SyntaxKind::FunctionDefinition)
+            .filter_map(|statement| tree.child(statement, Role::Name))
+            .find(|&name| tree.text(name, source.text()) == "main")
+            .map(|name| tree.span(name))
+    }
 }
 
 #[cfg(test)]
@@ -76,5 +105,18 @@ mod tests {
             .map(|lens| lens.name)
             .collect();
         assert_eq!(names, ["physics.heat.test_one", "physics.heat.test_two"]);
+    }
+
+    /// Only the `main` of `main.byn`, at the top of the file, is the program's.
+    #[test]
+    fn main_is_the_programs() {
+        let text = "class Grid(Struct):\n    n: i64\n\n    def main(self):\n        pass\n\n\
+                    def main():\n    pass\n";
+        let mut session = Session::new();
+        let other = session.add_file("heat.byn", text).unwrap();
+        let file = session.add_file("main.byn", text).unwrap();
+        let empty = session.main_name(other);
+        let start = session.main_name(file).unwrap().start() as usize;
+        assert_eq!((empty, &text[start - 5..start + 6]), (None, "\ndef main()"));
     }
 }

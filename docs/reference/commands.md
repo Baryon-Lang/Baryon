@@ -469,7 +469,7 @@ the Language Server Protocol, version 3.17
 ([decision 0019](../decisions/0019-language-server-protocol.md)). It loads every `.byn` file under
 the editor's workspace root as one package and reports the same errors and warnings as
 `baryon check`, updated as you type. It also answers three questions about the place the cursor
-is, shows inlay hints, renames and test lenses, from the same checked package:
+is, shows inlay hints, renames and links, from the same checked package:
 
 - **Hover**: what the name under the cursor is, as one line of code, and the documentation string
   of what it names, as `baryon doc` writes it. A variable shows the type the compiler inferred for
@@ -499,6 +499,10 @@ is, shows inlay hints, renames and test lenses, from the same checked package:
 - **Test lenses**: a **Run test** link above each top-level function decorated `@test`, which
   asks the editor to run the command `baryon.runTest` with the test's full name. The VS Code
   extension runs it as `baryon test -k <name>`; another editor can bind the command itself.
+- **How the loops run**: a **Show how the loops run** link above `main`, which makes the server
+  build the program beside your editing and then write at the end of each loop's line what
+  `baryon build --release --remarks` says of it
+  ([Why a loop is slow](remarks.md#in-the-editor)).
 
 Answers come from the parts of the file that parse and check, so code half typed still gets them
 where it can, and gets nothing rather than an error where it cannot. Fixes come later (roadmap

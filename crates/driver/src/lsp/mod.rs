@@ -46,6 +46,7 @@
 //! sessions this way.
 
 mod convert;
+mod loops;
 mod query;
 mod transport;
 
@@ -56,6 +57,8 @@ use driver::Session;
 use serde_json::{Value, json};
 use std::io::{self, BufRead, Write};
 use std::path::{Path, PathBuf};
+use std::sync::mpsc;
+use std::thread;
 
 /// JSON-RPC error: the message is not valid JSON.
 const PARSE_ERROR: i64 = -32700;
@@ -75,12 +78,43 @@ const SERVER_NOT_INITIALIZED: i64 = -32002;
 /// Fails when reading or writing fails, or when the input breaks the wire format so badly that
 /// the next message cannot be found. A message that is framed correctly but is not valid JSON
 /// gets an error reply instead, and the server carries on.
-pub(crate) fn serve(mut input: impl BufRead, mut output: impl Write) -> io::Result<u8> {
-    let mut server = Server::new();
-    while let Some(body) = transport::read(&mut input)? {
+///
+/// Messages are written by a thread of their own, so that a build in the background can say that it
+/// has ended while this one waits for the editor.
+pub(crate) fn serve(mut input: impl BufRead, mut output: impl Write + Send) -> io::Result<u8> {
+    let (sender, messages) = mpsc::channel::<Option<Value>>();
+    thread::scope(|scope| {
+        let writer = scope.spawn(move || {
+            // `None` ends it: a build that still runs keeps a sender, so the channel stays open.
+            while let Ok(Some(message)) = messages.recv() {
+                transport::write(&mut output, &message)?;
+            }
+            Ok(())
+        });
+        let status = converse(&mut input, &sender);
+        // Sending fails only once the writer has ended, with the error that joining it gives.
+        let _ = sender.send(None);
+        match writer.join() {
+            Ok(written) => written.and(status),
+            Err(panic) => std::panic::resume_unwind(panic),
+        }
+    })
+}
+
+/// Answers the editor's messages in `input` until it sends `exit` or closes it, sending what the
+/// server says through `sender`. Returns the exit status.
+///
+/// # Errors
+///
+/// Fails when reading fails, or when nothing takes the messages any more.
+fn converse(input: &mut impl BufRead, sender: &mpsc::Sender<Option<Value>>) -> io::Result<u8> {
+    let mut server = Server::new(sender.clone());
+    while let Some(body) = transport::read(input)? {
         let exit = server.receive(&body);
         for message in server.outbox.drain(..) {
-            transport::write(&mut output, &message)?;
+            if sender.send(Some(message)).is_err() {
+                return Err(io::ErrorKind::BrokenPipe.into());
+            }
         }
         if let Some(status) = exit {
             return Ok(status);
@@ -128,19 +162,22 @@ struct Server {
     documents: Vec<Document>,
     /// The rendered diagnostics without a location that were last shown.
     unlocated: Vec<String>,
+    /// How the program's loops run, once the editor has asked.
+    loops: loops::Loops,
     /// Messages waiting to be written to the editor, in order.
     outbox: Vec<Value>,
 }
 
 impl Server {
-    /// A server waiting for `initialize`.
-    fn new() -> Self {
+    /// A server waiting for `initialize`, whose builds in the background send through `sender`.
+    fn new(sender: mpsc::Sender<Option<Value>>) -> Self {
         Self {
             phase: Phase::Waiting,
             root: None,
             session: Session::new(),
             documents: Vec::new(),
             unlocated: Vec::new(),
+            loops: loops::Loops::new(sender),
             outbox: Vec::new(),
         }
     }
@@ -156,6 +193,7 @@ impl Server {
             return None;
         };
         let params = message.get("params").unwrap_or(&Value::Null);
+        self.take_loops();
         match (
             message.get("method").and_then(Value::as_str),
             message.get("id"),
@@ -165,7 +203,8 @@ impl Server {
                 self.respond(id, result);
             }
             (Some(method), None) => return self.notification(method, params),
-            // A reply to a request; the server sends none, so there is nothing to match it to.
+            // A reply to a request: the server only asks the editor to ask again for its hints and
+            // links, and needs no answer.
             (None, _) => {}
         }
         None
@@ -196,7 +235,8 @@ impl Server {
             ) => self.query(method, params),
             (Phase::Running, "textDocument/inlayHint") => self.inlay_hints(params),
             (Phase::Running, "textDocument/rename") => self.rename(params),
-            (Phase::Running, "textDocument/codeLens") => self.test_lenses(params),
+            (Phase::Running, "textDocument/codeLens") => self.lenses(params),
+            (Phase::Running, "workspace/executeCommand") => self.execute(params),
             (Phase::Running, _) => Err((METHOD_NOT_FOUND, format!("`{method}` is not supported"))),
             (Phase::ShutDown, _) => {
                 Err((INVALID_REQUEST, "the server is shutting down".to_owned()))
@@ -246,6 +286,7 @@ impl Server {
             .as_str()
             .or_else(|| params["workspaceFolders"][0]["uri"].as_str());
         self.root = root_uri.and_then(convert::path);
+        self.loops.editor(&params["capabilities"]["workspace"]);
         if let Some(root) = self.root.clone() {
             self.load(&root);
         }
@@ -259,6 +300,7 @@ impl Server {
                 "inlayHintProvider": true,
                 "renameProvider": true,
                 "codeLensProvider": {},
+                "executeCommandProvider": {"commands": [loops::COMMAND]},
             },
             "serverInfo": {"name": "baryon", "version": env!("CARGO_PKG_VERSION")},
         })

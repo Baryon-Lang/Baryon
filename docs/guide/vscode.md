@@ -300,6 +300,10 @@ One test needs no task: a **Run test** link sits above each function decorated `
 it and the extension runs `baryon test -k <module>.<name>` in the terminal panel, so you see
 that test's result alone (and any test whose name contains it, as `-k` matches part of a name).
 
+Above `main` sits a second link, **Show how the loops run**. After a few seconds each loop of the
+program says at the end of its line how it runs, such as `this loop runs one element at a time`, and
+why, when you point at it ([Why a loop is slow](../reference/remarks.md#in-the-editor)).
+
 ## 10. Debug it
 
 A debug build keeps a line table, which tells a debugger which `.byn` line each machine

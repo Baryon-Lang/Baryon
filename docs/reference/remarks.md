@@ -102,6 +102,21 @@ Two more things may follow how a loop runs:
   statement reads it, and a note then says where to write its expression instead. Three such
   statements written as one took half the time on 2,000 numbers and less than a third on 4 million.
 
+## In the editor
+
+With [`baryon lsp`](commands.md#baryon-lsp) the editor shows a link **Show how the loops run** above
+`main`. Click it, and the server builds the program as `--release --remarks` does, beside your
+editing. Then the remark of each loop stands at the end of the loop's line, in every open file.
+Point at one to read it whole, with what would make the loop faster.
+
+- The files are built as they are in the editor, saved or not, and no executable is written.
+- It takes as long as a release build. While it runs, the link says so.
+- A remark is about the text that was built. Change a file and its remarks go; undo the change and
+  they are back. Click the link again after an edit.
+- The remarks are inlay hints, as the types of variables are. An editor that hides those hides them
+  too. VS Code cuts a hint after 43 letters, unless you raise the setting
+  `editor.inlayHints.maximumLength`.
+
 ## See also
 
 - [Parallel and vector loops](parallel-loops.md): `prange` and `simd`.
