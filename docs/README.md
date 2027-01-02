@@ -52,6 +52,8 @@ prints what the page shows.
 11. [Special functions](guide/special-functions.md) covers `scipy.special`'s functions in
     Baryon, what changes when a program moves from SciPy, and how fast they run.
     [SciPy's user guide](guide/scipy-guide.md), line by line, is for looking one up.
+    [The same program in Baryon and in Python](guide/side-by-side.md) sets seven whole programs
+    beside each other, with the time each takes.
 12. [Integration](guide/integration.md) covers `scipy.integrate` in Baryon: `quad`, the fixed
     rules and `solve_ivp`, what changes when a program moves from SciPy, and how fast it runs.
 13. [Astronomy with AstroBaryon](guide/astronomy.md) plans a night's observation, writes times

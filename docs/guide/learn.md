@@ -77,6 +77,8 @@ molecular dynamics, a heat equation, conjugate gradient, Runge-Kutta and Monte C
 
 Only measured numbers appear on this site, each beside how it was measured:
 
+- Seven whole programs beside the same in Python, from physics, mathematics and data, the one where
+  Python is faster included: [The same program in both](side-by-side.md).
 - Eight numeric kernels, from n-body gravity to an FFT, each written in both Baryon and
   Fortran, take between 0.78 and 1.51 times as long in Baryon as with `gfortran -O3`, and five
   of them take no longer. The

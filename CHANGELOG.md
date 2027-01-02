@@ -77,6 +77,9 @@ each may carry new features as well as fixes.
   the time, and are the same (roadmap 4.8.243).
 
 ### Added
+- **[The same program in Baryon and in Python](docs/guide/side-by-side.md)**, a page of the Learn
+  site: seven whole programs from physics, mathematics and data in both languages, with the time
+  each takes, the one where Python is faster included (roadmap 0.8.11).
 - **What eighteen everyday jobs of an astronomer missed**: `radial_velocity_correction` at many times
   without `kind=`, `fill_between(where=...)`, `errorbar(linewidth=..., elinewidth=...)`, the sum of
   two FITS headers and `angle.mas`. A frame indexed by an array of row numbers is now told of
