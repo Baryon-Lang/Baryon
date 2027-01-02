@@ -236,7 +236,7 @@ outside a projection's domain, such as a pixel past the edge of a SIN or AIT map
 the sky under TAN, gives NaN, as in AstroPy. A point past the edge of an all-sky map (ARC, ZEA, AIT,
 CAR, CEA, MER and those after them in the table) by rounding alone, about 1e-13 degrees, counts as
 on it, so a pole and the antimeridian come back from their own pixels. A system that cannot map
-raises `ValueError` with wcslib's message: axes that do not pair, a singular matrix, a pole that
+raises `ValueError` that says what to change: axes that do not pair, a singular matrix, a pole that
 does not fit the reference point, a reference latitude past 90 or -90, or NaN, under TAN, SIN, ARC,
 ZEA or STG, or what is not built yet.
 
@@ -637,7 +637,7 @@ methods do.
 
 Three stars that are not in a line fix a system; give more to average their errors. One star alone,
 stars all in one row or column of pixels, and a pixel or position that is NaN, infinite or past 2⁵³
-raise `ValueError`, with AstroPy's message where it has one.
+raise `ValueError`.
 
 The arrays go into the pair `(x, y)` and are gone after the call; pass copies, as above, to keep
 them.
@@ -933,7 +933,8 @@ gnomonic False [  0.     0.25 180.     0.25]
   from the plane to the map's own sphere and `prjs2x(phi, theta)` back, NaN off the map. `name`,
   `category`, `equiareal`, `conformal`, `global_projection`, `divergent` and `simplezen` say what
   kind of map it is, `get_pvi` and `set_pvi` hold its parameters, and `phi0`, `theta0` and `r0` move
-  its origin and scale it.
+  its origin and scale it. `name` is the name that paper II gives the projection, `"gnomonic"` or
+  `"plate carrée"`.
 
 ## For AstroPy users
 
@@ -954,7 +955,7 @@ gnomonic False [  0.     0.25 180.     0.25]
 | `w.array_shape = (rows, columns)` | `w.pixel_shape = (columns, rows)` | `array_shape` is only read |
 | `w.wcs.cd` before it is set | NaN entries | AstroPy raises `AttributeError`; `has_cd()` is the same |
 | `w.pixel_to_world_values(x, y)` and the rest | The same | Within a few rounding errors of wcslib's, not to the bit |
-| `InvalidTransformError`, `SingularMatrixError` and the other wcslib errors | `ValueError` | The same messages, but for an ill-conditioned pole, which says only that |
+| `InvalidTransformError`, `SingularMatrixError` and the other wcslib errors | `ValueError` | The messages are Baryon's own and say what to change |
 | `w.wcs.set()` | Not needed | The system is made ready at each call, so `lonpole` and `latpole` keep what was set. After reading a header, or `set()`, AstroPy's hold the values it uses, such as 180 and `CRVAL2` for `TAN`; `w.to_header()` gives these |
 | `proj_plane_pixel_scales`, `proj_plane_pixel_area` | The same | Bit for bit |
 | `is_proj_plane_distorted`, `non_celestial_pixel_scales` | The same | |
@@ -980,7 +981,7 @@ gnomonic False [  0.     0.25 180.     0.25]
 | `w.to_header(relax)` | The same | Values written whole, not to 14 digits; Baryon's own comments |
 | `WCS(header, key="A")`, `add_stokes_axis_to_wcs(w, 2)` | The same | A new axis has the size 0, not `None`, in `print(w)`; a `WCS` with a distortion takes none |
 | `HighLevelWCSWrapper`, `high_level_objects_to_values`, `values_to_high_level_objects`, from `astropy.wcs.wcsapi` | The same, from `astrobaryon.wcs` | Two axes on the sky; the values come as a tuple, not a list |
-| `validate(source)` | The same | [Some faults](#checking-a-files-coordinates) are told in other words or not |
+| `validate(source)` | The same | The words are Baryon's own, and [some faults](#checking-a-files-coordinates) differ |
 | `find_all_wcs(header)` | The same | Each keeps the header's SIP distortion, as `WCS(header, key=...)` does in both; AstroPy leaves it out here. No `relax`, `keysel` and `fix` |
 | `from astropy.wcs.wcsapi.utils import wcs_info_str` | `from astrobaryon.wcs import wcs_info_str` | |
 | `w.world_axis_physical_types` and its kin | The same | A longitude without its latitude has a correlation matrix, where AstroPy raises an error |
@@ -988,7 +989,7 @@ gnomonic False [  0.     0.25 180.     0.25]
 | `w.wcs.dateobs`, `w.wcs.mjdobs` | The same | |
 | `w.wcs.aux`, `Auxprm` | The same | A latitude `hglt_obs` without a longitude is written too, where AstroPy leaves it out |
 | `w.wcs.cel`, `Celprm()` | The same | Made ready by itself, where AstroPy's is empty until `w.wcs.set()`. No reference point other than the projection's own, and no `offset` |
-| `Prjprm()`, `prjx2s`, `prjs2x` | The same | Two arrays of one dimension. `name` and the like answer before `set()`. No `bounds`, `m`, `n` and `w`, wcslib's own working numbers. `COD` with an `r0` other than 180 / pi scales as the others do, where wcslib mixes degrees into it, and `PCO` maps the points of `x` 0, where wcslib gives NaN |
+| `Prjprm()`, `prjx2s`, `prjs2x` | The same | Two arrays of one dimension. `name` and the like answer before `set()`. No `bounds`, `m`, `n` and `w`, wcslib's own working numbers. `COD` with an `r0` other than 180 / pi scales as the others do, where wcslib mixes degrees into it, `name` is paper II's, the longitude of a point that is not a number, `(0.0, nan)`, is NaN, as for some infinite points of `COP` and `COO`, and `PCO` maps the points of `x` 0, where wcslib gives NaN |
 | `w.footprint_contains(coord)` | The same | `coord.contained_by(w)` is not built |
 | `w.proj_plane_pixel_scales()`, `w.proj_plane_pixel_area()` | The same | One quantity of two lengths, where AstroPy gives a list of two; `ValueError` without celestial axes, and the first for a cube |
 
@@ -1109,25 +1110,20 @@ def main() -> Raises[None, KeyError]:
 ```text
 HDU 1 (SCI):
   WCS key ' ':
-    - 'datfix' made the change 'Set MJD-OBS to 50859.000000 from DATE-
-      OBS.
-      Changed DATE-OBS from '15/02/98' to '1998-02-15''.
-    - 'unitfix' made the change 'Changed units:
-        'DEGREES' -> 'deg'.
+    - no MJD-OBS: read as 50859.000000, from DATE-OBS
+      DATE-OBS '15/02/98' is read as '1998-02-15'
+    - CUNIT1 'DEGREES' is read as 'deg'
 2 issues
 ```
 
 `report[1]` is the second HDU's report, with one report for each coordinate system it has, and each
-of those holds its issues as texts. `datfix` looks at the dates of the observation, of its start,
-middle and end, and at the date times count from; `unitfix` at units that are not written as the
-standard says; `celfix` at the axes on the sky.
+of those holds its issues as texts, in this order: cards of the wrong type or with an old name; the
+dates of the observation, of its start, middle and end, and the date times count from; units that
+are not written as the standard says; and the axes on the sky, in the words of the error `WCS`
+raises.
 
-The dates, units and mismatched axes are told in AstroPy's words, the odd last quotation mark of
-`unitfix` included. These differ:
+The report is laid out as AstroPy's and finds the same faults, in words of its own. These differ:
 
-- A unit or a number that can't be read, a matrix that can't be turned round and a projection that
-  isn't built yet are told in the words of the error `WCS` raises, and AstroPy cuts the last letter
-  off some of its own, "Ill-conditioned coordinate transformation parameter".
 - A velocity axis in the older form `VELO-LSR`, `OBSGEO-X` without `OBSGEO-L`, and `PC1-1` for
   `PC1_1` are not reported.
 - `MJDREFI` without `MJDREFF` gives the date it names, where AstroPy says 1858-11-17.
@@ -1140,8 +1136,8 @@ The dates, units and mismatched axes are told in AstroPy's words, the odd last q
   time is invalid.
 - A unit that needs a repair, `CUNIT1 = 'ARCSECS'`, is not told on an axis that has no `CTYPE`.
 
-`tests/fixtures/wcs/validate.py` had AstroPy report on 20 headers with one fault or several; every
-line is the same.
+AstroPy 8.0.3 reported on the 20 headers of `tests/fixtures/wcs/validate.byn`, with one fault or
+several; Baryon finds the same faults in each, with the same dates and units.
 
 ## Coming
 

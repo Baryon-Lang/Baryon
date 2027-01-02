@@ -9,7 +9,7 @@ native pole from the reference point `CRVAL` and the projection's reference poin
 theta0)`; where two poles fit, `LATPOLE` picks the nearer.
 """
 
-from math import fmod, hypot, isfinite, isnan, nan, sqrt
+from math import copysign, fmod, hypot, isfinite, isnan, nan, sqrt
 
 from astrobaryon_wcs_trig import acosd, atan2d, cosd, sind
 
@@ -44,7 +44,7 @@ def pole(
     `crval`, with `LONPOLE` `lonpole`, its default where NaN, and `LATPOLE` `latpole`
     choosing between two solutions, the second, as wcslib, where both are as near. The pole's
     longitude takes the sign of `crval`'s, and the celestial longitudes follow it. Raises
-    `ValueError` when no pole fits, as wcslib reports an ill-conditioned transformation."""
+    `ValueError` when no pole fits."""
     alpha0, delta0 = crval
     phi_p = lonpole
     if isnan(phi_p):
@@ -53,7 +53,7 @@ def pole(
         # The reference point is the native pole. A latitude past 90, to within wcslib's 1e-10,
         # is no place on the sky, and neither is NaN, which compares false (issue #2016).
         if not (abs(delta0) <= 90.0 + 1e-10):
-            raise ValueError("Ill-conditioned coordinate transformation parameters")
+            raise ValueError(f"the reference latitude, in CRVALi, is {delta0}, not from -90 to 90")
         return pole_at(alpha0, delta0, phi_p)
     across = sind(phi_p) * cosd(theta0)
     reach = sqrt(1.0 - across * across)
@@ -63,10 +63,10 @@ def pole(
         # LONPOLE is 90 or -90 about the equator: only a reference point on it fits, and then
         # either celestial pole does.
         if delta0 != 0.0:
-            raise ValueError("Ill-conditioned coordinate transformation parameters")
+            raise ValueError(_no_pole(delta0, phi_p))
     else:
         if abs(sind(delta0) / reach) > 1.0:
-            raise ValueError("Ill-conditioned coordinate transformation parameters")
+            raise ValueError(_no_pole(delta0, phi_p))
         base = atan2d(sind(theta0), cosd(theta0) * cosd(phi_p))
         spread = acosd(sind(delta0) / reach)
         if reach == 1.0 and abs(delta0) > 89.0:
@@ -78,7 +78,7 @@ def pole(
     first_fits = first >= -90.0 and first <= 90.0
     second_fits = second >= -90.0 and second <= 90.0
     if not first_fits and not second_fits:
-        raise ValueError("Ill-conditioned coordinate transformation parameters")
+        raise ValueError(_no_pole(delta0, phi_p))
     delta_p = first
     if not first_fits or (second_fits and abs(second - latpole) <= abs(first - latpole)):
         delta_p = second
@@ -91,16 +91,15 @@ def pole(
         rise = sind(phi_p) * cosd(theta0) / cosd(delta0)
         run = (sind(theta0) - sind(delta_p) * sind(delta0)) / (cosd(delta_p) * cosd(delta0))
         alpha_p = alpha0 - atan2d(rise, run)
-    if alpha0 >= 0.0:
-        if alpha_p < 0.0:
-            alpha_p += 360.0
-    elif alpha_p > 0.0:
-        alpha_p -= 360.0
-    if alpha_p > 360.0:
-        alpha_p -= 360.0
-    elif alpha_p < -360.0:
-        alpha_p += 360.0
-    return pole_at(alpha_p, delta_p, phi_p)
+    return pole_at(beside(alpha0, alpha_p), delta_p, phi_p)
+
+
+def _no_pole(delta0: f64, phi_p: f64) -> str:
+    """What is wrong where no native pole fits the reference latitude `delta0` and `LONPOLE`."""
+    return (
+        f"no map has its reference point at latitude {delta0}, in CRVALi, with LONPOLE {phi_p}: "
+        "change one of them, or delete LONPOLE"
+    )
 
 
 def celestial(rotation: Pole, phi: f64, theta: f64) -> tuple[f64, f64]:
@@ -135,17 +134,15 @@ def celestial(rotation: Pole, phi: f64, theta: f64) -> tuple[f64, f64]:
 
 
 def beside(alpha: f64, lng: f64) -> f64:
-    """The longitude `lng` on the side of 0 where the native pole's, `alpha`, is: 0 to 360 when
-    `alpha` is at least 0, else -360 to 0."""
-    if alpha >= 0.0:
-        if lng < 0.0:
-            lng += 360.0
-    elif lng > 0.0:
-        lng -= 360.0
-    if lng > 360.0:
-        lng -= 360.0
-    elif lng < -360.0:
-        lng += 360.0
+    """The longitude `lng` on the side of 0 where the longitude `alpha` is: 0 to 360 when `alpha`
+    is at least 0, else -360 to 0. Both ends of a side belong to it, so a longitude there keeps its
+    bits. `lng` is within two turns of its side for any position on the sky; one further out, from
+    a damaged header, comes at most two turns nearer."""
+    turn = 360.0 if alpha >= 0.0 else -360.0
+    if lng * turn < 0.0:
+        lng += turn
+    if abs(lng) > 360.0:
+        lng -= copysign(360.0, lng)
     return lng
 
 

@@ -2,9 +2,9 @@
 FITS file, AstroPy's `validate`. Internal to `astrobaryon.wcs`, which re-exports it.
 
 A system is read as `WCS(header)` reads it, and the report names what that had to change or fill in,
-such as an old date or a unit in capitals, and why the system can't be used if it can't. The words
-are AstroPy's, which are wcslib's, but where a unit can't be read or a projection isn't built yet:
-there the report says what `WCS` raises.
+such as an old date or a unit in capitals, and why the system can't be used if it can't, in the
+words of the error `WCS` raises. The layout of the report is AstroPy's, and the issues are in its
+order; their words are Baryon's own.
 """
 
 import fits
@@ -15,7 +15,8 @@ from astrobaryon_wcs_dates import date_mjd, mjd_date, whole_date
 from astrobaryon_wcs_header import header_wcsprm
 from astrobaryon_wcs_letters import alternate_keys, header_of_key
 from astrobaryon_wcs_prm import Wcsprm, celestial_axes, setup
-from astrobaryon_wcs_types import angle_scale, axis_kind, plain_kind, projection_of, spectral_unit
+from astrobaryon_wcs_types import UNPAIRED, angle_scale, axis_kind, plain_kind, projection_of
+from astrobaryon_wcs_types import spectral_unit
 
 
 class WcsReport(Struct):
@@ -34,7 +35,7 @@ class WcsReport(Struct):
         return self.issues[index].copy()
 
     def __str__(self) -> str:
-        """AstroPy's list of them, in lines of at most 70 characters."""
+        """A list of them, in lines of at most 70 characters."""
         lines = [f"  WCS key '{self.key}':"]
         if len(self.issues) == 0:
             lines.append("    No issues.")
@@ -64,7 +65,7 @@ class HduReport(Struct):
         return self.systems[index].copy()
 
     def __str__(self) -> str:
-        """AstroPy's text, empty for an HDU without a coordinate system."""
+        """The report, laid out as AstroPy's: empty for an HDU without a coordinate system."""
         if len(self.systems) == 0:
             return ""
         title = f"HDU {self.index}:" if self.name == "" else f"HDU {self.index} ({self.name}):"
@@ -73,7 +74,7 @@ class HduReport(Struct):
 
 class FileReport(Struct):
     """What `validate` found in a file: `len(report)` HDUs, each an `HduReport`, `report[1]`.
-    Printed, it is AstroPy's report."""
+    Printed, it is the whole report, laid out as AstroPy's."""
 
     hdus: list[HduReport]  # one for each HDU, in the file's order
 
@@ -116,8 +117,8 @@ def validate(source: fits.HDUList) -> FileReport:
 
 
 def _issues(given: fits.Header, key: str) -> list[str]:
-    """The issues of the system `key` of the header `given`, in wcslib's order: dates, units, the
-    axes on the sky."""
+    """The issues of the system `key` of the header `given`, in AstroPy's order: single cards,
+    dates, units, the axes on the sky."""
     issues: list[str] = []
     for card in given._cards:
         complaint = _complaint(card)
@@ -125,10 +126,13 @@ def _issues(given: fits.Header, key: str) -> list[str]:
             issues.append(" ".join(card.split()) + "\n" + complaint)
     try:
         header = given.copy() if key == " " else header_of_key(given, key)
-        _add_change(issues, "datfix", _dates(header))
+        _add(issues, _dates(header))
         prm = header_wcsprm(header)
-        _add_change(issues, "unitfix", _units(header, prm))
-        _add_change(issues, "celfix", _fault(prm).replace("in CTYPE2)", f"in CTYPE2{key.strip()})"))
+        _add(issues, _units(header, prm, key.strip()))
+        fault = _fault(prm)
+        for i in range(1, 3):
+            fault = fault.replace(f"CTYPE{i} ", f"CTYPE{i}{key.strip()} ")
+        _add(issues, fault)
     except KeyError as error:
         issues.append(error.message.copy())
     except ValueError as error:
@@ -140,23 +144,24 @@ def _complaint(card: str) -> str:
     """What is wrong with `card` by itself, empty when nothing is: the old name of a frame's card,
     a text where a day belongs, and a number where a date belongs."""
     if card.startswith("RADECSYS="):
-        return "the RADECSYS keyword is deprecated, use RADESYSa."
+        return "RADECSYS is the old name of this card: write RADESYS"
     if len(card) < 9 or card[8:9] != "=":
         return ""
     name = card[:8].strip()
     value = card[9:].strip()
     if name in ["DATEREF", "DATE-OBS", "DATE-BEG", "DATE-AVG", "DATE-END"]:
-        return "" if value.startswith("'") else "a string value was expected."
+        quoted = value.startswith("'")
+        return "" if quoted else "a date is a text in quotation marks, such as '2026-01-31'"
     if name in ["MJDREF", "MJDREFI", "MJDREFF", "MJD-OBS", "MJD-BEG", "MJD-AVG", "MJD-END"]:
         number = value != "" and (value[:1].isdigit() or value[:1] in ["+", "-", "."])
-        return "" if number else "a floating-point value was expected."
+        return "" if number else "a day is a number, its Modified Julian Date, such as 61071.5"
     return ""
 
 
-def _add_change(issues: InOut[list[str]], step: str, change: str):
-    """Adds the issue that the step `step` of reading a header made `change`, if it made any."""
-    if change != "":
-        issues.append(f"'{step}' made the change '{change}'.")
+def _add(issues: InOut[list[str]], issue: str):
+    """Adds `issue` unless it is empty."""
+    if issue != "":
+        issues.append(issue.copy())
 
 
 def _text(header: fits.Header, key: str) -> str:
@@ -194,35 +199,34 @@ def _dates(header: fits.Header) -> str:
             day = _day(header, "MJDREFI") + _fraction(header)
         if text == "":
             if not isnan(day) and day != 0.0:
-                lines.append(f"Set DATE{which} to '{mjd_date(day)}' from MJD{which}")
+                lines.append(f"no DATE{which}: read as '{mjd_date(day)}', from MJD{which}")
             continue
         # Only the date of the observation may be in the form of before 1999, `15/02/98`.
         old = len(text) > 2 and text[2:3] == "/"
         whole = whole_date(text) if which == "-OBS" or not old else text.copy()
         found = date_mjd(whole)
         if isnan(found):
-            short = " is too short" if len(text) < 8 else ""
-            lines.append(f"Invalid DATE{which} format '{text}'{short}")
+            lines.append(f"DATE{which} '{text}' is not a date: write it as '2026-01-31'")
             continue
         if isnan(day):
-            lines.append(f"Set MJD{which} to {found:.6f} from DATE{which}")
+            lines.append(f"no MJD{which}: read as {found:.6f}, from DATE{which}")
         elif abs(day - found) > 0.001:
-            lines.append(f"Invalid parameter values: MJD{which} and DATE{which} are inconsistent")
+            lines.append(f"MJD{which} and DATE{which} are different times: correct one")
         if whole != text:
-            lines.append(f"Changed DATE{which} from '{text}' to '{whole}'")
-    return ".\n".join(lines)
+            lines.append(f"DATE{which} '{text}' is read as '{whole}'")
+    return "\n".join(lines)
 
 
-def _units(header: fits.Header, prm: Wcsprm) -> str:
-    """The units of `header` that aren't written as the standard says and are read all the same.
-    The last quotation mark is missing, as in AstroPy."""
+def _units(header: fits.Header, prm: Wcsprm, letter: str) -> str:
+    """The units of `header` that aren't written as the standard says and are read all the same, a
+    line for each, with the `letter` its cards had in the file."""
     changes: list[str] = []
     for i in range(prm.naxis):
         unit = _text(header, f"CUNIT{i + 1}")
         standard = _standard(unit, prm.ctype[i])
         if standard != unit:
-            changes.append(f"  '{unit}' -> '{standard}'")
-    return "" if len(changes) == 0 else "Changed units:\n" + ",\n".join(changes).removesuffix("'")
+            changes.append(f"CUNIT{i + 1}{letter} '{unit}' is read as '{standard}'")
+    return "\n".join(changes)
 
 
 def _standard(unit: str, ctype: str) -> str:
@@ -259,10 +263,10 @@ def _fault(prm: Wcsprm) -> str:
             return ""
         for ctype in prm.ctype:
             if projection_of(ctype) != "" and axis_kind(ctype) != 0:
-                return "Unmatched celestial axes"
+                return UNPAIRED.copy()
         return ""
     except ValueError as error:
-        return error.message.removesuffix(".")
+        return error.message.copy()
 
 
 def _sky_of(prm: Wcsprm, lng: int, lat: int) -> Wcsprm:

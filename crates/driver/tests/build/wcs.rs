@@ -119,40 +119,45 @@ fn angles_are_read_in_degrees() -> io::Result<()> {
     Ok(())
 }
 
-/// Each system that cannot map raises `ValueError` with wcslib's message, each SIP distortion
-/// that cannot be made or used raises `AstroPy`'s, each frame `AstroPy` finds none for or that
-/// is not built raises, and points outside a projection's domain give NaN.
+/// Each system that cannot map raises `ValueError` that says why, as do each SIP distortion that
+/// cannot be made or used and each frame `AstroPy` finds none for or that is not built; points
+/// outside a projection's domain give NaN.
 #[test]
 fn bad_systems_raise_their_errors() -> io::Result<()> {
     prints(
         "astrobaryon-wcs-errors",
         include_str!("../fixtures/wcs/errors.byn"),
         "a TPV distortion without PV1_1 is not built: the convention takes it as 1, AstroPy as 0\n\
-         Inconsistent projection types (expected DEC--TAN, got GLAT-TAN in CTYPE2).\n\
-         Inconsistent projection types (expected DEC--TAN, got DEC--SIN in CTYPE2).\n\
-         PCi_ja matrix is singular.\n\
-         Ill-conditioned coordinate transformation parameters\n\
+         CTYPE1 is RA---TAN, so CTYPE2 must be DEC--TAN, not GLAT-TAN\n\
+         CTYPE1 is RA---TAN, so CTYPE2 must be DEC--TAN, not DEC--SIN\n\
+         the matrix has no inverse: no CDELTi may be 0, and no row of PCi_j or CDi_j all 0, \
+         not a number, or a multiple of another\n\
+         no map has its reference point at latitude 10.0, in CRVALi, with LONPOLE 90.0: change \
+         one of them, or delete LONPOLE\n\
          celestial axes in Hz are not built; use deg\n\
-         Invalid parameters for cylindrical equal area projection.\n\
+         CEA takes a PVi_1 above 0 and up to 1, the squared cosine of the latitude with true \
+         scale, not 1.5\n\
          a system of 3 axes takes a coordinate for each, or an array with a row for each point\n\
-         Coordinate arrays are not broadcastable to each other\n\
-         Ill-conditioned coordinate transformation parameters\n\
-         Ill-conditioned coordinate transformation parameters\n\
-         Ill-conditioned coordinate transformation parameters\n\
-         Ill-conditioned coordinate transformation parameters\n\
-         Ill-conditioned coordinate transformation parameters\n\
-         Ill-conditioned coordinate transformation parameters\n\
-         Matrix must be square.\n\
-         CRPIX wrong length\n\
-         Both A and B SIP transform must be defined.\n\
-         Both AP and BP SIP transform must be defined.\n\
-         SIP object does not have coefficients for pix2foc transformation (A and B)\n\
-         SIP object does not have coefficients for foc2pix transformation (AP and BP)\n\
+         each point needs both coordinates, and there are 2 of the first and 1 of the second\n\
+         the reference latitude, in CRVALi, is 95.0, not from -90 to 90\n\
+         the reference latitude, in CRVALi, is -90.5, not from -90 to 90\n\
+         the reference latitude, in CRVALi, is 350.5, not from -90 to 90\n\
+         the reference latitude, in CRVALi, is 90.000000001, not from -90 to 90\n\
+         the reference latitude, in CRVALi, is -90.000000001, not from -90 to 90\n\
+         the reference latitude, in CRVALi, is nan, not from -90 to 90\n\
+         a SIP polynomial has as many rows as columns, its order plus 1\n\
+         `crpix` has the reference pixel's two numbers, not 1\n\
+         `a` and `b` go together: give zeros for an axis that stays\n\
+         `ap` and `bp` go together: give zeros for an axis that stays\n\
+         `pix2foc` needs the polynomials `a` and `b`, and there are none\n\
+         `foc2pix` needs the polynomials `ap` and `bp`, and there are none\n\
          fk4\n\
-         Could not determine celestial frame corresponding to the specified WCS object\n\
+         no frame built here has the axes SLON-TAN and SLAT-TAN: it knows those of RA, GLON, \
+         ELON and HLON\n\
          fk5\n\
-         WCS should contain celestial component\n\
-         mode should be either 'all' or 'wcs'\n\
+         the system has no longitude and latitude: set CTYPEi, such as 'RA---TAN' and \
+         'DEC--TAN'\n\
+         `mode` is 'all', with the distortion, or 'wcs', without, not 'every'\n\
          (nan, nan) (nan, nan)\n\
          nan nan\n\
          (8.0, 11.0) False\n\
@@ -312,7 +317,7 @@ def main() -> None:
 ";
 
 /// A header whose cards give a system that is not built raises `ValueError` saying so, where its
-/// cards were left out of the result, and an axis type wcslib refuses raises its message
+/// cards were left out of the result, and an axis type wcslib refuses raises too
 /// (roadmap 1.9.2016, 1.9.2022, 1.9.2025, 1.9.2029, 1.9.1363 and 1.9.1365).
 #[test]
 fn cards_that_change_the_map_are_never_left_out() -> io::Result<()> {
@@ -327,13 +332,16 @@ fn cards_that_change_the_map_are_never_left_out() -> io::Result<()> {
          a projection's own reference point, PVi_1 and PVi_2 of the longitude, is not built yet \
          True\n\
          the axis type WAVE-LOG is not built yet False\n\
-         Unrecognized projection code (tan in CTYPE1). False\n\
-         Unrecognized celestial type (XXXX-TAN in CTYPE1). False\n\
-         Invalid parameter number (40) for TPV on axis 1. True\n\
-         PV1_40: Unrecognized coordinate transformation parameter. True\n\
+         CTYPE1 is 'ra---tan', and no projection has the code 'tan': write a code such as \
+         'TAN', in capitals False\n\
+         CTYPE1 is 'XXXX-TAN', a TAN map of no longitude or latitude: start it with one, such \
+         as 'RA---' or 'GLAT-' False\n\
+         a TPV distortion has the terms PV1_0 to PV1_39: delete the card PV1_40 True\n\
+         RA---SIN has no parameter PV1_40: delete its card True\n\
          the axis type WAVE-GRA is not built yet False\n\
          the axis type FREQ-GRI is not built yet False\n\
-         Unrecognized projection code (GRA in CTYPE1). False\n",
+         CTYPE1 is 'XXXX-GRA', and no projection has the code 'GRA': write a code such as \
+         'TAN', in capitals False\n",
     )
 }
 
@@ -505,10 +513,12 @@ fn a_cube_says_what_it_cannot_do() -> io::Result<()> {
         "astrobaryon-wcs-cube-errors",
         CUBE_ERRORS,
         "a system of 3 axes takes a coordinate for each, or an array with a row for each point\n\
-         Unmatched celestial axes.\n\
-         Invalid subimage specification.\n\
+         a longitude or a latitude is alone: the CTYPEi need one of each, such as 'RA---TAN' \
+         and 'DEC--TAN'\n\
+         [1, 2, 3, 4] are not axes of the system: give numbers from 1 to 3, each once, or 0 for \
+         a new axis\n\
          a system without a longitude and a latitude has no celestial part\n\
-         Non-zero off-diagonal matrix elements excluded from the subimage.\n\
+         the matrix joins axis 1 to axis 3, which would be left out: keep both\n\
          a SIP distortion is of two axes, and the header has 3: take the image's with `naxis=2`\n\
          False\n",
     )
@@ -573,10 +583,12 @@ fn a_spectrum_says_what_it_cannot_do() -> io::Result<()> {
          CUNIT1: 'mHz' is not a unit of FREQ that is read\n\
          CUNIT1: 'KM/S' is not a unit of VRAD that is read\n\
          the axis type WAVE-LOG is not built yet\n\
-         Unmatched celestial axes.\n\
-         When providing two arguments, the array must be of shape (N, 1)\n\
+         a longitude or a latitude is alone: the CTYPEi need one of each, such as 'RA---TAN' \
+         and 'DEC--TAN'\n\
+         a row of points has a coordinate for each of the 1 axes, not 3\n\
          a system without a frequency, wavelength or velocity has no spectrum\n\
-         PCi_ja matrix is singular.\n\
+         the matrix has no inverse: no CDELTi may be 0, and no row of PCi_j or CDi_j all 0, \
+         not a number, or a multiple of another\n\
          a TPV distortion of a cube is not built: `celestial` gives the two axes it bends\n",
     )
 }
@@ -613,18 +625,32 @@ fn projections_say_which_parameters_they_cannot_take() -> io::Result<()> {
     prints(
         "astrobaryon-wcs-parameters",
         PARAMETER_ERRORS,
-        "COP Invalid parameters for conic perspective projection.\n\
-         COE Invalid parameters for conic equal area projection.\n\
-         COD Invalid parameters for conic equidistant projection.\n\
-         COO Invalid parameters for conic orthomorphic projection.\n\
-         BON Invalid parameters for Bonne's projection.\n\
-         ZPN Invalid parameters for zenithal/azimuthal polynomial projection.\n\
-         NCP Invalid projection: NCP blows up on the equator.\n\
+        "COP COP has no cone with PVi_1 nan and PVi_2 0.0: PVi_1 of the latitude axis, halfway \
+         between its two standard latitudes, must be given, not be 0, and keep both of them \
+         between the poles\n\
+         COE COE has no cone with PVi_1 nan and PVi_2 0.0: PVi_1 of the latitude axis, halfway \
+         between its two standard latitudes, must be given, not be 0, and keep both of them \
+         between the poles\n\
+         COD COD has no cone with PVi_1 nan and PVi_2 0.0: PVi_1 of the latitude axis, halfway \
+         between its two standard latitudes, must be given, not be 0, and keep both of them \
+         between the poles\n\
+         COO COO has no cone with PVi_1 nan and PVi_2 0.0: PVi_1 of the latitude axis, halfway \
+         between its two standard latitudes, must be given, not be 0, and keep both of them \
+         between the poles\n\
+         BON BON needs its standard latitude, PVi_1 of the latitude axis\n\
+         ZPN ZPN needs its polynomial: a PVi_m of the latitude axis that is not 0, with m \
+         above 0\n\
+         NCP an NCP map cannot touch the sky on the equator: its reference latitude, in \
+         CRVALi, must not be 0\n\
          AZP the AZP projection is not built yet\n\
          GLS the GLS projection is not built yet\n\
-         CYP Invalid parameters for cylindrical perspective projection.\n\
-         HPX Invalid parameters for HEALPix projection.\n\
-         COE Invalid parameters for conic equal area projection.\n",
+         CYP CYP takes a PVi_2 that is not 0 and not PVi_1 with the sign changed; here PVi_1 \
+         is 1.0 and PVi_2 0.0\n\
+         HPX HPX takes a PVi_1 and a PVi_2 above 0, its facets around and its rows, not 0.0 \
+         and 3.0\n\
+         COE COE has no cone with PVi_1 0.0 and PVi_2 10.0: PVi_1 of the latitude axis, \
+         halfway between its two standard latitudes, must be given, not be 0, and keep both of \
+         them between the poles\n",
     )
 }
 

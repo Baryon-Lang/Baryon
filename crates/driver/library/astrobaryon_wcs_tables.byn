@@ -187,7 +187,10 @@ def _named(
     version = _record(header, names[2], "EXTVER")
     along = _record(header, names[2], f"AXIS.{axis}")
     if along is None:
-        raise KeyError(f"Keyword '{names[2]}.AXIS.{axis}' not found.")
+        raise KeyError(
+            f"the header has no record {names[2]}.AXIS.{axis}, which axis of the table goes along "
+            f"axis {axis}"
+        )
     place = 1 if version is None else version
     table = _read(hdul, names[3], place)
     if along != axis:

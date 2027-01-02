@@ -36,8 +36,7 @@ def cuts(view: list[slice], sizes: list[int], numpy_order: bool) -> Raises[list[
     for a start counted from the end of an axis whose size is not known."""
     if len(view) > len(sizes):
         raise ValueError(
-            f"The dimensionality of the basic index can not be greater than the dimensionality "
-            f"({len(sizes)}) of the data."
+            f"{len(view)} slices are too many for {len(sizes)} axes: give one for each at most"
         )
     made: list[Cut] = []
     for axis in range(len(sizes)):
@@ -50,16 +49,15 @@ def _cut_of(part: slice, k: int, size: int) -> Raises[Cut, ValueError]:
     """What `part`, the `k`th slice, takes of an axis of `size` pixels, 0 when not known."""
     step = part.step
     every = 1 if step is None else step
-    if every == 0:
-        raise ValueError("slice step cannot be zero")
-    if every < 0:
-        raise ValueError("Reversing an axis is not implemented.")
+    if every < 1:
+        raise ValueError(f"the step of a slice of a system is 1 or more, not {every}")
     start = part.start
     first = 0 if start is None else start
     if size == 0:
         if first < 0:
             raise ValueError(
-                f"Cannot use a negative slice start for dimension {k} since its size is not known"
+                f"slice {k} counts from the end of an axis whose size is not known: set "
+                "`pixel_shape` first"
             )
         return Cut(first, every, 0)
     stop = part.stop

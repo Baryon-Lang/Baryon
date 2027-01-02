@@ -26,18 +26,18 @@ GLON '' galactic
 GLON 'ICRS' galactic
 GLON 'FK5' galactic
 GLON 'GALACTIC' galactic
-SLON '' Could not determine celestial frame corresponding to the specified WCS object
-SLON 'ICRS' Could not determine celestial frame corresponding to the specified WCS object
-SLON 'FK5' Could not determine celestial frame corresponding to the specified WCS object
-SLON 'GALACTIC' Could not determine celestial frame corresponding to the specified WCS object
+SLON '' no frame built here has the axes SLON-TAN and SLAT-TAN: it knows those of RA, GLON, ELON and HLON
+SLON 'ICRS' no frame built here has the axes SLON-TAN and SLAT-TAN: it knows those of RA, GLON, ELON and HLON
+SLON 'FK5' no frame built here has the axes SLON-TAN and SLAT-TAN: it knows those of RA, GLON, ELON and HLON
+SLON 'GALACTIC' no frame built here has the axes SLON-TAN and SLAT-TAN: it knows those of RA, GLON, ELON and HLON
 RA-- '' icrs
 RA-- 'ICRS' icrs
 RA-- 'FK5' fk5
-RA-- 'GALACTIC' Could not determine celestial frame corresponding to the specified WCS object
+RA-- 'GALACTIC' RADESYS is 'GALACTIC', no frame built here: use 'ICRS', 'FK5', 'FK4' or 'FK4-NO-E'
 ELON '' icrs
 ELON 'ICRS' icrs
 ELON 'FK5' fk5
-ELON 'GALACTIC' Could not determine celestial frame corresponding to the specified WCS object
+ELON 'GALACTIC' RADESYS is 'GALACTIC', no frame built here: use 'ICRS', 'FK5', 'FK4' or 'FK4-NO-E'
 True 0.000000000000
 True 0.000000000000
 False

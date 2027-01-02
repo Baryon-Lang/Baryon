@@ -110,7 +110,10 @@ def main():
     except ValueError:
         # AstroPy gives two columns of plain numbers for axes that are not on the sky, which the
         # table refuses in words of its own.
-        print("WCS should contain celestial component")
+        print(
+            "the system has no longitude and latitude: set CTYPEi, such as 'RA---TAN' and "
+            "'DEC--TAN'"
+        )
 
 
 main()

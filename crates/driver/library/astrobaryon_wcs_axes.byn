@@ -13,7 +13,7 @@ from astrobaryon_wcs_many import plane_and_sky
 from astrobaryon_wcs_prm import Wcsprm, celestial_axes, copied, linear_matrix, normalized, setup
 from astrobaryon_wcs_steps import Setup
 from astrobaryon_wcs_sub import sub_keywords
-from astrobaryon_wcs_types import axis_kind, check_linear
+from astrobaryon_wcs_types import NO_INVERSE, UNPAIRED, axis_kind, check_linear
 
 MANY_ROWS: Final = 2048  # points; below it, starting the threads costs more than they save
 
@@ -52,7 +52,7 @@ def axes_of(given: Wcsprm) -> Raises[Axes, ValueError]:
     for i in range(prm.naxis):
         if i != lng and i != lat:
             if axis_kind(prm.ctype[i]) != 0:
-                raise ValueError("Unmatched celestial axes.")
+                raise ValueError(UNPAIRED)
             check_linear(prm.ctype[i], prm.cunit[i], i + 1)
     matrix = linear_matrix(prm)
     return Axes(
@@ -63,7 +63,7 @@ def axes_of(given: Wcsprm) -> Raises[Axes, ValueError]:
 
 def _inverted(matrix: Array[f64, 2]) -> Raises[Array[f64, 2], ValueError]:
     """The inverse of `matrix`, by elimination with the largest pivot of each column. Raises
-    `ValueError` for a singular one, with wcslib's message."""
+    `ValueError` for a singular one."""
     size = matrix.shape[0]
     left = matrix.copy()
     right: Array[f64, 2] = Array.zeros((size, size))
@@ -76,7 +76,7 @@ def _inverted(matrix: Array[f64, 2]) -> Raises[Array[f64, 2], ValueError]:
                 best = i
         pivot = left[best, k]
         if pivot == 0.0 or not isfinite(pivot):
-            raise ValueError("PCi_ja matrix is singular.")
+            raise ValueError(NO_INVERSE)
         for j in range(size):
             left[k, j], left[best, j] = left[best, j], left[k, j]
             right[k, j], right[best, j] = right[best, j], right[k, j]
@@ -117,10 +117,11 @@ def _pixel_at(ready: Axes, middle: Array[f64, 2], k: int, i: int, shift: f64) ->
 
 
 def _check_shape(points: Array[f64, 2], count: int) -> Raises[None, ValueError]:
-    """Raises AstroPy's `ValueError` for `points` that do not have `count` columns."""
+    """Raises `ValueError` for `points` that do not have `count` columns."""
     if points.shape[1] != count:
-        message = "When providing two arguments, the array must be of shape "
-        raise ValueError(f"{message}(N, {count})")
+        raise ValueError(
+            f"a row of points has a coordinate for each of the {count} axes, not {points.shape[1]}"
+        )
 
 
 def points_to_world(
@@ -198,7 +199,10 @@ def columns(
     """The values of three axes as rows of three. Raises `ValueError` for different lengths."""
     size = first.shape[0]
     if second.shape[0] != size or third.shape[0] != size:
-        raise ValueError("Coordinate arrays are not broadcastable to each other")
+        raise ValueError(
+            f"each point needs all three coordinates, and there are {size}, {second.shape[0]} and "
+            f"{third.shape[0]} of them"
+        )
     out: Array[f64, 2] = Array.zeros((size, 3))
     out[:, 0] = first
     out[:, 1] = second

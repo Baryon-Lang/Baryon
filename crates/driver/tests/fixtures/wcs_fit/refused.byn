@@ -1,5 +1,5 @@
-"""`fit_wcs_from_points` and its neighbours refuse what they cannot answer, with AstroPy's messages
-where it has them. Compared by `../../build/wcs_fit.rs`."""
+"""`fit_wcs_from_points` and its neighbours refuse what they cannot answer, most of it
+as AstroPy does, in words of their own. Compared by `../../build/wcs_fit.rs`."""
 
 from astrobaryon import units as u
 from astrobaryon.coordinates import ICRS, SkyCoord

@@ -745,6 +745,7 @@ mod wcs_alternates;
 mod wcs_celestial_frame;
 mod wcs_fit;
 mod wcs_indices;
+mod wcs_messages;
 mod wcs_parts;
 mod wcs_shared;
 mod wcs_slices;

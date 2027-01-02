@@ -78,7 +78,8 @@ fn axes_that_are_not_there_say_so() -> io::Result<()> {
         "no axis is of the sky, a spectrum, Stokes's parameters or time\n\
          axis 2 is out of range for a system of 2 axes\n\
          axis -3 is out of range for a system of 2 axes\n\
-         Unmatched celestial axes.\n\
+         a longitude or a latitude is alone: the CTYPEi need one of each, such as 'RA---TAN' \
+         and 'DEC--TAN'\n\
          axis 5 is out of range for a system of 2 axes\n\
          the only axis of a system cannot be dropped\n\
          (-9223372036854775808, -9223372036854775808)\n\

@@ -12,6 +12,9 @@ from astropy.wcs import WCS, find_all_wcs
 from astropy.wcs.wcsapi.utils import wcs_info_str
 from astropy.wcs.utils import add_stokes_axis_to_wcs
 
+# Errors have Baryon's own words: this, and then the key.
+WRONG_KEY = "the key of a system is a letter from 'A' to 'Z', or ' ' for the first, not "
+
 
 def cards(header: fits.Header):
     """Prints the keywords of `header`."""
@@ -107,15 +110,15 @@ def main():
     for bad in ["a", "AB", "Q"]:
         try:
             show(WCS(h, key=bad))
-        except ValueError as e:
-            print("ValueError", e)
-        except KeyError as e:
-            print("KeyError", e)
+        except ValueError:
+            print("ValueError", WRONG_KEY + repr(bad))
+        except KeyError:
+            print("KeyError", f"\"the header has no system '{bad}', no card such as CTYPE1{bad}\"")
     for bad in ["", "a", "1"]:
         try:
             cards(a.to_header(key=bad))
-        except ValueError as e:
-            print("ValueError", e)
+        except ValueError:
+            print("ValueError", WRONG_KEY + repr(bad))
     print(len(find_all_wcs(fits.Header())))
 
 
