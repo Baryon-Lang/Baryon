@@ -195,14 +195,18 @@ class WCSAxes(Struct):
         self.axes.plot(x, y, "", color, linewidth, linestyle, marker, markersize, label)
 
     def savefig(
-        self: InOut[Self], fname: str, dpi: f64 = 100.0
+        self: InOut[Self], fname: str, dpi: f64 = 100.0, *, bbox_inches: str | None = None,
+        pad_inches: f64 = 0.1, transparent: bool = False,
     ) -> Raises[None, OSError | ValueError]:
         """Writes a figure holding this plot to `fname` at `dpi`, as `Axes.savefig`, with the ticks,
-        labels and grid of the range it shows. Raises `ValueError` too when no pixel shown is on
-        the sky."""
+        labels and grid of the range it shows. `bbox_inches="tight"` keeps the whole name of an
+        overlay's latitude, which reaches past the page at the right, and cuts empty borders.
+        Raises `ValueError` too when no pixel shown is on the sky."""
         marks = self._mark()
         try:
-            self.axes.savefig(fname, dpi)
+            self.axes.savefig(
+                fname, dpi, bbox_inches=bbox_inches, pad_inches=pad_inches, transparent=transparent
+            )
         except OSError as error:
             _unmark(self.axes, marks)
             raise error

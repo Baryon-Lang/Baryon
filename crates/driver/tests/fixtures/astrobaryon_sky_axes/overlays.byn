@@ -49,6 +49,9 @@ def figure(name: str) -> Raises[WCSAxes, ValueError]:
     elif name == "fk5 over the galactic pole":
         ax = image(("GLON-TAN", "GLAT-TAN"), (100, 100), (0.0, 89.9), 0.05)
         frame = "fk5"
+    elif name == "ecliptic across zero":
+        ax = image(("RA---SIN", "DEC--SIN"), (200, 100), (0.02, -10.0), 0.001)
+        frame = "barycentricmeanecliptic"
     elif name == "icrs over itself":
         ax = image(tan, (200, 100), (202.47, 47.2), 0.01)
         frame = "icrs"
@@ -103,7 +106,7 @@ def main() -> Raises[None, ValueError]:
         "galactic over a field", "fk4 over a field", "ecliptic over a turned field",
         "icrs over the galactic plane", "icrs over the galactic plane, chosen",
         "supergalactic near the pole", "fk5 over the galactic pole",
-        "icrs over itself", "galactic over all the sky",
+        "ecliptic across zero", "icrs over itself", "galactic over all the sky",
     ]:
         print(f"== {name}")
         plain = figure(name).finished()

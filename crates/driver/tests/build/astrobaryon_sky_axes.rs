@@ -39,8 +39,8 @@ fn ticks_labels_and_grids_match_astropy() -> io::Result<()> {
     )
 }
 
-/// Nine overlays, from a field to all the sky, over a pole, in six frames and with chosen formats
-/// and counts, have `AstroPy`'s labels, names, ticks and grid lines at the top and the right.
+/// Ten overlays, from a field to all the sky, over a pole and 0°, in six frames and with chosen
+/// formats and counts, have `AstroPy`'s labels, names, ticks and grid lines on both edges.
 #[test]
 fn overlays_match_astropy() -> io::Result<()> {
     same_ticks(

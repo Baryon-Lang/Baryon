@@ -64,6 +64,8 @@ report("supergalactic near the pole", image(ICRS, "TAN", (200, 200), [40.0, 89.7
        (200, 200), "supergalactic")
 report("fk5 over the galactic pole", image(PLANE, "TAN", (100, 100), [0.0, 89.9], 0.05),
        (100, 100), "fk5")
+report("ecliptic across zero", image(ICRS, "SIN", (200, 100), [0.02, -10.0], 0.001), (200, 100),
+       "barycentricmeanecliptic")
 report("icrs over itself", field, (200, 100), "icrs")
 report("galactic over all the sky", image(ICRS, "AIT", (360, 180), [0.0, 0.0], 1.0), (360, 180),
        "galactic")
