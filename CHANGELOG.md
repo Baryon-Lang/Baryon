@@ -857,6 +857,9 @@ each may carry new features as well as fixes.
   this file with it in place of the older one (roadmap 0.11.11).
 
 ### Speed
+- **Programs that plot build faster**, and others with structs that embed structs. The compiler wrote
+  a step for each depth on the way to a field, though the first field of a struct starts where the
+  struct does. The programs run as before (roadmap 2.82).
 - The first `baryon run` of a program shows its output some milliseconds sooner: the program starts
   at once, and is kept for the next run meanwhile
   ([`baryon run`](docs/reference/commands.md), roadmap 2.57).

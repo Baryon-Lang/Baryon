@@ -2,7 +2,7 @@
 //! FITS files (roadmap 2.53).
 //!
 //! A first program is ten lines that read a table and group it, and 5 MB of the library's LLVM IR.
-//! The `optimized_parts` module cuts a program in modules of 2 MB at least, since a small one that
+//! The `optimized_parts` module cuts a program in modules of 1.9 MB at least, since a small one that
 //! solved equations took 1 to 7% more instructions when it was cut finer. In numerical code LLVM
 //! concludes much from arguments that are the same in every call: cut finer, a smoothing spline
 //! ran 17% more.

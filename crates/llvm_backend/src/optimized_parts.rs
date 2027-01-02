@@ -39,9 +39,10 @@ use crate::{Module, linkage, split};
 use std::collections::{BTreeSet, HashMap};
 
 /// The function text each module holds at least, in bytes, once a program has more than [`FEW`]:
-/// about two seconds of `clang -O2`. Half as much built no faster, since such a program keeps four
-/// cores busy anyway.
-const PART: usize = 4_000_000;
+/// one to two seconds of `clang -O2`. The smallest plot has 16 MB of text with all that `byplot`
+/// gained after 1.0.0: as four modules, one of which took twice the time of the others, it built in
+/// 5.3 s, and as six in 4.0 (roadmap 2.82).
+const PART: usize = 2_500_000;
 
 /// The number of modules that a program gets with [`SMALL_PART`] bytes of text in each, before each
 /// must hold [`PART`]: the cores of a small computer. A program that reads a table, groups and
@@ -55,7 +56,7 @@ pub(crate) const FEW: usize = 4;
 /// more to a small program. One of 3.9 MB that solves equations with `solve_ivp` took 1 to 7% more
 /// instructions when it was cut in two. One that is mostly the library's code for
 /// tables or FITS files is cut finer (the `library_parts` module).
-const SMALL_PART: usize = 2_000_000;
+const SMALL_PART: usize = 1_900_000;
 
 /// The largest function a module gets a copy of, in bytes of text: about 200 instructions, or five
 /// times what LLVM inlines at `-O2` once it has simplified it. Copies up to twice this size changed
@@ -66,7 +67,7 @@ impl Module<'_, '_> {
     /// The program as at most `parts` modules that `clang` can optimize at once and link together,
     /// running as fast as one module would (the `optimized_parts` module says how). Each function
     /// is defined in one module, with internal copies of small ones where others call them. A
-    /// program with less than 4 MB of function text, and less than 1.5 MB of the library's for
+    /// program with less than 3.8 MB of function text, and less than 1.5 MB of the library's for
     /// tables and FITS files, comes back as one module, the same text [`finish`](Self::finish)
     /// writes.
     ///
