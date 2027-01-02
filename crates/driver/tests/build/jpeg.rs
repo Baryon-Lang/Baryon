@@ -64,8 +64,8 @@ ValueError: a JPEG file cannot hold a picture of 65536 by 1 pixels
 longest side: 65535
 ";
 
-/// The library's files that decode a JPEG file, by name.
-const DECODER: [(&str, &str); 8] = [
+/// The library's files that decode a JPEG file, by name. TIFF files hold JPEG data too.
+pub(super) const DECODER: [(&str, &str); 8] = [
     (
         "images_limit.byn",
         include_str!("../../library/images_limit.byn"),

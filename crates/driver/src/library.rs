@@ -1222,6 +1222,8 @@ const GENERAL: &[(&str, &str)] = library! {
     "ticker",
     "tiff_codes",
     "tiff_encode",
+    "tiff_jpeg",
+    "tiff_kinds",
     "tiff_read",
     "tiff_samples",
     "tiff_write",
