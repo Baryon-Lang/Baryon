@@ -267,7 +267,7 @@ from datetime import date
 import byplot as plt
 
 
-def main():
+def main() -> Raises[None, ValueError]:
     ax = plt.axes()
     ax.ecdf([2.0, 1.0, 2.0, 5.0])
     ax.ecdf(Array([2, 1, 2, 5]), complementary=True)
