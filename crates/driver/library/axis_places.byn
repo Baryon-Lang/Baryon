@@ -196,10 +196,11 @@ def write_x(axis: Axis, drawn: InOut[XAxis], ahead: int) -> None:
     if len(axis._major_form) > 0:
         majors = drawn.get_majorticklocs()
         drawn.offset = _offset(axis._major_form[0], majors, ahead, high < low)
-        drawn.ticks = Ticks(Array(majors), _texts(axis._major_form[0], majors, low, high, ahead))
+        names = form_texts(axis._major_form[0], majors, low, high, ahead)
+        drawn.ticks = Ticks(Array(majors), names)
     if len(axis._minor_form) > 0:
         minors = drawn.get_minorticklocs()
-        drawn.minor_names = _texts(axis._minor_form[0], minors, low, high, ahead)
+        drawn.minor_names = form_texts(axis._minor_form[0], minors, low, high, ahead)
         drawn.minor = minors
 
 
@@ -210,10 +211,11 @@ def write_y(axis: Axis, drawn: InOut[YAxis], ahead: int) -> None:
     if len(axis._major_form) > 0:
         majors = drawn.get_majorticklocs()
         drawn.offset = _offset(axis._major_form[0], majors, ahead, high < low)
-        drawn.ticks = Ticks(Array(majors), _texts(axis._major_form[0], majors, low, high, ahead))
+        names = form_texts(axis._major_form[0], majors, low, high, ahead)
+        drawn.ticks = Ticks(Array(majors), names)
     if len(axis._minor_form) > 0:
         minors = drawn.get_minorticklocs()
-        drawn.minor_names = _texts(axis._minor_form[0], minors, low, high, ahead)
+        drawn.minor_names = form_texts(axis._minor_form[0], minors, low, high, ahead)
         drawn.minor = minors
 
 
@@ -227,7 +229,7 @@ def _offset(form: Form, places: list[f64], ahead: int, turned: bool) -> str:
             return ""
 
 
-def _texts(form: Form, places: list[f64], low: f64, high: f64, ahead: int) -> list[str]:
+def form_texts(form: Form, places: list[f64], low: f64, high: f64, ahead: int) -> list[str]:
     """What `form` writes at each of `places` on an axis from `low` to `high`."""
     match form:
         case StrMethodFormatter() as pattern:

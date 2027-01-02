@@ -16,6 +16,7 @@ from axis import copied_ticks
 from axis_places import Axis
 from byplot import Axes
 from math import inf
+from tight_layout import SubplotParams
 
 
 class Apart(Struct):
@@ -68,6 +69,25 @@ def make_linked(
         sharex.copy(), sharey.copy(), _shares(heights, rows, "height_ratios", "rows"),
         _shares(widths, columns, "width_ratios", "columns"),
     )
+
+
+def subplot_box(
+    place: tuple[int, int], grid: tuple[int, int], params: SubplotParams, across: f64, down: f64,
+) -> tuple[f64, f64, f64, f64]:
+    """The box of the axes at the row and column `place` of a `grid` of rows and columns in a figure
+    `across` by `down` points, left, top, right and bottom in points from its top left corner,
+    as matplotlib's `GridSpec.get_grid_positions` places it with the subplot parameters `params`. By
+    default the grid fills 0.125 to 0.9 of the width and 0.11 to 0.88 of the height, with gaps of
+    0.2 of a cell between cells. One axes alone fills the whole grid.
+    """
+    row, column = place
+    nrows, ncols = grid
+    width = (params.right - params.left) / (f64(ncols) + params.wspace * f64(ncols - 1))
+    height = (params.top - params.bottom) / (f64(nrows) + params.hspace * f64(nrows - 1))
+    left = params.left + f64(column) * (1.0 + params.wspace) * width
+    top = params.top - f64(row) * (1.0 + params.hspace) * height
+    right = (left + width) * across
+    return (left * across, (1.0 - top) * down, right, (1.0 - (top - height)) * down)
 
 
 def _shares(ratios: list[f64], count: int, name: str, what: str) -> list[f64]:

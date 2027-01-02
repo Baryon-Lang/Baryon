@@ -365,8 +365,8 @@ impl<'db> Body<'db> {
         let drawing = file.is_some_and(|file| self.is_plotting(file));
         (drawing && parameter.name == "label" && matches!(found.kind(self.db), TypeKind::None))
             .then_some(
-                "`ax.colorbar(label=\"counts\")` shows the last image drawn on the axes, so it \
-                 needs no picture",
+                "`colorbar(label=\"counts\")` shows the last image drawn on the axes, or on those \
+                 of the figure, so it needs no picture",
             )
     }
 

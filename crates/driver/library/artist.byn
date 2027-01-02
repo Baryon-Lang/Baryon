@@ -136,21 +136,6 @@ class Image(Struct):
         return self.data.shape
 
 
-class Colorbar(Struct):
-    """The bar beside an axes that shows the colors of one of its images, as `byplot`'s
-    `Axes.colorbar` asks for it."""
-
-    label: str  # written beside the ticks; "" for none
-    ticks: Array[f64, 1]  # where the ticks are; empty for `ticker`'s choice
-    ticklabels: list[str]  # each tick's text; empty for the numbers `ticker` writes
-    image: int  # the place in the axes' images of the one it shows
-    level: bool = False  # whether it lies under the axes, and does not stand on their right
-    fraction: f64 = 0.15  # the part of the axes' room that it takes
-    shrink: f64 = 1.0  # how long it is, as a part of the axes' length
-    aspect: f64 = 20.0  # how many times as long as thick it is
-    pad: f64 = 0.05  # the gap between it and the axes, as a part of the room
-
-
 class Ticks(Struct):
     """The ticks `byplot`'s `Axes.set_xticks` and `set_yticks` fix on an axis."""
 

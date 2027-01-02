@@ -15,7 +15,7 @@ from backend_bases import Paper, whole
 from backend_pdf import RendererPDF, renderer_pdf
 from backend_svg import RendererSVG, renderer_svg
 from byplot import Axes
-from figure import subplot_box
+from figure_links import subplot_box
 from math import inf
 from tight_layout import Extent, default_params, extent
 

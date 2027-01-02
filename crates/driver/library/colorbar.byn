@@ -8,19 +8,47 @@ program cannot, so a program's own `colorbar.byn` is never hidden by it.
 space on the right of the axes, or under them, and `draw_colorbar` draws it there.
 """
 
-from artist import Colorbar, Image, Ticks
+from artist import Image, Ticks
 from axis import XAxis, YAxis
+from axis_places import Form, form_texts
 from backend_bases import RendererBase
 from cm import Colormap
 from contour import is_even
 from image import colormap_strip
 from symlog_ticks import symlog_labels, symlog_ticks
 from text_box import draw_label
-from ticker import MaxNLocator, ScalarFormatter
+from ticker import FormatStrFormatter, MaxNLocator, ScalarFormatter, StrMethodFormatter
 
 FONT_SIZE: Final = 10.0  # the label, in points
 LABEL_PAD: Final = 4.0  # the gap between the tick labels and the label, in points
 POINT: Final = 0.05  # how long a point past an end is, of the bar's length between the points
+
+
+class Colorbar(Struct):
+    """The bar beside an axes that shows the colors of one of its images, as `byplot`'s
+    `Axes.colorbar` asks for it."""
+
+    label: str  # written beside the ticks; "" for none
+    ticks: Array[f64, 1]  # where the ticks are; empty for `ticker`'s choice
+    ticklabels: list[str]  # each tick's text; empty for the numbers `ticker` writes
+    image: int  # the place in the axes' images of the one it shows
+    level: bool = False  # whether it lies under the axes, and does not stand on their right
+    fraction: f64 = 0.15  # the part of the axes' room that it takes
+    shrink: f64 = 1.0  # how long it is, as a part of the axes' length
+    aspect: f64 = 20.0  # how many times as long as thick it is
+    pad: f64 = 0.05  # the gap between it and the axes, as a part of the room
+    form: list[Form] = []  # what writes the numbers at the ticks, or nothing for the usual
+
+
+def form_of(pattern: str) -> list[Form]:
+    """The formatter of the `format` given to `Axes.colorbar`, or none for an empty one: one with a
+    `%` and without a brace is a pattern of `FormatStrFormatter`, and any other of
+    `StrMethodFormatter`, as matplotlib takes them. Panics when the `%` writes no number."""
+    if pattern == "":
+        return []
+    if "%" in pattern and "{" not in pattern:
+        return [FormatStrFormatter(pattern)]
+    return [StrMethodFormatter(pattern)]
 
 
 def make_colorbar(
@@ -35,11 +63,13 @@ def make_colorbar(
 
 
 def band_colorbar(
-    image: Image, label: str, ticks: Array[f64, 1], ticklabels: list[str], place: int
+    image: Image, label: str, ticks: Array[f64, 1], ticklabels: list[str], place: int,
+    form: list[Form],
 ) -> Colorbar:
     """`make_colorbar` of the bands of `contourf` or the classes of `BoundaryNorm` in `image`:
     with ticks at the levels, or at every second, third and so on when there are more than ten,
-    as matplotlib's colorbar has them, where `ticks` is empty."""
+    as matplotlib's colorbar has them, where `ticks` is empty, and with the texts that `form`
+    writes at them."""
     levels = image.levels.copy()
     chosen = ticks.copy()
     if len(ticks) == 0:
@@ -50,6 +80,9 @@ def band_colorbar(
                 first = start
         chosen = levels[first::step].copy()
     names = ticklabels.copy()
+    if len(names) == 0 and len(form) > 0:
+        at = [tick for tick in chosen]
+        names = form_texts(form[0], at, levels[0], levels[len(levels) - 1], 0)
     if image.log:
         return make_colorbar(label, chosen, names, place)
     alike = image.cmap.colors.shape[0] == len(levels) - 1 and is_even(levels)
@@ -69,13 +102,15 @@ def band_colorbar(
 
 
 def curve_colorbar(
-    image: Image, label: str, ticks: Array[f64, 1], ticklabels: list[str], place: int
+    image: Image, label: str, ticks: Array[f64, 1], ticklabels: list[str], place: int,
+    form: list[Form],
 ) -> Colorbar:
     """`make_colorbar` of `image`, which a stretch or a scale of colors made, so that its bar's
     evenly spaced places from the bottom, 0, to the top, 1, stand for the values of its `curve`:
     its ticks at the values `ticks`, or,
     where that is empty, at those `ticker` chooses, as matplotlib's colorbar of an image drawn
-    through a norm with an `inverse` has them. A tick past an end is left out."""
+    through a norm with an `inverse` has them, with the texts that `form` writes.
+    A tick past an end is left out."""
     curve = image.curve.copy()
     last = len(curve) - 1
     by_powers = image.linthresh > 0.0
@@ -89,6 +124,9 @@ def curve_colorbar(
     written = shown.format_ticks(wanted)
     if by_powers:
         written = symlog_labels(wanted, curve[0], curve[last], image.linthresh)
+    if len(form) > 0:
+        whole = True
+        written = form_texts(form[0], wanted, curve[0], curve[last], 0)
     places: list[f64] = []
     names: list[str] = []
     for k in range(len(wanted)):
@@ -210,6 +248,9 @@ def _draw_lying[R: RendererBase](
         ticks = Ticks(colorbar.ticks.copy(), colorbar.ticklabels.copy())
     between = len(image.levels) == 0
     axis = XAxis(low, high, first, last, under, ticks, image.log, between=between)
+    if len(colorbar.form) > 0 and len(colorbar.ticklabels) == 0:
+        places = axis.get_majorticklocs()
+        axis.ticks = Ticks(Array(places), form_texts(colorbar.form[0], places, low, high, 0))
     below = axis.draw(renderer)
     if colorbar.label != "":
         center = first + 0.5 * inside
@@ -250,7 +291,13 @@ def _draw_standing[R: RendererBase](
     low = 10.0 ** start if image.log else start
     high = 10.0 ** end if image.log else end
     axis = YAxis(low, high, bottom, first, right, None, image.log, between=len(image.levels) == 0)
-    beyond = axis.draw_right(renderer, colorbar.ticks, colorbar.ticklabels)
+    ticks = colorbar.ticks.copy()
+    names = colorbar.ticklabels.copy()
+    if len(colorbar.form) > 0 and len(names) == 0:
+        if len(ticks) == 0:
+            ticks = Array(axis.get_majorticklocs())
+        names = form_texts(colorbar.form[0], [tick for tick in ticks], low, high, 0)
+    beyond = axis.draw_right(renderer, ticks, names)
     if colorbar.label != "":
         center = first + 0.5 * inside
         edge = beyond + LABEL_PAD
