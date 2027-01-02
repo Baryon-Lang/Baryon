@@ -216,7 +216,8 @@ impl<'db> Body<'db> {
     }
 
     /// The type that the joining function `name` gives for a list of the type `found`, when its
-    /// items are arrays of numbers or `bool`s, all of one type since they are in one list.
+    /// items are arrays of numbers, `bool`s or a generic function's `T`, all of one type since
+    /// they are in one list.
     pub(super) fn held_arrays_type(
         &mut self,
         name: &str,
@@ -229,8 +230,11 @@ impl<'db> Body<'db> {
         let &TypeKind::Array { element, rank } = item.kind(self.db) else {
             return None;
         };
-        matches!(element.kind(self.db), TypeKind::Primitive(_))
-            .then(|| self.joined_type(name, (item, element, rank), axis))
+        let joins = matches!(
+            element.kind(self.db),
+            TypeKind::Primitive(_) | TypeKind::Parameter { .. }
+        );
+        joins.then(|| self.joined_type(name, (item, element, rank), axis))
     }
 
     /// Whether `node` is a list or a tuple written out, the two ways `NumPy` code writes the
