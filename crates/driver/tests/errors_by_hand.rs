@@ -177,13 +177,13 @@ def spread(x: Array[f64, 1], y: Array[f64, 1]) -> Raises[f64, ValueError]:
 
 def main():
     k = Array([1, 2])
-    stats.permutation_test((Array([1.0]), Array([1.0])), gap, n_resamples=inf)
+    stats.bootstrap((Array([1.0]), Array([1.0])), gap, n_resamples=inf)
     stats.permutation_test((Array([1.0]), Array([1.0])), spread)
     stats.permutation_test((k, Array([1.0])), gap)
 ";
     let found = notes(program);
     let starts = [
-        "`n_resamples` takes `i64`, found `f64`; the overloads are `def permutation_test(",
+        "`n_resamples` takes `i64`, found `f64`; the overloads are `def bootstrap(",
         "`statistic` takes `Callable[[Array[f64, 1], Array[f64, 1]], f64]`",
         "`data` takes `tuple[Array[f64, 1], Array[f64, 1]]`",
     ];

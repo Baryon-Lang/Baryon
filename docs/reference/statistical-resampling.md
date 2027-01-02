@@ -82,6 +82,31 @@ draws that many. `permutation_type` says what can be exchanged:
 | `"samples"` | The two values of each pair | A difference within pairs. Of one sample `(x,)`, the signs |
 | `"pairings"` | Which value goes with which | How two things go together, such as a correlation |
 
+Three samples and more go into a list, and `statistic` takes them in one list. This asks whether
+three groups differ, by the statistic of an analysis of variance and without its assumption that the
+values are normal. Such a statistic is large whenever the groups differ, so only large ones count:
+
+```python
+from stats import f_oneway, permutation_test
+
+
+def between(groups: list[Array[f64, 1]]) -> f64:
+    return f_oneway(groups[0], groups[1], groups[2]).statistic
+
+
+def main() -> Raises[None, ValueError]:
+    groups = [Array([4.1, 5.2, 6.3, 5.8]), Array([1.1, 2.0, 4.7]), Array([8.9, 7.3])]
+    found = permutation_test(groups, between, alternative="greater")
+    print(f"{found.statistic:.2f} {found.pvalue:.4f} of {len(found.null_distribution)}")
+```
+
+```text
+10.09 0.0071 of 1260
+```
+
+In a list, `"independent"` shares all values out among the samples, `"samples"` shares the values at
+each place, and `"pairings"` puts each sample in another order.
+
 ## `monte_carlo_test`
 
 `monte_carlo_test(x, rvs, statistic)` compares the statistic of `x` with that of samples from a
@@ -112,9 +137,11 @@ its `low` and `high`.
 | --- | --- | --- |
 | `bootstrap` of the spread of 1,000 values | 0.07 s | 0.13 s, and 0.28 s if the statistic takes one sample at a time |
 | `permutation_test` of two samples of 1,000 | 0.29 s | 0.42 s |
+| `permutation_test` of a list of three samples, 3,000 values in all | 0.42 s | 0.59 s, and 1.14 s if the statistic takes one sample at a time |
 | `gaussian_kde` of 10,000 values at 10,000 places | 0.27 s | 0.91 s |
 
-One core of a 2.3 GHz Xeon, `--release`, with the default 9,999 samples.
+One core of a 2.3 GHz Xeon (2.1 GHz for the three samples), `--release`, with the default 9,999
+samples.
 
 `bootstrap` calls the statistic for one sample after the other, on one core, so what your function
 prints or reads keeps its order. The median of 1,000 samples of 10,000 values, and of the 10,000 with
@@ -123,7 +150,8 @@ one value left out that `"BCa"` needs, takes 0.27 s.
 ## Accuracy
 
 With the same seed the samples are SciPy 1.18.1's, and so are the intervals, p-values and densities,
-to 12 digits, and the odds ratios to 9.
+to 12 digits, and the odds ratios to 9. Where every way to share values out is tried,
+`null_distribution` holds SciPy's values, not always in its order.
 
 ## Differences from SciPy
 
@@ -132,8 +160,8 @@ to 12 digits, and the odds ratios to 9.
 - `rng` is a seed and not a `Generator`. `monte_carlo_test` takes it too, and `rvs` gets the
   generator as its first argument; in SciPy `rvs` is the generator's own method. It tests one
   sample.
-- `bootstrap` and `permutation_test` take one or two samples, and `bootstrap` has no
-  `bootstrap_result`.
+- `bootstrap` takes one or two samples and has no `bootstrap_result`. `permutation_test` takes more
+  than two in a list, and gives `statistic` that list in place of an argument for each.
 - `gaussian_kde`'s `bw_method` is not a function: work the number out from `len(x)` first. The
   numbers of `resample` differ from SciPy's for a seed, and `integrate_gaussian`, `integrate_kde`,
   `integrate_box` and `marginal` are not built.

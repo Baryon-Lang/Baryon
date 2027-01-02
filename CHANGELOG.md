@@ -77,6 +77,9 @@ each may carry new features as well as fixes.
   the time, and are the same (roadmap 4.8.243).
 
 ### Added
+- **`stats.permutation_test` of any number of samples**, given in a list, with SciPy's ways in
+  SciPy's order and its samples for a seed
+  ([reference](docs/reference/statistical-resampling.md#permutation_test), roadmap 1.14.85).
 - **`exp(1j * k * x)` of an array**: the functions of `cmath` take arrays of complex or real numbers,
   as NumPy's do, and join the expression they stand in. On one core `exp` takes 0.6 of NumPy's time
   ([`cmath`](docs/reference/python-modules.md#cmath), roadmap 1.14.82).

@@ -415,6 +415,18 @@ fn resampling_matches_scipy() -> io::Result<()> {
     )
 }
 
+/// `permutation_test` of a list of one to four samples, with every type and alternative: the
+/// statistic of each way in `SciPy`'s order, and that of each random one for a seed.
+#[test]
+fn permutations_of_many_samples_match_scipy() -> io::Result<()> {
+    matches_scipy(
+        "permutations",
+        include_str!("../fixtures/scipy/permutations.byn"),
+        include_str!("../fixtures/scipy/permutations.txt"),
+        1e-9,
+    )
+}
+
 /// A statistic that is an infinity in some samples has the limits `SciPy` 1.18.1 gives (issue
 /// #3080): with both signs, though the sum of its values is NaN, and between two values that are
 /// the same infinity.
