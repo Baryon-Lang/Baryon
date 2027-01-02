@@ -40,11 +40,8 @@ and without words True Moon
 beside 0
 ";
 
-/// A copy gives back everything of a picture in 8 and 16 bits and in floats, writes again only what
-/// changed, and falls back on the one before it when a file of it is damaged.
-#[test]
-fn a_copy_of_the_example_photo_editor_holds_all_of_a_picture() -> io::Result<()> {
-    let main = r##"
+/// The program that prints [`KEPT`], and run with an argument, how many copies were left behind.
+const COPIES: &str = r##"
 import os
 import sys
 from images import Image
@@ -150,9 +147,14 @@ def main() -> Raises[None, OSError | ValueError]:
     beside = run([sys.argv[0].copy(), "beside"], env=places, text=True, capture_output=True)
     print(beside.stdout.strip())
 "##;
+
+/// A copy gives back everything of a picture in 8 and 16 bits and in floats, writes again only what
+/// changed, and falls back on the one before it when a file of it is damaged.
+#[test]
+fn a_copy_of_the_example_photo_editor_holds_all_of_a_picture() -> io::Result<()> {
     let mut files = EDITOR.to_vec();
     files.retain(|(name, _)| *name != "main.byn");
-    files.push(("main.byn", main));
+    files.push(("main.byn", COPIES));
     let directory = package("photo-copies", &files)?;
     let (built, program) = baryon_build(&directory)?;
     assert!(built.status.success(), "{}", stderr(&built));
