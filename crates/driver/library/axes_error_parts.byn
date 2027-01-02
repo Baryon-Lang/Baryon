@@ -1,0 +1,86 @@
+"""The `axes_error_parts` library file: what every `errorbar` of `byplot`'s `Axes` draws its points
+and bars with (decision 0046).
+
+It is internal to the standard library: `axes_errors` imports it, and a program cannot, so a
+program's own `axes_error_parts.byn` is never hidden by it.
+"""
+
+from artist import (
+    Artist, Kind, check_alpha, count_of, dashes, drawn_size, is_unseen, plot_format, uneven,
+)
+from axes_streams import AxesStreams, axes_streams
+from colors import named_ink, to_hex
+from error_limits import Limits, error_bars
+
+
+class AxesErrorParts(Struct):
+    """An `AxesStreams` that can draw points with error bars. Make an empty one with
+    `axes_error_parts()`."""
+
+    base: Embed[AxesStreams]  # lines, bars, images, streamlines, titles, ranges, scales and ticks
+
+    def _errors(
+        self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], below: Array[f64, 1],
+        above: Array[f64, 1], left: Array[f64, 1], right: Array[f64, 1], limits: Array[int, 1],
+        sideways: Array[int, 1], fmt: str, color: str, capsize: f64, label: str, ecolor: str,
+        alpha: f64, markersize: f64, markerfacecolor: str, markeredgecolor: str,
+        markeredgewidth: f64 | None, linewidth: f64, linestyle: str | None, marker: str,
+        elinewidth: f64 | None, capthick: f64, errorevery: int, zorder: f64,
+    ) -> None:
+        """Draws the points and their bars for every `errorbar`, with the errors on each side of a
+        point; two empty arrays draw no bars in that direction. `limits` and `sideways` say which
+        points are limits up and down and across, as `limits_of` gives them. The bars are those of
+        every point `errorevery` after the one before."""
+        assert len(x) == len(y), uneven("errorbar", "y", len(x), len(y))
+        check_alpha(alpha)
+        assert errorevery > 0, f"errorevery must be a whole number above 0, not {errorevery}"
+        style, mark, named = plot_format("" if fmt == "none" else fmt)
+        if linestyle is not None:
+            style = linestyle.copy()
+        hue = self._color(color if color != "" else named, True)
+        bars = hue.copy() if ecolor == "" else to_hex(ecolor)
+        wide = drawn_size(linewidth if elinewidth is None else elinewidth)
+        thick = drawn_size(capthick if markeredgewidth is None else markeredgewidth)
+        first = len(self.artists)
+        for across in [True, False]:
+            low = left.copy() if across else below.copy()
+            high = right.copy() if across else above.copy()
+            kinds = sideways.copy() if across else limits.copy()
+            if len(low) + len(high) == 0:
+                continue
+            if len(kinds) > 0:
+                self._extras.append(Limits(count_of(self.artists, Kind.ERRORS)))
+            self.artists.append(
+                error_bars(
+                    x, y, low, high, across, bars, capsize, alpha, wide, thick, kinds, hue,
+                    errorevery,
+                )
+            )
+        hidden = is_unseen(style) or fmt == "none"
+        width = 0.0 if hidden else drawn_size(linewidth)
+        pattern: list[f64] = []
+        if width > 0.0:
+            pattern = dashes(style, width)
+        if fmt == "none":
+            mark = ""
+        elif marker != "":
+            mark = marker.copy()
+        self.artists.append(
+            Artist(
+                Kind.LINE, x.copy(), y.copy(), Array.zeros(0), hue, width, pattern, mark,
+                drawn_size(markersize), label.copy(), alpha, turn=1,
+                edgewidth=1.0 if markeredgewidth is None else drawn_size(markeredgewidth),
+                face=named_ink(markerfacecolor), rim=named_ink(markeredgecolor),
+            )
+        )
+        self._lift(first, zorder)
+
+
+def check_pair(name: str, count: int) -> None:
+    """Panics unless the errors called `name` are two sets, where matplotlib raises `ValueError`."""
+    assert count == 2, f"'{name}' must be one set of errors or two, [low, high], not {count}"
+
+
+def axes_error_parts() -> AxesErrorParts:
+    """An `AxesErrorParts` with nothing drawn."""
+    return AxesErrorParts(axes_streams())

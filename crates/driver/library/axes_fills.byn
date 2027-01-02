@@ -1,0 +1,189 @@
+"""The `axes_fills` library file: the methods of `byplot`'s `Axes` that fill the area between two
+curves, as matplotlib's `fill_between` and `fill_betweenx` do (decision 0046).
+
+It is internal to the standard library: `axes_areas` imports it, and a program cannot, so a
+program's own `axes_fills.byn` is never hidden by it.
+
+`AxesFills` embeds the `AxesBoxes` it draws on, and `axes_areas`'s `AxesAreas` embeds an
+`AxesFills`.
+"""
+
+from area_curves import shown_curves
+from areas import edge_area
+from artist import check_alpha, filled
+from axes_boxes import AxesBoxes, axes_boxes
+from axes_transforms import Transform
+from datetime import datetime
+from datetime_calendar import DateLike
+from math import nan
+
+
+class AxesFills(Struct):
+    """An `AxesBoxes` with the areas between curves. Make an empty one with `axes_fills()`."""
+
+    base: Embed[AxesBoxes]  # boxes, markers, error bars, and all that `AxesPoints` holds
+
+    def fill_between(
+        self: InOut[Self], x: Array[f64, 1], y1: Array[f64, 1], y2: Array[f64, 1] = Array.zeros(0),
+        color: str = "", alpha: f64 = 1.0, label: str = "",
+        where: Array[bool, 1] = Array.fill(0, False), *, step: str = "", interpolate: bool = False,
+        facecolor: str = "", edgecolor: str = "", linewidth: f64 = 1.0, zorder: f64 = nan,
+        hatch: str = "",
+    ) -> None:
+        """Fills the area between the curves `(x[i], y1[i])` and `(x[i], y2[i])`, or down to 0
+        when `y2` is left out or empty, as matplotlib's `fill_between`, in `color` or the next
+        color of the cycle `bar` takes from, at opacity `alpha` from 0 to 1. A point with a NaN
+        or infinite value splits the area in two there, and with `where` only the stretches
+        between points where it is true are filled, as in
+        `ax.fill_between(hours, 0.0, 90.0, where=sun < -18.0)`. `step` makes level steps of both
+        curves, as `step`'s `where`: with `"post"` each value holds until the next point, with
+        `"pre"` from the one before, and with `"mid"` from halfway to halfway.
+        `interpolate=True` goes on to where the curves cross beside a stretch that `where` keeps, as
+        for `where=y1 > y2`, which else leaves a gap there. Panics when the
+        lengths differ, on a `color` that is not a color, on another `step`, or an `alpha` outside 0
+        to 1, where matplotlib raises `ValueError`.
+
+        `facecolor` is the color inside, in place of `color`, and `"none"` leaves it clear. With
+        `edgecolor` the area has an edge `linewidth` points wide. `hatch` lays a pattern over it,
+        in the color of the edge, else in `color`, else in black: `"/"`, `"\\"`, `"|"`, `"-"`,
+        `"+"`, `"x"`, `"o"`, `"O"`, `"."` or `"*"`, a sign given twice twice as close, and several
+        together."""
+        base = Array.zeros(len(x))
+        if len(y2) > 0:
+            base = y2.copy()
+        same = len(x) == len(y1) and len(x) == len(base)
+        assert same, "fill_between needs x, y1 and y2 of the same length"
+        check_alpha(alpha)
+        at, near, far = shown_curves("fill_between", x, y1, base, where, step, interpolate)
+        area = filled(at, near, far, self._face(facecolor if facecolor != "" else color), alpha)
+        edge_area(area, edgecolor, linewidth, hatch, color)
+        area.label = label.copy()
+        area.zorder = zorder
+        self.artists.append(area)
+
+    def fill_between(
+        self: InOut[Self], x: Array[f64, 1], y1: Array[f64, 1], y2: f64, color: str = "",
+        alpha: f64 = 1.0, label: str = "", where: Array[bool, 1] = Array.fill(0, False), *,
+        step: str = "", interpolate: bool = False, facecolor: str = "", edgecolor: str = "",
+        linewidth: f64 = 1.0, zorder: f64 = nan, hatch: str = "",
+    ) -> None:
+        """`fill_between` down, or up, to the height `y2`."""
+        level = Array.fill(len(x), y2)
+        self.fill_between(
+            x, y1, level, color, alpha, label, where, step=step, interpolate=interpolate,
+            facecolor=facecolor, edgecolor=edgecolor, linewidth=linewidth, zorder=zorder,
+            hatch=hatch,
+        )
+
+    def fill_between(
+        self: InOut[Self], x: Array[f64, 1], y1: f64, y2: f64, color: str = "", alpha: f64 = 1.0,
+        label: str = "", where: Array[bool, 1] = Array.fill(0, False), *, step: str = "",
+        interpolate: bool = False, facecolor: str = "", edgecolor: str = "", linewidth: f64 = 1.0,
+        zorder: f64 = nan, hatch: str = "",
+    ) -> None:
+        """`fill_between` from the height `y1` to the height `y2`, such as the nights in a plot of a
+        week, with `where`."""
+        across = len(x)
+        low = Array.fill(across, y1)
+        high = Array.fill(across, y2)
+        self.fill_between(
+            x, low, high, color, alpha, label, where, step=step, interpolate=interpolate,
+            facecolor=facecolor, edgecolor=edgecolor, linewidth=linewidth, zorder=zorder,
+            hatch=hatch,
+        )
+
+    def fill_between(
+        self: InOut[Self], x: Array[f64, 1], y1: f64, y2: f64, color: str = "", alpha: f64 = 1.0,
+        label: str = "", where: Array[bool, 1] = Array.fill(0, False), *, transform: Transform,
+        step: str = "", interpolate: bool = False, facecolor: str = "", edgecolor: str = "",
+        linewidth: f64 = 1.0, zorder: f64 = nan, hatch: str = "",
+    ) -> None:
+        """`fill_between` of places that `transform` says how to read, as `text` takes it. With
+        `ax.get_xaxis_transform()` `ax.fill_between(t, 0.0, 1.0, where=night, ...)` shades the
+        nights over the whole height of the axes and leaves the range alone."""
+        self.fill_between(
+            x, y1, y2, color, alpha, label, where, step=step, interpolate=interpolate,
+            facecolor=facecolor, edgecolor=edgecolor, linewidth=linewidth, zorder=zorder,
+            hatch=hatch,
+        )
+        self.artists[-1].kind = transform.area()
+
+    def fill_between(
+        self: InOut[Self], x: Array[datetime, 1], y1: Array[f64, 1],
+        y2: Array[f64, 1] = Array.zeros(0), color: str = "", alpha: f64 = 1.0, label: str = "",
+        where: Array[bool, 1] = Array.fill(0, False), *, step: str = "", interpolate: bool = False,
+        facecolor: str = "", edgecolor: str = "", linewidth: f64 = 1.0, zorder: f64 = nan,
+        hatch: str = "",
+    ) -> None:
+        """`fill_between` along moments, as of a column of dates."""
+        at = self._days(x, True)
+        self.fill_between(
+            at, y1, y2, color, alpha, label, where, step=step, interpolate=interpolate,
+            facecolor=facecolor, edgecolor=edgecolor, linewidth=linewidth, zorder=zorder,
+            hatch=hatch,
+        )
+
+    def fill_between[D: DateLike](
+        self: InOut[Self], x: list[D], y1: Array[f64, 1], y2: Array[f64, 1] | None = None,
+        color: str = "", alpha: f64 = 1.0, label: str = "", where: Array[bool, 1] | None = None, *,
+        step: str = "", interpolate: bool = False, facecolor: str = "", edgecolor: str = "",
+        linewidth: f64 = 1.0, zorder: f64 = nan, hatch: str = "",
+    ) -> None:
+        """`fill_between` along a list of `date` or `datetime`."""
+        at = Array([self._day(one._fields(), True) for one in x])
+        other = Array.zeros(0)
+        if y2 is not None:
+            other = y2.copy()
+        shown = Array.fill(0, False)
+        if where is not None:
+            shown = where.copy()
+        self.fill_between(
+            at, y1, other, color, alpha, label, shown, step=step, interpolate=interpolate,
+            facecolor=facecolor, edgecolor=edgecolor, linewidth=linewidth, zorder=zorder,
+            hatch=hatch,
+        )
+
+    def fill_betweenx(
+        self: InOut[Self], y: Array[f64, 1], x1: Array[f64, 1], x2: Array[f64, 1] = Array.zeros(0),
+        color: str = "", alpha: f64 = 1.0, label: str = "",
+        where: Array[bool, 1] = Array.fill(0, False), *, step: str = "", interpolate: bool = False,
+        facecolor: str = "", edgecolor: str = "", linewidth: f64 = 1.0, zorder: f64 = nan,
+        hatch: str = "",
+    ) -> None:
+        """Fills the area between the curves `(x1[i], y[i])` and `(x2[i], y[i])`, or across to 0
+        when `x2` is left out or empty, as matplotlib's `fill_betweenx`: `fill_between` with the
+        axes changed over, whose arguments it takes."""
+        base = Array.zeros(len(y))
+        if len(x2) > 0:
+            base = x2.copy()
+        same = len(y) == len(x1) and len(y) == len(base)
+        assert same, "fill_betweenx needs y, x1 and x2 of the same length"
+        check_alpha(alpha)
+        at, near, far = shown_curves("fill_betweenx", y, x1, base, where, step, interpolate)
+        area = filled(at, near, far, self._face(facecolor if facecolor != "" else color), alpha)
+        edge_area(area, edgecolor, linewidth, hatch, color)
+        across = area.y.copy()
+        area.y = area.x.copy()
+        area.x = across
+        area.label = label.copy()
+        area.zorder = zorder
+        self.artists.append(area)
+
+    def fill_betweenx(
+        self: InOut[Self], y: Array[f64, 1], x1: Array[f64, 1], x2: f64, color: str = "",
+        alpha: f64 = 1.0, label: str = "", where: Array[bool, 1] = Array.fill(0, False), *,
+        step: str = "", interpolate: bool = False, facecolor: str = "", edgecolor: str = "",
+        linewidth: f64 = 1.0, zorder: f64 = nan, hatch: str = "",
+    ) -> None:
+        """`fill_betweenx` across to the place `x2`."""
+        across = Array.fill(len(y), x2)
+        self.fill_betweenx(
+            y, x1, across, color, alpha, label, where, step=step, interpolate=interpolate,
+            facecolor=facecolor, edgecolor=edgecolor, linewidth=linewidth, zorder=zorder,
+            hatch=hatch,
+        )
+
+
+def axes_fills() -> AxesFills:
+    """An `AxesFills` with nothing drawn."""
+    return AxesFills(axes_boxes())

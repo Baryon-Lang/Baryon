@@ -165,16 +165,12 @@ fn rarer_matplotlib_lines_name_one_that_works() {
             "leave out `align=\"center\"`, which is what it does",
         ),
         (
-            "ax.errorbar(x, y, 0.1, errorevery=2)",
-            "`ax.errorbar(x[::5], y[::5], error[::5], fmt=\"none\")`",
-        ),
-        (
             "ax.tick_params(grid_color=\"r\")",
             "`ax.grid(color=\"0.8\", linestyle=\":\", alpha=0.5)`",
         ),
         (
-            "ax.set_facecolor(\"r\")",
-            "`ax.fill_between(Array([0.0, 1.0]), 0, 1, color=\"0.9\", zorder=-1, transform=ax.transAxes)`",
+            "ax.patch.set_facecolor(\"r\")",
+            "`ax.set_facecolor(\"0.9\")`",
         ),
         ("ax.set_xbound(1.0, 2.0)", "`ax.set_xlim(low, high)`"),
         (

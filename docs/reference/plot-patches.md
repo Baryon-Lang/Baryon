@@ -80,4 +80,5 @@ bar to the next, as they do in matplotlib.
 
 `hatch` is one pattern for all the bars of a call, where matplotlib takes a list too: draw each bar
 with a call of its own. `contourf` takes [a pattern for each
-band](plot-fields.md#patterns-over-the-bands), and `pie`, `stackplot` and `grouped_bar` none yet.
+band](plot-fields.md#patterns-over-the-bands), `pie` and `stackplot` a list of them that the wedges
+and the areas take in turn, `hatch=["//", "", "x"]`, and `grouped_bar` none yet.

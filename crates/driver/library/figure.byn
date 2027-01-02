@@ -10,6 +10,7 @@ axes to `draw_axes` of `axes_draw`, each with its cell of the figure.
 
 import warnings
 
+from areas import backdrop
 from axes_draw import draw_axes, draw_heading
 from axes_texts import checked_text
 from axis import make_slant
@@ -61,11 +62,14 @@ class Figure(Struct):
     _texts: list[Text] = []  # what `text` wrote, placed as the title is
     _grids: list[GridSpec] = []  # those with ratios or edges of their own that axes stand in
 
-    def add_axes(self: InOut[Self], rect: tuple[f64, f64, f64, f64]) -> None:
+    def add_axes(
+        self: InOut[Self], rect: tuple[f64, f64, f64, f64], *, facecolor: str = ""
+    ) -> None:
         """Adds empty axes in the box `rect`, its left and lower sides, its width and its height as
         parts of the figure, as matplotlib's `Figure.add_axes`. They are the last of `fig.axes`,
         `fig.axes[-1]`, and lie over those before them. `tight_layout` leaves them where they are.
-        Panics when the box has no width or no height.
+        `facecolor` is the color inside their box, white when it is left out. Panics when the box
+        has no width or no height.
 
         ```python
         import byplot as plt
@@ -79,36 +83,42 @@ class Figure(Struct):
             fig.savefig("inset.svg")
         ```
         """
-        self._add(box_place(rect))
+        self._add(box_place(rect), facecolor)
 
-    def add_axes(self: InOut[Self], rect: list[f64]) -> None:
+    def add_axes(self: InOut[Self], rect: list[f64], *, facecolor: str = "") -> None:
         """`add_axes` with the four numbers of the box in a list. Panics unless there are four."""
         known = len(rect) == 4
         assert known, f"rect needs a left, a bottom, a width and a height, not {rect}"
-        self._add(box_place((rect[0], rect[1], rect[2], rect[3])))
+        self._add(box_place((rect[0], rect[1], rect[2], rect[3])), facecolor)
 
-    def add_subplot(self: InOut[Self], pos: int = 111) -> None:
+    def add_subplot(self: InOut[Self], pos: int = 111, *, facecolor: str = "") -> None:
         """Adds empty axes in one cell of a grid, as matplotlib's `Figure.add_subplot`. The three
         digits of `pos` are the rows, the columns and the number of the cell, counted from 1 row by
-        row: `212` is the lower of two. They are the last of `fig.axes`, `fig.axes[-1]`. Panics on a
-        number that isn't three digits, or a cell that the grid hasn't."""
+        row: `212` is the lower of two. They are the last of `fig.axes`, `fig.axes[-1]`, and
+        `facecolor` is the color inside their box. Panics on a number that isn't three digits, or a
+        cell that the grid hasn't."""
         known = 100 <= pos <= 999
         assert known, f"Integer subplot specification must be a three-digit number, not {pos}"
         cell = pos % 10
-        self._add(numbered_place(pos // 100, pos // 10 % 10, cell, cell))
-
-    def add_subplot(self: InOut[Self], nrows: int, ncols: int, index: int) -> None:
-        """Adds empty axes in the cell numbered `index`, from 1 row by row, of a grid of `nrows` by
-        `ncols`."""
-        self._add(numbered_place(nrows, ncols, index, index))
+        self._add(numbered_place(pos // 100, pos // 10 % 10, cell, cell), facecolor)
 
     def add_subplot(
-        self: InOut[Self], nrows: int, ncols: int, index: tuple[int, int]
+        self: InOut[Self], nrows: int, ncols: int, index: int, *, facecolor: str = ""
+    ) -> None:
+        """Adds empty axes in the cell numbered `index`, from 1 row by row, of a grid of `nrows` by
+        `ncols`."""
+        self._add(numbered_place(nrows, ncols, index, index), facecolor)
+
+    def add_subplot(
+        self: InOut[Self], nrows: int, ncols: int, index: tuple[int, int], *,
+        facecolor: str = "",
     ) -> None:
         """Adds empty axes over the cells from the first of `index` to the last."""
-        self._add(numbered_place(nrows, ncols, index[0], index[1]))
+        self._add(numbered_place(nrows, ncols, index[0], index[1]), facecolor)
 
-    def add_subplot(self: InOut[Self], subplotspec: SubplotSpec) -> None:
+    def add_subplot(
+        self: InOut[Self], subplotspec: SubplotSpec, *, facecolor: str = ""
+    ) -> None:
         """Adds empty axes over the cells of a `GridSpec`, as `fig.add_subplot(gs[0, 1:])`."""
         place = subplotspec.place
         grid = subplotspec.grid.copy()
@@ -116,7 +126,7 @@ class Figure(Struct):
             if grid not in self._grids:
                 self._grids.append(grid.copy())
             place.grid = self._grids.index(grid)
-        self._add(place)
+        self._add(place, facecolor)
 
     def add_gridspec(
         self: Self, nrows: int = 1, ncols: int = 1, *, left: f64 | None = None,
@@ -130,14 +140,16 @@ class Figure(Struct):
             height_ratios.copy(),
         )
 
-    def _add(self: InOut[Self], place: Place) -> None:
-        """Adds empty axes at `place`."""
+    def _add(self: InOut[Self], place: Place, facecolor: str) -> None:
+        """Adds empty axes at `place`, with `facecolor` in their box."""
         # A grid without places has one axes in each cell; they are written down before the first
         # that stands elsewhere.
         for k in range(len(self._places), len(self.axes)):
             self._places.append(cell_place(k, self.nrows, self.ncols))
         self._places.append(place)
-        self.axes.append(axes_at(place))
+        added = axes_at(place)
+        added._backdrop = backdrop(facecolor)
+        self.axes.append(added)
 
     def _place(self: Self, k: int) -> Place:
         """Where the axes numbered `k` stands."""
@@ -462,9 +474,9 @@ def _draw_outside[R: RendererBase](label: Text, paper: Paper, renderer: InOut[R]
 def _clear[R: RendererBase](
     cell: tuple[f64, f64, f64, f64], ax: Axes, renderer: InOut[R]
 ) -> None:
-    """Paints the `cell` of `ax` white, unless `axis("off")` hides it or a colorbar or its aspect
-    leaves part of the cell to its neighbours."""
-    if ax._hidden or len(ax._colorbars) > 0 or ax._aspect != 0.0:
+    """Paints the `cell` of `ax` white, unless `axis("off")` or no color hides it, or a colorbar or
+    its aspect leaves part of the cell to its neighbours."""
+    if ax._hidden or ax._backdrop == "none" or len(ax._colorbars) > 0 or ax._aspect != 0.0:
         return
     left, top, right, bottom = cell
     renderer.draw_rectangle(

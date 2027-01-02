@@ -1,0 +1,109 @@
+"""The `area_curves` library file: the two curves that `fill_between` of `byplot` fills the area
+between, with steps, gaps and the points where they cross, as matplotlib's
+`FillBetweenPolyCollection` makes them (decision 0046).
+
+It is internal to the standard library: `axes_fills` imports it, and a program cannot, so a
+program's own `area_curves.byn` is never hidden by it.
+"""
+
+from artist import kept
+from math import isfinite, nan
+
+
+def shown_curves(
+    call: str, x: Array[f64, 1], y1: Array[f64, 1], y2: Array[f64, 1], where: Array[bool, 1],
+    step: str, interpolate: bool,
+) -> tuple[Array[f64, 1], Array[f64, 1], Array[f64, 1]]:
+    """The points of both curves to fill between: those `where` is true for, or all when it is
+    empty, a NaN splitting the area at the others, with the level steps of `step`. With
+    `interpolate` each stretch goes on to where the curves cross beside it, or where they come
+    nearest to it between the last point in it and the next. Panics with the name `call` when
+    `where` is not as long as `x`, and on a `step` there is not."""
+    places = kept(call, x, where)
+    if not interpolate:
+        return stepped(places, y1, y2, step)
+    at: list[f64] = []
+    near: list[f64] = []
+    far: list[f64] = []
+    start = -1
+    for i in range(len(x) + 1):
+        inside = i < len(x) and isfinite(places[i]) and isfinite(y1[i]) and isfinite(y2[i])
+        if inside and start < 0:
+            start = i
+        if inside or start < 0:
+            continue
+        part, low, high = stepped(
+            x[start:i].copy(), y1[start:i].copy(), y2[start:i].copy(), step
+        )
+        from_x, from_y = _crossing(x, y1, y2, start)
+        to_x, to_y = _crossing(x, y1, y2, i)
+        at.append(from_x)
+        near.append(from_y)
+        far.append(from_y)
+        for k in range(len(part)):
+            at.append(part[k])
+            near.append(low[k])
+            far.append(high[k])
+        at.extend([to_x, nan])
+        near.extend([to_y, nan])
+        far.extend([to_y, nan])
+        start = -1
+    return (Array(at), Array(near), Array(far))
+
+
+def _crossing(
+    x: Array[f64, 1], y1: Array[f64, 1], y2: Array[f64, 1], i: int
+) -> tuple[f64, f64]:
+    """Where the curves cross between the points `i - 1` and `i`, or the one of the two where they
+    lie closer together when they do not, on the curve `y1`. At either end of the data, or beside a
+    point that is not finite, it is the point there is."""
+    if i == 0 or i == len(x):
+        k = min(i, len(x) - 1)
+        return (x[k], y1[k])
+    before = y1[i - 1] - y2[i - 1]
+    after = y1[i] - y2[i]
+    if not isfinite(after + x[i]):
+        return (x[i - 1], y1[i - 1])
+    if not isfinite(before + x[i - 1]):
+        return (x[i], y1[i])
+    if before == after:
+        return (x[i], y1[i])
+    part = min(max(before / (before - after), 0.0), 1.0)
+    if part == 0.0:
+        return (x[i - 1], y1[i - 1])
+    if part == 1.0:
+        return (x[i], y1[i])
+    return (x[i - 1] + part * (x[i] - x[i - 1]), y1[i - 1] + part * (y1[i] - y1[i - 1]))
+
+
+def stepped(
+    x: Array[f64, 1], y1: Array[f64, 1], y2: Array[f64, 1], step: str
+) -> tuple[Array[f64, 1], Array[f64, 1], Array[f64, 1]]:
+    """The points of two curves over `x` with those between that make level steps of them: `step` is
+    `fill_between`'s, and `""` changes nothing. Beside a value that is not finite the steps stop, as
+    matplotlib's do. Panics on another word."""
+    if step == "":
+        return (x.copy(), y1.copy(), y2.copy())
+    known = step in ["pre", "post", "mid"]
+    assert known, f"{step!r} is not a step: use 'pre', 'post' or 'mid'"
+    at: list[f64] = []
+    near: list[f64] = []
+    far: list[f64] = []
+    for i in range(len(x)):
+        at.append(x[i])
+        near.append(y1[i])
+        far.append(y2[i])
+        if i + 1 == len(x) or not isfinite(x[i] + y1[i] + y2[i]):
+            continue
+        if not isfinite(x[i + 1] + y1[i + 1] + y2[i + 1]):
+            continue
+        turn = x[i] if step == "pre" else x[i + 1] if step == "post" else 0.5 * (x[i] + x[i + 1])
+        if step != "pre":
+            at.append(turn)
+            near.append(y1[i])
+            far.append(y2[i])
+        if step != "post":
+            at.append(turn)
+            near.append(y1[i + 1])
+            far.append(y2[i + 1])
+    return (Array(at), Array(near), Array(far))

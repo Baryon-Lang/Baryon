@@ -5,64 +5,24 @@ as matplotlib's do (decision 0046).
 It is internal to the standard library: `byplot` imports it, and a program cannot, so a program's
 own `axes_areas.byn` is never hidden by it.
 
-`AxesAreas` embeds the `AxesBoxes` it draws on, and `byplot`'s `Axes` embeds an `AxesAreas`.
+`AxesAreas` embeds the `AxesFills` it draws on, and `byplot`'s `Axes` embeds an `AxesAreas`.
 """
 
 from areas import edge_area, painted
-from artist import Artist, Kind, check_alpha, dashes, drawn_size, filled, is_unseen, kept
-from axes_boxes import AxesBoxes, axes_boxes
+from artist import Artist, Kind, check_alpha, dashes, drawn_size, filled, is_unseen
+from axes_fills import AxesFills, axes_fills
 from colors import to_hex
 from datetime import datetime
 from hatch import hatched
-from math import inf, isfinite, nan
+from math import inf, nan
 from patches import Patch
 
 
 class AxesAreas(Struct):
-    """An `AxesBoxes` with more areas, and lines through points. Make an empty one with
+    """An `AxesFills` with more areas, and lines through points. Make an empty one with
     `axes_areas()`."""
 
-    base: Embed[AxesBoxes]  # boxes, markers, error bars, and all that `AxesPoints` holds
-
-    def fill_betweenx(
-        self: InOut[Self], y: Array[f64, 1], x1: Array[f64, 1],
-        x2: Array[f64, 1] = Array.zeros(0), color: str = "", alpha: f64 = 1.0, label: str = "",
-        where: Array[bool, 1] = Array.fill(0, False), *, step: str = "",
-        facecolor: str = "", edgecolor: str = "", linewidth: f64 = 1.0, zorder: f64 = nan,
-        hatch: str = "",
-    ) -> None:
-        """Fills the area between the curves `(x1[i], y[i])` and `(x2[i], y[i])`, or across to 0
-        when `x2` is left out or empty, as matplotlib's `fill_betweenx`: `fill_between` with the
-        axes changed over, whose arguments it takes."""
-        base = Array.zeros(len(y))
-        if len(x2) > 0:
-            base = x2.copy()
-        same = len(y) == len(x1) and len(y) == len(base)
-        assert same, "fill_betweenx needs y, x1 and x2 of the same length"
-        check_alpha(alpha)
-        at, near, far = stepped(kept("fill_betweenx", y, where), x1, base, step)
-        area = filled(at, near, far, self._face(facecolor if facecolor != "" else color), alpha)
-        edge_area(area, edgecolor, linewidth, hatch, color)
-        across = area.y.copy()
-        area.y = area.x.copy()
-        area.x = across
-        area.label = label.copy()
-        area.zorder = zorder
-        self.artists.append(area)
-
-    def fill_betweenx(
-        self: InOut[Self], y: Array[f64, 1], x1: Array[f64, 1], x2: f64, color: str = "",
-        alpha: f64 = 1.0, label: str = "",
-        where: Array[bool, 1] = Array.fill(0, False), *, step: str = "",
-        facecolor: str = "", edgecolor: str = "", linewidth: f64 = 1.0, zorder: f64 = nan,
-        hatch: str = "",
-    ) -> None:
-        """`fill_betweenx` across to the place `x2`."""
-        across = Array.fill(len(y), x2)
-        self.fill_betweenx(
-            y, x1, across, color, alpha, label, where, step=step, facecolor=facecolor,
-            edgecolor=edgecolor, linewidth=linewidth, zorder=zorder, hatch=hatch,
-        )
+    base: Embed[AxesFills]  # boxes, markers, error bars, and all that `AxesPoints` holds
 
     def fill(
         self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], fmt: str = "", *, color: str = "",
@@ -116,11 +76,13 @@ class AxesAreas(Struct):
     def stackplot(
         self: InOut[Self], x: Array[f64, 1], y: Array[f64, 2], *, labels: list[str] = [],
         colors: list[str] = [], alpha: f64 = 1.0, baseline: str = "zero", zorder: f64 = nan,
+        hatch: list[str] = [],
     ) -> None:
         """Fills an area for each row of `y`, which has an element for each of `x`, each standing on
         the one before, as matplotlib's `stackplot`. `labels` names them for the legend, and
         `colors` are theirs, used again from the first when they run out, or the next ones of the
-        cycle `plot` takes from.
+        cycle `plot` takes from. `hatch` gives them patterns in the same way, such as
+        `hatch=["//", "", "x"]`, each as `fill_between` takes one.
 
         `baseline` says where the lowest area starts: at 0; with `"sym"` so that the whole lies
         evenly about 0; and with `"wiggle"` or `"weighted_wiggle"` so that the edges, or those of
@@ -137,6 +99,8 @@ class AxesAreas(Struct):
             area = filled(x, low, high, self._color(hue, len(colors) == 0), alpha)
             area.label = labels[row].copy() if named else ""
             area.zorder = zorder
+            if len(hatch) > 0:
+                edge_area(area, "", 0.0, hatch[row % len(hatch)], "")
             if row == 0 and len(area.x) > 0:
                 self._stop_at(area.x[0], area.y[0], 0.0, True)
             self.artists.append(area)
@@ -145,22 +109,23 @@ class AxesAreas(Struct):
     def stackplot(
         self: InOut[Self], x: Array[f64, 1], y: list[Array[f64, 1]], *, labels: list[str] = [],
         colors: list[str] = [], alpha: f64 = 1.0, baseline: str = "zero", zorder: f64 = nan,
+        hatch: list[str] = [],
     ) -> None:
         """`stackplot` of a list of curves."""
         self.stackplot(
             x, _rows(y, len(x)), labels=labels, colors=colors, alpha=alpha, baseline=baseline,
-            zorder=zorder,
+            zorder=zorder, hatch=hatch,
         )
 
     def stackplot(
         self: InOut[Self], x: Array[datetime, 1], y: list[Array[f64, 1]], *,
         labels: list[str] = [], colors: list[str] = [], alpha: f64 = 1.0, baseline: str = "zero",
-        zorder: f64 = nan,
+        zorder: f64 = nan, hatch: list[str] = [],
     ) -> None:
         """`stackplot` of a list of curves along moments, as of a column of dates."""
         self.stackplot(
             self._days(x, True), _rows(y, len(x)), labels=labels, colors=colors, alpha=alpha,
-            baseline=baseline, zorder=zorder,
+            baseline=baseline, zorder=zorder, hatch=hatch,
         )
 
     def stairs(
@@ -348,39 +313,6 @@ class AxesAreas(Struct):
         )
 
 
-def stepped(
-    x: Array[f64, 1], y1: Array[f64, 1], y2: Array[f64, 1], step: str
-) -> tuple[Array[f64, 1], Array[f64, 1], Array[f64, 1]]:
-    """The points of two curves over `x` with those between that make level steps of them: `step` is
-    `fill_between`'s, and `""` changes nothing. Beside a value that is not finite the steps stop, as
-    matplotlib's do. Panics on another word."""
-    if step == "":
-        return (x.copy(), y1.copy(), y2.copy())
-    known = step in ["pre", "post", "mid"]
-    assert known, f"{step!r} is not a step: use 'pre', 'post' or 'mid'"
-    at: list[f64] = []
-    near: list[f64] = []
-    far: list[f64] = []
-    for i in range(len(x)):
-        at.append(x[i])
-        near.append(y1[i])
-        far.append(y2[i])
-        if i + 1 == len(x) or not isfinite(x[i] + y1[i] + y2[i]):
-            continue
-        if not isfinite(x[i + 1] + y1[i + 1] + y2[i + 1]):
-            continue
-        turn = x[i] if step == "pre" else x[i + 1] if step == "post" else 0.5 * (x[i] + x[i + 1])
-        if step != "pre":
-            at.append(turn)
-            near.append(y1[i])
-            far.append(y2[i])
-        if step != "post":
-            at.append(turn)
-            near.append(y1[i + 1])
-            far.append(y2[i + 1])
-    return (Array(at), Array(near), Array(far))
-
-
 def _shares(x: Array[f64, 1], weights: Array[f64, 1]) -> tuple[list[f64], list[f64]]:
     """The different elements of `x` in rising order, and for each the part of the whole that is no
     greater; see `AxesAreas.ecdf`, which says when it panics."""
@@ -478,4 +410,4 @@ def _outline(
 
 def axes_areas() -> AxesAreas:
     """An axes with nothing drawn on it."""
-    return AxesAreas(axes_boxes())
+    return AxesAreas(axes_fills())

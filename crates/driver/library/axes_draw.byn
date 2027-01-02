@@ -132,6 +132,8 @@ def draw_axes[R: RendererBase](
     `twinx` and `twiny` over it, in the order attached. Costs a few operations a point of each
     artist and a byte or so of the file for each."""
     view = _view_of(ax, cell)
+    if ax._backdrop != "" and not ax._hidden:
+        _draw_backdrop(ax._backdrop, view, renderer)
     above = _draw_one(ax, view, cell, renderer)
     match ax._role:
         case First():
@@ -166,8 +168,8 @@ def _view_of(ax: Axes, cell: tuple[f64, f64, f64, f64]) -> View:
 def _draw_inset[R: RendererBase](
     ax: Axes, inset: Inset, outer: View, renderer: InOut[R]
 ) -> None:
-    """Draws `ax` on white in the box `inset` gives them inside the axes of `outer`, and the frame
-    around what they show there, with its two lines, when it has a color."""
+    """Draws `ax` on white, or the color they have, in the box `inset` gives them inside the axes of
+    `outer`, and the frame around what they show there, with its two lines, when it has a color."""
     wide = outer.right - outer.left
     tall = outer.bottom - outer.top
     left = outer.left + inset.bounds[0] * wide
@@ -179,11 +181,18 @@ def _draw_inset[R: RendererBase](
         renderer.draw_path(
             px, py, inset.edge, inset.linewidth, [], "butt", inset.alpha, False
         )
-    renderer.draw_rectangle(
-        view.left, view.top, view.right - view.left, view.bottom - view.top,
-        renderer.background(), 1.0, "none", 0.0, False,
-    )
+    _draw_backdrop("#ffffff" if ax._backdrop == "" else ax._backdrop, view, renderer)
     _draw_one(ax, view, cell, renderer)
+
+
+def _draw_backdrop[R: RendererBase](color: str, view: View, renderer: InOut[R]) -> None:
+    """Fills the box of `view` with `color`, unless it is `"none"` or the paper transparent."""
+    if color == "none" or renderer.background() == "none":
+        return
+    renderer.draw_rectangle(
+        view.left, view.top, view.right - view.left, view.bottom - view.top, color, 1.0, "none",
+        0.0, False,
+    )
 
 
 def _twin_view(twin: Axes, view: View) -> View:

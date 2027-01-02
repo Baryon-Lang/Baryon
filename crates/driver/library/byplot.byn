@@ -22,17 +22,13 @@ points, colors from the `tab10` cycle, and ticks placed and labelled by `ticker`
 
 from annotation import FancyArrowPatch as FancyArrowPatch
 from annotation import FancyBboxPatch as FancyBboxPatch
-from areas import edge_area
-from artist import check_alpha, filled, kept, takes_label
-from axes_areas import stepped
+from areas import backdrop
+from artist import check_alpha, takes_label
 from axes_events import AxesEvents, axes_events
 from axes_ranges import shown_range
 from axes_role import Alone, First, Inset, Role, Second
-from axes_transforms import Transform as _Transform
 from axis import copied_ticks
 from colors import to_hex
-from datetime import datetime as _datetime
-from datetime_calendar import DateLike as _DateLike
 from figure import Figure as Figure
 from figure_grids import figure as figure
 from figure_grids import subplot_mosaic as subplot_mosaic
@@ -79,124 +75,6 @@ class Axes(Struct):
     _legend: LegendStyle  # where the legend goes and how it looks
     _twins: list[Axes]  # those `twinx`, `twiny` and `inset_axes` attached, in order
     _role: Role  # whether it stands alone, has others attached, or is attached itself
-
-    def fill_between(
-        self: InOut[Self],
-        x: Array[f64, 1],
-        y1: Array[f64, 1],
-        y2: Array[f64, 1] = Array.zeros(0),
-        color: str = "",
-        alpha: f64 = 1.0,
-        label: str = "",
-        where: Array[bool, 1] = Array.fill(0, False),
-        *,
-        step: str = "", facecolor: str = "", edgecolor: str = "", linewidth: f64 = 1.0,
-        zorder: f64 = nan, hatch: str = "",
-    ) -> None:
-        """Fills the area between the curves `(x[i], y1[i])` and `(x[i], y2[i])`, or down to 0
-        when `y2` is left out or empty, as matplotlib's `fill_between`, in `color` or the next
-        color of the cycle `bar` takes from, at opacity `alpha` from 0 to 1. A point with a NaN
-        or infinite value splits the area in two there, and with `where` only the stretches
-        between points where it is true are filled, as in
-        `ax.fill_between(hours, 0.0, 90.0, where=sun < -18.0)`. `step` makes level steps of both
-        curves, as `step`'s `where`: with `"post"` each value holds until the next point, with
-        `"pre"` from the one before, and with `"mid"` from halfway to halfway. Panics when the
-        lengths differ, on a `color` that is not a color, on another `step`, or an `alpha` outside 0
-        to 1, where matplotlib raises `ValueError`.
-
-        `facecolor` is the color inside, in place of `color`, and `"none"` leaves it clear. With
-        `edgecolor` the area has an edge `linewidth` points wide. `hatch` lays a pattern over it,
-        in the color of the edge, else in `color`, else in black: `"/"`, `"\\"`, `"|"`, `"-"`,
-        `"+"`, `"x"`, `"o"`, `"O"`, `"."` or `"*"`, a sign given twice twice as close, and several
-        together."""
-        base = Array.zeros(len(x))
-        if len(y2) > 0:
-            base = y2.copy()
-        same = len(x) == len(y1) and len(x) == len(base)
-        assert same, "fill_between needs x, y1 and y2 of the same length"
-        check_alpha(alpha)
-        at, near, far = stepped(kept("fill_between", x, where), y1, base, step)
-        area = filled(at, near, far, self._face(facecolor if facecolor != "" else color), alpha)
-        edge_area(area, edgecolor, linewidth, hatch, color)
-        area.label = label.copy()
-        area.zorder = zorder
-        self.artists.append(area)
-
-    def fill_between(
-        self: InOut[Self], x: Array[f64, 1], y1: Array[f64, 1], y2: f64, color: str = "",
-        alpha: f64 = 1.0, label: str = "", where: Array[bool, 1] = Array.fill(0, False), *,
-        step: str = "", facecolor: str = "", edgecolor: str = "", linewidth: f64 = 1.0,
-        zorder: f64 = nan, hatch: str = "",
-    ) -> None:
-        """`fill_between` down, or up, to the height `y2`."""
-        level = Array.fill(len(x), y2)
-        self.fill_between(
-            x, y1, level, color, alpha, label, where, step=step, facecolor=facecolor,
-            edgecolor=edgecolor, linewidth=linewidth, zorder=zorder, hatch=hatch,
-        )
-
-    def fill_between(
-        self: InOut[Self], x: Array[f64, 1], y1: f64, y2: f64, color: str = "", alpha: f64 = 1.0,
-        label: str = "", where: Array[bool, 1] = Array.fill(0, False), *,
-        step: str = "", facecolor: str = "", edgecolor: str = "", linewidth: f64 = 1.0,
-        zorder: f64 = nan, hatch: str = "",
-    ) -> None:
-        """`fill_between` from the height `y1` to the height `y2`, such as the nights in a plot of a
-        week, with `where`."""
-        across = len(x)
-        low = Array.fill(across, y1)
-        high = Array.fill(across, y2)
-        self.fill_between(
-            x, low, high, color, alpha, label, where, step=step, facecolor=facecolor,
-            edgecolor=edgecolor, linewidth=linewidth, zorder=zorder, hatch=hatch,
-        )
-
-    def fill_between(
-        self: InOut[Self], x: Array[f64, 1], y1: f64, y2: f64, color: str = "", alpha: f64 = 1.0,
-        label: str = "", where: Array[bool, 1] = Array.fill(0, False), *, transform: _Transform,
-        step: str = "", facecolor: str = "", edgecolor: str = "", linewidth: f64 = 1.0,
-        zorder: f64 = nan, hatch: str = "",
-    ) -> None:
-        """`fill_between` of places that `transform` says how to read, as `text` takes it. With
-        `ax.get_xaxis_transform()` `ax.fill_between(t, 0.0, 1.0, where=night, ...)` shades the
-        nights over the whole height of the axes and leaves the range alone."""
-        self.fill_between(
-            x, y1, y2, color, alpha, label, where, step=step, facecolor=facecolor,
-            edgecolor=edgecolor, linewidth=linewidth, zorder=zorder, hatch=hatch,
-        )
-        self.artists[-1].kind = transform.area()
-
-    def fill_between(
-        self: InOut[Self], x: Array[_datetime, 1], y1: Array[f64, 1],
-        y2: Array[f64, 1] = Array.zeros(0), color: str = "", alpha: f64 = 1.0, label: str = "",
-        where: Array[bool, 1] = Array.fill(0, False), *, step: str = "", facecolor: str = "",
-        edgecolor: str = "", linewidth: f64 = 1.0, zorder: f64 = nan, hatch: str = "",
-    ) -> None:
-        """`fill_between` along moments, as of a column of dates."""
-        at = self._days(x, True)
-        self.fill_between(
-            at, y1, y2, color, alpha, label, where, step=step, facecolor=facecolor,
-            edgecolor=edgecolor, linewidth=linewidth, zorder=zorder, hatch=hatch,
-        )
-
-    def fill_between[D: _DateLike](
-        self: InOut[Self], x: list[D], y1: Array[f64, 1], y2: Array[f64, 1] | None = None,
-        color: str = "", alpha: f64 = 1.0, label: str = "", where: Array[bool, 1] | None = None,
-        *, step: str = "", facecolor: str = "", edgecolor: str = "", linewidth: f64 = 1.0,
-        zorder: f64 = nan, hatch: str = "",
-    ) -> None:
-        """`fill_between` along a list of `date` or `datetime`."""
-        at = Array([self._day(one._fields(), True) for one in x])
-        other = Array.zeros(0)
-        if y2 is not None:
-            other = y2.copy()
-        shown = Array.fill(0, False)
-        if where is not None:
-            shown = where.copy()
-        self.fill_between(
-            at, y1, other, color, alpha, label, shown, step=step, facecolor=facecolor,
-            edgecolor=edgecolor, linewidth=linewidth, zorder=zorder, hatch=hatch,
-        )
 
     def legend(
         self: InOut[Self], loc: str = "best", *, title: str = "", ncols: int = 1,
@@ -477,8 +355,9 @@ class Axes(Struct):
         save_axes(self, fname, dpi, bbox_inches, pad_inches, transparent)
 
 
-def axes() -> Axes:
-    """New, empty axes in the default figure, as matplotlib's `pyplot.axes()`.
+def axes(*, facecolor: str = "") -> Axes:
+    """New, empty axes in the default figure, as matplotlib's `pyplot.axes()`. `facecolor` colors
+    the inside of their box, as `set_facecolor` does.
 
     ```python
     import byplot as plt
@@ -488,7 +367,9 @@ def axes() -> Axes:
         ax.set_title("empty")
     ```
     """
-    return Axes(axes_events(), LegendStyle(), [], Alone())
+    ax = Axes(axes_events(), LegendStyle(), [], Alone())
+    ax._backdrop = backdrop(facecolor)
+    return ax
 
 
 def _attached(twin: InOut[Axes], on_top: bool) -> None:
