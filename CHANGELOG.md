@@ -97,6 +97,9 @@ each may carry new features as well as fixes.
 - **Working on a picture as it looks in print**: `Editor.assign_proof(proof)` lets `shown` have that
   look with every stroke, and the example photo editor has it as "Look in print" in its View menu,
   with the printers' profiles that the computer holds. Samples and files stay (roadmap 4.8.279).
+- **The built-in font of pictures** has the letters of all of Europe's languages in Latin script, and
+  signs such as `©`, `®`, `™`, `“ ”` and `€`: 432 characters where it had 218. Its other letters and
+  widths are as before ([reference](docs/reference/image-text.md#the-built-in-font), roadmap 4.8.287).
 - **A [`gui.View`](docs/reference/gui.md#turned-and-mirrored) that is turned or mirrored**, while
   the picture stays as it is: `turn(15.0)` and `mirror()` change what the window shows about its
   middle, `at(event.x, event.y)` gives the column and the row under the mouse, `shown_at` the way

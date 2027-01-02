@@ -1,14 +1,13 @@
 """Internal file of the image library (roadmap 4.8.15.8): the font for text when a program names
 none, which is the one that plots are labelled with. A program cannot import this file.
 
-`dejavu_sans` holds the outlines of DejaVu Sans for 218 characters. They are put here in the layout
-of a font file, in memory, so that all that reads, spaces and breaks text from a file works on them
-as it is. Source of the layout: the OpenType specification 1.9.1, `cmap` layout 12, `glyf`, `hmtx`,
-`kern` and `loca`.
+`dejavu_sans` and `dejavu_sans_latin` hold the outlines of DejaVu Sans for 432 characters. They are
+put here in the layout of a font file, in memory, so that all that reads, spaces and breaks text
+from a file works on them as it is. Source of the layout: the OpenType specification 1.9.1, `cmap`
+layout 12, `glyf`, `hmtx`, `kern` and `loca`.
 """
 
-from dejavu_sans import unicodes
-from font import UNITS, Glyph, load
+from font import UNITS, Glyph, load_latin
 from images_fonts_file import FontFile
 
 # How far a line of DejaVu Sans reaches above its baseline and below it, as its `hhea` says. It
@@ -18,18 +17,17 @@ _DESCENT: Final = 483.0
 
 
 def default_font() -> FontFile:
-    """DejaVu Sans with the characters of `dejavu_sans.characters`. Reading it costs a few
-    milliseconds."""
-    plots = load()
+    """DejaVu Sans with the characters of `dejavu_sans` and `dejavu_sans_latin`. Reading it costs a
+    few milliseconds."""
+    plots = load_latin()
     count = len(plots.glyphs)
     tables: dict[str, int] = {}
     out: list[int] = []  # the file's bytes
 
     # The characters in order, each a run of its own.
     codes: list[int] = []
-    digits = unicodes()
-    for k in range(count - 1):
-        codes.append(1000 * _hexadecimal(digits[4 * k:4 * k + 4].copy()) + k + 1)
+    for letter, place in plots.places.items():
+        codes.append(1000 * ord(letter) + place)
     _add(out, 12, 2)
     _add(out, 0, 2)
     _add(out, 16 + 12 * len(codes), 4)
@@ -116,12 +114,3 @@ def _add(out: InOut[list[int]], value: int, count: int) -> None:
     """Adds `value` in `count` bytes, the highest first; one below 0 as its two's complement."""
     for k in range(count):
         out.append((value >> (8 * (count - 1 - k))) & 255)
-
-
-def _hexadecimal(text: str) -> int:
-    """The number that `text` writes in capital hexadecimal digits."""
-    value = 0
-    for byte in text.encode():
-        digit = int(byte) - 48
-        value = 16 * value + (digit if digit < 10 else digit - 7)
-    return value

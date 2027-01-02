@@ -1256,9 +1256,9 @@ The outlines, advances, kerning and character codes of DejaVu Sans, the font mat
 text in, for 218 characters: printable ASCII, the Greek letters, raised and lowered digits, the
 signs of formulas, dashes, arrows and sixteen accented letters.
 `byplot` draws text in PNG files and embeds the font in PDF files from them (decision
-[0046](docs/decisions/0046-plotting.md)). `images.fonts` draws text on pictures with them when a
-program names no font. The `gui` module draws its controls in the same font and adds the outlines
-of 214 more: the letters and signs of Europe's Latin alphabets and quotation marks.
+[0046](docs/decisions/0046-plotting.md)). The `gui` module draws its controls in the same font, and
+`images.fonts` text on pictures when a program names no font. Both add the outlines of 214 more: the
+letters and signs of Europe's Latin alphabets and quotation marks.
 
 | File | Holds |
 | --- | --- |
