@@ -186,12 +186,31 @@ worst among 10,000 random inputs. Where a function jumps, along the negative rea
 `sqrt`, the sign of a zero says which side a number is on: `cmath.sqrt(complex(-1.0, -0.0))` is
 `-1j`.
 
+Every function but `polar` and `isclose` takes an array too, as NumPy's do, and gives the array of
+its results (roadmap 1.14.82). The call joins the expression it stands in, with no array built for
+it:
+
+```python
+from cmath import exp
+
+
+def main():
+    x = Array.linspace(0.0, 1.0, 3)
+    k = 2.0
+    wave = exp(1j * k * x)      # a plane wave at three places
+    print(wave.real)            # [ 1.          0.54030231 -0.41614684]
+    print(abs(wave) ** 2)       # [1. 1. 1.]
+```
+
+An array of real numbers gives complex ones, `cmath.sqrt(Array([-4.0]))` is `[0.+2.j]`, and a
+`complex64` array is converted first: `z.astype(complex128)`. On one core the `exp` of 100,000
+numbers takes 16 ns for each and `sin` 33, where NumPy takes 28 and 56.
+
 Differences from Python:
 
 - Where Python raises `ValueError` or `OverflowError`, these give an infinity or NaN, as `math` does:
   `cmath.log(0)` is `(-inf+0j)`.
 - `infj` and `nanj` are not here: write `complex(0.0, cmath.inf)`.
-- A function takes one number, not an array.
 
 ## `string`
 

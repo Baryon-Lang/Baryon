@@ -1,0 +1,44 @@
+"""The functions of `cmath` on arrays: each element is what the function gives for the number alone,
+and the arrays printed are NumPy's (roadmap 1.14.82)."""
+
+import cmath
+
+
+def same(a: Array[complex128, 1], b: Array[complex128, 1]) -> bool:
+    """Whether two arrays hold the same bits, NaN beside NaN included."""
+    for i in range(len(a)):
+        if str(a[i]) != str(b[i]):
+            return False
+    return len(a) == len(b)
+
+
+def main():
+    z = Array([1 + 2j, -0.5j, 0.3 + 0j, -2 - 1j, 750 + 1j, complex(cmath.inf, 1.0), 0j])
+    print(same(cmath.exp(z), Array([cmath.exp(v) for v in z])))
+    print(same(cmath.log(z), Array([cmath.log(v) for v in z])))
+    print(same(cmath.log10(z), Array([cmath.log10(v) for v in z])))
+    print(same(cmath.sqrt(z), Array([cmath.sqrt(v) for v in z])))
+    print(same(cmath.sin(z), Array([cmath.sin(v) for v in z])))
+    print(same(cmath.cos(z), Array([cmath.cos(v) for v in z])))
+    print(same(cmath.tan(z), Array([cmath.tan(v) for v in z])))
+    print(same(cmath.sinh(z), Array([cmath.sinh(v) for v in z])))
+    print(same(cmath.cosh(z), Array([cmath.cosh(v) for v in z])))
+    print(same(cmath.tanh(z), Array([cmath.tanh(v) for v in z])))
+    print(same(cmath.asin(z), Array([cmath.asin(v) for v in z])))
+    print(same(cmath.acos(z), Array([cmath.acos(v) for v in z])))
+    print(same(cmath.atan(z), Array([cmath.atan(v) for v in z])))
+    print(same(cmath.asinh(z), Array([cmath.asinh(v) for v in z])))
+    print(same(cmath.acosh(z), Array([cmath.acosh(v) for v in z])))
+    print(same(cmath.atanh(z), Array([cmath.atanh(v) for v in z])))
+    print(cmath.isfinite(z), cmath.isinf(z), cmath.isnan(z))
+
+    x = Array.linspace(0.0, 3.0, 4)
+    k = 2.0
+    print(cmath.exp(1j * k * x))
+    print(abs(0.5 * cmath.exp(1j * x) + 0.5) ** 2)
+    m = Array([[1 + 2j, 0.5 + 1j], [0.3 + 1j, -2 - 1j]])
+    print(cmath.sin(m))
+    print(cmath.tan(m).real)
+    print(cmath.phase(m[:, 0]))
+    print(cmath.sqrt(Array([-4.0, 4.0])), cmath.rect(x, 1.0))
+    print(cmath.log(m, 2 + 0j))
