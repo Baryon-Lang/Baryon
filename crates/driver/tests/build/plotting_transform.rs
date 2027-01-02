@@ -27,7 +27,7 @@ fn places_in_parts_of_the_axes() -> io::Result<()> {
 /// A date given as a part of the width panics.
 #[test]
 fn a_date_is_no_part_of_the_width() -> io::Result<()> {
-    let program = "import byplot as plt\nfrom datetime import date\n\n\ndef main():\n    \
+    let program = "import byplot as plt\nfrom datetime import date\n\n\ndef main() -> Raises[None, ValueError]:\n    \
                    ax = plt.axes()\n    \
                    ax.text(date(2026, 1, 1), 0.5, \"new year\", transform=ax.transAxes)\n";
     let directory = package("plot-transform-date", &[("main.byn", program)])?;
