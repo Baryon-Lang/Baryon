@@ -42,18 +42,26 @@ impl<'db> Body<'db> {
             return Some(ty);
         }
         let argument = arguments.positional[star];
-        let Some(note) = self.repeated_product(function, argument) else {
+        let Some((note, parts)) = self.repeated_product(function, argument) else {
             return Some(self.misplaced_star(argument, arguments));
         };
-        self.untyped(arguments);
+        // The product of a list and a number is not looked at: an error in it, about a copy of the
+        // list, would lead away from `repeat=`.
+        for part in parts {
+            self.expression(part, None);
+        }
         let message = "`*` unpacking in a call is not supported here";
         Some(self.lowerer.error(argument, message, "", Some(&note)))
     }
 
     /// The note for `product(*[signs] * n)`, a call of `function` with the starred `argument`:
     /// `product` takes the number of times itself, as Python's does (roadmap 1.14.81). `None` for
-    /// any other call.
-    fn repeated_product(&self, function: NodeId, argument: NodeId) -> Option<String> {
+    /// any other call. With it, the two parts the call keeps, `signs` and `n`.
+    fn repeated_product(
+        &self,
+        function: NodeId,
+        argument: NodeId,
+    ) -> Option<(String, [NodeId; 2])> {
         let name = self.quoted(function);
         let repeated = self.tree.children(argument).next()?;
         if name.rsplit('.').next() != Some("product")
@@ -70,11 +78,12 @@ impl<'db> Body<'db> {
         let ([item], SyntaxKind::List) = (&items[..], self.tree.kind(list)) else {
             return None;
         };
-        Some(format!(
+        let note = format!(
             "say how many times: `{name}({}, repeat={})`",
             self.quoted(*item),
             self.quoted(times)
-        ))
+        );
+        Some((note, [*item, times]))
     }
 
     /// The error for a `*value` among `arguments` of a call of the built-in `name`, whose note

@@ -98,6 +98,8 @@ def line(x: f64, a: f64, b: f64) -> f64:
 def main():
     for signs in product(*[(-1, 1)] * 3):
         print(signs)
+    for dice in product(*[[1, 2]] * 2):
+        print(dice)
     fitted = (2.0, 3.0)
     print(line(1.0, *fitted))
 ";
@@ -105,6 +107,7 @@ def main():
         notes(program),
         [
             "say how many times: `product((-1, 1), repeat=3)`",
+            "say how many times: `product([1, 2], repeat=2)`",
             "only a tuple, as the last argument of a call to a `Callable` value, is unpacked: \
              `fun(t, y, *args)`; pass each other argument by position or by name, such as \
              `fitted[0], fitted[1]`",
