@@ -45,6 +45,7 @@ const PLATFORM: &[(&str, &str)] = &[(
 /// The general standard library's files: every library file but `AstroBaryon`'s and
 /// `Photutils-Baryon`'s, which [`astronomy::ASTRONOMY`] lists.
 const GENERAL: &[(&str, &str)] = library! {
+    "agg_pixels",
     "anchored",
     "annotation",
     "argparse",
@@ -106,6 +107,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "axes_role",
     "axes_streams",
     "axes_ticks",
+    "axes_view",
     "axes_violins",
     "axis",
     "axis_places",
@@ -1054,6 +1056,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "random_seed",
     "random_stream",
     "raster",
+    "raster_lines",
     "re",
     "re_compile",
     "re_groups",

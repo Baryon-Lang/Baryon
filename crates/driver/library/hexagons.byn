@@ -10,7 +10,8 @@ cells of a plot with equal units are regular hexagons. `axes_hexagons` records o
 cells are laid on the page when the figure is drawn.
 """
 
-from artist import Image, View
+from artist import Image
+from axes_view import View
 from backend_bases import RendererBase
 from image import point_colors
 from math import floor, hypot, inf, isfinite, log10, nan

@@ -5,7 +5,8 @@ It is internal to the standard library: `byplot` and the files under it import i
 cannot, so a program's own `quiver_key.byn` is never hidden by it.
 """
 
-from artist import Text, View
+from artist import Text
+from axes_view import View
 from backend_bases import RendererBase
 from colors import to_hex
 from math import cos, isnan, radians, sin

@@ -11,12 +11,13 @@ drawn by kind, in the order `_draw_level` names them.
 
 from annotation import Annotation, draw_annotation
 from artist import (
-    Artist, Image, Kind, Text, View, is_area, is_based, is_line, marker_inks, order_of, pixel_or,
+    Artist, Image, Kind, Text, is_area, is_based, is_line, marker_inks, order_of, pixel_or,
     place_of, scatter_edge,
 )
 from axes_extras import Extra, Steps, StyledTicks, field_of_arrows
 from axes_grid import draw_grid, draw_minor_grid
 from axes_ranges import keeps
+from axes_view import View
 from axis import XAxis, YAxis
 from backend_bases import RendererBase
 from bars import draw_bars
