@@ -89,6 +89,9 @@ each may carry new features as well as fixes.
   the time, and are the same (roadmap 4.8.243).
 
 ### Added
+- **Plots in a window**: `ax.show()`, `fig.show()` and `plt.show([first, second])` show a figure
+  that the mouse moves and enlarges, with matplotlib's toolbar and keys, and return once closed
+  ([Figures in windows](docs/reference/plot-windows.md), roadmap 4.6.9.1).
 - **`ax.ecdf`** draws the part of the data that is at most each value, `fill_between(step="post")`
   fills under level steps, and `hist(rwidth=0.8)` leaves a gap between the bars
   ([Areas and lines without ends](docs/reference/plot-layout.md#areas-and-lines-without-ends),

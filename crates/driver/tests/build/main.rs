@@ -554,6 +554,7 @@ mod plotting_touches;
 mod plotting_tutorial;
 mod plotting_twins;
 mod plotting_values;
+mod plotting_windows;
 mod png;
 mod polynomial_fit;
 mod position_columns;

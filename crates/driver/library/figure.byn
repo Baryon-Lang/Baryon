@@ -21,6 +21,7 @@ from figure_links import Apart, Layout, Linked, linked_axes, make_linked
 from figure_saving import (
     check_dpi, check_format, is_tight, trimmed, write_drawing, write_page, write_pixels,
 )
+from figure_window import show_figure
 from text_box import draw_lines, text_box
 from tight_layout import Overhang, SubplotParams, default_params, extent, tight_edges
 
@@ -198,27 +199,41 @@ class Figure(Struct):
             self._draw(renderer, paper)
             write_drawing(renderer, fname)
 
+    def show(self: InOut[Self]) -> Raises[None, OSError | ValueError]:
+        """Shows the figure in a window, each axes in its place in the grid, and returns once the
+        person has closed it: see `Axes.show`. A window made larger or smaller gives the figure its
+        size, as matplotlib's does.
+
+        # Errors
+
+        As `Axes.show`.
+        """
+        show_figure(self)
+
     def _draw[R: RendererBase](
         self: Self, renderer: InOut[R], paper: Paper
     ) -> None:
-        """Draws each axes in its cell of the grid on `paper`, through `renderer`. Axes closer than
-        labels need have a white background, which covers the labels of those before that reach into
-        them, as matplotlib's has, unless the paper is transparent."""
+        """Draws each axes in its cell of the grid on `paper`, through `renderer`."""
+        match self._layout:
+            case Linked() as linked:
+                self._draw_grid(linked_axes(self.axes, self.ncols, linked), renderer, paper)
+            case _:
+                self._draw_grid(self.axes, renderer, paper)
+
+    def _draw_grid[R: RendererBase](
+        self: Self, grid: list[Axes], renderer: InOut[R], paper: Paper
+    ) -> None:
+        """Draws the axes of `grid`, those of the figure or what sharing makes of them, each in its
+        cell, and the title and labels of the figure. Axes closer than labels need have a white
+        background, which covers the labels of those before that reach into them, as matplotlib's
+        has, unless the paper is transparent."""
         touching = min(self.subplotpars.wspace, self.subplotpars.hspace) < 0.1
         if renderer.background() == "none":
             touching = False
-        match self._layout:
-            case Linked() as linked:
-                together = linked_axes(self.axes, self.ncols, linked)
-                for k in range(len(together)):
-                    if touching:
-                        _clear(self._cell(k), self.axes[k], renderer)
-                    draw_axes(together[k], self._cell(k), renderer)
-            case _:
-                for k in range(len(self.axes)):
-                    if touching:
-                        _clear(self._cell(k), self.axes[k], renderer)
-                    draw_axes(self.axes[k], self._cell(k), renderer)
+        for k in range(len(grid)):
+            if touching:
+                _clear(self._cell(k), grid[k], renderer)
+            draw_axes(grid[k], self._cell(k), renderer)
         if self.title != "":
             parts = self.title.split("\n")
             _, line, descent = renderer.get_text_width_height_descent(parts[0], self.title_size)

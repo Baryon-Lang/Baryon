@@ -50,6 +50,10 @@ pub(crate) fn parameter_note(
             "an image with sky coordinates has its own axes: `from \
              astrobaryon.visualization.wcsaxes import WCSAxes`, then `ax = WCSAxes(wcs)`"
         }
+        ("show", "block") => {
+            "leave it out: `show` returns once the person has closed the window, as with \
+             `block=True`"
+        }
         ("subplots", "gridspec_kw") => {
             "write the ratios on their own, `plt.subplots(2, 1, height_ratios=[3, 1])`, and the \
              gaps after it, `fig.subplots_adjust(hspace=0)`"
@@ -105,8 +109,7 @@ pub(crate) fn member_note(class: &str, wanted: &str) -> Option<&'static str> {
         ("Figure", "colorbar") => {
             "the axes draw it, for their last image: `fig.axes[0].colorbar(label=\"counts\")`"
         }
-        ("Axes" | "WCSAxes", "show") => "save it and look at the file: `ax.savefig(\"plot.png\")`",
-        ("Figure", "show") => "save it and look at the file: `fig.savefig(\"plot.png\")`",
+        ("WCSAxes", "show") => "save it and look at the file: `ax.savefig(\"plot.png\")`",
         ("Figure", "set_tight_layout") => "`fig.tight_layout()` makes room for the labels",
         ("Axes" | "WCSAxes", "set_xticklabels" | "set_yticklabels") => {
             "give the labels with the ticks, `ax.set_xticks(places, names)`, or leave the numbers \
@@ -225,10 +228,7 @@ pub(crate) fn module_note(member: &str) -> Option<String> {
                 "write it on the axes: `ax = plt.axes()`, then `ax.{member}(...)`"
             ));
         }
-        "savefig" | "show" => {
-            "write it on the axes, and look at the file: `ax = plt.axes()`, then \
-             `ax.savefig(\"plot.png\")`"
-        }
+        "savefig" => "write it on the axes: `ax = plt.axes()`, then `ax.savefig(\"plot.png\")`",
         "figure" => {
             "`ax = plt.axes()` is a figure with one set of axes, and \
              `fig = plt.subplots(1, 1, figsize=(8.0, 6.0))` one of another size, drawn on with \
@@ -291,8 +291,8 @@ pub(crate) fn module_note(member: &str) -> Option<String> {
              `LogNorm(1, 1000)` does"
         }
         "close" | "clf" | "cla" | "ion" | "ioff" | "draw" | "pause" => {
-            "leave it out: a figure is a value, drawn when it is saved and freed when its \
-             variable ends"
+            "leave it out: a figure is a value, drawn when it is saved or shown and freed when \
+             its variable ends"
         }
         _ => return None,
     };

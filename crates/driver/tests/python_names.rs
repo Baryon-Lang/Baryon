@@ -405,33 +405,33 @@ from itertools import chain
 from random import default_rng
 
 
-def main() -> Raises[None, ValueError]:
+def main() -> Raises[None, OSError | ValueError]:
     rng = default_rng(1)
     print(rng.normal(0.0, "wide", 3))
     print(rng.normal(mean=0.0))
     ax = plt.axes()
     ax.errorbar(Array([1, 2]), Array([3, 4]), yerr=Array([1, 1]))
-    ax.show()
+    plt.show()
     parts = [[1, 2], [3]]
     print(list(chain.from_iterable(parts)))
     xs = [1]
     xs.extend((2, 3))
     xs += (4,)
 "#;
-    let expected = r#"
+    let expected = r"
 error: no overload of `normal` takes these arguments
   = note: `scale` takes `f64`, found `str`
 error: no overload of `normal` takes these arguments
   = note: there is no parameter `mean`; the parameters are `loc`, `scale`, `size`
 error: no overload of `errorbar` takes these arguments
   = note: `x` takes `Array[f64, 1]` or `Array[datetime, 1]` or `list[D]`, found `Array[i64, 1]`; convert it: `Array([1, 2]).astype(f64)`
-error: `Axes` has no field or method `show`
-  = note: save it and look at the file: `ax.savefig("plot.png")`
+error: `plt.show` is missing the argument `figs`
+  = note: no figure is the current one, so say which: `ax.show()`
 error: `chain` is a function, not a type
   = note: join the lists in a comprehension: `[x for part in parts for x in part]`
 error: expected `list[i64]`, found `tuple[i64, i64]`
   = note: write a list: `[2, 3]`
 error: expected `list[i64]`, found `tuple[i64]`
-  = note: write a list: `[4]`"#;
+  = note: write a list: `[4]`";
     assert_eq!(notes(program), expected.trim_start());
 }

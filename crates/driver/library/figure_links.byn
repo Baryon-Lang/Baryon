@@ -100,8 +100,7 @@ def linked_axes(grid: list[Axes], ncols: int, layout: Linked) -> list[Axes]:
         for group in range(groups):
             members: list[int] = []
             for k in range(len(out)):
-                place = 0 if which == "all" else k // ncols if which == "row" else k % ncols
-                if place == group:
+                if _group(which, ncols, k) == group:
                     members.append(k)
             _share(out, members, along_x)
         for k in range(len(out)):
@@ -110,6 +109,25 @@ def linked_axes(grid: list[Axes], ncols: int, layout: Linked) -> list[Axes]:
             if not along_x and which != "col" and k % ncols > 0:
                 out[k]._bare_y = True
     return out
+
+
+def _group(which: str, ncols: int, k: int) -> int:
+    """The group that axes number `k` of a grid with `ncols` columns are in, when `which` share:
+    they are `"all"` in one, or those of a `"row"` or of a `"col"` are."""
+    return 0 if which == "all" else k // ncols if which == "row" else k % ncols
+
+
+def sharing(layout: Layout, ncols: int, one: int, other: int, along_x: bool) -> bool:
+    """Whether the axes numbered `one` and `other` of a grid with `ncols` columns share their x
+    axis, or their y axis, or are the same."""
+    if one == other:
+        return True
+    match layout:
+        case Linked() as linked:
+            which = linked.sharex.copy() if along_x else linked.sharey.copy()
+            return which != "none" and _group(which, ncols, one) == _group(which, ncols, other)
+        case _:
+            return False
 
 
 def _share_dates(grid: InOut[list[Axes]], members: list[int], along_x: bool) -> None:
@@ -132,6 +150,17 @@ def _share_dates(grid: InOut[list[Axes]], members: list[int], along_x: bool) -> 
             grid[k]._extras.insert(0, found[0].copy())
 
 
+def _is_fixed(grid: list[Axes], members: list[int], along_x: bool) -> bool:
+    """Whether the last of the axes of `grid` that `members` numbers and that fixes a range along x,
+    or along y, fixes both its ends."""
+    found = False
+    for k in members:
+        if (grid[k].xlim if along_x else grid[k].ylim) is not None:
+            kept = grid[k]._kept_x if along_x else grid[k]._kept_y
+            found = not (kept[0] or kept[1])
+    return found
+
+
 def _share(grid: InOut[list[Axes]], members: list[int], along_x: bool) -> None:
     """Gives the axes of `grid` that `members` numbers one scale, one range and one set of ticks
     along x, or along y."""
@@ -150,7 +179,9 @@ def _share(grid: InOut[list[Axes]], members: list[int], along_x: bool) -> None:
         rules.share_forms(grid[k].xaxis if along_x else grid[k].yaxis)
     if chosen >= 0:
         rules.share(grid[chosen].xaxis if along_x else grid[chosen].yaxis)
-    limits = joint_range(grid, members, along_x, log)
+    limits = (0.0, 0.0)
+    if not _is_fixed(grid, members, along_x):  # else no data need be gone over
+        limits = joint_range(grid, members, along_x, log)
     bent = joint_bend(grid, members, along_x)
     _share_dates(grid, members, along_x)
     if turned:

@@ -1,0 +1,125 @@
+"""The `figure_readout` library file: the place of the mouse on a plot and the value of the image
+there, in words, as matplotlib's `format_coord` and `format_cursor_data` write them (decision 0046).
+
+It is internal to the standard library: `figure_window` imports it, and a program cannot, so a
+program's own `figure_readout.byn` is never hidden by it.
+"""
+
+from artist import Image, View
+from axes_extras import Dated
+from axes_ranges import keeps
+from byplot import Axes
+from datetime_writing import strftime
+from date_ticks import field_of, moment_at
+from figure_moves import value_at
+from math import floor, isfinite, isnan, log10
+
+_MINUTE: Final = 1.0 / 1440.0  # in days
+
+
+def readout(ax: Axes, views: list[View], scale: f64, x: f64, y: f64) -> str:
+    """What lies at the parts `x` and `y` of the box of `ax`, which shows `views`: `"(x, y) = (1.50,
+    3.2)"`, with as many digits as tell a pixel from the next one at `scale` pixels a point, the
+    same for each axes attached to them, and the value of the image in brackets."""
+    words = "(x, y) = " + _place(ax, views[0], scale, x, y)
+    for k in range(len(ax._twins)):
+        if k + 1 < len(views):
+            words += " | " + _place(ax._twins[k], views[k + 1], scale, x, y)
+    main = views[0].copy()
+    across = value_at(main.x0, main.x1, main.log_x, main.bent_x, x)
+    up = value_at(main.y0, main.y1, main.log_y, main.bent_y, y)
+    found = ""
+    for image in ax.images:
+        value = _value(image, across, up)
+        if value != "":
+            found = value
+    return words + found
+
+
+def _place(ax: Axes, view: View, scale: f64, x: f64, y: f64) -> str:
+    """The two numbers of a place on `view` in brackets."""
+    wide = (view.right - view.left) * scale
+    high = (view.bottom - view.top) * scale
+    across = [
+        value_at(view.x0, view.x1, view.log_x, view.bent_x, x + step / wide)
+        for step in [0.0, -1.0, 1.0]
+    ]
+    up = [
+        value_at(view.y0, view.y1, view.log_y, view.bent_y, y + step / high)
+        for step in [0.0, -1.0, 1.0]
+    ]
+    names_x = ax.categories.copy()
+    first = _written(ax, True, across, view.log_x, names_x)
+    second = _written(ax, False, up, view.log_y, ax._rows)
+    return f"({first}, {second})"
+
+
+def _written(ax: Axes, along_x: bool, near: list[f64], log: bool, names: list[str]) -> str:
+    """The number `near[0]` of one axis of `ax`, whose neighbours a pixel away are the other two:
+    the name of the category there, a date, or as many digits as tell the three apart."""
+    value = near[0]
+    step = max(abs(near[1] - value), abs(near[2] - value))
+    for extra in ax._extras:
+        match extra:
+            case Dated() as dated:
+                if dated.along_x == along_x:
+                    form = "%Y-%m-%d" if step >= 1.0 else "%Y-%m-%d %H:%M"
+                    if step < _MINUTE:
+                        form = "%Y-%m-%d %H:%M:%S"
+                    return strftime(field_of(moment_at(value) + dated.ahead), form)
+            case _:
+                pass
+    if len(names) > 0:
+        which = int(round(value))
+        return names[which].copy() if 0 <= which < len(names) else ""
+    if log:
+        return f"{value:.6g}"
+    return with_digits(value, step)
+
+
+def with_digits(value: f64, step: f64) -> str:
+    """`value`, known to within `step`, with the digits that mean something, as matplotlib's
+    `_g_sig_digits` counts them: 45.67 to within 0.02 is `"45.67"`."""
+    if not (isfinite(value) and isfinite(step) and step > 0.0):
+        return f"{value:.6g}"
+    before = floor(log10(abs(value))) + 1 if value != 0.0 else 1
+    digits = min(max(before - floor(log10(step)), 1), 17)
+    written = f"{value:#.{digits}g}"
+    return written[:-1] if written.endswith(".") else written
+
+
+def _value(image: Image, x: f64, y: f64) -> str:
+    """The value of `image` in the cell at `(x, y)` in brackets, or its red, green and blue when it
+    is a picture; `""` outside it, and for a mesh, whose cells differ in size."""
+    left, right, bottom, top = image.extent
+    rows, columns = image.grid()
+    if rows == 0 or columns == 0 or isnan(left) or len(image.across) > 0:
+        return ""
+    column = floor((x - left) / (right - left) * float(columns))
+    row = floor((y - bottom) / (top - bottom) * float(rows))
+    if image.upper:
+        row = rows - 1 - row
+    if not (0 <= row < rows and 0 <= column < columns):
+        return ""
+    if image.pixels.size > 0:
+        red, green, blue = (
+            image.pixels[row, column, 0], image.pixels[row, column, 1], image.pixels[row, column, 2]
+        )
+        return f" [{red}, {green}, {blue}]"
+    value = image.data[row, column]
+    if len(image.levels) > 0 or len(image.curve) > 0 or not isfinite(value):
+        return f" [{_unbent(image, value):.5g}]"
+    if image.log:
+        return f" [{10.0**value:.5g}]"
+    return f" [{with_digits(value, abs(image.vmax - image.vmin) / 256.0)}]"
+
+
+def _unbent(image: Image, value: f64) -> f64:
+    """The value that `value` of an image stands for, when a stretch of its colors made it: one of
+    the evenly spaced numbers of `curve`, or between two."""
+    count = len(image.curve)
+    if count < 2 or not isfinite(value):
+        return value
+    at = (value - image.vmin) / (image.vmax - image.vmin) * float(count - 1)
+    low = min(max(floor(at), 0), count - 2)
+    return image.curve[low] + (image.curve[low + 1] - image.curve[low]) * (at - float(low))

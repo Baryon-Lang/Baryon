@@ -33,7 +33,9 @@ from datetime import datetime as _datetime
 from datetime_calendar import DateLike as _DateLike
 from figure import Figure as Figure
 from figure import subplots as subplots
+from figure_moves import keep_changes
 from figure_saving import save_axes
+from figure_window import show_figures
 from legend import LegendStyle, location_code
 from math import inf, isfinite, nan
 from norms import BoundaryNorm as BoundaryNorm
@@ -423,6 +425,48 @@ class Axes(Struct):
         message; `OSError` when the file cannot be written.
         """
         save_axes(self, fname, dpi, bbox_inches, pad_inches, transparent)
+
+    def show(self: InOut[Self]) -> Raises[None, OSError | ValueError]:
+        """Shows a figure holding these axes in a window and returns once the person has closed it,
+        as matplotlib's `show`. The axes keep the limits, the scales and the grid that the person
+        left them with, so a `savefig` after it writes what was seen last.
+
+        The mouse moves the plot, enlarges a box of it and, with its wheel, the place it is at, and
+        the toolbar and the keys are matplotlib's: see "Figures in windows" in the reference.
+
+        # Errors
+
+        Raises `OSError` when there is no screen, as on a server: use `savefig` there. Raises
+        `ValueError` for a formula that `savefig` would refuse too.
+
+        # Examples
+
+        ```python
+        import byplot as plt
+
+
+        def main() -> Raises[None, OSError | ValueError]:
+            ax = plt.axes()
+            ax.plot([0.0, 1.0, 2.0], [0.0, 1.0, 4.0])
+            ax.show()
+        ```
+        """
+        fig = subplots()
+        fig.axes[0] = self.copy()
+        fig.show()
+        keep_changes(self, fig.axes[0])
+
+
+def show(figs: InOut[list[Figure]]) -> Raises[None, OSError | ValueError]:
+    """Shows each of `figs` in a window of its own and returns once all are closed. matplotlib's
+    `plt.show()` shows every figure a script has made; here a figure is a value, so the list says
+    which: `plt.show([first, second])`. One figure is `fig.show()`, one plot `ax.show()`.
+
+    # Errors
+
+    As `Axes.show`.
+    """
+    show_figures(figs)
 
 
 def axes() -> Axes:

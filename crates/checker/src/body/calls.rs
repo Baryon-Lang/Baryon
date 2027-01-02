@@ -405,7 +405,7 @@ impl<'db> Body<'db> {
         let hint = self.missing_hint(callee, parameters);
         Some(
             self.lowerer
-                .error(node, &message, "missing arguments", hint),
+                .error(node, &message, "missing arguments", hint.as_deref()),
         )
     }
 

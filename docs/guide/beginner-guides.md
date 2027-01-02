@@ -146,7 +146,7 @@ columns.
 | `b = np.load("filename.npy")` | `back: Array[i64, 1] = Array.load("a.npy")` | You say what the file holds |
 | `np.savetxt("new_file.csv", csv_arr)` | `Array.savetxt("a.csv", a.astype(f64))` | Writes floats |
 | `np.loadtxt("new_file.csv")` | `one: Array[f64, 1] = Array.loadtxt("a.csv")` | Without the type it is a table, one column wide here |
-| `plt.plot(a)`, `plt.show()` | `ax.plot(Array.arange(6.0), a.astype(f64))`, `ax.savefig("a.png")` | After `import byplot as plt` and `ax = plt.axes()`; the plot is a file, not a window |
+| `plt.plot(a)`, `plt.show()` | `ax.plot(Array.arange(6.0), a.astype(f64))`, `ax.show()` | After `import byplot as plt` and `ax = plt.axes()`; `ax.savefig("a.png")` writes a file instead |
 
 A function that reads or writes a file says what can go wrong: `main` in the program that holds
 these lines is `def main() -> Raises[None, OSError | ValueError]:`.

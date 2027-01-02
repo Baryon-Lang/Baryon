@@ -118,6 +118,31 @@ fn each_matplotlib_line_that_stops_names_one_that_works() {
     }
 }
 
+/// matplotlib's last line, `plt.show()`, says what to write, with the script's own name for its
+/// plot.
+#[test]
+fn a_bare_show_names_the_plot() {
+    let expected = r"
+error: `plt.show` is missing the argument `figs`
+  --> main.byn:11:5
+   |
+11 |     plt.show()
+   |     ^^^^^^^^^^ missing arguments
+   = note: no figure is the current one, so say which: `ax.show()`";
+    let report = check_plot(&["plt.show()"]);
+    assert!(report.starts_with(expected.trim_start()), "{report}");
+    let figures = ["sky = plt.subplots(2, 1)", "star = plt.subplots()"];
+    let report = check_plot(&[figures[0], "plt.show()"]);
+    assert!(report.contains("which: `sky.show()`"), "{report}");
+    let report = check_plot(&[figures[0], figures[1], "plt.show()"]);
+    assert!(
+        report.contains("which: `plt.show([sky, star])`"),
+        "{report}"
+    );
+    let report = check_plot(&["ax.show(block=True)"]);
+    assert!(report.contains("leave it out: `show` returns"), "{report}");
+}
+
 /// `[]` has no type of its own, and `set_xticks` takes numbers, dates or names, so the error shows
 /// the empty list of numbers, once.
 #[test]

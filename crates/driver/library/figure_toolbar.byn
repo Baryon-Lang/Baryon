@@ -1,0 +1,100 @@
+"""The `figure_toolbar` library file: the buttons under a figure in a window, and what is written
+beside them, as matplotlib's `NavigationToolbar2` has them (decision 0046).
+
+It is internal to the standard library: `figure_window` imports it, and a program cannot, so a
+program's own `figure_toolbar.byn` is never hidden by it.
+"""
+
+from backend_agg import RendererAgg, renderer_agg
+from backend_bases import whole
+from math import floor
+
+BAR: Final = 32.0  # how high the toolbar is, in pixels of a screen of scale 1
+_GAP: Final = 4.0  # between buttons, and between them and the edges
+_TEXT: Final = 13.0  # how high text is
+_ROOM: Final = 9.0  # beside the text of a button
+_INCH: Final = 72.0  # dots an inch at which a point is a pixel
+
+
+class Toolbar(Struct):
+    """The buttons and the text beside them. Make one with `toolbar`."""
+
+    picture: Array[u8, 3]  # what they look like
+    scale: f64  # how many pixels the desktop wants for a unit
+    _names: list[str]  # the buttons, from the left
+    _ends: list[f64]  # the right side of each, on a screen of scale 1
+    _renderer: RendererAgg  # what draws them, kept for its font
+    _drawn: str  # the width, the mode and the text that were drawn last
+
+    def height(self: Self) -> int:
+        """How high it is, in pixels."""
+        return int(round(BAR * self.scale))
+
+    def button_at(self: Self, x: f64) -> str:
+        """The name of the button `x` pixels from the left, or `""`."""
+        for k in range(len(self._ends)):
+            if x < self._ends[k] * self.scale:
+                return self._names[k].copy()
+        return ""
+
+    def draw(self: InOut[Self], width: int, mode: str, words: str) -> bool:
+        """Draws the bar, `width` pixels wide, with the button of `mode` lit and `words` beside the
+        buttons. `False` when that is what it shows already."""
+        wanted = f"{width} {mode} {words}"
+        if wanted == self._drawn:
+            return False
+        self._drawn = wanted
+        across = float(width) / self.scale
+        if self.picture.shape[1] != width:
+            self._renderer = renderer_agg(whole(across, BAR), _INCH * self.scale)
+            self.picture = Array.zeros(
+                (self._renderer.pixels.shape[0], self._renderer.pixels.shape[1], 3), dtype=u8
+            )
+        self._box(0.0, 0.0, across, BAR, "#f6f6f8")
+        line = 0.5 * BAR + 0.36 * _TEXT
+        left = _GAP
+        for k in range(len(self._names)):
+            lit = self._names[k].lower() == mode
+            wide = self._ends[k] - left
+            self._box(left, _GAP, wide, BAR - 2.0 * _GAP, "#2666cc" if lit else "#e0e2e7")
+            ink = "#ffffff" if lit else "#1c1e22"
+            self._renderer.draw_text(
+                left + _ROOM, line, self._names[k], _TEXT, "start", 0.0, ink
+            )
+            left = self._ends[k] + _GAP
+        self._renderer.draw_text(left + _GAP, line, words, _TEXT, "start", 0.0, "#1c1e22")
+        to_bytes(self._renderer, self.picture)
+        return True
+
+    def _box(
+        self: InOut[Self], left: f64, top: f64, width: f64, height: f64, color: str
+    ) -> None:
+        """Fills a rectangle with `color`."""
+        self._renderer.draw_rectangle(
+            left, top, width, height, color, 1.0, "none", 0.0, False
+        )
+
+
+def toolbar(scale: f64) -> Toolbar:
+    """The buttons of matplotlib's toolbar that change what is shown, and the one that saves it, for
+    a screen that wants `scale` pixels a unit."""
+    names = ["Home", "Back", "Forward", "Pan", "Zoom", "Save"]
+    renderer = renderer_agg(whole(1.0, BAR), _INCH * scale)
+    ends: list[f64] = []
+    right = 0.0
+    for name in names:
+        wide, _, _ = renderer.get_text_width_height_descent(name, _TEXT)
+        right += _GAP + 2.0 * _ROOM + wide
+        ends.append(right)
+    return Toolbar(Array.zeros((0, 0, 3), dtype=u8), scale, names, ends, renderer, "")
+
+
+def to_bytes(drawn: RendererAgg, picture: InOut[Array[u8, 3]]) -> None:
+    """Writes the image `drawn` into `picture`, of its size, each color rounded to the nearest of
+    256 levels as a PNG file has it."""
+    rows, columns, _ = picture.shape
+    for row in prange(rows):
+        for column in range(columns):
+            for channel in range(3):
+                level = floor(drawn.pixels[row, column, channel] * 255.0 + 0.5)
+                picture[row, column, channel] = u8(min(max(level, 0), 255))
