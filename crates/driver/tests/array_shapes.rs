@@ -58,14 +58,14 @@ error: `flatten` takes no arguments
   |                                ^^^^^^^^^^^^^^ arguments given
   = note: it reads the elements row by row, `NumPy`'s `order="C"`; for column by column, flatten the transpose: `m.T.flatten()`
 
-error: `Array.vstack` takes the arrays to join, written out in a list or a tuple
+error: `Array.vstack` takes the arrays to join, in one list or tuple
  --> main.byn:5:11
   |
 5 |     print(Array.vstack((a, a), axis=1), Array.hstack(a))
   |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ wrong arguments
   = note: for example `Array.vstack([a, b])`; it takes no axis
 
-error: `Array.hstack` takes the arrays to join, written out in a list or a tuple
+error: `Array.hstack` takes a list of arrays to join, found `Array[i64, 2]`
  --> main.byn:5:41
   |
 5 |     print(Array.vstack((a, a), axis=1), Array.hstack(a))
@@ -86,7 +86,7 @@ error: a transpose takes an array of two or more dimensions, found `Array[i64, 1
   |                                       ^^^^^^^^^^^^^^^^^^^^^^ one dimension
   = note: an array of one dimension is its own transpose; `v[:, None]` is a column
 
-error: `Array.concatenate` takes the arrays to join, written out in a list or a tuple
+error: `Array.concatenate` takes a list of arrays to join, found `tuple[Array[i64, 2], Array[i64, 2]]`
  --> main.byn:8:11
   |
 8 |     print(Array.concatenate(pair), a.ndims)

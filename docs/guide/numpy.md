@@ -192,9 +192,9 @@ names, imported from `math` rather than called as `np.sin`
 | `x[:, None] - x[None, :]` | the same | `x[None]` works too |
 | `a[mask]`, `a[[3, 0]]`, `a[mask] = 0.0` | the same | On a matrix or higher, `m[m > 0.0]` and `m[[3, 0]]` choose as in NumPy, to read or assign, with values broadcast over the rows |
 | `a[mask] = b`, `a[mask] += 1.0`, `a[[0, 0]] += 1` | the same, on a rank-1 array | `b` is an array of `a`'s element type; a repeated position is changed once, as in NumPy |
-| `np.concatenate([a, b], axis=1)`, `np.stack([a, b])` | `Array.concatenate([a, b], axis=1)`, `Array.stack([a, b])` | Arrays of one element type and one rank, written out in a list or a tuple; the axis is a constant ([Joining arrays](../reference/array-ranges.md#joining-arrays)) |
+| `np.concatenate([a, b], axis=1)`, `np.stack([a, b])` | `Array.concatenate([a, b], axis=1)`, `Array.stack([a, b])` | Arrays of one element type and one rank, written out in a list or a tuple, or held in a list a loop filled; the axis is a constant ([Joining arrays](../reference/array-ranges.md#joining-arrays)) |
 | `np.vstack((a, b))`, `np.hstack((a, b))`, `np.column_stack((a, b))` | `Array.vstack((a, b))`, `Array.hstack((a, b))`, `Array.column_stack((a, b))` | |
-| `np.array((a, b))` of two arrays, `np.array([(1.5, 2), (3, 4)])` | `Array((a, b))`, `Array([(1.5, 2), (3, 4)])` | Arrays are stacked, tuples read as lists |
+| `np.array((a, b))` of two arrays, `np.array([(1.5, 2), (3, 4)])` | `Array((a, b))`, `Array([(1.5, 2), (3, 4)])` | Arrays are stacked, `Array(rows)` of a list of arrays too; tuples are read as lists |
 | `a.flatten()`, `a.ravel()` | `a.flatten()`, `a.reshape(-1)` | `flatten` copies and the other is a view, as in NumPy |
 | `a.ndim`, `len(a.shape)` | the same | |
 | `np.moveaxis(c, 2, 0)`, `np.swapaxes(c, 0, 1)` | `c.transpose(2, 0, 1)`, `c.transpose(1, 0, 2)` | The whole order, written as constants |

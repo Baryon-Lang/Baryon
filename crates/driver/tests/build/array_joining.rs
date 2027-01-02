@@ -280,3 +280,110 @@ def main() -> None:
         "[ 1.5  2.5  3.5 -1.   0.   9.   1.5]\n(2, 3)\n[-1.  0.  9.]\n(2, 6)\n[ 1.5 -1. ]\n"
     );
 }
+
+/// The arrays of a list filled in a loop, given by a call or by a comprehension, joined in every
+/// way: the lines `NumPy` prints for the same lists. The list keeps its arrays, and no arrays at
+/// all give `Array` an empty matrix (roadmap 1.14.79).
+#[test]
+fn the_arrays_of_a_list_join_as_numpys() {
+    let program = "\
+def parts(n: int) -> list[Array[f64, 1]]:
+    out: list[Array[f64, 1]] = []
+    for i in range(n):
+        out.append(Array.arange(i + 1).astype(f64) + 10.0 * i)
+    return out
+
+
+def main() -> None:
+    a = [Array([1.0, 2.0]), Array([3.0, 4.0]), Array([5.0, 6.0])]
+    print(Array(a))
+    print(Array.stack(a, axis=1))
+    print(Array.vstack(a), Array.column_stack(a), Array.hstack(a))
+    print(Array.concatenate(parts(4)), Array.concatenate(a))
+    print(Array([Array([1, 2]) * i for i in range(3)]))
+    m = [Array.ones((2, 2)) * f64(i) for i in range(3)]
+    print(Array.concatenate(m, axis=1), Array.vstack(m).shape, Array.hstack(m).shape)
+    print(Array.stack(m, axis=-1).shape, Array(m)[2, 1, 1])
+    print(Array.concatenate([p > 11.0 for p in parts(3)]), a[0])
+    print(Array.concatenate([Array.zeros((i, 0)) for i in range(4)]).shape)
+    none: list[Array[f64, 1]] = []
+    print(Array(none).shape)
+";
+    let (status, printed, errors) = run("array-joining-held", program).unwrap();
+    assert_eq!((status, errors.as_str()), (Some(0), ""));
+    assert_eq!(
+        printed,
+        "\
+[[1. 2.]
+ [3. 4.]
+ [5. 6.]]
+[[1. 3. 5.]
+ [2. 4. 6.]]
+[[1. 2.]
+ [3. 4.]
+ [5. 6.]] [[1. 3. 5.]
+ [2. 4. 6.]] [1. 2. 3. 4. 5. 6.]
+[ 0. 10. 11. 20. 21. 22. 30. 31. 32. 33.] [1. 2. 3. 4. 5. 6.]
+[[0 0]
+ [1 2]
+ [2 4]]
+[[0. 0. 1. 1. 2. 2.]
+ [0. 0. 1. 1. 2. 2.]] (6, 2) (2, 6)
+(2, 2, 3) 2.0
+[False False False  True  True  True] [1. 2.]
+(6, 0)
+(0, 0)
+"
+    );
+}
+
+/// A generic function joins a list of arrays of its `T`, for each type it is called with.
+#[test]
+fn a_generic_function_joins_the_arrays_of_a_list() {
+    let program = "\
+def cube_of[T: Copy](frames: list[Array[T, 2]]) -> Array[T, 3]:
+    return Array.stack(frames)
+
+
+def ends[T: Copy](parts: list[Array[T, 1]]) -> Array[T, 1]:
+    return Array.concatenate(parts)
+
+
+def main() -> None:
+    cube = cube_of([Array.ones((2, 3)) * f64(i) for i in range(4)])
+    print(cube.shape, cube[3, 1, 2])
+    print(ends([Array([1, 2]), Array([3])]), ends([Array([True]), Array([False])]))
+";
+    let (status, printed, errors) = run("array-joining-generic", program).unwrap();
+    assert_eq!((status, errors.as_str()), (Some(0), ""));
+    assert_eq!(printed, "(4, 2, 3) 3.0\n[1 2 3] [ True False]\n");
+}
+
+/// A list whose arrays don't fit together panics at the call with the two lengths, and joining
+/// an empty list panics too, where `NumPy` raises `ValueError`.
+#[test]
+fn a_list_that_does_not_join_panics() {
+    for (name, call, expected) in [
+        (
+            "stack",
+            "Array([Array.zeros(i) for i in range(2, 4)])",
+            "panic: array lengths differ in dimension 0: 2 and 3",
+        ),
+        (
+            "axis",
+            "Array.concatenate([Array.zeros((i, i)) for i in range(2, 4)])",
+            "panic: array lengths differ in dimension 1: 2 and 3",
+        ),
+        (
+            "empty",
+            "Array.hstack([Array.zeros(i) for i in range(0)])",
+            "panic: `Array.hstack([Array.zeros(i) for i in range(0)])` of an empty list",
+        ),
+    ] {
+        let program = format!("def main() -> None:\n    print({call})\n");
+        let (status, printed, errors) =
+            run(&format!("array-joining-held-{name}"), &program).unwrap();
+        assert_eq!((status, printed.as_str()), (Some(101), ""), "{name}");
+        assert_eq!(errors, expected, "{name}");
+    }
+}

@@ -10,8 +10,10 @@
 //! `Array.stack([a, b])` (roadmap 1.14.32). These two also take rank-1 arrays beside matrices, each
 //! a column or a row of its own, as `column_stack([ones, x])` makes the matrix of a fit (1.14.75).
 //!
-//! The arrays are written out in a list or a tuple, as the frames of `concat` are, and only
-//! read: the list is never built, so no array moves into it and each can be used afterwards.
+//! Arrays written out in a list or a tuple, as the frames of `concat` are, are only read: the
+//! list is never built, so no array moves into it and each can be used afterwards. Arrays held in a
+//! list, which a loop or a comprehension filled, are joined from there, however many there are
+//! (roadmap 1.14.79).
 //! They have one element type, a number type or `bool`, since Baryon mixes no element types on
 //! its own; `astype` converts one first, and one rank, as `NumPy` requires. `concatenate` gives an array
 //! of the same type, joined along an existing axis, and `stack` one of a rank more, with a new
@@ -56,18 +58,15 @@ impl<'db> Body<'db> {
                     self.expression(argument, None);
                 }
             }
-            let message = format!(
-                "`Array.{name}` takes the arrays to join, written out in a list or a tuple"
-            );
-            let hint = if JOINS_BY_NAME.contains(&name) {
-                format!("for example `Array.{name}([a, b])`; it takes no axis")
-            } else {
-                format!("for example `Array.{name}([a, b])` or `Array.{name}([a, b], axis=1)`")
-            };
+            let message = format!("`Array.{name}` takes the arrays to join, in one list or tuple");
+            let hint = join_example(name);
             return self
                 .lowerer
                 .error(node, &message, "wrong arguments", Some(&hint));
         };
+        if !self.written_out(list) {
+            return self.held_joined(node, name, (list, axis));
+        }
         let items: Vec<NodeId> = self.tree.children_with(list, Role::Item).collect();
         if items.is_empty() {
             if let Some(axis) = axis {
@@ -168,7 +167,7 @@ impl<'db> Body<'db> {
         arguments: &Arguments,
     ) -> Option<(NodeId, Option<NodeId>)> {
         let by_name = JOINS_BY_NAME.contains(&name);
-        let found = match (
+        match (
             arguments.positional.as_slice(),
             arguments.keywords.as_slice(),
         ) {
@@ -180,8 +179,62 @@ impl<'db> Body<'db> {
                 Some((list, Some(axis)))
             }
             _ => None,
+        }
+    }
+
+    /// The call `node` of the joining function `name` with `list`, which is not written out: a
+    /// variable, a call or a comprehension of the type `list[Array[T, n]]`, whose arrays are
+    /// counted when the program runs (roadmap 1.14.79).
+    fn held_joined(
+        &mut self,
+        node: NodeId,
+        name: &str,
+        (list, axis): (NodeId, Option<NodeId>),
+    ) -> Type<'db> {
+        let found = self.expression(list, None);
+        if let Some(joined) = self.held_arrays_type(name, found, axis) {
+            return joined;
+        }
+        if let Some(axis) = axis {
+            self.expression(axis, None);
+        }
+        if relations::is_open(self.db, found) {
+            return self.lowerer.unknown();
+        }
+        // `concatenate(a, b)`: the second array stands where an axis would.
+        let message = if axis.is_some() {
+            format!("`Array.{name}` takes the arrays to join, in one list or tuple")
+        } else {
+            format!(
+                "`Array.{name}` takes a list of arrays to join, found `{}`",
+                self.show(found)
+            )
         };
-        found.filter(|&(list, _)| self.written_out(list))
+        let hint = join_example(name);
+        self.lowerer
+            .error(node, &message, "wrong arguments", Some(&hint))
+    }
+
+    /// The type that the joining function `name` gives for a list of the type `found`, when its
+    /// items are arrays of numbers, `bool`s or a generic function's `T`, all of one type since
+    /// they are in one list.
+    pub(super) fn held_arrays_type(
+        &mut self,
+        name: &str,
+        found: Type<'db>,
+        axis: Option<NodeId>,
+    ) -> Option<Type<'db>> {
+        let &TypeKind::List(item) = found.kind(self.db) else {
+            return None;
+        };
+        let &TypeKind::Array { element, rank } = item.kind(self.db) else {
+            return None;
+        };
+        let joins = matches!(
+            element.kind(self.db),
+            TypeKind::Primitive(_) | TypeKind::Parameter { .. }
+        );
+        joins.then(|| self.joined_type(name, (item, element, rank), axis))
     }
 
     /// Whether `node` is a list or a tuple written out, the two ways `NumPy` code writes the
@@ -261,3 +314,12 @@ impl<'db> Body<'db> {
 const NUMPY_RANKS: &str = "`NumPy` raises `ValueError` there too; `Array.stack` adds an axis, and \
                            `m[0, :]` takes a row of a matrix; `column_stack` joins columns and \
                            matrices, and `vstack` rows and matrices";
+
+/// How the joining function `name` is called, for a hint.
+fn join_example(name: &str) -> String {
+    if JOINS_BY_NAME.contains(&name) {
+        format!("for example `Array.{name}([a, b])`; it takes no axis")
+    } else {
+        format!("for example `Array.{name}([a, b])` or `Array.{name}([a, b], axis=1)`")
+    }
+}

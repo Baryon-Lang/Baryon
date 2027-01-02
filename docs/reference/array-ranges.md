@@ -1,12 +1,12 @@
 # Ranges and conversions of arrays
 
-NumPy's most used names for making one [array](arrays.md) from numbers or from other arrays,
-under the same names: `Array.arange` and `Array.linspace` make an array of evenly spaced
-numbers, `Array.indices` and `Array.meshgrid` make the [coordinates of a
-grid](#grids-of-coordinates), `a.astype(dtype)` converts an array's elements to another number type (roadmap
-1.14.7), and `Array.concatenate` and `Array.stack` join arrays (roadmap 1.14.9). The other
-ways to make an array are in [Creating arrays](arrays.md#creating-arrays), and the other
-methods in [Methods](array-methods.md#methods).
+NumPy's most used names for making one [array](arrays.md) from numbers or from other arrays, under
+the same names: `Array.arange` and `Array.linspace` make an array of evenly spaced numbers,
+`Array.indices` and `Array.meshgrid` make the [coordinates of a grid](#grids-of-coordinates),
+`a.astype(dtype)` converts an array's elements to another number type (roadmap 1.14.7), and
+`Array.concatenate` and `Array.stack` join arrays (roadmap 1.14.9). The other ways to make an array
+are in [Creating arrays](arrays.md#creating-arrays), and the other methods in
+[Methods](array-methods.md#methods).
 
 ## Evenly spaced numbers
 
@@ -131,10 +131,11 @@ def main() -> None:
 ## Joining arrays
 
 `Array.concatenate` and `Array.stack` are NumPy's `concatenate` and `stack`, for arrays of any
-rank (roadmap 1.14.9 and 1.14.15). The arrays are written out in a list or a tuple, and `axis=`
-chooses the axis, the first when it is not given. `Array.vstack` and `Array.hstack` are the same by
-NumPy's other names (roadmap 1.14.30), and take no axis; so is `Array.column_stack`, and
-`Array([a, b])` of arrays written out is `Array.stack([a, b])` (roadmap 1.14.32).
+rank (roadmap 1.14.9 and 1.14.15). The arrays are written out in a list or a tuple, or held in a
+list, also in a generic function, and `axis=` chooses the axis, the first when it is not given.
+`Array.vstack` and `Array.hstack` are the same by NumPy's other names (roadmap 1.14.30), and take
+no axis; so is `Array.column_stack`, and `Array([a, b])` of arrays is `Array.stack([a, b])`
+(roadmap 1.14.32).
 
 | Call | Result |
 | --- | --- |
@@ -166,9 +167,24 @@ def main() -> None:
     print(Array((morning, evening)).shape)  # (2, 3)
 ```
 
-- **The arrays are only read.** The list or tuple is not built, so no array moves into it and each
-  can be used afterwards, as the frames of [`concat`](dataframe-operations.md) can. The list
-  or tuple must be written out in the call: one held in a variable is not taken yet.
+- **The arrays are only read.** A list or tuple written out in the call is not built, so no array
+  moves into it and each can be used afterwards, as the frames of
+  [`concat`](dataframe-operations.md) can.
+- **A list of arrays** that a loop filled, a function gave or a comprehension makes is joined with
+  as many arrays as it holds, and keeps them (roadmap 1.14.79):
+
+  ```python
+  def main() -> None:
+      tracks: list[Array[f64, 1]] = []
+      for speed in [1.0, 2.0, 3.0]:
+          tracks.append(speed * Array.linspace(0.0, 1.0, 5))
+      print(Array(tracks).shape)               # (3, 5)
+      print(Array.concatenate(tracks).shape)   # (15,)
+      print(Array.stack(tracks, axis=1)[1, :])  # [0.25 0.5  0.75]
+  ```
+
+  An empty list panics, where NumPy raises `ValueError`; only `Array(tracks)` of an empty list
+  gives an array, of shape `(0, 0)`. A tuple held in a variable is not taken yet.
 - **One element type**, a number type or `bool`. NumPy converts mixed arrays to a common
   type; here that is a compile error, and `astype` converts one first:
   `Array.concatenate([counts.astype(f64), weights])`.

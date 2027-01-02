@@ -406,6 +406,7 @@ mod group_functions;
 mod h5by;
 mod h5by_deflate;
 mod h5by_writing;
+mod held_joins;
 mod held_lists;
 mod in_place;
 mod initializers;

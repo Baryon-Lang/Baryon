@@ -77,6 +77,10 @@ each may carry new features as well as fixes.
   the time, and are the same (roadmap 4.8.243).
 
 ### Added
+- **A list of arrays becomes one array**: `Array(rows)`, `Array.concatenate(parts)`, `stack`,
+  `vstack`, `hstack` and `column_stack` take a list that a loop filled, a function gave or a
+  comprehension makes, where the arrays had to be written out in the call
+  ([Joining arrays](docs/reference/array-ranges.md#joining-arrays), roadmap 1.14.79).
 - **Python scripts get errors that say how to lay them out**: one for all the statements outside a
   function, which says to write `def main():`, where each line had its own before. A parameter
   without a type is proposed the one its function uses it as, such as `Array[f64, 2]`, and a name

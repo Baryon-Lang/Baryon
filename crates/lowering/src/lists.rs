@@ -114,14 +114,16 @@ impl<'db> Builder<'db> {
     /// that copies each element in order. The list is borrowed, so it stays usable. Nested lists,
     /// which give an array of rank 2 or more, go to [`Builder::array_from_nested_lists`] when
     /// they are written out to the last level and to [`Builder::array_from_held_lists`]
-    /// otherwise.
+    /// otherwise, and the arrays of a list are joined by [`Builder::held_arrays_joined`].
     ///
     /// Cost: one allocation and one pass over the elements.
     pub(crate) fn array_from_list(&mut self, place: &Place, list: NodeId, node: NodeId) {
         if let TypeKind::Array { rank, .. } = *self.ty(node).kind(self.db)
             && rank >= 2
         {
-            return if self.written_out(list, rank) {
+            return if self.holds_arrays(list) {
+                self.held_arrays_joined(place, "Array", (list, None), node);
+            } else if self.written_out(list, rank) {
                 self.array_from_nested_lists(place, list, node);
             } else {
                 self.array_from_held_lists(place, list, node);
