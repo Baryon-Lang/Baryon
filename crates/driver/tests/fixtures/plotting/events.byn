@@ -1,0 +1,26 @@
+import byplot as plt
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    photons = Array([0.5, 1.25, 1.5, 3.0, 4.75])
+    spikes = [photons.copy(), Array([1.0, 2.0]), Array([0.25, 2.5, 4.0])]
+    fig = plt.subplots(2, 4, figsize=(12.0, 6.0))
+    fig.axes[0].eventplot(photons, colors="C3", label="photons")
+    fig.axes[0].legend()
+    fig.axes[1].eventplot(
+        spikes, colors=["C0", "C1", "k"], lineoffsets=[-1.0, 1.0, 3.5],
+        linelengths=[0.5, 1.0, 1.5], linewidths=[1.0, 2.0, 3.0],
+    )
+    fig.axes[2].eventplot(spikes, orientation="vertical", linelengths=0.8, alpha=0.5)
+    fig.axes[3].eventplot(spikes)
+    fig.axes[4].eventplot(Array([[1.0, 2.0], [3.0, 4.0]]), lineoffsets=2.0, colors="black")
+    fig.axes[5].eventplot([1, 2, 5], orientation="vertical", lineoffsets=3.0, linelengths=0.5)
+    fig.axes[6].eventplot([Array.zeros(0), photons], linelengths=3.0, linestyles="--")
+    fig.axes[7].eventplot(
+        spikes, lineoffsets=[1.0, 2.0, 4.0], colors="C2", linewidths=[0.5, 1.0, 4.0],
+    )
+    for k in range(8):
+        x = fig.axes[k].get_xlim()
+        y = fig.axes[k].get_ylim()
+        print(f"{x[0]:.6g} {x[1]:.6g} {y[0]:.6g} {y[1]:.6g}")
+    fig.savefig("events.svg")

@@ -136,7 +136,6 @@ pub(crate) fn member_note(class: &str, wanted: &str) -> Option<&'static str> {
 /// not draw.
 fn plot_note(wanted: &str) -> Option<&'static str> {
     Some(match wanted {
-        "eventplot" => "a line for each moment draws them: `ax.vlines(times, 0.5, 1.5)`",
         "spy" => {
             "draw where the matrix is not 0: `ax.imshow(Array.where(matrix != 0.0, 1.0, 0.0), \
              cmap=\"Greys\")`"

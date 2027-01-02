@@ -473,6 +473,7 @@ fn the_examples_of_the_page_run() {
         "faint.svg",
         "orbit.png",
         "levels.svg",
+        "photons.svg",
         "wavebands.svg",
         "steps-of-data.svg",
         "filled-star.svg",

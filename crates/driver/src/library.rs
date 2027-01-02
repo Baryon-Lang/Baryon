@@ -91,6 +91,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "axes_contours",
     "axes_draw",
     "axes_errors",
+    "axes_events",
     "axes_extras",
     "axes_fields",
     "axes_grid",
