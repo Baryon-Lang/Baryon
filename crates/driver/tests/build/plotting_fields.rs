@@ -442,6 +442,7 @@ fn the_examples_of_the_page_run() {
     let page = include_str!("../../../../docs/reference/plot-fields.md");
     let pictures = [
         "field.png",
+        "significant.svg",
         "flow.svg",
         "depth.svg",
         "disk.png",

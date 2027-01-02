@@ -130,6 +130,8 @@ class Image(Struct):
     # red, green, blue and alpha, rows by columns, and no `data`; else none
     interpolation: str = "auto"  # `imshow`'s: `"nearest"`, `"bilinear"` or `"auto"`
     zorder: f64 = nan  # its place in the order of drawing, as an `Artist`'s; NaN for 0
+    hatches: list[Plain | Hatch] = []  # the patterns over the bands of `contourf`, those past the
+    # levels too, from the lowest up; else none
 
     def grid(self: Self) -> tuple[int, int]:
         """How many rows and columns of cells the image has."""

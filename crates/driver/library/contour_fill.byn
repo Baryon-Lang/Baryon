@@ -9,9 +9,11 @@ where colors go by logarithms. The levels, and not the data, give the scale of c
 """
 
 from artist import Artist, Image, Kind
-from cm import Colormap, get_cmap
+from cm import Colormap, get_cmap, listed
+from colors import to_rgb
 from contour import contour_levels, finite_ends, grid_box, is_even, trimmed_ticks
 from contour_trace import cross_levels, trace_regions, without
+from hatch import hatched
 from image import end_colors, make_image, normalize
 from math import log10, nan, sqrt
 from ticker import LogLocator
@@ -60,15 +62,25 @@ def level_shades(
     return make_image(row, get_cmap(cmap), vmin, vmax, "lower", (nan, nan, nan, nan), 1.0, norm)
 
 
+def one_color(color: str) -> Colormap:
+    """The colormap of `contourf(colors=color)`, which has that color alone, and no opacity when it
+    is `"none"`. Panics on what is not a color."""
+    if color == "none":
+        return listed(Array.zeros((1, 4)))
+    red, green, blue = to_rgb(color)
+    return listed(Array([[red, green, blue]]))
+
+
 def fill_bands(
     x: Array[f64, 2], y: Array[f64, 2], z: Array[f64, 2], levels: Array[f64, 1], shade: Image,
-    alpha: f64, extend: str, artists: InOut[list[Artist]],
+    alpha: f64, extend: str, hatches: list[str], artists: InOut[list[Artist]],
 ) -> Image:
     """Adds to `artists` one `FILLED` artist for each band between two neighbouring `levels`, in the
     color `shade` gives it, before them one for what lies at or below the first level, for `extend`
     `"min"` or `"both"`, in the first color, and after them one for what lies above the last, for
     `"max"` or `"both"`, in the last. Each artist's `widths` holds the box of the grid. Where colors
-    go by logarithms, values at or below 0 are left out. Returns the `Image` a colorbar shows.
+    go by logarithms, values at or below 0 are left out. The bands take the patterns of `hatches` in
+    turn, in black as opaque as they are. Returns the `Image` a colorbar shows.
 
     An opaque band reaches halfway under the one above it, so that no light shows between the two
     where each covers a part of a pixel, and no further, so that it does not show past the rim of a
@@ -77,6 +89,8 @@ def fill_bands(
     values = _above_zero(z) if shade.log else z.copy()
     image = _bar_image(levels, shade, alpha)
     image.under, image.over = end_colors(shade.cmap, extend)
+    clear = shade.cmap.colors[0, 3] == 0  # `colors="none"`, where only patterns show
+    laps = alpha == 1.0 and not clear
     floors = levels.copy()
     hues: list[str] = []
     if image.under != "":
@@ -92,23 +106,28 @@ def fill_bands(
     for k in range(last + 1):
         starts.append(len(limits))
         limits.append(floors[k])
-        if alpha == 1.0 and 0 < k and k < last:
+        if laps and 0 < k and k < last:
             limits.append(0.5 * (floors[k] + floors[k + 1]))
     closed = 0 if image.under == "" else -1
     regions = trace_regions(x, y, values, cross_levels(values, Array(limits), closed))
     for k in range(len(hues)):
         across = regions[starts[k]][0].copy()
         up = regions[starts[k]][1].copy()
-        if k < last and (alpha < 1.0 or k + 1 < last or image.over == ""):
+        if k < last and (not laps or k + 1 < last or image.over == ""):
             end = starts[k + 1]
-            if alpha == 1.0 and k + 1 < last:
+            if laps and k + 1 < last:
                 end += 1
             across, up = without(regions[starts[k]], regions[end])
-        artists.append(
-            Artist(
-                Kind.FILLED, across, up, box.copy(), hues[k].copy(), 0.0, [], "", 0.0, "", alpha
-            )
-        )
+        hue = "none" if clear else hues[k].copy()
+        band = Artist(Kind.FILLED, across, up, box.copy(), hue, 0.0, [], "", 0.0, "", alpha)
+        if len(hatches) > 0:
+            sign = hatches[k % len(hatches)].copy()
+            band.hatch = hatched(sign, "#000000", alpha)
+            image.hatches.append(hatched(sign, "#000000", alpha))
+        artists.append(band)
+    if clear:
+        image.under = "" if image.under == "" else "none"
+        image.over = "" if image.over == "" else "none"
     return image
 
 

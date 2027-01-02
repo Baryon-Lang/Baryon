@@ -8,7 +8,7 @@ continues [Plotting](plotting.md), which covers the `byplot` module that draws t
 | --- | --- | --- |
 | `ax.contour(x, y, Z, levels=Array.zeros(0), colors="", cmap="viridis", linewidths=1.5, *, norm="linear", vmin=None, vmax=None, linestyles="", alpha=1.0)` | Draws a line wherever `Z` crosses each level, colored as `contourf` colors its bands or all in `colors` | `Axes.contour` |
 | `ax.clabel(CS, levels=Array.zeros(0), *, fontsize=10.0, inline=True, inline_spacing=5.0, colors="", fmt="")` | Writes the levels on the lines `CS`, what `contour` returned | `Axes.clabel` |
-| `ax.contourf(x, y, Z, levels=Array.zeros(0), cmap="viridis", alpha=1.0, *, extend="neither", norm="linear", vmin=None, vmax=None)` | Fills the bands between neighbouring levels, and with `extend` what lies past them, in [colors by logarithms](#logarithmic-colors) or [another scale](#other-scales-of-color) | `Axes.contourf` |
+| `ax.contourf(x, y, Z, levels=Array.zeros(0), cmap="viridis", alpha=1.0, *, extend="neither", norm="linear", vmin=None, vmax=None, hatches=None, colors="")` | Fills the bands between neighbouring levels, and with `extend` what lies past them, with [patterns](#patterns-over-the-bands) if asked, in [colors by logarithms](#logarithmic-colors) or [another scale](#other-scales-of-color) | `Axes.contourf` |
 | `ax.pcolormesh(X, Y, C, cmap="viridis", vmin=None, vmax=None, alpha=1.0)` | Draws a colored cell for each element of `C`; with `X` and `Y` of two dimensions the cells may be [slanted](#slanted-cells) | `Axes.pcolormesh` |
 | `ax.hexbin(x, y, C=None, gridsize=100, bins=None, *, xscale="linear", yscale="linear", extent=None, cmap="viridis", norm="linear", vmin=None, vmax=None, alpha=1.0, linewidths=1.0, edgecolors="face", reduce_C_function=mean, mincnt=None)` | Counts points in the cells of [a honeycomb](#points-in-a-honeycomb) | `Axes.hexbin` |
 | `ax.quiver(X, Y, U, V, C=None, *, angles="uv", scale=None, scale_units="width", width=None, pivot="tail", color="k", cmap="viridis", alpha=1.0)` | Draws an arrow at each point | `Axes.quiver` |
@@ -69,6 +69,37 @@ every line that way, whatever its level or color. `alpha` lets what is below sho
 colormap's first color, `"max"` what is above the last in its last, and `"both"` the two. The
 colorbar then has a pointed end there. `ax.colorbar(extend="max")` gives one to the colors of an
 image whose `vmax` cuts some values off.
+
+## Patterns over the bands
+
+`hatches` lays [a pattern](plot-patches.md#patterns) over each band of `contourf`, from the lowest
+up and in turn when there are fewer patterns than bands. `colors="none"` leaves only the patterns,
+so that dots can mark where the field under them is significant:
+
+```python
+from math import cos, exp, sin
+
+import byplot as plt
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    x = Array.linspace(0.0, 6.0, 80)
+    y = Array.linspace(0.0, 4.0, 60)
+    X, Y = Array.meshgrid(x, y)
+    change = sin(X) * cos(Y)
+    p = exp(-4.0 * abs(change))
+    ax = plt.axes()
+    ax.contourf(x, y, change, 10, cmap="RdBu_r")
+    ax.colorbar(label="change (K)")
+    ax.contourf(x, y, p, [0.0, 0.05], colors="none", hatches=[".."])
+    ax.savefig("significant.svg")
+```
+
+`""` leaves a band plain, where matplotlib also takes `None`. The patterns are black and as opaque
+as the bands, and a colorbar shows them too. What `extend` adds counts as a band of its own.
+
+`colors` is one color for every band, where matplotlib also takes a list with one for each; a
+colormap is then not used.
 
 ## The level on each line
 

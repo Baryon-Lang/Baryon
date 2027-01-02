@@ -4,6 +4,7 @@
 //! The reference files are in `tests/fixtures/plotting`, whose `README.md` says how they were made.
 
 use super::{baryon_build, package, stderr};
+use std::fs;
 use std::io;
 use std::process::{Command, Output};
 
@@ -292,5 +293,22 @@ def main() -> Raises[None, OSError | ValueError]:
     let ran = run("plot-lines-forms", program)?;
     assert!(ran.status.success(), "{}", stderr(&ran));
     assert_eq!(String::from_utf8_lossy(&ran.stdout), "2\n");
+    Ok(())
+}
+
+/// `hatches` and `colors`: patterns in turn, one left plain, over what `extend` adds, over bands
+/// that let light through, of one color or of none, by logarithms, and in colorbars both ways up.
+#[test]
+fn bands_have_patterns_as_in_matplotlib() -> io::Result<()> {
+    let program = include_str!("../fixtures/plotting/band_hatches.byn");
+    let directory = package("plot-band-hatches", &[("main.byn", program)])?;
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = Command::new(&executable).current_dir(&directory).output()?;
+    assert!(ran.status.success(), "{}", stderr(&ran));
+    assert_eq!(
+        fs::read_to_string(directory.join("band_hatches.svg"))?,
+        include_str!("../fixtures/plotting/band_hatches.svg")
+    );
     Ok(())
 }

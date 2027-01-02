@@ -801,6 +801,25 @@ a[7].violinplot(flat); a[7].violinplot(bent, [2]); a[7].set_xticks([1, 2], ["fla
 for q in a: print("%.6g %.6g %.6g %.6g" % (*q.get_xlim(), *q.get_ylim()))
 ```
 
+`band_hatches.svg` is the drawing of `band_hatches.byn`, which was laid beside that of matplotlib
+3.11.2, where the bands, their patterns and the colorbars look the same:
+
+```python
+x = np.linspace(-3, 3, 24); y = np.linspace(-2, 2, 18)
+X, Y = np.meshgrid(x, y); Z = 2 * np.exp(-X * X - Y * Y)
+levels = [0, 0.5, 1, 1.5, 2]
+fig, a = plt.subplots(2, 3, figsize=(13, 7)); a = a.ravel()
+c = a[0].contourf(x, y, Z, levels, hatches=["/", "x", None, ".."]); fig.colorbar(c, ax=a[0])
+a[1].contourf(x, y, Z, [0.5, 3], colors="none", hatches=["..."])
+c = a[2].contourf(x, y, Z, levels, hatches=["-", "//"], alpha=0.3); fig.colorbar(c, ax=a[2])
+c = a[3].contourf(x, y, Z, [0.5, 1, 1.5], extend="both", hatches=["o", "O", "*", "|"],
+                  cmap="Greys"); fig.colorbar(c, ax=a[3])
+c = a[4].contourf(X, Y, Z + 0.01, [0.01, 0.1, 0.5, 1], norm=LogNorm(), hatches=["", "+", "//"])
+fig.colorbar(c, ax=a[4])
+c = a[5].contourf(Z, [0.5, 1, 1.5], colors="C1", extend="both", hatches=["\\", "", "|"])
+fig.colorbar(c, ax=a[5], orientation="horizontal")
+```
+
 `matplotlib_events.txt` holds the ranges that matplotlib 3.11.2 shows on eight event plots. `events.byn` prints the
 same, and `events.svg` is its drawing, which was laid beside matplotlib's:
 

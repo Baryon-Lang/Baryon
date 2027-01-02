@@ -8,6 +8,7 @@ program cannot, so a program's own `colorbar.byn` is never hidden by it.
 space on the right of the axes, or under them, and `draw_colorbar` draws it there.
 """
 
+from areas import draw_hatch
 from artist import Image, Ticks
 from axis import XAxis, YAxis
 from axis_places import Form, form_texts
@@ -15,6 +16,7 @@ from backend_bases import RendererBase
 from cm import Colormap
 from contour import is_even
 from image import colormap_strip
+from math import log10
 from symlog_ticks import symlog_labels, symlog_ticks
 from text_box import draw_label
 from ticker import FormatStrFormatter, MaxNLocator, ScalarFormatter, StrMethodFormatter
@@ -206,6 +208,30 @@ def _place(
     return (right - colorbar.fraction * room, down, thick, length)
 
 
+def _patterned(image: Image) -> int:
+    """How many bands between two levels `image` has a pattern for: all of them or none."""
+    return 0 if len(image.hatches) == 0 else len(image.levels) - 1
+
+
+def _level_at(image: Image, k: int) -> f64:
+    """Where the level `k` of `image` is on its bar between the points, from 0 at the lower end to
+    1. The bands have one height, but go by logarithms where the colors do."""
+    if image.log:
+        return (log10(image.levels[k]) - image.vmin) / (image.vmax - image.vmin)
+    return f64(k) / f64(len(image.levels) - 1)
+
+
+def _draw_band[R: RendererBase](
+    image: Image, band: int, x: Array[f64, 1], y: Array[f64, 1], color: str, renderer: InOut[R]
+) -> None:
+    """Draws the point of a bar through `(x[i], y[i])` in `color`, or not at all when that is
+    `"none"`, and the pattern of the band of `image` it stands for."""
+    if color != "none":
+        renderer.draw_polygon(x, y, color, image.alpha, False)
+    if len(image.hatches) > 0:
+        draw_hatch(image.hatches[band], x, y, False, renderer)
+
+
 def _draw_lying[R: RendererBase](
     image: Image, left: f64, top: f64, width: f64, height: f64, colorbar: Colorbar,
     renderer: InOut[R],
@@ -223,10 +249,10 @@ def _draw_lying[R: RendererBase](
     side = Array([top, top, middle, under, under])
     if lower > 0.0:
         tip = Array([first + lap, first, left, first, first + lap])
-        renderer.draw_polygon(tip, side, image.under, image.alpha, False)
+        _draw_band(image, 0, tip, side, image.under, renderer)
     if upper > 0.0:
         tip = Array([last - lap, last, left + width, last, last - lap])
-        renderer.draw_polygon(tip, side, image.over, image.alpha, False)
+        _draw_band(image, len(image.hatches) - 1, tip, side, image.over, renderer)
     colors, start, end = bar_of(image)
     standing = colormap_strip(colors, image.alpha)
     count = standing.shape[0]
@@ -235,6 +261,10 @@ def _draw_lying[R: RendererBase](
         for channel in range(4):
             strip[0, k, channel] = standing[count - 1 - k, 0, channel]
     renderer.draw_image(first, top, inside, height, strip, False, False)
+    for k in range(_patterned(image)):
+        ends = Array([first + _level_at(image, k + step) * inside for step in [0, 1, 1, 0]])
+        sides = Array([top, top, under, under])
+        draw_hatch(image.hatches[k + (1 if image.under != "" else 0)], ends, sides, False, renderer)
     if lower == 0.0 and upper == 0.0:
         renderer.draw_rectangle(left, top, width, height, "none", 1.0, "#000000", 0.8, False)
     else:
@@ -275,13 +305,17 @@ def _draw_standing[R: RendererBase](
     base = Array([left, left, middle, right, right])
     if lower > 0.0:
         tip = Array([bottom - lap, bottom, top + height, bottom, bottom - lap])
-        renderer.draw_polygon(base, tip, image.under, image.alpha, False)
+        _draw_band(image, 0, base, tip, image.under, renderer)
     if upper > 0.0:
         tip = Array([first + lap, first, top, first, first + lap])
-        renderer.draw_polygon(base, tip, image.over, image.alpha, False)
+        _draw_band(image, len(image.hatches) - 1, base, tip, image.over, renderer)
     colors, start, end = bar_of(image)
     strip = colormap_strip(colors, image.alpha)
     renderer.draw_image(left, first, width, inside, strip, False, False)
+    for k in range(_patterned(image)):
+        ends = Array([bottom - _level_at(image, k + step) * inside for step in [0, 1, 1, 0]])
+        sides = Array([left, left, right, right])
+        draw_hatch(image.hatches[k + (1 if image.under != "" else 0)], sides, ends, False, renderer)
     if lower == 0.0 and upper == 0.0:
         renderer.draw_rectangle(left, top, width, height, "none", 1.0, "#000000", 0.8, False)
     else:
