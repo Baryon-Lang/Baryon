@@ -10,7 +10,8 @@ scales the whole. The gaps and shifts are those of TeX's rules for formulas with
 matplotlib takes from DejaVu Sans's own mathematical table.
 """
 
-from math import inf
+from math import inf, nan
+from backend_bases import Turn
 from font import UNITS, Font
 
 SHRINK: Final = 0.7  # the size of a superscript, beside what it is raised over
@@ -52,6 +53,36 @@ class Formula(Struct):
     width: f64
     height: f64  # how far the box reaches above the baseline
     depth: f64  # how far it reaches below
+
+    def outline(
+        self: Self, letters: Font, math: Font, x: f64, y: f64, scale: f64, shift: f64, turn: Turn
+    ) -> tuple[list[f64], list[f64]]:
+        """The letters, from the fonts `letters` and `math`, and the rules as polygons, y growing
+        downwards, each closed by a NaN: the line moved `shift` to the left, turned by `turn`, with
+        its origin put at `(x, y)` and all of it `scale` times as large."""
+        xs: list[f64] = []
+        ys: list[f64] = []
+        for k in range(len(self.x)):
+            along = self.x[k] - shift
+            left = scale * (x + turn.across(along, self.y[k]))
+            base = scale * (y + turn.down(along, self.y[k]))
+            across, down = (math if self.math[k] else letters).letter_outline(
+                self.places[k], scale * self.size[k], self.tall[k], left, base, turn
+            )
+            xs.extend(across)
+            ys.extend(down)
+        for k in range(0, len(self.rules), 4):
+            left, base, wide, high = (
+                self.rules[k] - shift, self.rules[k + 1], self.rules[k + 2], self.rules[k + 3]
+            )
+            for along, up in [
+                (left, base), (left + wide, base), (left + wide, base + high), (left, base + high)
+            ]:
+                xs.append(scale * (x + turn.across(along, up)))
+                ys.append(scale * (y + turn.down(along, up)))
+            xs.append(nan)
+            ys.append(nan)
+        return (xs, ys)
 
     def move(self: InOut[Self], box: Box, scale: f64, x: f64, y: f64) -> None:
         """Shrinks what is in `box` by `scale` about the origin, then moves it by `(x, y)`."""

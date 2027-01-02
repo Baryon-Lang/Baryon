@@ -8,7 +8,8 @@ The cells lie in straight rows and columns, so they are drawn as an image, which
 file than a rectangle a cell. `draw_mesh` lays rows or columns that come out unequal on the page,
 through the axes' own scale, over a fine even grid. """
 
-from artist import Image, View
+from artist import Image
+from axes_view import View
 from backend_bases import RendererBase
 from cm import get_cmap
 from image import cell_color, make_image

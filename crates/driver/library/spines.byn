@@ -4,7 +4,8 @@ colored and moved, as matplotlib's `Spine` can (decision 0046).
 It is internal to the standard library: `byplot` and the files under it import it, and a program
 cannot, so a program's own `spines.byn` is never hidden by it."""
 
-from artist import View, drawn_size
+from artist import drawn_size
+from axes_view import View
 from backend_bases import RendererBase
 from colors import to_hex
 

@@ -14,12 +14,13 @@ make these two, so a program that calls neither does not pay for them.
 
 from anchored import Anchored, draw_anchored
 from annotation import Annotation, draw_annotation
-from artist import Text, Ticks, View
+from artist import Text, Ticks
 from aspect import widened
 from axes_extras import Dated, StyledTicks
 from axes_layers import draw_layers
 from axes_ranges import keeps, shares, shown_range
 from axes_role import First, Inset, Second
+from axes_view import View
 from axis import XAxis, YAxis, copied_ticks, names_of
 from axis_places import ruled_minor, ruled_ticks, write_x, write_y
 from backend_bases import RendererBase

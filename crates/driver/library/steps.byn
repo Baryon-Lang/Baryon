@@ -6,7 +6,8 @@ a program's own `steps.byn` is never hidden by it.
 """
 
 from areas import draw_hatch
-from artist import Artist, View
+from artist import Artist
+from axes_view import View
 from backend_bases import RendererBase
 
 

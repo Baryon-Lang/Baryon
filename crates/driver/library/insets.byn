@@ -5,7 +5,7 @@ It is internal to the standard library: `axes_draw` imports it, and a program ca
 own `insets.byn` is never hidden by it.
 """
 
-from artist import View
+from axes_view import View
 from math import nan
 
 

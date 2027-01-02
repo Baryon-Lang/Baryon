@@ -10,7 +10,8 @@ the same, and that direction and the labels' places depend on the scale of the p
 worked out when the figure is drawn, by the steps of AstroPy's `TickLabels`.
 """
 
-from artist import Text, TickInk, View
+from artist import Text, TickInk
+from axes_view import View
 from axis import FONT_SIZE
 from backend_bases import RendererBase
 from math import cos, hypot, isfinite, nan, pi, sin
