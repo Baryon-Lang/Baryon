@@ -22,5 +22,6 @@ True
 172°30' 172.500000
 00' 172.000000
 True 0
+True False True
 True
 a spectrum has no coordinates on the sky

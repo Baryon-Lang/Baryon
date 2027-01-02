@@ -89,6 +89,9 @@ each may carry new features as well as fixes.
   the time, and are the same (roadmap 4.8.243).
 
 ### Added
+- **`savefig` of a sky plot** takes `bbox_inches="tight"`, `pad_inches=` and `transparent=`, as
+  other plots do, so that the name at the right of a second system of coordinates stays whole
+  (roadmap 4.2.10.14).
 - **A second system of coordinates over a sky plot**: `ax.get_coords_overlay("galactic")` marks it
   along the top and the right, and `ax.overlays[-1].grid()` draws its grid, with AstroPy's ticks,
   labels and lines (roadmap 4.2.10.13).

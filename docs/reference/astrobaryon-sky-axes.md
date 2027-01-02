@@ -53,7 +53,7 @@ its own:
 | `ax.plot_coord(coordinates, color, linewidth, linestyle, ...)` | Joins them with lines, straight on the page |
 | `ax.grid(draw_grid, *, color, linestyle, linewidth)` | Draws the grid of both coordinates, over images and markers and under lines |
 | `ax.get_coords_overlay(frame)` | Marks [a second system of coordinates](#a-second-system-of-coordinates) along the top and the right, as `ax.overlays[-1]` |
-| `ax.savefig(fname, dpi=100.0)` | Writes the plot, as `Axes.savefig`. `ValueError` when no pixel shown is on the sky |
+| `ax.savefig(fname, dpi=100.0, *, bbox_inches=None, pad_inches=0.1, transparent=False)` | Writes the plot, as [`Axes.savefig`](plotting.md). `ValueError` when no pixel shown is on the sky |
 | `ax.finished()` | The plot as plain `Axes`, for a figure of several |
 
 ## The two coordinates
@@ -231,6 +231,8 @@ the right, with a dotted grid that slants across the first.
 - There is no grid until `grid()` asks for one, and `ax.grid()` draws the plot's own alone.
 - A map in an oval shows an overlay's grid and no labels, as AstroPy does.
 - A second overlay is written over the first at the same two edges.
+- The name of the latitude reaches past the page at the right, as in AstroPy:
+  `ax.savefig("both.png", bbox_inches="tight")` widens the page for it.
 
 In AstroPy the call returns the overlay, and the program goes on drawing on it. In Baryon a value
 has one owner, here the plot, so the program reaches it there, like the axes of a figure.
@@ -351,7 +353,7 @@ bars, which lie where matplotlib's do within 0.005 points, or 0.33 with a label.
 recorded three maps in an oval frame, one of them off centre: they have AstroPy's ticks, within
 0.01 points, and its labels and no others, within half a point. `record_spectra.py` recorded
 fifteen plots over one axis, forward, backward and in other units: they have AstroPy's names, ticks
-and labels, within 1e-7 pixels. `record_overlays.py` recorded nine overlays with matplotlib
-3.11.2, in six frames, from a field of two degrees to all the sky and over a pole: they have
-AstroPy's names and labels at the top and the right, and its ticks and grid lines within 1e-7 pixels
-(1e-11 seen).
+and labels, within 1e-7 pixels. `record_overlays.py` recorded ten overlays with matplotlib
+3.11.2, in six frames, from a field of two degrees to all the sky, over a pole and over 0°: they
+have AstroPy's names and labels at the top and the right, and its ticks and grid lines within 1e-7
+pixels (1e-11 seen).

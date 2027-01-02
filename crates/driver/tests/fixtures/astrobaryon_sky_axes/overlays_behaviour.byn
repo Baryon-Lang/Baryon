@@ -101,6 +101,13 @@ def main() -> Raises[None, OSError | ValueError]:
     other = sized(WCSAxes(system(tan, (202.47, 47.2), 0.01)))
     other.get_coords_overlay("galactic")
     fig.axes[1] = other.finished()
+    other = sized(WCSAxes(system(tan, (202.47, 47.2), 0.01)))
+    other.get_coords_overlay("galactic")
+    other.savefig("tight.svg", bbox_inches="tight")
+    with open("tight.svg") as file:
+        # The page grows for the name at the right; the default one is 460.8 points wide.
+        text = file.read()
+        print("460.8pt" in text_of(other), "460.8pt" in text, ">l<" in text)
     fig.savefig("pair.svg")
     with open("pair.svg") as file:
         print(">l<" in file.read())
