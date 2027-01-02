@@ -6,11 +6,14 @@ use std::fs;
 use std::io;
 use std::process::Command;
 
+/// A picture, the size of its figure in inches, its axes and how far off they may be in points.
+type Layout = (&'static str, [f64; 2], &'static [[f64; 4]], f64);
+
 /// Where matplotlib's `Axes.get_position` has the axes of each picture of `free_places.byn`, its
 /// left and lower sides, its width and its height as parts of the figure, whose size in inches
 /// comes first. `tight_layout` places the axes by the sizes of letters, which differ a little, so
 /// its pictures may be further off: the last number, in points.
-const PLACES: [(&str, [f64; 2], &[[f64; 4]], f64); 6] = [
+const PLACES: [Layout; 6] = [
     (
         "two-grids",
         [7.0, 5.0],
