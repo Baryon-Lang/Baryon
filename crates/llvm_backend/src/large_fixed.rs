@@ -11,7 +11,8 @@
 //! as a pointer to the caller's memory, as it takes a struct, and returns it through a pointer to
 //! a stack slot of the caller's, its first parameter. LLVM would put it in memory all the same,
 //! after taking it apart, in time that grows with the square of its length again. So does a struct,
-//! a tuple, an optional or a union of more than [`PARTS`] numbers and pointers.
+//! a tuple, an optional or a union of more than [`PARTS`] numbers and pointers. One that the
+//! function will own stays where the caller moved it from ([`Function::large_argument`]).
 
 use crate::Unsupported;
 use crate::function::{Destination, Function};
@@ -232,6 +233,28 @@ impl<'db> Function<'_, '_, 'db> {
         let slot = self.slot(&llvm);
         self.store_from(&slot, (ty, &llvm), value, None)?;
         Ok(Some(slot))
+    }
+
+    /// The memory in which a function takes the large value `value`, of type `ty`, that it will own:
+    /// where the value was just loaded from when it is `moved` away from there, since nothing reads
+    /// that place before it is assigned again, and a slot with a copy otherwise. `None` for a value
+    /// that is not large.
+    pub(crate) fn large_argument(
+        &mut self,
+        value: &str,
+        ty: Type<'db>,
+        moved: bool,
+    ) -> Result<Option<String>, Unsupported> {
+        let end = self.code.len();
+        let whole = |load: &LargeLoad| load.value == value && load.end == end;
+        if moved && self.large_load.as_ref().is_some_and(whole) {
+            return self.large_address(value, ty);
+        }
+        let slot = self.large_copied(value, ty)?;
+        if let Some(slot) = &slot {
+            self.zero_padding(slot, ty)?;
+        }
+        Ok(slot)
     }
 
     /// Writes `value`, of type `ty` and LLVM type `llvm`, to `address`: a copy of the memory at

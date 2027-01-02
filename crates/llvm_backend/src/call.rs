@@ -13,7 +13,7 @@ use crate::literal::global;
 use crate::print::{STDERR, STDOUT};
 use crate::strings::CONTAINS;
 use crate::ty::Repr;
-use mir::{Argument, BlockId, Builtin, Callee, ErrorEdge, Place, TextMethod};
+use mir::{Argument, BlockId, Builtin, Callee, ErrorEdge, Operand, Place, TextMethod};
 use types::Type;
 
 impl<'db> Function<'_, '_, 'db> {
@@ -223,7 +223,11 @@ impl<'db> Function<'_, '_, 'db> {
                     let Some((value, ty)) = self.operand(operand)? else {
                         continue;
                     };
-                    (self.types.value(ty)?, value)
+                    let moved = matches!(operand, Operand::Move(_));
+                    match self.large_argument(&value, ty, moved)? {
+                        Some(address) => ("ptr".to_owned(), address),
+                        None => (self.types.value(ty)?, value),
+                    }
                 }
             };
             written.push(format!("{ty} {value}"));

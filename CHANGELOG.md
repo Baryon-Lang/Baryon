@@ -79,6 +79,9 @@ each may carry new features as well as fixes.
   not part by part: the example photo editor builds in 9.7 s where it took 11.4, and with
   `--release` in 50 s where it took 58. `docs/examples/night_sky.byn` builds with `--release` in
   2.0 s where it took 3.7 (roadmap 2.77).
+- **Functions that take a large struct as `Owned`** take its memory, not each of its numbers, so
+  that `clang` needs less time for a large program: 50.3 s where it took 52.1 for the example photo
+  editor with `--release` (roadmap 2.79).
 
 ### Added
 - **What eighteen everyday jobs of an astronomer missed**: `radial_velocity_correction` at many times

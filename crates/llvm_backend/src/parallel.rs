@@ -241,7 +241,7 @@ impl<'db> Function<'_, '_, 'db> {
             let pointee = self.types.pointee(local.ty);
             passed.push(match mode {
                 Mode::InOut => Passed::Pointer(format!("noalias{pointee}")),
-                Mode::Borrow if !self.types.by_value(local.ty) => {
+                Mode::Borrow | Mode::Owned if self.types.lent(local.ty, *mode) => {
                     Passed::Pointer(format!("noalias readonly{pointee}"))
                 }
                 Mode::Borrow | Mode::Owned => Passed::Value(self.types.value(local.ty)?),
