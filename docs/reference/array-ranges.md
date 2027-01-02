@@ -1,12 +1,12 @@
 # Ranges and conversions of arrays
 
-NumPy's most used names for making one [array](arrays.md) from numbers or from other arrays,
-under the same names: `Array.arange` and `Array.linspace` make an array of evenly spaced
-numbers, `Array.indices` and `Array.meshgrid` make the [coordinates of a
-grid](#grids-of-coordinates), `a.astype(dtype)` converts an array's elements to another number
-type (roadmap 1.14.7), and `Array.concatenate` and `Array.stack` join arrays (roadmap 1.14.9). The other
-ways to make an array are in [Creating arrays](arrays.md#creating-arrays), and the other
-methods in [Methods](array-methods.md#methods).
+NumPy's most used names for making one [array](arrays.md) from numbers or from other arrays, under
+the same names: `Array.arange` and `Array.linspace` make an array of evenly spaced numbers,
+`Array.indices` and `Array.meshgrid` make the [coordinates of a grid](#grids-of-coordinates),
+`a.astype(dtype)` converts an array's elements to another number type (roadmap 1.14.7), and
+`Array.concatenate` and `Array.stack` join arrays (roadmap 1.14.9). The other ways to make an array
+are in [Creating arrays](arrays.md#creating-arrays), and the other methods in
+[Methods](array-methods.md#methods).
 
 ## Evenly spaced numbers
 
