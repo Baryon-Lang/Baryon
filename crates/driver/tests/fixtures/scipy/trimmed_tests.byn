@@ -1,0 +1,40 @@
+"""The t-tests of `stats` with `trim=` (roadmap 3.23.13). `record.py` records SciPy's lines."""
+
+from math import nan
+from random import default_rng
+from stats import ttest_ind
+
+
+def show(
+    a: Array[f64, 1], b: Array[f64, 1], equal: bool, trim: f64, alternative: str, policy: str
+):
+    """Every number of a test."""
+    result = ttest_ind(
+        a, b, equal_var=equal, trim=trim, alternative=alternative, nan_policy=policy
+    )
+    interval = result.confidence_interval(0.9)
+    print(result.statistic, result.pvalue, result.df, interval.low, interval.high)
+
+
+def main() -> Raises[None, ValueError]:
+    rng = default_rng(7)
+    for sizes in [(2, 2), (5, 9), (40, 33), (1000, 700)]:
+        a = rng.standard_normal(sizes[0])
+        b = 2.0 * rng.standard_normal(sizes[1]) + 0.5
+        a[0] = 50.0
+        for trim in [0.0, 0.05, 0.2, 0.49]:
+            for equal in [True, False]:
+                if sizes[0] > 2 or trim < 0.4:
+                    show(a, b, equal, trim, "two-sided", "propagate")
+        show(a, b, True, 0.1, "less", "propagate")
+    a = Array([3.0, 1.0, nan, 2.0, 2.5, 9.0, 1.5])
+    b = Array([4.0, 5.0, 4.5, nan, 6.0, 0.0])
+    show(a, b, True, 0.2, "two-sided", "propagate")
+    show(a, b, False, 0.2, "greater", "omit")
+    whole = ttest_ind(Array([3, 1, 2, 9, 2, 4]), Array([5, 6, 4, 0, 5]), trim=0.2)
+    print(whole.statistic, whole.pvalue)
+    columns = ttest_ind(
+        rng.standard_normal((12, 3)), rng.standard_normal((15, 3)), trim=0.1, equal_var=False
+    )
+    for i in range(3):
+        print(columns.statistic[i], columns.pvalue[i], columns.df[i])

@@ -42,7 +42,7 @@ nothing to find: no difference between the means, or no relation between the two
 
 | Question | Functions |
 | --- | --- |
-| Is the mean this? Are two means equal? | `ttest_1samp(a, popmean)`, `ttest_ind(a, b, equal_var)`, `ttest_ind_from_stats(...)`, and `ttest_rel(a, b)` for pairs |
+| Is the mean this? Are two means equal? | `ttest_1samp(a, popmean)`, `ttest_ind(a, b, equal_var)`, with `trim=` against [outliers](#samples-with-outliers), `ttest_ind_from_stats(...)`, and `ttest_rel(a, b)` for pairs |
 | Are the means of two to six samples equal? | `f_oneway(a, b, ...)`, the analysis of variance |
 | Which of the means differ? | `tukey_hsd(a, b, ...)` for every pair, `dunnett(a, ..., control=c)` for each against one ([Which means differ](#which-means-differ)) |
 | Do the samples have the same spread? | `bartlett`, `levene`, `fligner` |
@@ -116,6 +116,32 @@ differences. It takes `alternative`. Its p-value needs an integral that SciPy es
 numbers, to about four digits; Baryon works it out, so there is no `rng` and every run gives the
 same.
 
+## Samples with outliers
+
+One wild value can hide a difference between two means, since it widens the spread more than it
+moves the mean. `ttest_ind(a, b, trim=0.2)` leaves out the lowest and the highest fifth of each
+sample, and allows for it in the error (Yuen's test, with `equal_var=False`):
+
+```python
+from stats import ttest_ind
+
+
+def main():
+    control = Array([5.1, 4.9, 5.6, 5.0, 4.7, 5.3, 5.2, 4.8, 5.4, 12.9])
+    treated = Array([6.0, 5.7, 6.3, 5.9, 6.4, 5.8, 6.1, 5.5, 6.2, 6.6])
+    for trim in [0.0, 0.2]:
+        found = ttest_ind(control, treated, equal_var=False, trim=trim)
+        print(f"trim {trim}: t = {found.statistic:.2f}, p = {found.pvalue:.5f}")
+```
+
+```text
+trim 0.0: t = -0.20, p = 0.84405
+trim 0.2: t = -5.35, p = 0.00033
+```
+
+Choose `trim` before you look at the result. `df` and `confidence_interval()` are about the trimmed
+means.
+
 ## Shares in two groups
 
 `fisher_exact` and `boschloo_exact` both ask whether two groups, the columns of a 2 by 2 table, have
@@ -123,6 +149,33 @@ the same share in the first row, and both are right for the smallest counts. Fis
 sums of the rows as given. Where only the sizes of the groups were chosen, as in a trial, Boschloo's
 finds a smaller difference: for 7 of 15 against 12 of 15 Fisher's p-value is 0.13 and Boschloo's
 0.07. Its time grows with the square of the counts: 1 ms for 180 and 0.4 s for 4,000.
+
+## Shares in more groups
+
+`fisher_exact` of a larger table asks whether the columns have the same shares in every row. It is
+the test for small counts, where that of `chi2_contingency` is only roughly right. The `statistic`
+is then the probability of the table itself, among all with the same sums of rows and columns, and
+the p-value that of all tables no more likely:
+
+```python
+from stats import fisher_exact
+
+
+def main():
+    # Galaxies of three kinds in the middle, the outskirts and the surroundings of a cluster.
+    found = fisher_exact(Array([[8, 3, 1], [4, 5, 4], [1, 3, 9]]))
+    print(f"p = {found.pvalue:.6f}")
+```
+
+```text
+p = 0.009905
+```
+
+The p-value is exact: every table counts, in groups, by the method of Mehta and Patel. That takes
+microseconds for a table like this, 10 ms for 230 counts in 3 rows and 3 columns, and 25 ms for 104
+in 4 and 4. Where it would take much longer, such as 900 counts in 4 and 4, the p-value is the share
+among 9,999 random tables, good to about 0.01 and a little different each time. Take
+`chi2_contingency` for so many.
 
 ## The shape of a sample
 
@@ -186,6 +239,9 @@ to 1 in 10^11. Four things differ:
 - `fisher_exact` keeps its digits for large counts. For four counts of about a thousand million,
   SciPy's p-value is right to 6 digits and Baryon's to 12. The time grows with the square root of
   the counts: a table of thirty million in each place takes about 4 ms.
+- `fisher_exact` of a table larger than 2 by 2 gives the exact p-value, where SciPy takes the share
+  among 9,999 random tables, which is good to about 0.01 and differs from call to call. It takes no
+  `method`, and `alternative` only for 2 by 2.
 - `tukey_hsd` keeps about 13 digits of a tiny p-value, where SciPy's integral stops at an absolute
   error: for 6 samples, 200 degrees of freedom and a statistic of 9 it keeps 5. From 100,000
   degrees of freedom on SciPy takes the error of the means as known, which changes the fourth digit
@@ -206,8 +262,9 @@ to 1 in 10^11. Four things differ:
 
 A matrix in the functions that are not named above: test each column in a loop. Their `axis` is 0, -1
 or `None`, which mean the same for one sample. `nan_policy=` in the tests of ranks and of several
-samples, and `keepdims=`. The tests of several samples take up to six. `ttest_ind`'s
-`trim` and `method`, `fisher_exact` of larger tables, and `anderson` for a Weibull distribution or
-with a resampling method are not there. `kstest` and `cramervonmises` by name know three
+samples, and `keepdims=`. The tests of several samples take up to six. `method=`, with which SciPy
+makes the p-value of a test from random samples, is [a call of its
+own](statistical-resampling.md#tests-of-your-own) here. `anderson` for a Weibull distribution is not
+there. `kstest` and `cramervonmises` by name know three
 distributions; for another pass its `cdf` in a function of your own, to `ks_1samp` or
 `cramervonmises`.

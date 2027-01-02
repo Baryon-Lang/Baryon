@@ -1211,6 +1211,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "stats_slopes",
     "stats_t",
     "stats_tables",
+    "stats_tables_exact",
     "stats_triang",
     "stats_truncnorm",
     "stats_ttest",

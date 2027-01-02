@@ -120,6 +120,59 @@ One core of a 2.3 GHz Xeon, `--release`, with the default 9,999 samples.
 prints or reads keeps its order. The median of 1,000 samples of 10,000 values, and of the 10,000 with
 one value left out that `"BCa"` needs, takes 0.27 s.
 
+## Tests of your own
+
+SciPy has three more functions that do what these do in a few lines: `power`, which says how many
+observations an experiment needs, `goodness_of_fit`, which fits a distribution before it compares,
+and the `method=` of its tests, which replaces the formula of a p-value.
+
+```python
+from math import sqrt
+from random import Generator, default_rng
+from stats import kstest, monte_carlo_test, permutation_test, ttest_ind
+
+
+def normal(rng: InOut[Generator], size: int) -> Array[f64, 1]:
+    return rng.standard_normal(size)
+
+
+def distance(x: Array[f64, 1]) -> f64:
+    """How far `x` is from the normal distribution with its own mean and spread."""
+    return kstest(x, "norm", args=(x.mean(), x.std(ddof=1))).statistic
+
+
+def welch(x: Array[f64, 1], y: Array[f64, 1]) -> f64:
+    return ttest_ind(x, y, equal_var=False).statistic
+
+
+def main() -> Raises[None, ValueError]:
+    # `power`: how often would 64 patients in each group show a difference of half a spread?
+    rng = default_rng(1)
+    seen = 0
+    for _ in range(10000):
+        control = rng.normal(0.0, 1.0, 64)
+        treated = rng.normal(0.5, 1.0, 64)
+        if ttest_ind(control, treated).pvalue < 0.05:
+            seen += 1
+    print(f"power {seen / 10000:.2f}")
+
+    # `goodness_of_fit`: could this be a normal sample, of any mean and spread?
+    x = Array([4.1, 5.2, 6.3, 5.8, 7.1, 2.2, 9.6, 4.4, 30.2])
+    fit = monte_carlo_test(x, normal, distance, alternative="greater", rng=1)
+    print(f"distance {fit.statistic:.3f}, p = {fit.pvalue:.4f}")
+
+    # `ttest_ind(..., method=PermutationMethod())`: Welch's test without a formula for its p-value.
+    y = Array([1.1, 2.0, 4.7, 5.5, 3.3, 2.6])
+    apart = permutation_test((x.copy(), y.copy()), welch)
+    print(f"t {apart.statistic:.3f}, p = {apart.pvalue:.4f}")
+```
+
+```text
+power 0.80
+distance 0.335, p = 0.0023
+t 1.766, p = 0.0256
+```
+
 ## Accuracy
 
 With the same seed the samples are SciPy 1.18.1's, and so are the intervals, p-values and densities,
@@ -139,4 +192,5 @@ to 12 digits, and the odds ratios to 9.
   `integrate_box` and `marginal` are not built.
 - `odds_ratio` is in `stats`, where SciPy has `stats.contingency`.
 - Not built: `goodness_of_fit`, `power` and the `method=` that gives another test a resampling
-  method. `scipy.stats.qmc` is [`stats.qmc`](quasi-random-points.md).
+  method, which are [a few lines](#tests-of-your-own) each. `scipy.stats.qmc` is
+  [`stats.qmc`](quasi-random-points.md).

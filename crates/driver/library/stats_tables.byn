@@ -8,6 +8,7 @@ from math import copysign, inf, log, nan
 from special import chdtrc
 from stats_densities import binomial_probability
 from stats_results import SignificanceResult, side
+from stats_tables_exact import larger_table
 
 # The most tables with the same sums that are gone through one by one: a search costs more there.
 SHORT: Final = 40
@@ -158,13 +159,26 @@ def _divergence(seen: f64, expected: f64, power: f64) -> f64:
 
 
 def fisher_exact(table: Array[int, 2], alternative: str = "two-sided") -> SignificanceResult:
-    """Fisher's exact test of a 2 by 2 table of counts, as `scipy.stats.fisher_exact`. The
-    statistic is the odds ratio of the table, `a d / (b c)`, and the p-value the probability of a
-    table at least as extreme with the same sums of rows and columns. The time grows with the square
-    root of the counts: tables too unlikely to change the sum are left out. Panics for another shape
-    and for a negative count."""
-    assert table.shape == (2, 2), "The input `table` must be of shape (2, 2)."
+    """Fisher's exact test of a table of counts, as `scipy.stats.fisher_exact`: whether the columns
+    have the same shares in every row. The p-value is the probability of a table at least as extreme
+    with the same sums of rows and columns.
+
+    Of a 2 by 2 table the statistic is the odds ratio, `a d / (b c)`. The time grows with the square
+    root of the counts: tables too unlikely to change the sum are left out.
+
+    Of a larger one the statistic is the probability of `table`, and the p-value that of all tables
+    no more likely. It is exact for some hundreds of counts; for more, where that takes too long,
+    it is the share among 9,999 random tables, good to about 0.01 and another each time. Panics for
+    a negative count, and for `alternative` with a table that is not 2 by 2."""
     way = side(alternative)
+    if table.shape != (2, 2):
+        for i in range(table.shape[0]):
+            for j in range(table.shape[1]):
+                assert table[i, j] >= 0, "All values in `table` must be nonnegative."
+        assert way == 0, "`alternative` needs a table of 2 rows and 2 columns"
+        assert len(table) > 0 and table.shape[1] > 0, "`table` must have a row and a column"
+        statistic, pvalue = larger_table(table)
+        return SignificanceResult(statistic, pvalue)
     a, b, c, d = (table[0, 0], table[0, 1], table[1, 0], table[1, 1])
     assert min(min(a, b), min(c, d)) >= 0, "All values in `table` must be nonnegative."
     if a + b == 0 or c + d == 0 or a + c == 0 or b + d == 0:

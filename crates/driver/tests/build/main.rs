@@ -668,6 +668,7 @@ mod stats;
 mod stats_axis;
 mod stats_measures;
 mod stats_nan;
+mod stats_outliers_tables;
 mod stats_qmc;
 mod streams;
 mod struct_copies;

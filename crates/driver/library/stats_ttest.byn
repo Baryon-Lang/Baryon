@@ -113,14 +113,22 @@ def ttest_ind(
     *,
     axis: int | None = 0,
     nan_policy: str = "propagate",
+    trim: f64 = 0.0,
 ) -> TtestResult:
     """Whether two samples come from distributions with the same mean, as
     `scipy.stats.ttest_ind`. `equal_var=False` is Welch's test, which does not assume that the two
-    have the same variance."""
+    have the same variance.
+
+    `trim` leaves out that part of the values at each end, so that a few outliers do not hide a
+    difference, or make one: 0.2 is a fifth at the lowest and a fifth at the highest. With
+    `equal_var=False` that is Yuen's test. Panics where `trim` is not from 0 up to but not 0.5."""
     check_axis(axis)
     if nan_policy != "propagate":
         one = kept(a, nan_policy)
-        return ttest_ind(one, kept(b, nan_policy), equal_var, alternative)
+        return ttest_ind(one, kept(b, nan_policy), equal_var, alternative, trim=trim)
+    assert trim >= 0.0 and trim < 0.5, "Trimming percentage should be 0 <= `trim` < .5."
+    if trim > 0.0 and len(a) > 0 and len(b) > 0:
+        return _trimmed(a, b, equal_var, alternative, trim)
     return ttest_ind_from_stats(
         a.mean(),
         a.std(ddof=1),
@@ -140,9 +148,10 @@ def ttest_ind(
     alternative: str = "two-sided",
     *,
     axis: int | None = 0,
+    trim: f64 = 0.0,
 ) -> TtestResult:
     """`ttest_ind` of whole numbers."""
-    return ttest_ind(a.astype(f64), b.astype(f64), equal_var, alternative, axis=axis)
+    return ttest_ind(a.astype(f64), b.astype(f64), equal_var, alternative, axis=axis, trim=trim)
 
 
 def ttest_ind(
@@ -153,6 +162,7 @@ def ttest_ind(
     *,
     axis: int = 0,
     nan_policy: str = "propagate",
+    trim: f64 = 0.0,
 ) -> TtestResults:
     """`ttest_ind` of each column of `a` with that of `b`, or with `axis=1` of each row. Panics
     where the two have different numbers of samples."""
@@ -162,8 +172,43 @@ def ttest_ind(
     for i in range(count):
         one = sample(a, axis, i)
         other = sample(b, axis, i)
-        tests.append(ttest_ind(one, other, equal_var, alternative, nan_policy=nan_policy))
+        tests.append(
+            ttest_ind(one, other, equal_var, alternative, nan_policy=nan_policy, trim=trim)
+        )
     return together(tests)
+
+
+def _trimmed(
+    a: Array[f64, 1], b: Array[f64, 1], equal_var: bool, alternative: str, trim: f64
+) -> TtestResult:
+    """The t-test of two samples without the part `trim` at each end, after Yuen (The two-sample
+    trimmed t for unequal population variances, Biometrika 61, 1974). The means are of what is
+    left. The variances are of all values, with those left out set to the nearest one kept."""
+    mean1, variance1, first = _trimmed_moments(a, trim)
+    mean2, variance2, second = _trimmed_moments(b, trim)
+    difference = mean1 - mean2
+    if equal_var:
+        one = 0.0 if first == 1.0 else (first - 1.0) * variance1
+        other = 0.0 if second == 1.0 else (second - 1.0) * variance2
+        return _pooled(difference, one, first, other, second, alternative)
+    return _welch(difference, variance1 / first, first, variance2 / second, second, alternative)
+
+
+def _trimmed_moments(a: Array[f64, 1], trim: f64) -> tuple[f64, f64, f64]:
+    """The mean of `a` without the part `trim` at each end, the variance for it, and how many values
+    are left. NaN for a sample that holds one."""
+    ordered = a.copy()
+    ordered.sort()
+    n = len(a)
+    cut = int(f64(n) * trim)
+    left = f64(n - 2 * cut)
+    if isnan(ordered[n - 1]):
+        return nan, nan, left  # it sorts last, so the cut would hide it
+    mean = ordered[cut : n - cut].mean()
+    for i in range(cut):
+        ordered[i] = ordered[cut]
+        ordered[n - 1 - i] = ordered[n - 1 - cut]
+    return mean, ordered.var(ddof=2 * cut + 1), left
 
 
 def ttest_ind_from_stats(
@@ -181,13 +226,29 @@ def ttest_ind_from_stats(
     first = f64(nobs1)
     second = f64(nobs2)
     if equal_var:
-        df = first + second - 2.0
         one = 0.0 if nobs1 == 1 else (first - 1.0) * std1 * std1
         other = 0.0 if nobs2 == 1 else (second - 1.0) * std2 * std2
-        error = sqrt((one + other) / df * (1.0 / first + 1.0 / second))
-        return _finished(mean1 - mean2, error, df, alternative)
-    one = std1 * std1 / first
-    other = std2 * std2 / second
+        return _pooled(mean1 - mean2, one, first, other, second, alternative)
+    return _welch(
+        mean1 - mean2, std1 * std1 / first, first, std2 * std2 / second, second, alternative
+    )
+
+
+def _pooled(
+    difference: f64, one: f64, first: f64, other: f64, second: f64, alternative: str
+) -> TtestResult:
+    """The t-test of two samples with the same variance. `one` and `other` are the sums of their
+    squared distances from their means, `first` and `second` their sizes."""
+    df = first + second - 2.0
+    error = sqrt((one + other) / df * (1.0 / first + 1.0 / second))
+    return _finished(difference, error, df, alternative)
+
+
+def _welch(
+    difference: f64, one: f64, first: f64, other: f64, second: f64, alternative: str
+) -> TtestResult:
+    """Welch's t-test. `one` and `other` are the squared errors of the two means, `first` and
+    `second` the sizes of the samples."""
     total = one + other
     df = total * total / (one * one / (first - 1.0) + other * other / (second - 1.0))
-    return _finished(mean1 - mean2, sqrt(total), 1.0 if isnan(df) else df, alternative)
+    return _finished(difference, sqrt(total), 1.0 if isnan(df) else df, alternative)
