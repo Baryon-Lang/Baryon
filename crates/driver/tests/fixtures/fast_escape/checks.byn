@@ -1,0 +1,112 @@
+"""The physics of the fast-escape survey held against other sources: Lambert's problem against
+`lamberthub` 1.0.0, Voyager 1's distance against the day NASA has it one light-day from the Earth,
+and single flights against the figures worked out by hand in
+docs/design/fast-escape-monte-carlo-plan.md."""
+
+from choices import Genes, drawn
+from flight import Flight, fly
+from lambert import lambert
+from limits import CHAIN, DIVE, POWERED, YEAR, limits_of
+from math import fabs, sqrt
+from orbit import Orbit
+from random import Philox
+from solar_system import GM_SUN, KM_S, SUN_RADIUS, day_of
+from vector import Vector
+from voyager import Voyager, voyager_1
+
+
+class Case(Struct, Copy):
+    """Two positions, a flight time and the velocities of `lamberthub`'s `izzo2015`."""
+
+    start: Vector
+    end: Vector
+    days: f64
+    turns: int
+    long_way: bool
+    departure: Vector
+    arrival: Vector
+
+
+def cases() -> list[Case]:
+    """An ellipse, one that swings far out, more than half a turn, a full turn both ways, and a
+    hyperbola."""
+    near = Vector(1.0, 0.0, 0.0)
+    return [
+        Case(near, Vector(0.0, 1.5, 0.1), 200.0, 0, False,
+             Vector(0.0084975371296005121, 0.015615532684174219, 0.0010410355122782813),
+             Vector(-0.010410355122782815, -0.0032504815716058321, -0.00021669877144038884)),
+        Case(near, Vector(-5.0, 1.0, 0.1), 500.0, 0, False,
+             Vector(-0.0050470268044424211, 0.022632382118160734, 0.0022632382118160737),
+             Vector(-0.0076106986849232361, -0.0030043366866474987, -0.00030043366866474989)),
+        Case(Vector(0.7, 0.7, 0.0), Vector(5.0, -2.0, -0.1), 900.0, 0, False,
+             Vector(-0.022095248837273609, -0.0024937984554434956, 0.00028002071974043025),
+             Vector(0.001158852119802674, 0.0022806622055351459, 1.6025858367606746e-05)),
+        Case(near, Vector(0.9, 0.3, 0.01), 800.0, 1, False,
+             Vector(-0.0042186573529282715, 0.019896299215091902, 0.00066320997383639672),
+             Vector(-0.0089215650312506594, 0.019133144117463002, 0.00063777147058210017)),
+        Case(near, Vector(0.9, 0.3, 0.01), 800.0, 1, True,
+             Vector(0.017902332015656743, 0.0025602074828661747, 8.5340249428872487e-05),
+             Vector(-0.018645666134908156, -0.0033705470640069675, -0.00011235156880023228)),
+        Case(near, Vector(3.0, 4.0, 0.0), 50.0, 0, False,
+             Vector(0.042295079776660638, 0.080933940590982023, 0.0),
+             Vector(0.039370104606789219, 0.0794714530060463, 0.0)),
+    ]
+
+
+def direct(energy: f64) -> Flight:
+    """A launch on 2028 January 1 with C3 `energy`, in km²/s², straight out of the solar system."""
+    limits = limits_of(2)
+    genes = Genes.zeros()
+    genes[16] = energy / limits.launch
+    return fly(CHAIN, limits, genes)
+
+
+def burned(push: f64) -> Orbit:
+    """The way out after falling from rest far away to 4 solar radii and a burn of `push` km/s."""
+    near = 4.0 * SUN_RADIUS
+    speed = sqrt(2.0 * GM_SUN / near) + push / KM_S
+    return Orbit(0.5 * speed * speed - GM_SUN / near, near * speed)
+
+
+def most_ahead(layer: int, tier: int, flybys: f64, voyager: Voyager) -> f64:
+    """How far the best of 20,000 random flights of one layer and tier is past Voyager 1's distance
+    on launch day after 25 years, in au, with the count of flybys that gene `flybys` stands for."""
+    limits = limits_of(tier)
+    ahead = -1000.0
+    for i in prange(20000):
+        generator = Philox(3, stream=i)
+        genes = drawn(generator)
+        genes[1] = flybys
+        flight = fly(layer, limits, genes)
+        if flight.flies:
+            reached = flight.distance(flight.launch + 25.0 * YEAR)
+            ahead = max(ahead, reached - voyager.distance(flight.launch))
+    return ahead
+
+
+def main():
+    """Prints every figure."""
+    for case in cases():
+        found = lambert(GM_SUN, case.start, case.end, case.days, case.turns, case.long_way)
+        off = (found.departure - case.departure).length() + (found.arrival - case.arrival).length()
+        print(f"Lambert {found.found} {off < 1e-14}")
+    short = lambert(GM_SUN, Vector(1.0, 0.0, 0.0), Vector(0.9, 0.3, 0.01), 100.0, 1)
+    print(f"a full turn in 100 days {short.found}")
+    voyager = voyager_1()
+    for year, month, day in [(2026, 11, 18), (2030, 1, 1), (2040, 1, 1)]:
+        print(f"Voyager 1 {year} {voyager.distance(day_of(year, month, day)):.2f}")
+    for energy in [250.0, 400.0]:
+        orbit = direct(energy).orbit
+        print(f"C3 {energy:.0f} leaves at {orbit.speed_outward(1e9) * KM_S:.1f} km/s")
+    # The plan's figure for passing Voyager 1's distance within ten years.
+    strong = direct(7000.0)
+    print(f"C3 7000 takes {(strong.overtakes(voyager) - strong.launch) / YEAR:.1f} years")
+    for push in [32.0, 45.0]:
+        print(f"{push:.0f} km/s at the Sun {burned(push).distance_after(6.0 * YEAR):.0f} au")
+    # An orbit that barely escapes, still close to the Sun: once the distance came out wrong here.
+    slow = Orbit(5.9625e-6, 0.16479)
+    days = slow.days_from_closest(30.94)
+    print(f"slow {fabs(slow.distance_after(days) - 30.94) < 1e-8}")
+    print(f"direct up to C3 400 {most_ahead(CHAIN, 1, 0.0, voyager):.0f} au")
+    print(f"one flyby, flyable today {most_ahead(POWERED, 0, 0.3, voyager) < 0.0}")
+    print(f"one flyby and a dive, near future {most_ahead(DIVE, 1, 0.3, voyager) > 50.0}")

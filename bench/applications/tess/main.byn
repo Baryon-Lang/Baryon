@@ -14,6 +14,7 @@ from astrobaryon.timeseries import BoxLeastSquares, LombScargle
 from folded import draw_folded
 from light_curve import LightCurve, cleaned
 from linalg import LinAlgError
+from shape import Shape, measured, not_measured
 from star import Star, candidates, not_searched
 
 
@@ -28,6 +29,9 @@ class Options(Struct, Fields):
     """The step between trial transit periods, over AstroPy's own."""
     objective: str = "likelihood"
     """How transits are ranked: AstroPy's "likelihood" or "snr", the depth over its error."""
+    shapes: str | None = None
+    """Measure each star's strongest dip as a planet's transit and write its length, depth and the
+    planet's size against its star's, with their errors, to this FITS table."""
     figure: str | None = None
     """List the stars that may have a planet and draw the six strongest here (.png, .svg)."""
     stars: list[int] = []
@@ -41,14 +45,16 @@ class Seconds(Struct, Copy):
     clean: f64  # clean, flatten and clip
     wave: f64  # Lomb-Scargle
     box: f64  # box least squares and its statistics
+    shape: f64  # the transit's shape, 0 when it is not asked for
 
 
-def search(path: str, tic: i64, period_step: f64, objective: str) -> Raises[
-    tuple[Star, Seconds], OSError | ValueError | RuntimeError | LinAlgError
+def search(path: str, tic: i64, period_step: f64, objective: str, shaped: bool) -> Raises[
+    tuple[Star, Shape, Seconds], OSError | ValueError | RuntimeError | LinAlgError
 ]:
     """Searches the light curve at `path`, of star `tic`, with trial transit periods
-    `period_step` times AstroPy's step apart, ranked by `objective`. Raises what
-    the file or a step of the search raises, such as `ValueError` for a star with no good points."""
+    `period_step` times AstroPy's step apart, ranked by `objective`, and measures the
+    shape of the one it finds when `shaped`. Raises what the file or a step of the search raises,
+    such as `ValueError` for a star with no good points."""
     start = time.perf_counter()
     lc: DataFrame[LightCurve] = fits.getdata(path, 1)
     read = time.perf_counter()
@@ -96,7 +102,15 @@ def search(path: str, tic: i64, period_step: f64, objective: str) -> Raises[
         depth_even=stats.depth_even[0],
         transits=(stats.per_transit_count > 0).sum(),
     )
-    return star, Seconds(read - start, clean - read, wave - clean, box - wave)
+    shape = measured(curve, star) if shaped else not_measured(tic)
+    end = time.perf_counter()
+    return star, shape, Seconds(read - start, clean - read, wave - clean, box - wave, end - box)
+
+
+def write_shapes(path: str | None, shapes: list[Shape]) -> Raises[None, OSError | ValueError]:
+    """Writes the measured `shapes` to `path`, when there is one."""
+    if path is not None:
+        fits.writeto(path, DataFrame(shapes), overwrite=True)
 
 
 def main() -> Raises[None, OSError | ValueError | RuntimeError]:
@@ -105,32 +119,41 @@ def main() -> Raises[None, OSError | ValueError | RuntimeError]:
     directory = options.directory.copy()
     period_step = options.period_step
     objective = options.objective.copy()
+    shaped = options.shapes is not None
     names = sorted([name.copy() for name in os.listdir(directory) if name.endswith("_lc.fits")])
     # A name reads `tess<start>-s<sector>-<TIC number>-<run>-s_lc.fits`.
     tics = [int(name.split("-")[2]) for name in names]
     start = time.perf_counter()
     stars = [not_searched(tic) for tic in tics]
+    shapes = [not_measured(tic) for tic in tics]
     read = 0.0
     clean = 0.0
     wave = 0.0
     box = 0.0
+    shape_time = 0.0
     failed = 0
     for i in prange(len(names)):
         try:
-            star, seconds = search(f"{directory}/{names[i]}", tics[i], period_step, objective)
+            path = f"{directory}/{names[i]}"
+            star, shape, seconds = search(path, tics[i], period_step, objective, shaped)
             stars[i] = star
+            shapes[i] = shape
             read += seconds.read
             clean += seconds.clean
             wave += seconds.wave
             box += seconds.box
+            shape_time += seconds.shape
         except (OSError, ValueError, RuntimeError, LinAlgError):
             failed += 1
     fits.writeto(options.catalog, DataFrame(stars), overwrite=True)
+    write_shapes(options.shapes, shapes)
     print(f"total {time.perf_counter() - start:.3f}")
     print(f"read {read:.3f}")
     print(f"clean {clean:.3f}")
     print(f"wave {wave:.3f}")
     print(f"box {box:.3f}")
+    if shaped:
+        print(f"shape {shape_time:.3f}")
     print(f"stars {len(names)}")
     print(f"failed {failed}")
     drawn = options.stars.copy()

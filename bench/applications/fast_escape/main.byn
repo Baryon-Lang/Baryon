@@ -1,0 +1,123 @@
+"""The fast-escape search (docs/design/fast-escape-monte-carlo-plan.md): launches from the Earth
+that pass Voyager 1's distance from the Sun within 10, 15, 20 or 25 years. This is its first
+stage, a survey with patched conics: random launches, flybys and burns in rounds that close in on
+the best, each flight on an orbit of its own in a parallel loop.
+
+Usage: `main`; `main --help` lists the options.
+"""
+
+import argparse
+import time
+from limits import BOUNDS, LAYERS, TIERS, YEAR, layer_name, tier_name
+from solar_system import date_text
+from survey import Found, surveyed
+from tables import Ranked, lowest_tier, route, table_of
+from voyager import voyager_1
+
+
+class Options(Struct, Fields):
+    """Searches for launches that pass Voyager 1's distance from the Sun in 10 to 25 years."""
+
+    samples: int = 10000000
+    """The random flights in each round."""
+    rounds: int = 3
+    """The rounds, each around the best flights of the one before."""
+    seed: int = 1
+    """The seed of the random numbers. The same seed gives the same flights on any number of
+    cores."""
+    csv: str | None = None
+    """Write the flights of every table to this CSV file."""
+
+
+class Row(Struct):
+    """One flight of one table, as the CSV file holds it."""
+
+    years: int
+    reading: str
+    tier: str
+    hit: bool
+    launch: str
+    layer: str
+    route: str
+    launch_energy: f64
+    burn: f64
+    sun_radii: f64
+    speed: f64
+    passes: str
+    ahead: f64
+
+
+def row_of(
+    found: Found, ranked: Ranked, hit: bool, bound: int, moving: bool, tier: int
+) -> Row:
+    """A flight as the report shows it, with its final speed in au a year."""
+    flight = found.flight
+    return Row(
+        years=10 + 5 * bound,
+        reading="moving" if moving else "fixed",
+        tier=tier_name(tier)[:1],
+        hit=hit,
+        launch=date_text(flight.launch),
+        layer=layer_name(found.layer),
+        route=route(found),
+        launch_energy=flight.energy,
+        burn=flight.burn,
+        sun_radii=flight.closest,
+        speed=flight.orbit.speed_outward(1e6) * YEAR,
+        passes=date_text(ranked.passes) if hit else "",
+        ahead=ranked.ahead,
+    )
+
+
+def show(table: list[Row]):
+    """Prints one table."""
+    print(
+        "  launch      layer           route        C3  burn  Sun radii  au/yr"
+        "  passes          au past"
+    )
+    for row in table:
+        print(
+            f"  {row.launch}  {row.layer:<14}  {row.route:<9} {row.launch_energy:6.0f} "
+            f"{row.burn:5.1f} {row.sun_radii:10.1f} {row.speed:6.2f}  {row.passes:<10} "
+            f"{row.ahead:12.1f}"
+        )
+
+
+def write(path: str | None, rows: list[Row]) -> Raises[None, OSError]:
+    """Writes the flights of every table to `path`, when there is one."""
+    if path is not None:
+        DataFrame(rows).to_csv(path, index=False)
+
+
+def main() -> Raises[None, OSError]:
+    """Runs the survey and prints its tables."""
+    options = argparse.parse_args(Options)
+    voyager = voyager_1()
+    start = time.perf_counter()
+    survey = surveyed(options.seed, options.samples, options.rounds, voyager)
+    seconds = time.perf_counter() - start
+    share = options.samples // (LAYERS * TIERS) * options.rounds
+    print(f"{share} samples of each layer and tier in {options.rounds} rounds, seed {options.seed}")
+    for cell in range(LAYERS * TIERS):
+        print(
+            f"  {layer_name(cell // TIERS):<14}  tier {tier_name(cell % TIERS):<17} "
+            f"{survey.flew[cell]:>10} flew"
+        )
+    tiers = [lowest_tier(found) for found in survey.kept]
+    rows: list[Row] = []
+    for bound in range(BOUNDS):
+        for moving in [False, True]:
+            for tier in range(TIERS):
+                table = table_of(survey.kept, tiers, tier, bound, moving, voyager)
+                found = "the soonest past" if table.hit else "none; the nearest misses of"
+                reading = "on the day of passing" if moving else "on launch day"
+                print(f"\n{10 + 5 * bound} years, tier {tier_name(tier)}: {found} "
+                      f"Voyager 1's distance {reading}")
+                shown = [
+                    row_of(survey.kept[ranked.at], ranked, table.hit, bound, moving, tier)
+                    for ranked in table.rows
+                ]
+                show(shown)
+                rows.extend(shown.copy())
+    write(options.csv, rows)
+    print(f"\nsearched in {seconds:.1f} s")

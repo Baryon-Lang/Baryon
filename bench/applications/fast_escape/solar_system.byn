@@ -1,0 +1,105 @@
+"""The bodies of the search: the Sun, the planets that can turn a flight, and Voyager 1.
+
+Distances are in au, times in days of TDB, and mass parameters in au³ a day²."""
+
+from erfa import ErfaError, cal2jd, jd2cal, plan94
+from math import pi, sqrt
+from vector import Vector
+
+AU_KM: Final = 149597870.7
+"""One au in km, exact by the IAU's definition of 2012."""
+KM_S: Final = 1731.4568368055557
+"""One au a day in km/s."""
+GM_SUN: Final = 2.9591220828559115e-04
+"""The Sun's mass parameter, 1.3271244e20 m³/s², the IAU's nominal value."""
+SUN_RADIUS: Final = 0.004650467260962157
+"""The Sun's radius, 695,700 km, the IAU's nominal value."""
+J2000: Final = 2451545.0
+"""The Julian date of J2000.0, from which the program counts its days."""
+EARTH: Final = 3
+"""`plan94`'s number of the Earth, or rather of the Earth and Moon together, which move as one
+here."""
+
+
+class Planet(Struct, Copy):
+    """What a flyby needs to know about a planet."""
+
+    gm: f64
+    """The mass parameter."""
+    radius: f64
+    """The equatorial radius in au."""
+    year: f64
+    """The time of one turn about the Sun, in days."""
+    axis: f64
+    """Half the length of its orbit, in au."""
+
+
+def _planet(sun_share: f64, radius_km: f64, axis: f64) -> Planet:
+    """The planet with the Sun's mass over `sun_share`."""
+    return Planet(
+        GM_SUN / sun_share, radius_km / AU_KM, 2.0 * pi * axis * sqrt(axis / GM_SUN), axis
+    )
+
+
+def planet(number: int) -> Planet:
+    """Planet `number` of `plan94`, 2 for Venus to 8 for Neptune. The masses are the IAU's best
+    estimates of 2009, the radii those of its working group on cartographic coordinates of 2015,
+    and the axes the mean elements `plan94` starts from."""
+    if number == 2:
+        return _planet(408523.719, 6051.8, 0.7233298200)
+    if number == 3:
+        return _planet(332946.0487, 6378.1366, 1.0000010178)
+    if number == 4:
+        return _planet(3098703.59, 3396.19, 1.5236793419)
+    if number == 5:
+        return _planet(1047.348644, 71492.0, 5.2026032092)
+    if number == 6:
+        return _planet(3497.9018, 60268.0, 9.5549091915)
+    if number == 7:
+        return _planet(22902.98, 25559.0, 19.2184460618)
+    return _planet(19412.26, 24764.0, 30.1103868694)
+
+
+def planet_name(number: int) -> str:
+    """The name of planet `number`."""
+    names = ["Mercury", "Venus", "Earth", "Mars", "Jupiter", "Saturn", "Uranus", "Neptune"]
+    return names[number - 1].copy()
+
+
+class Place(Struct, Copy):
+    """Where a planet is and how it moves."""
+
+    position: Vector
+    velocity: Vector
+
+
+def planet_at(number: int, day: f64) -> Place:
+    """Planet `number` at `day` after J2000.0, from Simon et al. (1994), good to about 10
+    arcseconds for the inner planets and 90 for the outer ones."""
+    try:
+        pv = plan94(J2000, day, number)
+        return Place(
+            Vector(pv[0, 0], pv[0, 1], pv[0, 2]), Vector(pv[1, 0], pv[1, 1], pv[1, 2])
+        )
+    except ErfaError:
+        # Only a planet outside 1 to 8 raises, and the program has none.
+        still = Vector(0.0, 0.0, 0.0)
+        return Place(still, still)
+
+
+def day_of(year: int, month: int, day: int) -> f64:
+    """The days from J2000.0 to midnight at the start of a date."""
+    try:
+        start, rest = cal2jd(year, month, day)
+        return start + rest - J2000
+    except ErfaError:
+        return 0.0
+
+
+def date_text(day: f64) -> str:
+    """`day` after J2000.0 as a date, `2031-04-09`."""
+    try:
+        year, month, date, _rest = jd2cal(J2000, day)
+        return f"{year}-{month:02d}-{date:02d}"
+    except ErfaError:
+        return "?"

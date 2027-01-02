@@ -130,6 +130,7 @@ through a first program there.
 | [`bench/astrobaryon/pipelines/README.md`](../bench/astrobaryon/pipelines/README.md) | Three end-to-end AstroBaryon pipelines against AstroPy 8, stage by stage, on one core and four |
 | [`bench/astrobaryon/README.md`](../bench/astrobaryon/README.md) | The AstroBaryon prototype against AstroPy 8: what is timed, how, and the recorded numbers, slower cases included |
 | [`bench/applications/tess/README.md`](../bench/applications/tess/README.md) | The TESS period search, a whole program against the same one in AstroPy: how to run it on 1,000 real light curves, the measured times, and the planets it finds |
+| [`bench/applications/fast_escape/README.md`](../bench/applications/fast_escape/README.md) | The fast-escape search: which launches pass Voyager 1's distance within 10 to 25 years, how to run it, and what it finds |
 | [`bench/frame_matching/README.md`](../bench/frame_matching/README.md) | `match_frames` against scikit-image on drawn planets and ground: how often each finds the shift, how accurate it is and how long it takes |
 | [`bench/star_matching/README.md`](../bench/star_matching/README.md) | `match_stars` against astroalign on the same pairs of star lists: how often each is right, wrong or gives up, how accurate it is and how long it takes |
 | [`bench/photutils/README.md`](../bench/photutils/README.md) | Photutils-Baryon against Photutils 3.1.1 on a large crowded field: backgrounds, star finding, segmentation, apertures and star fitting, on one core and four |
@@ -152,6 +153,7 @@ through a first program there.
 | [`design/windows-and-controls-study.md`](design/windows-and-controls-study.md) | Windows, input, drawing and controls for the image editor: what was measured, and a recommendation for D.30 to D.35 |
 | [`design/astrobaryon-modeling-design.md`](design/astrobaryon-modeling-design.md) | Study: AstroBaryon modeling design. Compound models, parameters that carry units and tied parameters: AstroPy's behaviour, the options with their costs, measured run-time dispatch, and three questions for the chief designer |
 | [`design/regular-expressions-design.md`](design/regular-expressions-design.md) | Regular expressions, Python's `re`: the matching engine, how it keeps patterns that explode elsewhere to a bounded time, what is built first, and what was settled |
+| [`design/fast-escape-monte-carlo-plan.md`](design/fast-escape-monte-carlo-plan.md) | A Monte Carlo search in Baryon for launches that pass Voyager 1's distance within 10, 15, 20 or 25 years: the physics target, exotic trajectory layers, capability tiers, the top ten per bound, what it samples, how trajectories are followed, which Baryon features exist, validation and licences, run size and speed, and its rows |
 | [`design/user-complaints-study.md`](design/user-complaints-study.md) | What users complain about in AstroPy, Photutils and GIMP, with sources and measurements, and whether AstroBaryon, Photutils-Baryon and the image editor should do anything about each |
 
 ## Integrating a crate

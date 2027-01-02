@@ -1,0 +1,54 @@
+"""Measures a transit of known shape in a light curve made here, and prints the light a planet
+hides beside values worked out in 25-digit arithmetic."""
+
+from light_curve import Cleaned
+from math import sqrt
+from random import Philox
+from shape import measured
+from star import Star
+from transit import blocked, limb
+
+
+def planet(noise: f64) -> Cleaned:
+    """Twenty days of a point every 2 minutes, scattered by `noise`: a planet a tenth as wide as
+    its star crosses 0.3 star radii from its middle every 3.2 days, for 3 hours from the first
+    touch to the last, while the star brightens slowly."""
+    draws = Philox(1)
+    sun = limb(0.36, 0.22)
+    t = Array.zeros(14400)
+    flux = Array.zeros(14400)
+    for i in range(14400):
+        t[i] = 1842.0 + f64(i) / 720.0
+        phase = (t[i] - 1843.0 + 1.6) % 3.2 - 1.6
+        along = 2.0 * sqrt(1.1**2 - 0.3**2) * phase / 0.125
+        scatter = noise * (draws.uniform() + draws.uniform() + draws.uniform() - 1.5) * 2.0
+        slow = 1.0 + 1.0e-3 * (t[i] - 1852.0)
+        flux[i] = slow * (1.0 - blocked(sun, sqrt(along**2 + 0.09), 0.1)) + scatter
+    error = noise * Array.ones(14400)
+    kept = flux > 0.0
+    return Cleaned(t, flux, error, flux.copy(), kept)
+
+
+def close(name: str, value: f64, error: f64, true: f64):
+    """Prints whether `value` is within three of its errors of `true`, and those within a tenth."""
+    print(name, abs(value - true) < 3.0 * error, error < 0.1 * true)
+
+
+def main() -> None:
+    """Prints both checks."""
+    sun = limb(0.36, 0.22)
+    print(abs(blocked(sun, 0.0, 0.1) / 0.0118469958985 - 1.0) < 1e-10)
+    print(abs(blocked(sun, 0.95, 0.1) / 0.00624829581658 - 1.0) < 1e-5)
+    print(abs(blocked(sun, 1.05, 0.3) / 0.0274569073835 - 1.0) < 1e-5)
+    print(blocked(sun, 1.2, 0.1), blocked(sun, 0.1, 1.2))
+    box = Star(7, 14400, 1.0, 0.0, 1.0, 3.2, 0.12, 1843.004, 0.0105, 90.0, 0.0105, 0.0105, 6)
+    shape = measured(planet(0.001), box)
+    print(shape.tic, shape.transits)
+    close("length", shape.duration, shape.duration_error, 0.125)
+    close("ratio", shape.ratio, shape.ratio_error, 0.1)
+    close("depth", shape.depth, shape.depth_error, blocked(sun, 0.3, 0.1))
+    print(abs(shape.period - 3.2) < 0.001, abs(shape.transit_time - 1843.0) < 0.001)
+    again = measured(planet(0.001), box)
+    print(again.ratio == shape.ratio)
+    empty = Star(8, 14400, 1.0, 0.0, 1.0, 50.0, 0.12, 1890.0, 0.01, 1.0, 0.01, 0.01, 0)
+    print(measured(planet(0.001), empty).transits)

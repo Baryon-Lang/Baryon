@@ -31,8 +31,8 @@ def _after(data: Array[u8, 1], start: int, stop: int, count: int) -> tuple[int, 
 
 
 class StringIO(Struct):
-    """A text file in memory, and the position where the next read or write begins. It grows as it is
-    written to, and a `for` loop goes over its lines."""
+    """A text file in memory, and the position where the next read or write begins. It grows as it
+    is written to, and a `for` loop goes over its lines."""
 
     _held: Array[u8, 1]  # the text in UTF-8, with room to grow after it
     _size: int  # how many bytes of `_held` the text has
@@ -104,8 +104,13 @@ class StringIO(Struct):
         return count
 
     def _put(self: InOut[Self], new: Array[u8, 1], stop: int) -> None:
-        """Puts `new` in place of the bytes from the position to `stop`, and moves past it."""
+        """Puts `new` in place of the bytes from the position to `stop`, and moves past it. As many
+        bytes as before are written where they lie; otherwise what follows them is copied."""
         end = self._at + len(new)
+        if end == stop:
+            self._held[self._at : end] = new
+            self._at = end
+            return
         size = end + self._size - stop
         rest = self._held[stop : self._size].copy()
         if size > len(self._held):

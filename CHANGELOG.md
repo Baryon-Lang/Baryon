@@ -7,6 +7,9 @@ each may carry new features as well as fixes.
 
 ## Unreleased
 ### Faster programs
+- **A write in the middle of an `io.StringIO`** no longer copies the rest of the text when the new
+  characters take as many bytes as the old: 2,000 writes over a text of 1 MB take 0.0005 s, not
+  0.27 s (roadmap 1.7.165).
 - **Expressions on arrays with short rows**, such as positions of shape `(n, 3)`, run as one loop
   over all the elements where the arrays lie in one piece. With rows of three numbers, arithmetic
   takes 0.4 of the time it did and `exp` 0.3 (roadmap 2.76).
@@ -77,6 +80,9 @@ each may carry new features as well as fixes.
   the time, and are the same (roadmap 4.8.243).
 
 ### Added
+- **A search for launches that overtake Voyager 1**, a whole program to read and run: 30 million
+  random flights past the planets and the Sun, in 27 s on four cores, with the soonest for each time
+  limit ([bench/applications/fast_escape](bench/applications/fast_escape/README.md), roadmap 4.11.2).
 - **What eighteen everyday jobs of an astronomer missed**: `radial_velocity_correction` at many times
   without `kind=`, `fill_between(where=...)`, `errorbar(linewidth=..., elinewidth=...)`, the sum of
   two FITS headers and `angle.mas`. A frame indexed by an array of row numbers is now told of
