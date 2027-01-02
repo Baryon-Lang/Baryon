@@ -95,6 +95,11 @@ impl<'db> Builder<'db> {
             ("fill", [array, value]) => self.array_fill(place, (*array, *value), node),
             ("tofile", [array, path]) if !fixed => self.array_tofile(place, *array, *path, node),
             ("tobytes", [array]) if !fixed => self.array_tobytes(place, *array, node),
+            ("concatenate" | "stack" | "vstack" | "hstack" | "column_stack", [list, rest @ ..])
+                if !self.displays_arrays(*list) =>
+            {
+                self.held_arrays_joined(&place, method, (*list, rest.first().copied()), node);
+            }
             ("concatenate" | "stack" | "vstack" | "hstack" | "column_stack", [_, ..]) => {
                 self.array_joined(place, method, arguments, node);
             }

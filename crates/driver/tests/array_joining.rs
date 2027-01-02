@@ -42,9 +42,40 @@ def main() -> None:
     assert_eq!(check_one(program), "");
 }
 
-/// The arrays are of one element type and one rank, there is at least one, they are written
-/// out in a list, and the axis is a constant within the result's rank: two lists, a list held
-/// in a variable and an axis out of range or held in a variable are not taken.
+/// A list of arrays held in a variable, made by a call or by a comprehension is joined as one
+/// written out is, and is only read: its arrays are there afterwards (roadmap 1.14.79).
+#[test]
+fn the_arrays_of_a_held_list_are_joined() {
+    let program = r"
+def pieces() -> list[Array[i16, 2]]:
+    return [Array.zeros((2, 3), i16)]
+
+
+def main() -> None:
+    parts = [Array([1.5, 2.5]), Array([3.5, 4.5])]
+    long: Array[f64, 1] = Array.concatenate(parts)
+    rows: Array[f64, 2] = Array(parts)
+    columns: Array[f64, 2] = Array.stack(parts, axis=-1)
+    above: Array[f64, 2] = Array.vstack(parts)
+    beside: Array[f64, 1] = Array.hstack(parts)
+    wide: Array[i16, 2] = Array.concatenate(pieces(), 1)
+    deep: Array[i16, 3] = Array(pieces())
+    squares: Array[f64, 2] = Array.column_stack([part * part for part in parts])
+    print(long, rows, columns, above, beside, wide, deep, squares, parts[0])
+";
+    assert_eq!(check_one(program), "");
+    let report = check_one(
+        "def main():\n    parts = [Array([1.5])]\n    print(Array.stack(parts, axis=2))\n",
+    );
+    assert!(
+        report.contains("axis 2 is out of range for `Array.stack`"),
+        "{report}"
+    );
+}
+
+/// The arrays are of one element type and one rank, there is at least one, they are in one
+/// list, and the axis is a constant within the result's rank: two lists, a list of numbers, and
+/// an axis out of range or held in a variable are not taken.
 #[test]
 fn what_they_do_not_join_is_an_error() {
     let program = r#"
@@ -53,7 +84,7 @@ def main() -> None:
     i = Array([1, 2])
     g = Array.zeros((2, 2))
     names = Array(["b", "a"])
-    parts = [a.copy(), a.copy()]
+    parts = [1.5, 2.5]
     print(Array.concatenate([a, i]))
     print(Array.stack([a, g]))
     print(Array.concatenate([]))
@@ -89,7 +120,7 @@ error: `Array.concatenate` needs at least one array
 9 |     print(Array.concatenate([]))
   |                             ^^ no arrays
 
-error: `Array.concatenate` takes the arrays to join, written out in a list or a tuple
+error: `Array.concatenate` takes the arrays to join, in one list or tuple
   --> main.byn:10:11
    |
 10 |     print(Array.concatenate(a, a))
@@ -122,7 +153,7 @@ error: `Array.concatenate` joins arrays of numbers or `bool`s, found `Array[str,
 15 |     print(Array.concatenate([names]))
    |                              ^^^^^ not joined
 
-error: `Array.concatenate` takes the arrays to join, written out in a list or a tuple
+error: `Array.concatenate` takes a list of arrays to join, found `list[f64]`
   --> main.byn:16:11
    |
 16 |     print(Array.concatenate(parts))

@@ -78,6 +78,9 @@ impl<'db> Body<'db> {
         }
         let wanted = wanted.or_else(|| self.mixed_floats(*values));
         let found = self.expression(*values, wanted);
+        if let Some(joined) = self.held_arrays_type("stack", found, None) {
+            return joined;
+        }
         match found.kind(self.db) {
             TypeKind::List(element) if is_copy(self.db, *element) => Type::new(
                 self.db,
@@ -314,6 +317,9 @@ impl<'db> Body<'db> {
         let found = self.expression(values, wanted);
         if relations::is_open(self.db, found) {
             return self.lowerer.unknown();
+        }
+        if let Some(joined) = self.held_arrays_type("stack", found, None) {
+            return joined;
         }
         let array = self.nested_type(values, found);
         match array.kind(self.db) {

@@ -76,7 +76,7 @@ error: `cumsum` has no parameter `keepdims`
 6 |     print(m.cumsum(axis=0, keepdims=True))
   |                            ^^^^^^^^ unknown parameter
 
-error: `Array.column_stack` takes the arrays to join, written out in a list or a tuple
+error: `Array.column_stack` takes the arrays to join, in one list or tuple
  --> main.byn:7:11
   |
 7 |     print(Array.column_stack((a, a), axis=1))
