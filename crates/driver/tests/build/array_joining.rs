@@ -337,6 +337,28 @@ def main() -> None:
     );
 }
 
+/// A generic function joins a list of arrays of its `T`, for each type it is called with.
+#[test]
+fn a_generic_function_joins_the_arrays_of_a_list() {
+    let program = "\
+def cube_of[T: Copy](frames: list[Array[T, 2]]) -> Array[T, 3]:
+    return Array.stack(frames)
+
+
+def ends[T: Copy](parts: list[Array[T, 1]]) -> Array[T, 1]:
+    return Array.concatenate(parts)
+
+
+def main() -> None:
+    cube = cube_of([Array.ones((2, 3)) * f64(i) for i in range(4)])
+    print(cube.shape, cube[3, 1, 2])
+    print(ends([Array([1, 2]), Array([3])]), ends([Array([True]), Array([False])]))
+";
+    let (status, printed, errors) = run("array-joining-generic", program).unwrap();
+    assert_eq!((status, errors.as_str()), (Some(0), ""));
+    assert_eq!(printed, "(4, 2, 3) 3.0\n[1 2 3] [ True False]\n");
+}
+
 /// A list whose arrays don't fit together panics at the call with the two lengths, and joining
 /// an empty list panics too, where `NumPy` raises `ValueError`.
 #[test]
