@@ -1,0 +1,150 @@
+"""Internal file of `images.stacking` (roadmap 4.9.33): the curve that makes a stack of frames, most
+of whose values lie close to the dark end, fit to look at. A program cannot import this file.
+
+The curve is the midtones transfer function of the XISF 1.0 specification, which anyone may use. It
+is worked out here from what fixes it: a ratio of two linear functions through (0, 0), (m, 1/2) and
+(1, 1) is `(m - 1) x / ((2 m - 1) x - m)`. `auto_midtones` puts the sky at a quarter of the way to
+white and black 2.8 spreads below the sky, the numbers that Siril's manual gives for its
+`autostretch`.
+"""
+
+from astrobaryon_stats_bounds import MAD_TO_STD
+from math import inf, isfinite
+from stats_select import median_of
+
+
+class Midtones(Struct, Copy):
+    """A stretch: values from `shadows` to `highlights` become 0 to 1, and `midtones` of the way
+    between them becomes a half. Call it on a frame.
+
+    ```python
+    from images.stacking import Midtones
+
+
+    def main() -> Raises[None, ValueError]:
+        stretch = Midtones(100.0, 0.2, 1100.0)
+        print(stretch(Array([[90.0, 100.0, 300.0, 1100.0]])))
+    ```
+    """
+
+    shadows: f64  # the value that becomes black
+    midtones: f64  # which part of the way to `highlights` becomes a half: 0.5 keeps all in line
+    highlights: f64  # the value that becomes white
+
+    def __init__(self, shadows: f64, midtones: f64, highlights: f64) -> Raises[None, ValueError]:
+        """Raises `ValueError` unless `midtones` lies between 0 and 1 and `highlights` above
+        `shadows`."""
+        if not 0.0 < midtones < 1.0:
+            raise ValueError(f"midtones must lie between 0 and 1, not {midtones}")
+        if not -inf < shadows < highlights < inf:
+            raise ValueError(f"shadows ({shadows}) must lie below highlights ({highlights})")
+        self.shadows = shadows
+        self.midtones = midtones
+        self.highlights = highlights
+
+    def __call__(self: Self, image: Array[f64, 2]) -> Array[f64, 2]:
+        """`image` stretched, as numbers from 0 to 1. A pixel that is NaN, which no frame of a stack
+        reaches, becomes 0."""
+        height, width = image.shape
+        out: Array[f64, 2] = Array.zeros((height, width))
+        scale = 1.0 / (self.highlights - self.shadows)
+        for row in prange(height):
+            for column in range(width):
+                part = (image[row, column] - self.shadows) * scale
+                if part >= 1.0:
+                    out[row, column] = 1.0
+                elif part > 0.0:
+                    out[row, column] = curve(part, self.midtones)
+        return out
+
+
+def curve(x: f64, midtones: f64) -> f64:
+    """What `x`, from 0 to 1, becomes on the curve that takes `midtones` to a half."""
+    return (midtones - 1.0) * x / ((2.0 * midtones - 1.0) * x - midtones)
+
+
+def auto_midtones(
+    image: Array[f64, 2], *, target: f64 = 0.25, clip: f64 = 2.8
+) -> Raises[Midtones, ValueError]:
+    """A stretch for a first look at `image`, whose sky becomes `target`, dark grey.
+
+    The sky is the median. Black lies `clip` spreads below it, by the median absolute deviation, or
+    at the smallest value when that is higher, and white at the largest. Pixels that are not finite
+    do not count.
+
+    # Errors
+
+    `ValueError` for a `target` that does not lie between 0 and 1, a `clip` that is not above 0, and
+    an image without two different values.
+    """
+    return _chosen([_measured(image)], target, clip)
+
+
+def auto_midtones(
+    channels: list[Array[f64, 2]], *, target: f64 = 0.25, clip: f64 = 2.8
+) -> Raises[Midtones, ValueError]:
+    """One stretch for all the `channels` of a picture, such as its red, green and blue, from the
+    means of their medians and spreads. Since it is the same for each, what is grey stays grey.
+    Bring
+    the sky of the channels to one level first, as by subtracting `fit_background`'s surface."""
+    return _chosen([_measured(channel) for channel in channels], target, clip)
+
+
+class _Measured(Struct, Copy):
+    """What `auto_midtones` needs to know of one channel."""
+
+    low: f64  # its smallest finite value, `inf` when it has none
+    high: f64  # its largest
+    middle: f64  # the median
+    spread: f64  # the median absolute deviation, as a standard deviation
+
+
+def _measured(image: Array[f64, 2]) -> _Measured:
+    """Measures the finite values of `image`."""
+    height, width = image.shape
+    values = Array.zeros(height * width)
+    low = inf
+    high = -inf
+    count = 0
+    for row in range(height):
+        for column in range(width):
+            value = image[row, column]
+            if isfinite(value):
+                values[count] = value
+                count += 1
+                low = min(low, value)
+                high = max(high, value)
+    if count == 0:
+        return _Measured(inf, -inf, 0.0, 0.0)
+    middle = median_of(values, count)
+    for i in range(count):
+        values[i] = abs(values[i] - middle)
+    return _Measured(low, high, middle, MAD_TO_STD * median_of(values, count))
+
+
+def _chosen(
+    channels: list[_Measured], target: f64, clip: f64
+) -> Raises[Midtones, ValueError]:
+    """The stretch for all `channels`."""
+    if not 0.0 < target < 1.0:
+        raise ValueError(f"target must lie between 0 and 1, not {target}")
+    if not clip > 0.0:
+        raise ValueError("clip must be > 0")
+    low = inf
+    high = -inf
+    middle = 0.0
+    spread = 0.0
+    for channel in channels:
+        low = min(low, channel.low)
+        high = max(high, channel.high)
+        middle += channel.middle / f64(len(channels))
+        spread += channel.spread / f64(len(channels))
+    if not low < high:
+        raise ValueError("the image does not have two different values")
+    shadows = max(middle - clip * spread, low)
+    part = (middle - shadows) / (high - shadows)
+    if not part > 0.0:
+        return Midtones(shadows, 0.5, high)  # more than half of it is black
+    # The curve takes m to 1/2. That it takes `part` to `target` says that the curve through
+    # `target` takes `part` to m, which is solved by the same formula.
+    return Midtones(shadows, curve(part, target), high)

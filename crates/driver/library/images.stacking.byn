@@ -27,16 +27,22 @@ def main() -> Raises[None, ValueError]:
 Given paths instead of arrays, `stack` reads some rows of every file at a time, so that the frames
 need not fit in memory. The loop over the pixels is in `images_stack`, the reading in
 `images_stack_files`, what `match_levels` measures in `images_stack_levels`, three of the rules for
-what to throw out in `images_stack_rules`, and the drops of `drizzle` in `images_drizzle`.
+what to throw out in `images_stack_rules`, and the drops of `drizzle` in `images_drizzle`. What
+comes after the stack is in `images_background`, the surface of the sky, and `images_midtones`, the
+stretch.
 """
 
 from math import inf, isfinite
 
 from astrobaryon.stats import SigmaClip
 from images.transforms import Transform
+from images_background import Background as Background
+from images_background import fit_background as fit_background
 from images_depth import from_float
 from images_drizzle import Drizzled as Drizzled
 from images_drizzle import Drops, Fallen, Grid, divided, dropped, empty, grid_of
+from images_midtones import Midtones as Midtones
+from images_midtones import auto_midtones as auto_midtones
 from images_stack import Method as Method
 from images_stack import Plan, Rule, stacked
 from images_stack_files import FrameFile, frame_file, read_rows

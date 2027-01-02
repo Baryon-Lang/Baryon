@@ -1,0 +1,272 @@
+"""Internal file of `images.stacking` (roadmap 4.9.31 and 4.9.32): the surface of the sky under a
+frame, from samples of the frame, to be subtracted or divided by. A program cannot import this file.
+
+- A sample is the median of a box of pixels, once the values far from it are thrown out again and
+  again (Bertin and Arnouts, *SExtractor: Software for source extraction*, 1996, section 3), by the
+  median absolute deviation, which stars hardly move (Rousseeuw and Croux, 1993).
+- A polynomial is fitted to the samples by least squares and the samples far from it are thrown
+  out, again and again, as AstroPy's `FittingWithOutlierRemoval` does with `sigma_clip`. The bound
+  above the surface is the nearer one, since what is not sky is nearly always brighter.
+- Through points that a person chooses goes a thin-plate spline (Duchon, 1977; Meinguet, 1979).
+
+The bounds and the size of a box are Baryon's own, from trials on made frames.
+"""
+
+from astrobaryon_stats_bounds import MAD_TO_STD
+from interpolate_rbf import RBFInterpolator
+from linalg import LinAlgError, lstsq
+from math import inf, isfinite, nan
+from stats_select import median_of
+
+# How many spreads a value of a box may be from the box's median.
+_FAR: Final = 3.0
+
+# The most times a surface is fitted again without the samples far from it.
+_ROUNDS: Final = 20
+
+# The highest degree: a surface of more terms than its 28 follows nebulae and noise, not the sky.
+_STEEPEST: Final = 6
+
+# The spread, as a part of the largest sample, below which samples lie on the surface.
+_EXACT: Final = 1e-12
+
+
+class Background(Struct):
+    """The sky under a frame, as `fit_background` finds it."""
+
+    image: Array[f64, 2]  # the surface, as large as the frame and without gaps
+    level: f64  # its mean
+    x: Array[f64, 1]  # the column of the middle of each sample
+    y: Array[f64, 1]  # and its row
+    values: Array[f64, 1]  # the sky that each sample shows, NaN for one without half its pixels
+    used: Array[bool, 1]  # whether the surface was fitted to it
+
+
+def fit_background(
+    image: Array[f64, 2], degree: int = 2, *, box: int = 32, sigma_lower: f64 = 3.0,
+    sigma_upper: f64 = 2.0,
+) -> Raises[Background, ValueError]:
+    """The sky under `image` as a polynomial surface of a total `degree`, from 0, a level, to 6.
+
+    The frame is cut into boxes of about `box` by `box` pixels, and the median of each, without its
+    stars, is a sample of the sky. Samples more than `sigma_upper` spreads above the surface or
+    `sigma_lower` below it are thrown out and the surface is fitted again, until none is.
+
+    Subtract the surface where light was added to the sky, as by towns and the Moon, and divide by
+    it where light was lost, as in the corners of a lens:
+
+    ```python
+    from images.stacking import fit_background
+
+
+    def main() -> Raises[None, ValueError]:
+        frame: Array[f64, 2] = Array.zeros((200, 300))
+        for row in range(200):
+            for column in range(300):
+                frame[row, column] = 100.0 + 0.1 * f64(column)
+        sky = fit_background(frame, 1)
+        flat = frame - sky.image + sky.level
+        print(f"{frame.min():.1f} to {frame.max():.1f}, then {flat.min():.1f} to {flat.max():.1f}")
+    ```
+
+    Pixels that are not finite do not count. **Set a large nebula to NaN first**: a surface of a
+    high degree follows one that fills much of the frame, and no rule can tell the two apart.
+
+    # Errors
+
+    `ValueError` for a `degree` that is not from 0 to 6, a `box` below 1, a bound that is not above
+    0, and when fewer samples are left than the surface has terms.
+    """
+    if not 0 <= degree <= _STEEPEST:
+        raise ValueError(f"degree must be from 0 to {_STEEPEST}, not {degree}")
+    if box < 1:
+        raise ValueError("box must be >= 1")
+    if not (sigma_lower > 0.0 and sigma_upper > 0.0):
+        raise ValueError("sigma_lower and sigma_upper must be > 0")
+    height, width = image.shape
+    rows = max(height // box, 1)
+    columns = max(width // box, 1)
+    count = rows * columns
+    x: Array[f64, 1] = Array.zeros(count)
+    y: Array[f64, 1] = Array.zeros(count)
+    values: Array[f64, 1] = Array.zeros(count)
+    for at in prange(count):
+        top = at // columns * height // rows
+        bottom = (at // columns + 1) * height // rows
+        left = at % columns * width // columns
+        right = (at % columns + 1) * width // columns
+        x[at] = 0.5 * f64(left + right - 1)
+        y[at] = 0.5 * f64(top + bottom - 1)
+        values[at] = _sample(image, top, bottom, left, right)
+    used = Array([isfinite(value) for value in values])
+    terms = _fitted(x, y, values, used, degree, (height, width), (sigma_lower, sigma_upper))
+    surface: Array[f64, 2] = Array.zeros((height, width))
+    for row in prange(height):
+        across = _along(terms, degree, _scaled(f64(row), height))
+        for column in range(width):
+            place = _scaled(f64(column), width)
+            value = 0.0
+            for power in range(degree, -1, -1):
+                value = value * place + across[power]
+            surface[row, column] = value
+    return Background(surface, surface.mean(), x, y, values, used)
+
+
+def fit_background(
+    image: Array[f64, 2], points: Array[f64, 2], *, box: int = 32, smoothing: f64 = 0.0
+) -> Raises[Background, ValueError]:
+    """The same as a smooth surface through the sky at `points`, one in each row: its column, then
+    its row. Choose them where only sky shows, all over the frame: the surface is a guess beyond
+    them.
+
+    Each sample is the median, without its stars, of the box of `box` by `box` pixels around a
+    point. The surface is a thin-plate spline, the shape of a thin sheet of metal that is held at
+    the samples. With a `smoothing` above 0 it passes near them instead and bends less. That is the
+    one of `interpolate.RBFInterpolator`, with the longer side of the frame as the unit of length:
+    0.01 takes out a little of the noise of the samples, and 1 leaves hardly more than a plane.
+
+    # Errors
+
+    `ValueError` for `points` without two columns or outside the frame, a `box` below 1, a
+    `smoothing` below 0, and fewer than three samples or samples that all lie on one line.
+    """
+    if points.shape[1] != 2:
+        raise ValueError("points must have a column and a row in each of its rows")
+    if box < 1:
+        raise ValueError("box must be >= 1")
+    if not (smoothing >= 0.0 and smoothing < inf):
+        raise ValueError("smoothing must be >= 0")
+    height, width = image.shape
+    count = points.shape[0]
+    values: Array[f64, 1] = Array.zeros(count)
+    for i in range(count):
+        column = points[i, 0]
+        row = points[i, 1]
+        if not (0.0 <= column <= f64(width - 1) and 0.0 <= row <= f64(height - 1)):
+            raise ValueError(f"points[{i}] is outside the frame")
+        top = int(row + 0.5) - box // 2
+        left = int(column + 0.5) - box // 2
+        values[i] = _sample(
+            image, max(top, 0), min(top + box, height), max(left, 0), min(left + box, width)
+        )
+    used = Array([isfinite(value) for value in values])
+    surface: Array[f64, 2] = Array.zeros((height, width))
+    try:
+        if used.sum() < 3:
+            raise ValueError("a surface through points needs at least 3 samples of the sky")
+        side = f64(max(height, width))
+        sheet = RBFInterpolator(points[used] / side, values[used], smoothing=smoothing)
+        places: Array[f64, 2] = Array.zeros((width, 2))
+        places[:, 0] = Array.arange(0.0, f64(width)) / side
+        for line in range(height):
+            places[:, 1] = Array.fill(width, f64(line) / side)
+            surface[line, :] = sheet(places)
+    except LinAlgError as error:
+        raise ValueError("the points lie on one line, or two are the same")
+    return Background(
+        surface, surface.mean(), points[:, 0].copy(), points[:, 1].copy(), values, used
+    )
+
+
+def _scaled(place: f64, size: int) -> f64:
+    """A column or a row `place` of `size` as a number from -1 to 1, in which powers stay small."""
+    return 2.0 * place / f64(size - 1) - 1.0 if size > 1 else 0.0
+
+
+def _sample(image: Array[f64, 2], top: int, bottom: int, left: int, right: int) -> f64:
+    """The sky in a box of `image`: the median of its finite pixels without those far from it. NaN
+    when fewer than half are finite."""
+    kept = Array.zeros((bottom - top) * (right - left))
+    count = 0
+    for row in range(top, bottom):
+        for column in range(left, right):
+            value = image[row, column]
+            if isfinite(value):
+                kept[count] = value
+                count += 1
+    if 2 * count < len(kept) or count == 0:
+        return nan
+    away = Array.zeros(count)
+    while True:
+        middle = median_of(kept, count)
+        for i in range(count):
+            away[i] = abs(kept[i] - middle)
+        bound = _FAR * MAD_TO_STD * median_of(away, count)
+        left_over = 0
+        for i in range(count):
+            if abs(kept[i] - middle) <= bound:
+                kept[left_over] = kept[i]
+                left_over += 1
+        if left_over == count:
+            return middle
+        count = left_over
+
+
+def _fitted(
+    x: Array[f64, 1], y: Array[f64, 1], values: Array[f64, 1], used: InOut[Array[bool, 1]],
+    degree: int, shape: tuple[int, int], bounds: tuple[f64, f64],
+) -> Raises[Array[f64, 1], ValueError]:
+    """The factors of the polynomial through the `used` samples of a frame of `shape`, for the terms
+    in the order of `_terms`. Samples further than `bounds`, in spreads below and above, are marked
+    as not used."""
+    height, width = shape
+    below, above = bounds
+    size = (degree + 1) * (degree + 2) // 2
+    rows: Array[f64, 2] = Array.zeros((len(x), size))
+    for i in range(len(x)):
+        _terms(rows, i, _scaled(x[i], width), _scaled(y[i], height), degree)
+    factors = Array.zeros(size)
+    for again in range(_ROUNDS + 1):
+        if used.sum() < size:
+            needs = f"degree {degree} needs at least {size} samples of the sky"
+            raise ValueError(f"{needs}, and there are {used.sum()}")
+        try:
+            factors, _, _, _ = lstsq(rows[used], values[used])
+        except LinAlgError as error:
+            raise ValueError("no surface fits the samples of the sky")
+        if again == _ROUNDS:
+            break
+        away = values - rows @ factors
+        kept = away[used]
+        count = len(kept)
+        middle = median_of(kept, count)
+        for i in range(count):
+            kept[i] = abs(kept[i] - middle)
+        spread = MAD_TO_STD * median_of(kept, count)
+        if spread <= _EXACT * abs(values[used]).max():
+            break  # the samples lie on the surface, and what is left is rounding
+        gone = 0
+        for i in range(len(x)):
+            if used[i] and not middle - below * spread <= away[i] <= middle + above * spread:
+                used[i] = False
+                gone += 1
+        if gone == 0:
+            break
+    return factors
+
+
+def _terms(rows: InOut[Array[f64, 2]], i: int, x: f64, y: f64, degree: int) -> None:
+    """Writes the terms of a polynomial at (`x`, `y`) into row `i`: the powers of `x`, then those
+    times `y`, and so on, none of a total above `degree`."""
+    at = 0
+    down = 1.0
+    for along_y in range(degree + 1):
+        value = down
+        for _ in range(degree + 1 - along_y):
+            rows[i, at] = value
+            value *= x
+            at += 1
+        down *= y
+
+
+def _along(factors: Array[f64, 1], degree: int, y: f64) -> Array[f64, 1]:
+    """The factors of the powers of x in the row at `y`."""
+    across = Array.zeros(degree + 1)
+    at = 0
+    down = 1.0
+    for along_y in range(degree + 1):
+        for power in range(degree + 1 - along_y):
+            across[power] += down * factors[at]
+            at += 1
+        down *= y
+    return across

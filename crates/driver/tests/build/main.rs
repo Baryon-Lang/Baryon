@@ -282,6 +282,7 @@ mod hashlib;
 mod hoisting;
 mod holding_itself;
 mod iers;
+mod image_background;
 mod image_colors;
 mod image_drizzle;
 mod image_stacking;

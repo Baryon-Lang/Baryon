@@ -1,0 +1,37 @@
+one pixel: 1.000000 1.000000, 1 of 1
+one pixel, a slope: degree 1 needs at least 3 samples of the sky, and there are 1
+one value: 7.300000 7.300000, 54 of 54
+zeros: 0.000000 0.000000, 54 of 54
+one row: 1.000000 1.000000, 9 of 9
+no rows: degree 0 needs at least 1 samples of the sky, and there are 0
+no numbers: degree 0 needs at least 1 samples of the sky, and there are 0
+boxes of a pixel: 1.000000 1.000000, 400 of 400
+a box as large as can be: 1.000000 1.000000, 1 of 1
+degree 7: degree must be from 0 to 6, not 7
+degree -1: degree must be from 0 to 6, not -1
+no box: box must be >= 1
+no bound: sigma_lower and sigma_upper must be > 0
+a bound that is no number: sigma_lower and sigma_upper must be > 0
+three points: 5.000000 5.000000, 3
+smoothed: 5.000000 5.000000, 3
+on a line: the points lie on one line, or two are the same
+twice the same: the points lie on one line, or two are the same
+two points: a surface through points needs at least 3 samples of the sky
+outside: points[2] is outside the frame
+no number: points[2] is outside the frame
+three columns: points must have a column and a row in each of its rows
+no box: box must be >= 1
+smoothing: smoothing must be >= 0
+the largest box: 5.000000 5.000000, 3
+one value: the image does not have two different values
+no numbers: the image does not have two different values
+target: target must lie between 0 and 1, not 1.0
+clip: clip must be > 0
+one pixel more: Midtones(shadows=5.0, midtones=0.5, highlights=9.0)
+no channels: the image does not have two different values
+a line: [[0.   1.   0.   0.   0.25]]
+the quarter to a half: [[0.  1.  0.  0.  0.5]]
+midtones 0: midtones must lie between 0 and 1, not 0.0
+midtones 1: midtones must lie between 0 and 1, not 1.0
+black is white: shadows (1.0) must lie below highlights (1.0)
+white without end: shadows (1.0) must lie below highlights (inf)
