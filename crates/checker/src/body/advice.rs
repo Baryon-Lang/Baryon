@@ -174,7 +174,7 @@ impl<'db> Body<'db> {
                 Some(FILL_IN_A_LOOP.to_owned())
             }
             _ => self
-                .array_note(node, wanted, found)
+                .made_array_note(node, wanted, found)
                 .or_else(|| self.library_conversion_note(&value, wanted, found)),
         }
     }

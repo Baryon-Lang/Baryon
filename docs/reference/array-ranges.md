@@ -3,8 +3,8 @@
 NumPy's most used names for making one [array](arrays.md) from numbers or from other arrays,
 under the same names: `Array.arange` and `Array.linspace` make an array of evenly spaced
 numbers, `Array.indices` and `Array.meshgrid` make the [coordinates of a
-grid](#grids-of-coordinates), `a.astype(dtype)` converts an array's elements to another number type (roadmap
-1.14.7), and `Array.concatenate` and `Array.stack` join arrays (roadmap 1.14.9). The other
+grid](#grids-of-coordinates), `a.astype(dtype)` converts an array's elements to another number
+type (roadmap 1.14.7), and `Array.concatenate` and `Array.stack` join arrays (roadmap 1.14.9). The other
 ways to make an array are in [Creating arrays](arrays.md#creating-arrays), and the other
 methods in [Methods](array-methods.md#methods).
 
@@ -132,9 +132,10 @@ def main() -> None:
 
 `Array.concatenate` and `Array.stack` are NumPy's `concatenate` and `stack`, for arrays of any
 rank (roadmap 1.14.9 and 1.14.15). The arrays are written out in a list or a tuple, or held in a
-list, and `axis=` chooses the axis, the first when it is not given. `Array.vstack` and `Array.hstack` are the same by
-NumPy's other names (roadmap 1.14.30), and take no axis; so is `Array.column_stack`, and
-`Array([a, b])` of arrays is `Array.stack([a, b])` (roadmap 1.14.32).
+list, also in a generic function, and `axis=` chooses the axis, the first when it is not given.
+`Array.vstack` and `Array.hstack` are the same by NumPy's other names (roadmap 1.14.30), and take
+no axis; so is `Array.column_stack`, and `Array([a, b])` of arrays is `Array.stack([a, b])`
+(roadmap 1.14.32).
 
 | Call | Result |
 | --- | --- |
