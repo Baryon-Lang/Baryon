@@ -25,17 +25,17 @@ compared.
 | --- | --- | --- |
 | Viewing and manipulating FITS headers | Runs, [shown below](#reading-and-changing-a-header) | |
 | Viewing and manipulating FITS images | Runs | |
-| Viewing and manipulating data from FITS tables | Runs | A logarithmic scale of color, `norm=LogNorm()`: draw `log10` of the counts |
+| Viewing and manipulating data from FITS tables | Runs, with `norm="log"` for `LogNorm()` | |
 | Create a very large FITS file from scratch | In part: a program writes a table or an image whole | Files grown byte by byte, and data changed through a memory map |
 | Modeling 1: Make a quick fit | Runs, [shown below](#fitting-models-to-data) | |
 | Modeling 2: Create a user defined model | Runs, [shown below](#fitting-models-to-data) | `@custom_model` |
 | Spectroscopic data reduction 1 to 3 | All three run on the tutorials' own pictures, [shown below](#from-a-picture-of-a-spectrum-to-a-speed) | The line lists of NIST, from the network |
-| Analyzing UVES spectroscopy | Runs | `drawstyle="steps-mid"`, a table written as LaTeX |
+| Analyzing UVES spectroscopy | Runs, with `ax.step(x, y, where="mid")` for `drawstyle="steps-mid"` | A table written as LaTeX |
 | Making plots with both redshift and age axes | Runs, [shown below](#distance-against-redshift) | |
 | Units and integration | Runs | |
 | Using quantities for astrophysical calculations | Runs, its cube filled by a loop | `meshgrid` of quantities |
-| Astronomical coordinates 1 to 4 | All four run, with the files that come with them | `aitoff` maps, lookups by name and address |
-| Celestial coordinates of an image, WCS | Runs | `print` of a `WCS`, `get_coords_overlay` |
+| Astronomical coordinates 1 to 4 | All four run, with the files that come with them | `aitoff` maps, names and addresses looked up on the network |
+| Celestial coordinates of an image, WCS | Runs | `get_coords_overlay` |
 | Synthetic images from simulations | Runs | — |
 | Reading and plotting a catalog | Runs | `mollweide` maps |
 | Visualizing Gaia's stars | No | `aitoff` maps, `hexbin`, plots in three dimensions, animations |

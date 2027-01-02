@@ -11,6 +11,7 @@
 //! parameter in turn set to every extreme value below, and the others set to ordinary values;
 //! its `f64` and `int` parameters with a default count too, up to the first of another kind.
 
+use super::instructions::{Limit, compare};
 use super::special_sweep::matches;
 use super::{baryon_build, package, stderr};
 use std::fmt::Write as _;
@@ -301,44 +302,41 @@ def main():
 }
 
 /// The searches of `betaincinv` and `kolmogi` stop when a step is too small to move the place it
-/// starts from. They bisected on from there instead, 16 and 30 times the time of `betainc` and
-/// `kolmogorov` at these arguments; two or three steps take twice as long (roadmap 3.18.53). Each
-/// time is the best of five.
+/// starts from. They bisected on from there instead, at 36 and 67 times the work of `betainc` and
+/// `kolmogorov` at these arguments; two or three steps take 5 times it (roadmap 3.18.53).
 #[test]
 fn beta_and_kolmogorov_searches_end_at_the_answer() -> io::Result<()> {
     let program = "\
+import sys
 from special import betainc, betaincinv, kolmogi, kolmogorov
-from time import perf_counter
 
 
 def main():
-    times = [1e9, 1e9, 1e9, 1e9]
-    total = 0.0
-    for _ in range(5):
-        marks = [perf_counter()]
-        for i in range(1, 1000):
+    part = sys.argv[1].copy()
+    total = 1.0
+    for i in range(1, 1000):
+        if part == \"betainc\":
             total += betainc(3000.0, 60000.0, 0.0467 + 1.8e-6 * i)
-        marks.append(perf_counter())
-        for i in range(1, 1000):
+        elif part == \"betaincinv\":
             total += betaincinv(3000.0, 60000.0, i / 1000)
-        marks.append(perf_counter())
-        for i in range(1, 1000):
+        elif part == \"kolmogorov\":
             total += kolmogorov(3.5 + 0.002 * i)
-        marks.append(perf_counter())
-        for i in range(1, 1000):
+        elif part == \"kolmogi\":
             total += kolmogi(1e-20 * i)
-        marks.append(perf_counter())
-        for i in range(4):
-            times[i] = min(times[i], marks[i + 1] - marks[i])
     assert total > 0.0
-    for i in range(0, 4, 2):
-        ratio = times[i + 1] / times[i]
-        print(1.0 if ratio < 8.0 else ratio)
 ";
-    matches(
+    let limit = |usual, tested| Limit {
+        usual,
+        tested,
+        times: 15.0,
+    };
+    compare(
         "special-termination-beta",
         program,
-        &[(1.0, 0.0), (1.0, 0.0)],
+        &[
+            limit("betainc", "betaincinv"),
+            limit("kolmogorov", "kolmogi"),
+        ],
     )
 }
 
@@ -378,54 +376,43 @@ def main():
 }
 
 /// The inverse incomplete gamma functions stop as soon as a step lands on the answer. For shapes
-/// near 300 half the searches went on for all 200 steps (roadmap 3.18.52), 90 times the time of
-/// `gammainc` at the same arguments; three steps take 4 times. Both times are the best of five.
+/// near 300 half the searches went on for all 200 steps (roadmap 3.18.52), 132 times the work of
+/// `gammainc` at the same arguments; three steps take 5 times it.
 #[test]
 fn inverse_gamma_searches_end_at_the_answer() -> io::Result<()> {
     let program = "\
+import sys
 from special import gammainc, gammainccinv, gammaincinv
-from time import perf_counter
 
 
 def main():
-    forward = 1e9
-    inverse = 1e9
-    total = 0.0
-    for _ in range(5):
-        start = perf_counter()
-        for i in range(1, 1000):
+    part = sys.argv[1].copy()
+    total = 1.0
+    for i in range(1, 1000):
+        if part == \"gammainc\":
             total += gammainc(300.0, 250.0 + 0.1 * i)
-        middle = perf_counter()
-        for i in range(1, 1000):
+        elif part == \"gammaincinv\":
             total += gammaincinv(300.0, i / 1000) - gammainccinv(300.0, 1.0 - i / 1000)
-        forward = min(forward, middle - start)
-        inverse = min(inverse, perf_counter() - middle)
     assert total > 0.0
-    print(1.0 if inverse < 60.0 * forward else inverse / forward)
 ";
-    matches("special-termination-inverse", program, &[(1.0, 0.0)])
+    compare(
+        "special-termination-inverse",
+        program,
+        &[Limit {
+            usual: "gammainc",
+            tested: "gammaincinv",
+            times: 25.0,
+        }],
+    )
 }
 
 /// `hyp2f1` just below −1 takes the series in x/(x − 1), near ½ there. It took the one in 1/x, with
-/// thousands of terms in double-double: 0.5 ms at −1.0177, more than 500 times the time at −0.9
-/// (roadmap 3.18.55). The time is the best of five; the values are mpmath's, on both sides of −2 too.
+/// thousands of terms in double-double: at −1.0177 it was 2,000 times the work at −0.9 (roadmap
+/// 3.18.55), and is as much now. The values are mpmath's, on both sides of −2 too.
 #[test]
 fn hyp2f1_just_below_minus_one_is_a_short_series() -> io::Result<()> {
     let program = "\
 from special import hyp2f1
-from time import perf_counter
-
-
-def time_at(x: f64) -> f64:
-    best = 1e9
-    total = 0.0
-    for _ in range(5):
-        start = perf_counter()
-        for i in range(100):
-            total += hyp2f1(0.27, 1.21, 1.03, x - 1e-6 * i)
-        best = min(best, perf_counter() - start)
-    assert total > 0.0
-    return best
 
 
 def main():
@@ -436,8 +423,6 @@ def main():
     print(hyp2f1(0.5, 0.75, 2.5, -1.999))
     print(hyp2f1(0.5, 0.75, 2.5, -2.001))
     print(hyp2f1(0.1, 0.35, -250.3, -1.5))
-    ratio = time_at(-1.0177) / time_at(-0.9)
-    print(1.0 if ratio < 20.0 else ratio)
 ";
     matches(
         "special-termination-hyp2f1",
@@ -450,7 +435,28 @@ def main():
             (0.816_964_118_878_879_4, 5e-15),
             (0.816_844_968_229_378_4, 5e-15),
             (1.000_210_694_816_418_4, 5e-15),
-            (1.0, 0.0),
         ],
+    )?;
+    let program = "\
+import sys
+from special import hyp2f1
+
+
+def main() -> Raises[None, ValueError]:
+    part = sys.argv[1].copy()
+    total = 1.0
+    if part != \"nothing\":
+        for i in range(100):
+            total += hyp2f1(0.27, 1.21, 1.03, float(part) - 1e-6 * i)
+    assert total > 0.0
+";
+    compare(
+        "special-termination-hyp2f1-work",
+        program,
+        &[Limit {
+            usual: "-0.9",
+            tested: "-1.0177",
+            times: 20.0,
+        }],
     )
 }

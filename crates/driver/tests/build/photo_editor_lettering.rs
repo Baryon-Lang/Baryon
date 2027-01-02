@@ -1,7 +1,7 @@
 //! Typing on the picture of the example photo editor, and its bold, italic and centred texts
 //! (`docs/examples/photo_editor`, roadmap 4.8.204).
 
-use super::gui::{BACKGROUND, wait_for};
+use super::gui::{BACKGROUND, first_colors, wait_for};
 use super::photo_editor::EDITOR;
 use super::photo_editor_guides::hide_rulers;
 use super::window::{Screen, build_files};
@@ -118,7 +118,7 @@ fn the_example_photo_editor_types_on_the_picture() -> io::Result<()> {
     hide_rulers(&screen)?;
     // In the stems of the first two letters l of each line, and a place for the brush.
     let places = [(462, 270), (488, 270), (462, 373), (488, 373), (600, 440)];
-    let sky = screen.colors(places)?;
+    let sky = first_colors(&screen, places)?;
     let yellow = [255, 208, 96];
     screen.act("mousemove 100 341 click 1 mousemove 100 94 click 1")?;
     screen.act("key ctrl+a type 150")?;
@@ -176,7 +176,7 @@ fn the_example_photo_editor_writes_in_a_box() -> io::Result<()> {
     hide_rulers(&screen)?;
     // In the stems of the first two letters l of each line.
     let places = [(462, 270), (488, 270), (462, 373), (488, 373)];
-    let sky = screen.colors(places)?;
+    let sky = first_colors(&screen, places)?;
     let yellow = [255, 208, 96];
     screen.act("mousemove 100 341 click 1 mousemove 100 94 click 1")?;
     screen.act("key ctrl+a type 150")?;

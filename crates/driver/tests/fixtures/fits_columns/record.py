@@ -1,5 +1,7 @@
 """Records `columns.fits` and `picked.fits`, which `made.byn` must write byte for byte, and `made.txt`,
-what it prints of them, with AstroPy 8.0.3 and NumPy 2.5.5.
+what it prints of them, with AstroPy 8.0.3 and NumPy 2.5.5; and `arrays.txt`, the numbers of each
+column as `hdu.data["flux"]` gives them, NaN where the table says that one is missing, which
+`arrays.byn` prints.
 
 Run it in this directory: `python3 record.py`. AstroPy is copyright (c) 2011-2026, The Astropy
 Developers, under the BSD 3-clause license (`THIRD-PARTY-NOTICES.md`).
@@ -58,3 +60,24 @@ with fits.open("columns.fits") as made, open("made.txt", "w") as shown, redirect
     picked = [columns["pixel"], columns["TARGET"], made["CELLS"].columns["grid"]]
     more = column("more", "D", array=[0.5, 1.5, 2.5])
     fits.BinTableHDU.from_columns([*picked, more]).writeto("picked.fits", overwrite=True)
+
+
+def numbers_of(path, ext):
+    """Prints the columns of numbers of the table `ext` of `path`, a line for each."""
+    with fits.open(path) as opened:
+        table = opened[ext]
+        for column in table.columns:
+            if column.format[-1] not in "BIJKED":
+                continue
+            stored = np.array(table.data[column.name], np.float64)
+            if column.null is not None:
+                stored[np.array(table.data[column.name]) == column.null] = np.nan
+            rows = stored.reshape(len(table.data), -1)
+            print(column.name, *rows.shape, *[repr(float(value)) for value in rows.ravel()])
+
+
+with open("arrays.txt", "w") as shown, redirect_stdout(shown):
+    numbers_of("columns.fits", 1)
+    numbers_of("columns.fits", 2)
+    numbers_of("../fits_tables/scaled.fits", 1)
+    numbers_of("../fits_tables/refused.fits", 1)

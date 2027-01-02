@@ -80,6 +80,16 @@ def contour_set(
         )
 
 
+def is_even(levels: Array[f64, 1]) -> bool:
+    """Whether `levels` are as far from one to the next all the way."""
+    bands = len(levels) - 1
+    size = levels[bands] - levels[0]
+    for k in range(bands):
+        if abs(levels[k] - levels[0] - f64(k) * size / f64(bands)) > 1e-9 * size:
+            return False
+    return True
+
+
 def band_image(levels: Array[f64, 1], cmap: str, alpha: f64) -> Image:
     """The `Image` of `contourf`'s bands between `levels`, which has no place on the axes, so only a
     colorbar shows it: one color a band, the one `contour_set` fills it with. Levels evenly
@@ -90,7 +100,6 @@ def band_image(levels: Array[f64, 1], cmap: str, alpha: f64) -> Image:
     last = levels[bands]
     colormap = get_cmap(cmap)
     colors: Array[u8, 2] = Array.zeros((bands, 4))
-    even = True
     for k in range(bands):
         middle = normalize(0.5 * (levels[k] + levels[k + 1]), first, last)
         red, green, blue, opacity = colormap.to_rgba_bytes(middle)
@@ -98,8 +107,7 @@ def band_image(levels: Array[f64, 1], cmap: str, alpha: f64) -> Image:
         colors[k, 1] = green
         colors[k, 2] = blue
         colors[k, 3] = opacity
-        level = first + f64(k) * (last - first) / f64(bands)
-        even = even and abs(levels[k] - level) <= 1e-9 * (last - first)
+    even = is_even(levels)
     low = first if even else 0.0
     high = last if even else f64(bands)
     place = (nan, nan, nan, nan)

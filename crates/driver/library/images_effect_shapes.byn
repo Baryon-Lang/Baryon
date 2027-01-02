@@ -19,6 +19,15 @@ from images_ramps import Box
 _FAR: Final = 1e9  # the distance of a pixel from a shape that has none
 
 
+def settled(share: f32) -> f32:
+    """`share` of a pixel, but none or all of it when 8 bits hold no step between. The edge of a
+    shape lies where its last shares end, so without this the faint end of a soft mask would carry
+    a line or a glow further out than in the same picture read from its file."""
+    if share < f32(0.5 / 255.0):
+        return f32(0.0)
+    return share if share <= f32(254.5 / 255.0) else f32(1.0)
+
+
 def part_of(shape: Array[f32, 2], at: tuple[int, int], region: Box) -> Array[f32, 2]:
     """What `shape`, whose corner lies `at` a place of the picture, covers of `region`."""
     rows, columns = shape.shape

@@ -327,6 +327,29 @@ error: both branches must have one type, found `None` and `str`
     );
 }
 
+/// A function and a `None` are told apart in an `if`: a variable cannot hold either, so the note
+/// does not ask for a type that would be refused in turn.
+#[test]
+fn a_conditional_with_a_function_and_none_asks_for_two_calls() {
+    let program = r#"
+def double(x: f64) -> f64:
+    return 2.0 * x
+
+
+def main():
+    chosen = double if len("a") > 0 else None
+"#;
+    assert_eq!(
+        check_one(program),
+        r#"error: both branches must have one type, found `Callable[[f64], f64]` and `None`
+ --> main.byn:6:14
+  |
+6 |     chosen = double if len("a") > 0 else None
+  |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ branches differ
+  = note: a function or `None` cannot be chosen by a condition yet: write the call with it and the call without it in an `if` and its `else`"#
+    );
+}
+
 /// Each piece of code the notes of issue #2784 suggest is put into the program that was refused,
 /// word for word, and passes the check: a note cannot suggest code that is refused in turn.
 #[test]

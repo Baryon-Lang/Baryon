@@ -92,9 +92,23 @@ fn the_example_photo_editor_changes_a_filter_later() -> io::Result<()> {
 
 /// A stroke goes below the filters of a layer, and the window shows what they make of it while the
 /// button is down as when it comes up. Fill does the same, and undo takes each back in one step.
+///
+/// On a busy machine one slow turn makes the editor leave the filters away until the button comes
+/// up, as `live.byn` says. So this program has an hour for each turn.
 #[test]
 fn the_example_photo_editor_paints_below_the_filters() -> io::Result<()> {
-    let (directory, program) = build_files("gui-photo-below", EDITOR)?;
+    let main = include_str!("../../../../docs/examples/photo_editor/main.byn");
+    let patient = main.replace("live = Live.off()", "live = Live.off(patience=3600.0)");
+    assert_ne!(patient, main);
+    let files: Vec<_> = std::iter::once(("main.byn", patient.as_str()))
+        .chain(
+            EDITOR
+                .iter()
+                .copied()
+                .filter(|(name, _)| *name != "main.byn"),
+        )
+        .collect();
+    let (directory, program) = build_files("gui-photo-below", &files)?;
     let Some(screen) = Screen::start(&directory)? else {
         return Ok(());
     };

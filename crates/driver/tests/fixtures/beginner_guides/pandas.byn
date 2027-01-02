@@ -1,5 +1,6 @@
 """pandas's "10 minutes to pandas", section by section, as Baryon writes it."""
 
+from datetime import datetime, timedelta
 from math import nan
 
 
@@ -15,6 +16,8 @@ def main() -> Raises[None, OSError | ValueError]:
     df: DataFrame[Row] = DataFrame({"A": [1.0, 2.0, 3.0, 4.0], "B": [4.0, -3.0, 2.0, -1.0], "E": ["one", "two", "three", "two"]})
     print(DataFrame({"A": 1.0, "D": Array([3] * 4), "F": "foo"}))
 
+    start = datetime(2013, 1, 1)
+    print(Array([start + timedelta(days=i) for i in range(6)]))
     print(df.head(), df.tail(3), df.columns)
     print(Array.stack([df["A"], df["B"]], axis=1))
     print(df.describe())
@@ -40,7 +43,7 @@ def main() -> Raises[None, OSError | ValueError]:
     print(numbers.mean(), Array.stack([df["A"], df["B"]], axis=1).mean(axis=1))
     print(df["A"].mean() * 5.6, df["A"] * 101.2, df["B"] - s[:4])
     counted = DataFrame({"n": [4, 2, 1, 2, 6, 4, 4]})
-    print(counted.value_counts("n"))
+    print(counted["n"].value_counts())
     words = Array(["A", "Aaba", "CABA"])
     print(words.str.lower())
 
@@ -53,6 +56,9 @@ def main() -> Raises[None, OSError | ValueError]:
     print(df.groupby(["E", "A"]).sum())
     print(df.melt(id_vars="E", value_vars=["A", "B"]))
     print(df.groupby(["E", "A"])["B"].mean())
+    times = [start + timedelta(hours=8 * i) for i in range(5)]
+    log = DataFrame({"when": times, "value": Array.arange(5.0)})
+    print(log.assign(day=log["when"].dt.normalize()).groupby("day")["value"].sum())
     if (s > 7.0).any():
         print("I was true")
 

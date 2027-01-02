@@ -1,0 +1,106 @@
+"""The locks and colour tags of layers: read from `locked.psd`, whose layers are called by theirs,
+and there again after a Photoshop file, an XCF file and a step of an `Editor`.
+"""
+
+from images import Image, Transpose
+from images.editing import Editor
+from images.layers import (
+    Adjustment,
+    ColorTag,
+    Composite,
+    Layer,
+    Locks,
+    open_layers,
+    save_layers,
+)
+
+
+def words(layer: Layer) -> str:
+    """The locks and the tag of a layer."""
+    found: list[str] = []
+    for name, is_on in [
+        ("pixels", layer.locks.pixels), ("place", layer.locks.place),
+        ("alpha", layer.locks.alpha), ("visibility", layer.locks.visibility),
+    ]:
+        if is_on:
+            found.append(name.copy())
+    if layer.tag != ColorTag.NONE:
+        found.append(str(layer.tag))
+    return ", ".join(found)
+
+
+def tell(layers: list[Layer], indent: str) -> None:
+    """Those of all layers, the lowest first."""
+    for layer in layers:
+        print(f"{indent}{layer.name}: {words(layer)}")
+        tell(layer.layers, indent + "  ")
+
+
+def saved(
+    path: str, layers: list[Layer], size: tuple[int, int]
+) -> Raises[None, OSError | ValueError]:
+    """Those that come back out of a file, and what of them does not."""
+    save_layers(path, layers, size)
+    opened = open_layers(path)
+    print(path)
+    tell(opened.layers, "  ")
+    print("  left out:", len([1 for each in opened.left_out if "lock" in each or "tag" in each]))
+
+
+def made() -> Raises[list[Layer], ValueError]:
+    """A layer for each tag, and locks on a group, an adjustment and what others are clipped to."""
+    layers: list[Layer] = []
+    for tag in [
+        ColorTag.RED, ColorTag.ORANGE, ColorTag.YELLOW, ColorTag.GREEN, ColorTag.BLUE,
+        ColorTag.VIOLET, ColorTag.GRAY, ColorTag.BROWN,
+    ]:
+        layer = Layer(Image.new("RGBA", (6, 6), "teal"), name="Tagged")
+        layer.tag = tag
+        layer.locks.visibility = tag == ColorTag.BROWN
+        layers.append(layer)
+    base = Layer(Image.new("RGBA", (3, 3), "navy"), name="Base")
+    base.locks = Locks(pixels=True, place=True, alpha=True)
+    base.tag = ColorTag.GREEN
+    above = Layer(Image.new("RGBA", (6, 6), "red"), name="Clipped", composite=Composite.BACKDROP)
+    above.tag = ColorTag.RED
+    group = Layer.group([base, above], name="Group")
+    group.locks.place = True
+    group.tag = ColorTag.VIOLET
+    layers.append(group)
+    darker = Layer.adjust(Adjustment.invert(), name="Inverted")
+    darker.locks.pixels = True
+    layers.append(darker)
+    return layers
+
+
+def edited() -> Raises[None, OSError | ValueError]:
+    """An editor keeps them through its steps, and changes them as a step."""
+    editor = Editor.open("locked.psd")
+    editor.choose(0)
+    look = editor.look()
+    look.locks.visibility = True
+    look.tag = ColorTag.BLUE
+    editor.change_look(look)
+    print("changed:", words(editor.layers[0]))
+    editor.undo()
+    print("undone:", words(editor.layers[0]))
+    editor.redo()
+    editor.transpose(Transpose.ROTATE_90)
+    editor.crop((10, 20, 300, 400))
+    editor.save("edited.psd")
+    opened = open_layers("edited.psd")
+    print("edited.psd")
+    tell(opened.layers, "  ")
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    opened = open_layers("locked.psd")
+    tell(opened.layers, "")
+    print("left out:", len([1 for each in opened.left_out if "lock" in each]))
+    saved("again.psd", opened.layers, opened.size)
+    saved("again.xcf", opened.layers, opened.size)
+    saved("made.psd", made(), (6, 6))
+    layers = made()
+    layers.pop()  # an XCF file has no room for an adjustment
+    saved("made.xcf", layers, (6, 6))
+    edited()
