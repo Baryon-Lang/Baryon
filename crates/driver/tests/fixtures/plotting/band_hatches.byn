@@ -1,0 +1,26 @@
+from math import exp
+
+import byplot as plt
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    x = Array.linspace(-3.0, 3.0, 24)
+    y = Array.linspace(-2.0, 2.0, 18)
+    X, Y = Array.meshgrid(x, y)
+    Z = 2.0 * exp(-X * X - Y * Y)
+    levels = [0.0, 0.5, 1.0, 1.5, 2.0]
+    fig = plt.subplots(2, 3, figsize=(13.0, 7.0))
+    fig.axes[0].contourf(x, y, Z, levels, hatches=["/", "x", "", ".."])
+    fig.axes[0].colorbar()
+    fig.axes[1].contourf(x, y, Z, [0.5, 3.0], colors="none", hatches=["..."])
+    fig.axes[2].contourf(x, y, Z, levels, hatches=["-", "//"], alpha=0.3)
+    fig.axes[2].colorbar()
+    fig.axes[3].contourf(
+        x, y, Z, [0.5, 1.0, 1.5], extend="both", hatches=["o", "O", "*", "|"], cmap="Greys"
+    )
+    fig.axes[3].colorbar()
+    fig.axes[4].contourf(X, Y, Z + 0.01, [0.01, 0.1, 0.5, 1.0], norm="log", hatches=["", "+", "//"])
+    fig.axes[4].colorbar()
+    fig.axes[5].contourf(Z, [0.5, 1.0, 1.5], colors="C1", extend="both", hatches=["\\", "", "|"])
+    fig.axes[5].colorbar(orientation="horizontal")
+    fig.savefig("band_hatches.svg")

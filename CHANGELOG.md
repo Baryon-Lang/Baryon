@@ -89,6 +89,10 @@ each may carry new features as well as fixes.
   the time, and are the same (roadmap 4.8.243).
 
 ### Added
+- **`contourf(x, y, p, [0, 0.05], colors="none", hatches=[".."])`** marks a region with a pattern,
+  such as where a result is significant, and `hatches` gives each band a pattern of its own, in the
+  colorbar too ([Patterns over the bands](docs/reference/plot-fields.md#patterns-over-the-bands),
+  roadmap 3.15.94).
 - **`ax.eventplot(moments)`** draws matplotlib's short line at each moment of an array, and a row of
   them for each array of a list or row of a table, each in a color and at a height of its own
   ([Marks at moments](docs/reference/plot-layout.md#marks-at-moments), roadmap 3.15.82).

@@ -78,5 +78,5 @@ edge; `facecolor="none"` leaves only the pattern. The lines are a point wide, an
 bar to the next, as they do in matplotlib.
 
 `hatch` is one pattern for all the bars of a call, where matplotlib takes a list too: draw each bar
-with a call of its own. `pie`, `stackplot`, `grouped_bar` and `contourf`, whose `hatches` has a
-pattern for each band, do not take one yet.
+with a call of its own. `contourf` takes [a pattern for each
+band](plot-fields.md#patterns-over-the-bands), and `pie`, `stackplot` and `grouped_bar` none yet.
