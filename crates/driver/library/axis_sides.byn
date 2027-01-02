@@ -1,0 +1,150 @@
+"""The `axis_sides` library file: on which edges of an axes the ticks, the numbers and the label of
+an axis stand, as matplotlib's `tick_top`, `set_label_position` and `tick_params(labeltop=True)` say
+it (decision 0046).
+
+It is internal to the standard library: the files under `byplot` import it, and a program cannot, so
+a program's own `axis_sides.byn` is never hidden by it.
+
+The bottom and the left are the *near* edges, the top and the right the *far* ones. `draw_labelled`
+draws the two axes of an axes with their numbers and labels; ticks that a program styled are
+`tick_marks`'s.
+"""
+
+from artist import TickInk
+from axes_extras import StyledTicks
+from axes_view import View
+from axis import XAxis, YAxis, names_of
+from backend_bases import RendererBase
+from byplot import Axes
+from text_box import draw_label
+from tick_marks import Marks, TickStyle
+
+
+class Sides(Struct, Copy):
+    """Where the parts of one axis stand, and whether there are any."""
+
+    along_x: bool = True  # whether it is an x axis, whose far edge is the top
+    shown: bool = True  # whether it has ticks, numbers, a label and lines of the grid at all
+    moved: bool = False  # whether the ticks and the numbers have gone to the far edge
+    numbers_far: bool = False  # whether the far edge has numbers as well as what is near
+    label_far: bool = False  # whether the label stands at the far edge
+
+    def far(self: Self, position: str, name: str) -> bool:
+        """Whether `position`, the argument of the method `name`, is this axis's far edge. Panics
+        unless it is one of its two edges."""
+        edges = ["bottom", "top"] if self.along_x else ["left", "right"]
+        assert position in edges, (
+            f"{name} takes {edges[0]!r} or {edges[1]!r} here, not {position!r}"
+        )
+        return position == edges[1]
+
+
+def side_style(style: TickStyle, sides: Sides) -> TickStyle:
+    """`style` with the ticks that stand near gone to the far edge when `sides` moved them, and with
+    none when the axis is not shown."""
+    if sides.shown and not sides.moved:
+        return style
+    changed = style
+    changed.major = _moved(style.major, sides.shown)
+    changed.minor = _moved(style.minor, sides.shown)
+    return changed
+
+
+def _moved(marks: Marks, shown: bool) -> Marks:
+    """`marks` at the far edge alone, or nowhere unless `shown`."""
+    return Marks(marks.outside, marks.inside, False, shown and (marks.near or marks.far))
+
+
+def draw_labelled[R: RendererBase](
+    ax: Axes, view: View, xaxis: XAxis, yaxis: YAxis, renderer: InOut[R]
+) -> f64:
+    """Draws the x axis and the y axis of `ax`, each with its numbers and its label at the edges
+    that its `Sides` name, unless `axis("off")` hides them. Returns how far up the page an axis
+    along the top reaches, or the top of the box without one."""
+    if ax._hidden:
+        return view.top
+    styles: list[TickStyle] = []  # how the program styled the ticks, x then y, or nothing
+    for extra in ax._extras:
+        match extra:
+            case StyledTicks() as ticks:
+                styles = [ticks.x, ticks.y]
+            case _:
+                pass
+    below, over, above = _draw_across(ax, view, xaxis, styles, renderer)
+    beside, past = _draw_up(ax, view, yaxis, styles, renderer)
+    if ax.xlabel != "" and ax.xaxis._sides.shown:
+        far = ax.xaxis._sides.label_far
+        ink = ax._ink_x.copy()
+        middle = (view.left + view.right) / 2.0
+        edge = over - ink.label_pad if far else below + ink.label_pad
+        side = "top" if far else "bottom"
+        end = draw_label(ax.xlabel, ink.label_size, ink.label, side, edge, middle, renderer)
+        above = min(above, end) if far else above
+    if ax.ylabel != "" and ax.yaxis._sides.shown:
+        far = ax.yaxis._sides.label_far
+        ink = ax._ink_y.copy()
+        middle = (view.top + view.bottom) / 2.0
+        edge = past + ink.label_pad if far else beside - ink.label_pad
+        side = "right" if far else "left"
+        draw_label(ax.ylabel, ink.label_size, ink.label, side, edge, middle, renderer)
+    return above
+
+
+def _draw_across[R: RendererBase](
+    ax: Axes, view: View, axis: XAxis, styles: list[TickStyle], renderer: InOut[R]
+) -> tuple[f64, f64, f64]:
+    """Draws the ticks and the numbers of the x axis `axis`. Returns where a label below them and
+    one above them start, and how far up all of it reaches."""
+    sides = ax.xaxis._sides
+    if not sides.shown:
+        return (view.bottom, view.top, view.top)
+    below = axis.bottom if sides.moved else axis.draw(renderer)
+    over = ax.spines["top"].at(view)
+    if not sides.moved and not sides.numbers_far:
+        return (below, over - _reach(styles, 0, ax._ink_x.major), view.top)
+    top = axis.copy()
+    top.bottom = over
+    top.bare = ax._bare_x and not sides.numbers_far
+    top.outward = _outside(styles, 0)
+    if len(styles) > 0 or not sides.moved:  # `tick_marks` draws them
+        top.ink.major.width = 0.0
+        top.ink.minor.width = 0.0
+    over, above = top.draw_top(renderer)
+    return (below, over, above)
+
+
+def _draw_up[R: RendererBase](
+    ax: Axes, view: View, axis: YAxis, styles: list[TickStyle], renderer: InOut[R]
+) -> tuple[f64, f64]:
+    """Draws the ticks and the numbers of the y axis `axis`. Returns where a label on their left and
+    one on their right start."""
+    sides = ax.yaxis._sides
+    if not sides.shown:
+        return (view.left, view.right)
+    beside = axis.left if sides.moved else axis.draw(renderer)
+    past = ax.spines["right"].at(view)
+    if not sides.moved and not sides.numbers_far:
+        return (beside, past + _reach(styles, 1, ax._ink_y.major))
+    right = axis.copy()
+    right.left = past
+    right.bare = ax._bare_y and not sides.numbers_far
+    right.outward = _outside(styles, 1)
+    if len(styles) > 0 or not sides.moved:
+        right.ink.major.width = 0.0
+        right.ink.minor.width = 0.0
+    return (beside, right.draw_right(renderer, Array.zeros(0), names_of(right.ticks)))
+
+
+def _outside(styles: list[TickStyle], which: int) -> tuple[f64, f64]:
+    """The parts of the major and the minor ticks outside the far edge, which the numbers there keep
+    clear of: all of a tick unless the program styled them."""
+    if len(styles) == 0:
+        return (1.0, 1.0)
+    return (styles[which].major.outside, styles[which].minor.outside)
+
+
+def _reach(styles: list[TickStyle], which: int, ink: TickInk) -> f64:
+    """How far ticks without numbers reach past the far edge, in points."""
+    if len(styles) == 0 or not styles[which].major.far:
+        return 0.0
+    return styles[which].major.outside * ink.length if ink.width > 0.0 else 0.0

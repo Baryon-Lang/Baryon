@@ -84,14 +84,6 @@ fn each_matplotlib_line_that_stops_names_one_that_works() {
             "ax.xaxis.set_ticklabels([\"a\", \"b\"])",
             "give the names with the ticks: `ax.set_xticks(places, names)`",
         ),
-        (
-            "ax.xaxis.set_visible(False)",
-            "`ax.tick_params(axis=\"x\", bottom=False, labelbottom=False)`",
-        ),
-        (
-            "ax.xaxis.tick_top()",
-            "`ax.tick_params(top=True, bottom=False)` moves the ticks",
-        ),
         ("ax.yaxis.grid(True)", "`ax.grid(axis=\"x\")`"),
         (
             "color = plt.get_cmap(\"viridis\")",

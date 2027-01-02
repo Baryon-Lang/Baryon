@@ -187,7 +187,9 @@ def _share(grid: InOut[list[Axes]], members: list[int], along_x: bool) -> None:
             grid[k].xlim = limits
             grid[k].xlog = log
             grid[k]._bent_x = bent
+            sides = grid[k].xaxis._sides
             grid[k].xaxis = rules.copy()
+            grid[k].xaxis._sides = sides
             if chosen >= 0:
                 grid[k].xticks = copied_ticks(grid[chosen].xticks)
         else:
@@ -195,6 +197,8 @@ def _share(grid: InOut[list[Axes]], members: list[int], along_x: bool) -> None:
             grid[k].ylim = limits
             grid[k].ylog = log
             grid[k]._bent_y = bent
+            sides = grid[k].yaxis._sides
             grid[k].yaxis = rules.copy()
+            grid[k].yaxis._sides = sides
             if chosen >= 0:
                 grid[k].yticks = copied_ticks(grid[chosen].yticks)

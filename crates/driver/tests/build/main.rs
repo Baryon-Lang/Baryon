@@ -548,6 +548,7 @@ mod plotting_pies;
 mod plotting_places;
 mod plotting_png;
 mod plotting_ranges;
+mod plotting_sides;
 mod plotting_slanted;
 mod plotting_slanted_cells;
 mod plotting_spines;

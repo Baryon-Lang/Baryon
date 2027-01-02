@@ -13,7 +13,8 @@ backends to come.
 | `YAxis(vmin, vmax, bottom, top, left, ticks, log, bare)` | The axis along the left of an axes | `axis.YAxis` |
 | `axis.get_majorticklocs()`, `axis.get_minorticklocs()` | The tick positions, with as many intervals as fit the axis's length; minor ticks only on a logarithmic axis | `Axis.get_majorticklocs`, `Axis.get_minorticklocs` |
 | `axis.draw(renderer)` | Draws the ticks, minor ticks shorter and thinner, their labels and the offset text; returns where the axis label goes | `Axis.draw` |
-| `xaxis.draw_top(renderer)`, `yaxis.draw_right(renderer)` | The same along the top or the right edge, for attached axes | `XAxis.tick_top`, `YAxis.tick_right` |
+| `draw_labelled(ax, view, xaxis, yaxis, renderer)`, `side_style(style, sides)` | Of `axis_sides`: both axes with their labels, at the edges that their `Sides` name; the style of ticks that were moved or hidden | `Axis.draw` |
+| `xaxis.draw_top(renderer)`, `yaxis.draw_right(renderer)` | The same along the top or the right edge, for attached axes and for axes moved there | `XAxis.tick_top`, `YAxis.tick_right` |
 | `RendererBase` | The trait every renderer has: the drawing calls below and `get_text_width_height_descent`. The drawing functions are generic over it, `[R: RendererBase]`, so `byplot` lays a figure out once for every format | `backend_bases.RendererBase` |
 | `Paper(width, height, left, top, right, bottom, transparent)`, `whole(width, height)` | The figure's size, the part of it a file shows, and whether anything is painted behind the axes; the usual one, white and uncut | `_tight_bbox.adjust_bbox` |
 | `renderer_svg(paper)` | An empty SVG drawing on a `Paper`, with no clip rectangle yet; `renderer.set_clip(x, y, width, height)` sets the next, one for each axes | `backend_svg.RendererSVG` |
