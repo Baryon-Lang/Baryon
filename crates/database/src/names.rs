@@ -137,7 +137,8 @@ pub const BUILTINS: [&str; 84] = [
 /// `scipy.integrate` is (decision 0054), and `interpolate` roadmap 3.21's interpolation, named
 /// as `scipy.interpolate` is (decision 0069). `ndimage` is roadmap 3.22.1's image processing and
 /// `spatial` roadmap 3.22.2's k-d tree and 3.22.9's triangles, with `spatial.distance` its
-/// distances, named as `scipy.ndimage` and `scipy.spatial` are.
+/// distances, named as `scipy.ndimage` and `scipy.spatial` are. `stats.qmc` is roadmap 3.23.12's
+/// quasi-random points, named as `scipy.stats.qmc` is.
 /// `time` is roadmap 1.13.19's clocks, named as Python's `time` is. `optimize` is roadmap
 /// 3.20's root finding and optimization, named as `scipy.optimize` is (decision 0071).
 /// `base64` is roadmap 3.29.1's base64 text, named as Python's `base64` is. `erfa` is roadmap
@@ -221,7 +222,7 @@ pub const BUILTINS: [&str; 84] = [
 /// of complex numbers. `tempfile` is roadmap 1.7.157's folders for a while. `shlex`, `calendar`,
 /// `html` and `colorsys` are roadmap 1.7.161's. `urllib.parse` is roadmap 1.7.162's text of web
 /// addresses. `scratch` is roadmap 4.8.184's large arrays on disk.
-pub const STANDARD_MODULES: [&str; 138] = [
+pub const STANDARD_MODULES: [&str; 139] = [
     "math",
     "cmath",
     "random",
@@ -272,6 +273,7 @@ pub const STANDARD_MODULES: [&str; 138] = [
     "images.web",
     "spatial",
     "spatial.distance",
+    "stats.qmc",
     "signal",
     "signal.windows",
     "optimize",

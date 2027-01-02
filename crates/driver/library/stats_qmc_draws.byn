@@ -1,0 +1,40 @@
+"""What the classes of `stats.qmc` share: the random numbers of a seed, and points as whole numbers
+(roadmap 3.23.12). An internal file of `stats.qmc`.
+"""
+
+from math import floor
+from random import Generator, default_rng
+
+
+def own_seed(rng: int | None) -> Raises[int, ValueError]:
+    """The seed `rng`, or one from the operating system where there is none."""
+    if rng is None:
+        return default_rng().integers(0, 1 << 62)
+    return rng
+
+
+def child(seed: int, path: list[int]) -> Raises[Generator, ValueError]:
+    """The generator that NumPy's `SeedSequence(seed, spawn_key=path)` starts: SciPy gives each
+    point set a generator spawned from the one of its seed. NumPy fills the seed up to four 32-bit
+    words and puts the path behind them, which as a seed of its own gives the same numbers."""
+    words = [seed, 0, 0]
+    if seed <= 0xffffffff:
+        words.append(0)
+    for step in path:
+        words.append(step)
+    return default_rng(words)
+
+
+def whole_numbers(
+    sample: Array[f64, 2], low: int, high: int, endpoint: bool
+) -> Raises[Array[int, 2], ValueError]:
+    """The points as whole numbers from `low` up to but not `high`, or up to it with `endpoint`."""
+    top = high + 1 if endpoint else high
+    if low >= top:
+        raise ValueError("Bounds are not consistent 'l_bounds' < 'u_bounds'")
+    n, d = sample.shape
+    out = Array.zeros((n, d), int)
+    for i in range(n):
+        for j in range(d):
+            out[i, j] = floor(sample[i, j] * f64(top - low) + f64(low))
+    return out

@@ -116,6 +116,7 @@ file, one short program each.
 | [Statistical tests](statistical-tests.md) | `ttest_ind`, `linregress`, `pearsonr`, `f_oneway`, `tukey_hsd`, `mannwhitneyu`, `ks_2samp`, `shapiro`, `chi2_contingency`, `describe` and the rest of the `stats` module's tests, with SciPy's names |
 | [Outliers, bins, directions and shares](sample-measures.md) | `median_abs_deviation`, `sigmaclip`, `theilslopes`, `binned_statistic`, `circmean`, `entropy`, `binomtest`, `false_discovery_control` and eight more of the `stats` module, with SciPy's names |
 | [Resampling and densities](statistical-resampling.md) | `bootstrap`, `permutation_test`, `monte_carlo_test`, `gaussian_kde` and `odds_ratio` of `stats`, with SciPy's names and samples |
+| [Quasi-random points](quasi-random-points.md) | `Sobol`, `Halton`, `LatinHypercube`, `scale` and `discrepancy` of `stats.qmc`, for integrals in many dimensions and for choosing the runs of a simulation |
 | [Filters](signal-filters.md) | `butter`, `iirdesign`, `firwin`, `sosfiltfilt`, `lfilter`, `freqz` and the rest of the filters of the `signal` module, with SciPy's names, and its windows |
 | [Linear systems](linear-systems.md) | `TransferFunction`, `step`, `impulse`, `lsim` and `bode` of `signal`: how an oscillator, a circuit or a control loop answers |
 | [Spectra and peaks](signal-spectra.md) | `welch`, `spectrogram`, `stft`, `lombscargle`, `find_peaks`, `savgol_filter`, `medfilt`, `resample`, `hilbert`, `convolve` and the rest of the `signal` module |

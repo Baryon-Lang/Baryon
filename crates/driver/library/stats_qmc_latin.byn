@@ -1,0 +1,134 @@
+"""`LatinHypercube` of `stats.qmc`, as `scipy.stats.qmc` has it (roadmap 3.23.12). An internal file:
+a program imports from `stats.qmc`.
+"""
+
+from math import sqrt
+from random import Generator
+from stats_qmc_draws import child, own_seed, whole_numbers
+
+
+class LatinHypercube(Struct):
+    """Points in `d` dimensions that leave no slice empty: of `n` points, each of the `n` equal
+    slices of every dimension holds one. `scramble=False` puts each in the middle of its slice, and
+    `strength=2` spreads each pair of dimensions evenly as well, for `n` the square of a prime.
+    `rng` is the seed, and a seed gives SciPy's points.
+
+    ```python
+    from stats.qmc import LatinHypercube
+
+
+    def main() -> Raises[None, ValueError]:
+        print(LatinHypercube(2, rng=1).random(4))
+    ```
+    """
+
+    d: int
+    """The number of dimensions."""
+    num_generated: int
+    """How many points were made so far."""
+    _scramble: bool
+    """Whether a point lies anywhere in its slice."""
+    _strength: int
+    """1, or 2 where pairs of dimensions are even too."""
+    _seed: int
+    """What the random numbers start from."""
+    _calls: int
+    """How often points were asked for since the start."""
+    _generator: Generator
+    """The random numbers."""
+
+    def __init__(
+        self, d: int, *, scramble: bool = True, strength: int = 1, rng: int | None = None
+    ) -> Raises[None, ValueError]:
+        """Raises `ValueError` for no dimension, a `strength` other than 1 and 2, and a negative
+        seed."""
+        if d < 1:
+            raise ValueError("d must be a positive integer value")
+        if strength != 1 and strength != 2:
+            raise ValueError(f"{strength} is not a valid strength. It must be one of {{1, 2}}")
+        self.d = d
+        self.num_generated = 0
+        self._scramble = scramble
+        self._strength = strength
+        self._seed = own_seed(rng)
+        self._calls = 0
+        self._generator = child(self._seed, [0])
+
+    def random(self: InOut[Self], n: int = 1) -> Raises[Array[f64, 2], ValueError]:
+        """`n` points, one in each row, that are even among themselves. With `strength=2` raises
+        `ValueError` where `n` is not the square of a prime, or that prime is under `d - 1`."""
+        assert n >= 0, "a number of points must not be negative"
+        self.num_generated += n
+        if self._strength == 2:
+            # SciPy spawns a generator of its own for the places inside the cells in each call.
+            inner = child(self._seed, [0, self._calls])
+            self._calls += 1
+            return _even_pairs(self._generator, inner, n, self.d, self._scramble)
+        return _slices(self._generator, n, self.d, self._scramble)
+
+    def integers(
+        self: InOut[Self], l_bounds: int, *, u_bounds: int, n: int = 1, endpoint: bool = False
+    ) -> Raises[Array[int, 2], ValueError]:
+        """`n` points as whole numbers from `l_bounds` up to but not `u_bounds`, which may come too
+        with `endpoint`."""
+        return whole_numbers(self.random(n), l_bounds, u_bounds, endpoint)
+
+    def fast_forward(self: InOut[Self], n: int) -> Raises[None, ValueError]:
+        """Skips `n` points, by making them."""
+        self.random(n)
+
+    def reset(self: InOut[Self]) -> Raises[None, ValueError]:
+        """Starts again from the first random number."""
+        self.num_generated = 0
+        self._calls = 0
+        self._generator = child(self._seed, [0])
+
+
+def _slices(generator: InOut[Generator], n: int, d: int, scramble: bool) -> Array[f64, 2]:
+    """A point for each slice of each dimension, the slices of a dimension in a random order."""
+    out = Array.fill((n, d), 0.5)
+    if scramble:
+        out = generator.random((n, d))
+    order = Array.zeros(n, int)
+    for j in range(d):
+        for i in range(n):
+            order[i] = i + 1
+        generator.shuffle(order)
+        for i in range(n):
+            out[i, j] = (f64(order[i]) - out[i, j]) / f64(n)
+    return out
+
+
+def _even_pairs(
+    generator: InOut[Generator], inner: InOut[Generator], n: int, d: int, scramble: bool
+) -> Raises[Array[f64, 2], ValueError]:
+    """Points whose every pair of dimensions is even, from an orthogonal array (Tang, 1993).
+    `generator` renames its cells and `inner` draws where in its cell a point lies."""
+    p = int(sqrt(f64(n)))
+    divisor = 2
+    while divisor * divisor <= p and p % divisor != 0:
+        divisor += 1
+    if p < 2 or p * p != n or divisor * divisor <= p:
+        raise ValueError("n is not the square of a prime number.")
+    if d > p + 1:
+        raise ValueError("n is too small for d. Must be n > (d-1)**2")
+    # The cell of each row in each dimension, renamed at random.
+    cells = Array.zeros((n, p + 1), int)
+    for j in range(p + 1):
+        names = generator.permutation(p)
+        for i in range(n):
+            fast = i % p
+            slow = i // p
+            cell = fast if j == 0 else slow if j == 1 else (fast + (j - 1) * slow) % p
+            cells[i, j] = names[cell]
+    out = Array.zeros((n, d))
+    for j in range(p + 1):
+        for cell in range(p):
+            inside = _slices(inner, p, 1, scramble)
+            used = 0
+            for i in range(n):
+                if cells[i, j] == cell:
+                    if j < d:
+                        out[i, j] = (inside[used, 0] + f64(cell)) / f64(p)
+                    used += 1
+    return out

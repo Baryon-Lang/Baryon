@@ -1,0 +1,13 @@
+"""The `stats.qmc` module: quasi-random points, which fill a cube more evenly than random ones, with
+`scipy.stats.qmc`'s names (roadmap 3.23.12).
+
+The mean of a function over `n` random points is off by about 1 over the square root of `n`, in any
+number of dimensions. Over the points of `Sobol` or `Halton` a smooth function's mean is off by
+little more than 1 over `n`. `LatinHypercube` spreads a few costly runs of a simulation over its
+parameters. `scale` moves points into a box, and `discrepancy` says how even they are.
+"""
+
+from stats_qmc_halton import Halton as Halton
+from stats_qmc_latin import LatinHypercube as LatinHypercube
+from stats_qmc_measures import discrepancy as discrepancy, scale as scale
+from stats_qmc_sobol import Sobol as Sobol

@@ -217,8 +217,9 @@ The reference is [Triangles, hulls and distances](../reference/spatial-triangles
 | `stats.gaussian_kde(x1, bw_method='silverman')` | `stats.gaussian_kde(Array([-7.0, -5.0, 1.0, 4.0, 5.0]), bw_method="silverman")` | |
 
 Writing a distribution by subclassing `rv_continuous` or `rv_discrete` is not here: write its
-functions, and draw from it with the inverse of its `cdf`. Nor are `qmc` and
-`multiscale_graphcorr`. The reference is
+functions, and draw from it with the inverse of its `cdf`. Nor is
+`multiscale_graphcorr`. `stats.qmc` has SciPy's [quasi-random
+points](../reference/quasi-random-points.md). The reference is
 [Probability distributions](../reference/probability-distributions.md) and
 [Statistical tests](../reference/statistical-tests.md).
 

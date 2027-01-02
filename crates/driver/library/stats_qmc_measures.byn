@@ -1,0 +1,141 @@
+"""What `stats.qmc` does with points: `scale` and `discrepancy`, as `scipy.stats.qmc`
+has them (roadmap 3.23.12). An internal file: a program imports from `stats.qmc`.
+"""
+
+from math import sqrt
+
+# How many points are multiplied out at a time: they stay in the processor's nearest cache.
+_BLOCK: Final = 256
+
+
+def scale(
+    sample: Array[f64, 2],
+    l_bounds: Array[f64, 1],
+    u_bounds: Array[f64, 1],
+    *,
+    reverse: bool = False,
+) -> Raises[Array[f64, 2], ValueError]:
+    """The points of the unit cube `sample` moved into the box from `l_bounds` to `u_bounds`, a
+    bound for each dimension, as `scipy.stats.qmc.scale`; `reverse` moves them back. Raises
+    `ValueError` where the bounds do not fit the points or each other, or a point lies outside."""
+    n, d = sample.shape
+    if len(l_bounds) != d or len(u_bounds) != d:
+        raise ValueError("'l_bounds' and 'u_bounds' must be broadcastable and respect the sample"
+                         " dimension")
+    for j in range(d):
+        if not (l_bounds[j] < u_bounds[j]):
+            raise ValueError("Bounds are not consistent 'l_bounds' < 'u_bounds'")
+    out = Array.zeros((n, d))
+    inside = True
+    for i in range(n):
+        for j in range(d):
+            x = sample[i, j]
+            low = l_bounds[j]
+            high = u_bounds[j]
+            if reverse:
+                inside = inside and x >= low and x <= high
+                out[i, j] = (x - low) / (high - low)
+            else:
+                inside = inside and not (x < 0.0 or x > 1.0)
+                out[i, j] = x * (high - low) + low
+    if not inside:
+        raise ValueError(
+            "Sample is out of bounds" if reverse else "Sample is not in unit hypercube"
+        )
+    return out
+
+
+def scale(
+    sample: Array[f64, 2], l_bounds: f64, u_bounds: f64, *, reverse: bool = False
+) -> Raises[Array[f64, 2], ValueError]:
+    """`scale` with the same bounds in every dimension."""
+    d = sample.shape[1]
+    return scale(sample, Array.fill(d, l_bounds), Array.fill(d, u_bounds), reverse=reverse)
+
+
+def discrepancy(sample: Array[f64, 2], *, method: str = "CD") -> Raises[f64, ValueError]:
+    """How unevenly the points fill the unit cube, as `scipy.stats.qmc.discrepancy`: the smaller the
+    better, to compare samples of the same size. `method` is "CD" for the centered discrepancy,
+    "WD" for the wrap-around one, "MD" for a mixture of both (Zhou, Fang and Ning, 2013) and
+    "L2-star". Compares every pair of points, on every core. Raises `ValueError` for another
+    `method` and for a point outside the cube."""
+    n, d = sample.shape
+    if method not in ["CD", "WD", "MD", "L2-star"]:
+        raise ValueError(
+            f"'{method}' is not a valid method. It must be one of 'CD', 'WD', 'MD' and 'L2-star'"
+        )
+    for i in range(n):
+        for j in range(d):
+            if sample[i, j] < 0.0 or sample[i, j] > 1.0:
+                raise ValueError("Sample is not in unit hypercube")
+    single = 0.0
+    for i in range(n):
+        product = 1.0
+        for j in range(d):
+            x = sample[i, j]
+            far = abs(x - 0.5)
+            if method == "CD":
+                product *= 1.0 + 0.5 * far - 0.5 * far * far
+            elif method == "MD":
+                product *= 5.0 / 3.0 - 0.25 * far - 0.25 * far * far
+            else:
+                product *= 1.0 - x * x
+        single += product
+    count = f64(n)
+    pairs = _pairs(sample, method) / (count * count)
+    if method == "CD":
+        return (13.0 / 12.0) ** d - 2.0 / count * single + pairs
+    if method == "WD":
+        return pairs - (4.0 / 3.0) ** d
+    if method == "MD":
+        return (19.0 / 12.0) ** d - 2.0 / count * single + pairs
+    return sqrt(3.0 ** -d - 2.0 ** (1 - d) / count * single + pairs)
+
+
+def _pairs(sample: Array[f64, 2], method: str) -> f64:
+    """The sum over all pairs of points of the product over their dimensions. Each pair is worked
+    out once and counted twice; a core takes a long row with a short one."""
+    n = sample.shape[0]
+    across = sample.T.copy()
+    rows = Array.zeros(((n + 1) // 2, 2))
+    for half in prange((n + 1) // 2):
+        rows[half, 0] = _row(across, method, half)
+        if n - 1 - half > half:
+            rows[half, 1] = _row(across, method, n - 1 - half)
+    return rows.sum()
+
+
+def _row(across: Array[f64, 2], method: str, i: int) -> f64:
+    """The products of point `i` with itself and, twice, with those after it. `across` holds the
+    points in its columns, so that a loop goes through one dimension of many points."""
+    d, n = across.shape
+    total = 0.0
+    products = Array.zeros(_BLOCK)
+    for first in range(i, n, _BLOCK):
+        count = min(_BLOCK, n - first)
+        for k in range(count):
+            products[k] = 1.0
+        for j in range(d):
+            x = across[j, i]
+            if method == "CD":
+                own = 1.0 + 0.5 * abs(x - 0.5)
+                for k in range(count):
+                    y = across[j, first + k]
+                    products[k] *= own + 0.5 * abs(y - 0.5) - 0.5 * abs(x - y)
+            elif method == "WD":
+                for k in range(count):
+                    apart = abs(x - across[j, first + k])
+                    products[k] *= 1.5 - apart + apart * apart
+            elif method == "MD":
+                own = 1.875 - 0.25 * abs(x - 0.5)
+                for k in range(count):
+                    y = across[j, first + k]
+                    apart = abs(x - y)
+                    products[k] *= own - 0.25 * abs(y - 0.5) - 0.75 * apart + 0.5 * apart * apart
+            else:
+                for k in range(count):
+                    products[k] *= 1.0 - max(x, across[j, first + k])
+        total += 2.0 * products[:count].sum()
+        if first == i:
+            total -= products[0]
+    return total

@@ -425,8 +425,8 @@ The exact distribution of Kendall's tau, `_kendall_p_exact` of SciPy 1.18.1's
 `scipy/stats/_ksstats.py`, and the steps and constants of `shapiro` from its
 `scipy/stats/_ansari_swilk_statistics.pyx`, ported to Baryon for the `stats` module (roadmap
 3.23.2), with the resampling of its `scipy/stats/_resampling.py` (roadmap 3.23.3),
-the measures, slopes and p-values listed below (roadmap 3.23.9), and parts of the tests of means
-and distributions (roadmap 3.23.11). They are part of SciPy, under
+the measures, slopes and p-values listed below (roadmap 3.23.9), parts of the tests of means
+and distributions (roadmap 3.23.11), and quasi-random points (roadmap 3.23.12). They are part of SciPy, under
 the BSD 3-clause license whose text is given under
 [SciPy's FITPACK in C](#scipys-fitpack-in-c) above.
 
@@ -442,11 +442,54 @@ the BSD 3-clause license whose text is given under
 | [`crates/driver/library/stats_circular.byn`](crates/driver/library/stats_circular.byn) | `circmean`, `circvar` and `circstd`, from `scipy/stats/_morestats.py` |
 | [`crates/driver/library/stats_measures.byn`](crates/driver/library/stats_measures.byn) | The formulas of `median_abs_deviation`, `sigmaclip`, `gstd`, `wasserstein_distance` and `percentileofscore` from `scipy/stats/_stats_py.py`, of `variation` from `_variation.py` and of `entropy` from `_entropy.py` |
 | [`crates/driver/library/stats_pvalues.byn`](crates/driver/library/stats_pvalues.byn) | `combine_pvalues` and `false_discovery_control`, from `scipy/stats/_stats_py.py` and `_morestats.py` |
+| [`crates/driver/library/stats_qmc_halton.byn`](crates/driver/library/stats_qmc_halton.byn) | The order of the draws and of the sums of `Halton`, from `scipy/stats/_qmc.py` and `_qmc_cy.pyx` |
+| [`crates/driver/library/stats_qmc_latin.byn`](crates/driver/library/stats_qmc_latin.byn) | `LatinHypercube`, from `scipy/stats/_qmc.py` |
+| [`crates/driver/library/stats_qmc_measures.byn`](crates/driver/library/stats_qmc_measures.byn) | The formulas of `discrepancy`, from `scipy/stats/_qmc_cy.pyx` |
+| [`crates/driver/library/stats_qmc_sobol.byn`](crates/driver/library/stats_qmc_sobol.byn) | The direction numbers and their mixing of `Sobol`, from `scipy/stats/_sobol.pyx` and `_qmc.py` |
 | [`crates/driver/library/stats_slopes.byn`](crates/driver/library/stats_slopes.byn) | `theilslopes` and `siegelslopes`, from `scipy/stats/_correlation.py` |
 | [`crates/driver/library/stats_anderson.byn`](crates/driver/library/stats_anderson.byn) | The critical values and the interpolated p-value of `anderson`, from `scipy/stats/_morestats.py` |
 | [`crates/driver/library/stats_cramer.byn`](crates/driver/library/stats_cramer.byn) | The statistics and the two series of `cramervonmises` and `cramervonmises_2samp`, from `_cdf_cvm_inf` and `_psi1_mod` of `scipy/stats/_hypotests.py` |
 | [`crates/driver/library/stats_pairs.byn`](crates/driver/library/stats_pairs.byn) | The errors, degrees of freedom and printed tables of `tukey_hsd` and `dunnett`, from `scipy/stats/_hypotests.py` and `_multicomp.py` |
 | [`crates/driver/tests/fixtures/scipy/`](crates/driver/tests/fixtures/scipy/) | Results recorded from SciPy 1.18.1, and the programs that check against them |
+
+## Joe and Kuo's direction numbers
+
+[`crates/driver/library/stats_qmc_numbers.byn`](crates/driver/library/stats_qmc_numbers.byn) and
+[`stats_qmc_later_numbers.byn`](crates/driver/library/stats_qmc_later_numbers.byn) hold the direction
+numbers of Sobol's sequence for 1,024 dimensions, from the file `new-joe-kuo-6.21201` of
+<https://web.maths.unsw.edu.au/~fkuo/sobol/> as SciPy 1.18.1 carries it, for `stats.qmc` (roadmap
+3.23.12). They are under a BSD 3-clause license:
+
+```text
+Copyright (c) 2008, Frances Y. Kuo and Stephen Joe
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+    * Redistributions of source code must retain the above copyright
+      notice, this list of conditions and the following disclaimer.
+
+    * Redistributions in binary form must reproduce the above copyright
+      notice, this list of conditions and the following disclaimer in the
+      documentation and/or other materials provided with the distribution.
+
+    * Neither the names of the copyright holders nor the names of the
+      University of New South Wales and the University of Waikato
+      and its contributors may be used to endorse or promote products derived
+      from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS ``AS IS'' AND ANY
+EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDERS BE LIABLE FOR ANY
+DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+(INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
+ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
 
 ## Boost.Math's Bessel functions
 
