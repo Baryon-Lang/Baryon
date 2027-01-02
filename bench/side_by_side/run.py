@@ -16,8 +16,8 @@ differ by over 10%, the table says by how much, `(+12%)`: run that one again at 
 program runs on one core, then on four, held there by the system's `taskset`; OpenBLAS,
 `multiprocessing` and Numba use the same cores.
 
-Where Python has Numba, a second table times the programs of the folder `numba`: each in a run that
-compiles it, and in one that finds it compiled by an earlier run.
+Where Python has Numba, a second table times the programs of the folder `with_numba`: each in a run
+that compiles it, and in one that finds it compiled by an earlier run.
 """
 
 import argparse
@@ -31,7 +31,7 @@ import tempfile
 import time
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-NUMBA = pathlib.Path(__file__).resolve().parent / "numba"
+NUMBA = pathlib.Path(__file__).resolve().parent / "with_numba"
 PAGE = ROOT / "docs" / "guide" / "side-by-side.md"
 BLOCK = re.compile(
     r"^(?:File|In Python,) `((\w+)/main\.(?:byn|py))`:\n\n```python\n(.*?)^```", re.M | re.S

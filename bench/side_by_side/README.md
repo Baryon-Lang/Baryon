@@ -24,7 +24,7 @@ alone: `run.py orbit drum`.
 
 ## With Numba
 
-The folder [`numba/`](numba/orbit.py) has the three programs that are loops over single numbers,
-written for [Numba](https://numba.pydata.org), which compiles such Python. Where Python has Numba,
-from `pip install numba`, `run.py` times them in a second table: in a run that compiles them, and in
-one that finds the compiled code kept by an earlier run.
+The folder [`with_numba/`](with_numba/orbit.py) has the three programs that are loops over single
+numbers, written for [Numba](https://numba.pydata.org), which compiles such Python. Where Python has
+Numba, from `pip install numba`, `run.py` times them in a second table: in a run that compiles them,
+and in one that finds the compiled code kept by an earlier run.

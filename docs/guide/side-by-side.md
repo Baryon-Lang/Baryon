@@ -41,10 +41,10 @@ build it once with `baryon build --release` and run the program that makes.
 
 [Numba](https://numba.pydata.org) compiles Python functions made of loops, so it is the closest
 rival for `orbit`, `magnet` and `collatz`. Their [Numba
-versions](https://github.com/Baryon-Lang/Baryon/tree/main/bench/side_by_side/numba) keep the numbers
-in NumPy arrays and mark each function that has loops with `@njit(cache=True)`; `collatz` has a
-parallel loop, `prange`, in place of `multiprocessing`. They print the same results, with Numba
-0.68.1:
+versions](https://github.com/Baryon-Lang/Baryon/tree/main/bench/side_by_side/with_numba) keep the
+numbers in NumPy arrays and mark each function that has loops with `@njit(cache=True)`; `collatz`
+has a parallel loop, `prange`, in place of `multiprocessing`. They print the same results, with
+Numba 0.68.1:
 
 | Numba | 1 core, first run | 1 core, later | 4 cores, first run | 4 cores, later |
 | --- | --- | --- | --- | --- |
@@ -52,10 +52,11 @@ parallel loop, `prange`, in place of `multiprocessing`. They print the same resu
 | `magnet` | 1.6 s | 770 ms | 1.6 s | 710 ms (+13%) |
 | `collatz` | 1.3 s | 740 ms | 1.3 s | 680 ms |
 
-Numba compiles in the first run and keeps the result for later ones. The loops themselves take about
-50, 180 and 130 ms on one core, as long as the Baryon programs do. The rest is the start: Python,
-the import of Numba, and the compiled code read back. So a long calculation should take about as
-long in both, and these short ones are done five to ten times sooner in Baryon on one core.
+Numba compiles in the first run and keeps the result for later ones. Without the start, its loops
+take about 50, 180 and 130 ms on one core, where the whole Baryon programs take 64, 120 and 130:
+about as long, and `magnet` half as long again. The rest is the start: Python, the import of Numba,
+and the compiled code read back. So a long calculation should take about as long in both, and these
+short ones are done five to ten times sooner in Baryon on one core.
 
 ## Physics: does Jupiter shake the Earth?
 
