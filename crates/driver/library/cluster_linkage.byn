@@ -1,0 +1,158 @@
+"""`linkage` of `cluster.hierarchy` (roadmap 3.22.22). An internal file: a program imports from
+`cluster.hierarchy`.
+
+SciPy is copyright (c) 2001-2002 Enthought, Inc. and 2003-2026 SciPy Developers, and its
+`_hierarchy_impl.py` copyright (c) 2007, 2008, Damian Eads, both under the BSD 3-clause license; the
+full notices are in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from cluster_chain import AVERAGE, COMPLETE, WARD, WEIGHTED, chain_joins
+from cluster_nearest import heap_joins, tree_joins, tree_joins_of_points
+from math import isfinite
+from spatial.distance import pdist
+
+_ONLY_EUCLIDEAN: Final = (
+    "Method 'centroid', 'median' and 'ward' require the distance metric to be Euclidean"
+)
+"""The message for another `metric` with a method that measures from the middle of a cluster."""
+
+
+def linkage(
+    y: Array[f64, 1], method: str = "single", metric: str = "euclidean"
+) -> Array[f64, 2]:
+    """Joins the two nearest clusters until one is left, starting with each point alone, from the
+    list of distances that `spatial.distance.pdist` gives.
+
+    The result has a row for each of the n - 1 joins, nearest first: the numbers of the two clusters,
+    how far apart they were, and how many points the new one has. The points are numbered 0 to
+    n - 1, and the cluster that row i makes is n + i.
+
+    `method` says how far apart two clusters are: "single" the nearest two of their points,
+    "complete" the furthest two, "average" the mean of every pair, "weighted" the mean of the two
+    parts a cluster was joined from, "centroid" their centres, "median" their centres where each part
+    counts the same, and "ward" how much the spread within clusters grows. The last three are right
+    only for straight distances. `metric` is for the form that takes points.
+
+    Costs the square of the number of points in time, and a copy of `y` in memory except for
+    "single". Panics for an empty list or one of another length than `pdist` gives, a distance that
+    is not finite, and an unknown method."""
+    n = _count(y)
+    kind = _kind(method)
+    if kind == 0:
+        _check(y)
+        return _in_order(tree_joins(y, n))
+    pairs = y.copy()
+    return _joined(pairs, n, kind)
+
+
+def linkage(
+    y: Array[f64, 2], method: str = "single", metric: str = "euclidean"
+) -> Array[f64, 2]:
+    """The same from the points, a row for each, and the distance `metric` between them, a name that
+    `spatial.distance.pdist` knows. Uses memory for half the square of the number of points: 20,000
+    take 1.6 GB, 44,000 take 8 GB. "single" with straight distances uses a copy of the points
+    instead."""
+    kind = _kind(method)
+    assert metric == "euclidean" or kind < WARD, _ONLY_EUCLIDEAN
+    n = y.shape[0]
+    assert n > 1, "The number of observations cannot be determined on an empty distance matrix."
+    if kind == 0 and metric == "euclidean":
+        joins = tree_joins_of_points(y)
+        _check(joins[:, 2])
+        return _in_order(joins)
+    pairs = pdist(y, metric)
+    return _joined(pairs, n, kind)
+
+
+def linkage(
+    y: Array[f64, 2], method: str, metric: Callable[[Array[f64, 1], Array[f64, 1]], f64]
+) -> Array[f64, 2]:
+    """The same with a function of two points that says how far apart they are."""
+    kind = _kind(method)
+    assert kind < WARD, _ONLY_EUCLIDEAN
+    n = y.shape[0]
+    assert n > 1, "The number of observations cannot be determined on an empty distance matrix."
+    pairs = pdist(y, metric)
+    return _joined(pairs, n, kind)
+
+
+def _joined(pairs: InOut[Array[f64, 1]], n: int, kind: int) -> Array[f64, 2]:
+    """The result from a list of distances, which it overwrites."""
+    _check(pairs)
+    if kind == 0:
+        return _in_order(tree_joins(pairs, n))
+    if kind > WARD:
+        return heap_joins(pairs, n, kind == WARD + 2)
+    return _in_order(chain_joins(pairs, n, kind))
+
+
+def _kind(method: str) -> int:
+    """The number of a method: 0 for "single", then those of `cluster_chain`, then "centroid" and
+    "median"."""
+    if method == "single":
+        return 0
+    if method == "complete":
+        return COMPLETE
+    if method == "average":
+        return AVERAGE
+    if method == "weighted":
+        return WEIGHTED
+    if method == "ward":
+        return WARD
+    if method == "centroid":
+        return WARD + 1
+    assert method == "median", f"Invalid method: {method}"
+    return WARD + 2
+
+
+def _count(y: Array[f64, 1]) -> int:
+    """How many points a list of distances is of."""
+    assert len(y) > 0, "The number of observations cannot be determined on an empty distance matrix."
+    n = 2
+    while n * (n - 1) // 2 < len(y):
+        n += 1
+    message = "Length n of condensed distance matrix 'y' must be a binomial coefficient."
+    assert n * (n - 1) // 2 == len(y), message
+    return n
+
+
+def _check(pairs: Array[f64, 1]):
+    """Panics for a distance that is not finite."""
+    total = 0.0
+    for value in pairs:
+        total += value * 0.0
+    assert total == 0.0, "The condensed distance matrix must contain only finite values."
+
+
+def _in_order(joins: Array[f64, 2]) -> Array[f64, 2]:
+    """The joins sorted by distance, equal ones as they were found, with the numbers and sizes of the
+    clusters in place of a point of each."""
+    n = joins.shape[0] + 1
+    order = joins[:, 2].argsort()
+    result = Array.zeros((n - 1, 4))
+    above = Array.arange(2 * n - 1)
+    sizes = Array.ones(2 * n - 1)
+    for k in range(n - 1):
+        a = _newest(above, int(joins[order[k], 0]))
+        b = _newest(above, int(joins[order[k], 1]))
+        sizes[n + k] = sizes[a] + sizes[b]
+        above[a] = n + k
+        above[b] = n + k
+        result[k, 0] = f64(min(a, b))
+        result[k, 1] = f64(max(a, b))
+        result[k, 2] = joins[order[k], 2]
+        result[k, 3] = sizes[n + k]
+    return result
+
+
+def _newest(above: InOut[Array[int, 1]], point: int) -> int:
+    """The newest cluster that holds `point`. Shortens the way there for the next time."""
+    top = point
+    while above[top] != top:
+        top = above[top]
+    at = point
+    while above[at] != top:
+        following = above[at]
+        above[at] = top
+        at = following
+    return top

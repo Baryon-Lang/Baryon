@@ -1,0 +1,184 @@
+"""Clusters cut from the joins of `linkage`: `fcluster`, `fclusterdata`, `inconsistent` and
+`maxdists` of `cluster.hierarchy` (roadmap 3.22.22). An internal file: a program imports from
+`cluster.hierarchy`.
+
+SciPy is copyright (c) 2001-2002 Enthought, Inc. and 2003-2026 SciPy Developers, and its
+`_hierarchy_impl.py` copyright (c) 2007, 2008, Damian Eads, both under the BSD 3-clause license; the
+full notices are in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from cluster_linkage import linkage
+from cluster_tree import check_joins
+from math import sqrt
+
+
+def fcluster(
+    Z: Array[f64, 2], t: f64, criterion: str = "inconsistent", depth: int = 2,
+    R: Array[f64, 2] | None = None, monocrit: Array[f64, 1] | None = None,
+) -> Array[int, 1]:
+    """The cluster each point belongs to, numbered from 1, when the tree `Z` of `linkage` is cut.
+
+    `criterion` says where:
+    - "distance": points stay together that were joined at a distance of at most `t`.
+    - "maxclust": at the largest distance that leaves no more than `t` clusters. There are fewer
+      than `t` where several joins are equally far.
+    - "inconsistent": a cluster stays whole while every join in it stands out by at most `t` from
+      the joins below it, by `inconsistent(Z, depth)`, or by `R` where it is given.
+    - "monocrit": where `monocrit`, a number for each join that never falls towards the root, is at
+      most `t`.
+    - "maxclust_monocrit": "maxclust" by that number instead of the distance.
+
+    Panics for another criterion, for `t` below 1 with the two that count clusters, and unless `Z`
+    comes from `linkage`."""
+    check_joins(Z)
+    if criterion == "distance":
+        return _numbered(Z, maxdists(Z), t)
+    if criterion == "maxclust":
+        return _at_most(Z, maxdists(Z), t)
+    if criterion == "inconsistent":
+        if R is not None:
+            return _numbered(Z, _largest_below(Z, R[:, 3]), t)
+        return _numbered(Z, _largest_below(Z, inconsistent(Z, depth)[:, 3]), t)
+    known = criterion == "monocrit" or criterion == "maxclust_monocrit"
+    assert known, f"Invalid cluster formation criterion: {criterion}"
+    assert monocrit is not None, f"'{criterion}' needs `monocrit`"
+    assert len(monocrit) == Z.shape[0], "`monocrit` must have a number for each join"
+    return _numbered(Z, monocrit, t) if criterion == "monocrit" else _at_most(Z, monocrit, t)
+
+
+def fcluster(
+    Z: Array[f64, 2], t: int, criterion: str = "inconsistent", depth: int = 2,
+    R: Array[f64, 2] | None = None, monocrit: Array[f64, 1] | None = None,
+) -> Array[int, 1]:
+    """The same for a whole number, such as how many clusters to make."""
+    return fcluster(Z, f64(t), criterion, depth, R, monocrit)
+
+
+def fclusterdata(
+    X: Array[f64, 2], t: f64, criterion: str = "inconsistent", metric: str = "euclidean",
+    depth: int = 2, method: str = "single",
+) -> Array[int, 1]:
+    """The cluster each row of `X` belongs to: `linkage` and `fcluster` in one call."""
+    return fcluster(linkage(X, method, metric), t, criterion, depth)
+
+
+def maxdists(Z: Array[f64, 2]) -> Array[f64, 1]:
+    """The largest distance of each join and those below it. That is the join's own, except where
+    "centroid" or "median" joined a cluster nearer than its parts were."""
+    return _largest_below(Z, Z[:, 2])
+
+
+def inconsistent(Z: Array[f64, 2], d: int = 2) -> Array[f64, 2]:
+    """How much each join stands out from those up to `d` - 1 steps below it, a row for each: the
+    mean of their distances and its own, their standard deviation, how many they are, and how many
+    standard deviations its distance is above the mean, 0 where they are all the same. Panics for a
+    negative `d`, and unless `Z` comes from `linkage`."""
+    assert d >= 0, "The second argument d must be a nonnegative integer value."
+    check_joins(Z)
+    n = Z.shape[0] + 1
+    result = Array.zeros((n - 1, 4))
+    for i in range(n - 1):
+        waiting = [(i, 1, False)]
+        count = 0.0
+        total = 0.0
+        squares = 0.0
+        while len(waiting) > 0:
+            join, level, below = waiting.pop()
+            if below or level >= d:
+                count += 1.0
+                total += Z[join, 2]
+                squares += Z[join, 2] * Z[join, 2]
+                continue
+            waiting.append((join, level, True))
+            for side in [1, 0]:
+                child = int(Z[join, side]) - n
+                if child >= 0:
+                    waiting.append((child, level + 1, False))
+        result[i, 0] = total / count
+        result[i, 2] = count
+        spread = squares - total * total / count
+        spread /= count - 1.0 if count > 1.0 else count
+        if spread > 0.0:
+            result[i, 1] = sqrt(spread)
+            result[i, 3] = (Z[i, 2] - result[i, 0]) / result[i, 1]
+    return result
+
+
+def _largest_below(Z: Array[f64, 2], values: Array[f64, 1]) -> Array[f64, 1]:
+    """For each join the largest of its value and those of the joins below it."""
+    n = Z.shape[0] + 1
+    assert len(values) == n - 1, "there must be a number for each join"
+    result = values.copy()
+    for i in range(n - 1):
+        for side in range(2):
+            child = int(Z[i, side]) - n
+            if child >= 0:
+                result[i] = max(result[i], result[child])
+    return result
+
+
+def _at_most(Z: Array[f64, 2], values: Array[f64, 1], most: f64) -> Array[int, 1]:
+    """The clusters at the smallest of `values` that leaves no more than `most` of them. The values
+    must not fall from one join to the next for it to be the smallest; the search halves them."""
+    assert most >= 1.0, "`t` must be at least 1 cluster"
+    if most >= f64(len(values) + 1):
+        return Array.arange(1, len(values) + 2)
+    low = -1
+    high = len(values) - 1
+    while high - low > 1:
+        middle = (low + high) // 2
+        if f64(_how_many(Z, values, values[middle])) > most:
+            low = middle
+        else:
+            high = middle
+    return _numbered(Z, values, values[high])
+
+
+def _how_many(Z: Array[f64, 2], values: Array[f64, 1], limit: f64) -> int:
+    """How many clusters there are when those joins hold whose value is at most `limit`."""
+    n = Z.shape[0] + 1
+    inside = Array.fill(n - 1, False)
+    count = 0
+    for i in range(n - 2, -1, -1):
+        holds = inside[i] or values[i] <= limit
+        if holds and not inside[i]:
+            count += 1
+        for side in range(2):
+            child = int(Z[i, side]) - n
+            if child >= 0:
+                inside[child] = holds
+            elif not holds:
+                count += 1
+    return count
+
+
+def _numbered(Z: Array[f64, 2], values: Array[f64, 1], limit: f64) -> Array[int, 1]:
+    """The number of each point's cluster when those joins hold whose value is at most `limit`. They
+    are counted from 1 down the tree, first parts first, and points that stand alone after the
+    clusters beside them."""
+    n = Z.shape[0] + 1
+    result = Array.zeros(n, int)
+    waiting = [(n - 2, False)]
+    count = 0
+    leader = -1
+    while len(waiting) > 0:
+        join, below = waiting.pop()
+        if not below:
+            if leader < 0 and values[join] <= limit:
+                leader = join
+                count += 1
+            waiting.append((join, True))
+            for side in [1, 0]:
+                child = int(Z[join, side]) - n
+                if child >= 0:
+                    waiting.append((child, False))
+            continue
+        for side in range(2):
+            child = int(Z[join, side])
+            if child < n:
+                if leader < 0:
+                    count += 1
+                result[child] = count
+        if leader == join:
+            leader = -1
+    return result

@@ -1,0 +1,68 @@
+from cluster.hierarchy import (
+    cophenet,
+    dendrogram,
+    fcluster,
+    fclusterdata,
+    inconsistent,
+    leaves_list,
+    linkage,
+    maxdists,
+)
+from spatial.distance import pdist
+
+
+def points(n: int, steps: int, d: int) -> Array[f64, 2]:
+    result = Array.zeros((n, d))
+    s = 12345
+    for i in range(n):
+        for j in range(d):
+            s = (s * 1103515245 + 12345) % 2147483648
+            result[i, j] = f64(s * steps // 2147483648) if steps > 0 else f64(s) / 2147483648.0
+    return result
+
+
+def show(values: Array[f64, 1]):
+    print(" ".join([str(value) for value in values]))
+
+
+def count(values: Array[int, 1]):
+    print(" ".join([str(value) for value in values]))
+
+
+def main():
+    methods = ["single", "complete", "average", "weighted", "ward", "centroid", "median"]
+    for steps in [0, 4]:
+        for n in [2, 3, 25]:
+            x = points(n, steps, 2)
+            y = pdist(x)
+            for method in methods:
+                z = linkage(x, method)
+                for i in range(n - 1):
+                    show(z[i, :])
+                count(leaves_list(z))
+                show(maxdists(z))
+                correlation, joined = cophenet(z, y)
+                if n > 2:
+                    print(correlation)
+                print(joined.sum(), joined[0], joined[len(joined) - 1])
+                for depth in [1, 2, 9]:
+                    found = inconsistent(z, depth)
+                    print(found[n - 2, 0], found[n - 2, 1], found[n - 2, 2], found[n - 2, 3])
+                    print(found.sum())
+                    count(fcluster(z, 0.8, depth=depth))
+                count(fcluster(z, 0.5, "distance"))
+                count(fcluster(z, 0.1, "distance"))
+                count(fcluster(z, 0.4, "monocrit", monocrit=maxdists(z) * 1.5))
+                for most in [1, 2, 5, 30]:
+                    count(fcluster(z, most, "maxclust"))
+                if method != "weighted" and method != "centroid":
+                    continue
+                for mode in ["none", "lastp", "level"]:
+                    for order in ["", "ascending", "descending"]:
+                        tree = dendrogram(z, 3, mode, count_sort=order)
+                        print(" ".join(tree.ivl), tree.leaves)
+                        print(" ".join(tree.color_list), " ".join(tree.leaves_color_list))
+                        print(tree.icoord.sum(), tree.dcoord.sum())
+                    tree = dendrogram(z, 4, mode, 0.3, distance_sort="descending")
+                    print(" ".join(tree.ivl), " ".join(tree.color_list))
+            count(fclusterdata(x, 1.0))

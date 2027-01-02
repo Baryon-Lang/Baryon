@@ -153,3 +153,4 @@ What becomes easier, what becomes harder, and what we give up.
 | [0122. The sum of integers narrower than 64 bits is a 64-bit integer](0122-sums-of-narrow-integers.md) | Accepted |
 | [0123. A library function takes the arguments after one it leaves out by name only](0123-arguments-after-a-left-out-one.md) | Accepted |
 | [0126. A program may keep large arrays on disk when it asks to](0126-large-arrays-on-disk.md) | Accepted |
+| [0136. `cluster` follows `scipy.cluster`](0136-cluster-follows-scipy.md) | Proposed |

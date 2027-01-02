@@ -375,6 +375,38 @@ fn the_librarys_imports_of_constants_find_the_standard_module() {
     assert!(!rendered.contains("error"), "{rendered}");
 }
 
+/// `cluster.hierarchy` came after 1.0.0, so it gives way to all that a program calls `cluster`: a
+/// file, in which `hierarchy` may be anything, and a folder, with a `hierarchy.byn` or without one.
+#[test]
+fn a_programs_own_cluster_wins_over_the_standard_module() {
+    let own = "def hierarchy() -> int:\n    return 3\n\n\ndef size() -> int:\n    return 4\n";
+    let program = "import cluster\nfrom cluster import hierarchy, size\n\n\ndef main():\n    print(hierarchy() + size() + cluster.size())\n";
+    assert_eq!(check(&[("cluster.byn", own), ("main.byn", program)]), "");
+    let program = "from cluster.stars import size\n\n\ndef main():\n    print(size())\n";
+    assert_eq!(
+        check(&[("cluster/stars.byn", own), ("main.byn", program)]),
+        ""
+    );
+    let program = "import cluster.hierarchy\nfrom cluster.hierarchy import size\nfrom cluster import hierarchy\n\n\ndef main():\n    print(size() + hierarchy.size() + cluster.hierarchy.size())\n";
+    let rendered = check(&[("cluster/hierarchy.byn", own), ("main.byn", program)]);
+    assert_eq!(
+        rendered,
+        "note: the standard library has a module `cluster.hierarchy` too\n --> main.byn:1:8\n  |\n1 | import cluster.hierarchy\n  |        ^^^^^^^^^^^^^^^^^ the program's own\n  = note: to use the library's, give the folder `cluster` another name"
+    );
+}
+
+/// A program without a `cluster` of its own gets the library's by every form of import.
+#[test]
+fn every_import_of_cluster_hierarchy_finds_the_standard_module() {
+    for program in [
+        "from cluster.hierarchy import linkage\n\n\ndef main():\n    print(linkage(Array([1.0])))\n",
+        "from cluster import hierarchy\n\n\ndef main():\n    print(hierarchy.linkage(Array([1.0])))\n",
+        "import cluster.hierarchy as h\n\n\ndef main():\n    print(h.linkage(Array([1.0])))\n",
+    ] {
+        assert_eq!(check_one(program), "", "{program}");
+    }
+}
+
 #[test]
 fn a_relative_import_is_reported() {
     let program = "from . import helpers\n";
