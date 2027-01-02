@@ -26,6 +26,22 @@ def kept_pairs(
     return one, b[good]
 
 
+def kept_rows(samples: list[Array[f64, 1]], nan_policy: str) -> list[Array[f64, 1]]:
+    """`kept` for several measurements of the same things: one with a NaN in any sample leaves all
+    of them. Panics where the lengths differ."""
+    for i in range(len(samples)):
+        assert len(samples[i]) == len(samples[0]), "the samples must have the same length"
+    good = Array([True for _ in range(len(samples[0]))])
+    complete = True
+    for i in range(len(samples)):
+        for j in range(len(good)):
+            if isnan(samples[i][j]):
+                good[j] = False
+                complete = False
+    _check_policy(nan_policy, complete)
+    return [samples[i][good] for i in range(len(samples))]
+
+
 def _check_policy(nan_policy: str, complete: bool):
     """Panics for "raise" unless the sample is `complete`, and for a policy SciPy does not have."""
     if nan_policy == "raise":

@@ -7,6 +7,7 @@ from math import ceil, floor, isnan, nan, sqrt
 
 from stats_correlation import rankdata
 from stats_kendall import tie_sums
+from stats_missing import kept
 from stats_results import SignificanceResult, normal_pvalue, side
 
 _METHOD: Final = "method must be 'auto', 'exact' or 'asymptotic'"
@@ -32,6 +33,7 @@ def mannwhitneyu(
     alternative: str = "two-sided",
     *,
     method: str = "auto",
+    nan_policy: str = "propagate",
 ) -> SignificanceResult:
     """Whether values of `x` tend to be larger or smaller than values of `y`, as
     `scipy.stats.mannwhitneyu`. The statistic is in how many of the `len(x) * len(y)` pairs `x` is
@@ -40,6 +42,10 @@ def mannwhitneyu(
     The p-value is exact by `method` "exact", which takes no notice of equal values, or from a
     normal distribution by "asymptotic"; "auto" is exact where a sample has at most 8 values and no
     two are equal. NaN where a sample is empty or holds a NaN."""
+    if nan_policy != "propagate":
+        one = kept(x, nan_policy)
+        other = kept(y, nan_policy)
+        return mannwhitneyu(one, other, use_continuity, alternative, method=method)
     way = side(alternative)
     n1 = len(x)
     n2 = len(y)
@@ -95,13 +101,15 @@ def wilcoxon(
     correction: bool = False,
     alternative: str = "two-sided",
     method: str = "auto",
+    *,
+    nan_policy: str = "propagate",
 ) -> SignificanceResult:
     """Wilcoxon's signed-rank test of pairs, as `scipy.stats.wilcoxon`: `wilcoxon(x - y)`. Panics
     where the lengths differ."""
     assert len(x) == len(y), "`x` and `y` must have the same length along `axis`."
     return wilcoxon(
         x - y, zero_method=zero_method, correction=correction, alternative=alternative,
-        method=method,
+        method=method, nan_policy=nan_policy,
     )
 
 
@@ -112,6 +120,7 @@ def wilcoxon(
     correction: bool = False,
     alternative: str = "two-sided",
     method: str = "auto",
+    nan_policy: str = "propagate",
 ) -> SignificanceResult:
     """Wilcoxon's signed-rank test of whether the values of `x`, often the differences of pairs,
     are spread evenly about 0, as `scipy.stats.wilcoxon`. The statistic is the sum of the ranks of
@@ -122,23 +131,28 @@ def wilcoxon(
     statistic by half a rank towards the middle. By `method` "auto" the p-value is exact for
     up to 50 values, or up to 13 where some are 0 or equal, and from a normal distribution beyond.
     NaN where a value is NaN. Panics for another `zero_method` or `method`."""
+    if nan_policy != "propagate":
+        return wilcoxon(
+            kept(x, nan_policy), zero_method=zero_method, correction=correction,
+            alternative=alternative, method=method,
+        )
     way = side(alternative)
     known = zero_method == "wilcox" or zero_method == "pratt" or zero_method == "zsplit"
     assert known, "zero_method must be 'wilcox', 'pratt' or 'zsplit'"
-    kept = x[x != 0.0] if zero_method == "wilcox" else x.copy()
-    n = len(kept)
+    differences = x[x != 0.0] if zero_method == "wilcox" else x.copy()
+    n = len(differences)
     # A sum is NaN for infinities of both signs too; a rank only where a value is NaN.
     if n == 0 or isnan(x.sum()) and isnan(rankdata(x)[0]):
         return SignificanceResult(nan, nan)
-    sizes = abs(kept)
+    sizes = abs(differences)
     ranks = rankdata(sizes)
     plus = 0.0
     minus = 0.0
     zeros = 0
     for i in range(n):
-        if kept[i] > 0.0:
+        if differences[i] > 0.0:
             plus += ranks[i]
-        elif kept[i] < 0.0:
+        elif differences[i] < 0.0:
             minus += ranks[i]
         else:
             zeros += 1
@@ -210,11 +224,17 @@ def _every_sign(plus: f64, ranks: Array[f64, 1], minus: f64, alternative: int) -
 
 
 def ranksums(
-    x: Array[f64, 1], y: Array[f64, 1], alternative: str = "two-sided"
+    x: Array[f64, 1],
+    y: Array[f64, 1],
+    alternative: str = "two-sided",
+    *,
+    nan_policy: str = "propagate",
 ) -> SignificanceResult:
     """The Wilcoxon rank-sum test of whether values of `x` tend to be larger or smaller than values
     of `y`, as `scipy.stats.ranksums`: from a normal distribution, with no correction for equal
     values, for which `mannwhitneyu` is right. NaN where a sample is empty or holds a NaN."""
+    if nan_policy != "propagate":
+        return ranksums(kept(x, nan_policy), kept(y, nan_policy), alternative)
     way = side(alternative)
     n1 = f64(len(x))
     n2 = f64(len(y))

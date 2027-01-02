@@ -7,6 +7,7 @@ from math import exp, isnan, nan, sqrt
 from special import kolmogorov, smirnov
 from stats_expon import expon
 from stats_kolmogorov import two_sided
+from stats_missing import kept
 from stats_norm import norm
 from stats_results import side
 from stats_uniform import uniform
@@ -31,6 +32,7 @@ def ks_1samp(
     *,
     alternative: str = "two-sided",
     method: str = "auto",
+    nan_policy: str = "propagate",
 ) -> KstestResult:
     """Whether the sample `x` could come from the distribution with the distribution function
     `cdf`, a function of the program's own, as `scipy.stats.ks_1samp`. Sorts a copy of `x`.
@@ -39,6 +41,8 @@ def ks_1samp(
     its values are smaller, and "less" where it is below. The p-value is exact, by `method`
     "approx" twice the one-sided one, and by "asymp" the limit for large samples. NaN for an empty
     sample or one that holds a NaN."""
+    if nan_policy != "propagate":
+        return ks_1samp(kept(x, nan_policy), cdf, alternative=alternative, method=method)
     way = side(alternative)
     n = len(x)
     if n == 0 or isnan(x.sum() * 0.0) and isnan(x[x.argsort()[n - 1]]):
@@ -86,11 +90,15 @@ def kstest(
     *,
     alternative: str = "two-sided",
     method: str = "auto",
+    nan_policy: str = "propagate",
 ) -> KstestResult:
     """Whether the sample `rvs` could come from the distribution named `cdf`: "norm", "uniform" or
     "expon", with `args` its `loc` and `scale`, as `scipy.stats.kstest`. For another distribution
     pass its distribution function to `ks_1samp`. Panics for another name."""
     loc, scale = args
+    if nan_policy != "propagate":
+        rest = kept(rvs, nan_policy)
+        return kstest(rest, cdf, args, alternative=alternative, method=method)
     values = (rvs - loc) / scale
     if cdf == "norm":
         found = ks_1samp(values, _standard_normal, alternative=alternative, method=method)
@@ -109,9 +117,10 @@ def kstest(
     *,
     alternative: str = "two-sided",
     method: str = "auto",
+    nan_policy: str = "propagate",
 ) -> KstestResult:
     """`ks_1samp(rvs, cdf)`."""
-    return ks_1samp(rvs, cdf, alternative=alternative, method=method)
+    return ks_1samp(rvs, cdf, alternative=alternative, method=method, nan_policy=nan_policy)
 
 
 def kstest(
@@ -120,9 +129,10 @@ def kstest(
     *,
     alternative: str = "two-sided",
     method: str = "auto",
+    nan_policy: str = "propagate",
 ) -> KstestResult:
     """`ks_2samp(rvs, cdf)`: whether two samples come from one distribution."""
-    return ks_2samp(rvs, cdf, alternative, method)
+    return ks_2samp(rvs, cdf, alternative, method, nan_policy=nan_policy)
 
 
 def _standard_uniform(value: f64) -> f64:
@@ -140,6 +150,8 @@ def ks_2samp(
     data2: Array[f64, 1],
     alternative: str = "two-sided",
     method: str = "auto",
+    *,
+    nan_policy: str = "propagate",
 ) -> KstestResult:
     """Whether two samples come from one distribution, as `scipy.stats.ks_2samp`.
 
@@ -147,6 +159,9 @@ def ks_2samp(
     second's. By `method` "exact" the p-value counts every order of the values, in about
     `len(data1) * len(data2)` steps; "asymp" takes the limit for large samples; "auto" is exact for
     up to 10,000 values in each. NaN for a sample that holds a NaN. Panics for an empty one."""
+    if nan_policy != "propagate":
+        one = kept(data1, nan_policy)
+        return ks_2samp(one, kept(data2, nan_policy), alternative, method)
     way = side(alternative)
     n1 = len(data1)
     n2 = len(data2)

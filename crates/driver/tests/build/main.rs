@@ -667,6 +667,7 @@ mod statistics_module;
 mod stats;
 mod stats_axis;
 mod stats_measures;
+mod stats_missing_values;
 mod stats_nan;
 mod stats_outliers_tables;
 mod stats_qmc;

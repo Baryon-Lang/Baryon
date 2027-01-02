@@ -189,8 +189,9 @@ and `rankdata` give one of them each.
 
 NaN stands for a missing value. By default a sample that holds one gives NaN. `nan_policy="omit"`
 leaves the NaNs out, and in a test of pairs the whole pair; `nan_policy="raise"` stops the program
-with "The input contains nan values". The t-tests, `spearmanr`, `kendalltau`, `linregress`, the tests
-for a normal sample and the functions of one sample take it.
+with "The input contains nan values". Every test of samples takes it but `pearsonr`,
+`tukey_hsd`, `dunnett` and `anderson`, as in SciPy, and so do the functions of one sample. In
+`friedmanchisquare` a NaN takes what it was measured on out of every sample.
 
 `ttest_1samp`, `ttest_ind`, `ttest_rel`, `sem` and `zscore` also take a matrix. Each column is a
 sample, or with `axis=1` each row, and the result holds an array for each number:
@@ -260,11 +261,10 @@ to 1 in 10^11. Four things differ:
 
 ## Coming
 
-A matrix in the functions that are not named above: test each column in a loop. Their `axis` is 0, -1
-or `None`, which mean the same for one sample. `nan_policy=` in the tests of ranks and of several
-samples, and `keepdims=`. The tests of several samples take up to six. `method=`, with which SciPy
-makes the p-value of a test from random samples, is [a call of its
-own](statistical-resampling.md#tests-of-your-own) here. `anderson` for a Weibull distribution is not
-there. `kstest` and `cramervonmises` by name know three
-distributions; for another pass its `cdf` in a function of your own, to `ks_1samp` or
+A matrix in the functions that are not named above: test each column in a loop. Where such a
+function takes `axis`, it is 0, -1 or `None`, which mean the same for one sample. `keepdims=` is not
+there. The tests of several samples take up to six. `method=`, with which SciPy makes the p-value of
+a test from random samples, is [a call of its own](statistical-resampling.md#tests-of-your-own)
+here. `anderson` for a Weibull distribution is not there. `kstest` and `cramervonmises` by name know
+three distributions; for another pass its `cdf` in a function of your own, to `ks_1samp` or
 `cramervonmises`.

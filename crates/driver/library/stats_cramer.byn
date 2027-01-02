@@ -9,25 +9,36 @@ from math import exp, floor, gamma, gcd, isnan, nan, pi, sqrt
 
 from special import kve
 from stats_expon import expon
+from stats_missing import kept
 from stats_norm import norm
 from stats_results import SignificanceResult
 from stats_uniform import uniform
 
 
-def cramervonmises(rvs: Array[f64, 1], cdf: Callable[[f64], f64]) -> SignificanceResult:
+def cramervonmises(
+    rvs: Array[f64, 1], cdf: Callable[[f64], f64], *, nan_policy: str = "propagate"
+) -> SignificanceResult:
     """Whether the sample `rvs` could come from the distribution with the distribution function
     `cdf`, a function of the program's own, as `scipy.stats.cramervonmises`. Sorts a copy of `rvs`.
     The p-value is from the distribution for large samples with its correction for a sample of
     `len(rvs)` (Csörgő and Faraway, 1996). NaN for fewer than two values or where one is NaN."""
+    if nan_policy != "propagate":
+        return cramervonmises(kept(rvs, nan_policy), cdf)
     return _against(Array([cdf(value) for value in Array.sort(rvs)]))
 
 
 def cramervonmises(
-    rvs: Array[f64, 1], cdf: str, args: tuple[f64, f64] = (0.0, 1.0)
+    rvs: Array[f64, 1],
+    cdf: str,
+    args: tuple[f64, f64] = (0.0, 1.0),
+    *,
+    nan_policy: str = "propagate",
 ) -> SignificanceResult:
     """Whether the sample `rvs` could come from the distribution named `cdf`: "norm", "uniform" or
     "expon", with `args` its `loc` and `scale`. Panics for another name: pass that distribution's
     function instead."""
+    if nan_policy != "propagate":
+        return cramervonmises(kept(rvs, nan_policy), cdf, args)
     loc, scale = args
     ordered = Array.sort(rvs)
     if cdf == "norm":
@@ -112,13 +123,19 @@ def _third(y: f64) -> f64:
 
 
 def cramervonmises_2samp(
-    x: Array[f64, 1], y: Array[f64, 1], method: str = "auto"
+    x: Array[f64, 1],
+    y: Array[f64, 1],
+    method: str = "auto",
+    *,
+    nan_policy: str = "propagate",
 ) -> SignificanceResult:
     """Whether two samples come from the same distribution, as
     `scipy.stats.cramervonmises_2samp`. The p-value counts every way to mix the two where neither
     has more than 20 values, and is that for large samples otherwise; `method` "exact" and
     "asymptotic" choose one. NaN for a sample of fewer than two values or with a NaN. Panics for
     another `method`."""
+    if nan_policy != "propagate":
+        return cramervonmises_2samp(kept(x, nan_policy), kept(y, nan_policy), method)
     exact = method == "exact" or method == "auto" and max(len(x), len(y)) <= 20
     assert exact or method == "auto" or method == "asymptotic", _METHODS
     if len(x) < 2 or len(y) < 2 or isnan(x.sum() - x.sum() + y.sum() - y.sum()):

@@ -9,6 +9,7 @@ from math import inf, log, nan
 
 from special import chdtrc, fdtrc, ndtri
 from stats_correlation import rankdata
+from stats_missing import kept, kept_rows
 from stats_results import SignificanceResult
 from stats_select import median_of
 from stats_shape import trim_mean
@@ -21,8 +22,10 @@ def gathered(
     d: Array[f64, 1] | None,
     e: Array[f64, 1] | None,
     f: Array[f64, 1] | None,
+    nan_policy: str = "propagate",
 ) -> list[Array[f64, 1]]:
-    """The samples given, as a list. Panics where one is empty."""
+    """The samples given, as a list, without their NaNs for `nan_policy="omit"`. Panics where one is
+    empty."""
     samples = [a.copy(), b.copy()]
     if c is not None:
         samples.append(c.copy())
@@ -33,6 +36,8 @@ def gathered(
     if f is not None:
         samples.append(f.copy())
     for i in range(len(samples)):
+        if nan_policy != "propagate":
+            samples[i] = kept(samples[i], nan_policy)
         assert len(samples[i]) > 0, "a sample must not be empty"
     return samples
 
@@ -64,12 +69,13 @@ def f_oneway(
     f: Array[f64, 1] | None = None,
     *,
     equal_var: bool = True,
+    nan_policy: str = "propagate",
 ) -> SignificanceResult:
     """One-way analysis of variance: whether two to six samples come from distributions with the
     same mean, as `scipy.stats.f_oneway`. `equal_var=False` is Welch's form, which does not assume
     that they have the same variance. Infinite with a p-value of 0 where each sample is constant,
     and NaN where all values are equal."""
-    samples = gathered(a, b, c, d, e, f)
+    samples = gathered(a, b, c, d, e, f, nan_policy)
     total = _joined(samples)
     count = f64(len(samples))
     all_constant = True
@@ -135,11 +141,13 @@ def kruskal(
     d: Array[f64, 1] | None = None,
     e: Array[f64, 1] | None = None,
     f: Array[f64, 1] | None = None,
+    *,
+    nan_policy: str = "propagate",
 ) -> SignificanceResult:
     """Whether two to six samples come from the same distribution, from the ranks of their values
     alone, as `scipy.stats.kruskal`: `f_oneway` without the assumption of normal distributions. The
     p-value is meant for five values or more in each. NaN where all values are equal."""
-    samples = gathered(a, b, c, d, e, f)
+    samples = gathered(a, b, c, d, e, f, nan_policy)
     ranks = rankdata(_joined(samples))
     n = f64(len(ranks))
     total = 0.0
@@ -161,12 +169,16 @@ def friedmanchisquare(
     d: Array[f64, 1] | None = None,
     e: Array[f64, 1] | None = None,
     f: Array[f64, 1] | None = None,
+    *,
+    nan_policy: str = "propagate",
 ) -> SignificanceResult:
     """Whether three to six measurements of the same things differ, from the order they have for
     each thing, as `scipy.stats.friedmanchisquare`. Panics where the lengths differ."""
     samples = gathered(a, b, c, d, e, f)
+    if nan_policy != "propagate":
+        samples = kept_rows(samples, nan_policy)
     count = len(samples)
-    n = len(a)
+    n = len(samples[0])
     sums = Array.zeros(count)
     tied = 0.0
     row = Array.zeros(count)
@@ -191,10 +203,12 @@ def bartlett(
     d: Array[f64, 1] | None = None,
     e: Array[f64, 1] | None = None,
     f: Array[f64, 1] | None = None,
+    *,
+    nan_policy: str = "propagate",
 ) -> SignificanceResult:
     """Whether two to six samples of normal distributions have the same variance, as
     `scipy.stats.bartlett`. Where the distributions may not be normal, use `levene`."""
-    samples = gathered(a, b, c, d, e, f)
+    samples = gathered(a, b, c, d, e, f, nan_policy)
     count = f64(len(samples))
     free = 0.0
     pooled = 0.0
@@ -239,11 +253,12 @@ def levene(
     *,
     center: str = "median",
     proportiontocut: f64 = 0.05,
+    nan_policy: str = "propagate",
 ) -> SignificanceResult:
     """Whether two to six samples have the same variance, as `scipy.stats.levene`: `f_oneway` of
     how far each value lies from the middle of its sample. `center` is that middle: "median",
     "mean", or "trimmed" for `trim_mean` with `proportiontocut`."""
-    apart = _distances(gathered(a, b, c, d, e, f), center, proportiontocut)
+    apart = _distances(gathered(a, b, c, d, e, f, nan_policy), center, proportiontocut)
     total = _joined(apart)
     middle = total.mean()
     count = f64(len(apart))
@@ -269,11 +284,12 @@ def fligner(
     *,
     center: str = "median",
     proportiontocut: f64 = 0.05,
+    nan_policy: str = "propagate",
 ) -> SignificanceResult:
     """Whether two to six samples have the same variance, from the ranks of the distances `levene`
     compares, as `scipy.stats.fligner`: the least sensitive of the three to the shape of the
     distributions."""
-    apart = _distances(gathered(a, b, c, d, e, f), center, proportiontocut)
+    apart = _distances(gathered(a, b, c, d, e, f, nan_policy), center, proportiontocut)
     ranks = rankdata(_joined(apart))
     n = f64(len(ranks))
     scores = Array([ndtri(rank / (2.0 * (n + 1.0)) + 0.5) for rank in ranks])

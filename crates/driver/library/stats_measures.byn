@@ -7,31 +7,59 @@ file: a program imports from `stats`.
 from math import copysign, exp, inf, isnan, log, nan, sqrt
 
 from special import entr, rel_entr
+from stats_missing import kept, sample, sample_count
 from stats_select import unmoved_median
 
 _NORMAL: Final = 0.6744897501960817  # ndtri(0.75), as SciPy rounds it
 
 
-def median_abs_deviation(x: Array[f64, 1], *, scale: f64 = 1.0) -> f64:
+def median_abs_deviation(
+    x: Array[f64, 1], *, scale: f64 = 1.0, nan_policy: str = "propagate"
+) -> f64:
     """The median distance of the values of `x` from their median, over `scale`, as
     `scipy.stats.median_abs_deviation`: a spread that a few wild values do not change. NaN for an
     empty array and one that holds a NaN. Copies `x` once and selects twice."""
+    if nan_policy != "propagate":
+        return median_abs_deviation(kept(x, nan_policy), scale=scale)
     middle = unmoved_median(x, len(x))
     return unmoved_median(abs(x - middle), len(x)) / scale
 
 
-def median_abs_deviation(x: Array[f64, 1], *, scale: str) -> f64:
+def median_abs_deviation(
+    x: Array[f64, 1], *, scale: str, nan_policy: str = "propagate"
+) -> f64:
     """`median_abs_deviation` with `scale="normal"`: over 0.6745, which makes it the standard
     deviation of normally distributed values. Panics for another text."""
     assert scale.lower() == "normal", f"{scale} is not a valid scale value."
-    return median_abs_deviation(x, scale=_NORMAL)
+    return median_abs_deviation(x, scale=_NORMAL, nan_policy=nan_policy)
 
 
-def variation(a: Array[f64, 1], *, ddof: int = 0) -> f64:
+def median_abs_deviation(
+    x: Array[f64, 2], axis: int = 0, *, scale: f64 = 1.0, nan_policy: str = "propagate"
+) -> Array[f64, 1]:
+    """`median_abs_deviation` of each column of `x`, or with `axis=1` of each row, on every
+    core."""
+    found = Array.zeros(sample_count(x, axis))
+    for i in prange(len(found)):
+        found[i] = median_abs_deviation(sample(x, axis, i), scale=scale, nan_policy=nan_policy)
+    return found
+
+
+def median_abs_deviation(
+    x: Array[f64, 2], axis: int = 0, *, scale: str, nan_policy: str = "propagate"
+) -> Array[f64, 1]:
+    """`median_abs_deviation` of each column or row with `scale="normal"`."""
+    assert scale.lower() == "normal", f"{scale} is not a valid scale value."
+    return median_abs_deviation(x, axis, scale=_NORMAL, nan_policy=nan_policy)
+
+
+def variation(a: Array[f64, 1], *, ddof: int = 0, nan_policy: str = "propagate") -> f64:
     """The coefficient of variation of `a`, its standard deviation over its mean, as
     `scipy.stats.variation`. `ddof` is taken from the number of values the variance is divided by.
     Where nothing is left to divide by, it is infinite with the sign of the mean, and NaN where all
     values are equal. NaN for an empty array."""
+    if nan_policy != "propagate":
+        return variation(kept(a, nan_policy), ddof=ddof)
     n = len(a)
     if n == 0 or ddof > n:
         return nan
@@ -42,10 +70,12 @@ def variation(a: Array[f64, 1], *, ddof: int = 0) -> f64:
     return spread * sqrt(f64(n) / f64(n - ddof)) / mean
 
 
-def gstd(a: Array[f64, 1], *, ddof: int = 1) -> f64:
+def gstd(a: Array[f64, 1], *, ddof: int = 1, nan_policy: str = "propagate") -> f64:
     """The geometric standard deviation of `a`, as `scipy.stats.gstd`: `exp` of the standard
     deviation of the logarithms, the factor by which values spread around `gmean(a)`. NaN where a
     value is negative or 0, or where there are no more values than `ddof`."""
+    if nan_policy != "propagate":
+        return gstd(kept(a, nan_policy), ddof=ddof)
     if len(a) <= ddof:
         return nan
     logarithms = Array.zeros(len(a))
