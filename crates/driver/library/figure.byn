@@ -8,6 +8,8 @@ program cannot, so a program's own `figure.byn` is never hidden by it.
 axes to `draw_axes` of `axes_draw`, each with its cell of the figure.
 """
 
+import warnings
+
 from axes_draw import draw_axes, draw_heading
 from axis import make_slant
 from backend_agg import renderer_agg
@@ -18,6 +20,7 @@ from artist import Text
 from math import inf
 from byplot import Axes, axes
 from colorbar import draw_colorbar
+from constrained_layout import Fit, Fitted, Loose, constrain, outside_room
 from figure_bars import FigureBar
 from figure_links import Layout, Linked, linked_axes, subplot_box
 from figure_places import Place, box_place, cell_place, numbered_place
@@ -50,6 +53,7 @@ class Figure(Struct):
     subplotpars: SubplotParams  # where the grid of axes lies
     _layout: Layout  # whether axes share a range, or rows and columns differ in size
     _bar: list[FigureBar] = []  # the colorbar of all the axes, or nothing
+    _fit: Fit = Loose()  # whether the axes are moved for their labels when the figure is drawn
     _places: list[Place] = []  # where each axes stands; empty when each has one cell of the grid
 
     def add_axes(self: InOut[Self], rect: tuple[f64, f64, f64, f64]) -> None:
@@ -176,6 +180,13 @@ class Figure(Struct):
         small for its labels stays as it was, with matplotlib's `UserWarning`. Costs a pass over
         what each axes draws outside its box, its labels.
         """
+        match self._fit:
+            case Fitted() as fitted:
+                if fitted.constrained:
+                    warnings.warn("The figure layout has changed to tight", UserWarning)
+            case _:
+                pass
+        self._fit = Loose()
         width, height = self._size()
         places = [self._place(k) for k in range(len(self.axes))]
         overhangs: list[Overhang] = []
@@ -183,28 +194,30 @@ class Figure(Struct):
             case Linked() as linked:
                 together = linked_axes(self.axes, self.ncols, linked)
                 for k in range(len(together)):
-                    overhangs.append(_overhang(together[k], self._cell(k)))
+                    overhangs.append(overhang_of(together[k], self._cell(k)))
             case _:
                 for k in range(len(self.axes)):
-                    overhangs.append(_overhang(self.axes[k], self._cell(k)))
+                    overhangs.append(overhang_of(self.axes[k], self._cell(k)))
         if len(self._bar) > 0:
             image = self.axes[self._bar[0].axes].images[self._bar[0].colorbar.image].copy()
             self._bar[0].spread(overhangs, places, self._grid(), image)
-        heading = 0.0
-        if self.title != "":
-            lines = f64(len(self.title.split("\n")) - 1)
-            heading = (1.0 + lines * LINE_SPACING) * self.title_size
-        ruler = extent([])
-        below = text_box(self._below, 0.0, 0.0, ruler)
-        beside = text_box(self._beside, 0.0, 0.0, ruler)
-        outside = (
-            heading, below.bottom - below.top if self._below.text != "" else 0.0,
-            beside.right - beside.left if self._beside.text != "" else 0.0,
-        )
         pads = (pad, pad if h_pad is None else h_pad, pad if w_pad is None else w_pad)
-        found = tight_edges(overhangs, places, (width, height), outside, pads)
+        found = tight_edges(overhangs, places, (width, height), outside_room(self), pads)
         if found is not None:
             self.subplotpars = found
+
+    def set_layout_engine(self: InOut[Self], layout: str) -> None:
+        """Has the figure moved for its labels each time it is drawn, as matplotlib's
+        `set_layout_engine` and the argument `layout` of `figure` and `subplots`: `"constrained"`
+        keeps the axes of a row and a column the same size and gives every label, title and colorbar
+        room, `"tight"` calls `tight_layout`, and `"none"` leaves the axes where they are. Panics on
+        any other word, where matplotlib raises `ValueError`."""
+        known = layout in ["constrained", "tight", "none"]
+        assert known, f"Invalid layout {layout!r}: use 'constrained', 'tight' or 'none'"
+        if layout == "none":
+            self._fit = Loose()
+        else:
+            self._fit = Fitted(layout == "constrained")
 
     def subplots_adjust(
         self: InOut[Self], left: f64 | None = None, bottom: f64 | None = None,
@@ -217,6 +230,17 @@ class Figure(Struct):
         fractions of an axes. `hspace=0` lets a plot touch its residuals. What is left out stays as
         it is. Panics when an edge would be past the one opposite, where matplotlib raises
         `ValueError`."""
+        match self._fit:
+            case Fitted() as fitted:
+                if fitted.constrained:
+                    warnings.warn(
+                        "This figure was using a layout engine that is incompatible with "
+                        + "subplots_adjust and/or tight_layout; not calling subplots_adjust.",
+                        UserWarning,
+                    )
+                    return
+            case _:
+                pass
         now = self.subplotpars
         params = SubplotParams(
             now.left if left is None else left, now.right if right is None else right,
@@ -337,6 +361,18 @@ class Figure(Struct):
         """Draws each axes in its cell of the grid on `paper`, through `renderer`. Axes closer than
         labels need have a white background, which covers the labels of those before that reach into
         them, as matplotlib's has, unless the paper is transparent."""
+        match self._fit:
+            case Fitted() as fitted:
+                moved = self.copy()
+                moved._fit = Loose()
+                if fitted.constrained:
+                    constrain(moved)
+                else:
+                    moved.tight_layout()
+                moved._draw(renderer, paper)
+                return
+            case _:
+                pass
         touching = min(self.subplotpars.wspace, self.subplotpars.hspace) < 0.1
         if renderer.background() == "none":
             touching = False
@@ -411,7 +447,7 @@ def _names(ax: Axes) -> list[str]:
     return names
 
 
-def _overhang(ax: Axes, cell: tuple[f64, f64, f64, f64]) -> Overhang:
+def overhang_of(ax: Axes, cell: tuple[f64, f64, f64, f64]) -> Overhang:
     """How far the labels of `ax` reach past its `cell`."""
     left, top, right, bottom = cell
     drawn = extent(_names(ax))

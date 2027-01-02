@@ -8,6 +8,7 @@ and results are matplotlib's.
 | Call | Does | matplotlib |
 | --- | --- | --- |
 | `plt.subplots(nrows, ncols, figsize, *, sharex=False, sharey=False, height_ratios=[], width_ratios=[])` | A grid whose axes share x, y or both, all of them or those of a row or column, with rows and columns of the sizes you give | `pyplot.subplots` |
+| `layout="constrained"` or `"tight"` of `subplots`, `figure` and `subplot_mosaic`, `fig.set_layout_engine("constrained")` | Makes [room for every label](#room-for-every-label) each time the figure is saved | `pyplot.subplots`, `Figure.set_layout_engine` |
 | `plt.figure(figsize=(6.4, 4.8))`, `fig.add_subplot(212)`, `fig.add_subplot(nrows, ncols, index)`, `fig.add_axes((left, bottom, width, height))` | Makes an empty figure and adds axes to it, in cells of any grid or [at any place](#axes-of-any-size) | `pyplot.figure`, `Figure.add_subplot`, `Figure.add_axes` |
 | `plt.subplot_mosaic(mosaic, *, sharex=False, sharey=False, width_ratios=[], height_ratios=[], empty_sentinel=".", figsize=(6.4, 4.8))` | Lays axes out [as a picture of letters shows them](#axes-of-any-size) | `pyplot.subplot_mosaic` |
 | `ax.axis("equal")`, `ax.set_aspect("equal")` | Makes a unit of x and of y the same length, by widening a range or by narrowing the box | `Axes.axis`, `Axes.set_aspect` |
@@ -159,6 +160,48 @@ def main() -> Raises[None, OSError | ValueError]:
   the way, as matplotlib does.
 - `GridSpec`, a mosaic inside a mosaic, and the looks that `add_axes(facecolor=...)` sets are not
   offered.
+
+## Room for every label
+
+With `layout="constrained"` a figure moves its axes each time it is saved, so that labels, titles,
+legends outside the axes and colorbars do not overlap, and the axes of a row or a column keep one
+size:
+
+```python
+from math import sin
+
+import byplot as plt
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    x = Array.linspace(0.0, 6.0, 40)
+    y = Array.linspace(0.0, 3.0, 20)
+    wave = Array.zeros((20, 40))
+    for i in range(20):
+        for j in range(40):
+            wave[i, j] = sin(x[j]) * sin(y[i])
+    fig = plt.subplots(2, 2, figsize=(8.0, 5.0), layout="constrained")
+    for k in range(4):
+        fig.axes[k].pcolormesh(x, y, f64(k + 1) * wave)
+        fig.axes[k].set_title(f"{k + 1} times the wave")
+        fig.axes[k].set_ylabel("y (m)")
+    fig.axes[1].colorbar(label="height (m)")
+    fig.axes[3].colorbar(label="height (m)")
+    fig.suptitle("One wave")
+    fig.savefig("waves.svg")
+```
+
+- It works with shared axes, ratios, `subplot_mosaic`, `add_subplot` and a colorbar of the whole
+  figure. Every box comes out within about a point of matplotlib's. Axes of `add_axes` stay where
+  they are.
+- `layout="tight"` calls `fig.tight_layout()` at each `savefig`, which leaves the same gap between
+  all columns and keeps the room of a colorbar within its axes.
+- `fig.subplots_adjust` has no say in a constrained figure, and warns so, and `fig.tight_layout()`
+  ends its constrained layout, as in matplotlib.
+- A figure too small for its labels keeps its axes in place, with matplotlib's `UserWarning`.
+- It costs a copy of what the axes hold and two passes over their labels: a figure of four lines of a
+  million points each is saved as a PNG file in 0.26 s, where one without a layout takes 0.12.
+- `layout="compressed"` and the paddings of matplotlib's `ConstrainedLayoutEngine` are not offered.
 
 ## Ticks
 

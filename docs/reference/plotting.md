@@ -20,7 +20,7 @@ They are internal, so a program's own `colors.byn` or `image.byn` is never hidde
 | `axes_ticks`, `spines`, `axes_points`, `axes_errors`, `error_limits` | Hold the methods that place and style ticks, the lines of the box, and those that draw markers and error bars |
 | `axes_marks`, `axes_hist`, `hist_bars`, `axes_levels`, `axes_bars`, `axes_groups`, `bars`, `aspect` | Hold the methods that draw steps and bands, histograms, with their heights and bars worked out, level bars, upright bars and stems, and bars in groups; draw bars that start anywhere; widen a range so units have one length |
 | `axes_fields`, `axes_bands`, `axes_arrows`, `norms`, `symlog`, `symlog_ticks`, `axes_contours`, `axes_streams`, `contour_labels`, `insets`, `mesh`, `slanted`, `axes_hexagons`, `hexagons`, `quiver`, `quiver_key`, `streamplot`, `axes_extras` | Hold the methods that draw values over a plane and arrows; scale the colors, and lay an axis out on both sides of 0, and place its ticks; draw contour lines and streamlines; place the labels on those; frame what an inset shows; lay out a mesh's cells; count points in a honeycomb; work out arrows; follow a flow; list what only some programs draw |
-| `figure`, `figure_grids`, `figure_places`, `figure_bars`, `figure_links`, `figure_saving`, `axes_draw`, `axes_layers`, `axes_role`, `axis`, `legend`, `image`, `colorbar` | Lay axes out in a figure; make a figure and its grid; say where in it each axes stands; make room for a colorbar of them all; share ranges and size rows and columns; draw one axes and those attached to it; draw what it holds in order; say which is attached to which; draw an axis's ticks and labels, a legend, an image and a colorbar |
+| `figure`, `figure_grids`, `figure_places`, `figure_bars`, `figure_links`, `constrained_layout`, `layout_margins`, `figure_saving`, `axes_draw`, `axes_layers`, `axes_role`, `axis`, `legend`, `image`, `colorbar` | Lay axes out in a figure; make a figure and its grid; say where in it each axes stands; make room for a colorbar of them all; share ranges and size rows and columns; move the axes for their labels; size the lines of a grid by what its labels need; draw one axes and those attached to it; draw what it holds in order; say which is attached to which; draw an axis's ticks and labels, a legend, an image and a colorbar |
 | `round_box` | Gives the outline of the box with round corners around a legend or a text |
 | `backend_bases` | Lists the calls every renderer takes |
 | `backend_svg` | Writes the SVG file |
@@ -765,7 +765,10 @@ points: `pad` around the grid, `h_pad` between rows and `w_pad` between columns,
 out. The axes land where matplotlib puts them, to about a pixel. A figure too small for its labels is
 left as it was, with matplotlib's [warning](warnings.md), `UserWarning: Tight layout not applied.` and
 the reason. A single plot takes it through `fig = plt.subplots()` and `fig.axes[0]`, since `ax` from
-`plt.axes()` has no figure to ask. `rect` and `constrained_layout` are not offered yet.
+`plt.axes()` has no figure to ask. `rect` is not offered yet.
+
+`plt.subplots(2, 2, layout="constrained")` does it by itself each time the figure is saved, and for
+colorbars and titles too: see [Room for every label](plot-layout.md#room-for-every-label).
 
 Axes that share a range, rows and columns of different sizes, axes that cover several cells and axes
 at any place are in [Laying plots out](plot-layout.md):

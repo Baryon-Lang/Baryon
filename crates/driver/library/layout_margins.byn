@@ -1,0 +1,131 @@
+"""The `layout_margins` library file: the widths of the columns, or the heights of the rows, of a
+grid of axes whose labels need room, as matplotlib's `layout="constrained"` chooses them (decision
+0046).
+
+It is internal to the standard library: `constrained_layout` imports it, and a program cannot, so a
+program's own `layout_margins.byn` is never hidden by it.
+
+matplotlib gives a solver of linear equations the margins each axes needs. All of them are known
+once the labels are measured, and what they leave of the page is dealt out by the ratios of the
+columns, so here a sum does it. Columns and rows follow one rule: a *line* is either.
+"""
+
+PAD: Final = 3.0  # the space around each axes with its labels, in points: matplotlib's `w_pad`
+SPACE: Final = 0.02  # the space between all lines, as a part of the figure: `wspace`
+
+
+class Span(Struct, Copy):
+    """The lines that axes cover: columns from left to right, or rows from the top."""
+
+    first: int  # the number of the first
+    last: int  # the number of the last
+    count: int  # how many lines the grid has
+    grid: int  # the number of the grid, or -1 for axes in none
+
+
+class Needs(Struct, Copy):
+    """The room that axes need at both ends of the lines they cover, in points."""
+
+    before: f64  # for labels on the left, or above
+    after: f64  # for labels on the right, or below
+    outer_before: f64  # outside of those, for a colorbar and the space around it all
+    outer_after: f64  # the same at the other end
+
+
+class Lines(Struct):
+    """The lines of one grid, each with the room it leaves at both ends, in points, and where it
+    stands."""
+
+    before: list[f64]  # as `Needs.before`, for each line
+    after: list[f64]  # as `Needs.after`
+    outer_before: list[f64]  # as `Needs.outer_before`
+    outer_after: list[f64]  # as `Needs.outer_after`
+    edges: list[f64]  # where each line starts on the page, and where the last ends
+
+    def inner(self: Self, span: Span) -> tuple[f64, f64]:
+        """Where axes that cover `span` start and end."""
+        start, end = self.outer(span)
+        return (start + self.before[span.first], end - self.after[span.last])
+
+    def outer(self: Self, span: Span) -> tuple[f64, f64]:
+        """Where axes that cover `span` start and end with their labels, and a colorbar may
+        begin."""
+        start = self.edges[span.first] + self.outer_before[span.first]
+        return (start, self.edges[span.last + 1] - self.outer_after[span.last])
+
+    def deal(self: InOut[Self], start: f64, end: f64, ratios: list[f64]) -> bool:
+        """Places the lines one after the other from `start` to `end`, the room for axes in each
+        in the proportion of the `ratios`. False when none is left for them."""
+        room = end - start
+        whole = 0.0
+        for k in range(len(ratios)):
+            room -= self._taken(k)
+            whole += ratios[k]
+        at = start
+        self.edges = [at]
+        for k in range(len(ratios)):
+            at += self._taken(k) + room * ratios[k] / whole
+            self.edges.append(at)
+        return room > 0.0
+
+    def _taken(self: Self, k: int) -> f64:
+        """The room that the line `k` keeps from its axes."""
+        return self.before[k] + self.after[k] + self.outer_before[k] + self.outer_after[k]
+
+
+def padding(span: Span, size: f64) -> Needs:
+    """The space around axes that cover `span` in a figure `size` points wide, or tall."""
+    between = 0.5 * SPACE * size / f64(span.count)
+    usual = Needs(0.0, 0.0, PAD, PAD)
+    if between > PAD and span.first > 0:
+        usual.outer_before = between
+    if between > PAD and span.last < span.count - 1:
+        usual.outer_after = between
+    return usual
+
+
+def gather(needs: list[Needs], spans: list[Span], grids: int) -> list[Lines]:
+    """The lines of each of `grids` grids, every one with the most room that the axes which start or
+    end in it need. `needs` and `spans` have an entry for each axes."""
+    found: list[Lines] = []
+    for grid in range(grids):
+        count = 1
+        for span in spans:
+            if span.grid == grid:
+                count = span.count
+        none = [0.0 for _ in range(count)]
+        lines = Lines(none.copy(), none.copy(), none.copy(), none, [])
+        for k in range(len(spans)):
+            first = spans[k].first
+            last = spans[k].last
+            if spans[k].grid == grid:
+                lines.before[first] = max(lines.before[first], needs[k].before)
+                lines.outer_before[first] = max(lines.outer_before[first], needs[k].outer_before)
+                lines.after[last] = max(lines.after[last], needs[k].after)
+                lines.outer_after[last] = max(lines.outer_after[last], needs[k].outer_after)
+        found.append(lines)
+    _match(found, spans)
+    return found
+
+
+def _match(grids: InOut[list[Lines]], spans: list[Span]) -> None:
+    """Gives all the gaps that lie under axes of several lines the size of the widest, so that other
+    axes of several lines, set off against them, get their size too, as matplotlib's
+    `match_submerged_margins` does."""
+    for span in spans:
+        if span.grid < 0 or span.first == span.last:
+            continue
+        before = 0.0
+        after = 0.0
+        for other in spans:
+            if other.grid >= 0:
+                for k in range(other.first, other.last):
+                    lines = grids[other.grid].copy()
+                    before = max(before, lines.before[k + 1] + lines.outer_before[k + 1])
+                    after = max(after, lines.after[k] + lines.outer_after[k])
+        lines = grids[span.grid].copy()
+        for k in range(span.first, span.last):
+            needed = before - lines.outer_before[k + 1]
+            lines.before[k + 1] = max(lines.before[k + 1], needed)
+            lines.after[k] = max(lines.after[k], after - lines.outer_after[k])
+        grids[span.grid] = lines

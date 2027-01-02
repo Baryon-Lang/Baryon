@@ -1,0 +1,335 @@
+"""The `constrained_layout` library file: moves the axes of a figure so that every label, title and
+colorbar has room and the axes of a row and a column stay one size, as matplotlib's
+`layout="constrained"` does (decision 0046).
+
+It is internal to the standard library: `figure` imports it, and a program cannot, so a program's
+own `constrained_layout.byn` is never hidden by it.
+
+Each axes is drawn once into nothing to measure its labels, `layout_margins` deals out the page, and
+that is done twice, since axes that moved may choose other ticks. The result is a figure whose axes
+stand in boxes of their own.
+"""
+
+import warnings
+
+from byplot import Axes
+from colorbar import Colorbar, draw_colorbar
+from figure import Figure, LINE_SPACING, overhang_of
+from figure_links import Linked, linked_axes
+from figure_places import Place, box_place
+from layout_margins import PAD, Lines, Needs, Span, gather, padding
+from text_box import text_box
+from tight_layout import extent
+
+
+class Loose(Struct):
+    """A figure whose axes stand where the program puts them."""
+
+
+class Fitted(Struct):
+    """A figure whose axes are moved for their labels each time it is drawn."""
+
+    constrained: bool  # whether as `layout="constrained"` moves them, or as `tight_layout` does
+
+
+Fit = Loose | Fitted
+
+
+class _Box(Struct, Copy):
+    """A rectangle on the page, in points from its top left corner."""
+
+    left: f64  # its left side
+    top: f64  # its top
+    right: f64  # its right side
+    bottom: f64  # its bottom
+
+
+class _Bar(Struct):
+    """A colorbar, where it is drawn and the axes beside it."""
+
+    colorbar: Colorbar  # what it shows, with its parts of `room`
+    room: _Box  # the box of the axes with the bar, as `draw_colorbar` takes it
+    fraction: f64  # the most it may be thick, as a part of the axes' size
+    gap: f64  # how far it stands from their labels, as a part of that
+    image: int  # the number of the axes whose image it shows
+    members: list[int]  # the numbers of the axes it stands beside
+    alone: bool  # whether it belongs to one axes, and not to the figure
+
+
+def outside_room(fig: Figure) -> tuple[f64, f64, f64]:
+    """The height of the title of `fig` and of its label along x, and the width of its label along
+    y, in points, each 0 when there is none."""
+    heading = 0.0
+    if fig.title != "":
+        lines = f64(len(fig.title.split("\n")) - 1)
+        heading = (1.0 + lines * LINE_SPACING) * fig.title_size
+    ruler = extent([])
+    below = text_box(fig._below, 0.0, 0.0, ruler)
+    beside = text_box(fig._beside, 0.0, 0.0, ruler)
+    return (
+        heading, below.bottom - below.top if fig._below.text != "" else 0.0,
+        beside.right - beside.left if fig._beside.text != "" else 0.0,
+    )
+
+
+def constrain(fig: InOut[Figure]) -> None:
+    """Moves the axes, the colorbars and the titles of `fig` where matplotlib's
+    `do_constrained_layout` puts them. Axes of `add_axes` stay. Warns in matplotlib's words, and
+    leaves the axes as they were, when the labels leave them no room."""
+    shapes: list[tuple[int, int]] = []  # the rows and columns of each grid
+    spans = _spans(fig, shapes)
+    boxes = _boxes(fig)
+    bars = _bars(fig)
+    shown = fig.axes.copy()
+    match fig._layout:
+        case Linked() as linked:
+            shown = linked_axes(fig.axes, fig.ncols, linked)
+        case _:
+            pass
+    for k in range(len(shown)):
+        shown[k]._colorbars = []
+    page = _page(fig)
+    for turn in range(2):
+        # The gap to a colorbar is a part of the size of its axes, which matplotlib hasn't worked
+        # out yet when it first measures.
+        across, down = _needs(fig, shown, spans, boxes, bars, turn > 0)
+        columns = gather(across, [span[0] for span in spans], len(shapes))
+        rows = gather(down, [span[1] for span in spans], len(shapes))
+        fits = True
+        for k in range(len(shapes)):
+            widths, heights = _ratios(fig, shapes[k])
+            fits = columns[k].deal(page.left, page.right, widths) and fits
+            fits = rows[k].deal(page.top, page.bottom, heights) and fits
+        if not fits:
+            warnings.warn(
+                "constrained_layout not applied because axes sizes collapsed to zero.  Try making "
+                + "figure larger or Axes decorations smaller.", UserWarning,
+            )
+            continue
+        for k in range(len(boxes)):
+            wide, tall = spans[k]
+            if wide.grid >= 0:
+                left, right = columns[wide.grid].inner(wide)
+                top, bottom = rows[tall.grid].inner(tall)
+                boxes[k] = _Box(left, top, right, bottom)
+        for k in range(len(bars)):
+            wide, tall = spans[bars[k].members[0]]
+            _, right = columns[wide.grid].outer(_joined([spans[m][0] for m in bars[k].members]))
+            _, bottom = rows[tall.grid].outer(_joined([spans[m][1] for m in bars[k].members]))
+            _move(bars[k], _around(bars[k].members, boxes), (right, bottom))
+    _settle(fig, boxes, bars)
+
+
+def _settle(fig: InOut[Figure], boxes: list[_Box], bars: list[_Bar]) -> None:
+    """Puts the axes of `fig` in their `boxes`, and the colorbars in theirs."""
+    width, height = fig._size()
+    rooms = boxes.copy()
+    for bar in bars:
+        if bar.alone:
+            fig.axes[bar.image]._colorbars = [bar.colorbar.copy()]
+            rooms[bar.image] = bar.room
+        else:
+            fig._bar[0].colorbar = bar.colorbar.copy()
+            fig.subplotpars.left = bar.room.left / width
+            fig.subplotpars.right = bar.room.right / width
+            fig.subplotpars.bottom = 1.0 - bar.room.bottom / height
+            fig.subplotpars.top = 1.0 - bar.room.top / height
+    stands: list[Place] = []
+    for k in range(len(rooms)):
+        place = fig._place(k)
+        if not place.is_free():
+            room = rooms[k]
+            wide = (room.right - room.left) / width
+            tall = (room.bottom - room.top) / height
+            place = box_place((room.left / width, 1.0 - room.bottom / height, wide, tall))
+        stands.append(place)
+    fig._places = stands
+
+
+def _spans(fig: Figure, shapes: InOut[list[tuple[int, int]]]) -> list[tuple[Span, Span]]:
+    """The columns and the rows that each axes of `fig` covers. Adds the rows and columns of each
+    grid to `shapes`."""
+    spans: list[tuple[Span, Span]] = []
+    for k in range(len(fig.axes)):
+        place = fig._place(k)
+        shape = (place.rows, place.columns)
+        grid = -1
+        if not place.is_free():
+            if shape not in shapes:
+                shapes.append(shape)
+            grid = shapes.index(shape)
+        spans.append((
+            Span(place.left, place.right - 1, place.columns, grid),
+            Span(place.top, place.bottom - 1, place.rows, grid),
+        ))
+    return spans
+
+
+def _joined(spans: list[Span]) -> Span:
+    """The lines from the first that any of `spans` covers to the last."""
+    whole = spans[0]
+    for span in spans:
+        whole.first = min(whole.first, span.first)
+        whole.last = max(whole.last, span.last)
+    return whole
+
+
+def _ratios(fig: Figure, shape: tuple[int, int]) -> tuple[list[f64], list[f64]]:
+    """The widths of the columns and the heights of the rows of a grid of `shape`, as parts of one
+    another: the figure's own for a grid like its own, and else all the same."""
+    match fig._layout:
+        case Linked() as linked:
+            if shape == (fig.nrows, fig.ncols):
+                return (linked.widths.copy(), linked.heights.copy())
+        case _:
+            pass
+    return ([1.0 for _ in range(shape[1])], [1.0 for _ in range(shape[0])])
+
+
+def _boxes(fig: Figure) -> list[_Box]:
+    """The boxes of the axes of `fig` before they are moved, without the part that a colorbar
+    takes."""
+    boxes: list[_Box] = []
+    for k in range(len(fig.axes)):
+        left, top, right, bottom = fig._cell(k)
+        for colorbar in fig.axes[k]._colorbars:
+            kept = 1.0 - colorbar.fraction - colorbar.pad
+            if colorbar.level:
+                bottom = top + kept * (bottom - top)
+            else:
+                right = left + kept * (right - left)
+        boxes.append(_Box(left, top, right, bottom))
+    return boxes
+
+
+def _bars(fig: Figure) -> list[_Bar]:
+    """The colorbars of `fig`, each in the room its axes have before they are moved."""
+    bars: list[_Bar] = []
+    for k in range(len(fig.axes)):
+        for colorbar in fig.axes[k]._colorbars:
+            if not fig._place(k).is_free():
+                left, top, right, bottom = fig._cell(k)
+                room = _Box(left, top, right, bottom)
+                bars.append(_make_bar(colorbar, room, k, [k], True))
+    for whole in fig._bar:
+        left, top, right, bottom = fig._grid()
+        members = [k for k in range(len(fig.axes)) if not fig._place(k).is_free()]
+        if len(members) > 0:
+            room = _Box(left, top, right, bottom)
+            bars.append(_make_bar(whole.colorbar, room, whole.axes, members, False))
+    return bars
+
+
+def _make_bar(
+    colorbar: Colorbar, room: _Box, image: int, members: Owned[list[int]], alone: bool
+) -> _Bar:
+    """The `_Bar` of `colorbar`, with the gap that matplotlib leaves in this layout, 0.05 under the
+    axes too, unless the program asked for another than the usual 0.15."""
+    gap = 0.05 if colorbar.level and colorbar.pad == 0.15 else colorbar.pad
+    return _Bar(colorbar.copy(), room, colorbar.fraction, gap, image, members, alone)
+
+
+def _page(fig: InOut[Figure]) -> _Box:
+    """The part of the page that the titles of `fig` leave to the grids. Moves a title or a label
+    that the program gave no place of its own as near to its edge as the axes are to theirs."""
+    width, height = fig._size()
+    heading, below, beside = outside_room(fig)
+    page = _Box(0.0, 0.0, width, height)
+    if heading > 0.0 and fig._title_at == (0.5, 0.98):
+        fig._title_at = (0.5, 1.0 - PAD / height)
+        page.top = heading + 2.0 * PAD
+    if below > 0.0 and fig._below.x == 0.5 and fig._below.y == 0.01:
+        fig._below.y = PAD / height
+        page.bottom = height - below - 2.0 * PAD
+    if beside > 0.0 and fig._beside.x == 0.02 and fig._beside.y == 0.5:
+        fig._beside.x = PAD / width
+        page.left = beside + 2.0 * PAD
+    return page
+
+
+def _needs(
+    fig: Figure, shown: list[Axes], spans: list[tuple[Span, Span]], boxes: list[_Box],
+    bars: list[_Bar], gaps: bool,
+) -> tuple[list[Needs], list[Needs]]:
+    """The room that each axes needs across the page and down it for its labels, drawn as `shown` in
+    its box of `boxes`, and for the colorbars that stand beside it; `gaps` counts the gaps between
+    those and the axes."""
+    width, height = fig._size()
+    across: list[Needs] = []
+    down: list[Needs] = []
+    reach: list[_Box] = []  # each axes with its labels
+    for k in range(len(shown)):
+        box = boxes[k]
+        over = overhang_of(shown[k], (box.left, box.top, box.right, box.bottom))
+        beside = padding(spans[k][0], width) if spans[k][0].grid >= 0 else Needs(0.0, 0.0, 0.0, 0.0)
+        above = padding(spans[k][1], height) if spans[k][1].grid >= 0 else beside
+        across.append(Needs(over.left, over.right, beside.outer_before, beside.outer_after))
+        down.append(Needs(over.top, over.bottom, above.outer_before, above.outer_after))
+        reach.append(_Box(
+            box.left - over.left, box.top - over.top, box.right + over.right,
+            box.bottom + over.bottom,
+        ))
+    for bar in bars:
+        drawn = _drawn(fig, bar)
+        around = _around(bar.members, boxes)
+        wide = _joined([spans[k][0] for k in bar.members])
+        tall = _joined([spans[k][1] for k in bar.members])
+        size = around.bottom - around.top if bar.colorbar.level else around.right - around.left
+        gap = bar.gap * size if gaps else 0.0
+        for k in bar.members:
+            if bar.colorbar.level:
+                if spans[k][1].last == tall.last:
+                    down[k].outer_after += drawn.bottom - drawn.top + gap
+                if spans[k][0].first == wide.first:
+                    across[k].before += max(reach[k].left - drawn.left, 0.0)
+                if spans[k][0].last == wide.last:
+                    across[k].after += max(drawn.right - reach[k].right, 0.0)
+            else:
+                if spans[k][0].last == wide.last:
+                    across[k].outer_after += drawn.right - drawn.left + gap
+                if spans[k][1].first == tall.first:
+                    down[k].before += max(reach[k].top - drawn.top, 0.0)
+                if spans[k][1].last == tall.last:
+                    down[k].after += max(drawn.bottom - reach[k].bottom, 0.0)
+    return (across, down)
+
+
+def _around(members: list[int], boxes: list[_Box]) -> _Box:
+    """The box around the axes numbered `members`."""
+    whole = boxes[members[0]]
+    for k in members:
+        whole.left = min(whole.left, boxes[k].left)
+        whole.top = min(whole.top, boxes[k].top)
+        whole.right = max(whole.right, boxes[k].right)
+        whole.bottom = max(whole.bottom, boxes[k].bottom)
+    return whole
+
+
+def _drawn(fig: Figure, bar: _Bar) -> _Box:
+    """The box around `bar` with its numbers and its label."""
+    drawn = extent(bar.colorbar.label.split("\n"))
+    image = fig.axes[bar.image].images[bar.colorbar.image].copy()
+    room = (bar.room.left, bar.room.top, bar.room.right, bar.room.bottom)
+    draw_colorbar(image, room, bar.colorbar, drawn)
+    return _Box(drawn.left, drawn.top, drawn.right, drawn.bottom)
+
+
+def _move(bar: InOut[_Bar], axes: _Box, edge: tuple[f64, f64]) -> None:
+    """Stands `bar` beside its `axes`, its gap away from `edge`, where their labels end on the right
+    and below. `draw_colorbar` takes a room of which axes and bar have each their part, so that
+    room and both parts are worked out from where they are to be."""
+    bar.room = axes
+    if bar.colorbar.level:
+        size = axes.bottom - axes.top
+        start = edge[1] + bar.gap * size - axes.top
+        whole = start + bar.fraction * size
+        bar.room.bottom = axes.top + whole
+        bar.colorbar.fraction = bar.fraction * size / whole
+        bar.colorbar.pad = (start - size) / whole
+    else:
+        size = axes.right - axes.left
+        start = edge[0] + bar.gap * size - axes.left
+        whole = start + bar.fraction * size
+        bar.room.right = axes.left + whole
+        bar.colorbar.fraction = bar.fraction * size / whole
+        bar.colorbar.pad = (start - size) / whole

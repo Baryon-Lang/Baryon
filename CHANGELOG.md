@@ -89,6 +89,10 @@ each may carry new features as well as fixes.
   the time, and are the same (roadmap 4.8.243).
 
 ### Added
+- **`layout="constrained"`** of `plt.subplots`, `plt.figure` and `plt.subplot_mosaic` gives every
+  label, title and colorbar room each time the figure is saved and keeps the axes of a row and a
+  column one size, as matplotlib's does; `layout="tight"` calls `tight_layout` by itself
+  ([Room for every label](docs/reference/plot-layout.md#room-for-every-label), roadmap 3.15.97).
 - **Axes of any size**: `plt.subplot_mosaic("AAB;CCB")` lays a figure out as a picture of letters,
   and `plt.figure()` starts an empty one, to which `fig.add_subplot(2, 2, (1, 3))` adds axes over
   some cells of a grid and `fig.add_axes((0.6, 0.6, 0.3, 0.2))` axes at any place

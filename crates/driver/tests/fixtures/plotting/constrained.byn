@@ -1,0 +1,52 @@
+"""Figures that make room for their labels (roadmap 3.15.97): the boxes of their axes and colorbars
+are compared with matplotlib's."""
+
+from math import sin
+
+import byplot as plt
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    t = Array.linspace(0.0, 5.0, 200)
+    z = t[:30].copy().reshape((5, 6))
+
+    fig = plt.subplots(
+        2, 3, figsize=(11, 7), sharex=True, sharey=True, height_ratios=[1, 2],
+        layout="constrained",
+    )
+    for k in range(6):
+        fig.axes[k].plot(t, f64(k + 1) * sin(t))
+    fig.suptitle("Title")
+    fig.supxlabel("time")
+    fig.supylabel("height")
+    fig.savefig("shared.svg")
+
+    fig = plt.subplot_mosaic("AAB;CDD;CEE", layout="constrained")
+    for k in range(len(fig.axes)):
+        fig.axes[k].plot(t, f64(k + 1) * sin(t) * f64(10 ** (2 * k)))
+    fig.axes[1].set_ylabel("value")
+    fig.axes[0].set_title("left")
+    fig.savefig("mosaic.svg")
+
+    fig = plt.subplots(2, 2, layout="constrained")
+    for k in range(4):
+        fig.axes[k].imshow(f64(k + 1) * z)
+        fig.axes[k].colorbar(label="c", orientation="horizontal" if k == 2 else "vertical")
+    fig.axes[1].set_ylabel("value")
+    fig.savefig("bars.svg")
+
+    fig = plt.subplots(2, 2, layout="constrained")
+    for k in range(4):
+        fig.axes[k].imshow(z, aspect="auto")
+        fig.axes[k].set_title("x")
+    fig.colorbar(shrink=0.6, label="all")
+    fig.savefig("one-bar.svg")
+
+    fig = plt.figure(layout="constrained")
+    fig.add_subplot(212)
+    fig.add_subplot(221)
+    fig.add_subplot(222)
+    for k in range(len(fig.axes)):
+        fig.axes[k].plot(t, f64(k + 1) * sin(t) * f64(10 ** (2 * k)))
+    fig.axes[2].set_title("x")
+    fig.savefig("two-grids.svg")
