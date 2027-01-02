@@ -18,11 +18,13 @@ impl Walker<'_> {
                 let defined = self.tree.child(id, Role::Name);
                 defined.is_some_and(|defined| self.name(defined) == "main")
             })?;
-        if !self.sets(main, name) {
+        let times = self.times_set(main, name);
+        if times == 0 {
             return None;
         }
         let constant = self
             .constant_of(main, name)
+            .filter(|_| times == 1)
             .map_or_else(String::new, |value| {
                 format!(
                     "; or, for a constant, write `{name}: Final = {value}` above the functions, and \
@@ -35,9 +37,9 @@ impl Walker<'_> {
         ))
     }
 
-    /// Whether a statement in `node` assigns to `name`, alone or among others, `rows, name = ...`.
-    fn sets(&self, node: NodeId, name: &str) -> bool {
-        self.tree.children(node).any(|child| {
+    /// How many statements in `node` assign to `name`, alone or among others, `rows, name = ...`.
+    fn times_set(&self, node: NodeId, name: &str) -> usize {
+        let count = |child| {
             let target = self.tree.node(child).role() == Role::Target;
             let found = match self.tree.kind(child) {
                 SyntaxKind::Name => target && self.name(child) == name,
@@ -46,12 +48,13 @@ impl Walker<'_> {
                 }),
                 _ => false,
             };
-            found || self.sets(child, name)
-        })
+            usize::from(found) + self.times_set(child, name)
+        };
+        self.tree.children(node).map(count).sum()
     }
 
-    /// The text of the number or text that `main` assigns to `name`, when it assigns it once and
-    /// never changes it at the top of its body.
+    /// The text of the number or text that `main` assigns to `name`, when one statement at the
+    /// top of its body does.
     fn constant_of(&self, main: NodeId, name: &str) -> Option<&str> {
         let mut assigned = self
             .tree
