@@ -341,6 +341,7 @@ mod integer_edges;
 mod integer_sums;
 mod integrate;
 mod integrate_multi;
+mod integrate_qmc;
 mod integrate_validation;
 mod interp1d;
 mod interpolate_arrays;

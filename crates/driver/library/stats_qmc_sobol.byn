@@ -37,6 +37,8 @@ class Sobol(Struct):
     """The direction numbers: a row for each bit of a place, a column for each dimension."""
     _shift: Array[u64, 1]
     """The first point, which every other is mixed with."""
+    _seed: int
+    """What the random numbers start from."""
 
     def __init__(
         self, d: int, *, scramble: bool = True, bits: int = 30, rng: int | None = None
@@ -52,14 +54,9 @@ class Sobol(Struct):
         self._bits = bits
         self._numbers = _directions(d, bits)
         self._shift = Array.zeros(d, u64)
+        self._seed = own_seed(rng)
         if scramble:
-            generator = child(own_seed(rng), [0])
-            for j in range(d):
-                drawn = generator.integers(0, 2, size=bits)
-                for i in range(bits):
-                    self._shift[j] = self._shift[j] | u64(drawn[i]) << u64(i)
-            for j in range(d):
-                _mix(self._numbers, j, generator.integers(0, 2, size=(bits, bits)))
+            _scramble(self._numbers, self._shift, self._seed, [0])
 
     def random(self: InOut[Self], n: int = 1) -> Raises[Array[f64, 2], ValueError]:
         """The next `n` points, one in each row, made on every core. Raises `ValueError` past the
@@ -106,6 +103,17 @@ class Sobol(Struct):
         self.num_generated = 0
 
 
+def sobol_share(points: Sobol, share: int, n: int) -> Raises[Array[f64, 2], ValueError]:
+    """`n` points for one of several independent estimates of an integral: the next of `points` for
+    `share` 0, and the first after another mixing for the others. `points` stays as it is."""
+    if share == 0:
+        same = points.copy()
+        return same.random(n)
+    other = Sobol(points.d, scramble=False, bits=points._bits, rng=points._seed)
+    _scramble(other._numbers, other._shift, points._seed, [0, share - 1, 0])
+    return other.random(n)
+
+
 def _directions(d: int, bits: int) -> Array[u64, 2]:
     """The direction numbers of `d` dimensions, a row for each of the `bits`: those of Joe and Kuo,
     continued by the recurrence of Bratley and Fox (Algorithm 659, 1988), and shifted so that the
@@ -133,6 +141,20 @@ def _directions(d: int, bits: int) -> Array[u64, 2]:
         for j in range(d):
             numbers[i, j] = numbers[i, j] << u64(bits - 1 - i)
     return numbers
+
+
+def _scramble(
+    numbers: InOut[Array[u64, 2]], shift: InOut[Array[u64, 1]], seed: int, path: list[int]
+) -> Raises[None, ValueError]:
+    """Mixes digits that are not mixed yet, by the random numbers that `seed` has for `path`."""
+    bits, d = numbers.shape
+    generator = child(seed, path)
+    for j in range(d):
+        drawn = generator.integers(0, 2, size=bits)
+        for i in range(bits):
+            shift[j] = shift[j] | u64(drawn[i]) << u64(i)
+    for j in range(d):
+        _mix(numbers, j, generator.integers(0, 2, size=(bits, bits)))
 
 
 def _mix(numbers: InOut[Array[u64, 2]], j: int, drawn: Array[int, 2]):

@@ -1,0 +1,37 @@
+"""Integrals of `integrate.qmc_quad` from a seed (roadmap 3.19.17). `record.py` records SciPy's
+lines."""
+
+from integrate import qmc_quad
+from stats.qmc import Halton, LatinHypercube, Sobol
+
+
+def hill(x: Array[f64, 2]) -> Array[f64, 1]:
+    """A hill around 0, in any number of dimensions."""
+    return 1.0 / (1.0 + (x * x).sum(axis=0))
+
+
+def faint(x: Array[f64, 2]) -> Array[f64, 1]:
+    """The logarithm of a Gaussian bell that is too small for a float."""
+    return -(x * x).sum(axis=0) - 800.0
+
+
+def main() -> Raises[None, ValueError]:
+    a, b = Array([0.0, -1.0, 0.5]), Array([1.0, 2.0, 0.0])
+    found = qmc_quad(hill, a, b, qrng=Halton(3, rng=1))
+    print(found.integral, found.standard_error)
+    found = qmc_quad(hill, a, b, qrng=Halton(3, rng=1, scramble=False), n_points=300, n_estimates=2)
+    print(found.integral, found.standard_error)
+    sobol = Sobol(3, rng=1)
+    sobol.fast_forward(5)
+    found = qmc_quad(hill, a, b, qrng=sobol, n_points=100, n_estimates=3)
+    print(found.integral, found.standard_error)
+    found = qmc_quad(hill, a, b, qrng=Sobol(3, rng=1, scramble=False, bits=20), n_points=64)
+    print(found.integral, found.standard_error)
+    found = qmc_quad(hill, a, b, qrng=LatinHypercube(3, rng=1), n_points=100)
+    print(found.integral, found.standard_error)
+    found = qmc_quad(hill, a, b, qrng=LatinHypercube(3, rng=1, strength=2), n_points=169)
+    print(found.integral, found.standard_error)
+    found = qmc_quad(faint, a, a + 1.0, qrng=Halton(3, rng=1), log=True)
+    print(found.integral, found.standard_error)
+    found = qmc_quad(hill, a, a, qrng=Halton(3, rng=1))
+    print(found.integral, found.standard_error)

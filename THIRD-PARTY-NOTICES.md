@@ -596,6 +596,7 @@ license whose text is given under [SciPy's FITPACK in C](#scipys-fitpack-in-c) a
 | [`crates/driver/library/integrate_implicit.byn`](crates/driver/library/integrate_implicit.byn) | What the implicit methods share: the checks and first step of `common.py`, and `num_jac` |
 | [`crates/driver/library/integrate_radau.byn`](crates/driver/library/integrate_radau.byn) | `Radau` of `radau.py` |
 | [`crates/driver/library/integrate_bdf.byn`](crates/driver/library/integrate_bdf.byn) | `BDF` of `bdf.py` |
+| [`crates/driver/library/integrate_qmc.byn`](crates/driver/library/integrate_qmc.byn) | The order of the random numbers and the sums of `qmc_quad`, from `scipy/integrate/_quadrature.py` (roadmap 3.19.17) |
 | [`crates/driver/library/integrate_events.byn`](crates/driver/library/integrate_events.byn) | The events of `ivp.py`, and `brentq` of `scipy/optimize/Zeros/brentq.c` |
 | [`crates/driver/library/integrate_solution.byn`](crates/driver/library/integrate_solution.byn) | `OdeResult` of `ivp.py`, and `OdeSolution` and the interpolants of `common.py`, `rk.py`, `radau.py` and `bdf.py` |
 
