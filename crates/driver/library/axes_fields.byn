@@ -9,10 +9,10 @@ lines, which embeds the `AxesBars` of bars, which embeds the `AxesMarks` of line
 and ticks.
 """
 
-from artist import Artist, Colorbar, Image, Kind
+from artist import Artist, Image, Kind
 from axes_contours import AxesContours, axes_contours
 from cm import get_cmap, listed
-from colorbar import band_colorbar, curve_colorbar, make_colorbar
+from colorbar import Colorbar, band_colorbar, curve_colorbar, form_of, make_colorbar
 from datetime import datetime
 from datetime_calendar import DateLike
 from image import (
@@ -34,6 +34,7 @@ class AxesFields(Struct):
     base: Embed[AxesContours]  # contour lines and all that `AxesMarks` holds
     images: list[Image]  # every image, in the order drawn
     _colorbars: list[Colorbar]  # each colorbar asked for; the last is drawn
+    _bar_side: str  # where its colorbar or its figure's stands, "right" or "bottom"; "" for none
 
     def pcolormesh(
         self: InOut[Self], X: Array[f64, 1], Y: Array[f64, 1], C: Array[f64, 2],
@@ -290,6 +291,7 @@ class AxesFields(Struct):
         self: InOut[Self], label: str = "", ticks: Array[f64, 1] = Array.zeros(0),
         ticklabels: list[str] = [], *, extend: str = "", orientation: str = "vertical",
         fraction: f64 = 0.15, shrink: f64 = 1.0, aspect: f64 = 20.0, pad: f64 | None = None,
+        format: str = "",
     ) -> None:
         """Draws a colorbar of the last image so far, mesh, `contourf`, or `scatter` or `quiver`
         with `c`, beside the axes, as matplotlib's `Figure.colorbar(im, ax=ax)`: it takes 15% of the
@@ -303,7 +305,8 @@ class AxesFields(Struct):
         `orientation="horizontal"` lays the bar under the axes. `fraction` is the part of the axes'
         room it takes, `pad` the gap before it, 0.05, or 0.15 under the axes, where the numbers of
         the x axis are, `shrink` how long it is beside them, and `aspect` how many times as long as
-        thick.
+        thick. `format` is a pattern for the numbers at the ticks, such as `"{x:.0f} K"`, which
+        `StrMethodFormatter` of `ticker` describes, or `"%.1f"`, as `FormatStrFormatter` takes it.
 
         Panics when there is neither yet, `ticklabels` is not one per tick, `extend` is another name
         but `"neither"`, `orientation` is another name, or the bar leaves the axes no room, where
@@ -322,11 +325,14 @@ class AxesFields(Struct):
         for i in range(len(self.artists)):
             if self.artists[i].mapped == last:
                 self.artists[i].color = first_color(self.images[last])
+        form = form_of(format)
         if len(self.images[last].levels) > 0:
-            self._colorbars.append(band_colorbar(self.images[last], label, ticks, ticklabels, last))
+            self._colorbars.append(
+                band_colorbar(self.images[last], label, ticks, ticklabels, last, form)
+            )
         elif len(self.images[last].curve) > 0:
             self._colorbars.append(
-                curve_colorbar(self.images[last], label, ticks, ticklabels, last)
+                curve_colorbar(self.images[last], label, ticks, ticklabels, last, form)
             )
         else:
             self._colorbars.append(make_colorbar(label, ticks, ticklabels, last))
@@ -350,8 +356,10 @@ class AxesFields(Struct):
         self._colorbars[k].shrink = shrink
         self._colorbars[k].aspect = aspect
         self._colorbars[k].pad = gap
+        self._colorbars[k].form = form
+        self._bar_side = "bottom" if level else "right"
 
 
 def axes_fields() -> AxesFields:
     """An axes with nothing drawn on it."""
-    return AxesFields(axes_contours(), [], [])
+    return AxesFields(axes_contours(), [], [], "")

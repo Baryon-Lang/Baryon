@@ -518,6 +518,7 @@ mod plotting_date_rules;
 mod plotting_dates;
 mod plotting_edges;
 mod plotting_fields;
+mod plotting_figure_bar;
 mod plotting_figure_labels;
 mod plotting_figures;
 mod plotting_formatters;

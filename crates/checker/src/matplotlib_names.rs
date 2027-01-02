@@ -67,8 +67,9 @@ pub(crate) fn parameter_note(
             "leave it out: the page is white, or has no color with `transparent=True`"
         }
         ("colorbar", "ax" | "cax" | "mappable") => {
-            "leave it out: `ax.colorbar(label=\"counts\")` belongs to the axes it is called on, \
-             and shows the last image drawn there"
+            "leave it out: `ax.colorbar(label=\"counts\")` belongs to the axes it is called on and \
+             `fig.colorbar(label=\"counts\")` to all the axes of a figure, and each shows the \
+             last image drawn there"
         }
         (
             _,
@@ -101,9 +102,6 @@ pub(crate) fn member_note(class: &str, wanted: &str) -> Option<&'static str> {
         ("Figure", "add_subplot" | "add_axes" | "add_gridspec" | "gca") => {
             "the figure is made with its grid of axes: `fig = plt.subplots(2, 1)`, then \
              `fig.axes[0].plot(x, y)`"
-        }
-        ("Figure", "colorbar") => {
-            "the axes draw it, for their last image: `fig.axes[0].colorbar(label=\"counts\")`"
         }
         ("Axes" | "WCSAxes", "show") => "save it and look at the file: `ax.savefig(\"plot.png\")`",
         ("Figure", "show") => "save it and look at the file: `fig.savefig(\"plot.png\")`",

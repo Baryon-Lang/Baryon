@@ -89,6 +89,9 @@ each may carry new features as well as fixes.
   the time, and are the same (roadmap 4.8.243).
 
 ### Added
+- **`fig.colorbar(label="counts")`** draws one colorbar for a whole grid of plots, as matplotlib's
+  `fig.colorbar(im, ax=fig.axes)`, and `format="{x:.0f} K"` of a colorbar writes the numbers at its
+  ticks (roadmap 3.15.90).
 - **`ax.ecdf`** draws the part of the data that is at most each value, `fill_between(step="post")`
   fills under level steps, and `hist(rwidth=0.8)` leaves a gap between the bars
   ([Areas and lines without ends](docs/reference/plot-layout.md#areas-and-lines-without-ends),

@@ -1,0 +1,67 @@
+"""The `figure_bars` library file: the one colorbar of all the axes of a figure, which matplotlib
+draws for `fig.colorbar(im, ax=fig.axes)` (decision 0046).
+
+It is internal to the standard library: `figure` imports it, and a program cannot, so a program's
+own `figure_bars.byn` is never hidden by it.
+
+`Axes.colorbar` chooses the ticks and the texts, and `draw_colorbar` draws the bar in the box around
+the whole grid. This file moves the axes out of its way.
+"""
+
+from artist import Image
+from colorbar import Colorbar, draw_colorbar
+from tight_layout import Overhang, extent
+
+
+class FigureBar(Struct):
+    """The colorbar of all the axes of a figure."""
+
+    colorbar: Colorbar  # what it shows and how large it is
+    axes: int  # the number of the axes whose image it shows
+
+    def _left(self: Self) -> f64:
+        """The part of the grid's width, or of its height, that the axes keep."""
+        return 1.0 - self.colorbar.fraction - self.colorbar.pad
+
+    def beside(
+        self: Self, cell: tuple[f64, f64, f64, f64], grid: tuple[f64, f64, f64, f64]
+    ) -> tuple[f64, f64, f64, f64]:
+        """Where the `cell` of an axes lies once the bar has taken its part of the box `grid` around
+        all of them: every cell and every gap shrinks alike, as matplotlib's `make_axes` moves the
+        axes."""
+        left, top, right, bottom = cell
+        part = self._left()
+        if self.colorbar.level:
+            upper = grid[1]
+            return (left, upper + part * (top - upper), right, upper + part * (bottom - upper))
+        return (grid[0] + part * (left - grid[0]), top, grid[0] + part * (right - grid[0]), bottom)
+
+    def spread(
+        self: Self, overhangs: InOut[list[Overhang]], columns: int,
+        grid: tuple[f64, f64, f64, f64], image: Image,
+    ) -> None:
+        """Makes `tight_layout` leave room for the bar of `image` as well. `overhangs` has how far
+        the labels of each axes reach past its cell, row by row in so many `columns`. Past the last
+        column, or the last row, that becomes how far the bar's own labels reach past the box
+        `grid`. Between the others it grows as the gaps shrink for the bar."""
+        drawn = extent(self.colorbar.label.split("\n"))
+        draw_colorbar(image, grid, self.colorbar, drawn)
+        part = self._left()
+        level = self.colorbar.level
+        taken = (1.0 - part) * (grid[3] - grid[1] if level else grid[2] - grid[0])
+        rows = len(overhangs) // columns
+        for k in range(len(overhangs)):
+            if level:
+                if k // columns > 0:
+                    overhangs[k].top /= part
+                if k // columns < rows - 1:
+                    overhangs[k].bottom /= part
+                else:
+                    overhangs[k].bottom = max(overhangs[k].bottom - taken, drawn.bottom - grid[3])
+            else:
+                if k % columns > 0:
+                    overhangs[k].left /= part
+                if k % columns < columns - 1:
+                    overhangs[k].right /= part
+                else:
+                    overhangs[k].right = max(overhangs[k].right - taken, drawn.right - grid[2])

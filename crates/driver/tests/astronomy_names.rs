@@ -147,8 +147,8 @@ fn figures_and_colour_bars_have_another_form() {
         [
             "`ax = plt.axes()` is a figure with one set of axes, and `fig = plt.subplots(1, 1, figsize=(8.0, 6.0))` one of another size, drawn on with `fig.axes[0].plot(x, y)`",
             "the figure keeps its axes: draw on them there, `fig.axes[0].plot(x, y)`",
-            "`ax.colorbar(label=\"counts\")` shows the last image drawn on the axes, so it needs no picture",
-            "the axes draw it, for their last image: `fig.axes[0].colorbar(label=\"counts\")`",
+            "`colorbar(label=\"counts\")` shows the last image drawn on the axes, or on those of the figure, so it needs no picture",
+            "`colorbar(label=\"counts\")` shows the last image drawn on the axes, or on those of the figure, so it needs no picture",
             "give the labels with the ticks, `ax.set_xticks(places, names)`, or leave the numbers out with `ax.tick_params(labelbottom=False, labelleft=False)`",
         ]
     );

@@ -19,7 +19,7 @@ They are internal, so a program's own `colors.byn` or `image.byn` is never hidde
 | `axes_ticks`, `spines`, `axes_points`, `axes_errors`, `error_limits` | Hold the methods that place and style ticks, the lines of the box, and those that draw markers and error bars |
 | `axes_marks`, `axes_hist`, `axes_levels`, `axes_bars`, `axes_groups`, `bars`, `aspect` | Hold the methods that draw steps and bands, histograms, level bars, upright bars and stems, and bars in groups; draw bars that start anywhere; widen a range so units have one length |
 | `axes_fields`, `axes_bands`, `axes_arrows`, `norms`, `symlog`, `symlog_ticks`, `axes_contours`, `axes_streams`, `contour_labels`, `insets`, `mesh`, `slanted`, `axes_hexagons`, `hexagons`, `quiver`, `quiver_key`, `streamplot`, `axes_extras` | Hold the methods that draw values over a plane and arrows; scale the colors, and lay an axis out on both sides of 0, and place its ticks; draw contour lines and streamlines; place the labels on those; frame what an inset shows; lay out a mesh's cells; count points in a honeycomb; work out arrows; follow a flow; list what only some programs draw |
-| `figure`, `figure_links`, `figure_saving`, `axes_draw`, `axes_layers`, `axes_role`, `axis`, `legend`, `image`, `colorbar` | Lay a grid of axes out; share ranges and size rows and columns; draw one axes and those attached to it; draw what it holds in order; say which is attached to which; draw an axis's ticks and labels, a legend, an image and a colorbar |
+| `figure`, `figure_bars`, `figure_links`, `figure_saving`, `axes_draw`, `axes_layers`, `axes_role`, `axis`, `legend`, `image`, `colorbar` | Lay a grid of axes out; make room for a colorbar of them all; share ranges and size rows and columns; draw one axes and those attached to it; draw what it holds in order; say which is attached to which; draw an axis's ticks and labels, a legend, an image and a colorbar |
 | `round_box` | Gives the outline of the box with round corners around a legend or a text |
 | `backend_bases` | Lists the calls every renderer takes |
 | `backend_svg` | Writes the SVG file |
@@ -99,7 +99,8 @@ A matplotlib script changes in these places:
 | `ax.errorbar(x, y, yerr=None)` | leave `yerr` out | An array argument that may be absent is an empty array by default |
 | `ax.imshow(z, cmap=ListedColormap(table))` | `ax.imshow(z, cmap=table)` | The table of colors is the colormap |
 | `ax.imshow(z, norm=LogNorm(1, 1000))` | `ax.imshow(z, norm="log", vmin=1, vmax=1000)` | matplotlib takes this form too |
-| `im = ax.imshow(z)`, `fig.colorbar(im)` | `ax.imshow(z)`, `ax.colorbar()` | The colorbar belongs to the axes and shows its last image or `scatter` with `c`, as there is no `fig` to ask |
+| `im = ax.imshow(z)`, `fig.colorbar(im)` | `ax.imshow(z)`, `ax.colorbar()` | The colorbar belongs to the axes and shows its last image or `scatter` with `c` |
+| `fig.colorbar(im, ax=fig.axes)` | `fig.colorbar()` | One bar for all the axes of the figure, of the last image on them |
 | `top = ax.twiny()`, `right = ax.twinx()` | `top = plt.axes()`, draw on it, then `ax.twiny(top)`; the same for `ax.twinx(right)` | The second axes are given to the first, which then own them ([Second axes](plot-second-axes.md)) |
 | `plt.tight_layout()` | `fig.tight_layout()` | The same: there is no hidden current figure |
 | `plt.plot(t, x)`, `plt.savefig(...)` | not provided | These draw on a hidden current figure, a module-level variable, and Baryon has none: a parallel loop would race on it |
@@ -153,7 +154,7 @@ so.
 | `ax.grid(visible=True, *, which="major", axis="both", color="#b0b0b0", linestyle="-", linewidth=0.8, alpha=1.0)` | Draws lines across the axes at every tick, or stops drawing them; `axis="x"` or `"y"` for the ticks of one axis, and `which="minor"` or `"both"` for the [minor ticks](plot-layout.md#ticks) | `Axes.grid` |
 | `ax.imshow(X, cmap="viridis", vmin=None, vmax=None, origin="upper", aspect="equal", extent=None, alpha=1.0, norm="linear", *, interpolation="auto")` | Draws the `Array[f64, 2]` `X` as an image, one colored cell per element; `cmap` is a name or a table of colors, and [`norm="log"`](plot-fields.md#logarithmic-colors) spreads them over the logarithms, and [other scales](plot-fields.md#other-scales-of-color) show both signs or small values | `Axes.imshow` |
 | `ax.imshow(X, *, origin="upper", aspect="equal", extent=None, alpha=1.0, interpolation="auto")` | Draws an `Array[u8, 3]` or `Array[f64, 3]` as a [picture with its own colors](#pictures-with-their-own-colors) | `Axes.imshow` of an RGB or RGBA array |
-| `ax.colorbar(label="", ticks=Array.zeros(0), ticklabels=[], *, extend="", orientation="vertical", fraction=0.15, shrink=1.0, aspect=20.0, pad=None)` | Draws a colorbar of the last image, `hist2d`, `pcolormesh`, `contourf`, or `scatter` or `quiver` with `c` on the right of the axes, or [under them](#colorbars), with ticks at `ticks` named by `ticklabels` when they are given | `Figure.colorbar(im, ax=ax, label=..., ticks=...)`, then `cbar.ax.set_yticklabels` |
+| `ax.colorbar(label="", ticks=Array.zeros(0), ticklabels=[], *, extend="", orientation="vertical", fraction=0.15, shrink=1.0, aspect=20.0, pad=None, format="")` | Draws a colorbar of the last image, `hist2d`, `pcolormesh`, `contourf`, or `scatter` or `quiver` with `c` on the right of the axes, or [under them](#colorbars), with ticks at `ticks` named by `ticklabels` when they are given | `Figure.colorbar(im, ax=ax, label=..., ticks=...)`, then `cbar.ax.set_yticklabels` |
 | `ax.set_title(label, fontsize=12.0)` | Sets the title, centred above the axes | `Axes.set_title` |
 | `ax.set_xlabel(xlabel, *, fontsize=10.0, color="k", labelpad=4.0)`, `ax.set_ylabel(...)` | Sets the label under the x axis, or left of the y axis, `labelpad` points from the numbers | `Axes.set_xlabel`, `Axes.set_ylabel` |
 | `ax.set(title=..., xlabel=..., ylabel=..., xlim=..., ylim=..., xscale=..., yscale=..., xticks=..., xticklabels=..., yticks=..., yticklabels=..., aspect=...)` | Sets [several of these](#several-settings-at-once) in one call | `Axes.set` |
@@ -169,6 +170,7 @@ so.
 | `ax.twiny(top)`, `ax.twinx(right)` | Draws the axes `top` or `right` over these, with an x axis of their own [along the top](plot-second-axes.md) or a y axis of their own along the right | `top = Axes.twiny()`, `right = Axes.twinx()` |
 | `fig.suptitle(t, fontsize=12.0, *, x=0.5, y=0.98)` | Sets the title of a [grid of plots](#grids-of-plots), centred at the top of the figure | `Figure.suptitle` |
 | `fig.supxlabel(t, fontsize=12.0, *, x=0.5, y=0.01)`, `fig.supylabel(t, fontsize=12.0, *, x=0.02, y=0.5)` | Sets one label for all the x axes of a grid of plots, or for all its y axes | The same names |
+| `fig.colorbar(label="", ticks=Array.zeros(0), ticklabels=[], *, extend="", orientation="vertical", fraction=0.15, shrink=1.0, aspect=20.0, pad=None, format="")` | Draws [one colorbar for all the axes](#colorbars) of a grid of plots, of the last image on them | `Figure.colorbar(im, ax=fig.axes)` |
 | `ax.savefig(fname, dpi=100.0, *, bbox_inches=None, pad_inches=0.1, transparent=False)` | Writes a figure holding the axes; the extension picks the format, `.svg`, [`.png`](plot-files.md#png-files) or [`.pdf`](plot-files.md#pdf-files), and `dpi` a PNG's dots an inch; [`bbox_inches="tight"`](plot-files.md#the-page) cuts the page to the plot | `Figure.savefig` |
 
 A `\n` in a title, a label, a name at a tick or a text starts a new line, as in matplotlib.
@@ -430,6 +432,30 @@ takes; `pad`, the part left free between the two, 0.05, or 0.15 under the axes, 
 numbers and label need it; `shrink`, its length beside that of the room; and `aspect`, how many
 times as long as thick it is. `extend="both"` gives it points for
 [values past its ends](plot-fields.md#logarithmic-colors).
+
+`format` writes the numbers at the ticks: `"{x:.0f} K"`, with `{x}` for the number, or `"%.1f"`, as
+[the formatters of an axis](plot-layout.md#ticks) take their patterns. `ticklabels` go before it.
+
+`fig.colorbar` draws one bar for a whole grid of plots, and every axes gives up its part of the
+room, as with matplotlib's `fig.colorbar(im, ax=fig.axes)`. It shows the last image of the last axes
+that has one, so give every image the same `vmin` and `vmax`, or the same `norm`:
+
+```python
+import byplot as plt
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    heat = Array([[float(i * j) for j in range(30)] for i in range(20)])
+    fig = plt.subplots(1, 3, figsize=(8.0, 3.0), sharey=True)
+    for hour in range(3):
+        fig.axes[hour].imshow(heat * (0.5 + 0.25 * float(hour)), vmin=0.0, vmax=551.0)
+        fig.axes[hour].set_title(f"{hour} h")
+    fig.colorbar("temperature", format="{x:.0f} K", shrink=0.6)
+    fig.savefig("heat.svg")
+```
+
+`fig.tight_layout()` leaves room for the labels of that bar too, where matplotlib warns that it
+cannot.
 
 A map of numbers over a grid is drawn the same way with a named colormap:
 

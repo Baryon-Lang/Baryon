@@ -99,13 +99,11 @@ def _box(
     matplotlib's `apply_aspect` narrows it: about its centre, but towards a colorbar beside or under
     it, which stays close."""
     left, top, right, bottom = cell
-    beside = False  # whether a colorbar stands on the right, and whether one lies below
-    under = False
+    beside = ax._bar_side == "right"  # whether a colorbar stands there, and whether one lies below
+    under = ax._bar_side == "bottom"
     if len(ax._colorbars) > 0:
         last = len(ax._colorbars) - 1
         taken = ax._colorbars[last].fraction + ax._colorbars[last].pad
-        under = ax._colorbars[last].level
-        beside = not under
         if under:
             bottom = bottom - taken * (bottom - top)
         else:

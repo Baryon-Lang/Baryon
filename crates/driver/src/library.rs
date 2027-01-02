@@ -318,6 +318,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "fft_shift",
     "fields_texts",
     "figure",
+    "figure_bars",
     "figure_links",
     "figure_saving",
     "fits",
