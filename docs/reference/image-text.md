@@ -1,9 +1,10 @@
 # Image text
 
 `image.text` writes on a picture, as Pillow's `ImageDraw.text` does. For more, `images.fonts` turns
-text into a [path](image-paths.md), in a built-in font or one from a file. The path is filled, stroked, turned or made larger as any other, so letters stay sharp at any size. It
-is a **preview**: a later release may change its names and forms. [Roadmap](../../ROADMAP.md) 4.8.15
-lists what follows.
+text into a [path](image-paths.md), in a built-in font or one from a file. The path is filled,
+stroked, turned or made larger as any other, so letters stay sharp at any size. It is a **preview**:
+a later release may change its names and forms. [Roadmap](../../ROADMAP.md) 4.8.15 lists what
+follows.
 
 | Name | What it does |
 | --- | --- |
@@ -136,7 +137,7 @@ break in the text, `"\n"`, starts a new line below, as far down as the font says
 `Font.default` needs no file, and gives the same letters on every computer. It is DejaVu Sans, as in
 [plots](plotting.md), with 218 characters: the English letters, the digits and signs of a keyboard,
 the Greek letters, and [the signs, digits and accented letters](plot-files.md#png-files) that labels
-of plots use.
+of plots use. The sign `©` is not among them: name a font file for it.
 
 ```python
 from images import Image
@@ -330,8 +331,10 @@ looks softer than in a window, and looks right in print.
 - Variable fonts are drawn in their default form, and coloured ones without their colours.
 
 Not built yet: a font's optional features, such as small capitals, and a way to turn the standard
-ones off; fonts by the name of their family; spacing between letters and lines of your choice; words
-divided by a dictionary; and scripts that need shaping.
+ones off; fonts by the name of their family; words
+divided by a dictionary; and scripts that need shaping. A
+text of an [`Editor`](image-editing.md#texts) has more: the space between letters and between lines,
+and letters with a size, a colour or a font of their own.
 
 ## Errors
 

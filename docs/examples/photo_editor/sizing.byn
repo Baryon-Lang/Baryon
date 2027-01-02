@@ -66,6 +66,7 @@ class Sizing(Struct):
             editor.crop(
                 canvas_box(before, (asked.width, asked.height), asked.choice), rim=asked.rim()
             )
+            use_again(editor, 0, len(editor.layers) - 1, 1.0)  # a shadow falls on the added space
             editor.name_step("Canvas size")
         return True
 

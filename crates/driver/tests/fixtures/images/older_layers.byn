@@ -1,0 +1,58 @@
+"""Layers that mix as in GIMP 2.8, large enough that tables take the place of powers, against the
+same layers cut into parts so small that every pixel takes its powers. The layers also come
+back from an XCF file, whose tiles are 64 pixels wide, in a size that ends with a tile and in one
+that does not.
+"""
+
+import random
+
+from images import Image
+from images.layers import Layer, merge_layers, open_layers, save_layers
+
+_PART: Final = 16
+
+
+def picture(high: int, wide: int, seed: int) -> Raises[Image, ValueError]:
+    """Random colours, a third of them clear, a third solid and the others half clear, with dark
+    colours in the left half."""
+    rng = random.default_rng(seed)
+    samples: Array[u8, 3] = Array.zeros((high, wide, 4), u8)
+    for row in range(high):
+        for column in range(wide):
+            most = 12 if column < wide // 2 else 256
+            for channel in range(3):
+                samples[row, column, channel] = u8(rng.integers(0, most))
+            kind = rng.integers(0, 3)
+            samples[row, column, 3] = u8(
+                0 if kind == 0 else (255 if kind == 1 else int(rng.integers(1, 255)))
+            )
+    return Image.fromarray(samples)
+
+
+def older(images: list[Image]) -> list[Layer]:
+    """The pictures as layers, all but the lowest mixed as in GIMP 2.8."""
+    layers = [Layer(image) for image in images]
+    layers[1].opacity = 0.35
+    layers[1].is_older = True
+    layers[2].is_older = True
+    return layers
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    for size in [128, 130]:
+        images = [picture(size, size, seed) for seed in range(3)]
+        layers = older(images)
+        whole = merge_layers(layers, (size, size))
+        parts = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+        for top in range(0, size, _PART):
+            for left in range(0, size, _PART):
+                box = (left, top, min(left + _PART, size), min(top + _PART, size))
+                pieces = [image.crop(box) for image in images]
+                part = merge_layers(older(pieces), (box[2] - left, box[3] - top))
+                parts.paste(part, (left, top))
+        print(size, whole.mode, (whole.to_array(u8) == parts.to_array(u8)).all())
+        save_layers("older.xcf", layers, (size, size))
+        again = open_layers("older.xcf")
+        for k in range(3):
+            same = again.layers[k].image.to_array(u8) == images[k].to_array(u8)
+            print(again.layers[k].is_older, same.all())

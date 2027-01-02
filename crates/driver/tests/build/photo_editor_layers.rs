@@ -1,7 +1,7 @@
 //! Layers that adjust colours and effects of layers in the example photo editor
 //! (`docs/examples/photo_editor`, roadmap 4.8.140, 4.8.167 and 4.8.168): where a person sets them.
 
-use super::gui::{BACKGROUND, wait_for};
+use super::gui::{BACKGROUND, first_colors, wait_for};
 use super::photo_editor::EDITOR;
 use super::window::{Screen, build_files};
 use super::{baryon_build, package, stderr};
@@ -73,7 +73,7 @@ fn the_example_photo_editor_adjusts_and_outlines() -> io::Result<()> {
     let yellow = [255, 208, 96];
     // On the stroke and below it.
     let places = [(600, 300), (600, 312)];
-    let night = screen.colors(places)?[1];
+    let night = first_colors(&screen, places)?[1];
     let opposite = |color: [u8; 3]| color.map(|part| 255 - part);
     let white = [255; 3];
     let steps = [

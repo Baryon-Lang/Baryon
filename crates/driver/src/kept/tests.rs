@@ -98,10 +98,23 @@ fn a_lock_is_taken_on_a_file_open_for_writing() {
     let path = cache("lock").join(INPUTS);
     fs::write(&path, "ab").unwrap();
     let held = lock_alone(&path).unwrap();
-    held.set_len(1).unwrap();
+    held.0.set_len(1).unwrap();
     assert!(lock_alone(&path).is_err(), "it is held");
     drop(held);
     assert!(lock_alone(&path).is_ok());
+}
+
+/// A program that another thread starts has the locked file open too for a moment, as a second
+/// handle has it here. The next to ask still gets the lock.
+#[test]
+fn a_lock_goes_though_the_file_is_open_elsewhere() {
+    let path = cache("inherited").join(INPUTS);
+    fs::write(&path, "ab").unwrap();
+    let held = lock_alone(&path).unwrap();
+    let inherited = held.0.try_clone().unwrap();
+    drop(held);
+    assert!(lock_alone(&path).is_ok());
+    drop(inherited);
 }
 
 /// A program runs while it is copied, and `os.replace("other", sys.argv[0])` puts another file in

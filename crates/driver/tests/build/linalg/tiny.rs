@@ -269,3 +269,75 @@ def main() -> Raises[None, LinAlgError]:
     )
     .unwrap();
 }
+
+/// `eig` and `eigvals` of matrices whose rows repeat, which reduce to a block of entries down to
+/// 1e-200: they raised "Eigenvalues did not converge" from about 60 rows in `f64` and 30 in `f32`
+/// (roadmap 1.9.2282, issue #4013). Each line counts, for one pattern, the entries of a v − v w
+/// that are not within rounding of the largest eigenvalue's size. The line after them checks a matrix
+/// of ones and zeros whose eigenvalues are 100, 50 and 148 zeros, and the last one `f32` matrices
+/// whose rows differ by up to 1e40 in size, which raised the same: eigenvectors that are not 1 long.
+#[test]
+fn eig_of_repeated_rows() {
+    let program = "\
+from linalg import LinAlgError, eig, eigvals
+
+
+def pattern[T: Float](kind: int, n: int, one: T) -> Array[T, 2]:
+    a = Array.zeros((n, n), T)
+    for i in range(n):
+        for j in range(n):
+            value = float((i * 7 % 5 + 1) * (j * 3 % 4 + 1)) + float(i % 3 * (j % 2))
+            if kind == 1:
+                value = float((i + j) % 4) * 0.3
+            elif kind == 2:
+                value = float(i * j % 7 - 3) * 1e-30
+            a[i, j] = T(value)
+    return a
+
+
+def main() -> Raises[None, LinAlgError]:
+    for kind in range(3):
+        wrong = 0
+        for n in [40, 60, 130, 150]:
+            a = pattern(kind, n, 1.0)
+            w, v = eig(a)
+            largest = max([abs(value) for value in w])
+            for k in range(n):
+                for i in range(n):
+                    entry = -v[i, k] * w[k]
+                    for j in range(n):
+                        entry += a[i, j] * v[j, k]
+                    if not abs(entry) < 1e-13 * largest:
+                        wrong += 1
+            b = pattern(kind, n, f32(1.0))
+            values, vectors = eig(b)
+            alone = eigvals(b)
+            for k in range(n):
+                wrong += int(values[k] != alone[k]) + int(not abs(vectors[0, k]) <= 1.0)
+        print(wrong)
+    ones = Array.zeros((150, 150), f64)
+    for i in range(150):
+        for j in range(150):
+            ones[i, j] = float(i % 2 == j % 2 or j % 3 == 0)
+    found = sorted([abs(value) for value in eigvals(ones)])
+    print(found[147] < 1e-12, round(found[148], 9), round(found[149], 9))
+    wrong = 0
+    for n in [33, 64, 90, 150]:
+        apart = Array.zeros((n, n), f32)
+        for i in range(n):
+            for j in range(n):
+                value = float((i * 31 + j * j * 17) * 7919 % 1009 - 504)
+                apart[i, j] = f32(value * 10.0 ** -float(i * 5 % 41))
+        values, vectors = eig(apart)
+        for k in range(n):
+            length = sum([abs(vectors[i, k]) ** 2.0 for i in range(n)])
+            wrong += int(not abs(length - 1.0) < 1e-5)
+    print(wrong)
+";
+    prints(
+        "linalg-repeated-eig",
+        program,
+        "0\n0\n0\nTrue 50.0 100.0\n0\n",
+    )
+    .unwrap();
+}

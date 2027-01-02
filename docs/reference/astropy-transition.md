@@ -72,11 +72,10 @@ behavior differs from AstroPy's ([the AstroBaryon roadmap](../design/astrobaryon
    ([Checksums](fits-compressed.md#checksums)).
 10. **Some calls take a different shape until the language grows.** A bound method cannot be
     passed, so `z_at_value(cosmo.age, ...)` is `cosmo.z_at_value("age", ...)`; a built-in cosmology
-    is a function, `Planck18()`; a unit given as an argument is text, `unit="deg"`, but for the
-    `to` and `to_value` of a quantity, an angle or an interval; and an error Baryon has no class
-    for yet, such as `TypeError`, is a `ValueError` with AstroPy's message, while an error in one
-    of the library's properties stops the program
-    ([Cosmology](astrobaryon-cosmology.md#for-astropy-users),
+    is a function, `Planck18()`; a function of your own takes a quantity and not a unit, where the
+    library's take both, `unit=u.deg`; and an error Baryon has no class for yet, such as
+    `TypeError`, is a `ValueError` with AstroPy's message, while an error in most of the library's
+    properties stops the program ([Cosmology](astrobaryon-cosmology.md#for-astropy-users),
     [Time](astrobaryon-time.md#for-astropy-users)).
 
 One result differs on purpose. **A fit of very faint or very bright data finds the answer.** For a

@@ -158,7 +158,7 @@ class Painter(Struct):
         self._keep(whole)
         self._keep_source(whole, offset)
         made = heal(self._before(whole), chosen, source, target, self._base)
-        self._put(whole, made)
+        changed = self._put(whole, made)
         # Turning the step back needs only what was there before all of it.
         left, top, right, bottom = whole
         if self._mask_base.size > 0:
@@ -166,7 +166,7 @@ class Painter(Struct):
             self._done[-1].parts = [MaskPart(left, top, before)]
         elif not self._is_lifted:  # and otherwise the step has the whole layer already
             self._done[-1].patches = [Patch(left, top, self._before(whole))]
-        return whole
+        return changed
 
     def dodge(
         self: InOut[Self], start: tuple[f64, f64], end: tuple[f64, f64], brush: Brush,
@@ -370,7 +370,8 @@ class Painter(Struct):
         self: InOut[Self], box: tuple[int, int, int, int], made: Image
     ) -> Raises[tuple[int, int, int, int], ValueError]:
         """Puts `made` into the part `box` of the stroke's layer, or of its mask, keeps what was
-        there for the step, and gives `box`."""
+        there for the step. Gives the part of the picture that changed, larger than `box` when a
+        layer has an effect, such as a shadow."""
         left, top, right, bottom = box
         layer = self._done[-1].layer
         if self._mask_base.size > 0:

@@ -1,0 +1,29 @@
+"""A layer of an `Editor` whose mask was just added, so that it is the mask which a brush changes,
+is turned and scaled: its filters and its text follow, and undo gives them back (issue #3801)."""
+
+from images import Image
+from images.editing import Editor, LayerFilter, Text
+from images.filters import gaussian_blur
+from images.selections import Selection
+from images.transforms import Transform
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    editor = Editor.from_image(Image.new("RGB", (40, 30), "teal"))
+    editor.choose(0)
+    editor.change_filters([LayerFilter("Blur", [1.5])], gaussian_blur(editor.unfiltered(), 1.5))
+    editor.add_mask(Selection.ellipse(editor.size, (5, 5, 30, 25)))
+    editor.transform_layer(Transform.rotation(6.0))
+    print("turned", len(editor.filters()), editor.is_on_mask)
+    editor.undo()
+    print("undone", len(editor.filters()))
+    editor.edit_mask()
+    editor.transform_layer(Transform.scaling(1.5, 1.5), keep_filters=True)
+    print("scaled", len(editor.filters()))
+
+    editor.add_text(Text("Moon", size=20.0, at=(4, 4)))
+    editor.add_mask()
+    editor.transform_layer(Transform.rotation(6.0))
+    print("a turned text is one", editor.text() is not None)
+    editor.undo()
+    print("and before", editor.text() is not None)

@@ -255,8 +255,9 @@ formulas are Photoshop's, which work on the sRGB numbers of a picture even when 
 light. The functions of [`images.filters`](image-colors.md) follow GIMP and give somewhat other
 colours.
 
-A [Photoshop file](#photoshop-files) keeps adjustment layers. An XCF file has no room for them, and
-`save_layers` raises `ValueError`, which names the layer; merge it down first.
+A [Photoshop file](#photoshop-files) of 8 or 16 bits keeps adjustment layers. An XCF file has no
+room for them, nor has a Photoshop file of 32 bits, where Photoshop adjusts light and not sRGB
+numbers. There `save_layers` raises `ValueError`, which names the layer; merge it down first.
 
 ### A table of colours
 
@@ -345,7 +346,8 @@ moved [255, 255, 255, 255]
 What an effect is given can be read and changed in its fields of the same names, and four more:
 `color`, as three numbers from 0 to 1, `reach`, for how much of a blurred glow is solid,
 `is_cut`, `True` when a shadow is left out under the layer, which shows when `fill` is low, and
-`visible`. The order in the list does not count: shadows lie lowest, then glows, then strokes, and
+`visible`. `kind`, an `EffectKind`, says which function made it: `DROP_SHADOW`, `STROKE` and so on.
+The order in the list does not count: shadows lie lowest, then glows, then strokes, and
 over the layer patterns, gradients, colours, satins, inner glows, inner shadows, strokes inside and
 bevels, in this order. Of two of a kind the first covers.
 
@@ -414,6 +416,9 @@ def main() -> Raises[None, ValueError]:
 [28, 57, 85, 113, 142, 170, 198, 227]
 [57, 113, 170, 227, 227, 170, 113, 57]
 ```
+
+A contour that starts above 0 makes something of nothing. A shadow or a glow then shows over a whole
+box around the layer, as far out as the widest of its effects reaches.
 
 #### A bevel
 
@@ -849,8 +854,9 @@ empty list, and a `.psd` file saved from that shows white.
 Every file also gets the flat picture that programs without layers show. `ValueError` says which
 layer Photoshop has no room for: one of the modes `HSV_HUE`, `HSV_SATURATION`, `HSV_VALUE`,
 `HSL_COLOR`, `GRAIN_EXTRACT` and `GRAIN_MERGE`, of an effect too, two outer glows, inner glows or
-satins or bevels on one layer, a glow whose ramp does not mix as `CLASSIC`, or the ways to
-composite `LAYER`, `INTERSECTION` and, outside a clipping mask, `BACKDROP`.
+satins or bevels on one layer, a glow whose ramp does not mix as `CLASSIC`, an
+[adjustment](#adjustment-layers) in a file of 32 bits, or the ways to composite `LAYER`,
+`INTERSECTION` and, outside a clipping mask, `BACKDROP`.
 
 ### The texts of a Photoshop file
 
@@ -909,7 +915,8 @@ and into a `.psd` file as pixels.
 On 4 cores, three layers of 24 million 8-bit pixels, one of them in a group, are put together in
 0.4 seconds, saved in 1.9 and opened in 1.4. The layers are copied for it. When one of them is
 grey or has an older mode it takes 0.7 seconds, and 16 bytes a pixel and as much again for each
-group inside another.
+group inside another. An `.xcf` file of GIMP 2.8 with 11 layers of a million pixels opens in an
+`Editor` in 0.3 seconds, and takes 0.5 on one core.
 
 Colour layers without a group or an older mode are not copied. Two of that size with 8 bits for a
 colour take 0.1 seconds, 0.2 when the upper one is half clear, and 0.2 in the mode `SCREEN`. Half

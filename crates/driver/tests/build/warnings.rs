@@ -281,6 +281,29 @@ fn deprecated_calls_build_and_w_error_stops_them() {
     );
 }
 
+/// `baryon build -W error` of a program with a warning and an error shows both. Before, it showed
+/// the warning alone (#3877).
+#[test]
+fn w_error_shows_the_errors_too() {
+    let text = format!("{DEPRECATION}    print(missing)\n");
+    let directory = package("warnings-and-errors", &[("main.byn", &text)]).unwrap();
+    let refused = Command::new(BARYON)
+        .args(["build", "-W", "error"])
+        .arg(directory.join("package"))
+        .arg(directory.join("refused"))
+        .output()
+        .unwrap();
+    assert_eq!(refused.status.code(), Some(1));
+    let shown = stderr(&refused);
+    for part in [
+        "error: undefined name `missing`\n",
+        "warning: `old` is deprecated: use `new`\n",
+        "baryon: `-W error` makes these warnings errors\n",
+    ] {
+        assert!(shown.contains(part), "{shown}");
+    }
+}
+
 /// The program of `deprecated_calls_build_and_w_error_stops_them`.
 const DEPRECATION: &str = r#"from warnings import deprecated
 

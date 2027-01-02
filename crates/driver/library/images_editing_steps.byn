@@ -12,7 +12,7 @@ from images.layers import Blend, Layer, merge_layers
 from images.paths import Path
 from images.selections import Selection
 from images_editing_starts import Start, start_at, starts_of
-from images_effect_sheets import reach_of
+from images_effect_sheets import has_rim, reach_of
 from images_effects import Effect, moved
 from images_editing_depth import clear_image, fill_box, mode_of
 from images_editing_masks import (
@@ -426,15 +426,15 @@ def picture_of(layers: list[Layer], first: int, last: int) -> Raises[Image, Valu
 
 def reach_in(layers: list[Layer]) -> int | None:
     """How many pixels away the effects of `layers` can change others when one changes, 0 without
-    effects. `None` is anywhere, as with a gradient, which runs over all of its layer, or a
-    pattern, which starts at the layer's corner. A group's effects follow what the effects in it
-    make, so their ways add up."""
+    effects. `None` is anywhere, as with a gradient, which runs over all of its layer, a pattern,
+    which starts at the layer's corner, or what `has_rim`. A group's effects follow what the effects
+    in it make, so their ways add up."""
     deepest_group = max([layer.depth for layer in layers])
     ways: Array[int, 1] = Array.zeros(deepest_group + 1, int)
     for layer in layers:
         for effect in layer.effects:
             if effect.visible:
-                if effect.ramp is not None or effect.pattern is not None:
+                if effect.ramp is not None or effect.pattern is not None or has_rim(effect):
                     return None
                 ways[layer.depth] = max(ways[layer.depth], reach_of(effect))
     return int(ways.sum())

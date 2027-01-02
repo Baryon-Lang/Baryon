@@ -1,7 +1,7 @@
 //! The tools Fill and Gradient in the window of the example photo editor
 //! (`docs/examples/photo_editor`, roadmap 4.8.87).
 
-use super::gui::{BACKGROUND, wait_for};
+use super::gui::{BACKGROUND, first_colors, wait_for};
 use super::photo_editor::EDITOR;
 use super::window::{Screen, build_files};
 use std::io;
@@ -24,7 +24,7 @@ fn the_example_photo_editor_fills_and_lays_a_gradient() -> io::Result<()> {
     let blue = [38, 102, 204];
     // On the stroke, beside it, and where the box that is selected later does not reach.
     let places = [(450, 300), (450, 400), (600, 400)];
-    let night = screen.colors(places)?;
+    let night = first_colors(&screen, places)?;
     let (yellow, black, white) = ([255, 208, 96], [0; 3], [255; 3]);
     screen.act("mousemove 400 300 mousedown 1 mousemove 550 300 mouseup 1")?;
     let painted = [yellow, night[1], night[2]];

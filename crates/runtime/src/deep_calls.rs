@@ -29,8 +29,10 @@
 //! - It writes to standard error's file directly, without the standard library's lock.
 //! - It ends the process with `_exit`, which runs no clean-up.
 //! - The system's own functions that find the calls and their names may still wait for a lock this
-//!   thread holds: on macOS some of them call `malloc`. So a second signal, [`ALARM`], ends a report
-//!   that takes longer than [`PATIENCE`] seconds, with the message alone.
+//!   thread holds: on macOS some of them call `malloc`. So a second signal, [`ALARM`], looks every
+//!   [`LOOK`] seconds whether the report goes on, and ends one that waits, or that has worked for
+//!   [`PATIENCE`], with the message alone. What counts is the time the thread had a processor: a
+//!   report that shares four of them with fifty programs is slow, not stuck.
 //!
 //! The numbers and layouts of the two systems Baryon runs on, Linux and macOS, are in `system`.
 
@@ -51,7 +53,7 @@ use std::ffi::c_void;
 use std::io::Write as _;
 use std::mem::ManuallyDrop;
 use std::os::fd::FromRawFd as _;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 
 unsafe extern "C" {
     /// `mmap(2)`.
@@ -101,8 +103,16 @@ const ABOVE: usize = 1 << 20;
 /// `SIGALRM`, the same number on both systems.
 const ALARM: i32 = 14;
 
-/// How long the calls may take to be found, in seconds: ten times what a full stack of 8 MB takes.
-const PATIENCE: u32 = 10;
+/// How often a report is looked at, in seconds.
+const LOOK: u32 = 5;
+
+/// How long the calls may take to be found, in microseconds of the thread's own processor time: ten
+/// times what a full stack of 8 MB takes.
+const PATIENCE: u64 = 10_000_000;
+
+/// The processor time between two looks that shows a report at work, in microseconds. A thread that
+/// waits for a lock uses none.
+const AT_WORK: u64 = 1_000;
 
 /// The message when the function's name is not known.
 const NAMELESS: &str = "panic: too many nested calls: the stack ran out\n";
@@ -110,6 +120,13 @@ const NAMELESS: &str = "panic: too many nested calls: the stack ran out\n";
 /// What `pthread_self` gives in the thread that reports a panic or calls that went too deep, 0
 /// while none does. Not a thread-local variable, whose first use may allocate on macOS.
 static REPORTER: AtomicUsize = AtomicUsize::new(0);
+
+/// The processor time the reporting thread had used when it began to look for the calls, in
+/// microseconds.
+static BEGAN: AtomicU64 = AtomicU64::new(0);
+
+/// The processor time it had used at the last look.
+static SEEN: AtomicU64 = AtomicU64::new(0);
 
 /// Notes that this thread is the one that reports a panic: when its stack runs out while it does,
 /// the program ends there in place of waiting for itself.
@@ -177,7 +194,7 @@ pub(crate) fn watch() {
 fn answer(signal: i32, handler: usize, flags: i32) {
     let action = system::Action::new(handler, flags);
     // SAFETY: the structure is laid out as the system's, and the only handlers are [`handle`]
-    // and [`give_up`].
+    // and [`look`].
     unsafe {
         sigaction(signal, &raw const action, std::ptr::null_mut());
     }
@@ -217,11 +234,24 @@ extern "C" fn handle(signal: i32, fault: *const c_void, context: *const c_void) 
     answer(signal, 0, 0);
 }
 
-/// The signal handler of [`ALARM`]: ends a report that waits for a lock this thread holds, or that
-/// has more calls to find than anyone waits for.
-extern "C" fn give_up(_signal: i32, _fault: *const c_void, _context: *const c_void) {
+/// The signal handler of [`ALARM`], which any thread may be given: ends a report that waits for a
+/// lock its thread holds, or that has more calls to find than anyone waits for, and looks again
+/// later at one that goes on.
+extern "C" fn look(_signal: i32, _fault: *const c_void, _context: *const c_void) {
+    let used = system::processor_time(REPORTER.load(Ordering::Relaxed));
+    if used.is_some_and(|now| goes_on(now, SEEN.swap(now, Ordering::Relaxed))) {
+        alarm(LOOK);
+        return;
+    }
     write(NAMELESS);
     end();
+}
+
+/// Whether a report whose thread has used `now` microseconds of a processor, and had used `before`
+/// at the last look, is at work and has some of its [`PATIENCE`] left.
+fn goes_on(now: u64, before: u64) -> bool {
+    let began = BEGAN.load(Ordering::Relaxed);
+    now.saturating_sub(before) > AT_WORK && now.saturating_sub(began) < PATIENCE
 }
 
 /// Prints the message and the calls, and ends the process.
@@ -237,9 +267,12 @@ fn report() -> ! {
         }
     }
     reporting();
-    let handler: extern "C" fn(i32, *const c_void, *const c_void) = give_up;
+    let used = system::processor_time(pthread_self().addr()).unwrap_or_default();
+    BEGAN.store(used, Ordering::Relaxed);
+    SEEN.store(used, Ordering::Relaxed);
+    let handler: extern "C" fn(i32, *const c_void, *const c_void) = look;
     answer(ALARM, handler as usize, system::FLAGS);
-    alarm(PATIENCE);
+    alarm(LOOK);
     let reserve = map(reserve::SIZE);
     if !reserve.is_null() {
         Reserve::open(reserve.addr());
@@ -297,6 +330,36 @@ mod tests {
         for far in [0, 8, pointer - (1 << 20), pointer + (1 << 30)] {
             assert!(!is_stack_end(far, pointer));
         }
+    }
+
+    #[test]
+    fn a_report_goes_on_while_its_thread_works() {
+        // Slow, on a busy machine: 20 milliseconds of a processor in five seconds.
+        assert!(goes_on(20_000, 0));
+        assert!(goes_on(9_000_000, 8_980_000));
+        // Waiting for a lock, and with too many calls.
+        assert!(!goes_on(400_000, 400_000));
+        assert!(!goes_on(10_000_000, 5_000_000));
+    }
+
+    #[test]
+    fn the_processor_time_of_a_thread_grows_only_while_it_works() {
+        let thread = pthread_self().addr();
+        let used = || system::processor_time(thread).unwrap();
+        let start = used();
+        while used() < start + 2_000 {
+            std::hint::spin_loop();
+        }
+        let before = used();
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        assert!(used() - before < 10_000);
+        // Another thread can ask, as the one that is given the signal does.
+        assert!(
+            std::thread::spawn(move || system::processor_time(thread))
+                .join()
+                .unwrap()
+                >= Some(before)
+        );
     }
 
     #[test]
