@@ -513,6 +513,7 @@ mod plotting_bars;
 mod plotting_boxes;
 mod plotting_clabel;
 mod plotting_colors;
+mod plotting_constrained;
 mod plotting_contour;
 mod plotting_date_rules;
 mod plotting_dates;

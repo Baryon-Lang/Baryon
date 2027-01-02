@@ -37,6 +37,14 @@ def figure(figsize: tuple[f64, f64] = (6.4, 4.8)) -> Figure:
     )
 
 
+def figure(figsize: tuple[f64, f64] = (6.4, 4.8), *, layout: str) -> Figure:
+    """`figure` whose axes are moved for their labels each time it is drawn: `layout` is
+    `"constrained"`, `"tight"` or `"none"`, as `Figure.set_layout_engine` says."""
+    fig = figure(figsize)
+    fig.set_layout_engine(layout)
+    return fig
+
+
 def subplots(
     nrows: int = 1, ncols: int = 1, figsize: tuple[f64, f64] = (6.4, 4.8),
 ) -> Figure:
@@ -176,6 +184,76 @@ def subplots(
     return fig
 
 
+def subplots(
+    nrows: int = 1, ncols: int = 1, figsize: tuple[f64, f64] = (6.4, 4.8), *, layout: str,
+    sharex: bool = False, sharey: bool = False, height_ratios: list[f64] = [],
+    width_ratios: list[f64] = [],
+) -> Figure:
+    """`subplots` whose axes are moved for their labels each time the figure is drawn, as
+    matplotlib's: with `layout="constrained"` each label, title and colorbar has room and the axes
+    of a row and a column stay one size, with `"tight"` the figure calls `tight_layout` itself.
+
+    ```python
+    import byplot as plt
+
+    def main() -> Raises[None, OSError | ValueError]:
+        fig = plt.subplots(2, 2, layout="constrained")
+        for k in range(4):
+            fig.axes[k].set_title(f"run {k}")
+            fig.axes[k].set_ylabel("height (m)")
+        fig.savefig("runs.svg")
+    ```
+    """
+    fig = subplots(
+        nrows, ncols, figsize, sharex=_all_or_none(sharex), sharey=_all_or_none(sharey),
+        height_ratios=height_ratios, width_ratios=width_ratios,
+    )
+    fig.set_layout_engine(layout)
+    return fig
+
+
+def subplots(
+    nrows: int = 1, ncols: int = 1, figsize: tuple[f64, f64] = (6.4, 4.8), *, layout: str,
+    sharex: str, sharey: str, height_ratios: list[f64] = [],
+    width_ratios: list[f64] = [],
+) -> Figure:
+    """`subplots` with a `layout` and a word for each axis that is shared."""
+    fig = subplots(
+        nrows, ncols, figsize, sharex=sharex, sharey=sharey,
+        height_ratios=height_ratios, width_ratios=width_ratios,
+    )
+    fig.set_layout_engine(layout)
+    return fig
+
+
+def subplots(
+    nrows: int = 1, ncols: int = 1, figsize: tuple[f64, f64] = (6.4, 4.8), *, layout: str,
+    sharex: str, sharey: bool = False, height_ratios: list[f64] = [],
+    width_ratios: list[f64] = [],
+) -> Figure:
+    """`subplots` with a `layout` whose axes share x by a word, such as `"col"`."""
+    fig = subplots(
+        nrows, ncols, figsize, sharex=sharex, sharey=_all_or_none(sharey),
+        height_ratios=height_ratios, width_ratios=width_ratios,
+    )
+    fig.set_layout_engine(layout)
+    return fig
+
+
+def subplots(
+    nrows: int = 1, ncols: int = 1, figsize: tuple[f64, f64] = (6.4, 4.8), *, layout: str,
+    sharex: bool = False, sharey: str, height_ratios: list[f64] = [],
+    width_ratios: list[f64] = [],
+) -> Figure:
+    """`subplots` with a `layout` whose axes share y by a word, such as `"row"`."""
+    fig = subplots(
+        nrows, ncols, figsize, sharex=_all_or_none(sharex), sharey=sharey,
+        height_ratios=height_ratios, width_ratios=width_ratios,
+    )
+    fig.set_layout_engine(layout)
+    return fig
+
+
 def subplot_mosaic(
     mosaic: str, *, sharex: bool = False, sharey: bool = False, width_ratios: list[f64] = [],
     height_ratios: list[f64] = [], empty_sentinel: str = ".", figsize: tuple[f64, f64] = (6.4, 4.8),
@@ -223,6 +301,33 @@ def subplot_mosaic(
     fig._layout = linked
     return fig
 
+
+def subplot_mosaic(
+    mosaic: str, *, layout: str, sharex: bool = False, sharey: bool = False,
+    width_ratios: list[f64] = [], height_ratios: list[f64] = [], empty_sentinel: str = ".",
+    figsize: tuple[f64, f64] = (6.4, 4.8),
+) -> Figure:
+    """`subplot_mosaic` with a `layout` as `subplots` takes it."""
+    fig = subplot_mosaic(
+        mosaic, sharex=sharex, sharey=sharey, width_ratios=width_ratios,
+        height_ratios=height_ratios, empty_sentinel=empty_sentinel, figsize=figsize,
+    )
+    fig.set_layout_engine(layout)
+    return fig
+
+
+def subplot_mosaic(
+    mosaic: list[list[str]], *, layout: str, sharex: bool = False, sharey: bool = False,
+    width_ratios: list[f64] = [], height_ratios: list[f64] = [], empty_sentinel: str = ".",
+    figsize: tuple[f64, f64] = (6.4, 4.8),
+) -> Figure:
+    """`subplot_mosaic` of rows of names with a `layout`."""
+    fig = subplot_mosaic(
+        mosaic, sharex=sharex, sharey=sharey, width_ratios=width_ratios,
+        height_ratios=height_ratios, empty_sentinel=empty_sentinel, figsize=figsize,
+    )
+    fig.set_layout_engine(layout)
+    return fig
 
 
 def _all_or_none(shared: bool) -> str:

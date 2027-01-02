@@ -62,6 +62,12 @@ pub(crate) fn parameter_note(
             "a logarithmic axis goes by powers of ten; its ticks can stand at any values: \
              `ax.set_xticks([1, 2, 4, 8])`"
         }
+        ("figure" | "subplots" | "subplot_mosaic", "constrained_layout") => {
+            "write it as `layout=\"constrained\"`"
+        }
+        ("figure" | "subplots" | "subplot_mosaic", "tight_layout") => {
+            "write it as `layout=\"tight\"`"
+        }
         ("legend", "ncol") => "write the name in full: `ncols=`",
         ("savefig", "facecolor" | "edgecolor") => {
             "leave it out: the page is white, or has no color with `transparent=True`"
@@ -76,7 +82,7 @@ pub(crate) fn parameter_note(
             "edgecolor" | "edgecolors" | "ec" | "lw" | "linewidth" | "linewidths" | "ls"
             | "linestyle" | "fontsize" | "histtype" | "zorder" | "alpha" | "rasterized" | "clip_on"
             | "frameon" | "framealpha" | "interpolation" | "labelpad" | "elinewidth" | "capthick"
-            | "facecolors" | "facecolor" | "constrained_layout" | "hatch",
+            | "facecolors" | "facecolor" | "hatch",
         ) => "leave it out: `byplot` does not change that yet",
         _ => return None,
     };
@@ -112,7 +118,9 @@ pub(crate) fn member_note(class: &str, wanted: &str) -> Option<&'static str> {
         }
         ("Axes" | "WCSAxes", "show") => "save it and look at the file: `ax.savefig(\"plot.png\")`",
         ("Figure", "show") => "save it and look at the file: `fig.savefig(\"plot.png\")`",
-        ("Figure", "set_tight_layout") => "`fig.tight_layout()` makes room for the labels",
+        ("Figure", "set_tight_layout") => {
+            "`fig.set_layout_engine(\"tight\")` makes room for the labels"
+        }
         ("Axes" | "WCSAxes", "set_xticklabels" | "set_yticklabels") => {
             "give the labels with the ticks, `ax.set_xticks(places, names)`, or leave the numbers \
              out with `ax.tick_params(labelbottom=False, labelleft=False)`"
