@@ -87,6 +87,59 @@ fn a_module_is_not_taken_for_a_script() {
     }
 }
 
+/// Only the file a program starts from is told about `main`: a module that computes its constants
+/// hears what each becomes instead.
+#[test]
+fn a_module_that_computes_is_told_of_final() {
+    let mut session = Session::new();
+    for (name, text) in [
+        (
+            "main.byn",
+            "from helper import ROOT\n\n\ndef main():\n    print(ROOT)\n",
+        ),
+        ("helper.byn", "from math import sqrt\n\nROOT = sqrt(2.0)\n"),
+    ] {
+        if let Err(error) = session.add_file(name, text) {
+            panic!("{error}");
+        }
+    }
+    let report: Vec<String> = session
+        .check()
+        .iter()
+        .map(|diagnostic| diagnostics::render(diagnostic, &session).to_string())
+        .collect();
+    let report = report.join("\n\n");
+    assert!(report.contains("--> helper.byn:3:1"), "{report}");
+    assert!(
+        report.contains("write a function `make_root()`"),
+        "{report}"
+    );
+    assert!(!report.contains("def main():"), "{report}");
+}
+
+/// A number that `main` changes, in a loop too, is no constant.
+#[test]
+fn a_name_changed_in_a_loop_is_not_proposed_as_a_constant() {
+    let program = r"
+def rate() -> f64:
+    return speed
+
+
+def main():
+    speed = 2.5
+    for _ in range(3):
+        speed += 1.0
+    print(rate())
+";
+    assert_eq!(
+        notes(program),
+        [
+            "`main` sets `speed`, and no other function sees it: add a parameter `speed` here, and \
+             pass it in the call"
+        ]
+    );
+}
+
 /// The type a note proposes for a parameter comes from how the function uses it: the number of
 /// indices of an array, the arguments of a function. A default value or a telling name decides
 /// where the use says nothing more.
