@@ -165,6 +165,10 @@ fn rarer_matplotlib_lines_name_one_that_works() {
         ),
         ("ax.hist(x, align=\"left\")", "`bins=edges - 0.5`"),
         (
+            "ax.barh(x, y, align=\"center\")",
+            "leave out `align=\"center\"`, which is what it does",
+        ),
+        (
             "ax.errorbar(x, y, 0.1, errorevery=2)",
             "`ax.errorbar(x[::5], y[::5], error[::5], fmt=\"none\")`",
         ),

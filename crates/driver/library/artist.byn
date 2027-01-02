@@ -85,6 +85,7 @@ class Artist(Struct):
     # passes their bases when there are any
     zorder: f64 = nan  # its place in the order of drawing, lowest first; NaN for `order_of`'s
     hatch: Plain | Hatch = Plain()  # the pattern over the inside of bars, an area or an outline
+    beyond: int = 0  # 1 for a line that is drawn outside the axes too, from `clip_on=False`
 
 
 def histogram_bars(heights: Array[f64, 1], edges: Array[f64, 1], color: str, label: str) -> Artist:
@@ -191,7 +192,7 @@ class Text(Struct):
     ha: str  # `"left"`, `"center"` or `"right"`: which of its sides is at `x`
     va: str  # `"baseline"`, `"bottom"`, `"center"` or `"top"`: what is at `y`. The names at the
     # ticks of a y axis have `"center_baseline"`, half way from their top to the last baseline
-    color: str  # its color, as `"#rrggbb"`
+    color: str  # its color, as `"#rrggbb"`, or `"#rrggbbaa"` with its opacity
     angle: f64  # how far it is turned, in degrees anticlockwise: 90 to read upwards
     zorder: f64 = nan  # its place in the order of drawing, as an `Artist`'s; NaN for 3
 

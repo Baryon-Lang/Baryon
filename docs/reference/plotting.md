@@ -120,7 +120,7 @@ pie, says so.
 
 | Method | Does | matplotlib |
 | --- | --- | --- |
-| `ax.plot(x, y, fmt="", color="", linewidth=1.5, linestyle=None, marker="", markersize=6.0, label="", alpha=1.0, *, markerfacecolor="", markeredgecolor="", markeredgewidth=1.0, markevery=1, drawstyle="default")` | Draws the points `(x[i], y[i])` joined by straight lines, with a marker at each when `marker` is given; [`fmt`](#short-forms) is a short form such as `"r--"` | `Axes.plot(x, y, ...)` |
+| `ax.plot(x, y, fmt="", color="", linewidth=1.5, linestyle=None, marker="", markersize=6.0, label="", alpha=1.0, *, markerfacecolor="", markeredgecolor="", markeredgewidth=1.0, markevery=1, drawstyle="default", clip_on=True)` | Draws the points `(x[i], y[i])` joined by straight lines, with a marker at each when `marker` is given; [`fmt`](#short-forms) is a short form such as `"r--"`; `clip_on=False` draws past the edge of the axes too, as for the whole of a marker on it | `Axes.plot(x, y, ...)` |
 | `ax.plot(1.0, 2.0, "ro")` | Marks one point | `Axes.plot` of two numbers |
 | `ax.plot(y, ...)` | `plot` of `y` against 0, 1, 2 and so on | `Axes.plot(y, ...)` |
 | `ax.loglog(x, y, ...)`, `ax.semilogx(x, y, ...)`, `ax.semilogy(x, y, ...)` | `plot` with both axes, x or y [logarithmic](#logarithmic-axes); they take `plot`'s arguments | `Axes.loglog`, `Axes.semilogx`, `Axes.semilogy` |
@@ -143,7 +143,7 @@ pie, says so.
 | `ax.step(x, y, ...)`, `ax.axvspan(xmin, xmax, ...)`, `ax.axhspan(ymin, ymax, ...)`, `ax.hlines(y, xmin, xmax, ...)`, `ax.vlines(x, ymin, ymax, ...)` | Draws [steps, bands and lines](plot-layout.md#steps-bands-and-lines) between two ends | The same names |
 | `ax.eventplot(positions, *, colors="C0", lineoffsets=1.0, ...)` | Draws [a short line at each moment](plot-layout.md#marks-at-moments), in a row for each array | `Axes.eventplot` |
 | `ax.axline(xy1, xy2)`, `ax.stairs(values, edges)`, `ax.ecdf(x)`, `ax.stackplot(x, y)`, `ax.fill_betweenx(y, x1, x2)`, `ax.fill(x, y)` | Draws [lines without ends, steps and areas](plot-layout.md#areas-and-lines-without-ends) | The same names |
-| `ax.text(x, y, s, fontsize=10.0, ha="left", va="baseline", color="k")` | Writes `s` at the data point `(x, y)`; a size below 1 is drawn at 1, and `"\n"` starts a new line; `rotation` turns it by degrees anticlockwise, and `bbox` puts it [in a box](plot-annotations.md#boxes) | `Axes.text` |
+| `ax.text(x, y, s, fontsize=10.0, ha="left", va="baseline", color="k")` | Writes `s` at the data point `(x, y)`; a size below 1 is drawn at 1, and `"\n"` starts a new line; `rotation` turns it by degrees anticlockwise, `alpha` makes it see-through, as for a watermark, and `bbox` puts it [in a box](plot-annotations.md#boxes) | `Axes.text` |
 | `ax.annotate(text, xy, xytext, arrowprops=plt.FancyArrowPatch("->"))` | Writes `text` at `xytext` with an [arrow](plot-annotations.md) to the point `xy` | `Axes.annotate` |
 | `hatch="//"` of `bar`, `barh`, `hist`, `fill_between`, `fill_betweenx`, `fill`, `axvspan`, `axhspan` and the patches | Lays [a pattern](plot-patches.md#patterns) over the inside | The same name |
 | `zorder=3` of these methods, `ax.set_axisbelow(True)` | Says [what is drawn over what](plot-layout.md#what-is-drawn-over-what) | The same names |
@@ -366,9 +366,9 @@ larger `dpi` keeps more images sharp. matplotlib's other kinds, such as `"bicubi
 and panic with a list of those that are.
 
 `cmap` is one of matplotlib's colormaps: `"viridis"`, `"plasma"`, `"inferno"`, `"magma"`,
-`"cividis"`, `"gray"`, `"Greys"`, `"Blues"`, `"Reds"`, `"Greens"`, `"YlOrRd"`, `"Spectral"`,
-`"coolwarm"`, `"RdBu"`, `"seismic"`, `"bwr"`, `"hot"`, `"jet"` or `"hsv"`, or any of them with
-`"_r"` for the same colors reversed. Each is matplotlib's table of 256 colors, and a value picks its color as
+`"cividis"`, `"gray"`, `"binary"`, `"Greys"`, `"Blues"`, `"Reds"`, `"Greens"`, `"YlOrRd"`,
+`"Spectral"`, `"coolwarm"`, `"RdBu"`, `"seismic"`, `"bwr"`, `"hot"`, `"jet"` or `"hsv"`, or any of
+them with `"_r"` for the same colors reversed. Each is matplotlib's table of 256 colors, and a value picks its color as
 matplotlib picks it, so an image's pixels are matplotlib's bytes; the tests check every map
 against colors recorded from matplotlib.
 

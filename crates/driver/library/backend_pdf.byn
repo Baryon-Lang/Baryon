@@ -14,7 +14,7 @@ images together into the file.
 """
 
 from math import isfinite
-from backend_bases import Paper, RendererBase, Turn, before_anchor, turned
+from backend_bases import Paper, RendererBase, Turn, before_anchor, see_through, turned
 from colors import to_rgb
 from font import Font, first_latin, load
 from hatch import tile
@@ -275,6 +275,14 @@ class RendererPDF(Struct, RendererBase):
         self.opacities.append(opacity)
         return f"/A{len(self.opacities) - 1} gs "
 
+    def _ink(self: InOut[Self], color: str) -> str:
+        """The operators that fill a text with `color`: for black, one number."""
+        hue, opacity = see_through(color)
+        if hue == "#000000":
+            return f"{self._opacity(opacity)}0 g"
+        red, green, blue = to_rgb(hue)
+        return f"{self._opacity(opacity)}{_triple(red, green, blue)} rg"
+
     def _path(self: Self, x: Array[f64, 1], y: Array[f64, 1], close: bool) -> str:
         """The path through the finite points, in PDF's coordinates: a point that is not
         finite lifts the pen, and closes the shape so far when `close`. Empty when no point is
@@ -326,7 +334,7 @@ class RendererPDF(Struct, RendererBase):
         matrix = _matrix(turn, 1.0)
         matrix = f"{matrix} {number(x)} {number(base)}"
         shown = "".join(pieces)
-        self._add(f"{_ink(color)} BT /F1 {number(size)} Tf {matrix} Tm [{shown}] TJ ET", False)
+        self._add(f"{self._ink(color)} BT /F1 {number(size)} Tf {matrix} Tm [{shown}] TJ ET", False)
 
     def _write(self: InOut[Self], place: int) -> None:
         """Notes that the glyph at `place` is in a text of the page."""
@@ -343,7 +351,7 @@ class RendererPDF(Struct, RendererBase):
         while len(self.signs) < len(self.formulas.math.glyphs):
             self.signs.append(False)
         turn = turned(angle)
-        parts = [_ink(color), " BT"]
+        parts = [self._ink(color), " BT"]
         for k in range(len(line.x)):
             place = line.places[k]
             along = line.x[k] - shift
@@ -404,14 +412,6 @@ def _matrix(turn: Turn, tall: f64) -> str:
     """The first four numbers of a text matrix that turns by `turn` letters `tall` times as tall."""
     top = f"{number(turn.cosine)} {number(turn.sine)}"
     return f"{top} {number(-turn.sine * tall)} {number(turn.cosine * tall)}"
-
-
-def _ink(color: str) -> str:
-    """The operator that fills with `color`: for black, one number."""
-    if color == "#000000":
-        return "0 g"
-    red, green, blue = to_rgb(color)
-    return f"{_triple(red, green, blue)} rg"
 
 
 def _triple(red: f64, green: f64, blue: f64) -> str:

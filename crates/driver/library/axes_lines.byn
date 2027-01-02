@@ -26,7 +26,7 @@ class AxesLines(Struct):
         linewidth: f64 = 1.5, linestyle: str | None = None, marker: str = "", markersize: f64 = 6.0,
         label: str = "", alpha: f64 = 1.0, *, markerfacecolor: str = "", markeredgecolor: str = "",
         markeredgewidth: f64 = 1.0, markevery: int = 1, drawstyle: str = "default",
-        zorder: f64 = nan,
+        zorder: f64 = nan, clip_on: bool = True,
     ) -> None:
         """Draws the points `(x[i], y[i])` joined by straight lines, as matplotlib's `plot`.
 
@@ -49,6 +49,8 @@ class AxesLines(Struct):
         `zorder` says what is drawn over what, the lowest first, as in matplotlib: images are at 0,
         markers of `scatter`, bars and areas at 1, the grid at 1.5, lines at 2, the box at 2.5, text
         at 3 and the legend at 5.
+        `clip_on=False` draws also what lies outside the axes, such as the whole of a marker on
+        their edge.
         A point with a NaN or infinite coordinate breaks the line there, and a size or width that
         is negative, NaN or infinite draws nothing. Copies `x` and `y`, so they can change
         afterwards.
@@ -75,7 +77,7 @@ class AxesLines(Struct):
                 marker.copy() if marker != "" else mark, drawn_size(markersize), label.copy(),
                 alpha, edgewidth=drawn_size(markeredgewidth), face=named_ink(markerfacecolor),
                 rim=named_ink(markeredgecolor), every=markevery, steps=step_place(drawstyle),
-                zorder=zorder,
+                zorder=zorder, beyond=0 if clip_on else 1,
             )
         )
 
@@ -84,7 +86,7 @@ class AxesLines(Struct):
         linestyle: str | None = None, marker: str = "", markersize: f64 = 6.0, label: str = "",
         alpha: f64 = 1.0, *, markerfacecolor: str = "", markeredgecolor: str = "",
         markeredgewidth: f64 = 1.0, markevery: int = 1, drawstyle: str = "default",
-        zorder: f64 = nan,
+        zorder: f64 = nan, clip_on: bool = True,
     ) -> None:
         """`plot` of `y` against 0, 1, 2 and so on, as matplotlib's `plot(y)`."""
         x = Array.zeros(len(y))
@@ -94,7 +96,7 @@ class AxesLines(Struct):
             x, y, fmt, color, linewidth, linestyle, marker, markersize, label, alpha,
             markerfacecolor=markerfacecolor, markeredgecolor=markeredgecolor,
             markeredgewidth=markeredgewidth, markevery=markevery,
-            drawstyle=drawstyle, zorder=zorder,
+            drawstyle=drawstyle, zorder=zorder, clip_on=clip_on,
         )
 
     def plot(
@@ -102,7 +104,7 @@ class AxesLines(Struct):
         linewidth: f64 = 1.5, linestyle: str | None = None, marker: str = "", markersize: f64 = 6.0,
         label: str = "", alpha: f64 = 1.0, *, markerfacecolor: str = "", markeredgecolor: str = "",
         markeredgewidth: f64 = 1.0, markevery: int = 1, drawstyle: str = "default",
-        zorder: f64 = nan,
+        zorder: f64 = nan, clip_on: bool = True,
     ) -> None:
         """`plot` over named categories, as `bar` places them."""
         at = self._places(x, True)
@@ -110,7 +112,7 @@ class AxesLines(Struct):
             at, y, fmt, color, linewidth, linestyle, marker, markersize, label, alpha,
             markerfacecolor=markerfacecolor, markeredgecolor=markeredgecolor,
             markeredgewidth=markeredgewidth, markevery=markevery,
-            drawstyle=drawstyle, zorder=zorder,
+            drawstyle=drawstyle, zorder=zorder, clip_on=clip_on,
         )
 
     def plot(
@@ -118,7 +120,7 @@ class AxesLines(Struct):
         linewidth: f64 = 1.5, linestyle: str | None = None, marker: str = "", markersize: f64 = 6.0,
         label: str = "", alpha: f64 = 1.0, *, markerfacecolor: str = "", markeredgecolor: str = "",
         markeredgewidth: f64 = 1.0, markevery: int = 1, drawstyle: str = "default",
-        zorder: f64 = nan,
+        zorder: f64 = nan, clip_on: bool = True,
     ) -> None:
         """`plot` over the names of a column."""
         at = self._places(x.tolist(), True)
@@ -126,7 +128,7 @@ class AxesLines(Struct):
             at, y, fmt, color, linewidth, linestyle, marker, markersize, label, alpha,
             markerfacecolor=markerfacecolor, markeredgecolor=markeredgecolor,
             markeredgewidth=markeredgewidth, markevery=markevery,
-            drawstyle=drawstyle, zorder=zorder,
+            drawstyle=drawstyle, zorder=zorder, clip_on=clip_on,
         )
 
     def plot(
@@ -134,7 +136,7 @@ class AxesLines(Struct):
         linewidth: f64 = 1.5, linestyle: str | None = None, marker: str = "", markersize: f64 = 6.0,
         label: str = "", alpha: f64 = 1.0, *, markerfacecolor: str = "", markeredgecolor: str = "",
         markeredgewidth: f64 = 1.0, markevery: int = 1, drawstyle: str = "default",
-        zorder: f64 = nan,
+        zorder: f64 = nan, clip_on: bool = True,
     ) -> None:
         """`plot` of numbers in lists, as in `ax.plot([0, 1], [0, 1])`."""
         across = Array(x)
@@ -143,7 +145,7 @@ class AxesLines(Struct):
             across, up, fmt, color, linewidth, linestyle, marker, markersize, label, alpha,
             markerfacecolor=markerfacecolor, markeredgecolor=markeredgecolor,
             markeredgewidth=markeredgewidth, markevery=markevery,
-            drawstyle=drawstyle, zorder=zorder,
+            drawstyle=drawstyle, zorder=zorder, clip_on=clip_on,
         )
 
     def plot(
@@ -151,7 +153,7 @@ class AxesLines(Struct):
         linestyle: str | None = None, marker: str = "", markersize: f64 = 6.0, label: str = "",
         alpha: f64 = 1.0, *, markerfacecolor: str = "", markeredgecolor: str = "",
         markeredgewidth: f64 = 1.0, markevery: int = 1, drawstyle: str = "default",
-        zorder: f64 = nan,
+        zorder: f64 = nan, clip_on: bool = True,
     ) -> None:
         """`plot(y)` of numbers in a list."""
         up = Array(y)
@@ -159,7 +161,7 @@ class AxesLines(Struct):
             up, fmt, color, linewidth, linestyle, marker, markersize, label, alpha,
             markerfacecolor=markerfacecolor, markeredgecolor=markeredgecolor,
             markeredgewidth=markeredgewidth, markevery=markevery,
-            drawstyle=drawstyle, zorder=zorder,
+            drawstyle=drawstyle, zorder=zorder, clip_on=clip_on,
         )
 
     def plot(
@@ -167,7 +169,7 @@ class AxesLines(Struct):
         linewidth: f64 = 1.5, linestyle: str | None = None, marker: str = "", markersize: f64 = 6.0,
         label: str = "", alpha: f64 = 1.0, *, markerfacecolor: str = "", markeredgecolor: str = "",
         markeredgewidth: f64 = 1.0, markevery: int = 1, drawstyle: str = "default",
-        zorder: f64 = nan,
+        zorder: f64 = nan, clip_on: bool = True,
     ) -> None:
         """`plot` against whole numbers, such as a quantum number or a year."""
         at = x.astype(f64)
@@ -175,7 +177,7 @@ class AxesLines(Struct):
             at, y, fmt, color, linewidth, linestyle, marker, markersize, label, alpha,
             markerfacecolor=markerfacecolor, markeredgecolor=markeredgecolor,
             markeredgewidth=markeredgewidth, markevery=markevery,
-            drawstyle=drawstyle, zorder=zorder,
+            drawstyle=drawstyle, zorder=zorder, clip_on=clip_on,
         )
 
     def plot(
@@ -183,7 +185,7 @@ class AxesLines(Struct):
         linestyle: str | None = None, marker: str = "", markersize: f64 = 6.0, label: str = "",
         alpha: f64 = 1.0, *, markerfacecolor: str = "", markeredgecolor: str = "",
         markeredgewidth: f64 = 1.0, markevery: int = 1, drawstyle: str = "default",
-        zorder: f64 = nan,
+        zorder: f64 = nan, clip_on: bool = True,
     ) -> None:
         """`plot(y)` of whole numbers, such as counts."""
         up = y.astype(f64)
@@ -191,7 +193,7 @@ class AxesLines(Struct):
             up, fmt, color, linewidth, linestyle, marker, markersize, label, alpha,
             markerfacecolor=markerfacecolor, markeredgecolor=markeredgecolor,
             markeredgewidth=markeredgewidth, markevery=markevery,
-            drawstyle=drawstyle, zorder=zorder,
+            drawstyle=drawstyle, zorder=zorder, clip_on=clip_on,
         )
 
     def plot(
@@ -199,7 +201,7 @@ class AxesLines(Struct):
         linewidth: f64 = 1.5, linestyle: str | None = None, marker: str = "", markersize: f64 = 6.0,
         label: str = "", alpha: f64 = 1.0, *, markerfacecolor: str = "", markeredgecolor: str = "",
         markeredgewidth: f64 = 1.0, markevery: int = 1, drawstyle: str = "default",
-        zorder: f64 = nan,
+        zorder: f64 = nan, clip_on: bool = True,
     ) -> None:
         """`plot` of whole numbers against `x`, such as counts against time."""
         up = y.astype(f64)
@@ -207,7 +209,7 @@ class AxesLines(Struct):
             x, up, fmt, color, linewidth, linestyle, marker, markersize, label, alpha,
             markerfacecolor=markerfacecolor, markeredgecolor=markeredgecolor,
             markeredgewidth=markeredgewidth, markevery=markevery,
-            drawstyle=drawstyle, zorder=zorder,
+            drawstyle=drawstyle, zorder=zorder, clip_on=clip_on,
         )
 
     def plot(
@@ -215,14 +217,14 @@ class AxesLines(Struct):
         linewidth: f64 = 1.5, linestyle: str | None = None, marker: str = "", markersize: f64 = 6.0,
         label: str = "", alpha: f64 = 1.0, *, markerfacecolor: str = "", markeredgecolor: str = "",
         markeredgewidth: f64 = 1.0, markevery: int = 1, drawstyle: str = "default",
-        zorder: f64 = nan,
+        zorder: f64 = nan, clip_on: bool = True,
     ) -> None:
         """`plot` of whole numbers against whole numbers."""
         self.plot(
             x.astype(f64), y.astype(f64), fmt, color, linewidth, linestyle, marker, markersize,
             label, alpha, markerfacecolor=markerfacecolor, markeredgecolor=markeredgecolor,
             markeredgewidth=markeredgewidth, markevery=markevery,
-            drawstyle=drawstyle, zorder=zorder,
+            drawstyle=drawstyle, zorder=zorder, clip_on=clip_on,
         )
 
     def plot(
@@ -230,14 +232,14 @@ class AxesLines(Struct):
         linewidth: f64 = 1.5, linestyle: str | None = None, marker: str = "", markersize: f64 = 6.0,
         label: str = "", alpha: f64 = 1.0, *, markerfacecolor: str = "", markeredgecolor: str = "",
         markeredgewidth: f64 = 1.0, markevery: int = 1, drawstyle: str = "default",
-        zorder: f64 = nan,
+        zorder: f64 = nan, clip_on: bool = True,
     ) -> None:
         """`plot` of whole numbers in lists."""
         self.plot(
             Array(x).astype(f64), Array(y).astype(f64), fmt, color, linewidth, linestyle, marker,
             markersize, label, alpha, markerfacecolor=markerfacecolor,
             markeredgecolor=markeredgecolor, markeredgewidth=markeredgewidth, markevery=markevery,
-            drawstyle=drawstyle, zorder=zorder,
+            drawstyle=drawstyle, zorder=zorder, clip_on=clip_on,
         )
 
     def plot(
@@ -245,14 +247,14 @@ class AxesLines(Struct):
         linewidth: f64 = 1.5, linestyle: str | None = None, marker: str = "", markersize: f64 = 6.0,
         label: str = "", alpha: f64 = 1.0, *, markerfacecolor: str = "", markeredgecolor: str = "",
         markeredgewidth: f64 = 1.0, markevery: int = 1, drawstyle: str = "default",
-        zorder: f64 = nan,
+        zorder: f64 = nan, clip_on: bool = True,
     ) -> None:
         """`plot` of numbers in a list against whole numbers in one, such as years."""
         self.plot(
             Array(x).astype(f64), Array(y), fmt, color, linewidth, linestyle, marker, markersize,
             label, alpha, markerfacecolor=markerfacecolor, markeredgecolor=markeredgecolor,
             markeredgewidth=markeredgewidth, markevery=markevery,
-            drawstyle=drawstyle, zorder=zorder,
+            drawstyle=drawstyle, zorder=zorder, clip_on=clip_on,
         )
 
     def plot(
@@ -260,14 +262,14 @@ class AxesLines(Struct):
         linewidth: f64 = 1.5, linestyle: str | None = None, marker: str = "", markersize: f64 = 6.0,
         label: str = "", alpha: f64 = 1.0, *, markerfacecolor: str = "", markeredgecolor: str = "",
         markeredgewidth: f64 = 1.0, markevery: int = 1, drawstyle: str = "default",
-        zorder: f64 = nan,
+        zorder: f64 = nan, clip_on: bool = True,
     ) -> None:
         """`plot` of whole numbers in a list, such as counts."""
         self.plot(
             Array(x), Array(y).astype(f64), fmt, color, linewidth, linestyle, marker, markersize,
             label, alpha, markerfacecolor=markerfacecolor, markeredgecolor=markeredgecolor,
             markeredgewidth=markeredgewidth, markevery=markevery,
-            drawstyle=drawstyle, zorder=zorder,
+            drawstyle=drawstyle, zorder=zorder, clip_on=clip_on,
         )
 
     def plot(
@@ -275,7 +277,7 @@ class AxesLines(Struct):
         linestyle: str | None = None, marker: str = "", markersize: f64 = 6.0, label: str = "",
         alpha: f64 = 1.0, *, markerfacecolor: str = "", markeredgecolor: str = "",
         markeredgewidth: f64 = 1.0, markevery: int = 1, drawstyle: str = "default",
-        zorder: f64 = nan,
+        zorder: f64 = nan, clip_on: bool = True,
     ) -> None:
         """`plot(y)` of whole numbers in a list."""
         up = Array(y).astype(f64)
@@ -283,7 +285,7 @@ class AxesLines(Struct):
             up, fmt, color, linewidth, linestyle, marker, markersize, label, alpha,
             markerfacecolor=markerfacecolor, markeredgecolor=markeredgecolor,
             markeredgewidth=markeredgewidth, markevery=markevery,
-            drawstyle=drawstyle, zorder=zorder,
+            drawstyle=drawstyle, zorder=zorder, clip_on=clip_on,
         )
 
     def plot(
@@ -291,7 +293,7 @@ class AxesLines(Struct):
         linewidth: f64 = 1.5, linestyle: str | None = None, marker: str = "", markersize: f64 = 6.0,
         label: str = "", alpha: f64 = 1.0, *, markerfacecolor: str = "", markeredgecolor: str = "",
         markeredgewidth: f64 = 1.0, markevery: int = 1, drawstyle: str = "default",
-        zorder: f64 = nan,
+        zorder: f64 = nan, clip_on: bool = True,
     ) -> None:
         """`plot` against moments, as of a column of dates: the axis then names its ticks by
         dates, as in matplotlib."""
@@ -299,7 +301,7 @@ class AxesLines(Struct):
             self._days(x, True), y, fmt, color, linewidth, linestyle, marker, markersize, label,
             alpha, markerfacecolor=markerfacecolor, markeredgecolor=markeredgecolor,
             markeredgewidth=markeredgewidth, markevery=markevery,
-            drawstyle=drawstyle, zorder=zorder,
+            drawstyle=drawstyle, zorder=zorder, clip_on=clip_on,
         )
 
     def plot(
@@ -307,14 +309,14 @@ class AxesLines(Struct):
         linewidth: f64 = 1.5, linestyle: str | None = None, marker: str = "", markersize: f64 = 6.0,
         label: str = "", alpha: f64 = 1.0, *, markerfacecolor: str = "", markeredgecolor: str = "",
         markeredgewidth: f64 = 1.0, markevery: int = 1, drawstyle: str = "default",
-        zorder: f64 = nan,
+        zorder: f64 = nan, clip_on: bool = True,
     ) -> None:
         """`plot` of whole numbers against moments."""
         self.plot(
             self._days(x, True), y.astype(f64), fmt, color, linewidth, linestyle, marker,
             markersize, label, alpha, markerfacecolor=markerfacecolor,
             markeredgecolor=markeredgecolor, markeredgewidth=markeredgewidth, markevery=markevery,
-            drawstyle=drawstyle, zorder=zorder,
+            drawstyle=drawstyle, zorder=zorder, clip_on=clip_on,
         )
 
     def plot[D: DateLike](
@@ -322,14 +324,14 @@ class AxesLines(Struct):
         linewidth: f64 = 1.5, linestyle: str | None = None, marker: str = "", markersize: f64 = 6.0,
         label: str = "", alpha: f64 = 1.0, *, markerfacecolor: str = "", markeredgecolor: str = "",
         markeredgewidth: f64 = 1.0, markevery: int = 1, drawstyle: str = "default",
-        zorder: f64 = nan,
+        zorder: f64 = nan, clip_on: bool = True,
     ) -> None:
         """`plot` against a list of `date` or `datetime`."""
         self.plot(
             Array([self._day(one._fields(), True) for one in x]), y, fmt, color, linewidth,
             linestyle, marker, markersize, label, alpha, markerfacecolor=markerfacecolor,
             markeredgecolor=markeredgecolor, markeredgewidth=markeredgewidth, markevery=markevery,
-            drawstyle=drawstyle, zorder=zorder,
+            drawstyle=drawstyle, zorder=zorder, clip_on=clip_on,
         )
 
     def plot[D: DateLike](
@@ -337,14 +339,14 @@ class AxesLines(Struct):
         linewidth: f64 = 1.5, linestyle: str | None = None, marker: str = "", markersize: f64 = 6.0,
         label: str = "", alpha: f64 = 1.0, *, markerfacecolor: str = "", markeredgecolor: str = "",
         markeredgewidth: f64 = 1.0, markevery: int = 1, drawstyle: str = "default",
-        zorder: f64 = nan,
+        zorder: f64 = nan, clip_on: bool = True,
     ) -> None:
         """`plot` of numbers in a list against a list of `date` or `datetime`."""
         self.plot(
             Array([self._day(one._fields(), True) for one in x]), Array(y), fmt, color, linewidth,
             linestyle, marker, markersize, label, alpha, markerfacecolor=markerfacecolor,
             markeredgecolor=markeredgecolor, markeredgewidth=markeredgewidth, markevery=markevery,
-            drawstyle=drawstyle, zorder=zorder,
+            drawstyle=drawstyle, zorder=zorder, clip_on=clip_on,
         )
 
     def plot[D: DateLike](
@@ -352,14 +354,14 @@ class AxesLines(Struct):
         linewidth: f64 = 1.5, linestyle: str | None = None, marker: str = "", markersize: f64 = 6.0,
         label: str = "", alpha: f64 = 1.0, *, markerfacecolor: str = "", markeredgecolor: str = "",
         markeredgewidth: f64 = 1.0, markevery: int = 1, drawstyle: str = "default",
-        zorder: f64 = nan,
+        zorder: f64 = nan, clip_on: bool = True,
     ) -> None:
         """`plot` of whole numbers in a list against a list of `date` or `datetime`."""
         self.plot(
             Array([self._day(one._fields(), True) for one in x]), Array(y).astype(f64), fmt, color,
             linewidth, linestyle, marker, markersize, label, alpha, markerfacecolor=markerfacecolor,
             markeredgecolor=markeredgecolor, markeredgewidth=markeredgewidth, markevery=markevery,
-            drawstyle=drawstyle, zorder=zorder,
+            drawstyle=drawstyle, zorder=zorder, clip_on=clip_on,
         )
 
     def plot(
@@ -367,14 +369,14 @@ class AxesLines(Struct):
         linewidth: f64 = 1.5, linestyle: str | None = None, marker: str = "", markersize: f64 = 6.0,
         label: str = "", alpha: f64 = 1.0, *, markerfacecolor: str = "", markeredgecolor: str = "",
         markeredgewidth: f64 = 1.0, markevery: int = 1, drawstyle: str = "default",
-        zorder: f64 = nan,
+        zorder: f64 = nan, clip_on: bool = True,
     ) -> None:
         """`plot` of moments up the axes, as of a column of dates."""
         self.plot(
             x, self._days(y, False), fmt, color, linewidth, linestyle, marker, markersize, label,
             alpha, markerfacecolor=markerfacecolor, markeredgecolor=markeredgecolor,
             markeredgewidth=markeredgewidth, markevery=markevery,
-            drawstyle=drawstyle, zorder=zorder,
+            drawstyle=drawstyle, zorder=zorder, clip_on=clip_on,
         )
 
     def plot[D: DateLike](
@@ -382,14 +384,14 @@ class AxesLines(Struct):
         linewidth: f64 = 1.5, linestyle: str | None = None, marker: str = "", markersize: f64 = 6.0,
         label: str = "", alpha: f64 = 1.0, *, markerfacecolor: str = "", markeredgecolor: str = "",
         markeredgewidth: f64 = 1.0, markevery: int = 1, drawstyle: str = "default",
-        zorder: f64 = nan,
+        zorder: f64 = nan, clip_on: bool = True,
     ) -> None:
         """`plot` of a list of `date` or `datetime` up the axes."""
         self.plot(
             x, Array([self._day(one._fields(), False) for one in y]), fmt, color, linewidth,
             linestyle, marker, markersize, label, alpha, markerfacecolor=markerfacecolor,
             markeredgecolor=markeredgecolor, markeredgewidth=markeredgewidth, markevery=markevery,
-            drawstyle=drawstyle, zorder=zorder,
+            drawstyle=drawstyle, zorder=zorder, clip_on=clip_on,
         )
 
     def plot[D: DateLike](
@@ -397,14 +399,14 @@ class AxesLines(Struct):
         linewidth: f64 = 1.5, linestyle: str | None = None, marker: str = "", markersize: f64 = 6.0,
         label: str = "", alpha: f64 = 1.0, *, markerfacecolor: str = "", markeredgecolor: str = "",
         markeredgewidth: f64 = 1.0, markevery: int = 1, drawstyle: str = "default",
-        zorder: f64 = nan,
+        zorder: f64 = nan, clip_on: bool = True,
     ) -> None:
         """`plot` of a list of `date` or `datetime` up the axes, against numbers in a list."""
         self.plot(
             Array(x), Array([self._day(one._fields(), False) for one in y]), fmt, color, linewidth,
             linestyle, marker, markersize, label, alpha, markerfacecolor=markerfacecolor,
             markeredgecolor=markeredgecolor, markeredgewidth=markeredgewidth, markevery=markevery,
-            drawstyle=drawstyle, zorder=zorder,
+            drawstyle=drawstyle, zorder=zorder, clip_on=clip_on,
         )
 
     def plot(
@@ -412,6 +414,7 @@ class AxesLines(Struct):
         linewidth: f64 = 1.5, linestyle: str | None = None, marker: str = "", markersize: f64 = 6.0,
         label: str = "", alpha: f64 = 1.0, *, transform: Transform, markerfacecolor: str = "",
         markeredgecolor: str = "", markeredgewidth: f64 = 1.0, zorder: f64 = nan,
+        clip_on: bool = True,
     ) -> None:
         """`plot` of points that `transform` says how to read, as `text` takes it: with
         `ax.transAxes` `x` and `y` are parts of the axes, from 0 to 1, so
@@ -421,6 +424,7 @@ class AxesLines(Struct):
             x, y, fmt, color, linewidth, linestyle, marker, markersize, label, alpha,
             markerfacecolor=markerfacecolor, markeredgecolor=markeredgecolor,
             markeredgewidth=markeredgewidth, zorder=zorder,
+            clip_on=clip_on,
         )
         self.artists[-1].kind = transform.line()
 
@@ -429,25 +433,28 @@ class AxesLines(Struct):
         linewidth: f64 = 1.5, linestyle: str | None = None, marker: str = "", markersize: f64 = 6.0,
         label: str = "", alpha: f64 = 1.0, *, transform: Transform, markerfacecolor: str = "",
         markeredgecolor: str = "", markeredgewidth: f64 = 1.0, zorder: f64 = nan,
+        clip_on: bool = True,
     ) -> None:
         """`plot` of numbers in lists with a `transform`."""
         self.plot(
             Array(x), Array(y), fmt, color, linewidth, linestyle, marker, markersize, label, alpha,
             transform=transform, markerfacecolor=markerfacecolor, markeredgecolor=markeredgecolor,
             markeredgewidth=markeredgewidth, zorder=zorder,
+            clip_on=clip_on,
         )
 
     def plot(
         self: InOut[Self], x: f64, y: f64, fmt: str = "", color: str = "", linewidth: f64 = 1.5,
         linestyle: str | None = None, marker: str = "", markersize: f64 = 6.0, label: str = "",
         alpha: f64 = 1.0, *, markerfacecolor: str = "", markeredgecolor: str = "",
-        markeredgewidth: f64 = 1.0, zorder: f64 = nan,
+        markeredgewidth: f64 = 1.0, zorder: f64 = nan, clip_on: bool = True,
     ) -> None:
         """`plot` of one point, as `ax.plot(1.0, 2.0, "ro")`: it needs a marker to be seen."""
         self.plot(
             Array([x]), Array([y]), fmt, color, linewidth, linestyle, marker, markersize, label,
             alpha, markerfacecolor=markerfacecolor, markeredgecolor=markeredgecolor,
             markeredgewidth=markeredgewidth, zorder=zorder,
+            clip_on=clip_on,
         )
 
     def plot(
@@ -455,12 +462,14 @@ class AxesLines(Struct):
         linestyle: str | None = None, marker: str = "", markersize: f64 = 6.0, label: str = "",
         alpha: f64 = 1.0, *, transform: Transform, markerfacecolor: str = "",
         markeredgecolor: str = "", markeredgewidth: f64 = 1.0, zorder: f64 = nan,
+        clip_on: bool = True,
     ) -> None:
         """`plot` of one point with a `transform`."""
         self.plot(
             Array([x]), Array([y]), fmt, color, linewidth, linestyle, marker, markersize, label,
             alpha, transform=transform, markerfacecolor=markerfacecolor,
             markeredgecolor=markeredgecolor, markeredgewidth=markeredgewidth, zorder=zorder,
+            clip_on=clip_on,
         )
 
 
