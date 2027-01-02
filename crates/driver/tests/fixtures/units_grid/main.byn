@@ -1,0 +1,22 @@
+"""Grids of points whose coordinates have units, as `astropy_lines.py` makes them."""
+
+from astrobaryon import units as u
+
+
+def main() -> None:
+    along = Array.linspace(0.0, 1.0, 3) * u.pc
+    speed = Array([10.0, 20.0]) * u.km / u.s
+    x, v = Array.meshgrid(along, speed)
+    print(x)
+    print(v)
+    print((x / v).to(u.Myr)[1, 2])
+    a, b = Array.meshgrid(along, speed, indexing="ij")
+    print(a.shape, b[2, 1])
+    c, d = Array.meshgrid(x=Array([1.0, 2.0]), y=along.to(u.km))
+    print(c.sum(), d[1, 0])
+    near: tuple[Quantity[Array[f64, 2], u.pc], Quantity[Array[f64, 2], u.pc]] = Array.meshgrid(
+        along, along
+    )
+    print(near[1][2, 0])
+    e, f = Array.meshgrid(Array([1, 2]), Array([3, 4]))
+    print(e, f)

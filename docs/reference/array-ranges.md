@@ -83,6 +83,8 @@ def main() -> None:
 - **`np.mgrid[:rows, :columns]` is `Array.indices((rows, columns))`.** For a grid that starts
   elsewhere, `np.mgrid[y0:y1, x0:x1]`, add the start to each array: `y + y0` and `x + x0`.
 - **The shape is NumPy's `dimensions`** when it is passed by name.
+- **Coordinates with units** keep them (roadmap 3.35.22): of `x` in `u.pc` and `y` in `u.km / u.s`,
+  `Array.meshgrid(x, y)` gives an array of parsecs and one of speeds, as with AstroPy.
 - **The shape has two axes**, and `meshgrid` takes two arrays of one element type. NumPy takes any
   number of either.
 - **Another `indexing` panics**, where NumPy raises `ValueError`.

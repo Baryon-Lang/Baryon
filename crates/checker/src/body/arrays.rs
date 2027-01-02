@@ -92,7 +92,8 @@ impl<'db> Body<'db> {
             "arange" | "linspace" | "logspace" => {
                 return self.array_library(node, "arrays", name, arguments);
             }
-            "indices" | "meshgrid" | "interp" | "geomspace" => {
+            "meshgrid" => return self.meshgrid(node, arguments),
+            "indices" | "interp" | "geomspace" => {
                 return self.array_library(node, "arrays_grids", name, arguments);
             }
             "sort" | "flip" | "searchsorted" | "unique" => {

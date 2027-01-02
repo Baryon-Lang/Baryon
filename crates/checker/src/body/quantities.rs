@@ -11,6 +11,7 @@ mod closeness;
 pub(super) mod equivalencies;
 mod formats;
 mod functions;
+mod grids;
 mod integrals;
 pub(super) mod magnitudes;
 mod members;
