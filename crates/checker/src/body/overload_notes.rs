@@ -329,6 +329,12 @@ impl<'db> Body<'db> {
                 if parameters.is_empty() || !parameters.iter().all(differs) {
                     return None;
                 }
+                let image = parameters
+                    .iter()
+                    .find_map(|parameter| self.image_and_quantity_note(parameter.ty));
+                if let Some(advice) = image.filter(|_| united) {
+                    return Some(advice.to_owned());
+                }
                 let advice = parameters
                     .iter()
                     .find_map(|parameter| self.conversion_note(node, parameter.ty, argument.ty))?;

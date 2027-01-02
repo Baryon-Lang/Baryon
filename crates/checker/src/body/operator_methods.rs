@@ -453,6 +453,10 @@ impl<'db> Body<'db> {
         let hint = self
             .json_operand(operands.0, operands.1)
             .or_else(|| {
+                self.quantity_parts(right)?;
+                self.image_and_quantity_note(left).map(str::to_owned)
+            })
+            .or_else(|| {
                 self.unitless_note(left, right, verb == "compare")
                     .map(str::to_owned)
             })

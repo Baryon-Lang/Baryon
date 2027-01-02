@@ -108,8 +108,21 @@ impl<'db> Body<'db> {
             "images" => pillow_names::member_note(class, wanted),
             module if is_byplot(module) => matplotlib_names::member_note(class, wanted),
             module if module.starts_with("photutils") => photutils_names::member_note(wanted),
+            module if module.starts_with("astrobaryon_models") => {
+                astropy_names::model_note(class, wanted)
+            }
             _ => None,
         }
+    }
+
+    /// What to write for `image`, if it is a `CCDData`, and a quantity.
+    pub(super) fn image_and_quantity_note(&self, image: Type<'db>) -> Option<&'static str> {
+        let TypeKind::Struct(nominal) = image.kind(self.db) else {
+            return None;
+        };
+        (self.module_of(nominal.file) == Some("astrobaryon_nddata_ccd")
+            && self.class_name(nominal) == "CCDData")
+            .then_some(astropy_names::IMAGE_AND_QUANTITY)
     }
 
     /// What to write for several values at once of a dict that holds `value`s, when matplotlib's

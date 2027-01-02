@@ -154,6 +154,32 @@ fn figures_and_colour_bars_have_another_form() {
     );
 }
 
+/// The parameters of a compound model go by name, a fit's covariance is the fitter's, and a CCD
+/// image takes a quantity as an image of one pixel.
+#[test]
+fn models_and_images_have_another_form() {
+    let body = [
+        "both = models.Gaussian1D(3.0, 5.0, 1.0) + models.Const1D(1.0)",
+        "print(both.amplitude_0.value)",
+        "line = models.Gaussian1D(3.0, 5.0, 1.0)",
+        "print(line.cov_matrix)",
+        "print(line.amplitude_0)",
+        "ccd = CCDData(Array.ones((2, 2)), unit=\"adu\")",
+        "print(ccd.multiply(1.5 * u.electron / u.adu).unit)",
+        "print(ccd.multiply(1.5).unit)",
+    ];
+    let imports = "import astrobaryon.units as u\nfrom astrobaryon.modeling import models\n\
+                   from astrobaryon.nddata import CCDData";
+    assert_eq!(
+        notes(imports, &body),
+        [
+            "its parameters go by name: `both.value(\"amplitude_0\")` is the number, and `both.parameter(\"amplitude_0\")`, changed and given back with `both.set_parameter(\"amplitude_0\", it)`, holds or limits it in a fit",
+            "the fitter keeps it: `LevMarLSQFitter(calc_uncertainties=True)`, then `fitter.fit_info.param_cov` after the fit, whose diagonal holds the squares of the errors",
+            "make an image of one pixel of the quantity, which keeps its unit: `ccd.multiply(CCDData(Array([[1.5]]), unit=\"electron / adu\"))`; for a detector's gain there is `ccdproc.gain_correct`",
+        ]
+    );
+}
+
 /// A map of the whole sky is the plot of a system, and a second system of coordinates is kept by
 /// the plot it is laid over.
 #[test]
