@@ -79,6 +79,14 @@ class AxesMarks(Struct):
         at = self._day(x._fields(), True)
         self.text(at, y, s, fontsize, ha, va, color, rotation=rotation)
 
+    def text[D: DateLike](
+        self: InOut[Self], x: f64, y: D, s: str, fontsize: f64 = 10.0, ha: str = "left",
+        va: str = "baseline", color: str = "k", *, rotation: f64 = 0.0,
+    ) -> None:
+        """`text` at a `date` or a `datetime` up the axes."""
+        at = self._day(y._fields(), False)
+        self.text(x, at, s, fontsize, ha, va, color, rotation=rotation)
+
     def annotate(
         self: InOut[Self], text: str, xy: tuple[f64, f64], xytext: tuple[f64, f64] | None = None,
         xycoords: str = "data", textcoords: str | None = None,
@@ -228,6 +236,15 @@ class AxesMarks(Struct):
         x = Array([xmin, xmax, xmax, xmin])
         y = Array([ymin, ymin, ymax, ymax])
         self.artists.append(_band(Kind.ROW, x, y, color, alpha, label))
+
+    def axhspan[D: DateLike](
+        self: InOut[Self], ymin: D, ymax: D, xmin: f64 = 0.0, xmax: f64 = 1.0,
+        color: str = "C0", alpha: f64 = 1.0, label: str = "",
+    ) -> None:
+        """`axhspan` from one `date` or `datetime` to another."""
+        first = self._day(ymin._fields(), False)
+        last = self._day(ymax._fields(), False)
+        self.axhspan(first, last, xmin, xmax, color, alpha, label)
 
     def hlines(
         self: InOut[Self], y: Array[f64, 1], xmin: Array[f64, 1], xmax: Array[f64, 1],

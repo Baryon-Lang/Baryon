@@ -9,6 +9,8 @@ from artist import Artist, Kind, check_alpha, count_of, drawn_size, histogram_ba
 from axes_extras import Steps
 from axes_marks import AxesMarks, axes_marks
 from colors import to_hex
+from datetime import datetime
+from datetime_calendar import DateLike
 from stats_histogram import counted, histogram
 
 
@@ -129,6 +131,77 @@ class AxesHist(Struct):
             cumulative=cumulative, weights=weights,
         )
 
+    def hist(
+        self: InOut[Self], x: Array[datetime, 1], bins: int = 10,
+        color: str = "", label: str = "",
+        density: bool = False, alpha: f64 = 1.0, *,
+        histtype: str = "bar", edgecolor: str = "", linewidth: f64 = 1.0,
+        orientation: str = "vertical", cumulative: bool = False,
+        weights: Array[f64, 1] = Array.zeros(0),
+    ) -> tuple[Array[f64, 1], Array[f64, 1]]:
+        """`hist` of moments, as of a column of dates. The edges it returns are days since 1970."""
+        along_x = orientation != "horizontal"
+        at = self._days(x, along_x)
+        return self.hist(
+            at, bins, color, label, density, alpha, histtype=histtype,
+            edgecolor=edgecolor, linewidth=linewidth, orientation=orientation,
+            cumulative=cumulative, weights=weights,
+        )
+
+    def hist[D: DateLike](
+        self: InOut[Self], x: list[D], bins: int = 10,
+        color: str = "", label: str = "",
+        density: bool = False, alpha: f64 = 1.0, *,
+        histtype: str = "bar", edgecolor: str = "", linewidth: f64 = 1.0,
+        orientation: str = "vertical", cumulative: bool = False,
+        weights: Array[f64, 1] | None = None,
+    ) -> tuple[Array[f64, 1], Array[f64, 1]]:
+        """`hist` of a list of `date` or `datetime`."""
+        along_x = orientation != "horizontal"
+        at = Array([self._day(one._fields(), along_x) for one in x])
+        return self.hist(
+            at, bins, color, label, density, alpha, histtype=histtype,
+            edgecolor=edgecolor, linewidth=linewidth, orientation=orientation,
+            cumulative=cumulative, weights=given(weights),
+        )
+
+    def hist[D: DateLike](
+        self: InOut[Self], x: Array[datetime, 1], bins: list[D],
+        color: str = "", label: str = "",
+        density: bool = False, alpha: f64 = 1.0, *,
+        histtype: str = "bar", edgecolor: str = "", linewidth: f64 = 1.0,
+        orientation: str = "vertical", cumulative: bool = False,
+        weights: Array[f64, 1] | None = None,
+    ) -> tuple[Array[f64, 1], Array[f64, 1]]:
+        """`hist` of moments between the days or moments of a list, such as the first of each
+        month."""
+        along_x = orientation != "horizontal"
+        at = self._days(x, along_x)
+        edges = Array([self._day(one._fields(), along_x) for one in bins])
+        return self.hist(
+            at, edges, color, label, density, alpha, histtype=histtype,
+            edgecolor=edgecolor, linewidth=linewidth, orientation=orientation,
+            cumulative=cumulative, weights=given(weights),
+        )
+
+    def hist[D: DateLike](
+        self: InOut[Self], x: list[D], bins: list[D],
+        color: str = "", label: str = "",
+        density: bool = False, alpha: f64 = 1.0, *,
+        histtype: str = "bar", edgecolor: str = "", linewidth: f64 = 1.0,
+        orientation: str = "vertical", cumulative: bool = False,
+        weights: Array[f64, 1] | None = None,
+    ) -> tuple[Array[f64, 1], Array[f64, 1]]:
+        """`hist` of a list of `date` or `datetime` between those of another."""
+        along_x = orientation != "horizontal"
+        at = Array([self._day(one._fields(), along_x) for one in x])
+        edges = Array([self._day(one._fields(), along_x) for one in bins])
+        return self.hist(
+            at, edges, color, label, density, alpha, histtype=histtype,
+            edgecolor=edgecolor, linewidth=linewidth, orientation=orientation,
+            cumulative=cumulative, weights=given(weights),
+        )
+
     def _bins(
         self: InOut[Self], counts: Array[f64, 1], edges: Array[f64, 1], color: str, label: str,
         density: bool, alpha: f64, histtype: str, edgecolor: str, linewidth: f64,
@@ -179,6 +252,21 @@ class AxesHist(Struct):
 def axes_hist() -> AxesHist:
     """An axes with nothing drawn on it."""
     return AxesHist(axes_marks())
+
+
+def given(some: Array[f64, 1] | None) -> Array[f64, 1]:
+    """The array `some`, or an empty one where a call left it out. A function that takes any kind
+    of date cannot have an empty array as its default."""
+    if some is None:
+        return Array.zeros(0)
+    return some.copy()
+
+
+def given_list(some: list[f64] | None) -> Array[f64, 1]:
+    """The numbers of `some` as an array, empty where a call left them out, as in `given`."""
+    if some is None:
+        return Array.zeros(0)
+    return Array(some)
 
 
 def _numbered(x: Array[f64, 1], weights: Array[f64, 1]) -> Array[bool, 1]:

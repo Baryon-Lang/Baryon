@@ -1,4 +1,4 @@
-//! Dates on an axis (roadmap 3.15.39 and 3.15.40, decision 0046), built and run:
+//! Dates on an axis (roadmap 3.15.39 to 3.15.41, decision 0046), built and run:
 //! the ticks, their names and the ranges are those of matplotlib 3.11.2.
 
 use super::{Scratch, baryon_build, package, stderr};
@@ -195,6 +195,110 @@ def main() -> Raises[None, OSError | ValueError]:
     );
 }
 
+/// Every method that takes dates as y draws the same picture with a list of `date`, with an array
+/// of moments and with the days since 1970, and names the y axis's ticks by their days.
+#[test]
+fn dates_go_up_the_axes() {
+    let program = r#"import byplot as plt
+from datetime import date, datetime, timedelta
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    days = [date(2026, 1, 5) + timedelta(days=k) for k in range(4)]
+    column = Array([datetime(2026, 1, 5) + timedelta(days=k) for k in range(4)])
+    numbers = 20458.0 + Array.arange(0.0, 4.0)
+    x = Array([3.0, 5.0, 2.0, 4.0])
+    values = Array([[1.0, 2.0, 3.0, 4.0] for _ in range(4)])
+    drawn: list[str] = []
+    for form in range(3):
+        ax = plt.axes()
+        if form == 0:
+            ax.plot(x, days)
+            ax.plot([3.0, 5.0, 2.0, 4.0], days)
+            ax.scatter(x, days)
+            ax.barh(days, [3, 5, 2, 4], left=[1.0, 1.0, 1.0, 1.0])
+            ax.pcolormesh(x.cumsum(), days, values)
+            ax.axhline(days[1])
+            ax.axhspan(days[1], days[2])
+            ax.text(2.0, days[3], "last")
+            ax.set_ylim(date(2026, 1, 1), date(2026, 1, 20))
+            ax.set_yticks([days[0], days[2]])
+        else:
+            if form == 1:
+                ax.plot(x, column)
+                ax.plot(x, column)
+                ax.scatter(x, column)
+                ax.barh(column, x, left=Array.fill(4, 1.0))
+                ax.pcolormesh(x.cumsum(), column, values)
+            else:
+                ax.yaxis_date()
+                ax.plot(x, numbers)
+                ax.plot(x, numbers)
+                ax.scatter(x, numbers)
+                ax.barh(numbers, x, left=Array.fill(4, 1.0))
+                ax.pcolormesh(x.cumsum(), numbers, values)
+            ax.axhline(20459.0)
+            ax.axhspan(20459.0, 20460.0)
+            ax.text(2.0, 20461.0, "last")
+            ax.set_ylim(20454.0, 20473.0)
+            ax.set_yticks([20458.0, 20460.0])
+        ax.savefig("form.svg")
+        with open("form.svg") as file:
+            drawn.append(file.read())
+    print(drawn[0] == drawn[1], drawn[0] == drawn[2])
+    print(">2026-01-05</text>" in drawn[0], ">2026-01-07</text>" in drawn[0])
+"#;
+    let (ran, _) = run("plotting-date-up", program).unwrap();
+    assert_eq!(stderr(&ran), "");
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout),
+        "True True\nTrue True\n"
+    );
+}
+
+/// `hist` counts dates as matplotlib does, in equal bins and between the first days of months,
+/// upright and level, and `pcolormesh` takes dates along x.
+#[test]
+fn dates_are_counted_and_stand_beside_a_grid() {
+    let program = r#"import byplot as plt
+from datetime import date, datetime, timedelta
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    days = [date(2026, 1, 1) + timedelta(days=(k * 37) % 180) for k in range(200)]
+    months = [date(2026, month, 1) for month in range(1, 8)]
+    ax = plt.axes()
+    counts, edges = ax.hist(days, bins=5)
+    print(counts, edges)
+    ax.savefig("equal.svg")
+    ax = plt.axes()
+    counts, edges = ax.hist(days, months, orientation="horizontal")
+    print(counts, edges[1] - edges[0], edges[2] - edges[1])
+    ax.savefig("level.svg")
+    starts = [datetime(2026, month, 1) for month in range(1, 8)]
+    column = Array([datetime(one.year, one.month, one.day) for one in days])
+    print((ax.hist(column, starts)[0] == counts).all(), ax.hist(column, bins=5)[0][0])
+    ax = plt.axes()
+    hours = [datetime(2026, 1, 5, 6 * k) for k in range(4)]
+    ax.pcolormesh(hours, Array([1.0, 2.0]), Array([[1.0, 2.0, 3.0]]))
+    ax.pcolormesh(Array(hours), Array([1.0, 2.0]), Array([[1.0, 2.0, 3.0]]))
+    ax.savefig("grid.svg")
+"#;
+    let (ran, directory) = run("plotting-date-counts", program).unwrap();
+    assert_eq!(stderr(&ran), "");
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout),
+        "[40. 40. 40. 40. 40.] [20454.  20489.8 20525.6 20561.4 20597.2 20633. ]\n\
+         [35. 32. 35. 32. 34. 32.] 31.0 28.0\nTrue 40.0\n"
+    );
+    let named = |picture: &str, name: &str| {
+        let svg = std::fs::read_to_string(directory.join(picture)).unwrap();
+        svg.contains(&format!(">{name}</text>"))
+    };
+    assert!(named("equal.svg", "2026-02") && named("level.svg", "2026-02"));
+    assert!(named("grid.svg", "01-05 12"));
+}
+
 /// One moment alone stands in the middle of four years; an aware moment is placed by UTC and its
 /// axis shows its clock; and of two plots over each other only the lower one names its ticks, even
 /// when the dates are drawn on the upper.
@@ -251,7 +355,7 @@ fn the_examples_of_the_page_run() {
         .skip(1)
         .filter_map(|rest| rest.split("```").next())
         .collect();
-    let pictures = ["price.svg", "galaxies.svg", "night.svg"];
+    let pictures = ["price.svg", "galaxies.svg", "visits.svg", "night.svg"];
     assert_eq!(programs.len(), pictures.len());
     for (program, picture) in programs.iter().zip(pictures) {
         let (ran, directory) = run(&format!("plotting-page-{picture}"), program).unwrap();

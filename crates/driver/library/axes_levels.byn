@@ -7,6 +7,9 @@ cannot, so a program's own `axes_levels.byn` is never hidden by it.
 
 from artist import Kind, uneven
 from axes_bar_parts import AxesBarParts, BarContainer, axes_bar_parts, check_names
+from axes_hist import given, given_list
+from datetime import datetime
+from datetime_calendar import DateLike
 
 
 class AxesLevels(Struct):
@@ -147,6 +150,54 @@ class AxesLevels(Struct):
         return self.barh(
             self._places(y, False), Array(width).astype(f64), height, color=color, label=label,
             alpha=alpha, left=Array(left), edgecolor=edgecolor, linewidth=linewidth,
+        )
+
+    def barh(
+        self: InOut[Self], y: Array[datetime, 1], width: Array[f64, 1], height: f64 = 0.8,
+        color: str = "", label: str = "", alpha: f64 = 1.0, *,
+        left: Array[f64, 1] = Array.zeros(0), edgecolor: str = "", linewidth: f64 = 1.0,
+    ) -> BarContainer:
+        """`barh` beside moments, as of a column of dates; `height` is in days."""
+        at = self._days(y, False)
+        return self.barh(
+            at, width, height, color, label, alpha, left=left,
+            edgecolor=edgecolor, linewidth=linewidth,
+        )
+
+    def barh[D: DateLike](
+        self: InOut[Self], y: list[D], width: Array[f64, 1], height: f64 = 0.8,
+        color: str = "", label: str = "", alpha: f64 = 1.0, *,
+        left: Array[f64, 1] | None = None, edgecolor: str = "", linewidth: f64 = 1.0,
+    ) -> BarContainer:
+        """`barh` beside each `date` or `datetime` of a list; `height` is in days."""
+        at = Array([self._day(one._fields(), False) for one in y])
+        return self.barh(
+            at, width, height, color, label, alpha, left=given(left),
+            edgecolor=edgecolor, linewidth=linewidth,
+        )
+
+    def barh[D: DateLike](
+        self: InOut[Self], y: list[D], width: list[f64], height: f64 = 0.8,
+        color: str = "", label: str = "", alpha: f64 = 1.0, *,
+        left: list[f64] | None = None, edgecolor: str = "", linewidth: f64 = 1.0,
+    ) -> BarContainer:
+        """`barh` of numbers in a list beside each `date` or `datetime` of one."""
+        at = Array([self._day(one._fields(), False) for one in y])
+        return self.barh(
+            at, Array(width), height, color, label, alpha, left=given_list(left),
+            edgecolor=edgecolor, linewidth=linewidth,
+        )
+
+    def barh[D: DateLike](
+        self: InOut[Self], y: list[D], width: list[int], height: f64 = 0.8,
+        color: str = "", label: str = "", alpha: f64 = 1.0, *,
+        left: list[f64] | None = None, edgecolor: str = "", linewidth: f64 = 1.0,
+    ) -> BarContainer:
+        """`barh` of whole numbers in a list beside each `date` or `datetime` of one."""
+        at = Array([self._day(one._fields(), False) for one in y])
+        return self.barh(
+            at, Array(width).astype(f64), height, color, label, alpha, left=given_list(left),
+            edgecolor=edgecolor, linewidth=linewidth,
         )
 
 

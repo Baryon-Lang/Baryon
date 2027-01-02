@@ -66,6 +66,16 @@ class AxesTicks(Struct):
         """`set_yticks` at the whole numbers of a list."""
         self.yticks = make_ticks(Array(ticks).astype(f64), labels)
 
+    def set_yticks[D: DateLike](
+        self: InOut[Self], ticks: list[D], labels: list[str] | None = None, *,
+        rotation: f64 = 0.0, ha: str = "",
+    ) -> None:
+        """`set_yticks` at each `date` or `datetime` of a list, named by its day unless `labels`
+        says otherwise."""
+        at = Array([self._day(one._fields(), False) for one in ticks])
+        named: list[str] = [] if labels is None else labels.copy()
+        self.set_yticks(at, named, rotation=rotation, ha=ha)
+
     def set_xticks(
         self: InOut[Self], ticks: Array[f64, 1], labels: list[str] = [], *, rotation: f64,
         ha: str = "",

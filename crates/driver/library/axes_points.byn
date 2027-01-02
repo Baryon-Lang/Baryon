@@ -284,6 +284,23 @@ class AxesPoints(Struct):
             alpha, c, cmap, vmin, vmax,
         )
 
+    def scatter(
+        self: InOut[Self], x: Array[f64, 1], y: Array[datetime, 1], s: f64 = 36.0, color: str = "",
+        marker: str = "o", label: str = "", alpha: f64 = 1.0, c: Array[f64, 1] | None = None,
+        cmap: str = "viridis", vmin: f64 | None = None, vmax: f64 | None = None,
+    ) -> None:
+        """`scatter` at moments up the axes, as of a column of dates."""
+        self.scatter(x, self._days(y, False), s, color, marker, label, alpha, c, cmap, vmin, vmax)
+
+    def scatter[D: DateLike](
+        self: InOut[Self], x: Array[f64, 1], y: list[D], s: f64 = 36.0, color: str = "",
+        marker: str = "o", label: str = "", alpha: f64 = 1.0, c: Array[f64, 1] | None = None,
+        cmap: str = "viridis", vmin: f64 | None = None, vmax: f64 | None = None,
+    ) -> None:
+        """`scatter` at each `date` or `datetime` of a list up the axes."""
+        up = Array([self._day(one._fields(), False) for one in y])
+        self.scatter(x, up, s, color, marker, label, alpha, c, cmap, vmin, vmax)
+
     def errorbar(
         self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1],
         yerr: Array[f64, 1] = Array.zeros(0), xerr: Array[f64, 1] = Array.zeros(0), fmt: str = "",

@@ -7,6 +7,7 @@ cannot, so a program's own `axes_bars.byn` is never hidden by it.
 
 from artist import Kind, plot_format, uneven
 from axes_bar_parts import BarContainer, check_names
+from axes_hist import given, given_list
 from axes_levels import AxesLevels, axes_levels, part
 from datetime import datetime
 from datetime_calendar import DateLike
@@ -311,8 +312,8 @@ class AxesBars(Struct):
         """`bar` at each `date` or `datetime` of a list; `width` is in days."""
         at = Array([self._day(one._fields(), True) for one in x])
         return self.bar(
-            at, height, width, color, label, alpha, bottom=_given(bottom),
-            align=align, yerr=_given(yerr), capsize=capsize, ecolor=ecolor, edgecolor=edgecolor,
+            at, height, width, color, label, alpha, bottom=given(bottom),
+            align=align, yerr=given(yerr), capsize=capsize, ecolor=ecolor, edgecolor=edgecolor,
             linewidth=linewidth,
         )
 
@@ -326,8 +327,8 @@ class AxesBars(Struct):
         """`bar` of numbers in a list at each `date` or `datetime` of one."""
         at = Array([self._day(one._fields(), True) for one in x])
         return self.bar(
-            at, Array(height), width, color, label, alpha, bottom=_numbers(bottom),
-            align=align, yerr=_numbers(yerr), capsize=capsize, ecolor=ecolor, edgecolor=edgecolor,
+            at, Array(height), width, color, label, alpha, bottom=given_list(bottom),
+            align=align, yerr=given_list(yerr), capsize=capsize, ecolor=ecolor, edgecolor=edgecolor,
             linewidth=linewidth,
         )
 
@@ -341,8 +342,8 @@ class AxesBars(Struct):
         """`bar` of whole numbers in a list, such as counts, at each `date` or `datetime` of one."""
         at = Array([self._day(one._fields(), True) for one in x])
         return self.bar(
-            at, Array(height).astype(f64), width, color, label, alpha, bottom=_numbers(bottom),
-            align=align, yerr=_numbers(yerr), capsize=capsize, ecolor=ecolor, edgecolor=edgecolor,
+            at, Array(height).astype(f64), width, color, label, alpha, bottom=given_list(bottom),
+            align=align, yerr=given_list(yerr), capsize=capsize, ecolor=ecolor, edgecolor=edgecolor,
             linewidth=linewidth,
         )
 
@@ -394,18 +395,3 @@ class AxesBars(Struct):
 def axes_bars() -> AxesBars:
     """An `AxesBars` with nothing drawn."""
     return AxesBars(axes_levels())
-
-
-def _given(some: Array[f64, 1] | None) -> Array[f64, 1]:
-    """The array `some`, or an empty one where a call left it out. A function that takes any kind
-    of date cannot have an empty array as its default."""
-    if some is None:
-        return Array.zeros(0)
-    return some.copy()
-
-
-def _numbers(some: list[f64] | None) -> Array[f64, 1]:
-    """The numbers of `some` as an array, empty where a call left them out, as in `_given`."""
-    if some is None:
-        return Array.zeros(0)
-    return Array(some)

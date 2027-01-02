@@ -34,7 +34,7 @@ backends to come.
 | `LevelLabels(lines, texts, size, color, spacing)`, `format_levels(levels)`, `percent_levels(format, levels)`, `draw_broken_lines(labels, view, renderer)`, `draw_level_labels(labels, view, renderer)` | What one `clabel` writes and on which lines; the text of each level; draws the lines with a break for each label, then the labels | `contour.ContourLabeler` |
 | `zoom_frame(inset, outer)` | The frame around what an inset shows and its two lines | `inset.InsetIndicator` |
 | `axes_levels()`, `AxesLevels`, `part(values, i, count, name)` | An empty `AxesLevels`, between `AxesBars` and `AxesBarParts`, with the method that draws level bars; the number of one bar among those given for all | `axes._axes.Axes` |
-| `axes_hist()`, `AxesHist` | An empty `AxesHist`, between `AxesBarParts` and `AxesMarks`, with the methods that draw histograms | `axes._axes.Axes` |
+| `axes_hist()`, `AxesHist`, `given(some)`, `given_list(some)` | An empty `AxesHist`, between `AxesBarParts` and `AxesMarks`, with the methods that draw histograms; the array or the list a call gave for an argument, or an empty array | `axes._axes.Axes` |
 | `axes_marks()`, `AxesMarks` | An empty `AxesMarks`, between `AxesHist` and `AxesTicks`, with the methods that draw steps, bands, lines and text | `axes._axes.Axes` |
 | `axes_lines()`, `AxesLines` | An empty `AxesLines`, between `AxesTicks` and `AxesBase`, with `plot`, `loglog`, `semilogx` and `semilogy` | `axes._axes.Axes` |
 | `axes_ticks()`, `AxesTicks` | An empty `AxesTicks`, between `AxesMarks` and `AxesLines`, with the methods that place, name and style ticks, and `grid` | `axes._axes.Axes` |

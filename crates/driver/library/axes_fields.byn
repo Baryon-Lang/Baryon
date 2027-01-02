@@ -15,6 +15,8 @@ from cm import get_cmap, listed
 from colorbar import band_colorbar, curve_colorbar, make_colorbar
 from colors import to_hex
 from contour import band_image, contour_levels, contour_set, counted, extended_bands, plane
+from datetime import datetime
+from datetime_calendar import DateLike
 from image import (
     check_interpolation, end_colors, equal_aspect, first_color, make_image, make_picture,
     make_point_values, picture_bytes,
@@ -205,6 +207,42 @@ class AxesFields(Struct):
         across = Array([f64(j) for j in range(C.shape[1] + 1)])
         up = Array([f64(i) for i in range(C.shape[0] + 1)])
         self.pcolormesh(across, up, C, cmap, vmin, vmax, alpha, norm)
+
+    def pcolormesh(
+        self: InOut[Self], X: Array[datetime, 1], Y: Array[f64, 1], C: Array[f64, 2],
+        cmap: str = "viridis", vmin: f64 | None = None, vmax: f64 | None = None,
+        alpha: f64 = 1.0, norm: str = "linear",
+    ) -> None:
+        """`pcolormesh` with moments along x, as of a spectrum that changes with time."""
+        across = self._days(X, True)
+        self.pcolormesh(across, Y, C, cmap, vmin, vmax, alpha, norm)
+
+    def pcolormesh[D: DateLike](
+        self: InOut[Self], X: list[D], Y: Array[f64, 1], C: Array[f64, 2],
+        cmap: str = "viridis", vmin: f64 | None = None, vmax: f64 | None = None,
+        alpha: f64 = 1.0, norm: str = "linear",
+    ) -> None:
+        """`pcolormesh` with each `date` or `datetime` of a list along x."""
+        across = Array([self._day(one._fields(), True) for one in X])
+        self.pcolormesh(across, Y, C, cmap, vmin, vmax, alpha, norm)
+
+    def pcolormesh(
+        self: InOut[Self], X: Array[f64, 1], Y: Array[datetime, 1], C: Array[f64, 2],
+        cmap: str = "viridis", vmin: f64 | None = None, vmax: f64 | None = None,
+        alpha: f64 = 1.0, norm: str = "linear",
+    ) -> None:
+        """`pcolormesh` with moments up the axes, as of a waterfall plot."""
+        up = self._days(Y, False)
+        self.pcolormesh(X, up, C, cmap, vmin, vmax, alpha, norm)
+
+    def pcolormesh[D: DateLike](
+        self: InOut[Self], X: Array[f64, 1], Y: list[D], C: Array[f64, 2],
+        cmap: str = "viridis", vmin: f64 | None = None, vmax: f64 | None = None,
+        alpha: f64 = 1.0, norm: str = "linear",
+    ) -> None:
+        """`pcolormesh` with each `date` or `datetime` of a list up the axes."""
+        up = Array([self._day(one._fields(), False) for one in Y])
+        self.pcolormesh(X, up, C, cmap, vmin, vmax, alpha, norm)
 
     def quiver(
         self: InOut[Self], X: Array[f64, 1], Y: Array[f64, 1], U: Array[f64, 1],
