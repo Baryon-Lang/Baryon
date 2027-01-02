@@ -46,9 +46,12 @@ pub(crate) fn parameter_note(
             "`fig = plt.subplots(1, 1, figsize=(8.0, 6.0))` sets the size; then draw on \
              `fig.axes[0]`"
         }
-        ("axes" | "subplots", "projection" | "subplot_kw") => {
+        ("axes" | "subplots" | "add_subplot", "projection" | "subplot_kw") => {
             "an image with sky coordinates has its own axes: `from \
-             astrobaryon.visualization.wcsaxes import WCSAxes`, then `ax = WCSAxes(wcs)`"
+             astrobaryon.visualization.wcsaxes import WCSAxes`, then `ax = WCSAxes(wcs)`; so has \
+             a map of the whole sky, `\"aitoff\"` or `\"mollweide\"`: `ax = WCSAxes(wcs, \
+             frame_class=EllipticalFrame)`, with a `wcs` of the types `\"RA---AIT\"` and \
+             `\"DEC--AIT\"`, or `\"RA---MOL\"` and `\"DEC--MOL\"`"
         }
         ("GridSpec", "figure") => {
             "leave it out: the grid belongs to the figure whose `add_subplot` takes its cells"
@@ -341,7 +344,8 @@ pub(crate) fn module_note(member: &str) -> Option<String> {
         "subplot" => {
             "add it to a figure: `fig = plt.figure()`, `fig.add_subplot(2, 1, 1)`, then \
              `fig.axes[-1].plot(x, y)`; for an image with sky coordinates, `ax = WCSAxes(wcs)`, \
-             from `astrobaryon.visualization.wcsaxes`"
+             from `astrobaryon.visualization.wcsaxes`, and for a map of the whole sky \
+             `WCSAxes(wcs, frame_class=EllipticalFrame)`"
         }
         "subplot2grid" => {
             "make the figure, then its blocks: `fig = plt.figure()`, `gs = plt.GridSpec(3, 3)`, \

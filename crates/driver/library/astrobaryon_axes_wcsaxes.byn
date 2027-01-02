@@ -7,15 +7,17 @@ out when the plot is written, from the range it shows then, so the order of the 
 it does not matter.
 """
 
-from artist import Artist, Kind, dashes
-from astrobaryon_axes_helper import CoordinateHelper, sky_helper, spectrum_helper
+from artist import Artist
+from astrobaryon_axes_helper import CoordinateHelper, grid_artist, sky_helper, spectrum_helper
 from astrobaryon_axes_locator import shortened, tick_labels, tick_places
 from astrobaryon_axes_oval import (
     FrameKind, RectangularFrame, oval_ticks, places, spine,
 )
+from astrobaryon_axes_overlay import CoordinatesOverlay, coordinates_overlay, lay_over
 from astrobaryon_axes_plain import (
     plain_axis, plain_edge, plain_label, plain_places, plain_range, plain_texts,
 )
+from astrobaryon_axes_reading import Other, Own
 from astrobaryon_axes_ticks import (
     Crossing, coordinate_ranges, crossings, edge_world, grid_line, within,
 )
@@ -23,6 +25,7 @@ from astrobaryon_axes_shapes import WCSWorld2PixelTransform
 from astrobaryon_wcs_prm import setup
 from astrobaryon_wcs_wcs import WCS
 from axes_ranges import shown_range
+from axes_role import Alone
 from axis import make_ticks
 from byplot import Axes, axes
 from coordinates_frames import frame_code
@@ -36,7 +39,7 @@ class WCSAxes(Struct):
     marked below in its wavelength, frequency or velocity.
 
     It has every method of byplot's `Axes`, which draw in 0-based pixels; `imshow`, `grid` and
-    `savefig` are its own.
+    `savefig` are its own, and `get_coords_overlay` lays a second system of coordinates over it.
 
     ```python
     from astrobaryon.visualization.wcsaxes import WCSAxes
@@ -57,6 +60,7 @@ class WCSAxes(Struct):
     axes: Embed[Axes]  # the plot itself, in pixels
     wcs: WCS  # the system its axes are marked in
     coords: list[CoordinateHelper]  # the system's coordinates, in its order
+    overlays: list[CoordinatesOverlay]  # other systems over them, in the order they were laid
     longitude: int  # which of the two is the longitude, -1 for a spectrum
     _oval: bool  # whether the frame is an ellipse
 
@@ -79,6 +83,7 @@ class WCSAxes(Struct):
             self.longitude = -1
             self.wcs = wcs
             self._oval = False
+            self.overlays = []
             return
         if frame == FrameKind.LINE:
             raise ValueError(f"RectangularFrame1D is for one axis, and the system has {wcs.naxis}")
@@ -90,6 +95,7 @@ class WCSAxes(Struct):
         self.longitude = ready.lng
         self.wcs = wcs
         self._oval = frame == FrameKind.ELLIPSE
+        self.overlays = []
         if self._oval:
             # AstroPy names the coordinates of a rectangle alone.
             self.coords[0].label = ""
@@ -124,6 +130,36 @@ class WCSAxes(Struct):
             return WCSWorld2PixelTransform(self.wcs.copy())
         _ = frame_code(frame)
         return WCSWorld2PixelTransform(self.wcs.copy(), frame.copy())
+
+    def get_coords_overlay(self: InOut[Self], frame: str) -> Raises[None, ValueError]:
+        """Lays the coordinates of `frame`, any that `get_transform` takes by name but
+        `"galactocentric"`, over the plot: its longitude is marked along the top edge and its
+        latitude at the right, in degrees. It is then the last of `ax.overlays`, and has no grid
+        until it is asked for one:
+
+        ```python
+        from astrobaryon.visualization.wcsaxes import WCSAxes
+        from astrobaryon.wcs import WCS
+
+        def main() -> Raises[None, OSError | ValueError]:
+            wcs = WCS(naxis=2)
+            wcs.wcs.ctype = ["RA---TAN", "DEC--TAN"]
+            wcs.wcs.crval = Array([202.47, 47.2])
+            wcs.wcs.cdelt = Array([-0.01, 0.01])
+            ax = WCSAxes(wcs)
+            ax.imshow(Array.zeros((100, 200)))
+            ax.get_coords_overlay("galactic")
+            ax.overlays[-1].grid(color="w", linestyle="dotted")
+            ax.overlays[-1][0].set_axislabel("Galactic longitude")
+            ax.savefig("both.svg")
+        ```
+
+        AstroPy returns the overlay, and its plot draws it: a value in Baryon has one owner, here
+        the plot. An oval map shows the grid alone, as in AstroPy. Raises `ValueError` for a name
+        that is no frame and for the plot of a spectrum."""
+        if self.longitude < 0:
+            raise ValueError("a spectrum has no coordinates on the sky")
+        self.overlays.append(coordinates_overlay(frame))
 
     def scatter_coord(
         self: InOut[Self], coordinates: SkyCoord[Array[f64, 1]], s: f64 = 36.0, color: str = "",
@@ -191,7 +227,7 @@ class WCSAxes(Struct):
         view = (x0, x1, y0, y1)
         if self.wcs.naxis == 1:
             return self._mark_spectrum(view)
-        ranges = coordinate_ranges(self.wcs, view, self.longitude)
+        ranges = coordinate_ranges(self.wcs, Own(), view, self.longitude)
         low, high = ranges[0]
         first, first_step = tick_places(self.coords[0].locator, low, high)
         low, high = ranges[1]
@@ -202,8 +238,9 @@ class WCSAxes(Struct):
             if not self.coords[axis]._grid_on:
                 continue
             for tick in first.copy() if axis == 0 else second.copy():
-                x, y = grid_line(self.wcs, ranges, axis, tick, self.longitude)
-                lines.append(_line(self.coords[axis], within(x, y, view)))
+                x, y = grid_line(self.wcs, Own(), ranges, axis, tick, self.longitude)
+                lines.append(grid_artist(self.coords[axis], within(x, y, view)))
+        self._mark_overlays(marks, view, lines)
         self._put_below(marks, lines)
         if self._oval:
             oval = self._framed(view, [first, second], [first_step, second_step])
@@ -214,11 +251,11 @@ class WCSAxes(Struct):
             marks.oval = True
             return marks
         # Every edge is looked at for both coordinates, and each edge shows one of them.
-        along, world_first, world_second = edge_world(self.wcs, view, False)
+        along, world_first, world_second = edge_world(self.wcs, Own(), view, "b")
         turn = self.longitude
         below_first = crossings(along, world_first, first, turn == 0)
         below_second = crossings(along, world_second, second, turn == 1)
-        along, world_first, world_second = edge_world(self.wcs, view, True)
+        along, world_first, world_second = edge_world(self.wcs, Own(), view, "l")
         beside_first = crossings(along, world_first, first, turn == 0)
         beside_second = crossings(along, world_second, second, turn == 1)
         usual = _shown(len(below_first), len(beside_second))
@@ -257,12 +294,27 @@ class WCSAxes(Struct):
         if self.coords[0]._grid_on:
             for crossing in found:
                 x = Array([crossing.place, crossing.place])
-                lines.append(_line(self.coords[0], (x, Array([y0, y1]))))
+                lines.append(grid_artist(self.coords[0], (x, Array([y0, y1]))))
         self._put_below(marks, lines)
         self._mark_edge(marks, True, 0, found, step)
         self.axes.set_xlim(x0, x1)
         self.axes.set_ylim(y0, y1)
         return marks
+
+    def _mark_overlays(
+        self: InOut[Self], marks: InOut[_Marks], view: tuple[f64, f64, f64, f64],
+        lines: InOut[list[Artist]],
+    ) -> Raises[None, ValueError]:
+        """Adds the grids of the overlays to `lines`, and their ticks, labels and names to the top
+        and the right edge, each on empty axes attached to the plot, as `twiny` and `twinx` do."""
+        before = len(self.axes._twins)
+        for k in range(len(self.overlays)):
+            match self.overlays[k]._reading:
+                case Own():
+                    pass
+                case Other():
+                    marks.edges = _Attached(before)
+                    lay_over(self.axes, self.wcs, self.overlays[k], view, lines, not self._oval)
 
     def _put_below(self: InOut[Self], marks: InOut[_Marks], lines: Owned[list[Artist]]) -> None:
         """Puts the grid `lines` before everything else the plot draws."""
@@ -320,6 +372,16 @@ class WCSAxes(Struct):
             marks.ylabel = True
 
 
+class _Bare(Struct):
+    """No edges attached to the plot."""
+
+
+class _Attached(Struct):
+    """The plot before the edges of its overlays were attached to it."""
+
+    twins: int  # how many axes it had attached
+
+
 class _Marks(Struct):
     """What `WCSAxes` added to its plot to write it, and the limits the plot had before."""
 
@@ -332,11 +394,14 @@ class _Marks(Struct):
     ylabel: bool  # whether it set the left edge's label
     oval: bool  # whether it put an ellipse around the plot, the plot's first extra
     hidden: bool  # whether the plot's own frame was hidden before
+    edges: _Bare | _Attached  # the edges of its overlays
 
 
 def _no_marks(ax: Axes) -> _Marks:
     """The marks of `ax` before `WCSAxes` adds any."""
-    return _Marks(0, ax.xlim, ax.ylim, False, False, False, False, False, ax._hidden)
+    return _Marks(
+        0, ax.xlim, ax.ylim, False, False, False, False, False, ax._hidden, _Bare(),
+    )
 
 
 def _unmark(ax: InOut[Axes], marks: _Marks) -> None:
@@ -360,6 +425,14 @@ def _unmark(ax: InOut[Axes], marks: _Marks) -> None:
         ax.xlabel = ""
     if marks.ylabel:
         ax.ylabel = ""
+    match marks.edges:
+        case _Bare():
+            pass
+        case _Attached() as before:
+            while len(ax._twins) > before.twins:
+                ax._twins.pop()
+            if before.twins == 0:
+                ax._role = Alone()
 
 
 def _emptied(artists: InOut[list[Artist]]) -> list[Artist]:
@@ -374,18 +447,3 @@ def _shown(below: int, beside: int) -> int:
     """How good a choice of edges is, as AstroPy's `auto_assign_coord_positions` counts it: the
     labels it shows, less one for an empty bottom edge."""
     return below + beside - (1 if below == 0 and beside > 0 else 0)
-
-
-def _line(
-    helper: CoordinateHelper, points: Owned[tuple[Array[f64, 1], Array[f64, 1]]],
-) -> Artist:
-    """The grid line through `points`, drawn as `helper` says."""
-    x, y = points
-    width = 0.0 if helper._grid_linestyle in ["", "None"] else helper._grid_linewidth
-    pattern: list[f64] = []
-    if width > 0.0:
-        pattern = dashes(helper._grid_linestyle, width)
-    return Artist(
-        Kind.CONTOUR, x, y, Array.zeros(0), helper._grid_color.copy(), width, pattern, "", 0.0, "",
-        1.0,
-    )

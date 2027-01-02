@@ -323,6 +323,11 @@ impl<'db> Body<'db> {
                 "an enum member has `name`, its name in the class, and `value`, what is written \
                  after it"
             }
+            TypeKind::None => {
+                "the call that gave this value returns nothing: what it made is kept where it was \
+                 called, as `fig.axes[-1]` after `fig.add_subplot(...)` and `ax.overlays[-1]` \
+                 after `ax.get_coords_overlay(...)`"
+            }
             _ => "version 0 defines no methods or attributes on numbers, `bool` or tuples",
         };
         self.lowerer

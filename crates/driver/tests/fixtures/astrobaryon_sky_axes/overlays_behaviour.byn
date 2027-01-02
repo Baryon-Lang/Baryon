@@ -1,0 +1,111 @@
+"""What an overlay of `WCSAxes` keeps, refuses and measures, and how the plot is written with it."""
+
+import byplot as plt
+from astrobaryon.visualization.wcsaxes import WCSAxes
+from astrobaryon.visualization.wcsaxes.frame import EllipticalFrame
+from astrobaryon.wcs import WCS
+
+
+def system(names: tuple[str, str], at: tuple[f64, f64], step: f64) -> WCS:
+    """The system of 200 by 100 pixels around `at`, `step` degrees each."""
+    w = WCS(naxis=2)
+    w.wcs.ctype = [names[0].copy(), names[1].copy()]
+    w.wcs.crval = Array([at[0], at[1]])
+    w.wcs.crpix = Array([100.5, 50.5])
+    w.wcs.cdelt = Array([-step, step])
+    return w
+
+
+def sized(ax: Owned[WCSAxes]) -> WCSAxes:
+    """`ax` over those pixels."""
+    ax.set_xlim(-0.5, 199.5)
+    ax.set_ylim(-0.5, 99.5)
+    return ax
+
+
+def refused(ax: InOut[WCSAxes], frame: str) -> None:
+    """Prints the start of the message that `frame` raises."""
+    try:
+        ax.get_coords_overlay(frame)
+        print("laid", frame)
+    except ValueError as error:
+        print(error.message.split(" is not a")[0])
+
+
+def text_of(ax: InOut[WCSAxes]) -> Raises[str, OSError | ValueError]:
+    """The SVG file `ax` writes."""
+    ax.savefig("overlay.svg")
+    with open("overlay.svg") as file:
+        return file.read()
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    tan = ("RA---TAN", "DEC--TAN")
+    ax = sized(WCSAxes(system(tan, (202.47, 47.2), 0.01)))
+    bare = text_of(ax)
+    for frame in ["galactocentric", "gallactic", "FK5", "galactic"]:
+        refused(ax, frame)
+    ax.overlays.pop(0)
+    print(len(ax.overlays), len(ax.overlays[-1]))
+
+    # Without a grid the overlay has its ticks and names, and a plot written twice is the same.
+    first = text_of(ax)
+    print(first == bare, len(ax._twins))
+    print(first == text_of(ax))
+    for part in [">104°<", ">68°40'<", ">l<", ">b<", ">pos.eq.ra<"]:
+        print(part, part in first, part in bare)
+
+    # The plot's own grid and the overlay's are two.
+    ax.grid(color="C0")
+    ax.overlays[-1].grid(color="C1", linestyle="dotted")
+    ax.overlays[-1][1].grid(False)
+    both = text_of(ax)
+    print(both.count("#1f77b4"), both.count("#ff7f0e"))
+
+    # Names, formats and steps are those of any coordinate, counted from the end too.
+    ax.overlays[-1][-2].set_axislabel("Galactic longitude")
+    ax.overlays[-1][0].set_major_formatter("d.d")
+    ax.overlays[-1][1].set_ticks(number=0)
+    marked = text_of(ax)
+    for part in [">Galactic longitude<", ">104.0°<", ">68°40'<", ">b<"]:
+        print(part, part in marked)
+
+    # Axes the program attached itself stay after a write.
+    right = plt.axes()
+    right.set_ylabel("counts")
+    ax.twinx(right)
+    print(">counts<" in text_of(ax))
+    print(len(ax._twins))
+
+    # A declination may come first: the label at the top is the longitude there all the same.
+    turned = sized(WCSAxes(system(("DEC--TAN", "RA---TAN"), (10.0, 50.0), 0.01)))
+    turned.get_coords_overlay("galactic")
+    wcs = turned.wcs.copy()
+    plain = turned.finished()
+    match plain._twins[0].xticks:
+        case None:
+            pass
+        case ticks:
+            for k in range(len(ticks.at)):
+                there = wcs.pixel_to_world(ticks.at[k], 99.5).galactic
+                print(ticks.labels[k], f"{there.l.degree:.6f}")
+
+    # An oval map has the grid alone, and a figure of several takes the finished plot.
+    whole = system(("RA---MOL", "DEC--MOL"), (0.0, 0.0), 1.8)
+    sky = sized(WCSAxes(whole, frame_class=EllipticalFrame))
+    sky.get_coords_overlay("galactic")
+    sky.overlays[0].grid()
+    fig = plt.subplots(1, 2)
+    fig.axes[0] = sky.finished()
+    print(len(fig.axes[0].artists) > 0, len(fig.axes[0]._twins))
+    other = sized(WCSAxes(system(tan, (202.47, 47.2), 0.01)))
+    other.get_coords_overlay("galactic")
+    fig.axes[1] = other.finished()
+    fig.savefig("pair.svg")
+    with open("pair.svg") as file:
+        print(">l<" in file.read())
+
+    spectrum = WCS(naxis=1)
+    spectrum.wcs.ctype = ["FREQ"]
+    line = WCSAxes(spectrum)
+    refused(line, "galactic")

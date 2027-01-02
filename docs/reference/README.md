@@ -246,7 +246,7 @@ the way in.
 | [Apparent places and satellites](sky-of-date.md) | `TETE`, the apparent right ascension and declination of almanacs, `TEME`, the frame of satellite orbits, and `SkyCoord` made in any frame of a time from angles or from x, y and z, one or many, as AstroPy names them |
 | [Offsets from a target](sky-offsets.md) | `SkyOffsetFrame`, `skyoffset_frame`, `spherical_offsets_to`, `spherical_offsets_by` and `directional_offset_by`: a frame centered on a target, for finder charts, dithers and slits, as AstroPy names them and to its last bit |
 | [World coordinate systems](astrobaryon-wcs.md) | `astrobaryon.wcs`: celestial `WCS` from FITS header cards or filled in by hand, nine projections, pixel to world and back on numbers and arrays, pixel scales and areas, and what differs from AstroPy |
-| [Plots with sky axes](astrobaryon-sky-axes.md) | `astrobaryon.visualization.wcsaxes`: `WCSAxes`, a plot of an image with right ascension and declination along its edges, their grid, and catalog positions on it, or of a spectrum with its wavelengths below, and what differs from AstroPy |
+| [Plots with sky axes](astrobaryon-sky-axes.md) | `astrobaryon.visualization.wcsaxes`: `WCSAxes`, a plot of an image with right ascension and declination along its edges, their grid, a second system of coordinates and catalog positions on it, or of a spectrum with its wavelengths below, and what differs from AstroPy |
 
 ### Astronomy: times, units and light
 

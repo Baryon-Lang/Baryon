@@ -35,7 +35,7 @@ compared.
 | Units and integration | Runs | |
 | Using quantities for astrophysical calculations | Runs, its cube filled by a loop | `meshgrid` of quantities |
 | Astronomical coordinates 1 to 4 | All four run, with the files that come with them | `aitoff` maps, lookups by name and address |
-| Celestial coordinates of an image, WCS | Runs | `print` of a `WCS`, `get_coords_overlay` |
+| Celestial coordinates of an image, WCS | Runs, its second system of coordinates as [`ax.get_coords_overlay("fk5")`, then `ax.overlays[-1]`](astrobaryon-sky-axes.md#a-second-system-of-coordinates) | `print` of a `WCS` |
 | Synthetic images from simulations | Runs | — |
 | Reading and plotting a catalog | Runs | `mollweide` maps |
 | Visualizing Gaia's stars | No | `aitoff` maps, `hexbin`, plots in three dimensions, animations |

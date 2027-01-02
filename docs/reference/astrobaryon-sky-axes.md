@@ -52,6 +52,7 @@ its own:
 | `ax.scatter_coord(coordinates, s, color, marker, label)` | Marks the positions of a `SkyCoord` holding many, in whatever frame they are; `edgecolors="r", facecolors="none"` draws a ring round each, as a finder chart has |
 | `ax.plot_coord(coordinates, color, linewidth, linestyle, ...)` | Joins them with lines, straight on the page |
 | `ax.grid(draw_grid, *, color, linestyle, linewidth)` | Draws the grid of both coordinates, over images and markers and under lines |
+| `ax.get_coords_overlay(frame)` | Marks [a second system of coordinates](#a-second-system-of-coordinates) along the top and the right, as `ax.overlays[-1]` |
 | `ax.savefig(fname, dpi=100.0)` | Writes the plot, as `Axes.savefig`. `ValueError` when no pixel shown is on the sky |
 | `ax.finished()` | The plot as plain `Axes`, for a figure of several |
 
@@ -187,6 +188,53 @@ light there; AstroPy's `set_ticklabel(color="white")` is not built. The lines, s
 a plot end at the oval; a legend or a colour bar stands where it does on any plot.
 `RectangularFrame` is the frame a plot has without the argument.
 
+## A second system of coordinates
+
+`ax.get_coords_overlay("galactic")` lays the coordinates of another frame over the plot: its
+longitude is marked along the top edge and its latitude at the right. The overlay is then the last
+of `ax.overlays`, where its grid is drawn and its two coordinates are named, ticked and written like
+the plot's own:
+
+```python
+from astrobaryon.visualization.wcsaxes import WCSAxes
+from astrobaryon.wcs import WCS
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    wcs = WCS(naxis=2)
+    wcs.wcs.ctype = ["RA---TAN", "DEC--TAN"]
+    wcs.wcs.crval = Array([202.47, 47.2])
+    wcs.wcs.crpix = Array([100.5, 50.5])
+    wcs.wcs.cdelt = Array([-0.01, 0.01])
+    ax = WCSAxes(wcs)
+    ax.imshow(Array.zeros((100, 200)))
+    ax.grid(color="w")
+    ax.get_coords_overlay("galactic")
+    ax.overlays[-1].grid(color="w", linestyle="dotted")
+    ax.overlays[-1][0].set_axislabel("Galactic longitude")
+    ax.overlays[-1][1].set_axislabel("Galactic latitude")
+    ax.savefig("both.svg")
+```
+
+The figure is a dark field of two degrees by one. Right ascension and declination stand below and at
+the left with a grid of full lines; `104°` to `107°` stand along the top and `68°40'` to `69°20'` at
+the right, with a dotted grid that slants across the first.
+
+- `frame` is a name that `SkyCoord` takes, in any case of letters: `"icrs"`, `"fk5"`, `"fk4"`,
+  `"galactic"`, `"supergalactic"`, `"barycentricmeanecliptic"` and the others, each at its usual
+  equinox. `"galactocentric"`, which has no angles, another word and a spectrum's plot raise
+  `ValueError`.
+- `overlay[0]` is the longitude and `overlay[1]` the latitude, each with the methods of
+  [the plot's own two](#the-two-coordinates). Both are written in degrees, a right ascension too;
+  `set_major_formatter("hh:mm:ss")` writes hours. They are called `ra` and `dec`, `l` and `b`, or
+  `lon` and `lat` until `set_axislabel`, and an edge that no tick reaches has no name.
+- There is no grid until `grid()` asks for one, and `ax.grid()` draws the plot's own alone.
+- A map in an oval shows an overlay's grid and no labels, as AstroPy does.
+- A second overlay is written over the first at the same two edges.
+
+In AstroPy the call returns the overlay, and the program goes on drawing on it. In Baryon a value
+has one owner, here the plot, so the program reaches it there, like the axes of a figure.
+
 ## A spectrum
 
 A system of one axis, a spectrum's wavelength, frequency or velocity, makes a plot whose lower edge
@@ -282,7 +330,10 @@ part of a grid line that the plot shows goes into the file, about 10 kB a line i
 | Energies in joules, `ENER` | Ticks as for any axis | AstroPy draws none: it takes values that differ by less than 1e-13 for equal |
 | `set_major_formatter("%.3f")` | `"x.xxx"` | |
 | `spacing=` with `set_format_unit` and a formatter that cannot write it | The nearest step that it can | The same, with a warning |
-| `ax.get_coords_overlay`, image cubes | Not built | |
+| `overlay = ax.get_coords_overlay("fk5")`, then `overlay.grid()` | `ax.get_coords_overlay("fk5")`, then `ax.overlays[-1].grid()` | The plot keeps [the overlay](#a-second-system-of-coordinates). Where the system has the declination first, AstroPy takes it for the longitude and marks another part of the sky; here the overlay is right |
+| `ax.get_coords_overlay(other_wcs)`, or a frame such as `FK5(equinox="J1975")` | Not built | The frame is a name |
+| Ticks of an overlay on all four edges | At the top and the right, where its labels are | |
+| Image cubes | Not built | |
 | `from astropy.visualization.wcsaxes.utils import select_step_degree`, `select_step_hour`, `select_step_scalar` | The same names in `astrobaryon.visualization.wcsaxes.utils` | The step is in degrees or hours, where AstroPy gives it in its own unit, `15 arcmin`; one wider than the sky stops the program, where AstroPy raises `IndexError` |
 | A plain axis beside a sky axis | `ValueError` | |
 | Helioprojective axes in arcseconds from -180 to 180 | In degrees from 0 to 360 | `set_major_formatter("s")` writes arcseconds |
@@ -300,4 +351,7 @@ bars, which lie where matplotlib's do within 0.005 points, or 0.33 with a label.
 recorded three maps in an oval frame, one of them off centre: they have AstroPy's ticks, within
 0.01 points, and its labels and no others, within half a point. `record_spectra.py` recorded
 fifteen plots over one axis, forward, backward and in other units: they have AstroPy's names, ticks
-and labels, within 1e-7 pixels.
+and labels, within 1e-7 pixels. `record_overlays.py` recorded nine overlays with matplotlib
+3.11.2, in six frames, from a field of two degrees to all the sky and over a pole: they have
+AstroPy's names and labels at the top and the right, and its ticks and grid lines within 1e-7 pixels
+(1e-11 seen).

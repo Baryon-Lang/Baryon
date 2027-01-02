@@ -1,0 +1,26 @@
+galactocentric positions have no longitude and latitude
+Coordinate frame name "gallactic"
+laid FK5
+laid galactic
+1 2
+False 0
+True
+>104°< True False
+>68°40'< True False
+>l< True False
+>b< True False
+>pos.eq.ra< True True
+8 6
+>Galactic longitude< True
+>104.0°< True
+>68°40'< False
+>b< False
+True
+1
+173°30' 173.500000
+00' 173.000000
+172°30' 172.500000
+00' 172.000000
+True 0
+True
+a spectrum has no coordinates on the sky
