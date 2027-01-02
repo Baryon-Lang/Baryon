@@ -37,13 +37,13 @@ new strips 1
 True False
 the one before True False
 and without words True Moon
+beside 0
 ";
 
-/// A copy gives back everything of a picture in 8 and 16 bits and in floats, writes again only what
-/// changed, and falls back on the one before it when a file of it is damaged.
-#[test]
-fn a_copy_of_the_example_photo_editor_holds_all_of_a_picture() -> io::Result<()> {
-    let main = r##"
+/// The program that prints [`KEPT`], and run with an argument, how many copies were left behind.
+const COPIES: &str = r##"
+import os
+import sys
 from images import Image
 from images.brushes import Brush
 from images.editing import Editor, LayerFilter, Text, TextPart
@@ -51,8 +51,9 @@ from images.gimp_filters import use_filters
 from images.layers import Adjustment, Blend, Effect, Guides
 from images.paths import Path as Outline
 from images.selections import Selection
-from keeping import Copy, left_behind, opened_again
+from keeping import Copy, Keeper, left_behind, opened_again
 from pathlib import Path
+from subprocess import run
 
 
 def whole(copy: InOut[Copy], editor: Editor, started: str) -> Raises[None, OSError | ValueError]:
@@ -98,6 +99,9 @@ def same(a: Editor, b: Editor) -> Raises[None, ValueError]:
 
 
 def main() -> Raises[None, OSError | ValueError]:
+    if len(sys.argv) > 1:
+        print("beside", len(left_behind()))
+        return
     copy = Copy.none()
     for mode in ["RGBA", "RGBA;16", "RGBA;F"]:
         editor = edited(mode)
@@ -133,10 +137,24 @@ def main() -> Raises[None, OSError | ValueError]:
     (Path(copy.folder) / "copy.json").write_text("")
     again, name = opened_again(copy, "never")
     print("and without words", (again.flat == first).all(), name)
+    copy.drop()
+
+    # One that runs is not taken for over when the time zone is another.
+    copy.change()
+    whole(copy, editor, Keeper.first().started)
+    places = {name: os.environ[name] for name in ["PATH", "XDG_STATE_HOME"]}
+    places["TZ"] = "Asia/Tokyo"
+    beside = run([sys.argv[0].copy(), "beside"], env=places, text=True, capture_output=True)
+    print(beside.stdout.strip())
 "##;
+
+/// A copy gives back everything of a picture in 8 and 16 bits and in floats, writes again only what
+/// changed, and falls back on the one before it when a file of it is damaged.
+#[test]
+fn a_copy_of_the_example_photo_editor_holds_all_of_a_picture() -> io::Result<()> {
     let mut files = EDITOR.to_vec();
     files.retain(|(name, _)| *name != "main.byn");
-    files.push(("main.byn", main));
+    files.push(("main.byn", COPIES));
     let directory = package("photo-copies", &files)?;
     let (built, program) = baryon_build(&directory)?;
     assert!(built.status.success(), "{}", stderr(&built));
