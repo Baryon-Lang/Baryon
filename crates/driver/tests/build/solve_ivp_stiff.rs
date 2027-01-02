@@ -199,7 +199,7 @@ def main():
 
 /// Asserts that `found` has the lines of `expected`, the five counts of each exactly and the
 /// numbers after them to a relative `tolerance`.
-fn agree(expected: &[&str], found: &str, tolerance: f64) {
+pub(super) fn agree(expected: &[&str], found: &str, tolerance: f64) {
     assert_eq!(expected.len(), found.lines().count(), "{found}");
     for (expected, line) in expected.iter().zip(found.lines()) {
         let expected: Vec<&str> = expected.split(' ').collect();

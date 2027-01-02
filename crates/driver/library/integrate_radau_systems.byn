@@ -1,0 +1,108 @@
+"""The linear systems of `integrate_radau`: for the Jacobian J used now and a step of length h, one
+with the real matrix `MU_REAL / h I − J` and one with a complex matrix. Each step that changes its
+length needs them factored again.
+
+LU factors take about 10n³/3 multiply-adds for the two. A Jacobian that has served a few lengths is
+reduced, once, after which a length takes about n² (`integrate_hessenberg`, roadmap 3.10.50).
+
+The compiler reads this file for `integrate_radau`; a program cannot import it.
+"""
+
+from integrate_hessenberg import LEAST, ComplexShifted, RealShifted, Reduced, complex_shifted
+from integrate_hessenberg import complex_solve, not_reduced, real_shifted, real_solve, reduced
+from integrate_hessenberg import scaled_size, serves
+from integrate_implicit import ComplexFactors, Factors, complex_factored, factored
+from linalg_complex import complex_lu_solve_vector
+from linalg_factor import lu_solve
+
+# The eigenvalues of the inverse of the method's matrix: one real, and a complex pair.
+MU_REAL: Final = 3.637834252744496
+MU_COMPLEX_REAL: Final = 2.6810828736277523
+MU_COMPLEX_IMAGINARY: Final = -3.050430199247411
+# The step lengths a Jacobian serves with LU factors before it is reduced, which takes the time of
+# one or two more. Most last for one to three lengths, and the few that last longer, often for ten
+# and more, take most of a run's time.
+_PATIENCE: Final = 2
+
+
+class Systems(Struct):
+    """A Jacobian and the factors of the two systems for one step length."""
+
+    jacobian: Array[f64, 2]
+    # How many step lengths it has served, and the size `serves` judges it by once it is asked.
+    served: int
+    size: f64
+    # Its reduced form, without equations until there is one.
+    reduced: Reduced
+    # The factors: the first two after a reduction, when `is_reduced`, and else the last two.
+    real_shifted: RealShifted
+    complex_shifted: ComplexShifted
+    real: Factors
+    complex: ComplexFactors
+    is_reduced: bool
+
+
+def no_systems(n: int) -> Systems:
+    """The systems of `n` equations before the first Jacobian."""
+    nothing = not_reduced()
+    real = real_shifted(nothing, 1.0)
+    complex_factors = complex_shifted(nothing, 1j)
+    return Systems(
+        Array.zeros((n, n)), 0, 0.0, nothing, real, complex_factors,
+        factored(Array.zeros((0, 0))), complex_factored(Array.zeros((0, 0), complex128)), False
+    )
+
+
+def take_jacobian(systems: InOut[Systems], jacobian: Owned[Array[f64, 2]]):
+    """Puts `jacobian` in the place of the one before, whose reduced form goes with it."""
+    systems.jacobian = jacobian
+    systems.served = 0
+    systems.reduced = not_reduced()
+
+
+def factor(systems: InOut[Systems], h: f64, scale: Array[f64, 1]):
+    """Factors `mu / h I − J` for both eigenvalues: about 10n³/3 multiply-adds in all, or n² once
+    the Jacobian is reduced. That is done when it has served `_PATIENCE` lengths, with the `scale`
+    of then, the sizes that a step's error is measured against."""
+    n = len(scale)
+    systems.served += 1
+    if n >= LEAST and systems.served == _PATIENCE + 1:
+        systems.size = scaled_size(systems.jacobian, scale)
+        if serves(systems.size, MU_REAL / h):
+            systems.reduced = reduced(systems.jacobian, scale)
+    systems.is_reduced = len(systems.reduced.scale) > 0 and serves(systems.size, MU_REAL / h)
+    shift = complex(MU_COMPLEX_REAL / h, MU_COMPLEX_IMAGINARY / h)
+    if systems.is_reduced:
+        systems.real_shifted = real_shifted(systems.reduced, MU_REAL / h)
+        systems.complex_shifted = complex_shifted(systems.reduced, shift)
+        return
+    real = systems.jacobian * -1.0
+    complex_matrix = Array.zeros((n, n), complex128)
+    for i in range(n):
+        for j in range(n):
+            complex_matrix[i, j] = complex(real[i, j], 0.0)
+        real[i, i] += MU_REAL / h
+        complex_matrix[i, i] += shift
+    systems.real = factored(real)
+    systems.complex = complex_factored(complex_matrix)
+
+
+def is_singular(systems: Systems) -> bool:
+    """Whether either of the two matrices of `factor` has no inverse."""
+    if systems.is_reduced:
+        return systems.real_shifted.singular or systems.complex_shifted.singular
+    return systems.real.singular or systems.complex.singular
+
+
+def solve_real(systems: Systems, b: Array[f64, 1]) -> Array[f64, 1]:
+    """The solution of the real system of `factor` for the right side `b`."""
+    if systems.is_reduced:
+        return real_solve(systems.reduced, systems.real_shifted, b)
+    return lu_solve(systems.real.lu, systems.real.pivots, b)
+
+
+def solve_complex(systems: Systems, b: Array[complex128, 1]) -> Array[complex128, 1]:
+    """The solution of the complex system of `factor` for the right side `b`."""
+    if systems.is_reduced:
+        return complex_solve(systems.reduced, systems.complex_shifted, b)
+    return complex_lu_solve_vector(systems.complex.lu, systems.complex.pivots, b)
