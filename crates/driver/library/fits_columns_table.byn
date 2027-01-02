@@ -15,7 +15,10 @@ from fits_columns import Cells, ColDefs, Column, named
 from fits_make import int_of, table_header
 from fits_open import HDU, hdu_made
 from fits_tiles_header import plain, text, value
+from frame_fits_columns import cells_path
 from frame_fits_write import fits_card, fits_text, fits_whole
+
+_ROUND: Final = 4194304  # the bytes of cells read from a file at once, before they are placed
 
 
 def from_columns(
@@ -118,32 +121,59 @@ def table_rows(
     """The table's bytes, row after row, each cell as its column stores it."""
     out: Array[u8, 1] = Array.zeros(rows * width, u8)
     to = 0
-    # Columns of one table, next to each other in most uses, share one read of it.
-    file: Array[u8, 1] = Array.zeros(0, u8)
-    path = ""
-    start = -1
-    for column in columns:
-        if column._cells.path == "":
+    at = 0
+    while at < len(columns):
+        # Columns of one table, next to each other in most uses, share one read of it.
+        stop = at + 1
+        if columns[at]._cells.path == "":
             _put(
-                out, (to, width), column._cells.held, (0, column._cells.width),
-                column._cells.width, column._cells.rows,
+                out, (to, width), columns[at]._cells.held, (0, columns[at]._cells.width),
+                columns[at]._cells.width, columns[at]._cells.rows,
             )
-        elif column._cells.rows > 0:
-            if column._cells.path != path or column._cells.start != start:
-                size = column._cells.rows * column._cells.stride
-                file = Array.fromfile(
-                    column._cells.path, u8, count=size, offset=column._cells.start,
-                )
-                path = column._cells.path.copy()
-                start = column._cells.start
-            _put(
-                out, (to, width), file, (column._cells.offset, column._cells.stride),
-                column._cells.width, column._cells.rows,
-            )
-        if column._cells.rows < rows:
-            _fill(out, (to, width), column, rows)
-        to += column._cells.width
+        else:
+            while stop < len(columns) and _together(columns[at]._cells, columns[stop]._cells):
+                stop += 1
+            _copied(out, (to, width), columns, (at, stop))
+        for place in range(at, stop):
+            if columns[place]._cells.rows < rows:
+                _fill(out, (to, width), columns[place], rows)
+            to += columns[place]._cells.width
+        at = stop
     return out
+
+
+def _together(one: Cells, other: Cells) -> bool:
+    """Whether both columns are of one table of a file."""
+    return one.path == other.path and one.start == other.start
+
+
+def _copied(
+    out: InOut[Array[u8, 1]], to: tuple[int, int], columns: list[Column], among: tuple[int, int],
+) -> Raises[None, OSError | ValueError]:
+    """Copies the cells of the columns from the first place of `among` up to the second, which are
+    of one table of a file, to `out`, where `to` says where the first one starts and the bytes of a
+    row. Only these columns are read, some rows at a time, so a table of any size needs little
+    memory beside `out`."""
+    table = columns[among[0]]._cells.copy()
+    asked: list[tuple[int, int, int]] = []
+    row = 0
+    for k in range(among[0], among[1]):
+        asked.append((columns[k]._cells.offset, columns[k]._cells.width, 1))
+        row += columns[k]._cells.width
+    if row == 0:
+        return
+    path = cells_path(table.stride, asked, table.path)
+    step = max(1, _ROUND // row)
+    for first in range(0, table.rows, step):
+        count = min(step, table.rows - first)
+        start = table.start + first * table.stride
+        read = Array.fromfile(path, u8, count=count * row, offset=start)
+        place = to[0] + first * to[1]
+        taken = 0
+        for cell in asked:
+            _put(out, (place, to[1]), read, (taken, cell[1]), cell[1], count)
+            place += cell[1]
+            taken += count * cell[1]
 
 
 def _put(

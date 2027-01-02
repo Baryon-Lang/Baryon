@@ -7,6 +7,11 @@ each may carry new features as well as fixes.
 
 ## Unreleased
 ### Faster programs
+- **A few columns of a large FITS table** are read on every core: two of 100 columns, 1.2 GB, take
+  0.06 s where they took 0.15, and a long spectrum beside them in each row is not read at all, 0.05
+  s where it took 7.6 for 20 GB. `hdu.columns["FLUX"].array` needs half the memory, and
+  `BinTableHDU.from_columns` of a file's columns no longer reads the others into memory (roadmap
+  4.2.5.27).
 - **Expressions on arrays with short rows**, such as positions of shape `(n, 3)`, run as one loop
   over all the elements where the arrays lie in one piece. With rows of three numbers, arithmetic
   takes 0.4 of the time it did and `exp` 0.3 (roadmap 2.76).

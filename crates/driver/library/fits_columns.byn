@@ -15,7 +15,7 @@ from fits_card_class import VerifyError
 from fits_card_format import card_printable, py_repr
 from fits_column_cells import Shape, cells_of_bools, cells_of_numbers, cells_of_text
 from fits_column_cells import first_letter, number_kind, shape_of, stored_width
-from fits_column_numbers import column_cells, column_numbers
+from fits_column_numbers import column_numbers
 
 
 class Cells(Struct):
@@ -276,17 +276,11 @@ class Column(Struct):
         if width < 0 and code in ["B", "I", "J", "K", "E", "D"]:
             message = f"the column {py_repr(self.name)} of the format {py_repr(self._cells.format)}"
             raise ValueError(message + f" ends beyond the {self._cells.stride} bytes of a row")
-        stored = self._cells.held.copy()
-        if self._cells.path != "" and width >= 0:
-            stored = column_cells(
-                self._cells.path, self._cells.start, self._cells.stride, self._cells.offset, width,
-                self._cells.rows,
-            )
         scale = _number(self._cells.scale)
         zero = _number(self._cells.zero)
         return column_numbers(
             self.name, self._cells.format, 1.0 if scale is None else scale,
-            0.0 if zero is None else zero, self.null, stored, self._cells.rows,
+            0.0 if zero is None else zero, self.null, self._cells,
         )
 
     @property

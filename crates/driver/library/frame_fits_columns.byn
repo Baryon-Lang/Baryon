@@ -35,10 +35,11 @@ float, an empty text in a `str`, and a `ValueError` anywhere else.
 A gzipped file's rows are unzipped into memory first, and an ASCII table's are made binary there
 (`<std>/fits_ascii.byn`).
 
-Cost: `fits_table_read` reads the table's rows once, in chunks of about 256 KiB, and copies
-every planned column out of each chunk, so a table bigger than memory is never held whole. A
-`D` or an `E` column lands straight in its array; the bytes of any other column are kept until
-its function makes its values from them.
+Cost: `fits_table_read` reads the table's rows once and needs memory for the planned columns and a
+few MiB more, so a table bigger than memory is never held whole. A few columns of many are read on
+every core, and 128 KiB or more of a row between two of them are not read at all (roadmap 4.2.5.27).
+The bytes of a column that is neither `D` nor `E` are kept until its function makes its values from
+them.
 """
 
 from fits_ascii import ascii_hdu, ascii_rows, starts_ascii
@@ -46,6 +47,10 @@ from fits_gzip import gzip_data
 from frame_fits import fits_codes
 from math import isnan, nan
 
+_ROUND: Final = 4194304  # the bytes of cells read from a file at once, before they are placed
+# A table is read on every core when at most one of this many of its bytes is asked for. With more
+# the cells come out of a chunk as fast on one core, straight to where they belong.
+_FEW: Final = 4
 _LEAST: Final = -9223372036854775807 - 1  # -2**63, how a `u64` column stores 0
 
 
@@ -78,11 +83,11 @@ def fits_table_held(
     plan: list[int], path: str, held: Array[u8, 1]
 ) -> Raises[FitsRead, OSError | ValueError]:
     """Reads the columns `plan` names from the table of the file `path`, or of the bytes `held`
-    when there are any, in one pass over the table's rows: a chunk of rows at a time, each chunk
-    read once and every planned column copied out of it, its bytes turned from big-endian as they
-    are copied. A `D` or an `E` column is read from the chunk by `Array.frombuffer` with the row's
-    size as its stride and `byteorder=">"`, one copy, and lands straight in an array of `f64` or
-    `f32`, so its bytes are never held apart from its values."""
+    when there are any, in one pass over the table's rows. When they are more than a few of its
+    bytes, a chunk of rows is taken at a time and every planned column copied out of it, its bytes
+    turned from big-endian as they are copied. A `D` or an `E` column is read from the chunk by
+    `Array.frombuffer` with the row's size as its stride and `byteorder=">"`, one copy, and lands
+    straight in an array of `f64` or `f32`, so its bytes are never held apart from its values."""
     rows = plan[0]
     doubles: list[Array[f64, 1]] = []
     singles: list[Array[f32, 1]] = []
@@ -99,6 +104,12 @@ def fits_table_held(
         else:
             slots[column] = len(others)
             others.append(Array.zeros(rows * fits_at(plan, column, 3), u8))
+    asked = 0
+    for column in range(plan[3]):
+        asked += fits_at(plan, column, 3)
+    if len(held) == 0 and asked <= plan[1] // _FEW:
+        _from_file(plan, path, slots, doubles, singles, others)
+        return (doubles, singles, others)
     first = 0
     while first < rows:
         count = _chunk_rows(plan, first)
@@ -139,6 +150,62 @@ def fits_table_held(
                 others[slot][first * width : (first + count) * width] = cells
         first += count
     return (doubles, singles, others)
+
+
+def _from_file(
+    plan: list[int], path: str, slots: Array[i64, 1], doubles: InOut[list[Array[f64, 1]]],
+    singles: InOut[list[Array[f32, 1]]], others: InOut[list[Array[u8, 1]]],
+) -> Raises[None, OSError | ValueError]:
+    """Fills the columns `plan` names, each at its place of `slots` in the list of its type, from
+    the table of the file `path`. The runtime reads the cells of some rows on every core, `_ROUND`
+    bytes of them, one column after the other, and they are copied to where they belong."""
+    rows = plan[0]
+    cells: list[tuple[int, int, int]] = []
+    row = 0
+    for column in range(plan[3]):
+        width = fits_at(plan, column, 3)
+        cells.append((
+            fits_at(plan, column, 2), width, 1 if fits_code(plan, column) in "LXBA" else width
+        ))
+        row += width
+    if row == 0:
+        return
+    source = cells_path(plan[1], cells, path)
+    step = max(1, _ROUND // row)
+    for first in range(0, rows, step):
+        count = min(step, rows - first)
+        read = Array.fromfile(source, u8, count=count * row, offset=plan[2] + first * plan[1])
+        at = 0
+        for column in range(plan[3]):
+            code = fits_code(plan, column)
+            width = fits_at(plan, column, 3)
+            slot = slots[column]
+            if code == "D":
+                doubles[slot][first : first + count] = Array.frombuffer(
+                    read, f64, count=count, offset=at
+                )
+            elif code == "E":
+                singles[slot][first : first + count] = Array.frombuffer(
+                    read, f32, count=count, offset=at
+                )
+            else:
+                others[slot][first * width : (first + count) * width] = read[
+                    at : at + count * width
+                ]
+            at += count * width
+
+
+def cells_path(stride: int, cells: list[tuple[int, int, int]], path: str) -> str:
+    """The path that makes `Array.fromfile` read some cells of each row of a table of the file
+    `path`, whose rows are `stride` bytes long (`files/fits/cells.rs` of the runtime). Each of
+    `cells` is a column: how many bytes into a row its cell starts, how many it takes, and the bytes
+    of one of its numbers, which are turned from big-endian, or 1 for bytes that stay as they are.
+    The array holds every cell of the first column, then those of the next; its `count` says how
+    many rows, and `offset=` is the byte of the file where the first of them starts."""
+    words = [str(stride)]
+    for cell in cells:
+        words.append(f"{cell[0]} {cell[1]} {cell[2]}")
+    return f"\0cells\0{' '.join(words)}\0{path}"
 
 
 def _chunk_rows(plan: list[int], first: int) -> int:

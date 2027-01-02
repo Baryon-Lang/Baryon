@@ -400,6 +400,7 @@ fn padded(size: u64) -> u64 {
     size.div_ceil(BLOCK as u64) * BLOCK as u64
 }
 
+mod cells;
 mod checksum;
 mod image;
 mod numbers;
@@ -408,8 +409,9 @@ mod source;
 mod tiled;
 mod writing;
 
+pub(crate) use cells::{Wanted, read as read_cells};
 pub(crate) use checksum::verify;
-use image::{converted, fitting};
+use image::{converted, fitting, on_every_piece};
 pub(crate) use image::{image_in_file, read_image};
 pub(crate) use numbers::store;
 pub(crate) use saving::{save, write_after, write_whole};

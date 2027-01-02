@@ -1,0 +1,46 @@
+"""Columns with a long spectrum between them, whose bytes nobody asks for, read in every way there
+is, and the same table without its last byte."""
+
+import fits
+
+
+class Pointing(Struct):
+    TSYS: f64
+    SCAN: i32
+
+
+def read(path: str) -> Raises[None, OSError | ValueError | KeyError | fits.VerifyError]:
+    """Prints what three ways read of the table of `path`, or why they do not."""
+    try:
+        pointings: DataFrame[Pointing] = fits.getdata(path, 1)
+        print("frame", pointings.TSYS, pointings.SCAN)
+    except OSError as error:
+        print("frame", error.strerror)
+    columns = fits.open(path)[1].columns
+    try:
+        print("column", columns["SCAN"].array.sum(), columns["DATA"].array.sum())
+    except OSError as error:
+        print("column", error.strerror)
+    try:
+        few = fits.BinTableHDU.from_columns([columns["TSYS"].copy(), columns["SCAN"].copy()])
+        print("from_columns", few.columns["TSYS"].array.sum(), few.columns["SCAN"].array.sum())
+    except OSError as error:
+        print("from_columns", error.strerror)
+
+
+def main() -> Raises[None, OSError | ValueError | KeyError | fits.VerifyError]:
+    data = Array.zeros((6, 40000), f32)
+    for row in range(6):
+        data[row, 7 * row] = f32(row)
+    table = fits.BinTableHDU.from_columns([
+        fits.Column(name="SCAN", format="J", array=Array([1, 2, 3, 4, 5, 6])),
+        fits.Column(name="DATA", format="40000E", array=data),
+        fits.Column(name="TSYS", format="D", array=Array([20.5, 21.5, 22.5, 23.5, 24.5, 25.5])),
+    ])
+    table.writeto("radio.fits", overwrite=True)
+    read("radio.fits")
+    held: Array[u8, 1] = Array.fromfile("radio.fits", u8)
+    # The rows end where the last number does, before the zeros that fill the block.
+    end = 5760 + 6 * 160012
+    held[: end - 1].copy().tofile("short.fits")
+    read("short.fits")

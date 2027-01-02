@@ -1,0 +1,6 @@
+frame [20.5 21.5 22.5 23.5 24.5 25.5] [1 2 3 4 5 6]
+column 21.0 15.0
+from_columns 138.0 21.0
+frame short.fits: the file is cut short inside the table
+column the file ends before the rows of its table
+from_columns the file ends before the rows of its table
