@@ -291,6 +291,30 @@ fn the_guide_runs_as_written() {
     assert!(mismatches.is_empty(), "{mismatches}");
 }
 
+/// The programs that `docs/guide/worked-examples.md` shows and the ones that
+/// `bench/worked_examples/run.py` times for it are the same (roadmap 0.8.11).
+#[test]
+fn the_timed_programs_are_the_ones_on_the_page() {
+    let page = include_str!("../../../../docs/guide/worked-examples.md");
+    for (path, program) in [
+        (
+            "planets/main.byn",
+            include_str!("../../../../bench/worked_examples/planets/main.byn"),
+        ),
+        (
+            "mandelbrot/main.byn",
+            include_str!("../../../../bench/worked_examples/mandelbrot/main.byn"),
+        ),
+        (
+            "stations/main.byn",
+            include_str!("../../../../bench/worked_examples/stations/main.byn"),
+        ),
+    ] {
+        let shown = format!("File `{path}`:\n\n```python\n{program}```\n");
+        assert!(page.contains(&shown), "{path} is not on the page as timed");
+    }
+}
+
 /// The pages of Baryon Basics that show no program: the contents and the lists at the back.
 const LISTS: [&str; 3] = ["README.md", "error-messages.md", "glossary.md"];
 

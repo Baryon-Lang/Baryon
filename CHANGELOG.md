@@ -691,6 +691,10 @@ each may carry new features as well as fixes.
   does, and keeps its alpha; with `lossless=True` every sample stays, in a file smaller than PNG.
   Both take a colour profile and camera notes, and `Editor.save` and the example photo editor
   write them too ([reference](docs/reference/images.md#saving), roadmap 4.8.112).
+- **[Three worked examples, timed](docs/guide/worked-examples.md)**, a page of the guide: the giant
+  planets, the area of the Mandelbrot set and a year of weather stations, each in Baryon, in plain
+  Python, and with NumPy or pandas, with how long each takes and how to measure it yourself
+  (roadmap 0.8.11).
 
 ### How much of AstroPy is there
 

@@ -1,0 +1,24 @@
+"""The mean temperature of each weather station in each month, from a table of readings."""
+
+import sys
+from datetime import datetime
+
+
+class Reading(Struct):
+    """One row of the file."""
+
+    station: str
+    time: datetime
+    temperature: f64 | None
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    readings: DataFrame[Reading] = DataFrame.read_csv(sys.argv[1])
+    known = readings.dropna()
+    print(f"{len(readings)} readings, {len(readings) - len(known)} without a temperature")
+    monthly = (
+        known.assign(month=known.time.dt.month)
+        .groupby(["station", "month"])
+        .agg(mean=("temperature", "mean"), coldest=("temperature", "min"))
+    )
+    print(monthly.sort_values("mean").head(5))
