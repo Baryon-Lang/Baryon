@@ -64,7 +64,8 @@ fn what_has_no_place_among_lengths_stops_the_program() -> io::Result<()> {
     ]
     .map(|(name, expression)| panics(&format!("units-in-lists-{name}"), expression));
     let found: io::Result<Vec<String>> = found.into_iter().collect();
-    let order = "have no order: they are different kinds of unit";
+    let order = "have no order: they are different kinds of unit; compare the other parts, or the \
+                 numbers, `.value`";
     let expected = [
         ("1.0 is not in the list".to_owned(), 11),
         ("1.0 is not in the list".to_owned(), 11),

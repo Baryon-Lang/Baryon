@@ -137,7 +137,8 @@ impl<'db> Builder<'db> {
     /// a unit and a plain number, naming both types. `AstroPy` raises `UnitConversionError` there.
     fn no_order_between(&mut self, left: &Compared<'db>, right: &Compared<'db>, node: NodeId) {
         let message = format!(
-            "`{}` and `{}` have no order: they are different kinds of unit",
+            "`{}` and `{}` have no order: they are different kinds of unit; compare \
+             the other parts, or the numbers, `.value`",
             left.written.display(self.db),
             right.written.display(self.db)
         );

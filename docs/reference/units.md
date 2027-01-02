@@ -108,10 +108,10 @@ def main():
     print((1.0 * u.km, 2) > (900.0 * u.m, 5))        # True
 ```
 
-Two kinds of unit have no order: where `(1.0 * u.m, 2) < (1.0 * u.s, 2)` comes to the length and
-the time, the program stops with a panic that names both, where AstroPy raises
-`UnitConversionError`. Quantities of one unit cost what plain numbers cost; another unit costs one
-multiplication for each item compared.
+Two kinds of unit have no order: where `(1.0 * u.m, 2) < (1.0 * u.s, 2)` comes to the length and the
+time, the program stops with a panic that names both types and says what to compare, where AstroPy
+raises `UnitConversionError`. Quantities of one unit cost what plain numbers cost; another unit
+costs one multiplication for each item compared.
 
 ## Where a unit is converted for you
 
