@@ -12,6 +12,9 @@ black. [`images.stacking`](image-stacking.md) has a tool for each.
 | [`auto_midtones(image, *, target=0.25, clip=2.8)`](#a-first-look) | A stretch for a first look, of one frame or of a list of channels |
 | [`Midtones(shadows, midtones, highlights)`](#a-stretch-of-your-own) | A stretch with your own numbers; call it on a frame |
 
+[From raw frames to a picture](../guide/astronomy-picture.md) is the whole way, from the frames of a
+camera to a PNG.
+
 ## A surface without help
 
 ```python

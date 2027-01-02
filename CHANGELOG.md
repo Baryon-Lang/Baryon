@@ -81,7 +81,8 @@ each may carry new features as well as fixes.
   with the glow of a town or the Moon in it, as a polynomial surface on samples it chooses itself
   or as a smooth one through your own points, and `auto_midtones` and `Midtones` make a picture of a
   stack whose faint parts show. [The sky under a picture](docs/reference/image-background.md) has
-  both (roadmap 4.9.31 to 4.9.33).
+  both, and [From raw frames to a picture](docs/guide/astronomy-picture.md) is the whole way from a
+  camera's frames to a PNG (roadmap 4.9.31 to 4.9.34).
 - **What eighteen everyday jobs of an astronomer missed**: `radial_velocity_correction` at many times
   without `kind=`, `fill_between(where=...)`, `errorbar(linewidth=..., elinewidth=...)`, the sum of
   two FITS headers and `angle.mas`. A frame indexed by an array of row numbers is now told of

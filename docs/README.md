@@ -77,19 +77,21 @@ prints what the page shows.
     the answer, beside the Photutils program that prints the same lines.
 19. [Line up and stack a night's frames](guide/astronomy-align.md) finds the stars in five
     exposures, matches them, moves each frame onto the first and stacks them.
-20. [Pictures and windows](guide/pictures-and-windows.md) starts with one photograph and ends with a
+20. [From raw frames to a picture](guide/astronomy-picture.md) takes the raw frames of three filters
+    to a picture in color, without the glow of a town in its sky.
+21. [Pictures and windows](guide/pictures-and-windows.md) starts with one photograph and ends with a
     small picture editor in a window of its own.
-21. [Coming from GIMP](guide/coming-from-gimp.md) lists which call does the work of each entry in
+22. [Coming from GIMP](guide/coming-from-gimp.md) lists which call does the work of each entry in
     GIMP's menus, what is not here, and brightens the dark part of a picture.
-22. [Coming from Pillow](guide/coming-from-pillow.md) goes through the jobs of Pillow's tutorial as
+23. [Coming from Pillow](guide/coming-from-pillow.md) goes through the jobs of Pillow's tutorial as
     Baryon programs, and lists what is written another way.
-23. [Coming from scikit-image](guide/coming-from-scikit-image.md) does the same for finding and
+24. [Coming from scikit-image](guide/coming-from-scikit-image.md) does the same for finding and
     measuring things in pictures.
-24. [Coming from AstroPy's tables](guide/astropy-tables.md) says what to write for each thing
+25. [Coming from AstroPy's tables](guide/astropy-tables.md) says what to write for each thing
     AstroPy's guide to data tables does.
-25. [Look at a FITS image and measure a star](guide/astronomy-viewer.md) is a FITS viewer in a
+26. [Look at a FITS image and measure a star](guide/astronomy-viewer.md) is a FITS viewer in a
     window, to use and to change.
-26. [Ten everyday astronomy programs](guide/astronomy-examples.md) has ten short jobs, from
+27. [Ten everyday astronomy programs](guide/astronomy-examples.md) has ten short jobs, from
     stacking a night's frames to a table with units, each beside its AstroPy version.
 
 To work in an editor, [Coding Baryon in VS Code](guide/vscode.md) sets up VS Code and walks
