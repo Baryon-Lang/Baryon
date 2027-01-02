@@ -562,6 +562,7 @@ impl<'db> Body<'db> {
                 .or_else(|| self.one_number_note(file, parameter.ty, found))
                 .or_else(|| {
                     let note = self.colorbar_note(file, parameter, found);
+                    let note = note.or_else(|| self.day_note(file, found));
                     note.map(str::to_owned)
                 });
             self.lowerer

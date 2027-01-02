@@ -16,8 +16,13 @@ fn check_plot(lines: &[&str]) -> String {
         program += line;
         program += "\n";
     }
+    rendered(&program)
+}
+
+/// The rendered diagnostics of `program`.
+fn rendered(program: &str) -> String {
     let mut session = Session::new();
-    if let Err(error) = session.add_file("main.byn", &program) {
+    if let Err(error) = session.add_file("main.byn", program) {
         return error.to_string();
     }
     session
@@ -227,6 +232,45 @@ fn figure_lines_name_one_that_works() {
         ),
     ];
     assert_notes(&cases);
+}
+
+/// A day given to a method that takes numbers alone is told the number to write, and a number
+/// chosen by a condition is accepted, as in 1.0.0.
+#[test]
+fn a_day_where_a_number_goes_names_the_number() {
+    let number = "`float((day - date(1970, 1, 1)).days)`";
+    let imports = "from datetime import date, datetime";
+    let report = |line: &str| {
+        let program = format!(
+            "import byplot as plt\n{imports}\n\n\ndef main() -> Raises[None, ValueError]:\n    \
+             up = True\n    day = date(2026, 1, 2)\n    ax = plt.axes()\n    {line}\n    \
+             print(up, day)\n"
+        );
+        rendered(&program)
+    };
+    for line in [
+        "ax.axvline(day)",
+        "ax.axhspan(day, day)",
+        "ax.set_xlim(day, day)",
+        "ax.annotate(\"a\", (day, 1.0))",
+    ] {
+        let found = report(line);
+        let words = found.split_whitespace().collect::<Vec<_>>().join(" ");
+        assert!(words.contains(number), "{line}\n{found}");
+    }
+    let found = report("ax.axvline(datetime(2026, 1, 2))");
+    assert!(found.contains(".total_seconds() / 86400.0`"), "{found}");
+    let found = report("ax.step([day], Array([1.0]))");
+    assert!(found.contains("drawstyle=\"steps-pre\""), "{found}");
+    for line in [
+        "ax.axvline(1 if up else 2)",
+        "ax.axhspan(0, 1 if up else 2)",
+        "ax.set_xlim(0, 1 if up else 2)",
+        "ax.step(Array([1.0]), Array([1.0]), linewidth=1 if up else 2)",
+    ] {
+        let found = report(line);
+        assert!(!found.contains("error"), "{line}\n{found}");
+    }
 }
 
 /// `[]` has no type of its own, and `set_xticks` takes numbers, dates or names, so the error shows

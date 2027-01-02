@@ -87,16 +87,16 @@ def main() -> Raises[None, OSError | ValueError]:
             ax.plot(days, y)
             ax.scatter(days, y)
             ax.fill_between(days, y, 0.5 * y)
-            ax.axvline(date(2026, 1, 20))
-            ax.axvspan(date(2026, 1, 2), date(2026, 1, 4))
-            ax.set_xlim(date(2025, 12, 30), date(2026, 2, 20))
+            ax.axvline(20473.0)
+            ax.axvspan(20455.0, 20457.0)
+            ax.set_xlim(20452.0, 20504.0)
         elif form == 1:
             ax.plot(moments, [1, 3, 2, 5, 4])
             ax.scatter(moments, [1.0, 3.0, 2.0, 5.0, 4.0])
             ax.fill_between(moments, y, 0.5 * y)
-            ax.axvline(datetime(2026, 1, 20))
-            ax.axvspan(datetime(2026, 1, 2), datetime(2026, 1, 4))
-            ax.set_xlim(datetime(2025, 12, 30), datetime(2026, 2, 20))
+            ax.axvline(20473.0)
+            ax.axvspan(20455.0, 20457.0)
+            ax.set_xlim(20452.0, 20504.0)
         elif form == 2:
             column = Array(moments)
             ax.plot(column, Array([1, 3, 2, 5, 4]))
@@ -127,10 +127,10 @@ def main() -> Raises[None, OSError | ValueError]:
     );
 }
 
-/// Bars, steps, errors, texts, notes and ticks at a list of `date`, at one of `datetime`, at an
+/// Bars, steps, errors, texts and ticks at a list of `date`, at one of `datetime`, at an
 /// array of moments and at the days since 1970 draw the same picture, its ticks named by days.
 #[test]
-fn bars_notes_and_ticks_take_dates() {
+fn bars_texts_and_ticks_take_dates() {
     let program = r#"import byplot as plt
 from datetime import date, datetime, timedelta
 
@@ -147,26 +147,26 @@ def main() -> Raises[None, OSError | ValueError]:
         ax = plt.axes()
         if form == 0:
             ax.bar(days, [3, 5, 2, 4], bottom=[1.0, 1.0, 2.0, 2.0], label="n")
-            ax.step(days, y, where="mid")
+            ax.plot(days, y, drawstyle="steps-mid")
             ax.errorbar(days, y, yerr=low, capsize=3)
             ax.errorbar(days, y, 0.5)
             ax.text(days[1], 2.5, "low")
-            ax.annotate("top", xy=(days[2], 6.0), xytext=(days[0], 5.5))
-            ax.annotate("end", (days[3], 1.0), xytext=(-9.0, 9.0), textcoords="offset points")
+            ax.annotate("top", xy=(20460.0, 6.0), xytext=(20458.0, 5.5))
+            ax.annotate("end", (20461.0, 1.0), xytext=(-9.0, 9.0), textcoords="offset points")
             ax.set_xticks([days[0], days[2]])
         elif form == 1:
             ax.bar(moments, [3.0, 5.0, 2.0, 4.0], bottom=[1.0, 1.0, 2.0, 2.0], label="n")
-            ax.step(moments, y, where="mid")
+            ax.plot(moments, y, drawstyle="steps-mid")
             ax.errorbar(moments, y, yerr=low, capsize=3)
             ax.errorbar(moments, y, 0.5)
             ax.text(moments[1], 2.5, "low")
-            ax.annotate("top", xy=(moments[2], 6.0), xytext=(moments[0], 5.5))
-            ax.annotate("end", (moments[3], 1.0), xytext=(-9.0, 9.0), textcoords="offset points")
+            ax.annotate("top", xy=(20460.0, 6.0), xytext=(20458.0, 5.5))
+            ax.annotate("end", (20461.0, 1.0), xytext=(-9.0, 9.0), textcoords="offset points")
             ax.set_xticks([moments[0], moments[2]], ["2026-01-05", "2026-01-07"])
         else:
             if form == 2:
                 ax.bar(column, y, bottom=low, label="n")
-                ax.step(column, y, where="mid")
+                ax.plot(column, y, drawstyle="steps-mid")
                 ax.errorbar(column, y, low, capsize=3)
             else:
                 ax.xaxis_date()
@@ -218,10 +218,10 @@ def main() -> Raises[None, OSError | ValueError]:
             ax.scatter(x, days)
             ax.barh(days, [3, 5, 2, 4], left=[1.0, 1.0, 1.0, 1.0])
             ax.pcolormesh(x.cumsum(), days, values)
-            ax.axhline(days[1])
-            ax.axhspan(days[1], days[2])
+            ax.axhline(20459.0)
+            ax.axhspan(20459.0, 20460.0)
             ax.text(2.0, days[3], "last")
-            ax.set_ylim(date(2026, 1, 1), date(2026, 1, 20))
+            ax.set_ylim(20454.0, 20473.0)
             ax.set_yticks([days[0], days[2]])
         else:
             if form == 1:

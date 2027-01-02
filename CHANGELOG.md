@@ -193,13 +193,11 @@ each may carry new features as well as fixes.
 - **`zorder` for texts, arrows, boxes and patches**: `text`, `annotate`, `quiver`, `streamplot`,
   `boxplot` and the patches of `byplot` take it, to go under or over the rest of a plot
   ([reference](docs/reference/plot-layout.md#what-is-drawn-over-what), roadmap 3.15.62).
-- **Dates on a plot's axis**: `plot`, `scatter`, `fill_between`, `axvline`, `axvspan` and `set_xlim`
-  take a `date` or a `datetime`, the ticks fall and are named as matplotlib's, and
-  `fig.autofmt_xdate()` turns the names (roadmap 3.15.39). `bar`, `step`, `errorbar`, `text`,
-  `annotate` and `set_xticks` take them too (roadmap 3.15.40).
-- **Dates up an axis and counted**: `plot`, `scatter`, `barh`, `text`, `axhline`, `axhspan`,
-  `set_ylim` and `set_yticks` take dates as y, `hist` counts dates, and `pcolormesh` takes them
-  along either axis (roadmap 3.15.41).
+- **Dates on a plot's axis**: `plot`, `scatter` and `fill_between` take a `date` or a `datetime`,
+  the ticks fall and are named as matplotlib's, and `fig.autofmt_xdate()` turns the names (roadmap
+  3.15.39). `bar`, `errorbar`, `text` and `set_xticks` take them too (roadmap 3.15.40).
+- **Dates up an axis and counted**: `plot`, `scatter`, `barh`, `text` and `set_yticks` take dates as
+  y, `hist` counts dates, and `pcolormesh` takes them along either axis (roadmap 3.15.41).
 - `tick_params` takes the `length`, the `width` and the `pad` of the ticks, `bar` takes errors that
   differ below and above, `barh` takes `xerr`, `hist(histtype="step")` lies on its side with
   `orientation="horizontal"`, and `boxplot(whis=(5, 95))` ends the whiskers at percentiles (roadmap

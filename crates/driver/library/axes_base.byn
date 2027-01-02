@@ -19,7 +19,7 @@ from axis_sides import Sides
 from colors import to_hex
 from date_ticks import days_since_1970
 from datetime import datetime
-from datetime_calendar import DateLike, Fields
+from datetime_calendar import Fields
 from figure import is_log
 from math import inf, isfinite, nan
 from hatch import hatched
@@ -144,15 +144,6 @@ class AxesBase(Struct):
         )
         self._lift(len(self.artists) - 1, zorder)
 
-    def axhline[D: DateLike](
-        self: InOut[Self], y: D, xmin: f64 = 0.0, xmax: f64 = 1.0, color: str = "C0",
-        linewidth: f64 = 1.5, linestyle: str = "-", label: str = "", alpha: f64 = 1.0,
-        *, zorder: f64 = nan,
-    ) -> None:
-        """`axhline` at a `date` or a `datetime`."""
-        at = self._day(y._fields(), False)
-        self.axhline(at, xmin, xmax, color, linewidth, linestyle, label, alpha, zorder=zorder)
-
     def axvline(
         self: InOut[Self], x: f64 = 0.0, ymin: f64 = 0.0, ymax: f64 = 1.0, color: str = "C0",
         linewidth: f64 = 1.5, linestyle: str = "-", label: str = "", alpha: f64 = 1.0,
@@ -166,15 +157,6 @@ class AxesBase(Struct):
             _straight(Kind.UPRIGHT, place, ends, color, linewidth, linestyle, label, alpha)
         )
         self._lift(len(self.artists) - 1, zorder)
-
-    def axvline[D: DateLike](
-        self: InOut[Self], x: D, ymin: f64 = 0.0, ymax: f64 = 1.0, color: str = "C0",
-        linewidth: f64 = 1.5, linestyle: str = "-", label: str = "", alpha: f64 = 1.0,
-        *, zorder: f64 = nan,
-    ) -> None:
-        """`axvline` at a `date` or a `datetime`."""
-        at = self._day(x._fields(), True)
-        self.axvline(at, ymin, ymax, color, linewidth, linestyle, label, alpha, zorder=zorder)
 
     def set_title(self: InOut[Self], label: str, fontsize: f64 = 12.0) -> None:
         """Sets the title, centred above the axes, `fontsize` points tall."""
