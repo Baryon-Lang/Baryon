@@ -50,9 +50,17 @@ def draw_image[R: RendererBase](image: Image, view: View, renderer: InOut[R]) ->
             return
     flip_rows = down[0] > down[1]
     flip_columns = across[0] > across[1]
+    left = min(across[0], across[1])
+    top = min(down[0], down[1])
+    read_rows = renderer.cells_read(top, height, rows, False)
+    read_columns = renderer.cells_read(left, width, columns, True)
     pixels: Array[u8, 3] = Array.zeros((rows, columns, 4))
     for i in range(rows):
+        if not read_rows[i]:
+            continue
         for j in range(columns):
+            if not read_columns[j]:
+                continue
             source_i = rows - 1 - i if flip_rows else i
             source_j = columns - 1 - j if flip_columns else j
             red, green, blue, alpha = cell_color(image, source_i, source_j)
@@ -62,8 +70,6 @@ def draw_image[R: RendererBase](image: Image, view: View, renderer: InOut[R]) ->
             pixels[i, j, 3] = alpha
     wide = width * pixels_a_point >= 3.0 * f64(columns)
     tall = height * pixels_a_point >= 3.0 * f64(rows)
-    left = min(across[0], across[1])
-    top = min(down[0], down[1])
     smooth = not (wide and tall) if image.interpolation == "auto" else (
         image.interpolation == "bilinear"
     )

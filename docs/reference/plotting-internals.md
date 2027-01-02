@@ -113,11 +113,12 @@ backends to come.
 | `renderer.page_size()` | The width and the height of the drawing, or NaN for one that only measures | `Figure.get_size_inches` |
 | `renderer.background()` | The color behind the axes, `"none"` on transparent paper | `Axes.patch` |
 | `renderer.dots_a_point()` | How many pixels of the finished picture a point is | `RendererBase.points_to_pixels` |
+| `renderer.cells_read(start, length, count, along_x)` | Which columns or rows of an image the finished picture shows, so that `draw_image` of `image` colors no others | `_image.resample` |
 | `renderer.draw_image(x, y, width, height, pixels, smooth, clip)` | Draws an `Array[u8, 3]` of RGBA pixels stretched over a rectangle | `RendererSVG.draw_image` |
 | `encode(pixels)` | The bytes of a PNG file of an `Array[u8, 3]` of RGBA pixels, its data uncompressed, as an SVG file embeds it | `_png.write_png` |
 | `write_png(pixels)` | The same PNG, as `savefig` writes it. Both pack their data with `compressed` of `zlib_pieces`, in pieces on every core | `_png.write_png` |
 | `renderer_agg(paper, dpi)` | An image of a `Paper` at `dpi` dots an inch, which takes the same calls as `RendererSVG`; `renderer.print_png()` gives its PNG file | `backend_agg.RendererAgg` |
-| `thinned(x, y)` | Of `line_points`: a dense line without the points that do not show in pixels | `Path.cleaned(simplify=True)` |
+| `line_in_pixels(x, y, left, top, scale, seen)` | Of `line_points`: a line in pixels, without the points too dense to tell apart and those past the edges | `Path.cleaned(simplify=True)` |
 | `coverage(x, y, left, top, width, height)`, `stroke(x, y, width, dashes, projecting)`, `circle(cx, cy, radius, xs, ys)`, `bounds(x, y)`, `snap(value, line)` | How much of each pixel of a box polygons cover, exactly; the pieces that cover a line; a circle as a polygon; the box around points; a place moved onto the pixel grid | The Anti-Grain Geometry rasterizer and its `vcgen_stroke` |
 | `load()`, `font.width(text)`, `font.outline(text, size, x, y, rotate)` | DejaVu Sans read from `dejavu_sans`; how wide a text is, with kerning; its outline as polygons | `ft2font.FT2Font`, `set_text`, `draw_glyphs_to_bitmap` |
 | `load_math()`, `font.letter_outline(place, size, tall, x, y, rotate)` | The font of formulas, read from `dejavu_sans_math`: slanted letters and more signs; the outline of one character, `tall` times its own height | `mathtext`'s fonts |
